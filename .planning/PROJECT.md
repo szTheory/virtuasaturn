@@ -60,7 +60,7 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 | LibFuturo consideration from initial design | Owner integration direction | Adoption and extensions pending real consumer proof |
 | Autonomous routine local work | Owner policy | Explicit stops preserved in AUTONOMY.md |
 | Standard phase granularity | Reversible initialization default | Revisit if slices become too broad |
-| First milestone scope | Evaluate smallest useful machine proof in research | Pending synthesis |
+| First milestone scope | Authored direct-diagnostic machine and independent installed-consumer proof; small enough to verify without protected assets | Reversible default from research synthesis; no retail boot claim |
 | License, visibility, publication and release channel | Material owner choices | Open; no publication authorized |
 
 ## Evolution
