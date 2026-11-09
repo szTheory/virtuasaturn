@@ -77,32 +77,32 @@ Next milestone outcome: one end-to-end rights-cleared playable Saturn route. Re-
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| PROF-01 | Pending roadmap | Pending |
-| PROF-02 | Pending roadmap | Pending |
-| EVID-01 | Pending roadmap | Pending |
-| API-01 | Pending roadmap | Pending |
-| FIT-01 | Pending roadmap | Pending |
-| BUILD-01 | Pending roadmap | Pending |
-| CORE-01 | Pending roadmap | Pending |
-| CORE-02 | Pending roadmap | Pending |
-| CORE-03 | Pending roadmap | Pending |
-| CORE-04 | Pending roadmap | Pending |
-| INPUT-01 | Pending roadmap | Pending |
-| MEDIA-01 | Pending roadmap | Pending |
-| MEDIA-02 | Pending roadmap | Pending |
-| MEDIA-03 | Pending roadmap | Pending |
-| SAVE-01 | Pending roadmap | Pending |
-| OUT-01 | Pending roadmap | Pending |
-| RUN-01 | Pending roadmap | Pending |
-| RUN-02 | Pending roadmap | Pending |
-| RUN-03 | Pending roadmap | Pending |
-| RUN-04 | Pending roadmap | Pending |
-| PKG-01 | Pending roadmap | Pending |
-| PKG-02 | Pending roadmap | Pending |
-| QUAL-01 | Pending roadmap | Pending |
-| QUAL-02 | Pending roadmap | Pending |
+| PROF-01 | Phase 1 | Pending |
+| PROF-02 | Phase 1 | Pending |
+| EVID-01 | Phase 2 | Pending |
+| API-01 | Phase 1 | Pending |
+| FIT-01 | Phase 1 | Pending |
+| BUILD-01 | Phase 1 | Pending |
+| CORE-01 | Phase 1 | Pending |
+| CORE-02 | Phase 2 | Pending |
+| CORE-03 | Phase 2 | Pending |
+| CORE-04 | Phase 3 | Pending |
+| INPUT-01 | Phase 3 | Pending |
+| MEDIA-01 | Phase 4 | Pending |
+| MEDIA-02 | Phase 4 | Pending |
+| MEDIA-03 | Phase 4 | Pending |
+| SAVE-01 | Phase 4 | Pending |
+| OUT-01 | Phase 1 | Pending |
+| RUN-01 | Phase 2 | Pending |
+| RUN-02 | Phase 3 | Pending |
+| RUN-03 | Phase 3 | Pending |
+| RUN-04 | Phase 3 | Pending |
+| PKG-01 | Phase 5 | Pending |
+| PKG-02 | Phase 5 | Pending |
+| QUAL-01 | Phase 5 | Pending |
+| QUAL-02 | Phase 5 | Pending |
 
-**Coverage:** 24 first-milestone requirements; phase mapping is completed by the roadmapper.
+**Coverage:** 24/24 first-milestone requirements mapped to exactly one active phase; no orphaned or duplicate mappings. All remain pending implementation and verification.
 
 ---
 *Last updated: 2026-11-09 after research-based scope definition*
