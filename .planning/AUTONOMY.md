@@ -74,6 +74,13 @@ playable Saturn route before fixing its implementation scope. Routine scope and
 roadmap recommendations may proceed under this delegation; materially new
 rights, authority, risk, cost or goal changes still require an owner decision.
 
+Reuse retained primary-source facts and section references when a question does
+not require fresh inspection. The bootstrap already records reproduction and
+confidentiality notices on archived Sega technical references; do not repeatedly
+turn the same known notice into a new owner acknowledgment. This is no rights
+grant: retain source limits, do not reproduce manuals or incorporate protected
+SDK/software/assets, and preserve concrete access, content and publication stops.
+
 For this milestone and future discussions, enumerate decision-relevant questions,
 fan out independent research to subagents for context efficiency, compare credible
 alternatives across relevant product, security, architecture, CPU/timing,
