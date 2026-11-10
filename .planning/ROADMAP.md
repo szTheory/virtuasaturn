@@ -63,8 +63,13 @@ Plans:
   1. Starting from the declared reset state, an original guest configures the admitted NBG0 bitmap registers and backing memory and produces the selected visible image without host display setup or substitute drawing.
   2. A public C caller can copy a frame into owned storage with explicit pixel format, dimensions, row stride and frame identity; unavailable, invalid and short-buffer requests preserve all specified machine, metadata and destination state.
   3. Independent expectations establish geometry, pixel order, representative colors, blank/reset behavior and explicit unsupported-mode response through guest-authored state, rather than a digest or VRAM dump alone.
-**Plans**: TBD
-**UI hint**: yes
+**Plans**: 2 plans
+
+Plans:
+- [ ] 07-01-PLAN.md — Guest-driven raw NBG0 frame, offline fixture and transactional deterministic public contract
+- [ ] 07-02-PLAN.md — Installed public frame observations and authoritative API/provenance delta
+
+**UI hint**: raw API only; frontend evidence false, no UI specification required
 **Research gate**: Before related implementation, pin exact VDP2 register masks, address/alias and access semantics, VRAM banks/memory-cycle requirements, bitmap layout/offset/crop, pixel order and admitted mode/reset behavior from primary manual sections. Resolve source gaps or narrow admission explicitly; synthetic frame policy must not imply hardware timing or broad VDP2 accuracy.
 
 ### Phase 8: Guest-visible SMPC Pad
