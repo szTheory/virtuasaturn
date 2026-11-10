@@ -71,7 +71,7 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
 - [x] 03-02-PLAN.md — Original interaction fixture, three-run complete evidence and real bounded failure-classifier controls.
 
 ### Phase 4: Bounded Media and Refusal-Safe Lifecycle
-**Goal:** As an integrator, I want to supply small authored media deterministically and inspect media identity across lifecycle operations, so that I can rely on explicit state-preserving refusals.
+**Goal:** As a host integrator, I want to supply small authored media deterministically and inspect media identity across lifecycle operations, so that I can rely on explicit state-preserving refusals.
 **Mode:** mvp
 **Depends on:** Phase 3
 **Requirements:** MEDIA-01, MEDIA-02, MEDIA-03, SAVE-01
@@ -83,7 +83,7 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
 **Plans:** TBD
 
 ### Phase 5: Installed Consumer and Milestone Qualification
-**Goal:** As an independent integrator, I want to reproduce the diagnostic proof using only an installed and relocated package, so that I can assess exactly what the milestone evidence qualifies.
+**Goal:** As a downstream integrator, I want to reproduce the diagnostic proof using only an installed and relocated package, so that I can assess exactly what the milestone evidence qualifies.
 **Mode:** mvp
 **Depends on:** Phase 4
 **Requirements:** PKG-01, PKG-02, QUAL-01, QUAL-02
