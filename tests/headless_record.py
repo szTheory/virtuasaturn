@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import platform
 import subprocess
 import sys
@@ -245,21 +246,19 @@ class HeadlessRecordTests(unittest.TestCase):
         FINAL_RECORD = record
 
     def test_public_runner_rejects_failed_output_destination(self) -> None:
-        failing_destination = Path("/dev/full")
-        if not failing_destination.exists():
-            self.skipTest("/dev/full is unavailable on this host")
-
+        if os.name != "posix":
+            self.skipTest("closing child stdout is supported only on POSIX hosts")
         try:
-            with failing_destination.open("wb") as output:
-                completed = subprocess.run(
-                    [str(self.runner), "--diagnostic", str(self.fixture), "--budget", "128"],
-                    stdout=output,
-                    stderr=subprocess.PIPE,
-                    timeout=10.0,
-                    check=False,
-                )
+            completed = subprocess.run(
+                [str(self.runner), "--diagnostic", str(self.fixture), "--budget", "128"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=10.0,
+                check=False,
+                preexec_fn=lambda: os.close(1),
+            )
         except OSError as error:
-            self.skipTest(f"host cannot use /dev/full as a failing output destination: {error}")
+            self.skipTest(f"host could not launch with stdout closed: {error}")
 
         self.assertNotEqual(
             completed.returncode,
