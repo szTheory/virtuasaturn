@@ -29,7 +29,9 @@ Native macOS is the first validation host. C17, CMake and CTest are research rec
   3. An integrator can inspect the public lifecycle/profile, media, input-sampling, finite-time, raw-output, reset/eject/replace and typed-error contract, including refused-operation postconditions and the distinction between implemented and future operations, before interface freeze.
   4. A caller can query raw video geometry/format and audio cadence/format capabilities; unavailable outputs are reported as unavailable and the smoke does not fabricate Saturn A/V.
   5. An integrator can read a field-by-field LibFuturo fit report for currentness, time, sector delivery/swap, input, video, audio, backup and snapshots. Unavailable current sources are labeled an adoption blocker while the native executable remains usable without LibFuturo.
-**Plans:** TBD
+**Plans:** 2/2 plans executed
+- [x] 01-01-PLAN.md
+- [x] 01-02-PLAN.md
 **UI hint**: yes
 **UI scope:** Headless API only; the interface keyword triggers this hint, but no frontend is scoped.
 
@@ -90,7 +92,7 @@ Native macOS is the first validation host. C17, CMake and CTest are research rec
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Executable Instance and Profile Contract | 0/TBD | Not started | - |
+| 1. Executable Instance and Profile Contract | 2/2 | In Progress | - |
 | 2. Bounded SH-2 Diagnostic Execution | 0/TBD | Not started | - |
 | 3. Shared-Machine Interaction Evidence | 0/TBD | Not started | - |
 | 4. Bounded Media and Refusal-Safe Lifecycle | 0/TBD | Not started | - |
