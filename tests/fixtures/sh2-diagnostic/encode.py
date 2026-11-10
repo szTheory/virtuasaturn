@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 IMAGE_LIMIT = 4096
+SOURCE_LIMIT = 64 * 1024
 REGISTER = r"R(0|[1-9]|1[0-5])"
 IMMEDIATE = r"#(-?(?:0|[1-9][0-9]*))"
 
@@ -52,7 +53,11 @@ def encode_line(source: str, line_number: int) -> int:
 
 
 def encode(source_path: Path) -> bytes:
-    text = source_path.read_text(encoding="utf-8")
+    with source_path.open("rb") as source_file:
+        source_bytes = source_file.read(SOURCE_LIMIT + 1)
+    if len(source_bytes) > SOURCE_LIMIT:
+        raise ValueError(f"source exceeds {SOURCE_LIMIT} byte limit")
+    text = source_bytes.decode("utf-8")
     words: list[int] = []
     seen_words: set[int] = set()
     for line_number, raw_line in enumerate(text.splitlines(), 1):
@@ -86,7 +91,11 @@ def main() -> int:
         if arguments.check is not None:
             if not arguments.check.is_file():
                 raise ValueError(f"generated output is missing: {arguments.check}")
-            if arguments.check.read_bytes() != encoded:
+            with arguments.check.open("rb") as candidate_file:
+                candidate = candidate_file.read(IMAGE_LIMIT + 1)
+            if len(candidate) > IMAGE_LIMIT:
+                raise ValueError(f"candidate output exceeds {IMAGE_LIMIT} byte limit")
+            if candidate != encoded:
                 raise ValueError(f"generated output differs from source: {arguments.check}")
             print(f"fixture encoding matches ({len(encoded)} bytes)")
         else:
