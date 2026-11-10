@@ -128,6 +128,18 @@ self-check sections so tooling can read the records without extra repair loops.
 
 ## Verification automation and CI/release feedback (standing policy)
 
+### Consequential implementation routing pilot — 2026-11-10
+
+Phase 6 execution plans recorded 37/40/42 minutes, its settled final verifier
+took about ten minutes, and Phase 7's executor took about twelve minutes to its
+first committed failing assertion. Luna remains preferred for lightweight
+research, mapping and bounded checks. The next complex executor and goal
+verifier dispatches use supported per-agent project overrides for GPT-6.1 Sol
+with high effort. This reversible local efficiency pilot does not interrupt
+active implementation, remove reviews, or predict a speedup; assess subsequent
+latency and observed quality before treating it as a general policy. No paid
+service authority changes.
+
 Automate useful component, seam, integration, end-to-end and smoke checks as early
 as practical. Aim to require no human UAT for behavior that automation can observe
 reliably. Exercise real public/native/package/installed-consumer paths as they
