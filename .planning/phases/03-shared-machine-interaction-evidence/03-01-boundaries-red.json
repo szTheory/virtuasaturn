@@ -1,0 +1,10 @@
+{
+  "command": "build/native/shared_machine_contract",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..5\nok 1 - guest producer transfer consumer and input stores\nok 2 - uneven partitions and copied image ownership\nok 3 - source-time and logical-input mutation controls\nok 4 - independent PC-relative and signed word literals\nnot ok 5 - admission refusals preserve memories outputs and continuation\n",
+  "targetTest": "admission refusals preserve memories outputs and continuation",
+  "targetFile": "tests/shared_machine_contract.c",
+  "expected": "VS_INVALID_ARGUMENT for SCU source at excluded window endpoint",
+  "actual": "VS_UNSUPPORTED",
+  "semanticAssessment": "Compiled public admission test fails exactly on malformed endpoint range classification; causal, mutation, partition and ISA assertions pass."
+}
