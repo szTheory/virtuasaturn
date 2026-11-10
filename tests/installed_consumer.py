@@ -103,6 +103,7 @@ def main():
             semantic=json.loads(p["stdout"])
             require(semantic.get("status")=="pass" and semantic.get("direct_ticks")==19,"semantic_result")
             report["semantic"]=semantic
+            require(semantic.get("video") is True,"video_result")
             require(semantic.get("shared_ticks")==20 and semantic.get("shared_attempts")==27 and
                     semantic.get("scu_transfers")==1 and all(semantic.get(k) is True for k in
                     ("media","persistence_refusals","isolation","waiting")),"shared_result")
