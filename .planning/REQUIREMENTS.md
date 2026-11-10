@@ -41,10 +41,10 @@ Here v1 means the first engineering milestone: an authored direct-diagnostic mac
 
 ### Independent consumption and milestone qualification
 
-- [ ] **PKG-01**: An independent consumer builds and runs against an installed/relocated core using only installed public headers and artifacts outside the source/build trees.
-- [ ] **PKG-02**: That consumer exercises instance isolation, bounded advance, diagnostic semantics and refusal behavior through the public interface without internal headers or source-tree dependencies.
-- [ ] **QUAL-01**: A contributor can run the canonical fast check locally, with sanitizer checks where supported and a recorded compiler/host qualification matrix that marks unavailable environments untested.
-- [ ] **QUAL-02**: A maintainer can review a profile-scoped milestone evidence report, known gaps, measured local check critical path and next playable-route research, with publication, license and release authority still explicit.
+- [x] **PKG-01**: An independent consumer builds and runs against an installed/relocated core using only installed public headers and artifacts outside the source/build trees.
+- [x] **PKG-02**: That consumer exercises instance isolation, bounded advance, diagnostic semantics and refusal behavior through the public interface without internal headers or source-tree dependencies.
+- [x] **QUAL-01**: A contributor can run the canonical fast check locally, with sanitizer checks where supported and a recorded compiler/host qualification matrix that marks unavailable environments untested.
+- [x] **QUAL-02**: A maintainer can review a profile-scoped milestone evidence report, known gaps, measured local check critical path and next playable-route research, with publication, license and release authority still explicit.
 
 ## v2 Requirements
 
@@ -97,10 +97,10 @@ Next milestone outcome: one end-to-end rights-cleared playable Saturn route. Re-
 | RUN-02 | Phase 3 | Complete |
 | RUN-03 | Phase 3 | Complete |
 | RUN-04 | Phase 3 | Complete |
-| PKG-01 | Phase 5 | Pending |
-| PKG-02 | Phase 5 | Pending |
-| QUAL-01 | Phase 5 | Pending |
-| QUAL-02 | Phase 5 | Pending |
+| PKG-01 | Phase 5 | Complete |
+| PKG-02 | Phase 5 | Complete |
+| QUAL-01 | Phase 5 | Complete |
+| QUAL-02 | Phase 5 | Complete |
 
 **Coverage:** 24/24 first-milestone requirements mapped to exactly one active phase; no orphaned or duplicate mappings. All remain pending implementation and verification.
 

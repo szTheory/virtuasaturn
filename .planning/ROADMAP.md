@@ -93,8 +93,8 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
   2. That consumer exercises instance isolation, finite advance, guest diagnostic semantics and refusal behavior through the public interface, without internal headers or source-tree dependencies.
   3. A contributor can run one canonical fast local check, with sanitizer checks where supported, and inspect actual compiler/host qualification results; unavailable environments are marked untested rather than supported.
   4. A maintainer can inspect a profile-scoped milestone evidence report with known gaps, measured local-check critical path and next playable-route research. The report preserves the distinction between this diagnostic proof and retail boot/playability, and keeps publication, license and release authority explicit.
-**Plans:** 1 plan
-- [ ] 05-01-PLAN.md — Relocatable installed consumer, adversarial package checks and observed milestone qualification.
+**Plans:** 1/1 plans executed
+- [x] 05-01-PLAN.md — Relocatable installed consumer, adversarial package checks and observed milestone qualification.
 **UI hint**: yes
 **UI scope:** Headless API only; the interface keyword triggers this hint, but no frontend is scoped.
 
@@ -108,7 +108,7 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
 | 2. Bounded SH-2 Diagnostic Execution | 2/2 | Complete    | 2026-11-09 |
 | 3. Shared-Machine Interaction Evidence | 2/2 | Complete    | 2026-11-10 |
 | 4. Bounded Media and Refusal-Safe Lifecycle | 1/1 | Complete    | 2026-11-10 |
-| 5. Installed Consumer and Milestone Qualification | 0/1 | Planned | - |
+| 5. Installed Consumer and Milestone Qualification | 1/1 | In Progress | - |
 
 ## Rolling Milestone Targets
 
