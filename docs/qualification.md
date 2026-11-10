@@ -434,3 +434,53 @@ qualification and relocated original-game installation follow separately.
 Physical controls/scanout, Saturn timing, normal firmware/CD boot, public
 license and publication remain unobserved or unresolved. No owner UAT is
 needed for the software behavior observed here.
+
+### Phase 9 native AppKit delta
+
+The [native public consumer](../src/host/macos/appkit_host.m) presents the
+original image identified by the [final game manifest](../tests/fixtures/original-game/manifest.json).
+Its production window/responder maps Left/Right/Space/Return to logical
+Left/Right/A/Start, admits changed held state at the next cumulative guest
+boundary, and presents only a validated, caller-owned RGB555 frame copy.
+The default finite timer budget is 65536 synthetic ticks in requests of at
+most 4096; its 1/60-second interval is host policy, not Saturn timing.
+
+[Actual native automation](../tests/appkit_host_integration.m) posts NSEvents
+through NSApplication and the production NSWindow/responder, exercises real
+NSTimers, and captures the same production NSView. Independently authored
+semantic/raw/capture pixels observe initial state, wrong/duplicate collection,
+movement bounds, held/repeated/released/opposing input, both wins and Start
+replay. All eight semantic words and full raw frame bytes/identity agree at
+50 equal-time checkpoints under 1/60 versus 1/120 timers, every-callback versus
+every-third-callback rendering, regular versus uneven bounded requests, and
+different window sizes. Capture colors allow four 8-bit channel levels for
+AppKit color conversion; raw guest pixels compare exactly. Actual 2× backing
+captures cover 480×400, 800×560 and 1280×960 content sizes. Native label bounds,
+raster separation/aspect, focus loss, held-input reload, fault dispatch disable,
+fault reload recovery and idempotent timer/instance close are observed separately.
+
+The [bounded wrapper](../tests/appkit_host_runner.py) retains six actual native
+failure observations in one child: wrong semantics, wrong captured pixels,
+withheld responder input, not-ready public frame, malformed frame metadata and
+missing capture. Separate real children cover guest fault, absent executable,
+malformed output, timeout with descendant reap, signal crash and cleanup syscall
+refusal. Grouping compatible native controls removes repeated AppKit startup
+without changing failure coverage. The production executable also launches with
+an explicit image argument and exits after its normal window-close route.
+
+Current-run records are `build/{native,sanitize}/appkit-evidence.json`, with
+content/build identities, guest/event checkpoints, timer policies, capture
+dimensions/backing scale and process results. Eight hashed production-view PNGs
+per mode are under `appkit-captures/`. Canonical native and ASan/UBSan checks
+passed in 16.675/31.505 seconds; native aggregates took 6.228/9.893 seconds under
+the unchanged 15-second CTest and 58-second shared deadlines. No required
+graphical evidence is skipped.
+
+These are local software observations. The existing source/provenance record
+and headless game record above remain authoritative for their respective topics.
+Installed/relocated playable qualification belongs to Phase 10; independent
+implementation/security/coverage/goal reviews and UI audit are separate evidence.
+Physical keyboard delivery, monitor scanout, Saturn hardware timing and normal
+firmware/CD boot remain unobserved. Public license, redistribution, publication
+and release remain unresolved owner stops. No owner UAT is needed for the
+software behavior automated here.

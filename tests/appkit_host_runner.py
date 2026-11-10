@@ -61,8 +61,7 @@ def main():
         item = dict(classification=classification, expected=expected, return_code=process["return_code"],
                     reaped=process["reaped"], timed_out=process["timed_out"], collector_error=process["error"],
                     elapsed_seconds=round(time.monotonic()-then, 6), record=record)
-        report["controls" if name != "success" else "runs"] = report.get("controls" if name != "success" else "runs", {})
-        report["controls" if name != "success" else "runs"][name] = item
+        report.setdefault("runs" if name == "success" else "controls", {})[name] = item
         require(classification == expected, "control_"+name)
         return process, record
 
@@ -79,6 +78,10 @@ def main():
             app_sha256=hashlib.sha256(bounded_read(Path(args.app), 32*1024*1024)).hexdigest())
         captures = args.output.parent / "appkit-captures"
         captures.mkdir(exist_ok=True)
+        expected_captures = {f"{state}-{variant}.png" for state in ("play", "win", "large", "fault")
+                             for variant in (0, 1)}
+        for name in expected_captures:
+            (captures/name).unlink(missing_ok=True)
         command = [args.runner, "--fixture", str(args.fixture)]
         _, good = attempt("success", command+["--captures", str(captures)], "pass", 11)
         require(good["actual_window_responder_capture"] and good["policy_invariance"] and
@@ -87,11 +90,15 @@ def main():
         for index, observed in enumerate(good["observations"]):
             tick = 393216+(index % 50)*32768
             require(observed["tick"] == tick and observed["frame_id"] == tick//1024 and
-                    observed["raw_and_semantic_pass"], "native_checkpoint_contract")
-        for control, detail in (("wrong-semantic", "semantic"), ("wrong-pixel", "capture_pixel"),
-                ("no-input", "semantic"), ("missing-frame", "raw_frame"),
-                ("malformed-frame", "frame_geometry"), ("missing-capture", "capture_missing")):
-            attempt(control, command+["--control", control], detail)
+                    observed["raw_and_semantic_pass"] and observed["capture_pass"] and
+                    observed["capture_width"] > 0 and observed["capture_height"] > 0 and
+                    observed["backing_scale"] >= 1, "native_checkpoint_contract")
+        _, rejected = attempt("native-failures", command+["--control", "native-failures"], "pass", 4)
+        expected = {"wrong-semantic":"semantic", "wrong-pixel":"capture_pixel", "no-input":"semantic",
+                    "missing-frame":"raw_frame", "malformed-frame":"frame_geometry", "missing-capture":"capture_missing"}
+        require(len(rejected["negative_controls"]) == len(expected) and
+                {item["control"]:item["detail"] for item in rejected["negative_controls"]} == expected and
+                all(item["observed_success"] is False for item in rejected["negative_controls"]), "native_failure_controls")
         with tempfile.TemporaryDirectory() as directory:
             bad = Path(directory)/"bad.bin"
             bad.write_bytes(b"\xff\xff"+image[2:])
@@ -122,15 +129,17 @@ def main():
         finally:
             os.killpg = original_killpg
         then = time.monotonic()
-        production = collect([args.app, "--image", str(args.fixture), "--close-after", ".2"], 2)
+        remaining = 14-(time.monotonic()-start)
+        require(remaining > 0, "overall_deadline")
+        production = collect([args.app, "--image", str(args.fixture), "--close-after", ".2"], min(2, remaining))
         require(production["reaped"] and not production["timed_out"] and not production["error"] and
                 production["return_code"] == 0 and not production["stdout_truncated"] and
                 not production["stderr_truncated"], "production_launch_close")
         report["production"] = dict(explicit_image_argument=True, normal_window_close=True,
             return_code=0, reaped=True, elapsed_seconds=round(time.monotonic()-then, 6))
-        report["captures"] = {p.name:dict(bytes=p.stat().st_size,sha256=hashlib.sha256(bounded_read(p,2*1024*1024)).hexdigest())
-                              for p in sorted(captures.glob("*.png"))}
-        require(len(report["captures"]) >= 4, "native_captures")
+        report["captures"] = {name:dict(bytes=(captures/name).stat().st_size,
+            sha256=hashlib.sha256(bounded_read(captures/name,2*1024*1024)).hexdigest())
+            for name in sorted(expected_captures)}
         report["status"] = "pass"
     except (ValueError, OSError, KeyError, TypeError):
         report["failure"] = "required_native_observation_failed"

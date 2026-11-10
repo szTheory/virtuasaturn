@@ -68,7 +68,7 @@ static BOOL observe(VSAppKitHost *host,unsigned cell,unsigned mask,unsigned coun
     if ([control isEqual:@"wrong-semantic"]) cell++;
     if (!check(word(state)==0x56534739 && word(state+4)==1 && word(state+8)==cell &&
         word(state+12)==mask && word(state+16)==count && word(state+20)==won,@"semantic")) return NO;
-    if (!check([host copyRawFrame:raw capacity:[control isEqual:@"missing-frame"]?0:sizeof raw info:&info],@"raw_frame")) return NO;
+    if (!check([host copyRawFrame:raw capacity:sizeof raw info:&info],@"raw_frame")) return NO;
     if ([control isEqual:@"malformed-frame"]) info.row_stride_bytes=1;
     if (!check(info.width==320 && info.height==224 && info.row_stride_bytes==640 && info.frame_id==host.tick/1024,@"frame_geometry")) return NO;
     const unsigned xs[]={32,96,160,224};
@@ -87,6 +87,12 @@ static BOOL observe(VSAppKitHost *host,unsigned cell,unsigned mask,unsigned coun
     NSData *stateData=[NSData dataWithBytes:state length:sizeof state],*frameData=[NSData dataWithBytes:raw length:sizeof raw];
     NSUInteger index=observations.count%50;
     if (recordCheckpoint) {
+    if (!check(word(state+24)==host.heldButtons && word(state+28)>0,@"sampled_buttons_counter")) return NO;
+    if (index>0) {
+        const uint8_t *previous=baselineStates[index-1].bytes;
+        BOOL restarted=(host.heldButtons&16) && !(word(previous+24)&16);
+        if (!check(restarted?word(state+28)<word(previous+28):word(state+28)>word(previous+28),@"restart_edge_counter")) return NO;
+    }
     if (observations.count<50) { [baselineStates addObject:stateData]; [baselineFrames addObject:frameData]; }
     else if (!check([baselineStates[index] isEqual:stateData] && [baselineFrames[index] isEqual:frameData],@"policy_invariance")) return NO;
     [observations addObject:@{@"tick":@(host.tick),@"frame_id":@(info.frame_id),@"cell":@(cell),@"mask":@(mask),@"count":@(count),@"won":@(won),@"raw_and_semantic_pass":@YES}];
@@ -117,6 +123,13 @@ static BOOL observe(VSAppKitHost *host,unsigned cell,unsigned mask,unsigned coun
             return NO;
         }
     }
+    if (recordCheckpoint) {
+        NSMutableDictionary *item=[observations.lastObject mutableCopy];
+        item[@"capture_pass"]=@YES;
+        item[@"capture_width"]=@(bitmap.pixelsWide); item[@"capture_height"]=@(bitmap.pixelsHigh);
+        item[@"backing_scale"]=@(host.window.backingScaleFactor);
+        observations[observations.count-1]=item;
+    }
     if (png) {
         NSData *data=[bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
         if (!check([data writeToFile:png atomically:YES],@"capture_write")) return NO;
@@ -146,12 +159,18 @@ static BOOL play(NSData *image,NSUInteger variant) {
     VSAppKitHost *host=[[VSAppKitHost alloc] initWithImage:image policy:(VSHostPolicy){variant?1.0/120:1.0/60,variant?3:1,variant!=0}];
     BOOL ok=NO; NSWindow *other=nil; NSMutableData *bad=nil; host.stopAtTick=393216;
     if (!check([host open],@"native_launch")) goto done;
+    if ([control isEqual:@"missing-frame"]) {
+        uint8_t unavailable[143360]; vs_video_frame_info info;
+        if (!check([host copyRawFrame:unavailable capacity:sizeof unavailable info:&info],@"raw_frame")) goto done;
+    }
     [host.window setContentSize:variant?NSMakeSize(480,400):NSMakeSize(800,560)];
-    if (!layoutOK(host) || !through(host,393216) || !observe(host,1,0,0,0,YES,nil)) goto done;
+    if (!layoutOK(host) || !through(host,393216) || !observe(host,1,0,0,0,YES,
+        captureDirectory?[captureDirectory stringByAppendingPathComponent:[NSString stringWithFormat:@"play-%lu.png",(unsigned long)variant]]:nil)) goto done;
     for (NSUInteger i=0;i<sizeof schedule/sizeof schedule[0];i++) {
         const Checkpoint *e=&schedule[i];
         buttons(host,e->buttons);
-        if (!through(host,393216+(i+1)*32768) || !observe(host,e->cell,e->mask,e->count,e->won,YES,nil)) goto done;
+        NSString *png=captureDirectory && i==24?[captureDirectory stringByAppendingPathComponent:[NSString stringWithFormat:@"win-%lu.png",(unsigned long)variant]]:nil;
+        if (!through(host,393216+(i+1)*32768) || !observe(host,e->cell,e->mask,e->count,e->won,YES,png)) goto done;
         if (!variant) completedCheckpoints++;
     }
     if (!variant) baselineEvents=host.admittedEvents;
@@ -199,6 +218,7 @@ int main(int argc,char **argv) {
     @autoreleasepool {
         alarm(12); /* Backstop even if a native callback or run-loop regresses. */
         BOOL ok=NO; NSString *error=nil; NSData *image=nil;
+        NSMutableArray *negativeControls=[NSMutableArray array];
         observations=[NSMutableArray array]; baselineStates=[NSMutableArray array]; baselineFrames=[NSMutableArray array];
         if (argc<3 || strcmp(argv[1],"--fixture")) { failure=@"arguments"; goto done; }
         for (int i=3;i<argc;i++) {
@@ -209,13 +229,26 @@ int main(int argc,char **argv) {
         image=VSReadImage([NSString stringWithUTF8String:argv[2]],&error);
         if (!image) { failure=@"image_admission"; goto done; }
         [NSApplication sharedApplication]; [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]; [NSApp finishLaunching];
+        if ([control isEqual:@"native-failures"]) {
+            NSArray *names=@[@"wrong-semantic",@"wrong-pixel",@"no-input",@"missing-frame",@"malformed-frame",@"missing-capture"];
+            NSArray *details=@[@"semantic",@"capture_pixel",@"semantic",@"raw_frame",@"frame_geometry",@"capture_missing"];
+            for (NSUInteger i=0;i<names.count;i++) {
+                control=names[i]; failure=@"none"; recordCheckpoint=YES;
+                [observations removeAllObjects]; [baselineStates removeAllObjects]; [baselineFrames removeAllObjects];
+                BOOL result=play(image,0);
+                [negativeControls addObject:@{@"control":control,@"observed_success":@(result),@"detail":failure}];
+                if (result || ![failure isEqual:details[i]]) { failure=@"negative_control_not_rejected"; goto done; }
+            }
+            failure=@"none"; ok=YES; goto done;
+        }
         if (!play(image,0) || !play(image,1)) goto done;
         if (!check(completedCheckpoints==49 && observations.count==100,@"full_native_schedule")) goto done;
         ok=YES;
 done:;
         NSDictionary *record=@{@"schema_version":@1,@"component":@"appkit-host",@"status":ok?@"pass":@"fail",
-            @"detail":failure,@"timer_callbacks":@(callbackTotal),@"actual_window_responder_capture":@(ok),
-            @"completed_checkpoints":@(completedCheckpoints),@"policy_invariance":@(ok),
+            @"detail":failure,@"timer_callbacks":@(callbackTotal),@"actual_window_responder_capture":@(ok&&negativeControls.count==0),
+            @"completed_checkpoints":@(completedCheckpoints),@"policy_invariance":@(ok&&negativeControls.count==0),@"lifecycle_pass":@(ok&&negativeControls.count==0),
+            @"negative_controls":negativeControls,
             @"policies":@[@{@"interval":@(1.0/60),@"render_every":@1,@"chunks":@[@4096]},
                           @{@"interval":@(1.0/120),@"render_every":@3,@"chunks":@[@997,@4096,@211,@17]}],
             @"events":baselineEvents?baselineEvents:@[],@"observations":observations};

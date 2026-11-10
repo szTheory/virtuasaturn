@@ -267,8 +267,13 @@ if(BUILD_TESTING)
     set_tests_properties(original_game_contract PROPERTIES TIMEOUT 15)
     if(APPLE AND VS_ENABLE_APPKIT)
         add_dependencies(appkit_host_integration original_game_fixture)
-        add_test(NAME appkit_host_integration COMMAND appkit_host_integration
-            --fixture "${ORIGINAL_GAME_FIXTURE_DIR}/program.bin")
+        add_test(NAME appkit_host_integration COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/appkit_host_runner.py"
+            --runner $<TARGET_FILE:appkit_host_integration>
+            --app $<TARGET_FILE:virtuasaturn-appkit>
+            --fixture "${ORIGINAL_GAME_FIXTURE_DIR}/program.bin"
+            --manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-game/manifest.json"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/appkit-evidence.json")
         set_tests_properties(appkit_host_integration PROPERTIES TIMEOUT 15)
     endif()
     add_executable(smpc_contract tests/smpc_contract.c)

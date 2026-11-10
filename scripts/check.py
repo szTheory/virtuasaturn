@@ -83,6 +83,7 @@ def main():
         junit.unlink(missing_ok=True) # No stale report may count as this invocation.
         (build/"installed-consumer.json").unlink(missing_ok=True)
         (build/"original-game-evidence.json").unlink(missing_ok=True)
+        (build/"appkit-evidence.json").unlink(missing_ok=True)
         result=run("ctest",["ctest","--test-dir",str(build),"--output-on-failure","--no-tests=error",
                      "--output-junit",str(junit)],success=False)
         require(junit.is_file(),"ctest_report_absent")
@@ -121,6 +122,11 @@ def main():
         report["original_game"]=dict(artifact="original-game-evidence.json",
             sha256=sha(build/"original-game-evidence.json"),elapsed_seconds=game_record["elapsed_seconds"],
             identities=game_record["identities"])
+        if platform.system()=="Darwin":
+            native_record=json.loads(bounded_read(build/"appkit-evidence.json",512*1024))
+            require(native_record["status"]=="pass","appkit_evidence")
+            report["appkit"]=dict(artifact="appkit-evidence.json",sha256=sha(build/"appkit-evidence.json"),
+                elapsed_seconds=native_record["elapsed_seconds"],identities=native_record["identities"])
         files=["CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","src/core.c","src/headless.c",
                "include/virtuasaturn/core.h","scripts/check.sh","scripts/check.py",
                "scripts/build_sh2_tracer.py","tests/installed/CMakeLists.txt","tests/installed/consumer.c",
@@ -129,7 +135,7 @@ def main():
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.c"))
         if platform.system()=="Darwin":
             files+=["src/host/macos/appkit_host.h","src/host/macos/appkit_host.m",
-                    "src/host/macos/main.m","tests/appkit_host_integration.m"]
+                    "src/host/macos/main.m","tests/appkit_host_integration.m","tests/appkit_host_runner.py"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests/fixtures").glob("*/*") if p.is_file())
         report["identities"]={name:sha(ROOT/name) for name in files}
         report["artifacts"]={"core_archive":sha(build/"libvirtuasaturn.a"),
