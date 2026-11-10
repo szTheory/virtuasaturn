@@ -508,6 +508,7 @@ static int test_reset_replacement_and_instance_isolation(void)
         UINT8_C(0xe0), UINT8_C(0x40), /* MOV #64,R0 */
         UINT8_C(0x20), UINT8_C(0x12)  /* MOV.L R1,@R0; load/replacement starts with zero registers */
     };
+    static const uint8_t unsupported[] = {UINT8_C(0xff), UINT8_C(0xff)};
     uint8_t observation[4];
     vs_advance_result result;
     vs_instance_state state;
@@ -546,6 +547,16 @@ static int test_reset_replacement_and_instance_isolation(void)
         failure_detail = "reset should clear RAM, image, wait/fault and total ticks while preserving generation";
         goto done;
     }
+    if (vs_instance_load(instance_a, unsupported, sizeof(unsupported), 0U, 0U) != VS_OK ||
+        vs_instance_advance(instance_a, 1U, &result) != VS_OK ||
+        result.stop_reason != VS_ADVANCE_STOP_GUEST_FAULT ||
+        vs_instance_reset(instance_a) != VS_OK || vs_instance_get_state(instance_a, &state) != VS_OK ||
+        state.reset_generation != UINT64_C(2) ||
+        vs_instance_advance(instance_a, 1U, &result) != VS_OK ||
+        !result_is(&result, 1U, 0U, 0U, VS_ADVANCE_STOP_NO_IMAGE)) {
+        failure_detail = "reset should clear a sticky guest fault and restart total ticks";
+        goto done;
+    }
     if (vs_instance_load(instance_b, store_zero_register, sizeof(store_zero_register), 0U, 0U) != VS_OK ||
         vs_instance_read_memory(instance_b, 64U, observation, sizeof(observation)) != VS_OK ||
         observation[3] != UINT8_C(0) ||
@@ -555,6 +566,17 @@ static int test_reset_replacement_and_instance_isolation(void)
         observation[0] != UINT8_C(0) || observation[1] != UINT8_C(0) ||
         observation[2] != UINT8_C(0) || observation[3] != UINT8_C(0)) {
         failure_detail = "successful replacement should clear memory/registers/wait/fault and restart total ticks";
+        goto done;
+    }
+    if (vs_instance_load(instance_b, writes_five, sizeof(writes_five), 0U, 0U) != VS_OK ||
+        vs_instance_advance(instance_b, 4U, &result) != VS_OK ||
+        !result_is(&result, 4U, 4U, 4U, VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT) ||
+        vs_instance_destroy(&instance_a) != VS_OK || instance_a != NULL ||
+        vs_instance_advance(instance_b, 1U, &result) != VS_OK ||
+        !result_is(&result, 1U, 0U, 4U, VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT) ||
+        vs_instance_read_memory(instance_b, 64U, observation, sizeof(observation)) != VS_OK ||
+        observation[3] != UINT8_C(5)) {
+        failure_detail = "destroying one instance should leave the other waiting with independent RAM";
         goto done;
     }
     passed = 1;
