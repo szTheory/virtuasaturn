@@ -232,6 +232,36 @@ authentication, content truth, provenance or rights.
 
 ### Authored data and evidence
 
+Validation order is part of the refusal contract. Required null pointers come
+first, then unsupported profile on every media operation. A descriptor's track
+pointer is required even when its count/kind is otherwise invalid. Nonempty
+media supply/read buffers are never nullable, even for a zero supplied size or
+capacity. Every refusal preserves guest state, input/SCU schedules, mount,
+pending and ready data, all caller bytes and output-size/record sentinels.
+
+| Operation | Ordered checks after pointer/profile admission | Recovery |
+|---|---|---|
+| Replace | Unknown kind: `UNSUPPORTED`; zero track count: `INVALID_ARGUMENT`; over 4: `LIMIT_EXCEEDED`; each zero count, end overflow, order/overlap: `INVALID_ARGUMENT`/`OVERFLOW`; checked sum then total over 256: `OVERFLOW`/`LIMIT_EXCEEDED`; generation exhausted: `OVERFLOW` | Correct the complete candidate; old mount and both work slots remain usable. |
+| Request | Zero count: `INVALID_ARGUMENT`; over 4: `LIMIT_EXCEEDED`; end overflow: `OVERFLOW`; no mount: `NOT_READY`; unmapped/cross-track: `INVALID_ARGUMENT`; occupied pending slot: `LIMIT_EXCEEDED`; exhausted request ID: `OVERFLOW` | Mount or correct range; complete existing pending request. Exhausted IDs require a new instance. |
+| Supply | No pending: `NOT_READY`; any ticket field mismatch: `INVALID_ARGUMENT`; nonexact length: `INVALID_ARGUMENT` | Supply exact current ticket and length; previous ready data is retained. |
+| Read | No ready: `NOT_READY`; any ticket mismatch: `INVALID_ARGUMENT`; capacity too small: `LIMIT_EXCEEDED` | Supply data first or use ready ticket and enough capacity; no partial copy or size negotiation. |
+| Get | Copy initialized fixed record | All identity/layout fields are zero when absent except generation. |
+| Eject | Absent succeeds before counter check; mounted exhausted generation: `OVERFLOW` | Exhaustion preserves old mount; absent repeated eject remains a no-op. |
+
+Statuses in this table use the `VS_` prefix in C. Full descriptor layout
+validation precedes its total-capacity limit, including when an earlier track
+already exceeds that limit. No ticket field comparison uses structure padding.
+
+The public media test compares fresh equal-history peers after each refusal
+family with sampled input, future input/SCU work, old ready data and a newer
+pending request. It compares copied identity, ticket/range/data, guest memory,
+time, instruction and transfer results, and unavailable A/V. Reset/load tests
+separately exercise their intentional execution clearing. The existing private
+`execution_overflow.c` seam injects unreachable counters to verify last issuance,
+full-state exhaustion refusal with simultaneous pending/ready data, absent
+eject, and retained counters plus legacy reset-generation wrap. This is private
+boundary evidence, not a claim that billions of public calls were executed.
+
 `tests/media_contract.c` contains an original C recipe:
 `byte[i] = (sector*17 + i*3 + 0x5a) modulo 256`, using bounded unsigned operands.
 The canonical CMake build compiles the test; it creates bytes in memory at run

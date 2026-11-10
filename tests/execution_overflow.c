@@ -196,6 +196,61 @@ static int test_shared_fetch_permissions(void)
     return 1;
 }
 
+static int test_media_counter_limits(void)
+{
+    static const uint8_t image[]={0,9,0,0x1b};
+    const vs_media_track track={0,8};
+    const vs_media_descriptor d={VS_MEDIA_AUTHORED_BLOCKS,{0x41},&track,1};
+    const vs_input_event event={4,5};
+    const vs_scu_transfer transfer={5,0x06000000,0x05c00000,4};
+    vs_instance *m=NULL;
+    vs_instance before;
+    vs_media_ticket ready,pending,out,sentinel={{0xa5},11,22,33,44};
+    uint8_t bytes[2048],readback[2048];
+    size_t size=77;
+    int passed=0;
+    (void)memset(bytes,0x5a,sizeof(bytes));
+    if(vs_instance_create(VS_PROFILE_SHARED_DIAGNOSTIC,&m)!=VS_OK ||
+       vs_instance_load_shared(m,image,sizeof(image),0,0)!=VS_OK ||
+       vs_instance_schedule_input(m,&event,1)!=VS_OK ||
+       vs_instance_schedule_scu_transfer(m,&transfer)!=VS_OK) goto done;
+    m->media.mount_generation=UINT64_MAX-1;
+    if(vs_instance_media_replace(m,&d)!=VS_OK || m->media.mount_generation!=UINT64_MAX) goto done;
+    if(vs_instance_media_request(m,0,1,&ready)!=VS_OK ||
+       vs_instance_media_supply(m,&ready,bytes,sizeof(bytes))!=VS_OK ||
+       vs_instance_media_request(m,1,1,&pending)!=VS_OK) goto done;
+    (void)memcpy(&before,m,sizeof(before));
+    /* Mounted generation exhaustion preserves old layout plus BOTH work slots. */
+    if(vs_instance_media_replace(m,&d)!=VS_OVERFLOW || memcmp(&before,m,sizeof(before)) ||
+       vs_instance_media_eject(m)!=VS_OVERFLOW || memcmp(&before,m,sizeof(before))) goto done;
+    if(vs_instance_media_read(m,&ready,readback,sizeof(readback),&size)!=VS_OK || size!=2048 ||
+       memcmp(bytes,readback,sizeof(bytes)) ||
+       vs_instance_media_supply(m,&pending,bytes,sizeof(bytes))!=VS_OK) goto done;
+    m->last_request_id=UINT64_MAX-1;
+    if(vs_instance_media_request(m,2,1,&pending)!=VS_OK || pending.request_id!=UINT64_MAX ||
+       vs_instance_media_supply(m,&pending,bytes,sizeof(bytes))!=VS_OK) goto done;
+    out=sentinel;
+    (void)memcpy(&before,m,sizeof(before));
+    if(vs_instance_media_request(m,3,1,&out)!=VS_OVERFLOW || memcmp(&before,m,sizeof(before)) ||
+       memcmp(out.media_id,sentinel.media_id,16) || out.mount_generation!=11 ||
+       out.request_id!=22 || out.first_sector!=33 || out.sector_count!=44) goto done;
+    m->reset_generation=UINT64_MAX;
+    if(vs_instance_reset(m)!=VS_OK || m->reset_generation!=0 ||
+       m->last_request_id!=UINT64_MAX || m->media.mount_generation!=UINT64_MAX ||
+       !m->media.mounted || m->media.track_count!=1 || m->media.tracks[0].sector_count!=8 ||
+       m->media_pending || m->media_ready) goto done;
+    if(vs_instance_load_shared(m,image,sizeof(image),0,0)!=VS_OK ||
+       m->last_request_id!=UINT64_MAX || m->media.mount_generation!=UINT64_MAX || !m->media.mounted) goto done;
+    /* No transition is needed when already absent, even at exhausted generation. */
+    m->media=(vs_media_info){0}; m->media.mount_generation=UINT64_MAX;
+    (void)memcpy(&before,m,sizeof(before));
+    if(vs_instance_media_eject(m)!=VS_OK || memcmp(&before,m,sizeof(before))) goto done;
+    passed=1;
+done:
+    if(m!=NULL) (void)vs_instance_destroy(&m);
+    return passed;
+}
+
 int main(void)
 {
     int running = test_running_overflow();
@@ -203,13 +258,15 @@ int main(void)
     int faulted = test_faulted_overflow();
     int shared = test_shared_preflight();
     int fetch = test_shared_fetch_permissions();
+    int media = test_media_counter_limits();
 
     (void)puts("TAP version 13");
-    (void)puts("1..5");
+    (void)puts("1..6");
     report("running total overflow preserves result and machine", running, 1U);
     report("waiting total overflow checks the full request", waiting, 2U);
     report("faulted total overflow checks the full request", faulted, 3U);
     report("shared counter overflow preserves full state in every terminal mode", shared, 4U);
     report("shared instruction fetch excludes data windows and misalignment", fetch, 5U);
-    return running && waiting && faulted && shared && fetch ? 0 : 1;
+    report("private media counters refuse exhaustion with full state preserved",media,6U);
+    return running && waiting && faulted && shared && fetch && media ? 0 : 1;
 }

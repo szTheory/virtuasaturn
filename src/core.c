@@ -100,10 +100,10 @@ vs_status vs_instance_media_replace(vs_instance *instance, const vs_media_descri
         if (n != 0 && track.first_sector < previous_end) return VS_INVALID_ARGUMENT;
         if (track.sector_count > UINT64_MAX - candidate.total_sectors) return VS_OVERFLOW;
         candidate.total_sectors += track.sector_count;
-        if (candidate.total_sectors > VS_MEDIA_SECTOR_CAPACITY) return VS_LIMIT_EXCEEDED;
         candidate.tracks[n] = track;
         previous_end = track.first_sector + track.sector_count;
     }
+    if (candidate.total_sectors > VS_MEDIA_SECTOR_CAPACITY) return VS_LIMIT_EXCEEDED;
     if (instance->media.mount_generation == UINT64_MAX) return VS_OVERFLOW;
     candidate.mounted = 1;
     candidate.mount_generation = instance->media.mount_generation + 1;
