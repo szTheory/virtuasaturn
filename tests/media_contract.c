@@ -275,6 +275,40 @@ static int layout_and_missing(void)
     return 1;
 }
 
+static int missing_peers(void)
+{
+    for(unsigned int mode=0;mode<3;++mode) {
+        vs_instance *a=NULL,*b=NULL;
+        vs_media_ticket ar={{0},0,0,0,0},ap=ar,br=ar,bp=ar,t={{0xa5},11,22,33,44};
+        const vs_media_ticket sentinel=t;
+        const vs_media_track tracks[]={{0,8},{16,8}};
+        const vs_media_descriptor d={VS_MEDIA_AUTHORED_BLOCKS,{0x41,0x42},tracks,2};
+        uint8_t bytes[2048],out[2048]; size_t size=77;
+        CHECK(running_prepare(&a) && running_prepare(&b));
+        sectors(bytes,0,1); (void)memset(out,0xa5,sizeof(out));
+        if(mode!=0) CHECK(vs_instance_media_replace(a,&d)==VS_OK && vs_instance_media_replace(b,&d)==VS_OK);
+        if(mode==1) {
+            CHECK(vs_instance_media_request(a,0,1,&ar)==VS_OK && vs_instance_media_request(b,0,1,&br)==VS_OK);
+            CHECK(vs_instance_media_supply(a,&ar,bytes,sizeof(bytes))==VS_OK && vs_instance_media_supply(b,&br,bytes,sizeof(bytes))==VS_OK);
+            CHECK(vs_instance_media_supply(a,&ar,bytes,sizeof(bytes))==VS_NOT_READY);
+        } else if(mode==0) {
+            CHECK(vs_instance_media_request(a,0,1,&t)==VS_NOT_READY && ticket_equal(&t,&sentinel));
+            CHECK(vs_instance_media_replace(a,&d)==VS_OK && vs_instance_media_replace(b,&d)==VS_OK);
+        } else {
+            CHECK(vs_instance_media_read(a,&ar,out,sizeof(out),&size)==VS_NOT_READY && size==77);
+            for(size_t i=0;i<sizeof(out);++i) CHECK(out[i]==0xa5);
+        }
+        if(mode!=1) {
+            CHECK(vs_instance_media_request(a,0,1,&ar)==VS_OK && vs_instance_media_request(b,0,1,&br)==VS_OK);
+            CHECK(vs_instance_media_supply(a,&ar,bytes,sizeof(bytes))==VS_OK && vs_instance_media_supply(b,&br,bytes,sizeof(bytes))==VS_OK);
+        }
+        CHECK(vs_instance_media_request(a,1,1,&ap)==VS_OK && vs_instance_media_request(b,1,1,&bp)==VS_OK);
+        CHECK(media_continuation(a,b,&ar,&ap,&br,&bp));
+        CHECK(vs_instance_destroy(&a)==VS_OK && vs_instance_destroy(&b)==VS_OK);
+    }
+    return 1;
+}
+
 static int lifecycle(void)
 {
     for(unsigned int route=0;route<4;++route) {
@@ -326,12 +360,13 @@ int main(void)
 {
     int copied=copied_path();
     int precedence=descriptor_precedence();
-    int refusals=refusal_peers(),bounds=layout_and_missing(),life=lifecycle();
-    (void)puts("TAP version 13\n1..5");
+    int refusals=refusal_peers(),bounds=layout_and_missing(),life=lifecycle(),missing=missing_peers();
+    (void)puts("TAP version 13\n1..6");
     (void)printf("%s 1 - copied authored media public path\n",copied?"ok":"not ok");
     (void)printf("%s 2 - complete layout precedes summed capacity\n",precedence?"ok":"not ok");
     (void)printf("%s 3 - refusal sentinels and matched active continuation\n",refusals?"ok":"not ok");
     (void)printf("%s 4 - exact layout bounds missing and unsupported precedence\n",bounds?"ok":"not ok");
     (void)printf("%s 5 - lifecycle invalidates work and retains specified state\n",life?"ok":"not ok");
-    return copied && precedence && refusals && bounds && life?0:1;
+    (void)printf("%s 6 - not-ready refusals preserve active peer continuation\n",missing?"ok":"not ok");
+    return copied && precedence && refusals && bounds && life && missing?0:1;
 }
