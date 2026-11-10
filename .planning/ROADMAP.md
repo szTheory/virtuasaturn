@@ -66,8 +66,8 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
   3. Repeated isolated runs with identical profile, content, input and budgets match in semantic results and implemented raw outputs; reports state that repeatability does not establish hardware accuracy.
   4. Deliberate negative controls separately expose wrong expectations, missing/malformed output, timeout, boot/guest failure, crash and harness failure; skipped evidence never becomes a pass.
   5. Each run records build/profile identity, content provenance, input schedule, time bounds, expected-result origin and unsupported behavior in a machine-readable evidence record without protected content or private paths.
-**Plans:** 2 plans
-- [ ] 03-01-PLAN.md — Shared-profile dual-SH-2/SCU/input causal execution and refusal-safe deterministic bounds.
+**Plans:** 1/2 plans executed
+- [x] 03-01-PLAN.md — Shared-profile dual-SH-2/SCU/input causal execution and refusal-safe deterministic bounds.
 - [ ] 03-02-PLAN.md — Original interaction fixture, three-run complete evidence and real bounded failure-classifier controls.
 
 ### Phase 4: Bounded Media and Refusal-Safe Lifecycle
@@ -104,7 +104,7 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
 |-------|----------------|--------|-----------|
 | 1. Executable Instance and Profile Contract | 2/2 | Complete    | 2026-11-09 |
 | 2. Bounded SH-2 Diagnostic Execution | 2/2 | Complete    | 2026-11-09 |
-| 3. Shared-Machine Interaction Evidence | 0/TBD | Not started | - |
+| 3. Shared-Machine Interaction Evidence | 1/2 | In Progress | - |
 | 4. Bounded Media and Refusal-Safe Lifecycle | 0/TBD | Not started | - |
 | 5. Installed Consumer and Milestone Qualification | 0/TBD | Not started | - |
 

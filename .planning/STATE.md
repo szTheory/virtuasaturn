@@ -5,16 +5,16 @@ milestone_name: Diagnostic Proof
 current_phase: 3
 current_phase_name: Shared-Machine Interaction Evidence
 status: planning
-stopped_at: Phase 2 complete, ready to plan Phase 3
-last_updated: "2026-11-10T04:05:06.545Z"
+stopped_at: Completed 03-01-PLAN.md; ready for 03-02
+last_updated: "2026-11-10T04:46:54.010Z"
 last_activity: 2026-11-09
 last_activity_desc: Phase 2 complete, transitioned to Phase 3
-state_head: a9e6c2653c4a5a69ccf727de8a288d8cc4b10742
+state_head: 3f9dc46bd14c35736fe62c612b9ffcf179b8d573
 progress:
   total_phases: 5
   completed_phases: 2
-  total_plans: 4
-  completed_plans: 4
+  total_plans: 6
+  completed_plans: 5
   percent: 40
 ---
 
@@ -59,6 +59,7 @@ Progress: [████░░░░░░] 40%
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 02 P01 | 24 min | 3 tasks | 10 files |
+| Phase 03 P01 | 11min | 3 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -75,6 +76,8 @@ Decisions are logged in PROJECT.md Key Decisions table. Current planning default
 - [Phase 02]: Use the direct-diagnostic profile with 4096-byte image/memory bounds and one synthetic dispatch tick per attempted instruction; these do not specify Saturn hardware timing.
 - [Phase 02]: Keep guest registers and decoder private; expose copied image loading, byte reads, bounded advancement, and explicit wait/fault results.
 - [Phase 02]: Validate complete API and guest-memory ranges before mutation; full-request counter overflow refusal preserves state and result storage.
+- [Phase 03]: Preserve legacy profile admission and ticks; shared timestamps apply input, SCU, master, slave using one decoder and two contexts.
+- [Phase 03]: SCU admission carries configuration only; execution reads current guest bytes. Logical pad and scheduler timing are diagnostic policy; A/V remains unavailable.
 
 ### Pending Todos
 
@@ -96,6 +99,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-10T02:54:48.720Z
-Stopped at: Phase 2 complete, ready to plan Phase 3
+Last session: 2026-11-10T04:46:53.923Z
+Stopped at: Completed 03-01-PLAN.md; ready for 03-02
 Resume file: None
