@@ -156,12 +156,120 @@ static int check_capability_and_copy_contract(void)
     return 1;
 }
 
-int main(void)
+static int read_bounded_fixture(const char *path, uint8_t *image, size_t capacity,
+                                size_t *out_size)
 {
-    const int passed = check_capability_and_copy_contract();
+    FILE *stream = fopen(path, "rb");
+    size_t amount;
+    int read_error;
+    int close_error;
+
+    if (stream == NULL) return 0;
+    amount = fread(image, 1U, capacity + 1U, stream);
+    read_error = ferror(stream);
+    close_error = fclose(stream);
+    if (read_error != 0 || close_error != 0 || amount == 0U || amount > capacity) return 0;
+    *out_size = amount;
+    return 1;
+}
+
+static uint32_t read_u32_be_test(const uint8_t bytes[4])
+{
+    return ((uint32_t)bytes[0] << 24U) | ((uint32_t)bytes[1] << 16U) |
+           ((uint32_t)bytes[2] << 8U) | (uint32_t)bytes[3];
+}
+
+static int frame_word_is(const uint8_t *pixels, size_t x, size_t y, uint16_t expected)
+{
+    const size_t offset = y * 640U + x * 2U;
+    return pixels[offset] == (uint8_t)(expected >> 8U) &&
+           pixels[offset + 1U] == (uint8_t)expected;
+}
+
+static int check_assembled_fixture(const char *path, int wrong_pixel)
+{
+    static const uint64_t total_bound = UINT64_C(2000000);
+    static const uint32_t completion_value = UINT32_C(0x56535031);
+    uint8_t image[VS_DIRECT_LOAD_IMAGE_CAPACITY + 1U];
+    uint8_t marker_bytes[4] = {0};
+    uint8_t *pixels = malloc(FRAME_BYTES + FRAME_CANARY);
+    size_t image_size = 0U;
+    uint64_t attempted = 0U;
+    uint64_t marker_tick = 0U;
+    uint64_t target_frame = 0U;
+    int marker_seen = 0;
+    vs_instance *instance = NULL;
+    vs_advance_result result = {0};
+    vs_video_frame_info info = {0};
+    vs_status copy_status = VS_NOT_READY;
+
+    CHECK(pixels != NULL);
+    CHECK(read_bounded_fixture(path, image, VS_DIRECT_LOAD_IMAGE_CAPACITY, &image_size));
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD, &instance) == VS_OK);
+    CHECK(vs_instance_load_direct(instance, image, image_size, GUEST_BASE, GUEST_BASE) == VS_OK);
+    (void)memset(pixels, 0xa5, FRAME_BYTES + FRAME_CANARY);
+
+    while (attempted < total_bound) {
+        const uint64_t remaining = total_bound - attempted;
+        const uint64_t request = remaining < VS_DIRECT_LOAD_TICKS_PER_CALL ?
+                                 remaining : VS_DIRECT_LOAD_TICKS_PER_CALL;
+        CHECK(vs_instance_advance(instance, request, &result) == VS_OK);
+        CHECK(result.consumed_ticks != 0U && result.consumed_ticks <= request &&
+              result.stop_reason != VS_ADVANCE_STOP_GUEST_FAULT &&
+              result.fault_kind == VS_GUEST_FAULT_NONE);
+        attempted += result.consumed_ticks;
+        CHECK(attempted <= total_bound && result.total_ticks == attempted &&
+              result.total_instructions == attempted);
+        CHECK(vs_instance_read_memory(instance, UINT32_C(0x06020100), marker_bytes,
+                                      sizeof(marker_bytes)) == VS_OK);
+        if (!marker_seen && read_u32_be_test(marker_bytes) == completion_value) {
+            marker_seen = 1;
+            marker_tick = attempted;
+            target_frame = marker_tick / UINT64_C(1024) +
+                           (marker_tick % UINT64_C(1024) == 0U ? UINT64_C(0) : UINT64_C(1));
+        }
+        if (marker_seen) {
+            copy_status = vs_instance_copy_video_frame(instance, pixels,
+                                                        FRAME_BYTES + FRAME_CANARY, &info);
+            CHECK(copy_status == VS_OK || copy_status == VS_NOT_READY);
+            if (copy_status == VS_OK && info.frame_id >= target_frame) break;
+        }
+        CHECK(result.stop_reason == VS_ADVANCE_STOP_BUDGET_EXHAUSTED);
+    }
+    CHECK(marker_seen && copy_status == VS_OK && info.frame_id >= target_frame);
+    CHECK(info.width == 320U && info.height == 224U && info.row_stride_bytes == 640U);
+    CHECK(frame_word_is(pixels, 0U, 0U, wrong_pixel ? UINT16_C(0x001e) : UINT16_C(0x001f)));
+    CHECK(frame_word_is(pixels, 1U, 0U, UINT16_C(0x03e0)));
+    CHECK(frame_word_is(pixels, 0U, 1U, UINT16_C(0x7c00)));
+    CHECK(frame_word_is(pixels, 0U, 223U, UINT16_C(0x03ff)));
+    CHECK(frame_word_is(pixels, 319U, 223U, UINT16_C(0x7fff)));
+    CHECK(frame_word_is(pixels, 2U, 0U, UINT16_C(0x0000)));
+    for (size_t index = FRAME_BYTES; index < FRAME_BYTES + FRAME_CANARY; ++index)
+        CHECK(pixels[index] == 0xa5U);
+    CHECK(vs_instance_destroy(&instance) == VS_OK);
+    free(pixels);
+    return 1;
+}
+
+int main(int argc, char **argv)
+{
+    const int have_fixture = argc >= 3 && strcmp(argv[1], "--fixture") == 0;
+    const int wrong_pixel = argc == 4 && strcmp(argv[3], "--wrong-pixel") == 0;
+    int literal_passed;
+    int fixture_passed = 1;
+
+    if ((!have_fixture && argc != 1) || (have_fixture && argc != 3 && !wrong_pixel)) return 2;
+    literal_passed = check_capability_and_copy_contract();
+    if (have_fixture) fixture_passed = check_assembled_fixture(argv[2], wrong_pixel);
     (void)puts("TAP version 13");
-    (void)puts("1..1");
-    (void)puts(passed ? "ok 1 - guest-configured NBG0 frame is copied through the public API" :
-                        "not ok 1 - guest-configured NBG0 frame is copied through the public API");
-    return passed ? 0 : 1;
+    (void)puts(have_fixture ? "1..2" : "1..1");
+    (void)puts(literal_passed ?
+               "ok 1 - literal guest configures NBG0 through the public API" :
+               "not ok 1 - literal guest configures NBG0 through the public API");
+    if (have_fixture) {
+        (void)puts(fixture_passed ?
+                   "ok 2 - assembled bitmap fixture matches independent crop literals" :
+                   "not ok 2 - assembled bitmap fixture matches independent crop literals");
+    }
+    return literal_passed && fixture_passed ? 0 : 1;
 }

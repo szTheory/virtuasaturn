@@ -103,11 +103,16 @@ def main():
         report["tracer_fixture_identities"]={name:dict(
             path=f"build/{mode}/fixtures/sh2-tracer/{name}",byte_length=(tracer/name).stat().st_size,
             sha256=sha(tracer/name)) for name in generated}
+        vdp2=build/"fixtures"/"vdp2-frame"
+        vdp2_generated=("program.bin","program.elf","program.map","program.lst","build-evidence.json")
+        report["vdp2_frame_fixture_identities"]={name:dict(
+            path=f"build/{mode}/fixtures/vdp2-frame/{name}",byte_length=(vdp2/name).stat().st_size,
+            sha256=sha(vdp2/name)) for name in vdp2_generated}
         files=["CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","src/core.c","src/headless.c",
                "include/virtuasaturn/core.h","scripts/check.sh","scripts/check.py",
                "scripts/build_sh2_tracer.py","tests/installed/CMakeLists.txt","tests/installed/consumer.c",
                "tests/installed_consumer.py","tests/interaction_record.py","tests/headless_record.py",
-               "tests/tracer_record.py"]
+               "tests/tracer_record.py","tests/vdp2_frame_contract_runner.py"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.c"))
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests/fixtures").glob("*/*") if p.is_file())
         report["identities"]={name:sha(ROOT/name) for name in files}
@@ -116,7 +121,10 @@ def main():
                              "ctest_result":sha(junit),
                              "tracer_raw_image":sha(tracer/"program.bin"),
                              "tracer_elf":sha(tracer/"program.elf"),
-                             "tracer_build_evidence":sha(tracer/"build-evidence.json")}
+                             "tracer_build_evidence":sha(tracer/"build-evidence.json"),
+                             "vdp2_frame_raw_image":sha(vdp2/"program.bin"),
+                             "vdp2_frame_elf":sha(vdp2/"program.elf"),
+                             "vdp2_frame_build_evidence":sha(vdp2/"build-evidence.json")}
         report["status"]="pass"
     except Exception as error:
         report["failure"]=str(error) if type(error) is ValueError and str(error).replace("_","").isalnum() else "check_exception"

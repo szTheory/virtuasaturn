@@ -127,6 +127,38 @@ if(BUILD_TESTING)
     add_custom_target(sh2_tracer_fixture DEPENDS "${SH2_TRACER_FIXTURE}")
     add_dependencies(virtuasaturn-headless sh2_tracer_fixture)
 
+    set(VDP2_FRAME_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/vdp2-frame")
+    set(VDP2_FRAME_FIXTURE "${VDP2_FRAME_FIXTURE_DIR}/program.bin")
+    add_custom_command(
+        OUTPUT "${VDP2_FRAME_FIXTURE}"
+        BYPRODUCTS
+            "${VDP2_FRAME_FIXTURE_DIR}/program.o"
+            "${VDP2_FRAME_FIXTURE_DIR}/program.elf"
+            "${VDP2_FRAME_FIXTURE_DIR}/program.map"
+            "${VDP2_FRAME_FIXTURE_DIR}/program.lst"
+            "${VDP2_FRAME_FIXTURE_DIR}/sections.txt"
+            "${VDP2_FRAME_FIXTURE_DIR}/readelf.txt"
+            "${VDP2_FRAME_FIXTURE_DIR}/build-evidence.json"
+            "${VDP2_FRAME_FIXTURE_DIR}/repeat/program.o"
+            "${VDP2_FRAME_FIXTURE_DIR}/repeat/program.elf"
+            "${VDP2_FRAME_FIXTURE_DIR}/repeat/program.bin"
+            "${VDP2_FRAME_FIXTURE_DIR}/repeat/program.map"
+            "${VDP2_FRAME_FIXTURE_DIR}/repeat/program.lst"
+            "${VDP2_FRAME_FIXTURE_DIR}/repeat/sections.txt"
+            "${VDP2_FRAME_FIXTURE_DIR}/repeat/readelf.txt"
+        COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
+            --fixture vdp2-frame --output-dir "${VDP2_FRAME_FIXTURE_DIR}" --verify --self-test
+        DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/vdp2-frame/program.s"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/vdp2-frame/manifest.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/workram-h.ld"
+            ${SH2_TRACER_TOOL_DEPENDENCIES}
+        VERBATIM
+    )
+    add_custom_target(vdp2_frame_fixture DEPENDS "${VDP2_FRAME_FIXTURE}")
+
     set(SHARED_INTERACTION_FIXTURE "${CMAKE_CURRENT_BINARY_DIR}/fixtures/shared-interaction/program.bin")
     add_custom_command(
         OUTPUT "${SHARED_INTERACTION_FIXTURE}"
@@ -192,7 +224,12 @@ if(BUILD_TESTING)
 
     add_executable(vdp2_frame_contract tests/vdp2_frame_contract.c)
     target_link_libraries(vdp2_frame_contract PRIVATE virtuasaturn)
-    add_test(NAME vdp2_frame_contract COMMAND vdp2_frame_contract)
+    add_dependencies(vdp2_frame_contract vdp2_frame_fixture)
+    add_test(NAME vdp2_frame_contract
+        COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/vdp2_frame_contract_runner.py"
+            --runner $<TARGET_FILE:vdp2_frame_contract>
+            --fixture "${VDP2_FRAME_FIXTURE}")
     set_tests_properties(vdp2_frame_contract PROPERTIES TIMEOUT 10)
     add_dependencies(direct_load_contract sh2_tracer_fixture)
     add_test(NAME direct_load_assembled

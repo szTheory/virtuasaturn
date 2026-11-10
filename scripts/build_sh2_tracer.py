@@ -20,7 +20,17 @@ import unittest
 sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "tests/fixtures/sh2-tracer"
+FIXTURE_SPECS = {
+    "sh2-tracer": {
+        "directory": ROOT / "tests/fixtures/sh2-tracer",
+        "linker": ROOT / "tests/fixtures/sh2-tracer/workram-h.ld",
+    },
+    "vdp2-frame": {
+        "directory": ROOT / "tests/fixtures/vdp2-frame",
+        "linker": ROOT / "tests/fixtures/sh2-tracer/workram-h.ld",
+    },
+}
+SCRIPT = FIXTURE_SPECS["sh2-tracer"]["directory"]
 MANIFEST_PATH = SCRIPT / "manifest.json"
 DEFAULT_TOOL_ROOT = ROOT / "build/research-sh2-toolchain/work/sh-elf"
 EXPECTED_VERSION = "2.47.20260726"
@@ -59,6 +69,30 @@ EXPECTED_RESULTS = {
     0x0602003C: 0x0000000B,
     0x06020040: 0xFFFFFF80,
 }
+VDP2_REGISTER_TUPLE = {
+    "tvmd": "0x8000", "ramctl": "0x0000", "cyca0l": "0x44ef", "cyca0u": "0xffff",
+    "bgon": "0x0101", "chctla": "0x0032", "mpofn": "0x0000", "prina": "0x0001",
+    "scroll_words": "zero at 0x70, 0x72, 0x74, and 0x76",
+    "x_increment_16_16": "0x00010000", "y_increment_16_16": "0x00010000",
+}
+VDP2_EXPECTED_PIXELS = [
+    {"x": 0, "y": 0, "source_address": "0x05e00000", "rgb555": "0x001f",
+     "bytes": "001f", "visible": True, "meaning": "red; first visible pixel"},
+    {"x": 1, "y": 0, "source_address": "0x05e00002", "rgb555": "0x03e0",
+     "bytes": "03e0", "visible": True, "meaning": "green; adjacent visible pixel"},
+    {"x": 0, "y": 1, "source_address": "0x05e00400", "rgb555": "0x7c00",
+     "bytes": "7c00", "visible": True, "meaning": "blue; adjacent backing row"},
+    {"x": 0, "y": 223, "source_address": "0x05e37c00", "rgb555": "0x03ff",
+     "bytes": "03ff", "visible": True, "meaning": "yellow; first pixel on last visible row"},
+    {"x": 319, "y": 223, "source_address": "0x05e37e7e", "rgb555": "0x7fff",
+     "bytes": "7fff", "visible": True, "meaning": "white; last visible pixel"},
+    {"x": 320, "y": 0, "source_address": "0x05e00280", "rgb555": "0x7c1f",
+     "bytes": "7c1f", "visible": False, "meaning": "magenta horizontal crop sentinel"},
+    {"x": 0, "y": 224, "source_address": "0x05e38000", "rgb555": "0x7fe0",
+     "bytes": "7fe0", "visible": False, "meaning": "cyan vertical crop sentinel"},
+]
+VDP2_GOLDEN_OPCODES = ((0x2101, "mov.w"), (0x2102, "mov.l"), (0x3323, "cmp/ge"),
+                       (0x8bfa, "bf"), (0xaffe, "bra"), (0x0009, "nop"))
 
 
 class AdmissionError(RuntimeError):
@@ -442,7 +476,7 @@ def validate_literal_bytes(binary: bytes, manifest: dict[str, object]) -> None:
         require(binary[offset:offset + len(expected)] == expected, "literal_bytes_mismatch")
 
 
-def validate_manifest(manifest: dict[str, object], source: bytes, linker: bytes) -> None:
+def validate_tracer_manifest(manifest: dict[str, object], source: bytes, linker: bytes) -> None:
     require(manifest.get("schema_version") == 1, "manifest_schema_unsupported")
     identity = manifest.get("source_identity")
     require(isinstance(identity, dict), "manifest_source_identity_missing")
@@ -463,7 +497,115 @@ def validate_manifest(manifest: dict[str, object], source: bytes, linker: bytes)
             "manifest_signature_trust_limit_missing")
 
 
-def verify_product(directory: Path, manifest: dict[str, object], versions: dict[str, str]) -> dict[str, object]:
+def validate_vdp2_manifest(manifest: dict[str, object], source: bytes, linker: bytes) -> None:
+    require(manifest.get("schema_version") == 1, "manifest_schema_unsupported")
+    require(manifest.get("fixture_name") == "original-sh2-vdp2-nbg0-frame-contract",
+            "vdp2_fixture_name_mismatch")
+    identity = manifest.get("source_identity")
+    require(isinstance(identity, dict), "manifest_source_identity_missing")
+    require(identity.get("program") == "tests/fixtures/vdp2-frame/program.s" and
+            identity.get("program_sha256") == sha256_bytes(source), "manifest_source_digest_mismatch")
+    require(identity.get("linker_script") == "tests/fixtures/sh2-tracer/workram-h.ld" and
+            identity.get("linker_script_sha256") == sha256_bytes(linker), "manifest_linker_digest_mismatch")
+    provenance = manifest.get("toolchain_provenance")
+    require(isinstance(provenance, dict) and provenance.get("version") == EXPECTED_VERSION and
+            provenance.get("archive_sha256") ==
+            "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+            "manifest_tool_provenance_mismatch")
+    trust = provenance.get("signature_trust")
+    require(isinstance(trust, dict) and trust.get("local_key_trust") == "unknown",
+            "manifest_signature_trust_limit_missing")
+    memory = manifest.get("memory_contract")
+    require(isinstance(memory, dict), "vdp2_memory_contract_missing")
+    require(memory.get("elf_entry") == "0x06004000" and
+            memory.get("image_region_start") == "0x06004000" and
+            memory.get("image_capacity_bytes") == IMAGE_CAPACITY and
+            memory.get("direct_workram_h_canonical") == ["0x06000000", "0x060fffff"] and
+            memory.get("direct_workram_h_cache_through_alias") == ["0x26000000", "0x260fffff"] and
+            memory.get("vdp2_vram_canonical") == ["0x05e00000", "0x05e3ffff"] and
+            memory.get("vdp2_registers_canonical") == ["0x05f80000", "0x05f800ff"] and
+            memory.get("completion_marker") == {"address": "0x06020100", "value": "0x56535031"} and
+            memory.get("stack_range") == ["0x060f0000", "0x06100000"] and
+            memory.get("stack_bytes") == IMAGE_CAPACITY, "vdp2_memory_contract_mismatch")
+    execution = manifest.get("execution_contract")
+    require(isinstance(execution, dict) and
+            execution.get("max_total_attempted_dispatches") == 2_000_000 and
+            execution.get("max_per_advance_dispatches") == 4096 and
+            "display is off" in str(execution.get("guest_behavior")) and
+            "completion marker" in str(execution.get("guest_behavior")),
+            "vdp2_execution_bound_mismatch")
+    require(manifest.get("vdp2_configuration") == VDP2_REGISTER_TUPLE,
+            "vdp2_register_tuple_mismatch")
+    output = manifest.get("expected_output")
+    require(isinstance(output, dict) and
+            output.get("format") ==
+            "RGB555 big-endian bytes; B[14:10], G[9:5], R[4:0], bit 15 cleared" and
+            output.get("visible_crop") == {
+                "width": 320, "height": 224,
+                "source_stride_bytes": 1024, "output_stride_bytes": 640,
+            } and output.get("pixels") == VDP2_EXPECTED_PIXELS,
+            "vdp2_literal_pixel_oracle_mismatch")
+    artifact = memory.get("image_identity")
+    require(isinstance(artifact, dict) and artifact.get("program_bin_bytes") == 308 and
+            artifact.get("program_bin_sha256") ==
+            "4be6123e77e1be957a0d383820275c948fe3f74b4f4eb84471a171f7218c7719" and
+            artifact.get("program_elf_sha256") ==
+            "2ccb089dbe7554c6878b3dcc9cd4ede8f0ccd38d0ac8cc058d8f5b8a61fe8c05",
+            "vdp2_fixture_identity_mismatch")
+
+
+def validate_manifest(manifest: dict[str, object], source: bytes, linker: bytes,
+                      fixture: str = "sh2-tracer") -> None:
+    if fixture == "sh2-tracer":
+        validate_tracer_manifest(manifest, source, linker)
+    elif fixture == "vdp2-frame":
+        validate_vdp2_manifest(manifest, source, linker)
+    else:
+        raise AdmissionError("unsupported_fixture")
+
+
+def validate_vdp2_golden_opcodes(listing: str) -> list[dict[str, object]]:
+    instructions = parse_listing(listing)
+    for word, mnemonic in VDP2_GOLDEN_OPCODES:
+        require(any(item["word"] == word and item["mnemonic"] == mnemonic for item in instructions),
+                "vdp2_golden_opcode_missing:" + format(word, "04x"))
+    return instructions
+
+
+def verify_vdp2_product(directory: Path, manifest: dict[str, object],
+                        versions: dict[str, str]) -> dict[str, object]:
+    binary = bounded_read(directory / "program.bin", IMAGE_CAPACITY)
+    listing = bounded_text(directory / "program.lst")
+    map_text = bounded_text(directory / "program.map")
+    readelf_text = bounded_text(directory / "readelf.txt")
+    section_text = bounded_text(directory / "sections.txt")
+    layout = parse_layout(map_text, len(binary))
+    validate_layout(layout)
+    validate_header(readelf_text)
+    validate_readelf_symbols(readelf_text, layout)
+    validate_sections(section_text, layout)
+    validate_load_segment(readelf_text, len(binary))
+    instructions = validate_vdp2_golden_opcodes(listing)
+    identity = manifest["memory_contract"]["image_identity"]
+    require(identity["program_bin_bytes"] == len(binary), "vdp2_image_length_mismatch")
+    raw_hash = sha256_bytes(binary)
+    elf_hash = sha256_bytes(bounded_read(directory / "program.elf", 4 * 1024 * 1024))
+    require(identity["program_bin_sha256"] == raw_hash, "vdp2_raw_image_digest_mismatch")
+    require(identity["program_elf_sha256"] == elf_hash, "vdp2_elf_digest_mismatch")
+    return {
+        "layout": layout,
+        "binary_sha256": raw_hash,
+        "elf_sha256": elf_hash,
+        "binary_size": len(binary),
+        "instruction_words": len(instructions),
+        "versions": versions,
+    }
+
+
+def verify_product(directory: Path, manifest: dict[str, object], versions: dict[str, str],
+                   fixture: str = "sh2-tracer") -> dict[str, object]:
+    if fixture == "vdp2-frame":
+        return verify_vdp2_product(directory, manifest, versions)
     binary = bounded_read(directory / "program.bin", IMAGE_CAPACITY)
     listing = bounded_text(directory / "program.lst")
     map_text = bounded_text(directory / "program.map")
@@ -496,10 +638,12 @@ def verify_product(directory: Path, manifest: dict[str, object], versions: dict[
     }
 
 
-def build_once(directory: Path, paths: dict[str, Path]) -> None:
+def build_once(directory: Path, paths: dict[str, Path], fixture: str = "sh2-tracer") -> None:
     directory.mkdir(parents=True, exist_ok=True)
-    source = SCRIPT / "program.s"
-    linker = SCRIPT / "workram-h.ld"
+    spec = FIXTURE_SPECS[fixture]
+    fixture_directory = spec["directory"]
+    source = fixture_directory / "program.s"
+    linker = spec["linker"]
     # Argument arrays avoid shell interpretation and keep all product paths in the chosen output.
     run_bounded([
         str(paths["assembler"]), "--big", "--isa=sh2", "-o", str(directory / "program.o"), str(source)
@@ -573,6 +717,63 @@ def run_self_tests(observations: dict[str, object]) -> list[str]:
     ]
 
 
+ACTIVE_VDP2_MANIFEST: dict[str, object] = {}
+ACTIVE_VDP2_SOURCE = b""
+ACTIVE_VDP2_LINKER = b""
+
+
+class Vdp2AdmissionSelfTests(unittest.TestCase):
+    def test_rejects_changed_pixel_expectation(self) -> None:
+        mutated = json.loads(json.dumps(ACTIVE_VDP2_MANIFEST))
+        mutated["expected_output"]["pixels"][0]["bytes"] = "001e"
+        with self.assertRaises(AdmissionError):
+            validate_vdp2_manifest(mutated, ACTIVE_VDP2_SOURCE, ACTIVE_VDP2_LINKER)
+
+    def test_rejects_changed_register_tuple(self) -> None:
+        mutated = json.loads(json.dumps(ACTIVE_VDP2_MANIFEST))
+        mutated["vdp2_configuration"]["cyca0l"] = "0x44ee"
+        with self.assertRaises(AdmissionError):
+            validate_vdp2_manifest(mutated, ACTIVE_VDP2_SOURCE, ACTIVE_VDP2_LINKER)
+
+    def test_rejects_changed_guest_source_identity(self) -> None:
+        with self.assertRaises(AdmissionError):
+            validate_vdp2_manifest(ACTIVE_VDP2_MANIFEST,
+                                   ACTIVE_VDP2_SOURCE + b"\x00",
+                                   ACTIVE_VDP2_LINKER)
+
+
+def run_vdp2_self_tests(manifest: dict[str, object], source: bytes,
+                        linker: bytes) -> list[str]:
+    ACTIVE_VDP2_MANIFEST.clear()
+    ACTIVE_VDP2_MANIFEST.update(manifest)
+    global ACTIVE_VDP2_SOURCE, ACTIVE_VDP2_LINKER
+    ACTIVE_VDP2_SOURCE = source
+    ACTIVE_VDP2_LINKER = linker
+    stream = io.StringIO()
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(Vdp2AdmissionSelfTests)
+    result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
+    if not result.wasSuccessful():
+        raise AdmissionError("vdp2_admission_self_test_failed")
+    return [
+        "test_rejects_changed_pixel_expectation",
+        "test_rejects_changed_register_tuple",
+        "test_rejects_changed_guest_source_identity",
+    ]
+
+
+def build_argument_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", required=True, help="directory for all generated tool outputs")
+    parser.add_argument("--fixture", choices=tuple(FIXTURE_SPECS), default="sh2-tracer",
+                        help="closed original fixture selector (default: sh2-tracer)")
+    parser.add_argument("--verify", action="store_true",
+                        help="verify map, ELF, listing, raw span and reproducibility")
+    parser.add_argument("--self-test", action="store_true",
+                        help="run negative admission tests on actual observations")
+    parser.add_argument("--tool-root", help="explicit GNU sh-elf tool build root (default: pinned local tree)")
+    return parser
+
+
 def source_bootstrap_note() -> str:
     return ("Use only the explicit local bootstrap recipe in "
             ".planning/phases/06-direct-load-profile-and-sh-2-tracer/06-TOOLS-RESEARCH.md; "
@@ -580,11 +781,7 @@ def source_bootstrap_note() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-dir", required=True, help="directory for all generated tool outputs")
-    parser.add_argument("--verify", action="store_true", help="verify map, ELF, listing, raw span and reproducibility")
-    parser.add_argument("--self-test", action="store_true", help="run negative admission tests on actual observations")
-    parser.add_argument("--tool-root", help="explicit GNU sh-elf tool build root (default: pinned local tree)")
+    parser = build_argument_parser()
     args = parser.parse_args(argv)
     if args.self_test and not args.verify:
         parser.error("--self-test requires --verify")
@@ -597,36 +794,45 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--output-dir must not be the project root or an ancestor")
     tool_root = Path(args.tool_root) if args.tool_root else DEFAULT_TOOL_ROOT
     paths = tool_paths(tool_root)
+    spec = FIXTURE_SPECS[args.fixture]
+    fixture_directory = spec["directory"]
+    source_path = fixture_directory / "program.s"
+    linker_path = spec["linker"]
+    manifest_path = fixture_directory / "manifest.json"
     try:
-        source = bounded_read(SCRIPT / "program.s", INPUT_LIMIT)
-        linker = bounded_read(SCRIPT / "workram-h.ld", INPUT_LIMIT)
-        manifest_bytes = bounded_read(MANIFEST_PATH, INPUT_LIMIT)
+        source = bounded_read(source_path, INPUT_LIMIT)
+        linker = bounded_read(linker_path, INPUT_LIMIT)
+        manifest_bytes = bounded_read(manifest_path, INPUT_LIMIT)
         manifest = json.loads(manifest_bytes.decode("utf-8", errors="strict"))
         require(isinstance(manifest, dict), "manifest_not_object")
-        validate_manifest(manifest, source, linker)
+        validate_manifest(manifest, source, linker, args.fixture)
         versions = inspect_tools(paths)
-        build_once(output, paths)
-        first = verify_product(output, manifest, versions) if args.verify else None
+        build_once(output, paths, args.fixture)
+        first = verify_product(output, manifest, versions, args.fixture) if args.verify else None
         repeat_summary: dict[str, object] | None = None
         if args.verify:
             repeat_dir = output / "repeat"
-            build_once(repeat_dir, paths)
-            repeat_summary = verify_product(repeat_dir, manifest, versions)
+            build_once(repeat_dir, paths, args.fixture)
+            repeat_summary = verify_product(repeat_dir, manifest, versions, args.fixture)
             require(first is not None and first["binary_sha256"] == repeat_summary["binary_sha256"],
                     "raw_image_not_reproducible")
             require(first["elf_sha256"] == repeat_summary["elf_sha256"], "elf_not_reproducible")
         self_tests: list[str] = []
         if args.self_test:
             assert first is not None
-            self_tests = run_self_tests({
-                "layout": first["layout"],
-                "map": bounded_text(output / "program.map"),
-                "readelf": bounded_text(output / "readelf.txt"),
-                "raw_size": first["binary_size"],
-            })
+            if args.fixture == "sh2-tracer":
+                self_tests = run_self_tests({
+                    "layout": first["layout"],
+                    "map": bounded_text(output / "program.map"),
+                    "readelf": bounded_text(output / "readelf.txt"),
+                    "raw_size": first["binary_size"],
+                })
+            else:
+                self_tests = run_vdp2_self_tests(manifest, source, linker)
         evidence: dict[str, object] = {
             "schema_version": 1,
             "status": "admitted" if args.verify else "built_not_admitted",
+            "fixture": args.fixture,
             "tool_versions": versions,
             "tool_root": "explicit --tool-root" if args.tool_root else "build/research-sh2-toolchain/work/sh-elf",
             "source_sha256": sha256_bytes(source),
@@ -642,7 +848,8 @@ def main(argv: list[str] | None = None) -> int:
             },
         }
         (output / "build-evidence.json").write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
-        print("SH-2 tracer " + str(evidence["status"]) + "; evidence written under --output-dir")
+        print("SH-2 " + args.fixture + " " + str(evidence["status"]) +
+              "; evidence written under --output-dir")
         if first:
             print("image: " + str(first["binary_size"]) + " bytes; SHA256 " + str(first["binary_sha256"]))
             print("ELF: SHA256 " + str(first["elf_sha256"]))
