@@ -244,6 +244,29 @@ class HeadlessRecordTests(unittest.TestCase):
         self.assertIs(raw_record, record)
         FINAL_RECORD = record
 
+    def test_public_runner_rejects_failed_output_destination(self) -> None:
+        failing_destination = Path("/dev/full")
+        if not failing_destination.exists():
+            self.skipTest("/dev/full is unavailable on this host")
+
+        try:
+            with failing_destination.open("wb") as output:
+                completed = subprocess.run(
+                    [str(self.runner), "--diagnostic", str(self.fixture), "--budget", "128"],
+                    stdout=output,
+                    stderr=subprocess.PIPE,
+                    timeout=10.0,
+                    check=False,
+                )
+        except OSError as error:
+            self.skipTest(f"host cannot use /dev/full as a failing output destination: {error}")
+
+        self.assertNotEqual(
+            completed.returncode,
+            0,
+            "runner reported success after stdout delivery failed",
+        )
+
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)

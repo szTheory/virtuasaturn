@@ -344,7 +344,7 @@ static void print_fault(const vs_advance_result *result)
     (void)putchar('}');
 }
 
-static void print_record(size_t image_size,
+static int print_record(size_t image_size,
                          uint64_t requested_ticks,
                          uint64_t requested_by_core,
                          uint64_t consumed_ticks,
@@ -413,6 +413,7 @@ static void print_record(size_t image_size,
     (void)fputs(",\"raw_artifacts_emitted\":false}},", stdout);
     (void)fputs("\"qualification_limits\":[\"No Saturn hardware execution or timing qualification\",\"No firmware, retail IPL, or disc boot\",\"No implemented raw video or audio output\",\"No CPU, SCU, media, or peripheral completeness claim\"],", stdout);
     (void)fputs("\"evidence_origins\":{\"execution\":\"executable using public C API\",\"fixture_content_sha256\":\"host harness enrichment\",\"expected_values\":\"runner literals cross-checked with fixture manifest and cited manual\"}}\n", stdout);
+    return fflush(stdout) == 0 && ferror(stdout) == 0;
 }
 
 static int diagnostic_main(const char *image_path, int argc, char **argv)
@@ -536,22 +537,26 @@ static int diagnostic_main(const char *image_path, int argc, char **argv)
                 semantics_match = 0;
             }
         }
-        print_record(image_size,
-                     total_bound,
-                     requested_by_core,
-                     consumed_ticks,
-                     last_result.total_ticks,
-                     RUNNER_TOTAL_TICKS,
-                     &last_result,
-                     expected,
-                     observed,
-                     semantics_match,
-                     waiting,
-                     &profile,
-                     &video,
-                     &audio);
-        result_code = semantics_match && waiting &&
-                      last_result.stop_reason != VS_ADVANCE_STOP_GUEST_FAULT ? 0 : 1;
+        if (!print_record(image_size,
+                          total_bound,
+                          requested_by_core,
+                          consumed_ticks,
+                          last_result.total_ticks,
+                          RUNNER_TOTAL_TICKS,
+                          &last_result,
+                          expected,
+                          observed,
+                          semantics_match,
+                          waiting,
+                          &profile,
+                          &video,
+                          &audio)) {
+            (void)fprintf(stderr, "virtuasaturn-headless: failed to deliver diagnostic record\n");
+            result_code = 1;
+        } else {
+            result_code = semantics_match && waiting &&
+                          last_result.stop_reason != VS_ADVANCE_STOP_GUEST_FAULT ? 0 : 1;
+        }
     }
 
 cleanup:
