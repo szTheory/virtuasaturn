@@ -1,0 +1,10 @@
+{
+  "command": "build/native/vdp2_frame_contract",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..2\nok 1 - literal guest configures NBG0 through the public API\nnot ok 2 - VDP2 lifecycle, bus, and cadence refusals preserve state\n",
+  "targetTest": "VDP2 lifecycle, bus, and cadence refusals preserve state",
+  "targetFile": "tests/vdp2_frame_contract.c",
+  "expected": "A guest JMP to VDP2 VRAM must reach the RAM-only fetch check and fault as VS_GUEST_FAULT_FETCH_RANGE.",
+  "actual": "The target test assertion failed because JMP @Rn is rejected as unsupported before the target fetch is attempted.",
+  "semanticAssessment": "The contract executable compiled and ran the target TAP assertion. It failed on the planned behavior because the direct-load decoder rejects JMP @Rn before fetching the device target. Other contract cases in the same run passed; this is not a build or fixture failure."
+}
