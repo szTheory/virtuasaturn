@@ -26,7 +26,7 @@
     "command": "python3 tests/fixtures/shared-interaction/encode.py --output build/native/fixtures/shared-interaction/program.bin",
     "language": "Python standard library only",
     "recorded_python_version": "3.14.4",
-    "encoder_sha256": "e0f7196e7f05d6a3032d5125251da9d79f16f968a33fe2fbf62dd555006f8fa4",
+    "encoder_sha256": "8daa79851619163e7c3012ac30b720eacdbc937b57b1c42a2630bb253b4d5e4d",
     "encoding": "big-endian .word/.long literals with forward zero fill; 4096-byte image and 65536-byte source bounds"
   },
   "expectation_origin": {

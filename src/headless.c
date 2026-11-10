@@ -582,7 +582,7 @@ static int interaction_main(const char *path, int argc, char **argv)
     size_t image_size = 0;
     uint64_t bound = RUNNER_TOTAL_TICKS, requested = 0, consumed = 0, transfers = 0;
     uint32_t expected[5], observed[5];
-    int saw_budget = 0, saw_override = 0, matched = 1, result_code = 1;
+    int saw_budget = 0, saw_override = 0, matched = 1, result_code = 1, success = 0;
     vs_instance *instance = NULL;
     vs_profile_info profile;
     vs_video_capability_info video;
@@ -634,6 +634,9 @@ static int interaction_main(const char *path, int argc, char **argv)
                       ((uint32_t)bytes[2]<<8) | bytes[3];
         if (observed[i] != expected[i]) matched = 0;
     }
+    success = matched && result.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT &&
+              result.fault_kind == VS_GUEST_FAULT_NONE && consumed == 20 &&
+              result.total_ticks == 20 && result.total_instructions == 27 && transfers == 1;
     (void)fputs("{\"schema_version\":2,\"producer\":{\"component\":\"virtuasaturn-headless\"},\"build\":{\"compiler_id\":",stdout);
     print_json_string(VS_BUILD_COMPILER_ID);
     (void)fputs(",\"compiler_version\":",stdout); print_json_string(VS_BUILD_COMPILER_VERSION);
@@ -658,7 +661,7 @@ static int interaction_main(const char *path, int argc, char **argv)
         (void)printf(",\"value\":%" PRIu32 "}",observed[i]);
     }
     (void)printf("],\"pass\":%s},\"time\":{\"unit\":\"synthetic_shared_machine_tick\",\"requested\":%" PRIu64 ",\"bound\":128,\"requested_by_core\":%" PRIu64 ",\"consumed\":%" PRIu64 ",\"total\":%" PRIu64 ",\"instructions\":%" PRIu64 ",\"scu_transfers\":%" PRIu64 ",\"stop_reason\":",
-                 matched?"true":"false",bound,requested,consumed,result.total_ticks,result.total_instructions,transfers);
+                 success?"true":"false",bound,requested,consumed,result.total_ticks,result.total_instructions,transfers);
     print_json_string(stop_reason_name(result.stop_reason));
     (void)fputs("},\"fault\":{\"kind\":",stdout); print_json_string(fault_kind_name(result.fault_kind));
     (void)fputs(",\"cpu\":",stdout);
@@ -672,7 +675,7 @@ static int interaction_main(const char *path, int argc, char **argv)
     (void)printf("},\"outputs\":{\"video\":{\"available\":%s,\"raw_artifacts_emitted\":false},\"audio\":{\"available\":%s,\"raw_artifacts_emitted\":false}},",
                  video.available?"true":"false",audio.available?"true":"false");
     (void)fputs("\"expectation_origin\":{\"manual\":\"Renesas SH-1/SH-2/SH-DSP Software Manual Rev 5 and Sega SCU/VDP1 manuals\",\"urls\":[\"https://www.renesas.com/en/document/mas/sh-1sh-2sh-dsp-software-manual?r=1054696\",\"https://antime.kapsi.fi/sega/files/ST-097-R5-072694.pdf\"],\"listing_reference\":\"tests/fixtures/shared-interaction/program.s\"},\"qualification_limits\":[\"Synthetic diagnostic scheduling and input latch; not Saturn timing or SMPC\",\"No hardware qualification, SCU MMIO, interrupt resume, firmware or disc boot\",\"No raw video/audio, rendering, retail compatibility or completeness claim\"]}\n",stdout);
-    result_code = matched && result.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT ? 0 : 1;
+    result_code = success ? 0 : 1;
     if (fflush(stdout) != 0 || ferror(stdout)) result_code = 1;
 cleanup:
     if (vs_instance_destroy(&instance) != VS_OK) result_code = 1;

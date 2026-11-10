@@ -3,7 +3,9 @@
 `program.s` is an original annotated straight-line SH-2 listing. `encode.py`
 accepts only unsigned `.word`, `.long` and forward aligned `.org` directives,
 validates all values/overlap/bounds before writing, and generates exactly 152
-big-endian bytes. No external assembler, package, firmware or SDK is used.
+big-endian bytes. It refuses source/output aliases (including symbolic/hard
+links) and atomically replaces a distinct output after validation. No external
+assembler, package, firmware or SDK is used.
 
 ```sh
 python3 tests/fixtures/shared-interaction/encode.py --output build/native/fixtures/shared-interaction/program.bin

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Encode the original bounded annotated .word/.long/.org listing, no assembler."""
 import argparse
+import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 
 
 def encode(source):
@@ -43,9 +45,23 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
+        source = args.source.resolve(strict=True)
+        output = args.output.resolve()
+        if output == source or (output.exists() and output.samefile(source)):
+            raise ValueError("source_output_alias")
         image = encode(args.source)
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_bytes(image)  # Only after the full source has been validated.
+        output.parent.mkdir(parents=True, exist_ok=True)
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=output.parent, prefix=".encode-", delete=False) as stream:
+                temporary = Path(stream.name)
+                stream.write(image)
+            # Atomic replacement never truncates an existing source inode, even
+            # if the destination is concurrently changed to a hard/symbolic link.
+            os.replace(temporary, output)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
         print(f"wrote {len(image)} original diagnostic bytes")
         return 0
     except (OSError, UnicodeError, ValueError):

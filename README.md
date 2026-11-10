@@ -72,7 +72,10 @@ Timed-out or oversized children and their process groups are terminated/reaped.
 The controls exercise wrong expectations, dropped/corrupted output after a
 real runner invocation, malformed UTF-8, multiple JSON objects, deadline,
 actual unsupported guest opcode, signal termination, missing executable,
-validator exception, simultaneous oversized streams and short budget.
+validator exception, simultaneous oversized streams and short budget. A guest
+with expected result words preloaded still fails when it faults: `semantic.pass`
+and the exit code require matching values, both CPUs waiting, exactly 20
+timestamps, 27 instruction attempts and one transfer.
 Intentional required-skip and absent-control child probes must return
 `INCOMPLETE` and nonzero. An actual required skip or absent control makes the
 canonical report incomplete; an unexpected classification or result makes it

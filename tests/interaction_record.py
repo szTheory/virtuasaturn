@@ -19,8 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_DIR = ROOT / "tests/fixtures/shared-interaction"
 SOURCE_SHA = "231025920cac0747e7c2c927a014305e68a148c352bfed798803b0a96ac88a06"
 IMAGE_SHA = "9f853bde2d75d21cd4e8ff0e0cbf8ef5834dbc43604d2c1461beb47afcf39823"
-ENCODER_SHA = "e0f7196e7f05d6a3032d5125251da9d79f16f968a33fe2fbf62dd555006f8fa4"
-MANIFEST_SHA = "d3c919b5fcb94229a86b9ed27402cb57bebeb9b789317bf917b58f20c9d90cdf"
+ENCODER_SHA = "8daa79851619163e7c3012ac30b720eacdbc937b57b1c42a2630bb253b4d5e4d"
+MANIFEST_SHA = "ae2f34da7bcb149e300cb05a6779aa32d98da6451d57e6c1fa91f22099de4d4d"
 COMPARE_FIELDS = ["profile", "fixture", "input_schedule", "scu_schedule", "semantic",
                   "time", "fault", "outputs", "expectation_override"]
 RAW_KEYS = {"schema_version", "producer", "build", "profile", "fixture", "input_schedule",
@@ -32,7 +32,8 @@ REQUIRED_CONTROLS = {
     "multiple_json": "malformed_output", "timeout": "timeout", "guest_failure": "guest_failure",
     "crash": "crash", "missing_executable": "harness_failure",
     "validator_exception": "harness_failure", "output_limit": "harness_failure",
-    "short_budget": "incomplete", "required_skip": "incomplete", "required_absent": "incomplete"
+    "short_budget": "incomplete", "required_skip": "incomplete", "required_absent": "incomplete",
+    "preloaded_guest_failure": "guest_failure"
 }
 VALUES = [7, 32767, 4294934529, 5, 7]
 NAMES = ["master_store", "positive_word", "negative_word", "logical_input", "shared_store"]
@@ -191,8 +192,11 @@ def validate_raw(record):
     require(record["profile"]["id"] == "shared-machine-diagnostic" and
             record["profile"]["boot_route"] ==
             "direct diagnostic injection (copied images and bounded SH-2 subset; retail IPL/firmware/disc boot unavailable)", "profile")
-    require(record["fixture"] == dict(byte_length=152, sha256=None, sha256_origin="host harness") and
-            type(record["fixture"]["byte_length"]) is int, "fixture")
+    fixture = record["fixture"]
+    require(set(fixture) == {"byte_length", "sha256", "sha256_origin"} and
+            unsigned(fixture["byte_length"], 4096) and fixture["byte_length"] >= 66 and
+            fixture["byte_length"] % 2 == 0 and fixture["sha256"] is None and
+            fixture["sha256_origin"] == "host harness", "fixture")
     require(record["input_schedule"] == INPUT and record["scu_schedule"] == SCU, "schedule")
     for event in record["input_schedule"]:
         require(set(event) == {"timestamp", "buttons"} and unsigned(event["timestamp"], 128) and
@@ -209,8 +213,7 @@ def validate_raw(record):
     else:
         differences = sum(a != b for a, b in zip(semantic["expected"], EXPECTED))
         require(differences <= 1, "override_shape")
-    require(type(semantic["pass"]) is bool and
-            semantic["pass"] == (semantic["expected"] == semantic["observed"]), "semantic_pass")
+    require(type(semantic["pass"]) is bool, "semantic_pass")
     timing = record["time"]
     require(timing["unit"] == "synthetic_shared_machine_tick", "time_unit")
     for field in ("requested", "bound", "requested_by_core", "consumed", "total", "instructions", "scu_transfers"):
@@ -220,6 +223,10 @@ def validate_raw(record):
             timing["instructions"] <= 2*timing["consumed"] and timing["scu_transfers"] <= 1,
             "time_accounting")
     require(timing["stop_reason"] in ("budget_exhausted", "waiting_for_interrupt", "guest_fault"), "stop")
+    complete = (semantic["expected"] == semantic["observed"] and
+                timing["stop_reason"] == "waiting_for_interrupt" and timing["consumed"] == 20 and
+                timing["total"] == 20 and timing["instructions"] == 27 and timing["scu_transfers"] == 1)
+    require(semantic["pass"] == complete, "semantic_pass")
     fault = record["fault"]
     require(set(fault) == {"kind", "cpu", "pc", "opcode", "address"}, "fault_shape")
     kinds = ("none", "fetch_alignment", "fetch_range", "data_alignment", "data_range", "unknown_opcode")
@@ -246,6 +253,7 @@ def validate_raw(record):
 
 
 def validate_success(record):
+    require(record["fixture"]["byte_length"] == 152, "success_fixture_length")
     require(record["semantic"]["expected"] == EXPECTED and
             record["semantic"]["observed"] == EXPECTED and
             record["semantic"]["pass"] is True and not record["expectation_override"], "semantics")
@@ -398,6 +406,18 @@ def failure_controls(runner, fixture, runs, manifest, runner_digest):
             attempt["record"]["fixture"]["controlled_mutation"] = "unsupported opcode at master entry"
             require(attempt["record"]["fault"] == dict(kind="unknown_opcode", cpu=0, pc=0,
                                                         opcode=65535, address=None), "actual_guest_fault")
+        preloaded = bytearray(532)
+        preloaded[:152] = changed
+        for result in EXPECTED:
+            preloaded[result["address"]:result["address"]+4] = result["value"].to_bytes(4, "big")
+        bad.write_bytes(preloaded)
+        _, attempt = run("preloaded_guest_failure", [runner, "--interaction", str(bad)])
+        require(attempt["record"] is not None and attempt["return_code"] != 0 and
+                attempt["record"]["semantic"]["observed"] == EXPECTED and
+                attempt["record"]["semantic"]["pass"] is False and
+                attempt["record"]["fault"]["kind"] == "unknown_opcode", "preloaded_guest_fault")
+        enrich(attempt["record"], manifest, runner_digest, sha(preloaded))
+        attempt["record"]["fixture"]["controlled_mutation"] = "preloaded expected words and unsupported master opcode"
         run("missing_executable", [str(Path(directory) / "absent-executable")])
     run("crash", [sys.executable, "-c", "import os,signal;os.kill(os.getpid(),signal.SIGKILL)"])
     def broken_validator(_):
@@ -578,8 +598,22 @@ def admission_controls(manifest, record, runner_digest):
                                "--source", str(source), "--output", str(output)])
             require(process["return_code"] == 1 and not process["error"] and
                     not process["timed_out"] and output.read_bytes() == b"preserve", "encoder_refusal")
+    for mode in ("same", "symlink", "hardlink"):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "program.s"
+            original = bounded_read(FIXTURE_DIR / "program.s", 65536)
+            source.write_bytes(original)
+            output = source if mode == "same" else Path(directory) / "alias.s"
+            if mode == "symlink":
+                output.symlink_to(source)
+            elif mode == "hardlink":
+                os.link(source, output)
+            process = collect([sys.executable, str(FIXTURE_DIR / "encode.py"),
+                               "--source", str(source), "--output", str(output)])
+            require(process["return_code"] == 1 and source.read_bytes() == original and
+                    output.read_bytes() == original, "encoder_source_alias")
     return {"pass": True, "rejected_mutations": len(cases), "encoder_refusals": len(bad_sources),
-            "optimized_python": not __debug__}
+            "encoder_source_alias_refusals": 3, "optimized_python": not __debug__}
 
 
 def run_evidence(runner, fixture):
