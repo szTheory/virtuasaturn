@@ -6,9 +6,29 @@ VirtuaSaturn is a new Sega Saturn emulator for people who want faithful play and
 
 ## Completed Engineering Milestone: v1.0 Diagnostic Proof
 
-**Outcome:** The original direct/shared diagnostics and native media/refusal contract are independently reproduced through an installed and relocated public C package. All24 scoped requirements are verified; no next milestone has started.
+**Outcome:** The original direct/shared diagnostics and native media/refusal contract are independently reproduced through an installed and relocated public C package. All24 scoped requirements are verified; v1.1 now begins upstream research.
 
 This is a reversible GSD engineering milestone identifier, not a software release version, publication decision, or license grant.
+
+## Current Milestone: v1.1 Rights-cleared playable Saturn route
+
+**Goal:** Deliver one small, rights-cleared interactive Saturn program through a
+named deterministic machine profile and usable host route, with independently
+verified guest progress and raw video. Upstream research selects the exact
+content, boot, device subset and presentation route before implementation.
+
+**Target features:**
+- A pinned original or component-audited program, lawful firmware-free or
+  permitted load route, reproducible build and explicit provenance.
+- The source-supported CPU, memory, video and input interactions needed for
+  that program, preserving the existing diagnostic profiles.
+- A minimal usable host presentation/input path and automated semantic,
+  integration, installed-consumer and failure-sensitive qualification evidence.
+
+The owner requested research fan-out, adversarial synthesis and autonomous
+execution/closeout following coherent reversible recommendations. These are
+candidate goals pending research-derived requirements; no retail compatibility,
+hardware accuracy, audio, disc boot, publication or rights grant is implied.
 
 ## Core Value
 
@@ -30,9 +50,17 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 - ✓ Independent installed/relocated public-only consumer, real package controls, exact native/sanitizer host matrix and all-requirement qualification — v1.0; no stable ABI or release claim.
 - ✓ Named direct/shared diagnostic profiles with separate area/firmware/video uncertainty and guest time, semantic progress and unavailable raw outputs — v1.0.
 
-### Future Direction — Not an Active Milestone
+### Active
 
-- [ ] Scope a rights-cleared playable Saturn route only after the owner starts another milestone and lawful content/boot prerequisites are established.
+- [ ] Select and document a lawful playable content/load route and its exact
+  machine/host requirements from upstream research.
+- [ ] Implement and independently verify the selected playable route; scope
+  specific devices, outputs and evidence in the milestone requirements.
+
+### Future Direction
+
+- [ ] Broaden playable content after this milestone establishes a lawful,
+  verified narrow route.
 - [ ] Evaluate current LibFuturo source/revision and an actual consumer before adoption.
 - [ ] Broaden measured hardware/profile accuracy, platforms, host presentation and correct-workload performance after a verified baseline.
 
@@ -81,13 +109,13 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 
 ## Current State
 
-The local C17/CMake/CTest engineering proof is complete on the observed native macOS arm64 tuple, including ASan/UBSan core/runtime-link evidence and a copied Release/NDEBUG consumer. A new milestone is not active. The [milestone audit](milestones/v1.0-MILESTONE-AUDIT.md) and [qualification report](../docs/qualification.md) preserve exact coverage, observations, limits and conditional next-route research. No current-scope implementation debt or unverified requirement remains. API/fit document semantics remain completed independent manual review rather than fake automated prose checks.
+The local C17/CMake/CTest engineering proof is complete on the observed native macOS arm64 tuple, including ASan/UBSan core/runtime-link evidence and a copied Release/NDEBUG consumer. Milestone v1.1 is in upstream scope research. The [milestone audit](milestones/v1.0-MILESTONE-AUDIT.md) and [qualification report](../docs/qualification.md) preserve exact coverage, observations, limits and conditional next-route research. No current-scope implementation debt or unverified requirement remains. API/fit document semantics remain completed independent manual review rather than fake automated prose checks.
 
-LibFuturo currentness, lawful playable content/boot, hardware evidence, broader hosts and the owner publication/license/visibility/software-version/release choices remain unresolved. No tag, publication or new milestone follows automatically. Core value, portability/small-dependency direction and explicit stops remain unchanged; there is no business-context section to revise.
+LibFuturo currentness, lawful playable content/boot, hardware evidence, broader hosts and the owner publication/license/visibility/software-version/release choices remain unresolved. No tag or publication follows automatically. Core value, portability/small-dependency direction and explicit stops remain unchanged; there is no business-context section to revise.
 
 ## Evolution
 
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-11-10 after v1.0 local engineering milestone audit*
+*Last updated: 2026-11-10 after v1.1 milestone start and owner autonomy direction*

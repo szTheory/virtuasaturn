@@ -61,7 +61,45 @@ Adopt a dependency when its demonstrated capability justifies its maintenance,
 portability, security and licensing cost. This preference grants no license or
 permission to copy protected code.
 
-## Verification automation and CI/release feedback
+## Owner clarification — playable-route milestone, 2026-11-10
+
+The owner started “Rights-cleared playable Saturn route” and requested upstream
+research fan-out, coherent recommendations followed autonomously, and
+`$gsd-autonomous` for the whole selected milestone. Use v1.1 as the reversible
+engineering identifier and continue phase numbering from Phase 6. This grants
+local milestone scoping, requirements/roadmap preparation, discussion, planning,
+implementation, reviews, useful verification, scoped fixes, bounded retests,
+local commits and audit/closeout. Research and recommend the smallest credible
+playable Saturn route before fixing its implementation scope. Routine scope and
+roadmap recommendations may proceed under this delegation; materially new
+rights, authority, risk, cost or goal changes still require an owner decision.
+
+For this milestone and future discussions, enumerate decision-relevant questions,
+fan out independent research to subagents for context efficiency, compare credible
+alternatives across relevant product, security, architecture, CPU/timing,
+rendering/audio, host UX, media, portability, integration and developer-operations
+lenses, and perform an adversarial pass before synthesis. Prefer reputable
+primary sources; label observations, inference, recommendations and unknowns.
+Apply one coherent set of evidence-supported reversible recommendations. Stop
+research at diminishing returns rather than filling every possible role or
+repeating reviews. Prefer small, flat dependency trees; a maintained local
+implementation or rights-cleared copy can be preferable to another dependency.
+
+Automate useful verification at the earliest practical seam, integration,
+end-to-end, package and smoke boundaries. Aim for no human UAT when automation
+can observe the behavior reliably. Throwaway verification is acceptable; retain
+CI checks only when their recurring feedback justifies cost. Before any human
+handoff, exhaust useful authorized automation, state exactly what cannot be
+observed and why a human is essential, and retain the disposition/change trigger
+so later phases do not churn on settled questions. At every CI run and CI/release
+step, inspect measured bottlenecks and duplicate work and apply low-risk efficiency
+improvements without weakening distinct failure coverage.
+
+This direction does not grant protected-asset permissions, hardware access,
+publication, hosted CI, license choice, paid services or release authority, and
+does not turn source availability or a repository license into content clearance.
+
+## Verification automation and CI/release feedback (standing policy)
 
 Automate useful component, seam, integration, end-to-end and smoke checks as early
 as practical. Aim to require no human UAT for behavior that automation can observe
