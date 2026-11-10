@@ -13,3 +13,9 @@ The owner preference recommends Luna for lightweight delegated work; substantive
 ## Observed Phase3 elapsed evidence
 
 Plan summaries record11 minutes for the substantive shared core and17 minutes for interaction evidence before later scoped repairs. Warm final native/sanitizer commands took3.71/6.57 seconds. These are different workloads from Phase2, not a controlled model benchmark; they support keeping the bounded routing trial throughPhase5 without claiming a quantified model speedup. Stable-slice review overlap caught defects before the verifier while keeping all gates.
+
+## Scoped final-qualification verifier
+
+For Phase5's consequential installed-consumer/current-milestone qualification only, route `gsd-verifier` to `gpt-6.1-sol` with paired `high` effort through supported per-agent config and the installed resolver. This work reconciles all24 requirements and stale earlier covered-input reports against the final installed/native evidence; it is not a lightweight status check. Earlier narrow verifier handoffs consumed minutes while full native checks consumed seconds. No controlled model speedup claim follows. Narrow research/review/check roles retain their existing routing.
+
+The verifier model/effort override keys were absent before this change. Restore both after this current-milestone final verification/audit work; they must not carry into a new milestone. Restore the executor keys after Phase5 execution as already specified. These settings affect tool orchestration only, never emulator/package behavior, source ABI, gate toggles or test commands. No active child was rerouted or global runtime installed.
