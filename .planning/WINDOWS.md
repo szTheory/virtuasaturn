@@ -2,9 +2,9 @@
 schema_version: 1
 open_count: 0
 waived_count: 0
-fixed_count: 6
-total_count: 6
-last_updated: 2026-11-10T05:14:10.329Z
+fixed_count: 7
+total_count: 7
+last_updated: 2026-11-10T06:15:38.298Z
 ---
 
 # Broken Windows Ledger
@@ -21,6 +21,7 @@ last_updated: 2026-11-10T05:14:10.329Z
 | 4 | 03 | deviation | docs/api-contract.md |  | Review exposed direct-only create row; contract now names both implemented diagnostic profiles. | fixed |  | 2026-11-10T05:04:31.169Z | 2026-11-10T05:05:26.851Z |
 | 5 | 03 | deviation | tests/interaction_record.py |  | Final review exposed private fragments in raw excerpts; reports now omit raw child text and reject whole path-bearing structured strings. | fixed |  | 2026-11-10T05:13:49.772Z | 2026-11-10T05:14:10.234Z |
 | 6 | 03 | deviation | tests/interaction_record.py |  | Final review exposed evidence loss after a late host exception; owned incremental reports now preserve observed runs and controls. | fixed |  | 2026-11-10T05:13:49.858Z | 2026-11-10T05:14:10.329Z |
+| 7 | 04 | deviation | include/virtuasaturn/core.h |  | Clarified media_read output-size and destination disjoint storage precondition; resolved in header/docs. | fixed |  | 2026-11-10T06:15:21.368Z | 2026-11-10T06:15:38.298Z |
 
 ````json
 [
@@ -100,6 +101,19 @@ last_updated: 2026-11-10T05:14:10.329Z
     "reason": "",
     "recorded_at": "2026-11-10T05:13:49.858Z",
     "resolved_at": "2026-11-10T05:14:10.329Z",
+    "milestone": "v1.0"
+  },
+  {
+    "id": 7,
+    "kind": "deviation",
+    "phase": "04",
+    "file": "include/virtuasaturn/core.h",
+    "line": null,
+    "description": "Clarified media_read output-size and destination disjoint storage precondition; resolved in header/docs.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-10T06:15:21.368Z",
+    "resolved_at": "2026-11-10T06:15:38.298Z",
     "milestone": "v1.0"
   }
 ]

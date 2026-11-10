@@ -5,17 +5,17 @@ milestone_name: Diagnostic Proof
 current_phase: 4
 current_phase_name: Bounded Media and Refusal-Safe Lifecycle
 current_plan: Not started
-status: planning
-stopped_at: Phase 3 complete, ready to plan Phase 4
-last_updated: "2026-11-10T05:35:26.343Z"
+status: verifying
+stopped_at: Completed 04-01-PLAN.md; awaiting phase review/verification
+last_updated: "2026-11-10T06:15:38.166Z"
 last_activity: 2026-11-10
 last_activity_desc: Phase 3 complete, transitioned to Phase 4
-state_head: dbd3ebe338109af32bae7b1ab7a5754dd16ab642
+state_head: 6151869cf47cd00eea867e7d3626eefee7cf60b5
 progress:
   total_phases: 5
   completed_phases: 3
-  total_plans: 6
-  completed_plans: 6
+  total_plans: 7
+  completed_plans: 7
   percent: 60
 ---
 
@@ -31,12 +31,9 @@ See: .planning/PROJECT.md (updated 2026-11-09)
 ## Current Position
 
 Phase: 4 — Bounded Media and Refusal-Safe Lifecycle
-Plan: 2 of 2
 Current Plan: 1 of 1
-Current Plan: 1
 Total Plans in Phase: 1
-Total Plans in Phase: 2
-Status: Ready to plan
+Status: Phase complete — ready for verification
 Last activity: 2026-11-10 — Phase 3 complete, transitioned to Phase 4
 
 Progress: [██████░░░░] 60%
@@ -67,6 +64,7 @@ Progress: [██████░░░░] 60%
 | Phase 02 P01 | 24 min | 3 tasks | 10 files |
 | Phase 03 P01 | 11min | 3 tasks | 10 files |
 | Phase 03 P02 | 24min | 3 tasks | 14 files |
+| Phase 04 P01 | 10min | 3 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -88,6 +86,9 @@ Decisions are logged in PROJECT.md Key Decisions table. Current planning default
 - [Phase 03]: Keep success fixture identity admission in the host while allowing actual controlled guest faults through the public runner.
 - [Phase 03]: Use one bounded real-process classifier and nonpassing required-skip/absent aggregation, preserving partial evidence.
 - [Phase 03]: Require matching words, waiting, 20 timestamps, 27 instruction attempts and one transfer for JSON pass and zero exit.
+- [Phase 04]: Keep authored media native-only with bounded owned bytes and no guest device, guest time or host I/O.
+- [Phase 04]: Reset/load retain mounts and monotonic counters while invalidating pending and ready work.
+- [Phase 04]: Declare distinct backup/snapshot operations with pointer-first unsupported refusals and no format or size negotiation.
 
 ### Pending Todos
 
@@ -109,6 +110,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-10T05:05:43.145Z
-Stopped at: Phase 3 complete, ready to plan Phase 4
+Last session: 2026-11-10T06:15:20.966Z
+Stopped at: Completed 04-01-PLAN.md; awaiting phase review/verification
 Resume file: None

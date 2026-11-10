@@ -26,10 +26,10 @@ Here v1 means the first engineering milestone: an authored direct-diagnostic mac
 ### Host interaction and bounded media
 
 - [x] **INPUT-01**: A caller can supply fixed logical digital-pad state at named guest-time sampling boundaries and reproduce its guest-visible observations.
-- [ ] **MEDIA-01**: A host can admit a small documented in-memory track/sector descriptor and supply deterministic sector data through an explicit identity/request/result boundary without core filesystem access.
-- [ ] **MEDIA-02**: A caller receives bounded typed refusals for malformed layouts, overflow, out-of-range sectors, missing data and unsupported media, with specified guest/output state preservation.
-- [ ] **MEDIA-03**: A caller can exercise reset, eject and replacement lifecycle cases using authored media and observe the documented active-media identity and failure postconditions.
-- [ ] **SAVE-01**: An integrator can distinguish durable backup bytes from snapshots and exercise declared unsupported-operation refusals without mutation; no unimplemented save feature is advertised.
+- [x] **MEDIA-01**: A host can admit a small documented in-memory track/sector descriptor and supply deterministic sector data through an explicit identity/request/result boundary without core filesystem access.
+- [x] **MEDIA-02**: A caller receives bounded typed refusals for malformed layouts, overflow, out-of-range sectors, missing data and unsupported media, with specified guest/output state preservation.
+- [x] **MEDIA-03**: A caller can exercise reset, eject and replacement lifecycle cases using authored media and observe the documented active-media identity and failure postconditions.
+- [x] **SAVE-01**: An integrator can distinguish durable backup bytes from snapshots and exercise declared unsupported-operation refusals without mutation; no unimplemented save feature is advertised.
 
 ### Headless evidence and raw outputs
 
@@ -88,10 +88,10 @@ Next milestone outcome: one end-to-end rights-cleared playable Saturn route. Re-
 | CORE-03 | Phase 2 | Complete |
 | CORE-04 | Phase 3 | Complete |
 | INPUT-01 | Phase 3 | Complete |
-| MEDIA-01 | Phase 4 | Pending |
-| MEDIA-02 | Phase 4 | Pending |
-| MEDIA-03 | Phase 4 | Pending |
-| SAVE-01 | Phase 4 | Pending |
+| MEDIA-01 | Phase 4 | Complete |
+| MEDIA-02 | Phase 4 | Complete |
+| MEDIA-03 | Phase 4 | Complete |
+| SAVE-01 | Phase 4 | Complete |
 | OUT-01 | Phase 1 | Complete |
 | RUN-01 | Phase 2 | Complete |
 | RUN-02 | Phase 3 | Complete |
