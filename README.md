@@ -2,7 +2,8 @@
 
 VirtuaSaturn is a Sega Saturn emulator project. Its current native C library
 provides an opaque instance boundary and a small bounded SH-2 direct-diagnostic
-profile. The headless executable can load an authored instruction image, run
+profile plus a shared-machine diagnostic with two CPU contexts, a narrow SCU
+transfer and a scheduled logical input latch. The headless executable can load an authored instruction image, run
 it in finite synthetic dispatch-tick chunks, and report guest-memory results.
 This is not a complete Saturn machine. Retail IPL, firmware boot, disc boot,
 media, and raw audio/video are unavailable.
@@ -38,3 +39,51 @@ they do not establish Saturn hardware timing, hardware execution, CPU/RAM
 isolation, or retail compatibility. [The implemented and future API contract](docs/api-contract.md)
 describes ownership and refusal semantics. [The LibFuturo fit report](docs/libfuturo-fit.md)
 records current-source uncertainty as an adoption-only blocker.
+
+## Shared interaction evidence
+
+The canonical checks also rebuild and execute the original
+[shared interaction fixture](tests/fixtures/shared-interaction/README.md).
+Run its public path directly:
+
+```sh
+build/native/virtuasaturn-headless --interaction build/native/fixtures/shared-interaction/program.bin
+python3 tests/interaction_record.py --runner build/native/virtuasaturn-headless --fixture build/native/fixtures/shared-interaction/program.bin
+```
+
+The executable emits schema 2 JSON with build/profile identity, independent
+expected words and guest-memory observations, input and SCU schedules, separate
+synthetic time/instruction/transfer counts, typed faults and unavailable raw
+video/audio. It advances in chunks of eight within `--budget 0..128`; a short
+budget is incomplete and returns nonzero. `--expect-override 512 8` visibly
+changes one expectation and detects the real mismatch with nonzero exit.
+
+The host report uses schema 1 and component `shared-interaction-evidence`.
+It enriches three fresh process records with pinned fixture/source/manifest
+digests, runner digest, recipe, rights and expected-value origin. Repeatability
+compares semantics, synthetic time/work, schedules and output availability.
+Each attempt retains its actual exit code, deadline status, bounded excerpts,
+truncation flags and classification; malformed/missing output stays partial
+evidence, rather than becoming a complete guest record. Both pipes are capped
+at 64 KiB during collection, excerpts at 1 KiB and the final report at 512 KiB.
+Timed-out or oversized children and their process groups are terminated/reaped.
+
+`PASS` requires all three semantic successes and every mandatory control.
+The controls exercise wrong expectations, dropped/corrupted output after a
+real runner invocation, malformed UTF-8, multiple JSON objects, deadline,
+actual unsupported guest opcode, signal termination, missing executable,
+validator exception, simultaneous oversized streams and short budget.
+Intentional required-skip and absent-control child probes must return
+`INCOMPLETE` and nonzero. An actual required skip or absent control makes the
+canonical report incomplete; an unexpected classification or result makes it
+`FAIL`. Validation also runs under optimized Python:
+
+```sh
+python3 -O tests/interaction_record.py --runner build/native/virtuasaturn-headless --fixture build/native/fixtures/shared-interaction/program.bin
+```
+
+These observations establish deterministic diagnostic behavior on the tested
+local build. They do not qualify hardware timing, SCU MMIO, SMPC protocol,
+interrupt resume, rendering, raw A/V, boot or retail compatibility. The
+original fixture has local execution authority; project license, publication
+and public redistribution remain undecided.

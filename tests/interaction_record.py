@@ -23,13 +23,16 @@ ENCODER_SHA = "e0f7196e7f05d6a3032d5125251da9d79f16f968a33fe2fbf62dd555006f8fa4"
 MANIFEST_SHA = "d3c919b5fcb94229a86b9ed27402cb57bebeb9b789317bf917b58f20c9d90cdf"
 COMPARE_FIELDS = ["profile", "fixture", "input_schedule", "scu_schedule", "semantic",
                   "time", "fault", "outputs", "expectation_override"]
+RAW_KEYS = {"schema_version", "producer", "build", "profile", "fixture", "input_schedule",
+            "scu_schedule", "expectation_override", "semantic", "time", "fault", "outputs",
+            "expectation_origin", "qualification_limits"}
 REQUIRED_CONTROLS = {
     "wrong_expectation": "wrong_expectation", "missing_output": "missing_output",
     "malformed_output": "malformed_output", "invalid_utf8": "malformed_output",
     "multiple_json": "malformed_output", "timeout": "timeout", "guest_failure": "guest_failure",
     "crash": "crash", "missing_executable": "harness_failure",
     "validator_exception": "harness_failure", "output_limit": "harness_failure",
-    "short_budget": "incomplete", "required_skip": "skipped", "required_absent": "incomplete"
+    "short_budget": "incomplete", "required_skip": "incomplete", "required_absent": "incomplete"
 }
 VALUES = [7, 32767, 4294934529, 5, 7]
 NAMES = ["master_store", "positive_word", "negative_word", "logical_input", "shared_store"]
@@ -85,18 +88,31 @@ def collect(argv, deadline=3):
                     result["error"] = "output_limit"
             if result["error"]:
                 break
-    except (OSError, ValueError):
+    except Exception:
         result["error"] = "collector_or_launch"
     finally:
         if child is not None:
             # Also closes descendants holding pipes after the leader exits.
             try:
-                os.killpg(child.pid, signal.SIGKILL)
-            except ProcessLookupError:
+                os.killpg(child.pid, signal.SIGTERM)
+            except OSError as error:
+                if not isinstance(error, ProcessLookupError):
+                    result["error"] = "cleanup_failure"
+            try:
+                child.wait(timeout=0.2)
+            except subprocess.TimeoutExpired:
                 pass
-            child.wait(timeout=1)
-            result["return_code"] = child.returncode
-            result["reaped"] = True
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except OSError as error:
+                if not isinstance(error, ProcessLookupError):
+                    result["error"] = "cleanup_failure"
+            try:
+                child.wait(timeout=1)
+                result["return_code"] = child.returncode
+                result["reaped"] = True
+            except (OSError, subprocess.TimeoutExpired):
+                result["error"] = "cleanup_failure"
             for pipe in (child.stdout, child.stderr):
                 if pipe is not None:
                     pipe.close()
@@ -154,6 +170,17 @@ def validate_results(results):
 
 
 def validate_raw(record):
+    def portable(value):
+        if isinstance(value, dict):
+            for child in value.values():
+                portable(child)
+        elif isinstance(value, list):
+            for child in value:
+                portable(child)
+        elif isinstance(value, str):
+            require(not re.search(r'(?<![\w:/])/\S|(?<!\w)[A-Za-z]:[\\/]', value) and
+                    "Traceback (most recent call last)" not in value, "private_path_or_traceback")
+    portable(record)
     require(type(record["schema_version"]) is int and record["schema_version"] == 2, "schema")
     require(record["producer"] == {"component": "virtuasaturn-headless"}, "producer")
     build = record["build"]
@@ -230,11 +257,11 @@ def validate_success(record):
 
 def excerpt(data):
     value = data[:1024].decode("utf-8", "replace")
-    value = re.sub(r'(?<![\w:])/(?:[^\s"<>]+)', "[path]", value)
+    value = re.sub(r'(?<![\w:/])/(?:[^\s"<>]+)|(?<!\w)[A-Za-z]:[\\/][^\s"<>]+', "[path]", value)
     return value.encode("utf-8")[:1024].decode("utf-8", "ignore")
 
 
-def classify_attempt(process, success_validator=validate_success):
+def classify_attempt(process, success_validator=validate_success, skip_reason=None):
     attempt = dict(classification="harness_failure", return_code=process["return_code"],
                    timed_out=process["timed_out"],
                    stdout_excerpt=excerpt(process["stdout"]),
@@ -242,11 +269,17 @@ def classify_attempt(process, success_validator=validate_success):
                    stdout_truncated=process["stdout_truncated"],
                    stderr_truncated=process["stderr_truncated"],
                    detail=dict(code="unknown"), record=None, required=True, skip_reason=None,
+                   fixture_context=dict(fixture_id="virtua-shared-interaction-v1",
+                                        baseline_sha256=IMAGE_SHA, profile="shared-machine-diagnostic",
+                                        entries=[0, 64], timestamp_bound=128),
                    collection=dict(stdout_bytes=len(process["stdout"]), stderr_bytes=len(process["stderr"]),
                                    process_reaped=process["reaped"]))
     def finish(kind, code):
         attempt.update(classification=kind, detail=dict(code=code))
         return attempt
+    if skip_reason is not None:
+        attempt["skip_reason"] = skip_reason
+        return finish("skipped", "required_attempt_skipped")
     if process["error"]:
         return finish("harness_failure", process["error"])
     if process["timed_out"]:
@@ -257,9 +290,27 @@ def classify_attempt(process, success_validator=validate_success):
         return finish("missing_output", "empty_stdout")
     try:
         record = strict_json(process["stdout"])
+        if record.get("component") == "shared-interaction-aggregation-probe":
+            require(set(record) == {"schema_version", "component", "status", "runs", "controls"} and
+                    record["schema_version"] == 1, "probe_shape")
+            for run in record["runs"]:
+                validate_raw(run["record"])
+                validate_success(run["record"])
+                require(run["return_code"] == 0 and run["classification"] == "pass", "probe_run")
+            status, code = aggregate(record["runs"], record["controls"], {"probe": "pass"})
+            require(record["status"] == status == "INCOMPLETE" and process["return_code"] == code != 0,
+                    "probe_aggregation")
+            attempt["probe"] = record
+            return finish("incomplete", "required_evidence_incomplete")
+        require(set(record) == RAW_KEYS and set(record["build"]) ==
+                {"compiler_id", "compiler_version", "configuration", "c_standard"} and
+                set(record["profile"]) == {"id", "boot_route"} and
+                set(record["time"]) == {"unit", "requested", "bound", "requested_by_core", "consumed",
+                                        "total", "instructions", "scu_transfers", "stop_reason"} and
+                set(record["expectation_origin"]) == {"manual", "urls", "listing_reference"}, "raw_shape")
         validate_raw(record)
         semantic, timing, fault = record["semantic"], record["time"], record["fault"]
-    except (UnicodeError, ValueError, KeyError, TypeError, RecursionError, OverflowError):
+    except Exception:
         return finish("malformed_output", "invalid_record")
     attempt["record"] = record
     if fault["kind"] != "none" and process["return_code"] != 0:
@@ -274,6 +325,104 @@ def classify_attempt(process, success_validator=validate_success):
     except Exception:  # Validator failures are host failures, never semantic passes.
         return finish("harness_failure", "success_validation")
     return finish("pass", "complete")
+
+
+def aggregate(runs, controls, expected=REQUIRED_CONTROLS):
+    """One policy for canonical evidence and intentional missing/skip probes."""
+    attempts = list(runs) + list(controls.values())
+    if len(runs) != 3 or any(name not in controls for name in expected) or any(
+            a.get("required", True) and a["classification"] == "skipped" for a in attempts):
+        return "INCOMPLETE", 1
+    if any(a["classification"] != "pass" for a in runs) or any(
+            controls[name]["classification"] != classification for name, classification in expected.items()):
+        return "FAIL", 1
+    return "PASS", 0
+
+
+def failure_controls(runner, fixture, runs, manifest, runner_digest):
+    controls = {}
+    argv = [runner, "--interaction", str(fixture)]
+    def run(name, command, deadline=3, validator=validate_success):
+        process = collect(command, deadline)
+        attempt = classify_attempt(process, validator)
+        attempt["expected_classification"] = REQUIRED_CONTROLS[name]
+        controls[name] = attempt
+        return process, attempt
+
+    run("wrong_expectation", argv + ["--expect-override", "512", "8"])
+    # Each wrapper first really executes the runner and checks its return code.
+    wrapper = ("import os,subprocess,sys; "
+               "p=subprocess.run(sys.argv[1:],stdout=subprocess.DEVNULL,timeout=3); "
+               "os.write(2,('wrapped_runner_exit='+str(p.returncode)+'\\n').encode()); "
+               "sys.exit(p.returncode) if p.returncode else None; ")
+    for name, tail in (("missing_output", ""), ("malformed_output", "os.write(1,b'{broken')"),
+                       ("invalid_utf8", "os.write(1,b'\\xff')"),
+                       ("multiple_json", "os.write(1,b'{}{}')")):
+        _, attempt = run(name, [sys.executable, "-c", wrapper + tail] + argv)
+        require("wrapped_runner_exit=0" in attempt["stderr_excerpt"], "wrapper_runner_failed")
+
+    timeout_program = (
+        "import os,signal,subprocess,sys,time\n"
+        "child=subprocess.Popen([sys.executable,'-c','import time;time.sleep(30)'])\n"
+        "def stop(sig,frame):\n"
+        " child.wait(timeout=1)\n"
+        " sys.exit(0)\n"
+        "signal.signal(signal.SIGTERM,stop)\n"
+        "print(child.pid,flush=True)\n"
+        "time.sleep(30)\n")
+    process, timeout = run("timeout", [sys.executable, "-c", timeout_program], deadline=0.4)
+    try:
+        descendant = int(process["stdout"].decode().strip())
+        require(descendant > 0, "descendant_pid")
+        try:
+            os.kill(descendant, 0)
+        except ProcessLookupError:
+            gone = True
+        else:
+            gone = False
+        require(gone and process["reaped"], "timeout_cleanup")
+        timeout["cleanup_verified"] = True
+        # PIDs are transient process evidence, not portable fixture identity.
+        timeout["stdout_excerpt"] = "descendant pid observed; group terminated and leader reaped"
+    except (UnicodeError, ValueError, OSError):
+        timeout.update(classification="harness_failure", detail=dict(code="timeout_cleanup"))
+
+    with tempfile.TemporaryDirectory() as directory:
+        changed = bytearray(bounded_read(fixture, 4096))
+        changed[:2] = b"\xff\xff"
+        bad = Path(directory) / "unsupported-master.bin"
+        bad.write_bytes(changed)
+        _, attempt = run("guest_failure", [runner, "--interaction", str(bad)])
+        if attempt["record"] is not None:
+            enrich(attempt["record"], manifest, runner_digest, sha(changed))
+            attempt["record"]["fixture"]["controlled_mutation"] = "unsupported opcode at master entry"
+            require(attempt["record"]["fault"] == dict(kind="unknown_opcode", cpu=0, pc=0,
+                                                        opcode=65535, address=None), "actual_guest_fault")
+        run("missing_executable", [str(Path(directory) / "absent-executable")])
+    run("crash", [sys.executable, "-c", "import os,signal;os.kill(os.getpid(),signal.SIGKILL)"])
+    def broken_validator(_):
+        raise RuntimeError("controlled validator exception")
+    run("validator_exception", argv, validator=broken_validator)
+    flood = ("import os,threading\n"
+             "def write(fd):\n"
+             " while True: os.write(fd,b'x'*8192)\n"
+             "t=threading.Thread(target=write,args=(2,));t.start()\n"
+             "write(1)\n")
+    process, attempt = run("output_limit", [sys.executable, "-c", flood])
+    require(len(process["stdout"]) <= STREAM_LIMIT and len(process["stderr"]) <= STREAM_LIMIT and
+            process["error"] == "output_limit" and process["reaped"], "bounded_concurrent_collection")
+    attempt["cleanup_verified"] = True
+    run("short_budget", argv + ["--budget", "4"])
+    # Fresh child harnesses run three actual guests and exit nonzero for an
+    # intentionally skipped or absent required control. The same classifier
+    # checks their actual process return and independently reapplies aggregation.
+    for name, mode in (("required_skip", "skip"), ("required_absent", "absent")):
+        run(name, [sys.executable, str(Path(__file__)), "--runner", runner, "--fixture", str(fixture),
+                   "--aggregate-probe", mode])
+    for attempt in controls.values():
+        if attempt["record"] is not None and "source_revision" not in attempt["record"]:
+            enrich(attempt["record"], manifest, runner_digest)
+    return controls
 
 
 def tracer(runner, fixture):
@@ -385,7 +534,10 @@ def admission_controls(manifest, record, runner_digest):
         cases.append((lambda r=changed: validate_enriched(r, manifest, runner_digest)))
     for parent, key, value in (("fixture", "sha256", "0"*64), ("build", "runner_sha256", "0"*64),
                                ("recipe", "recorded_python_version", ""),
-                               ("expectation_origin", "expected_values_origin", "observed output")):
+                               ("expectation_origin", "expected_values_origin", "observed output"),
+                               ("build", "compiler_version", "/private/build/compiler"),
+                               ("build", "compiler_version", "C:\\private\\compiler"),
+                               ("build", "compiler_version", "Traceback (most recent call last)")):
         changed = copy.deepcopy(record)
         changed[parent][key] = value
         cases.append(lambda r=changed: validate_enriched(r, manifest, runner_digest))
@@ -447,8 +599,12 @@ def run_evidence(runner, fixture):
     repeat = all(a["classification"] == "pass" for a in runs) and all(
         all(a["record"][key] == runs[0]["record"][key] for key in COMPARE_FIELDS) for a in runs[1:])
     admissions = admission_controls(manifest, runs[0]["record"], runner_digest) if repeat else {}
+    controls = failure_controls(runner, fixture, runs, manifest, runner_digest)
+    status, _ = aggregate(runs, controls)
+    if not repeat and status == "PASS":
+        status = "FAIL"
     return dict(schema_version=1, component="shared-interaction-evidence",
-                status="PASS" if repeat else "FAIL", runs=runs, controls={},
+                status=status, runs=runs, controls=controls,
                 repeatability={"pass": repeat, "fields_compared": COMPARE_FIELDS},
                 admission_checks=admissions, qualification_limits=manifest["qualification_limits"])
 
@@ -481,11 +637,23 @@ def main():
     parser.add_argument("--fixture", type=Path)
     parser.add_argument("--test-provenance", action="store_true")
     parser.add_argument("--test-controls", action="store_true")
+    parser.add_argument("--aggregate-probe", choices=("skip", "absent"))
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         fixture = args.fixture or Path(directory) / "program.bin"
         if args.fixture is None:
             fixture.write_bytes(literal_image())
+        if args.aggregate_probe:
+            runs = [classify_attempt(collect([args.runner, "--interaction", str(fixture)])) for _ in range(3)]
+            controls = {}
+            if args.aggregate_probe == "skip":
+                empty = dict(return_code=None, timed_out=False, error=None, stdout=b"", stderr=b"",
+                             stdout_truncated=False, stderr_truncated=False, reaped=False)
+                controls["probe"] = classify_attempt(empty, skip_reason="intentional required-skip probe")
+            status, code = aggregate(runs, controls, {"probe": "pass"})
+            print(json.dumps(dict(schema_version=1, component="shared-interaction-aggregation-probe",
+                                  status=status, runs=runs, controls=controls)))
+            return code
         if args.test_provenance:
             return provenance_test(args.runner, fixture)
         if args.test_controls:
@@ -496,9 +664,12 @@ def main():
             require(len(serialized.encode()) <= 512*1024, "report_limit")
             print(serialized)
             return 0 if report["status"] == "PASS" else 1
-        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        except Exception:
             print(json.dumps(dict(schema_version=1, component="shared-interaction-evidence",
-                                  status="FAIL", detail=dict(code="host_admission"))))
+                                  status="FAIL", runs=[], controls={},
+                                  repeatability={"pass": False, "fields_compared": COMPARE_FIELDS},
+                                  qualification_limits=["Local evidence unavailable; no hardware qualification"],
+                                  detail=dict(code="host_admission"))))
             return 1
 
 
