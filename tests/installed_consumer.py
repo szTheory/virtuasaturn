@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 
+sys.dont_write_bytecode = True
 from interaction_record import collect, excerpt
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,6 +98,45 @@ def main():
             semantic=json.loads(p["stdout"])
             require(semantic.get("status")=="pass" and semantic.get("direct_ticks")==19,"semantic_result")
             report["semantic"]=semantic
+            require(semantic.get("shared_ticks")==20 and semantic.get("shared_attempts")==27 and
+                    semantic.get("scu_transfers")==1 and all(semantic.get(k) is True for k in
+                    ("media","persistence_refusals","isolation","waiting")),"shared_result")
+            command=["cmake","-E","chdir",str(home),str(target/"installed-consumer")]
+            p=run("wrong_expectation",command+["--wrong-expectation"],success=False)
+            require(p["return_code"]==1 and json.loads(p["stdout"])==
+                    dict(status="guest_expectation_mismatch",direct_ticks=19),"wrong_expectation_control")
+            controls={}
+            config=prefix/"lib/cmake/VirtuaSaturn/VirtuaSaturnConfig.cmake"
+            for name, artifact in (("config",config),("archive",archive),("header",header)):
+                hidden=artifact.with_name(artifact.name+".hidden")
+                artifact.rename(hidden)
+                try:
+                    dest=home/("missing-"+name)
+                    p=configure("missing_"+name+"_configure",dest)
+                    if name=="header" and p["return_code"]==0:
+                        p=run("missing_header_build",["cmake","--build",str(dest)],success=False)
+                    require(p["return_code"] is not None and p["return_code"]>0,"missing_"+name+"_control")
+                    # Identify intended CMake/compiler failure without publishing raw diagnostics.
+                    data=p["stdout"]+p["stderr"]
+                    needle={"config":b"VirtuaSaturn", "archive":archive.name.encode(),
+                            "header":b"virtuasaturn/core.h"}[name]
+                    require(needle in data,"missing_"+name+"_failure_class")
+                    controls[name]=True
+                finally:
+                    hidden.rename(artifact)
+                recovery=run("restored_"+name,command)
+                require(json.loads(recovery["stdout"])==semantic,"restoration_semantics")
+            private=run("private_output",[sys.executable,"-c","import sys; print(sys.argv[1])",str(home)])
+            require(str(home).encode() in private["stdout"] and
+                    str(home) not in json.dumps(report),"private_output_omission")
+            failed=run("failed_child",[sys.executable,"-c","raise SystemExit(7)"],success=False)
+            require(failed["return_code"]==7,"failed_child_control")
+            then=time.monotonic()
+            missing=collect([str(home/"no-executable")],deadline=1)
+            report["stages"]["missing_child"]=process_record(missing,time.monotonic()-then)
+            require(not healthy(missing) and missing["return_code"] is None,"missing_child_control")
+            report["controls"]=dict(missing_artifacts=controls,wrong_expectation=True,
+                                    private_output_omitted=True,failed_child=True,missing_child=True)
             report["status"]="pass"
     except Exception as error:
         # Only our fixed error labels are publishable; never serialize exception text.
