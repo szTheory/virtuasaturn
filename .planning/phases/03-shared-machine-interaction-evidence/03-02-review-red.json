@@ -1,0 +1,10 @@
+{
+  "command": "python3 tests/interaction_record.py --runner build/native/virtuasaturn-headless --test-review-repairs",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..4\nnot ok 1 - encoder preserves same source alias\nnot ok 2 - encoder preserves symlink source alias\nnot ok 3 - encoder preserves hardlink source alias\nnot ok 4 - preloaded expected words do not pass a faulted guest\n",
+  "targetTest": "preloaded expected words do not pass a faulted guest",
+  "targetFile": "tests/interaction_record.py",
+  "expected": "Encoder source aliases refused without mutation; actual preloaded fault emits semantic.pass false",
+  "actual": "All three encoder aliases overwrite original source; preloaded expected words emit pass true despite entry fault",
+  "semanticAssessment": "Four real process assertions expose review findings, with isolated temporary source files and an actual guest-fault image. No import, setup or fixture failure."
+}

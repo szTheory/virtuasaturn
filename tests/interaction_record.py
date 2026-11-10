@@ -631,6 +631,41 @@ def controls_test(runner, fixture):
     return 0 if complete else 1
 
 
+def review_repair_tests(runner):
+    checks = []
+    source_bytes = bounded_read(FIXTURE_DIR / "program.s", 65536)
+    for mode in ("same", "symlink", "hardlink"):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "program.s"
+            source.write_bytes(source_bytes)
+            output = source if mode == "same" else Path(directory) / "alias.s"
+            if mode == "symlink":
+                output.symlink_to(source)
+            elif mode == "hardlink":
+                os.link(source, output)
+            process = collect([sys.executable, str(FIXTURE_DIR / "encode.py"),
+                               "--source", str(source), "--output", str(output)])
+            checks.append((process["return_code"] != 0 and source.read_bytes() == source_bytes,
+                           "encoder preserves " + mode + " source alias"))
+    with tempfile.TemporaryDirectory() as directory:
+        data = bytearray(532)
+        data[:152] = literal_image()
+        data[:2] = b"\xff\xff"
+        for result in EXPECTED:
+            data[result["address"]:result["address"]+4] = result["value"].to_bytes(4, "big")
+        path = Path(directory) / "preloaded-fault.bin"
+        path.write_bytes(data)
+        process = collect([runner, "--interaction", str(path)])
+        record = strict_json(process["stdout"])
+        checks.append((process["return_code"] != 0 and record["fault"]["kind"] == "unknown_opcode" and
+                       record["semantic"]["observed"] == EXPECTED and record["semantic"]["pass"] is False,
+                       "preloaded expected words do not pass a faulted guest"))
+    print("TAP version 13\n1..4")
+    for i, (ok, name) in enumerate(checks, 1):
+        print(("ok" if ok else "not ok") + f" {i} - {name}")
+    return 0 if all(ok for ok, _ in checks) else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runner", required=True)
@@ -638,7 +673,10 @@ def main():
     parser.add_argument("--test-provenance", action="store_true")
     parser.add_argument("--test-controls", action="store_true")
     parser.add_argument("--aggregate-probe", choices=("skip", "absent"))
+    parser.add_argument("--test-review-repairs", action="store_true")
     args = parser.parse_args()
+    if args.test_review_repairs:
+        return review_repair_tests(args.runner)
     with tempfile.TemporaryDirectory() as directory:
         fixture = args.fixture or Path(directory) / "program.bin"
         if args.fixture is None:
