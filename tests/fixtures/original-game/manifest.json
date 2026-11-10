@@ -1,0 +1,198 @@
+{
+  "schema_version": 1,
+  "fixture_name": "original-four-cell-game",
+  "scope": "Original local silent four-cell game; direct-load software model only",
+  "source_identity": {
+    "program": "tests/fixtures/original-game/program.s",
+    "program_sha256": "f2e2ad2af443a195780284f0415f472328e7c852655a732c751693bc340ee917",
+    "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
+    "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
+    "authorship": "Original assembly and literal pixel values authored for this project; no SDK, firmware, retail disc, save, or third-party fixture content is included.",
+    "local_use_authority": "Project owner authorized local development and verification use in this repository.",
+    "rights_status": "This statement is not legal clearance or proof of ownership. The project license and public redistribution status for this source and its assembled output remain undecided; no public license grant is made here.",
+    "redistribution": "This provenance record does not make a public license grant for the fixture or its assembled output."
+  },
+  "toolchain_provenance": {
+    "name": "GNU Binutils sh-elf",
+    "version": "2.47.20260726",
+    "source_archive": "binutils-2.47.tar.xz",
+    "archive_url": "https://sourceware.org/pub/binutils/releases/binutils-2.47.tar.xz",
+    "archive_sha256": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+    "signature_trust": {
+      "detached_signature": "Verified locally against the GNU keyring used by the recorded tool research.",
+      "signer_fingerprint": "3A24BC1E8FB409FA9F14371813FCEF89DD9E3C4F",
+      "local_key_trust": "unknown"
+    },
+    "local_use": "Reuses the already-built repository-local tools. The builder performs no network access, download, install, or fallback assembler selection."
+  },
+  "recipe": {
+    "assembler": [
+      "as-new",
+      "--big",
+      "--isa=sh2",
+      "-o",
+      "program.o",
+      "program.s"
+    ],
+    "linker": [
+      "ld-new",
+      "-EB",
+      "--build-id=none",
+      "-T",
+      "tests/fixtures/sh2-tracer/workram-h.ld",
+      "-Map=program.map",
+      "-o",
+      "program.elf",
+      "program.o"
+    ],
+    "raw_image": [
+      "objcopy",
+      "-O",
+      "binary",
+      "-S",
+      "program.elf",
+      "program.bin"
+    ],
+    "inspection": [
+      "objdump -h -d",
+      "readelf -h -l -r -s"
+    ],
+    "offline_reproducibility": "The builder assembles and links twice in separate output subdirectories and requires identical ELF and raw-image digests."
+  },
+  "memory_contract": {
+    "elf_entry": "0x06004000",
+    "image_region_start": "0x06004000",
+    "image_capacity_bytes": 65536,
+    "direct_workram_h_canonical": [
+      "0x06000000",
+      "0x060fffff"
+    ],
+    "direct_workram_h_cache_through_alias": [
+      "0x26000000",
+      "0x260fffff"
+    ],
+    "vdp2_vram_canonical": [
+      "0x05e00000",
+      "0x05e3ffff"
+    ],
+    "vdp2_registers_canonical": [
+      "0x05f80000",
+      "0x05f800ff"
+    ],
+    "stack_range": [
+      "0x060f0000",
+      "0x06100000"
+    ],
+    "stack_bytes": 65536,
+    "image_identity": {
+      "program_bin_bytes": 900,
+      "program_bin_sha256": "b9c14561d4f633a5c3a86daab960a40363f9965de5311ae89197cbd993aa0f70",
+      "program_elf_sha256": "062eb88d2a24d1a2d809f9c3039ce86b259102d0cb3c454b7c911a53ab8a4dc0"
+    }
+  },
+  "execution_contract": {
+    "max_total_attempted_dispatches": 8192,
+    "max_per_advance_dispatches": 4096,
+    "guest_behavior": "Configure VDP2, poll and issue INTBACK repeatedly; report-derived idle/press/hold/release phases and counters at 0x06020000..17; guest owns pixel writes."
+  },
+  "vdp2_configuration": {
+    "tvmd": "0x8000",
+    "ramctl": "0x0000",
+    "cyca0l": "0x44ef",
+    "cyca0u": "0xffff",
+    "bgon": "0x0101",
+    "chctla": "0x0032",
+    "mpofn": "0x0000",
+    "prina": "0x0001",
+    "scroll_words": "zero at 0x70, 0x72, 0x74, and 0x76",
+    "x_increment_16_16": "0x00010000",
+    "y_increment_16_16": "0x00010000"
+  },
+  "expected_output": {
+    "initial": [
+      1,
+      0,
+      0,
+      0
+    ],
+    "won": [
+      3,
+      13,
+      3,
+      1
+    ],
+    "colors": [
+      0,
+      31744,
+      32767,
+      1023,
+      1057,
+      992
+    ]
+  },
+  "source_citations": [
+    {
+      "title": "Sega Saturn VDP2 User's Manual ST-58-R2-060194",
+      "url": "https://antime.kapsi.fi/sega/files/ST-058-R2-060194.pdf",
+      "sections": [
+        "1.2",
+        "2.1-2.4",
+        "3.2-3.3",
+        "4.1",
+        "4.5-4.6",
+        "10.2",
+        "11.1",
+        "15.2-15.3"
+      ],
+      "use": "Address aliases, bank partition, register fields, bitmap format, cycle allocation, pixel bit layout, and documented dimensions; no manual content is reproduced."
+    },
+    {
+      "title": "Sega SCU User's Manual ST-97-R5-072694",
+      "url": "https://antime.kapsi.fi/sega/files/ST-097-R5-072694.pdf",
+      "sections": [
+        "1.2"
+      ],
+      "use": "Canonical and cache-through memory windows; this fixture uses canonical VDP2 addresses."
+    },
+    {
+      "title": "Renesas SH-1/SH-2/SH-DSP Software Manual Rev. 5.00",
+      "url": "https://www.renesas.com/en/document/mas/sh-1sh-2sh-dsp-software-manual",
+      "sections": [
+        "3.2",
+        "6.1.2",
+        "6.1.10",
+        "6.1.13",
+        "6.1.16",
+        "6.1.33-34",
+        "6.1.52",
+        "6.1.61"
+      ],
+      "use": "SH-2 instruction forms and big-endian memory layout for the authored guest."
+    },
+    {
+      "title": "Sega SMPC Users Manual ST-169-R1",
+      "url": "https://antime.kapsi.fi/sega/files/ST-169-R1-072694.pdf",
+      "sections": [
+        "1.2",
+        "2.2 Figure 2.4",
+        "3.1-3.3 Table 3.18"
+      ],
+      "use": "Byte addresses, issue order and active-low digital pad report; no manual content reproduced."
+    }
+  ],
+  "evidence_limits": [
+    "Independent literal report mapping and pixel expectations are checked by smpc_contract; digests establish identity only.",
+    "The assembled image digest confirms identity only; it does not establish pixel correctness or distribution rights.",
+    "Synthetic 1024-attempt frame publication is software profile policy, not Saturn cycles, V blank, or hardware timing.",
+    "No protected asset, firmware, retail media, hardware observation, or public redistribution permission is included."
+  ],
+  "command": {
+    "sf": 1,
+    "ireg": [
+      0,
+      202,
+      240
+    ],
+    "comreg": 16
+  }
+}

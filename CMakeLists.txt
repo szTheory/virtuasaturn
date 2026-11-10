@@ -227,6 +227,16 @@ if(BUILD_TESTING)
     add_executable(vdp2_frame_contract tests/vdp2_frame_contract.c)
     add_executable(original_game_contract tests/original_game_contract.c)
     target_link_libraries(original_game_contract PRIVATE virtuasaturn)
+    set(ORIGINAL_GAME_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/original-game")
+    add_custom_command(OUTPUT "${ORIGINAL_GAME_FIXTURE_DIR}/program.bin"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
+            --fixture original-game --output-dir "${ORIGINAL_GAME_FIXTURE_DIR}" --verify --self-test
+        DEPENDS scripts/build_sh2_tracer.py tests/fixtures/original-game/program.s
+            tests/fixtures/original-game/manifest.json tests/fixtures/sh2-tracer/workram-h.ld
+            ${SH2_TRACER_TOOL_DEPENDENCIES}
+        VERBATIM)
+    add_custom_target(original_game_fixture DEPENDS "${ORIGINAL_GAME_FIXTURE_DIR}/program.bin")
+    add_dependencies(original_game_contract original_game_fixture)
     add_executable(smpc_contract tests/smpc_contract.c)
     target_include_directories(smpc_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     set(SMPC_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/smpc-pad")

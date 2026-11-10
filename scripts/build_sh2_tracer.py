@@ -21,6 +21,10 @@ sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_SPECS = {
+    "original-game": {
+        "directory": ROOT / "tests/fixtures/original-game",
+        "linker": ROOT / "tests/fixtures/sh2-tracer/workram-h.ld",
+    },
     "smpc-pad": {
         "directory": ROOT / "tests/fixtures/smpc-pad",
         "linker": ROOT / "tests/fixtures/sh2-tracer/workram-h.ld",
@@ -566,8 +570,24 @@ def validate_manifest(manifest: dict[str, object], source: bytes, linker: bytes,
         validate_vdp2_manifest(manifest, source, linker)
     elif fixture == "smpc-pad":
         validate_smpc_manifest(manifest, source, linker)
+    elif fixture == "original-game":
+        validate_game_manifest(manifest, source, linker)
     else:
         raise AdmissionError("unsupported_fixture")
+
+
+def validate_game_manifest(manifest: dict[str, object], source: bytes, linker: bytes) -> None:
+    identity = manifest["source_identity"]
+    require(manifest["schema_version"] == 1 and manifest["fixture_name"] == "original-four-cell-game", "game_manifest_identity")
+    require(identity["program"] == "tests/fixtures/original-game/program.s" and
+            identity["program_sha256"] == sha256_bytes(source) and
+            identity["linker_script_sha256"] == sha256_bytes(linker), "game_source_identity")
+    provenance = manifest["toolchain_provenance"]
+    require(provenance["version"] == EXPECTED_VERSION and provenance["archive_sha256"] ==
+            "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff", "game_tool_identity")
+    require(manifest["expected_output"] == {"initial": [1,0,0,0], "won": [3,13,3,1],
+            "colors": [0,31744,32767,1023,1057,992]}, "game_oracle_mismatch")
+    require(manifest["vdp2_configuration"] == VDP2_REGISTER_TUPLE, "game_vdp2_tuple")
 
 
 def validate_smpc_manifest(manifest: dict[str, object], source: bytes, linker: bytes) -> None:
@@ -626,7 +646,7 @@ def verify_product(directory: Path, manifest: dict[str, object], versions: dict[
                    fixture: str = "sh2-tracer") -> dict[str, object]:
     if fixture == "vdp2-frame":
         return verify_vdp2_product(directory, manifest, versions)
-    if fixture == "smpc-pad":
+    if fixture in ("smpc-pad", "original-game"):
         binary = bounded_read(directory / "program.bin", IMAGE_CAPACITY)
         layout = parse_layout(bounded_text(directory / "program.map"), len(binary))
         validate_layout(layout)
@@ -872,11 +892,11 @@ def main(argv: list[str] | None = None) -> int:
                 self_tests = run_self_tests({"layout": first["layout"],
                     "map": bounded_text(output / "program.map"),
                     "readelf": bounded_text(output / "readelf.txt"),"raw_size": first["binary_size"]})
-                for field in ("report", "pixels"):
+                for field in (("initial", "colors") if args.fixture == "original-game" else ("report", "pixels")):
                     mutated = json.loads(json.dumps(manifest))
                     mutated["expected_output"][field] = None
                     try:
-                        validate_smpc_manifest(mutated, source, linker)
+                        validate_manifest(mutated, source, linker, args.fixture)
                     except AdmissionError:
                         self_tests.append("reject_changed_" + field)
                     else:
