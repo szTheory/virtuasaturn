@@ -1,9 +1,9 @@
 ---
 phase: "07"
 slug: "guest-configured-vdp2-frames"
-status: draft
+status: validated
 nyquist_compliant: false
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-11-10"
 ---
 
@@ -11,54 +11,72 @@ created: "2026-11-10"
 
 ## Test Infrastructure
 
-Existing C17 CTest contracts, Python standard-library fixture/package checks,
-and `./scripts/check.sh`; sanitizer command `./scripts/check.sh --sanitize`.
-Recent pre-phase observations were about 6 and 12 seconds respectively; these
-are observations of the old suite, not predictions for the new renderer.
-
-## Sampling Rate
-
-After each code task run its focused CTest contract; after each implementation
-wave run the canonical native command. Run the supported sanitizer command
-after final phase code fixes. Reuse those observations through prose-only edits.
+The project uses strict C17 CTest contracts, standard-library Python checks,
+and the canonical `./scripts/check.sh` and `./scripts/check.sh --sanitize`
+commands. `scripts/check.py` requires `vdp2_frame_contract` and
+`installed_consumer` exactly once. The VDP2 contract has a 10-second CTest
+timeout and runs its assembled-fixture literal oracle plus wrong-pixel control.
 
 ## Per-Task Verification Map
 
-| Plan task | Wave | Automated command | Required failure signal |
+| Task | Requirements | Automated observation | Result |
 |---|---|---|---|
-| 07-01 task 1 | 1 | `./scripts/check.sh` | Missing guest-produced frame, wrong literal/metadata, absent CTest, legacy regression |
-| 07-01 task 2 | 1 | `python3 scripts/build_sh2_tracer.py --output-dir build/native/fixtures/sh2-tracer --verify --self-test && ./scripts/check.sh` | Existing tracer admission broken, bounded guest incomplete, wrong crop/color accepted |
-| 07-01 task 3 | 1 | `./scripts/check.sh && ./scripts/check.sh --sanitize` | Partial bus/copy mutation, executable device memory, chunk mismatch, unsupported stale output |
-| 07-02 task 1 | 2 | `./scripts/check.sh && ./scripts/check.sh --sanitize` | Installed isolation/real pixel/negative-control regression |
-| 07-02 task 2 | 2 | `git diff --check HEAD -- docs/api-contract.md docs/qualification.md` | Patch whitespace error; exact API/provenance claims additionally receive semantic review |
+| 07-01 task 1 | VIDEO-02/03/04 | `./scripts/check.sh`; after the two focused oracle additions: `cmake --build build/native --target vdp2_frame_contract && ctest --test-dir build/native -R '^vdp2_frame_contract$' --output-on-failure` | Core guest/frame contract passed. Focused target passed after final test edit (0.35 s); the literal guest writes `0x801f` and checks output `00 1f`, geometry, metadata, refusal sentinels and canary. Phase remains partial pending the register-mask findings below. |
+| 07-01 task 2 | VIDEO-02/04 | `python3 scripts/build_sh2_tracer.py --output-dir build/native/fixtures/sh2-tracer --verify --self-test && ./scripts/check.sh` | Passed: prior tracer admission/self-tests remain; the source-built 308-byte VDP2 guest's full crop and independent color literals pass, and the wrong-pixel control fails as required. |
+| 07-01 task 3 | VIDEO-02/03/04 | `./scripts/check.sh && ./scripts/check.sh --sanitize`; focused VDP2 command above after test-only additions | Native and ASan/UBSan suites passed after the final implementation change (native configure/build/CTest 0.353/0.877/8.121 s; sanitizer 0.307/1.964/14.936 s). Focused target passed after test edits. It exercises invalid-long preflight with a visible TVMD oracle, byte/misaligned faults, aliases/readback, RAM-only fetch, lifecycle and chunking. Reserved-bit/write-mask behavior remains escalated below. |
+| 07-02 task 1 | VIDEO-02/03/04 | `./scripts/check.sh && ./scripts/check.sh --sanitize` | Passed after installed-consumer implementation (native configure/build/CTest 0.347/0.447/6.370 s; sanitizer 0.364/0.443/13.569 s). The relocated installed consumer observes every visible output word, frame 644 at 659456 attempts on even and uneven chunks, refusal sentinels, blank/unsupported state and negative controls. |
+| 07-02 task 2 | VIDEO-02/03/04 | `git diff --check HEAD -- docs/api-contract.md docs/qualification.md` plus semantic source/document review | Whitespace check passed. Manual review compared the public header and implementation contract with the API record, qualification delta, primary-source disposition and fixture manifest. This task documents evidence; it is not counted as an automated behavioral test. |
 
-Each implementation task has sibling `fails_when` criteria in its plan.
-The existing canonical exact registration gate must include the one new
-`vdp2_frame_contract` name; the installed path retains `installed_consumer`.
-Native/sanitizer observations are reused through subsequent prose-only edits.
+The native and sanitizer measurements above predate the two test-only coverage
+edits. The focused target was rebuilt and rerun afterward; no implementation
+source changed, so the full suites were not repeated. Generated full-suite
+evidence is local under `build/native/` and `build/sanitize/`.
 
-| Requirement | Required observation | Secure behavior |
+## Requirement Coverage
+
+| Requirement | Real observation | Evidence boundary |
 |---|---|---|
-| VIDEO-02 | Original guest configures MMIO/VRAM and visible source-derived pixels | Complete aligned spans, allowlisted values, bounded backing |
-| VIDEO-03 | Public copied frame metadata/payload and sentinels on refusals | Pointer/capacity admission before writes, no machine mutation |
-| VIDEO-04 | Independent colors, geometry, byte order, blank/reset, unsupported modes and chunk invariance | Unsupported guest actions are explicit, old profiles unchanged |
+| VIDEO-02 | Public literal and original assembled guests configure MMIO and VRAM, then produce the expected visible crop. The installed consumer repeats this through the relocated public package. | Confirms this deterministic software path and guest-owned setup; not hardware accuracy. |
+| VIDEO-03 | Public and installed consumers check metadata/payload, capacity/null/overlap refusals, trailing canaries, reset and successful-load invalidation, and rejected-load preservation. | Confirms caller-output postconditions and lifecycle behavior. |
+| VIDEO-04 | Independent bytes cover RGB555 big-endian colors and crop edges; the added `0x801f` input confirms bit 15 is omitted. Guests produce blank, unsupported and recovered states; equal cumulative progress yields equal frames across chunks. Wrong-pixel controls fail. | Confirms the stated software profile only; the 1024-attempt publication interval is synthetic, not Saturn VBlank or timing. |
 
-## Wave 0 Requirements
+The invalid 32-bit TVMD write starts at a readable/render-visible register
+and crosses into an invalid second halfword. The public frame remains red after
+the guest faults, so a partial first-half commit (which would disable display)
+fails the assertion. Alias stores and signed-word readback, fetch faults for
+VRAM/register addresses, and full-crop installed checks remain in the existing
+contracts; no new target or implementation helper was added.
 
-First tracer creates `tests/vdp2_frame_contract.c` and its bounded CTest in the
-same task as the public/core path; the assembled expansion reuses the existing
-offline GNU builder with closed fixture selection. Keep the prior tracer's
-admission/self-tests. Source-gate precondition requires the retained focused
-adversarial disposition before device constants are implemented. No separate
-test-only wave or human UAT is required.
+## Escalated Implementation Findings
 
-## Manual-Only Verifications
+The independent code review found the current `src/core.c` register write
+masks reject valid TVMD bit 8 (`0x80f7`) while allowing reserved BGON bit 13
+(`0x3f3f`) and CHCTLA bit 14 (`0x7f7f`). These conflict with the planned
+register-value contract; the focused VDP2 command did not exercise these bits.
+This is an implementation issue, not a test-oracle adjustment. It is escalated
+to the phase code reviewer/fixer for a public guest test, correction and bounded
+retest. Until that work completes, Phase 7 is not Nyquist-compliant.
 
-Exact primary-source register/pixel admission and provenance review remain
-manual semantic reasoning. Automated tests observe this implementation, not
-hardware accuracy. No human UAT is needed for the raw public API.
+## Manual-Only Verification and Limits
+
+Manual-derived register admission, RGB field interpretation, address ranges,
+and fixture provenance were checked against the cited sections in
+[07-ADVERSARIAL.md](07-ADVERSARIAL.md) and
+[the fixture manifest](../../../tests/fixtures/vdp2-frame/manifest.json).
+The public API and qualification descriptions were checked against
+[the header](../../../include/virtuasaturn/core.h), source, and executed test
+observations. These are semantic reviews, not automated source-proof or
+hardware UAT. No human UAT is needed for the raw public API behavior.
+
+No hardware scanout/timing, firmware or retail boot, broader VDP2/VDP1, audio,
+controller/game/AppKit behavior, final playable-route qualification, or public
+redistribution rights are established by these checks.
 
 ## Validation Sign-Off
 
-Pending executable plan and observed phase checks; independent coverage audit
-will update this contract rather than adding a duplicate evidence narrative.
+All five plan tasks are mapped to observed checks or, for the documentation
+task, an executed whitespace check plus explicit manual semantic review. The
+long-write atomicity and RGB bit-15 observation gaps are filled; the rebuilt
+VDP2 target passes. The register-mask findings remain open, so validation is
+partial and `nyquist_compliant` remains false pending the reviewer's fix and
+test result.

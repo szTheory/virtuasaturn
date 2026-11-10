@@ -42,7 +42,7 @@ static const guest_store guest_setup[] = {
     {REG_BASE + UINT32_C(0x078), UINT32_C(0x00010000), 4U}, /* X increment */
     {REG_BASE + UINT32_C(0x07c), UINT32_C(0x00010000), 4U}, /* Y increment */
     {REG_BASE + UINT32_C(0x0f8), UINT32_C(0x0001), 2U}, /* PRINA */
-    {VRAM_BASE, UINT32_C(0x001f), 2U} /* one red RGB555 pixel */
+    {VRAM_BASE, UINT32_C(0x801f), 2U} /* red with bit 15 set; N0TPON ignores it */
 };
 
 static void put_word(uint16_t *words, size_t index, uint16_t value)
@@ -402,7 +402,9 @@ static int check_transactional_boundary_faults(void)
         uint32_t value;
         size_t width;
     } cases[] = {
-        {REG_BASE + UINT32_C(0x0f8), UINT32_C(0x00000000), 4U},
+        /* TVMD's first half is display-on; the following halfword is invalid.
+           A partial long write would turn off the visible red pixel. */
+        {REG_BASE + UINT32_C(0x000), UINT32_C(0x00000000), 4U},
         {VRAM_BASE + UINT32_C(0x000001), UINT32_C(0x00000000), 1U},
         {VRAM_BASE + UINT32_C(0x000000), UINT32_C(0x00000000), 1U}
     };
