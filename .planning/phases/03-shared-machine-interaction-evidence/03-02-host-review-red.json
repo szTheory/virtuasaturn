@@ -1,0 +1,10 @@
+{
+  "command": "python3 tests/interaction_record.py --runner build/native/virtuasaturn-headless --fixture build/native/fixtures/shared-interaction/program.bin --test-host-review",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..2\nnot ok 1 - publish no private path fragments from actual child streams\nnot ok 2 - retain real runs and controls after late harness failure\n",
+  "targetTest": "publish no private path fragments from actual child streams",
+  "targetFile": "tests/interaction_record.py",
+  "expected": "Actual child text cannot disclose partial private paths; late harness failure retains prior evidence and returns nonzero",
+  "actual": "Token redaction discloses path fragments; failure injection has no retained partial-report path",
+  "semanticAssessment": "Both actual subprocess tests run. Synthetic nonpersonal child output demonstrates leakage, and the child harness runs real guests before the missing failure-injection behavior is asserted."
+}

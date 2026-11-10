@@ -700,6 +700,27 @@ def review_repair_tests(runner):
     return 0 if all(ok for ok, _ in checks) else 1
 
 
+def host_review_tests(runner, fixture):
+    payload = b'/example-root/private folder/asset.bin and "quoted fragment"'
+    process = collect([sys.executable, "-c", "import os;os.write(1," + repr(payload) +
+                       ");os.write(2," + repr(payload) + ")"])
+    attempt = classify_attempt(process)
+    published = json.dumps(attempt)
+    privacy = all(part not in published for part in ("example-root", "private folder", "asset.bin", "quoted fragment"))
+    process = collect([sys.executable, str(Path(__file__)), "--runner", runner, "--fixture", str(fixture),
+                       "--inject-control-failure"])
+    report = strict_json(process["stdout"])
+    retained = (process["return_code"] != 0 and report["status"] != "PASS" and
+                len(report["runs"]) == 3 and "wrong_expectation" in report["controls"] and
+                "harness_error" in report)
+    checks = [(privacy, "publish no private path fragments from actual child streams"),
+              (retained, "retain real runs and controls after late harness failure")]
+    print("TAP version 13\n1..2")
+    for i, (ok, name) in enumerate(checks, 1):
+        print(("ok" if ok else "not ok") + f" {i} - {name}")
+    return 0 if all(ok for ok, _ in checks) else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runner", required=True)
@@ -708,6 +729,8 @@ def main():
     parser.add_argument("--test-controls", action="store_true")
     parser.add_argument("--aggregate-probe", choices=("skip", "absent"))
     parser.add_argument("--test-review-repairs", action="store_true")
+    parser.add_argument("--test-host-review", action="store_true")
+    parser.add_argument("--inject-control-failure", action="store_true")
     args = parser.parse_args()
     if args.test_review_repairs:
         return review_repair_tests(args.runner)
@@ -715,6 +738,8 @@ def main():
         fixture = args.fixture or Path(directory) / "program.bin"
         if args.fixture is None:
             fixture.write_bytes(literal_image())
+        if args.test_host_review:
+            return host_review_tests(args.runner, fixture)
         if args.aggregate_probe:
             runs = [classify_attempt(collect([args.runner, "--interaction", str(fixture)])) for _ in range(3)]
             controls = {}
