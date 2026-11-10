@@ -206,6 +206,10 @@ limits, rather than rerunning completed plans or calling their old reports
 fresh. The final current-state verifier must reconcile the full requirement
 set against these final identities and report any unresolved gap plainly.
 
+The Phase 6 tracer source/listing/map and provenance review is recorded below.
+An independent implementation/security review and phase-level goal verification
+remain pending the orchestrator; neither is represented as completed here.
+
 ## Profile and accuracy limits
 
 | Dimension | Direct diagnostic | Shared-machine diagnostic |
@@ -228,6 +232,37 @@ snapshot implementation. Other hosts, hardware timing/accuracy and playable
 software remain unqualified. Matching words/hashes or another emulator's result
 do not establish independent hardware truth. No human UAT is invented for
 missing rights, platform or hardware evidence.
+
+## Phase 6 direct-load tracer evidence
+
+Plan 06-03 adds the `--tracer` process mode and no exported C symbol. The
+declaration-to-definition-to-test map is in the [API contract](api-contract.md);
+the [fixture README](../tests/fixtures/sh2-tracer/README.md) and
+[manifest](../tests/fixtures/sh2-tracer/manifest.json) hold the source, map,
+toolchain, oracle and rights details.
+
+Source review traced the final listing's 94-attempt path and its signed
+comparison/branch outcomes against the Renesas manual. The build map places the
+296-byte image at `0x06004000..0x06004128`, separates the result range from the
+reserved 64 KiB stack, and passes the linker assertions. These are source and
+build observations, distinct from runtime results and not hardware evidence.
+
+Fresh native and ASan/UBSan canonical checks each ran 16 required tests with no
+failure or skip. The local ignored reports are `build/native/check-evidence.json`
+(SHA-256 `5baf819e4cbd23bb5daaf2b6fef504f05fc6698903fb09848dfef35a4dcf1d79`)
+and `build/sanitize/check-evidence.json` (SHA-256
+`ec940d4682bddf80352e6fadabd86e65831ccbc78881b4503456b24c0c29df4e`); each
+records the raw image, ELF, map, listing, build evidence and source identities.
+The tracer passed with chunks 1, 8 and 94, producing the 14 literal words and
+94 synthetic dispatches before waiting. Wrong expectations, an actual unknown
+opcode, short budget, invalid images/arguments and bounded process failures
+were classified as nonpassing, with valid recovery runs afterward.
+
+Local development and verification are owner-authorized, but public
+redistribution/license status remains undecided. No protected content,
+hardware execution, clock/timing, normal boot, playability or release claim is
+covered here. The orchestrator's independent implementation/security review
+and phase-level goal verification are pending.
 
 ## Conditional next playable-route research
 

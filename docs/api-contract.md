@@ -169,6 +169,48 @@ partitioned path ending a call immediately after the branch at attempt 52 and
 checks identical outputs and aggregate counts. These results establish this
 software contract only; they do not establish a physical Saturn execution.
 
+### Public headless tracer mode
+
+`virtuasaturn-headless --tracer IMAGE` runs the supplied image through the
+public direct-load API. `--budget N` sets a total synthetic dispatch bound
+(default 4096, allowed 0–4096); `--chunk N` partitions that bound per API call
+(default 8, allowed 1–4096); and the test-only
+`--expect-override ADDRESS VALUE` changes one expected result so the harness can
+prove that a real wrong value fails. Duplicate, missing, unknown, out-of-range
+or overflowing options are rejected. The runner reads no more than the image
+cap plus one byte and keeps file, process and wall-clock services outside the
+core.
+
+The executable's JSON separates build/profile fields, image byte length and
+entry, manual/source-derived expected values, guest-observed values, synthetic
+request/consumption/counts, terminal/fault fields and unavailable video/audio
+outputs. The executable leaves the image SHA-256 null and identifies the
+host-harness origin; the bounded Python process harness computes that digest
+and binds it to the fixture manifest and generated build evidence. Success
+requires all 14 literal values, exactly 94 dispatches, a waiting stop and no
+guest fault. The expectation is independent of the guest result and image
+digest. The process harness also requires a valid record and consistent exit
+status; a child exit code alone is not proof of success. This record describes
+one bounded local software observation, not hardware timing, firmware or disc
+boot, playability, host performance, redistribution rights or release
+qualification.
+
+### Direct-load declaration-to-test map
+
+This is the implementation coverage map for the direct-load API. The
+`--tracer` row is a process interface and adds no exported C symbol.
+
+| Surface | Definition | Observable success/refusal coverage |
+|---|---|---|
+| Profile ID, limits and metadata | `profile_exists`, `vs_profile_get` in [`src/core.c`](../src/core.c); constants in [`core.h`](../include/virtuasaturn/core.h) | `profile_contract`, `direct_load_contract`: metadata, named bounds and profile admission |
+| Instance create/reset/state/destroy | [`src/core.c`](../src/core.c) | `lifecycle_contract`, `direct_load_contract`: lifecycle, replay and independent handles |
+| `vs_instance_load_direct` | [`src/core.c`](../src/core.c) | `direct_load_contract`, `direct_load_assembled`, installed consumer: copied image execution, bounds, entry, stack and refusal preservation |
+| `vs_instance_read_memory` | [`src/core.c`](../src/core.c) | `direct_load_contract`, `headless_tracer_record`: canonical/alias reads, literal results and invalid-range sentinel |
+| `vs_instance_advance` and result counters | [`src/core.c`](../src/core.c) | `direct_load_contract`, `execution_overflow`, `headless_tracer_record`: exact work, chunking, terminal/fault behavior and overflow refusal |
+| Appended delay-slot and unsupported fault kinds | [`src/core.c`](../src/core.c); enum in [`core.h`](../include/virtuasaturn/core.h) | `direct_load_contract`: enum values and typed slot/unsupported cases; `headless_tracer_record`: actual unknown-opcode guest fault |
+| Video/audio capability | [`src/core.c`](../src/core.c) | `output_capabilities`, `direct_load_contract`: unavailable descriptors and zero metadata |
+| `--tracer` process mode | [`src/headless.c`](../src/headless.c) | `headless_tracer_record`: actual assembled image, wrong expectation, guest fault, budget/input and process-failure classifications |
+
 ## Shared-machine diagnostic profile
 
 `VS_PROFILE_SHARED_DIAGNOSTIC` (2), named `shared-machine-diagnostic`, uses the
