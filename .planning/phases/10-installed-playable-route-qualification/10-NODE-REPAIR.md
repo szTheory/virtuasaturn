@@ -1,6 +1,6 @@
 # Task 2 — Configured node repair
 
-**Current disposition: ESCALATE. Owner-renewed attempts remaining: 0.**
+**Current disposition: PASS on second-renewal run 1; return to Task 2/3 execution. Two end-to-end diagnostic runs remain unused; no diagnostic repetition is needed.**
 
 The exhausted original cycle below is retained unchanged as history.
 
@@ -159,3 +159,70 @@ whole integration file would also discard earlier pending focus work and must
 not be used as an indiscriminate rollback. Parent acts next to preserve this stop,
 surface the evidence and obtain a new explicit decision before any dependent
 repair or retry. Task 3 and final canonical observations remain unstarted.
+
+## Second owner renewal — explicitly counted end-to-end runs
+
+The owner explicitly approved three further end-to-end diagnostic runs, with
+compile-only checks handled beforehand and existing deadlines/coverage unchanged.
+The earlier exhausted cycles remain closed; no earlier failure is reclassified.
+This budget applies to the current Phase 10 Task 2 repair only. Record each
+end-to-end diagnostic run and its result; each failed diagnostic run consumes one
+of these three. Compile-only preparation does not consume this new run budget,
+but must be recorded and bounded rather than used for unrelated work.
+
+RETRY: Replace NSEvent pointer identity as a receipt oracle with observed
+production responder state and stable receipt fields through actual AppKit
+dispatch, keeping the guest at its fixed ceiling until delivery is established.
+Use the existing failing evidence (actual held state 0→32 despite zero identity
+matches); retain requested/delivered/admitted event observations and both original
+sampled-input operands. Do not infer the original cause from that oracle defect.
+At zero remaining runs, stop dependent edits/builds/tests and ESCALATE. A passing
+repair resumes the already authorized final qualification, reviews, audit and
+local milestone closeout. No new default or perpetual retry budget is created.
+
+**Second-renewal end-to-end diagnostic runs remaining: 3.**
+
+Compile-only preparation: the integration-only NSApplication subclass observes
+actual `sendEvent:` dispatch using key type/code, repeat flag, window and timestamp,
+then calls the original superclass dispatch. Receipt requires that dispatch to
+return and the production first responder/held state to match; unchanged-state
+repeats still require a receipt. The fixed guest ceiling is retained. Requested
+and observed stable fields plus both sampled-input operands remain in the bounded
+trace. `cmake --build build/native --target appkit_host_integration` passed in the
+main checkout before any new end-to-end run; no new run was consumed. The prior
+sampled-button cause remains unproven. All deadlines and coverage are unchanged.
+
+## Second-renewal run 1 — dispatch receipt (passed)
+
+The focused four-test CTest selection passed in the main checkout with authorized
+native GUI access outside the sandbox. Total CTest time was 21.65 seconds;
+installed setup took 21.38 seconds, followed by actual copy-contract and both
+fresh-report validators. The installed record reports 21.232142 seconds; the
+native wrapper reports 5.696023 seconds and its successful copied Release child
+3.742549 seconds. Consumer configuration is Release/NDEBUG; consumer and core
+instrumentation are both false for this native run.
+
+The actual child completed all 100 semantic/raw/capture observations and both
+policies, with 270 requested events and 270 completed dispatch receipts. The
+retained trace includes unchanged-state repeat receipt through the superclass
+dispatch and production responder (key 124, repeat true, guest tick 1/ceiling
+4096, faulted held state 0 before and after). Both policies observed real key
+transfer: host key true and held 52 before transfer; host key false, other key
+true, held 0 and focus-lost status true after transfer; host first responder
+remained true. Policy/event invariance, reload/fault/close lifetime and every
+existing native control passed with their original predicates and bounds.
+
+This establishes the corrected receipt synchronization passes the actual copied
+route. The earlier `sampled_buttons_counter` cause is still not independently
+proven; that assertion is unchanged and passed throughout this run. No product,
+core, game, rendering, deadline, or negative-control change was made by this
+repair. The earlier focus activation/key-acquisition correction is preserved.
+
+The exact passing integration source, installed/AppKit records, run identity,
+CTest log and production captures are retained at
+`build/native/phase10-second-renewal-1/`. One of the three approved end-to-end
+runs was used and passed; two remain unused. The repair cycle closes on this
+pass without another diagnostic run. Parent acts next: continue Task 2/3, then
+the required final canonical pair and independent reviews under the existing
+milestone authority. No owner action is needed; no final qualification is claimed
+from this focused result alone. Earlier exhausted cycles remain closed.
