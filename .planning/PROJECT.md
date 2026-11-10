@@ -2,7 +2,7 @@
 
 ## What This Is
 
-VirtuaSaturn is a new Sega Saturn emulator for people who want faithful play and for developers integrating a portable deterministic core. It will make support claims against named machine, firmware, area, video timing, media, peripheral, build and evidence profiles. The native C17 lifecycle/query core is implemented and verified on one macOS arm64 environment; guest execution and Saturn hardware profiles remain unimplemented/unqualified.
+VirtuaSaturn is a new Sega Saturn emulator for people who want faithful play and for developers integrating a portable deterministic core. It will make support claims against named machine, firmware, area, video timing, media, peripheral, build and evidence profiles. The native C17 core executes an original bounded SH-2 diagnostic through copied images and guest-memory observations on one macOS arm64 environment. Synthetic dispatch time, typed stops/refusals and independent semantic results are verified; Saturn hardware timing, retail boot, A/V and playable profiles remain unqualified.
 
 ## Current Milestone: v1.0 Diagnostic Proof
 
@@ -21,10 +21,11 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 - ✓ Portable C17 static core with independent opaque lifecycle handles, typed refusals and truthful profile/unavailable-output queries — Phase 1; lifecycle/query evidence only.
 - ✓ Implemented/future host contract and currentness-aware LibFuturo fit report — Phase 1; no LibFuturo adoption or stable ABI claim.
 
+- ✓ Authored reproducible SH-2 diagnostic, bounded copied load/advance/read, independent semantic memory results and headless time/provenance evidence — Phase 2; synthetic dispatch ticks, no interrupt resume or hardware accuracy qualification.
+
 ### Active
 
 - [ ] Select a small first machine and boot profile with explicit evidence limits.
-- [ ] Extend the verified C core/contract into bounded guest execution with defined refusal behavior.
 - [ ] Run original or rights-reviewed diagnostics through a headless runner and independent installed consumer.
 - [ ] Separate guest-time, semantic progress, raw video and raw audio evidence.
 - [ ] Model disc-sector delivery, logical input and backup ownership without host nondeterminism.
@@ -70,6 +71,7 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 | First milestone scope | Authored direct-diagnostic machine and independent installed-consumer proof; small enough to verify without protected assets | Reversible default from research synthesis; no retail boot claim |
 | License, visibility, publication and release channel | Material owner choices | Open; no publication authorized |
 
+| Diagnostic time and wait boundary | One synthetic tick per attempted dispatch; SLEEP waiting only, no interrupt wake/resume; reconcile private PC against manual before adding resume | Phase 2 verified within named subset |
 | Local Phase 1 commits on main | Owner explicitly approved reviewed source and remaining local closeout after automatic review stop | Accepted for this scope; no push/publication authorization |
 
 ## Evolution
@@ -77,4 +79,4 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-11-09 after Phase 1 verification and closeout*
+*Last updated: 2026-11-09 after Phase 2 verification and transition*

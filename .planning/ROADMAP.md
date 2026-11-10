@@ -17,7 +17,7 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
 **Phase Numbering:** Integer phases are planned milestone work; decimal phases are reserved for later insertions and execute between their neighboring integers. Only phases 1–5 belong to the active milestone.
 
 - [x] **Phase 1: Executable Instance and Profile Contract** - Run a small native lifecycle smoke through the public interface and expose a truthful diagnostic profile. (completed 2026-11-09)
-- [ ] **Phase 2: Bounded SH-2 Diagnostic Execution** - Run an authored guest diagnostic with bounded time and independently justified semantic results.
+- [x] **Phase 2: Bounded SH-2 Diagnostic Execution** - Run an authored guest diagnostic with bounded time and independently justified semantic results. (completed 2026-11-09)
 - [ ] **Phase 3: Shared-Machine Interaction Evidence** - Observe dual-CPU/SCU and fixed-input behavior through a reproducible, failure-sensitive evidence harness.
 - [ ] **Phase 4: Bounded Media and Refusal-Safe Lifecycle** - Exercise host-supplied sectors, reset/eject/replacement and explicit persistence refusals.
 - [ ] **Phase 5: Installed Consumer and Milestone Qualification** - Reproduce the complete proof from an installed package and report its exact qualification limits.
@@ -51,9 +51,9 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
   2. A caller can advance by a finite integer guest-time budget and observe exact consumed time, a typed stop reason and deterministic same-time event ordering; invalid or failing execution paths remain bounded.
   3. The authored SH-2 guest diagnostic produces semantic results for a documented instruction/memory subset; an unsupported instruction produces an explicit guest failure instead of apparent success.
   4. A contributor can run the headless diagnostic from fresh state with a fixed input schedule and finite budgets, obtaining machine-readable semantic results, separate guest-time accounting and separate artifacts for any implemented raw outputs. Unavailable A/V remains explicitly unavailable.
-**Plans:** 1/2 plans executed
+**Plans:** 2/2 plans complete
 - [x] 02-01-PLAN.md — Public bounded SH-2 execution, semantic stores and refusal/fault safety.
-- [ ] 02-02-PLAN.md — Original reproducible fixture and machine-readable headless evidence.
+- [x] 02-02-PLAN.md — Original reproducible fixture and machine-readable headless evidence.
 
 ### Phase 3: Shared-Machine Interaction Evidence
 **Goal:** As a core developer, I want reproducible source-justified dual-SH-2/SCU and logical-input observations, so that I can verify interactions and detect deliberately invalid evidence.
@@ -101,7 +101,7 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Executable Instance and Profile Contract | 2/2 | Complete    | 2026-11-09 |
-| 2. Bounded SH-2 Diagnostic Execution | 1/2 | In Progress | - |
+| 2. Bounded SH-2 Diagnostic Execution | 2/2 | Complete    | 2026-11-09 |
 | 3. Shared-Machine Interaction Evidence | 0/TBD | Not started | - |
 | 4. Bounded Media and Refusal-Safe Lifecycle | 0/TBD | Not started | - |
 | 5. Installed Consumer and Milestone Qualification | 0/TBD | Not started | - |
