@@ -31,7 +31,7 @@ The selected route follows [research synthesis](research/SUMMARY.md) and the 24 
 - [x] **Phase 6: Direct-load Profile and SH-2 Tracer** - Run a reproducibly assembled original guest with bounded, independently observed semantics. (completed 2026-11-10)
 - [x] **Phase 7: Guest-configured VDP2 Frames** - Copy and verify raw pixels produced from guest-written display state. (completed 2026-11-10)
 - [x] **Phase 8: Guest-visible SMPC Pad** - Observe deterministic press, hold and release through the guest's controller protocol. (completed 2026-11-10)
-- [ ] **Phase 9: Original Game and AppKit Play** - Play, finish and restart guest-owned gameplay in a visible native window.
+- [x] **Phase 9: Original Game and AppKit Play** - Play, finish and restart guest-owned gameplay in a visible native window. (completed 2026-11-10)
 - [ ] **Phase 10: Installed Playable-route Qualification** - Reproduce the real AppKit route through an installed, relocated public C package and failure-sensitive checks.
 
 ## Phase Details
@@ -97,7 +97,7 @@ Plans:
   3. A user can launch a visible native AppKit window that presents copied guest frames with a clear objective/control map and readable failure states, use mapped keyboard state, lose focus or reset without stuck held keys, and close with bounded shutdown.
   4. Automated integration exercises the actual AppKit window/view/responder path with synthetic press/release, bitmap capture, guest progress, terminal result, restart and close; evidence identifies the unobserved physical keyboard and monitor scanout boundary.
   5. Varying host pacing, rendering and scaling while holding guest input and guest-time requests fixed preserves guest results and raw frames; the host contains no substitute gameplay or guest-frame drawing.
-**Plans**: 2/2 plans executed
+**Plans**: 2/2 plans complete
 
 Plans:
 - [x] 09-01-PLAN.md — Reproducible original guest game and independent public-C fixed-schedule evidence
@@ -135,7 +135,7 @@ Use tracer-first vertical increments with observable guest output, source-derive
 | 6. Direct-load Profile and SH-2 Tracer | 3/3 | Complete    | 2026-11-10 |
 | 7. Guest-configured VDP2 Frames | 2/2 | Complete    | 2026-11-10 |
 | 8. Guest-visible SMPC Pad | 1/1 | Complete    | 2026-11-10 |
-| 9. Original Game and AppKit Play | 2/2 | In Progress | - |
+| 9. Original Game and AppKit Play | 2/2 | Complete    | 2026-11-10 |
 | 10. Installed Playable-route Qualification | 0/TBD | Not started | - |
 
 ## Limits and Next Action
