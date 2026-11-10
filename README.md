@@ -62,10 +62,15 @@ The host report uses schema 1 and component `shared-interaction-evidence`.
 It enriches three fresh process records with pinned fixture/source/manifest
 digests, runner digest, recipe, rights and expected-value origin. Repeatability
 compares semantics, synthetic time/work, schedules and output availability.
-Each attempt retains its actual exit code, deadline status, bounded excerpts,
-truncation flags and classification; malformed/missing output stays partial
+Each attempt retains its actual exit code, deadline status, stream byte counts,
+SHA-256, truncation flags and classification. Raw child text is omitted from
+published excerpts with explicit markers; paths containing spaces, quotes,
+drive prefixes or UNC segments cannot leak through token redaction. Digests
+cover retained bytes, which are a capped prefix when truncated. Structured
+records reject whole path-bearing strings; exact public source URLs and
+documented public labels remain allowed. Malformed/missing output stays partial
 evidence, rather than becoming a complete guest record. Both pipes are capped
-at 64 KiB during collection, excerpts at 1 KiB and the final report at 512 KiB.
+at 64 KiB during collection and the final report at 512 KiB.
 Timed-out or oversized children and their process groups are terminated/reaped.
 
 `PASS` requires all three semantic successes and every mandatory control.
@@ -79,7 +84,11 @@ timestamps, 27 instruction attempts and one transfer.
 Intentional required-skip and absent-control child probes must return
 `INCOMPLETE` and nonzero. An actual required skip or absent control makes the
 canonical report incomplete; an unexpected classification or result makes it
-`FAIL`. Validation also runs under optimized Python:
+`FAIL`. A late validator, control or cleanup failure preserves already observed
+runs and controls, adds a normalized harness error stage and returns nonzero.
+Recurring checks include actual private-output processes and a child harness
+that deliberately fails after three real runs and an observed control.
+Validation also runs under optimized Python:
 
 ```sh
 python3 -O tests/interaction_record.py --runner build/native/virtuasaturn-headless --fixture build/native/fixtures/shared-interaction/program.bin
