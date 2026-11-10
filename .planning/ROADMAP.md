@@ -10,7 +10,9 @@ The first engineering milestone delivers an authored direct-diagnostic machine a
 
 Native macOS is the first validation host. C17, CMake and CTest are validated locally for the Phase 1 lifecycle slice; other compilers and hosts remain unqualified until actually run. Missing current LibFuturo sources block adoption only, not native-core development. Public ABI stability, license, visibility, first publication, hosted CI and release channel are not selected by this roadmap.
 
-## Phases
+## v1.0 Diagnostic Proof
+
+### Phases
 
 **Phase Numbering:** Integer phases are planned milestone work; decimal phases are reserved for later insertions and execute between their neighboring integers. Only phases 1–5 belong to the active milestone.
 
@@ -20,7 +22,7 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
 - [ ] **Phase 4: Bounded Media and Refusal-Safe Lifecycle** - Exercise host-supplied sectors, reset/eject/replacement and explicit persistence refusals.
 - [ ] **Phase 5: Installed Consumer and Milestone Qualification** - Reproduce the complete proof from an installed package and report its exact qualification limits.
 
-## Phase Details
+### Phase Details
 
 ### Phase 1: Executable Instance and Profile Contract
 **Goal:** As a core integrator, I want to build a small native executable, use isolated public machine instances, and inspect the diagnostic profile and host/core contract, so that I can integrate the core without mistaking unavailable behavior for support.
