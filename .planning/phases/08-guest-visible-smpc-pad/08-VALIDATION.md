@@ -1,9 +1,9 @@
 ---
 phase: "08"
 slug: "guest-visible-smpc-pad"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-11-10"
 ---
 
@@ -22,11 +22,11 @@ the mapped command after each slice; reuse observations through prose-only edits
 
 ## Exact task map
 
-| Task | Requirement | Automated command | Independent observation / fails when |
-|---|---|---|---|
-| 08-01 Task 1 | INPUT-02, INPUT-03, INPUT-04 | `./scripts/check.sh` | Literal guest issues byte SMPC command and causes report-derived memory/pixel result; fail missing/skipped test, wrong report/pixel accepted, partial malformed write or diagnostic regression. |
-| 08-01 Task 2 | INPUT-02, INPUT-03, INPUT-04 | `python3 scripts/build_sh2_tracer.py --output-dir build/native/fixtures/sh2-tracer --verify --self-test && ./scripts/check.sh` | Original assembled fixture, all 13 independent bit vectors, press/hold/release/no-input, full-frame/guest-state equality across fresh/uneven chunks, issue/completion edges, queue/MMIO/lifecycle refusals; fail absent input effect, accepted changed expectations or lost issue snapshot. |
-| 08-01 Task 3 | INPUT-02, INPUT-03, INPUT-04 | `./scripts/check.sh && ./scripts/check.sh --sanitize` | Installed relocated public input-to-guest-to-pixel path, negative outcomes and profile contract; fail private/source fallback, absent observation, accepted wrong result or sanitizer error. |
+| Task | Requirement | Automated command | Independent observation / fails when | Status |
+|---|---|---|---|---|
+| 08-01 Task 1 | INPUT-02, INPUT-03, INPUT-04 | `./scripts/check.sh` | Literal guest issues byte SMPC command and causes report-derived memory/pixel result; fail missing/skipped test, wrong report/pixel accepted, partial malformed write or diagnostic regression. | green |
+| 08-01 Task 2 | INPUT-02, INPUT-03, INPUT-04 | `python3 scripts/build_sh2_tracer.py --output-dir build/native/fixtures/sh2-tracer --verify --self-test && ./scripts/check.sh` | Original assembled fixture, all 13 independent bit vectors, press/hold/release/no-input, full-frame/guest-state equality across fresh/uneven chunks, issue/completion edges, queue/MMIO/lifecycle refusals; fail absent input effect, accepted changed expectations or lost issue snapshot. | green; CR-01 independently confirmed |
+| 08-01 Task 3 | INPUT-02, INPUT-03, INPUT-04 | `./scripts/check.sh && ./scripts/check.sh --sanitize` | Installed relocated public input-to-guest-to-pixel path, negative outcomes and profile contract; fail private/source fallback, absent observation, accepted wrong result or sanitizer error. | green |
 
 ## First-slice scaffold and continuous checks
 
@@ -49,5 +49,20 @@ No dependency/package installation is planned. Preserve completed qualification
 tables; record only this phase's current observed delta. The plan's four-source
 audit covers all assigned requirements and unnumbered locked context decisions.
 
-Sign-off remains pending executed checks, independent review and observed final
-coverage; this planning file does not claim implementation evidence.
+## Sign-off
+
+The pre-fix native/sanitizer observations were 13.949 / 34.068 seconds, with
+offline fixture builder verification/self-tests passed. After the CR-01 guard
+and boundary regression, canonical native and sanitizer checks passed in
+11.364947 / 23.539194 seconds in the main checkout. Both ran all 18 required
+tests without failure or skip, including `smpc_contract` and the relocated
+`installed_consumer`, under the unchanged 58-second deadlines without retries.
+
+The [fix report](08-REVIEW-FIX.md#cr-01-intback-can-remain-busy-at-terminal-guest-time)
+records RED/GREEN evidence, atomic refusal at `UINT64_MAX-1`, the real guest
+fault, last-safe completion and whole/split equality. The tested implementation
+closes the missing boundary observation; the independent narrow
+[code review](08-REVIEW.md) confirms the guard, complete refusal state and
+last-safe whole/split observations. All mapped coverage is now closed.
+Source/manual semantics remain review evidence;
+no hardware timing or owner UAT is claimed.
