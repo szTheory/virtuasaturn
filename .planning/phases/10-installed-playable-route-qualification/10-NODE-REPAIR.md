@@ -1,6 +1,8 @@
 # Task 2 — Configured node repair
 
-**Terminal disposition: ESCALATE. Remaining repair budget: 0.**
+**Current disposition: ESCALATE. Owner-renewed attempts remaining: 0.**
+
+The exhausted original cycle below is retained unchanged as history.
 
 The executor exhausted its auto-fix limit and stopped. This record invokes the separate, previously unconsumed `verification_failure_gate` / `node-repair.md` operator; it does not reset the task or auto-fix count. Configuration grants two repair attempts. Root confirmed using that existing budget under whole-milestone authority.
 
@@ -79,3 +81,81 @@ acquisition; the final attempt observed correct real focus release but exposed
 Parent must preserve the stop and surface the failed condition and repair
 history for a scope/budget decision before any dependent retry. Task 3 and final
 canonical observations remain unstarted.
+
+## Owner-renewed diagnostic cycle
+
+The owner explicitly answered “yes” to two additional diagnostic repair attempts,
+keeping deadlines and coverage unchanged, then continuing the authorized milestone
+if verification passes. This renewal applies to the current Phase 10 Task 2
+failure only; it does not reset earlier counts, create a perpetual retry budget,
+or change project defaults.
+
+RETRY: First record each failed predicate operand (guest previous-button word,
+host held state, sample counter) together with requested, delivered and admitted
+native input at the fixed guest boundary. Diagnose actual delivery before any
+synchronization fix. Only apply a remedy supported by those observations; preserve
+the real native responder/notification path and all semantic/raw/capture checks.
+
+**Renewed attempts remaining: 0.** Record each verification outcome and decrement
+on failure; at zero, preserve ESCALATE and stop dependent retries. Successful
+repair resumes the existing Task 2/3 implementation, required reviews and final
+milestone audit/closeout under the original whole-milestone delegation.
+
+Preparation: bounded input tracing now records guest/host operands, requested
+event identity, actual AppKit delivery and admitted input around guest boundaries.
+The initial local build rejected a GNU omitted-middle conditional under `-Werror`;
+the same preparation error was printed by a second build before correction.
+An ordinary ternary corrected it and the diagnostic target now builds. No renewed
+GUI verification has run. Parent disposition counts that preparation compiler
+failure as renewed attempt 1: **one attempt remains**, without resetting or
+narrowing the owner budget. These compiler checks ran in the main checkout.
+
+Source diagnosis for the last attempt: `post()` queues at the end of the native
+event queue, pumps for one millisecond, and previously returned without checking
+that its event had been delivered. `through()` then lifts the fixed guest ceiling.
+This leaves the plan's before-boundary native delivery precondition unestablished;
+it is source evidence of a harness synchronization gap, not observation of the
+runtime cause. The last attempt requires the exact posted event to be dequeued
+and dispatched by NSApplication, then checks the production first responder and
+held state before lifting the predetermined schedule ceiling. A bounded native
+wait replaces the fixed delay; guest input timestamps, semantic/raw/capture
+assertions, controls and outer resource deadlines remain unchanged. Runtime
+operand/delivery tracing remains enabled. A failed build or runtime verification
+consumes the final attempt and requires ESCALATE.
+
+## Renewed attempt 2 — native acknowledgement (failed; 0 remaining)
+
+The combined build and focused four-test CTest selection ran in the main checkout
+with authorized native GUI access outside the sandbox. The build passed; installed
+setup failed in 7.28 seconds and the three fixture dependents did not run. The
+copied Release native child failed `input_responder_delivery` in 0.86 seconds,
+before reaching the original sampled-button failure. Retained actual values:
+
+| Stage | Policy/checkpoint | Guest tick/ceiling | Guest buttons | Held buttons | Sample counter | First responder | Last admitted tick/buttons |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Space requested (key 49, down, nonrepeat) | 0/1 | 393216/393216 | 0 | 0 | 13 | true | 0/0 |
+| Acknowledgement deadline | 0/1 | 393216/393216 | 0 | 32 | 13 | true | 0/0 |
+
+One event was requested; zero dequeued events matched its original object identity.
+Actual held state nevertheless changed to 32. This exposes an invalid assumption
+in the new diagnostic acknowledgement: native delivery can occur without the
+explicit dequeue returning the identical event object. The records do not
+distinguish event copying from dispatch through another AppKit run-loop path.
+The source-level missing delivery precondition was real, but this attempted remedy
+did not verify it correctly. **The original `sampled_buttons_counter` cause remains
+unproven.** No guest/core/production file was modified, and no assertion or resource
+deadline was removed or raised.
+
+Snapshots: `build/native/phase10-owner-repair-1/compile-failure.md` and
+`build/native/phase10-owner-repair-2/` (actual AppKit/installed records, CTest log and
+exact attempted integration source). The native process was reaped, without a
+timeout or collector error. The second directory preserves the failed source
+identity reported by the copied installation.
+
+ESCALATE: both renewed attempts are consumed. No additional source fix, build or
+test follows this failure. There is no passing repair commit. The failed candidate
+is retained uncommitted with the existing Task 2 implementation; reverting the
+whole integration file would also discard earlier pending focus work and must
+not be used as an indiscriminate rollback. Parent acts next to preserve this stop,
+surface the evidence and obtain a new explicit decision before any dependent
+repair or retry. Task 3 and final canonical observations remain unstarted.

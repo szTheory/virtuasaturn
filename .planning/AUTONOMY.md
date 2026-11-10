@@ -206,3 +206,19 @@ Research and local implementation can continue while a material publication or
 qualification decision is open. Preserve each concrete stop and identify its
 owner and next action; do not let one blocked route stop unrelated authorized
 work.
+
+## Diagnostic repair lessons — Phase 10
+
+The first owner-renewed cycle was consumed by a strict compiler failure and an
+incorrect test oracle requiring NSEvent object identity. Actual held-input change
+was observed while identity matching reported no receipt. Retain exact failed
+predicate operands and event/guest-boundary observations before extending native
+synchronization checks. A fixed wall-clock wait and an event-object identity
+assumption do not establish actual responder delivery. Prefer the observed
+production state change plus stable receipt fields across AppKit dispatch paths.
+
+Define a renewed budget's counted unit before starting it; never narrow its
+meaning retroactively after a failure. A proposed future cycle may distinguish
+compile preparation from end-to-end diagnostic runs only with explicit owner
+authority. Preserve all exhausted records and stops. Repeated approval friction
+is a reason to improve preflight and diagnostic evidence, not bypass a limit.
