@@ -80,7 +80,11 @@ Plans:
   1. A guest issues the admitted INTBACK command, observes command/status behavior and reads source-supported active-low standard-pad reports from OREG; the host supplies logical buttons without private game-state writes or the diagnostic latch.
   2. Identical bounded input sequences at named guest-time boundaries yield identical guest state and raw frames across fresh instances and different advance chunking.
   3. An independent public-path run observes distinct guest-driven state/pixel effects for press, hold and release, plus reset/no-input and explicit unsupported-command behavior.
-**Plans**: TBD
+**Plans**: 1 plan
+
+Plans:
+- [ ] 08-01-PLAN.md — Real SMPC pad protocol, original guest memory/pixel causality and installed public input evidence
+
 **Research gate**: Before related implementation, pin the canonical SMPC alias, byte/access semantics, INTBACK parameters, command window, status/OREG layout and report bits from exact manual sections. Define input sampling and command/frame ordering as explicit deterministic profile policy; do not substitute guessed hardware cycles, interrupts or broad SMPC support.
 
 ### Phase 9: Original Game and AppKit Play
