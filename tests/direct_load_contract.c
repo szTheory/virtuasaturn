@@ -42,6 +42,94 @@ static int result_is(const vs_advance_result *result,
            result->total_instructions == total_instructions && result->stop_reason == reason;
 }
 
+static void put_instruction(uint8_t *image, size_t word_index, uint16_t instruction)
+{
+    image[word_index * 2U] = (uint8_t)(instruction >> 8U);
+    image[word_index * 2U + 1U] = (uint8_t)instruction;
+}
+
+static int check_successful_load_clears_guest_state(void)
+{
+    enum { DIRTY_WORDS = 28, RESET_WORDS = 42, SAVED_REGISTER_BYTES = 15 * 4 };
+    uint8_t dirty_program[DIRTY_WORDS * 2U];
+    uint8_t reset_program[RESET_WORDS * 2U];
+    uint8_t observed[4] = {0};
+    uint8_t saved_registers[SAVED_REGISTER_BYTES];
+    const uint32_t dirty_base = VS_DIRECT_LOAD_DEFAULT_ADDRESS;
+    const uint32_t reset_base = VS_DIRECT_LOAD_DEFAULT_ADDRESS + UINT32_C(0x2000);
+    const uint32_t reset_entry = reset_base + UINT32_C(2);
+    const uint32_t saved_register_base = VS_DIRECT_LOAD_STACK_TOP - SAVED_REGISTER_BYTES;
+    vs_instance *instance = NULL;
+    vs_advance_result result = {0};
+
+    for (size_t i = 0; i < DIRTY_WORDS; ++i) put_instruction(dirty_program, i, UINT16_C(0x0009));
+    for (size_t reg = 0; reg < 15U; ++reg) {
+        put_instruction(dirty_program, reg,
+                        (uint16_t)(UINT16_C(0xe000) | (uint16_t)(reg << 8U) |
+                                   (uint16_t)(reg + 1U)));
+    }
+    put_instruction(dirty_program, 15U, UINT16_C(0xef7f)); /* Dirty R15. */
+    put_instruction(dirty_program, 16U, UINT16_C(0xde04)); /* MOV.L literal,R14. */
+    put_instruction(dirty_program, 17U, UINT16_C(0x2e02)); /* MOV.L R0,@R14. */
+    put_instruction(dirty_program, 18U, UINT16_C(0x3103)); /* CMP/GE R0,R1 sets T. */
+    put_instruction(dirty_program, 19U, UINT16_C(0xb002)); /* BSR to the RTS below. */
+    put_instruction(dirty_program, 20U, UINT16_C(0x0009));
+    put_instruction(dirty_program, 21U, UINT16_C(0x001b)); /* Return to SLEEP. */
+    put_instruction(dirty_program, 23U, UINT16_C(0x000b)); /* RTS leaves nonzero PR. */
+    put_instruction(dirty_program, 24U, UINT16_C(0x0009));
+    put_instruction(dirty_program, 26U, UINT16_C(0x0602)); /* Literal: 0x06020000. */
+    put_instruction(dirty_program, 27U, UINT16_C(0x0000));
+
+    for (size_t i = 0; i < RESET_WORDS; ++i) put_instruction(reset_program, i, UINT16_C(0x0009));
+    put_instruction(reset_program, 0U, UINT16_C(0xffff)); /* Wrong PC must fault here. */
+    put_instruction(reset_program, 1U, UINT16_C(0x8901)); /* BT fail if T was not cleared. */
+    put_instruction(reset_program, 2U, UINT16_C(0xa001)); /* Skip the T failure opcode. */
+    put_instruction(reset_program, 3U, UINT16_C(0x0009));
+    put_instruction(reset_program, 4U, UINT16_C(0xffff));
+    for (size_t reg = 0; reg < 15U; ++reg) {
+        const size_t instruction = 5U + reg * 2U;
+        put_instruction(reset_program, instruction, UINT16_C(0x7ffc)); /* ADD #-4,R15. */
+        put_instruction(reset_program, instruction + 1U,
+                        (uint16_t)(UINT16_C(0x2f02) | (uint16_t)(reg << 4U)));
+    }
+    put_instruction(reset_program, 35U, UINT16_C(0xd002)); /* Literal: R15 observation address. */
+    put_instruction(reset_program, 36U, UINT16_C(0x20f2)); /* MOV.L R15,@R0. */
+    put_instruction(reset_program, 37U, UINT16_C(0x000b)); /* RTS must target cleared PR=0. */
+    put_instruction(reset_program, 38U, UINT16_C(0x0009));
+    put_instruction(reset_program, 40U, UINT16_C(0x0602)); /* 0x06020004. */
+    put_instruction(reset_program, 41U, UINT16_C(0x0004));
+
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD, &instance) == VS_OK);
+    CHECK(vs_instance_load_direct(instance, dirty_program, sizeof(dirty_program),
+                                  dirty_base, dirty_base) == VS_OK);
+    CHECK(vs_instance_advance(instance, UINT64_C(32), &result) == VS_OK);
+    CHECK(result_is(&result, UINT64_C(32), UINT64_C(24), UINT64_C(24),
+                    UINT64_C(24), UINT64_C(24), VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT));
+    CHECK(vs_instance_read_memory(instance, UINT32_C(0x06020000), observed, sizeof(observed)) == VS_OK);
+    CHECK(observed[0] == 0U && observed[1] == 0U && observed[2] == 0U && observed[3] == 1U);
+
+    CHECK(vs_instance_load_direct(instance, reset_program, sizeof(reset_program),
+                                  reset_base, reset_entry) == VS_OK);
+    (void)memset(observed, UINT8_C(0xff), sizeof(observed));
+    CHECK(vs_instance_read_memory(instance, UINT32_C(0x06020000), observed, sizeof(observed)) == VS_OK);
+    CHECK(observed[0] == 0U && observed[1] == 0U && observed[2] == 0U && observed[3] == 0U);
+
+    CHECK(vs_instance_advance(instance, UINT64_C(64), &result) == VS_OK);
+    CHECK(result_is(&result, UINT64_C(64), UINT64_C(38), UINT64_C(38),
+                    UINT64_C(38), UINT64_C(38), VS_ADVANCE_STOP_GUEST_FAULT));
+    CHECK(result.fault_kind == VS_GUEST_FAULT_FETCH_RANGE && result.fault_pc_valid == 1U &&
+          result.fault_pc == 0U);
+    CHECK(vs_instance_read_memory(instance, saved_register_base, saved_registers,
+                                  sizeof(saved_registers)) == VS_OK);
+    for (size_t i = 0; i < sizeof(saved_registers); ++i) CHECK(saved_registers[i] == 0U);
+    CHECK(vs_instance_read_memory(instance, UINT32_C(0x06020004), observed,
+                                  sizeof(observed)) == VS_OK);
+    CHECK(observed[0] == UINT8_C(0x06) && observed[1] == UINT8_C(0x0f) &&
+          observed[2] == UINT8_C(0xff) && observed[3] == UINT8_C(0xc4));
+    CHECK(vs_instance_destroy(&instance) == VS_OK);
+    return 1;
+}
+
 static int check_profile_metadata(void)
 {
     vs_profile_info info = {0};
@@ -624,6 +712,7 @@ int main(int argc, char **argv)
     }
     if (argc != 1) return 2;
     if (!check_profile_metadata()) return 1;
+    if (!check_successful_load_clears_guest_state()) return 1;
     if (!check_public_literal_and_refusals()) return 1;
     if (!check_fault_classification()) return 1;
     if (!check_signed_comparison_extrema()) return 1;
