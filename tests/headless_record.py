@@ -139,7 +139,6 @@ class HeadlessRecordTests(unittest.TestCase):
              for offset in range(0, len(fixture_bytes), 2)],
             EXPECTED_WORDS,
         )
-
         with tempfile.TemporaryDirectory(prefix="vs-fixture-check-") as temporary:
             temp = Path(temporary)
             first = temp / "first.bin"
@@ -173,6 +172,22 @@ class HeadlessRecordTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, f"malformed source accepted: {content!r}")
                 self.assertFalse(invalid_output.exists(), "invalid source left an output file")
 
+            oversized_source = temp / "oversized.s"
+            oversized_output = temp / "oversized.bin"
+            distinct_instructions = [
+                f"MOV #{immediate},R{register}"
+                for register in range(16)
+                for immediate in range(-128, 0)
+            ]
+            distinct_instructions.append("MOV #0,R0")
+            oversized_source.write_text("\n".join(distinct_instructions) + "\n", encoding="utf-8")
+            oversized = run([
+                sys.executable, str(ENCODER), "--source", str(oversized_source),
+                "--output", str(oversized_output),
+            ])
+            self.assertNotEqual(oversized.returncode, 0, "out-of-range image was accepted")
+            self.assertFalse(oversized_output.exists(), "oversized source left an output file")
+
     def test_public_runner_emits_complete_record_and_rejects_false_success(self) -> None:
         global FINAL_RECORD
         expected = EXPECTED_RESULTS
@@ -205,6 +220,10 @@ class HeadlessRecordTests(unittest.TestCase):
         fixture_bytes = self.fixture.read_bytes()
         manifest_bytes = MANIFEST.read_bytes()
         raw_record = record
+        record["fixture"]["sha256"] = sha256(fixture_bytes)
+        record["fixture"]["sha256_origin"] = "Python standard-library host harness"
+        record["fixture"]["source_sha256"] = sha256(SOURCE.read_bytes())
+        record["fixture"]["manifest_sha256"] = sha256(manifest_bytes)
         record["host_evidence"] = {
             "origin": "tests/headless_record.py",
             "manifest_sha256": sha256(manifest_bytes),
