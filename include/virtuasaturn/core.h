@@ -56,7 +56,9 @@ typedef enum {
     VS_GUEST_FAULT_FETCH_RANGE,
     VS_GUEST_FAULT_DATA_ALIGNMENT,
     VS_GUEST_FAULT_DATA_RANGE,
-    VS_GUEST_FAULT_UNKNOWN_OPCODE
+    VS_GUEST_FAULT_UNKNOWN_OPCODE,
+    VS_GUEST_FAULT_ILLEGAL_DELAY_SLOT,
+    VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION
 } vs_guest_fault_kind;
 
 typedef struct {
@@ -71,8 +73,9 @@ typedef struct {
     uint32_t fault_pc_valid;
     uint32_t fault_opcode_valid;
     uint32_t fault_address_valid;
-    /* Shared profile only. CPU attribution: master 0, slave 1 when valid.
-     * All appended fields are zero for the direct profile. */
+    /* Instruction counters are populated by shared and direct-load profiles.
+     * SCU transfers and CPU attribution are shared-profile only; these fields
+     * are zero for the legacy direct-diagnostic profile. */
     uint64_t consumed_instructions;
     uint64_t total_instructions;
     uint64_t consumed_scu_transfers;

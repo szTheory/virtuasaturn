@@ -231,8 +231,8 @@ static int check_public_literal_and_refusals(void)
     return 1;
 }
 
-#define EXPECT_ILLEGAL_DELAY_SLOT ((vs_guest_fault_kind)6)
-#define EXPECT_UNSUPPORTED_INSTRUCTION ((vs_guest_fault_kind)7)
+#define EXPECT_ILLEGAL_DELAY_SLOT VS_GUEST_FAULT_ILLEGAL_DELAY_SLOT
+#define EXPECT_UNSUPPORTED_INSTRUCTION VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION
 
 static int read_fixture(const char *path, uint8_t *bytes, size_t capacity, size_t *out_size)
 {
@@ -306,6 +306,7 @@ static int check_assembled_fixture(const char *path)
         vs_instance_advance(whole, VS_DIRECT_LOAD_TICKS_PER_CALL, &result) != VS_OK) goto done;
     if (!result_is(&result, VS_DIRECT_LOAD_TICKS_PER_CALL, UINT64_C(94), UINT64_C(94),
                    UINT64_C(94), UINT64_C(94), VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT)) {
+        uint8_t words[68] = {0};
         (void)fprintf(stderr,
                       "assembled guest actual stop=%u ticks=%" PRIu64 "/%" PRIu64
                       " instructions=%" PRIu64 "/%" PRIu64 " fault=%u pc=0x%08" PRIx32
@@ -313,6 +314,15 @@ static int check_assembled_fixture(const char *path)
                       (unsigned int)result.stop_reason, result.consumed_ticks, result.total_ticks,
                       result.consumed_instructions, result.total_instructions,
                       (unsigned int)result.fault_kind, result.fault_pc, result.fault_opcode);
+        if (vs_instance_read_memory(whole, UINT32_C(0x06020000), words, sizeof(words)) == VS_OK) {
+            for (size_t i = 0; i < sizeof(words); i += 4U) {
+                const uint32_t value = ((uint32_t)words[i] << 24) |
+                                       ((uint32_t)words[i + 1U] << 16) |
+                                       ((uint32_t)words[i + 2U] << 8) |
+                                       (uint32_t)words[i + 3U];
+                (void)fprintf(stderr, "  result+0x%02zx = 0x%08" PRIx32 "\n", i, value);
+            }
+        }
         goto done;
     }
     if (!check_fixture_words(whole, whole_words) ||
@@ -375,12 +385,22 @@ static int check_fault_classification(void)
     static const uint8_t bfs[] = {0x8f, 0x00};
     static const uint8_t braf[] = {0x00, 0x23};
     static const uint8_t bsrf[] = {0x00, 0x03};
+    static const uint8_t jmp[] = {0x40, 0x2b};
+    static const uint8_t rte[] = {0x00, 0x2b};
     static const uint8_t unknown[] = {0xff, 0xff};
+    static const uint8_t long_unaligned[] = {0xe0, 0x01, 0x60, 0x02};
+    static const uint8_t word_unaligned[] = {0xe0, 0x01, 0x61, 0x01};
+    static const uint8_t byte_range[] = {0x60, 0x00};
+    static const uint8_t word_range[] = {0x60, 0x01};
+    static const uint8_t long_range[] = {0x60, 0x02};
+    static const uint8_t store_range[] = {0x20, 0x02};
     const uint32_t base = VS_DIRECT_LOAD_DEFAULT_ADDRESS;
 
     CHECK(VS_GUEST_FAULT_NONE == 0 && VS_GUEST_FAULT_FETCH_ALIGNMENT == 1 &&
           VS_GUEST_FAULT_FETCH_RANGE == 2 && VS_GUEST_FAULT_DATA_ALIGNMENT == 3 &&
-          VS_GUEST_FAULT_DATA_RANGE == 4 && VS_GUEST_FAULT_UNKNOWN_OPCODE == 5);
+          VS_GUEST_FAULT_DATA_RANGE == 4 && VS_GUEST_FAULT_UNKNOWN_OPCODE == 5 &&
+          VS_GUEST_FAULT_ILLEGAL_DELAY_SLOT == 6 &&
+          VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION == 7);
     CHECK(expect_direct_fault(branch_in_slot, sizeof(branch_in_slot),
                               EXPECT_ILLEGAL_DELAY_SLOT, base + 2U, UINT32_C(0x8900), 0, 0, 2));
     CHECK(expect_direct_fault(delayed_branch_in_slot, sizeof(delayed_branch_in_slot),
@@ -399,6 +419,24 @@ static int check_fault_classification(void)
                               base, UINT32_C(0x0023), 0, 0, 1));
     CHECK(expect_direct_fault(bsrf, sizeof(bsrf), EXPECT_UNSUPPORTED_INSTRUCTION,
                               base, UINT32_C(0x0003), 0, 0, 1));
+    CHECK(expect_direct_fault(jmp, sizeof(jmp), EXPECT_UNSUPPORTED_INSTRUCTION,
+                              base, UINT32_C(0x402b), 0, 0, 1));
+    CHECK(expect_direct_fault(rte, sizeof(rte), EXPECT_UNSUPPORTED_INSTRUCTION,
+                              base, UINT32_C(0x002b), 0, 0, 1));
+    CHECK(expect_direct_fault(long_unaligned, sizeof(long_unaligned),
+                              VS_GUEST_FAULT_DATA_ALIGNMENT, base + 2U,
+                              UINT32_C(0x6002), UINT32_C(1), 1, 2));
+    CHECK(expect_direct_fault(word_unaligned, sizeof(word_unaligned),
+                              VS_GUEST_FAULT_DATA_ALIGNMENT, base + 2U,
+                              UINT32_C(0x6101), UINT32_C(1), 1, 2));
+    CHECK(expect_direct_fault(byte_range, sizeof(byte_range), VS_GUEST_FAULT_DATA_RANGE,
+                              base, UINT32_C(0x6000), 0, 1, 1));
+    CHECK(expect_direct_fault(word_range, sizeof(word_range), VS_GUEST_FAULT_DATA_RANGE,
+                              base, UINT32_C(0x6001), 0, 1, 1));
+    CHECK(expect_direct_fault(long_range, sizeof(long_range), VS_GUEST_FAULT_DATA_RANGE,
+                              base, UINT32_C(0x6002), 0, 1, 1));
+    CHECK(expect_direct_fault(store_range, sizeof(store_range), VS_GUEST_FAULT_DATA_RANGE,
+                              base, UINT32_C(0x2002), 0, 1, 1));
     CHECK(expect_direct_fault(unknown, sizeof(unknown), VS_GUEST_FAULT_UNKNOWN_OPCODE,
                               base, UINT32_C(0xffff), 0, 0, 1));
     return 1;
@@ -406,6 +444,9 @@ static int check_fault_classification(void)
 
 static int check_signed_comparison_extrema(void)
 {
+    /* Signed math establishes 0x80000000 < 0x7fffffff, so the false case's
+     * BF must reach SLEEP. Reversing the operands makes the true case's BT
+     * reach SLEEP. This oracle is independent of the CPU result fields. */
     static const uint8_t false_program[] = {
         0xd0, 0x04, 0xd1, 0x05, 0x31, 0x03, 0x8b, 0x01,
         0xff, 0xff, 0x00, 0x09, 0x00, 0x1b, 0x00, 0x09,
@@ -507,6 +548,7 @@ static int check_budget_and_loader_edges(void)
     static uint8_t max_image[VS_DIRECT_LOAD_IMAGE_CAPACITY];
     static const uint8_t loop[] = {0xaf, 0xfe, 0x00, 0x09}; /* BRA -2; NOP slot */
     uint8_t output[4] = {0xa5, 0xa5, 0xa5, 0xa5};
+    uint8_t crossing[5] = {0xa5, 0xa5, 0xa5, 0xa5, 0xa5};
     vs_instance *instance = NULL;
     vs_advance_result result = {0};
     vs_advance_result sentinel;
@@ -545,12 +587,17 @@ static int check_budget_and_loader_edges(void)
     CHECK(vs_instance_read_memory(instance, UINT32_C(0x26100000), NULL, 0U) == VS_OK);
     CHECK(vs_instance_read_memory(instance, UINT32_C(0x060fffff), NULL, 0U) == VS_OK);
     CHECK(vs_instance_read_memory(instance, UINT32_C(0x06100001), NULL, 0U) == VS_INVALID_ARGUMENT);
+    (void)memset(output, UINT8_C(0xa5), sizeof(output));
     CHECK(vs_instance_read_memory(instance, UINT32_C(0xffffffff), output, 1U) == VS_INVALID_ARGUMENT);
-    CHECK(output[0] == UINT8_C(0xa5));
-    CHECK(vs_instance_read_memory(instance, UINT32_C(0x060ffffc), output, sizeof(output)) == VS_OK);
-    CHECK(vs_instance_read_memory(instance, UINT32_C(0x260ffffc), output, sizeof(output)) == VS_OK);
-    CHECK(vs_instance_read_memory(instance, UINT32_C(0x060ffffc), output, sizeof(output) + 1U) ==
-          VS_INVALID_ARGUMENT);
+    CHECK(output[0] == UINT8_C(0xa5) && output[1] == UINT8_C(0xa5) &&
+          output[2] == UINT8_C(0xa5) && output[3] == UINT8_C(0xa5));
+    CHECK(vs_instance_read_memory(instance, UINT32_C(0x060efffc), output, sizeof(output)) == VS_OK);
+    CHECK(vs_instance_read_memory(instance, UINT32_C(0x260efffc), output, sizeof(output)) == VS_OK);
+    CHECK(vs_instance_read_memory(instance, UINT32_C(0x060ffffc), crossing,
+                                  sizeof(crossing)) == VS_INVALID_ARGUMENT);
+    CHECK(crossing[0] == UINT8_C(0xa5) && crossing[1] == UINT8_C(0xa5) &&
+          crossing[2] == UINT8_C(0xa5) && crossing[3] == UINT8_C(0xa5) &&
+          crossing[4] == UINT8_C(0xa5));
     CHECK(output[0] == 0 && output[1] == 9 && output[2] == 0 && output[3] == 9);
     CHECK(vs_instance_load_direct(instance, loop, sizeof(loop), VS_DIRECT_LOAD_DEFAULT_ADDRESS,
                                   VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);

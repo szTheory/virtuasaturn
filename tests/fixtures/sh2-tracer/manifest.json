@@ -4,7 +4,7 @@
   "scope": "Offline assembled fixture admission for the named direct-load WorkRAM-H software profile. This artifact does not claim full Saturn, board, area-code, video-timing, cache, firmware, IPL, disc, interrupt, or hardware coverage.",
   "source_identity": {
     "program": "tests/fixtures/sh2-tracer/program.s",
-    "program_sha256": "ecbe032bef2e4b38b6e6a3bf09409046d5038f3d6ef6543d73cd15f127f69cda",
+    "program_sha256": "0ac86528f648e236a7875b62c3a43fa35f8c0f14a6db223a8008f1baa9cbe0d1",
     "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
     "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
     "authorship": "Original assembly and numeric test data authored for this project; no SDK, firmware, retail disc, save, or third-party fixture content is included.",
@@ -42,8 +42,8 @@
     "stack_bytes": 65536,
     "image_identity": {
       "program_bin_bytes": 296,
-      "program_bin_sha256": "dc9f72fcd70ce75702df583c56f5424c7449a7567af2f5c76a241cbedad1eb7a",
-      "program_elf_sha256": "8d24fcc0a1ec789c77a3c6257da7da6f78dcf44d7621c6e6b07a51b5af711c96"
+      "program_bin_sha256": "80482798a2680b99d02015267fb699be1138410a5f67f0ea7de148922a61b37c",
+      "program_elf_sha256": "830cf4110ce669e9206d9f995b9978a310491d6ba73f28a5e78003ebf950ca09"
     }
   },
   "expected_entry": "0x06004000",
@@ -78,6 +78,7 @@
     {"word": "d234", "mnemonic": "mov.l", "form": "MOV.L PC-relative literal"},
     {"word": "3330", "mnemonic": "cmp/eq", "form": "CMP/EQ"},
     {"word": "3533", "mnemonic": "cmp/ge", "form": "signed CMP/GE"},
+    {"word": "3353", "mnemonic": "cmp/ge", "form": "signed CMP/GE, reversed register order"},
     {"word": "8901", "mnemonic": "bt", "form": "BT conditional branch"},
     {"word": "8b01", "mnemonic": "bf", "form": "BF conditional branch"},
     {"word": "a001", "mnemonic": "bra", "form": "BRA delayed branch"},
@@ -98,7 +99,7 @@
     {"address": "0x06004120", "bytes": "5678", "value": "0x5678", "consumer": "MOV.W PC-relative literal for endian composition"},
     {"address": "0x06004122", "bytes": "ff80", "value": "0xff80", "consumer": "MOV.W PC-relative signed-load result"}
   ],
-  "conditional_path_oracle": "At runtime the fixture establishes R3=-1, R5=-128 and R10=42. CMP/EQ R3,R3 sets T then takes BT; CMP/EQ R3,R5 clears T and does not take BT; signed CMP/GE R3,R5 sets T and does not take BF; signed CMP/GE R5,R3 clears T and takes BF. A later pair repeats non-taken BT and BF checks. These are independently derived from signed values and the documented SH-2 condition rules.",
+  "conditional_path_oracle": "At runtime the fixture establishes R3=-1, R5=-128 and R10=42. CMP/EQ R3,R3 sets T then takes BT; CMP/EQ R3,R5 clears T and does not take BT; signed CMP/GE R5,R3 sets T because R3 >= R5 and does not take BF; signed CMP/GE R3,R5 clears T because R5 < R3 and takes BF. A later pair repeats non-taken BT and BF checks. These are independently derived from signed values and Renesas SH-2 Software Manual Rev. 5.00 §6.1.16, which defines CMP/GE Rm,Rn as testing signed Rn >= Rm.",
   "source_citations": [
     {
       "title": "Renesas SH-1/SH-2/SH-DSP Software Manual, Rev. 5.00",

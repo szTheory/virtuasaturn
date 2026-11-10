@@ -252,6 +252,12 @@ static uint32_t read_u32_be(const uint8_t *bytes)
            ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
 }
 
+static void write_u16_be(uint8_t *bytes, uint16_t value)
+{
+    bytes[0] = (uint8_t)(value >> 8);
+    bytes[1] = (uint8_t)value;
+}
+
 static uint32_t sign_extend_imm8(uint8_t immediate)
 {
     uint32_t value = (uint32_t)immediate;
@@ -268,6 +274,44 @@ static void write_u32_be(uint8_t *bytes, uint32_t value)
     bytes[1] = (uint8_t)(value >> 16);
     bytes[2] = (uint8_t)(value >> 8);
     bytes[3] = (uint8_t)value;
+}
+
+static uint32_t sign_extend_disp12(uint16_t opcode)
+{
+    uint32_t displacement = (uint32_t)(opcode & UINT16_C(0x0fff));
+    if (displacement & UINT32_C(0x0800)) displacement |= UINT32_C(0xfffff000);
+    return displacement;
+}
+
+static int signed_ge_u32(uint32_t left, uint32_t right)
+{
+    /* Flipping the sign bit maps two's-complement order onto unsigned order. */
+    return (left ^ UINT32_C(0x80000000)) >= (right ^ UINT32_C(0x80000000));
+}
+
+static int direct_control_instruction(uint16_t opcode)
+{
+    const uint16_t high = (uint16_t)(opcode & UINT16_C(0xff00));
+    return (opcode & UINT16_C(0xf000)) == UINT16_C(0xa000) ||
+           (opcode & UINT16_C(0xf000)) == UINT16_C(0xb000) ||
+           high == UINT16_C(0x8900) || high == UINT16_C(0x8b00) ||
+           high == UINT16_C(0x8d00) || high == UINT16_C(0x8f00) ||
+           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x400b) || /* JSR @Rn */
+           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x402b) || /* JMP @Rn */
+           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x0023) || /* BRAF Rn */
+           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x0003) || /* BSRF Rn */
+           opcode == UINT16_C(0x000b) || /* RTS */
+           opcode == UINT16_C(0x002b);   /* RTE */
+}
+
+static int direct_unsupported_control_instruction(uint16_t opcode)
+{
+    const uint16_t high = (uint16_t)(opcode & UINT16_C(0xff00));
+    return high == UINT16_C(0x8d00) || high == UINT16_C(0x8f00) ||
+           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x402b) ||
+           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x0023) ||
+           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x0003) ||
+           opcode == UINT16_C(0x002b);
 }
 
 static void clear_execution_state(vs_instance *instance)
@@ -483,13 +527,12 @@ vs_status vs_instance_load_direct(vs_instance *instance,
     if (instance->profile_id != VS_PROFILE_DIRECT_LOAD) return VS_UNSUPPORTED;
     if (size > VS_DIRECT_LOAD_IMAGE_CAPACITY) return VS_LIMIT_EXCEEDED;
     if ((size & 1U) != 0U || (load_address & UINT32_C(1)) != 0U ||
-        (entry_address & UINT32_C(1)) != 0U ||
         load_address < UINT32_C(0x06000000) ||
         load_address >= VS_DIRECT_LOAD_STACK_BASE ||
         size > (size_t)(VS_DIRECT_LOAD_STACK_BASE - load_address)) {
         return VS_INVALID_ARGUMENT;
     }
-    if (entry_address < load_address ||
+    if ((entry_address & UINT32_C(1)) != 0U || entry_address < load_address ||
         (uint64_t)(entry_address - load_address) + UINT64_C(2) > (uint64_t)size) {
         return VS_INVALID_ARGUMENT;
     }
@@ -620,75 +663,157 @@ vs_status vs_instance_read_memory(const vs_instance *instance,
     return VS_OK;
 }
 
-/* One decoder is shared by both profiles and both CPU contexts. A fault commits
- * no instruction effects; the scheduler charges the attempted instruction. */
+/* One decoder is shared by all profiles and CPU contexts. New forms are gated
+ * to the direct-load profile; every faulting operand is checked before commit. */
 static void step_cpu(vs_instance *instance, vs_cpu *cpu)
 {
-    uint32_t pc=cpu->pc, n, m, address=0, value=0;
+    uint32_t pc = cpu->pc;
+    uint32_t n;
+    uint32_t m;
+    uint32_t address = 0;
+    uint32_t value = 0;
+    uint32_t next_pc = pc + UINT32_C(2);
+    uint32_t latched_target = cpu->delay_target;
     uint16_t opcode;
     const uint8_t *source;
-    int shared=instance->profile_id==VS_PROFILE_SHARED_DIAGNOSTIC;
-    int direct_load=instance->profile_id==VS_PROFILE_DIRECT_LOAD;
-    if (pc & 1U) {
-        record_fault(instance,VS_GUEST_FAULT_FETCH_ALIGNMENT,pc,0,0,0,0);
+    uint8_t *destination;
+    size_t width;
+    int shared = instance->profile_id == VS_PROFILE_SHARED_DIAGNOSTIC;
+    int direct_load = instance->profile_id == VS_PROFILE_DIRECT_LOAD;
+    int in_delay_slot = direct_load && cpu->delay_pending != 0U;
+
+    if (pc & UINT32_C(1)) {
+        record_fault(instance, VS_GUEST_FAULT_FETCH_ALIGNMENT, pc, 0, 0, 0, 0);
         return;
     }
     /* Only the direct-load profile fetches through the admitted WorkRAM-H bus.
      * The diagnostic profiles retain their original low-image fetch window. */
-    source=direct_load ? data_pointer(instance,pc,2,0) :
-           (memory_range_valid(pc,2) ? instance->memory+pc : NULL);
-    if (source==NULL) {
-        record_fault(instance,VS_GUEST_FAULT_FETCH_RANGE,pc,0,0,pc,1);
+    source = direct_load ? data_pointer(instance, pc, 2U, 0) :
+             (memory_range_valid(pc, 2U) ? instance->memory + pc : NULL);
+    if (source == NULL) {
+        record_fault(instance, VS_GUEST_FAULT_FETCH_RANGE, pc, 0, 0, pc, 1);
         return;
     }
-    opcode=read_u16_be(source);
-    n=(opcode>>8)&15U;
-    m=(opcode>>4)&15U;
-    if ((opcode & 0xf000U)==0xe000U) {
-        cpu->registers[n]=sign_extend_imm8((uint8_t)opcode);
-    } else if ((opcode & 0xf00fU)==0x6003U) {
-        cpu->registers[n]=cpu->registers[m];
-    } else if ((opcode & 0xf000U)==0x7000U) {
-        cpu->registers[n]+=sign_extend_imm8((uint8_t)opcode);
-    } else if ((opcode & 0xf00fU)==0x2002U) {
-        uint8_t *destination;
-        address=cpu->registers[n];
-        if (address & 3U) goto alignment_fault;
-        /* The permission check precedes selecting writable instance storage. */
-        if (data_pointer(instance,address,4,1)==NULL) goto range_fault;
-        destination=write_data_pointer(instance,address,4);
-        write_u32_be(destination,cpu->registers[m]);
-    } else if ((opcode & 0xf00fU)==0x6002U ||
-               (shared && (opcode & 0xf00fU)==0x6001U) ||
-               ((shared || direct_load) && (opcode & 0xf000U)==0xd000U)) {
-        size_t width=4;
-        if ((opcode & 0xf000U)==0xd000U)
-            address=((pc+4U)&~UINT32_C(3))+4U*(opcode&255U);
-        else {
-            address=cpu->registers[m];
-            if ((opcode & 15U)==1U) width=2;
+    opcode = read_u16_be(source);
+    n = (opcode >> 8) & 15U;
+    m = (opcode >> 4) & 15U;
+
+    if (in_delay_slot && direct_control_instruction(opcode)) {
+        record_fault(instance, VS_GUEST_FAULT_ILLEGAL_DELAY_SLOT, pc, opcode, 1, 0, 0);
+        return;
+    }
+    if (direct_load &&
+        ((in_delay_slot && (((opcode & UINT16_C(0xf000)) == UINT16_C(0x9000)) ||
+                            ((opcode & UINT16_C(0xf000)) == UINT16_C(0xd000)) ||
+                            opcode == UINT16_C(0x001b))) ||
+         direct_unsupported_control_instruction(opcode))) {
+        record_fault(instance, VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION, pc, opcode, 1, 0, 0);
+        return;
+    }
+
+    if ((opcode & UINT16_C(0xf000)) == UINT16_C(0xe000)) {
+        cpu->registers[n] = sign_extend_imm8((uint8_t)opcode);
+    } else if ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x6003)) {
+        cpu->registers[n] = cpu->registers[m];
+    } else if ((opcode & UINT16_C(0xf000)) == UINT16_C(0x7000)) {
+        cpu->registers[n] += sign_extend_imm8((uint8_t)opcode);
+    } else if (direct_load && (opcode & UINT16_C(0xf00f)) == UINT16_C(0x300c)) {
+        cpu->registers[n] += cpu->registers[m];
+    } else if (direct_load && (opcode & UINT16_C(0xf00f)) == UINT16_C(0x3000)) {
+        cpu->t = cpu->registers[n] == cpu->registers[m] ? UINT32_C(1) : UINT32_C(0);
+    } else if (direct_load && (opcode & UINT16_C(0xf00f)) == UINT16_C(0x3003)) {
+        cpu->t = signed_ge_u32(cpu->registers[n], cpu->registers[m]) ?
+                 UINT32_C(1) : UINT32_C(0);
+    } else if (direct_load &&
+               (((opcode & UINT16_C(0xff00)) == UINT16_C(0x8900)) ||
+                ((opcode & UINT16_C(0xff00)) == UINT16_C(0x8b00)))) {
+        const int take = (opcode & UINT16_C(0x0200)) != 0U ? cpu->t == 0U : cpu->t != 0U;
+        if (take) next_pc = pc + UINT32_C(4) + sign_extend_imm8((uint8_t)opcode) * UINT32_C(2);
+    } else if (direct_load &&
+               (((opcode & UINT16_C(0xf000)) == UINT16_C(0xa000)) ||
+                ((opcode & UINT16_C(0xf000)) == UINT16_C(0xb000)))) {
+        const uint32_t target = pc + UINT32_C(4) + sign_extend_disp12(opcode) * UINT32_C(2);
+        if ((opcode & UINT16_C(0xf000)) == UINT16_C(0xb000)) cpu->pr = pc + UINT32_C(4);
+        cpu->delay_target = target;
+        cpu->delay_pending = UINT32_C(1);
+        cpu->pc = next_pc;
+        return;
+    } else if (direct_load && (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x400b)) {
+        latched_target = cpu->registers[n];
+        cpu->pr = pc + UINT32_C(4);
+        cpu->delay_target = latched_target;
+        cpu->delay_pending = UINT32_C(1);
+        cpu->pc = next_pc;
+        return;
+    } else if (direct_load && opcode == UINT16_C(0x000b)) {
+        cpu->delay_target = cpu->pr;
+        cpu->delay_pending = UINT32_C(1);
+        cpu->pc = next_pc;
+        return;
+    } else if ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x2002) ||
+               (direct_load && ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x2000) ||
+                                (opcode & UINT16_C(0xf00f)) == UINT16_C(0x2001)))) {
+        const uint16_t form = (uint16_t)(opcode & UINT16_C(0x000f));
+        width = form == UINT16_C(0x0000) ? 1U : (form == UINT16_C(0x0001) ? 2U : 4U);
+        address = cpu->registers[n];
+        if (address & (uint32_t)(width - 1U)) goto alignment_fault;
+        if (data_pointer(instance, address, width, 1) == NULL) goto range_fault;
+        destination = write_data_pointer(instance, address, width);
+        if (width == 1U) destination[0] = (uint8_t)cpu->registers[m];
+        else if (width == 2U) write_u16_be(destination, (uint16_t)cpu->registers[m]);
+        else write_u32_be(destination, cpu->registers[m]);
+    } else if ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x6002) ||
+               ((shared || direct_load) &&
+                (opcode & UINT16_C(0xf00f)) == UINT16_C(0x6001)) ||
+               (direct_load && (opcode & UINT16_C(0xf00f)) == UINT16_C(0x6000)) ||
+               ((shared || direct_load) &&
+                (opcode & UINT16_C(0xf000)) == UINT16_C(0xd000)) ||
+               (direct_load && (opcode & UINT16_C(0xf000)) == UINT16_C(0x9000))) {
+        const int pc_relative_long = (opcode & UINT16_C(0xf000)) == UINT16_C(0xd000);
+        const int pc_relative_word = (opcode & UINT16_C(0xf000)) == UINT16_C(0x9000);
+        if (pc_relative_long) {
+            width = 4U;
+            address = ((pc + UINT32_C(4)) & ~UINT32_C(3)) +
+                      UINT32_C(4) * (uint32_t)(opcode & UINT16_C(0x00ff));
+        } else if (pc_relative_word) {
+            width = 2U;
+            address = pc + UINT32_C(4) +
+                      UINT32_C(2) * (uint32_t)(opcode & UINT16_C(0x00ff));
+        } else {
+            address = cpu->registers[m];
+            width = (opcode & UINT16_C(0x000f)) == UINT16_C(0x0000) ? 1U :
+                    ((opcode & UINT16_C(0x000f)) == UINT16_C(0x0001) ? 2U : 4U);
         }
-        if (address & (uint32_t)(width-1)) goto alignment_fault;
-        source=data_pointer(instance,address,width,0);
-        if (source==NULL) goto range_fault;
-        if (width==2) {
-            value=read_u16_be(source);
-            if (value & UINT32_C(0x8000)) value|=UINT32_C(0xffff0000);
-        } else value=read_u32_be(source);
-        cpu->registers[n]=value;
-    } else if (opcode==0x001bU) {
-        cpu->waiting_for_interrupt=1;
-    } else if (opcode!=0x0009U) {
-        record_fault(instance,VS_GUEST_FAULT_UNKNOWN_OPCODE,pc,opcode,1,0,0);
+        if (address & (uint32_t)(width - 1U)) goto alignment_fault;
+        source = data_pointer(instance, address, width, 0);
+        if (source == NULL) goto range_fault;
+        if (width == 1U) value = sign_extend_imm8(source[0]);
+        else if (width == 2U) {
+            value = read_u16_be(source);
+            if (value & UINT32_C(0x8000)) value |= UINT32_C(0xffff0000);
+        } else value = read_u32_be(source);
+        cpu->registers[n] = value;
+    } else if (opcode == UINT16_C(0x001b)) {
+        cpu->waiting_for_interrupt = UINT32_C(1);
+    } else if (opcode != UINT16_C(0x0009)) {
+        record_fault(instance, VS_GUEST_FAULT_UNKNOWN_OPCODE, pc, opcode, 1, 0, 0);
         return;
     }
-    cpu->pc+=2U;
+
+    if (in_delay_slot) {
+        cpu->pc = latched_target;
+        cpu->delay_pending = UINT32_C(0);
+        cpu->delay_target = UINT32_C(0);
+    } else {
+        cpu->pc = next_pc;
+    }
     return;
+
 alignment_fault:
-    record_fault(instance,VS_GUEST_FAULT_DATA_ALIGNMENT,pc,opcode,1,address,1);
+    record_fault(instance, VS_GUEST_FAULT_DATA_ALIGNMENT, pc, opcode, 1, address, 1);
     return;
 range_fault:
-    record_fault(instance,VS_GUEST_FAULT_DATA_RANGE,pc,opcode,1,address,1);
+    record_fault(instance, VS_GUEST_FAULT_DATA_RANGE, pc, opcode, 1, address, 1);
 }
 
 static int terminal_waiting(const vs_instance *instance)

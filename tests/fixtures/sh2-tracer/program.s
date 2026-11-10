@@ -61,13 +61,13 @@ _start:
 .L_COMPARE_EQUAL:
 	cmp/eq	r3,r5
 	bt	.L_COMPARE_BAD
-	cmp/ge	r3,r5
+	cmp/ge	r5,r3
 	bf	.L_COMPARE_BAD
 	bt	.L_COMPARE_SIGNED
 	bra	.L_COMPARE_BAD
 	nop
 .L_COMPARE_SIGNED:
-	cmp/ge	r5,r3
+	cmp/ge	r3,r5
 	bt	.L_COMPARE_BAD
 	bf	.L_COMPARE_GOOD
 	bra	.L_COMPARE_BAD
@@ -85,7 +85,7 @@ _start:
 	/* Additional not-taken BT and BF checks preserve the good result. */
 	cmp/eq	r3,r5
 	bt	.L_BAD_BRANCH_RESULT
-	cmp/ge	r3,r5
+	cmp/ge	r5,r3
 	bf	.L_BAD_BRANCH_RESULT
 	bra	.L_DELAYED_BRANCH
 	nop
