@@ -99,7 +99,7 @@ def validate_record(record: dict, image: bytes, *, budget: int, chunk: int) -> N
     require(fault == {"kind": "none", "pc": None, "opcode": None, "address": None}, "fault_state")
     outputs = record.get("outputs")
     require(outputs == {
-        "video": {"available": False, "raw_artifacts_emitted": False},
+        "video": {"available": True, "raw_artifacts_emitted": False},
         "audio": {"available": False, "raw_artifacts_emitted": False},
     }, "unavailable_outputs")
     origin = record.get("expectation_origin")
@@ -162,7 +162,7 @@ def validate_failure_record(record: dict, image: bytes, *, budget: int, chunk: i
     require(isinstance(fault, dict) and set(fault) == {"kind", "pc", "opcode", "address"} and
             isinstance(fault.get("kind"), str), "failure_fault_shape")
     require(record.get("outputs") == {
-        "video": {"available": False, "raw_artifacts_emitted": False},
+        "video": {"available": True, "raw_artifacts_emitted": False},
         "audio": {"available": False, "raw_artifacts_emitted": False},
     }, "failure_outputs")
 

@@ -151,8 +151,8 @@ static int check_profile_metadata(void)
     CHECK(info.retail_ipl_available == 0U && info.firmware_boot_available == 0U &&
           info.disc_boot_available == 0U);
     CHECK(vs_video_capability(VS_PROFILE_DIRECT_LOAD, &video) == VS_OK);
-    CHECK(video.available == 0U && video.format == VS_VIDEO_FORMAT_NONE &&
-          video.width == 0U && video.height == 0U);
+    CHECK(video.available == 1U && video.format == VS_VIDEO_FORMAT_RGB555_BE &&
+          video.width == 320U && video.height == 224U);
     CHECK(vs_audio_capability(VS_PROFILE_DIRECT_LOAD, &audio) == VS_OK);
     CHECK(audio.available == 0U && audio.format == VS_AUDIO_FORMAT_NONE && audio.channels == 0U &&
           audio.cadence_numerator == 0U && audio.cadence_denominator == 0U);

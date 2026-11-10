@@ -161,6 +161,9 @@ static int check_output_capabilities(void)
     CHECK(vs_audio_capability(VS_PROFILE_SHARED_DIAGNOSTIC, &audio) == VS_OK);
     CHECK(audio.available == 0 && audio.format == VS_AUDIO_FORMAT_NONE && audio.channels == 0 &&
           audio.cadence_numerator == 0 && audio.cadence_denominator == 0);
+    CHECK(vs_video_capability(VS_PROFILE_DIRECT_LOAD, &video) == VS_OK);
+    CHECK(video.available == 1U && video.format == VS_VIDEO_FORMAT_RGB555_BE &&
+          video.width == 320U && video.height == 224U);
     return 0;
 }
 

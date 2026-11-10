@@ -117,7 +117,9 @@ typedef struct {
 } vs_profile_info;
 
 typedef enum {
-    VS_VIDEO_FORMAT_NONE = 0
+    VS_VIDEO_FORMAT_NONE = 0,
+    /* Packed Saturn-layout RGB555 words in big-endian byte order. */
+    VS_VIDEO_FORMAT_RGB555_BE = 1
 } vs_video_format;
 
 typedef enum {
@@ -130,6 +132,13 @@ typedef struct {
     uint32_t width;
     uint32_t height;
 } vs_video_capability_info;
+
+typedef struct {
+    uint32_t width;
+    uint32_t height;
+    uint32_t row_stride_bytes;
+    uint64_t frame_id;
+} vs_video_frame_info;
 
 typedef struct {
     uint32_t available;
@@ -245,6 +254,19 @@ vs_status vs_instance_read_memory(const vs_instance *instance,
 vs_status vs_instance_advance(vs_instance *instance,
                               uint64_t tick_budget,
                               vs_advance_result *out_result);
+/*
+ * Copies the latest completed profile-3 frame into caller-owned storage.
+ * RGB555 uses Saturn bit fields B[14:10], G[9:5], R[4:0], with bit 15 clear,
+ * packed big-endian at 320x224 and 640 bytes per row. frame_id counts each
+ * 1024 cumulative attempted dispatches; this synthetic boundary is not
+ * Saturn cycles, V blank, or calibrated display timing. The destination's
+ * first 143360 bytes and out_info must be disjoint. Invalid/unavailable/
+ * unsupported requests preserve both outputs and machine state.
+ */
+vs_status vs_instance_copy_video_frame(const vs_instance *instance,
+                                       uint8_t *destination,
+                                       size_t capacity,
+                                       vs_video_frame_info *out_info);
 /* Frees an owned live handle and nulls its slot; a null handle is a no-op. */
 vs_status vs_instance_destroy(vs_instance **instance_slot);
 

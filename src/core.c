@@ -5,6 +5,19 @@
 #include <string.h>
 
 #define DIAGNOSTIC_MEMORY_CAPACITY ((size_t)VS_DIAGNOSTIC_MEMORY_CAPACITY)
+#define VDP2_VRAM_CAPACITY ((size_t)0x00040000)
+#define VDP2_REGISTER_CAPACITY ((size_t)0x00000100)
+#define VIDEO_FRAME_WIDTH UINT32_C(320)
+#define VIDEO_FRAME_HEIGHT UINT32_C(224)
+#define VIDEO_FRAME_ROW_BYTES ((size_t)640)
+#define VIDEO_FRAME_CAPACITY (VIDEO_FRAME_ROW_BYTES * (size_t)VIDEO_FRAME_HEIGHT)
+#define VIDEO_FRAME_QUANTUM UINT64_C(1024)
+
+enum {
+    VIDEO_FRAME_NONE = 0,
+    VIDEO_FRAME_AVAILABLE = 1,
+    VIDEO_FRAME_UNSUPPORTED = 2
+};
 
 typedef struct {
     vs_guest_fault_kind kind;
@@ -30,6 +43,11 @@ struct vs_instance {
     uint64_t reset_generation;
     uint8_t memory[VS_DIAGNOSTIC_MEMORY_CAPACITY];
     uint8_t direct_load_ram[VS_DIRECT_LOAD_RAM_CAPACITY];
+    uint8_t vdp2_vram[VDP2_VRAM_CAPACITY];
+    uint8_t vdp2_registers[VDP2_REGISTER_CAPACITY];
+    uint8_t video_frame[VIDEO_FRAME_CAPACITY];
+    uint64_t video_frame_id;
+    uint32_t video_frame_availability;
     uint8_t workram[256];
     uint8_t vram[256];
     uint8_t pad[4];
@@ -289,6 +307,86 @@ static int signed_ge_u32(uint32_t left, uint32_t right)
     return (left ^ UINT32_C(0x80000000)) >= (right ^ UINT32_C(0x80000000));
 }
 
+static uint16_t vdp2_register_word(const vs_instance *instance, size_t offset)
+{
+    return read_u16_be(instance->vdp2_registers + offset);
+}
+
+static int vdp2_configuration_admitted(const vs_instance *instance)
+{
+    static const struct {
+        size_t offset;
+        uint16_t value;
+    } expected[] = {
+        {0x000U, UINT16_C(0x8000)}, /* TVMD */
+        {0x00eU, UINT16_C(0x0000)}, /* RAMCTL: unsplit A/B */
+        {0x010U, UINT16_C(0x44ef)}, /* CYCA0L */
+        {0x012U, UINT16_C(0xffff)}, /* CYCA0U */
+        {0x020U, UINT16_C(0x0101)}, /* BGON: NBG0 and opaque RGB */
+        {0x028U, UINT16_C(0x0032)}, /* CHCTLA: 512x256 RGB555 bitmap */
+        {0x03cU, UINT16_C(0x0000)}, /* MPOFN: base zero */
+        {0x070U, UINT16_C(0x0000)}, /* SCXIN0 */
+        {0x072U, UINT16_C(0x0000)}, /* SCXDN0 */
+        {0x074U, UINT16_C(0x0000)}, /* SCYIN0 */
+        {0x076U, UINT16_C(0x0000)}, /* SCYDN0 */
+        {0x078U, UINT16_C(0x0001)}, /* ZMXIN0 */
+        {0x07aU, UINT16_C(0x0000)}, /* ZMXDN0 */
+        {0x07cU, UINT16_C(0x0001)}, /* ZMYIN0 */
+        {0x07eU, UINT16_C(0x0000)}, /* ZMYDN0 */
+        {0x0f8U, UINT16_C(0x0001)}  /* PRINA: NBG0 priority */
+    };
+
+    for (size_t index = 0U; index < sizeof(expected) / sizeof(expected[0]); ++index) {
+        if (vdp2_register_word(instance, expected[index].offset) != expected[index].value) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void publish_vdp2_frame(vs_instance *instance)
+{
+    const uint16_t tvmd = vdp2_register_word(instance, 0x000U);
+    const uint16_t bgon = vdp2_register_word(instance, 0x020U);
+
+    instance->video_frame_id = instance->diagnostic_ticks / VIDEO_FRAME_QUANTUM;
+    if ((tvmd & UINT16_C(0x8000)) == 0U || (bgon & UINT16_C(0x0001)) == 0U) {
+        (void)memset(instance->video_frame, 0, sizeof(instance->video_frame));
+        instance->video_frame_availability = VIDEO_FRAME_AVAILABLE;
+        return;
+    }
+    if (!vdp2_configuration_admitted(instance)) {
+        instance->video_frame_availability = VIDEO_FRAME_UNSUPPORTED;
+        return;
+    }
+
+    for (size_t y = 0U; y < (size_t)VIDEO_FRAME_HEIGHT; ++y) {
+        const uint8_t *source = instance->vdp2_vram + y * 1024U;
+        uint8_t *destination = instance->video_frame + y * VIDEO_FRAME_ROW_BYTES;
+        for (size_t x = 0U; x < (size_t)VIDEO_FRAME_WIDTH; ++x) {
+            const uint16_t rgb555 = (uint16_t)(read_u16_be(source + x * 2U) & UINT16_C(0x7fff));
+            write_u16_be(destination + x * 2U, rgb555);
+        }
+    }
+    instance->video_frame_availability = VIDEO_FRAME_AVAILABLE;
+}
+
+static int output_ranges_overlap(const void *first, size_t first_size,
+                                 const void *second, size_t second_size)
+{
+    const uintptr_t first_start = (uintptr_t)first;
+    const uintptr_t second_start = (uintptr_t)second;
+    uintptr_t first_end;
+    uintptr_t second_end;
+
+    if (first_start > UINTPTR_MAX - first_size || second_start > UINTPTR_MAX - second_size) {
+        return 1;
+    }
+    first_end = first_start + first_size;
+    second_end = second_start + second_size;
+    return first_start < second_end && second_start < first_end;
+}
+
 static int direct_control_instruction(uint16_t opcode)
 {
     const uint16_t high = (uint16_t)(opcode & UINT16_C(0xff00));
@@ -322,6 +420,11 @@ static void clear_execution_state(vs_instance *instance)
     if (instance->profile_id == VS_PROFILE_DIRECT_LOAD) {
         (void)memset(instance->direct_load_ram, 0, sizeof(instance->direct_load_ram));
     }
+    (void)memset(instance->vdp2_vram, 0, sizeof(instance->vdp2_vram));
+    (void)memset(instance->vdp2_registers, 0, sizeof(instance->vdp2_registers));
+    (void)memset(instance->video_frame, 0, sizeof(instance->video_frame));
+    instance->video_frame_id = UINT64_C(0);
+    instance->video_frame_availability = VIDEO_FRAME_NONE;
     (void)memset(instance->vram, 0, sizeof(instance->vram));
     (void)memset(instance->pad, 0, sizeof(instance->pad));
     (void)memset(instance->cpus, 0, sizeof(instance->cpus));
@@ -434,6 +537,50 @@ vs_status vs_video_capability(vs_profile_id profile_id,
     }
 
     *out_capability = unavailable;
+    if (profile_id == VS_PROFILE_DIRECT_LOAD) {
+        *out_capability = (vs_video_capability_info){
+            UINT32_C(1),
+            VS_VIDEO_FORMAT_RGB555_BE,
+            VIDEO_FRAME_WIDTH,
+            VIDEO_FRAME_HEIGHT
+        };
+    }
+    return VS_OK;
+}
+
+vs_status vs_instance_copy_video_frame(const vs_instance *instance,
+                                       uint8_t *destination,
+                                       size_t capacity,
+                                       vs_video_frame_info *out_info)
+{
+    const vs_video_frame_info info = {
+        VIDEO_FRAME_WIDTH,
+        VIDEO_FRAME_HEIGHT,
+        (uint32_t)VIDEO_FRAME_ROW_BYTES,
+        instance != NULL ? instance->video_frame_id : UINT64_C(0)
+    };
+
+    if (instance == NULL || destination == NULL || out_info == NULL) {
+        return VS_INVALID_ARGUMENT;
+    }
+    if (instance->profile_id != VS_PROFILE_DIRECT_LOAD) {
+        return VS_UNSUPPORTED;
+    }
+    if (capacity < VIDEO_FRAME_CAPACITY) {
+        return VS_LIMIT_EXCEEDED;
+    }
+    if (output_ranges_overlap(destination, VIDEO_FRAME_CAPACITY, out_info, sizeof(*out_info))) {
+        return VS_INVALID_ARGUMENT;
+    }
+    if (instance->video_frame_availability == VIDEO_FRAME_NONE) {
+        return VS_NOT_READY;
+    }
+    if (instance->video_frame_availability != VIDEO_FRAME_AVAILABLE) {
+        return VS_UNSUPPORTED;
+    }
+
+    (void)memcpy(destination, instance->video_frame, VIDEO_FRAME_CAPACITY);
+    *out_info = info;
     return VS_OK;
 }
 
@@ -551,15 +698,107 @@ static int window_valid(uint32_t address, size_t size, uint32_t base, size_t cap
            size <= capacity - (size_t)(address - base);
 }
 
-/* A full access must fit one window. Writes exclude the latch and VRAM. */
+static int vdp2_vram_offset(uint32_t address, size_t size, size_t *out_offset)
+{
+    static const uint32_t bases[] = {UINT32_C(0x05e00000), UINT32_C(0x25e00000)};
+
+    for (size_t index = 0U; index < sizeof(bases) / sizeof(bases[0]); ++index) {
+        if (window_valid(address, size, bases[index], VDP2_VRAM_CAPACITY)) {
+            *out_offset = (size_t)(address - bases[index]);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int vdp2_register_offset(uint32_t address, size_t size, size_t *out_offset)
+{
+    static const uint32_t bases[] = {UINT32_C(0x05f80000), UINT32_C(0x25f80000)};
+
+    for (size_t index = 0U; index < sizeof(bases) / sizeof(bases[0]); ++index) {
+        if (window_valid(address, size, bases[index], VDP2_REGISTER_CAPACITY)) {
+            *out_offset = (size_t)(address - bases[index]);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int vdp2_register_write_mask(size_t offset, uint16_t *out_mask)
+{
+    switch (offset) {
+    case 0x000U: *out_mask = UINT16_C(0x80f7); return 1; /* TVMD */
+    case 0x00eU: *out_mask = UINT16_C(0xb3ff); return 1; /* RAMCTL */
+    case 0x010U: /* fall through */
+    case 0x012U: *out_mask = UINT16_C(0xffff); return 1; /* CYCA0L/U */
+    case 0x020U: *out_mask = UINT16_C(0x3f3f); return 1; /* BGON */
+    case 0x028U: *out_mask = UINT16_C(0x7f7f); return 1; /* CHCTLA */
+    case 0x03cU: *out_mask = UINT16_C(0x7777); return 1; /* MPOFN */
+    case 0x070U: /* fall through */
+    case 0x072U: /* fall through */
+    case 0x074U: /* fall through */
+    case 0x076U: /* fall through */
+    case 0x078U: /* fall through */
+    case 0x07aU: /* fall through */
+    case 0x07cU: /* fall through */
+    case 0x07eU: *out_mask = UINT16_C(0xffff); return 1; /* NBG0 scroll/zoom */
+    case 0x0f8U: *out_mask = UINT16_C(0x7777); return 1; /* PRINA */
+    default: return 0;
+    }
+}
+
+static int vdp2_register_readable(size_t offset)
+{
+    return offset == 0x000U || offset == 0x00eU ||
+           (offset >= 0x070U && offset <= 0x07eU) || offset == 0x0f8U;
+}
+
+static int vdp2_access_pointer(const vs_instance *instance, uint32_t address, size_t size,
+                               int write, const uint8_t **out_pointer)
+{
+    size_t offset;
+
+    if ((size != 2U && size != 4U) || (address & (uint32_t)(size - 1U)) != 0U) {
+        return 0;
+    }
+    if (vdp2_vram_offset(address, size, &offset)) {
+        *out_pointer = instance->vdp2_vram + offset;
+        return 1;
+    }
+    if (!vdp2_register_offset(address, size, &offset)) {
+        return 0;
+    }
+    for (size_t half = 0U; half < size; half += 2U) {
+        uint16_t ignored;
+        const size_t register_offset = offset + half;
+        if (!vdp2_register_write_mask(register_offset, &ignored) ||
+            (!write && !vdp2_register_readable(register_offset))) {
+            return 0;
+        }
+    }
+    *out_pointer = instance->vdp2_registers + offset;
+    return 1;
+}
+
+static const uint8_t *direct_load_ram_pointer(const vs_instance *instance,
+                                              uint32_t address, size_t size)
+{
+    if (window_valid(address, size, UINT32_C(0x06000000), VS_DIRECT_LOAD_RAM_CAPACITY))
+        return instance->direct_load_ram + (address - UINT32_C(0x06000000));
+    if (window_valid(address, size, UINT32_C(0x26000000), VS_DIRECT_LOAD_RAM_CAPACITY))
+        return instance->direct_load_ram + (address - UINT32_C(0x26000000));
+    return NULL;
+}
+
+/* A full guest data access must fit one admitted RAM, VRAM, or register span. */
 static const uint8_t *data_pointer(const vs_instance *instance, uint32_t address,
                                   size_t size, int write)
 {
     if (instance->profile_id == VS_PROFILE_DIRECT_LOAD) {
-        if (window_valid(address,size,UINT32_C(0x06000000),VS_DIRECT_LOAD_RAM_CAPACITY))
-            return instance->direct_load_ram + (address-UINT32_C(0x06000000));
-        if (window_valid(address,size,UINT32_C(0x26000000),VS_DIRECT_LOAD_RAM_CAPACITY))
-            return instance->direct_load_ram + (address-UINT32_C(0x26000000));
+        const uint8_t *pointer = direct_load_ram_pointer(instance, address, size);
+        if (pointer != NULL) return pointer;
+        if (vdp2_access_pointer(instance, address, size, write, &pointer))
+            return pointer;
         return NULL;
     }
     if (memory_range_valid(address,size)) return instance->memory + address;
@@ -588,6 +827,55 @@ static uint8_t *write_data_pointer(vs_instance *instance, uint32_t address, size
         return instance->workram + (address-UINT32_C(0x06000000));
     }
     return NULL;
+}
+
+static int write_guest_data(vs_instance *instance, uint32_t address, size_t size,
+                            uint32_t value)
+{
+    const uint8_t *checked_pointer;
+    uint8_t *destination;
+    size_t offset;
+
+    if (instance->profile_id == VS_PROFILE_DIRECT_LOAD) {
+        const uint8_t *ram_pointer = direct_load_ram_pointer(instance, address, size);
+        if (ram_pointer != NULL) {
+            destination = (uint8_t *)ram_pointer;
+            if (size == 1U) destination[0] = (uint8_t)value;
+            else if (size == 2U) write_u16_be(destination, (uint16_t)value);
+            else write_u32_be(destination, value);
+            return 1;
+        }
+        if (!vdp2_access_pointer(instance, address, size, 1, &checked_pointer)) return 0;
+        if (vdp2_vram_offset(address, size, &offset)) {
+            destination = instance->vdp2_vram + offset;
+            if (size == 2U) write_u16_be(destination, (uint16_t)value);
+            else write_u32_be(destination, value);
+            return 1;
+        }
+        if (!vdp2_register_offset(address, size, &offset)) return 0;
+        for (size_t half = 0U; half < size; half += 2U) {
+            uint16_t mask;
+            const uint16_t word = size == 2U ? (uint16_t)value :
+                                  (half == 0U ? (uint16_t)(value >> 16U) : (uint16_t)value);
+            if (!vdp2_register_write_mask(offset + half, &mask) || (word & (uint16_t)~mask) != 0U)
+                return 0;
+        }
+        for (size_t half = 0U; half < size; half += 2U) {
+            const uint16_t word = size == 2U ? (uint16_t)value :
+                                  (half == 0U ? (uint16_t)(value >> 16U) : (uint16_t)value);
+            write_u16_be(instance->vdp2_registers + offset + half, word);
+        }
+        return 1;
+    }
+
+    checked_pointer = data_pointer(instance, address, size, 1);
+    if (checked_pointer == NULL) return 0;
+    destination = write_data_pointer(instance, address, size);
+    if (destination == NULL) return 0;
+    if (size == 1U) destination[0] = (uint8_t)value;
+    else if (size == 2U) write_u16_be(destination, (uint16_t)value);
+    else write_u32_be(destination, value);
+    return 1;
 }
 
 vs_status vs_instance_load_shared(vs_instance *instance, const uint8_t *bytes,
@@ -655,7 +943,9 @@ vs_status vs_instance_read_memory(const vs_instance *instance,
     if (instance == NULL || (destination == NULL && size != 0U)) {
         return VS_INVALID_ARGUMENT;
     }
-    source=data_pointer(instance,address,size,0);
+    source=instance->profile_id == VS_PROFILE_DIRECT_LOAD ?
+           direct_load_ram_pointer(instance, address, size) :
+           data_pointer(instance,address,size,0);
     if (source == NULL) return VS_INVALID_ARGUMENT;
     if (size != 0U) {
         (void)memcpy(destination, source, size);
@@ -676,7 +966,6 @@ static void step_cpu(vs_instance *instance, vs_cpu *cpu)
     uint32_t latched_target = cpu->delay_target;
     uint16_t opcode;
     const uint8_t *source;
-    uint8_t *destination;
     size_t width;
     int shared = instance->profile_id == VS_PROFILE_SHARED_DIAGNOSTIC;
     int direct_load = instance->profile_id == VS_PROFILE_DIRECT_LOAD;
@@ -688,7 +977,7 @@ static void step_cpu(vs_instance *instance, vs_cpu *cpu)
     }
     /* Only the direct-load profile fetches through the admitted WorkRAM-H bus.
      * The diagnostic profiles retain their original low-image fetch window. */
-    source = direct_load ? data_pointer(instance, pc, 2U, 0) :
+    source = direct_load ? direct_load_ram_pointer(instance, pc, 2U) :
              (memory_range_valid(pc, 2U) ? instance->memory + pc : NULL);
     if (source == NULL) {
         record_fault(instance, VS_GUEST_FAULT_FETCH_RANGE, pc, 0, 0, pc, 1);
@@ -757,11 +1046,7 @@ static void step_cpu(vs_instance *instance, vs_cpu *cpu)
         width = form == UINT16_C(0x0000) ? 1U : (form == UINT16_C(0x0001) ? 2U : 4U);
         address = cpu->registers[n];
         if (address & (uint32_t)(width - 1U)) goto alignment_fault;
-        if (data_pointer(instance, address, width, 1) == NULL) goto range_fault;
-        destination = write_data_pointer(instance, address, width);
-        if (width == 1U) destination[0] = (uint8_t)cpu->registers[m];
-        else if (width == 2U) write_u16_be(destination, (uint16_t)cpu->registers[m]);
-        else write_u32_be(destination, cpu->registers[m]);
+        if (!write_guest_data(instance, address, width, cpu->registers[m])) goto range_fault;
     } else if ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x6002) ||
                ((shared || direct_load) &&
                 (opcode & UINT16_C(0xf00f)) == UINT16_C(0x6001)) ||
@@ -880,6 +1165,9 @@ vs_status vs_instance_advance(vs_instance *instance,
             }
             ++instance->diagnostic_ticks;
             ++result.consumed_ticks;
+            if (direct_load && instance->diagnostic_ticks % VIDEO_FRAME_QUANTUM == 0U) {
+                publish_vdp2_frame(instance);
+            }
             if (instance->fault.kind!=VS_GUEST_FAULT_NONE) {
                 result.stop_reason=VS_ADVANCE_STOP_GUEST_FAULT;
                 break;
