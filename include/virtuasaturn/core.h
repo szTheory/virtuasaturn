@@ -7,6 +7,12 @@
 #define VS_DIAGNOSTIC_MEMORY_CAPACITY ((size_t)4096)
 #define VS_DIAGNOSTIC_IMAGE_CAPACITY ((size_t)4096)
 #define VS_DIAGNOSTIC_TICKS_PER_CALL UINT64_C(4096)
+#define VS_DIRECT_LOAD_RAM_CAPACITY ((size_t)1048576)
+#define VS_DIRECT_LOAD_IMAGE_CAPACITY ((size_t)65536)
+#define VS_DIRECT_LOAD_TICKS_PER_CALL UINT64_C(4096)
+#define VS_DIRECT_LOAD_DEFAULT_ADDRESS UINT32_C(0x06004000)
+#define VS_DIRECT_LOAD_STACK_BASE UINT32_C(0x060F0000)
+#define VS_DIRECT_LOAD_STACK_TOP UINT32_C(0x06100000)
 #define VS_SHARED_INPUT_CAPACITY ((size_t)16)
 #define VS_SHARED_BUTTON_MASK UINT32_C(0x1fff)
 #define VS_MEDIA_TRACK_CAPACITY ((size_t)4)
@@ -76,7 +82,8 @@ typedef struct {
 
 typedef enum {
     VS_PROFILE_DIRECT_DIAGNOSTIC = 1,
-    VS_PROFILE_SHARED_DIAGNOSTIC = 2
+    VS_PROFILE_SHARED_DIAGNOSTIC = 2,
+    VS_PROFILE_DIRECT_LOAD = 3
 } vs_profile_id;
 
 typedef struct {
@@ -199,6 +206,16 @@ vs_status vs_instance_load(vs_instance *instance,
                            size_t size,
                            uint32_t load_address,
                            uint32_t entry_address);
+/* Direct-load profile only: copies a nonempty even image into canonical
+ * WorkRAM-H, below the reserved stack, then starts at an aligned in-image
+ * entry. Success resets guest execution state but preserves reset_generation;
+ * refusals leave the instance unchanged. Caller operations remain serialized.
+ */
+vs_status vs_instance_load_direct(vs_instance *instance,
+                                  const uint8_t *bytes,
+                                  size_t size,
+                                  uint32_t load_address,
+                                  uint32_t entry_address);
 /* Shared profile only: copied image at zero, two aligned entries in that image. */
 vs_status vs_instance_load_shared(vs_instance *instance, const uint8_t *bytes,
                                   size_t size, uint32_t master_entry, uint32_t slave_entry);

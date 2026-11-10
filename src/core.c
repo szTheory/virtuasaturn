@@ -18,6 +18,10 @@ typedef struct {
 typedef struct {
     uint32_t registers[16];
     uint32_t pc;
+    uint32_t pr;
+    uint32_t t;
+    uint32_t delay_pending;
+    uint32_t delay_target;
     uint32_t waiting_for_interrupt;
 } vs_cpu;
 
@@ -25,6 +29,7 @@ struct vs_instance {
     vs_profile_id profile_id;
     uint64_t reset_generation;
     uint8_t memory[VS_DIAGNOSTIC_MEMORY_CAPACITY];
+    uint8_t direct_load_ram[VS_DIRECT_LOAD_RAM_CAPACITY];
     uint8_t workram[256];
     uint8_t vram[256];
     uint8_t pad[4];
@@ -64,7 +69,8 @@ static const vs_profile_info direct_diagnostic_profile = {
 static int profile_exists(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_DIAGNOSTIC ||
-           profile_id == VS_PROFILE_SHARED_DIAGNOSTIC;
+           profile_id == VS_PROFILE_SHARED_DIAGNOSTIC ||
+           profile_id == VS_PROFILE_DIRECT_LOAD;
 }
 
 static void clear_media_work(vs_instance *instance)
@@ -269,6 +275,9 @@ static void clear_execution_state(vs_instance *instance)
     clear_media_work(instance);
     (void)memset(instance->memory, 0, sizeof(instance->memory));
     (void)memset(instance->workram, 0, sizeof(instance->workram));
+    if (instance->profile_id == VS_PROFILE_DIRECT_LOAD) {
+        (void)memset(instance->direct_load_ram, 0, sizeof(instance->direct_load_ram));
+    }
     (void)memset(instance->vram, 0, sizeof(instance->vram));
     (void)memset(instance->pad, 0, sizeof(instance->pad));
     (void)memset(instance->cpus, 0, sizeof(instance->cpus));
@@ -350,6 +359,15 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
         out_info->machine = "Sega Saturn target; bounded dual SH-2 and SCU diagnostic subset; hardware unqualified";
         out_info->peripherals = "diagnostic logical pad latch; physical peripherals unqualified";
         out_info->media = "bounded copied authored blocks through native API; no guest CD device or disc boot";
+    } else if (profile_id == VS_PROFILE_DIRECT_LOAD) {
+        out_info->name = "direct-load-sh2-tracer";
+        out_info->machine = "Sega Saturn target; master SH-2 instruction subset; hardware unqualified";
+        out_info->revision = "board revision unqualified";
+        out_info->area = "area code unqualified";
+        out_info->video_timing = "NTSC/PAL timing unqualified";
+        out_info->boot_route = "direct WorkRAM-H image injection; retail IPL and firmware boot unavailable";
+        out_info->media = "no CD device or disc boot implemented";
+        out_info->peripherals = "no peripherals implemented";
     }
     return VS_OK;
 }
@@ -455,6 +473,35 @@ vs_status vs_instance_load(vs_instance *instance,
     return VS_OK;
 }
 
+vs_status vs_instance_load_direct(vs_instance *instance,
+                                  const uint8_t *bytes,
+                                  size_t size,
+                                  uint32_t load_address,
+                                  uint32_t entry_address)
+{
+    if (instance == NULL || bytes == NULL || size == 0U) return VS_INVALID_ARGUMENT;
+    if (instance->profile_id != VS_PROFILE_DIRECT_LOAD) return VS_UNSUPPORTED;
+    if (size > VS_DIRECT_LOAD_IMAGE_CAPACITY) return VS_LIMIT_EXCEEDED;
+    if ((size & 1U) != 0U || (load_address & UINT32_C(1)) != 0U ||
+        (entry_address & UINT32_C(1)) != 0U ||
+        load_address < UINT32_C(0x06000000) ||
+        load_address >= VS_DIRECT_LOAD_STACK_BASE ||
+        size > (size_t)(VS_DIRECT_LOAD_STACK_BASE - load_address)) {
+        return VS_INVALID_ARGUMENT;
+    }
+    if (entry_address < load_address ||
+        (uint64_t)(entry_address - load_address) + UINT64_C(2) > (uint64_t)size) {
+        return VS_INVALID_ARGUMENT;
+    }
+
+    clear_execution_state(instance);
+    (void)memcpy(instance->direct_load_ram + (load_address - UINT32_C(0x06000000)), bytes, size);
+    instance->cpus[0].pc = entry_address;
+    instance->cpus[0].registers[15] = VS_DIRECT_LOAD_STACK_TOP;
+    instance->image_loaded = UINT32_C(1);
+    return VS_OK;
+}
+
 static int window_valid(uint32_t address, size_t size, uint32_t base, size_t capacity)
 {
     return address >= base && (uint64_t)address - base <= capacity &&
@@ -465,6 +512,13 @@ static int window_valid(uint32_t address, size_t size, uint32_t base, size_t cap
 static const uint8_t *data_pointer(const vs_instance *instance, uint32_t address,
                                   size_t size, int write)
 {
+    if (instance->profile_id == VS_PROFILE_DIRECT_LOAD) {
+        if (window_valid(address,size,UINT32_C(0x06000000),VS_DIRECT_LOAD_RAM_CAPACITY))
+            return instance->direct_load_ram + (address-UINT32_C(0x06000000));
+        if (window_valid(address,size,UINT32_C(0x26000000),VS_DIRECT_LOAD_RAM_CAPACITY))
+            return instance->direct_load_ram + (address-UINT32_C(0x26000000));
+        return NULL;
+    }
     if (memory_range_valid(address,size)) return instance->memory + address;
     if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC) return NULL;
     if (window_valid(address,size,UINT32_C(0x06000000),256))
@@ -473,6 +527,23 @@ static const uint8_t *data_pointer(const vs_instance *instance, uint32_t address
         return instance->vram + (address-UINT32_C(0x05c00000));
     if (!write && window_valid(address,size,UINT32_C(0x01000000),4))
         return instance->pad + (address-UINT32_C(0x01000000));
+    return NULL;
+}
+
+static uint8_t *write_data_pointer(vs_instance *instance, uint32_t address, size_t size)
+{
+    if (instance->profile_id == VS_PROFILE_DIRECT_LOAD) {
+        if (window_valid(address,size,UINT32_C(0x06000000),VS_DIRECT_LOAD_RAM_CAPACITY))
+            return instance->direct_load_ram + (address-UINT32_C(0x06000000));
+        if (window_valid(address,size,UINT32_C(0x26000000),VS_DIRECT_LOAD_RAM_CAPACITY))
+            return instance->direct_load_ram + (address-UINT32_C(0x26000000));
+        return NULL;
+    }
+    if (memory_range_valid(address,size)) return instance->memory + address;
+    if (instance->profile_id == VS_PROFILE_SHARED_DIAGNOSTIC &&
+        window_valid(address,size,UINT32_C(0x06000000),256)) {
+        return instance->workram + (address-UINT32_C(0x06000000));
+    }
     return NULL;
 }
 
@@ -557,15 +628,20 @@ static void step_cpu(vs_instance *instance, vs_cpu *cpu)
     uint16_t opcode;
     const uint8_t *source;
     int shared=instance->profile_id==VS_PROFILE_SHARED_DIAGNOSTIC;
+    int direct_load=instance->profile_id==VS_PROFILE_DIRECT_LOAD;
     if (pc & 1U) {
         record_fault(instance,VS_GUEST_FAULT_FETCH_ALIGNMENT,pc,0,0,0,0);
         return;
     }
-    if (!memory_range_valid(pc,2)) {
+    /* Only the direct-load profile fetches through the admitted WorkRAM-H bus.
+     * The diagnostic profiles retain their original low-image fetch window. */
+    source=direct_load ? data_pointer(instance,pc,2,0) :
+           (memory_range_valid(pc,2) ? instance->memory+pc : NULL);
+    if (source==NULL) {
         record_fault(instance,VS_GUEST_FAULT_FETCH_RANGE,pc,0,0,pc,1);
         return;
     }
-    opcode=read_u16_be(instance->memory+pc);
+    opcode=read_u16_be(source);
     n=(opcode>>8)&15U;
     m=(opcode>>4)&15U;
     if ((opcode & 0xf000U)==0xe000U) {
@@ -580,12 +656,11 @@ static void step_cpu(vs_instance *instance, vs_cpu *cpu)
         if (address & 3U) goto alignment_fault;
         /* The permission check precedes selecting writable instance storage. */
         if (data_pointer(instance,address,4,1)==NULL) goto range_fault;
-        destination=address < VS_DIAGNOSTIC_MEMORY_CAPACITY ?
-            instance->memory+address : instance->workram+(address-UINT32_C(0x06000000));
+        destination=write_data_pointer(instance,address,4);
         write_u32_be(destination,cpu->registers[m]);
     } else if ((opcode & 0xf00fU)==0x6002U ||
                (shared && (opcode & 0xf00fU)==0x6001U) ||
-               (shared && (opcode & 0xf000U)==0xd000U)) {
+               ((shared || direct_load) && (opcode & 0xf000U)==0xd000U)) {
         size_t width=4;
         if ((opcode & 0xf000U)==0xd000U)
             address=((pc+4U)&~UINT32_C(3))+4U*(opcode&255U);
@@ -619,7 +694,7 @@ range_fault:
 static int terminal_waiting(const vs_instance *instance)
 {
     if (!instance->cpus[0].waiting_for_interrupt) return 0;
-    if (instance->profile_id==VS_PROFILE_DIRECT_DIAGNOSTIC) return 1;
+    if (instance->profile_id!=VS_PROFILE_SHARED_DIAGNOSTIC) return 1;
     return instance->cpus[1].waiting_for_interrupt &&
            instance->input_count==0 && !instance->transfer_pending;
 }
@@ -630,11 +705,15 @@ vs_status vs_instance_advance(vs_instance *instance,
 {
     vs_advance_result result={0};
     int shared;
+    int direct_load;
     if (instance==NULL || out_result==NULL) return VS_INVALID_ARGUMENT;
-    if (tick_budget>VS_DIAGNOSTIC_TICKS_PER_CALL) return VS_LIMIT_EXCEEDED;
     shared=instance->profile_id==VS_PROFILE_SHARED_DIAGNOSTIC;
+    direct_load=instance->profile_id==VS_PROFILE_DIRECT_LOAD;
+    if (tick_budget>(direct_load?VS_DIRECT_LOAD_TICKS_PER_CALL:VS_DIAGNOSTIC_TICKS_PER_CALL))
+        return VS_LIMIT_EXCEEDED;
     if (tick_budget>UINT64_MAX-instance->diagnostic_ticks ||
-        (shared && 2*tick_budget>UINT64_MAX-instance->instructions)) return VS_OVERFLOW;
+        (shared && 2*tick_budget>UINT64_MAX-instance->instructions) ||
+        (direct_load && tick_budget>UINT64_MAX-instance->instructions)) return VS_OVERFLOW;
     result.requested_ticks=tick_budget;
     result.stop_reason=VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
     if (tick_budget!=0) {
@@ -664,7 +743,7 @@ vs_status vs_instance_advance(vs_instance *instance,
             }
             for (uint32_t i=0;i<(shared?2U:1U);++i) {
                 if (instance->cpus[i].waiting_for_interrupt) continue;
-                if (shared) {
+                if (shared || direct_load) {
                     ++instance->instructions;
                     ++result.consumed_instructions;
                 }
@@ -687,7 +766,7 @@ vs_status vs_instance_advance(vs_instance *instance,
         }
     }
     result.total_ticks=instance->diagnostic_ticks;
-    result.total_instructions=shared?instance->instructions:0;
+    result.total_instructions=(shared || direct_load)?instance->instructions:0;
     if (result.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT) {
         copy_fault_to_result(&instance->fault,&result);
         result.fault_cpu_valid=shared?1U:0U;
