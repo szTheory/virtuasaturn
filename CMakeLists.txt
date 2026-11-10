@@ -139,6 +139,11 @@ if(BUILD_TESTING)
     add_test(NAME shared_machine_contract COMMAND shared_machine_contract)
     set_tests_properties(shared_machine_contract PROPERTIES TIMEOUT 10)
 
+    add_executable(direct_load_contract tests/direct_load_contract.c)
+    target_link_libraries(direct_load_contract PRIVATE virtuasaturn)
+    add_test(NAME direct_load_contract COMMAND direct_load_contract)
+    set_tests_properties(direct_load_contract PROPERTIES TIMEOUT 10)
+
     add_executable(media_contract tests/media_contract.c)
     target_link_libraries(media_contract PRIVATE virtuasaturn)
     add_test(NAME media_contract COMMAND media_contract)

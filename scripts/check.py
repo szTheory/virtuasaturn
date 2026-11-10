@@ -18,7 +18,7 @@ from interaction_record import bounded_read, collect, excerpt
 REQUIRED={"headless_interaction_record","lifecycle_headless","headless_diagnostic_record",
           "lifecycle_contract","profile_contract","output_capabilities","execution_contract",
           "execution_overflow","shared_machine_contract","media_contract","persistence_contract",
-          "installed_consumer"}
+          "direct_load_contract","installed_consumer"}
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
