@@ -35,6 +35,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--build-dir",type=Path,required=True)
     parser.add_argument("--consumer-source",type=Path,required=True)
+    parser.add_argument("--fixture",type=Path,required=True)
     parser.add_argument("--sanitize",action="store_true")
     args=parser.parse_args()
     build=args.build_dir.resolve()
@@ -61,6 +62,12 @@ def main():
             old=home/"old-prefix"; prefix=home/"relocated-prefix"
             source=home/"consumer-src"; target=home/"consumer-build"
             source.mkdir()
+            with args.fixture.open("rb") as stream:
+                fixture_bytes=stream.read(65537)
+            require(len(fixture_bytes)==308 and hashlib.sha256(fixture_bytes).hexdigest()==
+                    "4be6123e77e1be957a0d383820275c948fe3f74b4f4eb84471a171f7218c7719","fixture_identity")
+            fixture=home/"vdp2-frame.bin"
+            fixture.write_bytes(fixture_bytes)
             for name in ("consumer.c","CMakeLists.txt"):
                 shutil.copyfile(args.consumer_source/name,source/name)
             run("install",["cmake","--install",str(build),"--prefix",str(old)])
@@ -97,20 +104,37 @@ def main():
                 installed_archive=True,installed_header=True,build_inputs_checked=True,
                 runtime_cwd_outside_roots=True,sanitizer_interface_checked=True)
             report["identities"]={"archive":sha(archive),"header":sha(header),
+                "video_fixture":sha(fixture),
                 "consumer_source":sha(source/"consumer.c"),"consumer_cmake":sha(source/"CMakeLists.txt"),
                 "consumer_executable":sha(target/"installed-consumer")}
-            p=run("execute",["cmake","-E","chdir",str(home),str(target/"installed-consumer")])
+            command=["cmake","-E","chdir",str(home),str(target/"installed-consumer"),str(fixture)]
+            p=run("execute",command)
             semantic=json.loads(p["stdout"])
             require(semantic.get("status")=="pass" and semantic.get("direct_ticks")==19,"semantic_result")
             report["semantic"]=semantic
             require(semantic.get("video") is True,"video_result")
+            require(semantic.get("frame_id")==644 and semantic.get("video_attempts")==659456 and
+                    semantic.get("video_chunk_invariance") is True and
+                    semantic.get("video_refusals") is True,"video_contract")
             require(semantic.get("shared_ticks")==20 and semantic.get("shared_attempts")==27 and
                     semantic.get("scu_transfers")==1 and all(semantic.get(k) is True for k in
                     ("media","persistence_refusals","isolation","waiting")),"shared_result")
-            command=["cmake","-E","chdir",str(home),str(target/"installed-consumer")]
             p=run("wrong_expectation",command+["--wrong-expectation"],success=False)
             require(p["return_code"]==1 and json.loads(p["stdout"])==
+                    dict(status="video_expectation_mismatch"),"wrong_video_expectation_control")
+            p=run("wrong_diagnostic_expectation",command+["--wrong-diagnostic-expectation"],success=False)
+            require(p["return_code"]==1 and json.loads(p["stdout"])==
                     dict(status="guest_expectation_mismatch",direct_ticks=19),"wrong_expectation_control")
+            fixture_controls={}
+            for name, data in (("missing",None),("truncated",fixture_bytes[:-1]),
+                               ("oversized",bytes(65537)),("malformed",bytes(308))):
+                invalid=home/(name+".bin")
+                if data is not None:
+                    invalid.write_bytes(data)
+                p=run("fixture_"+name,command[:-1]+[str(invalid)],success=False)
+                require(p["return_code"]==2 and json.loads(p["stdout"])==
+                        dict(status="fixture_input_failure"),"fixture_"+name+"_control")
+                fixture_controls[name]=True
             controls={}
             config=prefix/"lib/cmake/VirtuaSaturn/VirtuaSaturnConfig.cmake"
             for name, artifact in (("config",config),("archive",archive),("header",header)):
@@ -142,6 +166,7 @@ def main():
             report["stages"]["missing_child"]=process_record(missing,time.monotonic()-then)
             require(not healthy(missing) and missing["return_code"] is None,"missing_child_control")
             report["controls"]=dict(missing_artifacts=controls,wrong_expectation=True,
+                                    wrong_diagnostic_expectation=True,fixture_inputs=fixture_controls,
                                     private_output_omitted=True,failed_child=True,missing_child=True)
             report["status"]="pass"
     except Exception as error:

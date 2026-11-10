@@ -63,6 +63,7 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer.py"
         --build-dir "${CMAKE_CURRENT_BINARY_DIR}"
         --consumer-source "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed"
+        --fixture "${CMAKE_CURRENT_BINARY_DIR}/fixtures/vdp2-frame/program.bin"
         ${VS_INSTALLED_MODE_ARGUMENT})
     set_tests_properties(installed_consumer PROPERTIES TIMEOUT 45)
 
@@ -158,6 +159,7 @@ if(BUILD_TESTING)
         VERBATIM
     )
     add_custom_target(vdp2_frame_fixture DEPENDS "${VDP2_FRAME_FIXTURE}")
+    add_dependencies(virtuasaturn-headless vdp2_frame_fixture)
 
     set(SHARED_INTERACTION_FIXTURE "${CMAKE_CURRENT_BINARY_DIR}/fixtures/shared-interaction/program.bin")
     add_custom_command(

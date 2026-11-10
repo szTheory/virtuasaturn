@@ -4,6 +4,9 @@
 #include <string.h>
 
 static vs_instance *a, *b;
+#define FRAME_BYTES (320U * 224U * 2U)
+_Alignas(vs_video_frame_info) static uint8_t pixels[FRAME_BYTES+16];
+static uint8_t other[FRAME_BYTES+16], guard_pixels[FRAME_BYTES+16];
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "contract_mismatch:%d\n", __LINE__); return 0; } } while (0)
 static void put16(uint8_t *p, uint16_t v) { p[0]=(uint8_t)(v>>8); p[1]=(uint8_t)v; }
 static void put32(uint8_t *p, uint32_t v) { p[0]=(uint8_t)(v>>24); p[1]=(uint8_t)(v>>16); p[2]=(uint8_t)(v>>8); p[3]=(uint8_t)v; }
@@ -199,13 +202,131 @@ static int shared(void)
     return 1;
 }
 
+static int frame_refusal(vs_instance *m, vs_status expected, size_t capacity, int null_output)
+{
+    vs_video_frame_info info, guard;
+    memset(pixels,0xa5,sizeof(pixels)); memcpy(guard_pixels,pixels,sizeof(pixels));
+    memset(&info,0xa5,sizeof(info)); guard=info;
+    CHECK(vs_instance_copy_video_frame(m,null_output?NULL:pixels,capacity,&info)==expected);
+    CHECK(memcmp(&info,&guard,sizeof(info))==0 && memcmp(pixels,guard_pixels,sizeof(pixels))==0);
+    return 1;
+}
+
+static int advance_to(vs_instance *m, uint64_t total, int uneven)
+{
+    static const uint64_t chunks[]={1,7,2049,63,4096};
+    vs_advance_result r={0};
+    uint64_t done=0;
+    size_t i=0;
+    CHECK(total<=2000000);
+    while (done<total) {
+        uint64_t n=uneven?chunks[i++%5]:4096;
+        if (n>total-done) n=total-done;
+        CHECK(vs_instance_advance(m,n,&r)==VS_OK && r.consumed_ticks==n &&
+              r.fault_kind==VS_GUEST_FAULT_NONE && r.stop_reason==VS_ADVANCE_STOP_BUDGET_EXHAUSTED);
+        done+=n;
+    }
+    CHECK(r.total_ticks==total && r.total_instructions==total);
+    return 1;
+}
+
+static int video(const uint8_t *image, size_t size, int wrong)
+{
+    vs_video_capability_info capability;
+    vs_video_frame_info info, second;
+    uint8_t marker[4];
+    /* Independent source path count: the five-instruction 131072-word fill
+       and finite setup complete before attempt 659456 (boundary 644). */
+    CHECK(vs_video_capability(VS_PROFILE_DIRECT_LOAD,&capability)==VS_OK && capability.available==1 &&
+          capability.format==VS_VIDEO_FORMAT_RGB555_BE && capability.width==320 && capability.height==224);
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD,&a)==VS_OK);
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD,&b)==VS_OK);
+    CHECK(frame_refusal(a,VS_NOT_READY,FRAME_BYTES,0));
+    CHECK(vs_instance_load_direct(a,image,size,0x06004000,0x06004000)==VS_OK);
+    CHECK(vs_instance_load_direct(b,image,size,0x06004000,0x06004000)==VS_OK);
+    CHECK(frame_refusal(a,VS_LIMIT_EXCEEDED,FRAME_BYTES-1,0));
+    CHECK(frame_refusal(a,VS_INVALID_ARGUMENT,FRAME_BYTES,1));
+    CHECK(advance_to(a,659456,0) && advance_to(b,659456,1));
+    CHECK(vs_instance_read_memory(a,0x06020100,marker,4)==VS_OK &&
+          memcmp(marker,"\x56\x53\x50\x31",4)==0);
+    CHECK(vs_instance_read_memory(b,0x06020100,marker,4)==VS_OK &&
+          memcmp(marker,"\x56\x53\x50\x31",4)==0);
+    memset(pixels,0xa5,sizeof(pixels)); memset(other,0xa5,sizeof(other));
+    CHECK(vs_instance_copy_video_frame(a,pixels,sizeof(pixels),&info)==VS_OK);
+    CHECK(vs_instance_copy_video_frame(b,other,sizeof(other),&second)==VS_OK);
+    CHECK(info.width==320 && info.height==224 && info.row_stride_bytes==640 && info.frame_id==644);
+    CHECK(second.width==info.width && second.height==info.height &&
+          second.row_stride_bytes==info.row_stride_bytes && second.frame_id==info.frame_id &&
+          memcmp(pixels,other,sizeof(pixels))==0);
+    /* Inspect every exported word; crop sentinels must never leak in. */
+    for (size_t y=0;y<224;++y) for (size_t x=0;x<320;++x) {
+        uint16_t expected=0;
+        if (x==0 && y==0) expected=wrong?0x001e:0x001f;
+        if (x==1 && y==0) expected=0x03e0;
+        if (x==0 && y==1) expected=0x7c00;
+        if (x==0 && y==223) expected=0x03ff;
+        if (x==319 && y==223) expected=0x7fff;
+        size_t offset=y*640+x*2;
+        if (pixels[offset]!=(uint8_t)(expected>>8) || pixels[offset+1]!=(uint8_t)expected) {
+            puts("{\"status\":\"video_expectation_mismatch\"}"); return 0;
+        }
+    }
+    for (size_t i=FRAME_BYTES;i<sizeof(pixels);++i) CHECK(pixels[i]==0xa5);
+    CHECK(vs_instance_load_direct(a,image,size,0x06004001,0x06004000)==VS_INVALID_ARGUMENT);
+    CHECK(vs_instance_copy_video_frame(a,other,sizeof(other),&second)==VS_OK &&
+          second.frame_id==644 && memcmp(pixels,other,sizeof(pixels))==0);
+    CHECK(frame_refusal(a,VS_LIMIT_EXCEEDED,FRAME_BYTES-1,0));
+    CHECK(frame_refusal(a,VS_INVALID_ARGUMENT,FRAME_BYTES,1));
+    CHECK(vs_instance_copy_video_frame(a,pixels,sizeof(pixels),NULL)==VS_INVALID_ARGUMENT);
+    CHECK(memcmp(pixels,guard_pixels,sizeof(pixels))==0);
+    CHECK(vs_instance_copy_video_frame(a,pixels,sizeof(pixels),(vs_video_frame_info *)(void *)pixels)==VS_INVALID_ARGUMENT);
+    CHECK(memcmp(pixels,guard_pixels,sizeof(pixels))==0);
+    CHECK(vs_instance_copy_video_frame(a,pixels,sizeof(pixels),&info)==VS_OK &&
+          info.frame_id==644 && memcmp(pixels,other,sizeof(pixels))==0);
+    CHECK(vs_instance_reset(a)==VS_OK && frame_refusal(a,VS_NOT_READY,FRAME_BYTES,0));
+    CHECK(vs_instance_load_direct(b,image,size,0x06004000,0x06004000)==VS_OK &&
+          frame_refusal(b,VS_NOT_READY,FRAME_BYTES,0));
+    /* Original minimal variants write TVMD and BGON using admitted SH-2
+       literals/stores, then loop: enabled incomplete tuple vs disabled. */
+    for (unsigned int enabled=0;enabled<2;++enabled) {
+        const uint16_t words[]={0xd103,0xd004,0x2101,0xd104,0xd005,0x2101,0xaffe,0x0009};
+        uint8_t variant[36]={0};
+        for (size_t i=0;i<8;++i) put16(variant+i*2,words[i]);
+        put32(variant+16,0x05f80000); put32(variant+20,enabled?0x8000:0);
+        put32(variant+24,0x05f80020); put32(variant+32,1);
+        CHECK(vs_instance_load_direct(a,variant,sizeof(variant),0x06004000,0x06004000)==VS_OK);
+        CHECK(advance_to(a,1024,1));
+        if (enabled) CHECK(frame_refusal(a,VS_UNSUPPORTED,FRAME_BYTES,0));
+        else {
+            CHECK(vs_instance_copy_video_frame(a,pixels,sizeof(pixels),&info)==VS_OK && info.frame_id==1);
+            for (size_t i=0;i<FRAME_BYTES;++i) CHECK(pixels[i]==0);
+        }
+    }
+    CHECK(vs_instance_destroy(&a)==VS_OK && vs_instance_destroy(&b)==VS_OK);
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
-    int wrong=argc==2 && strcmp(argv[1],"--wrong-expectation")==0;
-    int ok=(argc==1 || wrong) && direct(wrong) && shared();
+    uint8_t image[65537];
+    size_t size=0;
+    FILE *fixture=NULL;
+    int wrong=argc==3 && strcmp(argv[2],"--wrong-expectation")==0;
+    int wrong_direct=argc==3 && strcmp(argv[2],"--wrong-diagnostic-expectation")==0;
+    if (argc>=2) fixture=fopen(argv[1],"rb");
+    if (fixture) {
+        size=fread(image,1,sizeof(image),fixture);
+        int failed=ferror(fixture); if (fclose(fixture)!=0) failed=1;
+        if (failed) size=0;
+    }
+    if (!fixture || size!=308 || memcmp(image,"\xd1\x24\xd2\x25\xe0\x00\xe3\x00",8)!=0 ||
+        !(argc==2 || wrong || wrong_direct)) {
+        puts("{\"status\":\"fixture_input_failure\"}"); return 2;
+    }
+    int ok=direct(wrong_direct) && shared() && video(image,size,wrong);
     if (a) (void)vs_instance_destroy(&a);
     if (b) (void)vs_instance_destroy(&b);
     if (!ok) return 1;
-    puts("{\"status\":\"pass\",\"direct_ticks\":19,\"direct_attempts\":19,\"shared_ticks\":20,\"shared_attempts\":27,\"scu_transfers\":1,\"media\":true,\"persistence_refusals\":true,\"isolation\":true,\"waiting\":true}");
+    puts("{\"status\":\"pass\",\"direct_ticks\":19,\"direct_attempts\":19,\"shared_ticks\":20,\"shared_attempts\":27,\"scu_transfers\":1,\"media\":true,\"persistence_refusals\":true,\"isolation\":true,\"waiting\":true,\"video\":true,\"frame_id\":644,\"video_attempts\":659456,\"video_chunk_invariance\":true,\"video_refusals\":true}");
     return 0;
 }
