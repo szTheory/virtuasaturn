@@ -33,7 +33,7 @@ target_link_libraries(virtuasaturn-headless PRIVATE virtuasaturn)
 target_compile_definitions(virtuasaturn-headless PRIVATE
     VS_BUILD_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
     VS_BUILD_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
-    VS_BUILD_CONFIGURATION="$<CONFIG>"
+    VS_BUILD_CONFIGURATION="$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,unspecified>"
 )
 
 include(CTest)
