@@ -4,17 +4,17 @@ milestone: v1.1
 milestone_name: Rights-cleared playable Saturn route
 current_phase: 06
 current_phase_name: Direct-load Profile and SH-2 Tracer
-status: executing
-stopped_at: Completed 06-02-PLAN.md
-last_updated: "2026-11-10T17:51:44.104Z"
+status: verifying
+stopped_at: Completed 06-03-PLAN.md
+last_updated: "2026-11-10T18:43:19.698Z"
 last_activity: 2026-11-10
 last_activity_desc: Phase 06 execution started
-state_head: 4b6914c1e428559b6f224eb7101625fcee49541b
+state_head: b3b839f9e0087a2a67786c05696e2ba2388c44b5
 progress:
   total_phases: 5
   completed_phases: 0
   total_plans: 3
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-10)
 
 Phase: 06 (Direct-load Profile and SH-2 Tracer) — EXECUTING
 Plan: 3 of 3
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-11-10 — Phase 06 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -46,6 +46,7 @@ Progress: [░░░░░░░░░░] 0%
 |------|----------|-------|-------|
 | Phase 06 P01 | 37 min | 2 tasks | 9 files |
 | Phase 06 P02 | 40m | 1 tasks | 8 files |
+| Phase 06 P03 | 42min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -65,6 +66,9 @@ Full decisions and verified v1.0 contracts remain in [PROJECT.md](PROJECT.md), [
 - [Phase 06]: Plan 06-01 is a partial Phase 6 slice; CPU expansion, full fixture execution and headless evidence remain open.
 - [Phase 06]: Keep new instruction, bus and delay behavior gated to the direct-load profile in the existing private decoder.
 - [Phase 06]: Implement CMP/GE as signed Rn >= Rm and keep fixture expectations independent of emulator output.
+- [Phase 06]: Keep --tracer in the host process and use the existing public C API; Plan 06-03 adds no exported C symbol.
+- [Phase 06]: Require the independent 14-word vector, exact 94 synthetic dispatches, waiting stop and no fault for a passing tracer record.
+- [Phase 06]: Local fixture development is authorized while public license and redistribution status remain undecided.
 
 ### Pending Todos
 
@@ -88,8 +92,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-10T17:51:44.067Z
-Stopped at: Completed 06-02-PLAN.md
+Last session: 2026-11-10T18:43:19.671Z
+Stopped at: Completed 06-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
