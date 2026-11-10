@@ -35,9 +35,9 @@ Here v1 means the first engineering milestone: an authored direct-diagnostic mac
 
 - [x] **OUT-01**: A caller can inspect raw video geometry/format and audio cadence/format capabilities, with unimplemented outputs explicitly unavailable rather than fabricated as Saturn output.
 - [x] **RUN-01**: A headless runner builds/adopts the authored diagnostic, starts fresh state, applies fixed inputs and finite budgets, and emits machine-readable semantic results plus separate guest-time and implemented raw-output artifacts.
-- [ ] **RUN-02**: Repeated isolated runs with identical profile/content/input/budget produce matching semantic results and deterministic implemented raw outputs, without promoting repeatability to hardware accuracy.
-- [ ] **RUN-03**: The evidence harness distinguishes wrong expectations, missing/malformed output, timeout, boot/guest failure, crash and harness failure through deliberate negative controls; skipped evidence cannot pass.
-- [ ] **RUN-04**: Each run records build, profile, content provenance, input schedule, time bounds, expected-result origin and unsupported behaviors without protected content or private paths.
+- [x] **RUN-02**: Repeated isolated runs with identical profile/content/input/budget produce matching semantic results and deterministic implemented raw outputs, without promoting repeatability to hardware accuracy.
+- [x] **RUN-03**: The evidence harness distinguishes wrong expectations, missing/malformed output, timeout, boot/guest failure, crash and harness failure through deliberate negative controls; skipped evidence cannot pass.
+- [x] **RUN-04**: Each run records build, profile, content provenance, input schedule, time bounds, expected-result origin and unsupported behaviors without protected content or private paths.
 
 ### Independent consumption and milestone qualification
 
@@ -94,9 +94,9 @@ Next milestone outcome: one end-to-end rights-cleared playable Saturn route. Re-
 | SAVE-01 | Phase 4 | Pending |
 | OUT-01 | Phase 1 | Complete |
 | RUN-01 | Phase 2 | Complete |
-| RUN-02 | Phase 3 | Pending |
-| RUN-03 | Phase 3 | Pending |
-| RUN-04 | Phase 3 | Pending |
+| RUN-02 | Phase 3 | Complete |
+| RUN-03 | Phase 3 | Complete |
+| RUN-04 | Phase 3 | Complete |
 | PKG-01 | Phase 5 | Pending |
 | PKG-02 | Phase 5 | Pending |
 | QUAL-01 | Phase 5 | Pending |

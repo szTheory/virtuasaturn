@@ -4,17 +4,18 @@ milestone: v1.0
 milestone_name: Diagnostic Proof
 current_phase: 3
 current_phase_name: Shared-Machine Interaction Evidence
-status: planning
-stopped_at: Completed 03-01-PLAN.md; ready for 03-02
-last_updated: "2026-11-10T04:46:54.010Z"
+current_plan: 2
+status: verifying
+stopped_at: Completed 03-02-PLAN.md; ready for orchestrator phase review/verifier
+last_updated: "2026-11-10T05:05:43.239Z"
 last_activity: 2026-11-09
 last_activity_desc: Phase 2 complete, transitioned to Phase 3
-state_head: 3f9dc46bd14c35736fe62c612b9ffcf179b8d573
+state_head: ee7f383db455e2dcf99406edfdc6fe84d38a119a
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 6
-  completed_plans: 5
+  completed_plans: 6
   percent: 40
 ---
 
@@ -33,7 +34,7 @@ Phase: 3 — Shared-Machine Interaction Evidence
 Plan: 2 of 2
 Current Plan: 2
 Total Plans in Phase: 2
-Status: Ready to plan
+Status: Phase complete — ready for verification
 Last activity: 2026-11-09 — Phase 2 complete, transitioned to Phase 3
 
 Progress: [████░░░░░░] 40%
@@ -62,6 +63,7 @@ Progress: [████░░░░░░] 40%
 |------|----------|-------|-------|
 | Phase 02 P01 | 24 min | 3 tasks | 10 files |
 | Phase 03 P01 | 11min | 3 tasks | 10 files |
+| Phase 03 P02 | 17min | 3 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -80,6 +82,9 @@ Decisions are logged in PROJECT.md Key Decisions table. Current planning default
 - [Phase 02]: Validate complete API and guest-memory ranges before mutation; full-request counter overflow refusal preserves state and result storage.
 - [Phase 03]: Preserve legacy profile admission and ticks; shared timestamps apply input, SCU, master, slave using one decoder and two contexts.
 - [Phase 03]: SCU admission carries configuration only; execution reads current guest bytes. Logical pad and scheduler timing are diagnostic policy; A/V remains unavailable.
+- [Phase 03]: Keep success fixture identity admission in the host while allowing actual controlled guest faults through the public runner.
+- [Phase 03]: Use one bounded real-process classifier and nonpassing required-skip/absent aggregation, preserving partial evidence.
+- [Phase 03]: Require matching words, waiting, 20 timestamps, 27 instruction attempts and one transfer for JSON pass and zero exit.
 
 ### Pending Todos
 
@@ -101,6 +106,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-10T04:46:53.923Z
-Stopped at: Completed 03-01-PLAN.md; ready for 03-02
+Last session: 2026-11-10T05:05:43.145Z
+Stopped at: Completed 03-02-PLAN.md; ready for orchestrator phase review/verifier
 Resume file: None
