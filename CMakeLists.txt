@@ -55,6 +55,26 @@ if(BUILD_TESTING)
     add_custom_target(sh2_diagnostic_fixture DEPENDS "${SH2_DIAGNOSTIC_FIXTURE}")
     add_dependencies(virtuasaturn-headless sh2_diagnostic_fixture)
 
+    set(SHARED_INTERACTION_FIXTURE "${CMAKE_CURRENT_BINARY_DIR}/fixtures/shared-interaction/program.bin")
+    add_custom_command(
+        OUTPUT "${SHARED_INTERACTION_FIXTURE}"
+        COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/shared-interaction/encode.py"
+            --output "${SHARED_INTERACTION_FIXTURE}"
+        DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/shared-interaction/program.s"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/shared-interaction/encode.py"
+        VERBATIM
+    )
+    add_custom_target(shared_interaction_fixture DEPENDS "${SHARED_INTERACTION_FIXTURE}")
+    add_dependencies(virtuasaturn-headless shared_interaction_fixture)
+    add_test(NAME headless_interaction_record
+        COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/interaction_record.py"
+            --runner $<TARGET_FILE:virtuasaturn-headless>
+            --fixture "${SHARED_INTERACTION_FIXTURE}")
+    set_tests_properties(headless_interaction_record PROPERTIES TIMEOUT 45)
+
     add_test(NAME lifecycle_headless COMMAND virtuasaturn-headless)
     set_tests_properties(lifecycle_headless PROPERTIES TIMEOUT 10)
 

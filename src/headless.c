@@ -570,10 +570,122 @@ cleanup:
     return result_code;
 }
 
+static const expected_word interaction_words[RUNNER_RESULT_COUNT] = {
+    {512, "master_store", 7}, {516, "positive_word", 32767},
+    {520, "negative_word", UINT32_C(4294934529)},
+    {524, "logical_input", 5}, {528, "shared_store", 7}
+};
+
+static int interaction_main(const char *path, int argc, char **argv)
+{
+    uint8_t image[VS_DIAGNOSTIC_IMAGE_CAPACITY + 1];
+    size_t image_size = 0;
+    uint64_t bound = RUNNER_TOTAL_TICKS, requested = 0, consumed = 0, transfers = 0;
+    uint32_t expected[5], observed[5];
+    int saw_budget = 0, saw_override = 0, matched = 1, result_code = 1;
+    vs_instance *instance = NULL;
+    vs_profile_info profile;
+    vs_video_capability_info video;
+    vs_audio_capability_info audio;
+    vs_advance_result result = {0};
+    const vs_input_event inputs[] = {{0,1},{12,5}};
+    const vs_scu_transfer transfer = {3,UINT32_C(0x06000000),UINT32_C(0x05c00000),4};
+    for (size_t i = 0; i < 5; ++i) expected[i] = interaction_words[i].value;
+    for (int i = 0; i < argc; ++i) {
+        uint64_t value, address;
+        if (strcmp(argv[i], "--budget") == 0 && !saw_budget && i + 1 < argc &&
+            parse_unsigned(argv[i+1], RUNNER_TOTAL_TICKS, &value)) {
+            bound = value; saw_budget = 1; ++i;
+        } else if (strcmp(argv[i], "--expect-override") == 0 && !saw_override && i + 2 < argc &&
+                   parse_unsigned(argv[i+1], UINT32_MAX, &address) &&
+                   parse_unsigned(argv[i+2], UINT32_MAX, &value)) {
+            size_t j;
+            for (j = 0; j < 5; ++j) if (interaction_words[j].address == address) break;
+            if (j == 5) return 2;
+            expected[j] = (uint32_t)value; saw_override = 1; i += 2;
+        } else {
+            (void)fputs("usage: --interaction IMAGE [--budget 0..128] [--expect-override ADDRESS VALUE]\n", stderr);
+            return 2;
+        }
+    }
+    if (strcmp(VS_BUILD_COMPILER_ID,"unknown") == 0 ||
+        strcmp(VS_BUILD_COMPILER_VERSION,"unknown") == 0 ||
+        strcmp(VS_BUILD_CONFIGURATION,"unknown") == 0) return 1;
+    if (!read_bounded_image(path,image,VS_DIAGNOSTIC_IMAGE_CAPACITY,&image_size)) return 1;
+    if (vs_profile_get(VS_PROFILE_SHARED_DIAGNOSTIC,&profile) != VS_OK ||
+        vs_video_capability(VS_PROFILE_SHARED_DIAGNOSTIC,&video) != VS_OK ||
+        vs_audio_capability(VS_PROFILE_SHARED_DIAGNOSTIC,&audio) != VS_OK ||
+        vs_instance_create(VS_PROFILE_SHARED_DIAGNOSTIC,&instance) != VS_OK) goto cleanup;
+    if (vs_instance_load_shared(instance,image,image_size,0,64) != VS_OK ||
+        vs_instance_schedule_input(instance,inputs,2) != VS_OK ||
+        vs_instance_schedule_scu_transfer(instance,&transfer) != VS_OK) goto cleanup;
+    while (consumed < bound && result.stop_reason == VS_ADVANCE_STOP_BUDGET_EXHAUSTED) {
+        uint64_t chunk = bound-consumed < RUNNER_CHUNK_TICKS ? bound-consumed : RUNNER_CHUNK_TICKS;
+        if (vs_instance_advance(instance,chunk,&result) != VS_OK) goto cleanup;
+        requested += chunk;
+        consumed += result.consumed_ticks;
+        transfers += result.consumed_scu_transfers;
+        if (result.consumed_ticks == 0) break;
+    }
+    for (size_t i = 0; i < 5; ++i) {
+        uint8_t bytes[4];
+        if (vs_instance_read_memory(instance,interaction_words[i].address,bytes,4) != VS_OK) goto cleanup;
+        observed[i] = ((uint32_t)bytes[0]<<24) | ((uint32_t)bytes[1]<<16) |
+                      ((uint32_t)bytes[2]<<8) | bytes[3];
+        if (observed[i] != expected[i]) matched = 0;
+    }
+    (void)fputs("{\"schema_version\":2,\"producer\":{\"component\":\"virtuasaturn-headless\"},\"build\":{\"compiler_id\":",stdout);
+    print_json_string(VS_BUILD_COMPILER_ID);
+    (void)fputs(",\"compiler_version\":",stdout); print_json_string(VS_BUILD_COMPILER_VERSION);
+    (void)fputs(",\"configuration\":",stdout); print_json_string(VS_BUILD_CONFIGURATION);
+    (void)fputs(",\"c_standard\":201710},\"profile\":{\"id\":",stdout);
+    print_json_string(profile.name);
+    (void)fputs(",\"boot_route\":",stdout); print_json_string(profile.boot_route);
+    (void)printf("},\"fixture\":{\"byte_length\":%zu,\"sha256\":null,\"sha256_origin\":\"host harness\"},",image_size);
+    (void)fputs("\"input_schedule\":[{\"timestamp\":0,\"buttons\":1},{\"timestamp\":12,\"buttons\":5}],\"scu_schedule\":{\"timestamp\":3,\"source_address\":100663296,\"destination_address\":96468992,\"byte_count\":4},",stdout);
+    (void)printf("\"expectation_override\":%s,\"semantic\":{\"expected\":[",saw_override?"true":"false");
+    for (size_t i = 0; i < 5; ++i) {
+        if (i) (void)putchar(',');
+        (void)printf("{\"address\":%" PRIu32 ",\"name\":",interaction_words[i].address);
+        print_json_string(interaction_words[i].name);
+        (void)printf(",\"value\":%" PRIu32 "}",expected[i]);
+    }
+    (void)fputs("],\"observed\":[",stdout);
+    for (size_t i = 0; i < 5; ++i) {
+        if (i) (void)putchar(',');
+        (void)printf("{\"address\":%" PRIu32 ",\"name\":",interaction_words[i].address);
+        print_json_string(interaction_words[i].name);
+        (void)printf(",\"value\":%" PRIu32 "}",observed[i]);
+    }
+    (void)printf("],\"pass\":%s},\"time\":{\"unit\":\"synthetic_shared_machine_tick\",\"requested\":%" PRIu64 ",\"bound\":128,\"requested_by_core\":%" PRIu64 ",\"consumed\":%" PRIu64 ",\"total\":%" PRIu64 ",\"instructions\":%" PRIu64 ",\"scu_transfers\":%" PRIu64 ",\"stop_reason\":",
+                 matched?"true":"false",bound,requested,consumed,result.total_ticks,result.total_instructions,transfers);
+    print_json_string(stop_reason_name(result.stop_reason));
+    (void)fputs("},\"fault\":{\"kind\":",stdout); print_json_string(fault_kind_name(result.fault_kind));
+    (void)fputs(",\"cpu\":",stdout);
+    if (result.fault_cpu_valid) (void)printf("%" PRIu32,result.fault_cpu); else (void)fputs("null",stdout);
+    (void)fputs(",\"pc\":",stdout);
+    if (result.fault_pc_valid) (void)printf("%" PRIu32,result.fault_pc); else (void)fputs("null",stdout);
+    (void)fputs(",\"opcode\":",stdout);
+    if (result.fault_opcode_valid) (void)printf("%" PRIu32,result.fault_opcode); else (void)fputs("null",stdout);
+    (void)fputs(",\"address\":",stdout);
+    if (result.fault_address_valid) (void)printf("%" PRIu32,result.fault_address); else (void)fputs("null",stdout);
+    (void)printf("},\"outputs\":{\"video\":{\"available\":%s,\"raw_artifacts_emitted\":false},\"audio\":{\"available\":%s,\"raw_artifacts_emitted\":false}},",
+                 video.available?"true":"false",audio.available?"true":"false");
+    (void)fputs("\"expectation_origin\":{\"manual\":\"Renesas SH-1/SH-2/SH-DSP Software Manual Rev 5 and Sega SCU/VDP1 manuals\",\"urls\":[\"https://www.renesas.com/en/document/mas/sh-1sh-2sh-dsp-software-manual?r=1054696\",\"https://antime.kapsi.fi/sega/files/ST-097-R5-072694.pdf\"],\"listing_reference\":\"tests/fixtures/shared-interaction/program.s\"},\"qualification_limits\":[\"Synthetic diagnostic scheduling and input latch; not Saturn timing or SMPC\",\"No hardware qualification, SCU MMIO, interrupt resume, firmware or disc boot\",\"No raw video/audio, rendering, retail compatibility or completeness claim\"]}\n",stdout);
+    result_code = matched && result.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT ? 0 : 1;
+    if (fflush(stdout) != 0 || ferror(stdout)) result_code = 1;
+cleanup:
+    if (vs_instance_destroy(&instance) != VS_OK) result_code = 1;
+    return result_code;
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 1) {
         return lifecycle_main();
+    }
+    if (argc >= 3 && strcmp(argv[1], "--interaction") == 0) {
+        return interaction_main(argv[2], argc - 3, argv + 3);
     }
     if (argc < 3 || strcmp(argv[1], "--diagnostic") != 0) {
         (void)fprintf(stderr, "usage: virtuasaturn-headless [--diagnostic IMAGE [--budget 0..128] [--expect-override ADDRESS VALUE]]\n");
