@@ -150,16 +150,33 @@ def tracer(runner, fixture):
     return 0 if all(ok for ok, _ in checks) else 1
 
 
+def run_evidence(runner, fixture):
+    return dict(runs=[classify_attempt(collect([runner, "--interaction", str(fixture)]))])
+
+
+def provenance_test(runner, fixture):
+    report = run_evidence(runner, fixture)
+    records = [attempt["record"] for attempt in report["runs"]]
+    complete = len(records) == 3 and all(
+        record is not None and all(key in record for key in
+        ("source_revision", "provenance_and_rights", "recipe", "evidence_origins"))
+        for record in records)
+    print("TAP version 13\n1..1")
+    print(("ok" if complete else "not ok") + " 1 - three fresh records carry complete provenance")
+    return 0 if complete else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runner", required=True)
     parser.add_argument("--fixture", type=Path)
+    parser.add_argument("--test-provenance", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         fixture = args.fixture or Path(directory) / "program.bin"
         if args.fixture is None:
             fixture.write_bytes(literal_image())
-        return tracer(args.runner, fixture)
+        return (provenance_test if args.test_provenance else tracer)(args.runner, fixture)
 
 
 if __name__ == "__main__":

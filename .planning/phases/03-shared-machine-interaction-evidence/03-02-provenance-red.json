@@ -1,0 +1,10 @@
+{
+  "command": "python3 tests/interaction_record.py --runner build/native/virtuasaturn-headless --fixture build/native/fixtures/shared-interaction/program.bin --test-provenance",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..1\nnot ok 1 - three fresh records carry complete provenance\n",
+  "targetTest": "three fresh records carry complete provenance",
+  "targetFile": "tests/interaction_record.py",
+  "expected": "Three actual records with source identity, rights, recipe and origins",
+  "actual": "The real process passes semantics but emits only one unenriched record",
+  "semanticAssessment": "Public execution succeeds; the new assertion detects missing repeatability and host provenance, with no fixture, syntax or launch error."
+}
