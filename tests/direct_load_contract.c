@@ -147,7 +147,7 @@ static int check_profile_metadata(void)
     CHECK(strstr(info.boot_route, "direct WorkRAM-H image injection") != NULL);
     CHECK(strstr(info.boot_route, "IPL and firmware boot unavailable") != NULL);
     CHECK(strcmp(info.media, "no CD device or disc boot implemented") == 0);
-    CHECK(strcmp(info.peripherals, "no peripherals implemented") == 0);
+    CHECK(strstr(info.peripherals, "byte SMPC INTBACK") != NULL);
     CHECK(info.retail_ipl_available == 0U && info.firmware_boot_available == 0U &&
           info.disc_boot_available == 0U);
     CHECK(vs_video_capability(VS_PROFILE_DIRECT_LOAD, &video) == VS_OK);

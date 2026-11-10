@@ -59,6 +59,14 @@ struct vs_instance {
     uint32_t image_loaded;
     vs_input_event inputs[VS_SHARED_INPUT_CAPACITY];
     size_t input_count;
+    uint32_t logical_buttons;
+    uint32_t smpc_snapshot;
+    uint64_t smpc_due;
+    uint8_t smpc_ireg[3];
+    uint8_t smpc_oreg[4];
+    uint8_t smpc_sr;
+    uint8_t smpc_sf;
+    uint32_t smpc_pending;
     vs_scu_transfer transfer;
     uint32_t transfer_pending;
     vs_media_info media;
@@ -435,6 +443,13 @@ static void clear_execution_state(vs_instance *instance)
     instance->fault_cpu = 0;
     (void)memset(instance->inputs, 0, sizeof(instance->inputs));
     instance->input_count = 0;
+    instance->logical_buttons = 0;
+    instance->smpc_snapshot = 0;
+    instance->smpc_due = 0;
+    instance->smpc_pending = 0;
+    instance->smpc_sr = instance->smpc_sf = 0;
+    (void)memset(instance->smpc_ireg, 0, sizeof(instance->smpc_ireg));
+    (void)memset(instance->smpc_oreg, 0, sizeof(instance->smpc_oreg));
     instance->transfer = (vs_scu_transfer){0};
     instance->transfer_pending = 0;
 }
@@ -514,7 +529,7 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
         out_info->video_timing = "NTSC/PAL timing unqualified";
         out_info->boot_route = "direct WorkRAM-H image injection; retail IPL and firmware boot unavailable";
         out_info->media = "no CD device or disc boot implemented";
-        out_info->peripherals = "no peripherals implemented";
+        out_info->peripherals = "one logical digital pad through byte SMPC INTBACK; synthetic polling timing; no IRQ or physical peripherals";
     }
     return VS_OK;
 }
@@ -790,6 +805,62 @@ static const uint8_t *direct_load_ram_pointer(const vs_instance *instance,
     return NULL;
 }
 
+/* Only the documented cache-through byte view is admitted. IREG/COMREG
+ * are write-only; SR/OREG are read-only. No ordinary RAM-copy path uses this. */
+static const uint8_t *smpc_read(const vs_instance *instance, uint32_t address, size_t size)
+{
+    if (size != 1U) return NULL;
+    if (address == UINT32_C(0x20100063)) return &instance->smpc_sf;
+    if (address == UINT32_C(0x20100061)) return &instance->smpc_sr;
+    if (address >= UINT32_C(0x20100021) && address <= UINT32_C(0x20100027) && (address & 1U))
+        return &instance->smpc_oreg[(address-UINT32_C(0x20100021))/2U];
+    return NULL;
+}
+
+static int smpc_write(vs_instance *instance, uint32_t address, size_t size, uint32_t value)
+{
+    const uint8_t byte = (uint8_t)value;
+    if (size != 1U || instance->smpc_pending) return 0;
+    if (address == UINT32_C(0x20100063)) {
+        if (byte != 1U || instance->smpc_sf != 0U) return 0;
+        instance->smpc_sf = 1U;
+        return 1;
+    }
+    if (address >= UINT32_C(0x20100001) && address <= UINT32_C(0x20100005) && (address & 1U)) {
+        const size_t index = (address-UINT32_C(0x20100001))/2U;
+        const uint8_t admitted[] = {0U,0xcaU,0xf0U};
+        if (instance->smpc_sf != 1U || byte != admitted[index]) return 0;
+        instance->smpc_ireg[index] = byte;
+        return 1;
+    }
+    if (address == UINT32_C(0x2010001f)) {
+        if (byte != 0x10U || instance->smpc_sf != 1U ||
+            instance->smpc_ireg[0] != 0U || instance->smpc_ireg[1] != 0xcaU ||
+            instance->smpc_ireg[2] != 0xf0U || instance->diagnostic_ticks == UINT64_MAX) return 0;
+        instance->smpc_snapshot = instance->logical_buttons;
+        instance->smpc_due = instance->diagnostic_ticks + 1U;
+        instance->smpc_pending = 1U;
+        return 1;
+    }
+    return 0;
+}
+
+static void complete_smpc(vs_instance *instance)
+{
+    /* Public order: Up Down Left Right Start A B C X Y Z L R. */
+    static const uint8_t bytes[] = {2,2,2,2,2,2,2,2,3,3,3,3,3};
+    static const uint8_t masks[] = {0x10,0x20,0x40,0x80,8,4,1,2,0x40,0x20,0x10,8,0x80};
+    if (!instance->smpc_pending || instance->smpc_due != instance->diagnostic_ticks) return;
+    instance->smpc_oreg[0]=0xf1U; instance->smpc_oreg[1]=2U;
+    instance->smpc_oreg[2]=instance->smpc_oreg[3]=0xffU;
+    for (size_t bit=0;bit<13;++bit)
+        if (instance->smpc_snapshot & (UINT32_C(1)<<bit))
+            instance->smpc_oreg[bytes[bit]] &= (uint8_t)~masks[bit];
+    instance->smpc_sr=0xccU;
+    instance->smpc_sf=0;
+    instance->smpc_pending=0;
+}
+
 /* A full guest data access must fit one admitted RAM, VRAM, or register span. */
 static const uint8_t *data_pointer(const vs_instance *instance, uint32_t address,
                                   size_t size, int write)
@@ -797,6 +868,8 @@ static const uint8_t *data_pointer(const vs_instance *instance, uint32_t address
     if (instance->profile_id == VS_PROFILE_DIRECT_LOAD) {
         const uint8_t *pointer = direct_load_ram_pointer(instance, address, size);
         if (pointer != NULL) return pointer;
+        pointer = smpc_read(instance, address, size);
+        if (!write && pointer != NULL) return pointer;
         if (vdp2_access_pointer(instance, address, size, write, &pointer))
             return pointer;
         return NULL;
@@ -838,6 +911,8 @@ static int write_guest_data(vs_instance *instance, uint32_t address, size_t size
 
     if (instance->profile_id == VS_PROFILE_DIRECT_LOAD) {
         const uint8_t *ram_pointer = direct_load_ram_pointer(instance, address, size);
+        if (address >= UINT32_C(0x20100000) && address <= UINT32_C(0x201000ff))
+            return smpc_write(instance, address, size, value);
         if (ram_pointer != NULL) {
             destination = (uint8_t *)ram_pointer;
             if (size == 1U) destination[0] = (uint8_t)value;
@@ -899,7 +974,8 @@ vs_status vs_instance_schedule_input(vs_instance *instance,
                                      const vs_input_event *events, size_t count)
 {
     if (instance == NULL || (count && events == NULL)) return VS_INVALID_ARGUMENT;
-    if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC) return VS_UNSUPPORTED;
+    if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC &&
+        instance->profile_id != VS_PROFILE_DIRECT_LOAD) return VS_UNSUPPORTED;
     if (count > VS_SHARED_INPUT_CAPACITY-instance->input_count) return VS_LIMIT_EXCEEDED;
     for (size_t i=0;i<count;++i) {
         if ((events[i].buttons & ~VS_SHARED_BUTTON_MASK) ||
@@ -1133,17 +1209,18 @@ vs_status vs_instance_advance(vs_instance *instance,
         else if (terminal_waiting(instance))
             result.stop_reason=VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT;
         else while (result.consumed_ticks<tick_budget) {
-            if (shared) {
+            if (shared || direct_load) {
                 for (size_t i=0;i<instance->input_count;++i) {
                     if (instance->inputs[i].timestamp==instance->diagnostic_ticks) {
-                        write_u32_be(instance->pad,instance->inputs[i].buttons);
+                        if (shared) write_u32_be(instance->pad,instance->inputs[i].buttons);
+                        else instance->logical_buttons=instance->inputs[i].buttons;
                         --instance->input_count;
                         (void)memmove(instance->inputs+i,instance->inputs+i+1,
                                       (instance->input_count-i)*sizeof(instance->inputs[0]));
                         break;
                     }
                 }
-                if (instance->transfer_pending &&
+                if (shared && instance->transfer_pending &&
                     instance->transfer.timestamp==instance->diagnostic_ticks) {
                     (void)memcpy(instance->vram+(instance->transfer.destination_address-UINT32_C(0x05c00000)),
                                  instance->workram+(instance->transfer.source_address-UINT32_C(0x06000000)),4);
@@ -1151,6 +1228,7 @@ vs_status vs_instance_advance(vs_instance *instance,
                     ++result.consumed_scu_transfers;
                 }
             }
+            if (direct_load) complete_smpc(instance);
             for (uint32_t i=0;i<(shared?2U:1U);++i) {
                 if (instance->cpus[i].waiting_for_interrupt) continue;
                 if (shared || direct_load) {

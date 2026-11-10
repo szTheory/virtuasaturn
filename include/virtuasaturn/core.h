@@ -231,9 +231,12 @@ vs_status vs_instance_load_direct(vs_instance *instance,
 /* Shared profile only: copied image at zero, two aligned entries in that image. */
 vs_status vs_instance_load_shared(vs_instance *instance, const uint8_t *bytes,
                                   size_t size, uint32_t master_entry, uint32_t slave_entry);
-/* Copied atomic admission; absolute synthetic timestamps, before same-time CPU work.
+/* Copied atomic admission for profiles 2 and 3; absolute synthetic timestamps,
+ * before same-time CPU work. Profile 3 snapshots at SMPC COMREG issue and
+ * completes before next-tick CPU work, after its input. One tick and no IRQ
+ * are model policy, not hardware timing.
  * Logical active-high bits: Up,Down,Left,Right,Start,A,B,C,X,Y,Z,L,R (bits 0..12).
- * This latch is diagnostic policy, not SMPC encoding. */
+ * Profile 2 retains its diagnostic latch; profile 3 uses active-low SMPC reports. */
 vs_status vs_instance_schedule_input(vs_instance *instance,
                                      const vs_input_event *events, size_t count);
 /* One pending aligned four-byte WorkRAM-H -> VDP1 VRAM copy; reads source when due. */
