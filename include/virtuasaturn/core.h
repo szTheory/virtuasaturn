@@ -28,7 +28,7 @@ typedef enum {
     VS_OUT_OF_MEMORY,
     /* A valid request exceeds a named diagnostic profile limit. */
     VS_LIMIT_EXCEEDED,
-    /* The full requested diagnostic tick budget would overflow total_ticks. */
+    /* Full requested tick or shared instruction counter preflight overflow. */
     VS_OVERFLOW
 } vs_status;
 
@@ -60,6 +60,8 @@ typedef struct {
     uint32_t fault_pc_valid;
     uint32_t fault_opcode_valid;
     uint32_t fault_address_valid;
+    /* Shared profile only. CPU attribution: master 0, slave 1 when valid.
+     * All appended fields are zero for the direct profile. */
     uint64_t consumed_instructions;
     uint64_t total_instructions;
     uint64_t consumed_scu_transfers;
@@ -156,8 +158,9 @@ vs_status vs_instance_read_memory(const vs_instance *instance,
                                   uint32_t address,
                                   uint8_t *destination,
                                   size_t size);
-/* Advances by at most the named per-call synthetic dispatch-tick limit. One attempted
- * instruction, including a fault, costs one tick; these are not SH-2 or Saturn cycles.
+/* Advances by at most 4096 synthetic ticks: one attempted instruction for direct,
+ * or input/SCU/master/slave timestamp for shared. These are not hardware cycles.
+ * Shared preflight reserves two instruction attempts per requested timestamp.
  * API refusals preserve instance and result; guest stops are reported in out_result.
  */
 vs_status vs_instance_advance(vs_instance *instance,

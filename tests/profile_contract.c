@@ -156,6 +156,45 @@ static int check_output_capabilities(void)
     CHECK(vs_audio_capability(VS_PROFILE_DIRECT_DIAGNOSTIC, NULL) == VS_INVALID_ARGUMENT);
     CHECK(check_generation(instance, UINT64_C(0)) == 0);
     CHECK(vs_instance_destroy(&instance) == VS_OK);
+    CHECK(vs_video_capability(VS_PROFILE_SHARED_DIAGNOSTIC, &video) == VS_OK);
+    CHECK(video.available == 0 && video.format == VS_VIDEO_FORMAT_NONE && video.width == 0 && video.height == 0);
+    CHECK(vs_audio_capability(VS_PROFILE_SHARED_DIAGNOSTIC, &audio) == VS_OK);
+    CHECK(audio.available == 0 && audio.format == VS_AUDIO_FORMAT_NONE && audio.channels == 0 &&
+          audio.cadence_numerator == 0 && audio.cadence_denominator == 0);
+    return 0;
+}
+
+static int check_shared_profile(void)
+{
+    vs_instance *direct = NULL, *shared = NULL;
+    vs_profile_info info;
+    vs_advance_result result;
+    static const uint8_t sleep[] = {0, 0x1b};
+    const vs_input_event input = {0, 1};
+    const vs_scu_transfer transfer = {0, 0x06000000, 0x05c00000, 4};
+    CHECK(vs_profile_get(VS_PROFILE_SHARED_DIAGNOSTIC, &info) == VS_OK);
+    CHECK(same_text(info.name, "shared-machine-diagnostic"));
+    CHECK(same_text(info.revision, "unqualified") && same_text(info.area, "unqualified") && same_text(info.video_timing, "unqualified"));
+    CHECK(!info.retail_ipl_available && !info.firmware_boot_available && !info.disc_boot_available);
+    CHECK(strstr(info.machine, "hardware unqualified") != NULL);
+    CHECK(strstr(info.peripherals, "diagnostic logical pad latch") != NULL);
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_DIAGNOSTIC, &direct) == VS_OK);
+    CHECK(vs_instance_create(VS_PROFILE_SHARED_DIAGNOSTIC, &shared) == VS_OK);
+    CHECK(vs_instance_load_shared(direct, sleep, sizeof(sleep), 0, 0) == VS_UNSUPPORTED);
+    CHECK(vs_instance_schedule_input(direct, &input, 1) == VS_UNSUPPORTED);
+    CHECK(vs_instance_schedule_input(direct, NULL, 0) == VS_UNSUPPORTED);
+    CHECK(vs_instance_schedule_scu_transfer(direct, &transfer) == VS_UNSUPPORTED);
+    CHECK(vs_instance_load(shared, sleep, sizeof(sleep), 0, 0) == VS_UNSUPPORTED);
+    CHECK(vs_instance_advance(shared, 1, &result) == VS_OK && result.stop_reason == VS_ADVANCE_STOP_NO_IMAGE);
+    CHECK(vs_instance_load(direct, sleep, sizeof(sleep), 0, 0) == VS_OK);
+    CHECK(vs_instance_advance(direct, 1, &result) == VS_OK && result.total_ticks == 1);
+    CHECK(result.consumed_instructions == 0 && result.total_instructions == 0 && result.consumed_scu_transfers == 0 && !result.fault_cpu_valid && result.fault_cpu == 0);
+    /* The common decoder keeps added opcodes outside legacy admission. */
+    CHECK(vs_instance_load(direct, (uint8_t[]){0xd1, 0}, 2, 0, 0) == VS_OK);
+    CHECK(vs_instance_advance(direct, 1, &result) == VS_OK && result.fault_kind == VS_GUEST_FAULT_UNKNOWN_OPCODE);
+    CHECK(vs_instance_load(direct, (uint8_t[]){0x62, 0x11}, 2, 0, 0) == VS_OK);
+    CHECK(vs_instance_advance(direct, 1, &result) == VS_OK && result.fault_kind == VS_GUEST_FAULT_UNKNOWN_OPCODE);
+    CHECK(vs_instance_destroy(&direct) == VS_OK && vs_instance_destroy(&shared) == VS_OK);
     return 0;
 }
 
@@ -166,7 +205,8 @@ int main(int argc, char **argv)
         return 2;
     }
     if (strcmp(argv[1], "profile") == 0) {
-        return check_profile_contract();
+        int result = check_profile_contract();
+        return result == 0 ? check_shared_profile() : result;
     }
     if (strcmp(argv[1], "outputs") == 0) {
         return check_output_capabilities();

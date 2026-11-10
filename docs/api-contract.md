@@ -9,6 +9,10 @@ behavior.
 
 The exact public declarations are in [`include/virtuasaturn/core.h`](../include/virtuasaturn/core.h):
 
+The execution rows in this table describe the legacy direct profile. The shared
+profile's additional operations and distinct timestamp accounting follow below;
+create/reset/query/destroy support both profiles.
+
 | Declaration | Status | Contract |
 |---|---|---|
 | `vs_instance_create` | Implemented | Creates one independent opaque lifecycle handle for `VS_PROFILE_DIRECT_DIAGNOSTIC`. `out_instance` must be writable and initially `NULL`. A null output pointer or occupied slot returns `VS_INVALID_ARGUMENT`; an unknown profile returns `VS_UNSUPPORTED`; allocation failure returns `VS_OUT_OF_MEMORY`. Every refusal leaves the output slot unchanged. Success publishes the handle only after initialization. |
@@ -18,7 +22,7 @@ The exact public declarations are in [`include/virtuasaturn/core.h`](../include/
 | `vs_instance_read_memory` | Implemented | Copies a valid byte range from private diagnostic memory. A null destination is allowed only for a valid zero-length read. Address/range and pointer errors return `VS_INVALID_ARGUMENT`; invalid requests write no caller bytes and change no machine state. Reads are byte-exact; guest longwords use big-endian layout. |
 | `vs_instance_advance` | Implemented | Accepts a request of at most 4096 diagnostic-dispatch ticks per call. Every attempted instruction, including an unsupported opcode or memory fault, consumes one tick; this is synthetic work accounting, not SH-2 cycles or Saturn timing. Full-request cumulative overflow is checked before any state or result mutation and returns `VS_OVERFLOW`; oversized budgets return `VS_LIMIT_EXCEEDED`. Other preflight refusals return a `vs_status` and preserve the result. A valid request returns exact requested/consumed/total ticks and a stop reason: budget exhausted, no image, waiting for interrupt, or guest fault. Zero budget is a valid no-op; positive work without an image reports `NO_IMAGE` with zero consumption. Waiting and fault stops are sticky and consume zero on later calls. Guest faults return `VS_OK` with typed cause and explicit PC/opcode/address validity flags; earlier committed instructions remain observable. |
 | `vs_instance_destroy` | Implemented | Requires a writable slot containing either `NULL` or a live handle owned by the caller. A null slot is invalid; a null handle is an idempotent success; a live handle is freed and its slot set to `NULL`. It cannot detect a forged, dangling, aliased, or concurrently used handle. |
-| `vs_profile_get` | Implemented | Copies the direct-diagnostic profile fields. Text pointers refer to immutable static strings borrowed for the process lifetime. A null output returns `VS_INVALID_ARGUMENT`; an unknown profile returns `VS_UNSUPPORTED`; refusals preserve caller storage. |
+| `vs_profile_get` | Implemented | Copies the requested named diagnostic profile fields. Text pointers refer to immutable static strings borrowed for the process lifetime. A null output returns `VS_INVALID_ARGUMENT`; an unknown profile returns `VS_UNSUPPORTED`; refusals preserve caller storage. |
 | `vs_video_capability` | Implemented | Reports unavailable raw video: `available=0`, format `VS_VIDEO_FORMAT_NONE`, width and height zero. These zeros mean unknown or inapplicable metadata; there is no zero-sized Saturn frame or output buffer. Refusals preserve the descriptor. |
 | `vs_audio_capability` | Implemented | Reports unavailable raw audio: `available=0`, format `VS_AUDIO_FORMAT_NONE`, channel count and cadence numerator/denominator zero. These zeros mean unknown or inapplicable metadata; no silence, samples, or timing are produced. Refusals preserve the descriptor. |
 
@@ -35,7 +39,7 @@ sandbox for hostile in-process code. The host owns clocks, files and media
 parsing, physical input mapping, presentation devices, and durable writes. The
 core does not invoke these host services during its implemented operations.
 
-The executable diagnostic subset is limited to `MOV #imm,Rn`, `MOV Rm,Rn`,
+The direct-diagnostic executable subset is limited to `MOV #imm,Rn`, `MOV Rm,Rn`,
 `ADD #imm,Rn`, `MOV.L Rm,@Rn`, `MOV.L @Rm,Rn`, `NOP`, and `SLEEP`. Immediate
 arithmetic sign-extends 8-bit values and wraps in unsigned 32-bit registers.
 Instruction fetch and longword memory transfers are big-endian; invalid
@@ -44,8 +48,149 @@ partially committing that instruction. `SLEEP` advances its PC and enters a
 sticky waiting-for-interrupt stop because this profile has no interrupt source.
 The current deterministic order is: validate the complete API request, make
 one master instruction-dispatch attempt, charge its synthetic tick, commit its
-effects or publish its fault, then evaluate the stop. There are no Phase 3
-event sources in this scheduler yet.
+effects or publish its fault, then evaluate the stop. Its memory map, tick
+interpretation, fixture and admitted instruction subset remain unchanged.
+
+## Shared-machine diagnostic profile
+
+`VS_PROFILE_SHARED_DIAGNOSTIC` (2), named `shared-machine-diagnostic`, uses the
+same opaque instance, decoder and public byte-read/advance boundary with two
+private SH-2 contexts: master 0 and slave 1. This is a source API extension;
+appending result fields does not promise a stable binary ABI. Both profiles
+report unavailable raw A/V with zero metadata. The VRAM bytes below are memory,
+not video frames. Machine revision, area/firmware and video timing remain
+unqualified separately. Retail IPL, firmware and disc boot remain unavailable.
+
+| Window (half-open byte addresses) | Guest data loads / public byte reads | Guest stores | Instruction fetch |
+|---|---|---|---|
+| Diagnostic RAM `[0,4096)` | Yes | Yes | Yes |
+| WorkRAM-H `[0x06000000,0x06000100)` | Yes | Yes | No |
+| VDP1 VRAM `[0x05c00000,0x05c00100)` | Yes | No | No |
+| Diagnostic pad latch `[0x01000000,0x01000004)` | Yes | No | No |
+
+These small windows are selected model bounds. A complete access must fit one
+window; it cannot span a hole. Big-endian longwords require four-byte guest
+alignment; word loads require two-byte alignment. Public reads have byte
+alignment and preserve the complete destination buffer on invalid pointer,
+range or size. A zero-length read permits a null destination at an address
+within a window or exactly its endpoint, but not in a hole.
+
+`vs_instance_load_shared(instance, bytes, size, master_entry, slave_entry)`
+copies one nonempty, even-sized image at zero, up to 4096 bytes. Both entries
+must be even and contain a full instruction inside that image. Null arguments,
+odd size/entries or out-of-image entries return `VS_INVALID_ARGUMENT`; oversized
+images return `VS_LIMIT_EXCEEDED`. Success clears both CPU contexts, all four
+memory windows, time/instruction counters, wait/fault state and pending events,
+then copies the image and sets the entries. It preserves `reset_generation`.
+The caller may reuse or free its bytes after the call. Refused loads preserve
+the prior executable state and event queues. `vs_instance_load` refuses this
+profile; shared load/input/SCU operations refuse the direct profile with
+`VS_UNSUPPORTED`. Null required pointers remain `VS_INVALID_ARGUMENT`.
+
+### Copied logical input and transfer admission
+
+`vs_instance_schedule_input(instance, events, count)` copies an all-or-nothing
+batch of `vs_input_event { uint64_t timestamp; uint32_t buttons; }`. There are
+at most 16 pending records; exceeding remaining capacity returns
+`VS_LIMIT_EXCEEDED` before reading the batch. Count zero is a no-op and permits
+null events for the shared profile; null nonempty events are invalid. Entries
+can arrive out of timestamp order. Duplicate timestamps within a batch or
+across pending batches, past timestamps, `UINT64_MAX`, and unknown button bits
+return `VS_INVALID_ARGUMENT` without admitting any record. Drained slots are
+reusable. The initial latch is zero.
+
+The active-high logical mask is `0x1fff`: Up0, Down1, Left2, Right3, Start4,
+A5, B6, C7, X8, Y9, Z10, L11, R12. Every combination of those bits is allowed,
+including opposing directions. This is a diagnostic logical mapping, not SMPC
+or physical controller encoding. An event replaces the complete 32-bit latch.
+
+`vs_instance_schedule_scu_transfer(instance, transfer)` copies one pending
+`vs_scu_transfer { uint64_t timestamp; uint32_t source_address;
+uint32_t destination_address; uint32_t byte_count; }`. Only an aligned
+four-byte WorkRAM-H-to-VDP1-VRAM copy is supported. No expected data is an
+argument: the scheduler reads current source bytes when the transfer executes.
+Unsupported route/count returns `VS_UNSUPPORTED`; a malformed alignment,
+window range/endpoint or timestamp returns `VS_INVALID_ARGUMENT`. A valid
+request while one transfer is pending returns `VS_LIMIT_EXCEEDED`.
+All admission refusals preserve pending configuration, memory, CPU state and
+time. Validation precedes publication of any copied record.
+
+### Timestamp phases, work and stops
+
+`total_ticks` identifies the next synthetic timestamp, initially zero. Input
+and transfer events may target that timestamp or any later value except
+`UINT64_MAX`. Each executed timestamp applies these phases in order:
+
+1. Apply the due input event to the latch.
+2. Perform the due SCU copy atomically from current WorkRAM-H bytes.
+3. Attempt one master instruction if the master is runnable.
+4. Attempt one slave instruction if the slave is runnable and no master fault occurred.
+
+Charge one timestamp for the iteration, even if its only work was an event or
+waiting for a future event. At most two CPU attempts, one input update and one
+four-byte copy occur per timestamp; queue scanning is bounded by 16 records.
+Master stores are visible to a same-time slave load; input and transfer phases
+are visible to both CPUs that timestamp. The transfer precedes same-time CPU
+stores, so a producer must store before the chosen transfer timestamp.
+
+The call cap remains 4096 timestamps. Preflight checks the complete requested
+`total_ticks + budget` and conservative `total_instructions + 2*budget`
+against `UINT64_MAX` before inspecting no-image, waiting or fault state.
+Oversized budgets return `VS_LIMIT_EXCEEDED`; counter overflow returns
+`VS_OVERFLOW`. Neither changes any machine byte or caller result byte.
+Zero budget reports budget exhausted with zero consumption and no fault
+metadata, even for a terminal machine, after preflight. Positive no-image and
+sticky-fault calls consume zero.
+
+`vs_advance_result` adds `consumed_instructions`, `total_instructions`,
+`consumed_scu_transfers`, `fault_cpu` and `fault_cpu_valid`. Instructions count
+attempts including faults, independently of elapsed timestamps. Transfer count
+is per call. The added fields are all zero for the direct profile. A shared
+fault identifies master 0 or slave 1 only when `fault_cpu_valid` is set.
+The first CPU fault stops immediately after that attempt, retaining prior
+input/SCU phases and earlier instruction commits; later CPU work that timestamp
+is suppressed. Fault metadata keeps the existing validity flags and typed
+alignment/range/opcode causes. No partial register, PC or store effect is
+committed by a faulting instruction.
+
+`SLEEP` marks only its CPU waiting and never wakes. Both CPUs waiting with no
+pending events reports waiting; pending future events allow bounded timestamp
+progression while CPUs remain asleep. The final timestamp's fault or terminal
+waiting takes precedence over budget exhaustion. Otherwise exhaustion reports
+budget exhausted. Uneven partitioned budgets yield the same state, aggregate
+counters and final stop as the equivalent whole budget. Reset clears both
+contexts, every window, pending event/transfer, counters and terminal state,
+increments the lifecycle generation, and leaves no loaded image. Instances
+share no mutable execution state.
+
+### Source rationale and evidence limits
+
+The shared profile additionally admits register-indirect `MOV.W @Rm,Rn`
+(`0x6nm1`) with 16-to-32-bit sign extension, and PC-relative `MOV.L`
+(`0xDndd`). At current instruction address A, its effective address is
+`((A + 4) & ~3) + 4*disp8`, with the complete load validated before register/PC
+mutation. The [Renesas SH-1/SH-2/SH-DSP Software Manual, Rev. 5, §§6.1.33–34](https://www.renesas.com/en/document/mas/sh-1sh-2sh-dsp-software-manual?r=1054696)
+defines that instruction PC as the second instruction after the current one.
+Independent tests use literal addresses for A modulo four of zero and two,
+and positive/negative/zero word results.
+
+The [Sega SCU manual, §2.1](https://antime.kapsi.fi/sega/files/ST-097-R5-072694.pdf)
+describes direct transfer; the [Sega developer FAQ](https://docs.exodusemulator.com/Archives/SSDDV25/segahtml/faq/prog/p07_10.htm)
+names WorkRAM-H-to-VDP1 as a legal DMA route. The
+[VDP1 manual, §2.1](https://www.infochunk.com/saturn/segahtml_en/hard/vdp1/hon/p02_10.htm)
+documents the VRAM base/access, and [Sega technical bulletins](https://forum.jo-engine.org/upload/files/SEGA/ST-TECH-1-41.pdf)
+constrain other SCU routes. These support the selected instruction semantics
+and route, not this scheduler's timing. The ordering, atomic four-byte transfer,
+bounded windows and dispatch rate are chosen diagnostic policy, not measured
+Saturn arbitration, cache behavior or bus cycles.
+
+The original straight-line public diagnostic observes five words at 512..528:
+`7, 0x00007fff, 0xffff8001, 5, 7`, after 20 timestamps, 27 CPU attempts and one
+transfer. Source and timestamp/input mutation controls change guest results;
+the host does not supply semantic answers as transfer data. Matching runs
+establish repeatability only. Actual SCU registers, rendering/audio, SMPC,
+interrupt resume, hardware accuracy, retail software and LibFuturo adoption
+remain unsupported or unqualified.
 
 ## Future contract requirements
 
@@ -70,5 +215,5 @@ must identify its request, result, ownership, errors, and refusal guarantees.
 | Typed errors and refusal | Distinguish host-request refusal during preflight from an emulated guest/device failure. Refusal consumes zero guest time and preserves machine, media, staged input, and caller buffers. A guest-visible failure may change machine state and reports exact guest time consumed. Validate pointers, sizes, overflow, capacities, profile and replacement candidates before mutation. |
 
 The current header declares diagnostic `load`, `read_memory`, and `advance`
-operations. No logical-input, media, sector, durable-backup, or snapshot
-function is declared.
+operations plus the shared load and logical-input/SCU admission declarations.
+Media, sector, durable-backup and snapshot functions remain undeclared.
