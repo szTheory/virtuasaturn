@@ -2,7 +2,7 @@
 
 ## What This Is
 
-VirtuaSaturn is a new Sega Saturn emulator for people who want faithful play and for developers integrating a portable deterministic core. It will make support claims against named machine, firmware, area, video timing, media, peripheral, build and evidence profiles. The native C17 core executes an original bounded SH-2 diagnostic through copied images and guest-memory observations on one macOS arm64 environment. A separate shared diagnostic profile now executes two SH-2 contexts, a bounded source-supported WorkRAM-H to VDP1-VRAM transfer and guest-observed logical input. Synthetic time, typed stops/refusals, independent semantic results and failure-sensitive repeatability evidence are verified; Saturn hardware timing, retail boot, A/V and playable profiles remain unqualified.
+VirtuaSaturn is a new Sega Saturn emulator for people who want faithful play and for developers integrating a portable deterministic core. It will make support claims against named machine, firmware, area, video timing, media, peripheral, build and evidence profiles. The native C17 core executes an original bounded SH-2 diagnostic through copied images and guest-memory observations on one macOS arm64 environment. A separate shared diagnostic profile now executes two SH-2 contexts, a bounded source-supported WorkRAM-H to VDP1-VRAM transfer and guest-observed logical input. The shared profile also exposes a bounded copied host-native media channel with transactional lifecycle and explicit unsupported persistence. Synthetic time, typed stops/refusals, independent semantic results and failure-sensitive repeatability evidence are verified; Saturn hardware timing, retail boot, A/V and playable profiles remain unqualified.
 
 ## Current Milestone: v1.0 Diagnostic Proof
 
@@ -25,12 +25,13 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 - ✓ Dual-context shared-memory, scheduled SCU byte transfer and logical-input guest observations with three fresh runs and failure-class controls — Phase 3; synthetic profile policy, no hardware arbitration/SMPC/interrupt-resume qualification.
 
+- ✓ Bounded authored-data media identity/request/supply/read and reset/load/eject/replacement, with mutation-free declared backup/snapshot refusals — Phase4; host-native channel only, no guest CD or durable storage feature.
+
 ### Active
 
 - [ ] Select a small first machine and boot profile with explicit evidence limits.
 - [ ] Reproduce the verified original headless diagnostics through an independent installed consumer.
 - [ ] Retain distinct guest-time, semantic progress and raw-output availability evidence through installed qualification.
-- [ ] Model disc-sector delivery and backup ownership without host nondeterminism.
 - [ ] Evaluate LibFuturo against real Saturn requirements before adoption.
 - [ ] Grow toward a playable rights-cleared Saturn path, then broaden measured compatibility and performance.
 
@@ -75,6 +76,7 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 
 | Diagnostic time and wait boundary | One synthetic tick per attempted dispatch; SLEEP waiting only, no interrupt wake/resume; reconcile private PC against manual before adding resume | Phase 2 verified within named subset |
 | Shared diagnostic profile | Fixed input/SCU/master/slave timestamp policy, actual four-byte source-memory transfer and guest reads; separate from Phase2 dispatch ticks | Phase3 verified within bounded windows; hardware/SMPC/interrupt/SCU-register claims unavailable |
+| Native media boundary | Copied bounded metadata/bytes, instance-scoped monotonic tickets and distinct mount generation; reset/load retain mount and invalidate work | Phase4 verified; no guest CD protocol, parser, durable backup or snapshot support |
 | Local Phase 1 commits on main | Owner explicitly approved reviewed source and remaining local closeout after automatic review stop | Accepted for this scope; no push/publication authorization |
 
 ## Evolution
@@ -82,4 +84,4 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-11-10 after Phase 3 verification and transition*
+*Last updated: 2026-11-10 after Phase 4 verification and transition*

@@ -19,7 +19,7 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
 - [x] **Phase 1: Executable Instance and Profile Contract** - Run a small native lifecycle smoke through the public interface and expose a truthful diagnostic profile. (completed 2026-11-09)
 - [x] **Phase 2: Bounded SH-2 Diagnostic Execution** - Run an authored guest diagnostic with bounded time and independently justified semantic results. (completed 2026-11-09)
 - [x] **Phase 3: Shared-Machine Interaction Evidence** - Observe dual-CPU/SCU and fixed-input behavior through a reproducible, failure-sensitive evidence harness. (completed 2026-11-10)
-- [ ] **Phase 4: Bounded Media and Refusal-Safe Lifecycle** - Exercise host-supplied sectors, reset/eject/replacement and explicit persistence refusals.
+- [x] **Phase 4: Bounded Media and Refusal-Safe Lifecycle** - Exercise host-supplied sectors, reset/eject/replacement and explicit persistence refusals. (completed 2026-11-10)
 - [ ] **Phase 5: Installed Consumer and Milestone Qualification** - Reproduce the complete proof from an installed package and report its exact qualification limits.
 
 ### Phase Details
@@ -80,7 +80,7 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
   2. Malformed layouts, arithmetic overflow, out-of-range sectors, missing data and unsupported media receive bounded typed refusals; a caller can verify the specified preservation of guest and output state.
   3. A caller can exercise reset, eject, successful replacement and refused replacement with authored media, observing the documented active-media identity and operation postconditions.
   4. An integrator can distinguish durable backup bytes from machine snapshots and exercise the declared unsupported persistence/restore operations without mutation; no unimplemented save capability is advertised.
-**Plans:** 1/1 plans executed
+**Plans:** 1/1 plans complete
 - [x] 04-01-PLAN.md — Copied native media delivery, transactional lifecycle/refusals and distinct unsupported backup/snapshot operations.
 
 ### Phase 5: Installed Consumer and Milestone Qualification
@@ -106,7 +106,7 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
 | 1. Executable Instance and Profile Contract | 2/2 | Complete    | 2026-11-09 |
 | 2. Bounded SH-2 Diagnostic Execution | 2/2 | Complete    | 2026-11-09 |
 | 3. Shared-Machine Interaction Evidence | 2/2 | Complete    | 2026-11-10 |
-| 4. Bounded Media and Refusal-Safe Lifecycle | 1/1 | In Progress | - |
+| 4. Bounded Media and Refusal-Safe Lifecycle | 1/1 | Complete    | 2026-11-10 |
 | 5. Installed Consumer and Milestone Qualification | 0/TBD | Not started | - |
 
 ## Rolling Milestone Targets
