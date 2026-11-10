@@ -66,8 +66,13 @@ def main():
             match=re.search(rb"version ([0-9]+(?:\.[0-9]+)+)",p["stdout"])
             require(match is not None,"tool_identity")
             report["tools"][tool]=match.group(1).decode("ascii")
-        run("configure",["cmake","-G","Unix Makefiles","-S",str(ROOT),"-B",str(build),"-DCMAKE_BUILD_TYPE=Debug",
-                         "-DBUILD_TESTING=ON","-DVS_ENABLE_SANITIZERS="+("ON" if args.sanitize else "OFF")])
+        configure=["cmake","-G","Unix Makefiles","-S",str(ROOT),"-B",str(build),"-DCMAKE_BUILD_TYPE=Debug",
+                   "-DBUILD_TESTING=ON","-DVS_ENABLE_SANITIZERS="+("ON" if args.sanitize else "OFF")]
+        if platform.system()=="Darwin":
+            # Canonical macOS qualification always observes the real native host,
+            # including when a prior raw CMake build cached the C-only option.
+            configure.append("-DVS_ENABLE_APPKIT=ON")
+        run("configure",configure)
         generator=re.search(r"^CMAKE_GENERATOR:INTERNAL=(.+)$",cache.read_text(),re.MULTILINE)
         require(generator is not None and generator.group(1)=="Unix Makefiles","generator_identity")
         report["generator"]=generator.group(1)
