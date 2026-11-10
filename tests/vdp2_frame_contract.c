@@ -322,6 +322,8 @@ static int check_guest_configuration_variants(void)
     } variants[] = {
         {REG_BASE + UINT32_C(0x000), UINT32_C(0x0000), 2U, VS_OK, UINT16_C(0x0000)},
         {REG_BASE + UINT32_C(0x020), UINT32_C(0x0000), 2U, VS_OK, UINT16_C(0x0000)},
+        /* BDCLMD is defined, but outside the renderer's exact admitted tuple. */
+        {REG_BASE + UINT32_C(0x000), UINT32_C(0x8100), 2U, VS_UNSUPPORTED, UINT16_C(0x001f)},
         {REG_BASE + UINT32_C(0x00e), UINT32_C(0x0100), 2U, VS_UNSUPPORTED, UINT16_C(0x001f)},
         {REG_BASE + UINT32_C(0x010), UINT32_C(0x44ee), 2U, VS_UNSUPPORTED, UINT16_C(0x001f)},
         {REG_BASE + UINT32_C(0x028), UINT32_C(0x0033), 2U, VS_UNSUPPORTED, UINT16_C(0x001f)},
@@ -405,6 +407,10 @@ static int check_transactional_boundary_faults(void)
         /* TVMD's first half is display-on; the following halfword is invalid.
            A partial long write would turn off the visible red pixel. */
         {REG_BASE + UINT32_C(0x000), UINT32_C(0x00000000), 4U},
+        /* Reserved BGON bit 13 must not clear NBG0's enable bit. */
+        {REG_BASE + UINT32_C(0x020), UINT32_C(0x2000), 2U},
+        /* Reserved CHCTLA bit 14 must not replace the admitted bitmap mode. */
+        {REG_BASE + UINT32_C(0x028), UINT32_C(0x4000), 2U},
         {VRAM_BASE + UINT32_C(0x000001), UINT32_C(0x00000000), 1U},
         {VRAM_BASE + UINT32_C(0x000000), UINT32_C(0x00000000), 1U}
     };

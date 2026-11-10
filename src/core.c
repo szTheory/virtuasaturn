@@ -727,12 +727,12 @@ static int vdp2_register_offset(uint32_t address, size_t size, size_t *out_offse
 static int vdp2_register_write_mask(size_t offset, uint16_t *out_mask)
 {
     switch (offset) {
-    case 0x000U: *out_mask = UINT16_C(0x80f7); return 1; /* TVMD */
+    case 0x000U: *out_mask = UINT16_C(0x81f7); return 1; /* TVMD */
     case 0x00eU: *out_mask = UINT16_C(0xb3ff); return 1; /* RAMCTL */
     case 0x010U: /* fall through */
     case 0x012U: *out_mask = UINT16_C(0xffff); return 1; /* CYCA0L/U */
-    case 0x020U: *out_mask = UINT16_C(0x3f3f); return 1; /* BGON */
-    case 0x028U: *out_mask = UINT16_C(0x7f7f); return 1; /* CHCTLA */
+    case 0x020U: *out_mask = UINT16_C(0x1f3f); return 1; /* BGON */
+    case 0x028U: *out_mask = UINT16_C(0x3f7f); return 1; /* CHCTLA */
     case 0x03cU: *out_mask = UINT16_C(0x7777); return 1; /* MPOFN */
     case 0x070U: /* fall through */
     case 0x072U: /* fall through */
