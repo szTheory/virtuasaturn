@@ -6,7 +6,7 @@ VirtuaSaturn is a new Sega Saturn emulator for people who want faithful play and
 
 ## Completed Engineering Milestone: v1.0 Diagnostic Proof
 
-**Outcome:** The original direct/shared diagnostics and native media/refusal contract are independently reproduced through an installed and relocated public C package. All24 scoped requirements are verified; v1.1 now begins upstream research.
+**Outcome:** The original direct/shared diagnostics and native media/refusal contract are independently reproduced through an installed and relocated public C package. All24 scoped requirements are verified; v1.1 is in progress.
 
 This is a reversible GSD engineering milestone identifier, not a software release version, publication decision, or license grant.
 
@@ -37,6 +37,8 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 ## Requirements
 
 ### Validated
+
+- ✓ Distinct bounded direct-load profile and original GNU-assembled SH-2 tracer through the public C API, independent guest-memory results, initialized reload state and sensitive headless controls — Phase 6; software-only synthetic-time evidence.
 
 - ✓ Portable C17 static core with independent opaque lifecycle handles, typed refusals and truthful profile/unavailable-output queries — Phase 1; lifecycle/query evidence only.
 - ✓ Implemented/future host contract and currentness-aware LibFuturo fit report — Phase 1; no LibFuturo adoption or stable ABI claim.
@@ -109,7 +111,7 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 
 ## Current State
 
-The local C17/CMake/CTest engineering proof is complete on the observed native macOS arm64 tuple, including ASan/UBSan core/runtime-link evidence and a copied Release/NDEBUG consumer. Milestone v1.1 has a five-phase roadmap and begins Phase 6 focused research. The [milestone audit](milestones/v1.0-MILESTONE-AUDIT.md) and [qualification report](../docs/qualification.md) preserve exact coverage, observations, limits and conditional next-route research. No current-scope implementation debt or unverified requirement remains. API/fit document semantics remain completed independent manual review rather than fake automated prose checks.
+The local C17/CMake/CTest engineering proof is complete on the observed native macOS arm64 tuple, including ASan/UBSan core/runtime-link evidence and a copied Release/NDEBUG consumer. Milestone v1.1 has a five-phase roadmap. Phase 6 is verified: the separate direct-load profile executes the original tracer with bounded generic SH-2 semantics, explicit stops/refusals and reset state; Phase 7 begins guest-configured VDP2 frames. The [milestone audit](milestones/v1.0-MILESTONE-AUDIT.md) and [qualification report](../docs/qualification.md) preserve exact coverage, observations, limits and conditional next-route research. The completed diagnostic/tracer scopes have no open blocking finding; video, SMPC input, game/host and final playable-route qualification remain active milestone work. API/fit document semantics remain completed independent manual review rather than fake automated prose checks.
 
 LibFuturo currentness, lawful playable content/boot, hardware evidence, broader hosts and the owner publication/license/visibility/software-version/release choices remain unresolved. No tag or publication follows automatically. Core value, portability/small-dependency direction and explicit stops remain unchanged; there is no business-context section to revise.
 
@@ -118,4 +120,4 @@ LibFuturo currentness, lawful playable content/boot, hardware evidence, broader 
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-11-10 after v1.1 research, requirements and roadmap synthesis*
+*Last updated: 2026-11-10 after Phase 6 verification*

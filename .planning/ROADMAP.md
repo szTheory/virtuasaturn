@@ -28,7 +28,7 @@ The selected route follows [research synthesis](research/SUMMARY.md) and the 24 
 
 ## Phases
 
-- [ ] **Phase 6: Direct-load Profile and SH-2 Tracer** - Run a reproducibly assembled original guest with bounded, independently observed semantics.
+- [x] **Phase 6: Direct-load Profile and SH-2 Tracer** - Run a reproducibly assembled original guest with bounded, independently observed semantics. (completed 2026-11-10)
 - [ ] **Phase 7: Guest-configured VDP2 Frames** - Copy and verify raw pixels produced from guest-written display state.
 - [ ] **Phase 8: Guest-visible SMPC Pad** - Observe deterministic press, hold and release through the guest's controller protocol.
 - [ ] **Phase 9: Original Game and AppKit Play** - Play, finish and restart guest-owned gameplay in a visible native window.
@@ -45,7 +45,7 @@ The selected route follows [research synthesis](research/SUMMARY.md) and the 24 
   2. A caller can copy a bounded image into the declared WorkRAM-H range and start at a validated aligned entry; invalid image, address, entry and size requests preserve the specified state and caller storage.
   3. An original tracer built with the locally validated pinned SH-2 tools produces independently expected guest stores through the shared generic decoder and source-supported memory/bus operations; unsupported opcodes/addresses, alignment errors and guest faults produce explicit stops.
   4. Finite public advance requests report exact consumed model time and stops, including budget/counter limits and mutation-free refusals, without claiming hardware cycle accuracy.
-**Plans**: 3/3 plans executed
+**Plans**: 3/3 plans complete
 
 Plans:
 - [x] 06-01-PLAN.md — Public literal direct-load tracer and original offline assembled-fixture admission
@@ -118,7 +118,7 @@ Use tracer-first vertical increments with observable guest output, source-derive
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 6. Direct-load Profile and SH-2 Tracer | 3/3 | In Progress | - |
+| 6. Direct-load Profile and SH-2 Tracer | 3/3 | Complete    | 2026-11-10 |
 | 7. Guest-configured VDP2 Frames | 0/TBD | Not started | - |
 | 8. Guest-visible SMPC Pad | 0/TBD | Not started | - |
 | 9. Original Game and AppKit Play | 0/TBD | Not started | - |

@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: Rights-cleared playable Saturn route
-current_phase: 06
-current_phase_name: Direct-load Profile and SH-2 Tracer
-status: verifying
-stopped_at: Completed 06-03-PLAN.md
-last_updated: "2026-11-10T18:43:19.698Z"
+current_phase: 7
+current_phase_name: Guest-configured VDP2 Frames
+status: planning
+stopped_at: Phase 06 complete, ready to plan Phase 7
+last_updated: "2026-11-10T19:22:43.013Z"
 last_activity: 2026-11-10
-last_activity_desc: Phase 06 execution started
-state_head: b3b839f9e0087a2a67786c05696e2ba2388c44b5
+last_activity_desc: Phase 06 complete, transitioned to Phase 7
+state_head: 3a04221f57fc3f5c3a4ab6a7aa483c136efc609a
 progress:
   total_phases: 5
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 3
   completed_plans: 3
-  percent: 0
+  percent: 20
 ---
 
 # Project State
@@ -25,20 +25,20 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-10)
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 06 — Direct-load Profile and SH-2 Tracer
+**Current focus:** Phase 7 — Guest-configured VDP2 Frames
 
 ## Current Position
 
-Phase: 06 (Direct-load Profile and SH-2 Tracer) — EXECUTING
-Plan: 3 of 3
-Status: Implementation complete — independent review and goal verification pending
-Last activity: 2026-11-10 — Phase 06 execution started
+Phase: 7 — Guest-configured VDP2 Frames
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-11-10 — Phase 06 complete, transitioned to Phase 7
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██░░░░░░░░] 20%
 
 ## Performance Metrics
 
-**Active milestone:** 0 completed phases, 0 created/completed plans; durations and trend not measured.
+**Active milestone:** 1 completed phase, 3 completed plans; Phase 6 evidence is linked from its verification report.
 **Prior milestone:** 8 completed plans across Phases 1–5 (2/2/2/1/1); aggregate duration not measured. Retained recent plan observations: 02-01 24 min/3 tasks/10 files; 03-01 11 min/3/10; 03-02 24 min/3/14; 04-01 10 min/3/10; 05-01 18 min/3/10. These are historical observations, not v1.1 estimates.
 **Per-Plan Metrics:**
 
@@ -63,7 +63,6 @@ Full decisions and verified v1.0 contracts remain in [PROJECT.md](PROJECT.md), [
 - Owner delegated this milestone through discussion/research/planning, implementation/review/verification, scoped fixes/bounded retests, local commits, audit and local closeout. Routine phase/scope bookkeeping needs no repeated acknowledgment; a new milestone remains a scope boundary. See [AUTONOMY.md](AUTONOMY.md).
 - [Phase 06]: The direct-load profile uses a private 1 MiB WorkRAM-H backing, 64 KiB image cap, canonical/cache-through aliases, and a reserved 64 KiB stack without assuming 32 MiB mirroring.
 - [Phase 06]: The original tracer uses offline pinned GNU Binutils 2.47.20260726 with manual-derived opcode/result expectations and explicit source/tool provenance.
-- [Phase 06]: Plan 06-01 is a partial Phase 6 slice; CPU expansion, full fixture execution and headless evidence remain open.
 - [Phase 06]: Keep new instruction, bus and delay behavior gated to the direct-load profile in the existing private decoder.
 - [Phase 06]: Implement CMP/GE as signed Rn >= Rm and keep fixture expectations independent of emulator output.
 - [Phase 06]: Keep --tracer in the host process and use the existing public C API; Plan 06-03 adds no exported C symbol.
@@ -77,9 +76,9 @@ None yet.
 ### Blockers/Concerns
 
 - LibFuturo current-contract evidence is unavailable; record unknown fields without claiming fit or blocking native work.
-- The original direct-load route is selected but unimplemented/unqualified; its final source/data/tool manifest and local-use rights review remain required. This bypasses normal IPL/firmware/CD boot; PLAY-01 remains deferred.
-- Phase 6 must validate local GNU SH tooling, emitted image/opcodes, exact manual-supported CPU/bus/load state and conflicting entry-address proposals before implementation. Phases 7–8 must resolve exact VDP2/SMPC masks, aliases, access/cycle/command semantics and deterministic frame/input policy before related code; no guessed hardware behavior.
-- Independent implementation/security review is still required; research adversarial notes are interim only. Automated AppKit responder/view capture can qualify software behavior, not physical keyboard delivery, scanout or hardware timing.
+- Phase 6 direct-load/tracer software behavior is verified. Final game provenance and playable qualification remain required in Phases 9–10. Normal IPL/firmware/CD boot remains deferred.
+- Phase 6 resolved local GNU tooling, fixture opcodes and bounded CPU/load semantics. Phases 7–8 must resolve exact VDP2/SMPC masks, aliases, access/cycle/command semantics and deterministic frame/input policy before related code; no guessed hardware behavior.
+- Phase 6 independent code, coverage, security and goal reviews are complete; the code review findings were fixed. Continue independent reviews for later phase changes. Automated AppKit responder/view capture can qualify software behavior, not physical keyboard delivery, scanout or hardware timing.
 - Protected firmware/media/saves/cartridge/SDK/test content, owner files/hardware, private information, paid services, license, visibility, first publication, hosted/public CI and release remain explicit owner stops under AUTONOMY.md. No missing right, authority or risk is accepted; these stops do not block local original-program work.
 
 ## Deferred Items
@@ -93,9 +92,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-11-10T18:43:19.671Z
-Stopped at: Completed 06-03-PLAN.md
+Stopped at: Phase 06 complete, ready to plan Phase 7
 Resume file: None
 
 ## Operator Next Steps
 
-- Agent continues Phase 6 discussion, focused source/tool validation and planning, then the whole authorized milestone. There is no current owner-input blocker and no user action is needed; preserve explicit stops and research gates.
+- Agent continues Phase 7 discussion/research, then the remaining authorized milestone through local audit and closeout. There is no current owner-input blocker and no user action is needed; preserve explicit stops and research gates.
