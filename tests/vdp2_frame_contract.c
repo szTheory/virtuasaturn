@@ -467,7 +467,7 @@ static int check_chunk_invariance_and_device_fetch(void)
 
     {
         static const uint8_t fetch_program[] = {
-            UINT8_C(0xd1), UINT8_C(0x01), UINT8_C(0x41), UINT8_C(0x2b),
+            UINT8_C(0xd1), UINT8_C(0x01), UINT8_C(0x41), UINT8_C(0x0b), /* JSR @R1 */
             UINT8_C(0x00), UINT8_C(0x09), UINT8_C(0x00), UINT8_C(0x09),
             UINT8_C(0x05), UINT8_C(0xe0), UINT8_C(0x00), UINT8_C(0x00)
         };

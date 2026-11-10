@@ -406,6 +406,7 @@ static int direct_unsupported_control_instruction(uint16_t opcode)
 {
     const uint16_t high = (uint16_t)(opcode & UINT16_C(0xff00));
     return high == UINT16_C(0x8d00) || high == UINT16_C(0x8f00) ||
+           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x402b) ||
            (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x0023) ||
            (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x0003) ||
            opcode == UINT16_C(0x002b);
@@ -1023,12 +1024,6 @@ static void step_cpu(vs_instance *instance, vs_cpu *cpu)
         const uint32_t target = pc + UINT32_C(4) + sign_extend_disp12(opcode) * UINT32_C(2);
         if ((opcode & UINT16_C(0xf000)) == UINT16_C(0xb000)) cpu->pr = pc + UINT32_C(4);
         cpu->delay_target = target;
-        cpu->delay_pending = UINT32_C(1);
-        cpu->pc = next_pc;
-        return;
-    } else if (direct_load && (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x402b)) {
-        latched_target = cpu->registers[n];
-        cpu->delay_target = latched_target;
         cpu->delay_pending = UINT32_C(1);
         cpu->pc = next_pc;
         return;
