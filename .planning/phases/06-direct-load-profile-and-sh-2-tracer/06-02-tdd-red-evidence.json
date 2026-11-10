@@ -1,0 +1,10 @@
+{
+  "command": "build/native/direct_load_contract --fixture build/native/fixtures/sh2-tracer/program.bin",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..1\nnot ok 1 - assembled tracer writes independent results and halts after 94 attempts\n",
+  "targetTest": "assembled tracer writes independent results and halts after 94 attempts",
+  "targetFile": "tests/direct_load_contract.c",
+  "expected": "The admitted 296-byte program writes all independent result words and waits after exactly 94 instruction attempts.",
+  "actual": "The public path reached the planned semantic assertion and stopped after 8 attempts with UNKNOWN_OPCODE at 0x0600400e (opcode 0x2430, MOV.B store). The target TAP test emitted not ok; fixture loading and test execution succeeded.",
+  "semanticAssessment": "Valid RED evidence: the named TAP target executed from the admitted image and failed on the intended missing direct-profile CPU behavior, not on compilation, fixture parsing, test discovery, or setup."
+}
