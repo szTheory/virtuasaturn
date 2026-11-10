@@ -1,0 +1,265 @@
+#import "appkit_host.h"
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <errno.h>
+
+NSData *VSReadImage(NSString *path, NSString **error) {
+    uint8_t bytes[VS_DIRECT_LOAD_IMAGE_CAPACITY];
+    int fd = open(path.fileSystemRepresentation, O_RDONLY | O_NONBLOCK | O_NOFOLLOW);
+    struct stat st;
+    size_t n = 0;
+    BOOL ok = fd >= 0 && fstat(fd, &st) == 0 && S_ISREG(st.st_mode) &&
+        st.st_size > 0 && (uint64_t)st.st_size <= sizeof bytes && st.st_size % 2 == 0;
+    if (ok) {
+        while (n < (size_t)st.st_size) {
+            ssize_t got = read(fd, bytes+n, (size_t)st.st_size-n);
+            if (got < 0 && errno == EINTR) continue;
+            if (got <= 0) { ok = NO; break; }
+            n += (size_t)got;
+        }
+        uint8_t extra;
+        if (ok && read(fd, &extra, 1) != 0) ok = NO;
+    }
+    if (fd >= 0) close(fd);
+    if (!ok) {
+        if (error) *error = @"Use a readable, nonempty, even-sized regular guest image of at most 65536 bytes.";
+        return nil;
+    }
+    return [NSData dataWithBytes:bytes length:n];
+}
+
+@class VSGameView;
+@interface VSAppKitHost ()
+@property(nonatomic, readwrite) NSWindow *window;
+@property(nonatomic, readwrite) vs_instance *instance;
+@property(nonatomic, readwrite) uint64_t tick;
+@property(nonatomic, readwrite) uint32_t heldButtons;
+@property(nonatomic, readwrite) NSUInteger timerCallbacks;
+@property(nonatomic, readwrite) BOOL closed;
+@property(nonatomic, readwrite) BOOL faulted;
+@property(nonatomic) NSTimer *timer;
+@property(nonatomic) VSGameView *view;
+@property(nonatomic) VSHostPolicy policy;
+@property(nonatomic) BOOL inputDirty;
+@property(nonatomic) NSMutableArray<NSDictionary *> *events;
+- (void)key:(NSEvent *)event down:(BOOL)down;
+- (void)fail:(NSString *)detail;
+- (void)pace:(NSTimer *)timer;
+- (void)clearInput;
+@end
+
+@interface VSGameView : NSView
+@property(nonatomic, weak) VSAppKitHost *host;
+@property(nonatomic) NSImage *image;
+@property(nonatomic) NSArray<NSTextField *> *labels;
+@property(nonatomic) NSRect raster;
+@end
+
+@implementation VSGameView
+- (BOOL)isFlipped { return YES; }
+- (BOOL)acceptsFirstResponder { return YES; }
+- (BOOL)becomeFirstResponder { self.needsDisplay = YES; return YES; }
+- (BOOL)resignFirstResponder { self.needsDisplay = YES; return YES; }
+- (void)keyDown:(NSEvent *)event { [self.host key:event down:YES]; }
+- (void)keyUp:(NSEvent *)event { [self.host key:event down:NO]; }
+- (void)layout {
+    [super layout];
+    CGFloat width = MAX(1, self.bounds.size.width-48), y = 24;
+    for (NSUInteger i=0; i<2; i++) {
+        NSTextField *label = self.labels[i];
+        CGFloat h = ceil([label.cell cellSizeForBounds:NSMakeRect(0,0,width,1000)].height);
+        label.frame = NSMakeRect(24,y,width,h); y += h+8;
+    }
+    CGFloat bottom = self.bounds.size.height-24;
+    for (NSInteger i=(NSInteger)self.labels.count-1; i>=2; i--) {
+        NSTextField *label = self.labels[(NSUInteger)i];
+        CGFloat h = ceil([label.cell cellSizeForBounds:NSMakeRect(0,0,width,1000)].height);
+        bottom -= h; label.frame = NSMakeRect(24,bottom,width,h); bottom -= 8;
+    }
+    NSRect area = NSMakeRect(24,y+8,width,MAX(1,bottom-y-24));
+    CGFloat scale = MIN(area.size.width/320,area.size.height/224);
+    self.raster = NSMakeRect(NSMidX(area)-160*scale,NSMidY(area)-112*scale,320*scale,224*scale);
+    self.needsDisplay = YES;
+}
+- (void)drawRect:(NSRect)dirty {
+    (void)dirty;
+    [NSColor.windowBackgroundColor setFill]; NSRectFill(self.bounds);
+    if (self.image) {
+        NSGraphicsContext.currentContext.imageInterpolation = NSImageInterpolationNone;
+        [self.image drawInRect:self.raster fromRect:NSMakeRect(0,0,320,224)
+            operation:NSCompositingOperationCopy fraction:1 respectFlipped:YES hints:nil];
+    } else {
+        NSString *waiting = @"Waiting for guest frame\nThe first guest frame will appear here when startup completes.";
+        [waiting drawInRect:self.raster withAttributes:@{NSFontAttributeName:[NSFont systemFontOfSize:16],
+            NSForegroundColorAttributeName:NSColor.labelColor}];
+    }
+    if (self.window.keyWindow && self.window.firstResponder == self) {
+        [NSColor.controlAccentColor setStroke];
+        NSBezierPath *cue = [NSBezierPath bezierPathWithRect:NSInsetRect(self.raster,-4,-4)];
+        cue.lineWidth = 2; [cue stroke];
+    }
+}
+@end
+
+@implementation VSAppKitHost
+- (instancetype)initWithImage:(NSData *)image policy:(VSHostPolicy)policy {
+    NSAssert(NSThread.isMainThread, @"Main thread required");
+    self = [super init];
+    if (self) {
+        _policy = policy; _stopAtTick = UINT64_MAX; _events = [NSMutableArray array];
+        if (policy.interval <= 0 || !isfinite(policy.interval) || policy.renderEvery == 0 ||
+            vs_instance_create(VS_PROFILE_DIRECT_LOAD,&_instance) != VS_OK) return nil;
+        if (![self reloadImage:image]) { vs_instance_destroy(&_instance); return nil; }
+    }
+    return self;
+}
+- (NSView *)gameView { return self.view; }
+- (BOOL)timerActive { return self.timer.valid; }
+- (NSArray<NSDictionary *> *)admittedEvents { return [self.events copy]; }
+- (NSString *)statusText { NSString *text=self.view.labels.lastObject.stringValue; return text?text:@"Starting VirtuaSaturn…"; }
+- (NSRect)rasterRect { [self.view layoutSubtreeIfNeeded]; return self.view.raster; }
+- (BOOL)open {
+    NSAssert(NSThread.isMainThread, @"Main thread required");
+    if (self.closed || self.window || !self.instance) return NO;
+    self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,800,560)
+        styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskResizable
+        backing:NSBackingStoreBuffered defer:NO];
+    self.window.releasedWhenClosed = NO;
+    self.window.title = @"VirtuaSaturn";
+    self.window.contentMinSize = NSMakeSize(480,400); self.window.contentMaxSize = NSMakeSize(1280,960);
+    self.window.delegate = self;
+    self.view = [[VSGameView alloc] initWithFrame:NSMakeRect(0,0,800,560)]; self.view.host = self;
+    NSArray *strings = @[@"VirtuaSaturn", @"Collect all three tokens: move to each token, then press Space (A).",
+        @"Controls", @"Left / Right: move · Space (A): collect · Return (Start): restart.",
+        @"Start or restart: press Return (Start).",
+        @"Silent, direct-loaded guest; firmware and CD boot are outside this route.", @"Starting VirtuaSaturn…"];
+    NSMutableArray *labels = [NSMutableArray array];
+    for (NSUInteger i=0;i<strings.count;i++) {
+        NSTextField *label = [NSTextField wrappingLabelWithString:strings[i]];
+        label.font = [NSFont systemFontOfSize:i==0?24:i==1?16:i==2?20:12
+            weight:(i==0||i==2)?NSFontWeightSemibold:NSFontWeightRegular];
+        label.textColor = NSColor.labelColor;
+        if (i>=2) { label.drawsBackground = YES; label.backgroundColor = NSColor.controlBackgroundColor; }
+        if (i==4) label.textColor = NSColor.controlAccentColor;
+        [self.view addSubview:label]; [labels addObject:label];
+    }
+    self.view.labels = labels;
+    self.window.contentView = self.view; [self.window center];
+    [self.window makeKeyAndOrderFront:nil]; [self.window makeFirstResponder:self.view];
+    [NSApp activateIgnoringOtherApps:YES]; [NSApp updateWindows];
+    self.view.labels.lastObject.stringValue = @"Keyboard ready.";
+    __weak VSAppKitHost *weakSelf = self;
+    self.timer = [NSTimer scheduledTimerWithTimeInterval:self.policy.interval repeats:YES block:^(NSTimer *timer) {
+        [weakSelf pace:timer];
+    }];
+    return self.window.visible && self.window.firstResponder == self.view;
+}
+- (void)key:(NSEvent *)event down:(BOOL)down {
+    NSAssert(NSThread.isMainThread, @"Main thread required");
+    if (!self.instance || self.closed || self.faulted || (down && event.ARepeat)) return;
+    uint32_t bit = event.keyCode==123?4:event.keyCode==124?8:event.keyCode==49?32:event.keyCode==36?16:0;
+    uint32_t next = down ? self.heldButtons|bit : self.heldButtons&~bit;
+    if (next != self.heldButtons) { self.heldButtons = next; self.inputDirty = YES; }
+}
+- (void)clearInput { self.heldButtons = 0; self.inputDirty = YES; }
+- (void)windowDidResignKey:(NSNotification *)notification {
+    (void)notification;
+    [self clearInput];
+    if (!self.faulted) self.view.labels.lastObject.stringValue = @"Keyboard focus lost; guest continues. Click the window to resume controls.";
+    self.view.needsLayout = YES; self.view.needsDisplay = YES;
+}
+- (void)windowDidBecomeKey:(NSNotification *)notification {
+    (void)notification;
+    if (!self.faulted) self.view.labels.lastObject.stringValue = @"Keyboard ready.";
+    self.view.needsLayout = YES; self.view.needsDisplay = YES;
+}
+- (void)fail:(NSString *)detail {
+    [self clearInput]; self.faulted = YES;
+    [self.timer invalidate]; self.timer = nil;
+    self.view.labels.lastObject.stringValue = [NSString stringWithFormat:
+        @"Guest stopped: %@. Close and relaunch VirtuaSaturn to start a fresh run.",detail];
+    self.view.labels.lastObject.textColor = NSColor.systemRedColor;
+    self.view.needsLayout = YES; self.view.needsDisplay = YES;
+}
+- (BOOL)reloadImage:(NSData *)image {
+    NSAssert(NSThread.isMainThread, @"Main thread required");
+    if (self.closed || !self.instance || image.length==0 || image.length>VS_DIRECT_LOAD_IMAGE_CAPACITY) return NO;
+    [self clearInput]; [self.events removeAllObjects]; self.tick = 0;
+    self.faulted = NO; self.view.image = nil;
+    if (vs_instance_reset(self.instance)!=VS_OK || vs_instance_load_direct(self.instance,image.bytes,image.length,
+        VS_DIRECT_LOAD_DEFAULT_ADDRESS,VS_DIRECT_LOAD_DEFAULT_ADDRESS)!=VS_OK) { [self fail:@"Image loading failed"]; return NO; }
+    if (self.view) { self.view.labels.lastObject.stringValue = @"Keyboard ready."; self.view.labels.lastObject.textColor = NSColor.labelColor; }
+    return YES;
+}
+- (void)pace:(NSTimer *)timer {
+    (void)timer;
+    NSAssert(NSThread.isMainThread, @"Main thread required");
+    if (self.closed || self.faulted || !self.instance || self.tick>=self.stopAtTick) return;
+    self.timerCallbacks++;
+    /* Dirty logical state is copied at the next cumulative guest boundary,
+       before the CPU work at that timestamp, through profile-3 SMPC. */
+    if (self.inputDirty) {
+        vs_input_event event = {self.tick,self.heldButtons};
+        if (vs_instance_schedule_input(self.instance,&event,1)!=VS_OK) { [self fail:@"Input admission failed"]; return; }
+        [self.events addObject:@{@"tick":@(self.tick),@"buttons":@(self.heldButtons)}];
+        if (self.events.count>256) [self.events removeObjectAtIndex:0];
+        self.inputDirty = NO;
+    }
+    uint64_t remaining = MIN(UINT64_C(65536),self.stopAtTick-self.tick);
+    /* Uneven requests still exhaust only one finite callback budget. */
+    static const uint64_t chunks[] = {997,4096,211,17}; NSUInteger index=0;
+    while (remaining) {
+        uint64_t n = MIN(remaining,self.policy.unevenChunks?chunks[index++%4]:UINT64_C(4096));
+        vs_advance_result r;
+        if (vs_instance_advance(self.instance,n,&r)!=VS_OK) { [self fail:@"Guest advance refused"]; return; }
+        self.tick = r.total_ticks;
+        if (r.consumed_ticks!=n || r.stop_reason!=VS_ADVANCE_STOP_BUDGET_EXHAUSTED || r.fault_kind!=VS_GUEST_FAULT_NONE) {
+            [self fail:[NSString stringWithFormat:@"Execution fault %u at synthetic tick %llu (opcode %04x, PC %08x)",
+                (unsigned)r.fault_kind,(unsigned long long)self.tick,r.fault_opcode,r.fault_pc]]; return;
+        }
+        remaining -= n;
+    }
+    if (self.timerCallbacks%self.policy.renderEvery==0) [self refreshFrame];
+}
+- (BOOL)copyRawFrame:(uint8_t *)bytes capacity:(size_t)capacity info:(vs_video_frame_info *)info {
+    NSAssert(NSThread.isMainThread, @"Main thread required");
+    if (!self.instance || !bytes || !info || capacity<143360) return NO;
+    vs_video_capability_info cap;
+    if (vs_video_capability(VS_PROFILE_DIRECT_LOAD,&cap)!=VS_OK || !cap.available ||
+        cap.format!=VS_VIDEO_FORMAT_RGB555_BE || cap.width!=320 || cap.height!=224) return NO;
+    vs_video_frame_info frame;
+    if (vs_instance_copy_video_frame(self.instance,bytes,capacity,&frame)!=VS_OK) return NO;
+    if (frame.width!=320 || frame.height!=224 || frame.row_stride_bytes!=640 || frame.frame_id!=self.tick/1024) return NO;
+    *info = frame; return YES;
+}
+- (BOOL)refreshFrame {
+    uint8_t raw[143360]; vs_video_frame_info frame;
+    if (![self copyRawFrame:raw capacity:sizeof raw info:&frame]) {
+        if (self.tick<1024) return YES;
+        [self fail:@"No valid 320 by 224 RGB555 frame is available"]; return NO;
+    }
+    NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:320 pixelsHigh:224
+        bitsPerSample:8 samplesPerPixel:3 hasAlpha:NO isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace
+        bytesPerRow:960 bitsPerPixel:24];
+    if (!bitmap || !bitmap.bitmapData || bitmap.bytesPerRow!=960) { [self fail:@"Frame allocation failed"]; return NO; }
+    for (size_t y=0;y<224;y++) for (size_t x=0;x<320;x++) {
+        size_t o=y*640+x*2; uint16_t p=(uint16_t)((unsigned)raw[o]<<8|raw[o+1]);
+        uint8_t *rgb=bitmap.bitmapData+y*(size_t)bitmap.bytesPerRow+x*3;
+        rgb[0]=(uint8_t)((p&31)*255/31); rgb[1]=(uint8_t)(((p>>5)&31)*255/31); rgb[2]=(uint8_t)(((p>>10)&31)*255/31);
+    }
+    bitmap = [bitmap bitmapImageRepByRetaggingWithColorSpace:NSColorSpace.sRGBColorSpace];
+    if (!bitmap) { [self fail:@"Frame color-space tagging failed"]; return NO; }
+    NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(320,224)]; [image addRepresentation:bitmap];
+    self.view.image=image; self.view.needsDisplay=YES; return YES;
+}
+- (void)windowWillClose:(NSNotification *)notification { (void)notification; [self close]; }
+- (void)close {
+    NSAssert(NSThread.isMainThread, @"Main thread required");
+    if (self.closed) return;
+    self.closed = YES; [self clearInput];
+    [self.timer invalidate]; self.timer=nil;
+    vs_instance *owned=self.instance; self.instance=NULL; vs_instance_destroy(&owned);
+    self.window.delegate=nil; [self.window close]; self.view.host=nil;
+}
+@end
