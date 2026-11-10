@@ -1,0 +1,10 @@
+{
+  "command": "python3 tests/tracer_record.py --runner build/native/virtuasaturn-headless --fixture build/native/fixtures/sh2-tracer/program.bin --manifest tests/fixtures/sh2-tracer/manifest.json",
+  "exitCode": 1,
+  "output": "{\"component\":\"sh2-tracer-public-headless-evidence\",\"failure\":\"runner_exit\",\"runs\":[],\"schema_version\":1,\"status\":\"FAIL\"}",
+  "targetTest": "public assembled tracer process emits the independent result vector and exact bounded work",
+  "targetFile": "tests/tracer_record.py",
+  "expected": "Three public --tracer runs produce the 14 literal values, 94 dispatches and terminal wait across chunk sizes 1, 8 and 94.",
+  "actual": "The existing runner exits 2 before guest execution because --tracer is not a recognized mode; its usage output lists only the prior diagnostic mode.",
+  "semanticAssessment": "Valid RED: the target path was invoked with the existing assembled fixture and pinned manifest. It failed specifically at the missing planned CLI mode, not import, setup, parsing or fixture admission."
+}
