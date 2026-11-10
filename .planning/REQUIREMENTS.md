@@ -19,8 +19,8 @@ Here v1 means the first engineering milestone: an authored direct-diagnostic mac
 
 - [x] **BUILD-01**: A contributor can build and run the dependency-light C core and headless diagnostic with one documented local command on the available native host; language edition, tool versions and unqualified hosts are explicit.
 - [x] **CORE-01**: A caller can create two isolated machine instances, reset and destroy them without shared mutable guest state or host I/O in machine execution.
-- [ ] **CORE-02**: A caller can advance by a finite integer guest-time budget and observe exact consumed time, stop reason and deterministic same-time event ordering, including bounded failure paths.
-- [ ] **CORE-03**: An authored SH-2 guest diagnostic executes a documented instruction/memory subset with guest-side semantic results; unsupported instructions fail explicitly rather than silently succeeding.
+- [x] **CORE-02**: A caller can advance by a finite integer guest-time budget and observe exact consumed time, stop reason and deterministic same-time event ordering, including bounded failure paths.
+- [x] **CORE-03**: An authored SH-2 guest diagnostic executes a documented instruction/memory subset with guest-side semantic results; unsupported instructions fail explicitly rather than silently succeeding.
 - [ ] **CORE-04**: A diagnostic observes shared-memory ordering across both SH-2 execution contexts and one explicitly modeled SCU DMA or interrupt interaction through the common scheduler; expectations cite independent source rationale.
 
 ### Host interaction and bounded media
@@ -84,8 +84,8 @@ Next milestone outcome: one end-to-end rights-cleared playable Saturn route. Re-
 | FIT-01 | Phase 1 | Complete |
 | BUILD-01 | Phase 1 | Complete |
 | CORE-01 | Phase 1 | Complete |
-| CORE-02 | Phase 2 | Pending |
-| CORE-03 | Phase 2 | Pending |
+| CORE-02 | Phase 2 | Complete |
+| CORE-03 | Phase 2 | Complete |
 | CORE-04 | Phase 3 | Pending |
 | INPUT-01 | Phase 3 | Pending |
 | MEDIA-01 | Phase 4 | Pending |
