@@ -14,8 +14,9 @@ This is a reversible GSD engineering milestone identifier, not a software releas
 
 **Goal:** Deliver one small, rights-cleared interactive Saturn program through a
 named deterministic machine profile and usable host route, with independently
-verified guest progress and raw video. Upstream research selects the exact
-content, boot, device subset and presentation route before implementation.
+verified guest progress and raw video. The selected route is an original silent 2D SH-2 guest, direct RAM injection,
+guest-configured VDP2 NBG0, guest-read SMPC INTBACK and a native AppKit host.
+Exact CPU/device details and tooling remain phase research gates.
 
 **Target features:**
 - A pinned original or component-audited program, lawful firmware-free or
@@ -26,8 +27,7 @@ content, boot, device subset and presentation route before implementation.
   integration, installed-consumer and failure-sensitive qualification evidence.
 
 The owner requested research fan-out, adversarial synthesis and autonomous
-execution/closeout following coherent reversible recommendations. These are
-candidate goals pending research-derived requirements; no retail compatibility,
+execution/closeout following coherent reversible recommendations. The 24 scoped requirements map to Phases 6–10; no retail compatibility,
 hardware accuracy, audio, disc boot, publication or rights grant is implied.
 
 ## Core Value
@@ -52,8 +52,8 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 ### Active
 
-- [ ] Select and document a lawful playable content/load route and its exact
-  machine/host requirements from upstream research.
+- [ ] Execute the selected original direct-load route under the source/tool
+  research gates and explicit rights limits in the milestone requirements.
 - [ ] Implement and independently verify the selected playable route; scope
   specific devices, outputs and evidence in the milestone requirements.
 
@@ -109,7 +109,7 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 
 ## Current State
 
-The local C17/CMake/CTest engineering proof is complete on the observed native macOS arm64 tuple, including ASan/UBSan core/runtime-link evidence and a copied Release/NDEBUG consumer. Milestone v1.1 is in upstream scope research. The [milestone audit](milestones/v1.0-MILESTONE-AUDIT.md) and [qualification report](../docs/qualification.md) preserve exact coverage, observations, limits and conditional next-route research. No current-scope implementation debt or unverified requirement remains. API/fit document semantics remain completed independent manual review rather than fake automated prose checks.
+The local C17/CMake/CTest engineering proof is complete on the observed native macOS arm64 tuple, including ASan/UBSan core/runtime-link evidence and a copied Release/NDEBUG consumer. Milestone v1.1 has a five-phase roadmap and begins Phase 6 focused research. The [milestone audit](milestones/v1.0-MILESTONE-AUDIT.md) and [qualification report](../docs/qualification.md) preserve exact coverage, observations, limits and conditional next-route research. No current-scope implementation debt or unverified requirement remains. API/fit document semantics remain completed independent manual review rather than fake automated prose checks.
 
 LibFuturo currentness, lawful playable content/boot, hardware evidence, broader hosts and the owner publication/license/visibility/software-version/release choices remain unresolved. No tag or publication follows automatically. Core value, portability/small-dependency direction and explicit stops remain unchanged; there is no business-context section to revise.
 
@@ -118,4 +118,4 @@ LibFuturo currentness, lawful playable content/boot, hardware evidence, broader 
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-11-10 after v1.1 milestone start and owner autonomy direction*
+*Last updated: 2026-11-10 after v1.1 research, requirements and roadmap synthesis*

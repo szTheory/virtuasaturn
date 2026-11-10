@@ -91,7 +91,11 @@ can observe the behavior reliably. Throwaway verification is acceptable; retain
 CI checks only when their recurring feedback justifies cost. Before any human
 handoff, exhaust useful authorized automation, state exactly what cannot be
 observed and why a human is essential, and retain the disposition/change trigger
-so later phases do not churn on settled questions. At every CI run and CI/release
+so later phases do not churn on settled questions. Bound each research task by
+its decision, owned output and a concise deliverable size up front; reuse primary
+source facts and stop exploring rejected alternatives once the rejection reason
+is sufficient. Preserve useful interim findings honestly if a report fails to
+materialize; do not represent them as a completed independent review. At every CI run and CI/release
 step, inspect measured bottlenecks and duplicate work and apply low-risk efficiency
 improvements without weakening distinct failure coverage.
 

@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: Rights-cleared playable Saturn route
 status: planning
-last_updated: "2026-11-10T14:26:48.102Z"
+last_updated: "2026-11-10T15:13:10Z"
 last_activity: 2026-11-10
 progress:
-  total_phases: 0
+  total_phases: 5
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -20,73 +20,35 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-10)
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** v1.1 upstream playable-route scope research; owner delegated research recommendations and whole-milestone autonomous execution.
+**Current focus:** Phase 6 direct-load profile and SH-2 tracer; five-phase v1.1 roadmap ready for autonomous discussion, focused research and planning.
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-11-10 — Milestone v1.1 started
+Phase: 6 of 10 (Direct-load Profile and SH-2 Tracer; first of five active milestone phases)
+Plan: 0 of TBD in current phase
+Status: Ready to discuss and plan; implementation not started
+Last activity: 2026-11-10 — v1.1 roadmap created; all 24 requirements assigned once
 
+Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-**Velocity:**
-- Total plans completed: 8
-- Average duration: Not measured
-- Total execution time: 0 hours
-
-**By Phase:**
-
-| Phase | Plans | Total | Avg/Plan |
-|-------|-------|-------|----------|
-| 1 | 2 | - | - |
-| 2 | 2 | - | - |
-| 3 | 2 | - | - |
-| 4 | 1 | - | - |
-| 5 | 1 | - | - |
-
-**Recent Trend:**
-- Last 5 plans: None
-- Trend: Not measured
-
-**Per-Plan Metrics:**
-
-| Plan | Duration | Tasks | Files |
-|------|----------|-------|-------|
-| Phase 02 P01 | 24 min | 3 tasks | 10 files |
-| Phase 03 P01 | 11min | 3 tasks | 10 files |
-| Phase 03 P02 | 24min | 3 tasks | 14 files |
-| Phase 04 P01 | 10min | 3 tasks | 10 files |
-| Phase 05 P01 | 18min | 3 tasks | 10 files |
+**Active milestone:** 0 completed phases, 0 created/completed plans; durations and trend not measured.
+**Prior milestone:** 8 completed plans across Phases 1–5 (2/2/2/1/1); aggregate duration not measured. Retained recent plan observations: 02-01 24 min/3 tasks/10 files; 03-01 11 min/3/10; 03-02 24 min/3/14; 04-01 10 min/3/10; 05-01 18 min/3/10. These are historical observations, not v1.1 estimates.
 
 ## Accumulated Context
 
 ### Decisions
 
-Decisions are logged in PROJECT.md Key Decisions table. Current planning defaults:
+Full decisions and verified v1.0 contracts remain in [PROJECT.md](PROJECT.md), [archived roadmap](milestones/v1.0-ROADMAP.md), [phase artifacts](milestones/v1.0-phases/) and [qualification](../docs/qualification.md).
 
-- First milestone: authored direct-diagnostic machine and installed-consumer proof; no retail boot or playability claim.
-- Five MVP slices separate the executable contract, bounded SH-2, shared-machine/input evidence, media lifecycle, and installed qualification.
-- Native macOS C17/CMake/CTest and ASan/UBSan have fresh diagnostic evidence. Other hosts remain unqualified until run.
-- Current LibFuturo source unavailability blocks adoption only. Native-core work has no LibFuturo dependency.
-- Next milestone targets a rights-cleared playable route; later milestones broaden accuracy, platforms, peripherals and measured performance.
-- [Phase 01]: C17/CMake/CTest lifecycle and query seam verified on native macOS arm64; guest execution and other hosts remain unqualified
-- [Phase 02]: Use the direct-diagnostic profile with 4096-byte image/memory bounds and one synthetic dispatch tick per attempted instruction; these do not specify Saturn hardware timing.
-- [Phase 02]: Keep guest registers and decoder private; expose copied image loading, byte reads, bounded advancement, and explicit wait/fault results.
-- [Phase 02]: Validate complete API and guest-memory ranges before mutation; full-request counter overflow refusal preserves state and result storage.
-- [Phase 03]: Preserve legacy profile admission and ticks; shared timestamps apply input, SCU, master, slave using one decoder and two contexts.
-- [Phase 03]: SCU admission carries configuration only; execution reads current guest bytes. Logical pad and scheduler timing are diagnostic policy; A/V remains unavailable.
-- [Phase 03]: Keep success fixture identity admission in the host while allowing actual controlled guest faults through the public runner.
-- [Phase 03]: Use one bounded real-process classifier and nonpassing required-skip/absent aggregation, preserving partial evidence.
-- [Phase 03]: Require matching words, waiting, 20 timestamps, 27 instruction attempts and one transfer for JSON pass and zero exit.
-- [Phase 04]: Keep authored media native-only with bounded owned bytes and no guest device, guest time or host I/O.
-- [Phase 04]: Reset/load retain mounts and monotonic counters while invalidating pending and ready work.
-- [Phase 04]: Declare distinct backup/snapshot operations with pointer-first unsupported refusals and no format or size negotiation.
-- [Phase 05]: Qualify Unix Makefiles explicitly for package compile/link input probes; other generators remain untested.
-- [Phase 05]: Preserve separate built and installed archive identities because macOS install runs ranlib on the copy.
-- [Phase 05]: Native package proof does not resolve current LibFuturo source, rights, hardware, playability or release choices.
+- v1.0 is completed local diagnostic/package engineering, with no release, tag or publication. Preserve its direct/shared profiles, private generic decoder/registers, bounded copied operations, typed waits/faults, full-range validation and mutation-free refusal/counter-overflow behavior.
+- Diagnostic timing remains synthetic: direct 4096-byte limits/dispatch ticks; shared input/SCU/master/slave ordering with guest-memory transfer and two contexts. Existing fixed semantic runner predicates and fail-closed real-process classification remain unchanged in meaning.
+- Native media remains bounded/owned and outside guest CD/time/I/O; reset/load retain mounts/counters and invalidate work; backup/snapshot stay distinct pointer-first unsupported refusals. Unix Makefiles package probes and separate built/installed ranlib archive identities retain their observed limits.
+- Native macOS arm64 C17/CMake/CTest and ASan/UBSan have diagnostic evidence only; other hosts, hardware timing, normal boot and playability remain unqualified. Current LibFuturo source unavailability blocks adoption only; no native dependency is required.
+- v1.1 selects one original silent SH-2 game, distinct direct-RAM-load profile, source-gated VDP2 NBG0 and SMPC INTBACK, native AppKit and relocated public Release consumer. No SDK/firmware/CD/SDL runtime is required. Keep host clocks/files/physical input/presentation outside the deterministic machine.
+- Phase 6 establishes a generic execution tracer and validates build-only pinned GNU SH tools/source facts first; Phase 9 completes final-game EVID-02 provenance. Useful regressions, bounded public observations, refusals and sanitizers begin early; Phase 10 owns final qualification. No preliminary tracer completes the final game requirement.
+- Owner delegated this milestone through discussion/research/planning, implementation/review/verification, scoped fixes/bounded retests, local commits, audit and local closeout. Routine phase/scope bookkeeping needs no repeated acknowledgment; a new milestone remains a scope boundary. See [AUTONOMY.md](AUTONOMY.md).
 
 ### Pending Todos
 
@@ -95,8 +57,10 @@ None yet.
 ### Blockers/Concerns
 
 - LibFuturo current-contract evidence is unavailable; record unknown fields without claiming fit or blocking native work.
-- A rights-cleared playable boot/content route is unknown; research for the next milestone must preserve rights and hardware stops.
-- License, visibility, first publication, hosted/public CI and release channel remain owner decisions. They do not block local reversible work.
+- The original direct-load route is selected but unimplemented/unqualified; its final source/data/tool manifest and local-use rights review remain required. This bypasses normal IPL/firmware/CD boot; PLAY-01 remains deferred.
+- Phase 6 must validate local GNU SH tooling, emitted image/opcodes, exact manual-supported CPU/bus/load state and conflicting entry-address proposals before implementation. Phases 7–8 must resolve exact VDP2/SMPC masks, aliases, access/cycle/command semantics and deterministic frame/input policy before related code; no guessed hardware behavior.
+- Independent implementation/security review is still required; research adversarial notes are interim only. Automated AppKit responder/view capture can qualify software behavior, not physical keyboard delivery, scanout or hardware timing.
+- Protected firmware/media/saves/cartridge/SDK/test content, owner files/hardware, private information, paid services, license, visibility, first publication, hosted/public CI and release remain explicit owner stops under AUTONOMY.md. No missing right, authority or risk is accepted; these stops do not block local original-program work.
 
 ## Deferred Items
 
@@ -108,10 +72,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-10T07:20:31.965Z
-Stopped at: v1.1 upstream scope research in progress
+Last session: 2026-11-10
+Stopped at: v1.1 roadmap ready; Phase 6 discussion/research/planning next
 Resume file: None
 
 ## Operator Next Steps
 
-- Continue upstream research, synthesize requirements and roadmap, then execute the selected milestone autonomously. No routine owner action needed.
+- Agent continues Phase 6 discussion, focused source/tool validation and planning, then the whole authorized milestone. There is no current owner-input blocker and no user action is needed; preserve explicit stops and research gates.

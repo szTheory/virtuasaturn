@@ -164,12 +164,42 @@ PLAY-01 normal boot is not silently redefined as direct loading.
 
 ## Traceability
 
-The roadmapper assigns every v1.1 requirement to exactly one primary phase.
+Each v1.1 requirement has exactly one primary acceptance phase. Useful checks
+start at the earliest practical seam: Phase 6 establishes tracer tooling and
+provenance; final-game EVID-02 completes in Phase 9. Regressions, public runner
+observations, refusal/negative controls and supported sanitizers extend through
+all phases, with final installed qualification in Phase 10. Primary assignment
+does not mark partial evidence complete or postpone cross-phase checks.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| EVID-02 | Phase 9 | Pending |
+| PROF-03 | Phase 6 | Pending |
+| LOAD-01 | Phase 6 | Pending |
+| CORE-05 | Phase 6 | Pending |
+| CORE-06 | Phase 6 | Pending |
+| CORE-07 | Phase 10 | Pending |
+| VIDEO-02 | Phase 7 | Pending |
+| VIDEO-03 | Phase 7 | Pending |
+| VIDEO-04 | Phase 7 | Pending |
+| INPUT-02 | Phase 8 | Pending |
+| INPUT-03 | Phase 8 | Pending |
+| INPUT-04 | Phase 8 | Pending |
+| PLAY-02 | Phase 9 | Pending |
+| PLAY-03 | Phase 9 | Pending |
+| HOST-02 | Phase 9 | Pending |
+| HOST-03 | Phase 9 | Pending |
+| HOST-04 | Phase 9 | Pending |
+| HOST-05 | Phase 9 | Pending |
+| PKG-03 | Phase 10 | Pending |
+| PKG-04 | Phase 10 | Pending |
+| RUN-05 | Phase 10 | Pending |
+| RUN-06 | Phase 10 | Pending |
+| QUAL-03 | Phase 10 | Pending |
+| QUAL-04 | Phase 10 | Pending |
 
-**Coverage:** 24 v1.1 requirements; mapping pending roadmap creation.
+**Coverage:** 24/24 v1.1 requirements mapped once; no orphaned or duplicate
+primary assignments. All remain pending implementation and verification.
 
 ---
 *Last updated: 2026-11-10 after upstream synthesis and delegated scope selection.*
