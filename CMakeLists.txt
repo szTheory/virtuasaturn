@@ -227,7 +227,19 @@ if(BUILD_TESTING)
     add_executable(vdp2_frame_contract tests/vdp2_frame_contract.c)
     add_executable(smpc_contract tests/smpc_contract.c)
     target_include_directories(smpc_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-    add_test(NAME smpc_contract COMMAND smpc_contract)
+    set(SMPC_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/smpc-pad")
+    add_custom_command(OUTPUT "${SMPC_FIXTURE_DIR}/program.bin"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
+            --fixture smpc-pad --output-dir "${SMPC_FIXTURE_DIR}" --verify --self-test
+        DEPENDS scripts/build_sh2_tracer.py tests/fixtures/smpc-pad/program.s
+            tests/fixtures/smpc-pad/manifest.json tests/fixtures/sh2-tracer/workram-h.ld
+            ${SH2_TRACER_TOOL_DEPENDENCIES}
+        VERBATIM)
+    add_custom_target(smpc_pad_fixture DEPENDS "${SMPC_FIXTURE_DIR}/program.bin")
+    add_dependencies(smpc_contract smpc_pad_fixture)
+    add_test(NAME smpc_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/smpc_contract_runner.py"
+        $<TARGET_FILE:smpc_contract> "${SMPC_FIXTURE_DIR}/program.bin")
     set_tests_properties(smpc_contract PROPERTIES TIMEOUT 10)
     target_link_libraries(vdp2_frame_contract PRIVATE virtuasaturn)
     add_dependencies(vdp2_frame_contract vdp2_frame_fixture)

@@ -95,7 +95,138 @@ static int access_refusals(void) {
     CHECK(m->smpc_oreg[2]==0xfb && m->smpc_sf==0 && m->smpc_sr==0xcc);
     free(before); vs_instance_destroy(&m); return 1;
 }
-int main(void) {
+static int advance(vs_instance *m,uint64_t target,int uneven) {
+    const uint64_t chunks[]={1,7,31,2,509}; size_t i=0; vs_advance_result r;
+    while(m->diagnostic_ticks<target) {
+        uint64_t n=uneven?chunks[i++%5]:4096;
+        if(n>target-m->diagnostic_ticks) n=target-m->diagnostic_ticks;
+        CHECK(vs_instance_advance(m,n,&r)==VS_OK && r.consumed_ticks==n &&
+              r.fault_kind==VS_GUEST_FAULT_NONE && r.stop_reason==VS_ADVANCE_STOP_BUDGET_EXHAUSTED);
+    }
+    return 1;
+}
+static int prepare(vs_instance **m,const uint8_t *image,size_t size,uint32_t buttons,int release) {
+    vs_input_event events[]={{0,buttons},{4096,0}};
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD,m)==VS_OK);
+    CHECK(vs_instance_load_direct(*m,image,size,BASE,BASE)==VS_OK);
+    CHECK(vs_instance_schedule_input(*m,events,release?2:1)==VS_OK);
+    events[0].buttons=0xdeadbeef; events[1].timestamp=0; /* copied caller storage */
+    return 1;
+}
+static int source_path(const uint8_t *image,size_t size,int wrong_report,int wrong_pixel,int no_effect) {
+    static const uint8_t vectors[][2]={{0xef,0xff},{0xdf,0xff},{0xbf,0xff},{0x7f,0xff},
+        {0xf7,0xff},{0xfb,0xff},{0xfe,0xff},{0xfd,0xff},{0xff,0xbf},{0xff,0xdf},
+        {0xff,0xef},{0xff,0xf7},{0xff,0x7f},{0,7},{0xff,0xff}};
+    uint8_t bytes[24],other[24],frame[FRAME_BYTES],second[FRAME_BYTES];
+    vs_video_frame_info info,other_info;
+    for(size_t bit=0;bit<15;++bit) {
+        vs_instance *m=NULL;
+        CHECK(prepare(&m,image,size,bit<13?(1U<<bit):(bit==13?0x1fffU:0),0));
+        CHECK(advance(m,1024,0));
+        CHECK(vs_instance_read_memory(m,RESULT,bytes,sizeof bytes)==VS_OK);
+        CHECK(bytes[0]==0 && bytes[1]==0xcc && bytes[2]==0xf1 && bytes[3]==2);
+        CHECK(bytes[4]==vectors[bit][0] && bytes[5]==vectors[bit][1]);
+        CHECK(read_u32_be(bytes+8)==1 && read_u32_be(bytes+20)==(bit==14?0U:1U));
+        CHECK(vs_instance_copy_video_frame(m,frame,sizeof frame,&info)==VS_OK);
+        CHECK(frame[0]==(bit==14?0:3) && frame[1]==(bit==14?0:0xe0));
+        vs_instance_destroy(&m);
+    }
+    vs_instance *a=NULL,*b=NULL;
+    CHECK(prepare(&a,image,size,no_effect?0:1U<<5,1));
+    CHECK(prepare(&b,image,size,no_effect?0:1U<<5,1));
+    const uint64_t times[]={1024,4096,8192};
+    const uint32_t phases[]={1,2,3}; const uint16_t colors[]={0x03e0,0x03ff,0x7c00};
+    for(size_t stage=0;stage<3;++stage) {
+        CHECK(advance(a,times[stage],0) && advance(b,times[stage],1));
+        CHECK(vs_instance_read_memory(a,RESULT,bytes,sizeof bytes)==VS_OK);
+        CHECK(vs_instance_read_memory(b,RESULT,other,sizeof other)==VS_OK && memcmp(bytes,other,sizeof bytes)==0);
+        CHECK(bytes[4]==(stage==2?0xff:(wrong_report?0xfa:0xfb)) && bytes[5]==0xff);
+        CHECK(read_u32_be(bytes+20)==phases[stage]);
+        CHECK(read_u32_be(bytes+8)==stage+1 && read_u32_be(bytes+12)==(stage==0?1U:2U) &&
+              read_u32_be(bytes+16)==(stage==2?1U:0U));
+        CHECK(vs_instance_copy_video_frame(a,frame,sizeof frame,&info)==VS_OK);
+        CHECK(vs_instance_copy_video_frame(b,second,sizeof second,&other_info)==VS_OK);
+        CHECK(info.frame_id==times[stage]/1024 && info.frame_id==other_info.frame_id && memcmp(frame,second,sizeof frame)==0);
+        const uint16_t color=(uint16_t)(colors[stage]+(wrong_pixel?1U:0U));
+        CHECK(frame[0]==(uint8_t)(color>>8) && frame[1]==(uint8_t)color);
+        for(size_t pixel=2;pixel<sizeof frame;++pixel) CHECK(frame[pixel]==0);
+    }
+    vs_instance_destroy(&a); vs_instance_destroy(&b); return 1;
+}
+static int scheduling_and_lifecycle(void) {
+    uint8_t image[1024];size_t size=literal_guest(image); vs_instance *m=NULL,*before=malloc(sizeof *before);
+    CHECK(before!=NULL && vs_instance_create(VS_PROFILE_DIRECT_LOAD,&m)==VS_OK);
+    CHECK(vs_instance_load_direct(m,image,size,BASE,BASE)==VS_OK);
+    vs_input_event exact[]={{56,1U<<5},{57,0}};
+    CHECK(vs_instance_schedule_input(m,exact,2)==VS_OK);
+    CHECK(advance(m,56,0)); CHECK(!m->smpc_pending);
+    vs_advance_result r; CHECK(vs_instance_advance(m,0,&r)==VS_OK && r.consumed_ticks==0);
+    CHECK(advance(m,57,0)); CHECK(m->smpc_pending && m->smpc_snapshot==(1U<<5) && m->smpc_sf==1);
+    CHECK(advance(m,58,0)); CHECK(!m->smpc_pending && m->logical_buttons==0 && m->smpc_oreg[2]==0xfb);
+    CHECK(issue(m)); CHECK(advance(m,60,0)); CHECK(m->smpc_oreg[2]==0xff);
+    const vs_input_event bad[][2]={{{60,0x2000},{61,0}},{{59,0},{61,0}},{{UINT64_MAX,0},{61,0}},{{60,1},{60,0}}};
+    for(size_t i=0;i<4;++i) {
+        *before=*m; CHECK(vs_instance_schedule_input(m,bad[i],2)==VS_INVALID_ARGUMENT);
+        CHECK(memcmp(m,before,sizeof *m)==0);
+    }
+    *before=*m; CHECK(vs_instance_schedule_input(m,NULL,1)==VS_INVALID_ARGUMENT);
+    CHECK(vs_instance_schedule_input(NULL,NULL,0)==VS_INVALID_ARGUMENT);
+    CHECK(vs_instance_schedule_input(m,NULL,0)==VS_OK && memcmp(m,before,sizeof *m)==0);
+    vs_input_event events[VS_SHARED_INPUT_CAPACITY];
+    for(size_t i=0;i<VS_SHARED_INPUT_CAPACITY;++i) events[i]=(vs_input_event){100+i,1};
+    CHECK(vs_instance_schedule_input(m,events,VS_SHARED_INPUT_CAPACITY)==VS_OK);
+    *before=*m; CHECK(vs_instance_schedule_input(m,events,1)==VS_LIMIT_EXCEEDED);
+    CHECK(memcmp(m,before,sizeof *m)==0);
+    CHECK(vs_instance_reset(m)==VS_OK);
+    vs_input_event one={100,1}; CHECK(vs_instance_schedule_input(m,&one,1)==VS_OK);
+    *before=*m; CHECK(vs_instance_schedule_input(m,&one,1)==VS_INVALID_ARGUMENT && memcmp(m,before,sizeof *m)==0);
+    for(unsigned op=0;op<2;++op) {
+        CHECK(vs_instance_load_direct(m,image,size,BASE,BASE)==VS_OK);
+        m->logical_buttons=1; CHECK(issue(m)); CHECK(vs_instance_schedule_input(m,&one,1)==VS_OK);
+        *before=*m; CHECK(vs_instance_load_direct(m,image,size,BASE+1,BASE)==VS_INVALID_ARGUMENT);
+        CHECK(memcmp(m,before,sizeof *m)==0);
+        memset(&r,0xa5,sizeof r);vs_advance_result guard=r;
+        CHECK(vs_instance_advance(m,4097,&r)==VS_LIMIT_EXCEEDED && memcmp(&r,&guard,sizeof r)==0 && memcmp(m,before,sizeof *m)==0);
+        if(op) CHECK(vs_instance_reset(m)==VS_OK);
+        else CHECK(vs_instance_load_direct(m,image,size,BASE,BASE)==VS_OK);
+        CHECK(!m->logical_buttons && !m->input_count && !m->smpc_pending && !m->smpc_sf && !m->smpc_sr);
+        CHECK(m->smpc_oreg[0]==0 && m->smpc_oreg[2]==0);
+    }
+    CHECK(vs_instance_load_direct(m,image,size,BASE,BASE)==VS_OK);
+    m->diagnostic_ticks=UINT64_MAX-1; m->instructions=UINT64_MAX-1;
+    CHECK(issue(m)); *before=*m; memset(&r,0xa5,sizeof r); vs_advance_result guard=r;
+    CHECK(vs_instance_advance(m,2,&r)==VS_OVERFLOW && memcmp(m,before,sizeof *m)==0 && memcmp(&r,&guard,sizeof r)==0);
+    free(before);vs_instance_destroy(&m);return 1;
+}
+static int guest_faults(void) {
+    const uint32_t addresses[]={0x20100062,0x20100064,0x20100021,0x20100060,0x00100063,0x20100063};
+    const uint16_t opcodes[]={0x2100,0x2100,0x2100,0x2102,0x2100,0x2101};
+    for(size_t i=0;i<6;++i) {
+        uint8_t image[24]={0}; vs_instance *m=NULL; vs_advance_result r;
+        const uint16_t code[]={0xd103,0xd004,opcodes[i],0xaffe,0x0009,0x0009,0x0009,0x0009};
+        for(size_t w=0;w<8;++w) write_u16_be(image+2*w,code[w]);
+        write_u32_be(image+16,addresses[i]);write_u32_be(image+20,1);
+        CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD,&m)==VS_OK);
+        CHECK(vs_instance_load_direct(m,image,sizeof image,BASE,BASE)==VS_OK);
+        CHECK(vs_instance_advance(m,8,&r)==VS_OK && r.consumed_ticks==3 && r.total_ticks==3);
+        CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT && r.fault_address==addresses[i] &&
+              r.fault_pc==BASE+4 && r.fault_opcode==opcodes[i] && r.fault_address_valid && r.fault_opcode_valid);
+        CHECK(r.fault_kind==(i==5?VS_GUEST_FAULT_DATA_ALIGNMENT:VS_GUEST_FAULT_DATA_RANGE));
+        CHECK(m->smpc_sf==0 && !m->smpc_pending && m->smpc_sr==0);
+        uint8_t guard=0xa5;CHECK(vs_instance_read_memory(m,0x20100063,&guard,1)==VS_INVALID_ARGUMENT && guard==0xa5);
+        vs_instance_destroy(&m);
+    }
+    return 1;
+}
+int main(int argc,char **argv) {
     if(!run_literal(0)||!run_literal(1U<<5)||!access_refusals()) return 1;
-    puts("SMPC literal guest report and pixel passed"); return 0;
+    if(argc<2) return 2;
+    uint8_t image[65537];FILE *file=fopen(argv[1],"rb"); if(!file) return 2;
+    size_t size=fread(image,1,sizeof image,file);int error=ferror(file);if(fclose(file)) error=1;
+    if(error||size!=440) return 2;
+    int wrong_report=argc==3 && strcmp(argv[2],"--wrong-report")==0;
+    int wrong_pixel=argc==3 && strcmp(argv[2],"--wrong-pixel")==0;
+    int no_effect=argc==3 && strcmp(argv[2],"--no-input-effect")==0;
+    if(!source_path(image,size,wrong_report,wrong_pixel,no_effect)||!scheduling_and_lifecycle()||!guest_faults()) return 1;
+    puts("SMPC literal/source guest reports, input boundaries, lifecycle and pixels passed"); return 0;
 }

@@ -21,6 +21,10 @@ sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_SPECS = {
+    "smpc-pad": {
+        "directory": ROOT / "tests/fixtures/smpc-pad",
+        "linker": ROOT / "tests/fixtures/sh2-tracer/workram-h.ld",
+    },
     "sh2-tracer": {
         "directory": ROOT / "tests/fixtures/sh2-tracer",
         "linker": ROOT / "tests/fixtures/sh2-tracer/workram-h.ld",
@@ -560,8 +564,24 @@ def validate_manifest(manifest: dict[str, object], source: bytes, linker: bytes,
         validate_tracer_manifest(manifest, source, linker)
     elif fixture == "vdp2-frame":
         validate_vdp2_manifest(manifest, source, linker)
+    elif fixture == "smpc-pad":
+        validate_smpc_manifest(manifest, source, linker)
     else:
         raise AdmissionError("unsupported_fixture")
+
+
+def validate_smpc_manifest(manifest: dict[str, object], source: bytes, linker: bytes) -> None:
+    identity = manifest["source_identity"]
+    require(manifest["schema_version"] == 1 and manifest["fixture_name"] == "original-sh2-smpc-pad", "smpc_manifest_identity")
+    require(identity["program"] == "tests/fixtures/smpc-pad/program.s" and
+            identity["program_sha256"] == sha256_bytes(source) and
+            identity["linker_script_sha256"] == sha256_bytes(linker), "smpc_source_identity")
+    provenance = manifest["toolchain_provenance"]
+    require(provenance["version"] == EXPECTED_VERSION and provenance["archive_sha256"] ==
+            "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff", "smpc_tool_identity")
+    require(manifest["expected_output"] == {"report": [0,204,241,2,255,255],
+            "pixels": {"idle": "0000", "press": "03e0", "hold": "03ff", "release": "7c00"}}, "smpc_oracle_mismatch")
+    require(manifest["command"] == {"sf": 1,"ireg": [0,202,240],"comreg": 16}, "smpc_command_mismatch")
 
 
 def validate_vdp2_golden_opcodes(listing: str) -> list[dict[str, object]]:
@@ -606,6 +626,25 @@ def verify_product(directory: Path, manifest: dict[str, object], versions: dict[
                    fixture: str = "sh2-tracer") -> dict[str, object]:
     if fixture == "vdp2-frame":
         return verify_vdp2_product(directory, manifest, versions)
+    if fixture == "smpc-pad":
+        binary = bounded_read(directory / "program.bin", IMAGE_CAPACITY)
+        layout = parse_layout(bounded_text(directory / "program.map"), len(binary))
+        validate_layout(layout)
+        header = bounded_text(directory / "readelf.txt")
+        validate_header(header)
+        validate_readelf_symbols(header, layout)
+        validate_sections(bounded_text(directory / "sections.txt"), layout)
+        validate_load_segment(header, len(binary))
+        instructions = parse_listing(bounded_text(directory / "program.lst"))
+        for word in (0x2100,0x6010,0x2101,0x3020):
+            require(any(item["word"] == word for item in instructions), "smpc_golden_opcode_missing")
+        identity = manifest["memory_contract"]["image_identity"]
+        raw_hash = sha256_bytes(binary)
+        elf_hash = sha256_bytes(bounded_read(directory / "program.elf", 4*1024*1024))
+        require(identity == {"program_bin_bytes": len(binary),"program_bin_sha256": raw_hash,
+                            "program_elf_sha256": elf_hash}, "smpc_product_identity")
+        return dict(layout=layout,binary_sha256=raw_hash,elf_sha256=elf_hash,
+                    binary_size=len(binary),instruction_words=len(instructions),versions=versions)
     binary = bounded_read(directory / "program.bin", IMAGE_CAPACITY)
     listing = bounded_text(directory / "program.lst")
     map_text = bounded_text(directory / "program.map")
@@ -827,8 +866,21 @@ def main(argv: list[str] | None = None) -> int:
                     "readelf": bounded_text(output / "readelf.txt"),
                     "raw_size": first["binary_size"],
                 })
-            else:
+            elif args.fixture == "vdp2-frame":
                 self_tests = run_vdp2_self_tests(manifest, source, linker)
+            else:
+                self_tests = run_self_tests({"layout": first["layout"],
+                    "map": bounded_text(output / "program.map"),
+                    "readelf": bounded_text(output / "readelf.txt"),"raw_size": first["binary_size"]})
+                for field in ("report", "pixels"):
+                    mutated = json.loads(json.dumps(manifest))
+                    mutated["expected_output"][field] = None
+                    try:
+                        validate_smpc_manifest(mutated, source, linker)
+                    except AdmissionError:
+                        self_tests.append("reject_changed_" + field)
+                    else:
+                        raise AdmissionError("smpc_wrong_expectation_accepted")
         evidence: dict[str, object] = {
             "schema_version": 1,
             "status": "admitted" if args.verify else "built_not_admitted",
