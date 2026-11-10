@@ -1,0 +1,11 @@
+# Current-milestone execution routing
+
+## Bounded local efficiency change
+
+Phase2 plan summaries record 24 and 28 minutes of substantive execution; warm canonical native/sanitizer checks take 1.57 and 2.35 seconds. Model execution and handoff dominate the local critical path. No cache, dependency, concurrency job or check removal addresses that bottleneck.
+
+For substantive executor work in remaining current-milestone Phases3–5 only, use the installed supported per-agent config: `model_overrides.gsd-executor = gpt-6.1-sol`, `effort.agent_overrides.gsd-executor = high`. The installed resolver confirms this exact paired result. Narrow researchers/checkers retain current Luna routing. Do not alter an active executor or its ownership. This reversible project setting does not install a runtime or start an external service.
+
+Both keys were absent before this scoped change. Remove those two keys after Phase5 execution/qualification and before milestone closeout; do not carry the temporary routing into a new milestone without evaluating measured results. All plan/check/review/security/verification gates and publication stops remain in force.
+
+The owner preference recommends Luna for lightweight delegated work; substantive core implementation has different reasoning/runtime needs. This is an authorized measured local execution-efficiency choice, not an assertion that the change already reduced elapsed time. Record actual later elapsed evidence before drawing that conclusion.
