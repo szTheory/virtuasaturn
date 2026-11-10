@@ -30,22 +30,22 @@ PLAY-01 normal boot is not silently redefined as direct loading.
   assembler/linker recipe, with source/tool revisions, image identity, component
   provenance, local-use rights status and independent expectation sources in a
   manifest; no firmware, SDK, IP.BIN or protected media is an input.
-- [ ] **PROF-03**: An integrator can query a distinct direct-RAM-loaded profile
+- [x] **PROF-03**: An integrator can query a distinct direct-RAM-loaded profile
   naming the CPU/device subset, entry/initial state, area/video uncertainties,
   output availability and unsupported firmware/IPL/CD/audio/peripheral behavior,
   without changing the diagnostic profiles' claims.
-- [ ] **LOAD-01**: A caller can copy a bounded guest image into the selected
+- [x] **LOAD-01**: A caller can copy a bounded guest image into the selected
   WorkRAM-H range and start it at a validated aligned entry, with documented
   register/stack/reset state and mutation-free refusals for invalid images,
   addresses, entries and sizes.
 
 ### Real guest execution and compatibility
 
-- [ ] **CORE-05**: An original guest executes the documented master SH-2
+- [x] **CORE-05**: An original guest executes the documented master SH-2
   instruction/control-flow and memory/bus subset and writes independently
   expected semantic results through actual guest instructions; unknown opcodes,
   unsupported addresses, alignment errors and guest faults stop explicitly.
-- [ ] **CORE-06**: A caller can run the direct-load profile with finite work
+- [x] **CORE-06**: A caller can run the direct-load profile with finite work
   budgets and exact consumed-time/stop reporting under a documented deterministic
   model schedule, including counter limits and refusal postconditions; model
   ticks and frames are not advertised as hardware cycle accuracy.
@@ -174,10 +174,10 @@ does not mark partial evidence complete or postpone cross-phase checks.
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | EVID-02 | Phase 9 | Pending |
-| PROF-03 | Phase 6 | Pending |
-| LOAD-01 | Phase 6 | Pending |
-| CORE-05 | Phase 6 | Pending |
-| CORE-06 | Phase 6 | Pending |
+| PROF-03 | Phase 6 | Complete |
+| LOAD-01 | Phase 6 | Complete |
+| CORE-05 | Phase 6 | Complete |
+| CORE-06 | Phase 6 | Complete |
 | CORE-07 | Phase 10 | Pending |
 | VIDEO-02 | Phase 7 | Pending |
 | VIDEO-03 | Phase 7 | Pending |

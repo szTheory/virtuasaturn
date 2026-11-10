@@ -45,11 +45,11 @@ The selected route follows [research synthesis](research/SUMMARY.md) and the 24 
   2. A caller can copy a bounded image into the declared WorkRAM-H range and start at a validated aligned entry; invalid image, address, entry and size requests preserve the specified state and caller storage.
   3. An original tracer built with the locally validated pinned SH-2 tools produces independently expected guest stores through the shared generic decoder and source-supported memory/bus operations; unsupported opcodes/addresses, alignment errors and guest faults produce explicit stops.
   4. Finite public advance requests report exact consumed model time and stops, including budget/counter limits and mutation-free refusals, without claiming hardware cycle accuracy.
-**Plans**: 1/3 plans executed
+**Plans**: 2/3 plans executed
 
 Plans:
 - [x] 06-01-PLAN.md — Public literal direct-load tracer and original offline assembled-fixture admission
-- [ ] 06-02-PLAN.md — Assembled generic CPU/bus, delay-slot and exact refusal/time contract
+- [x] 06-02-PLAN.md — Assembled generic CPU/bus, delay-slot and exact refusal/time contract
 - [ ] 06-03-PLAN.md — Headless evidence, failure controls and canonical native/sanitizer qualification
 
 **Research gate**: Before implementation, validate the candidate build-only GNU SH-2 Binutils on the observed macOS host and pin its source/revision, build recipe, emitted opcodes, linker map and image bounds. Resolve conflicting proposed entry addresses, RAM reservations, aliases, bus widths, entry/register/stack/reset state, admitted opcode semantics and delay slots from exact manual sections. Tool failure requires revisiting tooling before adding dependencies; an upstream target listing alone is insufficient evidence.
@@ -118,7 +118,7 @@ Use tracer-first vertical increments with observable guest output, source-derive
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 6. Direct-load Profile and SH-2 Tracer | 1/3 | In Progress | - |
+| 6. Direct-load Profile and SH-2 Tracer | 2/3 | In Progress | - |
 | 7. Guest-configured VDP2 Frames | 0/TBD | Not started | - |
 | 8. Guest-visible SMPC Pad | 0/TBD | Not started | - |
 | 9. Original Game and AppKit Play | 0/TBD | Not started | - |

@@ -5,16 +5,16 @@ milestone_name: Rights-cleared playable Saturn route
 current_phase: 06
 current_phase_name: Direct-load Profile and SH-2 Tracer
 status: executing
-stopped_at: Completed 06-01-PLAN.md
-last_updated: "2026-11-10T17:01:54.257Z"
+stopped_at: Completed 06-02-PLAN.md
+last_updated: "2026-11-10T17:51:44.104Z"
 last_activity: 2026-11-10
 last_activity_desc: Phase 06 execution started
-state_head: fa6060cdd9c661d1751d5e605ef8a4f1426e3e02
+state_head: 4b6914c1e428559b6f224eb7101625fcee49541b
 progress:
   total_phases: 5
   completed_phases: 0
   total_plans: 3
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-10)
 ## Current Position
 
 Phase: 06 (Direct-load Profile and SH-2 Tracer) — EXECUTING
-Plan: 2 of 3
+Plan: 3 of 3
 Status: Ready to execute
 Last activity: 2026-11-10 — Phase 06 execution started
 
@@ -45,6 +45,7 @@ Progress: [░░░░░░░░░░] 0%
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 06 P01 | 37 min | 2 tasks | 9 files |
+| Phase 06 P02 | 40m | 1 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -62,6 +63,8 @@ Full decisions and verified v1.0 contracts remain in [PROJECT.md](PROJECT.md), [
 - [Phase 06]: The direct-load profile uses a private 1 MiB WorkRAM-H backing, 64 KiB image cap, canonical/cache-through aliases, and a reserved 64 KiB stack without assuming 32 MiB mirroring.
 - [Phase 06]: The original tracer uses offline pinned GNU Binutils 2.47.20260726 with manual-derived opcode/result expectations and explicit source/tool provenance.
 - [Phase 06]: Plan 06-01 is a partial Phase 6 slice; CPU expansion, full fixture execution and headless evidence remain open.
+- [Phase 06]: Keep new instruction, bus and delay behavior gated to the direct-load profile in the existing private decoder.
+- [Phase 06]: Implement CMP/GE as signed Rn >= Rm and keep fixture expectations independent of emulator output.
 
 ### Pending Todos
 
@@ -85,8 +88,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-10T17:01:54.241Z
-Stopped at: Completed 06-01-PLAN.md
+Last session: 2026-11-10T17:51:44.067Z
+Stopped at: Completed 06-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
