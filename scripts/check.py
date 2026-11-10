@@ -19,7 +19,7 @@ REQUIRED={"headless_interaction_record","lifecycle_headless","headless_diagnosti
           "lifecycle_contract","profile_contract","output_capabilities","execution_contract",
           "execution_overflow","shared_machine_contract","media_contract","persistence_contract",
           "direct_load_contract","direct_load_assembled","sh2_tracer_fixture_contract",
-          "headless_tracer_record","installed_consumer","vdp2_frame_contract"}
+          "headless_tracer_record","installed_consumer","vdp2_frame_contract","smpc_contract"}
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()

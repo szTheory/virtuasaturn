@@ -1,0 +1,13 @@
+{
+  "command": "ctest --test-dir build/native -R ^smpc_contract$ --output-on-failure --output-junit smpc-red.xml",
+  "exitCode": 8,
+  "output": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite name=\"Darwin-cc\"\n\ttests=\"1\"\n\tfailures=\"1\"\n\tdisabled=\"0\"\n\tskipped=\"0\"\n\thostname=\"Mac.cable.rcn.com\"\n\ttime=\"0\"\n\ttimestamp=\"2026-11-10T16:07:37\"\n\t>\n\t<testcase name=\"smpc_contract\" classname=\"smpc_contract\" time=\"0.323651\" status=\"fail\">\n\t\t<failure message=\"Failed\"/>\n\t\t<properties/>\n\t\t<system-out>smpc_contract:53: vs_instance_schedule_input(machine,&amp;event,1)==VS_OK\n</system-out>\n\t</testcase>\n</testsuite>\n",
+  "targetTest": "smpc_contract",
+  "targetFile": "tests/smpc_contract.c",
+  "expected": "profile-3 event accepted with VS_OK",
+  "actual": "VS_UNSUPPORTED",
+  "reportPath": "build/native/smpc-red.xml",
+  "runStartedAt": "2026-11-10T21:08:00Z",
+  "reportModifiedAt": 1794344857.7553132,
+  "semanticAssessment": "Target executes and fails on missing planned profile-3 input admission before device support."
+}

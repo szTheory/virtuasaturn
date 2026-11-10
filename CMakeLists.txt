@@ -225,6 +225,10 @@ if(BUILD_TESTING)
     set_tests_properties(direct_load_contract PROPERTIES TIMEOUT 10)
 
     add_executable(vdp2_frame_contract tests/vdp2_frame_contract.c)
+    add_executable(smpc_contract tests/smpc_contract.c)
+    target_include_directories(smpc_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    add_test(NAME smpc_contract COMMAND smpc_contract)
+    set_tests_properties(smpc_contract PROPERTIES TIMEOUT 10)
     target_link_libraries(vdp2_frame_contract PRIVATE virtuasaturn)
     add_dependencies(vdp2_frame_contract vdp2_frame_fixture)
     add_test(NAME vdp2_frame_contract
