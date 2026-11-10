@@ -59,6 +59,28 @@ static uint16_t read_u16_be(const uint8_t *bytes)
     return (uint16_t)(((uint16_t)bytes[0] << 8) | (uint16_t)bytes[1]);
 }
 
+static uint32_t read_u32_be(const uint8_t *bytes)
+{
+    return ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) |
+           ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
+}
+
+static uint32_t sign_extend_imm8(uint8_t immediate)
+{
+    uint32_t value = (uint32_t)immediate;
+
+    if ((immediate & UINT8_C(0x80)) != 0U) {
+        value |= UINT32_C(0xffffff00);
+    }
+    return value;
+}
+
+static void charge_dispatch(vs_instance *instance, uint64_t *consumed)
+{
+    instance->diagnostic_ticks += UINT64_C(1);
+    *consumed += UINT64_C(1);
+}
+
 static void write_u32_be(uint8_t *bytes, uint32_t value)
 {
     bytes[0] = (uint8_t)(value >> 24);
@@ -196,6 +218,7 @@ vs_status vs_instance_reset(vs_instance *instance)
     }
 
     instance->reset_generation += UINT64_C(1);
+    clear_execution_state(instance);
     return VS_OK;
 }
 
@@ -324,14 +347,10 @@ vs_status vs_instance_advance(vs_instance *instance,
 
         if ((opcode & UINT16_C(0xf000)) == UINT16_C(0xe000)) {
             uint8_t immediate = (uint8_t)(opcode & UINT16_C(0x00ff));
-            uint32_t value = (uint32_t)immediate;
-            if ((immediate & UINT8_C(0x80)) != 0U) {
-                value |= UINT32_C(0xffffff00);
-            }
+            uint32_t value = sign_extend_imm8(immediate);
+            charge_dispatch(instance, &consumed);
             instance->registers[n] = value;
             instance->pc += UINT32_C(2);
-            instance->diagnostic_ticks += UINT64_C(1);
-            consumed += UINT64_C(1);
         } else if ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x2002)) {
             uint32_t address = instance->registers[n];
             if ((address & UINT32_C(3)) != 0U) {
@@ -344,14 +363,41 @@ vs_status vs_instance_advance(vs_instance *instance,
                              fault_pc, opcode, UINT32_C(1), address, UINT32_C(1));
                 break;
             }
+            charge_dispatch(instance, &consumed);
             write_u32_be(&instance->memory[address], instance->registers[m]);
             instance->pc += UINT32_C(2);
-            instance->diagnostic_ticks += UINT64_C(1);
-            consumed += UINT64_C(1);
-        } else if (opcode == UINT16_C(0x001b)) {
+        } else if ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x6003)) {
+            charge_dispatch(instance, &consumed);
+            instance->registers[n] = instance->registers[m];
             instance->pc += UINT32_C(2);
-            instance->diagnostic_ticks += UINT64_C(1);
-            consumed += UINT64_C(1);
+        } else if ((opcode & UINT16_C(0xf000)) == UINT16_C(0x7000)) {
+            uint8_t immediate = (uint8_t)(opcode & UINT16_C(0x00ff));
+            charge_dispatch(instance, &consumed);
+            instance->registers[n] += sign_extend_imm8(immediate);
+            instance->pc += UINT32_C(2);
+        } else if ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x6002)) {
+            uint32_t address = instance->registers[m];
+            uint32_t value;
+            if ((address & UINT32_C(3)) != 0U) {
+                charge_fault(instance, &consumed, VS_GUEST_FAULT_DATA_ALIGNMENT,
+                             fault_pc, opcode, UINT32_C(1), address, UINT32_C(1));
+                break;
+            }
+            if (!memory_range_valid(address, 4U)) {
+                charge_fault(instance, &consumed, VS_GUEST_FAULT_DATA_RANGE,
+                             fault_pc, opcode, UINT32_C(1), address, UINT32_C(1));
+                break;
+            }
+            value = read_u32_be(&instance->memory[address]);
+            charge_dispatch(instance, &consumed);
+            instance->registers[n] = value;
+            instance->pc += UINT32_C(2);
+        } else if (opcode == UINT16_C(0x0009)) {
+            charge_dispatch(instance, &consumed);
+            instance->pc += UINT32_C(2);
+        } else if (opcode == UINT16_C(0x001b)) {
+            charge_dispatch(instance, &consumed);
+            instance->pc += UINT32_C(2);
             instance->waiting_for_interrupt = UINT32_C(1);
             break;
         } else {
