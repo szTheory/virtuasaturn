@@ -115,6 +115,10 @@ profiles:
 - PC-relative `MOV.W` and `MOV.L` literal loads;
 - `CMP/EQ Rm,Rn`, signed `CMP/GE Rm,Rn`, `BT`, `BF`, `BRA`, `BSR`,
   `JSR @Rn`, `RTS`, `NOP`, and `SLEEP`.
+- Profile 3 also admits exact `TST #imm8,R0` (`C800 | imm8`): zero-extend
+  the immediate, set T iff its intersection with R0 is zero, and preserve R0.
+  This game-required form follows Renesas §6.1.70 and §4.2; profiles 1/2
+  remain unchanged, with literal opcode/operand checks in `execution_contract`.
 
 Arithmetic uses unsigned 32-bit wraparound. `CMP/GE Rm,Rn` sets T exactly when
 signed `Rn >= Rm`; the comparison implementation maps signed ordering to

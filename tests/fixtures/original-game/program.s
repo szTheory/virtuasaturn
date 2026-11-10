@@ -123,37 +123,120 @@ _start:
  bf .L_WAIT_DONE
  mov.l .L_OREG,r1
  mov.b @r1,r0
+ mov r0,r3
  mov #0,r14
- mov #-65,r3
- cmp/eq r3,r0
- bf .L_NOT_LEFT
- mov #4,r14
-.L_NOT_LEFT:
- mov #-5,r3
- cmp/eq r3,r0
+ tst #64,r0
+ bf .L_NO_LEFT
+ add #4,r14
+.L_NO_LEFT:
+ mov r3,r0
+ tst #128,r0
+ bf .L_NO_RIGHT
+ add #8,r14
+.L_NO_RIGHT:
+ mov r3,r0
+ tst #8,r0
+ bf .L_NO_START
+ add #16,r14
+.L_NO_START:
+ mov r3,r0
+ tst #4,r0
  bf .L_DECODED
- mov #32,r14
+ add #32,r14
 .L_DECODED:
- cmp/eq r12,r14
- bt .L_PUBLISH
+ mov #0,r15
+ mov r14,r0
+ tst #16,r0
+ bt .L_NOT_RESTART
+ mov r12,r0
+ tst #16,r0
+ bf .L_NOT_RESTART
+ mov #1,r8
+ mov #0,r9
+ mov #0,r10
+ mov #0,r11
+ mov #0,r13
  mov r14,r12
- mov #4,r3
- cmp/eq r3,r14
- bf .L_COLLECT
- mov #0,r8
  bra .L_DRAW
  nop
-.L_COLLECT:
- mov #32,r3
- cmp/eq r3,r14
- bf .L_PUBLISH
+.L_NOT_RESTART:
+ cmp/eq r2,r11
+ bt .L_PLAYING
+ bra .L_FINISH_RULES
+ nop
+.L_PLAYING:
+ mov r14,r0
+ tst #4,r0
+ bt .L_RIGHT
+ tst #8,r0
+ bf .L_COLLECT
+ mov r12,r0
+ tst #4,r0
+ bf .L_COLLECT
  cmp/eq r2,r8
- bf .L_PUBLISH
- mov #1,r9
- mov #1,r10
+ bt .L_COLLECT
+ add #-1,r8
+ mov #1,r15
+ bra .L_COLLECT
+ nop
+.L_RIGHT:
+ mov r14,r0
+ tst #8,r0
+ bt .L_COLLECT
+ mov r12,r0
+ tst #8,r0
+ bf .L_COLLECT
+ mov #3,r3
+ cmp/eq r3,r8
+ bt .L_COLLECT
+ add #1,r8
+ mov #1,r15
+.L_COLLECT:
+ mov r14,r0
+ tst #32,r0
+ bt .L_FINISH_RULES
+ mov r12,r0
+ tst #32,r0
+ bf .L_FINISH_RULES
+ mov #1,r3
+ cmp/eq r3,r8
+ bt .L_FINISH_RULES
+ mov r9,r0
+ cmp/eq r2,r8
+ bf .L_TOKEN2
+ tst #1,r0
+ bf .L_FINISH_RULES
+ add #1,r9
+ bra .L_COLLECTED
+ nop
+.L_TOKEN2:
+ mov #2,r3
+ cmp/eq r3,r8
+ bf .L_TOKEN3
+ tst #4,r0
+ bf .L_FINISH_RULES
+ add #4,r9
+ bra .L_COLLECTED
+ nop
+.L_TOKEN3:
+ tst #8,r0
+ bf .L_FINISH_RULES
+ add #8,r9
+.L_COLLECTED:
+ add #1,r10
+ mov #1,r15
+ mov #3,r3
+ cmp/eq r3,r10
+ bf .L_FINISH_RULES
+ mov #1,r11
+.L_FINISH_RULES:
+ mov r14,r12
+ cmp/eq r2,r15
+ bt .L_PUBLISH
  bra .L_DRAW
  nop
 .L_PUBLISH:
+ add #1,r13
  mov.l .L_RECORD,r1
  add #4,r1
  mov #1,r0
@@ -173,7 +256,6 @@ _start:
  mov.l .L_RECORD,r1
  mov.l .L_MAGIC,r0
  mov.l r0,@r1
- add #1,r13
  mov.l .L_DELAY,r3
  mov #0,r4
 .L_DELAY_LOOP:
@@ -219,8 +301,9 @@ _start:
  mov #8,r4
  bsr .L_RECT
  nop
- cmp/eq r2,r9
- bt .L_TOKEN0_DONE
+ mov r9,r0
+ tst #1,r0
+ bf .L_TOKEN0_DONE
  mov.l .L_RECTADDR4,r1
  mov.l .L_RECTCOLOR4,r0
  mov #8,r3
@@ -278,14 +361,24 @@ _start:
  mov #8,r4
  bsr .L_RECT
  nop
+ mov r9,r0
+ tst #4,r0
+ bf .L_TOKEN2_DONE
  mov.l .L_RECTADDR12,r1
  mov.l .L_RECTCOLOR12,r0
+ mov #8,r3
+ mov #8,r4
+ bsr .L_RECT
+ nop
+.L_TOKEN2_DONE:
+ mov.l .L_RECTADDR13,r1
+ mov.l .L_RECTCOLOR13,r0
  mov #48,r3
  mov #32,r4
  bsr .L_RECT
  nop
- mov.l .L_RECTADDR13,r1
- mov.l .L_RECTCOLOR13,r0
+ mov.l .L_RECTADDR14,r1
+ mov.l .L_RECTCOLOR14,r0
  mov #16,r3
  mov #16,r4
  bsr .L_RECT
@@ -293,50 +386,97 @@ _start:
  mov #3,r0
  cmp/eq r0,r8
  bf .L_PLAYER3_DONE
- mov.l .L_RECTADDR14,r1
- mov.l .L_RECTCOLOR14,r0
+ mov.l .L_RECTADDR15,r1
+ mov.l .L_RECTCOLOR15,r0
  mov #16,r3
  mov #16,r4
  bsr .L_RECT
  nop
 .L_PLAYER3_DONE:
- mov.l .L_RECTADDR15,r1
- mov.l .L_RECTCOLOR15,r0
- mov #8,r3
- mov #8,r4
- bsr .L_RECT
- nop
  mov.l .L_RECTADDR16,r1
  mov.l .L_RECTCOLOR16,r0
  mov #8,r3
  mov #8,r4
  bsr .L_RECT
  nop
- cmp/eq r2,r10
- bt .L_PIP0_DONE
+ mov r9,r0
+ tst #8,r0
+ bf .L_TOKEN3_DONE
  mov.l .L_RECTADDR17,r1
  mov.l .L_RECTCOLOR17,r0
  mov #8,r3
  mov #8,r4
  bsr .L_RECT
  nop
-.L_PIP0_DONE:
+.L_TOKEN3_DONE:
  mov.l .L_RECTADDR18,r1
  mov.l .L_RECTCOLOR18,r0
  mov #8,r3
  mov #8,r4
  bsr .L_RECT
  nop
+ mov #1,r3
+ cmp/ge r3,r10
+ bf .L_PIP0_DONE
  mov.l .L_RECTADDR19,r1
  mov.l .L_RECTCOLOR19,r0
  mov #8,r3
  mov #8,r4
  bsr .L_RECT
  nop
+.L_PIP0_DONE:
+ mov.l .L_RECTADDR20,r1
+ mov.l .L_RECTCOLOR20,r0
+ mov #8,r3
+ mov #8,r4
+ bsr .L_RECT
+ nop
+ mov #2,r3
+ cmp/ge r3,r10
+ bf .L_PIP1_DONE
+ mov.l .L_RECTADDR21,r1
+ mov.l .L_RECTCOLOR21,r0
+ mov #8,r3
+ mov #8,r4
+ bsr .L_RECT
+ nop
+.L_PIP1_DONE:
+ mov.l .L_RECTADDR22,r1
+ mov.l .L_RECTCOLOR22,r0
+ mov #8,r3
+ mov #8,r4
+ bsr .L_RECT
+ nop
+ mov #3,r3
+ cmp/ge r3,r10
+ bf .L_PIP2_DONE
+ mov.l .L_RECTADDR23,r1
+ mov.l .L_RECTCOLOR23,r0
+ mov #8,r3
+ mov #8,r4
+ bsr .L_RECT
+ nop
+.L_PIP2_DONE:
+ mov.l .L_RECTADDR24,r1
+ mov.l .L_RECTCOLOR24,r0
+ mov #64,r3
+ add r3,r3
+ mov #16,r4
+ bsr .L_RECT
+ nop
+ cmp/eq r2,r11
+ bt .L_BAR_DONE
+ mov.l .L_RECTADDR25,r1
+ mov.l .L_RECTCOLOR25,r0
+ mov #64,r3
+ add r3,r3
+ mov #16,r4
+ bsr .L_RECT
+ nop
+.L_BAR_DONE:
  bra .L_PUBLISH
  nop
 .L_RECT:
- /* Leaf: r1 address, r3 width, r4 height, r0 color. */
  mov r1,r5
  mov #0,r6
 .L_ROW:
@@ -364,9 +504,9 @@ _start:
 .L_RECTADDR2: .long 98730080
 .L_RECTCOLOR2: .long 32767
 .L_RECTADDR3: .long 98680936
-.L_RECTCOLOR3: .long 1023
+.L_RECTCOLOR3: .long 0
 .L_RECTADDR4: .long 98680936
-.L_RECTCOLOR4: .long 0
+.L_RECTCOLOR4: .long 1023
 .L_RECTADDR5: .long 98697408
 .L_RECTCOLOR5: .long 31744
 .L_RECTADDR6: .long 98730208
@@ -380,21 +520,33 @@ _start:
 .L_RECTADDR10: .long 98730336
 .L_RECTCOLOR10: .long 32767
 .L_RECTADDR11: .long 98681192
-.L_RECTCOLOR11: .long 1023
-.L_RECTADDR12: .long 98697664
-.L_RECTCOLOR12: .long 31744
-.L_RECTADDR13: .long 98730464
-.L_RECTCOLOR13: .long 0
+.L_RECTCOLOR11: .long 0
+.L_RECTADDR12: .long 98681192
+.L_RECTCOLOR12: .long 1023
+.L_RECTADDR13: .long 98697664
+.L_RECTCOLOR13: .long 31744
 .L_RECTADDR14: .long 98730464
-.L_RECTCOLOR14: .long 32767
-.L_RECTADDR15: .long 98681320
-.L_RECTCOLOR15: .long 1023
-.L_RECTADDR16: .long 98599184
-.L_RECTCOLOR16: .long 1057
-.L_RECTADDR17: .long 98599184
-.L_RECTCOLOR17: .long 992
-.L_RECTADDR18: .long 98599216
+.L_RECTCOLOR14: .long 0
+.L_RECTADDR15: .long 98730464
+.L_RECTCOLOR15: .long 32767
+.L_RECTADDR16: .long 98681320
+.L_RECTCOLOR16: .long 0
+.L_RECTADDR17: .long 98681320
+.L_RECTCOLOR17: .long 1023
+.L_RECTADDR18: .long 98599184
 .L_RECTCOLOR18: .long 1057
-.L_RECTADDR19: .long 98599248
-.L_RECTCOLOR19: .long 1057
+.L_RECTADDR19: .long 98599184
+.L_RECTCOLOR19: .long 992
+.L_RECTADDR20: .long 98599216
+.L_RECTCOLOR20: .long 1057
+.L_RECTADDR21: .long 98599216
+.L_RECTCOLOR21: .long 992
+.L_RECTADDR22: .long 98599248
+.L_RECTCOLOR22: .long 1057
+.L_RECTADDR23: .long 98599248
+.L_RECTCOLOR23: .long 992
+.L_RECTADDR24: .long 98631872
+.L_RECTCOLOR24: .long 0
+.L_RECTADDR25: .long 98631872
+.L_RECTCOLOR25: .long 992
 

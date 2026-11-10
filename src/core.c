@@ -1091,6 +1091,10 @@ static void step_cpu(vs_instance *instance, vs_cpu *cpu)
     } else if (direct_load && (opcode & UINT16_C(0xf00f)) == UINT16_C(0x3003)) {
         cpu->t = signed_ge_u32(cpu->registers[n], cpu->registers[m]) ?
                  UINT32_C(1) : UINT32_C(0);
+    } else if (direct_load && (opcode & UINT16_C(0xff00)) == UINT16_C(0xc800)) {
+        /* Renesas SH-2 6.1.70: zero-extended imm8; R0 is preserved. */
+        cpu->t = (cpu->registers[0] & (uint32_t)(opcode & UINT16_C(0x00ff))) == 0U ?
+                 UINT32_C(1) : UINT32_C(0);
     } else if (direct_load &&
                (((opcode & UINT16_C(0xff00)) == UINT16_C(0x8900)) ||
                 ((opcode & UINT16_C(0xff00)) == UINT16_C(0x8b00)))) {
