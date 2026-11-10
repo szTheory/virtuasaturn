@@ -9,3 +9,7 @@ For substantive executor work in remaining current-milestone Phases3–5 only, u
 Both keys were absent before this scoped change. Remove those two keys after Phase5 execution/qualification and before milestone closeout; do not carry the temporary routing into a new milestone without evaluating measured results. All plan/check/review/security/verification gates and publication stops remain in force.
 
 The owner preference recommends Luna for lightweight delegated work; substantive core implementation has different reasoning/runtime needs. This is an authorized measured local execution-efficiency choice, not an assertion that the change already reduced elapsed time. Record actual later elapsed evidence before drawing that conclusion.
+
+## Observed Phase3 elapsed evidence
+
+Plan summaries record11 minutes for the substantive shared core and17 minutes for interaction evidence before later scoped repairs. Warm final native/sanitizer commands took3.71/6.57 seconds. These are different workloads from Phase2, not a controlled model benchmark; they support keeping the bounded routing trial throughPhase5 without claiming a quantified model speedup. Stable-slice review overlap caught defects before the verifier while keeping all gates.

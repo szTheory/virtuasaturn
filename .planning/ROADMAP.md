@@ -18,7 +18,7 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
 
 - [x] **Phase 1: Executable Instance and Profile Contract** - Run a small native lifecycle smoke through the public interface and expose a truthful diagnostic profile. (completed 2026-11-09)
 - [x] **Phase 2: Bounded SH-2 Diagnostic Execution** - Run an authored guest diagnostic with bounded time and independently justified semantic results. (completed 2026-11-09)
-- [ ] **Phase 3: Shared-Machine Interaction Evidence** - Observe dual-CPU/SCU and fixed-input behavior through a reproducible, failure-sensitive evidence harness.
+- [x] **Phase 3: Shared-Machine Interaction Evidence** - Observe dual-CPU/SCU and fixed-input behavior through a reproducible, failure-sensitive evidence harness. (completed 2026-11-10)
 - [ ] **Phase 4: Bounded Media and Refusal-Safe Lifecycle** - Exercise host-supplied sectors, reset/eject/replacement and explicit persistence refusals.
 - [ ] **Phase 5: Installed Consumer and Milestone Qualification** - Reproduce the complete proof from an installed package and report its exact qualification limits.
 
@@ -66,7 +66,7 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
   3. Repeated isolated runs with identical profile, content, input and budgets match in semantic results and implemented raw outputs; reports state that repeatability does not establish hardware accuracy.
   4. Deliberate negative controls separately expose wrong expectations, missing/malformed output, timeout, boot/guest failure, crash and harness failure; skipped evidence never becomes a pass.
   5. Each run records build/profile identity, content provenance, input schedule, time bounds, expected-result origin and unsupported behavior in a machine-readable evidence record without protected content or private paths.
-**Plans:** 2/2 plans executed
+**Plans:** 2/2 plans complete
 - [x] 03-01-PLAN.md — Shared-profile dual-SH-2/SCU/input causal execution and refusal-safe deterministic bounds.
 - [x] 03-02-PLAN.md — Original interaction fixture, three-run complete evidence and real bounded failure-classifier controls.
 
@@ -104,7 +104,7 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
 |-------|----------------|--------|-----------|
 | 1. Executable Instance and Profile Contract | 2/2 | Complete    | 2026-11-09 |
 | 2. Bounded SH-2 Diagnostic Execution | 2/2 | Complete    | 2026-11-09 |
-| 3. Shared-Machine Interaction Evidence | 2/2 | In Progress | - |
+| 3. Shared-Machine Interaction Evidence | 2/2 | Complete    | 2026-11-10 |
 | 4. Bounded Media and Refusal-Safe Lifecycle | 0/TBD | Not started | - |
 | 5. Installed Consumer and Milestone Qualification | 0/TBD | Not started | - |
 
