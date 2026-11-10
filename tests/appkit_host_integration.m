@@ -2,6 +2,7 @@
 #include <stdio.h>
 
 static NSString *failure=@"none";
+static unsigned completedCheckpoints;
 static BOOL check(BOOL condition, NSString *detail) { if (!condition) failure=detail; return condition; }
 static uint32_t word(const uint8_t *p) { return (uint32_t)p[0]<<24|(uint32_t)p[1]<<16|(uint32_t)p[2]<<8|p[3]; }
 static void pump(NSTimeInterval interval) {
@@ -91,13 +92,17 @@ int main(int argc,char **argv) {
         callbacks=host.timerCallbacks;
         [host.window performClose:nil]; pump(.001);
         if (!check(host.closed&&!host.instance&&!host.timerActive&&host.heldButtons==0&&callbacks>0,@"close_lifetime")) goto done;
+        if (!check(completedCheckpoints==49,@"full_native_schedule")) goto done;
         ok=YES;
 done:
         [host close];
         NSDictionary *record=@{@"schema_version":@1,@"component":@"appkit-host",@"status":ok?@"pass":@"fail",
             @"detail":failure,@"timer_callbacks":@(callbacks),@"actual_window_responder_capture":@(ok)};
         NSData *json=[NSJSONSerialization dataWithJSONObject:record options:0 error:NULL];
-        puts([[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding].UTF8String);
+        if (getenv("VS_APPKIT_TAP")) {
+            printf("TAP version 13\n1..1\n%s 1 - complete native play and lifecycle\n",ok?"ok":"not ok");
+            if (!ok) printf("  ---\n  message: %s\n  ...\n",failure.UTF8String);
+        } else puts([[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding].UTF8String);
         return ok?0:1;
     }
 }
