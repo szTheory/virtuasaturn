@@ -29,11 +29,11 @@ struct vs_instance {
 
 static const vs_profile_info direct_diagnostic_profile = {
     "direct-diagnostic",
-    "Sega Saturn target; no machine model implemented",
+    "Sega Saturn target; bounded SH-2 diagnostic subset only; hardware unqualified",
     "unqualified",
     "unqualified",
     "unqualified",
-    "direct diagnostic injection (intended route; guest loading and execution unavailable)",
+    "direct diagnostic injection (copied images and bounded SH-2 subset; retail IPL/firmware/disc boot unavailable)",
     "no media support implemented",
     "unqualified",
     UINT32_C(0),

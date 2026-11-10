@@ -21,9 +21,17 @@ For load, accept bytes, length, load address, and entry address. Copy image byte
 
 For read, validate address-plus-length with overflow-safe arithmetic and validate destination capacity before copying anything. Refusal writes no partial bytes and changes no guest state. A successful read is observational only; the runner owns its host-side files and buffers.
 
-## Time and stop semantics
+## Time alternatives (not selected)
 
-Recommend a named **modeled SH-2 core-cycle** unit scoped to the direct-diagnostic profile: charge each implemented instruction its documented nominal cost, with no Saturn bus-wait or console-clock claim. Maintain an in-flight cycle count so a call whose budget ends mid-instruction consumes exactly that budget without committing the instruction early; the next call resumes it. Thus a zero budget is a valid no-op, and no call advances beyond its budget. Keep time as an integer counter with checked addition; overflow is a typed preflight refusal with zero consumption and no mutation.
+The nominal-cycle/in-flight proposal below was an independent research option,
+not the selected implementation. The Phase 2 synthesis and plan supersede it:
+the direct-diagnostic profile uses one synthetic diagnostic-dispatch tick for
+each attempted instruction, including a fault. These ticks bound interpreter
+work and make no SH-2-cycle, Saturn-clock, or bus-wait claim. Calls preflight
+the full requested budget against the cumulative counter before any mutation;
+there is no partial-instruction state.
+
+The considered alternative was a named **modeled SH-2 core-cycle** unit scoped to the direct-diagnostic profile: charge each implemented instruction its documented nominal cost, with no Saturn bus-wait or console-clock claim. It would maintain an in-flight cycle count so a call whose budget ends mid-instruction consumes exactly that budget without committing the instruction early; the next call resumes it. This alternative is rejected for Phase 2 in favor of the synthetic diagnostic-dispatch ticks above.
 
 Separate API misuse/refusal from guest stop. Return a typed operation status for invalid/unsupported requests and an advance result containing exact consumed time, stop reason, and fault details when relevant. A legal budget ending is not guest success. An unsupported opcode stops explicitly at its fetch address with the raw word and does not execute or advance the faulting instruction; earlier completed instructions remain observable. Never treat unknown encodings as NOPs. Phase 2 has one active execution source; define stable ordering in the scheduler now, then add Phase 3 sources through an explicit priority table. The order is a deterministic model rule, not hardware accuracy evidence.
 

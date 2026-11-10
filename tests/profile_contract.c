@@ -60,12 +60,13 @@ static int check_profile_contract(void)
     CHECK(check_generation(instance, UINT64_C(0)) == 0);
     CHECK(vs_profile_get(VS_PROFILE_DIRECT_DIAGNOSTIC, &info) == VS_OK);
     CHECK(same_text(info.name, "direct-diagnostic"));
-    CHECK(same_text(info.machine, "Sega Saturn target; no machine model implemented"));
+    CHECK(same_text(info.machine,
+                    "Sega Saturn target; bounded SH-2 diagnostic subset only; hardware unqualified"));
     CHECK(same_text(info.revision, "unqualified"));
     CHECK(same_text(info.area, "unqualified"));
     CHECK(same_text(info.video_timing, "unqualified"));
     CHECK(same_text(info.boot_route,
-                    "direct diagnostic injection (intended route; guest loading and execution unavailable)"));
+                    "direct diagnostic injection (copied images and bounded SH-2 subset; retail IPL/firmware/disc boot unavailable)"));
     CHECK(same_text(info.media, "no media support implemented"));
     CHECK(same_text(info.peripherals, "unqualified"));
     CHECK(info.retail_ipl_available == UINT32_C(0));

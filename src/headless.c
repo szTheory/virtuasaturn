@@ -25,13 +25,14 @@ int main(void)
     if (status != VS_OK || profile.name == NULL ||
         strcmp(profile.name, "direct-diagnostic") != 0 ||
         profile.machine == NULL ||
-        strcmp(profile.machine, "Sega Saturn target; no machine model implemented") != 0 ||
+        strcmp(profile.machine,
+               "Sega Saturn target; bounded SH-2 diagnostic subset only; hardware unqualified") != 0 ||
         profile.revision == NULL || strcmp(profile.revision, "unqualified") != 0 ||
         profile.area == NULL || strcmp(profile.area, "unqualified") != 0 ||
         profile.video_timing == NULL || strcmp(profile.video_timing, "unqualified") != 0 ||
         profile.boot_route == NULL ||
         strcmp(profile.boot_route,
-               "direct diagnostic injection (intended route; guest loading and execution unavailable)") != 0 ||
+               "direct diagnostic injection (copied images and bounded SH-2 subset; retail IPL/firmware/disc boot unavailable)") != 0 ||
         profile.media == NULL || strcmp(profile.media, "no media support implemented") != 0 ||
         profile.peripherals == NULL || strcmp(profile.peripherals, "unqualified") != 0 ||
         profile.retail_ipl_available != UINT32_C(0) ||
@@ -120,7 +121,7 @@ int main(void)
                   audio.channels,
                   audio.cadence_numerator,
                   audio.cadence_denominator);
-    (void)puts("Evidence: lifecycle only; no guest instructions ran; guest CPU/RAM isolation is unqualified.");
+    (void)puts("Evidence: lifecycle only; this runner does not execute guest instructions. Separate tests cover the bounded diagnostic API; Saturn hardware behavior remains unqualified.");
     return 0;
 
 failed:

@@ -8,6 +8,8 @@
 #define VS_DIAGNOSTIC_IMAGE_CAPACITY ((size_t)4096)
 #define VS_DIAGNOSTIC_TICKS_PER_CALL UINT64_C(4096)
 
+/* These diagnostic limits are model bounds, not Saturn memory or timing specs. */
+
 /*
  * This is a source-level API; no stable binary ABI is promised. Callers own
  * successful handles, must pass live handles and valid writable storage, and
@@ -22,7 +24,9 @@ typedef enum {
     VS_INVALID_ARGUMENT,
     VS_UNSUPPORTED,
     VS_OUT_OF_MEMORY,
+    /* A valid request exceeds a named diagnostic profile limit. */
     VS_LIMIT_EXCEEDED,
+    /* The full requested diagnostic tick budget would overflow total_ticks. */
     VS_OVERFLOW
 } vs_status;
 
@@ -106,18 +110,25 @@ typedef struct {
 vs_status vs_instance_create(vs_profile_id profile_id, vs_instance **out_instance);
 vs_status vs_instance_reset(vs_instance *instance);
 vs_status vs_instance_get_state(const vs_instance *instance, vs_instance_state *out_state);
-/* Copies a bounded diagnostic image after validating its full range and entry. */
+/* Copies an even-sized diagnostic image after validating its full range and entry.
+ * Success clears execution state and preserves reset_generation; refusal is atomic.
+ */
 vs_status vs_instance_load(vs_instance *instance,
                            const uint8_t *bytes,
                            size_t size,
                            uint32_t load_address,
                            uint32_t entry_address);
-/* Reads private diagnostic memory into caller-owned storage. */
+/* Reads private big-endian guest bytes into caller-owned storage. A null destination
+ * is valid only for a valid zero-length read; refusal writes no partial bytes.
+ */
 vs_status vs_instance_read_memory(const vs_instance *instance,
                                   uint32_t address,
                                   uint8_t *destination,
                                   size_t size);
-/* Advances by at most the named per-call synthetic dispatch-tick limit. */
+/* Advances by at most the named per-call synthetic dispatch-tick limit. One attempted
+ * instruction, including a fault, costs one tick; these are not SH-2 or Saturn cycles.
+ * API refusals preserve instance and result; guest stops are reported in out_result.
+ */
 vs_status vs_instance_advance(vs_instance *instance,
                               uint64_t tick_budget,
                               vs_advance_result *out_result);
