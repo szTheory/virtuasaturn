@@ -97,7 +97,8 @@
     },
     "agent_overrides": {
       "gsd-executor": "high",
-      "gsd-verifier": "high"
+      "gsd-verifier": "high",
+      "gsd-code-fixer": "high"
     }
   },
   "resolve_model_ids": "omit",
@@ -112,6 +113,7 @@
   "granularity": "standard",
   "model_overrides": {
     "gsd-executor": "gpt-6.1-sol",
-    "gsd-verifier": "gpt-6.1-sol"
+    "gsd-verifier": "gpt-6.1-sol",
+    "gsd-code-fixer": "gpt-6.1-sol"
   }
 }

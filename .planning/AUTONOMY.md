@@ -134,7 +134,8 @@ Phase 6 execution plans recorded 37/40/42 minutes, its settled final verifier
 took about ten minutes, and Phase 7's executor took about twelve minutes to its
 first committed failing assertion. Luna remains preferred for lightweight
 research, mapping and bounded checks. The next complex executor and goal
-verifier dispatches use supported per-agent project overrides for GPT-6.1 Sol
+verifier dispatches, including consequential code-fixer continuations, use
+supported per-agent project overrides for GPT-6.1 Sol
 with high effort. This reversible local efficiency pilot does not interrupt
 active implementation, remove reviews, or predict a speedup; assess subsequent
 latency and observed quality before treating it as a general policy. No paid
