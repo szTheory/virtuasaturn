@@ -1,0 +1,10 @@
+{
+  "command": "./build/native/media_contract 2> /tmp/virtuasaturn-media-bounds-red.stderr",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..2\nok 1 - copied authored media public path\nnot ok 2 - complete layout precedes summed capacity\n",
+  "targetTest": "complete layout precedes summed capacity",
+  "targetFile": "tests/media_contract.c",
+  "expected": "VS_INVALID_ARGUMENT for zero second track even when first exceeds total capacity",
+  "actual": "VS_LIMIT_EXCEEDED returned before checking second track",
+  "semanticAssessment": "Live API acceptance assertion executed; the earlier copied path passed. Failure demonstrates incorrect multi-defect descriptor precedence."
+}

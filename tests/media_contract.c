@@ -51,10 +51,24 @@ static int copied_path(void)
     return 1;
 }
 
+static int descriptor_precedence(void)
+{
+    vs_instance *m=NULL;
+    const vs_media_track tracks[]={{0,257},{300,0}};
+    const vs_media_descriptor d={VS_MEDIA_AUTHORED_BLOCKS,{1},tracks,2};
+    CHECK(vs_instance_create(VS_PROFILE_SHARED_DIAGNOSTIC,&m)==VS_OK);
+    /* Full layout validation precedes the summed-total policy limit. */
+    CHECK(vs_instance_media_replace(m,&d)==VS_INVALID_ARGUMENT);
+    CHECK(vs_instance_destroy(&m)==VS_OK);
+    return 1;
+}
+
 int main(void)
 {
     int copied=copied_path();
-    (void)puts("TAP version 13\n1..1");
+    int precedence=descriptor_precedence();
+    (void)puts("TAP version 13\n1..2");
     (void)printf("%s 1 - copied authored media public path\n",copied?"ok":"not ok");
-    return copied?0:1;
+    (void)printf("%s 2 - complete layout precedes summed capacity\n",precedence?"ok":"not ok");
+    return copied && precedence?0:1;
 }
