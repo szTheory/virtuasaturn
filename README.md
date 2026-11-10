@@ -6,7 +6,8 @@ profile plus a shared-machine diagnostic with two CPU contexts, a narrow SCU
 transfer and a scheduled logical input latch. The headless executable can load an authored instruction image, run
 it in finite synthetic dispatch-tick chunks, and report guest-memory results.
 This is not a complete Saturn machine. Retail IPL, firmware boot, disc boot,
-media, and raw audio/video are unavailable.
+and raw audio/video are unavailable. The shared profile also provides a bounded
+native authored-sector channel; it has no guest CD device or disc boot.
 
 ## Build and check
 
@@ -39,6 +40,40 @@ they do not establish Saturn hardware timing, hardware execution, CPU/RAM
 isolation, or retail compatibility. [The implemented and future API contract](docs/api-contract.md)
 describes ownership and refusal semantics. [The LibFuturo fit report](docs/libfuturo-fit.md)
 records current-source uncertainty as an adoption-only blocker.
+
+## Local installed package
+
+After the native check, install the static core and public header locally:
+
+```sh
+cmake --install build/native --prefix /tmp/virtuasaturn-local
+```
+
+A C17 CMake consumer can use:
+
+```cmake
+find_package(VirtuaSaturn CONFIG REQUIRED
+    PATHS "/tmp/virtuasaturn-local" NO_DEFAULT_PATH)
+target_link_libraries(your_consumer PRIVATE VirtuaSaturn::virtuasaturn)
+```
+
+Include `<virtuasaturn/core.h>`. The package is relocatable and has no software
+version file or stable binary ABI promise. A sanitizer-built archive exports
+the compiler sanitizer runtime link requirement. This is local integration,
+not a release or permission to redistribute protected or unlicensed content.
+
+Both canonical commands automatically install into an owned temporary prefix,
+move it, and build/run the [independent consumer](tests/installed/consumer.c)
+outside the checkout and core build. They retain the original checks and real
+missing-artifact/wrong-expectation controls. Normalized result identities,
+individual test outcomes and timings are in
+`build/{native,sanitize}/check-evidence.json` and `installed-consumer.json`.
+Raw child text is omitted from those JSON reports. CTest logs and XML are local
+diagnostic files and can contain paths; review them before sharing.
+[The qualification report](docs/qualification.md) maps every milestone
+requirement, the actual host evidence, synthetic-time limits, unresolved rights
+and conditional next playable-route research. No other host, hardware accuracy,
+retail playability, durable save, raw A/V or LibFuturo fit is qualified.
 
 ## Shared interaction evidence
 

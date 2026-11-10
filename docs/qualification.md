@@ -62,3 +62,187 @@ verdicts and stage durations. Raw streams are omitted, with retained-byte
 counts/hashes and truncation flags. Each command has at most ten seconds, the
 harness has forty seconds, and CTest permits forty-five seconds. Owned temporary
 directories are cleaned up and collected process groups are terminated/reaped.
+
+## Observed host and result identities
+
+Observed on 2026-11-10. These are local measurements, not a support matrix
+inferred from C portability.
+
+| Host / architecture | Compiler | Configuration | Observed result |
+|---|---|---|---|
+| Darwin 25.6.0 / arm64 | AppleClang 21.0.0.21000101 | C17 Debug core, Release/NDEBUG external consumer | Native canonical and installed proof passed |
+| Darwin 25.6.0 / arm64 | AppleClang 21.0.0.21000101 | Same core with ASan/UBSan, exported runtime link options | Full canonical and installed proof passed |
+| Other macOS versions/architectures; Linux, Windows, other hosts | Other Clang/GCC/MSVC versions | Any | Untested |
+
+CMake and CTest 4.4.3, Python 3.14.4 were observed through actual version
+commands; compiler identity comes from generated CMake compiler metadata.
+The core uses libc only. Python is host orchestration, not a core runtime
+dependency. The consumer itself is not compile-instrumented; the sanitizer core
+is instrumented and its imported target supplies the final-link runtime.
+
+Reproduce with `./scripts/check.sh` and `./scripts/check.sh --sanitize`.
+Each invocation runs one configure, one core build and one CTest, with a
+60-second overall bound including finite process-group cleanup. The installed
+test reuses that built core; it performs no extra core configure/build. The
+check requires each original named test plus the installed test once, and
+rejects failed, skipped, absent or unexpected tests. Collection/launch/timeout
+failures return nonzero and retain partial normalized evidence.
+
+The build-local `check-evidence.json` binds each individual CTest outcome and
+stage duration to source/fixture hashes, actual core/headless hashes, the CTest
+result hash and `installed-consumer.json` hash. The latter binds the actual
+relocated archive/header and copied consumer source/CMake/executable. Reports
+overwrite only that mode's previous local observation. They contain no raw
+streams, private paths or exception text. SHA-256 covers retained stream bytes,
+which are a capped prefix on truncation; a digest is identity, not correctness
+or rights. Raw CTest XML/logs remain local and are not shareable evidence.
+
+Current source SHA-256:
+
+| File | SHA-256 |
+|---|---|
+| [core implementation](../src/core.c) | `2bedbf7eb2f5844584616f664b73579125c569a070d6e3205c4d4d86a7bc0ac5` |
+| [public header](../include/virtuasaturn/core.h) | `c9cc284ee6ac7496cdb03214157a391d380876b4cf671f5434a0cad255cd1eb4` |
+| [headless runner](../src/headless.c) | `3100a7906e2e35d6d91e7a5ecbbe52fccf4477433e785ec5ffc8d241275fb870` |
+| [consumer source](../tests/installed/consumer.c) | `2c391da7ddac5bfb2efce241f5cf66652d245b32b566815c25a7bf34e345bbfe` |
+| [consumer CMake](../tests/installed/CMakeLists.txt) | `eb956a9b43931599676413b864dc86295b2837e341acf17be864f115faa3a2b7` |
+
+Observed artifact identities (fresh consumer binaries include build-specific
+metadata; these hashes identify this run, not a promise of reproducible binaries):
+
+| Artifact | Native SHA-256 | Sanitizer SHA-256 |
+|---|---|---|
+| Built core archive | `089030c34346ff64267d4fb6a054ba10107004e449e35ae372413cb8b9a3be92` | `1c90b8d9cd031b7e8c8ca59789e21e923c08a54a205405416c3b833bbd3f36bd` |
+| Installed archive | `86340efcd15b84a8a2e35bd7c45b1740bff86a425f4f49e81a46973024cf9955` | `0925fb17ff3532d99b568c90322b3af73789370777fdf761b4acedf1fa4bca88` |
+| External executable | `ffeb98207f7c4c44f2650b4b8887d14032cc210b488c4c50a429582dfb6c1c62` | `cc41dbabfb3a0d55fabc988a89e046af220520c5d3d9c32af86a5df04d565b64` |
+| Installed JSON | `bbb80f8504263a8ca7052e969885bb9a9d25f3ced94939f698ddd53035299812` | `8a1e8c9a25b03e21c06e182c3551a97282bec2bd4e434ae045b91269930edfe1` |
+
+The generated macOS install script runs `ranlib` on the installed copy, so
+built and installed archive bytes need not match. Both actual identities are
+reported rather than silently equated. The public header matches the source
+header identity in both modes.
+
+## Measured local critical path
+
+| Stage | Native seconds | Sanitizer seconds |
+|---|---:|---:|
+| Configure | 0.399 | 0.370 |
+| Existing core/runner/tests build | 0.361 | 0.335 |
+| CTest (includes installed consumer) | 5.511 | 8.712 |
+| Whole canonical invocation | 6.296 | 9.439 |
+| Installed test subtotal, already inside CTest | 2.069 | 2.235 |
+| Install within subtotal | 0.028 | 0.023 |
+| External configure within subtotal | 0.365 | 0.302 |
+| External build within subtotal | 0.213 | 0.178 |
+| First external execution within subtotal | 0.278 | 0.352 |
+
+These warm-build measurements describe developer check cost, never emulator
+performance or guest timing. The remaining installed time includes three fresh
+failure-control builds/configures, restoration executions and process-policy
+controls; these cover distinct failure paths. The wrapper records all such
+substage times without adding nested time twice. CTest dominates the measured
+path; core compilation is not duplicated. There is no evidence here supporting
+a cache, extra dependency, concurrency, hosted job or reduced coverage.
+
+## Requirement-by-requirement evidence
+
+Every row below uses fresh native/sanitizer regression evidence. Historical
+semantic and source review remains distinct from execution. These links survive
+planning-directory archival. “Change trigger” means evidence must be revisited,
+not that a missing capability is accepted as implemented.
+
+| Requirement | Concrete evidence and observed scope | Unobserved limit / change trigger |
+|---|---|---|
+| PROF-01 | [profile_contract.c](../tests/profile_contract.c) checks each declared machine/revision/area/timing/boot/media/peripheral field; [API contract](api-contract.md) | Hardware fields remain unqualified; revisit with any profile change |
+| PROF-02 | Same profile checks, [headless runner](../src/headless.c) and installed direct capability checks | Only diagnostic injection; revisit any firmware/IPL/disc route |
+| EVID-01 | [direct manifest](../tests/fixtures/sh2-diagnostic/manifest.json), [shared manifest](../tests/fixtures/shared-interaction/manifest.json), checked fixture identities and original listing rationale | Local authored execution only; new inputs need provenance/rights/independent oracles |
+| API-01 | [public header](../include/virtuasaturn/core.h), [API contract](api-contract.md), lifecycle/execution/shared/media/persistence tests | Source API, no stable ABI; new operations/storage preconditions require review |
+| FIT-01 | [field-by-field fit report](libfuturo-fit.md) with refreshed native evidence | All current LibFuturo fields unknown; source/revision plus real mapping required |
+| BUILD-01 | [canonical command](../scripts/check.sh), [bounded implementation](../scripts/check.py), observed host table and mode-specific result files | Only observed host/tool tuple; rerun and qualify a new tuple |
+| CORE-01 | [lifecycle](../tests/lifecycle_smoke.c), [execution](../tests/execution_contract.c), [shared](../tests/shared_machine_contract.c), [installed](../tests/installed/consumer.c) peers; [core source](../src/core.c) host-I/O review | Live serialized pointers required; no isolation from hostile in-process callers |
+| CORE-02 | [execution contract](../tests/execution_contract.c), [overflow](../tests/execution_overflow.c), [shared scheduler tests](../tests/shared_machine_contract.c), installed bounds | Synthetic units only; clock/scheduler/counter-policy changes require new evidence |
+| CORE-03 | [direct source/oracle](../tests/fixtures/sh2-diagnostic/README.md), [execution tests](../tests/execution_contract.c), runner and installed guest stores | Narrow ISA/memory subset; new instruction/fault behavior requires independent oracle |
+| CORE-04 | [shared source/oracle](../tests/fixtures/shared-interaction/README.md), [causal and ISA tests](../tests/shared_machine_contract.c), installed 20/27/1 predicate | One modeled transfer, no SCU MMIO/arbitration or hardware validation |
+| INPUT-01 | [shared causal tests](../tests/shared_machine_contract.c), [interaction harness](../tests/interaction_record.py), copied installed schedule | Logical latch only; SMPC/physical input changes require protocol evidence |
+| MEDIA-01 | [media copy tests](../tests/media_contract.c), installed metadata/byte ownership and request/supply/read | Native authored blocks only; guest CD/track parser needs a separate boundary/profile |
+| MEDIA-02 | Same local malformed/range/overflow/refusal peers; installed sentinel/candidate/data cases | Public pointer validity remains required; new format or bounds need adversarial evidence |
+| MEDIA-03 | Same reset/load/eject/replace and stale-ticket checks; installed lifecycle loop | No physical drive or guest CD behavior; new lifecycle semantics invalidate this evidence |
+| SAVE-01 | [persistence tests](../tests/persistence_contract.c), installed four typed refusals and continuation, [API contract](api-contract.md) | No durable bytes or snapshot format; positive persistence needs identity/transaction tests |
+| OUT-01 | [output capability tests](../tests/profile_contract.c), direct installed query, runner unavailable descriptors | No raw video/audio; any output needs geometry/cadence/content evidence |
+| RUN-01 | [headless runner](../src/headless.c), [direct harness](../tests/headless_record.py), [shared harness](../tests/interaction_record.py) execute real guest paths | No implemented raw A/V artifacts to emit; revisit new profile/output |
+| RUN-02 | Shared harness three fresh runs and deterministic comparisons; installed chunk/whole equality | Repeatability is not hardware accuracy; recheck changed schedules/results/raw outputs |
+| RUN-03 | Both runner harnesses' real wrong/missing/malformed/deadline/guest/crash/harness controls; required-skip/absent fail; installed missing-artifact controls | No unavailable physical boot path was tested; extend classification with new boundary |
+| RUN-04 | Runner schema/build/profile/time/provenance fields, fixture manifests, capped privacy-safe host records | New fields/sources require source/rights/privacy review; raw local logs are not publishable |
+| PKG-01 | [export/config](../cmake/VirtuaSaturnConfig.cmake.in), [standalone CMake](../tests/installed/CMakeLists.txt), [relocation harness](../tests/installed_consumer.py) checks actual inputs and old-prefix absence | Local static source API only; new platform/layout/generator/package type must be run |
+| PKG-02 | [installed consumer](../tests/installed/consumer.c) literal direct/shared predicates, peers, bounded advance, media/persistence/refusals | No private overflow setter or hardware evidence; extend for new public behavior |
+| QUAL-01 | Canonical native/ASan/UBSan full-suite records, per-test outcomes, actual tool/host table above | All unrun host/compiler tuples remain untested; rerun after relevant source/tool changes |
+| QUAL-02 | This report's scope/map/identities/timings and conditional route/authority review | No playability, release or legal clearance; revisit at a real next-milestone decision |
+
+## Historical review reconciliation
+
+The preceding phase reports are historical observations, not automatically
+current fingerprints. Comparing their covered source/test sets against the
+final checkout shows the core, public header, API contract and original tests
+unchanged since the media-phase closeout. The shared runner/listing/encoder/
+manifest and its harness are unchanged since shared-phase closeout. Earlier
+lifecycle/execution covered digests necessarily differ after later core/API
+extensions; shared-phase core/header/API/overflow coverage likewise changed
+with media. Those old aggregate digests are not asserted to match today.
+
+Fresh final JSON records fingerprint the actual current implementation, public
+header, runner, original tests/fixtures and new package/consumer/wrapper. All
+original named tests ran again in both modes. New package/build/prose changes
+receive scoped review; unchanged earlier semantic review is retained with its
+limits, rather than rerunning completed plans or calling their old reports
+fresh. The final current-state verifier must reconcile the full requirement
+set against these final identities and report any unresolved gap plainly.
+
+## Profile and accuracy limits
+
+| Dimension | Direct diagnostic | Shared-machine diagnostic |
+|---|---|---|
+| Machine | Bounded single SH-2 context / 4096-byte diagnostic memory | Two SH-2 contexts, same decoder, bounded diagnostic/WorkRAM-H/VDP1 VRAM/pad windows |
+| Revision | Unqualified | Unqualified |
+| Area/firmware behavior | Unqualified | Unqualified |
+| Video timing (independent of area) | Unqualified | Unqualified |
+| Boot route | Copied diagnostic injection; no retail IPL, firmware or disc boot | Same |
+| Media | Unsupported | Native copied authored sectors; no guest CD device |
+| Peripheral | Unqualified | Diagnostic logical pad latch; physical peripherals unqualified |
+| Guest accounting | One synthetic tick per attempted instruction | Input, SCU, master, slave per synthetic timestamp; separate attempt/transfer counts |
+| Raw A/V | Unavailable, zero unknown metadata | Unavailable, zero unknown metadata; VRAM bytes are not frames |
+
+`SLEEP` is waiting-only and advances PC under the current diagnostic policy.
+Interrupt-resume work must revisit its PC semantics and evidence before a new
+claim. There is no full SCU MMIO, arbitration, interrupt controller, SMPC,
+firmware/retail/disc boot, VDP rendering, sound CPU/SCSP/audio, durable backup or
+snapshot implementation. Other hosts, hardware timing/accuracy and playable
+software remain unqualified. Matching words/hashes or another emulator's result
+do not establish independent hardware truth. No human UAT is invented for
+missing rights, platform or hardware evidence.
+
+## Conditional next playable-route research
+
+These are research alternatives, not adopted content, dependencies, profiles
+or licenses. No candidate was downloaded, built or copied for this phase.
+Facts below reuse inspected primary research; they are not claims of a local
+candidate audit.
+
+| Candidate | Primary source observation | Remaining rights/boot and implementation needs |
+|---|---|---|
+| Existing Jo Engine FPS sample | [Official engine site](https://www.jo-engine.org/) describes a C engine, sample CD-image/emulator workflow and procedural FPS demo. [Reviewed release v2026.2](https://github.com/johannes-fetz/joengine/releases/tag/v2026.2), commit `5e99944`, dated 2026-11-07; sample source itself was not pinned to that tag. | Engine MIT label does not clear each sample/asset, bundled SGL/SDK/toolchain, IP.BIN, BIOS or generated image. Pin exact sample/components and establish authorized or firmware-free boot. Determine CPU subset, linker RAM/stack, CD devices, SMPC/input, VDP1/VDP2 and A/V requirements from actual code/map. |
+| Original game with Jo Engine or Yaul | Jo sources above; [Yaul repository](https://github.com/yaul-org/libyaul) describes a C development kit with MIT metadata and examples/toolchain. Inspected [README under master](https://github.com/yaul-org/libyaul/blob/master/README.md); repository page showed develop, no commit pinned. | Original game/assets reduce content uncertainty, not complete engine/submodule/SDK/toolchain/IP.BIN/generated-content or project-license obligations. Review each component and boot prerequisite, then measure exact CPU/memory/device/SMPC/input/rendering/A-V needs. A silent 2D game is a conditional scope option, not a selected product. |
+| Wholly original program/tool route | Current authored diagnostics establish only the local injected subset; no inspected primary source establishes a complete playable boot recipe here. | Author all program/assets while auditing compiler/runtime/linker/boot material and generated-content rights. Firmware-free or permitted boot remains unknown. Must implement required CPU/memory/device/input/rendering and any audio path; greater control also means more tooling/boot engineering. |
+
+Recommendation for the next milestone's research: audit the exact Jo sample
+source/boot route first because a documented sample/CD-image workflow exists;
+retain original Jo/Yaul or wholly original routes if component rights or boot
+cannot be established. This is a conditional research priority. A pinned
+component/assets/toolchain rights inventory, lawful boot route and measured
+machine requirements must precede implementation/adoption. Public repository
+visibility and an engine license are not complete binary redistribution grants.
+
+Publication, visibility, project license, software version, package version
+file, tag/release, hosted/public CI, protected content/SDK downloads and physical
+hardware remain owner-held stops. Starting a new milestone is outside this
+local qualification. Current LibFuturo public source/revision is unknown and
+adoption blocked; native package success changes none of that.

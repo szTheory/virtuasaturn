@@ -33,3 +33,28 @@ exercise the mapping. No extension or shared change is proposed here.
 
 All rows require current source inspection plus a real-consumer test before an
 adoption decision. No current capability or incompatibility is established by this report.
+
+## Observed native evidence
+
+The project-owned [public C contract](api-contract.md) now has local native and
+ASan/UBSan evidence for two isolated lifecycle handles, copied diagnostic images,
+finite direct dispatch and shared timestamps, guest memory results, copied
+logical input and one guest-data SCU transfer. The shared native media channel
+copies authored metadata and response bytes, correlates bounded requests and
+invalidates pending/ready work across documented lifecycle operations. Distinct
+backup and snapshot calls return typed unsupported refusals without modifying
+caller storage or the tested guest/media continuation.
+
+The [installed consumer](../tests/installed/consumer.c) exercises those native
+operations through a relocated installed header/archive from outside the source
+and core build directories. Missing config/archive/header and wrong literal
+guest expectation controls fail. [Qualification](qualification.md) records the
+actual host, artifact identities, coverage and limits. This proves the tested
+native integration path only. It adds no Saturn hardware timing, SCU MMIO,
+SMPC, guest CD, firmware/disc boot, raw A/V, durable backup/snapshot format,
+stable ABI or untested-host evidence.
+
+Every LibFuturo field above remains unknown. Native package success establishes
+neither compatibility nor incompatibility and proposes no shared API extension.
+Adoption still requires inspected current public source/revision and an actual
+consumer mapping.

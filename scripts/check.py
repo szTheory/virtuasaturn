@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Bounded canonical local check; raw child text never enters the evidence."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import platform
+import re
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+sys.dont_write_bytecode=True
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"tests"))
+from interaction_record import collect, excerpt
+
+REQUIRED={"headless_interaction_record","lifecycle_headless","headless_diagnostic_record",
+          "lifecycle_contract","profile_contract","output_capabilities","execution_contract",
+          "execution_overflow","shared_machine_contract","media_contract","persistence_contract",
+          "installed_consumer"}
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--sanitize",action="store_true")
+    args=parser.parse_args()
+    mode="sanitize" if args.sanitize else "native"
+    build=ROOT/"build"/mode
+    build.mkdir(parents=True,exist_ok=True)
+    start=time.monotonic()
+    report=dict(schema_version=1,mode=mode,status="fail",stages={},tests=[],
+                host=dict(system=platform.system(),release=platform.release(),architecture=platform.machine()),
+                tools=dict(python=platform.python_version()),identities={})
+    def require(ok,code):
+        if not ok:
+            raise ValueError(code)
+    def run(name,argv,success=True):
+        remaining=58-(time.monotonic()-start)
+        require(remaining>0,"overall_deadline")
+        then=time.monotonic()
+        p=collect(argv,deadline=remaining)
+        stage=dict(return_code=p["return_code"],timed_out=p["timed_out"],error=p["error"],
+                   reaped=p["reaped"],elapsed_seconds=round(time.monotonic()-then,6))
+        for s in ("stdout","stderr"):
+            stage[s]=dict(excerpt=excerpt(p[s]),bytes=len(p[s]),
+                          sha256=hashlib.sha256(p[s]).hexdigest(),truncated=p[s+"_truncated"])
+        report["stages"][name]=stage
+        require(p["reaped"] and not p["timed_out"] and not p["error"],name+"_collection")
+        if success:
+            require(p["return_code"]==0,name+"_failed")
+        return p
+    try:
+        for tool in ("cmake","ctest"):
+            p=run(tool+"_version",[tool,"--version"])
+            match=re.search(rb"version ([0-9]+(?:\.[0-9]+)+)",p["stdout"])
+            require(match is not None,"tool_identity")
+            report["tools"][tool]=match.group(1).decode("ascii")
+        run("configure",["cmake","-S",str(ROOT),"-B",str(build),"-DCMAKE_BUILD_TYPE=Debug",
+                         "-DBUILD_TESTING=ON","-DVS_ENABLE_SANITIZERS="+("ON" if args.sanitize else "OFF")])
+        compiler_files=list((build/"CMakeFiles").glob("*/CMakeCCompiler.cmake"))
+        require(len(compiler_files)==1,"compiler_metadata")
+        metadata=compiler_files[0].read_text()
+        for field,label in (("CMAKE_C_COMPILER_ID","compiler"),("CMAKE_C_COMPILER_VERSION","compiler_version")):
+            match=re.search(r'set\('+field+r' "([A-Za-z0-9_.+-]+)"\)',metadata)
+            require(match is not None,"compiler_identity")
+            report["tools"][label]=match.group(1)
+        run("build",["cmake","--build",str(build)])
+        junit=build/"check-ctest.xml"
+        junit.unlink(missing_ok=True) # No stale report may count as this invocation.
+        (build/"installed-consumer.json").unlink(missing_ok=True)
+        result=run("ctest",["ctest","--test-dir",str(build),"--output-on-failure","--no-tests=error",
+                     "--output-junit",str(junit)],success=False)
+        require(junit.is_file(),"ctest_report_absent")
+        suite=ET.parse(junit).getroot()
+        tests=suite.findall(".//testcase")
+        report["tests"]=[dict(name=t.get("name") if t.get("name") in REQUIRED else "unexpected_test",
+                              status=t.get("status") if t.get("status") in ("run","notrun","disabled") else "unknown",
+                              elapsed_seconds=float(t.get("time","0")),
+                              failed=t.find("failure") is not None,
+                              skipped=t.find("skipped") is not None) for t in tests]
+        require(len(tests)==len(REQUIRED) and {t.get("name") for t in tests}==REQUIRED,"required_tests_absent")
+        require(all(t.get("status")=="run" and t.find("failure") is None and t.find("skipped") is None for t in tests),"required_tests_not_passed")
+        require(result["return_code"]==0,"ctest_failed")
+        installed=json.loads((build/"installed-consumer.json").read_text())
+        require(installed["status"]=="pass" and installed["mode"]==mode,"installed_evidence")
+        report["installed"]=dict(artifact="installed-consumer.json",sha256=sha(build/"installed-consumer.json"),
+                                 elapsed_seconds=installed["elapsed_seconds"],
+                                 stages_seconds={k:v["elapsed_seconds"] for k,v in installed["stages"].items()},
+                                 identities=installed["identities"])
+        files=["CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","src/core.c","src/headless.c",
+               "include/virtuasaturn/core.h","scripts/check.sh","scripts/check.py",
+               "tests/installed/CMakeLists.txt","tests/installed/consumer.c","tests/installed_consumer.py",
+               "tests/interaction_record.py","tests/headless_record.py"]
+        files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.c"))
+        files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests/fixtures").glob("*/*") if p.is_file())
+        report["identities"]={name:sha(ROOT/name) for name in files}
+        report["artifacts"]={"core_archive":sha(build/"libvirtuasaturn.a"),
+                             "headless":sha(build/"virtuasaturn-headless"),
+                             "ctest_result":sha(junit)}
+        report["status"]="pass"
+    except Exception as error:
+        report["failure"]=str(error) if type(error) is ValueError and str(error).replace("_","").isalnum() else "check_exception"
+    report["elapsed_seconds"]=round(time.monotonic()-start,6)
+    (build/"check-evidence.json").write_text(json.dumps(report,indent=2)+"\n")
+    print("VirtuaSaturn "+mode+": "+report["status"]+"; evidence build/"+mode+"/check-evidence.json")
+    for name,stage in report["stages"].items():
+        print(name+": "+str(stage["return_code"])+" ("+str(stage["elapsed_seconds"])+"s)")
+    if report["status"]!="pass":
+        print("failure: "+report["failure"],file=sys.stderr)
+    return 0 if report["status"]=="pass" else 1
+
+if __name__=="__main__":
+    sys.exit(main())
