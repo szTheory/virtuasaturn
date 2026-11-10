@@ -1,0 +1,13 @@
+# Phase5 Research Synthesis
+
+Read05-PACKAGE-RESEARCH for official CMake/Clang relocation/export/sanitizer facts and05-QUALIFICATION-RESEARCH for exact current qualification and conditional future source-route facts. Both independent question handoffs are complete; no further research changes the current package/consumer/report acceptance criteria.
+
+## Applied recommendation
+Relative CMake install/export/config for the existing static core, public headers and namespaced target; no product-version file or software release selection. Instrumented static exports carry required sanitizer final-link usage; normal exports do not. A copied standalone public consumer builds outside source/build roots against only a moved install prefix with oldprefix absent/default search disabled, exercises actual direct/shared/media/persistence API and independent expectations, and fails on missing package artifacts or deliberately wrong expected results. Reuse the built core; no duplicate core build/fetch or new dependency.
+
+## Validation Architecture
+Retain package/relocated-consumer native and sanitizer paths in canonical CTest, with finite deadlines, privacy-safe normalized output and real nofallback/wrongexpectation controls. Observe imported header/archive paths and build inputs, include artifact/header/source identities, and preserve every existing native/headless/classifier/privacy/partial-evidence test. Record actual compiler/host rows only; measure current configure/build/test/consumer cost before adding caches/concurrency/jobs. Local proof does not authorize hostedCI or publication.
+
+Qualification report maps all24 requirements and exact source/installed evidence while retaining synthetic timing/model, native-only media, unavailable hardware/retail/A-V/persistence/platform boundaries. Refresh native evidence in LibFuturo fit report without claiming unknown current source/API compatibility. Conditional JoEngine/Yaul/original-source next-route discussion is future research: unresolved complete component/asset/SDK/boot rights, concrete profile and implementation prerequisites remain owner/next-milestone decisions. No code/content/toolchain adopted or downloaded here.
+
+Final current-state verification reconciles prior still-true requirements and covered-file fingerprints against the actual final native/installed package, without rerunning completed plans or fake prose tests. Manual semantic/rights review is distinct from automated observations and physical accuracy. Restoring temporary orchestration model routing does not alter core/package behavior; no verification/security gate is disabled.
