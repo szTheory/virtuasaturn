@@ -84,8 +84,10 @@ existing core cache returns a typed `generator_conflict` without deleting it.
 Ninja, Xcode and other generators are untested; qualifying a different generator
 requires equivalent actual compile/link-input evidence rather than skipping probes.
 The core uses libc only. Python is host orchestration, not a core runtime
-dependency. The consumer itself is not compile-instrumented; the sanitizer core
-is instrumented and its imported target supplies the final-link runtime.
+dependency. The consumer target adds no project sanitizer compile flags;
+ambient compiler/toolchain flags were not retained or qualified. In sanitizer
+mode, the core is instrumented and its imported target supplies the final-link
+runtime.
 
 Reproduce with `./scripts/check.sh` and `./scripts/check.sh --sanitize`.
 Each invocation runs one configure, one core build and one CTest, with a

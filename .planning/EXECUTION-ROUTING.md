@@ -19,3 +19,7 @@ Plan summaries record11 minutes for the substantive shared core and17 minutes fo
 For Phase5's consequential installed-consumer/current-milestone qualification only, route `gsd-verifier` to `gpt-6.1-sol` with paired `high` effort through supported per-agent config and the installed resolver. This work reconciles all24 requirements and stale earlier covered-input reports against the final installed/native evidence; it is not a lightweight status check. Earlier narrow verifier handoffs consumed minutes while full native checks consumed seconds. No controlled model speedup claim follows. Narrow research/review/check roles retain their existing routing.
 
 The verifier model/effort override keys were absent before this change. Restore both after this current-milestone final verification/audit work; they must not carry into a new milestone. Restore the executor keys after Phase5 execution as already specified. These settings affect tool orchestration only, never emulator/package behavior, source ABI, gate toggles or test commands. No active child was rerouted or global runtime installed.
+
+## Executor restoration
+
+Phase5 substantive execution is terminal. Its summary records18 minutes; final native/sanitizer checks took5.956671/9.858806 seconds. Workloads differ, so this is critical-path evidence, not a controlled speedup benchmark. Removed the temporary executor model/effort keys after execution; final verifier routing remains scoped until final qualification/audit completes.

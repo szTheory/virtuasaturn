@@ -96,7 +96,6 @@
       "heavy": "high"
     },
     "agent_overrides": {
-      "gsd-executor": "high",
       "gsd-verifier": "high"
     }
   },
@@ -111,7 +110,6 @@
   "runtime": "codex",
   "granularity": "standard",
   "model_overrides": {
-    "gsd-executor": "gpt-6.1-sol",
     "gsd-verifier": "gpt-6.1-sol"
   }
 }
