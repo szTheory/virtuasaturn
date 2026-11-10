@@ -33,6 +33,32 @@ static int pixels(const uint8_t *p,unsigned cell,unsigned mask,unsigned count,un
     for(unsigned k=0;k<3;k++) { unsigned o=2*(34*320+138+16*k); if(((unsigned)p[o]<<8|p[o+1])!=(k<count?0x03e0:0x0421))return 0; }
     unsigned o=2*(68*320+100); return ((unsigned)p[o]<<8|p[o+1])==(won?0x03e0:0);
 }
+typedef struct { uint32_t buttons,cell,mask,count,won; const char *name; } checkpoint;
+/* Independently authored rules, not generated from guest symbols or observations. */
+static const checkpoint schedule[]={
+    {32,1,0,0,0,"wrong-cell A"},{32,1,0,0,0,"held A"},{0,1,0,0,0,"release"},
+    {4,0,0,0,0,"left"},{4,0,0,0,0,"held left"},{0,0,0,0,0,"release"},
+    {4,0,0,0,0,"left bound"},{0,0,0,0,0,"release"},
+    {32,0,1,1,0,"first token"},{0,0,1,1,0,"release"},
+    {32,0,1,1,0,"duplicate"},{0,0,1,1,0,"release"},
+    {12,0,1,1,0,"opposing"},{0,0,1,1,0,"release"},
+    {8,1,1,1,0,"right"},{8,1,1,1,0,"held right"},{0,1,1,1,0,"release"},
+    {40,2,5,2,0,"move before collect"},{40,2,5,2,0,"hold combined"},{0,2,5,2,0,"release"},
+    {8,3,5,2,0,"right endpoint"},{0,3,5,2,0,"release"},
+    {8,3,5,2,0,"right bound"},{0,3,5,2,0,"release"},
+    {32,3,13,3,1,"win"},{0,3,13,3,1,"release"},
+    {36,3,13,3,1,"terminal move collect"},{0,3,13,3,1,"release"},
+    {60,1,0,0,0,"Start priority after win"},{60,1,0,0,0,"held Start"},
+    {0,1,0,0,0,"release"},{36,0,1,1,0,"left before A"},{0,0,1,1,0,"release"},
+    {56,1,0,0,0,"Start priority before win"},{56,1,0,0,0,"held Start"},
+    {0,1,0,0,0,"release"},{1,1,0,0,0,"ignored Up"},{0,1,0,0,0,"release"},
+    {36,0,1,1,0,"replay first"},{0,0,1,1,0,"release"},
+    {8,1,1,1,0,"replay move"},{0,1,1,1,0,"release"},
+    {40,2,5,2,0,"replay second"},{0,2,5,2,0,"release"},
+    {40,3,13,3,1,"replay won"},{0,3,13,3,1,"release"},
+    {16,1,0,0,0,"fresh restart"},{16,1,0,0,0,"held fresh restart"},
+    {0,1,0,0,0,"final release"}
+};
 static int run(const uint8_t *image,size_t size) {
     vs_instance *m=NULL; uint64_t tick=0; uint8_t state[32],frame[FRAME_BYTES]; vs_video_frame_info info; int ok=0;
     REQUIRE(vs_instance_create(VS_PROFILE_DIRECT_LOAD,&m)==VS_OK,"create");
@@ -46,12 +72,18 @@ static int run(const uint8_t *image,size_t size) {
     REQUIRE(word(state+4)==1&&word(state+8)==1&&word(state+12)==0&&word(state+16)==0&&word(state+20)==0,"initial_semantics");
     REQUIRE(vs_instance_copy_video_frame(m,frame,sizeof frame,&info)==VS_OK,"frame");
     REQUIRE(pixels(frame,1,0,0,0,0),"initial_pixels");
-    vs_input_event events[]={{tick,4},{tick+STEP,0},{tick+2*STEP,32},{tick+3*STEP,0}};
-    REQUIRE(vs_instance_schedule_input(m,events,4)==VS_OK,"input");
-    REQUIRE(advance(m,&tick,tick+4*STEP,0),"guest_fault");
-    REQUIRE(vs_instance_read_memory(m,0x06020000,state,sizeof state)==VS_OK,"memory");
-    REQUIRE(word(state+8)==0&&word(state+12)==1&&word(state+16)==1,"collected_semantics");
-    REQUIRE(vs_instance_copy_video_frame(m,frame,sizeof frame,&info)==VS_OK&&pixels(frame,0,1,1,0,0),"collected_pixels");
+    for(size_t i=0;i<sizeof schedule/sizeof schedule[0];i++) {
+        const checkpoint *e=&schedule[i]; vs_input_event event={tick,e->buttons};
+        REQUIRE(vs_instance_schedule_input(m,&event,1)==VS_OK,"input");
+        REQUIRE(advance(m,&tick,tick+STEP,0),"guest_fault");
+        REQUIRE(vs_instance_read_memory(m,0x06020000,state,sizeof state)==VS_OK,"memory");
+        if(!(word(state+8)==e->cell&&word(state+12)==e->mask&&word(state+16)==e->count&&word(state+20)==e->won)) {
+            fprintf(stderr,"checkpoint %zu %s\n",i,e->name); failure="game_semantics"; goto done;
+        }
+        REQUIRE(word(state+24)==(e->buttons&60)&&word(state+28)>0,"edge_history_counter");
+        REQUIRE(vs_instance_copy_video_frame(m,frame,sizeof frame,&info)==VS_OK&&
+                pixels(frame,e->cell,e->mask,e->count,e->won,0),"game_pixels");
+    }
     ok=1;
 done:
     vs_instance_destroy(&m); return ok;

@@ -590,6 +590,43 @@ done:
     return passed;
 }
 
+static int test_direct_tst_literals(void)
+{
+    /* Literal 0xc800/01/80/ff, independent of assembler and encoder. */
+    static const uint16_t opcodes[]={0xc800,0xc801,0xc801,0xc880,0xc880,0xc8ff,0xc8ff};
+    static const uint32_t operands[]={0xffffffff,0x100,1,0x80,0xffffff00,0x100,0xff};
+    static const uint32_t expected_t[]={1,1,0,0,1,1,0};
+    for(size_t k=0;k<sizeof opcodes/sizeof opcodes[0];k++) {
+        uint8_t image[40]={0},observed[8]; vs_instance *m=NULL; vs_advance_result result;
+        uint16_t instructions[]={0xd007,0xd108,opcodes[k],0xe200,0x8b01,0xe201,0x0009,
+                                 0x2102,0x7104,0x2122,0xaffe,0x0009};
+        for(size_t j=0;j<sizeof instructions/sizeof instructions[0];j++) {
+            image[j*2]=(uint8_t)(instructions[j]>>8); image[j*2+1]=(uint8_t)instructions[j];
+        }
+        for(size_t j=0;j<4;j++)image[32+j]=(uint8_t)(operands[k]>>(24-j*8));
+        image[36]=6; image[37]=2; /* result address 0x06020000 */
+        int ok=vs_instance_create(VS_PROFILE_DIRECT_LOAD,&m)==VS_OK &&
+            vs_instance_load_direct(m,image,sizeof image,0x06004000,0x06004000)==VS_OK &&
+            vs_instance_advance(m,20,&result)==VS_OK && result.consumed_ticks==20 &&
+            result.fault_kind==VS_GUEST_FAULT_NONE &&
+            vs_instance_read_memory(m,0x06020000,observed,sizeof observed)==VS_OK &&
+            memcmp(observed,image+32,4)==0 && observed[4]==0 && observed[5]==0 &&
+            observed[6]==0 && observed[7]==expected_t[k];
+        vs_instance_destroy(&m);
+        if(!ok) {failure_detail="literal TST must zero-extend, preserve R0 and branch on both T outcomes";return 0;}
+    }
+    for(unsigned profile=1;profile<=2;profile++) {
+        const uint8_t image[]={0xe0,0,0xc8,0}; vs_instance *m=NULL; vs_advance_result result;
+        int ok=vs_instance_create((vs_profile_id)profile,&m)==VS_OK;
+        ok=ok && (profile==1?vs_instance_load(m,image,sizeof image,0,0):
+                            vs_instance_load_shared(m,image,sizeof image,0,0))==VS_OK;
+        ok=ok && vs_instance_advance(m,8,&result)==VS_OK && result.fault_kind==VS_GUEST_FAULT_UNKNOWN_OPCODE;
+        vs_instance_destroy(&m);
+        if(!ok) {failure_detail="TST must remain unadmitted in profiles 1 and 2";return 0;}
+    }
+    return 1;
+}
+
 static void report(const char *name, int passed)
 {
     static unsigned int test_number = 0U;
@@ -607,7 +644,7 @@ int main(void)
     int passed;
 
     (void)puts("TAP version 13");
-    (void)puts("1..10");
+    (void)puts("1..11");
 #define RUN_TEST(name, function) \
     do { \
         failure_detail = "no detail"; \
@@ -628,6 +665,7 @@ int main(void)
     RUN_TEST("out-of-range fetch charges one fault tick", test_fetch_range_fault_is_charged);
     RUN_TEST("NOP preserves memory while consuming one dispatch tick", test_nop_preserves_memory_and_charges_one_tick);
     RUN_TEST("reset, replacement and instance RAM remain independent", test_reset_replacement_and_instance_isolation);
+    RUN_TEST("direct-load TST literals preserve R0 and earlier profiles", test_direct_tst_literals);
 #undef RUN_TEST
     return failures == 0 ? 0 : 1;
 }
