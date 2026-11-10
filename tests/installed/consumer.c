@@ -306,6 +306,75 @@ static int video(const uint8_t *image, size_t size, int wrong)
     return 1;
 }
 
+#define BASE UINT32_C(0x06004000)
+#define RESULT UINT32_C(0x06020000)
+static uint16_t words[512];
+static size_t cursor, loads[128], literal_count;
+static uint32_t literals[128];
+static void emit(uint16_t word) { words[cursor++]=word; }
+static void literal(unsigned reg, uint32_t value) {
+    loads[literal_count]=cursor; literals[literal_count++]=value;
+    emit((uint16_t)(0xd000U|(reg<<8)));
+}
+static void store(uint32_t address,uint32_t value,unsigned width) {
+    literal(1,address); literal(0,value); emit((uint16_t)(0x2100U|width));
+}
+static size_t literal_guest(uint8_t *image) {
+    cursor=literal_count=0;
+    const uint32_t offsets[]={0,0xe,0x10,0x12,0x20,0x28,0x3c,0x70,0x72,0x74,0x76,0x78,0x7c,0xf8};
+    const uint32_t values[]={0x8000,0,0x44ef,0xffff,0x101,0x32,0,0,0,0,0,0x10000,0x10000,1};
+    for(size_t i=0;i<14;++i) store(0x05f80000U+offsets[i],values[i],(i==11||i==12)?2:1);
+    const size_t loop=cursor;
+    store(0x20100063,1,0); store(0x20100001,0,0);
+    store(0x20100003,0xca,0); store(0x20100005,0xf0,0); store(0x2010001f,0x10,0);
+    const uint32_t regs[]={0x63,0x61,0x21,0x23,0x25,0x27};
+    for(size_t i=0;i<6;++i) {
+        literal(1,0x20100000U+regs[i]); emit(0x6010); /* MOV.B @R1,R0 */
+        literal(1,RESULT+(uint32_t)i); emit(0x2100);
+    }
+    /* Signed byte load of OREG2: FF becomes -1. Pressed A gives FB. */
+    emit(0xe2ff); literal(1,0x20100025); emit(0x6010); emit(0x3020);
+    emit(0x8902); /* released selects black */
+    literal(0,0x03e0); emit(0xa001); emit(0x0009); emit(0xe000);
+    literal(1,0x05e00000); emit(0x2101);
+    emit((uint16_t)(0xa000U|((loop-cursor-2U)&0xfffU))); emit(0x0009);
+    if(cursor&1U) emit(0x0009);
+    for(size_t i=0;i<literal_count;++i) {
+        size_t target=cursor;
+        words[loads[i]]|=(uint16_t)(((BASE+(uint32_t)(target*2))-((BASE+(uint32_t)(loads[i]*2)+4)&~3U))/4);
+        emit((uint16_t)(literals[i]>>16)); emit((uint16_t)literals[i]);
+    }
+    for(size_t i=0;i<cursor;++i) { image[2*i]=(uint8_t)(words[i]>>8); image[2*i+1]=(uint8_t)words[i]; }
+    return cursor*2;
+}
+
+static int smpc(int wrong_report,int wrong_pixel,int no_input)
+{
+    uint8_t image[1024],report[6];size_t size=literal_guest(image);
+    vs_advance_result r;vs_video_frame_info info;
+    vs_input_event events[]={{0,1U<<5},{1024,0}};
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD,&a)==VS_OK);
+    CHECK(vs_instance_load_direct(a,image,size,BASE,BASE)==VS_OK);
+    CHECK(vs_instance_schedule_input(a,no_input?NULL:events,no_input?0:2)==VS_OK);
+    vs_input_event invalid[]={{0,0},{2,0x2000}};
+    const vs_input_event guard[2]={{0,0},{2,0x2000}};
+    CHECK(vs_instance_schedule_input(a,invalid,2)==VS_INVALID_ARGUMENT && memcmp(invalid,guard,sizeof guard)==0);
+    events[0].buttons=0;events[1].buttons=0x1fff;
+    for(unsigned stage=0;stage<2;++stage) {
+        CHECK(vs_instance_advance(a,1024,&r)==VS_OK && r.consumed_ticks==1024 && !r.fault_kind);
+        CHECK(vs_instance_read_memory(a,RESULT,report,sizeof report)==VS_OK);
+        CHECK(vs_instance_copy_video_frame(a,pixels,sizeof pixels,&info)==VS_OK && info.frame_id==stage+1);
+        uint8_t expected[]={0,0xcc,0xf1,2,(uint8_t)(stage?0xff:0xfb),0xff};
+        if(wrong_report) expected[4]^=1U;
+        const uint16_t expected_pixel=(uint16_t)((stage?0:0x03e0)+(wrong_pixel?1:0));
+        if(memcmp(report,expected,sizeof expected)!=0 ||
+           pixels[0]!=(uint8_t)(expected_pixel>>8) || pixels[1]!=(uint8_t)expected_pixel) {
+            puts("{\"status\":\"smpc_expectation_mismatch\"}");return 0;
+        }
+    }
+    CHECK(vs_instance_destroy(&a)==VS_OK);return 1;
+}
+
 int main(int argc, char **argv)
 {
     uint8_t image[65537];
@@ -313,6 +382,9 @@ int main(int argc, char **argv)
     FILE *fixture=NULL;
     int wrong=argc==3 && strcmp(argv[2],"--wrong-expectation")==0;
     int wrong_direct=argc==3 && strcmp(argv[2],"--wrong-diagnostic-expectation")==0;
+    int wrong_smpc_report=argc==3 && strcmp(argv[2],"--wrong-smpc-report")==0;
+    int wrong_smpc_pixel=argc==3 && strcmp(argv[2],"--wrong-smpc-pixel")==0;
+    int no_smpc_input=argc==3 && strcmp(argv[2],"--no-smpc-input")==0;
     if (argc>=2) fixture=fopen(argv[1],"rb");
     if (fixture) {
         size=fread(image,1,sizeof(image),fixture);
@@ -320,13 +392,13 @@ int main(int argc, char **argv)
         if (failed) size=0;
     }
     if (!fixture || size!=308 || memcmp(image,"\xd1\x24\xd2\x25\xe0\x00\xe3\x00",8)!=0 ||
-        !(argc==2 || wrong || wrong_direct)) {
+        !(argc==2 || wrong || wrong_direct || wrong_smpc_report || wrong_smpc_pixel || no_smpc_input)) {
         puts("{\"status\":\"fixture_input_failure\"}"); return 2;
     }
-    int ok=direct(wrong_direct) && shared() && video(image,size,wrong);
+    int ok=smpc(wrong_smpc_report,wrong_smpc_pixel,no_smpc_input) && direct(wrong_direct) && shared() && video(image,size,wrong);
     if (a) (void)vs_instance_destroy(&a);
     if (b) (void)vs_instance_destroy(&b);
     if (!ok) return 1;
-    puts("{\"status\":\"pass\",\"direct_ticks\":19,\"direct_attempts\":19,\"shared_ticks\":20,\"shared_attempts\":27,\"scu_transfers\":1,\"media\":true,\"persistence_refusals\":true,\"isolation\":true,\"waiting\":true,\"video\":true,\"frame_id\":644,\"video_attempts\":659456,\"video_chunk_invariance\":true,\"video_refusals\":true}");
+    puts("{\"status\":\"pass\",\"direct_ticks\":19,\"direct_attempts\":19,\"shared_ticks\":20,\"shared_attempts\":27,\"scu_transfers\":1,\"media\":true,\"persistence_refusals\":true,\"isolation\":true,\"waiting\":true,\"video\":true,\"frame_id\":644,\"video_attempts\":659456,\"video_chunk_invariance\":true,\"video_refusals\":true,\"smpc\":true,\"smpc_press_release\":true}");
     return 0;
 }

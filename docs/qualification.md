@@ -339,3 +339,53 @@ assets, owner hardware/files, license, visibility, first publication, hosted
 CI and release remain owner-held stops. Independent phase review and goal
 verification follow this plan; no owner action is needed for the local raw API
 route.
+
+## Phase 8 delta: guest-visible logical digital pad
+
+The [API delta](api-contract.md#phase-8-additive-contract-profile-3-smpc-digital-pad)
+defines the exact admitted transaction and synthetic timing. The
+[original SMPC fixture manifest](../tests/fixtures/smpc-pad/manifest.json)
+records authorship/local-use limits, public primary references, tool/source
+identities, build recipe and independent expectations. Its 440-byte image is
+assembled twice using the existing pinned offline GNU tools, with matching
+ELF/raw identities, inspected layout/opcodes and real altered-oracle rejection
+controls. No new dependency or protected content is introduced.
+
+`smpc_contract` first observes an independent literal guest, then the original
+source-built guest: all 13 single buttons, simultaneous/released reports,
+semantic stores and entire raw frames. A press gives green at tick 1024,
+persistent hold yellow at 4096, and release blue at 8192; no input gives black.
+Fresh machines match memory and full frame payloads at the same checkpoints
+under whole and uneven advances. Literal issue/completion boundaries observe
+the issue snapshot surviving a completion-time input change. Bounded queue,
+busy/MMIO, lifecycle, overflow and typed guest-fault probes check transactional
+refusals; private seams are used only for inaccessible inter-instruction
+device mutations. Primary causal observations use public operations and guest
+loads/stores. Changed report/pixel expectations and absent input really exit
+nonzero in the required test process wrapper.
+
+The existing relocated installed public-only Release consumer additionally
+executes a self-contained literal guest that repeatedly issues INTBACK,
+reads SF/SR/OREG, stores report bytes and paints press/release pixels. Its
+copied event schedule survives caller mutation and refused-batch sentinels.
+Wrong report, wrong pixel and absent-input variants fail; the positive record
+requires both `smpc` and `smpc_press_release`. Package isolation and prior
+diagnostic/video/media/persistence controls retain their meanings. This early
+installed observation adds no source-tree fixture dependency to its SMPC path.
+
+Source semantic review is separate from measured software behavior. There is
+no physical controller, Saturn timing/IRQ, firmware/disc boot, game or AppKit
+qualification here. Those limits and the standing rights/publication stops
+remain in force. Local automated evidence requires no owner UAT.
+
+Final phase observations: `./scripts/check.sh` passed in 13.949 seconds and
+`./scripts/check.sh --sanitize` passed in 34.068 seconds, requiring every
+registered check to run successfully. Configure/build/CTest took
+0.692/0.982/12.232 seconds native and 0.611/5.224/28.159 seconds sanitized.
+The installed check took 4.997/6.597 seconds; the sanitized SMPC contract took
+1.233 seconds. CTest dominates these local correctness runs. Reusing the
+existing package installation and offline tools avoids duplicate setup; the
+new failure variants stop immediately at their SMPC mismatch. No cache,
+concurrency or dependency was added. Generated observations remain in
+`build/{native,sanitize}/check-evidence.json` and `installed-consumer.json`;
+prose-only follow-up reuses these passed observations.

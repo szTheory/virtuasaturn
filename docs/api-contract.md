@@ -553,3 +553,55 @@ operations plus the shared load and logical-input/SCU admission declarations.
 The native authored-media and four explicit unsupported persistence functions
 above are also declared. Future guest CD and positive backup/snapshot support
 must define formats, device behavior and compatibility before claiming them.
+
+## Phase 8 additive contract: profile-3 SMPC digital pad
+
+Profile 3 accepts the existing copied, bounded absolute input queue through
+`vs_instance_schedule_input`. Active-high bits 0..12 remain Up, Down, Left,
+Right, Start, A, B, C, X, Y, Z, L, R. Profile 2 retains its diagnostic latch
+and ordering; profile 1 refuses input scheduling. The capacity, unique-time,
+non-past/non-sentinel timestamp and whole-batch validation rules are unchanged.
+Rejected batches preserve queued work, logical state and caller storage.
+
+The admitted guest SMPC view is **byte-only**, at these exact odd addresses:
+
+| Register | Address | Access / admitted write |
+|---|---|---|
+| IREG0/1/2 | `20100001/03/05` | Write only, `00/CA/F0` respectively, while armed |
+| COMREG | `2010001F` | Write only, `10`, while armed with the admitted tuple |
+| OREG0..3 | `20100021/23/25/27` | Read only |
+| SR | `20100061` | Read only |
+| SF | `20100063` | Read; write `01` only while clear |
+
+The command order is wait for SF bit 0 clear, write SF=01, write the IREG
+tuple, then COMREG=10; poll SF for completion. Other SF read bits are modeled
+zero, without claiming source-defined values. There is no physical
+`001000xx` alias, OREG4+ admission, RTC/system-status command, continuation,
+break, IRQ, multitap or port-2 report. Unknown/even addresses, unsupported
+directions, widths, values or tuples, unarmed commands and busy mutations
+produce typed guest data faults. Each offending operation preserves device
+and pending state; earlier successful parameter writes remain earlier work.
+Alignment faults retain their existing classification. Ordinary public memory
+copy calls do not expose device registers.
+
+At cumulative tick t the machine applies input, completes any due prior
+command, then dispatches the CPU. COMREG snapshots logical buttons at issue
+and completes at t+1 using that snapshot, after t+1 input and before its CPU.
+Completion atomically publishes SR=`CC`, OREG=`F1 02 xx yy`, and clears SF.
+The report remains stable until another completion or lifecycle clear. The
+reset-switch-off, first/last-peripheral status, one-tick delay and absent IRQ
+are deterministic profile policy, with no hardware timing qualification.
+OREG2 bits 7..0 are Right, Left, Down, Up, Start, A, C, B; OREG3 bits 7..3
+are R, X, Y, Z, L, with bits 2..0 always one. Pressed bits are active-low.
+
+Reset and successful direct reload clear the queue, logical sample, armed/busy
+state, report/status and pending completion. Rejected loads and advances
+preserve machine and output state; guest faults report consumed ticks and the
+offending PC/opcode/address separately from public API refusals. Existing
+counter-overflow preflight and 4096-tick per-call limit remain in force.
+
+Source facts: [SMPC manual ST-169-R1](https://antime.kapsi.fi/sega/files/ST-169-R1-072694.pdf),
+§1.2, §2.2 Figure 2.4, §§3.1–3.3 and Table 3.18. This is a narrow model
+contract, with no public interface freeze or broader SMPC accuracy claim.
+The [original fixture manifest](../tests/fixtures/smpc-pad/manifest.json)
+is the canonical source/tool/provenance and independent-oracle record.

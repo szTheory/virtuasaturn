@@ -198,6 +198,13 @@ static int check_shared_profile(void)
     CHECK(vs_instance_load(direct, (uint8_t[]){0x62, 0x11}, 2, 0, 0) == VS_OK);
     CHECK(vs_instance_advance(direct, 1, &result) == VS_OK && result.fault_kind == VS_GUEST_FAULT_UNKNOWN_OPCODE);
     CHECK(vs_instance_destroy(&direct) == VS_OK && vs_instance_destroy(&shared) == VS_OK);
+    CHECK(vs_profile_get(VS_PROFILE_DIRECT_LOAD, &info) == VS_OK);
+    CHECK(strstr(info.peripherals, "byte SMPC INTBACK") != NULL && strstr(info.peripherals, "no IRQ") != NULL);
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD, &direct) == VS_OK);
+    CHECK(vs_instance_schedule_input(direct, &input, 1) == VS_OK);
+    CHECK(vs_instance_schedule_scu_transfer(direct, &transfer) == VS_UNSUPPORTED);
+    CHECK(vs_instance_load_shared(direct, sleep, sizeof sleep, 0, 0) == VS_UNSUPPORTED);
+    CHECK(vs_instance_destroy(&direct) == VS_OK);
     return 0;
 }
 

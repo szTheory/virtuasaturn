@@ -113,6 +113,8 @@ def main():
             require(semantic.get("status")=="pass" and semantic.get("direct_ticks")==19,"semantic_result")
             report["semantic"]=semantic
             require(semantic.get("video") is True,"video_result")
+            require(semantic.get("smpc") is True and semantic.get("smpc_press_release") is True,
+                    "smpc_result")
             require(semantic.get("frame_id")==644 and semantic.get("video_attempts")==659456 and
                     semantic.get("video_chunk_invariance") is True and
                     semantic.get("video_refusals") is True,"video_contract")
@@ -125,6 +127,10 @@ def main():
             p=run("wrong_diagnostic_expectation",command+["--wrong-diagnostic-expectation"],success=False)
             require(p["return_code"]==1 and json.loads(p["stdout"])==
                     dict(status="guest_expectation_mismatch",direct_ticks=19),"wrong_expectation_control")
+            for flag in ("--wrong-smpc-report","--wrong-smpc-pixel","--no-smpc-input"):
+                p=run(flag[2:].replace("-","_"),command+[flag],success=False)
+                require(p["return_code"]==1 and json.loads(p["stdout"])==
+                        dict(status="smpc_expectation_mismatch"),"smpc_negative_control")
             fixture_controls={}
             for name, data in (("missing",None),("truncated",fixture_bytes[:-1]),
                                ("oversized",bytes(65537)),("malformed",bytes(308))):
