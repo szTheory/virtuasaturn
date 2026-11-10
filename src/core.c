@@ -834,9 +834,11 @@ static int smpc_write(vs_instance *instance, uint32_t address, size_t size, uint
         return 1;
     }
     if (address == UINT32_C(0x2010001f)) {
+        /* Issue consumes this tick; completion needs a later dispatch tick.
+         * Counter admission policy, not a Saturn timing restriction. */
         if (byte != 0x10U || instance->smpc_sf != 1U ||
             instance->smpc_ireg[0] != 0U || instance->smpc_ireg[1] != 0xcaU ||
-            instance->smpc_ireg[2] != 0xf0U || instance->diagnostic_ticks == UINT64_MAX) return 0;
+            instance->smpc_ireg[2] != 0xf0U || instance->diagnostic_ticks >= UINT64_MAX - 1U) return 0;
         instance->smpc_snapshot = instance->logical_buttons;
         instance->smpc_due = instance->diagnostic_ticks + 1U;
         instance->smpc_pending = 1U;

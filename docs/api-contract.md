@@ -584,6 +584,14 @@ and pending state; earlier successful parameter writes remain earlier work.
 Alignment faults retain their existing classification. Ordinary public memory
 copy calls do not expose device registers.
 
+COMREG also refuses issue at cumulative ticks `UINT64_MAX-1` and `UINT64_MAX`:
+the issue and subsequent completion each require an executable dispatch tick.
+This is model-counter admission policy, not Saturn behavior. The unsupported
+issue follows the existing `VS_GUEST_FAULT_DATA_RANGE` path, preserving SF,
+IREG, pending state, snapshot, due time, SR and OREG; earlier arm/parameter
+writes remain committed. The last supported issue tick is `UINT64_MAX-2`,
+whose report completes at `UINT64_MAX-1` before that tick's CPU dispatch.
+
 At cumulative tick t the machine applies input, completes any due prior
 command, then dispatches the CPU. COMREG snapshots logical buttons at issue
 and completes at t+1 using that snapshot, after t+1 input and before its CPU.

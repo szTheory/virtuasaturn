@@ -192,11 +192,64 @@ static int scheduling_and_lifecycle(void) {
         CHECK(!m->logical_buttons && !m->input_count && !m->smpc_pending && !m->smpc_sf && !m->smpc_sr);
         CHECK(m->smpc_oreg[0]==0 && m->smpc_oreg[2]==0);
     }
-    CHECK(vs_instance_load_direct(m,image,size,BASE,BASE)==VS_OK);
-    m->diagnostic_ticks=UINT64_MAX-1; m->instructions=UINT64_MAX-1;
-    CHECK(issue(m)); *before=*m; memset(&r,0xa5,sizeof r); vs_advance_result guard=r;
-    CHECK(vs_instance_advance(m,2,&r)==VS_OVERFLOW && memcmp(m,before,sizeof *m)==0 && memcmp(&r,&guard,sizeof r)==0);
     free(before);vs_instance_destroy(&m);return 1;
+}
+/* Only the otherwise unreachable cumulative counter is injected. The guest is
+ * paused at its real COMREG store, with an earlier completed report retained. */
+static int prepare_terminal_issue(vs_instance **m,uint64_t tick) {
+    uint8_t image[1024]; const size_t size=literal_guest(image);
+    CHECK(prepare(m,image,size,1U,0));
+    CHECK(advance(*m,1,0) && issue(*m) && advance(*m,56,0));
+    CHECK((*m)->cpus[0].pc==BASE+112 && (*m)->smpc_sf==1 && !(*m)->smpc_pending);
+    CHECK((*m)->smpc_sr==0xcc && (*m)->smpc_oreg[2]==0xef && (*m)->smpc_snapshot==1);
+    (*m)->diagnostic_ticks=tick;
+    return 1;
+}
+static int terminal_issue(void) {
+    vs_instance *m=NULL,*before=malloc(sizeof *before); vs_advance_result r,guard;
+    CHECK(before!=NULL && prepare_terminal_issue(&m,UINT64_MAX-1));
+    /* SF/parameter writes are earlier operations. Refuse only COMREG, atomically. */
+    for(unsigned end=0;end<2;++end) {
+        m->diagnostic_ticks=UINT64_MAX-end; *before=*m;
+        CHECK(!write_guest_data(m,0x2010001f,1,0x10));
+        CHECK(memcmp(m,before,sizeof *m)==0);
+    }
+    vs_input_event press={UINT64_MAX-1,1U<<5};
+    CHECK(vs_instance_schedule_input(m,&press,1)==VS_OK); *before=*m;
+    CHECK(vs_instance_advance(m,0,&r)==VS_OK && r.consumed_ticks==0 && memcmp(m,before,sizeof *m)==0);
+    memset(&r,0xa5,sizeof r); guard=r;
+    CHECK(vs_instance_advance(m,2,&r)==VS_OVERFLOW && memcmp(m,before,sizeof *m)==0 && memcmp(&r,&guard,sizeof r)==0);
+    CHECK(vs_instance_advance(m,1,&r)==VS_OK && r.consumed_ticks==1 && r.total_ticks==UINT64_MAX);
+    CHECK(r.consumed_instructions==1 && r.total_instructions==57 && r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_DATA_RANGE && r.fault_pc==BASE+112 && r.fault_opcode==0x2100 &&
+          r.fault_address==0x2010001f && r.fault_address_valid && r.fault_opcode_valid);
+    CHECK(m->logical_buttons==(1U<<5) && m->input_count==0);
+    CHECK(m->smpc_pending==before->smpc_pending && m->smpc_sf==before->smpc_sf &&
+          m->smpc_sr==before->smpc_sr && m->smpc_snapshot==before->smpc_snapshot && m->smpc_due==before->smpc_due);
+    CHECK(memcmp(m->smpc_oreg,before->smpc_oreg,sizeof m->smpc_oreg)==0 &&
+          memcmp(m->smpc_ireg,before->smpc_ireg,sizeof m->smpc_ireg)==0);
+    *before=*m; memset(&r,0xa5,sizeof r); guard=r;
+    CHECK(vs_instance_advance(m,1,&r)==VS_OVERFLOW && memcmp(m,before,sizeof *m)==0 && memcmp(&r,&guard,sizeof r)==0);
+    CHECK(vs_instance_advance(m,0,&r)==VS_OK && r.consumed_ticks==0 && memcmp(m,before,sizeof *m)==0);
+    vs_instance_destroy(&m);
+
+    vs_instance *split=NULL;
+    CHECK(prepare_terminal_issue(&m,UINT64_MAX-2) && prepare_terminal_issue(&split,UINT64_MAX-2));
+    vs_input_event events[]={{UINT64_MAX-2,1U<<5},{UINT64_MAX-1,0}};
+    CHECK(vs_instance_schedule_input(m,events,2)==VS_OK && vs_instance_schedule_input(split,events,2)==VS_OK);
+    *before=*m; memset(&r,0xa5,sizeof r); guard=r;
+    CHECK(vs_instance_advance(m,3,&r)==VS_OVERFLOW && memcmp(m,before,sizeof *m)==0 && memcmp(&r,&guard,sizeof r)==0);
+    CHECK(vs_instance_advance(split,1,&r)==VS_OK && r.consumed_ticks==1 && r.fault_kind==VS_GUEST_FAULT_NONE);
+    CHECK(split->diagnostic_ticks==UINT64_MAX-1 && split->smpc_due==UINT64_MAX-1 &&
+          split->smpc_pending && split->smpc_sf==1 && split->smpc_snapshot==(1U<<5) && split->smpc_oreg[2]==0xef);
+    *before=*split;
+    CHECK(vs_instance_advance(split,0,&r)==VS_OK && r.consumed_ticks==0 && memcmp(split,before,sizeof *split)==0);
+    CHECK(vs_instance_advance(split,1,&r)==VS_OK && r.consumed_ticks==1 && r.fault_kind==VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_advance(m,2,&r)==VS_OK && r.consumed_ticks==2 && r.total_ticks==UINT64_MAX && r.fault_kind==VS_GUEST_FAULT_NONE);
+    CHECK(!m->smpc_pending && !m->smpc_sf && m->smpc_sr==0xcc && m->smpc_oreg[0]==0xf1 &&
+          m->smpc_oreg[1]==2 && m->smpc_oreg[2]==0xfb && m->smpc_oreg[3]==0xff && !m->logical_buttons);
+    CHECK(memcmp(m,split,sizeof *m)==0);
+    free(before); vs_instance_destroy(&m); vs_instance_destroy(&split); return 1;
 }
 static int guest_faults(void) {
     const uint32_t addresses[]={0x20100062,0x20100064,0x20100021,0x20100060,0x00100063,0x20100063};
@@ -227,6 +280,6 @@ int main(int argc,char **argv) {
     int wrong_report=argc==3 && strcmp(argv[2],"--wrong-report")==0;
     int wrong_pixel=argc==3 && strcmp(argv[2],"--wrong-pixel")==0;
     int no_effect=argc==3 && strcmp(argv[2],"--no-input-effect")==0;
-    if(!source_path(image,size,wrong_report,wrong_pixel,no_effect)||!scheduling_and_lifecycle()||!guest_faults()) return 1;
+    if(!source_path(image,size,wrong_report,wrong_pixel,no_effect)||!scheduling_and_lifecycle()||!terminal_issue()||!guest_faults()) return 1;
     puts("SMPC literal/source guest reports, input boundaries, lifecycle and pixels passed"); return 0;
 }
