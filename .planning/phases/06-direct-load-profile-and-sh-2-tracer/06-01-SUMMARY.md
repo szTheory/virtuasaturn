@@ -95,6 +95,11 @@ status: complete
 - The admitted image is 296 bytes at `0x06004000`, ending at `0x06004128`. Both builds produced raw SHA256 `dc9f72fcd70ce75702df583c56f5424c7449a7567af2f5c76a241cbedad1eb7a` and ELF SHA256 `8d24fcc0a1ec789c77a3c6257da7da6f78dcf44d7621c6e6b07a51b5af711c96`; all eight linker assertions passed.
 - `./scripts/check.sh` passed all 13 required native checks, including `direct_load_contract`.
 
+## RED-GREEN Evidence
+
+- **Task 1 RED:** `direct_load_contract` reached public profile creation and failed because the new profile returned `VS_UNSUPPORTED`; the recorded CTest/JUnit evidence classified this expected behavior failure, not a missing-test or compile failure. **GREEN:** the direct profile contract and retained-profile checks passed after implementation.
+- **Task 2 RED:** `python3 scripts/build_sh2_tracer.py --self-test` failed its named wrong-tool-version assertion because the scaffold accepted Binutils `2.46.1`. The TDD evidence check classified this as the expected RED. **GREEN:** the full builder admitted the assembled image and all four mutated-observation controls rejected their inputs.
+
 ## Task Commits
 
 1. **Task 1 RED:** `4cb9c32` — public direct-load contract probe.
