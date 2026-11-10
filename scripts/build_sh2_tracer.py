@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and admit the original bounded SH-2 tracer with pinned local tools."""
+"""Build and admit original bounded SH-2 fixtures with identified local tools."""
 
 from __future__ import annotations
 
@@ -12,8 +12,10 @@ from pathlib import Path
 import re
 import selectors
 import signal
+import stat
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 
@@ -54,6 +56,13 @@ SUBPROCESS_TIMEOUT_SECONDS = 15.0
 SUBPROCESS_OUTPUT_LIMIT = 1024 * 1024
 INPUT_LIMIT = 64 * 1024
 TEXT_LIMIT = 1024 * 1024
+TOOL_EXECUTABLE_LIMIT = 64 * 1024 * 1024
+TOOL_ADMISSION_POLICY = (
+    "Expected version and declared source/recipe; verification checks emitted image/ELF "
+    "identities, opcodes, maps and repeat-build reproducibility. Selected executable "
+    "hashes are measurements compared with historical local observations, not portable "
+    "admission gates or authenticated proof of source/archive identity."
+)
 TOOLS = {
     "assembler": Path("gas/as-new"),
     "linker": Path("ld/ld-new"),
@@ -243,18 +252,72 @@ def validate_tool_version(tool_name: str, version_output: str) -> bool:
     return match is not None and match.group(1) == EXPECTED_VERSION
 
 
-def inspect_tools(paths: dict[str, Path]) -> dict[str, str]:
+def observed_tool_hashes(manifest: dict[str, object], *, required: bool = False) -> dict[str, str] | None:
+    provenance = manifest.get("toolchain_provenance")
+    require(isinstance(provenance, dict), "manifest_tool_provenance_missing")
+    hashes = provenance.get("local_executable_sha256")
+    if hashes is None and not required:
+        return None
+    require(isinstance(hashes, dict) and set(hashes) == {str(path) for path in TOOLS.values()} and
+            all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
+                for value in hashes.values()), "manifest_local_tool_hashes_invalid")
+    return hashes
+
+
+def tool_file_identity(path: Path, name: str) -> dict[str, object]:
+    """Measure a bounded regular file before execution; do not emit host paths."""
+    try:
+        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+        with os.fdopen(descriptor, "rb") as stream:
+            before = os.fstat(stream.fileno())
+            require(stat.S_ISREG(before.st_mode), "tool_not_regular_file:" + name)
+            require(0 < before.st_size <= TOOL_EXECUTABLE_LIMIT, "tool_size_limit:" + name)
+            digest = hashlib.sha256()
+            size = 0
+            while True:
+                chunk = stream.read(min(65536, TOOL_EXECUTABLE_LIMIT + 1 - size))
+                if not chunk:
+                    break
+                size += len(chunk)
+                require(size <= TOOL_EXECUTABLE_LIMIT, "tool_size_limit:" + name)
+                digest.update(chunk)
+            after = os.fstat(stream.fileno())
+            require(size == before.st_size == after.st_size and
+                    before.st_mtime_ns == after.st_mtime_ns and
+                    before.st_ctime_ns == after.st_ctime_ns, "tool_changed_during_read:" + name)
+    except OSError as error:
+        raise AdmissionError("tool_identity_read_failed:" + name) from error
+    return {"relative_path": str(TOOLS[name]), "size_bytes": size, "sha256": digest.hexdigest()}
+
+
+def inspect_tools(paths: dict[str, Path], observed: dict[str, str] | None = None
+                  ) -> tuple[dict[str, str], dict[str, dict[str, object]]]:
     versions: dict[str, str] = {}
+    identities: dict[str, dict[str, object]] = {}
+    # Measure every selected executable before invoking any selected tool.
     for name, path in paths.items():
-        if not path.is_file():
+        if not path.exists():
             raise AdmissionError("missing_gnu_tool:" + name)
+        identity = tool_file_identity(path, name)
+        identity["matches_observed_local"] = (
+            identity["sha256"] == observed[str(TOOLS[name])] if observed is not None else None
+        )
+        identities[name] = identity
+    for name, path in paths.items():
         stdout, stderr = run_bounded([str(path), "--version"])
         version_text = (stdout + b"\n" + stderr).decode("utf-8", errors="replace")
         require(validate_tool_version(name, version_text), "wrong_gnu_tool_version:" + name)
         match = re.search(r"\b([0-9]+(?:\.[0-9]+){2})\b", version_text)
         assert match is not None
         versions[name] = match.group(1)
-    return versions
+    return versions, identities
+
+
+def local_profile_comparison(identities: dict[str, dict[str, object]]) -> str:
+    matches = [identity["matches_observed_local"] for identity in identities.values()]
+    if all(match is None for match in matches):
+        return "not_recorded"
+    return "exact_match" if all(match is True for match in matches) else "different_selected_identity"
 
 
 def parse_header(text: str) -> dict[str, object]:
@@ -585,6 +648,7 @@ def validate_game_manifest(manifest: dict[str, object], source: bytes, linker: b
     provenance = manifest["toolchain_provenance"]
     require(provenance["version"] == EXPECTED_VERSION and provenance["archive_sha256"] ==
             "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff", "game_tool_identity")
+    observed_tool_hashes(manifest, required=True)
     require(manifest["expected_output"] == {"initial": [1,0,0,0], "won": [3,13,3,1],
             "colors": [0,31744,32767,1023,1057,992]}, "game_oracle_mismatch")
     require(manifest["vdp2_configuration"] == VDP2_REGISTER_TUPLE, "game_vdp2_tuple")
@@ -820,6 +884,57 @@ def run_vdp2_self_tests(manifest: dict[str, object], source: bytes,
     ]
 
 
+def run_tool_identity_self_tests(paths: dict[str, Path], versions: dict[str, str],
+                                 identities: dict[str, dict[str, object]], output: Path) -> list[str]:
+    observed = {str(TOOLS[name]): identity["sha256"] for name, identity in identities.items()}
+
+    class ToolIdentitySelfTests(unittest.TestCase):
+        def test_detects_same_version_substitute(self) -> None:
+            with tempfile.TemporaryDirectory(prefix="tool-identity-", dir=output) as directory:
+                wrapper = Path(directory) / "as-new"
+                content = ("#!/bin/sh\nprintf '%s\\n' 'GNU assembler " + EXPECTED_VERSION + "'\n").encode()
+                wrapper.write_bytes(content)
+                wrapper.chmod(0o700)
+                selected = {**paths, "assembler": wrapper}
+                substituted_versions, substituted = inspect_tools(selected, observed)
+                self.assertEqual(substituted_versions, versions)
+                self.assertEqual(substituted["assembler"]["size_bytes"], len(content))
+                self.assertEqual(substituted["assembler"]["sha256"], sha256_bytes(content))
+                self.assertIs(substituted["assembler"]["matches_observed_local"], False)
+                self.assertEqual(local_profile_comparison(substituted), "different_selected_identity")
+                for name in TOOLS.keys() - {"assembler"}:
+                    self.assertIs(substituted[name]["matches_observed_local"], True)
+
+        def test_rejects_malformed_observation_set(self) -> None:
+            for invalid in (None, [], {}, {**observed, "unexpected": "0" * 64},
+                            {**observed, "gas/as-new": "invalid"},
+                            {**observed, "gas/as-new": 1}):
+                with self.subTest(observation=invalid), self.assertRaises(AdmissionError):
+                    observed_tool_hashes({"toolchain_provenance": {
+                        "local_executable_sha256": invalid}}, required=True)
+
+        def test_rejects_nonregular_and_oversized_tool(self) -> None:
+            with tempfile.TemporaryDirectory(prefix="tool-identity-", dir=output) as directory:
+                oversized = Path(directory) / "oversized"
+                with oversized.open("wb") as stream:
+                    stream.truncate(TOOL_EXECUTABLE_LIMIT + 1)
+                with self.assertRaisesRegex(AdmissionError, "tool_size_limit:assembler"):
+                    tool_file_identity(oversized, "assembler")
+                if hasattr(os, "mkfifo"):
+                    fifo = Path(directory) / "fifo"
+                    os.mkfifo(fifo)
+                    with self.assertRaisesRegex(AdmissionError, "tool_not_regular_file:assembler"):
+                        tool_file_identity(fifo, "assembler")
+
+    stream = io.StringIO()
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(ToolIdentitySelfTests)
+    result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
+    if not result.wasSuccessful():
+        raise AdmissionError("tool_identity_self_test_failed:" + stream.getvalue())
+    return ["test_detects_same_version_substitute", "test_rejects_malformed_observation_set",
+            "test_rejects_nonregular_and_oversized_tool"]
+
+
 def build_argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", required=True, help="directory for all generated tool outputs")
@@ -865,7 +980,8 @@ def main(argv: list[str] | None = None) -> int:
         manifest = json.loads(manifest_bytes.decode("utf-8", errors="strict"))
         require(isinstance(manifest, dict), "manifest_not_object")
         validate_manifest(manifest, source, linker, args.fixture)
-        versions = inspect_tools(paths)
+        observed = observed_tool_hashes(manifest, required=(args.fixture == "original-game"))
+        versions, tool_identities = inspect_tools(paths, observed)
         build_once(output, paths, args.fixture)
         first = verify_product(output, manifest, versions, args.fixture) if args.verify else None
         repeat_summary: dict[str, object] | None = None
@@ -901,11 +1017,19 @@ def main(argv: list[str] | None = None) -> int:
                         self_tests.append("reject_changed_" + field)
                     else:
                         raise AdmissionError("smpc_wrong_expectation_accepted")
+            self_tests.extend(run_tool_identity_self_tests(paths, versions, tool_identities, output))
         evidence: dict[str, object] = {
             "schema_version": 1,
             "status": "admitted" if args.verify else "built_not_admitted",
             "fixture": args.fixture,
             "tool_versions": versions,
+            "selected_tool_executables": tool_identities,
+            "observed_local_profile_comparison": local_profile_comparison(tool_identities),
+            "tool_admission_policy": TOOL_ADMISSION_POLICY,
+            "tool_identity_limits": (
+                "Selected file bytes measured before invocation; no source authentication, "
+                "library/delegate identity, security isolation or protection from concurrent replacement."
+            ),
             "tool_root": "explicit --tool-root" if args.tool_root else "build/research-sh2-toolchain/work/sh-elf",
             "source_sha256": sha256_bytes(source),
             "linker_script_sha256": sha256_bytes(linker),
@@ -917,6 +1041,7 @@ def main(argv: list[str] | None = None) -> int:
                 "subprocess_output_bytes_total_each": SUBPROCESS_OUTPUT_LIMIT,
                 "raw_image_bytes": IMAGE_CAPACITY,
                 "map_listing_readelf_bytes_each": TEXT_LIMIT,
+                "selected_tool_executable_bytes_each": TOOL_EXECUTABLE_LIMIT,
             },
         }
         (output / "build-evidence.json").write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
