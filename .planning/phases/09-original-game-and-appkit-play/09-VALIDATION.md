@@ -1,9 +1,9 @@
 ---
 phase: "09"
 slug: "original-game-and-appkit-play"
-status: draft
+status: validated
 nyquist_compliant: true
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-11-10"
 ---
 
@@ -38,9 +38,8 @@ unobserved; software automation does not require owner UAT for those limits.
 
 All commands run from repository root. Tests are created in the owning tracer
 before expansion tasks depend on them; there is no separate foundation wave.
-`wave_0_complete: false` means execution has not created or run these checks.
-`nyquist_compliant: true` describes the plan's automated coverage, not passing
-implementation evidence. Phase 8 must pass before any Phase 9 execution.
+`wave_0_complete: true` records that execution created and ran these checks.
+`nyquist_compliant: true` now records the observed implementation coverage. Phase 8 passed before execution.
 
 | Task | Wave | Requirements | Automated command | Required failure observation |
 |---|---|---|---|---|
@@ -83,3 +82,9 @@ separate. No owner UAT is required for the software route automation can observe
 physical keyboard, monitor scanout and Saturn timing remain unobserved. Public
 license/publication stops remain unchanged. Sign-off awaits actual execution
 evidence and independent review dispositions.
+
+## Execution coverage audit — 2026-11-10
+
+All six task rows are COVERED by the named public/native CTest aggregates and current passing native/sanitizer records. The current reports identify the frozen source and record 16.675/31.505-second canonical runs; both required aggregates ran, including real negative controls. `tests/original_game_contract.c` independently checks guest semantic/raw-frame behavior; `tests/appkit_host_integration.m` separately checks actual responder/production-view behavior and equal-time host-policy invariance. `scripts/build_sh2_tracer.py` verifies final source/layout/repeat-build admission, and the manifest plus manual source review retain the rights distinction. No missing behavioral automation was found. Physical keyboard, scanout, hardware timing and redistribution remain outside qualification, not unperformed owner UAT. Final goal and UI review are separate gates.
+
+Final reviewed-source native/sanitizer canonical runs passed in 18.951/39.727 seconds after the scoped fixes. Every prior-phase registered check also ran successfully; these fresh runs satisfy the phase regression gate without duplicating unchanged work. Review dispositions and bounded harness changes are in `09-REVIEW-FIX.md`; no behavioral assertion or deadline was removed.
