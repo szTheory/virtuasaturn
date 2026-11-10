@@ -78,7 +78,7 @@ static void post(VSAppKitHost *host,unsigned short code,BOOL down,BOOL repeat) {
         isARepeat:repeat keyCode:code];
     [NSApp postEvent:event atStart:NO]; pump(.001);
 }
-static BOOL observe(VSAppKitHost *host,unsigned cell,unsigned mask,unsigned count,unsigned won,BOOL capture,NSString *png) {
+static BOOL observeOnce(VSAppKitHost *host,unsigned cell,unsigned mask,unsigned count,unsigned won,BOOL capture,NSString *png) {
     uint8_t state[32],raw[143360]; vs_video_frame_info info;
     if (!check(vs_instance_read_memory(host.instance,0x06020000,state,sizeof state)==VS_OK,@"memory")) return NO;
     if ([control isEqual:@"wrong-semantic"]) cell++;
@@ -151,6 +151,13 @@ static BOOL observe(VSAppKitHost *host,unsigned cell,unsigned mask,unsigned coun
         if (!check([data writeToFile:png atomically:YES],@"capture_write")) return NO;
     }
     return YES;
+}
+static BOOL observe(VSAppKitHost *host,unsigned cell,unsigned mask,unsigned count,unsigned won,BOOL capture,NSString *png) {
+    /* A full backing-scale capture and its converted bitmap are temporary.
+       Drain them per checkpoint; the arrays retain the comparison evidence. */
+    @autoreleasepool {
+        return observeOnce(host,cell,mask,count,won,capture,png);
+    }
 }
 /* Literal game expectations authored separately from the guest program. Up is
    deliberately unmapped in the native shell; its checkpoint remains a no-op. */
