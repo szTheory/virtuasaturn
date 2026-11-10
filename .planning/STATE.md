@@ -4,17 +4,18 @@ milestone: v1.1
 milestone_name: Rights-cleared playable Saturn route
 current_phase: 08
 current_phase_name: Guest-visible SMPC Pad
-status: executing
-stopped_at: Phase 7 complete, ready to execute Phase 08
-last_updated: "2026-11-10T21:04:38.946Z"
+current_plan: 1
+status: verifying
+stopped_at: Completed 08-01-PLAN.md; independent phase reviews and goal verification follow
+last_updated: "2026-11-10T21:19:53.045Z"
 last_activity: 2026-11-10
 last_activity_desc: Phase 7 complete, transitioned to Phase 08
-state_head: a39ac7694bbdd0848c3d5ee39a751d58e024f784
+state_head: 29e9634dbc9b2acb517c14e955f665956124d3c2
 progress:
   total_phases: 5
   completed_phases: 2
-  total_plans: 7
-  completed_plans: 5
+  total_plans: 8
+  completed_plans: 6
   percent: 40
 ---
 
@@ -30,8 +31,9 @@ See: .planning/PROJECT.md (updated 2026-11-10)
 ## Current Position
 
 Phase: 08 — Guest-visible SMPC Pad
-Plan: Not started
-Status: Ready to execute
+Current Plan: 1
+Total Plans in Phase: 1
+Status: Phase complete — ready for verification
 Last activity: 2026-11-10 — Phase 7 complete, transitioned to Phase 08
 
 Progress: [████░░░░░░] 40%
@@ -49,6 +51,7 @@ Progress: [████░░░░░░] 40%
 | Phase 06 P03 | 42min | 3 tasks | 9 files |
 | Phase 07 P01 | 43min | 3 tasks | 14 files |
 | Phase 07 P02 | 7min | 2 tasks | 6 files |
+| Phase 08 P01 | 13min | 3 tasks | 16 files |
 
 ## Accumulated Context
 
@@ -74,6 +77,7 @@ Full decisions and verified v1.0 contracts remain in [PROJECT.md](PROJECT.md), [
 - [Phase 07]: Preserve unsupported JMP; use existing JSR to observe RAM-only device fetch refusal.
 - [Phase 07]: Reuse one relocated consumer/package installation with separate video and legacy diagnostic negative controls.
 - [Phase 07]: Review corrected source-defined register masks; independent tests expose bit-15 masking and partial long-write effects. All current review findings are closed.
+- [Phase 08]: Profile 3 adds only the documented odd-byte 201000xx INTBACK tuple; issue snapshots logical input and completes after next-tick input before CPU, without IRQ.
 
 ### Pending Todos
 
@@ -97,8 +101,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-10T21:05:44+00:00
-Stopped at: Phase 7 complete, ready to execute checked Phase 8 plan
+Last session: 2026-11-10T21:19:45.300Z
+Stopped at: Completed 08-01-PLAN.md; independent phase reviews and goal verification follow
 Resume file: None
 
 ## Operator Next Steps

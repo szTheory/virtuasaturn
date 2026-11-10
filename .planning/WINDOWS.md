@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 0
+open_count: 1
 waived_count: 0
 fixed_count: 8
-total_count: 8
-last_updated: 2026-11-10T20:38:06.402Z
+total_count: 9
+last_updated: 2026-11-10T21:19:36.435Z
 ---
 
 # Broken Windows Ledger
@@ -23,6 +23,7 @@ last_updated: 2026-11-10T20:38:06.402Z
 | 6 | 03 | deviation | tests/interaction_record.py |  | Final review exposed evidence loss after a late host exception; owned incremental reports now preserve observed runs and controls. | fixed |  | 2026-11-10T05:13:49.858Z | 2026-11-10T05:14:10.329Z |
 | 7 | 04 | deviation | include/virtuasaturn/core.h |  | Clarified media_read output-size and destination disjoint storage precondition; resolved in header/docs. | fixed |  | 2026-11-10T06:15:21.368Z | 2026-11-10T06:15:38.298Z |
 | 8 | 07 | deviation | tests/vdp2_frame_contract.c |  | Resolved: use existing JSR instead of extending JMP to observe device fetch refusal. | fixed |  | 2026-11-10T20:37:39.997Z | 2026-11-10T20:38:06.402Z |
+| 9 | 08 | deviation | .planning/phases/08-guest-visible-smpc-pad/08-01-SUMMARY.md |  | Expansion tasks 2 and 3 have final passed coverage; separate pre-implementation RED records were not retained. | open |  | 2026-11-10T21:19:36.435Z |  |
 
 ````json
 [
@@ -128,6 +129,19 @@ last_updated: 2026-11-10T20:38:06.402Z
     "reason": "",
     "recorded_at": "2026-11-10T20:37:39.997Z",
     "resolved_at": "2026-11-10T20:38:06.402Z",
+    "milestone": "v1.1"
+  },
+  {
+    "id": 9,
+    "kind": "deviation",
+    "phase": "08",
+    "file": ".planning/phases/08-guest-visible-smpc-pad/08-01-SUMMARY.md",
+    "line": null,
+    "description": "Expansion tasks 2 and 3 have final passed coverage; separate pre-implementation RED records were not retained.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-10T21:19:36.435Z",
+    "resolved_at": null,
     "milestone": "v1.1"
   }
 ]

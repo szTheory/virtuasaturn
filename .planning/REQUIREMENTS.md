@@ -71,14 +71,14 @@ PLAY-01 normal boot is not silently redefined as direct loading.
 
 ### Guest-visible controller interaction
 
-- [ ] **INPUT-02**: A guest obtains standard digital-pad press/release data
+- [x] **INPUT-02**: A guest obtains standard digital-pad press/release data
   through the admitted source-supported SMPC INTBACK command/status/OREG path;
   the host supplies logical buttons only, and the diagnostic latch is not a
   substitute controller device.
-- [ ] **INPUT-03**: A caller supplies bounded logical input at named guest-time
+- [x] **INPUT-03**: A caller supplies bounded logical input at named guest-time
   boundaries and observes identical guest state and raw frames across fresh
   instances and different advance chunking for the same sequence.
-- [ ] **INPUT-04**: An independent public-path check observes guest-driven state
+- [x] **INPUT-04**: An independent public-path check observes guest-driven state
   and pixel changes for press, hold and release, along with reset/no-input and
   unsupported-command behavior, without host writes to private game state.
 
@@ -182,9 +182,9 @@ does not mark partial evidence complete or postpone cross-phase checks.
 | VIDEO-02 | Phase 7 | Complete |
 | VIDEO-03 | Phase 7 | Complete |
 | VIDEO-04 | Phase 7 | Complete |
-| INPUT-02 | Phase 8 | Pending |
-| INPUT-03 | Phase 8 | Pending |
-| INPUT-04 | Phase 8 | Pending |
+| INPUT-02 | Phase 8 | Complete |
+| INPUT-03 | Phase 8 | Complete |
+| INPUT-04 | Phase 8 | Complete |
 | PLAY-02 | Phase 9 | Pending |
 | PLAY-03 | Phase 9 | Pending |
 | HOST-02 | Phase 9 | Pending |
