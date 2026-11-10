@@ -56,7 +56,7 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
 - [x] 02-02-PLAN.md — Original reproducible fixture and machine-readable headless evidence.
 
 ### Phase 3: Shared-Machine Interaction Evidence
-**Goal:** As a core developer, I want reproducible source-justified dual-SH-2/SCU and logical-input observations, so that I can verify interactions and detect deliberately invalid evidence.
+**Goal:** As a core developer, I want to reproduce source-justified dual-SH-2/SCU and logical-input observations, so that I can verify interactions and detect deliberately invalid evidence.
 **Mode:** mvp
 **Depends on:** Phase 2
 **Requirements:** CORE-04, INPUT-01, RUN-02, RUN-03, RUN-04
