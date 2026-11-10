@@ -71,45 +71,55 @@ def parse_one_json(text: str, context: str) -> dict[str, Any]:
     return value
 
 
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise AssertionError(message)
+
+
 def validate_raw_record(record: dict[str, Any], expected_values: list[dict[str, Any]]) -> None:
-    assert record.get("schema_version") == 1, "unexpected record schema"
-    assert record.get("producer", {}).get("component") == "virtuasaturn-headless", "record producer missing"
-    assert record.get("profile", {}).get("id") == "direct-diagnostic", "wrong profile identity"
+    require(record.get("schema_version") == 1, "unexpected record schema")
+    require(record.get("producer", {}).get("component") == "virtuasaturn-headless", "record producer missing")
+    require(record.get("profile", {}).get("id") == "direct-diagnostic", "wrong profile identity")
     build = record.get("build")
-    assert isinstance(build, dict), "build identity missing"
+    require(isinstance(build, dict), "build identity missing")
     for field in ("compiler_id", "compiler_version", "configuration", "c_standard"):
-        assert field in build, f"build field {field} missing"
-        assert "/" not in str(build[field]), f"private build path leaked in {field}"
+        require(field in build, f"build field {field} missing")
+        require("/" not in str(build[field]), f"private build path leaked in {field}")
         if field != "c_standard":
-            assert build[field] and build[field] != "unknown", f"build field {field} is not identified"
-    assert build["c_standard"] == 201710, "runner was not compiled as C17"
-    assert record.get("input_schedule") == [], "Phase 2 input schedule must be empty"
-    assert record.get("expectation_origin", {}).get("source") == \
-        "Renesas SH-1/SH-2/SH-DSP Software Manual, Rev. 5.00", "expectation origin missing"
+            require(bool(build[field]) and build[field] != "unknown",
+                    f"build field {field} is not identified")
+    require(build["c_standard"] == 201710, "runner was not compiled as C17")
+    require(record.get("input_schedule") == [], "Phase 2 input schedule must be empty")
+    require(
+        record.get("expectation_origin", {}).get("source") ==
+        "Renesas SH-1/SH-2/SH-DSP Software Manual, Rev. 5.00",
+        "expectation origin missing",
+    )
 
     semantic = record.get("semantic")
-    assert isinstance(semantic, dict), "semantic result missing"
-    assert semantic.get("expected") == expected_values, "expected semantic values differ"
-    assert semantic.get("observed") == expected_values, "observed guest results differ"
-    assert semantic.get("pass") is True, "semantic check did not pass"
+    require(isinstance(semantic, dict), "semantic result missing")
+    require(semantic.get("expected") == expected_values, "expected semantic values differ")
+    require(semantic.get("observed") == expected_values, "observed guest results differ")
+    require(semantic.get("pass") is True, "semantic check did not pass")
 
     time_record = record.get("time")
-    assert isinstance(time_record, dict), "time accounting missing"
-    assert time_record.get("unit") == "synthetic_diagnostic_dispatch_tick", "time unit must be explicit"
-    assert time_record.get("requested") == 128, "default request bound differs"
-    assert time_record.get("consumed") == 19, "expected one tick per instruction"
-    assert time_record.get("total") == 19, "total tick count differs"
-    assert time_record.get("bound") == 128, "total work bound differs"
-    assert time_record.get("stop_reason") == "waiting_for_interrupt", "SLEEP must be observed"
-    assert record.get("fault", {}).get("kind") == "none", "successful run reported a guest fault"
+    require(isinstance(time_record, dict), "time accounting missing")
+    require(time_record.get("unit") == "synthetic_diagnostic_dispatch_tick", "time unit must be explicit")
+    require(time_record.get("requested") == 128, "default request bound differs")
+    require(time_record.get("consumed") == 19, "expected one tick per instruction")
+    require(time_record.get("total") == 19, "total tick count differs")
+    require(time_record.get("bound") == 128, "total work bound differs")
+    require(time_record.get("stop_reason") == "waiting_for_interrupt", "SLEEP must be observed")
+    require(record.get("fault", {}).get("kind") == "none", "successful run reported a guest fault")
 
     for output_name in ("video", "audio"):
         output = record.get("outputs", {}).get(output_name)
-        assert isinstance(output, dict), f"{output_name} availability missing"
-        assert output.get("available") is False, f"{output_name} must remain unavailable"
-        assert output.get("raw_artifacts_emitted") is False, f"{output_name} artifact was fabricated"
+        require(isinstance(output, dict), f"{output_name} availability missing")
+        require(output.get("available") is False, f"{output_name} must remain unavailable")
+        require(output.get("raw_artifacts_emitted") is False,
+                f"{output_name} artifact was fabricated")
     limits = record.get("qualification_limits")
-    assert isinstance(limits, list) and limits, "qualification limits missing"
+    require(isinstance(limits, list) and bool(limits), "qualification limits missing")
 
 
 class HeadlessRecordTests(unittest.TestCase):
@@ -312,6 +322,30 @@ class HeadlessRecordTests(unittest.TestCase):
             "runner reported success after stdout delivery failed",
         )
 
+    def test_validator_rejects_false_success_under_optimized_python(self) -> None:
+        completed = run([
+            str(self.runner), "--diagnostic", str(self.fixture), "--budget", "128",
+        ])
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        record = parse_one_json(completed.stdout, "optimized validator control")
+        record["semantic"]["pass"] = False
+        validator_code = (
+            "import json, runpy, sys\n"
+            "namespace = runpy.run_path(sys.argv[1])\n"
+            "namespace['validate_raw_record'](json.loads(sys.stdin.read()), "
+            "namespace['EXPECTED_RESULTS'])\n"
+        )
+        optimized = subprocess.run(
+            [sys.executable, "-O", "-c", validator_code, str(Path(__file__).resolve())],
+            input=json.dumps(record),
+            capture_output=True,
+            text=True,
+            timeout=10.0,
+            check=False,
+        )
+        self.assertNotEqual(optimized.returncode, 0, "optimized validator accepted a false pass")
+        self.assertIn("semantic check did not pass", optimized.stderr)
+
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -330,7 +364,8 @@ def main() -> int:
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     if not result.wasSuccessful():
         return 1
-    assert FINAL_RECORD is not None
+    if FINAL_RECORD is None:
+        raise AssertionError("successful headless record was not captured")
     print(json.dumps(FINAL_RECORD, sort_keys=True, separators=(",", ":")))
     return 0
 
