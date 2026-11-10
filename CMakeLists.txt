@@ -84,7 +84,11 @@ if(BUILD_TESTING)
         --original-image "${CMAKE_CURRENT_BINARY_DIR}/fixtures/original-game/program.bin"
         --original-manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-game/manifest.json"
         ${VS_INSTALLED_MODE_ARGUMENT})
-    set_tests_properties(installed_consumer PROPERTIES TIMEOUT 45)
+    set_tests_properties(installed_consumer PROPERTIES TIMEOUT 45 FIXTURES_SETUP installed_route)
+    add_test(NAME installed_copy_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_copy_contract.py"
+        --build-dir "${CMAKE_CURRENT_BINARY_DIR}")
+    set_tests_properties(installed_copy_contract PROPERTIES TIMEOUT 10 FIXTURES_REQUIRED installed_route)
 
     set(SH2_DIAGNOSTIC_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/sh2-diagnostic")
     set(SH2_DIAGNOSTIC_FIXTURE "${SH2_DIAGNOSTIC_FIXTURE_DIR}/program.bin")
@@ -261,22 +265,15 @@ if(BUILD_TESTING)
     add_custom_target(original_game_fixture DEPENDS "${ORIGINAL_GAME_FIXTURE_DIR}/program.bin")
     add_dependencies(original_game_contract original_game_fixture)
     add_test(NAME original_game_contract COMMAND "${Python3_EXECUTABLE}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/original_game_record.py"
-        --runner $<TARGET_FILE:original_game_contract>
-        --fixture "${ORIGINAL_GAME_FIXTURE_DIR}/program.bin"
-        --manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-game/manifest.json"
-        --output "${CMAKE_CURRENT_BINARY_DIR}/original-game-evidence.json")
-    set_tests_properties(original_game_contract PROPERTIES TIMEOUT 15)
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer.py"
+        --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --validate original_game ${VS_INSTALLED_MODE_ARGUMENT})
+    set_tests_properties(original_game_contract PROPERTIES TIMEOUT 15 FIXTURES_REQUIRED installed_route)
     if(APPLE AND VS_ENABLE_APPKIT)
         add_dependencies(appkit_host_integration original_game_fixture)
         add_test(NAME appkit_host_integration COMMAND "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/tests/appkit_host_runner.py"
-            --runner $<TARGET_FILE:appkit_host_integration>
-            --app $<TARGET_FILE:virtuasaturn-appkit>
-            --fixture "${ORIGINAL_GAME_FIXTURE_DIR}/program.bin"
-            --manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-game/manifest.json"
-            --output "${CMAKE_CURRENT_BINARY_DIR}/appkit-evidence.json")
-        set_tests_properties(appkit_host_integration PROPERTIES TIMEOUT 15)
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer.py"
+            --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --validate appkit ${VS_INSTALLED_MODE_ARGUMENT})
+        set_tests_properties(appkit_host_integration PROPERTIES TIMEOUT 15 FIXTURES_REQUIRED installed_route)
     endif()
     add_executable(smpc_contract tests/smpc_contract.c)
     target_include_directories(smpc_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)

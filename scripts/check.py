@@ -8,24 +8,33 @@ import platform
 import re
 import sys
 import time
+import uuid
 import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tests"))
 from interaction_record import bounded_read, collect, excerpt
+from installed_consumer import validate_evidence
 
 REQUIRED={"headless_interaction_record","lifecycle_headless","headless_diagnostic_record",
           "lifecycle_contract","profile_contract","output_capabilities","execution_contract",
           "execution_overflow","shared_machine_contract","media_contract","persistence_contract",
           "direct_load_contract","direct_load_assembled","sh2_tracer_fixture_contract",
           "headless_tracer_record","installed_consumer","vdp2_frame_contract","smpc_contract",
-          "original_game_contract"}
+          "original_game_contract","installed_copy_contract"}
 if platform.system()=="Darwin":
     REQUIRED.add("appkit_host_integration")
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def validate_required_tests(tests,required=REQUIRED):
+    if len(tests)!=len(required) or {t.get("name") for t in tests}!=required:
+        raise ValueError("required_tests_absent")
+    if not all(t.get("status")=="run" and t.find("failure") is None and
+               t.find("skipped") is None for t in tests):
+        raise ValueError("required_tests_not_passed")
 
 def main():
     parser=argparse.ArgumentParser()
@@ -87,9 +96,12 @@ def main():
         junit=build/"check-ctest.xml"
         junit.unlink(missing_ok=True) # No stale report may count as this invocation.
         (build/"installed-consumer.json").unlink(missing_ok=True)
+        (build/"installed-run.json").unlink(missing_ok=True)
         (build/"original-game-evidence.json").unlink(missing_ok=True)
         (build/"appkit-evidence.json").unlink(missing_ok=True)
-        result=run("ctest",["ctest","--test-dir",str(build),"--output-on-failure","--no-tests=error",
+        invocation=uuid.uuid4().hex
+        result=run("ctest",["cmake","-E","env","VS_CHECK_RUN_ID="+invocation,
+                     "ctest","--test-dir",str(build),"--output-on-failure","--no-tests=error",
                      "--output-junit",str(junit)],success=False)
         require(junit.is_file(),"ctest_report_absent")
         suite=ET.fromstring(bounded_read(junit,1024*1024))
@@ -99,15 +111,18 @@ def main():
                               elapsed_seconds=float(t.get("time","0")),
                               failed=t.find("failure") is not None,
                               skipped=t.find("skipped") is not None) for t in tests]
-        require(len(tests)==len(REQUIRED) and {t.get("name") for t in tests}==REQUIRED,"required_tests_absent")
-        require(all(t.get("status")=="run" and t.find("failure") is None and t.find("skipped") is None for t in tests),"required_tests_not_passed")
+        validate_required_tests(tests)
         require(result["return_code"]==0,"ctest_failed")
-        installed=json.loads(bounded_read(build/"installed-consumer.json",65536))
+        marker=json.loads(bounded_read(build/"installed-run.json",4096))
+        installed=validate_evidence(build,mode,"all",owner=marker["owner_pid"],invocation=invocation)
         require(installed["status"]=="pass" and installed["mode"]==mode,"installed_evidence")
         report["installed"]=dict(artifact="installed-consumer.json",sha256=sha(build/"installed-consumer.json"),
                                  elapsed_seconds=installed["elapsed_seconds"],
                                  stages_seconds={k:v["elapsed_seconds"] for k,v in installed["stages"].items()},
                                  identities=installed["identities"])
+        report["installed"].update(run_id=installed["run_id"], copied_inputs=installed["copied_inputs"],
+            build_contract=installed["build_contract"],copy_bounds=installed["copy_bounds"],
+            observation_boundary="copied relocated Release public/native consumers")
         tracer=build/"fixtures"/"sh2-tracer"
         generated=("program.bin","program.elf","program.map","program.lst","build-evidence.json")
         report["tracer_fixture_identities"]={name:dict(
@@ -135,7 +150,7 @@ def main():
         files=["CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","src/core.c","src/headless.c",
                "include/virtuasaturn/core.h","scripts/check.sh","scripts/check.py",
                "scripts/build_sh2_tracer.py","tests/installed/CMakeLists.txt","tests/installed/consumer.c",
-               "tests/installed_consumer.py","tests/interaction_record.py","tests/headless_record.py",
+               "tests/installed_consumer.py","tests/installed_copy_contract.py","tests/interaction_record.py","tests/headless_record.py",
                "tests/tracer_record.py","tests/vdp2_frame_contract_runner.py","tests/original_game_record.py"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.c"))
         if platform.system()=="Darwin":

@@ -12,6 +12,7 @@ import shutil
 import sys
 import tempfile
 import time
+import uuid
 
 sys.dont_write_bytecode = True
 from interaction_record import bounded_read, collect, excerpt
@@ -92,12 +93,121 @@ def admit_copy(entries, destination, file_cap=FILE_CAP, total_cap=TOTAL_CAP):
         require(sum(map(len, payload.values())) <= total_cap, "copy_total_size")
     identities = {}
     for name, data in payload.items():
-        path = destination/name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("xb") as stream:
-            stream.write(data)
+        publish_regular(destination, name, data)
         identities[name] = dict(bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
     return identities
+
+
+def publish_regular(destination, name, data):
+    """Publish into owned directories without following a replaced parent."""
+    base = Path(os.path.abspath(destination))
+    parts = (*base.parts[1:], *Path(name).parts)
+    descriptors = [os.open("/", os.O_RDONLY | os.O_DIRECTORY)]
+    try:
+        for index, part in enumerate(parts[:-1]):
+            if index >= len(base.parts)-1:
+                try:
+                    os.mkdir(part, dir_fd=descriptors[-1])
+                except FileExistsError:
+                    pass
+            fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                         dir_fd=descriptors[-1])
+            descriptors.append(fd)
+        fd = os.open(parts[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                     0o600, dir_fd=descriptors[-1])
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+    except OSError:
+        raise ValueError("copy_destination") from None
+    finally:
+        for fd in reversed(descriptors):
+            os.close(fd)
+
+
+def source_identities(build):
+    names = [name for name in COPY_MANIFEST if name not in ("original_image","video_image")]
+    names += ["CMakeLists.txt", "tests/installed_consumer.py", "tests/installed_copy_contract.py",
+              "scripts/check.py", "include/virtuasaturn/core.h", "src/core.c"]
+    result = {name:sha(ROOT/name) for name in names}
+    result.update({"build/"+name:sha(build/name) for name in (
+        "fixtures/original-game/program.bin", "fixtures/vdp2-frame/program.bin", "libvirtuasaturn.a")})
+    return result
+
+
+def validate_evidence(build, mode, component, owner=None, invocation=None):
+    """Only this CTest parent's fresh setup and unchanged artifacts can pass."""
+    owner = os.getppid() if owner is None else owner
+    marker = json.loads(bounded_read(build/"installed-run.json",4096))
+    report = json.loads(bounded_read(build/"installed-consumer.json",128*1024))
+    require(marker["owner_pid"] == owner and report["owner_pid"] == owner and
+            marker["run_id"] == report["run_id"] and marker["mode"] == report["mode"] == mode and
+            report["status"] == "pass", "evidence_invocation")
+    if invocation is not None:
+        require(marker["invocation_id"] == report["invocation_id"] == invocation,"evidence_invocation")
+    require(report["sources"] == source_identities(build), "evidence_sources")
+    require(set(report["copied_inputs"]) == set(COPY_MANIFEST.values()),"evidence_copy_closure")
+    for origin, destination in COPY_MANIFEST.items():
+        source={"original_image":"build/fixtures/original-game/program.bin",
+                "video_image":"build/fixtures/vdp2-frame/program.bin"}.get(origin,origin)
+        identity=report["copied_inputs"][destination]
+        require(identity["sha256"] == report["sources"][source] and
+                0 <= identity["bytes"] <= FILE_CAP,"evidence_copy_identity")
+    require(sum(i["bytes"] for i in report["copied_inputs"].values()) <= TOTAL_CAP,"evidence_copy_bounds")
+    contract = report["build_contract"]
+    require(contract["consumer_configuration"] == "Release" and contract["ndebug"] is True and
+            contract["consumer_instrumented"] == contract["core_instrumented"] == (mode=="sanitize"),
+            "evidence_instrumentation")
+    expected_targets = {"installed-consumer","original_game_contract"}
+    if sys.platform == "darwin":
+        expected_targets.update(("virtuasaturn-appkit","appkit_host_integration"))
+    require(set(contract["executable_targets"]) == expected_targets, "evidence_targets")
+    require(set(report["artifacts"]) == expected_targets | {"archive","header"}, "evidence_artifacts")
+    for name, identity in report["artifacts"].items():
+        path = "installed-artifacts/"+name
+        require(identity["artifact"] == path, "evidence_artifact_path")
+        data = read_regular(build/path,32*1024*1024)
+        require(len(data) == identity["bytes"] and hashlib.sha256(data).hexdigest() == identity["sha256"] and
+                identity["sha256"] == report["identities"][name], "evidence_artifact_digest")
+    components = {"original_game":"original-game-evidence.json"}
+    if sys.platform == "darwin":
+        components["appkit"] = "appkit-evidence.json"
+    require(component in components or component == "all", "evidence_component")
+    for name, artifact in components.items():
+        reference = report[name]
+        require(reference["artifact"] == artifact and reference["run_id"] == marker["run_id"] and
+                reference["mode"] == mode, "evidence_reference")
+        data = bounded_read(build/artifact,512*1024)
+        require(hashlib.sha256(data).hexdigest() == reference["sha256"], "evidence_report_digest")
+        observation = json.loads(data)
+        require(observation["status"] == "pass" and observation["component"] ==
+                ("original-game-evidence" if name == "original_game" else "appkit-evidence"),
+                "evidence_observation")
+        require(observation["identities"] == reference["identities"] and
+                observation["identities"]["runner_sha256"] == report["identities"][
+                    "original_game_contract" if name == "original_game" else "appkit_host_integration"] and
+                observation["identities"]["image_sha256"] == report["copied_inputs"]["resources/original-game.bin"]["sha256"] and
+                observation["identities"]["manifest_sha256"] == report["copied_inputs"]["tests/fixtures/original-game/manifest.json"]["sha256"],
+                "evidence_observation_identity")
+        if name == "original_game":
+            require(len(observation["runs"]) == 1 and observation["runs"][0]["classification"] == "pass" and
+                    observation["runs"][0]["record"]["completed_checkpoints"] == 49,
+                    "evidence_public_pass")
+        else:
+            require(observation["identities"]["app_sha256"] == report["identities"]["virtuasaturn-appkit"] and
+                    observation["runs"]["success"]["classification"] == "pass" and
+                    observation["runs"]["success"]["record"]["actual_window_responder_capture"] == 1,
+                    "evidence_native_pass")
+            expected = {f"{state}-{variant}.png" for state in ("play","win","large","fault") for variant in (0,1)}
+            require(set(observation["captures"]) == expected, "evidence_capture_set")
+            for capture, identity in observation["captures"].items():
+                data = read_regular(build/"appkit-captures"/capture,2*1024*1024)
+                require(len(data) == identity["bytes"] and hashlib.sha256(data).hexdigest() == identity["sha256"],
+                        "evidence_capture_digest")
+        require(all(item["classification"] == item["expected"] and item["reaped"] or
+                    item["classification"] in ("harness_failure","cleanup_failure") and
+                    item["classification"] == item["expected"]
+                    for item in observation["controls"].values()), "evidence_controls")
+    return report
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -118,16 +228,30 @@ def healthy(p):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--build-dir",type=Path,required=True)
-    parser.add_argument("--consumer-source",type=Path,required=True)
-    parser.add_argument("--fixture",type=Path,required=True)
-    parser.add_argument("--original-image",type=Path,required=True)
-    parser.add_argument("--original-manifest",type=Path,required=True)
+    parser.add_argument("--consumer-source",type=Path)
+    parser.add_argument("--fixture",type=Path)
+    parser.add_argument("--original-image",type=Path)
+    parser.add_argument("--original-manifest",type=Path)
     parser.add_argument("--sanitize",action="store_true")
+    parser.add_argument("--validate",choices=("original_game","appkit","all"))
     args=parser.parse_args()
     build=args.build_dir.resolve()
+    mode="sanitize" if args.sanitize else "native"
+    if args.validate:
+        try:
+            validate_evidence(build,mode,args.validate)
+            print("installed "+args.validate+": pass")
+            return 0
+        except Exception:
+            print("installed evidence validation: fail")
+            return 1
     start=time.monotonic()
-    report=dict(schema_version=1, mode="sanitize" if args.sanitize else "native",
+    report=dict(schema_version=1, mode=mode, run_id=uuid.uuid4().hex,owner_pid=os.getppid(),
+                invocation_id=os.environ.get("VS_CHECK_RUN_ID"),
                 status="fail", stages={}, identities={}, isolation={})
+    for name in ("installed-consumer.json","original-game-evidence.json","appkit-evidence.json"):
+        (build/name).unlink(missing_ok=True)
+    (build/"installed-run.json").write_text(json.dumps({k:report[k] for k in ("mode","run_id","owner_pid","invocation_id")}))
     def require(ok, code):
         if not ok:
             raise ValueError(code)
@@ -142,6 +266,7 @@ def main():
             require(p["return_code"]==0,label+"_failed")
         return p
     try:
+        require(all((args.consumer_source,args.fixture,args.original_image,args.original_manifest)),"input_arguments")
         with tempfile.TemporaryDirectory(prefix="vs-installed-") as tmp:
             home=Path(tmp).resolve()
             require(not within(home,ROOT) and not within(home,build),"temporary_root")
@@ -150,6 +275,8 @@ def main():
             source.mkdir()
             origins={name:ROOT/name for name in COPY_MANIFEST}
             origins.update(original_image=args.original_image, video_image=args.fixture)
+            origins["tests/installed/consumer.c"]=args.consumer_source/"consumer.c"
+            origins["tests/installed/CMakeLists.txt"]=args.consumer_source/"CMakeLists.txt"
             origins["tests/fixtures/original-game/manifest.json"]=args.original_manifest
             report["copied_inputs"]=admit_copy(
                 [(dest,origins[name]) for name,dest in COPY_MANIFEST.items()],source)
@@ -170,6 +297,37 @@ def main():
                     "-DVirtuaSaturn_DIR="+str(prefix/"lib/cmake/VirtuaSaturn"),
                     "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF",
                     "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF"],success=False)
+            copy_controls={}
+            if sys.platform=="darwin":
+                for name in ("appkit_host.h","appkit_host.m"):
+                    artifact=source/"src/host/macos"/name
+                    hidden=artifact.with_suffix(artifact.suffix+".hidden")
+                    artifact.rename(hidden)
+                    try:
+                        dest=home/("missing-copy-"+name)
+                        p=configure("missing_copy_"+name.replace(".","_")+"_configure",dest)
+                        if p["return_code"]==0:
+                            p=run("missing_copy_"+name.replace(".","_")+"_build",
+                                  ["cmake","--build",str(dest),"--target","appkit_host_integration"],success=False)
+                        require(p["return_code"] is not None and p["return_code"]>0 and
+                                name.encode() in p["stdout"]+p["stderr"],"missing_copy_source_control")
+                        copy_controls[name]=True
+                    finally:
+                        hidden.rename(artifact)
+            for name in ("resources/original-game.bin","tests/fixtures/original-game/manifest.json"):
+                artifact=source/name
+                hidden=artifact.with_suffix(artifact.suffix+".hidden")
+                artifact.rename(hidden)
+                try:
+                    try:
+                        read_regular(artifact)
+                    except ValueError:
+                        copy_controls[name]=True
+                    else:
+                        raise ValueError("missing_copy_resource_control")
+                finally:
+                    hidden.rename(artifact)
+                require(sha(artifact)==report["copied_inputs"][name]["sha256"],"copy_resource_recovery")
             p=configure("configure",target)
             require(p["return_code"]==0,"configure_failed")
             generator=re.search(r"^CMAKE_GENERATOR:INTERNAL=(.+)$",
@@ -224,8 +382,8 @@ def main():
             core_flags=(build/"CMakeFiles/virtuasaturn.dir/flags.make").read_text()
             require(("-fsanitize=address,undefined" in core_flags)==args.sanitize,"core_instrumentation")
             symbols=run("archive_symbols",["nm","-u",str(archive)])
-            require((b"___asan_" in symbols["stdout"])==args.sanitize and
-                    (b"___ubsan_" in symbols["stdout"])==args.sanitize,"archive_instrumentation")
+            require((b"__asan_" in symbols["stdout"])==args.sanitize and
+                    (b"__ubsan_" in symbols["stdout"])==args.sanitize,"archive_instrumentation")
             report["build_contract"]=dict(consumer_configuration="Release", ndebug=True,
                 consumer_instrumented=args.sanitize, core_instrumented=args.sanitize,
                 compile_sources=sorted(expected), executable_targets=executables,
@@ -240,6 +398,13 @@ def main():
                 "consumer_source":sha(source/"consumer.c"),"consumer_cmake":sha(source/"CMakeLists.txt"),
                 "consumer_executable":sha(target/"installed-consumer")}
             report["identities"].update({name:sha(target/name) for name in executables})
+            artifacts=build/"installed-artifacts"
+            artifacts.mkdir(exist_ok=True)
+            report["artifacts"]={}
+            for name, origin in [(name,target/name) for name in executables]+[("archive",archive),("header",header)]:
+                shutil.copyfile(origin,artifacts/name)
+                report["artifacts"][name]=dict(artifact="installed-artifacts/"+name,
+                    bytes=(artifacts/name).stat().st_size,sha256=sha(artifacts/name))
             image=source/"resources/original-game.bin"
             manifest=source/"tests/fixtures/original-game/manifest.json"
             for label, wrapper, executable, output in (
@@ -250,16 +415,17 @@ def main():
                       "--fixture",str(image),"--manifest",str(manifest),"--output",str(source/output)]
                 if label=="appkit":
                     argv += ["--app",str(target/"virtuasaturn-appkit")]
-                run(label,["cmake","-E","chdir",str(source)]+argv,deadline=15)
+                p=run(label,["cmake","-E","chdir",str(source)]+argv,deadline=15,success=False)
                 observation=json.loads(bounded_read(source/output,512*1024))
-                require(observation["status"]=="pass",label+"_observation")
                 shutil.copyfile(source/output,build/output)
                 if label=="appkit":
                     captures=build/"appkit-captures"
                     captures.mkdir(exist_ok=True)
-                    for name in observation["captures"]:
+                    for name in observation.get("captures",{}):
                         shutil.copyfile(source/"appkit-captures"/name,captures/name)
+                require(p["return_code"]==0 and observation["status"]=="pass",label+"_observation")
                 report[label]=dict(artifact=output,sha256=sha(build/output),
+                    run_id=report["run_id"],mode=mode,
                     elapsed_seconds=observation["elapsed_seconds"],identities=observation["identities"])
             command=["cmake","-E","chdir",str(home),str(target/"installed-consumer"),str(fixture)]
             p=run("execute",command)
@@ -304,7 +470,10 @@ def main():
                     dest=home/("missing-"+name)
                     p=configure("missing_"+name+"_configure",dest)
                     if name=="header" and p["return_code"]==0:
-                        p=run("missing_header_build",["cmake","--build",str(dest)],success=False)
+                        for consumer in executables:
+                            p=run("missing_header_"+consumer,["cmake","--build",str(dest),"--target",consumer],success=False)
+                            require(p["return_code"] is not None and p["return_code"]>0 and
+                                    b"virtuasaturn/core.h" in p["stdout"]+p["stderr"],"missing_header_target_control")
                     require(p["return_code"] is not None and p["return_code"]>0,"missing_"+name+"_control")
                     # Identify intended CMake/compiler failure without publishing raw diagnostics.
                     data=p["stdout"]+p["stderr"]
@@ -316,6 +485,9 @@ def main():
                     hidden.rename(artifact)
                 recovery=run("restored_"+name,command)
                 require(json.loads(recovery["stdout"])==semantic,"restoration_semantics")
+            p=configure("restored_package_configure",dest)
+            require(p["return_code"]==0,"restored_package_configure")
+            run("restored_package_build",["cmake","--build",str(dest)])
             private=run("private_output",[sys.executable,"-c","import sys; print(sys.argv[1])",str(home)])
             require(str(home).encode() in private["stdout"] and
                     str(home) not in json.dumps(report),"private_output_omission")
@@ -326,8 +498,10 @@ def main():
             report["stages"]["missing_child"]=process_record(missing,time.monotonic()-then)
             require(not healthy(missing) and missing["return_code"] is None,"missing_child_control")
             report["controls"]=dict(missing_artifacts=controls,wrong_expectation=True,
+                                    missing_copied_inputs=copy_controls,
                                     wrong_diagnostic_expectation=True,fixture_inputs=fixture_controls,
                                     private_output_omitted=True,failed_child=True,missing_child=True)
+            report["sources"]=source_identities(build)
             report["status"]="pass"
     except Exception as error:
         # Only our fixed error labels are publishable; never serialize exception text.
