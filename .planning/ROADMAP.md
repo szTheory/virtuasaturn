@@ -116,7 +116,8 @@ Plans:
   3. A bounded public-API headless run records profile/build identity, original provenance, input schedule, finite guest work, independent semantic predicates and separate raw-video observations; deliberate wrong guest/pixel results, missing/malformed frames, absent input effect, unsupported profile, timeout, guest fault, launch failure, crash and cleanup/reap failure cannot pass, nor can a required skip.
   4. A contributor can run the canonical local check and supported sanitizer path for the new route while all existing direct/shared diagnostic, media, persistence-refusal and installed-package checks retain their validated meaning; retained runtime/build measurements justify useful coverage without duplicate work or unsupported performance claims.
   5. A maintainer can follow every requirement to observed evidence and independent implementation/security review dispositions in a qualification report that separates manual source review, automated observations and remaining rights, hardware, host, profile and publication limits.
-**Plans**: TBD
+**Plans**: 1/1 plans executed
+- [x] 10-01-PLAN.md
 **UI hint**: yes
 **Qualification boundary**: Use the real native AppKit window/view/responder path in installed integration as well as public headless checks. Research's interim adversarial notes are not completed implementation review; obtain and disposition independent implementation/security findings before closeout. Record correctness and performance observations separately, with exact host/build/workload limits.
 
@@ -136,7 +137,7 @@ Use tracer-first vertical increments with observable guest output, source-derive
 | 7. Guest-configured VDP2 Frames | 2/2 | Complete    | 2026-11-10 |
 | 8. Guest-visible SMPC Pad | 1/1 | Complete    | 2026-11-10 |
 | 9. Original Game and AppKit Play | 2/2 | Complete    | 2026-11-10 |
-| 10. Installed Playable-route Qualification | 0/TBD | Not started | - |
+| 10. Installed Playable-route Qualification | 1/1 | In Progress | - |
 
 ## Limits and Next Action
 

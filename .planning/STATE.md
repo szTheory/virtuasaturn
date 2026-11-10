@@ -5,17 +5,17 @@ milestone_name: Rights-cleared playable Saturn route
 current_phase: 10
 current_phase_name: Installed Playable-route Qualification
 current_plan: 1
-status: blocked
-stopped_at: Phase 10 Task 2 owner-renewed diagnostic budget exhausted; waiting for owner direction
-last_updated: "2026-11-10T23:46:27Z"
+status: ready_for_verification
+stopped_at: Completed 10-01-PLAN.md; parent independent qualification reviews pending
+last_updated: "2026-11-10T23:57:50.191Z"
 last_activity: 2026-11-10
-last_activity_desc: Installed native assertion failed after configured repair; further retries stopped
-state_head: 323bc65ba1eb59566e08a5913956583903ffbc4a
+last_activity_desc: Final Phase 10 native/sanitizer checks passed; independent reviews pending
+state_head: 61ce1625d58535068f3ae803d9f3055204fbf765
 progress:
   total_phases: 5
   completed_phases: 4
   total_plans: 9
-  completed_plans: 8
+  completed_plans: 9
   percent: 80
 ---
 
@@ -31,16 +31,16 @@ See: .planning/PROJECT.md (updated 2026-11-10)
 ## Current Position
 
 Phase: 10 — Installed Playable-route Qualification
-Current Plan: 1 of 1; Task 2 blocked
+Current Plan: 1 of 1 executed; independent verification pending
 Total Plans in Phase: 1
-Status: Blocked — owner-renewed diagnostic budget exhausted
-Last activity: 2026-11-10 — Installed native assertion failed after configured repair; further retries stopped
+Status: Ready for verification — final source and native/sanitizer reports frozen
+Last activity: 2026-11-10 — Final Phase 10 checks passed; independent reviews pending
 
 Progress: [████████░░] 80%
 
 ## Performance Metrics
 
-**Active milestone:** 4 verified phases, 8 completed plans. Phase 10 Task 1 passed its actual copied installed route. Task 2 remains dirty and blocked after both owner-renewed diagnostic attempts; Task 3, final reviews, qualification and milestone closeout are unfinished. No current full passing qualification is claimed. See [repair record](phases/10-installed-playable-route-qualification/10-NODE-REPAIR.md).
+**Active milestone:** 4 verified phases, 9 completed plans. Phase 10 final canonical native/sanitizer checks passed in 28.630309/38.707046 seconds. Independent reviews, current goal fingerprints, QUAL-04 acceptance and local milestone closeout remain pending. Closed repair cycles remain in the [repair record](phases/10-installed-playable-route-qualification/10-NODE-REPAIR.md).
 **Prior milestone:** 8 completed plans across Phases 1–5 (2/2/2/1/1); aggregate duration not measured. Retained recent plan observations: 02-01 24 min/3 tasks/10 files; 03-01 11 min/3/10; 03-02 24 min/3/14; 04-01 10 min/3/10; 05-01 18 min/3/10. These are historical observations, not v1.1 estimates.
 **Per-Plan Metrics:**
 
@@ -54,6 +54,7 @@ Progress: [████████░░] 80%
 | Phase 08 P01 | 13min | 3 tasks | 16 files |
 | Phase 09 P01 | 18min | 3 tasks | 11 files |
 | Phase 09 P02 | 32min | 3 tasks | 8 files |
+| Phase 10 P01 | 35min | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -88,6 +89,7 @@ Full decisions and verified v1.0 contracts remain in [PROJECT.md](PROJECT.md), [
 - [Phase 09]: Reduce redundant guest stores to fit bounded verification; preserve observations and existing deadlines.
 - [Phase 09]: Keep native timing, key mapping, frame conversion and presentation outside the canonical machine.
 - [Phase 09]: Group compatible real native negative controls in one child to remove repeated AppKit startup while retaining every failure mechanism.
+- [Phase 10]: Copied Release consumers and Debug core retain distinct build identities; sanitizer compilation, linking and installed archive symbols are checked.
 
 ### Pending Todos
 
@@ -95,7 +97,7 @@ None yet.
 
 ### Blockers/Concerns
 
-- Phase 10 Task 2: original and owner-renewed repair budgets exhausted. Actual native focus transfer/release and Space delivery are observed, but policy 1 fails the combined guest previous-button/sample-counter assertion. Missing operand/event-delivery diagnostics prevent distinguishing a harness synchronization race from a product defect. Preserve pending edits and failed records; both renewed attempts are consumed. The new event pointer-identity oracle is defective; original sampled-button cause remains unproven. Further dependent edits/builds/tests are stopped pending owner direction.
+- Phase 10 repair closed after the first of three explicitly approved end-to-end runs passed; two remained unused. Final canonical checks pass every required predicate. Earlier exhausted cycles remain closed and the original sampled-button runtime cause remains unproven. Independent qualification review remains pending with the parent.
 
 - LibFuturo current-contract evidence is unavailable; record unknown fields without claiming fit or blocking native work.
 - Phase 9's final original-game provenance/public observations and actual native responder/view route passed canonical native/sanitizer checks. Independent phase reviews and Phase 10 installed playable qualification remain. Normal IPL/firmware/CD boot remains deferred.
@@ -113,11 +115,11 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-10T23:46:27Z
-Stopped at: Phase 10 Task 2; repair ESCALATE; waiting for owner direction
+Last session: 2026-11-10T23:57:50.019Z
+Stopped at: Completed 10-01-PLAN.md; parent independent qualification reviews pending
 Resume file: None
 
 ## Operator Next Steps
 
-- Owner acts next: authorize a separately bounded continuation or keep work stopped. Agent recommends correcting the invalid event-identity oracle using actual responder state/stable receipt fields, then up to three explicitly defined end-to-end diagnostic runs with compile checks beforehand. No further source edits/builds/tests are authorized by the exhausted cycle.
-- Resume from the preserved five dirty implementation files and Phase 10 summary/repair record; do not repeat completed phases or reset exhausted limits implicitly.
+- Parent acts next: obtain independent dispositions/current goal fingerprints from the committed source and frozen reports, then accept qualification and complete the authorized local milestone closeout. No user action is needed.
+- Preserve closed repair history and reuse final reports through prose/review work; no diagnostic repeat or new milestone is authorized by this handoff.

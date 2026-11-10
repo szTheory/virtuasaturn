@@ -1,29 +1,84 @@
 ---
 phase: 10-installed-playable-route-qualification
 plan: "01"
-status: blocked
+subsystem: testing
+tags: [cmake, c17, appkit, installed-consumer, asan, ubsan]
+requires:
+  - phase: 09-original-game-and-appkit-play
+    provides: Original guest, public predicates and production AppKit route
+provides:
+  - Bounded copied Release public/native route against one relocated package
+  - Fresh fixture-owned observations and real admission/package/evidence controls
+  - Frozen native/sanitizer pair and additive 24-requirement qualification map
+affects: [milestone-audit, qualification, installed-consumer]
+tech-stack:
+  added: []
+  patterns: [no-follow descriptor admission, single CTest observation owner, current-run digest validation]
+key-files:
+  created: [tests/installed_copy_contract.py]
+  modified: [tests/installed_consumer.py, tests/installed/CMakeLists.txt, CMakeLists.txt, scripts/check.py, tests/appkit_host_integration.m, docs/qualification.md]
+key-decisions:
+  - Keep copied Release consumers and Debug core configurations distinct; inspect compilation, linking and installed archive instrumentation.
+  - Reuse one installed fixture observation per invocation; named tests validate fresh identities.
+requirements-completed: [CORE-07, PKG-03, PKG-04, RUN-05, RUN-06, QUAL-03]
+requirements-pending: [QUAL-04]
+actuals:
+  tokens: 18827
+  tasks: 3
+  commits: 9
+plan_head_before: 353122d137b0f4bf74095562424127d63aa86302
+plan_head_after: 61ce1625d58535068f3ae803d9f3055204fbf765
+duration: 35min
+completed: 2026-11-10
+status: complete
+coverage:
+  - id: D1
+    description: Copied relocated public/native Release route and inspected instrumentation
+    requirement: PKG-03
+    verification:
+      - kind: e2e
+        ref: ./scripts/check.sh and ./scripts/check.sh --sanitize
+        status: pass
+    human_judgment: false
+  - id: D2
+    description: Real hostile-input/package/evidence controls and single fixture ownership
+    requirement: RUN-06
+    verification:
+      - kind: integration
+        ref: installed_copy_contract and installed_consumer
+        status: pass
+    human_judgment: false
 ---
 
-# Phase 10 Plan 01: Execution Handoff
+# Phase 10 Plan 01: Installed Playable-route Qualification Summary
 
-The copied relocated Release route passed before Task 2 expanded failure coverage. Task 2 remains uncommitted and blocked by a reproduced native focus assertion; Task 3 has not started. No final canonical evidence pair or completed qualification is claimed. Parent owns continuation and state updates.
+Copied public/game and production AppKit consumers run in Release against one relocated public package, with bounded input admission and fresh failure-sensitive evidence.
 
-| Task | Name | Commit | Status |
-| ---- | ---- | ------ | ------ |
-| 1 | Copied public/native relocated route | e97d8a5, 95ac52b | Complete; actual installed run passed in 13.46 seconds |
-| 2 | Failure coverage and single observation owner | c62d3db (RED only) | Implementation dirty; native focus failure blocks GREEN |
-| 3 | Frozen evidence and qualification delta | — | Not started |
+## Task Commits
 
-Both RED records were accepted by the real TDD evidence CLI. Focused admission checks pass for names, special files/symlinks, size boundaries, descriptor changes, destination escape and required skips. Fresh fixture setup correctly prevents dependent validators from running after native failure.
+| Task | Name | Commit | Verification |
+| ---- | ---- | ------ | ------------ |
+| 1 | Copied relocated public/native route | e97d8a5 (RED), 95ac52b (GREEN) | Actual copied route passed in 13.46 seconds |
+| 2 | Failure coverage and single observation owner | c62d3db (RED), 41c420e (GREEN); repair 2875e96 | Approved repaired focused selection passed 4/4; final pair passed |
+| 3 | Frozen observations and qualification delta | 61ce162 | All 24 unique rows, local links and frozen digests checked |
 
-## Deferred Issues
+Both actual unittest RED records received `RED_EVIDENCE_OK`: missing copied observations, then a real destination-symlink escape. GREEN adds the copied route and no-follow admission/publication. No separate refactor was needed. Actuals use chars/4 of seven realized source/qualification diffs; measured commits include intervening repair/handoff commits. Duration is elapsed from the first recorded RED commit, including stops; initial setup time was not retained.
 
-The copied Release native integration reproducibly returns `focus_release` after the first policy's 49 checkpoints. A bounded actual key-window wait compiles but does not resolve the failure; no further fixes were attempted after the executor limit. No attributable lingering test processes were found. A fresh fixer should observe host/other key state, held input and status before changing the test; the production host design and notification-driven release must remain intact.
+## Final Observations
 
-Latest failure: `build/native/phase10-focus-failure/appkit-evidence.json`; enclosing setup report: `build/native/phase10-focus-failure/installed-consumer.json`. Snapshot preserves the failed records before later checks overwrite common outputs. Latest scoped CTest setup failed in 6.84 seconds; its three dependents did not run. Existing resource limits remain unchanged.
+Final unchanged source ran once per mode with authorized GUI access. Native passed in **28.630309 seconds**, sanitizer in **38.707046 seconds**; all 21 required tests ran without failure or skip. Installed setup took 16.589877/25.159117 seconds, public wrappers 1.438715/4.623634 and native wrappers 5.525273/8.744088. Existing limits remain unchanged. The 13-input payload is 164046 bytes under the 65536/196608 caps.
 
-Dirty implementation: root CMake, installed harness, focused contract tests, canonical check, and the integration-only bounded focus wait. The copied external CMake project was already committed with Task 1. Qualification documentation is unchanged. Independent reviews, current goal fingerprints, final native/sanitizer checks and milestone closeout remain pending with the parent workflow.
+Canonical native/sanitizer digests are `85694a62431a586a3774f94dbec57419d21de3b166b7d501ee8d9066c9816c04` and `e4a8d9d9a6971042ca76d01ac155b9208cc63d89e972a96352882adb2b3a38a5`. Files remain at `build/{native,sanitize}/check-evidence.json`; the authoritative [qualification delta](../../../docs/qualification.md#installed-playable-route--phase-10-qualification-delta) freezes ancillary report/capture identities. Both modes agree on current source identities; referenced artifact/report/capture bytes were reconciled after the final pair. Prose/reviews need no common-log regeneration.
 
-## Configured repair checkpoint — 2026-11-10
+## Deviations from Plan
 
-The subsequent required node-repair operator exhausted both configured attempts and returned ESCALATE; its full evidence/history is in 10-NODE-REPAIR.md. The final diagnostic observed actual activation/key transfer and notification-driven held-input release, then policy 1 failed `sampled_buttons_counter`. Neither combined assertion operand was retained, so delayed native event delivery is a plausible inference, not a confirmed cause or product diagnosis. Current retained evidence is `build/native/phase10-node-repair-2/`. No further edits/builds/tests followed exhaustion. Owner direction is required before another diagnostic repair cycle; the prior copied-route success is not final Task 2 or milestone qualification.
+- **[Rule 1 - Bug] Integration synchronization:** copied Release observations exposed focus/delivery preconditions. Integration-only real activation/key-state observation and stable receipts through NSApplication/superclass dispatch were repaired without changing product/core/game or original assertions. Exhausted attempts, one excess executor auto-fix and explicit owner renewals remain in [10-NODE-REPAIR.md](10-NODE-REPAIR.md). The final renewed diagnostic passed; two approved runs were unused and the cycle closed. The original sampled-button failure runtime cause remains unproven.
+- Numeric native JSON truth validation and failed-record retention were corrected in Task 2. Planned hostile-file/publication guards and actual package/input controls are implemented. No stubs or additional unmodeled threat surface were found.
+
+## Parent Handoff
+
+Implementation tasks are complete. **QUAL-04 acceptance remains pending** genuine current independent implementation/security/API-coverage/UI/goal dispositions and scoped earlier-goal refresh against this identical pair. Parent owns review, phase acceptance and local milestone audit/closeout. Earlier semantic reviews remain historical evidence. No user action or owner UAT is needed; rights, hardware, license, publication and release stops remain unchanged.
+
+## Self-Check: PASSED
+
+Created source, qualification and final report files exist; every task/repair commit above is an ancestor of HEAD. Required checks passed with current source/artifact identities. Parent review and qualification acceptance remain explicitly pending.

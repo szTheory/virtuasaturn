@@ -49,7 +49,7 @@ PLAY-01 normal boot is not silently redefined as direct loading.
   budgets and exact consumed-time/stop reporting under a documented deterministic
   model schedule, including counter limits and refusal postconditions; model
   ticks and frames are not advertised as hardware cycle accuracy.
-- [ ] **CORE-07**: A contributor can run the existing direct/shared diagnostic,
+- [x] **CORE-07**: A contributor can run the existing direct/shared diagnostic,
   media, persistence-refusal and installed-package checks unchanged in meaning,
   proving the new profile does not change their validated public behavior.
 
@@ -110,22 +110,22 @@ PLAY-01 normal boot is not silently redefined as direct loading.
 
 ### Installed route and failure-sensitive qualification
 
-- [ ] **PKG-03**: An independent Release consumer builds the playable host/route
+- [x] **PKG-03**: An independent Release consumer builds the playable host/route
   from copied public consumer sources against an installed and relocated C
   package outside source/build roots, with no private headers, internal symbols
   or source-tree fallback.
-- [ ] **PKG-04**: The relocated consumer reproduces guest semantics, input
+- [x] **PKG-04**: The relocated consumer reproduces guest semantics, input
   effects, raw pixels and public refusal behavior, and fails when required
   installed headers, library or package metadata are unavailable.
-- [ ] **RUN-05**: A headless public-API run records the exact profile/build,
+- [x] **RUN-05**: A headless public-API run records the exact profile/build,
   original content provenance, input schedule, finite guest work, independent
   semantic predicates and separate raw video observations without private
   paths or unsupported compatibility claims.
-- [ ] **RUN-06**: The harness fails closed for deliberately wrong guest/pixel
+- [x] **RUN-06**: The harness fails closed for deliberately wrong guest/pixel
   expectations, missing/malformed frames, absent input effect, unsupported
   profile, timeout, guest fault, launch failure, crash and cleanup/reap failure;
   a required skip cannot pass.
-- [ ] **QUAL-03**: A contributor can run the canonical local check and supported
+- [x] **QUAL-03**: A contributor can run the canonical local check and supported
   sanitizer path for the new route, retaining useful component/seam/integration
   checks while measuring runtime and avoiding duplicate builds or needless
   permanent CI work.
@@ -178,7 +178,7 @@ does not mark partial evidence complete or postpone cross-phase checks.
 | LOAD-01 | Phase 6 | Complete |
 | CORE-05 | Phase 6 | Complete |
 | CORE-06 | Phase 6 | Complete |
-| CORE-07 | Phase 10 | Pending |
+| CORE-07 | Phase 10 | Complete |
 | VIDEO-02 | Phase 7 | Complete |
 | VIDEO-03 | Phase 7 | Complete |
 | VIDEO-04 | Phase 7 | Complete |
@@ -191,11 +191,11 @@ does not mark partial evidence complete or postpone cross-phase checks.
 | HOST-03 | Phase 9 | Complete |
 | HOST-04 | Phase 9 | Complete |
 | HOST-05 | Phase 9 | Complete |
-| PKG-03 | Phase 10 | Pending |
-| PKG-04 | Phase 10 | Pending |
-| RUN-05 | Phase 10 | Pending |
-| RUN-06 | Phase 10 | Pending |
-| QUAL-03 | Phase 10 | Pending |
+| PKG-03 | Phase 10 | Complete |
+| PKG-04 | Phase 10 | Complete |
+| RUN-05 | Phase 10 | Complete |
+| RUN-06 | Phase 10 | Complete |
+| QUAL-03 | Phase 10 | Complete |
 | QUAL-04 | Phase 10 | Pending |
 
 **Coverage:** 24/24 v1.1 requirements mapped once; no orphaned or duplicate
