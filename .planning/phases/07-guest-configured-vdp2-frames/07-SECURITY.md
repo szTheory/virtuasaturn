@@ -51,6 +51,13 @@ confirmed that heading afterward. 07-01 has no explicit flag heading, but its
 described boundaries map to the register above. No implementation changed during
 this reporting reconciliation.
 
+Subsequent CR-01 corrected three source-defined register masks. The independent
+code reviewer confirmed the narrow fix and sensitive valid/reserved-bit probes
+in [07-REVIEW.md](07-REVIEW.md). Complete operand preflight and exact renderer
+admission remain in place; no new trust boundary, dependency or accepted risk
+was introduced. Current native/sanitizer observations are linked from
+[07-REVIEW-FIX.md](07-REVIEW-FIX.md).
+
 ## Sign-Off
 
 - [x] All threats have a mitigation disposition and verified source evidence.

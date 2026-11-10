@@ -2,7 +2,7 @@
 phase: "07"
 slug: "guest-configured-vdp2-frames"
 status: validated
-nyquist_compliant: false
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-11-10"
 ---
@@ -47,15 +47,20 @@ fails the assertion. Alias stores and signed-word readback, fetch faults for
 VRAM/register addresses, and full-crop installed checks remain in the existing
 contracts; no new target or implementation helper was added.
 
-## Escalated Implementation Findings
+## Register-Mask Escalation and Resolution
 
-The independent code review found the current `src/core.c` register write
+The independent code review found the then-current `src/core.c` register write
 masks reject valid TVMD bit 8 (`0x80f7`) while allowing reserved BGON bit 13
 (`0x3f3f`) and CHCTLA bit 14 (`0x7f7f`). These conflict with the planned
 register-value contract; the focused VDP2 command did not exercise these bits.
-This is an implementation issue, not a test-oracle adjustment. It is escalated
-to the phase code reviewer/fixer for a public guest test, correction and bounded
-retest. Until that work completes, Phase 7 is not Nyquist-compliant.
+This was an implementation issue, not a test-oracle adjustment. The correction
+and public regressions are now committed: TVMD bit 8 is accepted and reaches
+an unsupported frame boundary; reserved BGON/CHCTLA writes fault while the
+prior red frame remains intact. Focused RED/GREEN, full native and ASan/UBSan
+checks ran in the main checkout and passed after the correction; see
+[07-REVIEW-FIX.md](07-REVIEW-FIX.md) for commands and evidence. The per-task
+measurements and pending-fix wording above are historical. Automated coverage
+is closed; independent confirmation of the fix remains pending.
 
 ## Manual-Only Verification and Limits
 
@@ -76,7 +81,7 @@ redistribution rights are established by these checks.
 
 All five plan tasks are mapped to observed checks or, for the documentation
 task, an executed whitespace check plus explicit manual semantic review. The
-long-write atomicity and RGB bit-15 observation gaps are filled; the rebuilt
-VDP2 target passes. The register-mask findings remain open, so validation is
-partial and `nyquist_compliant` remains false pending the reviewer's fix and
-test result.
+long-write atomicity and RGB bit-15 observation gaps are filled. The register
+masks and new regressions pass focused, native and sanitizer checks, closing
+the remaining automated coverage gap; `nyquist_compliant` is true. Independent
+fix confirmation and phase verification remain separate workflow steps.
