@@ -1,6 +1,6 @@
 ---
 phase: 03-shared-machine-interaction-evidence
-verified: 2026-11-10T05:32:53Z
+verified: 2026-11-10T07:36:00Z
 status: passed
 score: 10/10 must-haves verified
 covered_files:
@@ -10,8 +10,12 @@ covered_files:
   - .planning/phases/03-shared-machine-interaction-evidence/03-02-SUMMARY.md
   - CMakeLists.txt
   - README.md
+  - cmake/VirtuaSaturnConfig.cmake.in
   - docs/api-contract.md
+  - docs/qualification.md
   - include/virtuasaturn/core.h
+  - scripts/check.py
+  - scripts/check.sh
   - src/core.c
   - src/headless.c
   - tests/execution_contract.c
@@ -20,12 +24,21 @@ covered_files:
   - tests/fixtures/shared-interaction/encode.py
   - tests/fixtures/shared-interaction/manifest.json
   - tests/fixtures/shared-interaction/program.s
+  - tests/installed/CMakeLists.txt
+  - tests/installed/consumer.c
+  - tests/installed_consumer.py
   - tests/interaction_record.py
   - tests/profile_contract.c
   - tests/shared_machine_contract.c
-covered_digest: "v4:sha256:29225d0a89ab11ab25ff8ddbb1262daabd5f944d7cad9e5ded5bcecac377cce7"
+covered_digest: "v4:sha256:1f725e6f63cee1fd7effd6cf8230342a8190a8522da836b1b89ef273c4656a2f"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: passed
+  previous_score: "10/10"
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 decision_coverage:
   honored: 0
   total: 0
@@ -153,3 +166,28 @@ No blocking gaps. Verification establishes the authored synthetic diagnostic and
 
 _Verified: 2026-11-10T05:32:53Z_  
 _Verifier: gsd-verifier_
+
+
+## Final-state revalidation — 2026-11-10T07:36:00Z
+
+**Status: passed.** Original dated sections above remain historical evidence; statements such as “no guest execution” describe the earlier slice, not the final checkout. This revalidation supersedes their current-state interpretation and binds the frontmatter fingerprint to the final source. Previous verification: 2026-11-10T05:32:53Z; previous score 10/10; no gaps or regressions. All 10/10 previously established truths remain VERIFIED, with zero behavior-unverified items or overrides.
+
+Fresh verifier `./scripts/check.sh` exited 0: all twelve named CTests ran and passed, including the earlier lifecycle/profile/output/execution/shared/media/persistence behavior and the independent installed consumer. Whole native check: 4.715406s; CTest: 4.162749s. The retained final-code sanitizer result reports 9.858806s and twelve passing, unskipped tests. Independently checked all 27 recorded source identities, built archive/headless/CTest-result identities, and installed-result hash against current files in both modes: no mismatches. Sanitizer evidence was reused, not rerun.
+
+| Requirement | Source Plan | Description | Status | Current source and behavioral evidence |
+|---|---|---|---|---|
+| CORE-04 | 03-01 | A diagnostic observes shared-memory ordering across both SH-2 execution contexts and one explicitly modeled SCU DMA or interrupt interaction through the common scheduler; expectations cite independent source rationale. | ✓ SATISFIED | shared_machine_contract causal_path/causal_mutations/isa_literals and original shared rationale; real guest-produced WorkRAM-H bytes reach VRAM and guest stores, with 20/27/1 installed predicate. |
+| INPUT-01 | 03-01 | A caller can supply fixed logical digital-pad state at named guest-time sampling boundaries and reproduce its guest-visible observations. | ✓ SATISFIED | Copied input events at 0/12 update latch before guest dispatch; causal_mutations tests timing and value changes; headless and installed guest result is 5. |
+| RUN-02 | 03-02 | Repeated isolated runs with identical profile/content/input/budget produce matching semantic results and deterministic implemented raw outputs, without promoting repeatability to hardware accuracy. | ✓ SATISFIED | headless_interaction_record runs three fresh processes and compares declared deterministic fields; shared/installed whole-versus-partition tests agree. Repeatability remains distinct from hardware accuracy. |
+| RUN-03 | 03-02 | The evidence harness distinguishes wrong expectations, missing/malformed output, timeout, boot/guest failure, crash and harness failure through deliberate negative controls; skipped evidence cannot pass. | ✓ SATISFIED | interaction_record failure_controls uses actual wrong/missing/malformed/deadline/guest-fault/crash/harness paths; required skip/absence is INCOMPLETE; direct controls and installed missing-artifact/wrong-value checks also pass. |
+| RUN-04 | 03-02 | Each run records build, profile, content provenance, input schedule, time bounds, expected-result origin and unsupported behaviors without protected content or private paths. | ✓ SATISFIED | Strict runner/enriched schema, pinned manifests and actual runner digest cover build/profile/content/rights/input/time/origin/limits; admission/privacy/late-failure controls validate bounded omission and partial evidence. |
+
+Source→behavior links remain substantive: public calls reach per-instance implementation, guest results come from actual copied-image execution and memory reads, and native media bytes come from host supply into owned storage. Existing named tests exercise state transitions/refusal postconditions; none are verified on symbol presence alone. The relocated installed consumer independently checks direct 19-tick results and shared 20 timestamps/27 attempts/one transfer plus media/persistence isolation/refusals. Actual missing config/archive/header and wrong-expectation controls pass their required failure checks.
+
+The public qualification document's native artifact/timing table identifies the earlier execution run. Fresh verifier identities are recorded in [Phase 5 verification](../05-installed-consumer-and-milestone-qualification/05-VERIFICATION.md); fresh installation changes archive metadata through macOS ranlib. No historical aggregate digest is represented as unchanged. Current canonical `verification.fingerprint` output supplies the exact covered set/digest above; mutable roadmap/state/model-routing configuration is not machine input and is excluded.
+
+No unresolved debt markers, disabled requirement tests, circular semantic oracles, hollow data paths, newly unsupported behavior or human-verification items were found. Scope remains synthetic diagnostic execution/native media, waiting-only SLEEP (PC/resume must be revisited for interrupts), no hardware timing/accuracy, guest CD, raw A/V, retail/firmware boot, positive persistence or playability. Other host/tool tuples are untested; current LibFuturo source and complete playable-route rights remain unknown. Publication/license/hardware/new-milestone stops remain intact.
+
+### Advisory (New Scope, Unevidenced)
+
+None. No new blocking scope or deferred current-phase gap was introduced.

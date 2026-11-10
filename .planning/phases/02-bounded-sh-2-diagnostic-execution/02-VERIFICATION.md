@@ -1,6 +1,6 @@
 ---
 phase: 02-bounded-sh-2-diagnostic-execution
-verified: 2026-11-10T04:03:16Z
+verified: 2026-11-10T07:36:00Z
 status: passed
 score: 7/7 must-haves verified
 covered_files:
@@ -10,8 +10,12 @@ covered_files:
   - .planning/phases/02-bounded-sh-2-diagnostic-execution/02-02-SUMMARY.md
   - CMakeLists.txt
   - README.md
+  - cmake/VirtuaSaturnConfig.cmake.in
   - docs/api-contract.md
+  - docs/qualification.md
   - include/virtuasaturn/core.h
+  - scripts/check.py
+  - scripts/check.sh
   - src/core.c
   - src/headless.c
   - tests/execution_contract.c
@@ -21,10 +25,20 @@ covered_files:
   - tests/fixtures/sh2-diagnostic/manifest.json
   - tests/fixtures/sh2-diagnostic/program.s
   - tests/headless_record.py
+  - tests/installed/CMakeLists.txt
+  - tests/installed/consumer.c
+  - tests/installed_consumer.py
+  - tests/interaction_record.py
   - tests/profile_contract.c
-covered_digest: "v4:sha256:a70dfc8ad9060bea9ece14d15d5bb596b7c4bd23cd66536cbc8a87b7b41759c6"
+covered_digest: "v4:sha256:7b1234fb6a9ad569fa420c9722ffd8782ca557f86acc3afb5b2ee7505182d761"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: passed
+  previous_score: "7/7"
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Phase 2: Bounded SH-2 Diagnostic Execution Verification
@@ -134,3 +148,27 @@ No blocking gaps found. The phase goal and all four mapped requirements are achi
 
 _Verified: 2026-11-10T04:03:16Z_  
 _Verifier: the agent (gsd-verifier)_
+
+
+## Final-state revalidation — 2026-11-10T07:36:00Z
+
+**Status: passed.** Original dated sections above remain historical evidence; statements such as “no guest execution” describe the earlier slice, not the final checkout. This revalidation supersedes their current-state interpretation and binds the frontmatter fingerprint to the final source. Previous verification: 2026-11-10T04:03:16Z; previous score 7/7; no gaps or regressions. All 7/7 previously established truths remain VERIFIED, with zero behavior-unverified items or overrides.
+
+Fresh verifier `./scripts/check.sh` exited 0: all twelve named CTests ran and passed, including the earlier lifecycle/profile/output/execution/shared/media/persistence behavior and the independent installed consumer. Whole native check: 4.715406s; CTest: 4.162749s. The retained final-code sanitizer result reports 9.858806s and twelve passing, unskipped tests. Independently checked all 27 recorded source identities, built archive/headless/CTest-result identities, and installed-result hash against current files in both modes: no mismatches. Sanitizer evidence was reused, not rerun.
+
+| Requirement | Source Plan | Description | Status | Current source and behavioral evidence |
+|---|---|---|---|---|
+| EVID-01 | 02-02 | A contributor can admit an authored diagnostic only with source revision, reproducible build recipe/toolchain, output identity, rights record and independently justified expected results. | ✓ SATISFIED | Original direct/shared listings, encoders and manifest provenance/rights/manual-derived literal oracles; headless_diagnostic_record and headless_interaction_record admit and rebuild pinned images. |
+| CORE-02 | 02-01, 02-02 | A caller can advance by a finite integer guest-time budget and observe exact consumed time, stop reason and deterministic same-time event ordering, including bounded failure paths. | ✓ SATISFIED | vs_instance_advance preflight, exact consumed ticks and input→SCU→master→slave order; execution_contract, execution_overflow, shared_machine_contract and installed bounds/partition checks pass. |
+| CORE-03 | 02-01, 02-02 | An authored SH-2 guest diagnostic executes a documented instruction/memory subset with guest-side semantic results; unsupported instructions fail explicitly rather than silently succeeding. | ✓ SATISFIED | Real decoder and independent five guest-store literals; execution_contract checks unknown opcode, sticky fault, prior commit and atomic bad stores; runner and installed direct proof pass. |
+| RUN-01 | 02-02 | A headless runner builds/adopts the authored diagnostic, starts fresh state, applies fixed inputs and finite budgets, and emits machine-readable semantic results plus separate guest-time and implemented raw-output artifacts. | ✓ SATISFIED | src/headless.c public copied load/finite advance/read produces semantic JSON separate from guest accounting and unavailable A/V; direct and shared harnesses exercise fresh state. |
+
+Source→behavior links remain substantive: public calls reach per-instance implementation, guest results come from actual copied-image execution and memory reads, and native media bytes come from host supply into owned storage. Existing named tests exercise state transitions/refusal postconditions; none are verified on symbol presence alone. The relocated installed consumer independently checks direct 19-tick results and shared 20 timestamps/27 attempts/one transfer plus media/persistence isolation/refusals. Actual missing config/archive/header and wrong-expectation controls pass their required failure checks.
+
+The public qualification document's native artifact/timing table identifies the earlier execution run. Fresh verifier identities are recorded in [Phase 5 verification](../05-installed-consumer-and-milestone-qualification/05-VERIFICATION.md); fresh installation changes archive metadata through macOS ranlib. No historical aggregate digest is represented as unchanged. Current canonical `verification.fingerprint` output supplies the exact covered set/digest above; mutable roadmap/state/model-routing configuration is not machine input and is excluded.
+
+No unresolved debt markers, disabled requirement tests, circular semantic oracles, hollow data paths, newly unsupported behavior or human-verification items were found. Scope remains synthetic diagnostic execution/native media, waiting-only SLEEP (PC/resume must be revisited for interrupts), no hardware timing/accuracy, guest CD, raw A/V, retail/firmware boot, positive persistence or playability. Other host/tool tuples are untested; current LibFuturo source and complete playable-route rights remain unknown. Publication/license/hardware/new-milestone stops remain intact.
+
+### Advisory (New Scope, Unevidenced)
+
+None. No new blocking scope or deferred current-phase gap was introduced.

@@ -23,3 +23,9 @@ The verifier model/effort override keys were absent before this change. Restore 
 ## Executor restoration
 
 Phase5 substantive execution is terminal. Its summary records18 minutes; final native/sanitizer checks took5.956671/9.858806 seconds. Workloads differ, so this is critical-path evidence, not a controlled speedup benchmark. Removed the temporary executor model/effort keys after execution; final verifier routing remains scoped until final qualification/audit completes.
+
+## Final restoration and engineering closeout
+
+Final verifier is terminal passed for all24 requirements and allfive current canonical fingerprints; integration audit is clean. Removed both temporary verifier override keys and their now-empty override maps. Original profile/tier/effort defaults are restored; workflow.test_command remains the useful persistent canonical command. The auto-chain marker is cleared because the authorized milestone is ending.
+
+Set the supported git.create_tag option false for this local engineering closeout: v1.0 is bookkeeping, no software version/tag/release authority was selected. This preserves the owner's existing stop rather than changing a verification gate or seeking redundant confirmation. No tag/push/publication/new milestone is authorized by completion.

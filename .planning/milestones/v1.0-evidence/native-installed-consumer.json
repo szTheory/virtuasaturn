@@ -1,0 +1,333 @@
+{
+  "schema_version": 1,
+  "mode": "native",
+  "status": "pass",
+  "stages": {
+    "install": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.021745,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 761,
+        "sha256": "521eabe0d29faa12f5e1ad14c2ac44139efc2c9633bb99b5c634c9b9df670340",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "configure": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.264581,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 446,
+        "sha256": "70a60b3afb269710f1a989879da8a6890e59d05d33cf62bd1c3518161f4756c2",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "build": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.156934,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 158,
+        "sha256": "f20c051c7df4075bd0474e25841bbce6cb92e54172c4b8f89bfac917574028c4",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "execute": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.286881,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 187,
+        "sha256": "d02f714907605e590f14049d7117541f36afbeb31854e409c0cef5bd5a19ac3a",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "wrong_expectation": {
+      "return_code": 1,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.012969,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 58,
+        "sha256": "bc524406a035fa599f2dfdf90b9f478790741c51f191fe2b9125136e900d5ae2",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "missing_config_configure": {
+      "return_code": 1,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.242982,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 306,
+        "sha256": "0025fbef58555133b1bfc7e3a1eedeb0997aa53aed20b6f0f58d891fad1eb841",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 511,
+        "sha256": "63b1175d81757161ab70d15759c55cfe309405f760fbca74bfb49aa7d0b4b7dc",
+        "truncated": false
+      }
+    },
+    "restored_config": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.006582,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 187,
+        "sha256": "d02f714907605e590f14049d7117541f36afbeb31854e409c0cef5bd5a19ac3a",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "missing_archive_configure": {
+      "return_code": 1,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.231612,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 306,
+        "sha256": "0025fbef58555133b1bfc7e3a1eedeb0997aa53aed20b6f0f58d891fad1eb841",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 1049,
+        "sha256": "9681927ec48de06c6bffd19d788e3f06661c7ab8cf45689b776dfa2cc97d9ac7",
+        "truncated": false
+      }
+    },
+    "restored_archive": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.006737,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 187,
+        "sha256": "d02f714907605e590f14049d7117541f36afbeb31854e409c0cef5bd5a19ac3a",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "missing_header_configure": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.235457,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 446,
+        "sha256": "1f6231ec3adfd6dbae230faf9240ef7ffe6592e6f8f84195288f35c489be3a19",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "missing_header_build": {
+      "return_code": 2,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.060843,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 72,
+        "sha256": "116e3a91b8764f2c36a8c46d5a4c88e39ba5edb3fac4b24e1b2b9f199c5d2c6a",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 411,
+        "sha256": "9deb21fb8785e1c93ad156c96f207da8478a427950df883ebd9c9499da1d91d1",
+        "truncated": false
+      }
+    },
+    "restored_header": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.00718,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 187,
+        "sha256": "d02f714907605e590f14049d7117541f36afbeb31854e409c0cef5bd5a19ac3a",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "private_output": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.015189,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 79,
+        "sha256": "48740c875df3c995b7ea600fcc1d653b861374f01073a80559447ac543069690",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "failed_child": {
+      "return_code": 7,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.016306,
+      "stdout": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "missing_child": {
+      "return_code": null,
+      "timed_out": false,
+      "error": "collector_or_launch",
+      "reaped": false,
+      "elapsed_seconds": 0.00137,
+      "stdout": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    }
+  },
+  "identities": {
+    "archive": "8c9088b9e02ee12e84bc5edf5106cf1a4a1d7a027b7814b17a73fa09efbda386",
+    "header": "c9cc284ee6ac7496cdb03214157a391d380876b4cf671f5434a0cad255cd1eb4",
+    "consumer_source": "2c391da7ddac5bfb2efce241f5cf66652d245b32b566815c25a7bf34e345bbfe",
+    "consumer_cmake": "eb956a9b43931599676413b864dc86295b2837e341acf17be864f115faa3a2b7",
+    "consumer_executable": "9375f3935fef20d493f4ba6492141861f54adfc3720608382fb8228cfd4db95e"
+  },
+  "isolation": {
+    "outside_roots": true,
+    "old_prefix_absent": true,
+    "installed_archive": true,
+    "installed_header": true,
+    "build_inputs_checked": true,
+    "runtime_cwd_outside_roots": true,
+    "sanitizer_interface_checked": true
+  },
+  "generator": "Unix Makefiles",
+  "semantic": {
+    "status": "pass",
+    "direct_ticks": 19,
+    "direct_attempts": 19,
+    "shared_ticks": 20,
+    "shared_attempts": 27,
+    "scu_transfers": 1,
+    "media": true,
+    "persistence_refusals": true,
+    "isolation": true,
+    "waiting": true
+  },
+  "controls": {
+    "missing_artifacts": {
+      "config": true,
+      "archive": true,
+      "header": true
+    },
+    "wrong_expectation": true,
+    "private_output_omitted": true,
+    "failed_child": true,
+    "missing_child": true
+  },
+  "elapsed_seconds": 1.577131
+}

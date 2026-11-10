@@ -1,0 +1,265 @@
+{
+  "schema_version": 1,
+  "mode": "native",
+  "status": "pass",
+  "stages": {
+    "cmake_version": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.007055,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 90,
+        "sha256": "f46066af33a13476fb604a1a1a24bb8d4dbddb6eb5855e0c24f9f7132784c9f0",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "ctest_version": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.005716,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 90,
+        "sha256": "1c3f216562e2dffaab6038c5a1ba3df2a491bcefaa9260946ece2176a04ccce4",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "configure": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.267821,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 136,
+        "sha256": "0d4c649bf2cdffef058996977f3e16c7ecf06e52f380da20cde8c87159d722af",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "build": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.267791,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 442,
+        "sha256": "ae70e21b7511151dcd9877f125019ab0974396d7f2c821416ff1f0cac2afa060",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "ctest": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 4.162749,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 1428,
+        "sha256": "0a39b720809d6ef991b273067babca806645ece1b78b9b3ffff031ecb4551707",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    }
+  },
+  "tests": [
+    {
+      "name": "installed_consumer",
+      "status": "run",
+      "elapsed_seconds": 1.62674,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "headless_interaction_record",
+      "status": "run",
+      "elapsed_seconds": 1.85058,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "lifecycle_headless",
+      "status": "run",
+      "elapsed_seconds": 0.00160383,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "headless_diagnostic_record",
+      "status": "run",
+      "elapsed_seconds": 0.581241,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "lifecycle_contract",
+      "status": "run",
+      "elapsed_seconds": 0.0148594,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "profile_contract",
+      "status": "run",
+      "elapsed_seconds": 0.0142222,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "output_capabilities",
+      "status": "run",
+      "elapsed_seconds": 0.00138854,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "execution_contract",
+      "status": "run",
+      "elapsed_seconds": 0.015099,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "execution_overflow",
+      "status": "run",
+      "elapsed_seconds": 0.0131892,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "shared_machine_contract",
+      "status": "run",
+      "elapsed_seconds": 0.0115947,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "media_contract",
+      "status": "run",
+      "elapsed_seconds": 0.00886775,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "persistence_contract",
+      "status": "run",
+      "elapsed_seconds": 0.00830342,
+      "failed": false,
+      "skipped": false
+    }
+  ],
+  "host": {
+    "system": "Darwin",
+    "release": "25.6.0",
+    "architecture": "arm64"
+  },
+  "tools": {
+    "python": "3.14.4",
+    "cmake": "4.4.3",
+    "ctest": "4.4.3",
+    "compiler": "AppleClang",
+    "compiler_version": "21.0.0.21000101"
+  },
+  "identities": {
+    "CMakeLists.txt": "431a32feff2d3d7f55dbaf56940df1d9ccf0c77d17e7c5e28eecef616dd16c08",
+    "cmake/VirtuaSaturnConfig.cmake.in": "0de4d52393d566af65b44d9ff669fac01cda9152978a2d8f79ea1ab95e776178",
+    "src/core.c": "2bedbf7eb2f5844584616f664b73579125c569a070d6e3205c4d4d86a7bc0ac5",
+    "src/headless.c": "3100a7906e2e35d6d91e7a5ecbbe52fccf4477433e785ec5ffc8d241275fb870",
+    "include/virtuasaturn/core.h": "c9cc284ee6ac7496cdb03214157a391d380876b4cf671f5434a0cad255cd1eb4",
+    "scripts/check.sh": "7ff4b30c9b702bc22696aa77faf6f49880c0366fd5db3a36c9a3a4e41a62f848",
+    "scripts/check.py": "e886e8f701e93cde8eb9a1fd67efca93561c3a302793867f00d9dc8f132ff4b1",
+    "tests/installed/CMakeLists.txt": "eb956a9b43931599676413b864dc86295b2837e341acf17be864f115faa3a2b7",
+    "tests/installed/consumer.c": "2c391da7ddac5bfb2efce241f5cf66652d245b32b566815c25a7bf34e345bbfe",
+    "tests/installed_consumer.py": "da8e96d28ca0f4d844a26d7f6eb0cb4c094673b48e99a52947ea7e66ed8a096a",
+    "tests/interaction_record.py": "02d8e5948528d4d530e38d512a62f4eb278296cb97f9b17686d7d4977a31e142",
+    "tests/headless_record.py": "4745729794a99b547bc9528b754dac378c41f8a4328ca12e044f0a0451dc746f",
+    "tests/execution_contract.c": "c0dfab77b5060ae021f34e4745ad56a336a83721c176e0a198ca02a573dc27da",
+    "tests/execution_overflow.c": "c7498e5c093e5105034d704d2277c4db53e598bb1cd7e83568db4890ed633fb5",
+    "tests/lifecycle_smoke.c": "4a97916df9ab3d5f3ce9e2337a4afc3a46062bb7c13a820f777d0f2dcc99b3c2",
+    "tests/media_contract.c": "b4124b409efc6e37bc5c8d1dfd1e0a5a1a01e1444f65b31e2266f98da92a4644",
+    "tests/persistence_contract.c": "88e31b5bc7ee8ad60183702a7ca1dd49d7b4aec02bbd6ddda1ff6dc0967f957f",
+    "tests/profile_contract.c": "574c680e40199f797744dc6507d6dae9667bd2083d57fbaffbeeb95cb537dd90",
+    "tests/shared_machine_contract.c": "3fdb11304fe95edc8d7114791360c99df85a58e46ea0ec689bbd9355c44aa388",
+    "tests/fixtures/sh2-diagnostic/README.md": "19fb5d39082dba766d528894698641d5509daf96f0eda0d0a408a20a9f9957c2",
+    "tests/fixtures/sh2-diagnostic/encode.py": "0db3b5c0d8d089d2c8815485a332bc4a1e8a86596fd0e5eb23aff6ccecd35c9f",
+    "tests/fixtures/sh2-diagnostic/manifest.json": "cf164d370b9c619142ffd4b86415d9853c43531ec4004b4e17829fc6da76be16",
+    "tests/fixtures/sh2-diagnostic/program.s": "758e7648c50a42bdbe3d682834e026017cd5a0ac11ce05e2a27b050e83f76163",
+    "tests/fixtures/shared-interaction/README.md": "6b6fecee0d9e3e030280da8cf8fb2b5ecb834fd174de950cfe0f2066a4f9d9b4",
+    "tests/fixtures/shared-interaction/encode.py": "8daa79851619163e7c3012ac30b720eacdbc937b57b1c42a2630bb253b4d5e4d",
+    "tests/fixtures/shared-interaction/manifest.json": "ae2f34da7bcb149e300cb05a6779aa32d98da6451d57e6c1fa91f22099de4d4d",
+    "tests/fixtures/shared-interaction/program.s": "231025920cac0747e7c2c927a014305e68a148c352bfed798803b0a96ac88a06"
+  },
+  "generator": "Unix Makefiles",
+  "installed": {
+    "artifact": "installed-consumer.json",
+    "sha256": "5b33119db44a35836618f5379de9474fc87f18eea6c4860e13c66b9dc5817c18",
+    "elapsed_seconds": 1.577131,
+    "stages_seconds": {
+      "install": 0.021745,
+      "configure": 0.264581,
+      "build": 0.156934,
+      "execute": 0.286881,
+      "wrong_expectation": 0.012969,
+      "missing_config_configure": 0.242982,
+      "restored_config": 0.006582,
+      "missing_archive_configure": 0.231612,
+      "restored_archive": 0.006737,
+      "missing_header_configure": 0.235457,
+      "missing_header_build": 0.060843,
+      "restored_header": 0.00718,
+      "private_output": 0.015189,
+      "failed_child": 0.016306,
+      "missing_child": 0.00137
+    },
+    "identities": {
+      "archive": "8c9088b9e02ee12e84bc5edf5106cf1a4a1d7a027b7814b17a73fa09efbda386",
+      "header": "c9cc284ee6ac7496cdb03214157a391d380876b4cf671f5434a0cad255cd1eb4",
+      "consumer_source": "2c391da7ddac5bfb2efce241f5cf66652d245b32b566815c25a7bf34e345bbfe",
+      "consumer_cmake": "eb956a9b43931599676413b864dc86295b2837e341acf17be864f115faa3a2b7",
+      "consumer_executable": "9375f3935fef20d493f4ba6492141861f54adfc3720608382fb8228cfd4db95e"
+    }
+  },
+  "artifacts": {
+    "core_archive": "089030c34346ff64267d4fb6a054ba10107004e449e35ae372413cb8b9a3be92",
+    "headless": "b85f6ff0d340570e3443af1fa9077adf696827d2888b90a962d0237673e04872",
+    "ctest_result": "6c9c9ecea29e63d336de4b52356309f9c8fd2a8541f787395591ab4bd65ed8aa"
+  },
+  "elapsed_seconds": 4.715406
+}

@@ -1,6 +1,6 @@
 ---
 phase: 01-executable-instance-and-profile-contract
-verified: 2026-11-10T01:51:57Z
+verified: 2026-11-10T07:36:00Z
 status: passed
 score: 7/7 must-haves verified
 covered_files:
@@ -16,17 +16,30 @@ covered_files:
   - .planning/phases/01-executable-instance-and-profile-contract/01-VALIDATION.md
   - CMakeLists.txt
   - README.md
+  - cmake/VirtuaSaturnConfig.cmake.in
   - docs/api-contract.md
   - docs/libfuturo-fit.md
+  - docs/qualification.md
   - include/virtuasaturn/core.h
+  - scripts/check.py
   - scripts/check.sh
   - src/core.c
   - src/headless.c
+  - tests/installed/CMakeLists.txt
+  - tests/installed/consumer.c
+  - tests/installed_consumer.py
+  - tests/interaction_record.py
   - tests/lifecycle_smoke.c
   - tests/profile_contract.c
-covered_digest: "v4:sha256:5069212e6f9a680a00a5a59bd98f495d402759041280e1659e1a025170b02c4d"
+covered_digest: "v4:sha256:563fdc70238cdfcd33561c880f308bba4508dd99a6856485b1ae539d24e312ad"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: passed
+  previous_score: "7/7"
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 decision_coverage:
   honored: 5
   total: 5
@@ -157,3 +170,30 @@ No Phase 1 goal gaps were found. Evidence is limited to native lifecycle handles
 
 _Verified: 2026-11-10T01:51:57Z_
 _Verifier: the agent (gsd-verifier)_
+
+
+## Final-state revalidation — 2026-11-10T07:36:00Z
+
+**Status: passed.** Original dated sections above remain historical evidence; statements such as “no guest execution” describe the earlier slice, not the final checkout. This revalidation supersedes their current-state interpretation and binds the frontmatter fingerprint to the final source. Previous verification: 2026-11-10T01:51:57Z; previous score 7/7; no gaps or regressions. All 7/7 previously established truths remain VERIFIED, with zero behavior-unverified items or overrides.
+
+Fresh verifier `./scripts/check.sh` exited 0: all twelve named CTests ran and passed, including the earlier lifecycle/profile/output/execution/shared/media/persistence behavior and the independent installed consumer. Whole native check: 4.715406s; CTest: 4.162749s. The retained final-code sanitizer result reports 9.858806s and twelve passing, unskipped tests. Independently checked all 27 recorded source identities, built archive/headless/CTest-result identities, and installed-result hash against current files in both modes: no mismatches. Sanitizer evidence was reused, not rerun.
+
+| Requirement | Source Plan | Description | Status | Current source and behavioral evidence |
+|---|---|---|---|---|
+| PROF-01 | 01-02 | A developer can identify the initial diagnostic profile with separate machine/revision assumptions, area, video timing, boot route, media and peripheral fields; unsupported dimensions are explicit. | ✓ SATISFIED | tests/profile_contract.c checks both immutable profile records; core fields and docs/api-contract.md separate machine/revision/area/timing/boot/media/peripheral. |
+| PROF-02 | 01-01, 01-02 | A developer can distinguish direct diagnostic injection from retail IPL, firmware and disc boot in every result and support statement. | ✓ SATISFIED | vs_profile_get plus profile_contract, headless runner and installed direct queries retain diagnostic injection and unavailable IPL/firmware/disc flags. |
+| API-01 | 01-01, 01-02 | An integrator can inspect a documented instance/lifecycle, system/profile, media, input sampling, bounded time, raw output, reset/eject/replace and error contract with refusal postconditions before interface freeze. | ✓ SATISFIED | include/virtuasaturn/core.h and docs/api-contract.md agree on implemented ownership, limits, lifecycle/refusal postconditions and future families; real contract tests exercise declared calls. |
+| FIT-01 | 01-02 | An integrator can read a field-by-field LibFuturo fit report covering currentness, time, media/sector delivery/swap, input, video, audio, backup and snapshots; unavailable current sources are explicitly blocking adoption, not native-core work. | ✓ SATISFIED | docs/libfuturo-fit.md maps all nine fields as current-source unknown and adoption blocked; native CMake has no LibFuturo dependency. No compatibility inference. |
+| BUILD-01 | 01-01, 01-02 | A contributor can build and run the dependency-light C core and headless diagnostic with one documented local command on the available native host; language edition, tool versions and unqualified hosts are explicit. | ✓ SATISFIED | README → scripts/check.sh → scripts/check.py configures/builds/tests once. Fresh native run passes; recorded actual host/compiler/generator and untested matrix are explicit. |
+| CORE-01 | 01-01 | A caller can create two isolated machine instances, reset and destroy them without shared mutable guest state or host I/O in machine execution. | ✓ SATISFIED | Per-handle core storage, no host file/clock/service calls; lifecycle_contract and execution/shared/installed peers exercise reset/load/destroy independence. |
+| OUT-01 | 01-02 | A caller can inspect raw video geometry/format and audio cadence/format capabilities, with unimplemented outputs explicitly unavailable rather than fabricated as Saturn output. | ✓ SATISFIED | profile_contract output checks and both runner records report unavailable raw formats/geometry/cadence with zero metadata; installed queries do not fabricate A/V. |
+
+Source→behavior links remain substantive: public calls reach per-instance implementation, guest results come from actual copied-image execution and memory reads, and native media bytes come from host supply into owned storage. Existing named tests exercise state transitions/refusal postconditions; none are verified on symbol presence alone. The relocated installed consumer independently checks direct 19-tick results and shared 20 timestamps/27 attempts/one transfer plus media/persistence isolation/refusals. Actual missing config/archive/header and wrong-expectation controls pass their required failure checks.
+
+The public qualification document's native artifact/timing table identifies the earlier execution run. Fresh verifier identities are recorded in [Phase 5 verification](../05-installed-consumer-and-milestone-qualification/05-VERIFICATION.md); fresh installation changes archive metadata through macOS ranlib. No historical aggregate digest is represented as unchanged. Current canonical `verification.fingerprint` output supplies the exact covered set/digest above; mutable roadmap/state/model-routing configuration is not machine input and is excluded.
+
+No unresolved debt markers, disabled requirement tests, circular semantic oracles, hollow data paths, newly unsupported behavior or human-verification items were found. Scope remains synthetic diagnostic execution/native media, waiting-only SLEEP (PC/resume must be revisited for interrupts), no hardware timing/accuracy, guest CD, raw A/V, retail/firmware boot, positive persistence or playability. Other host/tool tuples are untested; current LibFuturo source and complete playable-route rights remain unknown. Publication/license/hardware/new-milestone stops remain intact.
+
+### Advisory (New Scope, Unevidenced)
+
+None. No new blocking scope or deferred current-phase gap was introduced.

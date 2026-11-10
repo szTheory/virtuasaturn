@@ -20,7 +20,7 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
 - [x] **Phase 2: Bounded SH-2 Diagnostic Execution** - Run an authored guest diagnostic with bounded time and independently justified semantic results. (completed 2026-11-09)
 - [x] **Phase 3: Shared-Machine Interaction Evidence** - Observe dual-CPU/SCU and fixed-input behavior through a reproducible, failure-sensitive evidence harness. (completed 2026-11-10)
 - [x] **Phase 4: Bounded Media and Refusal-Safe Lifecycle** - Exercise host-supplied sectors, reset/eject/replacement and explicit persistence refusals. (completed 2026-11-10)
-- [ ] **Phase 5: Installed Consumer and Milestone Qualification** - Reproduce the complete proof from an installed package and report its exact qualification limits.
+- [x] **Phase 5: Installed Consumer and Milestone Qualification** - Reproduce the complete proof from an installed package and report its exact qualification limits. (completed 2026-11-10)
 
 ### Phase Details
 
@@ -93,7 +93,7 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
   2. That consumer exercises instance isolation, finite advance, guest diagnostic semantics and refusal behavior through the public interface, without internal headers or source-tree dependencies.
   3. A contributor can run one canonical fast local check, with sanitizer checks where supported, and inspect actual compiler/host qualification results; unavailable environments are marked untested rather than supported.
   4. A maintainer can inspect a profile-scoped milestone evidence report with known gaps, measured local-check critical path and next playable-route research. The report preserves the distinction between this diagnostic proof and retail boot/playability, and keeps publication, license and release authority explicit.
-**Plans:** 1/1 plans executed
+**Plans:** 1/1 plans complete
 - [x] 05-01-PLAN.md — Relocatable installed consumer, adversarial package checks and observed milestone qualification.
 **UI hint**: yes
 **UI scope:** Headless API only; the interface keyword triggers this hint, but no frontend is scoped.
@@ -108,7 +108,7 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
 | 2. Bounded SH-2 Diagnostic Execution | 2/2 | Complete    | 2026-11-09 |
 | 3. Shared-Machine Interaction Evidence | 2/2 | Complete    | 2026-11-10 |
 | 4. Bounded Media and Refusal-Safe Lifecycle | 1/1 | Complete    | 2026-11-10 |
-| 5. Installed Consumer and Milestone Qualification | 1/1 | In Progress | - |
+| 5. Installed Consumer and Milestone Qualification | 1/1 | Complete    | 2026-11-10 |
 
 ## Rolling Milestone Targets
 

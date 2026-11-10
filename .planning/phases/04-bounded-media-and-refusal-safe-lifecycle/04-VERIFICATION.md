@@ -1,21 +1,35 @@
 ---
 phase: 04-bounded-media-and-refusal-safe-lifecycle
-verified: 2026-11-10T06:26:47Z
+verified: 2026-11-10T07:36:00Z
 status: passed
 score: 5/5 must-haves verified
 covered_files:
   - .planning/phases/04-bounded-media-and-refusal-safe-lifecycle/04-01-PLAN.md
   - .planning/phases/04-bounded-media-and-refusal-safe-lifecycle/04-01-SUMMARY.md
   - CMakeLists.txt
+  - cmake/VirtuaSaturnConfig.cmake.in
   - docs/api-contract.md
+  - docs/qualification.md
   - include/virtuasaturn/core.h
+  - scripts/check.py
+  - scripts/check.sh
   - src/core.c
   - tests/execution_overflow.c
+  - tests/installed/CMakeLists.txt
+  - tests/installed/consumer.c
+  - tests/installed_consumer.py
+  - tests/interaction_record.py
   - tests/media_contract.c
   - tests/persistence_contract.c
-covered_digest: "v4:sha256:76c1d1701b7f9df0b2c27e96db7b0f2fc533a6f90314b65fb0a0ba7a8247bdf0"
+covered_digest: "v4:sha256:b519ff4720bef5155374fe7e2e2c254418b159216e3db311141493837e8c2bdd"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: passed
+  previous_score: "5/5"
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 decision_coverage:
   honored: 0
   total: 0
@@ -126,3 +140,27 @@ No gaps found. The roadmap goal and all four requirements are achieved within th
 
 _Verified: 2026-11-10T06:26:47Z_  
 _Verifier: the agent (gsd-verifier)_
+
+
+## Final-state revalidation — 2026-11-10T07:36:00Z
+
+**Status: passed.** Original dated sections above remain historical evidence; statements such as “no guest execution” describe the earlier slice, not the final checkout. This revalidation supersedes their current-state interpretation and binds the frontmatter fingerprint to the final source. Previous verification: 2026-11-10T06:26:47Z; previous score 5/5; no gaps or regressions. All 5/5 previously established truths remain VERIFIED, with zero behavior-unverified items or overrides.
+
+Fresh verifier `./scripts/check.sh` exited 0: all twelve named CTests ran and passed, including the earlier lifecycle/profile/output/execution/shared/media/persistence behavior and the independent installed consumer. Whole native check: 4.715406s; CTest: 4.162749s. The retained final-code sanitizer result reports 9.858806s and twelve passing, unskipped tests. Independently checked all 27 recorded source identities, built archive/headless/CTest-result identities, and installed-result hash against current files in both modes: no mismatches. Sanitizer evidence was reused, not rerun.
+
+| Requirement | Source Plan | Description | Status | Current source and behavioral evidence |
+|---|---|---|---|---|
+| MEDIA-01 | 04-01 | A host can admit a small documented in-memory track/sector descriptor and supply deterministic sector data through an explicit identity/request/result boundary without core filesystem access. | ✓ SATISFIED | vs_instance_media_replace/request/supply/read own metadata and bytes; media_contract copied_path and installed literal bytes exercise real native identity/tickets/data with no guest-time or host I/O. |
+| MEDIA-02 | 04-01 | A caller receives bounded typed refusals for malformed layouts, overflow, out-of-range sectors, missing data and unsupported media, with specified guest/output state preservation. | ✓ SATISFIED | media_contract refusal_peers/layout_and_missing/missing_peers use sentinels and active equal-history continuation; execution_overflow privately covers exhausted counters; installed malformed/range/data cases pass. |
+| MEDIA-03 | 04-01 | A caller can exercise reset, eject and replacement lifecycle cases using authored media and observe the documented active-media identity and failure postconditions. | ✓ SATISFIED | clear_execution_state clears work without mount/counter rewind; media_contract lifecycle and installed reset/load/eject/replace loop observe retained identity and invalidated pending/ready tickets. |
+| SAVE-01 | 04-01 | An integrator can distinguish durable backup bytes from snapshots and exercise declared unsupported-operation refusals without mutation; no unimplemented save feature is advertised. | ✓ SATISFIED | Four distinct pointer-first unsupported entrypoints; persistence_contract checks both profiles, SIZE_MAX, caller storage and active guest/input/SCU/media continuation; installed public refusal checks pass. |
+
+Source→behavior links remain substantive: public calls reach per-instance implementation, guest results come from actual copied-image execution and memory reads, and native media bytes come from host supply into owned storage. Existing named tests exercise state transitions/refusal postconditions; none are verified on symbol presence alone. The relocated installed consumer independently checks direct 19-tick results and shared 20 timestamps/27 attempts/one transfer plus media/persistence isolation/refusals. Actual missing config/archive/header and wrong-expectation controls pass their required failure checks.
+
+The public qualification document's native artifact/timing table identifies the earlier execution run. Fresh verifier identities are recorded in [Phase 5 verification](../05-installed-consumer-and-milestone-qualification/05-VERIFICATION.md); fresh installation changes archive metadata through macOS ranlib. No historical aggregate digest is represented as unchanged. Current canonical `verification.fingerprint` output supplies the exact covered set/digest above; mutable roadmap/state/model-routing configuration is not machine input and is excluded.
+
+No unresolved debt markers, disabled requirement tests, circular semantic oracles, hollow data paths, newly unsupported behavior or human-verification items were found. Scope remains synthetic diagnostic execution/native media, waiting-only SLEEP (PC/resume must be revisited for interrupts), no hardware timing/accuracy, guest CD, raw A/V, retail/firmware boot, positive persistence or playability. Other host/tool tuples are untested; current LibFuturo source and complete playable-route rights remain unknown. Publication/license/hardware/new-milestone stops remain intact.
+
+### Advisory (New Scope, Unevidenced)
+
+None. No new blocking scope or deferred current-phase gap was introduced.
