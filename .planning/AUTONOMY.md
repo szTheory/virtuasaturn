@@ -110,6 +110,22 @@ This direction does not grant protected-asset permissions, hardware access,
 publication, hosted CI, license choice, paid services or release authority, and
 does not turn source availability or a repository license into content clearance.
 
+## Efficiency correction — 2026-11-10
+
+After the owner questioned elapsed time beyond four hours, inspection found
+current native and sanitizer runs took about 9 and 16 seconds; slow delegated
+passes and expanding historical qualification paperwork dominated the delay.
+Keep subsequent planning, review and closeout records concise and additive.
+Preserve completed milestone tables, measurements and artifact identities; record
+the current phase delta and link them. Keep one authoritative provenance/API/
+coverage record per topic instead of duplicating it across summaries and reports.
+Reuse current passed checks through documentation-only edits. Repeat or broaden
+checks only for relevant code changes, failures, unresolved concerns or a required
+independent observation. Retain required reviews and truthful evidence boundaries;
+reduce repeated reading, old-scope re-audits and narrative reconciliation rather
+than weakening verification. Use canonical task-commit rows and concise final
+self-check sections so tooling can read the records without extra repair loops.
+
 ## Verification automation and CI/release feedback (standing policy)
 
 Automate useful component, seam, integration, end-to-end and smoke checks as early

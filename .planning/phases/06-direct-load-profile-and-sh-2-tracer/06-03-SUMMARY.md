@@ -138,7 +138,7 @@ commits: 4
 - **RED:** `a3cbfc4` failed specifically because `--tracer` was not yet recognized; the record is in `06-03-tdd-red-evidence.json`.
 - **GREEN:** `19d50a3` added the mode and public assembled execution; the focused tests and canonical suites pass.
 
-## Verification
+## Observed Checks
 
 - `./scripts/check.sh` — passed; 16 required tests, 9.113 seconds.
 - `./scripts/check.sh --sanitize` — passed; 16 required tests, 15.733 seconds.
@@ -159,4 +159,4 @@ None. The source and fixture oracles matched the corrected 06-02 CMP/GE behavior
 
 - Summary and created fixture/evidence files exist.
 - All four task commits are ancestors of the current HEAD.
-- Stub scan found no TODO, FIXME, placeholder or incomplete fixture UI/data path.
+- Stub scan found no TODO, FIXME, placeholder or unfinished fixture UI/data path.
