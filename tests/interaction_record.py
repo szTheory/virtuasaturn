@@ -23,6 +23,14 @@ ENCODER_SHA = "e0f7196e7f05d6a3032d5125251da9d79f16f968a33fe2fbf62dd555006f8fa4"
 MANIFEST_SHA = "d3c919b5fcb94229a86b9ed27402cb57bebeb9b789317bf917b58f20c9d90cdf"
 COMPARE_FIELDS = ["profile", "fixture", "input_schedule", "scu_schedule", "semantic",
                   "time", "fault", "outputs", "expectation_override"]
+REQUIRED_CONTROLS = {
+    "wrong_expectation": "wrong_expectation", "missing_output": "missing_output",
+    "malformed_output": "malformed_output", "invalid_utf8": "malformed_output",
+    "multiple_json": "malformed_output", "timeout": "timeout", "guest_failure": "guest_failure",
+    "crash": "crash", "missing_executable": "harness_failure",
+    "validator_exception": "harness_failure", "output_limit": "harness_failure",
+    "short_budget": "incomplete", "required_skip": "skipped", "required_absent": "incomplete"
+}
 VALUES = [7, 32767, 4294934529, 5, 7]
 NAMES = ["master_store", "positive_word", "negative_word", "logical_input", "shared_store"]
 EXPECTED = [dict(address=512 + 4*i, name=name, value=value)
@@ -457,11 +465,22 @@ def provenance_test(runner, fixture):
     return 0 if complete else 1
 
 
+def controls_test(runner, fixture):
+    report = run_evidence(runner, fixture)
+    controls = report["controls"]
+    complete = all(name in controls and controls[name]["classification"] == expected
+                   for name, expected in REQUIRED_CONTROLS.items()) and report["status"] == "PASS"
+    print("TAP version 13\n1..1")
+    print(("ok" if complete else "not ok") + " 1 - actual failure controls and required incomplete aggregation")
+    return 0 if complete else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runner", required=True)
     parser.add_argument("--fixture", type=Path)
     parser.add_argument("--test-provenance", action="store_true")
+    parser.add_argument("--test-controls", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         fixture = args.fixture or Path(directory) / "program.bin"
@@ -469,6 +488,8 @@ def main():
             fixture.write_bytes(literal_image())
         if args.test_provenance:
             return provenance_test(args.runner, fixture)
+        if args.test_controls:
+            return controls_test(args.runner, fixture)
         try:
             report = run_evidence(args.runner, fixture)
             serialized = json.dumps(report, ensure_ascii=True, allow_nan=False)

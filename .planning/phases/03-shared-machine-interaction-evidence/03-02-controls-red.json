@@ -1,0 +1,10 @@
+{
+  "command": "python3 tests/interaction_record.py --runner build/native/virtuasaturn-headless --fixture build/native/fixtures/shared-interaction/program.bin --test-controls",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..1\nnot ok 1 - actual failure controls and required incomplete aggregation\n",
+  "targetTest": "actual failure controls and required incomplete aggregation",
+  "targetFile": "tests/interaction_record.py",
+  "expected": "All mandatory real failure controls observed and required missing evidence nonpassing",
+  "actual": "Three real success records exist but controls are absent",
+  "semanticAssessment": "Execution, rebuilds and provenance checks succeed. The assertion fails on absent process failure sensitivity, rather than setup or harness errors."
+}
