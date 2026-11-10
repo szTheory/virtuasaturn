@@ -2,9 +2,38 @@
 
 #include <errno.h>
 #include <inttypes.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+typedef struct _stat vs_input_stat;
+typedef int vs_input_read_result;
+#define VS_INPUT_OPEN(path) _open((path), _O_RDONLY | _O_BINARY)
+#define VS_INPUT_FSTAT(fd, info) _fstat((fd), (info))
+#define VS_INPUT_READ(fd, buffer, length) \
+    _read((fd), (buffer), (unsigned int)(length))
+#define VS_INPUT_CLOSE(fd) _close(fd)
+#define VS_INPUT_IS_REGULAR(info) \
+    (((info).st_mode & _S_IFMT) == _S_IFREG)
+#else
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
+typedef struct stat vs_input_stat;
+typedef ssize_t vs_input_read_result;
+#define VS_INPUT_OPEN(path) open((path), O_RDONLY | O_NONBLOCK)
+#define VS_INPUT_FSTAT(fd, info) fstat((fd), (info))
+#define VS_INPUT_READ(fd, buffer, length) read((fd), (buffer), (length))
+#define VS_INPUT_CLOSE(fd) close(fd)
+#define VS_INPUT_IS_REGULAR(info) S_ISREG((info).st_mode)
+#endif
 
 #ifndef VS_BUILD_COMPILER_ID
 #define VS_BUILD_COMPILER_ID "unknown"
@@ -215,6 +244,71 @@ static int read_bounded_image(const char *path,
     }
     if (amount > image_capacity) {
         (void)fprintf(stderr, "virtuasaturn-headless: diagnostic image exceeds the profile limit\n");
+        return 0;
+    }
+    if (amount == 0) {
+        (void)fprintf(stderr, "virtuasaturn-headless: diagnostic image is empty\n");
+        return 0;
+    }
+
+    *out_size = amount;
+    return 1;
+}
+
+static int read_bounded_regular_image(const char *path,
+                                      uint8_t *image,
+                                      size_t image_capacity,
+                                      size_t *out_size)
+{
+    vs_input_stat info;
+    size_t amount = 0;
+    int descriptor;
+    int close_status;
+
+    /* O_NONBLOCK keeps opening a FIFO from waiting for a writer. The type and
+     * size checks then apply to the descriptor actually read, including when
+     * the path is a symlink or changes between lookup and open. */
+    descriptor = VS_INPUT_OPEN(path);
+    if (descriptor < 0) {
+        (void)fprintf(stderr, "virtuasaturn-headless: could not open tracer image\n");
+        return 0;
+    }
+    if (VS_INPUT_FSTAT(descriptor, &info) != 0 || !VS_INPUT_IS_REGULAR(info)) {
+        (void)fprintf(stderr,
+                      "virtuasaturn-headless: tracer image must be a regular file\n");
+        (void)VS_INPUT_CLOSE(descriptor);
+        return 0;
+    }
+    if (info.st_size < 0 || (uintmax_t)info.st_size > (uintmax_t)image_capacity) {
+        (void)fprintf(stderr,
+                      "virtuasaturn-headless: diagnostic image exceeds the profile limit\n");
+        (void)VS_INPUT_CLOSE(descriptor);
+        return 0;
+    }
+
+    while (amount <= image_capacity) {
+        vs_input_read_result count = VS_INPUT_READ(
+            descriptor, image + amount, image_capacity + 1U - amount);
+        if (count < 0) {
+            if (errno == EINTR) continue;
+            (void)fprintf(stderr,
+                          "virtuasaturn-headless: failed while reading tracer image\n");
+            (void)VS_INPUT_CLOSE(descriptor);
+            return 0;
+        }
+        if (count == 0) break;
+        amount += (size_t)count;
+    }
+
+    close_status = VS_INPUT_CLOSE(descriptor);
+    if (close_status != 0) {
+        (void)fprintf(stderr,
+                      "virtuasaturn-headless: failed while closing tracer image\n");
+        return 0;
+    }
+    if (amount > image_capacity) {
+        (void)fprintf(stderr,
+                      "virtuasaturn-headless: diagnostic image exceeds the profile limit\n");
         return 0;
     }
     if (amount == 0) {
@@ -872,7 +966,8 @@ static int tracer_main(const char *path, int argc, char **argv)
         }
     }
 
-    if (!read_bounded_image(path, image, VS_DIRECT_LOAD_IMAGE_CAPACITY, &image_size)) {
+    if (!read_bounded_regular_image(path, image,
+                                    VS_DIRECT_LOAD_IMAGE_CAPACITY, &image_size)) {
         return 1;
     }
     status = vs_profile_get(VS_PROFILE_DIRECT_LOAD, &profile);

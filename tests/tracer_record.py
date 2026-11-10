@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -323,12 +324,15 @@ def run_runner_control(runner: str, fixture: Path, image: bytes, name: str,
 
 
 def run_input_rejection(runner: str, fixture: Path, name: str, args: list[str],
-                        expected_exit: int, *, deadline: float = 3) -> dict:
+                        expected_exit: int, *, deadline: float = 3,
+                        expected_error: bytes | None = None) -> dict:
     process = collect([runner, "--tracer", str(fixture), *args], deadline=deadline)
     require(process["reaped"] and not process["timed_out"] and process["error"] is None,
             "input_control_collection_" + name)
     require(process["return_code"] == expected_exit and not process["stdout"].strip(),
             "input_control_" + name)
+    if expected_error is not None:
+        require(expected_error in process["stderr"], "input_control_error_" + name)
     return dict(classification="input_rejected", expected_classification="input_rejected",
                 name=name, process=safe_process_summary(process))
 
@@ -433,6 +437,18 @@ def main() -> int:
             for name, path, extra, expected_exit in input_cases:
                 input_controls[name] = run_input_rejection(runner, path, name, extra, expected_exit)
                 recoveries.append(run_recovery(runner, args.fixture, image, name))
+            if os.name == "posix" and hasattr(os, "mkfifo"):
+                fifo = temp / "kept-open.fifo"
+                os.mkfifo(fifo)
+                fifo_writer = os.open(fifo, os.O_RDWR | getattr(os, "O_NONBLOCK", 0))
+                try:
+                    input_controls["kept_open_fifo"] = run_input_rejection(
+                        runner, fifo, "kept_open_fifo", [], 1, deadline=1,
+                        expected_error=b"tracer image must be a regular file")
+                finally:
+                    os.close(fifo_writer)
+                recoveries.append(run_recovery(
+                    runner, args.fixture, image, "kept_open_fifo"))
             controls["input_rejection"] = input_controls
 
         invalid_arguments = [
@@ -486,7 +502,7 @@ def main() -> int:
                     for item in controls["invalid_arguments"].values()), "argument_controls")
         require(all(item["classification"] == item["expected_classification"]
                     for item in controls["host_process_failures"].values()), "process_controls")
-        require(len(recoveries) == 21 and all(item["classification"] == "pass"
+        require(len(recoveries) == 22 and all(item["classification"] == "pass"
                                              for item in recoveries), "recovery_controls")
 
         output = dict(
@@ -511,6 +527,7 @@ def main() -> int:
                 "timeout_or_crash": "classified nonpassing and reaped",
                 "spawn_or_output_limit": "classified harness failure",
                 "input_and_cli_refusals": "bounded rejection without JSON success record",
+                "kept_open_fifo": "rejected on POSIX hosts with FIFO support",
                 "skips": 0,
             },
             qualification_limits=[
