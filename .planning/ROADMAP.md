@@ -63,10 +63,10 @@ Plans:
   1. Starting from the declared reset state, an original guest configures the admitted NBG0 bitmap registers and backing memory and produces the selected visible image without host display setup or substitute drawing.
   2. A public C caller can copy a frame into owned storage with explicit pixel format, dimensions, row stride and frame identity; unavailable, invalid and short-buffer requests preserve all specified machine, metadata and destination state.
   3. Independent expectations establish geometry, pixel order, representative colors, blank/reset behavior and explicit unsupported-mode response through guest-authored state, rather than a digest or VRAM dump alone.
-**Plans**: 2 plans
+**Plans**: 1/2 plans executed
 
 Plans:
-- [ ] 07-01-PLAN.md — Guest-driven raw NBG0 frame, offline fixture and transactional deterministic public contract
+- [x] 07-01-PLAN.md — Guest-driven raw NBG0 frame, offline fixture and transactional deterministic public contract
 - [ ] 07-02-PLAN.md — Installed public frame observations and authoritative API/provenance delta
 
 **UI hint**: raw API only; frontend evidence false, no UI specification required
@@ -128,7 +128,7 @@ Use tracer-first vertical increments with observable guest output, source-derive
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 6. Direct-load Profile and SH-2 Tracer | 3/3 | Complete    | 2026-11-10 |
-| 7. Guest-configured VDP2 Frames | 0/TBD | Not started | - |
+| 7. Guest-configured VDP2 Frames | 1/2 | In Progress | - |
 | 8. Guest-visible SMPC Pad | 0/TBD | Not started | - |
 | 9. Original Game and AppKit Play | 0/TBD | Not started | - |
 | 10. Installed Playable-route Qualification | 0/TBD | Not started | - |

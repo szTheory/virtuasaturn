@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 0
+open_count: 1
 waived_count: 0
 fixed_count: 7
-total_count: 7
-last_updated: 2026-11-10T06:15:38.298Z
+total_count: 8
+last_updated: 2026-11-10T20:37:39.997Z
 ---
 
 # Broken Windows Ledger
@@ -22,6 +22,7 @@ last_updated: 2026-11-10T06:15:38.298Z
 | 5 | 03 | deviation | tests/interaction_record.py |  | Final review exposed private fragments in raw excerpts; reports now omit raw child text and reject whole path-bearing structured strings. | fixed |  | 2026-11-10T05:13:49.772Z | 2026-11-10T05:14:10.234Z |
 | 6 | 03 | deviation | tests/interaction_record.py |  | Final review exposed evidence loss after a late host exception; owned incremental reports now preserve observed runs and controls. | fixed |  | 2026-11-10T05:13:49.858Z | 2026-11-10T05:14:10.329Z |
 | 7 | 04 | deviation | include/virtuasaturn/core.h |  | Clarified media_read output-size and destination disjoint storage precondition; resolved in header/docs. | fixed |  | 2026-11-10T06:15:21.368Z | 2026-11-10T06:15:38.298Z |
+| 8 | 07 | deviation | tests/vdp2_frame_contract.c |  | Resolved: use existing JSR instead of extending JMP to observe device fetch refusal. | open |  | 2026-11-10T20:37:39.997Z |  |
 
 ````json
 [
@@ -115,6 +116,19 @@ last_updated: 2026-11-10T06:15:38.298Z
     "recorded_at": "2026-11-10T06:15:21.368Z",
     "resolved_at": "2026-11-10T06:15:38.298Z",
     "milestone": "v1.0"
+  },
+  {
+    "id": 8,
+    "kind": "deviation",
+    "phase": "07",
+    "file": "tests/vdp2_frame_contract.c",
+    "line": null,
+    "description": "Resolved: use existing JSR instead of extending JMP to observe device fetch refusal.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-10T20:37:39.997Z",
+    "resolved_at": null,
+    "milestone": "v1.1"
   }
 ]
 ````

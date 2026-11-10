@@ -55,16 +55,16 @@ PLAY-01 normal boot is not silently redefined as direct loading.
 
 ### Guest-configured raw video
 
-- [ ] **VIDEO-02**: A guest can configure the admitted source-supported VDP2
+- [x] **VIDEO-02**: A guest can configure the admitted source-supported VDP2
   NBG0 bitmap register/VRAM path from its declared reset state and produce the
   selected 320×224 visible RGB image from the documented bitmap backing; the
   core derives scanout from guest-written registers and memory without game
   rules or host-supplied favorable display setup.
-- [ ] **VIDEO-03**: A public C caller can copy raw frames with explicit pixel
+- [x] **VIDEO-03**: A public C caller can copy raw frames with explicit pixel
   format, dimensions, row stride and frame identity into caller-owned storage;
   unavailable, invalid and short-buffer requests preserve specified machine,
   metadata and destination storage.
-- [ ] **VIDEO-04**: An independent check observes the admitted pixel order,
+- [x] **VIDEO-04**: An independent check observes the admitted pixel order,
   geometry, representative colors, blank/reset behavior and unsupported-mode
   response using guest-authored display state and source-justified expectations,
   rather than treating a digest or a VRAM dump as a rendered frame.
@@ -179,9 +179,9 @@ does not mark partial evidence complete or postpone cross-phase checks.
 | CORE-05 | Phase 6 | Complete |
 | CORE-06 | Phase 6 | Complete |
 | CORE-07 | Phase 10 | Pending |
-| VIDEO-02 | Phase 7 | Pending |
-| VIDEO-03 | Phase 7 | Pending |
-| VIDEO-04 | Phase 7 | Pending |
+| VIDEO-02 | Phase 7 | Complete |
+| VIDEO-03 | Phase 7 | Complete |
+| VIDEO-04 | Phase 7 | Complete |
 | INPUT-02 | Phase 8 | Pending |
 | INPUT-03 | Phase 8 | Pending |
 | INPUT-04 | Phase 8 | Pending |

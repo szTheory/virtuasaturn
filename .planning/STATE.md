@@ -4,17 +4,17 @@ milestone: v1.1
 milestone_name: Rights-cleared playable Saturn route
 current_phase: 7
 current_phase_name: Guest-configured VDP2 Frames
-status: planning
-stopped_at: Phase 06 complete, ready to plan Phase 7
-last_updated: "2026-11-10T19:22:43.013Z"
+status: executing
+stopped_at: Completed 07-01-PLAN.md; 07-02 remains pending
+last_updated: "2026-11-10T20:37:39.728Z"
 last_activity: 2026-11-10
-last_activity_desc: Phase 06 complete, transitioned to Phase 7
-state_head: 3a04221f57fc3f5c3a4ab6a7aa483c136efc609a
+last_activity_desc: Plan 07-01 verified; 07-02 ready for execution
+state_head: 7773fea4aff78e4cb1e2c482701ceec066f3ea2a
 progress:
   total_phases: 5
   completed_phases: 1
-  total_plans: 3
-  completed_plans: 3
+  total_plans: 6
+  completed_plans: 4
   percent: 20
 ---
 
@@ -30,15 +30,15 @@ See: .planning/PROJECT.md (updated 2026-11-10)
 ## Current Position
 
 Phase: 7 — Guest-configured VDP2 Frames
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-11-10 — Phase 06 complete, transitioned to Phase 7
+Plan: 2 of 2
+Status: Ready to execute
+Last activity: 2026-11-10 — Plan 07-01 verified; installed frame evidence remains in 07-02
 
 Progress: [██░░░░░░░░] 20%
 
 ## Performance Metrics
 
-**Active milestone:** 1 completed phase, 3 completed plans; Phase 6 evidence is linked from its verification report.
+**Active milestone:** 1 completed phase, 4 completed plans; Phase 7 has 1 of 2 plans verified.
 **Prior milestone:** 8 completed plans across Phases 1–5 (2/2/2/1/1); aggregate duration not measured. Retained recent plan observations: 02-01 24 min/3 tasks/10 files; 03-01 11 min/3/10; 03-02 24 min/3/14; 04-01 10 min/3/10; 05-01 18 min/3/10. These are historical observations, not v1.1 estimates.
 **Per-Plan Metrics:**
 
@@ -47,6 +47,7 @@ Progress: [██░░░░░░░░] 20%
 | Phase 06 P01 | 37 min | 2 tasks | 9 files |
 | Phase 06 P02 | 40m | 1 tasks | 8 files |
 | Phase 06 P03 | 42min | 3 tasks | 9 files |
+| Phase 07 P01 | 43min | 3 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -68,6 +69,8 @@ Full decisions and verified v1.0 contracts remain in [PROJECT.md](PROJECT.md), [
 - [Phase 06]: Keep --tracer in the host process and use the existing public C API; Plan 06-03 adds no exported C symbol.
 - [Phase 06]: Require the independent 14-word vector, exact 94 synthetic dispatches, waiting stop and no fault for a passing tracer record.
 - [Phase 06]: Local fixture development is authorized while public license and redistribution status remain undecided.
+- [Phase 07]: Frames publish at 1024 cumulative attempted dispatches; this synthetic policy is independent of host call chunking and hardware timing.
+- [Phase 07]: Preserve unsupported JMP; use existing JSR to observe RAM-only device fetch refusal.
 
 ### Pending Todos
 
@@ -91,10 +94,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-10T18:43:19.671Z
-Stopped at: Phase 06 complete, ready to plan Phase 7
+Last session: 2026-11-10T20:37:25.453Z
+Stopped at: Completed 07-01-PLAN.md; 07-02 remains pending
 Resume file: None
 
 ## Operator Next Steps
 
-- Agent continues Phase 7 discussion/research, then the remaining authorized milestone through local audit and closeout. There is no current owner-input blocker and no user action is needed; preserve explicit stops and research gates.
+- Orchestrator continues Plan 07-02 installed frame observations, then Phase 7 review/verification and the remaining authorized milestone. No owner-input blocker or user action is needed; preserve explicit stops and research gates.
