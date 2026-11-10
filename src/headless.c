@@ -176,7 +176,7 @@ static int parse_unsigned(const char *text, uint64_t maximum, uint64_t *out_valu
     errno = 0;
     value = strtoull(text, &end, 0);
     if (errno != 0 || end == text || end == NULL || *end != '\0' ||
-        (uint64_t)value > maximum) {
+        value > (unsigned long long)maximum) {
         return 0;
     }
     *out_value = (uint64_t)value;
