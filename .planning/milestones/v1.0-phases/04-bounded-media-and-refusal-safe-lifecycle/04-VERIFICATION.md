@@ -4,8 +4,8 @@ verified: 2026-11-10T07:36:00Z
 status: passed
 score: 5/5 must-haves verified
 covered_files:
-  - .planning/phases/04-bounded-media-and-refusal-safe-lifecycle/04-01-PLAN.md
-  - .planning/phases/04-bounded-media-and-refusal-safe-lifecycle/04-01-SUMMARY.md
+  - .planning/milestones/v1.0-phases/04-bounded-media-and-refusal-safe-lifecycle/04-01-PLAN.md
+  - .planning/milestones/v1.0-phases/04-bounded-media-and-refusal-safe-lifecycle/04-01-SUMMARY.md
   - CMakeLists.txt
   - cmake/VirtuaSaturnConfig.cmake.in
   - docs/api-contract.md
@@ -21,7 +21,7 @@ covered_files:
   - tests/interaction_record.py
   - tests/media_contract.c
   - tests/persistence_contract.c
-covered_digest: "v4:sha256:b519ff4720bef5155374fe7e2e2c254418b159216e3db311141493837e8c2bdd"
+covered_digest: "v4:sha256:a30a6915e5e193f0f9c4273696e4e2a9c781694fb98f662e7d7edf7ffdcfe79f"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -164,3 +164,8 @@ No unresolved debt markers, disabled requirement tests, circular semantic oracle
 ### Advisory (New Scope, Unevidenced)
 
 None. No new blocking scope or deferred current-phase gap was introduced.
+
+
+## Archive Location Reconciliation
+
+The default installed milestone completion moved this phase without deleting evidence. Relative Markdown links and covered-file locations now point to the retained archive; canonical fingerprint recomputed from identical source and location-adjusted planning inputs. This is metadata maintenance, not a new behavior run or changed verdict. Final pre-archive fingerprint: `v4:sha256:b519ff4720bef5155374fe7e2e2c254418b159216e3db311141493837e8c2bdd`.

@@ -5,15 +5,15 @@ status: passed
 score: 7/7 must-haves verified
 covered_files:
   - .gitignore
-  - .planning/phases/01-executable-instance-and-profile-contract/01-01-PLAN.md
-  - .planning/phases/01-executable-instance-and-profile-contract/01-01-SUMMARY.md
-  - .planning/phases/01-executable-instance-and-profile-contract/01-02-PLAN.md
-  - .planning/phases/01-executable-instance-and-profile-contract/01-02-SUMMARY.md
-  - .planning/phases/01-executable-instance-and-profile-contract/01-CONTEXT.md
-  - .planning/phases/01-executable-instance-and-profile-contract/01-REVIEW-DISPOSITION.md
-  - .planning/phases/01-executable-instance-and-profile-contract/01-REVIEW.md
-  - .planning/phases/01-executable-instance-and-profile-contract/01-SECURITY.md
-  - .planning/phases/01-executable-instance-and-profile-contract/01-VALIDATION.md
+  - .planning/milestones/v1.0-phases/01-executable-instance-and-profile-contract/01-01-PLAN.md
+  - .planning/milestones/v1.0-phases/01-executable-instance-and-profile-contract/01-01-SUMMARY.md
+  - .planning/milestones/v1.0-phases/01-executable-instance-and-profile-contract/01-02-PLAN.md
+  - .planning/milestones/v1.0-phases/01-executable-instance-and-profile-contract/01-02-SUMMARY.md
+  - .planning/milestones/v1.0-phases/01-executable-instance-and-profile-contract/01-CONTEXT.md
+  - .planning/milestones/v1.0-phases/01-executable-instance-and-profile-contract/01-REVIEW-DISPOSITION.md
+  - .planning/milestones/v1.0-phases/01-executable-instance-and-profile-contract/01-REVIEW.md
+  - .planning/milestones/v1.0-phases/01-executable-instance-and-profile-contract/01-SECURITY.md
+  - .planning/milestones/v1.0-phases/01-executable-instance-and-profile-contract/01-VALIDATION.md
   - CMakeLists.txt
   - README.md
   - cmake/VirtuaSaturnConfig.cmake.in
@@ -31,7 +31,7 @@ covered_files:
   - tests/interaction_record.py
   - tests/lifecycle_smoke.c
   - tests/profile_contract.c
-covered_digest: "v4:sha256:563fdc70238cdfcd33561c880f308bba4508dd99a6856485b1ae539d24e312ad"
+covered_digest: "v4:sha256:0b210db17e931ae608d816feff336443d8670d669ffeb18a56ac080683a414fe"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -197,3 +197,8 @@ No unresolved debt markers, disabled requirement tests, circular semantic oracle
 ### Advisory (New Scope, Unevidenced)
 
 None. No new blocking scope or deferred current-phase gap was introduced.
+
+
+## Archive Location Reconciliation
+
+The default installed milestone completion moved this phase without deleting evidence. Relative Markdown links and covered-file locations now point to the retained archive; canonical fingerprint recomputed from identical source and location-adjusted planning inputs. This is metadata maintenance, not a new behavior run or changed verdict. Final pre-archive fingerprint: `v4:sha256:563fdc70238cdfcd33561c880f308bba4508dd99a6856485b1ae539d24e312ad`.

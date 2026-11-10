@@ -2,14 +2,12 @@
 gsd_state_version: "1.0"
 milestone: v1.0
 milestone_name: Diagnostic Proof
-current_phase: 5
-current_plan: Not started
-status: completed
-stopped_at: Phase 5 complete — all phases complete
-last_updated: "2026-11-10T07:38:39.982Z"
+status: Awaiting next milestone
+stopped_at: v1.0 verified local archive and cleanup complete; no active milestone
+last_updated: "2026-11-10T07:47:37.169Z"
 last_activity: 2026-11-10
-last_activity_desc: Phase 5 complete
-state_head: 80ad9ca94f3272cdf7915198a27ba83824f20c90
+last_activity_desc: Milestone v1.0 completed and archived
+state_head: 1fafe7cbcf167dc4f7b386edfbbe8dc6e39b5692
 progress:
   total_phases: 5
   completed_phases: 5
@@ -22,21 +20,17 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-09)
+See: .planning/PROJECT.md (updated 2026-11-10)
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 5 installed consumer and current-milestone qualification; continue through local audit/archive
+**Current focus:** Current engineering milestone complete and archived; no active milestone. Await owner scope for new work.
 
 ## Current Position
 
-Phase: 5
-Plan: 1 of 1
-Current Plan: Not started
-Total Plans in Phase: 1
-Status: All phases complete
-Last activity: 2026-11-10 — Phase 5 complete
-
-Progress: [██████████] 100%
+Phase: Milestone v1.0 complete
+Plan: —
+Status: Complete locally; no next milestone active
+Last activity: 2026-11-10 — Milestone v1.0 completed and archived
 
 ## Performance Metrics
 
@@ -117,5 +111,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-11-10T07:20:31.965Z
-Stopped at: Phase 5 complete — all phases complete
+Stopped at: v1.0 verified local archive and cleanup complete; owner scope required for a new milestone
 Resume file: None
+
+## Operator Next Steps
+
+- Start the next milestone with $gsd-new-milestone

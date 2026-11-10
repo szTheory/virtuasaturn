@@ -4,9 +4,9 @@
 
 VirtuaSaturn is a new Sega Saturn emulator for people who want faithful play and for developers integrating a portable deterministic core. It will make support claims against named machine, firmware, area, video timing, media, peripheral, build and evidence profiles. The native C17 core executes an original bounded SH-2 diagnostic through copied images and guest-memory observations on one macOS arm64 environment. A separate shared diagnostic profile now executes two SH-2 contexts, a bounded source-supported WorkRAM-H to VDP1-VRAM transfer and guest-observed logical input. The shared profile also exposes a bounded copied host-native media channel with transactional lifecycle and explicit unsupported persistence. Synthetic time, typed stops/refusals, independent semantic results and failure-sensitive repeatability evidence are verified; Saturn hardware timing, retail boot, A/V and playable profiles remain unqualified.
 
-## Current Milestone: v1.0 Diagnostic Proof
+## Completed Engineering Milestone: v1.0 Diagnostic Proof
 
-**Goal:** An authored direct-diagnostic machine and independent installed-consumer proof across Phases 1–5.
+**Outcome:** The original direct/shared diagnostics and native media/refusal contract are independently reproduced through an installed and relocated public C package. All24 scoped requirements are verified; no next milestone has started.
 
 This is a reversible GSD engineering milestone identifier, not a software release version, publication decision, or license grant.
 
@@ -27,13 +27,14 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 - ✓ Bounded authored-data media identity/request/supply/read and reset/load/eject/replacement, with mutation-free declared backup/snapshot refusals — Phase4; host-native channel only, no guest CD or durable storage feature.
 
-### Active
+- ✓ Independent installed/relocated public-only consumer, real package controls, exact native/sanitizer host matrix and all-requirement qualification — v1.0; no stable ABI or release claim.
+- ✓ Named direct/shared diagnostic profiles with separate area/firmware/video uncertainty and guest time, semantic progress and unavailable raw outputs — v1.0.
 
-- [ ] Select a small first machine and boot profile with explicit evidence limits.
-- [ ] Reproduce the verified original headless diagnostics through an independent installed consumer.
-- [ ] Retain distinct guest-time, semantic progress and raw-output availability evidence through installed qualification.
-- [ ] Evaluate LibFuturo against real Saturn requirements before adoption.
-- [ ] Grow toward a playable rights-cleared Saturn path, then broaden measured compatibility and performance.
+### Future Direction — Not an Active Milestone
+
+- [ ] Scope a rights-cleared playable Saturn route only after the owner starts another milestone and lawful content/boot prerequisites are established.
+- [ ] Evaluate current LibFuturo source/revision and an actual consumer before adoption.
+- [ ] Broaden measured hardware/profile accuracy, platforms, host presentation and correct-workload performance after a verified baseline.
 
 ### Out of Scope
 
@@ -67,21 +68,26 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 |----------|-----------|---------|
 | VirtuaSaturn working name | Owner selection | Accepted direction; clearance unknown |
 | Portable C starting point | Owner portability preference | C17/CMake/CTest selected and native Apple Clang validated in Phase 1; other hosts unqualified |
-| Canonical deterministic core; explicit host boundary | Owner architecture direction | Accepted; interface pending validation |
+| Canonical deterministic core; explicit host boundary | Owner architecture direction | Validated bounded public native contract and independent installed consumer; stable ABI remains unclaimed |
 | LibFuturo consideration from initial design | Owner integration direction | Adoption and extensions pending real consumer proof |
 | Autonomous routine local work | Owner policy | Explicit stops preserved in AUTONOMY.md |
 | Standard phase granularity | Reversible initialization default | Revisit if slices become too broad |
 | First milestone scope | Authored direct-diagnostic machine and independent installed-consumer proof; small enough to verify without protected assets | Reversible default from research synthesis; no retail boot claim |
 | License, visibility, publication and release channel | Material owner choices | Open; no publication authorized |
-
 | Diagnostic time and wait boundary | One synthetic tick per attempted dispatch; SLEEP waiting only, no interrupt wake/resume; reconcile private PC against manual before adding resume | Phase 2 verified within named subset |
 | Shared diagnostic profile | Fixed input/SCU/master/slave timestamp policy, actual four-byte source-memory transfer and guest reads; separate from Phase2 dispatch ticks | Phase3 verified within bounded windows; hardware/SMPC/interrupt/SCU-register claims unavailable |
 | Native media boundary | Copied bounded metadata/bytes, instance-scoped monotonic tickets and distinct mount generation; reset/load retain mount and invalidate work | Phase4 verified; no guest CD protocol, parser, durable backup or snapshot support |
 | Local Phase 1 commits on main | Owner explicitly approved reviewed source and remaining local closeout after automatic review stop | Accepted for this scope; no push/publication authorization |
+
+## Current State
+
+The local C17/CMake/CTest engineering proof is complete on the observed native macOS arm64 tuple, including ASan/UBSan core/runtime-link evidence and a copied Release/NDEBUG consumer. A new milestone is not active. The [milestone audit](milestones/v1.0-MILESTONE-AUDIT.md) and [qualification report](../docs/qualification.md) preserve exact coverage, observations, limits and conditional next-route research. No current-scope implementation debt or unverified requirement remains. API/fit document semantics remain completed independent manual review rather than fake automated prose checks.
+
+LibFuturo currentness, lawful playable content/boot, hardware evidence, broader hosts and the owner publication/license/visibility/software-version/release choices remain unresolved. No tag, publication or new milestone follows automatically. Core value, portability/small-dependency direction and explicit stops remain unchanged; there is no business-context section to revise.
 
 ## Evolution
 
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-11-10 after Phase 4 verification and transition*
+*Last updated: 2026-11-10 after v1.0 local engineering milestone audit*

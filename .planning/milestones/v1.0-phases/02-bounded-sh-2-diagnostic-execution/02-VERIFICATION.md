@@ -4,10 +4,10 @@ verified: 2026-11-10T07:36:00Z
 status: passed
 score: 7/7 must-haves verified
 covered_files:
-  - .planning/phases/02-bounded-sh-2-diagnostic-execution/02-01-PLAN.md
-  - .planning/phases/02-bounded-sh-2-diagnostic-execution/02-01-SUMMARY.md
-  - .planning/phases/02-bounded-sh-2-diagnostic-execution/02-02-PLAN.md
-  - .planning/phases/02-bounded-sh-2-diagnostic-execution/02-02-SUMMARY.md
+  - .planning/milestones/v1.0-phases/02-bounded-sh-2-diagnostic-execution/02-01-PLAN.md
+  - .planning/milestones/v1.0-phases/02-bounded-sh-2-diagnostic-execution/02-01-SUMMARY.md
+  - .planning/milestones/v1.0-phases/02-bounded-sh-2-diagnostic-execution/02-02-PLAN.md
+  - .planning/milestones/v1.0-phases/02-bounded-sh-2-diagnostic-execution/02-02-SUMMARY.md
   - CMakeLists.txt
   - README.md
   - cmake/VirtuaSaturnConfig.cmake.in
@@ -30,7 +30,7 @@ covered_files:
   - tests/installed_consumer.py
   - tests/interaction_record.py
   - tests/profile_contract.c
-covered_digest: "v4:sha256:7b1234fb6a9ad569fa420c9722ffd8782ca557f86acc3afb5b2ee7505182d761"
+covered_digest: "v4:sha256:45923124316bd8d6b0c43bfbc29f052918ab8d4e3670c200c11873e40a3b8ffb"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -172,3 +172,8 @@ No unresolved debt markers, disabled requirement tests, circular semantic oracle
 ### Advisory (New Scope, Unevidenced)
 
 None. No new blocking scope or deferred current-phase gap was introduced.
+
+
+## Archive Location Reconciliation
+
+The default installed milestone completion moved this phase without deleting evidence. Relative Markdown links and covered-file locations now point to the retained archive; canonical fingerprint recomputed from identical source and location-adjusted planning inputs. This is metadata maintenance, not a new behavior run or changed verdict. Final pre-archive fingerprint: `v4:sha256:7b1234fb6a9ad569fa420c9722ffd8782ca557f86acc3afb5b2ee7505182d761`.

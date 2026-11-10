@@ -4,10 +4,10 @@ verified: 2026-11-10T07:36:00Z
 status: passed
 score: 10/10 must-haves verified
 covered_files:
-  - .planning/phases/03-shared-machine-interaction-evidence/03-01-PLAN.md
-  - .planning/phases/03-shared-machine-interaction-evidence/03-01-SUMMARY.md
-  - .planning/phases/03-shared-machine-interaction-evidence/03-02-PLAN.md
-  - .planning/phases/03-shared-machine-interaction-evidence/03-02-SUMMARY.md
+  - .planning/milestones/v1.0-phases/03-shared-machine-interaction-evidence/03-01-PLAN.md
+  - .planning/milestones/v1.0-phases/03-shared-machine-interaction-evidence/03-01-SUMMARY.md
+  - .planning/milestones/v1.0-phases/03-shared-machine-interaction-evidence/03-02-PLAN.md
+  - .planning/milestones/v1.0-phases/03-shared-machine-interaction-evidence/03-02-SUMMARY.md
   - CMakeLists.txt
   - README.md
   - cmake/VirtuaSaturnConfig.cmake.in
@@ -30,7 +30,7 @@ covered_files:
   - tests/interaction_record.py
   - tests/profile_contract.c
   - tests/shared_machine_contract.c
-covered_digest: "v4:sha256:1f725e6f63cee1fd7effd6cf8230342a8190a8522da836b1b89ef273c4656a2f"
+covered_digest: "v4:sha256:2fc27481208a69c45495073dbcbf0ebf2f1cdd2221b7b95f3a01f8590dd1c54c"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -191,3 +191,8 @@ No unresolved debt markers, disabled requirement tests, circular semantic oracle
 ### Advisory (New Scope, Unevidenced)
 
 None. No new blocking scope or deferred current-phase gap was introduced.
+
+
+## Archive Location Reconciliation
+
+The default installed milestone completion moved this phase without deleting evidence. Relative Markdown links and covered-file locations now point to the retained archive; canonical fingerprint recomputed from identical source and location-adjusted planning inputs. This is metadata maintenance, not a new behavior run or changed verdict. Final pre-archive fingerprint: `v4:sha256:1f725e6f63cee1fd7effd6cf8230342a8190a8522da836b1b89ef273c4656a2f`.

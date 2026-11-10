@@ -4,8 +4,8 @@ verified: 2026-11-10T07:36:00Z
 status: passed
 score: 5/5 must-haves verified
 covered_files:
-  - .planning/phases/05-installed-consumer-and-milestone-qualification/05-01-PLAN.md
-  - .planning/phases/05-installed-consumer-and-milestone-qualification/05-01-SUMMARY.md
+  - .planning/milestones/v1.0-phases/05-installed-consumer-and-milestone-qualification/05-01-PLAN.md
+  - .planning/milestones/v1.0-phases/05-installed-consumer-and-milestone-qualification/05-01-SUMMARY.md
   - CMakeLists.txt
   - README.md
   - cmake/VirtuaSaturnConfig.cmake.in
@@ -37,7 +37,7 @@ covered_files:
   - tests/persistence_contract.c
   - tests/profile_contract.c
   - tests/shared_machine_contract.c
-covered_digest: "v4:sha256:c83040e791a6bc160d9012336833b4f5d57c2bde5a77b502f6d4c9b5213ec3cd"
+covered_digest: "v4:sha256:22f2a8a7fd8117b525ec6dbf1c1e9f5a501efecde0a23c85eece79302f6cc85b"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage:
@@ -204,3 +204,8 @@ Qualification remains narrow: synthetic ticks/timestamps and work counts, waitin
 
 ---
 _Verifier: gsd-verifier_
+
+
+## Archive Location Reconciliation
+
+The default installed milestone completion moved this phase without deleting evidence. Relative Markdown links and covered-file locations now point to the retained archive; canonical fingerprint recomputed from identical source and location-adjusted planning inputs. This is metadata maintenance, not a new behavior run or changed verdict. Final pre-archive fingerprint: `v4:sha256:c83040e791a6bc160d9012336833b4f5d57c2bde5a77b502f6d4c9b5213ec3cd`.
