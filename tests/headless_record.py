@@ -67,6 +67,9 @@ def validate_raw_record(record: dict[str, Any], expected_values: list[dict[str, 
     for field in ("compiler_id", "compiler_version", "configuration", "c_standard"):
         assert field in build, f"build field {field} missing"
         assert "/" not in str(build[field]), f"private build path leaked in {field}"
+        if field != "c_standard":
+            assert build[field] and build[field] != "unknown", f"build field {field} is not identified"
+    assert build["c_standard"] == 201710, "runner was not compiled as C17"
     assert record.get("input_schedule") == [], "Phase 2 input schedule must be empty"
     assert record.get("expectation_origin", {}).get("source") == \
         "Renesas SH-1/SH-2/SH-DSP Software Manual, Rev. 5.00", "expectation origin missing"

@@ -30,11 +30,42 @@ target_include_directories(virtuasaturn
 
 add_executable(virtuasaturn-headless src/headless.c)
 target_link_libraries(virtuasaturn-headless PRIVATE virtuasaturn)
+target_compile_definitions(virtuasaturn-headless PRIVATE
+    VS_BUILD_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    VS_BUILD_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    VS_BUILD_CONFIGURATION="$<CONFIG>"
+)
 
 include(CTest)
 if(BUILD_TESTING)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+    set(SH2_DIAGNOSTIC_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/sh2-diagnostic")
+    set(SH2_DIAGNOSTIC_FIXTURE "${SH2_DIAGNOSTIC_FIXTURE_DIR}/program.bin")
+    add_custom_command(
+        OUTPUT "${SH2_DIAGNOSTIC_FIXTURE}"
+        COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-diagnostic/encode.py"
+            --output "${SH2_DIAGNOSTIC_FIXTURE}"
+        DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-diagnostic/program.s"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-diagnostic/encode.py"
+        VERBATIM
+    )
+    add_custom_target(sh2_diagnostic_fixture DEPENDS "${SH2_DIAGNOSTIC_FIXTURE}")
+    add_dependencies(virtuasaturn-headless sh2_diagnostic_fixture)
+
     add_test(NAME lifecycle_headless COMMAND virtuasaturn-headless)
     set_tests_properties(lifecycle_headless PROPERTIES TIMEOUT 10)
+
+    add_test(
+        NAME headless_diagnostic_record
+        COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/headless_record.py"
+            --runner $<TARGET_FILE:virtuasaturn-headless>
+            --fixture "${SH2_DIAGNOSTIC_FIXTURE}"
+    )
+    set_tests_properties(headless_diagnostic_record PROPERTIES TIMEOUT 10)
 
     add_executable(lifecycle_smoke tests/lifecycle_smoke.c)
     target_link_libraries(lifecycle_smoke PRIVATE virtuasaturn)
