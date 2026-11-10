@@ -46,11 +46,11 @@ coverage:
       - {kind: integration, ref: "tests/installed_consumer.py", status: pass}
     human_judgment: false
 actuals:
-  tokens: 8887
+  tokens: 8841
   tasks: 2
-  commits: 3
+  commits: 4
 plan_head_before: ebb5b9f9f06d43a0d613e1a63704578167c7f7fa
-plan_head_after: 7c11ed47a7701ffaf6647a2d4c3f7b1979f9bd1f
+plan_head_after: eda160b86a29dc63ca4325d2b3c2f397fcfbac56
 duration: 7min
 completed: 2026-11-10
 status: complete
@@ -78,7 +78,7 @@ Reuse the existing consumer/package installation. Change `--wrong-expectation` t
 
 ## Deviations from Plan
 
-None. The three commits comprise the required test-first assertion, its consumer implementation, and the documentation task. Actual tokens measure diff characters divided by four across all five declared source files and the retained RED record; commit count is measured from the persisted plan ledger before metadata bookkeeping.
+[Rule 2 - Privacy] Final evidence inspection found automatic host metadata and local console paths in CTest's RED record. The retained portable record omits those incidental fields and records the validated original report's digest and ignored local location; the test outcomes remain unchanged. The portable report also passes the RED evidence classifier. Actual tokens measure diff characters divided by four across all five declared source files and the retained RED record; the measured four-commit snapshot includes the initial metadata commit and precedes this evidence-only correction.
 
 ## Evidence Limits and Next Action
 
