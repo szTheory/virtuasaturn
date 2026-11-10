@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""Admit and validate the public diagnostic runner's complete JSON evidence."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import platform
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE_DIR = ROOT / "tests" / "fixtures" / "sh2-diagnostic"
+ENCODER = FIXTURE_DIR / "encode.py"
+SOURCE = FIXTURE_DIR / "program.s"
+MANIFEST = FIXTURE_DIR / "manifest.json"
+
+# These literals are maintained separately from manifest.json and are never
+# derived from emulator output.
+EXPECTED_SOURCE_SHA256 = "758e7648c50a42bdbe3d682834e026017cd5a0ac11ce05e2a27b050e83f76163"
+EXPECTED_MANIFEST_SHA256 = "cf164d370b9c619142ffd4b86415d9853c43531ec4004b4e17829fc6da76be16"
+EXPECTED_BINARY_SHA256 = "03aa26ec57bf7fa5c048eda35a588ae7d478c56f036c44d944183ff9719edbae"
+EXPECTED_RESULTS = [
+    {"address": 64, "name": "incremented_127", "value": 128},
+    {"address": 68, "name": "sign_extended_minus_one", "value": 0xFFFFFFFF},
+    {"address": 72, "name": "wrapping_add", "value": 0},
+    {"address": 76, "name": "register_copy", "value": 127},
+    {"address": 80, "name": "memory_reload", "value": 128},
+]
+EXPECTED_WORDS = [
+    0xE17F, 0x6513, 0x7101, 0xE340, 0x2312, 0xE2FF, 0xE344,
+    0x2322, 0x7201, 0xE648, 0x2622, 0xE64C, 0x2652, 0xE740,
+    0x6472, 0xE750, 0x2742, 0x0009, 0x001B,
+]
+FINAL_RECORD: dict[str, Any] | None = None
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def run(command: list[str], timeout: float = 10.0) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+
+
+def parse_one_json(text: str, context: str) -> dict[str, Any]:
+    try:
+        value = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise AssertionError(f"{context} stdout is not one JSON object: {error}") from error
+    if not isinstance(value, dict):
+        raise AssertionError(f"{context} stdout must be one JSON object")
+    return value
+
+
+def validate_raw_record(record: dict[str, Any], expected_values: list[dict[str, Any]]) -> None:
+    assert record.get("schema_version") == 1, "unexpected record schema"
+    assert record.get("producer", {}).get("component") == "virtuasaturn-headless", "record producer missing"
+    assert record.get("profile", {}).get("id") == "direct-diagnostic", "wrong profile identity"
+    build = record.get("build")
+    assert isinstance(build, dict), "build identity missing"
+    for field in ("compiler_id", "compiler_version", "configuration", "c_standard"):
+        assert field in build, f"build field {field} missing"
+        assert "/" not in str(build[field]), f"private build path leaked in {field}"
+    assert record.get("input_schedule") == [], "Phase 2 input schedule must be empty"
+    assert record.get("expectation_origin", {}).get("source") == \
+        "Renesas SH-1/SH-2/SH-DSP Software Manual, Rev. 5.00", "expectation origin missing"
+
+    semantic = record.get("semantic")
+    assert isinstance(semantic, dict), "semantic result missing"
+    assert semantic.get("expected") == expected_values, "expected semantic values differ"
+    assert semantic.get("observed") == expected_values, "observed guest results differ"
+    assert semantic.get("pass") is True, "semantic check did not pass"
+
+    time_record = record.get("time")
+    assert isinstance(time_record, dict), "time accounting missing"
+    assert time_record.get("unit") == "synthetic_diagnostic_dispatch_tick", "time unit must be explicit"
+    assert time_record.get("requested") == 128, "default request bound differs"
+    assert time_record.get("consumed") == 19, "expected one tick per instruction"
+    assert time_record.get("total") == 19, "total tick count differs"
+    assert time_record.get("bound") == 128, "total work bound differs"
+    assert time_record.get("stop_reason") == "waiting_for_interrupt", "SLEEP must be observed"
+    assert record.get("fault", {}).get("kind") == "none", "successful run reported a guest fault"
+
+    for output_name in ("video", "audio"):
+        output = record.get("outputs", {}).get(output_name)
+        assert isinstance(output, dict), f"{output_name} availability missing"
+        assert output.get("available") is False, f"{output_name} must remain unavailable"
+        assert output.get("raw_artifacts_emitted") is False, f"{output_name} artifact was fabricated"
+    limits = record.get("qualification_limits")
+    assert isinstance(limits, list) and limits, "qualification limits missing"
+
+
+class HeadlessRecordTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.arguments = parse_arguments()
+        cls.runner = cls.arguments.runner.resolve()
+        fixture_arg = cls.arguments.fixture or (
+            cls.runner.parent / "fixtures" / "sh2-diagnostic" / "program.bin"
+        )
+        cls.fixture = fixture_arg.resolve()
+        if not cls.runner.is_file():
+            raise AssertionError(f"runner executable is missing: {cls.runner}")
+        if not cls.fixture.is_file():
+            raise AssertionError(f"generated fixture is missing: {cls.fixture}")
+
+    def test_fixture_source_encoder_and_manifest_are_admitted(self) -> None:
+        source_bytes = SOURCE.read_bytes()
+        manifest_bytes = MANIFEST.read_bytes()
+        fixture_bytes = self.fixture.read_bytes()
+        self.assertEqual(sha256(source_bytes), EXPECTED_SOURCE_SHA256, "source revision changed")
+        self.assertEqual(sha256(manifest_bytes), EXPECTED_MANIFEST_SHA256, "manifest changed")
+        self.assertEqual(sha256(fixture_bytes), EXPECTED_BINARY_SHA256, "generated bytes changed")
+
+        manifest = json.loads(manifest_bytes)
+        self.assertEqual(manifest["image"]["source_sha256"], EXPECTED_SOURCE_SHA256)
+        self.assertEqual(manifest["image"]["generated_sha256"], EXPECTED_BINARY_SHA256)
+        self.assertEqual(manifest["image"]["generated_length_bytes"], 38)
+        self.assertEqual(manifest["image"]["result_layout"], [
+            {"address": item["address"], "name": item["name"], "expected_u32": item["value"]}
+            for item in EXPECTED_RESULTS
+        ])
+        self.assertEqual(
+            [int(item["word"], 16) for item in manifest["expectation_basis"]["reviewed_words"]],
+            EXPECTED_WORDS,
+        )
+        rights = manifest["provenance_and_rights"]
+        self.assertEqual(rights["project_license"], "Undecided.")
+        self.assertIn("Not granted", rights["public_redistribution"])
+        self.assertEqual(len(fixture_bytes), 38)
+        self.assertEqual(
+            [int.from_bytes(fixture_bytes[offset:offset + 2], "big")
+             for offset in range(0, len(fixture_bytes), 2)],
+            EXPECTED_WORDS,
+        )
+
+        with tempfile.TemporaryDirectory(prefix="vs-fixture-check-") as temporary:
+            temp = Path(temporary)
+            first = temp / "first.bin"
+            second = temp / "second.bin"
+            for target in (first, second):
+                result = run([sys.executable, str(ENCODER), "--output", str(target)])
+                self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(first.read_bytes(), second.read_bytes())
+            self.assertEqual(first.read_bytes(), fixture_bytes)
+            checked = run([sys.executable, str(ENCODER), "--check", str(self.fixture)])
+            self.assertEqual(checked.returncode, 0, checked.stderr)
+            missing = run([sys.executable, str(ENCODER), "--check", str(temp / "missing.bin")])
+            self.assertNotEqual(missing.returncode, 0, "missing output was accepted")
+
+            malformed_sources = (
+                "BOGUS #1,R1\n",
+                "MOV #1,R16\n",
+                "MOV #128,R1\n",
+                "MOV R1,R2,R3\n",
+                "NOP extra\n",
+                "NOP\nNOP\n",
+            )
+            for index, content in enumerate(malformed_sources):
+                invalid_source = temp / f"invalid-{index}.s"
+                invalid_output = temp / f"invalid-{index}.bin"
+                invalid_source.write_text(content, encoding="utf-8")
+                result = run([
+                    sys.executable, str(ENCODER), "--source", str(invalid_source),
+                    "--output", str(invalid_output),
+                ])
+                self.assertNotEqual(result.returncode, 0, f"malformed source accepted: {content!r}")
+                self.assertFalse(invalid_output.exists(), "invalid source left an output file")
+
+    def test_public_runner_emits_complete_record_and_rejects_false_success(self) -> None:
+        global FINAL_RECORD
+        expected = EXPECTED_RESULTS
+        completed = run([
+            str(self.runner), "--diagnostic", str(self.fixture), "--budget", "128",
+        ])
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        record = parse_one_json(completed.stdout, "successful diagnostic")
+        validate_raw_record(record, expected)
+
+        mismatch = run([
+            str(self.runner), "--diagnostic", str(self.fixture), "--budget", "128",
+            "--expect-override", "64", "129",
+        ])
+        self.assertNotEqual(mismatch.returncode, 0, "wrong expected value was reported as success")
+        mismatch_record = parse_one_json(mismatch.stdout, "incorrect-expectation control")
+        self.assertFalse(mismatch_record["semantic"]["pass"])
+        self.assertEqual(mismatch_record["semantic"]["expected"][0]["value"], 129)
+        self.assertEqual(mismatch_record["semantic"]["observed"][0]["value"], 128)
+
+        short = run([
+            str(self.runner), "--diagnostic", str(self.fixture), "--budget", "18",
+        ])
+        self.assertNotEqual(short.returncode, 0, "budget exhaustion was reported as success")
+        short_record = parse_one_json(short.stdout, "short-budget control")
+        self.assertFalse(short_record["semantic"]["pass"])
+        self.assertEqual(short_record["time"]["stop_reason"], "budget_exhausted")
+        self.assertEqual(short_record["time"]["consumed"], 18)
+
+        fixture_bytes = self.fixture.read_bytes()
+        manifest_bytes = MANIFEST.read_bytes()
+        raw_record = record
+        record["host_evidence"] = {
+            "origin": "tests/headless_record.py",
+            "manifest_sha256": sha256(manifest_bytes),
+            "source_sha256": sha256(SOURCE.read_bytes()),
+            "fixture_binary_sha256": sha256(fixture_bytes),
+            "fixture_binary_length_bytes": len(fixture_bytes),
+            "python_version": platform.python_version(),
+            "recorded_recipe_python_version": json.loads(manifest_bytes)["recipe"]["recorded_python_version"],
+        }
+        record["evidence_origins"] = {
+            "execution_and_observed_memory": "executable via public C instance API",
+            "fixture_and_manifest_sha256": "Python standard-library host harness",
+            "expected_values": "independent test literals and reviewed manual listing",
+        }
+        self.assertIs(raw_record, record)
+        FINAL_RECORD = record
+
+
+def parse_arguments() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runner", type=Path, required=True,
+                        help="headless executable to verify (native or sanitizer)")
+    parser.add_argument("--fixture", type=Path,
+                        help="encoder-generated binary in the build tree")
+    arguments, unknown = parser.parse_known_args()
+    if unknown:
+        parser.error(f"unexpected arguments: {' '.join(unknown)}")
+    return arguments
+
+
+def main() -> int:
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(HeadlessRecordTests)
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    if not result.wasSuccessful():
+        return 1
+    assert FINAL_RECORD is not None
+    print(json.dumps(FINAL_RECORD, sort_keys=True, separators=(",", ":")))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

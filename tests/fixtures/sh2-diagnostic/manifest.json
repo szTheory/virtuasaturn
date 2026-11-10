@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "fixture_id": "virtua-sh2-basic-results-v1",
+  "profile": "direct-diagnostic",
+  "image": {
+    "source": "program.s",
+    "source_sha256": "758e7648c50a42bdbe3d682834e026017cd5a0ac11ce05e2a27b050e83f76163",
+    "generated_length_bytes": 38,
+    "generated_sha256": "03aa26ec57bf7fa5c048eda35a588ae7d478c56f036c44d944183ff9719edbae",
+    "load_address": 0,
+    "entry_address": 0,
+    "instruction_end_exclusive": 38,
+    "result_layout": [
+      {"address": 64, "name": "incremented_127", "expected_u32": 128},
+      {"address": 68, "name": "sign_extended_minus_one", "expected_u32": 4294967295},
+      {"address": 72, "name": "wrapping_add", "expected_u32": 0},
+      {"address": 76, "name": "register_copy", "expected_u32": 127},
+      {"address": 80, "name": "memory_reload", "expected_u32": 128}
+    ]
+  },
+  "recipe": {
+    "command": "python3 tests/fixtures/sh2-diagnostic/encode.py --output <build-dir>/fixtures/sh2-diagnostic/program.bin",
+    "language": "Python standard library only",
+    "recorded_python_version": "3.14.4",
+    "encoding": "big-endian 16-bit SH-2 instruction words"
+  },
+  "expectation_basis": {
+    "url": "https://www.renesas.com/en/document/mas/sh-1sh-2sh-dsp-software-manual?r=1054696",
+    "manual": "Renesas SH-1/SH-2/SH-DSP Software Manual, Rev. 5.00",
+    "sections": ["6.1.2 ADD", "6.1.33 MOV", "6.1.34 MOV.L", "6.1.44 NOP", "6.1.61 SLEEP", "3.2 big-endian memory layout"],
+    "reviewed_words": [
+      {"word": "E17F", "instruction": "MOV #127,R1"},
+      {"word": "6513", "instruction": "MOV R1,R5"},
+      {"word": "7101", "instruction": "ADD #1,R1"},
+      {"word": "E340", "instruction": "MOV #64,R3"},
+      {"word": "2312", "instruction": "MOV.L R1,@R3"},
+      {"word": "E2FF", "instruction": "MOV #-1,R2"},
+      {"word": "E344", "instruction": "MOV #68,R3"},
+      {"word": "2322", "instruction": "MOV.L R2,@R3"},
+      {"word": "7201", "instruction": "ADD #1,R2"},
+      {"word": "E648", "instruction": "MOV #72,R6"},
+      {"word": "2622", "instruction": "MOV.L R2,@R6"},
+      {"word": "E64C", "instruction": "MOV #76,R6"},
+      {"word": "2652", "instruction": "MOV.L R5,@R6"},
+      {"word": "E740", "instruction": "MOV #64,R7"},
+      {"word": "6472", "instruction": "MOV.L @R7,R4"},
+      {"word": "E750", "instruction": "MOV #80,R7"},
+      {"word": "2742", "instruction": "MOV.L R4,@R7"},
+      {"word": "0009", "instruction": "NOP"},
+      {"word": "001B", "instruction": "SLEEP"}
+    ],
+    "arithmetic": [
+      "MOV #127,R1 followed by ADD #1,R1 stores 0x00000080 at 0x40.",
+      "MOV #-1,R2 sign-extends the signed 8-bit immediate to 0xffffffff, stored at 0x44.",
+      "ADD #1,R2 wraps 0xffffffff to 0x00000000, stored at 0x48. This is both the zero-after-wrap and wrapping-add observation.",
+      "MOV R1,R5 occurs while R1 is 127; R5 is stored at 0x4c.",
+      "MOV.L reloads 0x40 into R4; the value is copied to 0x50 before SLEEP waits for an interrupt."
+    ]
+  },
+  "prerequisites": [
+    "Fresh VS_PROFILE_DIRECT_DIAGNOSTIC instance",
+    "Copied image load at address 0 with entry address 0",
+    "No external input, firmware, media, or host A/V"
+  ],
+  "provenance_and_rights": {
+    "source_origin": "Original instruction text authored for this project; no third-party binary or protected material is included.",
+    "local_execution_authority": "Authorized for local project execution and verification.",
+    "project_license": "Undecided.",
+    "public_redistribution": "Not granted by this record; publication and redistribution rights remain undecided."
+  },
+  "qualification": "This fixture checks a synthetic direct-diagnostic model and manual-derived instruction facts. It is not Saturn hardware evidence, a boot test, or a timing qualification."
+}
