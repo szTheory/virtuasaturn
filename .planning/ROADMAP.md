@@ -80,7 +80,8 @@ Native macOS is the first validation host. C17, CMake and CTest are validated lo
   2. Malformed layouts, arithmetic overflow, out-of-range sectors, missing data and unsupported media receive bounded typed refusals; a caller can verify the specified preservation of guest and output state.
   3. A caller can exercise reset, eject, successful replacement and refused replacement with authored media, observing the documented active-media identity and operation postconditions.
   4. An integrator can distinguish durable backup bytes from machine snapshots and exercise the declared unsupported persistence/restore operations without mutation; no unimplemented save capability is advertised.
-**Plans:** TBD
+**Plans:** 1 plan
+- [ ] 04-01-PLAN.md — Copied native media delivery, transactional lifecycle/refusals and distinct unsupported backup/snapshot operations.
 
 ### Phase 5: Installed Consumer and Milestone Qualification
 **Goal:** As a downstream integrator, I want to reproduce the diagnostic proof using only an installed and relocated package, so that I can assess exactly what the milestone evidence qualifies.
