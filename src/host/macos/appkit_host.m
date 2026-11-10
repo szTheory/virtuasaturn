@@ -54,8 +54,18 @@ NSData *VSReadImage(NSString *path, NSString **error) {
 @property(nonatomic, weak) VSAppKitHost *host;
 @property(nonatomic) NSImage *image;
 @property(nonatomic) NSArray<NSTextField *> *labels;
+@property(nonatomic) NSTextField *waitingLabel;
 @property(nonatomic) NSRect raster;
+@property(nonatomic) NSRect informationSurface;
 @end
+
+static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color) {
+    NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
+    paragraph.minimumLineHeight = paragraph.maximumLineHeight = size*(heading?1.2:size==16?1.35:1.3);
+    paragraph.lineBreakMode = NSLineBreakByWordWrapping;
+    return @{NSFontAttributeName:[NSFont systemFontOfSize:size weight:heading?NSFontWeightSemibold:NSFontWeightRegular],
+        NSForegroundColorAttributeName:color, NSParagraphStyleAttributeName:paragraph};
+}
 
 @implementation VSGameView
 - (BOOL)isFlipped { return YES; }
@@ -78,22 +88,28 @@ NSData *VSReadImage(NSString *path, NSString **error) {
         CGFloat h = ceil([label.cell cellSizeForBounds:NSMakeRect(0,0,width,1000)].height);
         bottom -= h; label.frame = NSMakeRect(24,bottom,width,h); bottom -= 8;
     }
+    self.informationSurface = NSMakeRect(16,bottom, self.bounds.size.width-32,self.bounds.size.height-16-bottom);
     NSRect area = NSMakeRect(24,y+8,width,MAX(1,bottom-y-24));
     CGFloat scale = MIN(area.size.width/320,area.size.height/224);
     self.raster = NSMakeRect(NSMidX(area)-160*scale,NSMidY(area)-112*scale,320*scale,224*scale);
+    CGFloat waitingHeight = ceil([self.waitingLabel.cell cellSizeForBounds:NSMakeRect(0,0,width,1000)].height);
+    self.waitingLabel.frame = NSMakeRect(area.origin.x,area.origin.y,width,waitingHeight);
+    self.waitingLabel.hidden = self.image != nil || self.host.faulted;
     self.needsDisplay = YES;
 }
 - (void)drawRect:(NSRect)dirty {
     (void)dirty;
     [NSColor.windowBackgroundColor setFill]; NSRectFill(self.bounds);
+    [NSColor.controlBackgroundColor setFill]; NSRectFill(self.informationSurface);
+    /* Semantic backgrounds can coincide in dark appearance; the native
+       separator keeps the information/status group perceptible there. */
+    [NSColor.separatorColor setStroke];
+    NSBezierPath *group = [NSBezierPath bezierPathWithRect:self.informationSurface];
+    group.lineWidth = 1; [group stroke];
     if (self.image) {
         NSGraphicsContext.currentContext.imageInterpolation = NSImageInterpolationNone;
         [self.image drawInRect:self.raster fromRect:NSMakeRect(0,0,320,224)
             operation:NSCompositingOperationCopy fraction:1 respectFlipped:YES hints:nil];
-    } else {
-        NSString *waiting = @"Waiting for guest frame\nThe first guest frame will appear here when startup completes.";
-        [waiting drawInRect:self.raster withAttributes:@{NSFontAttributeName:[NSFont systemFontOfSize:16],
-            NSForegroundColorAttributeName:NSColor.labelColor}];
     }
     if (self.window.keyWindow && self.window.firstResponder == self) {
         [NSColor.controlAccentColor setStroke];
@@ -138,18 +154,24 @@ NSData *VSReadImage(NSString *path, NSString **error) {
     NSMutableArray *labels = [NSMutableArray array];
     for (NSUInteger i=0;i<strings.count;i++) {
         NSTextField *label = [NSTextField wrappingLabelWithString:strings[i]];
-        label.font = [NSFont systemFontOfSize:i==0?24:i==1?16:i==2?20:12
-            weight:(i==0||i==2)?NSFontWeightSemibold:NSFontWeightRegular];
-        label.textColor = NSColor.labelColor;
-        if (i>=2) { label.drawsBackground = YES; label.backgroundColor = NSColor.controlBackgroundColor; }
-        if (i==4) label.textColor = NSColor.controlAccentColor;
+        label.attributedStringValue = [[NSAttributedString alloc] initWithString:strings[i]
+            attributes:VSTextAttributes(i==0?24:i==1?16:i==2?20:12,i==0||i==2,
+                i==4?NSColor.controlAccentColor:NSColor.labelColor)];
         [self.view addSubview:label]; [labels addObject:label];
     }
     self.view.labels = labels;
+    self.view.waitingLabel = [NSTextField wrappingLabelWithString:@""];
+    NSMutableAttributedString *waiting = [[NSMutableAttributedString alloc]
+        initWithString:@"Waiting for guest frame\n" attributes:VSTextAttributes(20,YES,NSColor.labelColor)];
+    [waiting appendAttributedString:[[NSAttributedString alloc]
+        initWithString:@"The first guest frame will appear here when startup completes."
+        attributes:VSTextAttributes(16,NO,NSColor.labelColor)]];
+    self.view.waitingLabel.attributedStringValue = waiting;
+    [self.view addSubview:self.view.waitingLabel];
     self.window.contentView = self.view; [self.window center];
     [self.window makeKeyAndOrderFront:nil]; [self.window makeFirstResponder:self.view];
     [NSApp activateIgnoringOtherApps:YES]; [NSApp updateWindows];
-    self.view.labels.lastObject.stringValue = @"Keyboard ready.";
+    [self setStatus:@"Keyboard ready." color:NSColor.labelColor];
     [self startTimer];
     return self.window.visible && self.window.firstResponder == self.view;
 }
@@ -168,23 +190,27 @@ NSData *VSReadImage(NSString *path, NSString **error) {
     if (next != self.heldButtons) { self.heldButtons = next; self.inputDirty = YES; }
 }
 - (void)clearInput { self.heldButtons = 0; self.inputDirty = YES; }
+- (void)setStatus:(NSString *)text color:(NSColor *)color {
+    self.view.labels.lastObject.attributedStringValue = [[NSAttributedString alloc]
+        initWithString:text attributes:VSTextAttributes(12,NO,color)];
+    self.view.needsLayout = YES; self.view.needsDisplay = YES;
+}
 - (void)windowDidResignKey:(NSNotification *)notification {
     (void)notification;
     [self clearInput];
-    if (!self.faulted) self.view.labels.lastObject.stringValue = @"Keyboard focus lost; guest continues. Click the window to resume controls.";
+    if (!self.faulted) [self setStatus:@"Keyboard focus lost; guest continues. Click the window to resume controls." color:NSColor.labelColor];
     self.view.needsLayout = YES; self.view.needsDisplay = YES;
 }
 - (void)windowDidBecomeKey:(NSNotification *)notification {
     (void)notification;
-    if (!self.faulted) self.view.labels.lastObject.stringValue = @"Keyboard ready.";
+    if (!self.faulted) [self setStatus:@"Keyboard ready." color:NSColor.labelColor];
     self.view.needsLayout = YES; self.view.needsDisplay = YES;
 }
 - (void)fail:(NSString *)detail {
     [self clearInput]; self.faulted = YES;
     [self.timer invalidate]; self.timer = nil;
-    self.view.labels.lastObject.stringValue = [NSString stringWithFormat:
-        @"Guest stopped: %@. Close and relaunch VirtuaSaturn to start a fresh run.",detail];
-    self.view.labels.lastObject.textColor = NSColor.systemRedColor;
+    [self setStatus:[NSString stringWithFormat:
+        @"Guest stopped: %@. Close and relaunch VirtuaSaturn to start a fresh run.",detail] color:NSColor.systemRedColor];
     self.view.needsLayout = YES; self.view.needsDisplay = YES;
 }
 - (BOOL)reloadImage:(NSData *)image {
@@ -195,8 +221,7 @@ NSData *VSReadImage(NSString *path, NSString **error) {
     if (vs_instance_reset(self.instance)!=VS_OK || vs_instance_load_direct(self.instance,image.bytes,image.length,
         VS_DIRECT_LOAD_DEFAULT_ADDRESS,VS_DIRECT_LOAD_DEFAULT_ADDRESS)!=VS_OK) { [self fail:@"Image loading failed"]; return NO; }
     if (self.view) {
-        self.view.labels.lastObject.stringValue = @"Keyboard ready.";
-        self.view.labels.lastObject.textColor = NSColor.labelColor;
+        [self setStatus:@"Keyboard ready." color:NSColor.labelColor];
         self.view.needsLayout = YES; self.view.needsDisplay = YES;
         if (!self.timer.valid) [self startTimer];
     }
@@ -264,7 +289,7 @@ NSData *VSReadImage(NSString *path, NSString **error) {
     bitmap = [bitmap bitmapImageRepByRetaggingWithColorSpace:NSColorSpace.sRGBColorSpace];
     if (!bitmap) { [self fail:@"Frame color-space tagging failed"]; return NO; }
     NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(320,224)]; [image addRepresentation:bitmap];
-    self.view.image=image; self.view.needsDisplay=YES; return YES;
+    self.view.image=image; self.view.needsLayout=YES; self.view.needsDisplay=YES; return YES;
 }
 - (void)windowWillClose:(NSNotification *)notification { (void)notification; [self close]; }
 - (void)close {

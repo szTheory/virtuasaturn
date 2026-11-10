@@ -17,19 +17,35 @@ static BOOL layoutOK(VSAppKitHost *host) {
     NSArray *copy=@[@"VirtuaSaturn",@"Collect all three tokens: move to each token, then press Space (A).",
         @"Controls",@"Left / Right: move · Space (A): collect · Return (Start): restart.",
         @"Start or restart: press Return (Start).",@"Silent, direct-loaded guest; firmware and CD boot are outside this route."];
-    if (!check(host.gameView.subviews.count==7,@"native_labels")) return NO;
+    if (!check(host.gameView.subviews.count==8,@"native_labels")) return NO;
     for (NSUInteger i=0;i<7;i++) {
         NSTextField *label=(NSTextField *)host.gameView.subviews[i];
         NSSize needed=[label.cell cellSizeForBounds:NSMakeRect(0,0,label.frame.size.width,1000)];
         if (!check((i>=copy.count||[label.stringValue isEqual:copy[i]]) &&
             NSContainsRect(host.gameView.bounds,label.frame) && label.frame.size.height+.1>=needed.height,
             @"exterior_copy_layout")) return NO;
+        NSParagraphStyle *style=[label.attributedStringValue attribute:NSParagraphStyleAttributeName atIndex:0 effectiveRange:NULL];
+        CGFloat size=i==0?24:i==1?16:i==2?20:12;
+        CGFloat height=size*(i==0||i==2?1.2:i==1?1.35:1.3);
+        if (!check(fabs(style.minimumLineHeight-height)<.01 && fabs(style.maximumLineHeight-height)<.01,
+            @"explicit_line_height")) return NO;
     }
     NSRect r=host.rasterRect;
-    for (NSView *label in host.gameView.subviews)
+    for (NSView *label in [host.gameView.subviews subarrayWithRange:NSMakeRange(0,7)])
         if (!check(!NSIntersectsRect(r,label.frame),@"exterior_raster_separation")) return NO;
     return check(r.size.height>0 && fabs(r.size.width/r.size.height-10.0/7)<.001 &&
         NSContainsRect(host.gameView.bounds,r),@"letterbox_geometry");
+}
+static BOOL waitingOK(VSAppKitHost *host,BOOL visible) {
+    [host.gameView layoutSubtreeIfNeeded];
+    NSTextField *label=(NSTextField *)host.gameView.subviews.lastObject;
+    NSSize needed=[label.cell cellSizeForBounds:NSMakeRect(0,0,label.frame.size.width,1000)];
+    NSTextField *objective=(NSTextField *)host.gameView.subviews[1];
+    NSTextField *controls=(NSTextField *)host.gameView.subviews[2];
+    return check(label.hidden!=visible && [label.stringValue isEqual:@"Waiting for guest frame\nThe first guest frame will appear here when startup completes."] &&
+        (!visible || (NSContainsRect(host.gameView.bounds,label.frame) && label.frame.size.height+.1>=needed.height &&
+        NSMinY(label.frame)>=NSMaxY(objective.frame)+8 && NSMaxY(label.frame)+8<=NSMinY(controls.frame))),
+        @"waiting_fault_copy_layout");
 }
 static BOOL check(BOOL condition, NSString *detail) { if (!condition) failure=detail; return condition; }
 static uint32_t word(const uint8_t *p) { return (uint32_t)p[0]<<24|(uint32_t)p[1]<<16|(uint32_t)p[2]<<8|p[3]; }
@@ -163,6 +179,15 @@ static BOOL play(NSData *image,NSUInteger variant) {
         uint8_t unavailable[143360]; vs_video_frame_info info;
         if (!check([host copyRawFrame:unavailable capacity:sizeof unavailable info:&info],@"raw_frame")) goto done;
     }
+    [host.window setContentSize:NSMakeSize(480,400)];
+    if (!layoutOK(host) || !waitingOK(host,YES)) goto done;
+    if (captureDirectory) {
+        NSView *view=host.gameView; [view displayIfNeeded];
+        NSBitmapImageRep *bitmap=[view bitmapImageRepForCachingDisplayInRect:view.bounds];
+        [view cacheDisplayInRect:view.bounds toBitmapImageRep:bitmap];
+        if (!check([[bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}]
+            writeToFile:[captureDirectory stringByAppendingPathComponent:[NSString stringWithFormat:@"waiting-%lu.png",(unsigned long)variant]] atomically:YES],@"capture_write")) goto done;
+    }
     [host.window setContentSize:variant?NSMakeSize(480,400):NSMakeSize(800,560)];
     if (!layoutOK(host) || !through(host,393216) || !observe(host,1,0,0,0,YES,
         captureDirectory?[captureDirectory stringByAppendingPathComponent:[NSString stringWithFormat:@"play-%lu.png",(unsigned long)variant]]:nil)) goto done;
@@ -200,7 +225,7 @@ static BOOL play(NSData *image,NSUInteger variant) {
     if (!check(host.faulted && !host.timerActive && host.heldButtons==0 && host.tick==faultTick && host.admittedEvents.count==events &&
         [host.statusText containsString:@"Close and relaunch"],@"fault_lifetime")) goto done;
     [host.window setContentSize:NSMakeSize(480,400)];
-    if (!layoutOK(host)) goto done;
+    if (!layoutOK(host) || !waitingOK(host,NO)) goto done;
     if (captureDirectory) {
         NSView *view=host.gameView; [view displayIfNeeded];
         NSBitmapImageRep *bitmap=[view bitmapImageRepForCachingDisplayInRect:view.bounds];
