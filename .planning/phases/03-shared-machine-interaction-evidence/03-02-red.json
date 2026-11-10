@@ -1,0 +1,10 @@
+{
+  "command": "python3 tests/interaction_record.py --runner build/native/virtuasaturn-headless",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..2\nnot ok 1 - public interaction semantics and work\nnot ok 2 - real override detects wrong expectation\n",
+  "targetTest": "public interaction semantics and work",
+  "targetFile": "tests/interaction_record.py",
+  "expected": "Real public interaction process classifies as semantic pass with exact work",
+  "actual": "Existing executable refuses absent --interaction mode and emits no record",
+  "semanticAssessment": "Both real processes launch and terminate; assertions fail because the public mode does not exist, rather than a test import, setup or syntax failure."
+}
