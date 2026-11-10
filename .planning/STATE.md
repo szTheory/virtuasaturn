@@ -4,17 +4,17 @@ milestone: v1.1
 milestone_name: Rights-cleared playable Saturn route
 current_phase: 10
 current_phase_name: Installed Playable-route Qualification
-current_plan: Not started
-status: planning
-stopped_at: Phase 9 complete, ready to plan Phase 10
-last_updated: "2026-11-10T23:07:00.639Z"
+current_plan: 1
+status: blocked
+stopped_at: Phase 10 Task 2 verification failed; configured repair budget exhausted; waiting for owner direction
+last_updated: "2026-11-10T23:37:58Z"
 last_activity: 2026-11-10
-last_activity_desc: Phase 9 complete, transitioned to Phase 10
+last_activity_desc: Installed native assertion failed after configured repair; further retries stopped
 state_head: 323bc65ba1eb59566e08a5913956583903ffbc4a
 progress:
   total_phases: 5
   completed_phases: 4
-  total_plans: 8
+  total_plans: 9
   completed_plans: 8
   percent: 80
 ---
@@ -26,21 +26,21 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-10)
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 9 — Original Game and AppKit Play
+**Current focus:** Phase 10 — Installed Playable-route Qualification (blocked)
 
 ## Current Position
 
 Phase: 10 — Installed Playable-route Qualification
-Current Plan: Not started
-Total Plans in Phase: 2
-Status: Ready to plan
-Last activity: 2026-11-10 — Phase 9 complete, transitioned to Phase 10
+Current Plan: 1 of 1; Task 2 blocked
+Total Plans in Phase: 1
+Status: Blocked — configured repair budget exhausted; waiting for owner direction
+Last activity: 2026-11-10 — Installed native assertion failed after configured repair; further retries stopped
 
 Progress: [████████░░] 80%
 
 ## Performance Metrics
 
-**Active milestone:** 3 verified phases, 8 completed plans. Phase 9 supplies the final original-game manifest, public game and actual AppKit responder/view evidence, with passing canonical native/sanitizer checks. Independent phase reviews remain before phase acceptance.
+**Active milestone:** 4 verified phases, 8 completed plans. Phase 10 Task 1 passed its actual copied installed route. Task 2 remains dirty and blocked; Task 3, final reviews, qualification and milestone closeout are unfinished. No current full passing qualification is claimed. See [repair record](phases/10-installed-playable-route-qualification/10-NODE-REPAIR.md).
 **Prior milestone:** 8 completed plans across Phases 1–5 (2/2/2/1/1); aggregate duration not measured. Retained recent plan observations: 02-01 24 min/3 tasks/10 files; 03-01 11 min/3/10; 03-02 24 min/3/14; 04-01 10 min/3/10; 05-01 18 min/3/10. These are historical observations, not v1.1 estimates.
 **Per-Plan Metrics:**
 
@@ -95,6 +95,8 @@ None yet.
 
 ### Blockers/Concerns
 
+- Phase 10 Task 2: configured repair budget exhausted. Actual native focus transfer/release is now observed, but policy 1 fails the combined guest previous-button/sample-counter assertion. Missing operand/event-delivery diagnostics prevent distinguishing a harness synchronization race from a product defect. Preserve pending edits and failed records; no further dependent fix/build/test until owner direction. Recommended next action is one renewed diagnostic repair cycle capped at two attempts, with existing deadlines and coverage unchanged.
+
 - LibFuturo current-contract evidence is unavailable; record unknown fields without claiming fit or blocking native work.
 - Phase 9's final original-game provenance/public observations and actual native responder/view route passed canonical native/sanitizer checks. Independent phase reviews and Phase 10 installed playable qualification remain. Normal IPL/firmware/CD boot remains deferred.
 - Phases 7–8 device source gates, implementation and independent code/coverage/security/goal reviews are complete. Both Phase 9 plans are executed; the orchestrator owns independent code/security/UI/coverage/goal review and any resulting scoped fixes. No hardware timing, IRQ, undocumented alias or physical input/scanout evidence is inferred.
@@ -111,10 +113,11 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-10T22:31:27.372Z
-Stopped at: Phase 9 complete, ready to plan Phase 10
+Last session: 2026-11-10T23:37:58Z
+Stopped at: Phase 10 Task 2; repair ESCALATE; waiting for owner direction
 Resume file: None
 
 ## Operator Next Steps
 
-- Orchestrator continues independent Phase 9 reviews, then final installed qualification and authorized local audit/closeout. No owner-input blocker or user action is needed; preserve explicit rights, hardware and publication stops.
+- Owner acts next: authorize a bounded diagnostic repair cycle or keep work stopped. Agent recommends up to two attempts to record failed operands/event delivery and apply an evidence-supported synchronization remedy. All dependent retries remain stopped; no other agent or test is running.
+- Resume from the preserved five dirty implementation files and Phase 10 summary/repair record; do not repeat completed phases or reset exhausted limits implicitly.
