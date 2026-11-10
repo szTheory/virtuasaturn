@@ -1,0 +1,10 @@
+{
+  "command": "build/native/shared_machine_contract",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..1\nnot ok 1 - guest producer transfer consumer and input stores\n",
+  "targetTest": "guest producer transfer consumer and input stores",
+  "targetFile": "tests/shared_machine_contract.c",
+  "expected": "shared profile accepted and guest causal results",
+  "actual": "VS_UNSUPPORTED creating shared profile",
+  "semanticAssessment": "The compiled public test executes and fails on unsupported shared profile creation, the first prerequisite of the causal behavior; prior regressions pass."
+}
