@@ -263,6 +263,17 @@ static int check_capability_and_copy_contract(void)
         CHECK(pixels[index] == 0xa5U);
 
     sentinel_info = info;
+    /* Refusals after publication preserve every caller byte and guest progress. */
+    (void)memset(pixels, 0xa5, FRAME_BYTES + FRAME_CANARY);
+    CHECK(vs_instance_copy_video_frame(instance, pixels, 0U, &info) == VS_LIMIT_EXCEEDED);
+    CHECK(vs_instance_copy_video_frame(instance, pixels, FRAME_BYTES - 1U, &info) == VS_LIMIT_EXCEEDED);
+    CHECK(vs_instance_copy_video_frame(instance, pixels, FRAME_BYTES, NULL) == VS_INVALID_ARGUMENT);
+    CHECK(vs_instance_copy_video_frame(instance, NULL, FRAME_BYTES, &info) == VS_INVALID_ARGUMENT);
+    CHECK(memcmp(&info, &sentinel_info, sizeof(info)) == 0);
+    for (size_t index = 0U; index < FRAME_BYTES + FRAME_CANARY; ++index)
+        CHECK(pixels[index] == 0xa5U);
+    CHECK(vs_instance_advance(instance, UINT64_C(0), &result) == VS_OK &&
+          result.total_ticks == UINT64_C(1024) && result.total_instructions == UINT64_C(1024));
     CHECK(vs_instance_copy_video_frame(instance, pixels, FRAME_BYTES, &info) == VS_OK);
     CHECK(memcmp(&info, &sentinel_info, sizeof(info)) == 0 && pixels[0] == 0x00U &&
           pixels[1] == 0x1fU);
@@ -466,20 +477,134 @@ static int check_chunk_invariance_and_device_fetch(void)
     free(split_pixels);
 
     {
-        static const uint8_t fetch_program[] = {
+        uint8_t fetch_program[] = {
             UINT8_C(0xd1), UINT8_C(0x01), UINT8_C(0x41), UINT8_C(0x0b), /* JSR @R1 */
             UINT8_C(0x00), UINT8_C(0x09), UINT8_C(0x00), UINT8_C(0x09),
             UINT8_C(0x05), UINT8_C(0xe0), UINT8_C(0x00), UINT8_C(0x00)
         };
         vs_instance *fetch_instance = NULL;
+        for (size_t target = 0U; target < 2U; ++target) {
+        const uint32_t address = target == 0U ? VRAM_BASE : REG_BASE;
+        fetch_program[9] = target == 0U ? UINT8_C(0xe0) : UINT8_C(0xf8);
         CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD, &fetch_instance) == VS_OK);
         CHECK(vs_instance_load_direct(fetch_instance, fetch_program, sizeof(fetch_program),
                                       GUEST_BASE, GUEST_BASE) == VS_OK);
         CHECK(vs_instance_advance(fetch_instance, UINT64_C(8), &result) == VS_OK &&
               result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
               result.fault_kind == VS_GUEST_FAULT_FETCH_RANGE &&
-              result.fault_address_valid && result.fault_address == VRAM_BASE);
+              result.consumed_ticks == UINT64_C(4) && result.total_instructions == UINT64_C(4) &&
+              result.fault_address_valid && result.fault_address == address);
         CHECK(vs_instance_destroy(&fetch_instance) == VS_OK);
+        }
+    }
+    return 1;
+}
+
+static int check_boundary_transitions(void)
+{
+    /* One valid frame, a guest transition exactly at attempt 2048, then recovery
+       exactly at 3072. Each phase is compared across different call chunking. */
+    static const uint32_t offsets[] = {0x028U, 0x000U, 0x020U};
+    static const uint32_t changed[] = {0x0033U, 0x0000U, 0x0000U};
+    static const uint32_t restored[] = {0x0032U, 0x8000U, 0x0101U};
+    uint8_t guest[VS_DIRECT_LOAD_IMAGE_CAPACITY];
+    uint16_t tail[3142] = {0};
+    uint8_t *pixels = malloc(FRAME_BYTES);
+    uint8_t *other_pixels = malloc(FRAME_BYTES);
+    CHECK(pixels != NULL && other_pixels != NULL);
+    for (size_t mode = 0U; mode < 3U; ++mode) {
+        size_t size = 0U;
+        vs_instance *whole = NULL;
+        vs_instance *split = NULL;
+        vs_advance_result result = {0};
+        vs_video_frame_info info = {0};
+        vs_video_frame_info other_info = {0};
+        CHECK(build_boundary_fault_guest(guest, sizeof(guest), &size,
+                                          REG_BASE + offsets[mode], changed[mode], 2U));
+        for (size_t index = 0U; index < size / 2U; ++index)
+            tail[index] = (uint16_t)((uint16_t)guest[index * 2U] << 8U | guest[index * 2U + 1U]);
+        const uint16_t store = tail[1088U];
+        for (size_t index = 1088U; index < 3142U; ++index) tail[index] = UINT16_C(0x0009);
+        tail[2112U] = store;
+        CHECK(encode_pc_relative_load(tail, 3135U, 13U, 3140U));
+        tail[3136U] = store;
+        tail[3137U] = UINT16_C(0xaffe);
+        put_long_literal(tail, 3140U, restored[mode]);
+        size = sizeof(tail);
+        for (size_t index = 0U; index < size / 2U; ++index) {
+            guest[index * 2U] = (uint8_t)(tail[index] >> 8U);
+            guest[index * 2U + 1U] = (uint8_t)tail[index];
+        }
+        CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD, &whole) == VS_OK);
+        CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD, &split) == VS_OK);
+        CHECK(vs_instance_load_direct(whole, guest, size, GUEST_BASE, GUEST_BASE) == VS_OK);
+        CHECK(vs_instance_load_direct(split, guest, size, GUEST_BASE, GUEST_BASE) == VS_OK);
+        for (uint64_t frame = 1U; frame <= 3U; ++frame) {
+            CHECK(vs_instance_advance(whole, 1024U, &result) == VS_OK);
+            CHECK(result.total_ticks == frame * 1024U && result.total_instructions == frame * 1024U);
+            CHECK(vs_instance_advance(split, 1023U, &result) == VS_OK);
+            if (frame == 1U)
+                CHECK(vs_instance_copy_video_frame(split, other_pixels, FRAME_BYTES,
+                                                   &other_info) == VS_NOT_READY);
+            CHECK(vs_instance_advance(split, 1U, &result) == VS_OK &&
+                  result.total_ticks == frame * 1024U && result.total_instructions == frame * 1024U);
+            if (mode == 0U && frame == 2U) {
+                const vs_video_frame_info sentinel = info;
+                (void)memset(pixels, 0xa5, FRAME_BYTES);
+                CHECK(vs_instance_copy_video_frame(whole, pixels, FRAME_BYTES, &info) == VS_UNSUPPORTED);
+                CHECK(vs_instance_copy_video_frame(split, pixels, FRAME_BYTES, &info) == VS_UNSUPPORTED);
+                CHECK(memcmp(&info, &sentinel, sizeof(info)) == 0);
+                for (size_t index = 0U; index < FRAME_BYTES; ++index) CHECK(pixels[index] == 0xa5U);
+            } else {
+                CHECK(vs_instance_copy_video_frame(whole, pixels, FRAME_BYTES, &info) == VS_OK);
+                CHECK(vs_instance_copy_video_frame(split, other_pixels, FRAME_BYTES, &other_info) == VS_OK);
+                CHECK(info.frame_id == frame && memcmp(&info, &other_info, sizeof(info)) == 0);
+                CHECK(memcmp(pixels, other_pixels, FRAME_BYTES) == 0);
+                CHECK(frame_word_is(pixels, 0U, 0U, frame == 2U ? 0U : UINT16_C(0x001f)));
+            }
+        }
+        CHECK(vs_instance_destroy(&whole) == VS_OK && vs_instance_destroy(&split) == VS_OK);
+    }
+    free(pixels);
+    free(other_pixels);
+    return 1;
+}
+
+static int check_device_readback(void)
+{
+    /* Guest-only alias stores and canonical signed word loads, copied to RAM. */
+    static const uint32_t addresses[] = {VRAM_BASE + 0x3fffeU, REG_BASE};
+    for (size_t device = 0U; device < 2U; ++device) {
+        uint16_t words[20] = {0};
+        uint8_t guest[40] = {0};
+        uint8_t observed[4] = {0};
+        vs_instance *instance = NULL;
+        vs_advance_result result = {0};
+        CHECK(encode_pc_relative_load(words, 0U, 1U, 12U));
+        CHECK(encode_pc_relative_load(words, 1U, 0U, 14U));
+        words[2] = UINT16_C(0x2101); /* MOV.W R0,@R1 */
+        CHECK(encode_pc_relative_load(words, 3U, 1U, 16U));
+        words[4] = UINT16_C(0x6211); /* MOV.W @R1,R2 */
+        CHECK(encode_pc_relative_load(words, 5U, 3U, 18U));
+        words[6] = UINT16_C(0x2322); /* MOV.L R2,@R3 */
+        words[7] = UINT16_C(0x001b); /* SLEEP */
+        put_long_literal(words, 12U, addresses[device] + UINT32_C(0x20000000));
+        put_long_literal(words, 14U, device == 0U ? UINT32_C(0x8001) : UINT32_C(0x8000));
+        put_long_literal(words, 16U, addresses[device]);
+        put_long_literal(words, 18U, UINT32_C(0x06020100));
+        for (size_t index = 0U; index < 20U; ++index) {
+            guest[index * 2U] = (uint8_t)(words[index] >> 8U);
+            guest[index * 2U + 1U] = (uint8_t)words[index];
+        }
+        CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD, &instance) == VS_OK);
+        CHECK(vs_instance_load_direct(instance, guest, sizeof(guest), GUEST_BASE, GUEST_BASE) == VS_OK);
+        CHECK(vs_instance_advance(instance, 1024U, &result) == VS_OK &&
+              result.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT && result.consumed_ticks == 8U);
+        CHECK(vs_instance_read_memory(instance, UINT32_C(0x06020100), observed, 4U) == VS_OK);
+        CHECK(observed[0] == 0xffU && observed[1] == 0xffU && observed[2] == 0x80U &&
+              observed[3] == (device == 0U ? 1U : 0U));
+        CHECK(vs_instance_advance(instance, 1024U, &result) == VS_OK && result.consumed_ticks == 0U);
+        CHECK(vs_instance_destroy(&instance) == VS_OK);
     }
     return 1;
 }
@@ -592,7 +717,8 @@ int main(int argc, char **argv)
     if (have_fixture) fixture_passed = check_assembled_fixture(argv[2], wrong_pixel);
     extended_passed = check_guest_configuration_variants() &&
                       check_transactional_boundary_faults() &&
-                      check_chunk_invariance_and_device_fetch();
+                      check_chunk_invariance_and_device_fetch() &&
+                      check_boundary_transitions() && check_device_readback();
     (void)puts("TAP version 13");
     (void)puts(have_fixture ? "1..3" : "1..2");
     (void)puts(literal_passed ?
