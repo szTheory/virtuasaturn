@@ -48,7 +48,8 @@ emulator. Keep this spelling. It is not trademark clearance.
 
 ## Autonomous GSD workflow
 
-Follow .planning/AUTONOMY.md for project and milestone work. Use
+Before milestone execution, phase discussion, verification, CI or release work,
+read .planning/AUTONOMY.md for research, automation and authority policy. Use
 decision-focused research fan-out, synthesize evidence, and include an
 adversarial review at material choices. Routine reversible work, verification,
 and roadmap maintenance proceed autonomously; preserve the explicit stops in

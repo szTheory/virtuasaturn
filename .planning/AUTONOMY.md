@@ -31,6 +31,59 @@ rolling roadmap and source-grounded milestone discussions.
 - Keep the roadmap rolling. A narrow first profile is sequencing, not a
   permanent feature ceiling.
 
+## Owner clarification — milestone autonomy and research
+
+The owner explicitly requested the rest of the current milestone through
+`$gsd-autonomous`, including all remaining phase discussions, research, plans,
+implementation, reviews, useful automated checks, scoped fixes, bounded retests,
+local commits on `main`, milestone audit and local closeout. Routine phase
+boundaries are progress points, not approval gates. Continue through the selected
+milestone; starting a new milestone remains a separate scope boundary. Context
+can be compacted or handed off using durable project state; a context clear is
+not a prerequisite or a reason to stop authorized work.
+
+At discussion, enumerate decision-relevant questions and fan out independent
+questions to subagents for context efficiency. Apply relevant stakeholder lenses
+(product, security, core architecture, CPU/timing, rendering/audio, media,
+portability, integration and developer operations) to compare credible options,
+tradeoffs, examples, patterns, antipatterns and failure modes. Use reputable
+primary sources for factual claims; distinguish inference from source evidence.
+Include an adversarial pass, then synthesize a coherent recommendation and apply
+reversible defaults. Stop extending research when new evidence no longer changes
+the recommendation, acceptance criteria or material risks. Reuse fresh evidence
+and avoid duplicating whole reviews; broad role lists are prompts for relevance,
+not a required roster for every decision.
+
+Prefer a small, flat dependency tree. A small, maintainable local implementation
+or rights-cleared copy may be preferable to a new dependency; assess update and
+security ownership, provenance and license obligations as well as code size.
+Adopt a dependency when its demonstrated capability justifies its maintenance,
+portability, security and licensing cost. This preference grants no license or
+permission to copy protected code.
+
+## Verification automation and CI/release feedback
+
+Automate useful component, seam, integration, end-to-end and smoke checks as early
+as practical. Aim to require no human UAT for behavior that automation can observe
+reliably. Exercise real public/native/package/installed-consumer paths as they
+exist, with independent expectations and meaningful negative controls. Temporary
+or throwaway verification is acceptable; retain a recurring check in the canonical
+local command or CI when its ongoing feedback justifies maintenance and runtime.
+Do not invent low-value tests merely to label manual reasoning automated.
+
+Before handing verification to the owner, exhaust useful authorized automation
+and record what it observes, what remains unobserved, and the concrete reason a
+human is essential. Manual semantic review can remain explicit evidence; missing
+hardware, rights or platform evidence stays missing. Record durable verification
+dispositions and their change triggers so later phases do not repeat settled
+questions without new evidence.
+
+Whenever CI runs, and during CI/CD or release preparation, inspect measured
+critical-path time, duplicate setup/build/test work, fetches and matrix cost.
+Apply low-risk improvements that retain distinct failure coverage; add caches,
+concurrency or permanent jobs only for demonstrated recurring value. Publication,
+paid services and releases remain governed by the explicit stops below.
+
 ## Verification and performance
 
 - Automate useful checks at component, headless-runner, package and installed

@@ -2,9 +2,9 @@
 
 ## Overview
 
-The first engineering milestone delivers an authored direct-diagnostic machine and independent installed-consumer proof through five executable slices. It establishes a portable C instance boundary, bounded SH-2 execution, shared-machine interaction evidence, deterministic host inputs/media, and a qualified native package. It does not qualify retail IPL, firmware or disc boot, or claim playability. Protected assets, owner-held files and physical hardware are not prerequisites. All requirements are unimplemented; phase completion requires observable evidence.
+The first engineering milestone delivers an authored direct-diagnostic machine and independent installed-consumer proof through five executable slices. It establishes a portable C instance boundary, bounded SH-2 execution, shared-machine interaction evidence, deterministic host inputs/media, and a qualified native package. It does not qualify retail IPL, firmware or disc boot, or claim playability. Protected assets, owner-held files and physical hardware are not prerequisites. Phase 1 is verified; remaining requirements require observable implementation evidence.
 
-Native macOS is the first validation host. C17, CMake and CTest are research recommendations to validate during planning; other compilers and hosts remain unqualified until actually run. Missing current LibFuturo sources block adoption only, not native-core development. Public ABI stability, license, visibility, first publication, hosted CI and release channel are not selected by this roadmap.
+Native macOS is the first validation host. C17, CMake and CTest are validated locally for the Phase 1 lifecycle slice; other compilers and hosts remain unqualified until actually run. Missing current LibFuturo sources block adoption only, not native-core development. Public ABI stability, license, visibility, first publication, hosted CI and release channel are not selected by this roadmap.
 
 ## Phases
 
@@ -36,7 +36,7 @@ Native macOS is the first validation host. C17, CMake and CTest are research rec
 **UI scope:** Headless API only; the interface keyword triggers this hint, but no frontend is scoped.
 
 ### Phase 2: Bounded SH-2 Diagnostic Execution
-**Goal:** A developer can execute a narrow authored SH-2 diagnostic through the public machine boundary and distinguish semantic guest results from consumed guest time and raw outputs.
+**Goal:** As a core developer, I want to execute a narrow authored SH-2 diagnostic through the public machine boundary, so that I can distinguish semantic guest results from consumed guest time and raw outputs.
 **Mode:** mvp
 **Depends on:** Phase 1
 **Requirements:** EVID-01, CORE-02, CORE-03, RUN-01
@@ -48,7 +48,7 @@ Native macOS is the first validation host. C17, CMake and CTest are research rec
 **Plans:** TBD
 
 ### Phase 3: Shared-Machine Interaction Evidence
-**Goal:** A developer can reproduce source-justified dual-SH-2/SCU and logical-input observations, and can trust the harness to reject deliberately invalid evidence.
+**Goal:** As a core developer, I want reproducible source-justified dual-SH-2/SCU and logical-input observations, so that I can verify interactions and detect deliberately invalid evidence.
 **Mode:** mvp
 **Depends on:** Phase 2
 **Requirements:** CORE-04, INPUT-01, RUN-02, RUN-03, RUN-04
@@ -61,7 +61,7 @@ Native macOS is the first validation host. C17, CMake and CTest are research rec
 **Plans:** TBD
 
 ### Phase 4: Bounded Media and Refusal-Safe Lifecycle
-**Goal:** An integrator can supply small authored media deterministically, inspect active-media identity across lifecycle operations, and rely on explicit state-preserving refusals.
+**Goal:** As an integrator, I want to supply small authored media deterministically and inspect media identity across lifecycle operations, so that I can rely on explicit state-preserving refusals.
 **Mode:** mvp
 **Depends on:** Phase 3
 **Requirements:** MEDIA-01, MEDIA-02, MEDIA-03, SAVE-01
@@ -73,7 +73,7 @@ Native macOS is the first validation host. C17, CMake and CTest are research rec
 **Plans:** TBD
 
 ### Phase 5: Installed Consumer and Milestone Qualification
-**Goal:** An independent integrator can reproduce the milestone's diagnostic proof using only an installed/relocated package, while a maintainer can assess exactly what the evidence qualifies.
+**Goal:** As an independent integrator, I want to reproduce the diagnostic proof using only an installed and relocated package, so that I can assess exactly what the milestone evidence qualifies.
 **Mode:** mvp
 **Depends on:** Phase 4
 **Requirements:** PKG-01, PKG-02, QUAL-01, QUAL-02
