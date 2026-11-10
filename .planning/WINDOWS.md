@@ -2,9 +2,9 @@
 schema_version: 1
 open_count: 0
 waived_count: 0
-fixed_count: 4
-total_count: 4
-last_updated: 2026-11-10T05:05:26.851Z
+fixed_count: 6
+total_count: 6
+last_updated: 2026-11-10T05:14:10.329Z
 ---
 
 # Broken Windows Ledger
@@ -19,6 +19,8 @@ last_updated: 2026-11-10T05:05:26.851Z
 | 2 | 03 | deviation | tests/fixtures/shared-interaction/encode.py |  | Review exposed source/output alias truncation; alias refusals and atomic distinct-output replacement now preserve source. | fixed |  | 2026-11-10T05:04:30.963Z | 2026-11-10T05:05:26.669Z |
 | 3 | 03 | deviation | src/headless.c |  | Review exposed matching preloaded words marked pass during a guest fault; one complete-success predicate now controls JSON pass and exit. | fixed |  | 2026-11-10T05:04:31.065Z | 2026-11-10T05:05:26.762Z |
 | 4 | 03 | deviation | docs/api-contract.md |  | Review exposed direct-only create row; contract now names both implemented diagnostic profiles. | fixed |  | 2026-11-10T05:04:31.169Z | 2026-11-10T05:05:26.851Z |
+| 5 | 03 | deviation | tests/interaction_record.py |  | Final review exposed private fragments in raw excerpts; reports now omit raw child text and reject whole path-bearing structured strings. | fixed |  | 2026-11-10T05:13:49.772Z | 2026-11-10T05:14:10.234Z |
+| 6 | 03 | deviation | tests/interaction_record.py |  | Final review exposed evidence loss after a late host exception; owned incremental reports now preserve observed runs and controls. | fixed |  | 2026-11-10T05:13:49.858Z | 2026-11-10T05:14:10.329Z |
 
 ````json
 [
@@ -72,6 +74,32 @@ last_updated: 2026-11-10T05:05:26.851Z
     "reason": "",
     "recorded_at": "2026-11-10T05:04:31.169Z",
     "resolved_at": "2026-11-10T05:05:26.851Z",
+    "milestone": "v1.0"
+  },
+  {
+    "id": 5,
+    "kind": "deviation",
+    "phase": "03",
+    "file": "tests/interaction_record.py",
+    "line": null,
+    "description": "Final review exposed private fragments in raw excerpts; reports now omit raw child text and reject whole path-bearing structured strings.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-10T05:13:49.772Z",
+    "resolved_at": "2026-11-10T05:14:10.234Z",
+    "milestone": "v1.0"
+  },
+  {
+    "id": 6,
+    "kind": "deviation",
+    "phase": "03",
+    "file": "tests/interaction_record.py",
+    "line": null,
+    "description": "Final review exposed evidence loss after a late host exception; owned incremental reports now preserve observed runs and controls.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-10T05:13:49.858Z",
+    "resolved_at": "2026-11-10T05:14:10.329Z",
     "milestone": "v1.0"
   }
 ]
