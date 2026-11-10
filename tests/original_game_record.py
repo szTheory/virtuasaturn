@@ -76,7 +76,14 @@ def main():
         command = [args.runner, "--fixture", str(args.fixture)]
         _, good = attempt("success", command, "pass")
         require(good["split_invariance"] and good["completed_checkpoints"] == 49 and
-                good["consumed_ticks"] == 3997696, "success_contract")
+                good["consumed_ticks"] == good["requested_ticks"] == 1998848 and
+                good["profile"] == 3 and good["readiness_tick"] <= 393216 and
+                len(good["observations"]) == 50, "success_contract")
+        for i, observed in enumerate(good["observations"]):
+            require(observed["semantic_pass"] and observed["pixel_pass"] and observed["split_pass"] and
+                    observed["tick"] == 393216+i*32768 and
+                    observed["frame"] == dict(width=320,height=224,stride=640,id=observed["tick"]//1024),
+                    "checkpoint_contract")
         for control, detail in (("wrong-semantic", "initial_semantics"), ("wrong-pixel", "initial_pixels"),
                 ("no-input", "game_semantics"), ("missing-frame", "frame_unavailable"),
                 ("truncated-frame", "frame_capacity"), ("malformed-frame", "frame_geometry"),

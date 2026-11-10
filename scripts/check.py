@@ -19,7 +19,8 @@ REQUIRED={"headless_interaction_record","lifecycle_headless","headless_diagnosti
           "lifecycle_contract","profile_contract","output_capabilities","execution_contract",
           "execution_overflow","shared_machine_contract","media_contract","persistence_contract",
           "direct_load_contract","direct_load_assembled","sh2_tracer_fixture_contract",
-          "headless_tracer_record","installed_consumer","vdp2_frame_contract","smpc_contract"}
+          "headless_tracer_record","installed_consumer","vdp2_frame_contract","smpc_contract",
+          "original_game_contract"}
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -79,6 +80,7 @@ def main():
         junit=build/"check-ctest.xml"
         junit.unlink(missing_ok=True) # No stale report may count as this invocation.
         (build/"installed-consumer.json").unlink(missing_ok=True)
+        (build/"original-game-evidence.json").unlink(missing_ok=True)
         result=run("ctest",["ctest","--test-dir",str(build),"--output-on-failure","--no-tests=error",
                      "--output-junit",str(junit)],success=False)
         require(junit.is_file(),"ctest_report_absent")
@@ -108,11 +110,20 @@ def main():
         report["vdp2_frame_fixture_identities"]={name:dict(
             path=f"build/{mode}/fixtures/vdp2-frame/{name}",byte_length=(vdp2/name).stat().st_size,
             sha256=sha(vdp2/name)) for name in vdp2_generated}
+        game=build/"fixtures"/"original-game"
+        report["original_game_fixture_identities"]={name:dict(
+            path=f"build/{mode}/fixtures/original-game/{name}",byte_length=(game/name).stat().st_size,
+            sha256=sha(game/name)) for name in generated}
+        game_record=json.loads(bounded_read(build/"original-game-evidence.json",512*1024))
+        require(game_record["status"]=="pass","original_game_evidence")
+        report["original_game"]=dict(artifact="original-game-evidence.json",
+            sha256=sha(build/"original-game-evidence.json"),elapsed_seconds=game_record["elapsed_seconds"],
+            identities=game_record["identities"])
         files=["CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","src/core.c","src/headless.c",
                "include/virtuasaturn/core.h","scripts/check.sh","scripts/check.py",
                "scripts/build_sh2_tracer.py","tests/installed/CMakeLists.txt","tests/installed/consumer.c",
                "tests/installed_consumer.py","tests/interaction_record.py","tests/headless_record.py",
-               "tests/tracer_record.py","tests/vdp2_frame_contract_runner.py"]
+               "tests/tracer_record.py","tests/vdp2_frame_contract_runner.py","tests/original_game_record.py"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.c"))
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests/fixtures").glob("*/*") if p.is_file())
         report["identities"]={name:sha(ROOT/name) for name in files}
@@ -125,6 +136,8 @@ def main():
                              "vdp2_frame_raw_image":sha(vdp2/"program.bin"),
                              "vdp2_frame_elf":sha(vdp2/"program.elf"),
                              "vdp2_frame_build_evidence":sha(vdp2/"build-evidence.json")}
+        report["artifacts"].update(original_game_runner=sha(build/"original_game_contract"),
+            original_game_raw_image=sha(game/"program.bin"),original_game_elf=sha(game/"program.elf"))
         report["status"]="pass"
     except Exception as error:
         report["failure"]=str(error) if type(error) is ValueError and str(error).replace("_","").isalnum() else "check_exception"

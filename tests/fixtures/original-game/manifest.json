@@ -4,7 +4,7 @@
   "scope": "Original local silent four-cell game; direct-load software model only",
   "source_identity": {
     "program": "tests/fixtures/original-game/program.s",
-    "program_sha256": "fad34d64f414f09b81dd7276f670aa1bfce05e4de5a89fc4e8e3034d59c62070",
+    "program_sha256": "89cb9f6350f58942aed7a1fa497b26625632102198fd2af00360757426ca9533",
     "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
     "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
     "authorship": "Original assembly and literal pixel values authored for this project; no SDK, firmware, retail disc, save, or third-party fixture content is included.",
@@ -92,17 +92,17 @@
     ],
     "stack_bytes": 65536,
     "image_identity": {
-      "program_bin_bytes": 1204,
-      "program_bin_sha256": "64934bd04ae27c424165771e5053d1a5f11993c2ef1f8223c281550230ee4360",
-      "program_elf_sha256": "d6be776f5c21d5b31e3578ce7f6bef9b5ba33d1c4f20638b99194089b78d7b80"
+      "program_bin_bytes": 1220,
+      "program_bin_sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d",
+      "program_elf_sha256": "b18df42c74f7b365806f4b5ede919a5592a5a638540a8677ca98f3efdab80562"
     }
   },
   "execution_contract": {
     "readiness_work_limit": 1048576,
-    "fixed_input_start": 786432,
-    "input_step_ticks": 65536,
+    "fixed_input_start": 393216,
+    "input_step_ticks": 32768,
     "schedule_checkpoints": 49,
-    "max_total_attempted_dispatches": 3997696,
+    "max_total_attempted_dispatches": 1998848,
     "max_per_advance_dispatches": 4096,
     "guest_behavior": "Guest initializes and draws, publishes ready last, polls INTBACK, decodes relevant logical bits, applies press edges and draws every changed state; synthetic attempted dispatches only."
   },

@@ -389,3 +389,48 @@ new failure variants stop immediately at their SMPC mismatch. No cache,
 concurrency or dependency was added. Generated observations remain in
 `build/{native,sanitize}/check-evidence.json` and `installed-consumer.json`;
 prose-only follow-up reuses these passed observations.
+
+## Original local game — Phase 9 public route
+
+The [final original-game manifest](../tests/fixtures/original-game/manifest.json)
+identifies the project-authored SH-2 source, shared linker, pinned offline GNU
+tools, repeat-built image, component provenance, local-use authority and
+independent expectation sources. Source/component inspection observes original
+instructions and rectangle data, with no SDK, firmware, disc, font or other
+asset input. This review is distinct from automated identity checks and does
+not grant a public license or redistribution permission.
+
+[The public consumer](../tests/original_game_contract.c) observes guest-owned
+movement, token collection, progress, win and Start replay through logical
+input, copied RAM and copied RGB555 frames. Its independently authored literal
+schedule checks held/released/opposing/simultaneous buttons, wrong/duplicate
+collection, both bounds, terminal behavior and replay. Fresh whole/uneven
+advances agree on all eight semantic words and full raw frame payload/identity
+at the initial state and every checkpoint; restart restores the initial raster
+while core time continues. Only exact profile-3 `TST #imm8,R0` was added, with
+literal opcode/T/R0 checks and unchanged earlier-profile refusal checks.
+
+The [bounded process wrapper](../tests/original_game_record.py) retains actual
+wrong-RAM/pixel, withheld-input, missing/truncated/malformed-frame, unsupported
+profile, guest-fault, launch, timeout, signal-crash and cleanup-refusal results.
+The timeout child includes a reaped descendant. Cleanup refusal injects failure
+at the existing helper's signal syscall seam while collecting a real child;
+it does not fabricate a process result. Records contain relative content/build
+identities and finite guest/event checkpoints in
+`build/{native,sanitize}/original-game-evidence.json`.
+
+Final canonical native and ASan/UBSan runs passed in 15.212/37.076 seconds;
+configure/build/CTest took 0.618/1.598/12.956 and 0.875/1.563/34.578 seconds.
+The game aggregate took 2.869/8.595 seconds. An earlier sanitized game child
+exceeded its eight-second bound; guest work was reduced by clearing/drawing
+adjacent pixels with long stores and retaining unchanged lane tiles. The final
+fixed schedule starts at 393216 synthetic ticks and uses 49 intervals of 32768,
+with each advance capped at 4096. The same assertions and process controls run
+under the unchanged 15-second aggregate and 58-second canonical limits. No
+duplicate build, cache or new dependency was added.
+
+These observations establish this local software route. AppKit responder/view
+qualification and relocated original-game installation follow separately.
+Physical controls/scanout, Saturn timing, normal firmware/CD boot, public
+license and publication remain unobserved or unresolved. No owner UAT is
+needed for the software behavior observed here.

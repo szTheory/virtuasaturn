@@ -227,6 +227,10 @@ if(BUILD_TESTING)
     add_executable(vdp2_frame_contract tests/vdp2_frame_contract.c)
     add_executable(original_game_contract tests/original_game_contract.c)
     target_link_libraries(original_game_contract PRIVATE virtuasaturn)
+    target_compile_definitions(original_game_contract PRIVATE
+        VS_BUILD_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+        VS_BUILD_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+        VS_BUILD_CONFIGURATION="$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,unspecified>")
     set(ORIGINAL_GAME_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/original-game")
     add_custom_command(OUTPUT "${ORIGINAL_GAME_FIXTURE_DIR}/program.bin"
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
@@ -237,6 +241,13 @@ if(BUILD_TESTING)
         VERBATIM)
     add_custom_target(original_game_fixture DEPENDS "${ORIGINAL_GAME_FIXTURE_DIR}/program.bin")
     add_dependencies(original_game_contract original_game_fixture)
+    add_test(NAME original_game_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/original_game_record.py"
+        --runner $<TARGET_FILE:original_game_contract>
+        --fixture "${ORIGINAL_GAME_FIXTURE_DIR}/program.bin"
+        --manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-game/manifest.json"
+        --output "${CMAKE_CURRENT_BINARY_DIR}/original-game-evidence.json")
+    set_tests_properties(original_game_contract PROPERTIES TIMEOUT 15)
     add_executable(smpc_contract tests/smpc_contract.c)
     target_include_directories(smpc_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     set(SMPC_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/smpc-pad")
