@@ -1,0 +1,10 @@
+{
+  "command": "./build/native/execution_contract",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..10\nok 1 - copied image stores a value and SLEEP remains waiting\nnot ok 2 - signed immediates, wrapping ADD, MOV and MOV.L produce guest results\n# actual: expected wait after 18 dispatches; status=0 stop=3 fault=5 pc=6 opcode=0x7101 consumed=4 total=4\nok 3 - exact and chunked budgets produce the same completed stores\nok 4 - zero/no-image stops and advance refusals preserve outputs\nok 5 - invalid load/read ranges preserve the runnable image and caller bytes\nok 6 - guest faults charge once, stay sticky and retain earlier stores\nok 7 - misaligned and out-of-range stores fault without partial writes\nok 8 - out-of-range fetch charges one fault tick\nnot ok 9 - NOP preserves memory while consuming one dispatch tick\n# actual: NOP should change no memory and consume exactly one synthetic dispatch tick\nnot ok 10 - reset, replacement and instance RAM remain independent\n# actual: reset should clear RAM, image, wait/fault and total ticks while preserving generation\n",
+  "targetTest": "signed immediates, wrapping ADD, MOV and MOV.L produce guest results",
+  "targetFile": "tests/execution_contract.c",
+  "expected": "The original literal-word program completes all 18 dispatches, stores independently expected sign-extension, wrap, copy and reload values, and reaches SLEEP.",
+  "actual": "The target test compiled and ran but stopped at PC 0x00000006 with UNKNOWN_OPCODE 0x7101 (ADD #1,R1), after four charged ticks.",
+  "semanticAssessment": "Valid RED: the target test ran and failed on its semantic assertion because the task-2 ADD, register-copy, MOV.L load and NOP cases have not been implemented. The test report also exposes the planned reset behavior still missing; unrelated setup and harness failures are absent."
+}
