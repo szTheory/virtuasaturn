@@ -44,7 +44,7 @@ key-decisions:
   - "Keep C runtime dependency-free beyond libc; Python handles fixture generation and SHA-256 evidence."
   - "Keep project license, publication, and public redistribution rights undecided."
 
-requirements-completed: []
+requirements-completed: [EVID-01, RUN-01]
 
 coverage:
   - id: D1
@@ -74,7 +74,7 @@ coverage:
 
 duration: 28min
 completed: 2026-11-09
-status: halted
+status: complete
 ---
 
 # Phase 2 Plan 2: Reproducible Direct-Diagnostic Evidence Summary
@@ -97,9 +97,9 @@ status: halted
 
 No implementation deviations. Native execution consumed 19 synthetic dispatch ticks and stopped waiting for an interrupt. The wrong-expectation and 18-tick controls both returned failure. Video/audio remain unavailable; hardware timing, boot, media, and publication rights remain unqualified or undecided. The raw executable record marks fixture SHA-256 as host-supplied; the Python harness emits the complete record with source, image, and manifest digests.
 
-## Open Review Findings
+## Review Follow-up
 
-Independent review identified five runner/tooling issues requiring fixes and retest: stdout write failures are not reflected in the exit status; numeric input needs pre-cast range validation; Python file reads need explicit bounds; a default CMake build can have an empty configuration field; and Python assertions can be disabled with optimization. The orchestrator owns the consolidated follow-up; this summary does not mark the plan complete.
+Independent review identified five runner/tooling issues requiring fixes and retest: stdout write failures are not reflected in the exit status; numeric input needs pre-cast range validation; Python file reads need explicit bounds; a default CMake build can have an empty configuration field; and Python assertions can be disabled with optimization. All five are now fixed in committed follow-up and independently re-reviewed clean; see `02-REVIEW-FIX.md` and `02-REVIEW.md`. Fresh native, ASan/UBSan and optimized-host-harness checks pass. The no-build-type CMake path also passed. No review finding remains open.
 
 ## User Setup Required
 
@@ -107,4 +107,4 @@ None.
 
 ## Self-Check: PASSED
 
-All eight planned source, fixture, harness, build, and documentation files exist. Task commits 9609a40, 1501ca7, and e1d9877 are ancestors of plan_head_after. The plan remains halted pending the five review fixes.
+All eight planned source, fixture, harness, build, and documentation files exist. Task commits 9609a40, 1501ca7, and e1d9877 are ancestors of plan_head_after. The five subsequent review repairs are committed and clean on bounded independent re-review. This plan is complete; phase-goal verification remains the next gate.

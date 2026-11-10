@@ -11,7 +11,7 @@ Here v1 means the first engineering milestone: an authored direct-diagnostic mac
 
 - [x] **PROF-01**: A developer can identify the initial diagnostic profile with separate machine/revision assumptions, area, video timing, boot route, media and peripheral fields; unsupported dimensions are explicit.
 - [x] **PROF-02**: A developer can distinguish direct diagnostic injection from retail IPL, firmware and disc boot in every result and support statement.
-- [ ] **EVID-01**: A contributor can admit an authored diagnostic only with source revision, reproducible build recipe/toolchain, output identity, rights record and independently justified expected results.
+- [x] **EVID-01**: A contributor can admit an authored diagnostic only with source revision, reproducible build recipe/toolchain, output identity, rights record and independently justified expected results.
 - [x] **API-01**: An integrator can inspect a documented instance/lifecycle, system/profile, media, input sampling, bounded time, raw output, reset/eject/replace and error contract with refusal postconditions before interface freeze.
 - [x] **FIT-01**: An integrator can read a field-by-field LibFuturo fit report covering currentness, time, media/sector delivery/swap, input, video, audio, backup and snapshots; unavailable current sources are explicitly blocking adoption, not native-core work.
 
@@ -34,7 +34,7 @@ Here v1 means the first engineering milestone: an authored direct-diagnostic mac
 ### Headless evidence and raw outputs
 
 - [x] **OUT-01**: A caller can inspect raw video geometry/format and audio cadence/format capabilities, with unimplemented outputs explicitly unavailable rather than fabricated as Saturn output.
-- [ ] **RUN-01**: A headless runner builds/adopts the authored diagnostic, starts fresh state, applies fixed inputs and finite budgets, and emits machine-readable semantic results plus separate guest-time and implemented raw-output artifacts.
+- [x] **RUN-01**: A headless runner builds/adopts the authored diagnostic, starts fresh state, applies fixed inputs and finite budgets, and emits machine-readable semantic results plus separate guest-time and implemented raw-output artifacts.
 - [ ] **RUN-02**: Repeated isolated runs with identical profile/content/input/budget produce matching semantic results and deterministic implemented raw outputs, without promoting repeatability to hardware accuracy.
 - [ ] **RUN-03**: The evidence harness distinguishes wrong expectations, missing/malformed output, timeout, boot/guest failure, crash and harness failure through deliberate negative controls; skipped evidence cannot pass.
 - [ ] **RUN-04**: Each run records build, profile, content provenance, input schedule, time bounds, expected-result origin and unsupported behaviors without protected content or private paths.
@@ -79,7 +79,7 @@ Next milestone outcome: one end-to-end rights-cleared playable Saturn route. Re-
 |-------------|-------|--------|
 | PROF-01 | Phase 1 | Complete |
 | PROF-02 | Phase 1 | Complete |
-| EVID-01 | Phase 2 | Pending |
+| EVID-01 | Phase 2 | Complete |
 | API-01 | Phase 1 | Complete |
 | FIT-01 | Phase 1 | Complete |
 | BUILD-01 | Phase 1 | Complete |
@@ -93,7 +93,7 @@ Next milestone outcome: one end-to-end rights-cleared playable Saturn route. Re-
 | MEDIA-03 | Phase 4 | Pending |
 | SAVE-01 | Phase 4 | Pending |
 | OUT-01 | Phase 1 | Complete |
-| RUN-01 | Phase 2 | Pending |
+| RUN-01 | Phase 2 | Complete |
 | RUN-02 | Phase 3 | Pending |
 | RUN-03 | Phase 3 | Pending |
 | RUN-04 | Phase 3 | Pending |

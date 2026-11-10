@@ -1,11 +1,15 @@
 ---
 phase: 02-bounded-sh-2-diagnostic-execution
-reviewed: 2026-11-10T03:27:42Z
+reviewed: 2026-11-10T03:50:27Z
 depth: deep
-partial_scope: false
-reviewed_commit: e1d98778cbb7293050f059af16462bf7b5d5f7be
-files_reviewed: 8
+partial_scope: true
+reviewed_commit: b905f3843515936c141550da947f9949505192f6
+files_reviewed: 12
 files_reviewed_list:
+  - include/virtuasaturn/core.h
+  - src/core.c
+  - tests/execution_contract.c
+  - tests/execution_overflow.c
   - src/headless.c
   - tests/headless_record.py
   - tests/fixtures/sh2-diagnostic/program.s
@@ -15,88 +19,70 @@ files_reviewed_list:
   - README.md
   - tests/fixtures/sh2-diagnostic/README.md
 findings:
-  critical: 1
-  warning: 4
+  critical: 0
+  warning: 0
   info: 0
-  total: 5
-status: issues_found
+  total: 0
+  necessity: 0
+status: clean
 ---
 
-# Phase 2 Code Review — Combined Scoped Evidence
+# Phase 2 Code Review — Combined Re-review
 
-**Reviewed:** 2026-11-10T03:27:42Z  
-**Depth:** deep within the assigned runner/fixture and integration scope  
-**Files Reviewed:** 8  
-**Status:** issues_found
+**Reviewed:** 2026-11-10T03:50:27Z  
+**Depth:** deep within the reviewed core and runner scope  
+**Files Reviewed:** 12  
+**Status:** clean for this scope
 
 ## Summary
 
-Reviewed the public headless runner, authored source/encoder/manifest, host record validator, and the now-written CMake and reproduction documentation against Plan 02-02 and its threat model. The fixture words and expected values are separately pinned in the test harness, manifest, and manual listing; I found no encoder/decoder code sharing or false semantic oracle in the current fixture. The runner bounds its image reads and dispatch work. One output-delivery failure can still return success, and four robustness defects affect input limits, numeric parsing, record validation, or default CMake configurations.
+The five runner/tooling findings from the prior review were independently checked against the named fix commits and current source. All five are addressed; no unresolved findings remain in this combined review scope. The public header and core implementation match their previously recorded fingerprints. The prior odd-PC guard observation is explicitly closed as a defensive invariant check with no demonstrated correctness defect; no synthetic unreachable-state test is needed.
 
-This is static review only. I did not build or run tests; the parent reports the canonical native check passed, which I have not independently verified. The runner/fixture changes are from `1501ca7c02c325292077386b50bac4ea60d8a73d`; CMake, README, fixture README, and the harness validation addition are committed at `e1d98778cbb7293050f059af16462bf7b5d5f7be`. This remains a partial report until the rest of the phase review and fresh verification are complete.
+This report re-reviews the authorized core and runner slices and their listed integration files. It does not claim that unlisted phase artifacts were independently reviewed. The canonical native, sanitizer, unspecified-build-type, optimized-Python, and negative-control results are recorded in `02-REVIEW-FIX.md`; I did not rerun builds or tests in this bounded re-review.
 
-## Critical Issues
+## Narrative Findings (AI reviewer)
 
-### CR-01: BLOCKER — failed JSON output can still return success
+No unresolved findings in the reviewed scope.
 
-**File:** `src/headless.c:366-416,539-554`  
-**Classification:** BLOCKER  
-**Issue:** Every JSON write in `print_record` ignores the `fputs`/`printf`/`putchar` result, and `diagnostic_main` sets a zero exit code solely from guest semantics and waiting. If stdout is redirected to a failing destination such as a full filesystem, the record can be truncated while the process exits successfully. This runner is the evidence-producing command, so its success status can claim completion without delivering the required record.
-**Fix:** Have record emission report write failures, explicitly `fflush(stdout)` before selecting the final exit code, and return nonzero if a write or flush fails.
+## Historical Findings and Dispositions
 
-## Warnings
+These identifiers preserve the original review history; the entries below are closed after current-source inspection.
 
-### WR-01: WARNING — numeric range check can wrap before validation
+| Prior finding | Fix and current evidence | Disposition |
+|---|---|---|
+| Runner `CR-01` — stdout failure could return success | `207217f` makes `print_record` return the result of `fflush`/`ferror` checks and makes `diagnostic_main` return failure when record delivery fails. `cd2589b` adds the closed-stdout negative control. | Fixed; verified in `src/headless.c:416,540-558` and the test at `tests/headless_record.py:304-323`. |
+| Runner `WR-01` — numeric range check narrowed before validation | `72aaeeb` compares `strtoull`'s value to the maximum before conversion. | Fixed; verified in `src/headless.c:177-182`. |
+| Runner `WR-02` — host fixture reads lacked bounds | `cd0f284` bounds source, manifest, candidate, generated-image, and fixture reads and adds over-limit controls. | Fixed; verified in `tests/headless_record.py:52-57,138-140,178-179,222-248` and `tests/fixtures/sh2-diagnostic/encode.py:55-60,91-99`. |
+| Runner `WR-03` — empty CMake build configuration failed validation | `3d98145` records `unspecified` when `$<CONFIG>` is empty. | Fixed; verified in `CMakeLists.txt:33-37`. |
+| Runner `WR-04` — optimized Python disabled record assertions | `1ae96bd` replaces bare asserts with explicit `require` checks and adds a `python -O` false-pass control. | Fixed; verified in `tests/headless_record.py:74-123,325-347`. |
 
-**File:** `src/headless.c:177-182`  
-**Classification:** WARNING  
-**Issue:** The parser narrows `strtoull`'s `unsigned long long` result to `uint64_t` before checking `maximum`. C permits `unsigned long long` to be wider than 64 bits even when `uint64_t` exists. On such a target, an input like `18446744073709551616` narrows to zero and is accepted as a valid zero budget instead of being rejected as out of range.
-**Fix:** Compare `value` against `(unsigned long long)maximum` before converting to `uint64_t` (or reject values above `UINT64_MAX` first).
+The earlier core report's `WR-01` noted that the odd-PC check is unreachable through current public PC mutations. On combined disposition, this is retained as a defensive invariant guard, not a correctness or security defect. It is not counted as a finding, and no test should bypass the public boundary to manufacture that state.
 
-### WR-02: WARNING — host fixture tooling reads caller-selected files without a size bound
+## Verification Evidence
 
-**File:** `tests/headless_record.py:116-119`; `tests/fixtures/sh2-diagnostic/encode.py:54-59,87-90`  
-**Classification:** WARNING  
-**Issue:** The harness reads an explicitly supplied `--fixture` completely into memory before checking its 38-byte expected length. The encoder likewise reads the complete `--source` before enforcing its 4096-byte encoded-image limit, and `--check` reads its candidate output completely. Large files can exhaust memory despite the image-size limit; the limit currently applies only after the unbounded reads/parsing.
-**Fix:** Apply explicit source/candidate byte limits before allocation or use bounded streaming reads. Add over-limit controls for the CLI paths.
+Per `02-REVIEW-FIX.md`, the fix workflow reports passing native and ASan/UBSan canonical checks, a fresh no-build-type configure/build/CTest run, an optimized Python validator run, and negative controls for output failure and over-limit inputs. This re-review inspected the implementation and controls but did not independently execute those commands.
 
-### WR-03: WARNING — CTest rejects a valid unspecified single-config build
+## Revision Fingerprints
 
-**File:** `CMakeLists.txt:33-37`; `tests/headless_record.py:67-72`  
-**Classification:** WARNING  
-**Issue:** For a single-configuration CMake generator with no `CMAKE_BUILD_TYPE`, `$<CONFIG>` expands to an empty string. The C runner records that empty configuration, but the harness now requires every build field except `c_standard` to be nonempty. A plain `cmake -S . -B build` followed by build and CTest therefore fails even though CMake permits that configuration. The canonical script sets `Debug`, so it does not exercise this valid configuration.
-**Fix:** Encode an explicit `unspecified` configuration when `$<CONFIG>` is empty, or let the validator accept an empty configuration as the CMake no-build-type case.
-
-### WR-04: WARNING — optimization disables the complete-record assertions
-
-**File:** `tests/headless_record.py:61-96`  
-**Classification:** WARNING  
-**Issue:** `validate_raw_record` uses bare Python `assert` statements for schema, identity, semantics, timing, and output checks. Python removes these statements under `-O` or `PYTHONOPTIMIZE`, so the test can accept a structurally wrong or semantically false successful record in those environments. CMake inherits the caller's environment, so this can affect the canonical CTest run as well.
-**Fix:** Replace bare assertions with `unittest.TestCase` assertions or explicit checks that raise `AssertionError` regardless of optimization mode. Add an optimized-interpreter control if the harness supports that environment.
-
-## Revision Identity
-
-Reviewed `HEAD` was `e1d98778cbb7293050f059af16462bf7b5d5f7be`; the runner/fixture slice first landed in `1501ca7c02c325292077386b50bac4ea60d8a73d`. All reviewed files were clean at the final fingerprint check. SHA-256 fingerprints:
+The reviewed head is `b905f3843515936c141550da947f9949505192f6`. The header/core SHA-256 values are unchanged from `02-CORE-REVIEW.md`; current fingerprints for the combined reviewed files are:
 
 | File | SHA-256 |
 |---|---|
-| `src/headless.c` | `d0c61bd4d552f547d8866fedd6cfd1eb6f4601b1be9c8c1931ccf5eb64b289bd` |
-| `tests/headless_record.py` | `b78c075d667cc395c0ec994f5c0b4a332c762e29d204f41f2dd84e2b57bd1cde` |
+| `include/virtuasaturn/core.h` | `2a48a9228e01021509dcc9f5d5d22d0e4ca74ad89978d366fa3e1aa51f1c59e8` |
+| `src/core.c` | `0e4e545cb34a130b83892abd9abaacb06d554d4903ff55651f3bb9f24b813e73` |
+| `tests/execution_contract.c` | `3634f4b38758b51d1110603c959e5f3997bef8515c1fd9e7fb507c42ac1682b7` |
+| `tests/execution_overflow.c` | `c07c725122dd2f32a25d4a0d39c340a3cb8480ce82dcb14531c59b9dae48e37e` |
+| `src/headless.c` | `0e89c6450057eff90f4eba742b8ab77bb9a980cee1ec81c41f15164e45164f41` |
+| `tests/headless_record.py` | `4745729794a99b547bc9528b754dac378c41f8a4328ca12e044f0a0451dc746f` |
 | `tests/fixtures/sh2-diagnostic/program.s` | `758e7648c50a42bdbe3d682834e026017cd5a0ac11ce05e2a27b050e83f76163` |
-| `tests/fixtures/sh2-diagnostic/encode.py` | `960342d3b4b10f3ff19a2859db9120e50ce2b4962ff03f08bf1b4f8a01d79832` |
+| `tests/fixtures/sh2-diagnostic/encode.py` | `0db3b5c0d8d089d2c8815485a332bc4a1e8a86596fd0e5eb23aff6ccecd35c9f` |
 | `tests/fixtures/sh2-diagnostic/manifest.json` | `cf164d370b9c619142ffd4b86415d9853c43531ec4004b4e17829fc6da76be16` |
-| `CMakeLists.txt` | `450e3d5a8702823243c427b9fa561345aa5180d5965264499f4ecc53a1753760` |
+| `CMakeLists.txt` | `bc2ea19bf6c6e1a7271ac4b6405baff4148d9a419ea750f0d2c0eeb1f2724c40` |
 | `README.md` | `c644c3e1ff40b8ef3ecc3bf753278777a4d86dadb4931cacae689880ae99ba28` |
 | `tests/fixtures/sh2-diagnostic/README.md` | `19fb5d39082dba766d528894698641d5509daf96f0eda0d0a408a20a9f9957c2` |
 
-The unchanged public header and core implementation retain the fingerprints recorded in [the core review](02-CORE-REVIEW.md).
-
 ---
 
-_Reviewed: 2026-11-10T03:27:42Z_  
-_Reviewer: gsd-code-reviewer (partial runner/fixture review)_  
-_Depth: deep within assigned scope_
-
-## Combined review disposition
-
-The unchanged core/header and contract tests were independently reviewed in `02-CORE-REVIEW.md`; recorded identities are reused. Its odd-PC-guard observation is retained as a defensive invariant check: no erroneous behavior, missing requirement, new test or guest-control-flow feature follows. The five runner/tooling findings remain open and require fixes before phase verification. Final fresh combined build and bounded changed-file re-review remain pending.
+_Reviewed: 2026-11-10T03:50:27Z_  
+_Reviewer: gsd-code-reviewer (bounded combined re-review)_  
+_Depth: deep within reviewed scope_
