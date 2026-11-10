@@ -38,7 +38,7 @@ The selected route follows [research synthesis](research/SUMMARY.md) and the 24 
 
 ### Phase 6: Direct-load Profile and SH-2 Tracer
 **Goal**: A public C caller can load an original SH-2 tracer into a distinct direct-load profile and observe bounded guest execution with explicit state, stops and refusals.
-**Depends on**: Phase 5 (completed v1.0 package and diagnostic baseline)
+**Depends on**: None in the active milestone (uses the completed v1.0 package and diagnostic baseline)
 **Requirements**: PROF-03, LOAD-01, CORE-05, CORE-06
 **Success Criteria** (what must be TRUE):
   1. An integrator can query the new profile's CPU/device subset, entry/reset state, available outputs and unsupported behavior, with area/firmware uncertainty separate from video timing and diagnostic claims unchanged.
