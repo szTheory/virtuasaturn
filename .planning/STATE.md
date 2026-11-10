@@ -2,14 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: Rights-cleared playable Saturn route
-status: planning
-last_updated: "2026-11-10T15:13:10Z"
+current_phase: 06
+current_phase_name: Direct-load Profile and SH-2 Tracer
+status: executing
+stopped_at: Completed 06-01-PLAN.md
+last_updated: "2026-11-10T17:01:54.257Z"
 last_activity: 2026-11-10
+last_activity_desc: Phase 06 execution started
+state_head: fa6060cdd9c661d1751d5e605ef8a4f1426e3e02
 progress:
   total_phases: 5
   completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
+  total_plans: 3
+  completed_plans: 1
   percent: 0
 ---
 
@@ -20,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-10)
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 6 direct-load profile and SH-2 tracer; five-phase v1.1 roadmap ready for autonomous discussion, focused research and planning.
+**Current focus:** Phase 06 — Direct-load Profile and SH-2 Tracer
 
 ## Current Position
 
-Phase: 6 of 10 (Direct-load Profile and SH-2 Tracer; first of five active milestone phases)
-Plan: 0 of TBD in current phase
-Status: Ready to discuss and plan; implementation not started
-Last activity: 2026-11-10 — v1.1 roadmap created; all 24 requirements assigned once
+Phase: 06 (Direct-load Profile and SH-2 Tracer) — EXECUTING
+Plan: 2 of 3
+Status: Ready to execute
+Last activity: 2026-11-10 — Phase 06 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -35,6 +40,11 @@ Progress: [░░░░░░░░░░] 0%
 
 **Active milestone:** 0 completed phases, 0 created/completed plans; durations and trend not measured.
 **Prior milestone:** 8 completed plans across Phases 1–5 (2/2/2/1/1); aggregate duration not measured. Retained recent plan observations: 02-01 24 min/3 tasks/10 files; 03-01 11 min/3/10; 03-02 24 min/3/14; 04-01 10 min/3/10; 05-01 18 min/3/10. These are historical observations, not v1.1 estimates.
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 06 P01 | 37 min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -49,6 +59,9 @@ Full decisions and verified v1.0 contracts remain in [PROJECT.md](PROJECT.md), [
 - v1.1 selects one original silent SH-2 game, distinct direct-RAM-load profile, source-gated VDP2 NBG0 and SMPC INTBACK, native AppKit and relocated public Release consumer. No SDK/firmware/CD/SDL runtime is required. Keep host clocks/files/physical input/presentation outside the deterministic machine.
 - Phase 6 establishes a generic execution tracer and validates build-only pinned GNU SH tools/source facts first; Phase 9 completes final-game EVID-02 provenance. Useful regressions, bounded public observations, refusals and sanitizers begin early; Phase 10 owns final qualification. No preliminary tracer completes the final game requirement.
 - Owner delegated this milestone through discussion/research/planning, implementation/review/verification, scoped fixes/bounded retests, local commits, audit and local closeout. Routine phase/scope bookkeeping needs no repeated acknowledgment; a new milestone remains a scope boundary. See [AUTONOMY.md](AUTONOMY.md).
+- [Phase 06]: The direct-load profile uses a private 1 MiB WorkRAM-H backing, 64 KiB image cap, canonical/cache-through aliases, and a reserved 64 KiB stack without assuming 32 MiB mirroring.
+- [Phase 06]: The original tracer uses offline pinned GNU Binutils 2.47.20260726 with manual-derived opcode/result expectations and explicit source/tool provenance.
+- [Phase 06]: Plan 06-01 is a partial Phase 6 slice; CPU expansion, full fixture execution and headless evidence remain open.
 
 ### Pending Todos
 
@@ -72,8 +85,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-10
-Stopped at: v1.1 roadmap ready; Phase 6 discussion/research/planning next
+Last session: 2026-11-10T17:01:54.241Z
+Stopped at: Completed 06-01-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
