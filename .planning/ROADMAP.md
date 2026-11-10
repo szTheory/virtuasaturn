@@ -3,7 +3,7 @@
 ## Milestones
 
 - ✅ **v1.0 Diagnostic Proof** — Phases 1–5 completed locally 2026-11-10. Engineering evidence only; no software release/tag.
-- 🚧 **v1.1 Rights-cleared playable Saturn route** — Phases 6–10 planned; no implementation complete.
+- 🚧 **v1.1 Rights-cleared playable Saturn route** — Phases 6–7 complete; Phases 8–10 in progress/preparation.
 
 ## Completed Scope
 
@@ -29,7 +29,7 @@ The selected route follows [research synthesis](research/SUMMARY.md) and the 24 
 ## Phases
 
 - [x] **Phase 6: Direct-load Profile and SH-2 Tracer** - Run a reproducibly assembled original guest with bounded, independently observed semantics. (completed 2026-11-10)
-- [ ] **Phase 7: Guest-configured VDP2 Frames** - Copy and verify raw pixels produced from guest-written display state.
+- [x] **Phase 7: Guest-configured VDP2 Frames** - Copy and verify raw pixels produced from guest-written display state. (completed 2026-11-10)
 - [ ] **Phase 8: Guest-visible SMPC Pad** - Observe deterministic press, hold and release through the guest's controller protocol.
 - [ ] **Phase 9: Original Game and AppKit Play** - Play, finish and restart guest-owned gameplay in a visible native window.
 - [ ] **Phase 10: Installed Playable-route Qualification** - Reproduce the real AppKit route through an installed, relocated public C package and failure-sensitive checks.
@@ -63,7 +63,7 @@ Plans:
   1. Starting from the declared reset state, an original guest configures the admitted NBG0 bitmap registers and backing memory and produces the selected visible image without host display setup or substitute drawing.
   2. A public C caller can copy a frame into owned storage with explicit pixel format, dimensions, row stride and frame identity; unavailable, invalid and short-buffer requests preserve all specified machine, metadata and destination state.
   3. Independent expectations establish geometry, pixel order, representative colors, blank/reset behavior and explicit unsupported-mode response through guest-authored state, rather than a digest or VRAM dump alone.
-**Plans**: 2/2 plans executed
+**Plans**: 2/2 plans complete
 
 Plans:
 - [x] 07-01-PLAN.md — Guest-driven raw NBG0 frame, offline fixture and transactional deterministic public contract
@@ -97,7 +97,12 @@ Plans:
   3. A user can launch a visible native AppKit window that presents copied guest frames with a clear objective/control map and readable failure states, use mapped keyboard state, lose focus or reset without stuck held keys, and close with bounded shutdown.
   4. Automated integration exercises the actual AppKit window/view/responder path with synthetic press/release, bitmap capture, guest progress, terminal result, restart and close; evidence identifies the unobserved physical keyboard and monitor scanout boundary.
   5. Varying host pacing, rendering and scaling while holding guest input and guest-time requests fixed preserves guest results and raw frames; the host contains no substitute gameplay or guest-frame drawing.
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 09-01-PLAN.md — Reproducible original guest game and independent public-C fixed-schedule evidence
+- [ ] 09-02-PLAN.md — Native AppKit public consumer, real responder/view capture and bounded automation
+
 **UI hint**: yes
 **Evidence boundary**: Verify actual native view capture and responder delivery rather than a second host rendering path. Automate observable software behavior before considering human UAT; physical keyboard delivery, monitor scanout and hardware accuracy remain unknown. Original local authorship/provenance does not resolve project publication or license choices.
 
@@ -123,19 +128,19 @@ Use tracer-first vertical increments with observable guest output, source-derive
 
 ## Progress
 
-**Execution Order:** 6 → 7 → 8 → 9 → 10. Plans are uncreated; no phase has started implementation.
+**Execution Order:** 6 → 7 → 8 → 9 → 10. Phases 6–7 are verified; Phase 8 has a checked plan ready to execute.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 6. Direct-load Profile and SH-2 Tracer | 3/3 | Complete    | 2026-11-10 |
-| 7. Guest-configured VDP2 Frames | 2/2 | In Progress | - |
+| 7. Guest-configured VDP2 Frames | 2/2 | Complete    | 2026-11-10 |
 | 8. Guest-visible SMPC Pad | 0/TBD | Not started | - |
 | 9. Original Game and AppKit Play | 0/TBD | Not started | - |
 | 10. Installed Playable-route Qualification | 0/TBD | Not started | - |
 
 ## Limits and Next Action
 
-Continue Phase 6 discussion, focused research and planning autonomously, then the authorized milestone's implementation, reviews, verification, audit and local closeout. Routine phase boundaries need no repeated owner acknowledgment; a new milestone remains a separate scope decision.
+Continue the checked Phase 8 plan, then the authorized milestone's remaining implementation, reviews, verification, audit and local closeout. Routine phase boundaries need no repeated owner acknowledgment; a new milestone remains a separate scope decision.
 
 This route does not qualify normal IPL/firmware/CD/retail boot, audio, broad devices/platforms, hardware timing, physical keyboard/monitor delivery or LibFuturo adoption. Current LibFuturo source/contract evidence remains unavailable and blocks adoption only. Later milestones broaden verified accuracy, hosts, peripherals and measured performance.
 

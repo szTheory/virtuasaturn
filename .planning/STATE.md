@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: Rights-cleared playable Saturn route
-current_phase: 7
-current_phase_name: Guest-configured VDP2 Frames
-status: verifying
-stopped_at: Completed 07-02-PLAN.md; Phase 7 independent review and goal verification pending
-last_updated: "2026-11-10T20:44:58.777Z"
+current_phase: 08
+current_phase_name: Guest-visible SMPC Pad
+status: executing
+stopped_at: Phase 7 complete, ready to execute Phase 08
+last_updated: "2026-11-10T21:04:38.946Z"
 last_activity: 2026-11-10
-last_activity_desc: Plan 07-02 executed; Phase 7 independent review and goal verification pending
-state_head: 7c11ed47a7701ffaf6647a2d4c3f7b1979f9bd1f
+last_activity_desc: Phase 7 complete, transitioned to Phase 08
+state_head: a39ac7694bbdd0848c3d5ee39a751d58e024f784
 progress:
   total_phases: 5
-  completed_phases: 1
-  total_plans: 6
+  completed_phases: 2
+  total_plans: 7
   completed_plans: 5
-  percent: 20
+  percent: 40
 ---
 
 # Project State
@@ -25,20 +25,20 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-10)
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 7 — Guest-configured VDP2 Frames
+**Current focus:** Phase 8 — Guest-visible SMPC Pad
 
 ## Current Position
 
-Phase: 7 — Guest-configured VDP2 Frames
-Plan: 2 of 2
-Status: Plans executed — independent phase review and verification pending
-Last activity: 2026-11-10 — Plan 07-02 installed frame observations passed native and sanitizer checks
+Phase: 08 — Guest-visible SMPC Pad
+Plan: Not started
+Status: Ready to execute
+Last activity: 2026-11-10 — Phase 7 complete, transitioned to Phase 08
 
-Progress: [██░░░░░░░░] 20%
+Progress: [████░░░░░░] 40%
 
 ## Performance Metrics
 
-**Active milestone:** 1 completed phase, 5 executed plans; Phase 7 has 2 of 2 plan summaries and awaits independent phase review/verification.
+**Active milestone:** 2 completed phases, 5 completed plans; Phase 7 raw-frame evidence and closed review dispositions are linked from its verification report. Phase 8 has one checked plan ready to execute.
 **Prior milestone:** 8 completed plans across Phases 1–5 (2/2/2/1/1); aggregate duration not measured. Retained recent plan observations: 02-01 24 min/3 tasks/10 files; 03-01 11 min/3/10; 03-02 24 min/3/14; 04-01 10 min/3/10; 05-01 18 min/3/10. These are historical observations, not v1.1 estimates.
 **Per-Plan Metrics:**
 
@@ -73,6 +73,7 @@ Full decisions and verified v1.0 contracts remain in [PROJECT.md](PROJECT.md), [
 - [Phase 07]: Frames publish at 1024 cumulative attempted dispatches; this synthetic policy is independent of host call chunking and hardware timing.
 - [Phase 07]: Preserve unsupported JMP; use existing JSR to observe RAM-only device fetch refusal.
 - [Phase 07]: Reuse one relocated consumer/package installation with separate video and legacy diagnostic negative controls.
+- [Phase 07]: Review corrected source-defined register masks; independent tests expose bit-15 masking and partial long-write effects. All current review findings are closed.
 
 ### Pending Todos
 
@@ -82,7 +83,7 @@ None yet.
 
 - LibFuturo current-contract evidence is unavailable; record unknown fields without claiming fit or blocking native work.
 - Phase 6 direct-load/tracer software behavior is verified. Final game provenance and playable qualification remain required in Phases 9–10. Normal IPL/firmware/CD boot remains deferred.
-- Phase 6 resolved local GNU tooling, fixture opcodes and bounded CPU/load semantics. Phases 7–8 must resolve exact VDP2/SMPC masks, aliases, access/cycle/command semantics and deterministic frame/input policy before related code; no guessed hardware behavior.
+- Phase 7 VDP2 source gate, implementation and independent review/coverage/security/goal checks are complete. Phase 8 source and adversarial gates resolve its narrow peripheral-only INTBACK path and explicit one-tick polling model; implementation and observations remain next. No hardware timing/IRQ or undocumented physical alias admission is inferred.
 - Phase 6 independent code, coverage, security and goal reviews are complete; the code review findings were fixed. Continue independent reviews for later phase changes. Automated AppKit responder/view capture can qualify software behavior, not physical keyboard delivery, scanout or hardware timing.
 - Protected firmware/media/saves/cartridge/SDK/test content, owner files/hardware, private information, paid services, license, visibility, first publication, hosted/public CI and release remain explicit owner stops under AUTONOMY.md. No missing right, authority or risk is accepted; these stops do not block local original-program work.
 
@@ -96,10 +97,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-10T20:44:58.725Z
-Stopped at: Completed 07-02-PLAN.md; Phase 7 independent review and goal verification pending
+Last session: 2026-11-10T21:05:44+00:00
+Stopped at: Phase 7 complete, ready to execute checked Phase 8 plan
 Resume file: None
 
 ## Operator Next Steps
 
-- Orchestrator completes Phase 7 independent review and goal verification before any transition. No owner-input blocker or user action is needed; preserve explicit stops and research gates.
+- Agent continues the checked Phase 8 plan, then the remaining authorized milestone through local audit/closeout. No owner-input blocker or user action is needed; preserve explicit rights, hardware and publication stops.

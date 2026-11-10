@@ -2,7 +2,7 @@
 
 ## What This Is
 
-VirtuaSaturn is a new Sega Saturn emulator for people who want faithful play and for developers integrating a portable deterministic core. It will make support claims against named machine, firmware, area, video timing, media, peripheral, build and evidence profiles. The native C17 core executes an original bounded SH-2 diagnostic through copied images and guest-memory observations on one macOS arm64 environment. A separate shared diagnostic profile now executes two SH-2 contexts, a bounded source-supported WorkRAM-H to VDP1-VRAM transfer and guest-observed logical input. The shared profile also exposes a bounded copied host-native media channel with transactional lifecycle and explicit unsupported persistence. Synthetic time, typed stops/refusals, independent semantic results and failure-sensitive repeatability evidence are verified; Saturn hardware timing, retail boot, A/V and playable profiles remain unqualified.
+VirtuaSaturn is a new Sega Saturn emulator for people who want faithful play and for developers integrating a portable deterministic core. It will make support claims against named machine, firmware, area, video timing, media, peripheral, build and evidence profiles. The native C17 core executes an original bounded SH-2 diagnostic through copied images and guest-memory observations on one macOS arm64 environment. A separate shared diagnostic profile now executes two SH-2 contexts, a bounded source-supported WorkRAM-H to VDP1-VRAM transfer and guest-observed logical input. The shared profile also exposes a bounded copied host-native media channel with transactional lifecycle and explicit unsupported persistence. The separate direct-load profile now also produces copied 320×224 RGB555 frames from guest-configured VDP2 NBG0 bitmap state, with independent public and relocated-consumer pixel/refusal observations. Synthetic time, typed stops/refusals and repeatability are verified; Saturn hardware timing, retail boot, audio and playable host behavior remain unqualified.
 
 ## Completed Engineering Milestone: v1.0 Diagnostic Proof
 
@@ -37,6 +37,8 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 ## Requirements
 
 ### Validated
+
+- ✓ Guest-configured NBG0 bitmap, atomic copied RGB555 frame API, independent public/installed pixel and boundary observations — Phase 7; synthetic frame policy only.
 
 - ✓ Distinct bounded direct-load profile and original GNU-assembled SH-2 tracer through the public C API, independent guest-memory results, initialized reload state and sensitive headless controls — Phase 6; software-only synthetic-time evidence.
 
@@ -107,11 +109,12 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 | Diagnostic time and wait boundary | One synthetic tick per attempted dispatch; SLEEP waiting only, no interrupt wake/resume; reconcile private PC against manual before adding resume | Phase 2 verified within named subset |
 | Shared diagnostic profile | Fixed input/SCU/master/slave timestamp policy, actual four-byte source-memory transfer and guest reads; separate from Phase2 dispatch ticks | Phase3 verified within bounded windows; hardware/SMPC/interrupt/SCU-register claims unavailable |
 | Native media boundary | Copied bounded metadata/bytes, instance-scoped monotonic tickets and distinct mount generation; reset/load retain mount and invalidate work | Phase4 verified; no guest CD protocol, parser, durable backup or snapshot support |
+| Direct-load raw video | Source-supported zero-scroll RGB555 NBG0 bitmap; 1024-attempt publication is synthetic policy | Phase 7 verified through public and relocated consumers; masks independently corrected/reviewed |
 | Local Phase 1 commits on main | Owner explicitly approved reviewed source and remaining local closeout after automatic review stop | Accepted for this scope; no push/publication authorization |
 
 ## Current State
 
-The local C17/CMake/CTest engineering proof is complete on the observed native macOS arm64 tuple, including ASan/UBSan core/runtime-link evidence and a copied Release/NDEBUG consumer. Milestone v1.1 has a five-phase roadmap. Phase 6 is verified: the separate direct-load profile executes the original tracer with bounded generic SH-2 semantics, explicit stops/refusals and reset state; Phase 7 begins guest-configured VDP2 frames. The [milestone audit](milestones/v1.0-MILESTONE-AUDIT.md) and [qualification report](../docs/qualification.md) preserve exact coverage, observations, limits and conditional next-route research. The completed diagnostic/tracer scopes have no open blocking finding; video, SMPC input, game/host and final playable-route qualification remain active milestone work. API/fit document semantics remain completed independent manual review rather than fake automated prose checks.
+The local C17/CMake/CTest engineering proof is complete on the observed native macOS arm64 tuple, including ASan/UBSan core/runtime-link evidence and a copied Release/NDEBUG consumer. Milestone v1.1 has a five-phase roadmap. Phase 6 is verified: the separate direct-load profile executes the original tracer with bounded generic SH-2 semantics, explicit stops/refusals and reset state; Phase 7 is verified: guest-written VDP2 state yields independent copied raw-frame observations, with reviewed register masks and atomic refusals; Phase 8 begins the source-gated SMPC pad path. The [milestone audit](milestones/v1.0-MILESTONE-AUDIT.md) and [qualification report](../docs/qualification.md) preserve exact coverage, observations, limits and conditional next-route research. The completed diagnostic/tracer scopes have no open blocking finding; SMPC input, game/host and final playable-route qualification remain active milestone work. API/fit document semantics remain completed independent manual review rather than fake automated prose checks.
 
 LibFuturo currentness, lawful playable content/boot, hardware evidence, broader hosts and the owner publication/license/visibility/software-version/release choices remain unresolved. No tag or publication follows automatically. Core value, portability/small-dependency direction and explicit stops remain unchanged; there is no business-context section to revise.
 
@@ -120,4 +123,4 @@ LibFuturo currentness, lawful playable content/boot, hardware evidence, broader 
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-11-10 after Phase 6 verification*
+*Last updated: 2026-11-10 after Phase 7 verification*
