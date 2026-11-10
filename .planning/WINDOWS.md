@@ -2,9 +2,9 @@
 schema_version: 1
 open_count: 1
 waived_count: 0
-fixed_count: 8
-total_count: 9
-last_updated: 2026-11-10T21:19:36.435Z
+fixed_count: 10
+total_count: 11
+last_updated: 2026-11-10T22:31:26.004Z
 ---
 
 # Broken Windows Ledger
@@ -24,6 +24,8 @@ last_updated: 2026-11-10T21:19:36.435Z
 | 7 | 04 | deviation | include/virtuasaturn/core.h |  | Clarified media_read output-size and destination disjoint storage precondition; resolved in header/docs. | fixed |  | 2026-11-10T06:15:21.368Z | 2026-11-10T06:15:38.298Z |
 | 8 | 07 | deviation | tests/vdp2_frame_contract.c |  | Resolved: use existing JSR instead of extending JMP to observe device fetch refusal. | fixed |  | 2026-11-10T20:37:39.997Z | 2026-11-10T20:38:06.402Z |
 | 9 | 08 | deviation | .planning/phases/08-guest-visible-smpc-pad/08-01-SUMMARY.md |  | Expansion tasks 2 and 3 have final passed coverage; separate pre-implementation RED records were not retained. | open |  | 2026-11-10T21:19:36.435Z |  |
+| 10 | 09 | deviation | src/host/macos/appkit_host.m |  | Closed during native policy verification: avoid side effects in AppKit MIN macro operands to prevent uneven-budget underflow. | fixed |  | 2026-11-10T22:30:01.851Z | 2026-11-10T22:31:01.916Z |
+| 11 | 09 | deviation | tests/appkit_host_runner.py |  | Resolved: repeated AppKit process startup exhausted wrapper deadline; group compatible native failures without removing checks. | fixed |  | 2026-11-10T22:31:17.073Z | 2026-11-10T22:31:26.004Z |
 
 ````json
 [
@@ -142,6 +144,32 @@ last_updated: 2026-11-10T21:19:36.435Z
     "reason": "",
     "recorded_at": "2026-11-10T21:19:36.435Z",
     "resolved_at": null,
+    "milestone": "v1.1"
+  },
+  {
+    "id": 10,
+    "kind": "deviation",
+    "phase": "09",
+    "file": "src/host/macos/appkit_host.m",
+    "line": null,
+    "description": "Closed during native policy verification: avoid side effects in AppKit MIN macro operands to prevent uneven-budget underflow.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-10T22:30:01.851Z",
+    "resolved_at": "2026-11-10T22:31:01.916Z",
+    "milestone": "v1.1"
+  },
+  {
+    "id": 11,
+    "kind": "deviation",
+    "phase": "09",
+    "file": "tests/appkit_host_runner.py",
+    "line": null,
+    "description": "Resolved: repeated AppKit process startup exhausted wrapper deadline; group compatible native failures without removing checks.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-10T22:31:17.073Z",
+    "resolved_at": "2026-11-10T22:31:26.004Z",
     "milestone": "v1.1"
   }
 ]

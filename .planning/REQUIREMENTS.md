@@ -93,18 +93,18 @@ PLAY-01 normal boot is not silently redefined as direct loading.
 
 ### Native host usability
 
-- [ ] **HOST-02**: A user can launch the local macOS AppKit app and see the
+- [x] **HOST-02**: A user can launch the local macOS AppKit app and see the
   guest's copied raw frames in a visible window with a clear objective/control
   map and readable failure states; host code contains no substitute game logic
   or guest-frame drawing.
-- [ ] **HOST-03**: A user can operate the game through mapped keyboard state,
+- [x] **HOST-03**: A user can operate the game through mapped keyboard state,
   with focus loss and reset clearing held keys at the documented sampling
   boundary, and can close the app cleanly with bounded shutdown.
-- [ ] **HOST-04**: An automated AppKit integration run exercises actual
+- [x] **HOST-04**: An automated AppKit integration run exercises actual
   window/view/responder code with synthetic press/release, bitmap capture,
   guest progress, restart and close, recording exactly which software behavior
   it observes and the unobserved physical keyboard/monitor boundary.
-- [ ] **HOST-05**: A caller varying host render/pacing policy while holding
+- [x] **HOST-05**: A caller varying host render/pacing policy while holding
   guest input and guest-time requests fixed obtains identical guest results;
   wall-clock pacing and display scaling stay outside deterministic execution.
 
@@ -187,10 +187,10 @@ does not mark partial evidence complete or postpone cross-phase checks.
 | INPUT-04 | Phase 8 | Complete |
 | PLAY-02 | Phase 9 | Complete |
 | PLAY-03 | Phase 9 | Complete |
-| HOST-02 | Phase 9 | Pending |
-| HOST-03 | Phase 9 | Pending |
-| HOST-04 | Phase 9 | Pending |
-| HOST-05 | Phase 9 | Pending |
+| HOST-02 | Phase 9 | Complete |
+| HOST-03 | Phase 9 | Complete |
+| HOST-04 | Phase 9 | Complete |
+| HOST-05 | Phase 9 | Complete |
 | PKG-03 | Phase 10 | Pending |
 | PKG-04 | Phase 10 | Pending |
 | RUN-05 | Phase 10 | Pending |
