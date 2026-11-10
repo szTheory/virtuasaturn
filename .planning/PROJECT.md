@@ -4,6 +4,12 @@
 
 VirtuaSaturn is a new Sega Saturn emulator for people who want faithful play and for developers integrating a portable deterministic core. It will make support claims against named machine, firmware, area, video timing, media, peripheral, build and evidence profiles. The native C17 lifecycle/query core is implemented and verified on one macOS arm64 environment; guest execution and Saturn hardware profiles remain unimplemented/unqualified.
 
+## Current Milestone: v1.0 Diagnostic Proof
+
+**Goal:** An authored direct-diagnostic machine and independent installed-consumer proof across Phases 1–5.
+
+This is a reversible GSD engineering milestone identifier, not a software release version, publication decision, or license grant.
+
 ## Core Value
 
 Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.

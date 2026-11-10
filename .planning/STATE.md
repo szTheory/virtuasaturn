@@ -1,5 +1,7 @@
 ---
 gsd_state_version: "1.0"
+milestone: v1.0
+milestone_name: Diagnostic Proof
 current_phase: 2
 current_phase_name: Bounded SH-2 Diagnostic Execution
 status: planning
