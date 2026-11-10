@@ -2,6 +2,11 @@
 #define VIRTUASATURN_CORE_H
 
 #include <stdint.h>
+#include <stddef.h>
+
+#define VS_DIAGNOSTIC_MEMORY_CAPACITY ((size_t)4096)
+#define VS_DIAGNOSTIC_IMAGE_CAPACITY ((size_t)4096)
+#define VS_DIAGNOSTIC_TICKS_PER_CALL UINT64_C(4096)
 
 /*
  * This is a source-level API; no stable binary ABI is promised. Callers own
@@ -16,8 +21,40 @@ typedef enum {
     VS_OK = 0,
     VS_INVALID_ARGUMENT,
     VS_UNSUPPORTED,
-    VS_OUT_OF_MEMORY
+    VS_OUT_OF_MEMORY,
+    VS_LIMIT_EXCEEDED,
+    VS_OVERFLOW
 } vs_status;
+
+typedef enum {
+    VS_ADVANCE_STOP_BUDGET_EXHAUSTED = 0,
+    VS_ADVANCE_STOP_NO_IMAGE,
+    VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT,
+    VS_ADVANCE_STOP_GUEST_FAULT
+} vs_advance_stop_reason;
+
+typedef enum {
+    VS_GUEST_FAULT_NONE = 0,
+    VS_GUEST_FAULT_FETCH_ALIGNMENT,
+    VS_GUEST_FAULT_FETCH_RANGE,
+    VS_GUEST_FAULT_DATA_ALIGNMENT,
+    VS_GUEST_FAULT_DATA_RANGE,
+    VS_GUEST_FAULT_UNKNOWN_OPCODE
+} vs_guest_fault_kind;
+
+typedef struct {
+    uint64_t requested_ticks;
+    uint64_t consumed_ticks;
+    uint64_t total_ticks;
+    vs_advance_stop_reason stop_reason;
+    vs_guest_fault_kind fault_kind;
+    uint32_t fault_pc;
+    uint32_t fault_opcode;
+    uint32_t fault_address;
+    uint32_t fault_pc_valid;
+    uint32_t fault_opcode_valid;
+    uint32_t fault_address_valid;
+} vs_advance_result;
 
 typedef enum {
     VS_PROFILE_DIRECT_DIAGNOSTIC = 1
@@ -69,6 +106,21 @@ typedef struct {
 vs_status vs_instance_create(vs_profile_id profile_id, vs_instance **out_instance);
 vs_status vs_instance_reset(vs_instance *instance);
 vs_status vs_instance_get_state(const vs_instance *instance, vs_instance_state *out_state);
+/* Copies a bounded diagnostic image after validating its full range and entry. */
+vs_status vs_instance_load(vs_instance *instance,
+                           const uint8_t *bytes,
+                           size_t size,
+                           uint32_t load_address,
+                           uint32_t entry_address);
+/* Reads private diagnostic memory into caller-owned storage. */
+vs_status vs_instance_read_memory(const vs_instance *instance,
+                                  uint32_t address,
+                                  uint8_t *destination,
+                                  size_t size);
+/* Advances by at most the named per-call synthetic dispatch-tick limit. */
+vs_status vs_instance_advance(vs_instance *instance,
+                              uint64_t tick_budget,
+                              vs_advance_result *out_result);
 /* Frees an owned live handle and nulls its slot; a null handle is a no-op. */
 vs_status vs_instance_destroy(vs_instance **instance_slot);
 

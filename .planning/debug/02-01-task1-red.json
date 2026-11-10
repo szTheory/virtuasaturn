@@ -1,0 +1,10 @@
+{
+  "command": "./build/native/execution_contract",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..1\nnot ok 1 - copied image executes real SH-2 stores and waits on SLEEP\n# expected: copied load, stored big-endian value 7, and waiting stop\n# actual: vs_instance_load returned status 2\n",
+  "targetTest": "copied image executes real SH-2 stores and waits on SLEEP",
+  "targetFile": "tests/execution_contract.c",
+  "expected": "Copied image admission succeeds, execution stores the expected value, and SLEEP yields a waiting stop.",
+  "actual": "The target test compiled and ran but vs_instance_load returned VS_UNSUPPORTED (status 2), so the planned public load behavior is absent.",
+  "semanticAssessment": "Valid RED: the named target assertion ran and failed because the public execution API is still a deliberate unsupported stub. Build and fixture setup succeeded; no unrelated test or harness failure occurred."
+}

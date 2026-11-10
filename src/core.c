@@ -131,6 +131,42 @@ vs_status vs_instance_get_state(const vs_instance *instance, vs_instance_state *
     return VS_OK;
 }
 
+vs_status vs_instance_load(vs_instance *instance,
+                           const uint8_t *bytes,
+                           size_t size,
+                           uint32_t load_address,
+                           uint32_t entry_address)
+{
+    (void)instance;
+    (void)bytes;
+    (void)size;
+    (void)load_address;
+    (void)entry_address;
+    return VS_UNSUPPORTED;
+}
+
+vs_status vs_instance_read_memory(const vs_instance *instance,
+                                  uint32_t address,
+                                  uint8_t *destination,
+                                  size_t size)
+{
+    (void)instance;
+    (void)address;
+    (void)destination;
+    (void)size;
+    return VS_UNSUPPORTED;
+}
+
+vs_status vs_instance_advance(vs_instance *instance,
+                              uint64_t tick_budget,
+                              vs_advance_result *out_result)
+{
+    (void)instance;
+    (void)tick_budget;
+    (void)out_result;
+    return VS_UNSUPPORTED;
+}
+
 vs_status vs_instance_destroy(vs_instance **instance_slot)
 {
     if (instance_slot == NULL) {
