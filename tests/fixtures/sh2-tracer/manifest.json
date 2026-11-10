@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "fixture_name": "original-sh2-direct-load-semantic-tracer",
+  "scope": "Offline assembled fixture admission for the named direct-load WorkRAM-H software profile. This artifact does not claim full Saturn, board, area-code, video-timing, cache, firmware, IPL, disc, interrupt, or hardware coverage.",
+  "source_identity": {
+    "program": "tests/fixtures/sh2-tracer/program.s",
+    "program_sha256": "ecbe032bef2e4b38b6e6a3bf09409046d5038f3d6ef6543d73cd15f127f69cda",
+    "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
+    "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
+    "authorship": "Original assembly and numeric test data authored for this project; no SDK, firmware, retail disc, save, or third-party fixture content is included.",
+    "redistribution": "This provenance record does not make a public license grant for the fixture or its assembled output."
+  },
+  "toolchain_provenance": {
+    "name": "GNU Binutils sh-elf",
+    "version": "2.47.20260726",
+    "source_archive": "binutils-2.47.tar.xz",
+    "archive_url": "https://sourceware.org/pub/binutils/releases/binutils-2.47.tar.xz",
+    "archive_sha256": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+    "signature_trust": {
+      "detached_signature": "Verified locally against the GNU keyring used by the recorded tool research.",
+      "signer_fingerprint": "3A24BC1E8FB409FA9F14371813FCEF89DD9E3C4F",
+      "local_key_trust": "unknown"
+    },
+    "local_use": "Reuses the already-built repository-local tools. The builder performs no network access, download, install, or fallback assembler selection."
+  },
+  "recipe": {
+    "assembler": ["as-new", "--big", "--isa=sh2", "-o", "program.o", "program.s"],
+    "linker": ["ld-new", "-EB", "--build-id=none", "-T", "workram-h.ld", "-Map=program.map", "-o", "program.elf", "program.o"],
+    "raw_image": ["objcopy", "-O", "binary", "-S", "program.elf", "program.bin"],
+    "inspection": ["objdump -h -d", "readelf -h -l -r -s"],
+    "offline_reproducibility": "The builder assembles and links twice in separate output subdirectories and requires identical ELF and raw-image digests."
+  },
+  "memory_contract": {
+    "elf_entry": "0x06004000",
+    "image_region_start": "0x06004000",
+    "image_capacity_bytes": 65536,
+    "direct_workram_h_canonical": ["0x06000000", "0x060fffff"],
+    "direct_workram_h_cache_through_alias": ["0x26000000", "0x260fffff"],
+    "alias_policy": "The fixture reads the same stored word through the selected cache-through software alias; this profile policy is not evidence for cache timing or hardware coherence.",
+    "result_range": ["0x06020000", "0x06020044"],
+    "stack_range": ["0x060f0000", "0x06100000"],
+    "stack_bytes": 65536,
+    "image_identity": {
+      "program_bin_bytes": 296,
+      "program_bin_sha256": "dc9f72fcd70ce75702df583c56f5424c7449a7567af2f5c76a241cbedad1eb7a",
+      "program_elf_sha256": "8d24fcc0a1ec789c77a3c6257da7da6f78dcf44d7621c6e6b07a51b5af711c96"
+    }
+  },
+  "expected_entry": "0x06004000",
+  "expected_results": [
+    {"address": "0x06020000", "value": "0x00000080", "meaning": "MOV immediate/register plus ADD immediate"},
+    {"address": "0x06020008", "value": "0xffffffff", "meaning": "MOV.B indirect store and signed indirect load"},
+    {"address": "0x06020010", "value": "0xffffff80", "meaning": "MOV.W indirect store and signed indirect load"},
+    {"address": "0x06020018", "value": "0x12345678", "meaning": "big-endian byte/word composition and canonical readback"},
+    {"address": "0x0602001c", "value": "0x12345678", "meaning": "readback through the cache-through alias"},
+    {"address": "0x06020020", "value": "0x0000002a", "meaning": "CMP/EQ, signed CMP/GE, T and conditional branch path"},
+    {"address": "0x06020024", "value": "0x00000002", "meaning": "BRA delay-slot marker"},
+    {"address": "0x06020028", "value": "0x00000005", "meaning": "BSR delay-slot marker"},
+    {"address": "0x0602002c", "value": "0x0000002a", "meaning": "BSR target result"},
+    {"address": "0x06020030", "value": "0x00000007", "meaning": "RTS delay-slot marker after BSR"},
+    {"address": "0x06020034", "value": "0x00000009", "meaning": "JSR delay-slot marker"},
+    {"address": "0x06020038", "value": "0x00000017", "meaning": "JSR target result"},
+    {"address": "0x0602003c", "value": "0x0000000b", "meaning": "RTS delay-slot marker after JSR"},
+    {"address": "0x06020040", "value": "0xffffff80", "meaning": "PC-relative MOV.W literal sign extension"}
+  ],
+  "golden_opcodes": [
+    {"word": "e07f", "mnemonic": "mov", "form": "MOV immediate"},
+    {"word": "6103", "mnemonic": "mov", "form": "MOV register"},
+    {"word": "7001", "mnemonic": "add", "form": "ADD immediate"},
+    {"word": "3a9c", "mnemonic": "add", "form": "ADD register"},
+    {"word": "2430", "mnemonic": "mov.b", "form": "MOV.B indirect store"},
+    {"word": "6540", "mnemonic": "mov.b", "form": "MOV.B indirect load"},
+    {"word": "2431", "mnemonic": "mov.w", "form": "MOV.W indirect store"},
+    {"word": "6541", "mnemonic": "mov.w", "form": "MOV.W indirect load"},
+    {"word": "2202", "mnemonic": "mov.l", "form": "MOV.L indirect store"},
+    {"word": "6322", "mnemonic": "mov.l", "form": "MOV.L indirect load"},
+    {"word": "9176", "mnemonic": "mov.w", "form": "MOV.W PC-relative literal"},
+    {"word": "d234", "mnemonic": "mov.l", "form": "MOV.L PC-relative literal"},
+    {"word": "3330", "mnemonic": "cmp/eq", "form": "CMP/EQ"},
+    {"word": "3533", "mnemonic": "cmp/ge", "form": "signed CMP/GE"},
+    {"word": "8901", "mnemonic": "bt", "form": "BT conditional branch"},
+    {"word": "8b01", "mnemonic": "bf", "form": "BF conditional branch"},
+    {"word": "a001", "mnemonic": "bra", "form": "BRA delayed branch"},
+    {"word": "b014", "mnemonic": "bsr", "form": "BSR delayed subroutine call"},
+    {"word": "410b", "mnemonic": "jsr", "form": "JSR @Rn delayed subroutine call"},
+    {"word": "000b", "mnemonic": "rts", "form": "RTS delayed return"},
+    {"word": "0009", "mnemonic": "nop", "form": "NOP"},
+    {"word": "001b", "mnemonic": "sleep", "form": "terminal SLEEP"}
+  ],
+  "delay_slot_oracles": [
+    {"label": "BRA", "branch_word": "a001", "branch_mnemonic": "bra", "slot_word": "e002", "slot_mnemonic": "mov"},
+    {"label": "BSR", "branch_word": "b014", "branch_mnemonic": "bsr", "slot_word": "e205", "slot_mnemonic": "mov"},
+    {"label": "JSR", "branch_word": "410b", "branch_mnemonic": "jsr", "slot_word": "e809", "slot_mnemonic": "mov"},
+    {"label": "RTS after BSR", "branch_word": "000b", "branch_mnemonic": "rts", "slot_word": "e507", "slot_mnemonic": "mov"},
+    {"label": "RTS after JSR", "branch_word": "000b", "branch_mnemonic": "rts", "slot_word": "ea0b", "slot_mnemonic": "mov"}
+  ],
+  "literal_words": [
+    {"address": "0x06004120", "bytes": "5678", "value": "0x5678", "consumer": "MOV.W PC-relative literal for endian composition"},
+    {"address": "0x06004122", "bytes": "ff80", "value": "0xff80", "consumer": "MOV.W PC-relative signed-load result"}
+  ],
+  "conditional_path_oracle": "At runtime the fixture establishes R3=-1, R5=-128 and R10=42. CMP/EQ R3,R3 sets T then takes BT; CMP/EQ R3,R5 clears T and does not take BT; signed CMP/GE R3,R5 sets T and does not take BF; signed CMP/GE R5,R3 clears T and takes BF. A later pair repeats non-taken BT and BF checks. These are independently derived from signed values and the documented SH-2 condition rules.",
+  "source_citations": [
+    {
+      "title": "Renesas SH-1/SH-2/SH-DSP Software Manual, Rev. 5.00",
+      "url": "https://www.renesas.com/en/document/mas/sh-1sh-2sh-dsp-software-manual",
+      "sections": ["3.2", "4.1", "6.1.8", "6.1.10", "6.1.12-13", "6.1.16", "6.1.26", "6.1.33-34", "6.1.52", "6.1.61"],
+      "use": "Instruction encodings, signed loads, big-endian memory, condition-bit rules and delayed control flow."
+    },
+    {
+      "title": "Sega SCU User's Manual, Third version, document ST-97-R5-072694",
+      "url": "https://antime.kapsi.fi/sega/files/ST-097-R5-072694.pdf",
+      "sections": ["1.2", "figures 1.3 and 1.5", "pages 4-6"],
+      "use": "Research citation for the WorkRAM-H capacity and the canonical/cache-through address windows; no manual content is reproduced here."
+    },
+    {
+      "title": "GNU Binutils 2.47 release announcement",
+      "url": "https://sourceware.org/pipermail/binutils/2026-July/150449.html",
+      "use": "Tool release provenance."
+    },
+    {
+      "title": "GNU assembler SH-dependent options",
+      "url": "https://sourceware.org/binutils/docs/as/SH-Dependent.html",
+      "use": "Assembler architecture and endianness options."
+    },
+    {
+      "title": "GNU linker scripts",
+      "url": "https://sourceware.org/binutils/docs/ld/Scripts.html",
+      "use": "Explicit image placement and bounds assertions."
+    },
+    {
+      "title": "GNU objcopy raw binary output",
+      "url": "https://sourceware.org/binutils/docs/binutils/objcopy.html",
+      "use": "Raw image generation and lowest-load-address span validation."
+    }
+  ]
+}
