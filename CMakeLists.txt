@@ -1,0 +1,49 @@
+cmake_minimum_required(VERSION 3.21)
+
+project(VirtuaSaturn LANGUAGES C)
+
+set(CMAKE_C_STANDARD 17)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+option(VS_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+
+if(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
+    add_compile_options(-Wall -Wextra -Wpedantic -Werror)
+else()
+    message(FATAL_ERROR "VirtuaSaturn requires a GNU or Clang C compiler with strict warning support")
+endif()
+
+if(VS_ENABLE_SANITIZERS)
+    if(NOT CMAKE_C_COMPILER_ID MATCHES "^(Clang|AppleClang)$")
+        message(FATAL_ERROR "VS_ENABLE_SANITIZERS requires a Clang C compiler with ASan and UBSan support")
+    endif()
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
+add_library(virtuasaturn STATIC src/core.c)
+target_include_directories(virtuasaturn
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+)
+
+add_executable(virtuasaturn-headless src/headless.c)
+target_link_libraries(virtuasaturn-headless PRIVATE virtuasaturn)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_test(NAME lifecycle_headless COMMAND virtuasaturn-headless)
+    set_tests_properties(lifecycle_headless PROPERTIES TIMEOUT 10)
+
+    add_executable(lifecycle_smoke tests/lifecycle_smoke.c)
+    target_link_libraries(lifecycle_smoke PRIVATE virtuasaturn)
+    add_test(NAME lifecycle_contract COMMAND lifecycle_smoke)
+    set_tests_properties(lifecycle_contract PROPERTIES TIMEOUT 10)
+
+    add_executable(profile_contract_tests tests/profile_contract.c)
+    target_link_libraries(profile_contract_tests PRIVATE virtuasaturn)
+    add_test(NAME profile_contract COMMAND profile_contract_tests profile)
+    add_test(NAME output_capabilities COMMAND profile_contract_tests outputs)
+    set_tests_properties(profile_contract output_capabilities PROPERTIES TIMEOUT 10)
+endif()

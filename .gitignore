@@ -1,0 +1,7 @@
+build/
+
+# Local GSD runtime state and search cache
+.claude/
+.planning/research/.cache/
+.planning/milestone.lock
+.planning/state.json
