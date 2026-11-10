@@ -7,6 +7,8 @@
 #define VS_DIAGNOSTIC_MEMORY_CAPACITY ((size_t)4096)
 #define VS_DIAGNOSTIC_IMAGE_CAPACITY ((size_t)4096)
 #define VS_DIAGNOSTIC_TICKS_PER_CALL UINT64_C(4096)
+#define VS_SHARED_INPUT_CAPACITY ((size_t)16)
+#define VS_SHARED_BUTTON_MASK UINT32_C(0x1fff)
 
 /* These diagnostic limits are model bounds, not Saturn memory or timing specs. */
 
@@ -58,11 +60,29 @@ typedef struct {
     uint32_t fault_pc_valid;
     uint32_t fault_opcode_valid;
     uint32_t fault_address_valid;
+    uint64_t consumed_instructions;
+    uint64_t total_instructions;
+    uint64_t consumed_scu_transfers;
+    uint32_t fault_cpu;
+    uint32_t fault_cpu_valid;
 } vs_advance_result;
 
 typedef enum {
-    VS_PROFILE_DIRECT_DIAGNOSTIC = 1
+    VS_PROFILE_DIRECT_DIAGNOSTIC = 1,
+    VS_PROFILE_SHARED_DIAGNOSTIC = 2
 } vs_profile_id;
+
+typedef struct {
+    uint64_t timestamp;
+    uint32_t buttons;
+} vs_input_event;
+
+typedef struct {
+    uint64_t timestamp;
+    uint32_t source_address;
+    uint32_t destination_address;
+    uint32_t byte_count;
+} vs_scu_transfer;
 
 typedef struct {
     /* All strings are immutable and borrowed for the lifetime of the process. */
@@ -118,6 +138,17 @@ vs_status vs_instance_load(vs_instance *instance,
                            size_t size,
                            uint32_t load_address,
                            uint32_t entry_address);
+/* Shared profile only: copied image at zero, two aligned entries in that image. */
+vs_status vs_instance_load_shared(vs_instance *instance, const uint8_t *bytes,
+                                  size_t size, uint32_t master_entry, uint32_t slave_entry);
+/* Copied atomic admission; absolute synthetic timestamps, before same-time CPU work.
+ * Logical active-high bits: Up,Down,Left,Right,Start,A,B,C,X,Y,Z,L,R (bits 0..12).
+ * This latch is diagnostic policy, not SMPC encoding. */
+vs_status vs_instance_schedule_input(vs_instance *instance,
+                                     const vs_input_event *events, size_t count);
+/* One pending aligned four-byte WorkRAM-H -> VDP1 VRAM copy; reads source when due. */
+vs_status vs_instance_schedule_scu_transfer(vs_instance *instance,
+                                            const vs_scu_transfer *transfer);
 /* Reads private big-endian guest bytes into caller-owned storage. A null destination
  * is valid only for a valid zero-length read; refusal writes no partial bytes.
  */

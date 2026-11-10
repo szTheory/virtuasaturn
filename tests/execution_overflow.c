@@ -22,7 +22,7 @@ static vs_advance_result sentinel_result(void)
     return (vs_advance_result){
         UINT64_C(0x11), UINT64_C(0x22), UINT64_C(0x33), VS_ADVANCE_STOP_GUEST_FAULT,
         VS_GUEST_FAULT_UNKNOWN_OPCODE, UINT32_C(0x44), UINT32_C(0x55), UINT32_C(0x66),
-        UINT32_C(0x77), UINT32_C(0x88), UINT32_C(0x99)
+        UINT32_C(0x77), UINT32_C(0x88), UINT32_C(0x99), 0, 0, 0, 0, 0
     };
 }
 
@@ -41,10 +41,10 @@ static int test_running_overflow(void)
     }
     instance->diagnostic_ticks = UINT64_MAX - UINT64_C(2);
     total_before = instance->diagnostic_ticks;
-    pc_before = instance->pc;
+    pc_before = instance->cpus[0].pc;
     if (vs_instance_advance(instance, UINT64_C(3), &result) != VS_OVERFLOW ||
         !result_is_sentinel(&result) || instance->diagnostic_ticks != total_before ||
-        instance->pc != pc_before || instance->registers[0] != UINT32_C(0)) {
+        instance->cpus[0].pc != pc_before || instance->cpus[0].registers[0] != UINT32_C(0)) {
         goto done;
     }
     passed = 1;
@@ -72,11 +72,11 @@ static int test_waiting_overflow(void)
     }
     instance->diagnostic_ticks = UINT64_MAX - UINT64_C(2);
     total_before = instance->diagnostic_ticks;
-    pc_before = instance->pc;
+    pc_before = instance->cpus[0].pc;
     result = sentinel_result();
     if (vs_instance_advance(instance, UINT64_C(3), &result) != VS_OVERFLOW ||
         !result_is_sentinel(&result) || instance->diagnostic_ticks != total_before ||
-        instance->pc != pc_before || !instance->waiting_for_interrupt) {
+        instance->cpus[0].pc != pc_before || !instance->cpus[0].waiting_for_interrupt) {
         goto done;
     }
     passed = 1;
@@ -105,12 +105,12 @@ static int test_faulted_overflow(void)
     }
     instance->diagnostic_ticks = UINT64_MAX - UINT64_C(2);
     total_before = instance->diagnostic_ticks;
-    pc_before = instance->pc;
+    pc_before = instance->cpus[0].pc;
     fault_before = instance->fault;
     result = sentinel_result();
     if (vs_instance_advance(instance, UINT64_C(3), &result) != VS_OVERFLOW ||
         !result_is_sentinel(&result) || instance->diagnostic_ticks != total_before ||
-        instance->pc != pc_before || instance->fault.kind != fault_before.kind ||
+        instance->cpus[0].pc != pc_before || instance->fault.kind != fault_before.kind ||
         instance->fault.pc != fault_before.pc || instance->fault.opcode != fault_before.opcode ||
         instance->fault.opcode_valid != fault_before.opcode_valid) {
         goto done;

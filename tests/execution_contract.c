@@ -222,7 +222,7 @@ static int test_no_image_and_advance_preflight(void)
     vs_advance_result result = {
         UINT64_C(0x11), UINT64_C(0x22), UINT64_C(0x33), VS_ADVANCE_STOP_GUEST_FAULT,
         VS_GUEST_FAULT_UNKNOWN_OPCODE, UINT32_C(0x44), UINT32_C(0x55), UINT32_C(0x66),
-        UINT32_C(0x77), UINT32_C(0x88), UINT32_C(0x99)
+        UINT32_C(0x77), UINT32_C(0x88), UINT32_C(0x99), 0, 0, 0, 0, 0
     };
     vs_advance_result expected = result;
     int passed = 0;

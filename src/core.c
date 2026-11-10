@@ -15,16 +15,29 @@ typedef struct {
     uint32_t address_valid;
 } vs_guest_fault;
 
+typedef struct {
+    uint32_t registers[16];
+    uint32_t pc;
+    uint32_t waiting_for_interrupt;
+} vs_cpu;
+
 struct vs_instance {
     vs_profile_id profile_id;
     uint64_t reset_generation;
     uint8_t memory[VS_DIAGNOSTIC_MEMORY_CAPACITY];
-    uint32_t registers[16];
-    uint32_t pc;
+    uint8_t workram[256];
+    uint8_t vram[256];
+    uint8_t pad[4];
+    vs_cpu cpus[2];
     uint64_t diagnostic_ticks;
+    uint64_t instructions;
     vs_guest_fault fault;
+    uint32_t fault_cpu;
     uint32_t image_loaded;
-    uint32_t waiting_for_interrupt;
+    vs_input_event inputs[VS_SHARED_INPUT_CAPACITY];
+    size_t input_count;
+    vs_scu_transfer transfer;
+    uint32_t transfer_pending;
 };
 
 static const vs_profile_info direct_diagnostic_profile = {
@@ -43,7 +56,8 @@ static const vs_profile_info direct_diagnostic_profile = {
 
 static int profile_exists(vs_profile_id profile_id)
 {
-    return profile_id == VS_PROFILE_DIRECT_DIAGNOSTIC;
+    return profile_id == VS_PROFILE_DIRECT_DIAGNOSTIC ||
+           profile_id == VS_PROFILE_SHARED_DIAGNOSTIC;
 }
 
 static int memory_range_valid(uint32_t address, size_t size)
@@ -75,12 +89,6 @@ static uint32_t sign_extend_imm8(uint8_t immediate)
     return value;
 }
 
-static void charge_dispatch(vs_instance *instance, uint64_t *consumed)
-{
-    instance->diagnostic_ticks += UINT64_C(1);
-    *consumed += UINT64_C(1);
-}
-
 static void write_u32_be(uint8_t *bytes, uint32_t value)
 {
     bytes[0] = (uint8_t)(value >> 24);
@@ -92,16 +100,22 @@ static void write_u32_be(uint8_t *bytes, uint32_t value)
 static void clear_execution_state(vs_instance *instance)
 {
     (void)memset(instance->memory, 0, sizeof(instance->memory));
-    (void)memset(instance->registers, 0, sizeof(instance->registers));
-    instance->pc = UINT32_C(0);
+    (void)memset(instance->workram, 0, sizeof(instance->workram));
+    (void)memset(instance->vram, 0, sizeof(instance->vram));
+    (void)memset(instance->pad, 0, sizeof(instance->pad));
+    (void)memset(instance->cpus, 0, sizeof(instance->cpus));
     instance->diagnostic_ticks = UINT64_C(0);
     instance->fault = (vs_guest_fault){0};
     instance->image_loaded = UINT32_C(0);
-    instance->waiting_for_interrupt = UINT32_C(0);
+    instance->instructions = 0;
+    instance->fault_cpu = 0;
+    (void)memset(instance->inputs, 0, sizeof(instance->inputs));
+    instance->input_count = 0;
+    instance->transfer = (vs_scu_transfer){0};
+    instance->transfer_pending = 0;
 }
 
-static void charge_fault(vs_instance *instance,
-                         uint64_t *consumed,
+static void record_fault(vs_instance *instance,
                          vs_guest_fault_kind kind,
                          uint32_t pc,
                          uint32_t opcode,
@@ -109,8 +123,6 @@ static void charge_fault(vs_instance *instance,
                          uint32_t address,
                          uint32_t address_valid)
 {
-    instance->diagnostic_ticks += UINT64_C(1);
-    *consumed += UINT64_C(1);
     instance->fault.kind = kind;
     instance->fault.pc = pc;
     instance->fault.opcode = opcode;
@@ -165,6 +177,11 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
     }
 
     *out_info = direct_diagnostic_profile;
+    if (profile_id == VS_PROFILE_SHARED_DIAGNOSTIC) {
+        out_info->name = "shared-machine-diagnostic";
+        out_info->machine = "Sega Saturn target; bounded dual SH-2 and SCU diagnostic subset; hardware unqualified";
+        out_info->peripherals = "diagnostic logical pad latch; physical peripherals unqualified";
+    }
     return VS_OK;
 }
 
@@ -246,6 +263,9 @@ vs_status vs_instance_load(vs_instance *instance,
     if (instance == NULL || bytes == NULL || size == 0U) {
         return VS_INVALID_ARGUMENT;
     }
+    if (instance->profile_id != VS_PROFILE_DIRECT_DIAGNOSTIC) {
+        return VS_UNSUPPORTED;
+    }
     if (size > VS_DIAGNOSTIC_IMAGE_CAPACITY) {
         return VS_LIMIT_EXCEEDED;
     }
@@ -261,8 +281,85 @@ vs_status vs_instance_load(vs_instance *instance,
 
     clear_execution_state(instance);
     (void)memcpy(&instance->memory[load_address], bytes, size);
-    instance->pc = entry_address;
+    instance->cpus[0].pc = entry_address;
     instance->image_loaded = UINT32_C(1);
+    return VS_OK;
+}
+
+static int window_valid(uint32_t address, size_t size, uint32_t base, size_t capacity)
+{
+    return address >= base && (uint64_t)address - base <= capacity &&
+           size <= capacity - (size_t)(address - base);
+}
+
+/* A full access must fit one window. Writes exclude the latch and VRAM. */
+static const uint8_t *data_pointer(const vs_instance *instance, uint32_t address,
+                                  size_t size, int write)
+{
+    if (memory_range_valid(address,size)) return instance->memory + address;
+    if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC) return NULL;
+    if (window_valid(address,size,UINT32_C(0x06000000),256))
+        return instance->workram + (address-UINT32_C(0x06000000));
+    if (!write && window_valid(address,size,UINT32_C(0x05c00000),256))
+        return instance->vram + (address-UINT32_C(0x05c00000));
+    if (!write && window_valid(address,size,UINT32_C(0x01000000),4))
+        return instance->pad + (address-UINT32_C(0x01000000));
+    return NULL;
+}
+
+vs_status vs_instance_load_shared(vs_instance *instance, const uint8_t *bytes,
+                                  size_t size, uint32_t master_entry, uint32_t slave_entry)
+{
+    if (instance == NULL || bytes == NULL || size == 0) return VS_INVALID_ARGUMENT;
+    if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC) return VS_UNSUPPORTED;
+    if (size > VS_DIAGNOSTIC_IMAGE_CAPACITY) return VS_LIMIT_EXCEEDED;
+    if ((size & 1U) || (master_entry & 1U) || (slave_entry & 1U) ||
+        (uint64_t)master_entry+2 > size || (uint64_t)slave_entry+2 > size)
+        return VS_INVALID_ARGUMENT;
+    clear_execution_state(instance);
+    (void)memcpy(instance->memory,bytes,size);
+    instance->cpus[0].pc=master_entry;
+    instance->cpus[1].pc=slave_entry;
+    instance->image_loaded=1;
+    return VS_OK;
+}
+
+vs_status vs_instance_schedule_input(vs_instance *instance,
+                                     const vs_input_event *events, size_t count)
+{
+    if (instance == NULL || (count && events == NULL)) return VS_INVALID_ARGUMENT;
+    if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC) return VS_UNSUPPORTED;
+    if (count > VS_SHARED_INPUT_CAPACITY-instance->input_count) return VS_LIMIT_EXCEEDED;
+    for (size_t i=0;i<count;++i) {
+        if ((events[i].buttons & ~VS_SHARED_BUTTON_MASK) ||
+            events[i].timestamp < instance->diagnostic_ticks || events[i].timestamp == UINT64_MAX)
+            return VS_INVALID_ARGUMENT;
+        for (size_t j=0;j<i;++j)
+            if (events[j].timestamp==events[i].timestamp) return VS_INVALID_ARGUMENT;
+        for (size_t j=0;j<instance->input_count;++j)
+            if (instance->inputs[j].timestamp==events[i].timestamp) return VS_INVALID_ARGUMENT;
+    }
+    for (size_t i=0;i<count;++i) instance->inputs[instance->input_count++]=events[i];
+    return VS_OK;
+}
+
+vs_status vs_instance_schedule_scu_transfer(vs_instance *instance, const vs_scu_transfer *transfer)
+{
+    if (instance == NULL || transfer == NULL) return VS_INVALID_ARGUMENT;
+    if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC) return VS_UNSUPPORTED;
+    if (transfer->byte_count != 4 ||
+        transfer->source_address < UINT32_C(0x06000000) ||
+        transfer->source_address >= UINT32_C(0x06000100) ||
+        transfer->destination_address < UINT32_C(0x05c00000) ||
+        transfer->destination_address >= UINT32_C(0x05c00100)) return VS_UNSUPPORTED;
+    if ((transfer->source_address & 3U) || (transfer->destination_address & 3U) ||
+        !window_valid(transfer->source_address,4,UINT32_C(0x06000000),256) ||
+        !window_valid(transfer->destination_address,4,UINT32_C(0x05c00000),256) ||
+        transfer->timestamp < instance->diagnostic_ticks || transfer->timestamp == UINT64_MAX)
+        return VS_INVALID_ARGUMENT;
+    if (instance->transfer_pending) return VS_LIMIT_EXCEEDED;
+    instance->transfer=*transfer;
+    instance->transfer_pending=1;
     return VS_OK;
 }
 
@@ -271,151 +368,163 @@ vs_status vs_instance_read_memory(const vs_instance *instance,
                                   uint8_t *destination,
                                   size_t size)
 {
-    if (instance == NULL || (destination == NULL && size != 0U) ||
-        !memory_range_valid(address, size)) {
+    const uint8_t *source;
+    if (instance == NULL || (destination == NULL && size != 0U)) {
         return VS_INVALID_ARGUMENT;
     }
+    source=data_pointer(instance,address,size,0);
+    if (source == NULL) return VS_INVALID_ARGUMENT;
     if (size != 0U) {
-        (void)memcpy(destination, &instance->memory[address], size);
+        (void)memcpy(destination, source, size);
     }
     return VS_OK;
+}
+
+/* One decoder is shared by both profiles and both CPU contexts. A fault commits
+ * no instruction effects; the scheduler charges the attempted instruction. */
+static void step_cpu(vs_instance *instance, vs_cpu *cpu)
+{
+    uint32_t pc=cpu->pc, n, m, address=0, value=0;
+    uint16_t opcode;
+    const uint8_t *source;
+    int shared=instance->profile_id==VS_PROFILE_SHARED_DIAGNOSTIC;
+    if (pc & 1U) {
+        record_fault(instance,VS_GUEST_FAULT_FETCH_ALIGNMENT,pc,0,0,0,0);
+        return;
+    }
+    if (!memory_range_valid(pc,2)) {
+        record_fault(instance,VS_GUEST_FAULT_FETCH_RANGE,pc,0,0,pc,1);
+        return;
+    }
+    opcode=read_u16_be(instance->memory+pc);
+    n=(opcode>>8)&15U;
+    m=(opcode>>4)&15U;
+    if ((opcode & 0xf000U)==0xe000U) {
+        cpu->registers[n]=sign_extend_imm8((uint8_t)opcode);
+    } else if ((opcode & 0xf00fU)==0x6003U) {
+        cpu->registers[n]=cpu->registers[m];
+    } else if ((opcode & 0xf000U)==0x7000U) {
+        cpu->registers[n]+=sign_extend_imm8((uint8_t)opcode);
+    } else if ((opcode & 0xf00fU)==0x2002U) {
+        uint8_t *destination;
+        address=cpu->registers[n];
+        if (address & 3U) goto alignment_fault;
+        /* The permission check precedes selecting writable instance storage. */
+        if (data_pointer(instance,address,4,1)==NULL) goto range_fault;
+        destination=address < VS_DIAGNOSTIC_MEMORY_CAPACITY ?
+            instance->memory+address : instance->workram+(address-UINT32_C(0x06000000));
+        write_u32_be(destination,cpu->registers[m]);
+    } else if ((opcode & 0xf00fU)==0x6002U ||
+               (shared && (opcode & 0xf00fU)==0x6001U) ||
+               (shared && (opcode & 0xf000U)==0xd000U)) {
+        size_t width=4;
+        if ((opcode & 0xf000U)==0xd000U)
+            address=((pc+4U)&~UINT32_C(3))+4U*(opcode&255U);
+        else {
+            address=cpu->registers[m];
+            if ((opcode & 15U)==1U) width=2;
+        }
+        if (address & (uint32_t)(width-1)) goto alignment_fault;
+        source=data_pointer(instance,address,width,0);
+        if (source==NULL) goto range_fault;
+        if (width==2) {
+            value=read_u16_be(source);
+            if (value & UINT32_C(0x8000)) value|=UINT32_C(0xffff0000);
+        } else value=read_u32_be(source);
+        cpu->registers[n]=value;
+    } else if (opcode==0x001bU) {
+        cpu->waiting_for_interrupt=1;
+    } else if (opcode!=0x0009U) {
+        record_fault(instance,VS_GUEST_FAULT_UNKNOWN_OPCODE,pc,opcode,1,0,0);
+        return;
+    }
+    cpu->pc+=2U;
+    return;
+alignment_fault:
+    record_fault(instance,VS_GUEST_FAULT_DATA_ALIGNMENT,pc,opcode,1,address,1);
+    return;
+range_fault:
+    record_fault(instance,VS_GUEST_FAULT_DATA_RANGE,pc,opcode,1,address,1);
+}
+
+static int terminal_waiting(const vs_instance *instance)
+{
+    if (!instance->cpus[0].waiting_for_interrupt) return 0;
+    if (instance->profile_id==VS_PROFILE_DIRECT_DIAGNOSTIC) return 1;
+    return instance->cpus[1].waiting_for_interrupt &&
+           instance->input_count==0 && !instance->transfer_pending;
 }
 
 vs_status vs_instance_advance(vs_instance *instance,
                               uint64_t tick_budget,
                               vs_advance_result *out_result)
 {
-    vs_advance_result result = {0};
-    uint64_t consumed = UINT64_C(0);
-
-    if (instance == NULL || out_result == NULL) {
-        return VS_INVALID_ARGUMENT;
-    }
-    if (tick_budget > VS_DIAGNOSTIC_TICKS_PER_CALL) {
-        return VS_LIMIT_EXCEEDED;
-    }
-    if (tick_budget > UINT64_MAX - instance->diagnostic_ticks) {
-        return VS_OVERFLOW;
-    }
-
-    result.requested_ticks = tick_budget;
-    result.stop_reason = VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
-    if (tick_budget == UINT64_C(0)) {
-        result.total_ticks = instance->diagnostic_ticks;
-        *out_result = result;
-        return VS_OK;
-    }
-    if (!instance->image_loaded) {
-        result.stop_reason = VS_ADVANCE_STOP_NO_IMAGE;
-        result.total_ticks = instance->diagnostic_ticks;
-        *out_result = result;
-        return VS_OK;
-    }
-    if (instance->fault.kind != VS_GUEST_FAULT_NONE) {
-        result.stop_reason = VS_ADVANCE_STOP_GUEST_FAULT;
-        result.total_ticks = instance->diagnostic_ticks;
-        copy_fault_to_result(&instance->fault, &result);
-        *out_result = result;
-        return VS_OK;
-    }
-    if (instance->waiting_for_interrupt) {
-        result.stop_reason = VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT;
-        result.total_ticks = instance->diagnostic_ticks;
-        *out_result = result;
-        return VS_OK;
-    }
-
-    while (consumed < tick_budget) {
-        uint32_t fault_pc = instance->pc;
-        uint16_t opcode;
-        uint32_t n;
-        uint32_t m;
-
-        if ((instance->pc & UINT32_C(1)) != 0U) {
-            charge_fault(instance, &consumed, VS_GUEST_FAULT_FETCH_ALIGNMENT,
-                         fault_pc, UINT32_C(0), UINT32_C(0), UINT32_C(0), UINT32_C(0));
-            break;
-        }
-        if (!memory_range_valid(instance->pc, 2U)) {
-            charge_fault(instance, &consumed, VS_GUEST_FAULT_FETCH_RANGE,
-                         fault_pc, UINT32_C(0), UINT32_C(0), instance->pc, UINT32_C(1));
-            break;
-        }
-        opcode = read_u16_be(&instance->memory[instance->pc]);
-        n = (uint32_t)((opcode >> 8) & UINT16_C(0x000f));
-        m = (uint32_t)((opcode >> 4) & UINT16_C(0x000f));
-
-        if ((opcode & UINT16_C(0xf000)) == UINT16_C(0xe000)) {
-            uint8_t immediate = (uint8_t)(opcode & UINT16_C(0x00ff));
-            uint32_t value = sign_extend_imm8(immediate);
-            charge_dispatch(instance, &consumed);
-            instance->registers[n] = value;
-            instance->pc += UINT32_C(2);
-        } else if ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x2002)) {
-            uint32_t address = instance->registers[n];
-            if ((address & UINT32_C(3)) != 0U) {
-                charge_fault(instance, &consumed, VS_GUEST_FAULT_DATA_ALIGNMENT,
-                             fault_pc, opcode, UINT32_C(1), address, UINT32_C(1));
+    vs_advance_result result={0};
+    int shared;
+    if (instance==NULL || out_result==NULL) return VS_INVALID_ARGUMENT;
+    if (tick_budget>VS_DIAGNOSTIC_TICKS_PER_CALL) return VS_LIMIT_EXCEEDED;
+    shared=instance->profile_id==VS_PROFILE_SHARED_DIAGNOSTIC;
+    if (tick_budget>UINT64_MAX-instance->diagnostic_ticks ||
+        (shared && 2*tick_budget>UINT64_MAX-instance->instructions)) return VS_OVERFLOW;
+    result.requested_ticks=tick_budget;
+    result.stop_reason=VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
+    if (tick_budget!=0) {
+        if (!instance->image_loaded) result.stop_reason=VS_ADVANCE_STOP_NO_IMAGE;
+        else if (instance->fault.kind!=VS_GUEST_FAULT_NONE)
+            result.stop_reason=VS_ADVANCE_STOP_GUEST_FAULT;
+        else if (terminal_waiting(instance))
+            result.stop_reason=VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT;
+        else while (result.consumed_ticks<tick_budget) {
+            if (shared) {
+                for (size_t i=0;i<instance->input_count;++i) {
+                    if (instance->inputs[i].timestamp==instance->diagnostic_ticks) {
+                        write_u32_be(instance->pad,instance->inputs[i].buttons);
+                        --instance->input_count;
+                        (void)memmove(instance->inputs+i,instance->inputs+i+1,
+                                      (instance->input_count-i)*sizeof(instance->inputs[0]));
+                        break;
+                    }
+                }
+                if (instance->transfer_pending &&
+                    instance->transfer.timestamp==instance->diagnostic_ticks) {
+                    (void)memcpy(instance->vram+(instance->transfer.destination_address-UINT32_C(0x05c00000)),
+                                 instance->workram+(instance->transfer.source_address-UINT32_C(0x06000000)),4);
+                    instance->transfer_pending=0;
+                    ++result.consumed_scu_transfers;
+                }
+            }
+            for (uint32_t i=0;i<(shared?2U:1U);++i) {
+                if (instance->cpus[i].waiting_for_interrupt) continue;
+                if (shared) {
+                    ++instance->instructions;
+                    ++result.consumed_instructions;
+                }
+                step_cpu(instance,&instance->cpus[i]);
+                if (instance->fault.kind!=VS_GUEST_FAULT_NONE) {
+                    instance->fault_cpu=i;
+                    break;
+                }
+            }
+            ++instance->diagnostic_ticks;
+            ++result.consumed_ticks;
+            if (instance->fault.kind!=VS_GUEST_FAULT_NONE) {
+                result.stop_reason=VS_ADVANCE_STOP_GUEST_FAULT;
                 break;
             }
-            if (!memory_range_valid(address, 4U)) {
-                charge_fault(instance, &consumed, VS_GUEST_FAULT_DATA_RANGE,
-                             fault_pc, opcode, UINT32_C(1), address, UINT32_C(1));
+            if (terminal_waiting(instance)) {
+                result.stop_reason=VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT;
                 break;
             }
-            charge_dispatch(instance, &consumed);
-            write_u32_be(&instance->memory[address], instance->registers[m]);
-            instance->pc += UINT32_C(2);
-        } else if ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x6003)) {
-            charge_dispatch(instance, &consumed);
-            instance->registers[n] = instance->registers[m];
-            instance->pc += UINT32_C(2);
-        } else if ((opcode & UINT16_C(0xf000)) == UINT16_C(0x7000)) {
-            uint8_t immediate = (uint8_t)(opcode & UINT16_C(0x00ff));
-            charge_dispatch(instance, &consumed);
-            instance->registers[n] += sign_extend_imm8(immediate);
-            instance->pc += UINT32_C(2);
-        } else if ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x6002)) {
-            uint32_t address = instance->registers[m];
-            uint32_t value;
-            if ((address & UINT32_C(3)) != 0U) {
-                charge_fault(instance, &consumed, VS_GUEST_FAULT_DATA_ALIGNMENT,
-                             fault_pc, opcode, UINT32_C(1), address, UINT32_C(1));
-                break;
-            }
-            if (!memory_range_valid(address, 4U)) {
-                charge_fault(instance, &consumed, VS_GUEST_FAULT_DATA_RANGE,
-                             fault_pc, opcode, UINT32_C(1), address, UINT32_C(1));
-                break;
-            }
-            value = read_u32_be(&instance->memory[address]);
-            charge_dispatch(instance, &consumed);
-            instance->registers[n] = value;
-            instance->pc += UINT32_C(2);
-        } else if (opcode == UINT16_C(0x0009)) {
-            charge_dispatch(instance, &consumed);
-            instance->pc += UINT32_C(2);
-        } else if (opcode == UINT16_C(0x001b)) {
-            charge_dispatch(instance, &consumed);
-            instance->pc += UINT32_C(2);
-            instance->waiting_for_interrupt = UINT32_C(1);
-            break;
-        } else {
-            charge_fault(instance, &consumed, VS_GUEST_FAULT_UNKNOWN_OPCODE,
-                         fault_pc, opcode, UINT32_C(1), UINT32_C(0), UINT32_C(0));
-            break;
         }
     }
-
-    result.consumed_ticks = consumed;
-    result.total_ticks = instance->diagnostic_ticks;
-    if (instance->fault.kind != VS_GUEST_FAULT_NONE) {
-        result.stop_reason = VS_ADVANCE_STOP_GUEST_FAULT;
-        copy_fault_to_result(&instance->fault, &result);
-    } else if (instance->waiting_for_interrupt) {
-        result.stop_reason = VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT;
+    result.total_ticks=instance->diagnostic_ticks;
+    result.total_instructions=shared?instance->instructions:0;
+    if (result.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT) {
+        copy_fault_to_result(&instance->fault,&result);
+        result.fault_cpu_valid=shared?1U:0U;
+        result.fault_cpu=shared?instance->fault_cpu:0U;
     }
-    *out_result = result;
+    *out_result=result;
     return VS_OK;
 }
 
