@@ -9,16 +9,16 @@ Here v1 means the first engineering milestone: an authored direct-diagnostic mac
 
 ### Profile and evidence contract
 
-- [ ] **PROF-01**: A developer can identify the initial diagnostic profile with separate machine/revision assumptions, area, video timing, boot route, media and peripheral fields; unsupported dimensions are explicit.
-- [ ] **PROF-02**: A developer can distinguish direct diagnostic injection from retail IPL, firmware and disc boot in every result and support statement.
+- [x] **PROF-01**: A developer can identify the initial diagnostic profile with separate machine/revision assumptions, area, video timing, boot route, media and peripheral fields; unsupported dimensions are explicit.
+- [x] **PROF-02**: A developer can distinguish direct diagnostic injection from retail IPL, firmware and disc boot in every result and support statement.
 - [ ] **EVID-01**: A contributor can admit an authored diagnostic only with source revision, reproducible build recipe/toolchain, output identity, rights record and independently justified expected results.
-- [ ] **API-01**: An integrator can inspect a documented instance/lifecycle, system/profile, media, input sampling, bounded time, raw output, reset/eject/replace and error contract with refusal postconditions before interface freeze.
-- [ ] **FIT-01**: An integrator can read a field-by-field LibFuturo fit report covering currentness, time, media/sector delivery/swap, input, video, audio, backup and snapshots; unavailable current sources are explicitly blocking adoption, not native-core work.
+- [x] **API-01**: An integrator can inspect a documented instance/lifecycle, system/profile, media, input sampling, bounded time, raw output, reset/eject/replace and error contract with refusal postconditions before interface freeze.
+- [x] **FIT-01**: An integrator can read a field-by-field LibFuturo fit report covering currentness, time, media/sector delivery/swap, input, video, audio, backup and snapshots; unavailable current sources are explicitly blocking adoption, not native-core work.
 
 ### Portable executable machine slice
 
-- [ ] **BUILD-01**: A contributor can build and run the dependency-light C core and headless diagnostic with one documented local command on the available native host; language edition, tool versions and unqualified hosts are explicit.
-- [ ] **CORE-01**: A caller can create two isolated machine instances, reset and destroy them without shared mutable guest state or host I/O in machine execution.
+- [x] **BUILD-01**: A contributor can build and run the dependency-light C core and headless diagnostic with one documented local command on the available native host; language edition, tool versions and unqualified hosts are explicit.
+- [x] **CORE-01**: A caller can create two isolated machine instances, reset and destroy them without shared mutable guest state or host I/O in machine execution.
 - [ ] **CORE-02**: A caller can advance by a finite integer guest-time budget and observe exact consumed time, stop reason and deterministic same-time event ordering, including bounded failure paths.
 - [ ] **CORE-03**: An authored SH-2 guest diagnostic executes a documented instruction/memory subset with guest-side semantic results; unsupported instructions fail explicitly rather than silently succeeding.
 - [ ] **CORE-04**: A diagnostic observes shared-memory ordering across both SH-2 execution contexts and one explicitly modeled SCU DMA or interrupt interaction through the common scheduler; expectations cite independent source rationale.
@@ -33,7 +33,7 @@ Here v1 means the first engineering milestone: an authored direct-diagnostic mac
 
 ### Headless evidence and raw outputs
 
-- [ ] **OUT-01**: A caller can inspect raw video geometry/format and audio cadence/format capabilities, with unimplemented outputs explicitly unavailable rather than fabricated as Saturn output.
+- [x] **OUT-01**: A caller can inspect raw video geometry/format and audio cadence/format capabilities, with unimplemented outputs explicitly unavailable rather than fabricated as Saturn output.
 - [ ] **RUN-01**: A headless runner builds/adopts the authored diagnostic, starts fresh state, applies fixed inputs and finite budgets, and emits machine-readable semantic results plus separate guest-time and implemented raw-output artifacts.
 - [ ] **RUN-02**: Repeated isolated runs with identical profile/content/input/budget produce matching semantic results and deterministic implemented raw outputs, without promoting repeatability to hardware accuracy.
 - [ ] **RUN-03**: The evidence harness distinguishes wrong expectations, missing/malformed output, timeout, boot/guest failure, crash and harness failure through deliberate negative controls; skipped evidence cannot pass.
@@ -77,13 +77,13 @@ Next milestone outcome: one end-to-end rights-cleared playable Saturn route. Re-
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| PROF-01 | Phase 1 | Pending |
-| PROF-02 | Phase 1 | Pending |
+| PROF-01 | Phase 1 | Complete |
+| PROF-02 | Phase 1 | Complete |
 | EVID-01 | Phase 2 | Pending |
-| API-01 | Phase 1 | Pending |
-| FIT-01 | Phase 1 | Pending |
-| BUILD-01 | Phase 1 | Pending |
-| CORE-01 | Phase 1 | Pending |
+| API-01 | Phase 1 | Complete |
+| FIT-01 | Phase 1 | Complete |
+| BUILD-01 | Phase 1 | Complete |
+| CORE-01 | Phase 1 | Complete |
 | CORE-02 | Phase 2 | Pending |
 | CORE-03 | Phase 2 | Pending |
 | CORE-04 | Phase 3 | Pending |
@@ -92,7 +92,7 @@ Next milestone outcome: one end-to-end rights-cleared playable Saturn route. Re-
 | MEDIA-02 | Phase 4 | Pending |
 | MEDIA-03 | Phase 4 | Pending |
 | SAVE-01 | Phase 4 | Pending |
-| OUT-01 | Phase 1 | Pending |
+| OUT-01 | Phase 1 | Complete |
 | RUN-01 | Phase 2 | Pending |
 | RUN-02 | Phase 3 | Pending |
 | RUN-03 | Phase 3 | Pending |

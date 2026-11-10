@@ -35,7 +35,7 @@ status: complete
 
 Task 1 source and tests are in shared real commit `0417270` (`feat(01-01): add verified C17 lifecycle and profile scaffold`). Task 2 README/API/fit docs are in `784b7f0` (`docs(01-02): define core contract and evidence-limited LibFuturo fit`). No separate historical RED/GREEN commits are claimed.
 
-## Verification
+## Checks
 
 Fresh `./scripts/check.sh` and `./scripts/check.sh --sanitize` both pass all four CTest checks on the native macOS arm64 host. Public lifecycle, null/unsupported/occupied-output refusals, independent cleanup, separate profile fields and unavailable A/V descriptors are exercised. Header/docs alignment was independently reviewed. No guest instructions, Saturn RAM/devices, firmware/disc boot or A/V generation is implemented.
 

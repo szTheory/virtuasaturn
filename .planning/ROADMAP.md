@@ -10,7 +10,7 @@ Native macOS is the first validation host. C17, CMake and CTest are research rec
 
 **Phase Numbering:** Integer phases are planned milestone work; decimal phases are reserved for later insertions and execute between their neighboring integers. Only phases 1–5 belong to the active milestone.
 
-- [ ] **Phase 1: Executable Instance and Profile Contract** - Run a small native lifecycle smoke through the public interface and expose a truthful diagnostic profile.
+- [x] **Phase 1: Executable Instance and Profile Contract** - Run a small native lifecycle smoke through the public interface and expose a truthful diagnostic profile. (completed 2026-11-09)
 - [ ] **Phase 2: Bounded SH-2 Diagnostic Execution** - Run an authored guest diagnostic with bounded time and independently justified semantic results.
 - [ ] **Phase 3: Shared-Machine Interaction Evidence** - Observe dual-CPU/SCU and fixed-input behavior through a reproducible, failure-sensitive evidence harness.
 - [ ] **Phase 4: Bounded Media and Refusal-Safe Lifecycle** - Exercise host-supplied sectors, reset/eject/replacement and explicit persistence refusals.
@@ -19,7 +19,7 @@ Native macOS is the first validation host. C17, CMake and CTest are research rec
 ## Phase Details
 
 ### Phase 1: Executable Instance and Profile Contract
-**Goal:** An integrator can build a small native executable, use isolated public machine instances, and inspect the diagnostic profile and host/core contract without mistaking unavailable behavior for support.
+**Goal:** As a core integrator, I want to build a small native executable, use isolated public machine instances, and inspect the diagnostic profile and host/core contract, so that I can integrate the core without mistaking unavailable behavior for support.
 **Mode:** mvp
 **Depends on:** Nothing (first phase)
 **Requirements:** PROF-01, PROF-02, API-01, FIT-01, BUILD-01, CORE-01, OUT-01
@@ -29,7 +29,7 @@ Native macOS is the first validation host. C17, CMake and CTest are research rec
   3. An integrator can inspect the public lifecycle/profile, media, input-sampling, finite-time, raw-output, reset/eject/replace and typed-error contract, including refused-operation postconditions and the distinction between implemented and future operations, before interface freeze.
   4. A caller can query raw video geometry/format and audio cadence/format capabilities; unavailable outputs are reported as unavailable and the smoke does not fabricate Saturn A/V.
   5. An integrator can read a field-by-field LibFuturo fit report for currentness, time, sector delivery/swap, input, video, audio, backup and snapshots. Unavailable current sources are labeled an adoption blocker while the native executable remains usable without LibFuturo.
-**Plans:** 2/2 plans executed
+**Plans:** 2/2 plans complete
 - [x] 01-01-PLAN.md
 - [x] 01-02-PLAN.md
 **UI hint**: yes
@@ -92,7 +92,7 @@ Native macOS is the first validation host. C17, CMake and CTest are research rec
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Executable Instance and Profile Contract | 2/2 | In Progress | - |
+| 1. Executable Instance and Profile Contract | 2/2 | Complete    | 2026-11-09 |
 | 2. Bounded SH-2 Diagnostic Execution | 0/TBD | Not started | - |
 | 3. Shared-Machine Interaction Evidence | 0/TBD | Not started | - |
 | 4. Bounded Media and Refusal-Safe Lifecycle | 0/TBD | Not started | - |

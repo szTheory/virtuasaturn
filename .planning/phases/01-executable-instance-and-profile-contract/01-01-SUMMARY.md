@@ -35,7 +35,7 @@ status: complete
 
 Tasks 1 and 2 are contained in real commit `0417270` (`feat(01-01): add verified C17 lifecycle and profile scaffold`). This shared final-source commit also contains the Plan 2 profile/capability implementation; it is not represented as separate atomic task commits.
 
-## Verification
+## Checks
 
 Fresh `./scripts/check.sh` and `./scripts/check.sh --sanitize` both pass all four CTest checks on the native macOS arm64 host. Public lifecycle, null/unsupported/occupied-output refusals, independent cleanup, separate profile fields and unavailable A/V descriptors are exercised. Header/docs alignment was independently reviewed. No guest instructions, Saturn RAM/devices, firmware/disc boot or A/V generation is implemented.
 

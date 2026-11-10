@@ -2,7 +2,7 @@
 
 ## What This Is
 
-VirtuaSaturn is a new Sega Saturn emulator for people who want faithful play and for developers integrating a portable deterministic core. It will make support claims against named machine, firmware, area, video timing, media, peripheral, build and evidence profiles. There is no emulator implementation or qualified profile yet.
+VirtuaSaturn is a new Sega Saturn emulator for people who want faithful play and for developers integrating a portable deterministic core. It will make support claims against named machine, firmware, area, video timing, media, peripheral, build and evidence profiles. The native C17 lifecycle/query core is implemented and verified on one macOS arm64 environment; guest execution and Saturn hardware profiles remain unimplemented/unqualified.
 
 ## Core Value
 
@@ -12,12 +12,13 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 ### Validated
 
-None yet — implementation, correctness and adopter value remain unvalidated.
+- ✓ Portable C17 static core with independent opaque lifecycle handles, typed refusals and truthful profile/unavailable-output queries — Phase 1; lifecycle/query evidence only.
+- ✓ Implemented/future host contract and currentness-aware LibFuturo fit report — Phase 1; no LibFuturo adoption or stable ABI claim.
 
 ### Active
 
 - [ ] Select a small first machine and boot profile with explicit evidence limits.
-- [ ] Establish a portable C core and host contract, with bounded execution and defined refusal behavior.
+- [ ] Extend the verified C core/contract into bounded guest execution with defined refusal behavior.
 - [ ] Run original or rights-reviewed diagnostics through a headless runner and independent installed consumer.
 - [ ] Separate guest-time, semantic progress, raw video and raw audio evidence.
 - [ ] Model disc-sector delivery, logical input and backup ownership without host nondeterminism.
@@ -55,7 +56,7 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
 | VirtuaSaturn working name | Owner selection | Accepted direction; clearance unknown |
-| Portable C starting point | Owner portability preference | Edition/toolchain pending evidence |
+| Portable C starting point | Owner portability preference | C17/CMake/CTest selected and native Apple Clang validated in Phase 1; other hosts unqualified |
 | Canonical deterministic core; explicit host boundary | Owner architecture direction | Accepted; interface pending validation |
 | LibFuturo consideration from initial design | Owner integration direction | Adoption and extensions pending real consumer proof |
 | Autonomous routine local work | Owner policy | Explicit stops preserved in AUTONOMY.md |
@@ -63,9 +64,11 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 | First milestone scope | Authored direct-diagnostic machine and independent installed-consumer proof; small enough to verify without protected assets | Reversible default from research synthesis; no retail boot claim |
 | License, visibility, publication and release channel | Material owner choices | Open; no publication authorized |
 
+| Local Phase 1 commits on main | Owner explicitly approved reviewed source and remaining local closeout after automatic review stop | Accepted for this scope; no push/publication authorization |
+
 ## Evolution
 
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-11-09 after initialization context synthesis*
+*Last updated: 2026-11-09 after Phase 1 verification and closeout*
