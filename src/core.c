@@ -207,15 +207,33 @@ static int memory_range_valid(uint32_t address, size_t size)
     return size <= DIAGNOSTIC_MEMORY_CAPACITY - (size_t)address;
 }
 
-/* Fail-closed linkable scaffold; pointer-contract RED precedes final checks. */
-vs_status vs_instance_backup_import(vs_instance *i, const uint8_t *b, size_t s)
-{ (void)i; (void)b; (void)s; return VS_UNSUPPORTED; }
-vs_status vs_instance_backup_export(const vs_instance *i, uint8_t *d, size_t c, size_t *s)
-{ (void)i; (void)d; (void)c; (void)s; return VS_UNSUPPORTED; }
-vs_status vs_instance_snapshot_capture(const vs_instance *i, uint8_t *d, size_t c, size_t *s)
-{ (void)i; (void)d; (void)c; (void)s; return VS_UNSUPPORTED; }
-vs_status vs_instance_snapshot_restore(vs_instance *i, const uint8_t *b, size_t s)
-{ (void)i; (void)b; (void)s; return VS_UNSUPPORTED; }
+vs_status vs_instance_backup_import(vs_instance *instance, const uint8_t *bytes, size_t size)
+{
+    if (instance == NULL || (bytes == NULL && size != 0)) return VS_INVALID_ARGUMENT;
+    return VS_UNSUPPORTED;
+}
+
+vs_status vs_instance_backup_export(const vs_instance *instance, uint8_t *destination,
+                                    size_t capacity, size_t *out_size)
+{
+    if (instance == NULL || out_size == NULL || (destination == NULL && capacity != 0))
+        return VS_INVALID_ARGUMENT;
+    return VS_UNSUPPORTED;
+}
+
+vs_status vs_instance_snapshot_capture(const vs_instance *instance, uint8_t *destination,
+                                       size_t capacity, size_t *out_size)
+{
+    if (instance == NULL || out_size == NULL || (destination == NULL && capacity != 0))
+        return VS_INVALID_ARGUMENT;
+    return VS_UNSUPPORTED;
+}
+
+vs_status vs_instance_snapshot_restore(vs_instance *instance, const uint8_t *bytes, size_t size)
+{
+    if (instance == NULL || (bytes == NULL && size != 0)) return VS_INVALID_ARGUMENT;
+    return VS_UNSUPPORTED;
+}
 
 static uint16_t read_u16_be(const uint8_t *bytes)
 {

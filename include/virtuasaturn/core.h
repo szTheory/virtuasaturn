@@ -171,6 +171,8 @@ vs_status vs_instance_media_request(vs_instance *instance, uint64_t first_sector
                                     uint64_t sector_count, vs_media_ticket *out_ticket);
 vs_status vs_instance_media_supply(vs_instance *instance, const vs_media_ticket *ticket,
                                    const uint8_t *bytes, size_t size);
+/* Valid read calls require the out_size object and the entire destination
+ * buffer storage to be disjoint, so both payload and size can be published. */
 vs_status vs_instance_media_read(const vs_instance *instance, const vs_media_ticket *ticket,
                                  uint8_t *destination, size_t capacity, size_t *out_size);
 

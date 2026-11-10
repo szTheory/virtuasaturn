@@ -218,6 +218,9 @@ supply matches every ticket field and exact length before copying at most 8192
 bytes and replacing ready data. The host may overwrite its response immediately.
 Repeated reads copy the complete ready result without consuming it; excess
 destination capacity is untouched. No refusal writes partial data or out_size.
+For a valid read, the out_size object and the entire destination buffer storage
+must be disjoint. This storage precondition lets success publish both complete
+payload and size; the in-process API does not validate arbitrary pointer aliasing.
 
 Mount generation starts at zero and increments on successful replacement or
 mounted eject; absent eject is an idempotent success. Same-ID replacement still
@@ -273,6 +276,31 @@ to calculate expected bytes. Local test execution is authorized; project
 license, redistribution and publication remain undecided. Passing these checks
 does not establish hardware, physical-media, rights or LibFuturo qualification.
 
+## Explicit unsupported persistence
+
+Four distinct real native entrypoints are declared and callable on both live
+diagnostic profiles:
+
+| Declaration | Semantic intent | Current result |
+|---|---|---|
+| `vs_instance_backup_import(instance, bytes, size)` | Import durable backup bytes | `VS_UNSUPPORTED` for valid pointers |
+| `vs_instance_backup_export(instance, destination, capacity, out_size)` | Export durable backup bytes | `VS_UNSUPPORTED` for valid pointers |
+| `vs_instance_snapshot_capture(instance, destination, capacity, out_size)` | Capture whole-machine state | `VS_UNSUPPORTED` for valid pointers |
+| `vs_instance_snapshot_restore(instance, bytes, size)` | Restore whole-machine state | `VS_UNSUPPORTED` for valid pointers |
+
+Required instance and output-size pointers must be nonnull. Data/destination may
+be null only for zero size/capacity; a nonnull zero-length buffer is also valid.
+These pointer checks return `VS_INVALID_ARGUMENT` before unsupported. All other
+lengths, including SIZE_MAX, return unsupported without inspecting content,
+reading/writing buffer bytes, changing out_size, or changing machine state.
+There is no required-size negotiation, empty successful artifact, persistence
+format, save capability, durable-write implementation or restore compatibility
+promise. Host durable writes and their policy remain outside the core. Backup
+bytes are semantically distinct from whole-machine snapshots. The public
+contract test checks all four operations on both profiles, source/destination
+and size sentinels, and fresh active shared-peer continuation with both old
+ready data and a newer pending media request plus logical input/SCU work.
+
 ## Future contract requirements
 
 The following behavior must be designed, implemented, and tested by the phases
@@ -297,4 +325,6 @@ must identify its request, result, ownership, errors, and refusal guarantees.
 
 The current header declares diagnostic `load`, `read_memory`, and `advance`
 operations plus the shared load and logical-input/SCU admission declarations.
-Media, sector, durable-backup and snapshot functions remain undeclared.
+The native authored-media and four explicit unsupported persistence functions
+above are also declared. Future guest CD and positive backup/snapshot support
+must define formats, device behavior and compatibility before claiming them.
