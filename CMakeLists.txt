@@ -90,6 +90,12 @@ if(BUILD_TESTING)
         "${SH2_TRACER_TOOL_ROOT}/binutils/objcopy"
         "${SH2_TRACER_TOOL_ROOT}/binutils/objdump"
         "${SH2_TRACER_TOOL_ROOT}/binutils/readelf")
+    set(SH2_TRACER_TOOL_DEPENDENCIES)
+    foreach(SH2_TRACER_TOOL IN LISTS SH2_TRACER_TOOLS)
+        if(EXISTS "${SH2_TRACER_TOOL}")
+            list(APPEND SH2_TRACER_TOOL_DEPENDENCIES "${SH2_TRACER_TOOL}")
+        endif()
+    endforeach()
     add_custom_command(
         OUTPUT "${SH2_TRACER_FIXTURE}"
         BYPRODUCTS
@@ -115,7 +121,7 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/program.s"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/workram-h.ld"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/manifest.json"
-            ${SH2_TRACER_TOOLS}
+            ${SH2_TRACER_TOOL_DEPENDENCIES}
         VERBATIM
     )
     add_custom_target(sh2_tracer_fixture DEPENDS "${SH2_TRACER_FIXTURE}")
