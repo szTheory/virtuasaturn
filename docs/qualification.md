@@ -484,3 +484,150 @@ Physical keyboard delivery, monitor scanout, Saturn hardware timing and normal
 firmware/CD boot remain unobserved. Public license, redistribution, publication
 and release remain unresolved owner stops. No owner UAT is needed for the
 software behavior automated here.
+
+## Installed playable route — Phase 10 qualification delta
+
+The final local observations below use the same original content identified by
+the [game manifest](../tests/fixtures/original-game/manifest.json) and the same
+[public API policy](api-contract.md). Neither record is redefined here. Scope is
+macOS Darwin 25.6.0 arm64, AppleClang 21.0.0.21000101, CMake/CTest 4.4.3 and
+Python 3.14.4: profile 3's direct-loaded master SH-2 subset, guest-configured
+VDP2 NBG0 bitmap, logical digital pad through SMPC INTBACK, and silent output.
+The prior diagnostic/media/refusal profiles retain their separate claims.
+
+[The installed harness](../tests/installed_consumer.py) installs once, renames
+the prefix, and builds one copied public-only project outside checkout/build
+roots. Its exact 13-input closure totals 164046 bytes, below 65536 per input
+and 196608 aggregate. Component/leaf no-follow descriptor admission rejects
+symlinks, special files, changed metadata, short/growing inputs and oversized
+payloads before publication; descriptor-based publication prevents destination
+symlink escape. [Focused controls](../tests/installed_copy_contract.py) exercise
+real owned files, FIFOs, symlinks and descriptor changes, plus actual report
+absence/corruption, stale identity, wrong mode/instrumentation and required skips.
+
+The [external CMake project](../tests/installed/CMakeLists.txt) builds the legacy
+consumer, original public game, production app and native integration in
+Release/NDEBUG against the relocated header/archive and system AppKit only.
+The core remains the canonical Debug build. Actual compiler commands for every
+copied C/Objective-C source, local include paths, each executable link command,
+ARC/framework inputs and imported package paths are inspected. Sanitizer mode
+requires ASan/UBSan and frame pointers on copied compilation, sanitizer linking,
+instrumented core compile flags and sanitizer references in the installed
+archive. Native mode requires their absence. Separate installed/built archive
+identities retain the existing ranlib boundary; no second core is built.
+
+One CTest fixture owns each complete copied public/native observation. The two
+existing named game/native tests validate fresh setup-owned evidence rather
+than repeat guest schedules. Canonical aggregation also requires a new invocation
+identity, unchanged source/artifact/report/capture digests and all required
+tests running without skips. Real missing/restored config, archive and header
+probes remain; missing headers force fresh compilation of every copied
+executable target. Missing copied production header/implementation and original
+image/manifest fail, then the restored public project builds and diagnostic
+semantics recover. Existing public/native wrong-result, input, frame, profile,
+fault, launch, malformed-output, timeout/descendant-reap, crash and cleanup
+controls retain their predicates.
+
+The integration's [bounded dispatch-receipt repair](../.planning/phases/10-installed-playable-route-qualification/10-NODE-REPAIR.md)
+observes stable event fields through actual NSApplication `sendEvent:` followed
+by superclass dispatch and the production responder. Fixed guest ceilings stay
+in place until receipt; actual key acquisition and notification-driven focus
+release are observed. All 100 native semantic/raw/capture observations, both
+policies and the unchanged sampled-input assertion passed. Earlier failed
+attempts and exhausted/explicitly renewed budgets remain recorded; the original
+sampled-button failure's runtime cause is not independently proven.
+
+### Frozen final observations
+
+After the last source fix, `./scripts/check.sh` and
+`./scripts/check.sh --sanitize` each ran once with authorized native GUI access.
+Both passed all 21 required tests. Subsequent prose changes reuse this pair.
+Each installed report retains exact copied-input, executable, installed
+archive/header, command and wrapper identities; each native report retains the
+eight production-view PNG lengths/digests under its mode's `appkit-captures/`.
+Retained executable/header/archive bytes are under `installed-artifacts/`.
+Current source digests and both modes' referenced reports/artifacts/captures
+were reconciled successfully after these runs.
+
+| Observation | Native seconds | ASan/UBSan seconds |
+| --- | ---: | ---: |
+| Canonical total | 28.630309 | 38.707046 |
+| Configure / build / CTest | 0.380526 / 3.818141 / 24.404323 | 0.406984 / 1.330238 / 36.936531 |
+| Installed setup | 16.589877 | 25.159117 |
+| Copied public wrapper | 1.438715 | 4.623634 |
+| Copied native wrapper | 5.525273 | 8.744088 |
+
+CTest remains the critical path. One installation and one full public/native
+observation per invocation avoid duplicate model runs; no cache, concurrency,
+framework or dependency was added. These correctness-check durations are not
+emulator performance benchmarks. The 58-second shared canonical, 40/45-second
+installed, 11-second native success, 14-second wrapper, 15-second named tests
+and 12-second child alarm limits are unchanged.
+
+The following SHA-256 values freeze the current files under
+`build/{native,sanitize}/`; generated files are local evidence, not distributed
+content or a release artifact.
+
+| File | Native SHA-256 | ASan/UBSan SHA-256 |
+| --- | --- | --- |
+| `check-evidence.json` | `85694a62431a586a3774f94dbec57419d21de3b166b7d501ee8d9066c9816c04` | `e4a8d9d9a6971042ca76d01ac155b9208cc63d89e972a96352882adb2b3a38a5` |
+| `installed-consumer.json` | `8a0640e1a1ec1ea325abfe65cdf023f062dd64872215ea3531ae8162a3d0f63a` | `eb37316031e70d5dd72e0d6507d88af170cd71e75efd0c37032c845ad6c94ac4` |
+| `original-game-evidence.json` | `fd57299e8a710da02d4b4fbb4229556587a5ec2c2484d67713a2a4c49a20afe0` | `33a640fee31705ea2de644194e45f1438d8e0bdaafdab1a01584950eb96cdaf8` |
+| `appkit-evidence.json` | `089308514ca20f7831281092f632e33d5a065b6cb71f8f0e34f3fab31fa3984a` | `20d3936a048ab112e9156895da87f4f2f49c6b47d5b95fd3d9cbbd4327675176` |
+
+### Active requirement map
+
+“Final pair” means the exact observations above, with source and ancillary
+identities in their canonical records. Existing independent dispositions are
+linked below; Phase 10's independent review and current goal fingerprints are
+pending parent verification, not inferred from passing implementation checks.
+
+| Requirement | Authoritative source / current observation | Independent disposition |
+| --- | --- | --- |
+| EVID-02 | [Game manifest](../tests/fixtures/original-game/manifest.json); final pair's original-game fixture identities | [P9] source/provenance review |
+| PROF-03 | [API policy](api-contract.md); `profile_contract`, `output_capabilities` | [P6] |
+| LOAD-01 | [API policy](api-contract.md); `direct_load_contract`, `direct_load_assembled` | [P6] |
+| CORE-05 | [Core](../src/core.c); direct-load and original-game semantic records | [P6], [P9] |
+| CORE-06 | [API policy](api-contract.md); execution/overflow and exact finite game work | [P6] |
+| CORE-07 | [Canonical check](../scripts/check.py); final pair's unchanged diagnostic/shared/media/refusal tests | [P6]; P10 pending |
+| VIDEO-02 | [Core](../src/core.c); `vdp2_frame_contract`, copied guest/raw observations | [P7] |
+| VIDEO-03 | [API policy](api-contract.md); public frame capacity/refusal and exact full-frame comparisons | [P7] |
+| VIDEO-04 | [Video expectations](../tests/vdp2_frame_contract.c); required video/raw controls | [P7] |
+| INPUT-02 | [SMPC contract](../tests/smpc_contract.c); guest-issued INTBACK press/release observations | [P8] |
+| INPUT-03 | [API policy](api-contract.md); fresh whole/uneven instance and policy invariance | [P8], [P9] |
+| INPUT-04 | [SMPC contract](../tests/smpc_contract.c); guest-driven state/pixels and withheld-input controls | [P8] |
+| PLAY-02 | [Original game](../tests/fixtures/original-game/program.s); independent public/native semantic and raster observations | [P9] |
+| PLAY-03 | [Public consumer](../tests/original_game_contract.c); both wins and Start replay | [P9] |
+| HOST-02 | [Production host](../src/host/macos/appkit_host.m); actual app launch/close and captured production view | [P9 UI]; P10 parity pending |
+| HOST-03 | [Native integration](../tests/appkit_host_integration.m); real input receipts, focus release, reset/fault/close | [P9 UI]; P10 repair review pending |
+| HOST-04 | [Native wrapper](../tests/appkit_host_runner.py); 100 actual responder/view observations and eight PNGs per mode | [P9 UI]; P10 parity pending |
+| HOST-05 | [Native integration](../tests/appkit_host_integration.m); two pacing/render/chunk policies agree | [P9]; P10 repair review pending |
+| PKG-03 | [Installed harness](../tests/installed_consumer.py); relocated Release compiler/link/include closure | P10 implementation/security review pending |
+| PKG-04 | [Installed consumer](../tests/installed/consumer.c); semantic/refusal and real package disappearance/recovery | P10 implementation/API-coverage review pending |
+| RUN-05 | [Public wrapper](../tests/original_game_record.py); copied content/profile/build/event/work and independent raw/semantic records | [P9]; P10 installed review pending |
+| RUN-06 | [Wrappers](../tests/appkit_host_runner.py), [copy controls](../tests/installed_copy_contract.py); actual required failures and skip/stale rejection | P10 implementation/security review pending |
+| QUAL-03 | [Canonical check](../scripts/check.py); final native/instrumented pair, single fixture ownership and measured stages | P10 implementation/API-coverage review pending |
+| QUAL-04 | This additive map and exact final pair; independent source review remains separate from automation | P10 dispositions and refreshed P6–P9/current P10 goals pending |
+
+[P6]: ../.planning/phases/06-direct-load-profile-and-sh-2-tracer/06-VERIFICATION.md
+[P7]: ../.planning/phases/07-guest-configured-vdp2-frames/07-VERIFICATION.md
+[P8]: ../.planning/phases/08-guest-visible-smpc-pad/08-VERIFICATION.md
+[P9]: ../.planning/phases/09-original-game-and-appkit-play/09-VERIFICATION.md
+[P9 UI]: ../.planning/phases/09-original-game-and-appkit-play/09-UI-REVIEW.md
+
+Existing code/security dispositions are retained in each linked phase directory's
+`REVIEW-DISPOSITION.md` and `SECURITY.md`; the Phase 6 coverage audit and inherited
+Phase 9 UI contract/review remain scoped historical evidence. Parent must supply
+the genuine Phase 10 implementation/security/API-coverage/UI/goal dispositions
+and refresh stale earlier goal fingerprints against this unchanged final pair
+before QUAL-04 acceptance and local milestone audit/closeout. No earlier report
+is relabeled as a current independent review.
+
+Manual source/component/rights reasoning remains the manifest's review record;
+hashes and software tests establish only the observed identities and behavior.
+Physical keyboard delivery, monitor scanout, Saturn hardware timing, normal
+firmware/IPL/CD boot, broad host/device compatibility and LibFuturo fit remain
+unqualified. Protected assets, owner files/hardware, license, visibility,
+publication, hosted CI, paid services and release retain their explicit owner
+stops. No owner UAT or other user action is needed for the authorized local
+software review and closeout.
