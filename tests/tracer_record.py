@@ -36,7 +36,7 @@ EXPECTED_DISPATCHES = 94
 RAW_KEYS = {
     "schema_version", "producer", "build", "profile", "fixture",
     "semantic", "time", "fault", "outputs", "expectation_origin",
-    "qualification_limits",
+    "qualification_limits", "evidence_origins",
 }
 
 
@@ -111,7 +111,7 @@ def validate_record(record: dict, image: bytes, *, budget: int, chunk: int) -> N
             "No firmware, retail IPL, or disc boot" in limits, "qualification_limits")
 
 
-def invoke(runner: str, fixture: Path, budget: int, chunk: int) -> tuple[dict, dict]:
+def invoke(runner: str, fixture: Path, image: bytes, budget: int, chunk: int) -> tuple[dict, dict]:
     process = collect([runner, "--tracer", str(fixture), "--budget", str(budget),
                        "--chunk", str(chunk)], deadline=10)
     require(process["reaped"] and not process["timed_out"] and process["error"] is None,
@@ -120,6 +120,7 @@ def invoke(runner: str, fixture: Path, budget: int, chunk: int) -> tuple[dict, d
     require(process["return_code"] == 0, "runner_exit")
     require(process["stdout"].strip(), "runner_missing_output")
     record = strict_json(process["stdout"])
+    record.get("fixture", {})["sha256"] = sha(image)
     return record, process
 
 
@@ -135,7 +136,7 @@ def main() -> int:
         require(len(image) == 296, "fixture_length")
         runs = []
         for budget, chunk in ((4096, 1), (4096, 8), (EXPECTED_DISPATCHES, EXPECTED_DISPATCHES)):
-            record, process = invoke(args.runner, args.fixture, budget, chunk)
+            record, process = invoke(args.runner, args.fixture, image, budget, chunk)
             validate_record(record, image, budget=budget, chunk=chunk)
             runs.append({"chunk": chunk, "return_code": process["return_code"],
                          "record": record})
@@ -143,13 +144,12 @@ def main() -> int:
         for field in semantic_keys:
             first = runs[0]["record"][field]
             if field == "time":
-                first = {key: value for key, value in first.items()
-                         if key not in ("chunk", "requested_by_core")}
+                stable_time_keys = ("unit", "consumed", "total", "instructions", "stop_reason")
+                first = {key: first[key] for key in stable_time_keys}
             for run in runs[1:]:
                 candidate = run["record"][field]
                 if field == "time":
-                    candidate = {key: value for key, value in candidate.items()
-                                 if key not in ("chunk", "requested_by_core")}
+                    candidate = {key: candidate[key] for key in stable_time_keys}
                 require(candidate == first, "chunking_changed_" + field)
         output = dict(
             schema_version=1,

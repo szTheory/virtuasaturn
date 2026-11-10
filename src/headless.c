@@ -19,6 +19,10 @@
 #define RUNNER_CHUNK_TICKS UINT64_C(8)
 #define RUNNER_TOTAL_TICKS UINT64_C(128)
 #define RUNNER_RESULT_COUNT ((size_t)5)
+#define TRACER_RESULT_COUNT ((size_t)14)
+#define TRACER_DEFAULT_BUDGET UINT64_C(4096)
+#define TRACER_DEFAULT_CHUNK UINT64_C(8)
+#define TRACER_EXPECTED_DISPATCHES UINT64_C(94)
 
 typedef struct {
     uint32_t address;
@@ -252,6 +256,10 @@ static const char *fault_kind_name(vs_guest_fault_kind kind)
         return "data_range";
     case VS_GUEST_FAULT_UNKNOWN_OPCODE:
         return "unknown_opcode";
+    case VS_GUEST_FAULT_ILLEGAL_DELAY_SLOT:
+        return "illegal_delay_slot";
+    case VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION:
+        return "unsupported_instruction";
     }
     return "unknown";
 }
@@ -682,6 +690,254 @@ cleanup:
     return result_code;
 }
 
+static const expected_word tracer_words[TRACER_RESULT_COUNT] = {
+    {UINT32_C(0x06020000), "immediate_and_register_arithmetic", UINT32_C(0x00000080)},
+    {UINT32_C(0x06020008), "signed_byte_load", UINT32_MAX},
+    {UINT32_C(0x06020010), "signed_word_load", UINT32_C(0xffffff80)},
+    {UINT32_C(0x06020018), "big_endian_word_composition", UINT32_C(0x12345678)},
+    {UINT32_C(0x0602001c), "cache_through_alias_read", UINT32_C(0x12345678)},
+    {UINT32_C(0x06020020), "signed_comparison_and_branch_path", UINT32_C(0x0000002a)},
+    {UINT32_C(0x06020024), "bra_delay_slot", UINT32_C(0x00000002)},
+    {UINT32_C(0x06020028), "bsr_delay_slot", UINT32_C(0x00000005)},
+    {UINT32_C(0x0602002c), "bsr_target", UINT32_C(0x0000002a)},
+    {UINT32_C(0x06020030), "rts_after_bsr_delay_slot", UINT32_C(0x00000007)},
+    {UINT32_C(0x06020034), "jsr_delay_slot", UINT32_C(0x00000009)},
+    {UINT32_C(0x06020038), "jsr_target", UINT32_C(0x00000017)},
+    {UINT32_C(0x0602003c), "rts_after_jsr_delay_slot", UINT32_C(0x0000000b)},
+    {UINT32_C(0x06020040), "pc_relative_signed_word_load", UINT32_C(0xffffff80)}
+};
+
+static int read_tracer_results(const vs_instance *instance,
+                               uint32_t values[TRACER_RESULT_COUNT])
+{
+    size_t index;
+
+    for (index = 0; index < TRACER_RESULT_COUNT; ++index) {
+        uint8_t bytes[4];
+        vs_status status = vs_instance_read_memory(instance, tracer_words[index].address,
+                                                   bytes, sizeof(bytes));
+        if (status != VS_OK) {
+            (void)fprintf(stderr, "virtuasaturn-headless: failed to read tracer result %zu\n", index);
+            return 0;
+        }
+        values[index] = ((uint32_t)bytes[0] << 24) |
+                        ((uint32_t)bytes[1] << 16) |
+                        ((uint32_t)bytes[2] << 8) |
+                        (uint32_t)bytes[3];
+    }
+    return 1;
+}
+
+static int print_tracer_record(size_t image_size,
+                               uint64_t budget,
+                               uint64_t chunk_size,
+                               uint64_t requested_by_core,
+                               uint64_t consumed_ticks,
+                               const vs_advance_result *last_result,
+                               const uint32_t expected[TRACER_RESULT_COUNT],
+                               const uint32_t observed[TRACER_RESULT_COUNT],
+                               int semantics_match,
+                               const vs_profile_info *profile,
+                               const vs_video_capability_info *video,
+                               const vs_audio_capability_info *audio)
+{
+    size_t index;
+    int waiting = last_result->stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT;
+    int passed = semantics_match && waiting && last_result->fault_kind == VS_GUEST_FAULT_NONE &&
+                 consumed_ticks == TRACER_EXPECTED_DISPATCHES &&
+                 last_result->total_ticks == TRACER_EXPECTED_DISPATCHES &&
+                 last_result->total_instructions == TRACER_EXPECTED_DISPATCHES;
+
+    (void)fputs("{\"schema_version\":1,\"producer\":{\"component\":\"virtuasaturn-headless\",\"field_origin\":\"executable\"},\"build\":{\"compiler_id\":", stdout);
+    print_json_string(VS_BUILD_COMPILER_ID);
+    (void)fputs(",\"compiler_version\":", stdout);
+    print_json_string(VS_BUILD_COMPILER_VERSION);
+    (void)fputs(",\"configuration\":", stdout);
+    print_json_string(VS_BUILD_CONFIGURATION);
+    (void)fputs(",\"c_standard\":201710},\"profile\":{\"id\":\"direct-load\",\"name\":", stdout);
+    print_json_string(profile->name);
+    (void)fputs(",\"machine\":", stdout);
+    print_json_string(profile->machine);
+    (void)fputs(",\"boot_route\":", stdout);
+    print_json_string(profile->boot_route);
+    (void)fputs(",\"entry\":100679680,\"qualification\":\"synthetic direct-load software profile only\"},", stdout);
+    (void)printf("\"fixture\":{\"byte_length\":%zu,\"entry\":100679680,\"sha256\":null,\"sha256_origin\":\"Python standard-library host harness\"},", image_size);
+    (void)fputs("\"semantic\":{\"expected\":[", stdout);
+    for (index = 0; index < TRACER_RESULT_COUNT; ++index) {
+        if (index != 0) (void)putchar(',');
+        (void)printf("{\"address\":%" PRIu32 ",\"value\":%" PRIu32 "}",
+                     tracer_words[index].address, expected[index]);
+    }
+    (void)fputs("],\"observed\":[", stdout);
+    for (index = 0; index < TRACER_RESULT_COUNT; ++index) {
+        if (index != 0) (void)putchar(',');
+        (void)printf("{\"address\":%" PRIu32 ",\"value\":%" PRIu32 "}",
+                     tracer_words[index].address, observed[index]);
+    }
+    (void)printf("],\"pass\":%s},\"time\":{\"unit\":\"synthetic_direct_load_instruction_dispatch\",\"requested\":%" PRIu64 ",\"requested_by_core\":%" PRIu64 ",\"consumed\":%" PRIu64 ",\"total\":%" PRIu64 ",\"bound\":%" PRIu64 ",\"chunk\":%" PRIu64 ",\"instructions\":%" PRIu64 ",\"stop_reason\":",
+                 passed ? "true" : "false", budget, requested_by_core, consumed_ticks,
+                 last_result->total_ticks, budget, chunk_size,
+                 last_result->total_instructions);
+    print_json_string(stop_reason_name(last_result->stop_reason));
+    (void)fputs("},", stdout);
+    print_fault(last_result);
+    (void)fputs(",\"outputs\":{\"video\":{\"available\":", stdout);
+    (void)fputs(video->available != 0 ? "true" : "false", stdout);
+    (void)fputs(",\"raw_artifacts_emitted\":false},\"audio\":{\"available\":", stdout);
+    (void)fputs(audio->available != 0 ? "true" : "false", stdout);
+    (void)fputs(",\"raw_artifacts_emitted\":false}},", stdout);
+    (void)fputs("\"expectation_origin\":{\"source\":\"Renesas SH-1/SH-2/SH-DSP Software Manual, Rev. 5.00\",\"url\":\"https://www.renesas.com/en/document/mas/sh-1sh-2sh-dsp-software-manual\",\"sections\":[\"3.2\",\"6.1.2\",\"6.1.8\",\"6.1.10\",\"6.1.12-13\",\"6.1.16\",\"6.1.26\",\"6.1.33-34\",\"6.1.52\",\"6.1.61\"],\"claim\":\"manual-derived instruction facts and source-reviewed fixture trace; not hardware validation\"},", stdout);
+    (void)fputs("\"qualification_limits\":[\"No Saturn hardware execution or timing qualification\",\"No firmware, retail IPL, or disc boot\",\"No raw video or audio output\",\"No CPU, SCU, media, or peripheral completeness claim\"],", stdout);
+    (void)fputs("\"evidence_origins\":{\"execution\":\"executable using public C API\",\"fixture_content_sha256\":\"Python standard-library host harness\",\"expected_values\":\"independent runner literals cross-checked with the assembled manifest and cited manual\"}}\n", stdout);
+    return fflush(stdout) == 0 && ferror(stdout) == 0;
+}
+
+static int tracer_main(const char *path, int argc, char **argv)
+{
+    uint8_t image[VS_DIRECT_LOAD_IMAGE_CAPACITY + 1U];
+    size_t image_size = 0;
+    uint32_t expected[TRACER_RESULT_COUNT];
+    uint32_t observed[TRACER_RESULT_COUNT] = {0};
+    vs_instance *instance = NULL;
+    vs_profile_info profile;
+    vs_video_capability_info video;
+    vs_audio_capability_info audio;
+    vs_advance_result last_result;
+    uint64_t budget = TRACER_DEFAULT_BUDGET;
+    uint64_t chunk_size = TRACER_DEFAULT_CHUNK;
+    uint64_t requested_by_core = 0;
+    uint64_t consumed_ticks = 0;
+    int saw_budget = 0;
+    int saw_chunk = 0;
+    int saw_override = 0;
+    int semantics_match = 1;
+    int result_code = 1;
+    size_t index;
+    vs_status status;
+
+    memset(&last_result, 0, sizeof(last_result));
+    last_result.stop_reason = VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
+    for (index = 0; index < TRACER_RESULT_COUNT; ++index) {
+        expected[index] = tracer_words[index].value;
+    }
+
+    for (index = 0; index < (size_t)argc; ++index) {
+        if (strcmp(argv[index], "--budget") == 0) {
+            uint64_t parsed;
+            if (saw_budget != 0 || index + 1U >= (size_t)argc ||
+                !parse_unsigned(argv[index + 1U], VS_DIRECT_LOAD_TICKS_PER_CALL, &parsed)) {
+                (void)fprintf(stderr, "usage: virtuasaturn-headless --tracer IMAGE [--budget 0..4096] [--chunk 1..4096] [--expect-override ADDRESS VALUE]\n");
+                return 2;
+            }
+            budget = parsed;
+            saw_budget = 1;
+            ++index;
+        } else if (strcmp(argv[index], "--chunk") == 0) {
+            uint64_t parsed;
+            if (saw_chunk != 0 || index + 1U >= (size_t)argc ||
+                !parse_unsigned(argv[index + 1U], VS_DIRECT_LOAD_TICKS_PER_CALL, &parsed) ||
+                parsed == 0) {
+                (void)fprintf(stderr, "usage: virtuasaturn-headless --tracer IMAGE [--budget 0..4096] [--chunk 1..4096] [--expect-override ADDRESS VALUE]\n");
+                return 2;
+            }
+            chunk_size = parsed;
+            saw_chunk = 1;
+            ++index;
+        } else if (strcmp(argv[index], "--expect-override") == 0) {
+            uint64_t address;
+            uint64_t value;
+            int found = 0;
+            if (saw_override != 0 || index + 2U >= (size_t)argc ||
+                !parse_unsigned(argv[index + 1U], UINT32_MAX, &address) ||
+                !parse_unsigned(argv[index + 2U], UINT32_MAX, &value)) {
+                (void)fprintf(stderr, "usage: virtuasaturn-headless --tracer IMAGE [--budget 0..4096] [--chunk 1..4096] [--expect-override ADDRESS VALUE]\n");
+                return 2;
+            }
+            for (size_t result_index = 0; result_index < TRACER_RESULT_COUNT; ++result_index) {
+                if (tracer_words[result_index].address == (uint32_t)address) {
+                    expected[result_index] = (uint32_t)value;
+                    found = 1;
+                    break;
+                }
+            }
+            if (found == 0) {
+                (void)fprintf(stderr, "virtuasaturn-headless: expectation override address is not in the tracer result layout\n");
+                return 2;
+            }
+            saw_override = 1;
+            index += 2U;
+        } else {
+            (void)fprintf(stderr, "usage: virtuasaturn-headless --tracer IMAGE [--budget 0..4096] [--chunk 1..4096] [--expect-override ADDRESS VALUE]\n");
+            return 2;
+        }
+    }
+
+    if (!read_bounded_image(path, image, VS_DIRECT_LOAD_IMAGE_CAPACITY, &image_size)) {
+        return 1;
+    }
+    status = vs_profile_get(VS_PROFILE_DIRECT_LOAD, &profile);
+    if (status != VS_OK) return fail("direct-load profile query", status);
+    status = vs_video_capability(VS_PROFILE_DIRECT_LOAD, &video);
+    if (status != VS_OK) return fail("direct-load video capability query", status);
+    status = vs_audio_capability(VS_PROFILE_DIRECT_LOAD, &audio);
+    if (status != VS_OK) return fail("direct-load audio capability query", status);
+    status = vs_instance_create(VS_PROFILE_DIRECT_LOAD, &instance);
+    if (status != VS_OK || instance == NULL) {
+        (void)fail("create direct-load instance", status);
+        goto cleanup;
+    }
+    status = vs_instance_load_direct(instance, image, image_size,
+                                     VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                     VS_DIRECT_LOAD_DEFAULT_ADDRESS);
+    if (status != VS_OK) {
+        (void)fail("load direct-load image", status);
+        goto cleanup;
+    }
+
+    while (consumed_ticks < budget &&
+           last_result.stop_reason == VS_ADVANCE_STOP_BUDGET_EXHAUSTED) {
+        uint64_t remaining = budget - consumed_ticks;
+        uint64_t request = remaining < chunk_size ? remaining : chunk_size;
+        status = vs_instance_advance(instance, request, &last_result);
+        if (status != VS_OK) {
+            (void)fail("advance direct-load instance", status);
+            goto cleanup;
+        }
+        requested_by_core += request;
+        consumed_ticks += last_result.consumed_ticks;
+        if (last_result.consumed_ticks == 0 &&
+            last_result.stop_reason == VS_ADVANCE_STOP_BUDGET_EXHAUSTED) break;
+    }
+    if (!read_tracer_results(instance, observed)) goto cleanup;
+    for (index = 0; index < TRACER_RESULT_COUNT; ++index) {
+        if (observed[index] != expected[index]) semantics_match = 0;
+    }
+    if (!print_tracer_record(image_size, budget, chunk_size, requested_by_core,
+                             consumed_ticks, &last_result, expected, observed,
+                             semantics_match, &profile, &video, &audio)) {
+        (void)fprintf(stderr, "virtuasaturn-headless: failed to deliver tracer record\n");
+        result_code = 1;
+    } else {
+        int passed = semantics_match &&
+                     last_result.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT &&
+                     last_result.fault_kind == VS_GUEST_FAULT_NONE &&
+                     consumed_ticks == TRACER_EXPECTED_DISPATCHES &&
+                     last_result.total_ticks == TRACER_EXPECTED_DISPATCHES &&
+                     last_result.total_instructions == TRACER_EXPECTED_DISPATCHES;
+        result_code = passed ? 0 : 1;
+    }
+
+cleanup:
+    if (instance != NULL) {
+        vs_status destroy_status = vs_instance_destroy(&instance);
+        if (destroy_status != VS_OK) {
+            (void)fail("destroy direct-load instance", destroy_status);
+            result_code = 1;
+        }
+    }
+    return result_code;
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 1) {
@@ -690,8 +946,11 @@ int main(int argc, char **argv)
     if (argc >= 3 && strcmp(argv[1], "--interaction") == 0) {
         return interaction_main(argv[2], argc - 3, argv + 3);
     }
+    if (argc >= 3 && strcmp(argv[1], "--tracer") == 0) {
+        return tracer_main(argv[2], argc - 3, argv + 3);
+    }
     if (argc < 3 || strcmp(argv[1], "--diagnostic") != 0) {
-        (void)fprintf(stderr, "usage: virtuasaturn-headless [--diagnostic IMAGE [--budget 0..128] [--expect-override ADDRESS VALUE]]\n");
+        (void)fprintf(stderr, "usage: virtuasaturn-headless [--diagnostic IMAGE [--budget 0..128] [--expect-override ADDRESS VALUE] | --interaction IMAGE | --tracer IMAGE [--budget 0..4096] [--chunk 1..4096] [--expect-override ADDRESS VALUE]]\n");
         return 2;
     }
     return diagnostic_main(argv[2], argc - 3, argv + 3);

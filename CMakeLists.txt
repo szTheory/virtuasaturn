@@ -81,6 +81,46 @@ if(BUILD_TESTING)
     add_custom_target(sh2_diagnostic_fixture DEPENDS "${SH2_DIAGNOSTIC_FIXTURE}")
     add_dependencies(virtuasaturn-headless sh2_diagnostic_fixture)
 
+    set(SH2_TRACER_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/sh2-tracer")
+    set(SH2_TRACER_FIXTURE "${SH2_TRACER_FIXTURE_DIR}/program.bin")
+    set(SH2_TRACER_TOOL_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/build/research-sh2-toolchain/work/sh-elf")
+    set(SH2_TRACER_TOOLS
+        "${SH2_TRACER_TOOL_ROOT}/gas/as-new"
+        "${SH2_TRACER_TOOL_ROOT}/ld/ld-new"
+        "${SH2_TRACER_TOOL_ROOT}/binutils/objcopy"
+        "${SH2_TRACER_TOOL_ROOT}/binutils/objdump"
+        "${SH2_TRACER_TOOL_ROOT}/binutils/readelf")
+    add_custom_command(
+        OUTPUT "${SH2_TRACER_FIXTURE}"
+        BYPRODUCTS
+            "${SH2_TRACER_FIXTURE_DIR}/program.o"
+            "${SH2_TRACER_FIXTURE_DIR}/program.elf"
+            "${SH2_TRACER_FIXTURE_DIR}/program.map"
+            "${SH2_TRACER_FIXTURE_DIR}/program.lst"
+            "${SH2_TRACER_FIXTURE_DIR}/sections.txt"
+            "${SH2_TRACER_FIXTURE_DIR}/readelf.txt"
+            "${SH2_TRACER_FIXTURE_DIR}/build-evidence.json"
+            "${SH2_TRACER_FIXTURE_DIR}/repeat/program.o"
+            "${SH2_TRACER_FIXTURE_DIR}/repeat/program.elf"
+            "${SH2_TRACER_FIXTURE_DIR}/repeat/program.bin"
+            "${SH2_TRACER_FIXTURE_DIR}/repeat/program.map"
+            "${SH2_TRACER_FIXTURE_DIR}/repeat/program.lst"
+            "${SH2_TRACER_FIXTURE_DIR}/repeat/sections.txt"
+            "${SH2_TRACER_FIXTURE_DIR}/repeat/readelf.txt"
+        COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
+            --output-dir "${SH2_TRACER_FIXTURE_DIR}" --verify
+        DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/program.s"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/workram-h.ld"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/manifest.json"
+            ${SH2_TRACER_TOOLS}
+        VERBATIM
+    )
+    add_custom_target(sh2_tracer_fixture DEPENDS "${SH2_TRACER_FIXTURE}")
+    add_dependencies(virtuasaturn-headless sh2_tracer_fixture)
+
     set(SHARED_INTERACTION_FIXTURE "${CMAKE_CURRENT_BINARY_DIR}/fixtures/shared-interaction/program.bin")
     add_custom_command(
         OUTPUT "${SHARED_INTERACTION_FIXTURE}"
@@ -143,6 +183,22 @@ if(BUILD_TESTING)
     target_link_libraries(direct_load_contract PRIVATE virtuasaturn)
     add_test(NAME direct_load_contract COMMAND direct_load_contract)
     set_tests_properties(direct_load_contract PROPERTIES TIMEOUT 10)
+    add_dependencies(direct_load_contract sh2_tracer_fixture)
+    add_test(NAME direct_load_assembled
+        COMMAND direct_load_contract --fixture "${SH2_TRACER_FIXTURE}")
+    set_tests_properties(direct_load_assembled PROPERTIES TIMEOUT 10)
+    add_test(NAME sh2_tracer_fixture_contract
+        COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
+            --output-dir "${SH2_TRACER_FIXTURE_DIR}" --verify --self-test)
+    set_tests_properties(sh2_tracer_fixture_contract PROPERTIES TIMEOUT 10)
+    add_test(NAME headless_tracer_record
+        COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/tracer_record.py"
+            --runner $<TARGET_FILE:virtuasaturn-headless>
+            --fixture "${SH2_TRACER_FIXTURE}"
+            --manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/manifest.json")
+    set_tests_properties(headless_tracer_record PROPERTIES TIMEOUT 30)
 
     add_executable(media_contract tests/media_contract.c)
     target_link_libraries(media_contract PRIVATE virtuasaturn)

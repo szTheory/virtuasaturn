@@ -18,7 +18,8 @@ from interaction_record import bounded_read, collect, excerpt
 REQUIRED={"headless_interaction_record","lifecycle_headless","headless_diagnostic_record",
           "lifecycle_contract","profile_contract","output_capabilities","execution_contract",
           "execution_overflow","shared_machine_contract","media_contract","persistence_contract",
-          "direct_load_contract","installed_consumer"}
+          "direct_load_contract","direct_load_assembled","sh2_tracer_fixture_contract",
+          "headless_tracer_record","installed_consumer"}
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -97,16 +98,25 @@ def main():
                                  elapsed_seconds=installed["elapsed_seconds"],
                                  stages_seconds={k:v["elapsed_seconds"] for k,v in installed["stages"].items()},
                                  identities=installed["identities"])
+        tracer=build/"fixtures"/"sh2-tracer"
+        generated=("program.bin","program.elf","program.map","program.lst","build-evidence.json")
+        report["tracer_fixture_identities"]={name:dict(
+            path=f"build/{mode}/fixtures/sh2-tracer/{name}",byte_length=(tracer/name).stat().st_size,
+            sha256=sha(tracer/name)) for name in generated}
         files=["CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","src/core.c","src/headless.c",
                "include/virtuasaturn/core.h","scripts/check.sh","scripts/check.py",
-               "tests/installed/CMakeLists.txt","tests/installed/consumer.c","tests/installed_consumer.py",
-               "tests/interaction_record.py","tests/headless_record.py"]
+               "scripts/build_sh2_tracer.py","tests/installed/CMakeLists.txt","tests/installed/consumer.c",
+               "tests/installed_consumer.py","tests/interaction_record.py","tests/headless_record.py",
+               "tests/tracer_record.py"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.c"))
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests/fixtures").glob("*/*") if p.is_file())
         report["identities"]={name:sha(ROOT/name) for name in files}
         report["artifacts"]={"core_archive":sha(build/"libvirtuasaturn.a"),
                              "headless":sha(build/"virtuasaturn-headless"),
-                             "ctest_result":sha(junit)}
+                             "ctest_result":sha(junit),
+                             "tracer_raw_image":sha(tracer/"program.bin"),
+                             "tracer_elf":sha(tracer/"program.elf"),
+                             "tracer_build_evidence":sha(tracer/"build-evidence.json")}
         report["status"]="pass"
     except Exception as error:
         report["failure"]=str(error) if type(error) is ValueError and str(error).replace("_","").isalnum() else "check_exception"
