@@ -4,13 +4,13 @@ milestone: v1.0
 milestone_name: Diagnostic Proof
 current_phase: 05
 current_phase_name: Installed Consumer and Milestone Qualification
-current_plan: Not started
+current_plan: 1
 status: verifying
 stopped_at: Completed 05-01-PLAN.md; final current-state verification and routing restoration remain with orchestrator
-last_updated: "2026-11-10T07:20:32.113Z"
+last_updated: "2026-11-10T07:21:07.516Z"
 last_activity: 2026-11-10
 last_activity_desc: Phase 4 complete, transitioned to Phase 05
-state_head: cec34ed9b97f592b26b870c5378026fcaf4e3554
+state_head: 3562ac55f4da79af4f193962366b3141255c94bd
 progress:
   total_phases: 5
   completed_phases: 4
@@ -93,6 +93,8 @@ Decisions are logged in PROJECT.md Key Decisions table. Current planning default
 - [Phase 04]: Reset/load retain mounts and monotonic counters while invalidating pending and ready work.
 - [Phase 04]: Declare distinct backup/snapshot operations with pointer-first unsupported refusals and no format or size negotiation.
 - [Phase 05]: Qualify Unix Makefiles explicitly for package compile/link input probes; other generators remain untested.
+- [Phase 05]: Preserve separate built and installed archive identities because macOS install runs ranlib on the copy.
+- [Phase 05]: Native package proof does not resolve current LibFuturo source, rights, hardware, playability or release choices.
 
 ### Pending Todos
 

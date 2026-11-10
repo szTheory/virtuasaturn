@@ -86,7 +86,7 @@ Final normalized records are `build/native/check-evidence.json`, `build/sanitize
 - `b51e4e4` — Task 3 bounded canonical wrapper and exact qualification.
 - `cec34ed` — Review refinement: qualified generator, bounded report reads and refreshed final evidence.
 
-The five-commit count is measured from the persisted plan ledger. Realized diff cost is 61,292 characters / 4 = 15,323 estimated tokens, on the plan estimate's scale. Duration covers the first RED commit at 07:01:43 UTC through final result recording at 07:19:07 UTC; initial context reading is excluded. Ten source/test/doc files changed.
+The five-commit count is measured from the persisted plan ledger. Realized diff cost is 61,291 characters / 4, rounded up to 15,323 estimated tokens, on the plan estimate's scale. Duration covers the first RED commit at 07:01:43 UTC through final result recording at 07:19:07 UTC; initial context reading is excluded. Ten source/test/doc files changed.
 
 ## Deviations from Plan
 
