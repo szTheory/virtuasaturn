@@ -265,6 +265,12 @@ if(BUILD_TESTING)
         --manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-game/manifest.json"
         --output "${CMAKE_CURRENT_BINARY_DIR}/original-game-evidence.json")
     set_tests_properties(original_game_contract PROPERTIES TIMEOUT 15)
+    if(APPLE AND VS_ENABLE_APPKIT)
+        add_dependencies(appkit_host_integration original_game_fixture)
+        add_test(NAME appkit_host_integration COMMAND appkit_host_integration
+            --fixture "${ORIGINAL_GAME_FIXTURE_DIR}/program.bin")
+        set_tests_properties(appkit_host_integration PROPERTIES TIMEOUT 15)
+    endif()
     add_executable(smpc_contract tests/smpc_contract.c)
     target_include_directories(smpc_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     set(SMPC_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/smpc-pad")

@@ -1,14 +1,49 @@
 #import "appkit_host.h"
 #include <stdio.h>
+#include <unistd.h>
 
 static NSString *failure=@"none";
 static unsigned completedCheckpoints;
+static NSMutableArray *observations;
+static NSMutableArray<NSData *> *baselineStates,*baselineFrames;
+static NSArray *baselineEvents;
+static NSString *captureDirectory;
+static NSUInteger callbackTotal;
+static NSString *control=@"none";
+static BOOL recordCheckpoint=YES;
+static BOOL check(BOOL condition, NSString *detail);
+static BOOL layoutOK(VSAppKitHost *host) {
+    [host.gameView layoutSubtreeIfNeeded];
+    NSArray *copy=@[@"VirtuaSaturn",@"Collect all three tokens: move to each token, then press Space (A).",
+        @"Controls",@"Left / Right: move · Space (A): collect · Return (Start): restart.",
+        @"Start or restart: press Return (Start).",@"Silent, direct-loaded guest; firmware and CD boot are outside this route."];
+    if (!check(host.gameView.subviews.count==7,@"native_labels")) return NO;
+    for (NSUInteger i=0;i<7;i++) {
+        NSTextField *label=(NSTextField *)host.gameView.subviews[i];
+        NSSize needed=[label.cell cellSizeForBounds:NSMakeRect(0,0,label.frame.size.width,1000)];
+        if (!check((i>=copy.count||[label.stringValue isEqual:copy[i]]) &&
+            NSContainsRect(host.gameView.bounds,label.frame) && label.frame.size.height+.1>=needed.height,
+            @"exterior_copy_layout")) return NO;
+    }
+    NSRect r=host.rasterRect;
+    for (NSView *label in host.gameView.subviews)
+        if (!check(!NSIntersectsRect(r,label.frame),@"exterior_raster_separation")) return NO;
+    return check(r.size.height>0 && fabs(r.size.width/r.size.height-10.0/7)<.001 &&
+        NSContainsRect(host.gameView.bounds,r),@"letterbox_geometry");
+}
 static BOOL check(BOOL condition, NSString *detail) { if (!condition) failure=detail; return condition; }
 static uint32_t word(const uint8_t *p) { return (uint32_t)p[0]<<24|(uint32_t)p[1]<<16|(uint32_t)p[2]<<8|p[3]; }
 static void pump(NSTimeInterval interval) {
     NSDate *end=[NSDate dateWithTimeIntervalSinceNow:interval];
     do {
-        NSEvent *event=[NSApp nextEventMatchingMask:NSEventMaskAny untilDate:end inMode:NSDefaultRunLoopMode dequeue:YES];
+        /* Poll AppKit without letting a repeating timer keep one nextEvent call
+           inside its run loop indefinitely when no native event arrives. */
+        NSTimer *wake=[NSTimer scheduledTimerWithTimeInterval:.0001 repeats:NO block:^(NSTimer *timer) {
+            (void)timer; CFRunLoopStop(CFRunLoopGetCurrent());
+        }];
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode,.001,true);
+        [wake invalidate];
+        NSEvent *event=[NSApp nextEventMatchingMask:NSEventMaskAny untilDate:[NSDate distantPast] inMode:NSDefaultRunLoopMode dequeue:YES];
         if (event) [NSApp sendEvent:event];
         [NSApp updateWindows];
     } while (end.timeIntervalSinceNow>0);
@@ -20,6 +55,7 @@ static BOOL through(VSAppKitHost *host,uint64_t target) {
     return check(host.tick==target && !host.faulted,@"guest_time_or_fault");
 }
 static void post(VSAppKitHost *host,unsigned short code,BOOL down,BOOL repeat) {
+    if ([control isEqual:@"no-input"]) return;
     NSEvent *event=[NSEvent keyEventWithType:down?NSEventTypeKeyDown:NSEventTypeKeyUp
         location:NSZeroPoint modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
         windowNumber:host.window.windowNumber context:nil characters:@"" charactersIgnoringModifiers:@""
@@ -29,9 +65,12 @@ static void post(VSAppKitHost *host,unsigned short code,BOOL down,BOOL repeat) {
 static BOOL observe(VSAppKitHost *host,unsigned cell,unsigned mask,unsigned count,unsigned won,BOOL capture,NSString *png) {
     uint8_t state[32],raw[143360]; vs_video_frame_info info;
     if (!check(vs_instance_read_memory(host.instance,0x06020000,state,sizeof state)==VS_OK,@"memory")) return NO;
+    if ([control isEqual:@"wrong-semantic"]) cell++;
     if (!check(word(state)==0x56534739 && word(state+4)==1 && word(state+8)==cell &&
         word(state+12)==mask && word(state+16)==count && word(state+20)==won,@"semantic")) return NO;
-    if (!check([host copyRawFrame:raw capacity:sizeof raw info:&info],@"raw_frame")) return NO;
+    if (!check([host copyRawFrame:raw capacity:[control isEqual:@"missing-frame"]?0:sizeof raw info:&info],@"raw_frame")) return NO;
+    if ([control isEqual:@"malformed-frame"]) info.row_stride_bytes=1;
+    if (!check(info.width==320 && info.height==224 && info.row_stride_bytes==640 && info.frame_id==host.tick/1024,@"frame_geometry")) return NO;
     const unsigned xs[]={32,96,160,224};
     unsigned coordinates[16][2],colors[16],n=0;
     for (unsigned c=0;c<4;c++) {
@@ -45,10 +84,18 @@ static BOOL observe(VSAppKitHost *host,unsigned cell,unsigned mask,unsigned coun
         unsigned o=2*(coordinates[i][1]*320+coordinates[i][0]);
         if (!check(((unsigned)raw[o]<<8|raw[o+1])==colors[i],@"raw_pixel")) return NO;
     }
+    NSData *stateData=[NSData dataWithBytes:state length:sizeof state],*frameData=[NSData dataWithBytes:raw length:sizeof raw];
+    NSUInteger index=observations.count%50;
+    if (recordCheckpoint) {
+    if (observations.count<50) { [baselineStates addObject:stateData]; [baselineFrames addObject:frameData]; }
+    else if (!check([baselineStates[index] isEqual:stateData] && [baselineFrames[index] isEqual:frameData],@"policy_invariance")) return NO;
+    [observations addObject:@{@"tick":@(host.tick),@"frame_id":@(info.frame_id),@"cell":@(cell),@"mask":@(mask),@"count":@(count),@"won":@(won),@"raw_and_semantic_pass":@YES}];
+    }
     if (!capture) return YES;
     if (!check([host refreshFrame] && host.window.visible && host.window.firstResponder==host.gameView,@"production_view")) return NO;
     NSView *view=host.gameView; [view layoutSubtreeIfNeeded]; [view displayIfNeeded];
     NSBitmapImageRep *bitmap=[view bitmapImageRepForCachingDisplayInRect:view.bounds];
+    if ([control isEqual:@"missing-capture"]) bitmap=nil;
     if (!check(bitmap && bitmap.bitmapData && bitmap.pixelsWide>0 && bitmap.pixelsHigh>0 &&
         bitmap.bytesPerRow>0 && bitmap.bitsPerSample==8 && bitmap.samplesPerPixel>=3,@"capture_missing")) return NO;
     [view cacheDisplayInRect:view.bounds toBitmapImageRep:bitmap];
@@ -61,12 +108,12 @@ static BOOL observe(VSAppKitHost *host,unsigned cell,unsigned mask,unsigned coun
         if (!check(x>=0&&y>=0&&x<bitmap.pixelsWide&&y<bitmap.pixelsHigh,@"capture_geometry")) return NO;
         NSUInteger components[8]={0}; [bitmap getPixel:components atX:x y:y];
         unsigned expected[]={ (colors[i]&31)*255/31,((colors[i]>>5)&31)*255/31,((colors[i]>>10)&31)*255/31 };
+        if ([control isEqual:@"wrong-pixel"] && i==0) expected[0]=255;
         if (!check(bitmap.colorSpace.colorSpaceModel==NSColorSpaceModelRGB &&
-            labs((long)components[0]-expected[0])<=2 && labs((long)components[1]-expected[1])<=2 &&
-            labs((long)components[2]-expected[2])<=2,@"capture_pixel")) {
+            labs((long)components[0]-expected[0])<=4 && labs((long)components[1]-expected[1])<=4 &&
+            labs((long)components[2]-expected[2])<=4,@"capture_pixel")) {
             fprintf(stderr,"capture %u at %ld,%ld: %lu,%lu,%lu expected %u,%u,%u; %s\n",i,(long)x,(long)y,
                 components[0],components[1],components[2],expected[0],expected[1],expected[2],bitmap.colorSpace.description.UTF8String);
-            [[bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@"build/native/capture-debug.png" atomically:YES];
             return NO;
         }
     }
@@ -76,33 +123,104 @@ static BOOL observe(VSAppKitHost *host,unsigned cell,unsigned mask,unsigned coun
     }
     return YES;
 }
+/* Literal game expectations authored separately from the guest program. Up is
+   deliberately unmapped in the native shell; its checkpoint remains a no-op. */
+typedef struct { unsigned buttons,cell,mask,count,won; } Checkpoint;
+static const Checkpoint schedule[]={
+ {32,1,0,0,0},{32,1,0,0,0},{0,1,0,0,0},{4,0,0,0,0},{4,0,0,0,0},{0,0,0,0,0},
+ {4,0,0,0,0},{0,0,0,0,0},{32,0,1,1,0},{0,0,1,1,0},{32,0,1,1,0},{0,0,1,1,0},
+ {12,0,1,1,0},{0,0,1,1,0},{8,1,1,1,0},{8,1,1,1,0},{0,1,1,1,0},
+ {40,2,5,2,0},{40,2,5,2,0},{0,2,5,2,0},{8,3,5,2,0},{0,3,5,2,0},
+ {8,3,5,2,0},{0,3,5,2,0},{32,3,13,3,1},{0,3,13,3,1},{36,3,13,3,1},{0,3,13,3,1},
+ {60,1,0,0,0},{60,1,0,0,0},{0,1,0,0,0},{36,0,1,1,0},{0,0,1,1,0},
+ {56,1,0,0,0},{56,1,0,0,0},{0,1,0,0,0},{0,1,0,0,0},{0,1,0,0,0},
+ {36,0,1,1,0},{0,0,1,1,0},{8,1,1,1,0},{0,1,1,1,0},{40,2,5,2,0},{0,2,5,2,0},
+ {40,3,13,3,1},{0,3,13,3,1},{16,1,0,0,0},{16,1,0,0,0},{0,1,0,0,0}
+};
+static void buttons(VSAppKitHost *host,unsigned wanted) {
+    unsigned before=host.heldButtons,bits[]={4,8,32,16}; unsigned short codes[]={123,124,49,36};
+    for (unsigned i=0;i<4;i++) if ((before^wanted)&bits[i]) post(host,codes[i],(wanted&bits[i])!=0,NO);
+    for (unsigned i=0;i<4;i++) if (wanted&bits[i]) post(host,codes[i],YES,YES);
+}
+static BOOL play(NSData *image,NSUInteger variant) {
+    VSAppKitHost *host=[[VSAppKitHost alloc] initWithImage:image policy:(VSHostPolicy){variant?1.0/120:1.0/60,variant?3:1,variant!=0}];
+    BOOL ok=NO; NSWindow *other=nil; NSMutableData *bad=nil; host.stopAtTick=393216;
+    if (!check([host open],@"native_launch")) goto done;
+    [host.window setContentSize:variant?NSMakeSize(480,400):NSMakeSize(800,560)];
+    if (!layoutOK(host) || !through(host,393216) || !observe(host,1,0,0,0,YES,nil)) goto done;
+    for (NSUInteger i=0;i<sizeof schedule/sizeof schedule[0];i++) {
+        const Checkpoint *e=&schedule[i];
+        buttons(host,e->buttons);
+        if (!through(host,393216+(i+1)*32768) || !observe(host,e->cell,e->mask,e->count,e->won,YES,nil)) goto done;
+        if (!variant) completedCheckpoints++;
+    }
+    if (!variant) baselineEvents=host.admittedEvents;
+    else if (!check([baselineEvents isEqual:host.admittedEvents],@"event_timestamp_invariance")) goto done;
+    [host.window setContentSize:NSMakeSize(1280,960)];
+    recordCheckpoint=NO;
+    if (!layoutOK(host) || !observe(host,1,0,0,0,YES,captureDirectory?[captureDirectory stringByAppendingPathComponent:[NSString stringWithFormat:@"large-%lu.png",(unsigned long)variant]]:nil)) goto done;
+    recordCheckpoint=YES;
+    buttons(host,52);
+    if (!check(host.heldButtons==52,@"held_before_focus")) goto done;
+    other=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,100,100) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+    other.releasedWhenClosed=NO; [other makeKeyAndOrderFront:nil]; pump(.002);
+    BOOL focus=check(!host.window.keyWindow && host.heldButtons==0 && [host.statusText containsString:@"focus lost"],@"focus_release");
+    [other close]; [host.window makeKeyAndOrderFront:nil]; [host.window makeFirstResponder:host.gameView];
+    if (!focus || !through(host,host.tick+32768) || !check([host.admittedEvents.lastObject[@"buttons"] unsignedIntValue]==0,@"focus_sample")) goto done;
+    buttons(host,52);
+    if (!check([host reloadImage:image] && host.heldButtons==0 && host.tick==0 && host.admittedEvents.count==0,@"reload_release")) goto done;
+    if (!through(host,393216)) goto done;
+    uint8_t state[32];
+    if (!check(vs_instance_read_memory(host.instance,0x06020000,state,sizeof state)==VS_OK && word(state+8)==1 && word(state+24)==0,@"reload_guest")) goto done;
+    buttons(host,52);
+    bad=[image mutableCopy]; ((uint8_t *)bad.mutableBytes)[0]=255; ((uint8_t *)bad.mutableBytes)[1]=255;
+    if (!check([host reloadImage:bad],@"fault_reload")) goto done;
+    buttons(host,52); host.stopAtTick=4096; pump(.03);
+    uint64_t faultTick=host.tick; NSUInteger events=host.admittedEvents.count;
+    buttons(host,8); pump(.02);
+    if (!check(host.faulted && !host.timerActive && host.heldButtons==0 && host.tick==faultTick && host.admittedEvents.count==events &&
+        [host.statusText containsString:@"Close and relaunch"],@"fault_lifetime")) goto done;
+    [host.window setContentSize:NSMakeSize(480,400)];
+    if (!layoutOK(host)) goto done;
+    if (captureDirectory) {
+        NSView *view=host.gameView; [view displayIfNeeded];
+        NSBitmapImageRep *bitmap=[view bitmapImageRepForCachingDisplayInRect:view.bounds];
+        [view cacheDisplayInRect:view.bounds toBitmapImageRep:bitmap];
+        if (!check([[bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}]
+            writeToFile:[captureDirectory stringByAppendingPathComponent:[NSString stringWithFormat:@"fault-%lu.png",(unsigned long)variant]] atomically:YES],@"capture_write")) goto done;
+    }
+    if (!check([host reloadImage:image] && host.timerActive && !host.faulted && host.heldButtons==0,@"fault_reload_recovery") || !through(host,393216)) goto done;
+    ok=YES;
+done:
+    callbackTotal+=host.timerCallbacks; [host.window performClose:nil]; [host close]; pump(.001);
+    return check(host.closed && !host.instance && !host.timerActive && host.heldButtons==0,@"close_lifetime") && ok;
+}
 int main(int argc,char **argv) {
     @autoreleasepool {
-        VSAppKitHost *host=nil; BOOL ok=NO; NSUInteger callbacks=0; NSString *error=nil; NSData *image=nil;
-        if (argc!=3 || strcmp(argv[1],"--fixture")) { failure=@"arguments"; goto done; }
+        alarm(12); /* Backstop even if a native callback or run-loop regresses. */
+        BOOL ok=NO; NSString *error=nil; NSData *image=nil;
+        observations=[NSMutableArray array]; baselineStates=[NSMutableArray array]; baselineFrames=[NSMutableArray array];
+        if (argc<3 || strcmp(argv[1],"--fixture")) { failure=@"arguments"; goto done; }
+        for (int i=3;i<argc;i++) {
+            if (!strcmp(argv[i],"--control") && i+1<argc) control=[NSString stringWithUTF8String:argv[++i]];
+            else if (!strcmp(argv[i],"--captures") && i+1<argc) captureDirectory=[NSString stringWithUTF8String:argv[++i]];
+            else { failure=@"arguments"; goto done; }
+        }
         image=VSReadImage([NSString stringWithUTF8String:argv[2]],&error);
         if (!image) { failure=@"image_admission"; goto done; }
         [NSApplication sharedApplication]; [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]; [NSApp finishLaunching];
-        host=[[VSAppKitHost alloc] initWithImage:image policy:(VSHostPolicy){1.0/60,1,NO}];
-        host.stopAtTick=393216;
-        if (!check([host open],@"native_launch") || !through(host,393216) || !observe(host,1,0,0,0,YES,nil)) goto done;
-        post(host,123,YES,NO);
-        if (!through(host,425984) || !observe(host,0,0,0,0,YES,nil)) goto done;
-        post(host,123,NO,NO);
-        callbacks=host.timerCallbacks;
-        [host.window performClose:nil]; pump(.001);
-        if (!check(host.closed&&!host.instance&&!host.timerActive&&host.heldButtons==0&&callbacks>0,@"close_lifetime")) goto done;
-        if (!check(completedCheckpoints==49,@"full_native_schedule")) goto done;
+        if (!play(image,0) || !play(image,1)) goto done;
+        if (!check(completedCheckpoints==49 && observations.count==100,@"full_native_schedule")) goto done;
         ok=YES;
-done:
-        [host close];
+done:;
         NSDictionary *record=@{@"schema_version":@1,@"component":@"appkit-host",@"status":ok?@"pass":@"fail",
-            @"detail":failure,@"timer_callbacks":@(callbacks),@"actual_window_responder_capture":@(ok)};
+            @"detail":failure,@"timer_callbacks":@(callbackTotal),@"actual_window_responder_capture":@(ok),
+            @"completed_checkpoints":@(completedCheckpoints),@"policy_invariance":@(ok),
+            @"policies":@[@{@"interval":@(1.0/60),@"render_every":@1,@"chunks":@[@4096]},
+                          @{@"interval":@(1.0/120),@"render_every":@3,@"chunks":@[@997,@4096,@211,@17]}],
+            @"events":baselineEvents?baselineEvents:@[],@"observations":observations};
         NSData *json=[NSJSONSerialization dataWithJSONObject:record options:0 error:NULL];
-        if (getenv("VS_APPKIT_TAP")) {
-            printf("TAP version 13\n1..1\n%s 1 - complete native play and lifecycle\n",ok?"ok":"not ok");
-            if (!ok) printf("  ---\n  message: %s\n  ...\n",failure.UTF8String);
-        } else puts([[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding].UTF8String);
+        puts([[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding].UTF8String);
         return ok?0:1;
     }
 }

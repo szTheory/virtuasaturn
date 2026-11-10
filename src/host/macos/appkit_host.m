@@ -47,6 +47,7 @@ NSData *VSReadImage(NSString *path, NSString **error) {
 - (void)fail:(NSString *)detail;
 - (void)pace:(NSTimer *)timer;
 - (void)clearInput;
+- (void)startTimer;
 @end
 
 @interface VSGameView : NSView
@@ -149,11 +150,15 @@ NSData *VSReadImage(NSString *path, NSString **error) {
     [self.window makeKeyAndOrderFront:nil]; [self.window makeFirstResponder:self.view];
     [NSApp activateIgnoringOtherApps:YES]; [NSApp updateWindows];
     self.view.labels.lastObject.stringValue = @"Keyboard ready.";
+    [self startTimer];
+    return self.window.visible && self.window.firstResponder == self.view;
+}
+- (void)startTimer {
+    [self.timer invalidate];
     __weak VSAppKitHost *weakSelf = self;
     self.timer = [NSTimer scheduledTimerWithTimeInterval:self.policy.interval repeats:YES block:^(NSTimer *timer) {
         [weakSelf pace:timer];
     }];
-    return self.window.visible && self.window.firstResponder == self.view;
 }
 - (void)key:(NSEvent *)event down:(BOOL)down {
     NSAssert(NSThread.isMainThread, @"Main thread required");
@@ -189,7 +194,12 @@ NSData *VSReadImage(NSString *path, NSString **error) {
     self.faulted = NO; self.view.image = nil;
     if (vs_instance_reset(self.instance)!=VS_OK || vs_instance_load_direct(self.instance,image.bytes,image.length,
         VS_DIRECT_LOAD_DEFAULT_ADDRESS,VS_DIRECT_LOAD_DEFAULT_ADDRESS)!=VS_OK) { [self fail:@"Image loading failed"]; return NO; }
-    if (self.view) { self.view.labels.lastObject.stringValue = @"Keyboard ready."; self.view.labels.lastObject.textColor = NSColor.labelColor; }
+    if (self.view) {
+        self.view.labels.lastObject.stringValue = @"Keyboard ready.";
+        self.view.labels.lastObject.textColor = NSColor.labelColor;
+        self.view.needsLayout = YES; self.view.needsDisplay = YES;
+        if (!self.timer.valid) [self startTimer];
+    }
     return YES;
 }
 - (void)pace:(NSTimer *)timer {
@@ -210,7 +220,10 @@ NSData *VSReadImage(NSString *path, NSString **error) {
     /* Uneven requests still exhaust only one finite callback budget. */
     static const uint64_t chunks[] = {997,4096,211,17}; NSUInteger index=0;
     while (remaining) {
-        uint64_t n = MIN(remaining,self.policy.unevenChunks?chunks[index++%4]:UINT64_C(4096));
+        /* AppKit's MIN macro may evaluate an operand twice. Keep the chunk
+           iterator outside it so a final short request cannot underflow. */
+        uint64_t limit = self.policy.unevenChunks?chunks[index++%4]:UINT64_C(4096);
+        uint64_t n = MIN(remaining,limit);
         vs_advance_result r;
         if (vs_instance_advance(self.instance,n,&r)!=VS_OK) { [self fail:@"Guest advance refused"]; return; }
         self.tick = r.total_ticks;

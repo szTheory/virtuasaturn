@@ -21,6 +21,8 @@ REQUIRED={"headless_interaction_record","lifecycle_headless","headless_diagnosti
           "direct_load_contract","direct_load_assembled","sh2_tracer_fixture_contract",
           "headless_tracer_record","installed_consumer","vdp2_frame_contract","smpc_contract",
           "original_game_contract"}
+if platform.system()=="Darwin":
+    REQUIRED.add("appkit_host_integration")
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -125,6 +127,9 @@ def main():
                "tests/installed_consumer.py","tests/interaction_record.py","tests/headless_record.py",
                "tests/tracer_record.py","tests/vdp2_frame_contract_runner.py","tests/original_game_record.py"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.c"))
+        if platform.system()=="Darwin":
+            files+=["src/host/macos/appkit_host.h","src/host/macos/appkit_host.m",
+                    "src/host/macos/main.m","tests/appkit_host_integration.m"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests/fixtures").glob("*/*") if p.is_file())
         report["identities"]={name:sha(ROOT/name) for name in files}
         report["artifacts"]={"core_archive":sha(build/"libvirtuasaturn.a"),
