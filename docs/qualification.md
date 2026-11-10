@@ -290,3 +290,52 @@ file, tag/release, hosted/public CI, protected content/SDK downloads and physica
 hardware remain owner-held stops. Starting a new milestone is outside this
 local qualification. Current LibFuturo public source/revision is unknown and
 adoption blocked; native package success changes none of that.
+
+## Phase 7 guest-configured raw-frame evidence
+
+This additive observation covers the profile-3 NBG0 software path. The
+[API contract](api-contract.md#guest-configured-raw-frames) defines its copied
+format, admission and synthetic publication; the [fixture manifest](../tests/fixtures/vdp2-frame/manifest.json)
+holds the original 308-byte guest's local-use provenance, offline recipe,
+identities and independent literals. The [source disposition](../.planning/phases/07-guest-configured-vdp2-frames/07-ADVERSARIAL.md)
+records exact register facts and corrections from primary manual sections.
+Manual semantic source review supports the chosen tuple; it does not qualify
+the implementation against console hardware.
+
+Fresh `./scripts/check.sh` and `./scripts/check.sh --sanitize` passed after the
+installed consumer changes. Native configure/build/CTest took
+0.347/0.447/6.370 seconds; ASan/UBSan took 0.364/0.443/13.569 seconds.
+The installed subtest took 2.290 and 3.661 seconds respectively. These are local
+correctness-run durations on the existing macOS arm64 environment, not frame
+rate or comparative performance measurements. Generated evidence remains in
+`build/{native,sanitize}/check-evidence.json` and `installed-consumer.json`.
+Both canonical registration gates required all named tests; no required check
+was skipped. Passed observations are reused through prose-only changes.
+
+| Requirement | Actual observation | Evidence boundary |
+|---|---|---|
+| VIDEO-02 | `vdp2_frame_contract` and the relocated `installed_consumer` execute the original guest through public load/advance/copy operations and check literal guest-written colors. | Guest-configured software output, without favorable host device writes; no hardware accuracy claim. |
+| VIDEO-03 | Public and installed contracts check copied dimensions/stride/identity, reset/reload, rejected-load preservation, short/null/overlapping output sentinels and repeated reads. | Caller-owned transactional output; no borrowed core memory or host presentation qualification. |
+| VIDEO-04 | The installed consumer checks every visible word, including next row and last visible pixel; fixed source literals reject crop leakage. Fresh instances match at 659456 attempts/frame 644 across 4096 and uneven chunks; original guest variants observe blank and unsupported output. Public tests additionally observe exact boundary transitions, aliases, device-width/value refusals and RAM-only fetch. | Independent literal expectations and deterministic cumulative policy; no Saturn cadence or hardware truth. |
+
+The package is installed once, relocated, and linked by a copied public-only
+Release C consumer outside source/build roots, retaining actual compile/link
+input inspection. Wrong video literals and the separate legacy diagnostic
+expectation each fail. Missing, truncated, oversized and malformed fixture
+controls produce input failures; fixture input reads stop at 65537 bytes and
+the admitted image identity is checked before copying. Calls are at most 4096
+attempts and bounded below the two-million-attempt ceiling. Existing missing
+header/archive/config, child failure/launch and privacy controls retain their
+meanings, along with direct/shared/media/persistence observations. A digest
+establishes fixture identity only; independent pixel checks establish the
+specific software result.
+
+No frontend is introduced (`hasFrontendEvidence=false`, `block=false`); AppKit
+is Phase 9. This evidence does not qualify firmware/retail/disc boot, broader
+VDP2/VDP1, audio, controller/game/AppKit behavior, final playable-route
+portability, physical delivery or hardware timing. Original local-use
+provenance grants no public redistribution/license permission. Protected
+assets, owner hardware/files, license, visibility, first publication, hosted
+CI and release remain owner-held stops. Independent phase review and goal
+verification follow this plan; no owner action is needed for the local raw API
+route.

@@ -25,7 +25,8 @@ query and destroy support all profiles.
 | `vs_instance_advance` | Implemented | Accepts at most 4096 synthetic dispatch attempts per call. Every attempted instruction, including a delay-slot instruction, fault, or `SLEEP`, consumes one tick; these are not SH-2 cycles or Saturn timing. Full-request tick and applicable instruction-counter overflow are checked before machine or result mutation and return `VS_OVERFLOW`; oversized budgets return `VS_LIMIT_EXCEEDED`. Other preflight refusals return a `vs_status` and preserve the result. A valid request returns exact requested/consumed/total ticks and an applicable profile stop reason: budget exhausted, no image, waiting for interrupt, or guest fault. Zero budget is a valid no-op; positive work without an image reports `NO_IMAGE` with zero consumption. Waiting and fault stops are sticky and consume zero on later calls. Guest faults return `VS_OK` with typed cause and explicit PC/opcode/address validity flags; earlier committed instructions remain observable. |
 | `vs_instance_destroy` | Implemented | Requires a writable slot containing either `NULL` or a live handle owned by the caller. A null slot is invalid; a null handle is an idempotent success; a live handle is freed and its slot set to `NULL`. It cannot detect a forged, dangling, aliased, or concurrently used handle. |
 | `vs_profile_get` | Implemented | Copies the requested named diagnostic profile fields. Text pointers refer to immutable static strings borrowed for the process lifetime. A null output returns `VS_INVALID_ARGUMENT`; an unknown profile returns `VS_UNSUPPORTED`; refusals preserve caller storage. |
-| `vs_video_capability` | Implemented | Reports unavailable raw video: `available=0`, format `VS_VIDEO_FORMAT_NONE`, width and height zero. These zeros mean unknown or inapplicable metadata; there is no zero-sized Saturn frame or output buffer. Refusals preserve the descriptor. |
+| `vs_video_capability` | Implemented | Profile 3 reports `available=1`, `VS_VIDEO_FORMAT_RGB555_BE`, 320×224. Profiles 1/2 retain unavailable video: `available=0`, `VS_VIDEO_FORMAT_NONE`, zero dimensions (unknown/inapplicable metadata). Null output precedes unknown-profile refusal; refusals preserve the descriptor. |
+| `vs_instance_copy_video_frame` | Implemented | Copies the latest completed profile-3 frame and metadata into disjoint caller storage. The exact format, validation order, timing and lifecycle contract follows under Guest-configured raw frames. |
 | `vs_audio_capability` | Implemented | Reports unavailable raw audio: `available=0`, format `VS_AUDIO_FORMAT_NONE`, channel count and cadence numerator/denominator zero. These zeros mean unknown or inapplicable metadata; no silence, samples, or timing are produced. Refusals preserve the descriptor. |
 
 The implemented status values are `VS_OK`, `VS_INVALID_ARGUMENT`,
@@ -60,7 +61,7 @@ interpretation, fixture and admitted instruction subset remain unchanged.
 software profile for an original bounded image injected into WorkRAM-H. Its
 metadata names a master SH-2 instruction subset, says board revision, area and
 NTSC/PAL timing are unqualified, and reports IPL, firmware, disc boot, media,
-peripherals, video and audio as unavailable. This is direct diagnostic
+peripherals and audio as unavailable; its raw video capability is described below. This is direct diagnostic
 injection; it does not claim normal Saturn boot, gameplay, hardware timing,
 cache behavior, or general compatibility.
 
@@ -208,8 +209,71 @@ This is the implementation coverage map for the direct-load API. The
 | `vs_instance_read_memory` | [`src/core.c`](../src/core.c) | `direct_load_contract`, `headless_tracer_record`: canonical/alias reads, literal results and invalid-range sentinel |
 | `vs_instance_advance` and result counters | [`src/core.c`](../src/core.c) | `direct_load_contract`, `execution_overflow`, `headless_tracer_record`: exact work, chunking, terminal/fault behavior and overflow refusal |
 | Appended delay-slot and unsupported fault kinds | [`src/core.c`](../src/core.c); enum in [`core.h`](../include/virtuasaturn/core.h) | `direct_load_contract`: enum values and typed slot/unsupported cases; `headless_tracer_record`: actual unknown-opcode guest fault |
-| Video/audio capability | [`src/core.c`](../src/core.c) | `output_capabilities`, `direct_load_contract`: unavailable descriptors and zero metadata |
+| Video/audio capability | [`src/core.c`](../src/core.c) | `output_capabilities`, `direct_load_contract`, `vdp2_frame_contract`: profile-3 RGB555 capability; profiles 1/2 and audio retain unavailable descriptors |
+| `vs_instance_copy_video_frame`, `vs_video_frame_info`, `VS_VIDEO_FORMAT_RGB555_BE` | [`core.h`](../include/virtuasaturn/core.h), [`src/core.c`](../src/core.c) | `vdp2_frame_contract`, `installed_consumer`: literal pixels, geometry, crop, lifecycle, atomic refusals, unsupported/blank state and cumulative chunk invariance |
 | `--tracer` process mode | [`src/headless.c`](../src/headless.c) | `headless_tracer_record`: actual assembled image, wrong expectation, guest fault, budget/input and process-failure classifications |
+
+## Guest-configured raw frames
+
+Only profile 3 adds this path; profiles 1/2 retain their prior bus and output
+meanings. The exact admitted NBG0 tuple and source corrections are retained in
+the [source disposition](../.planning/phases/07-guest-configured-vdp2-frames/07-ADVERSARIAL.md).
+The [original fixture manifest](../tests/fixtures/vdp2-frame/manifest.json)
+is authoritative for source/tool/image identities, local-use provenance and
+independent pixel literals. Recognizing a register word does not imply that
+every configuration expressible by that word is renderable.
+
+The private 256 KiB VRAM window `[0x05e00000,0x05e40000)` aliases
+`[0x25e00000,0x25e40000)`; the 256-byte register window starts at
+`0x05f80000` and aliases `0x25f80000`. Guest data transfers support aligned
+words/longwords only, a selected profile restriction rather than a claim that
+Saturn VRAM forbids bytes. Whole spans and every register half/value are
+validated before a store commits. Recognized writable offsets are TVMD,
+RAMCTL, CYCA0L/U, BGON, CHCTLA, MPOFN, NBG0 scroll/increment words and PRINA;
+reserved bits are refused. Reads admit TVMD, RAMCTL, scroll/increment words and
+PRINA. Public `read_memory` and instruction fetch remain RAM-only; devices
+cannot become executable through either alias. Other configurations/accesses
+have explicit guest faults or unsupported completed output, without adding
+instructions such as the existing unsupported `JMP` form.
+
+`vs_instance_copy_video_frame(const vs_instance *, uint8_t *, size_t,
+vs_video_frame_info *)` performs no advancement or allocation. On `VS_OK` it
+copies exactly 143360 bytes: a packed top-left 320×224 crop from a 512×256
+backing bitmap with 1024-byte source rows. Output rows are 640 bytes with no
+padding. `VS_VIDEO_FORMAT_RGB555_BE` stores each word high byte first:
+B[14:10], G[9:5], R[4:0], bit 15 cleared. For example red is `00 1f`, green
+`03 e0`, and blue `7c 00`. No RGB888 conversion, interlace or host scaling is
+performed. `vs_video_frame_info` supplies `width=320`, `height=224`,
+`row_stride_bytes=640`, and `frame_id`; the format comes from the capability
+query. Bytes after the required payload are untouched.
+
+Validation precedence is null instance/destination/metadata →
+`VS_INVALID_ARGUMENT`; wrong profile → `VS_UNSUPPORTED`; capacity below
+143360 → `VS_LIMIT_EXCEEDED`; overlap between the first 143360 destination
+bytes and the metadata object (including address-range overflow) →
+`VS_INVALID_ARGUMENT`; no completed boundary → `VS_NOT_READY`; unsupported
+active configuration at the latest boundary → `VS_UNSUPPORTED`; otherwise
+copy both outputs. Every refusal preserves all caller bytes, metadata and
+machine state. The caller provides valid writable, disjoint objects, owns
+copied bytes indefinitely, and serializes operations on the live handle. No
+internal pointer is borrowed. The added enum value/function and descriptor
+are source-level additions; there is still no stable ABI promise.
+
+At each 1024 cumulative attempted dispatches the core publishes after that
+attempt's effects and before its terminal-stop evaluation. `frame_id` is the
+attempt total divided by 1024 at that boundary, including blank and unsupported
+boundaries. This quantum is synthetic model policy, independent of API chunks,
+polling and host clocks; it is not Saturn cycles, V blank, NTSC/PAL timing or
+physical scanout. Between boundaries, copies repeat the latest completed
+output. Waiting/faulted/no-image calls do not generate additional time or
+frames; a fault or sleep on a boundary still follows the stated publication
+order. Display disabled (TVMD display bit clear) or NBG0 disabled (BGON bit 0
+clear) publishes a supported all-zero black frame. Active display requires
+the exact admitted tuple; a later unsupported boundary refuses copies rather
+than exposing stale pixels. Reset and successful direct load clear VRAM,
+registers and completed output to model zero state, so copies are not ready
+until a boundary; this is not a hardware reset claim. Rejected loads preserve
+the prior frame and pending execution state.
 
 ## Shared-machine diagnostic profile
 
@@ -474,7 +538,7 @@ must identify its request, result, ownership, errors, and refusal guarantees.
 | Additional bounded guest time | When future devices/event sources are added, preserve the present per-call cap, full-request cumulative-overflow check, exact consumed amount, and preflight state/output preservation. Define any new time unit or event ordering explicitly; do not relabel diagnostic-dispatch ticks as hardware cycles. |
 | Same-time ordering | Resolve events at the same guest tick with a fixed machine-defined priority and stable per-source order. Host wall-clock or callback arrival order must not decide guest behavior. Publish the concrete priority order and test ties before exposing timed subsystems. |
 | Logical input | Accept logical guest input, separate from physical-device mapping. Define when staged values become visible at guest-time boundaries, how simultaneous changes are ordered, and what malformed or unsupported samples preserve. A refusal leaves the prior staged and sampled input unchanged. |
-| Raw video | Describe availability, pixel format, width, height, visible geometry, field/interlace structure, stride, and required byte capacity. Define caller ownership and buffer lifetimes. Check size arithmetic and all capacities before guest advancement or writes; unavailable output never fabricates a frame. |
+| Broader raw video | Preserve the implemented copied RGB555 contract above when adding other formats, geometry or field/interlace structure. Define new capacities and lifetimes before admission; unavailable output never fabricates a frame. |
 | Raw audio | Describe availability, sample format, channel count, exact cadence/rate, frames requested or produced, and required byte capacity. Check arithmetic and buffers before advancement or writes; unavailable output never fabricates samples or silence. |
 | Media identity and sectors | Keep file access and disc parsing in the host. Identify inserted media and track layout explicitly. Define bounded sector requests by track/address/count, request identity, result bytes and guest-visible errors. Reject malformed, unsupported, short, or out-of-range results without partial output or state mutation. |
 | Future-profile reset | Define the reset state and treatment of media, sampled input, pending events, and output buffers for each future profile. The current direct-diagnostic reset behavior is listed in the implemented table above. |
