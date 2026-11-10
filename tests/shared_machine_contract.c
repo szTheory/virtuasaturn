@@ -209,12 +209,176 @@ static int admission_atomicity(void)
     return 1;
 }
 
+static int queue_and_terminal_bounds(void)
+{
+    vs_instance *m=NULL;
+    uint8_t image[]={0,0x1b,0,0x1b},pad[4],vram[4];
+    vs_advance_result r;
+    vs_input_event events[17];
+    vs_scu_transfer transfer={25,0x060000fc,0x05c000fc,4};
+    CHECK(vs_instance_create(VS_PROFILE_SHARED_DIAGNOSTIC,&m)==VS_OK);
+    CHECK(vs_instance_advance(m,0,&r)==VS_OK && r.stop_reason==VS_ADVANCE_STOP_BUDGET_EXHAUSTED);
+    CHECK(vs_instance_advance(m,4096,&r)==VS_OK && r.stop_reason==VS_ADVANCE_STOP_NO_IMAGE && r.consumed_ticks==0);
+    CHECK(vs_instance_load_shared(m,image,sizeof(image),0,2)==VS_OK);
+    for (size_t i=0;i<17;++i) events[i]=(vs_input_event){16-i,0x1fff};
+    /* Out-of-order admission, exact capacity and the highest valid bit. */
+    CHECK(vs_instance_schedule_input(m,events,17)==VS_LIMIT_EXCEEDED);
+    CHECK(vs_instance_schedule_input(m,events,16)==VS_OK);
+    CHECK(vs_instance_schedule_input(m,events+16,1)==VS_LIMIT_EXCEEDED);
+    CHECK(vs_instance_schedule_input(m,NULL,0)==VS_OK);
+    CHECK(vs_instance_schedule_scu_transfer(m,&transfer)==VS_OK);
+    CHECK(vs_instance_advance(m,16,&r)==VS_OK && r.stop_reason==VS_ADVANCE_STOP_BUDGET_EXHAUSTED);
+    CHECK(r.consumed_instructions==2 && r.consumed_ticks==16 && r.consumed_scu_transfers==0);
+    CHECK(vs_instance_read_memory(m,0x01000000,pad,4)==VS_OK && memcmp(pad,(uint8_t[]){0,0,0x1f,0xff},4)==0);
+    CHECK(vs_instance_advance(m,1,&r)==VS_OK && r.stop_reason==VS_ADVANCE_STOP_BUDGET_EXHAUSTED);
+    events[0]=(vs_input_event){17,0};
+    CHECK(vs_instance_schedule_input(m,events,1)==VS_OK); /* Drained slots reusable. */
+    transfer.timestamp=16;
+    CHECK(vs_instance_schedule_scu_transfer(m,&transfer)==VS_INVALID_ARGUMENT);
+    CHECK(vs_instance_advance(m,9,&r)==VS_OK && r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.consumed_ticks==9 && r.total_ticks==26 && r.consumed_instructions==0 && r.total_instructions==2 && r.consumed_scu_transfers==1);
+    CHECK(vs_instance_read_memory(m,0x05c000fc,vram,4)==VS_OK && memcmp(vram,(uint8_t[]){0,0,0,0},4)==0);
+    CHECK(vs_instance_advance(m,4096,&r)==VS_OK && r.consumed_ticks==0);
+    CHECK(vs_instance_advance(m,0,&r)==VS_OK && r.stop_reason==VS_ADVANCE_STOP_BUDGET_EXHAUSTED);
+    CHECK(vs_instance_read_memory(m,0x01000000,pad,4)==VS_OK && memcmp(pad,(uint8_t[]){0,0,0,0},4)==0);
+    transfer.timestamp=26;
+    CHECK(vs_instance_schedule_scu_transfer(m,&transfer)==VS_OK);
+    CHECK(vs_instance_advance(m,1,&r)==VS_OK && r.consumed_scu_transfers==1 && r.total_ticks==27);
+    CHECK(vs_instance_destroy(&m)==VS_OK);
+    return 1;
+}
+
+static int reset_load_and_isolation(void)
+{
+    vs_instance *m=NULL,*peer=NULL;
+    uint8_t image[152],other[152];
+    vs_advance_result r;
+    memory_snapshot a,b;
+    vs_instance_state state;
+    const vs_input_event input={100,1};
+    const vs_scu_transfer transfer={100,0x06000000,0x05c00000,4};
+    CHECK(prepare(&m,image,3) && prepare(&peer,other,3));
+    CHECK(vs_instance_advance(m,10,&r)==VS_OK);
+    CHECK(vs_instance_reset(m)==VS_OK);
+    CHECK(vs_instance_get_state(m,&state)==VS_OK && state.reset_generation==1);
+    CHECK(snapshot(m,&a));
+    (void)memset(&b,0,sizeof(b));
+    CHECK(memcmp(&a,&b,sizeof(a))==0);
+    CHECK(vs_instance_advance(m,4096,&r)==VS_OK && r.stop_reason==VS_ADVANCE_STOP_NO_IMAGE && r.total_ticks==0 && r.total_instructions==0);
+    CHECK(vs_instance_schedule_input(m,&input,1)==VS_OK);
+    CHECK(vs_instance_schedule_scu_transfer(m,&transfer)==VS_OK);
+    /* Loading clears pending events and both CPU/RAM states, preserves generation. */
+    CHECK(vs_instance_load_shared(m,image,sizeof(image),0,64)==VS_OK);
+    CHECK(vs_instance_advance(m,4096,&r)==VS_OK && r.total_ticks==20 && r.total_instructions==27 && r.consumed_scu_transfers==0);
+    CHECK(vs_instance_get_state(m,&state)==VS_OK && state.reset_generation==1);
+    CHECK(vs_instance_reset(m)==VS_OK);
+    CHECK(vs_instance_destroy(&m)==VS_OK);
+    CHECK(vs_instance_advance(peer,100,&r)==VS_OK && r.total_ticks==20 && r.consumed_scu_transfers==1);
+    CHECK(vs_instance_read_memory(peer,512,a.ram,4)==VS_OK && memcmp(a.ram,(uint8_t[]){0,0,0,7},4)==0);
+    CHECK(vs_instance_destroy(&peer)==VS_OK);
+    /* A fresh rerun after reset executes both contexts, queues and transfer again. */
+    CHECK(prepare(&m,image,3));
+    CHECK(vs_instance_advance(m,100,&r)==VS_OK);
+    CHECK(vs_instance_reset(m)==VS_OK);
+    CHECK(vs_instance_load_shared(m,image,sizeof(image),0,64)==VS_OK);
+    CHECK(vs_instance_schedule_input(m,(vs_input_event[]){{0,1},{12,5}},2)==VS_OK);
+    CHECK(vs_instance_schedule_scu_transfer(m,&(vs_scu_transfer){3,0x06000000,0x05c00000,4})==VS_OK);
+    CHECK(vs_instance_advance(m,100,&r)==VS_OK && r.total_ticks==20 && r.total_instructions==27 && r.consumed_scu_transfers==1);
+    CHECK(vs_instance_destroy(&m)==VS_OK);
+    return 1;
+}
+
+static int cpu_faults_and_order(void)
+{
+    for (uint32_t cpu=0;cpu<2;++cpu) {
+        vs_instance *m=NULL;
+        uint8_t image[152],bytes[4];
+        vs_advance_result r;
+        memory_snapshot before,after;
+        image_make(image); put16(image+(cpu?70:6),0xffff);
+        CHECK(vs_instance_create(VS_PROFILE_SHARED_DIAGNOSTIC,&m)==VS_OK);
+        CHECK(vs_instance_load_shared(m,image,sizeof(image),0,64)==VS_OK);
+        CHECK(vs_instance_schedule_scu_transfer(m,&(vs_scu_transfer){3,0x06000000,0x05c00000,4})==VS_OK);
+        CHECK(vs_instance_schedule_input(m,&(vs_input_event){3,9},1)==VS_OK);
+        CHECK(vs_instance_advance(m,4,&r)==VS_OK && r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
+        CHECK(r.fault_cpu_valid && r.fault_cpu==cpu && r.fault_pc==(cpu?70U:6U));
+        CHECK(r.consumed_ticks==4 && r.consumed_instructions==7+cpu && r.consumed_scu_transfers==1);
+        CHECK(vs_instance_read_memory(m,0x05c00000,bytes,4)==VS_OK && memcmp(bytes,(uint8_t[]){0x7f,0xff,0x80,1},4)==0);
+        CHECK(vs_instance_read_memory(m,0x01000000,bytes,4)==VS_OK && bytes[3]==9);
+        CHECK(snapshot(m,&before));
+        CHECK(vs_instance_advance(m,4096,&r)==VS_OK && r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT && r.consumed_instructions==0 && r.consumed_ticks==0 && r.fault_cpu==cpu);
+        CHECK(vs_instance_advance(m,0,&r)==VS_OK && r.stop_reason==VS_ADVANCE_STOP_BUDGET_EXHAUSTED && !r.fault_cpu_valid && r.fault_kind==VS_GUEST_FAULT_NONE);
+        CHECK(snapshot(m,&after) && memcmp(&before,&after,sizeof(before))==0);
+        CHECK(vs_instance_reset(m)==VS_OK);
+        image_make(image);
+        CHECK(vs_instance_load_shared(m,image,sizeof(image),0,64)==VS_OK);
+        CHECK(vs_instance_advance(m,100,&r)==VS_OK && r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+        CHECK(vs_instance_destroy(&m)==VS_OK);
+    }
+    for (unsigned int mode=0;mode<3;++mode) {
+        vs_instance *m=NULL;
+        uint8_t image[40]={0},bytes[4];
+        vs_advance_result r;
+        /* Both store to 512 at timestamp 2. Master precedes slave. */
+        put16(image,0xd107); put16(image+2,0xe207); put16(image+4,0x2122); put16(image+6,0x001b);
+        put16(image+16,0xd103); put16(image+18,0xe209); put16(image+20,0x2122); put16(image+22,0x001b);
+        put32(image+32,512);
+        if(mode==1)put16(image+4,0xffff);
+        if(mode==2)put16(image+20,0xffff);
+        CHECK(vs_instance_create(VS_PROFILE_SHARED_DIAGNOSTIC,&m)==VS_OK);
+        CHECK(vs_instance_load_shared(m,image,sizeof(image),0,16)==VS_OK);
+        CHECK(vs_instance_advance(m,4,&r)==VS_OK);
+        CHECK(vs_instance_read_memory(m,512,bytes,4)==VS_OK && bytes[3]==(mode==0?9:mode==1?0:7));
+        CHECK(r.stop_reason==(mode==0?VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT:VS_ADVANCE_STOP_GUEST_FAULT));
+        CHECK(vs_instance_destroy(&m)==VS_OK);
+    }
+    return 1;
+}
+
+static int guest_access_permissions(void)
+{
+    static const struct { uint32_t address; uint16_t opcode; vs_guest_fault_kind kind; } cases[]={
+        {0x01000000,0x2122,VS_GUEST_FAULT_DATA_RANGE},
+        {0x05c00000,0x2122,VS_GUEST_FAULT_DATA_RANGE},
+        {0x06000100,0x2122,VS_GUEST_FAULT_DATA_RANGE},
+        {0x060000ff,0x6211,VS_GUEST_FAULT_DATA_ALIGNMENT},
+        {0x06000100,0x6211,VS_GUEST_FAULT_DATA_RANGE},
+        {0x05c00100,0x6212,VS_GUEST_FAULT_DATA_RANGE},
+        {0x01000004,0x6212,VS_GUEST_FAULT_DATA_RANGE},
+        {0xffffffff,0x6212,VS_GUEST_FAULT_DATA_ALIGNMENT},
+        {0x060000fc,0x2122,VS_GUEST_FAULT_NONE},
+        {0x05c000fe,0x6211,VS_GUEST_FAULT_NONE},
+        {0x01000000,0x6212,VS_GUEST_FAULT_NONE}
+    };
+    for(size_t i=0;i<sizeof(cases)/sizeof(cases[0]);++i) {
+        vs_instance *m=NULL;
+        uint8_t image[36]={0};
+        vs_advance_result r;
+        put16(image,0xd107); put16(image+2,0xe209); put16(image+4,cases[i].opcode); put16(image+6,0x001b);
+        put16(image+16,0x001b); put32(image+32,cases[i].address);
+        CHECK(vs_instance_create(VS_PROFILE_SHARED_DIAGNOSTIC,&m)==VS_OK);
+        CHECK(vs_instance_load_shared(m,image,sizeof(image),0,16)==VS_OK);
+        CHECK(vs_instance_advance(m,100,&r)==VS_OK && r.fault_kind==cases[i].kind);
+        if(cases[i].kind!=VS_GUEST_FAULT_NONE) CHECK(r.fault_cpu_valid && r.fault_cpu==0 && r.fault_address==cases[i].address && r.fault_pc==4);
+        CHECK(vs_instance_destroy(&m)==VS_OK);
+    }
+    vs_instance *m=NULL;
+    uint8_t image[4096]={0};
+    vs_advance_result r;
+    put16(image,0x001b); put16(image+4094,0x0009);
+    CHECK(vs_instance_create(VS_PROFILE_SHARED_DIAGNOSTIC,&m)==VS_OK);
+    CHECK(vs_instance_load_shared(m,image,sizeof(image),4094,0)==VS_OK);
+    CHECK(vs_instance_advance(m,2,&r)==VS_OK && r.fault_kind==VS_GUEST_FAULT_FETCH_RANGE && r.fault_address==4096 && r.consumed_instructions==3);
+    CHECK(vs_instance_destroy(&m)==VS_OK);
+    return 1;
+}
+
 int main(void)
 {
-    const char *names[]={"guest producer transfer consumer and input stores","uneven partitions and copied image ownership","source-time and logical-input mutation controls","independent PC-relative and signed word literals","admission refusals preserve memories outputs and continuation"};
-    int results[]={causal_path(),partitions_and_ownership(),causal_mutations(),isa_literals(),admission_atomicity()};
+    const char *names[]={"guest producer transfer consumer and input stores","uneven partitions and copied image ownership","source-time and logical-input mutation controls","independent PC-relative and signed word literals","admission refusals preserve memories outputs and continuation","queue limits and terminal future events","reset load and instance isolation","CPU fault attribution sticky stops and same-time order","guest access permissions and fetch boundary"};
+    int results[]={causal_path(),partitions_and_ownership(),causal_mutations(),isa_literals(),admission_atomicity(),queue_and_terminal_bounds(),reset_load_and_isolation(),cpu_faults_and_order(),guest_access_permissions()};
     int passed=1;
-    (void)puts("TAP version 13\n1..5");
-    for(size_t i=0;i<5;++i) { (void)printf("%s %zu - %s\n",results[i]?"ok":"not ok",i+1,names[i]); if(!results[i])passed=0; }
+    (void)puts("TAP version 13\n1..9");
+    for(size_t i=0;i<9;++i) { (void)printf("%s %zu - %s\n",results[i]?"ok":"not ok",i+1,names[i]); if(!results[i])passed=0; }
     return passed?0:1;
 }

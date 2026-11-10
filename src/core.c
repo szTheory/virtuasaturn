@@ -349,9 +349,9 @@ vs_status vs_instance_schedule_scu_transfer(vs_instance *instance, const vs_scu_
     if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC) return VS_UNSUPPORTED;
     if (transfer->byte_count != 4 ||
         transfer->source_address < UINT32_C(0x06000000) ||
-        transfer->source_address >= UINT32_C(0x06000100) ||
+        transfer->source_address > UINT32_C(0x06000100) ||
         transfer->destination_address < UINT32_C(0x05c00000) ||
-        transfer->destination_address >= UINT32_C(0x05c00100)) return VS_UNSUPPORTED;
+        transfer->destination_address > UINT32_C(0x05c00100)) return VS_UNSUPPORTED;
     if ((transfer->source_address & 3U) || (transfer->destination_address & 3U) ||
         !window_valid(transfer->source_address,4,UINT32_C(0x06000000),256) ||
         !window_valid(transfer->destination_address,4,UINT32_C(0x05c00000),256) ||
