@@ -1,9 +1,9 @@
 ---
 phase: "02"
 slug: bounded-sh-2-diagnostic-execution
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: 2026-11-09
 ---
 # Phase 2 Validation Strategy
@@ -12,15 +12,15 @@ C17/CMake/CTest with existing native and ASan/UBSan modes. Quick/full command: `
 
 | Task | Requirements | Coverage | Command | Status |
 |---|---|---|---|---|
-| 02-01 Task 1 | CORE-02, CORE-03 | copied public load/advance/read tracer, real guest store and SLEEP waiting | `./scripts/check.sh` | pending |
-| 02-01 Task 2 | CORE-02, CORE-03 | all admitted ISA semantics, fault atomicity, bounds, counter overflow, reset and isolation | `./scripts/check.sh` and `./scripts/check.sh --sanitize` | pending |
-| 02-01 Task 3 | CORE-02, CORE-03 | profile/header/docs alignment and retained lifecycle/unavailable-output regressions | `./scripts/check.sh` | pending |
-| 02-02 Task 1 | EVID-01, RUN-01, CORE-02, CORE-03 | original fixture rebuild/identity, public runner, independent stores, JSON/time/A-V, wrong expectation and budget controls | `./scripts/check.sh` then `python3 tests/headless_record.py --runner build/native/virtuasaturn-headless` | pending |
-| 02-02 Task 2 | EVID-01, RUN-01 | canonical CTest admission/record integration, reproducibility and sanitizer runner coverage | `./scripts/check.sh` and `./scripts/check.sh --sanitize` | pending |
+| 02-01 Task 1 | CORE-02, CORE-03 | copied public load/advance/read tracer, real guest store and SLEEP waiting | `./scripts/check.sh` | green |
+| 02-01 Task 2 | CORE-02, CORE-03 | all admitted ISA semantics, fault atomicity, bounds, counter overflow, reset and isolation | `./scripts/check.sh` and `./scripts/check.sh --sanitize` | green |
+| 02-01 Task 3 | CORE-02, CORE-03 | profile/header/docs alignment and retained lifecycle/unavailable-output regressions | `./scripts/check.sh` | green |
+| 02-02 Task 1 | EVID-01, RUN-01, CORE-02, CORE-03 | original fixture rebuild/identity, public runner, independent stores, JSON/time/A-V, wrong expectation and budget controls | `./scripts/check.sh` then `python3 tests/headless_record.py --runner build/native/virtuasaturn-headless` | green |
+| 02-02 Task 2 | EVID-01, RUN-01 | canonical CTest admission/record integration, reproducibility and sanitizer runner coverage | `./scripts/check.sh` and `./scripts/check.sh --sanitize` | green |
 
 Wave0 creates execution contract tests and fixture admission checks with the implementation, no new framework required. All observable phase behaviors are automated. Independent ISA/source and rights review is semantic agent review; no human is essential unless new rights material is introduced. No claim of hardware truth.
 
-Approval pending fresh implementation checks and verifier review. Exact task map is synchronized to the two Phase 2 plans; pending is not a verification pass.
+Coverage audit: every Phase 2 task maps to retained executable coverage, and fresh canonical native and sanitizer runs pass after all five review fixes. No missing requirement-specific automated check remains; therefore the installed validate-phase no-gap route applies without spawning a gap generator. Exact task map is synchronized to both plans. Independent hardware/source/rights judgment remains semantic review, not a hardware test.
 
 ## Planning source coverage audit
 
@@ -42,3 +42,15 @@ Approval pending fresh implementation checks and verifier review. Exact task map
 | CONTEXT | Discretion: concrete names/bounds/window/subset/layout | 02-01 T1–T2; 02-02 T1 | COVERED |
 
 CONTEXT decisions are unnumbered; descriptive coverage is used without inventing owner decision IDs. The synthesis rejects nominal-cycle/in-flight accounting; it is an alternative, not an uncovered requirement. Comprehensive failure classification/repeatability, dual CPU/SCU/input, media/persistence and installed qualification remain in their assigned later phases. Hardware timing, protected content, publication and license selection remain excluded. No source item assigned to Phase 2 is missing.
+
+## Review regression coverage
+
+`tests/headless_record.py` retains bounded source/candidate/fixture reads and over-limit controls, false-success rejection under optimized Python, and a POSIX closed-stdout delivery failure control. Native closed-stdout executes here; unsupported hosts report an explicit skip. Fresh native check took 1.57 seconds and sanitizer check 2.35 seconds (warm local builds); neither measurement is a guest performance claim. Plain no-build-type CMake/CTest also passed in the fix report. No human UAT is required for these observable behaviors.
+
+## Validation Audit 2026-11-10
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
