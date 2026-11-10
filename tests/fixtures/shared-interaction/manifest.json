@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "fixture_id": "virtua-shared-interaction-v1",
+  "source_revision": "original fixture v1, commit ddd264e",
+  "profile": "shared-machine-diagnostic",
+  "image": {
+    "source": "program.s",
+    "source_sha256": "231025920cac0747e7c2c927a014305e68a148c352bfed798803b0a96ac88a06",
+    "generated_length_bytes": 152,
+    "generated_sha256": "9f853bde2d75d21cd4e8ff0e0cbf8ef5834dbc43604d2c1461beb47afcf39823",
+    "load_address": 0,
+    "master_entry": 0,
+    "slave_entry": 64,
+    "result_layout": [
+      {"address": 512, "name": "master_store", "value": 7},
+      {"address": 516, "name": "positive_word", "value": 32767},
+      {"address": 520, "name": "negative_word", "value": 4294934529},
+      {"address": 524, "name": "logical_input", "value": 5},
+      {"address": 528, "name": "shared_store", "value": 7}
+    ]
+  },
+  "input_schedule": [{"timestamp": 0, "buttons": 1}, {"timestamp": 12, "buttons": 5}],
+  "scu_schedule": {"timestamp": 3, "source_address": 100663296, "destination_address": 96468992, "byte_count": 4},
+  "expected_time": {"timestamps": 20, "instructions": 27, "scu_transfers": 1, "stop_reason": "waiting_for_interrupt"},
+  "recipe": {
+    "command": "python3 tests/fixtures/shared-interaction/encode.py --output build/native/fixtures/shared-interaction/program.bin",
+    "language": "Python standard library only",
+    "recorded_python_version": "3.14.4",
+    "encoder_sha256": "e0f7196e7f05d6a3032d5125251da9d79f16f968a33fe2fbf62dd555006f8fa4",
+    "encoding": "big-endian .word/.long literals with forward zero fill; 4096-byte image and 65536-byte source bounds"
+  },
+  "expectation_origin": {
+    "manual": "Renesas SH-1/SH-2/SH-DSP Software Manual Rev 5; Sega SCU and VDP1 manuals and Developer FAQ",
+    "urls": [
+      "https://www.renesas.com/en/document/mas/sh-1sh-2sh-dsp-software-manual?r=1054696",
+      "https://antime.kapsi.fi/sega/files/ST-097-R5-072694.pdf",
+      "https://docs.exodusemulator.com/Archives/SSDDV25/segahtml/faq/prog/p07_10.htm",
+      "https://www.infochunk.com/saturn/segahtml_en/hard/vdp1/hon/p02_10.htm"
+    ],
+    "reviewed_listing": "tests/fixtures/shared-interaction/program.s",
+    "reviewed_master_words": ["d11f", "d220", "2122", "d320", "e407", "2342", "001b"],
+    "reviewed_slave_words": ["0009", "0009", "0009", "d511", "6651", "d711", "2762", "7502", "6651", "7704", "2762", "d80f", "6982", "7704", "2792", "da0a", "6ba2", "7704", "27b2", "001b"],
+    "reviewed_long_literals": [100663296, 2147450881, 512, 96468992, 516, 16777216],
+    "expected_values_origin": "Independent literal results from reviewed instructions and causal listing, never observed runner output.",
+    "rationale": [
+      "Master loads literals at 128/132 and stores 0x7fff8001 to WorkRAM-H at timestamp 2; typed SCU configuration copies actual source bytes to VDP1 VRAM at timestamp 3.",
+      "Slave reads VRAM words 0x7fff and 0x8001; Renesas MOV.W sign extension yields 32767 and 4294934529. It stores these at 516 and 520.",
+      "The input event at timestamp 12 precedes the slave latch read at timestamp 12, giving 5 at 524. Master stores 7 at 512 and slave later copies it to 528.",
+      "PC-relative MOV.L address is ((current instruction address + 4) & ~3) + disp*4; source encodings and literal addresses were independently reviewed.",
+      "20 timestamps, 27 attempted instructions, one atomic transfer, input latch address/encoding and input-SCU-master-slave priority are chosen diagnostic policy, not measured hardware timing or SMPC."
+    ]
+  },
+  "prerequisites": [
+    "Fresh shared-machine-diagnostic instance, copied image at zero, entries 0 and 64",
+    "Two logical input events and one four-byte aligned WorkRAM-H to VDP1 VRAM transfer",
+    "Finite eight-timestamp calls with aggregate ceiling 128; no firmware or media"
+  ],
+  "provenance_and_rights": {
+    "source_origin": "Original annotated listing and encoder authored for VirtuaSaturn; no copied SDK, firmware, game, save or third-party binary.",
+    "local_execution_authority": "Owner-authorized local project execution and verification.",
+    "project_license": "Undecided.",
+    "public_redistribution": "Not granted by this record; publication and redistribution remain owner decisions."
+  },
+  "qualification_limits": [
+    "Synthetic diagnostic scheduling, tiny memory windows, logical pad latch; no hardware timing or SMPC protocol",
+    "No SCU MMIO, arbitration, caches, interrupts or SLEEP resume qualification",
+    "No raw A/V, rendering, firmware/retail/disc boot, hardware measurement or compatibility claim",
+    "Only locally executed host/build profiles are observed; other hosts and stable ABI remain unqualified"
+  ]
+}
