@@ -60,6 +60,20 @@ static int profile_exists(vs_profile_id profile_id)
            profile_id == VS_PROFILE_SHARED_DIAGNOSTIC;
 }
 
+/* Fail-closed linkable scaffold for the behavioral RED test. */
+vs_status vs_instance_media_replace(vs_instance *i, const vs_media_descriptor *d)
+{ (void)i; (void)d; return VS_UNSUPPORTED; }
+vs_status vs_instance_media_eject(vs_instance *i)
+{ (void)i; return VS_UNSUPPORTED; }
+vs_status vs_instance_media_get(const vs_instance *i, vs_media_info *o)
+{ (void)i; (void)o; return VS_UNSUPPORTED; }
+vs_status vs_instance_media_request(vs_instance *i, uint64_t f, uint64_t c, vs_media_ticket *t)
+{ (void)i; (void)f; (void)c; (void)t; return VS_UNSUPPORTED; }
+vs_status vs_instance_media_supply(vs_instance *i, const vs_media_ticket *t, const uint8_t *b, size_t s)
+{ (void)i; (void)t; (void)b; (void)s; return VS_UNSUPPORTED; }
+vs_status vs_instance_media_read(const vs_instance *i, const vs_media_ticket *t, uint8_t *d, size_t c, size_t *s)
+{ (void)i; (void)t; (void)d; (void)c; (void)s; return VS_UNSUPPORTED; }
+
 static int memory_range_valid(uint32_t address, size_t size)
 {
     if ((uint64_t)address > (uint64_t)DIAGNOSTIC_MEMORY_CAPACITY) {

@@ -9,6 +9,10 @@
 #define VS_DIAGNOSTIC_TICKS_PER_CALL UINT64_C(4096)
 #define VS_SHARED_INPUT_CAPACITY ((size_t)16)
 #define VS_SHARED_BUTTON_MASK UINT32_C(0x1fff)
+#define VS_MEDIA_TRACK_CAPACITY ((size_t)4)
+#define VS_MEDIA_SECTOR_CAPACITY UINT64_C(256)
+#define VS_MEDIA_SECTOR_BYTES ((size_t)2048)
+#define VS_MEDIA_REQUEST_SECTORS UINT64_C(4)
 
 /* These diagnostic limits are model bounds, not Saturn memory or timing specs. */
 
@@ -29,7 +33,8 @@ typedef enum {
     /* A valid request exceeds a named diagnostic profile limit. */
     VS_LIMIT_EXCEEDED,
     /* Full requested tick or shared instruction counter preflight overflow. */
-    VS_OVERFLOW
+    VS_OVERFLOW,
+    VS_NOT_READY
 } vs_status;
 
 typedef enum {
@@ -127,6 +132,47 @@ typedef struct {
 typedef struct {
     uint64_t reset_generation;
 } vs_instance_state;
+
+typedef enum { VS_MEDIA_AUTHORED_BLOCKS = 1 } vs_media_kind;
+typedef struct {
+    uint64_t first_sector;
+    uint64_t sector_count;
+} vs_media_track;
+typedef struct {
+    vs_media_kind kind;
+    uint8_t media_id[16];
+    const vs_media_track *tracks;
+    size_t track_count;
+} vs_media_descriptor;
+typedef struct {
+    uint32_t mounted;
+    uint8_t media_id[16];
+    uint64_t mount_generation;
+    size_t track_count;
+    uint64_t total_sectors;
+    vs_media_track tracks[VS_MEDIA_TRACK_CAPACITY];
+} vs_media_info;
+typedef struct {
+    uint8_t media_id[16];
+    uint64_t mount_generation;
+    uint64_t request_id;
+    uint64_t first_sector;
+    uint64_t sector_count;
+} vs_media_ticket;
+
+/* Shared-profile native copied authored blocks; no guest device or guest time.
+ * Required pointers (including tracks and nonempty buffers) precede profile
+ * checks. Refusals preserve machine and all output storage. Tickets correlate
+ * exact instance-local work; they authenticate neither caller nor bytes. */
+vs_status vs_instance_media_replace(vs_instance *instance, const vs_media_descriptor *descriptor);
+vs_status vs_instance_media_eject(vs_instance *instance);
+vs_status vs_instance_media_get(const vs_instance *instance, vs_media_info *out_info);
+vs_status vs_instance_media_request(vs_instance *instance, uint64_t first_sector,
+                                    uint64_t sector_count, vs_media_ticket *out_ticket);
+vs_status vs_instance_media_supply(vs_instance *instance, const vs_media_ticket *ticket,
+                                   const uint8_t *bytes, size_t size);
+vs_status vs_instance_media_read(const vs_instance *instance, const vs_media_ticket *ticket,
+                                 uint8_t *destination, size_t capacity, size_t *out_size);
 
 /* `out_instance` must point to writable storage initialized to NULL. */
 vs_status vs_instance_create(vs_profile_id profile_id, vs_instance **out_instance);

@@ -1,0 +1,11 @@
+{
+  "command": "./build/native/media_contract 2> /tmp/virtuasaturn-media-red.stderr",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..1\nnot ok 1 - copied authored media public path\n",
+  "targetTest": "copied authored media public path",
+  "targetFile": "tests/media_contract.c",
+  "expected": "VS_OK and copied authored bytes",
+  "actual": "VS_UNSUPPORTED at replace assertion",
+  "stderr": "line 27: vs_instance_media_replace(m,&descriptor)==VS_OK\n",
+  "semanticAssessment": "The public-header executable linked and reached a live shared instance replace assertion; the scaffold returned unsupported instead of accepting the descriptor. No build or fixture failure."
+}
