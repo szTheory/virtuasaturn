@@ -1,0 +1,10 @@
+{
+  "command": "./build/native/persistence_contract 2> /tmp/virtuasaturn-persistence-red.stderr",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..2\nnot ok 1 - direct persistence pointer and unsupported preservation\nnot ok 2 - shared persistence preserves active media and guest continuation\n",
+  "targetTest": "shared persistence preserves active media and guest continuation",
+  "targetFile": "tests/persistence_contract.c",
+  "expected": "VS_INVALID_ARGUMENT for null nonempty import before unsupported",
+  "actual": "VS_UNSUPPORTED for null nonempty import on both profiles",
+  "semanticAssessment": "Executable linked and prior valid/zero/SIZE_MAX unsupported calls preserved buffers and peer continuation; it failed at null nonempty data pointer precedence, the behavior to be added."
+}

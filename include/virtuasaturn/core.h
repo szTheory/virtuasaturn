@@ -174,6 +174,17 @@ vs_status vs_instance_media_supply(vs_instance *instance, const vs_media_ticket 
 vs_status vs_instance_media_read(const vs_instance *instance, const vs_media_ticket *ticket,
                                  uint8_t *destination, size_t capacity, size_t *out_size);
 
+/* Distinct durable backup and whole-machine snapshot intent; no format exists.
+ * Valid calls return VS_UNSUPPORTED without inspecting content or writing any
+ * bytes/size/state. Required instance/out_size pointers precede unsupported;
+ * data/destination may be NULL only for zero size/capacity. No size negotiation. */
+vs_status vs_instance_backup_import(vs_instance *instance, const uint8_t *bytes, size_t size);
+vs_status vs_instance_backup_export(const vs_instance *instance, uint8_t *destination,
+                                    size_t capacity, size_t *out_size);
+vs_status vs_instance_snapshot_capture(const vs_instance *instance, uint8_t *destination,
+                                       size_t capacity, size_t *out_size);
+vs_status vs_instance_snapshot_restore(vs_instance *instance, const uint8_t *bytes, size_t size);
+
 /* `out_instance` must point to writable storage initialized to NULL. */
 vs_status vs_instance_create(vs_profile_id profile_id, vs_instance **out_instance);
 vs_status vs_instance_reset(vs_instance *instance);
