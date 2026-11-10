@@ -38,6 +38,13 @@ struct vs_instance {
     size_t input_count;
     vs_scu_transfer transfer;
     uint32_t transfer_pending;
+    vs_media_info media;
+    uint64_t last_request_id;
+    vs_media_ticket pending_ticket;
+    vs_media_ticket ready_ticket;
+    uint32_t media_pending;
+    uint32_t media_ready;
+    uint8_t media_bytes[VS_MEDIA_SECTOR_BYTES * VS_MEDIA_REQUEST_SECTORS];
 };
 
 static const vs_profile_info direct_diagnostic_profile = {
@@ -60,19 +67,137 @@ static int profile_exists(vs_profile_id profile_id)
            profile_id == VS_PROFILE_SHARED_DIAGNOSTIC;
 }
 
-/* Fail-closed linkable scaffold for the behavioral RED test. */
-vs_status vs_instance_media_replace(vs_instance *i, const vs_media_descriptor *d)
-{ (void)i; (void)d; return VS_UNSUPPORTED; }
-vs_status vs_instance_media_eject(vs_instance *i)
-{ (void)i; return VS_UNSUPPORTED; }
-vs_status vs_instance_media_get(const vs_instance *i, vs_media_info *o)
-{ (void)i; (void)o; return VS_UNSUPPORTED; }
-vs_status vs_instance_media_request(vs_instance *i, uint64_t f, uint64_t c, vs_media_ticket *t)
-{ (void)i; (void)f; (void)c; (void)t; return VS_UNSUPPORTED; }
-vs_status vs_instance_media_supply(vs_instance *i, const vs_media_ticket *t, const uint8_t *b, size_t s)
-{ (void)i; (void)t; (void)b; (void)s; return VS_UNSUPPORTED; }
-vs_status vs_instance_media_read(const vs_instance *i, const vs_media_ticket *t, uint8_t *d, size_t c, size_t *s)
-{ (void)i; (void)t; (void)d; (void)c; (void)s; return VS_UNSUPPORTED; }
+static void clear_media_work(vs_instance *instance)
+{
+    instance->media_pending = 0;
+    instance->media_ready = 0;
+    instance->pending_ticket = (vs_media_ticket){0};
+    instance->ready_ticket = (vs_media_ticket){0};
+    (void)memset(instance->media_bytes, 0, sizeof(instance->media_bytes));
+}
+
+static int media_ticket_equal(const vs_media_ticket *a, const vs_media_ticket *b)
+{
+    return memcmp(a->media_id, b->media_id, sizeof(a->media_id)) == 0 &&
+           a->mount_generation == b->mount_generation && a->request_id == b->request_id &&
+           a->first_sector == b->first_sector && a->sector_count == b->sector_count;
+}
+
+vs_status vs_instance_media_replace(vs_instance *instance, const vs_media_descriptor *descriptor)
+{
+    vs_media_info candidate = {0};
+    uint64_t previous_end = 0;
+    if (instance == NULL || descriptor == NULL || descriptor->tracks == NULL)
+        return VS_INVALID_ARGUMENT;
+    if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC) return VS_UNSUPPORTED;
+    if (descriptor->kind != VS_MEDIA_AUTHORED_BLOCKS) return VS_UNSUPPORTED;
+    if (descriptor->track_count == 0) return VS_INVALID_ARGUMENT;
+    if (descriptor->track_count > VS_MEDIA_TRACK_CAPACITY) return VS_LIMIT_EXCEEDED;
+    for (size_t n = 0; n < descriptor->track_count; ++n) {
+        const vs_media_track track = descriptor->tracks[n];
+        if (track.sector_count == 0) return VS_INVALID_ARGUMENT;
+        if (track.sector_count > UINT64_MAX - track.first_sector) return VS_OVERFLOW;
+        if (n != 0 && track.first_sector < previous_end) return VS_INVALID_ARGUMENT;
+        if (track.sector_count > UINT64_MAX - candidate.total_sectors) return VS_OVERFLOW;
+        candidate.total_sectors += track.sector_count;
+        if (candidate.total_sectors > VS_MEDIA_SECTOR_CAPACITY) return VS_LIMIT_EXCEEDED;
+        candidate.tracks[n] = track;
+        previous_end = track.first_sector + track.sector_count;
+    }
+    if (instance->media.mount_generation == UINT64_MAX) return VS_OVERFLOW;
+    candidate.mounted = 1;
+    candidate.mount_generation = instance->media.mount_generation + 1;
+    candidate.track_count = descriptor->track_count;
+    (void)memcpy(candidate.media_id, descriptor->media_id, sizeof(candidate.media_id));
+    instance->media = candidate;
+    clear_media_work(instance);
+    return VS_OK;
+}
+
+vs_status vs_instance_media_eject(vs_instance *instance)
+{
+    uint64_t generation;
+    if (instance == NULL) return VS_INVALID_ARGUMENT;
+    if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC) return VS_UNSUPPORTED;
+    if (!instance->media.mounted) return VS_OK;
+    if (instance->media.mount_generation == UINT64_MAX) return VS_OVERFLOW;
+    generation = instance->media.mount_generation + 1;
+    instance->media = (vs_media_info){0};
+    instance->media.mount_generation = generation;
+    clear_media_work(instance);
+    return VS_OK;
+}
+
+vs_status vs_instance_media_get(const vs_instance *instance, vs_media_info *out_info)
+{
+    if (instance == NULL || out_info == NULL) return VS_INVALID_ARGUMENT;
+    if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC) return VS_UNSUPPORTED;
+    *out_info = instance->media;
+    return VS_OK;
+}
+
+vs_status vs_instance_media_request(vs_instance *instance, uint64_t first_sector,
+                                    uint64_t sector_count, vs_media_ticket *out_ticket)
+{
+    vs_media_ticket ticket = {0};
+    int mapped = 0;
+    if (instance == NULL || out_ticket == NULL) return VS_INVALID_ARGUMENT;
+    if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC) return VS_UNSUPPORTED;
+    if (sector_count == 0) return VS_INVALID_ARGUMENT;
+    if (sector_count > VS_MEDIA_REQUEST_SECTORS) return VS_LIMIT_EXCEEDED;
+    if (sector_count > UINT64_MAX - first_sector) return VS_OVERFLOW;
+    if (!instance->media.mounted) return VS_NOT_READY;
+    for (size_t n = 0; n < instance->media.track_count; ++n) {
+        const vs_media_track track = instance->media.tracks[n];
+        if (first_sector >= track.first_sector &&
+            first_sector + sector_count <= track.first_sector + track.sector_count) mapped = 1;
+    }
+    if (!mapped) return VS_INVALID_ARGUMENT;
+    if (instance->media_pending) return VS_LIMIT_EXCEEDED;
+    if (instance->last_request_id == UINT64_MAX) return VS_OVERFLOW;
+    (void)memcpy(ticket.media_id, instance->media.media_id, sizeof(ticket.media_id));
+    ticket.mount_generation = instance->media.mount_generation;
+    ticket.request_id = instance->last_request_id + 1;
+    ticket.first_sector = first_sector;
+    ticket.sector_count = sector_count;
+    instance->last_request_id = ticket.request_id;
+    instance->pending_ticket = ticket;
+    instance->media_pending = 1;
+    *out_ticket = ticket;
+    return VS_OK;
+}
+
+vs_status vs_instance_media_supply(vs_instance *instance, const vs_media_ticket *ticket,
+                                   const uint8_t *bytes, size_t size)
+{
+    if (instance == NULL || ticket == NULL || bytes == NULL) return VS_INVALID_ARGUMENT;
+    if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC) return VS_UNSUPPORTED;
+    if (!instance->media_pending) return VS_NOT_READY;
+    if (!media_ticket_equal(ticket, &instance->pending_ticket)) return VS_INVALID_ARGUMENT;
+    if (size != (size_t)ticket->sector_count * VS_MEDIA_SECTOR_BYTES) return VS_INVALID_ARGUMENT;
+    (void)memcpy(instance->media_bytes, bytes, size);
+    instance->ready_ticket = instance->pending_ticket;
+    instance->media_ready = 1;
+    instance->media_pending = 0;
+    instance->pending_ticket = (vs_media_ticket){0};
+    return VS_OK;
+}
+
+vs_status vs_instance_media_read(const vs_instance *instance, const vs_media_ticket *ticket,
+                                 uint8_t *destination, size_t capacity, size_t *out_size)
+{
+    size_t size;
+    if (instance == NULL || ticket == NULL || destination == NULL || out_size == NULL)
+        return VS_INVALID_ARGUMENT;
+    if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC) return VS_UNSUPPORTED;
+    if (!instance->media_ready) return VS_NOT_READY;
+    if (!media_ticket_equal(ticket, &instance->ready_ticket)) return VS_INVALID_ARGUMENT;
+    size = (size_t)instance->ready_ticket.sector_count * VS_MEDIA_SECTOR_BYTES;
+    if (capacity < size) return VS_LIMIT_EXCEEDED;
+    (void)memcpy(destination, instance->media_bytes, size);
+    *out_size = size;
+    return VS_OK;
+}
 
 static int memory_range_valid(uint32_t address, size_t size)
 {
@@ -113,6 +238,7 @@ static void write_u32_be(uint8_t *bytes, uint32_t value)
 
 static void clear_execution_state(vs_instance *instance)
 {
+    clear_media_work(instance);
     (void)memset(instance->memory, 0, sizeof(instance->memory));
     (void)memset(instance->workram, 0, sizeof(instance->workram));
     (void)memset(instance->vram, 0, sizeof(instance->vram));
@@ -195,6 +321,7 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
         out_info->name = "shared-machine-diagnostic";
         out_info->machine = "Sega Saturn target; bounded dual SH-2 and SCU diagnostic subset; hardware unqualified";
         out_info->peripherals = "diagnostic logical pad latch; physical peripherals unqualified";
+        out_info->media = "bounded copied authored blocks through native API; no guest CD device or disc boot";
     }
     return VS_OK;
 }

@@ -27,7 +27,8 @@ create/reset/query/destroy support both profiles.
 | `vs_audio_capability` | Implemented | Reports unavailable raw audio: `available=0`, format `VS_AUDIO_FORMAT_NONE`, channel count and cadence numerator/denominator zero. These zeros mean unknown or inapplicable metadata; no silence, samples, or timing are produced. Refusals preserve the descriptor. |
 
 The implemented status values are `VS_OK`, `VS_INVALID_ARGUMENT`,
-`VS_UNSUPPORTED`, `VS_OUT_OF_MEMORY`, `VS_LIMIT_EXCEEDED`, and `VS_OVERFLOW`.
+`VS_UNSUPPORTED`, `VS_OUT_OF_MEMORY`, `VS_LIMIT_EXCEEDED`, `VS_OVERFLOW`, and
+`VS_NOT_READY` (appended without renumbering earlier statuses).
 Querying profile or output capabilities takes no instance, advances no guest
 time, and changes no lifecycle state. It does not allocate or call host
 services.
@@ -191,6 +192,56 @@ the host does not supply semantic answers as transfer data. Matching runs
 establish repeatability only. Actual SCU registers, rendering/audio, SMPC,
 interrupt resume, hardware accuracy, retail software and LibFuturo adoption
 remain unsupported or unqualified.
+
+## Native authored media
+
+Only profile 2 supports `vs_instance_media_replace/eject/get/request/supply/read`.
+These serialized native calls consume no guest time, perform no host I/O, and
+create neither a guest CD device nor CPU stalls. Profile 1 retains its previous
+unsupported media behavior; neither profile can boot a disc.
+
+A descriptor supplies kind `VS_MEDIA_AUTHORED_BLOCKS`, an opaque 16-byte ID,
+and a borrowed array of 1..4 tracks. Admission copies the ID and layout; no
+caller pointer survives. Each track has a nonzero uint64 sector count and a
+representable exclusive end. Ordered nonoverlapping tracks may have gaps or
+start above zero. Their total is at most 256 sectors. Requests contain 1..4
+sectors, each 2048 bytes, wholly inside one track, including for adjacent
+tracks. These limits and block size are chosen diagnostic policy, not a Saturn
+format claim.
+
+`media_get` copies a fixed record with mounted flag, ID, generation, track
+count/total and four tracks; unused tracks are zero. An absent record has zero
+identity/layout while retaining its generation. A successful request copies a
+ticket with ID, mount generation, request ID, first sector and count. One
+pending ticket and one ready result can coexist. Request preserves ready data;
+supply matches every ticket field and exact length before copying at most 8192
+bytes and replacing ready data. The host may overwrite its response immediately.
+Repeated reads copy the complete ready result without consuming it; excess
+destination capacity is untouched. No refusal writes partial data or out_size.
+
+Mount generation starts at zero and increments on successful replacement or
+mounted eject; absent eject is an idempotent success. Same-ID replacement still
+invalidates work. Requests issue monotonically increasing instance-local IDs.
+Both counters may reach UINT64_MAX once, then refuse increments. Reset and
+successful diagnostic load retain mount/layout and both counters but invalidate
+pending and ready work. Their execution/input/SCU clearing policy remains as
+documented above. Failed lifecycle admission preserves everything. The separate
+wrapping reset_generation is never a media token. Equal-history independent
+instances can issue equal tickets; tickets provide correlation, not caller
+authentication, content truth, provenance or rights.
+
+### Authored data and evidence
+
+`tests/media_contract.c` contains an original C recipe:
+`byte[i] = (sector*17 + i*3 + 0x5a) modulo 256`, using bounded unsigned operands.
+The canonical CMake build compiles the test; it creates bytes in memory at run
+time. No external, copied or protected content is used. Literal expectations
+are authored separately: sector 0 offsets 0/1/2/255/256/2047 are
+`5a/5d/60/57/5a/57`; sector 1 begins `6b/6e` and ends `68`; sector 2 begins
+`7c`. They observe real copying and sector transitions without using core code
+to calculate expected bytes. Local test execution is authorized; project
+license, redistribution and publication remain undecided. Passing these checks
+does not establish hardware, physical-media, rights or LibFuturo qualification.
 
 ## Future contract requirements
 
