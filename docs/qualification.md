@@ -68,14 +68,21 @@ directories are cleaned up and collected process groups are terminated/reaped.
 Observed on 2026-11-10. These are local measurements, not a support matrix
 inferred from C portability.
 
-| Host / architecture | Compiler | Configuration | Observed result |
-|---|---|---|---|
-| Darwin 25.6.0 / arm64 | AppleClang 21.0.0.21000101 | C17 Debug core, Release/NDEBUG external consumer | Native canonical and installed proof passed |
-| Darwin 25.6.0 / arm64 | AppleClang 21.0.0.21000101 | Same core with ASan/UBSan, exported runtime link options | Full canonical and installed proof passed |
-| Other macOS versions/architectures; Linux, Windows, other hosts | Other Clang/GCC/MSVC versions | Any | Untested |
+| Host / architecture | Compiler | Generator | Configuration | Observed result |
+|---|---|---|---|---|
+| Darwin 25.6.0 / arm64 | AppleClang 21.0.0.21000101 | Unix Makefiles | C17 Debug core, Release/NDEBUG external consumer | Native canonical and installed proof passed |
+| Darwin 25.6.0 / arm64 | AppleClang 21.0.0.21000101 | Unix Makefiles | Same core with ASan/UBSan, exported runtime link options | Full canonical and installed proof passed |
+| Other macOS versions/architectures; Linux, Windows, other hosts | Other Clang/GCC/MSVC versions | Any | Any | Untested |
+| Darwin / arm64 or any host | Any | Ninja, Xcode, other generators | Any | Untested |
 
 CMake and CTest 4.4.3, Python 3.14.4 were observed through actual version
 commands; compiler identity comes from generated CMake compiler metadata.
+Both core and every fresh external configure explicitly select `Unix Makefiles`;
+each report records the actual generator from its CMake cache. Required compile
+commands and Makefile link-command probes fail closed if absent. A conflicting
+existing core cache returns a typed `generator_conflict` without deleting it.
+Ninja, Xcode and other generators are untested; qualifying a different generator
+requires equivalent actual compile/link-input evidence rather than skipping probes.
 The core uses libc only. Python is host orchestration, not a core runtime
 dependency. The consumer itself is not compile-instrumented; the sanitizer core
 is instrumented and its imported target supplies the final-link runtime.
@@ -113,9 +120,9 @@ metadata; these hashes identify this run, not a promise of reproducible binaries
 | Artifact | Native SHA-256 | Sanitizer SHA-256 |
 |---|---|---|
 | Built core archive | `089030c34346ff64267d4fb6a054ba10107004e449e35ae372413cb8b9a3be92` | `1c90b8d9cd031b7e8c8ca59789e21e923c08a54a205405416c3b833bbd3f36bd` |
-| Installed archive | `86340efcd15b84a8a2e35bd7c45b1740bff86a425f4f49e81a46973024cf9955` | `0925fb17ff3532d99b568c90322b3af73789370777fdf761b4acedf1fa4bca88` |
-| External executable | `ffeb98207f7c4c44f2650b4b8887d14032cc210b488c4c50a429582dfb6c1c62` | `cc41dbabfb3a0d55fabc988a89e046af220520c5d3d9c32af86a5df04d565b64` |
-| Installed JSON | `bbb80f8504263a8ca7052e969885bb9a9d25f3ced94939f698ddd53035299812` | `8a1e8c9a25b03e21c06e182c3551a97282bec2bd4e434ae045b91269930edfe1` |
+| Installed archive | `f2de5db130a8490e0277eb1fca366e9e09c622b86bef0b5842b1be52db112438` | `f43bb4dbd2e41f7577746b696ba7e6e4a753fbea482d2da6e234fd8388dcb905` |
+| External executable | `b99061dc4ab291e1c1ae26bf495e611f817bf3c39d1496f205db890f1e5fbce6` | `d8528eaf5c4a00f19caa5240157de161f96fa8fe3faea7e81fdb7c6c2bf55308` |
+| Installed JSON | `5057c1d5b33bc34bb98849477218bc957322b209b7c748b1e508a2ef23984a09` | `ecfb3b6cc6ea60192e5938963c64838f581c860795600ac8e0fc6b6577ba88d6` |
 
 The generated macOS install script runs `ranlib` on the installed copy, so
 built and installed archive bytes need not match. Both actual identities are
@@ -126,15 +133,15 @@ header identity in both modes.
 
 | Stage | Native seconds | Sanitizer seconds |
 |---|---:|---:|
-| Configure | 0.399 | 0.370 |
-| Existing core/runner/tests build | 0.361 | 0.335 |
-| CTest (includes installed consumer) | 5.511 | 8.712 |
-| Whole canonical invocation | 6.296 | 9.439 |
-| Installed test subtotal, already inside CTest | 2.069 | 2.235 |
-| Install within subtotal | 0.028 | 0.023 |
-| External configure within subtotal | 0.365 | 0.302 |
-| External build within subtotal | 0.213 | 0.178 |
-| First external execution within subtotal | 0.278 | 0.352 |
+| Configure | 0.482 | 0.434 |
+| Existing core/runner/tests build | 0.337 | 0.341 |
+| CTest (includes installed consumer) | 5.110 | 9.061 |
+| Whole canonical invocation | 5.957 | 9.859 |
+| Installed test subtotal, already inside CTest | 1.990 | 2.479 |
+| Install within subtotal | 0.027 | 0.026 |
+| External configure within subtotal | 0.356 | 0.301 |
+| External build within subtotal | 0.204 | 0.179 |
+| First external execution within subtotal | 0.282 | 0.365 |
 
 These warm-build measurements describe developer check cost, never emulator
 performance or guest timing. The remaining installed time includes three fresh

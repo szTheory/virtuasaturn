@@ -18,7 +18,9 @@ On the observed development host, run:
 ```
 
 This configures a strict C17 CMake build, builds the static library and
-headless diagnostic, and runs CTest. To run the same checks with
+headless diagnostic, and runs CTest using the qualified `Unix Makefiles`
+generator. A conflicting existing build cache is refused without deletion;
+other generators remain untested. To run the same checks with
 AddressSanitizer and UndefinedBehaviorSanitizer on a supported Clang toolchain:
 
 ```sh

@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tests"))
-from interaction_record import collect, excerpt
+from interaction_record import bounded_read, collect, excerpt
 
 REQUIRED={"headless_interaction_record","lifecycle_headless","headless_diagnostic_record",
           "lifecycle_contract","profile_contract","output_capabilities","execution_contract",
@@ -53,13 +53,20 @@ def main():
             require(p["return_code"]==0,name+"_failed")
         return p
     try:
+        cache=build/"CMakeCache.txt"
+        if cache.exists():
+            generator=re.search(r"^CMAKE_GENERATOR:INTERNAL=(.+)$",cache.read_text(),re.MULTILINE)
+            require(generator is not None and generator.group(1)=="Unix Makefiles","generator_conflict")
         for tool in ("cmake","ctest"):
             p=run(tool+"_version",[tool,"--version"])
             match=re.search(rb"version ([0-9]+(?:\.[0-9]+)+)",p["stdout"])
             require(match is not None,"tool_identity")
             report["tools"][tool]=match.group(1).decode("ascii")
-        run("configure",["cmake","-S",str(ROOT),"-B",str(build),"-DCMAKE_BUILD_TYPE=Debug",
+        run("configure",["cmake","-G","Unix Makefiles","-S",str(ROOT),"-B",str(build),"-DCMAKE_BUILD_TYPE=Debug",
                          "-DBUILD_TESTING=ON","-DVS_ENABLE_SANITIZERS="+("ON" if args.sanitize else "OFF")])
+        generator=re.search(r"^CMAKE_GENERATOR:INTERNAL=(.+)$",cache.read_text(),re.MULTILINE)
+        require(generator is not None and generator.group(1)=="Unix Makefiles","generator_identity")
+        report["generator"]=generator.group(1)
         compiler_files=list((build/"CMakeFiles").glob("*/CMakeCCompiler.cmake"))
         require(len(compiler_files)==1,"compiler_metadata")
         metadata=compiler_files[0].read_text()
@@ -74,7 +81,7 @@ def main():
         result=run("ctest",["ctest","--test-dir",str(build),"--output-on-failure","--no-tests=error",
                      "--output-junit",str(junit)],success=False)
         require(junit.is_file(),"ctest_report_absent")
-        suite=ET.parse(junit).getroot()
+        suite=ET.fromstring(bounded_read(junit,1024*1024))
         tests=suite.findall(".//testcase")
         report["tests"]=[dict(name=t.get("name") if t.get("name") in REQUIRED else "unexpected_test",
                               status=t.get("status") if t.get("status") in ("run","notrun","disabled") else "unknown",
@@ -84,7 +91,7 @@ def main():
         require(len(tests)==len(REQUIRED) and {t.get("name") for t in tests}==REQUIRED,"required_tests_absent")
         require(all(t.get("status")=="run" and t.find("failure") is None and t.find("skipped") is None for t in tests),"required_tests_not_passed")
         require(result["return_code"]==0,"ctest_failed")
-        installed=json.loads((build/"installed-consumer.json").read_text())
+        installed=json.loads(bounded_read(build/"installed-consumer.json",65536))
         require(installed["status"]=="pass" and installed["mode"]==mode,"installed_evidence")
         report["installed"]=dict(artifact="installed-consumer.json",sha256=sha(build/"installed-consumer.json"),
                                  elapsed_seconds=installed["elapsed_seconds"],

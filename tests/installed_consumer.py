@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 import shutil
 import sys
@@ -66,7 +67,7 @@ def main():
             old.rename(prefix)
             require(not old.exists(),"old_prefix_present")
             def configure(label, dest):
-                return run(label,["cmake","-S",str(source),"-B",str(dest),
+                return run(label,["cmake","-G","Unix Makefiles","-S",str(source),"-B",str(dest),
                     "-DCMAKE_BUILD_TYPE=Release","-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
                     "-DVS_RELOCATED_PREFIX="+str(prefix),
                     "-DVirtuaSaturn_DIR="+str(prefix/"lib/cmake/VirtuaSaturn"),
@@ -74,6 +75,10 @@ def main():
                     "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF"],success=False)
             p=configure("configure",target)
             require(p["return_code"]==0,"configure_failed")
+            generator=re.search(r"^CMAKE_GENERATOR:INTERNAL=(.+)$",
+                                (target/"CMakeCache.txt").read_text(),re.MULTILINE)
+            require(generator is not None and generator.group(1)=="Unix Makefiles","generator_identity")
+            report["generator"]=generator.group(1)
             run("build",["cmake","--build",str(target)])
             archive, includes, options=(target/"package-inputs.txt").read_text().splitlines()
             archive=Path(archive)
