@@ -116,17 +116,38 @@ static BOOL observeOnce(VSAppKitHost *host,unsigned cell,unsigned mask,unsigned 
     if (!capture) return YES;
     if (!check([host refreshFrame] && host.window.visible && host.window.firstResponder==host.gameView,@"production_view")) return NO;
     NSView *view=host.gameView; [view layoutSubtreeIfNeeded]; [view displayIfNeeded];
-    NSBitmapImageRep *bitmap=[view bitmapImageRepForCachingDisplayInRect:view.bounds];
+    NSRect raster=host.rasterRect;
+    /* Named UI states retain the complete shell. Every other checkpoint still
+       captures the actual production view, restricted to its guest raster. */
+    NSRect captureRect=png?view.bounds:NSIntersectionRect(view.bounds,NSIntegralRect(raster));
+    NSRect backingRect=[view convertRectToBacking:captureRect];
+    NSBitmapImageRep *bitmap=[view bitmapImageRepForCachingDisplayInRect:captureRect];
     if ([control isEqual:@"missing-capture"]) bitmap=nil;
     if (!check(bitmap && bitmap.bitmapData && bitmap.pixelsWide>0 && bitmap.pixelsHigh>0 &&
         bitmap.bytesPerRow>0 && bitmap.bitsPerSample==8 && bitmap.samplesPerPixel>=3,@"capture_missing")) return NO;
-    [view cacheDisplayInRect:view.bounds toBitmapImageRep:bitmap];
+    if (!check(NSContainsRect(captureRect,raster) &&
+        fabs(bitmap.pixelsWide-backingRect.size.width)<.01 &&
+        fabs(bitmap.pixelsHigh-backingRect.size.height)<.01,@"capture_backing_geometry")) return NO;
+    [view cacheDisplayInRect:captureRect toBitmapImageRep:bitmap];
     bitmap=[bitmap bitmapImageRepByConvertingToColorSpace:NSColorSpace.sRGBColorSpace renderingIntent:NSColorRenderingIntentDefault];
     if (!check(bitmap!=nil,@"capture_color_space")) return NO;
-    NSRect raster=host.rasterRect;
     for (unsigned i=0;i<n;i++) {
-        NSInteger x=(NSInteger)floor((raster.origin.x+(coordinates[i][0]+.5)*raster.size.width/320)*bitmap.pixelsWide/view.bounds.size.width);
-        NSInteger y=(NSInteger)floor((raster.origin.y+(coordinates[i][1]+.5)*raster.size.height/224)*bitmap.pixelsHigh/view.bounds.size.height);
+        NSPoint sample=NSMakePoint(raster.origin.x+(coordinates[i][0]+.5)*raster.size.width/320,
+            raster.origin.y+(coordinates[i][1]+.5)*raster.size.height/224);
+        CGFloat pixelX=(sample.x-captureRect.origin.x)*bitmap.pixelsWide/captureRect.size.width;
+        CGFloat pixelY=(sample.y-captureRect.origin.y)*bitmap.pixelsHigh/captureRect.size.height;
+        NSInteger x=(NSInteger)floor(pixelX), y=(NSInteger)floor(pixelY);
+        NSPoint backingSample=[view convertPointToBacking:sample];
+        /* AppKit backing coordinates are unflipped; bitmap rows follow this
+           view's top-down coordinates. Compare before integer rounding. */
+        CGFloat backingY=view.flipped?NSMaxY(backingRect)-backingSample.y:backingSample.y-NSMinY(backingRect);
+        if (!check(fabs(pixelX-(backingSample.x-NSMinX(backingRect)))<.01 &&
+            fabs(pixelY-backingY)<.01,@"capture_crop_mapping")) {
+            fprintf(stderr,"crop mapping local %.6f,%.6f backing %.6f,%.6f rect %.6f,%.6f %.6f,%.6f pixel %ld,%ld\n",
+                sample.x,sample.y,backingSample.x,backingSample.y,backingRect.origin.x,backingRect.origin.y,
+                backingRect.size.width,backingRect.size.height,(long)x,(long)y);
+            return NO;
+        }
         if (!check(x>=0&&y>=0&&x<bitmap.pixelsWide&&y<bitmap.pixelsHigh,@"capture_geometry")) return NO;
         NSUInteger components[8]={0}; [bitmap getPixel:components atX:x y:y];
         unsigned expected[]={ (colors[i]&31)*255/31,((colors[i]>>5)&31)*255/31,((colors[i]>>10)&31)*255/31 };
@@ -249,7 +270,7 @@ done:
 int main(int argc,char **argv) {
     @autoreleasepool {
         alarm(12); /* Backstop even if a native callback or run-loop regresses. */
-        BOOL ok=NO; NSString *error=nil; NSData *image=nil;
+        BOOL ok=NO; NSString *error=nil; NSData *image=nil; VSAppKitHost *controlHost=nil;
         NSMutableArray *negativeControls=[NSMutableArray array];
         observations=[NSMutableArray array]; baselineStates=[NSMutableArray array]; baselineFrames=[NSMutableArray array];
         if (argc<3 || strcmp(argv[1],"--fixture")) { failure=@"arguments"; goto done; }
@@ -267,16 +288,36 @@ int main(int argc,char **argv) {
             for (NSUInteger i=0;i<names.count;i++) {
                 control=names[i]; failure=@"none"; recordCheckpoint=YES;
                 [observations removeAllObjects]; [baselineStates removeAllObjects]; [baselineFrames removeAllObjects];
-                BOOL result=play(image,0);
+                BOOL result;
+                if (i==2 || i==3) {
+                    /* Withheld events need the real play path; a missing frame
+                       needs a fresh instance before its first publication. */
+                    result=play(image,0);
+                } else {
+                    /* These four controls alter only the observation seam.
+                       Keep one actual production host at the same ready tick. */
+                    if (!controlHost) {
+                        controlHost=[[VSAppKitHost alloc] initWithImage:image policy:(VSHostPolicy){1.0/60,1,NO}];
+                        controlHost.stopAtTick=393216;
+                        if (!check([controlHost open],@"native_launch") || !through(controlHost,393216)) goto done;
+                    }
+                    [controlHost.window makeKeyAndOrderFront:nil];
+                    [controlHost.window makeFirstResponder:controlHost.gameView];
+                    result=observe(controlHost,1,0,0,0,YES,nil);
+                }
                 [negativeControls addObject:@{@"control":control,@"observed_success":@(result),@"detail":failure}];
                 if (result || ![failure isEqual:details[i]]) { failure=@"negative_control_not_rejected"; goto done; }
             }
+            [controlHost close];
+            if (!check(controlHost.closed && !controlHost.instance && !controlHost.timerActive &&
+                controlHost.heldButtons==0,@"close_lifetime")) goto done;
             failure=@"none"; ok=YES; goto done;
         }
         if (!play(image,0) || !play(image,1)) goto done;
         if (!check(completedCheckpoints==49 && observations.count==100,@"full_native_schedule")) goto done;
         ok=YES;
 done:;
+        callbackTotal+=controlHost.timerCallbacks; [controlHost close];
         NSDictionary *record=@{@"schema_version":@1,@"component":@"appkit-host",@"status":ok?@"pass":@"fail",
             @"detail":failure,@"timer_callbacks":@(callbackTotal),@"actual_window_responder_capture":@(ok&&negativeControls.count==0),
             @"completed_checkpoints":@(completedCheckpoints),@"policy_invariance":@(ok&&negativeControls.count==0),@"lifecycle_pass":@(ok&&negativeControls.count==0),
