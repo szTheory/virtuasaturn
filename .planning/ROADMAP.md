@@ -1,5 +1,9 @@
 # Roadmap: VirtuaSaturn
 
+## Milestones
+
+- 🚧 **v1.0 Diagnostic Proof** — Phases 1–5; local engineering evidence only, not a software release.
+
 ## Overview
 
 The first engineering milestone delivers an authored direct-diagnostic machine and independent installed-consumer proof through five executable slices. It establishes a portable C instance boundary, bounded SH-2 execution, shared-machine interaction evidence, deterministic host inputs/media, and a qualified native package. It does not qualify retail IPL, firmware or disc boot, or claim playability. Protected assets, owner-held files and physical hardware are not prerequisites. Phase 1 is verified; remaining requirements require observable implementation evidence.
