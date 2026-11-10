@@ -189,6 +189,11 @@ if(BUILD_TESTING)
     target_link_libraries(direct_load_contract PRIVATE virtuasaturn)
     add_test(NAME direct_load_contract COMMAND direct_load_contract)
     set_tests_properties(direct_load_contract PROPERTIES TIMEOUT 10)
+
+    add_executable(vdp2_frame_contract tests/vdp2_frame_contract.c)
+    target_link_libraries(vdp2_frame_contract PRIVATE virtuasaturn)
+    add_test(NAME vdp2_frame_contract COMMAND vdp2_frame_contract)
+    set_tests_properties(vdp2_frame_contract PROPERTIES TIMEOUT 10)
     add_dependencies(direct_load_contract sh2_tracer_fixture)
     add_test(NAME direct_load_assembled
         COMMAND direct_load_contract --fixture "${SH2_TRACER_FIXTURE}")

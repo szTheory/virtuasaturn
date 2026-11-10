@@ -1,0 +1,10 @@
+{
+  "command": "build/native/vdp2_frame_contract",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..1\nnot ok 1 - profile-3 video capability is available\n",
+  "targetTest": "profile-3 video capability is available",
+  "targetFile": "tests/vdp2_frame_contract.c",
+  "expected": "vs_video_capability(VS_PROFILE_DIRECT_LOAD) reports available=1",
+  "actual": "The target TAP assertion failed because the public profile reports unavailable video.",
+  "semanticAssessment": "The contract executable compiled and ran the named assertion. It failed on the planned behavior because the direct-load profile currently reports no video capability; no compiler, fixture, setup, or unrelated assertion failure occurred."
+}
