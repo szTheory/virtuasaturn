@@ -225,6 +225,8 @@ if(BUILD_TESTING)
     set_tests_properties(direct_load_contract PROPERTIES TIMEOUT 10)
 
     add_executable(vdp2_frame_contract tests/vdp2_frame_contract.c)
+    add_executable(original_game_contract tests/original_game_contract.c)
+    target_link_libraries(original_game_contract PRIVATE virtuasaturn)
     add_executable(smpc_contract tests/smpc_contract.c)
     target_include_directories(smpc_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     set(SMPC_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/smpc-pad")
