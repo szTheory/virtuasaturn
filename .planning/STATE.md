@@ -4,18 +4,18 @@ milestone: v1.1
 milestone_name: Rights-cleared playable Saturn route
 current_phase: 09
 current_phase_name: Original Game and AppKit Play
-current_plan: 1
+current_plan: 2
 status: executing
-stopped_at: Phase 8 complete, ready to execute Phase 09
-last_updated: "2026-11-10T21:35:01.929Z"
+stopped_at: Completed 09-01-PLAN.md; Plan 09-02 AppKit execution remains
+last_updated: "2026-11-10T21:55:42.824Z"
 last_activity: 2026-11-10
-last_activity_desc: Phase 8 complete, transitioned to Phase 09
-state_head: c77d13835e0e447562124c58c4a41df2ba09568d
+last_activity_desc: Plan 09-01 complete; public original game and native/sanitizer checks passed
+state_head: a3c567c6b817b1dce041cc810ada367f5beb3958
 progress:
   total_phases: 5
   completed_phases: 3
   total_plans: 8
-  completed_plans: 6
+  completed_plans: 7
   percent: 60
 ---
 
@@ -31,16 +31,16 @@ See: .planning/PROJECT.md (updated 2026-11-10)
 ## Current Position
 
 Phase: 09 — Original Game and AppKit Play
-Current Plan: 1
+Current Plan: 2
 Total Plans in Phase: 2
 Status: Ready to execute
-Last activity: 2026-11-10 — Phase 8 complete, transitioned to Phase 09
+Last activity: 2026-11-10 — Plan 09-01 complete; AppKit Plan 09-02 remains
 
 Progress: [██████░░░░] 60%
 
 ## Performance Metrics
 
-**Active milestone:** 3 completed phases, 6 completed plans; Phase 8 input evidence and closed review dispositions are linked from its verification report. Phase 9 has two checked plans ready to execute.
+**Active milestone:** 3 completed phases, 7 completed plans. Plan 09-01 supplies the final original-game manifest and passing public game/native/sanitizer evidence; Plan 09-02 AppKit execution and independent phase reviews remain.
 **Prior milestone:** 8 completed plans across Phases 1–5 (2/2/2/1/1); aggregate duration not measured. Retained recent plan observations: 02-01 24 min/3 tasks/10 files; 03-01 11 min/3/10; 03-02 24 min/3/14; 04-01 10 min/3/10; 05-01 18 min/3/10. These are historical observations, not v1.1 estimates.
 **Per-Plan Metrics:**
 
@@ -52,6 +52,7 @@ Progress: [██████░░░░] 60%
 | Phase 07 P01 | 43min | 3 tasks | 14 files |
 | Phase 07 P02 | 7min | 2 tasks | 6 files |
 | Phase 08 P01 | 13min | 3 tasks | 16 files |
+| Phase 09 P01 | 18min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -81,6 +82,9 @@ Full decisions and verified v1.0 contracts remain in [PROJECT.md](PROJECT.md), [
 
 - [Phase 08]: Poll only the documented byte-wide 0x201000xx SMPC view; input→completion→CPU ordering and issue snapshot/one-tick completion are profile policy.
 - [Phase 08]: Refuse terminal-time command issue before mutation when no reachable completion dispatch remains; independent whole/split and guest-fault probes close the review finding.
+- [Phase 09]: Keep every game rule, input edge, semantic word and raster rectangle in the guest.
+- [Phase 09]: Admit only exact profile-3 TST immediate; earlier profiles retain refusal behavior.
+- [Phase 09]: Reduce redundant guest stores to fit bounded verification; preserve observations and existing deadlines.
 
 ### Pending Todos
 
@@ -89,7 +93,7 @@ None yet.
 ### Blockers/Concerns
 
 - LibFuturo current-contract evidence is unavailable; record unknown fields without claiming fit or blocking native work.
-- Phase 6 direct-load/tracer software behavior is verified. Final game provenance and playable qualification remain required in Phases 9–10. Normal IPL/firmware/CD boot remains deferred.
+- Phase 6 direct-load/tracer software behavior and Plan 09-01 original-game provenance/public observations are verified. Actual AppKit and installed playable qualification remain required in Plans 09-02 and Phase 10. Normal IPL/firmware/CD boot remains deferred.
 - Phases 7–8 device source gates, implementation and independent code/coverage/security/goal reviews are complete. Phase 9 has original guest rules, native AppKit/UI contracts and two checked plans; final original game provenance and actual native observations remain required. No hardware timing, IRQ, undocumented alias or physical input/scanout evidence is inferred.
 - Phase 6 independent code, coverage, security and goal reviews are complete; the code review findings were fixed. Continue independent reviews for later phase changes. Automated AppKit responder/view capture can qualify software behavior, not physical keyboard delivery, scanout or hardware timing.
 - Protected firmware/media/saves/cartridge/SDK/test content, owner files/hardware, private information, paid services, license, visibility, first publication, hosted/public CI and release remain explicit owner stops under AUTONOMY.md. No missing right, authority or risk is accepted; these stops do not block local original-program work.
@@ -104,10 +108,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-10T21:35:02+00:00
-Stopped at: Phase 8 complete, ready to execute checked Phase 9 plans
+Last session: 2026-11-10T21:55:42.671Z
+Stopped at: Completed 09-01-PLAN.md; Plan 09-02 AppKit execution remains
 Resume file: None
 
 ## Operator Next Steps
 
-- Agent continues the checked Phase 9 game/AppKit plans, then final installed qualification and authorized local audit/closeout. No owner-input blocker or user action is needed; preserve explicit rights, hardware and publication stops.
+- Agent continues Plan 09-02 AppKit and independent phase reviews, then final installed qualification and authorized local audit/closeout. No owner-input blocker or user action is needed; preserve explicit rights, hardware and publication stops.

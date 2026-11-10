@@ -25,7 +25,7 @@ PLAY-01 normal boot is not silently redefined as direct loading.
 
 ### Original content and explicit load route
 
-- [ ] **EVID-02**: A contributor can reproduce the original guest image from
+- [x] **EVID-02**: A contributor can reproduce the original guest image from
   project-authored source and data using a pinned, locally validated SH-2
   assembler/linker recipe, with source/tool revisions, image identity, component
   provenance, local-use rights status and independent expectation sources in a
@@ -84,10 +84,10 @@ PLAY-01 normal boot is not silently redefined as direct loading.
 
 ### Playable original game
 
-- [ ] **PLAY-02**: A user can pursue a visible objective in one original silent
+- [x] **PLAY-02**: A user can pursue a visible objective in one original silent
   2D game whose movement, progress/score, collision or collection and terminal
   outcome are implemented by the guest's SH-2 code and guest memory.
-- [ ] **PLAY-03**: A user can restart after a terminal outcome and replay from
+- [x] **PLAY-03**: A user can restart after a terminal outcome and replay from
   fresh guest state through a guest-readable controller action; an automated
   fixed-input run independently verifies progress, terminal state and restart.
 
@@ -173,7 +173,7 @@ does not mark partial evidence complete or postpone cross-phase checks.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| EVID-02 | Phase 9 | Pending |
+| EVID-02 | Phase 9 | Complete |
 | PROF-03 | Phase 6 | Complete |
 | LOAD-01 | Phase 6 | Complete |
 | CORE-05 | Phase 6 | Complete |
@@ -185,8 +185,8 @@ does not mark partial evidence complete or postpone cross-phase checks.
 | INPUT-02 | Phase 8 | Complete |
 | INPUT-03 | Phase 8 | Complete |
 | INPUT-04 | Phase 8 | Complete |
-| PLAY-02 | Phase 9 | Pending |
-| PLAY-03 | Phase 9 | Pending |
+| PLAY-02 | Phase 9 | Complete |
+| PLAY-03 | Phase 9 | Complete |
 | HOST-02 | Phase 9 | Pending |
 | HOST-03 | Phase 9 | Pending |
 | HOST-04 | Phase 9 | Pending |

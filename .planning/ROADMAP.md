@@ -97,10 +97,10 @@ Plans:
   3. A user can launch a visible native AppKit window that presents copied guest frames with a clear objective/control map and readable failure states, use mapped keyboard state, lose focus or reset without stuck held keys, and close with bounded shutdown.
   4. Automated integration exercises the actual AppKit window/view/responder path with synthetic press/release, bitmap capture, guest progress, terminal result, restart and close; evidence identifies the unobserved physical keyboard and monitor scanout boundary.
   5. Varying host pacing, rendering and scaling while holding guest input and guest-time requests fixed preserves guest results and raw frames; the host contains no substitute gameplay or guest-frame drawing.
-**Plans**: 2 plans
+**Plans**: 1/2 plans executed
 
 Plans:
-- [ ] 09-01-PLAN.md — Reproducible original guest game and independent public-C fixed-schedule evidence
+- [x] 09-01-PLAN.md — Reproducible original guest game and independent public-C fixed-schedule evidence
 - [ ] 09-02-PLAN.md — Native AppKit public consumer, real responder/view capture and bounded automation
 
 **UI hint**: yes
@@ -128,14 +128,14 @@ Use tracer-first vertical increments with observable guest output, source-derive
 
 ## Progress
 
-**Execution Order:** 6 → 7 → 8 → 9 → 10. Phases 6–8 are verified; Phase 9 has two checked plans ready to execute.
+**Execution Order:** 6 → 7 → 8 → 9 → 10. Phases 6–8 are verified; Phase 9 Plan 09-01 is complete and Plan 09-02 AppKit remains.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 6. Direct-load Profile and SH-2 Tracer | 3/3 | Complete    | 2026-11-10 |
 | 7. Guest-configured VDP2 Frames | 2/2 | Complete    | 2026-11-10 |
 | 8. Guest-visible SMPC Pad | 1/1 | Complete    | 2026-11-10 |
-| 9. Original Game and AppKit Play | 0/TBD | Not started | - |
+| 9. Original Game and AppKit Play | 1/2 | In Progress | - |
 | 10. Installed Playable-route Qualification | 0/TBD | Not started | - |
 
 ## Limits and Next Action
