@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Install once, relocate, and exercise a copied public-only C project."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import time
+
+from interaction_record import collect, excerpt
+
+ROOT = Path(__file__).resolve().parents[1]
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def within(path, root):
+    return path.resolve().is_relative_to(root.resolve())
+
+def process_record(p, elapsed):
+    return dict(return_code=p["return_code"], timed_out=p["timed_out"],
+                error=p["error"], reaped=p["reaped"], elapsed_seconds=round(elapsed,6),
+                **{s:dict(excerpt=excerpt(p[s]), bytes=len(p[s]),
+                          sha256=hashlib.sha256(p[s]).hexdigest(),
+                          truncated=p[s+"_truncated"]) for s in ("stdout","stderr")})
+
+def healthy(p):
+    return not p["error"] and not p["timed_out"] and p["reaped"]
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--build-dir",type=Path,required=True)
+    parser.add_argument("--consumer-source",type=Path,required=True)
+    parser.add_argument("--sanitize",action="store_true")
+    args=parser.parse_args()
+    build=args.build_dir.resolve()
+    start=time.monotonic()
+    report=dict(schema_version=1, mode="sanitize" if args.sanitize else "native",
+                status="fail", stages={}, identities={}, isolation={})
+    def require(ok, code):
+        if not ok:
+            raise ValueError(code)
+    def run(label, command, success=True):
+        remaining=40-(time.monotonic()-start)
+        require(remaining>0,"overall_deadline")
+        then=time.monotonic()
+        p=collect(command,deadline=min(10,remaining))
+        report["stages"][label]=process_record(p,time.monotonic()-then)
+        require(healthy(p),label+"_collection")
+        if success:
+            require(p["return_code"]==0,label+"_failed")
+        return p
+    try:
+        with tempfile.TemporaryDirectory(prefix="vs-installed-") as tmp:
+            home=Path(tmp).resolve()
+            require(not within(home,ROOT) and not within(home,build),"temporary_root")
+            old=home/"old-prefix"; prefix=home/"relocated-prefix"
+            source=home/"consumer-src"; target=home/"consumer-build"
+            source.mkdir()
+            for name in ("consumer.c","CMakeLists.txt"):
+                shutil.copyfile(args.consumer_source/name,source/name)
+            run("install",["cmake","--install",str(build),"--prefix",str(old)])
+            old.rename(prefix)
+            require(not old.exists(),"old_prefix_present")
+            def configure(label, dest):
+                return run(label,["cmake","-S",str(source),"-B",str(dest),
+                    "-DCMAKE_BUILD_TYPE=Release","-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+                    "-DVS_RELOCATED_PREFIX="+str(prefix),
+                    "-DVirtuaSaturn_DIR="+str(prefix/"lib/cmake/VirtuaSaturn"),
+                    "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF",
+                    "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF"],success=False)
+            p=configure("configure",target)
+            require(p["return_code"]==0,"configure_failed")
+            run("build",["cmake","--build",str(target)])
+            archive, includes, options=(target/"package-inputs.txt").read_text().splitlines()
+            archive=Path(archive)
+            header=Path(includes)/"virtuasaturn/core.h"
+            require(within(archive,prefix) and archive.is_file(),"archive_path")
+            require(within(header,prefix) and header.is_file(),"header_path")
+            commands=json.loads((target/"compile_commands.json").read_text())
+            require(len(commands)==1 and Path(commands[0]["file"]).resolve()==source/"consumer.c","compile_inputs")
+            link=(target/"CMakeFiles/installed-consumer.dir/link.txt").read_text()
+            inputs=json.dumps(commands)+link+(target/"package-inputs.txt").read_text()
+            require(all(str(p) not in inputs for p in (ROOT,build,old)),"forbidden_input_path")
+            require(str(archive) in link and str(header.parent.parent) in inputs,"actual_installed_inputs")
+            require(("-fsanitize=address,undefined" in options)==args.sanitize,"sanitizer_interface")
+            require(("-fsanitize=address,undefined" in link)==args.sanitize,"sanitizer_link")
+            report["isolation"]=dict(outside_roots=True,old_prefix_absent=True,
+                installed_archive=True,installed_header=True,build_inputs_checked=True,
+                runtime_cwd_outside_roots=True,sanitizer_interface_checked=True)
+            report["identities"]={"archive":sha(archive),"header":sha(header),
+                "consumer_source":sha(source/"consumer.c"),"consumer_cmake":sha(source/"CMakeLists.txt"),
+                "consumer_executable":sha(target/"installed-consumer")}
+            p=run("execute",["cmake","-E","chdir",str(home),str(target/"installed-consumer")])
+            semantic=json.loads(p["stdout"])
+            require(semantic.get("status")=="pass" and semantic.get("direct_ticks")==19,"semantic_result")
+            report["semantic"]=semantic
+            report["status"]="pass"
+    except Exception as error:
+        # Only our fixed error labels are publishable; never serialize exception text.
+        report["failure"]=str(error) if type(error) is ValueError and str(error).replace("_","").isalnum() else "harness_exception"
+    report["elapsed_seconds"]=round(time.monotonic()-start,6)
+    (build/"installed-consumer.json").write_text(json.dumps(report,indent=2)+"\n")
+    print(json.dumps(report))
+    return 0 if report["status"]=="pass" else 1
+
+if __name__=="__main__":
+    sys.exit(main())

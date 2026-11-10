@@ -23,10 +23,26 @@ if(VS_ENABLE_SANITIZERS)
 endif()
 
 add_library(virtuasaturn STATIC src/core.c)
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+if(VS_ENABLE_SANITIZERS)
+    target_link_options(virtuasaturn PUBLIC -fsanitize=address,undefined)
+endif()
 target_include_directories(virtuasaturn
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
+configure_package_config_file(cmake/VirtuaSaturnConfig.cmake.in
+    "${CMAKE_CURRENT_BINARY_DIR}/VirtuaSaturnConfig.cmake"
+    INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/VirtuaSaturn")
+install(TARGETS virtuasaturn EXPORT VirtuaSaturnTargets
+    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+install(FILES include/virtuasaturn/core.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/virtuasaturn")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/VirtuaSaturnConfig.cmake"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/VirtuaSaturn")
+install(EXPORT VirtuaSaturnTargets NAMESPACE VirtuaSaturn::
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/VirtuaSaturn")
 
 add_executable(virtuasaturn-headless src/headless.c)
 target_link_libraries(virtuasaturn-headless PRIVATE virtuasaturn)
@@ -39,6 +55,16 @@ target_compile_definitions(virtuasaturn-headless PRIVATE
 include(CTest)
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(VS_INSTALLED_MODE_ARGUMENT)
+    if(VS_ENABLE_SANITIZERS)
+        set(VS_INSTALLED_MODE_ARGUMENT --sanitize)
+    endif()
+    add_test(NAME installed_consumer COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer.py"
+        --build-dir "${CMAKE_CURRENT_BINARY_DIR}"
+        --consumer-source "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed"
+        ${VS_INSTALLED_MODE_ARGUMENT})
+    set_tests_properties(installed_consumer PROPERTIES TIMEOUT 45)
 
     set(SH2_DIAGNOSTIC_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/sh2-diagnostic")
     set(SH2_DIAGNOSTIC_FIXTURE "${SH2_DIAGNOSTIC_FIXTURE_DIR}/program.bin")
