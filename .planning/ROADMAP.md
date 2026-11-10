@@ -3,7 +3,7 @@
 ## Milestones
 
 - ✅ **v1.0 Diagnostic Proof** — Phases 1–5 completed locally 2026-11-10. Engineering evidence only; no software release/tag.
-- 🚧 **v1.1 Rights-cleared playable Saturn route** — Phases 6–7 complete; Phases 8–10 in progress/preparation.
+- 🚧 **v1.1 Rights-cleared playable Saturn route** — Phases 6–8 complete; Phases 9–10 in progress/preparation.
 
 ## Completed Scope
 
@@ -30,7 +30,7 @@ The selected route follows [research synthesis](research/SUMMARY.md) and the 24 
 
 - [x] **Phase 6: Direct-load Profile and SH-2 Tracer** - Run a reproducibly assembled original guest with bounded, independently observed semantics. (completed 2026-11-10)
 - [x] **Phase 7: Guest-configured VDP2 Frames** - Copy and verify raw pixels produced from guest-written display state. (completed 2026-11-10)
-- [ ] **Phase 8: Guest-visible SMPC Pad** - Observe deterministic press, hold and release through the guest's controller protocol.
+- [x] **Phase 8: Guest-visible SMPC Pad** - Observe deterministic press, hold and release through the guest's controller protocol. (completed 2026-11-10)
 - [ ] **Phase 9: Original Game and AppKit Play** - Play, finish and restart guest-owned gameplay in a visible native window.
 - [ ] **Phase 10: Installed Playable-route Qualification** - Reproduce the real AppKit route through an installed, relocated public C package and failure-sensitive checks.
 
@@ -80,7 +80,7 @@ Plans:
   1. A guest issues the admitted INTBACK command, observes command/status behavior and reads source-supported active-low standard-pad reports from OREG; the host supplies logical buttons without private game-state writes or the diagnostic latch.
   2. Identical bounded input sequences at named guest-time boundaries yield identical guest state and raw frames across fresh instances and different advance chunking.
   3. An independent public-path run observes distinct guest-driven state/pixel effects for press, hold and release, plus reset/no-input and explicit unsupported-command behavior.
-**Plans**: 1/1 plans executed
+**Plans**: 1/1 plans complete
 
 Plans:
 - [x] 08-01-PLAN.md — Real SMPC pad protocol, original guest memory/pixel causality and installed public input evidence
@@ -128,19 +128,19 @@ Use tracer-first vertical increments with observable guest output, source-derive
 
 ## Progress
 
-**Execution Order:** 6 → 7 → 8 → 9 → 10. Phases 6–7 are verified; Phase 8 has a checked plan ready to execute.
+**Execution Order:** 6 → 7 → 8 → 9 → 10. Phases 6–8 are verified; Phase 9 has two checked plans ready to execute.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 6. Direct-load Profile and SH-2 Tracer | 3/3 | Complete    | 2026-11-10 |
 | 7. Guest-configured VDP2 Frames | 2/2 | Complete    | 2026-11-10 |
-| 8. Guest-visible SMPC Pad | 1/1 | In Progress | - |
+| 8. Guest-visible SMPC Pad | 1/1 | Complete    | 2026-11-10 |
 | 9. Original Game and AppKit Play | 0/TBD | Not started | - |
 | 10. Installed Playable-route Qualification | 0/TBD | Not started | - |
 
 ## Limits and Next Action
 
-Continue the checked Phase 8 plan, then the authorized milestone's remaining implementation, reviews, verification, audit and local closeout. Routine phase boundaries need no repeated owner acknowledgment; a new milestone remains a separate scope decision.
+Continue the checked Phase 9 game/AppKit plans, then the authorized milestone's final installed qualification, reviews, verification, audit and local closeout. Routine phase boundaries need no repeated owner acknowledgment; a new milestone remains a separate scope decision.
 
 This route does not qualify normal IPL/firmware/CD/retail boot, audio, broad devices/platforms, hardware timing, physical keyboard/monitor delivery or LibFuturo adoption. Current LibFuturo source/contract evidence remains unavailable and blocks adoption only. Later milestones broaden verified accuracy, hosts, peripherals and measured performance.
 

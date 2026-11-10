@@ -2,21 +2,21 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: Rights-cleared playable Saturn route
-current_phase: 08
-current_phase_name: Guest-visible SMPC Pad
-current_plan: 1
-status: verifying
-stopped_at: Completed 08-01-PLAN.md; independent phase reviews and goal verification follow
-last_updated: "2026-11-10T21:19:53.045Z"
+current_phase: 09
+current_phase_name: Original Game and AppKit Play
+current_plan: Not started
+status: executing
+stopped_at: Phase 8 complete, ready to execute Phase 09
+last_updated: "2026-11-10T21:35:01.929Z"
 last_activity: 2026-11-10
-last_activity_desc: Phase 7 complete, transitioned to Phase 08
-state_head: 29e9634dbc9b2acb517c14e955f665956124d3c2
+last_activity_desc: Phase 8 complete, transitioned to Phase 09
+state_head: c77d13835e0e447562124c58c4a41df2ba09568d
 progress:
   total_phases: 5
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 8
   completed_plans: 6
-  percent: 40
+  percent: 60
 ---
 
 # Project State
@@ -26,21 +26,21 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-10)
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 8 — Guest-visible SMPC Pad
+**Current focus:** Phase 9 — Original Game and AppKit Play
 
 ## Current Position
 
-Phase: 08 — Guest-visible SMPC Pad
-Current Plan: 1
+Phase: 09 — Original Game and AppKit Play
+Current Plan: Not started
 Total Plans in Phase: 1
-Status: Phase complete — ready for verification
-Last activity: 2026-11-10 — Phase 7 complete, transitioned to Phase 08
+Status: Ready to execute
+Last activity: 2026-11-10 — Phase 8 complete, transitioned to Phase 09
 
-Progress: [████░░░░░░] 40%
+Progress: [██████░░░░] 60%
 
 ## Performance Metrics
 
-**Active milestone:** 2 completed phases, 5 completed plans; Phase 7 raw-frame evidence and closed review dispositions are linked from its verification report. Phase 8 has one checked plan ready to execute.
+**Active milestone:** 3 completed phases, 6 completed plans; Phase 8 input evidence and closed review dispositions are linked from its verification report. Phase 9 has two checked plans ready to execute.
 **Prior milestone:** 8 completed plans across Phases 1–5 (2/2/2/1/1); aggregate duration not measured. Retained recent plan observations: 02-01 24 min/3 tasks/10 files; 03-01 11 min/3/10; 03-02 24 min/3/14; 04-01 10 min/3/10; 05-01 18 min/3/10. These are historical observations, not v1.1 estimates.
 **Per-Plan Metrics:**
 
@@ -79,6 +79,9 @@ Full decisions and verified v1.0 contracts remain in [PROJECT.md](PROJECT.md), [
 - [Phase 07]: Review corrected source-defined register masks; independent tests expose bit-15 masking and partial long-write effects. All current review findings are closed.
 - [Phase 08]: Profile 3 adds only the documented odd-byte 201000xx INTBACK tuple; issue snapshots logical input and completes after next-tick input before CPU, without IRQ.
 
+- [Phase 08]: Poll only the documented byte-wide 0x201000xx SMPC view; input→completion→CPU ordering and issue snapshot/one-tick completion are profile policy.
+- [Phase 08]: Refuse terminal-time command issue before mutation when no reachable completion dispatch remains; independent whole/split and guest-fault probes close the review finding.
+
 ### Pending Todos
 
 None yet.
@@ -87,7 +90,7 @@ None yet.
 
 - LibFuturo current-contract evidence is unavailable; record unknown fields without claiming fit or blocking native work.
 - Phase 6 direct-load/tracer software behavior is verified. Final game provenance and playable qualification remain required in Phases 9–10. Normal IPL/firmware/CD boot remains deferred.
-- Phase 7 VDP2 source gate, implementation and independent review/coverage/security/goal checks are complete. Phase 8 source and adversarial gates resolve its narrow peripheral-only INTBACK path and explicit one-tick polling model; implementation and observations remain next. No hardware timing/IRQ or undocumented physical alias admission is inferred.
+- Phases 7–8 device source gates, implementation and independent code/coverage/security/goal reviews are complete. Phase 9 has original guest rules, native AppKit/UI contracts and two checked plans; final original game provenance and actual native observations remain required. No hardware timing, IRQ, undocumented alias or physical input/scanout evidence is inferred.
 - Phase 6 independent code, coverage, security and goal reviews are complete; the code review findings were fixed. Continue independent reviews for later phase changes. Automated AppKit responder/view capture can qualify software behavior, not physical keyboard delivery, scanout or hardware timing.
 - Protected firmware/media/saves/cartridge/SDK/test content, owner files/hardware, private information, paid services, license, visibility, first publication, hosted/public CI and release remain explicit owner stops under AUTONOMY.md. No missing right, authority or risk is accepted; these stops do not block local original-program work.
 
@@ -101,10 +104,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-10T21:19:45.300Z
-Stopped at: Completed 08-01-PLAN.md; independent phase reviews and goal verification follow
+Last session: 2026-11-10T21:35:02+00:00
+Stopped at: Phase 8 complete, ready to execute checked Phase 9 plans
 Resume file: None
 
 ## Operator Next Steps
 
-- Agent continues the checked Phase 8 plan, then the remaining authorized milestone through local audit/closeout. No owner-input blocker or user action is needed; preserve explicit rights, hardware and publication stops.
+- Agent continues the checked Phase 9 game/AppKit plans, then final installed qualification and authorized local audit/closeout. No owner-input blocker or user action is needed; preserve explicit rights, hardware and publication stops.
