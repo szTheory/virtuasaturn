@@ -707,9 +707,14 @@ def host_review_tests(runner, fixture):
     attempt = classify_attempt(process)
     published = json.dumps(attempt)
     privacy = all(part not in published for part in ("example-root", "private folder", "asset.bin", "quoted fragment"))
-    process = collect([sys.executable, str(Path(__file__)), "--runner", runner, "--fixture", str(fixture),
-                       "--inject-control-failure"])
-    report = strict_json(process["stdout"])
+    with tempfile.TemporaryDirectory() as directory:
+        output = Path(directory) / "late-report.json"
+        wrapper = ("import subprocess,sys\nwith open(sys.argv[1],'wb') as stream:\n"
+                   " p=subprocess.run(sys.argv[2:],stdout=stream,stderr=subprocess.DEVNULL,timeout=5)\n"
+                   "sys.exit(p.returncode)\n")
+        process = collect([sys.executable, "-c", wrapper, str(output), sys.executable, str(Path(__file__)),
+                           "--runner", runner, "--fixture", str(fixture), "--inject-control-failure"], deadline=6)
+        report = strict_json(bounded_read(output, 512*1024))
     retained = (process["return_code"] != 0 and report["status"] != "PASS" and
                 len(report["runs"]) == 3 and "wrong_expectation" in report["controls"] and
                 "harness_error" in report)

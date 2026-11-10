@@ -6,5 +6,5 @@
   "targetFile": "tests/interaction_record.py",
   "expected": "Actual child text cannot disclose partial private paths; late harness failure retains prior evidence and returns nonzero",
   "actual": "Token redaction discloses path fragments; failure injection has no retained partial-report path",
-  "semanticAssessment": "Both actual subprocess tests run. Synthetic nonpersonal child output demonstrates leakage, and the child harness runs real guests before the missing failure-injection behavior is asserted."
+  "semanticAssessment": "After correcting the test's nested report capture to a bounded file read (the full successful report exceeds the per-stream collector cap), both actual subprocess assertions execute and fail as shown. Synthetic nonpersonal child output demonstrates leakage; the child harness runs real guests and currently returns PASS because the requested late-failure injection is not implemented. The earlier capture attempt failed before TAP assertions and is not RED evidence."
 }
