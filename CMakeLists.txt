@@ -81,6 +81,8 @@ if(BUILD_TESTING)
         --build-dir "${CMAKE_CURRENT_BINARY_DIR}"
         --consumer-source "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed"
         --fixture "${CMAKE_CURRENT_BINARY_DIR}/fixtures/vdp2-frame/program.bin"
+        --original-image "${CMAKE_CURRENT_BINARY_DIR}/fixtures/original-game/program.bin"
+        --original-manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-game/manifest.json"
         ${VS_INSTALLED_MODE_ARGUMENT})
     set_tests_properties(installed_consumer PROPERTIES TIMEOUT 45)
 
