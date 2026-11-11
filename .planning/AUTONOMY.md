@@ -264,3 +264,19 @@ meaning retroactively after a failure. A proposed future cycle may distinguish
 compile preparation from end-to-end diagnostic runs only with explicit owner
 authority. Preserve all exhausted records and stops. Repeated approval friction
 is a reason to improve preflight and diagnostic evidence, not bypass a limit.
+
+## Diagnostic selection lesson — Phase 12
+
+A headless-only review-fix CTest selection accidentally included an installed
+validator whose required setup inserted `installed_consumer`. That setup attempted
+an AppKit observation before background-safe automation existed. The selection
+was interrupted, the failed child was reported reaped, and process inspection
+found no attributable test/app process remaining. Activation/focus was not
+observed and no native success or renewed allowance is claimed.
+
+AppKit OFF controls the source build, not every copied consumer created by a
+fixture. Headless-only selections now exclude automatic fixtures, omit installed
+validators and are inspected with `ctest -N` first, as recorded in AGENTS.md.
+Native work stays stopped until the authorized background adaptation is in place;
+headless implementation, review and scoped checks continue. Preserve existing
+rights, authority, deadline and historical-budget stops.

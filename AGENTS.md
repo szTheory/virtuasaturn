@@ -60,6 +60,17 @@ inference, recommendations, owner decisions, and unknowns separate. A passing
 test or matching digest establishes only what that check observes. An emulator
 comparison is not independent hardware truth.
 
+## Headless verification boundary
+
+Until native automation is background-safe, configure `VS_ENABLE_APPKIT=OFF`,
+exclude automatic CTest fixture setup with `--fixture-exclude-any '.*'`, and
+omit installed validators such as `original_game_contract` from headless-only
+selections. Inspect `ctest -N` for the exact selection before running it.
+`graphics_legacy_game` is the direct headless old-game observation. AppKit OFF
+alone does not prevent CTest from inserting an installed fixture whose copied
+consumer can launch native tests. A fixture-selection mistake is not permission
+to retry native work or renew a historical allowance.
+
 ## Privacy and public-project boundary
 
 Keep this project self-contained. Do not copy private-workspace paths, private
