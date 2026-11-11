@@ -5,10 +5,10 @@ milestone_name: Guest-driven VDP1 graphics and play
 current_phase: 11
 current_phase_name: Graphics profile and diagnostic seam
 status: planning
-stopped_at: v1.2 milestone initialized; ready for gsd-autonomous; no implementation running.
+stopped_at: Phase 11 source-backed discussion/research in progress; headless verification only.
 last_updated: "2026-11-11T01:22:46.577Z"
 last_activity: 2026-11-10
-last_activity_desc: Approved roadmap created; 18 requirements mapped; implementation not started
+last_activity_desc: Autonomous v1.2 execution started; Phase 11 research and headless baseline
 state_head: be4288922c151ed6e63d2b816ead0b1a97b582a5
 progress:
   total_phases: 4
@@ -65,12 +65,12 @@ v1.1 is complete and archived: five phases, nine plans and all 24 requirements v
 
 ## Next Action
 
-The owner can invoke `$gsd-autonomous` to begin Phase 11 discussion/research and
-planning. No additional scope or roadmap acknowledgment is needed for the approved
-sequence. No implementation, native application or live test has started for v1.2.
+Autonomous execution is active at Phase 11 discussion/research. Continue planning,
+implementation and focused headless checks through the approved milestone. Native
+applications remain stopped until automation is background-safe. No user action is needed.
 
 ## Session Continuity
 
 Last session: 2026-11-10
-Stopped at: v1.2 milestone initialized; ready for gsd-autonomous; no implementation running.
+Stopped at: Phase 11 source-backed discussion/research; autonomous execution active.
 Resume file: None.
