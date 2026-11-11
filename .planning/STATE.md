@@ -4,18 +4,18 @@ milestone: v1.2
 milestone_name: Guest-driven VDP1 graphics and play
 current_phase: 12
 current_phase_name: Bounded VDP1 drawing and framebuffer lifecycle
-current_plan: Not started
-status: planning
-stopped_at: Phase 11 complete, ready to plan Phase 12
-last_updated: "2026-11-11T02:38:32.963Z"
+current_plan: 2
+status: executing
+stopped_at: Completed 12-01-PLAN.md; continue 12-02, phase remains active
+last_updated: "2026-11-11T03:09:35.413Z"
 last_activity: 2026-11-11
 last_activity_desc: Phase 11 complete, transitioned to Phase 12
-state_head: f0755609cf54398787f206d7aa5bd7b0eb2d36b3
+state_head: e10e2a0cca57d2b2b6c41ede73a1887eace1060c
 progress:
   total_phases: 4
   completed_phases: 1
-  total_plans: 2
-  completed_plans: 2
+  total_plans: 4
+  completed_plans: 3
   percent: 25
 ---
 
@@ -26,14 +26,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-10)
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 12 — Bounded VDP1 drawing and framebuffer lifecycle; discussion/research active
+**Current focus:** Phase 12 — Bounded VDP1 drawing and framebuffer lifecycle; device implementation complete, diagnostic activation next
 
 ## Current Position
 
 Phase: 12 (Bounded VDP1 drawing and framebuffer lifecycle); second of 4 milestone phases
-Current Plan: Not started
-Total Plans in Phase: 0
-Status: Ready to plan
+Current Plan: 2
+Total Plans in Phase: 2
+Status: Ready to execute
 Last activity: 2026-11-10 — Phase 11 complete, transitioned to Phase 12
 
 Progress: [███░░░░░░░] 25%
@@ -49,6 +49,7 @@ Progress: [███░░░░░░░] 25%
 |------|----------|-------|-------|
 | Phase 11 P01 | 7min | 2 tasks | 9 files |
 | Phase 11 P02 | 13min | 2 tasks | 10 files |
+| Phase 12 P01 | 11min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -60,6 +61,7 @@ Progress: [███░░░░░░░] 25%
 - Background launch applies immediately. Use focused headless checks until AppKit automation is background-safe; adapt activation before any focus-taking native/canonical test. Phase 14 is final acceptance, not deferred permission. Timeouts do not authorize foreground activation or renew old diagnostic allowances.
 - [Phase 11]: Profile 4 exposes baseline-only execution with typed finite quotas; device/composition remain unavailable until their scheduled phases.
 - [Phase 11]: GPROF-03 source-build/public-baseline and independent retained vectors pass; drawing/composition execution remains pending Phases 12/13.
+- [Phase 12]: Profile 4 now exposes drawing and raw current-owner memory; change retains counters and swaps ownership without composition or completed video.
 
 ### Pending Todos
 
@@ -75,12 +77,12 @@ v1.1 is complete and archived: five phases, nine plans and all 24 requirements v
 
 ## Next Action
 
-Continue Phase 12 discussion/research, planning and implementation within approved
-scope. Phase 11 is verified; no human UAT or open review finding remains. Native
+Continue plan 12-02 diagnostic activation, then independent Phase 12 review and
+verification within approved scope. Native
 applications remain stopped until background-safe automation exists. No user action is needed.
 
 ## Session Continuity
 
-Last session: 2026-11-11T02:19:09.713Z
-Stopped at: Phase 11 complete, ready to plan Phase 12
+Last session: 2026-11-11T03:09:35.350Z
+Stopped at: Completed 12-01-PLAN.md; continue 12-02, phase remains active
 Resume file: None

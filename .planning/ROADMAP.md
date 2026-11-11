@@ -48,10 +48,10 @@ Phase 11 resolves exact register admission/widths, lifecycle sequencing, control
   3. Sequential normal RGB sprite commands and an end marker produce independently expected pattern pixels for multiple source addresses and sprite instances.
   4. Zero-work, tiny-partition and maximum-work advance requests obey finite CPU/device envelopes covering command traversal, pattern reads, pixel writes and erase, with the composition budget explicitly bounded for Phase 13.
   5. Unsupported active commands/configurations, invalid ranges and exhausted limits produce the specified deterministic guest/device faults without exposing partial work as a new successful frame.
-**Plans**: 2 plans
+**Plans**: 1/2 plans executed
 
 Plans:
-- [ ] 12-01-PLAN.md — Canonical bounded VDP1 drawing, raw framebuffer reads and erase/change lifecycle.
+- [x] 12-01-PLAN.md — Canonical bounded VDP1 drawing, raw framebuffer reads and erase/change lifecycle.
 - [ ] 12-02-PLAN.md — Active source-built diagnostic, independent pixel vectors and bounded failure controls.
 
 ### Phase 13: VDP2 composition and original graphics play
@@ -91,14 +91,14 @@ Plans:
 
 ## Progress
 
-Execution order: 11 → 12 → 13 → 14. Phase 11 is verified complete; Phase 12 is in discussion/research.
+Execution order: 11 → 12 → 13 → 14. Phase 11 is verified complete; Phase 12 has one of two plans executed, with diagnostic activation and independent phase verification next.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 11. Graphics profile and diagnostic seam | 2/2 | Complete    | 2026-11-10 |
-| 12. Bounded VDP1 drawing and framebuffer lifecycle | 0/TBD | Not started | - |
+| 12. Bounded VDP1 drawing and framebuffer lifecycle | 1/2 | In Progress | - |
 | 13. VDP2 composition and original graphics play | 0/TBD | Not started | - |
 | 14. Installed and background host qualification | 0/TBD | Not started | - |
 
 **Coverage:** 18/18 requirements mapped exactly once; no orphaned or duplicate mappings.
-**Next entry:** `$gsd-autonomous`, beginning with Phase 11 discussion/research and planning. No further roadmap approval is required for this faithful approved sequence.
+**Next entry:** Continue `$gsd-autonomous` with plan 12-02. No further roadmap approval is required for this faithful approved sequence.
