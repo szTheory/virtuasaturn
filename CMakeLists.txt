@@ -184,6 +184,25 @@ if(BUILD_TESTING)
     add_custom_target(vdp2_frame_fixture DEPENDS "${VDP2_FRAME_FIXTURE}")
     add_dependencies(virtuasaturn-headless vdp2_frame_fixture)
 
+    set(VDP1_DIAGNOSTIC_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/vdp1-diagnostic")
+    set(VDP1_DIAGNOSTIC_FIXTURE "${VDP1_DIAGNOSTIC_DIR}/program.bin")
+    set(VDP1_DIAGNOSTIC_BYPRODUCTS)
+    foreach(PRODUCT program.o program.elf program.map program.lst sections.txt readelf.txt build-evidence.json)
+        list(APPEND VDP1_DIAGNOSTIC_BYPRODUCTS "${VDP1_DIAGNOSTIC_DIR}/${PRODUCT}")
+    endforeach()
+    foreach(PRODUCT program.o program.elf program.bin program.map program.lst sections.txt readelf.txt)
+        list(APPEND VDP1_DIAGNOSTIC_BYPRODUCTS "${VDP1_DIAGNOSTIC_DIR}/repeat/${PRODUCT}")
+    endforeach()
+    add_custom_command(OUTPUT "${VDP1_DIAGNOSTIC_FIXTURE}"
+        BYPRODUCTS ${VDP1_DIAGNOSTIC_BYPRODUCTS}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
+            --fixture vdp1-diagnostic --output-dir "${VDP1_DIAGNOSTIC_DIR}" --verify --self-test
+        DEPENDS scripts/build_sh2_tracer.py tests/fixtures/vdp1-diagnostic/program.s
+            tests/fixtures/vdp1-diagnostic/manifest.json tests/fixtures/sh2-tracer/workram-h.ld
+            ${SH2_TRACER_TOOL_DEPENDENCIES}
+        VERBATIM)
+    add_custom_target(vdp1_diagnostic_fixture DEPENDS "${VDP1_DIAGNOSTIC_FIXTURE}")
+
     set(SHARED_INTERACTION_FIXTURE "${CMAKE_CURRENT_BINARY_DIR}/fixtures/shared-interaction/program.bin")
     add_custom_command(
         OUTPUT "${SHARED_INTERACTION_FIXTURE}"
@@ -225,7 +244,9 @@ if(BUILD_TESTING)
     add_executable(graphics_profile_contract tests/graphics_profile_contract.c)
     add_executable(vdp1_diagnostic_contract tests/vdp1_diagnostic_contract.c)
     target_link_libraries(vdp1_diagnostic_contract PRIVATE virtuasaturn)
-    add_test(NAME vdp1_diagnostic_baseline COMMAND vdp1_diagnostic_contract)
+    add_dependencies(vdp1_diagnostic_contract vdp1_diagnostic_fixture)
+    add_test(NAME vdp1_diagnostic_baseline COMMAND vdp1_diagnostic_contract
+        --fixture "${VDP1_DIAGNOSTIC_FIXTURE}")
     set_tests_properties(vdp1_diagnostic_baseline PROPERTIES TIMEOUT 10
         PASS_REGULAR_EXPRESSION "VDP1 diagnostic baseline passed")
     target_link_libraries(graphics_profile_contract PRIVATE virtuasaturn)

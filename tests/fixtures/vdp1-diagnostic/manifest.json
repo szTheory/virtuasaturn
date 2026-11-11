@@ -1,0 +1,209 @@
+{
+  "schema_version": 1,
+  "fixture_name": "original-sh2-vdp1-diagnostic-baseline",
+  "scope": "Profile 4 software baseline only; drawing pending Phase 12, composition pending Phase 13. No hardware or timing qualification.",
+  "source_identity": {
+    "program": "tests/fixtures/vdp1-diagnostic/program.s",
+    "program_sha256": "9e34e2b969c5b9b13b928aff7786ff6c318fab4a73e3f3b07982adff7442ffb5",
+    "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
+    "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
+    "authorship": "Original assembly and literal pixel values authored for this project; no SDK, firmware, retail disc, save, or third-party fixture content is included.",
+    "local_use_authority": "Project owner authorized local development and verification use in this repository.",
+    "rights_status": "This statement is not legal clearance or proof of ownership. The project license and public redistribution status for this source and its assembled output remain undecided; no public license grant is made here.",
+    "redistribution": "This provenance record does not make a public license grant for the fixture or its assembled output."
+  },
+  "toolchain_provenance": {
+    "name": "GNU Binutils sh-elf",
+    "version": "2.47.20260726",
+    "source_archive": "binutils-2.47.tar.xz",
+    "archive_url": "https://sourceware.org/pub/binutils/releases/binutils-2.47.tar.xz",
+    "archive_sha256": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+    "signature_trust": {
+      "detached_signature": "Verified locally against the GNU keyring used by the recorded tool research.",
+      "signer_fingerprint": "3A24BC1E8FB409FA9F14371813FCEF89DD9E3C4F",
+      "local_key_trust": "unknown"
+    },
+    "local_use": "Reuses the already-built repository-local tools. The builder performs no network access, download, install, or fallback assembler selection.",
+    "local_executable_sha256": {
+      "gas/as-new": "2f88584bb41ed4912935835042bacd94d48e24c7003dc37e3a358179881293e9",
+      "ld/ld-new": "d5859f8bbef420127f54af0f79ab647284023ae757f1d1d2087a2ae112793e06",
+      "binutils/objcopy": "08fcbfcfb36f4568ee2848df541ee5bb41922f753bdccf5f09fd0b8a129fcd22",
+      "binutils/objdump": "1ee49a9424e01de6ef92f58539109383bc9bb931ba616ba8a1f2dc8083505bbb",
+      "binutils/readelf": "87c644b02e7ab1d5ac81b4e77a8aa262f149e3cec652a7dcb7a6aa64aae66d90"
+    },
+    "build_recipe_reference": ".planning/phases/06-direct-load-profile-and-sh-2-tracer/06-TOOLS-RESEARCH.md"
+  },
+  "recipe": {
+    "assembler": [
+      "as-new",
+      "--big",
+      "--isa=sh2",
+      "-o",
+      "program.o",
+      "program.s"
+    ],
+    "linker": [
+      "ld-new",
+      "-EB",
+      "--build-id=none",
+      "-T",
+      "tests/fixtures/sh2-tracer/workram-h.ld",
+      "-Map=program.map",
+      "-o",
+      "program.elf",
+      "program.o"
+    ],
+    "raw_image": [
+      "objcopy",
+      "-O",
+      "binary",
+      "-S",
+      "program.elf",
+      "program.bin"
+    ],
+    "inspection": [
+      "objdump -h -d",
+      "readelf -h -l -r -s"
+    ],
+    "offline_reproducibility": "The builder assembles and links twice in separate output subdirectories and requires identical ELF and raw-image digests."
+  },
+  "memory_contract": {
+    "elf_entry": "0x06004000",
+    "image_region_start": "0x06004000",
+    "image_capacity_bytes": 65536,
+    "stack_range": [
+      "0x060f0000",
+      "0x06100000"
+    ],
+    "linker_reserved_results": [
+      "0x06020000",
+      "0x06020044"
+    ],
+    "diagnostic_results": [
+      "0x06020200",
+      "0x06020214"
+    ],
+    "image_identity": {
+      "program_bin_bytes": 512,
+      "program_bin_sha256": "6e57e11e24b148c7b90f1f36860b20daba165512a96c04edf4aeda0ff6e4cb5d",
+      "program_elf_sha256": "b291d3e08fa8731adc8921c6bc9aa3532e9180ec46e01e97d86397f0ab8ad6ec"
+    }
+  },
+  "execution_contract": {
+    "max_total_attempted_dispatches": 4096,
+    "max_per_advance_dispatches": 4096,
+    "exact_attempted_instructions": 75,
+    "guest_behavior": "Five result longwords cleared; two independent markers; neutral SMPC INTBACK; copied OREG0..3/SR/SF; VDP2 word write/readback and TVMD=0 write/readback; terminal SLEEP. No VDP1 access. SMPC completes at next synthetic timestamp, before report loads.",
+    "baseline_code_end": "0x06004096"
+  },
+  "expected_output": {
+    "marker": "0x56534431",
+    "baseline_marker": "0x42415345",
+    "report": [
+      "f1",
+      "02",
+      "ff",
+      "ff"
+    ],
+    "sr": "cc",
+    "sf": "00",
+    "vram_word": "001f",
+    "tvmd_word": "0000",
+    "result_bytes": "5653443142415345f102ffffcc00001f00000000",
+    "drawing_assertions": "pending_phase_12",
+    "composition_assertions": "pending_phase_13"
+  },
+  "admitted_observations": {
+    "instruction_words": 75,
+    "opcodes": [
+      "2102",
+      "2100",
+      "2101",
+      "6010",
+      "6011",
+      "001b"
+    ],
+    "literals": [
+      {
+        "address": "0x06004160",
+        "bytes": "00000000002800000040010100030002"
+      },
+      {
+        "address": "0x060041c0",
+        "bytes": "801f7fff00007fff83e080000000801f"
+      },
+      {
+        "address": "0x060041e0",
+        "bytes": "83e000008000801f83e0000080000000"
+      }
+    ]
+  },
+  "source_citations": [
+    {
+      "title": "Sega Saturn VDP2 User's Manual ST-58-R2-060194",
+      "url": "https://antime.kapsi.fi/sega/files/ST-058-R2-060194.pdf",
+      "sections": [
+        "1.2",
+        "2.1-2.4",
+        "3.2-3.3",
+        "4.1",
+        "4.5-4.6",
+        "10.2",
+        "11.1",
+        "15.2-15.3"
+      ],
+      "use": "Address aliases, bank partition, register fields, bitmap format, cycle allocation, pixel bit layout, and documented dimensions; no manual content is reproduced."
+    },
+    {
+      "title": "Sega SCU User's Manual ST-97-R5-072694",
+      "url": "https://antime.kapsi.fi/sega/files/ST-097-R5-072694.pdf",
+      "sections": [
+        "1.2"
+      ],
+      "use": "Canonical and cache-through memory windows; this fixture uses canonical VDP2 addresses."
+    },
+    {
+      "title": "Renesas SH-1/SH-2/SH-DSP Software Manual Rev. 5.00",
+      "url": "https://www.renesas.com/en/document/mas/sh-1sh-2sh-dsp-software-manual",
+      "sections": [
+        "3.2",
+        "6.1.2",
+        "6.1.10",
+        "6.1.13",
+        "6.1.16",
+        "6.1.33-34",
+        "6.1.52",
+        "6.1.61"
+      ],
+      "use": "SH-2 instruction forms and big-endian memory layout for the authored guest."
+    },
+    {
+      "title": "Sega SMPC User's Manual ST-169-R1-072694",
+      "url": "https://antime.kapsi.fi/sega/files/ST-169-R1-072694.pdf",
+      "sections": [
+        "3.2",
+        "3.3"
+      ],
+      "use": "INTBACK and digital peripheral report facts retained from existing SMPC contract; synthetic completion is project policy."
+    },
+    {
+      "title": "Sega VDP1 User's Manual ST-013-R3-061694",
+      "url": "https://antime.kapsi.fi/sega/files/ST-013-R3-061694.pdf",
+      "sections": [
+        "4.2",
+        "4.4",
+        "4.5",
+        "5",
+        "6"
+      ],
+      "use": "Inert original command/pattern data and future vectors; no manual text or SDK content reproduced."
+    }
+  ],
+  "evidence_limits": [
+    "Independent literals are authored from public source facts and approved model policy; no observed core output generates expected data.",
+    "Build digests establish identity and reproducibility, not correctness, authenticated tools or public rights.",
+    "Drawing data is retained but inactive. No VDP1 drawing or composed frame has executed in this phase.",
+    "Original-game remains a separate fixture with unchanged source and manifest."
+  ]
+}
+
