@@ -650,20 +650,23 @@ Current goal reports are refreshed through the real verification fingerprint/sta
 
 ## Phase 14 installed and background graphics qualification
 
-The current local native and ASan/UBSan canonical commands pass on Darwin
+The prior local native and ASan/UBSan canonical pair passed on Darwin
 25.6.0 arm64 with AppleClang 21.0.0.21000101, CMake/CTest 4.4.3 and Python
-3.14.4. Each executes the exact current 31-test set without failure or skip.
-The source state through `789ec1d` is bound by each canonical record's complete
-source/artifact/config/tool/fixture identity maps; subsequent qualification edits
-are documentation only. The records below supersede earlier attempts for
-Phase 14 acceptance, while earlier milestone tables retain historical scope.
+3.14.4, executing the then-current 31-test set without failure or skip.
+The records below bind source through `789ec1d` and are historical: the later
+`2db32b2` ready-status correction and required schema-3 shell observations change
+the qualified source. Final canonical requalification against the current source
+and persisted-capture validator is pending. The schema-3 bounded smoke is a
+separate prerequisite observation in the [background preflight](../.planning/phases/14-installed-and-background-host-qualification/14-BACKGROUND-PREFLIGHT.md);
+it does not replace the final native/sanitizer pair. Earlier milestone tables
+retain their historical scope.
 
-| Current canonical record | SHA-256 |
+| Historical canonical record (through `789ec1d`) | SHA-256 |
 |---|---|
 | `build/native/check-evidence.json` | `4cb198411cf74e69ff359a6c92a7ca314770133c127c829646ad12eeddeda369` |
 | `build/sanitize/check-evidence.json` | `e3d59545f9f49dd66a3130d2a9f7fd2b267267541c5b0e073f17964b044b7bab` |
 
-Each record binds its actual `installed-consumer.json`, `appkit-evidence.json`,
+Each historical record binds its actual `installed-consumer.json`, `appkit-evidence.json`,
 capture PNGs, exact installed header/archive/package snapshots and original
 fixture admissions. Diagnostic image `35d47a13597fc27c51dc5ee34907152e12968df1e0c67092ffbbdb8ff4265095`
 (3488 bytes) and graphics-play image `e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add`
@@ -672,24 +675,24 @@ build evidence establish provenance/admission, while independent C literals,
 semantic expectations and complete 143360-byte partition comparisons provide
 the software correctness oracle. Digests do not establish content rights.
 
-The copied route uses one relocated installed core, public-only headers/archive
+In that historical pair, the copied route used one relocated installed core, public-only headers/archive
 and Release/NDEBUG consumers outside source/build roots. Actual diagnostic and
-game positives, wrong marker/pixel/semantic and withheld-input controls pass,
+game positives, wrong marker/pixel/semantic and withheld-input controls passed,
 along with existing malformed/limit/fault, package disappearance/recovery,
 copy, process, cleanup and privacy controls. Instrumentation and exported
 sanitizer link requirements are checked independently for the instrumented mode.
 
-Actual production timer/view capture now passes under Prohibited policy with
+That pair observed actual production timer/view capture under Prohibited policy with
 no own windows, responder, activation/key/order requests or notifications.
-Each mode records twelve independent raw/state/bitmap observations, 111 timer
+Each mode recorded twelve independent raw/state/bitmap observations, 111 timer
 callbacks and five production PNGs: initial, win, replay, fault-retained and
 profile-3 initial parity. Waiting/NOT_READY, reset, retained fault rendering,
-real timer-driven guest fault and timer/input/instance/process cleanup pass.
-The separate production app also exits through its explicit bounded background
+real timer-driven guest fault and timer/input/instance/process cleanup passed.
+The separate production app also exited through its explicit bounded background
 close. Capture uses the production layout/drawRect/cacheDisplay path with an
 explicit sRGB detached destination; raw RGB555 alone does not qualify rendering.
 
-| Measured stage, seconds | Native | ASan/UBSan |
+| Historical measured stage, seconds | Native | ASan/UBSan |
 |---|---:|---:|
 | Canonical wall time | 22.550813 | 46.908439 |
 | Root configure / build | 0.323103 / 0.771955 | 0.346977 / 0.765634 |
@@ -713,7 +716,7 @@ stronger wrapper runs the same binary/fixture and retains all 49-state/full-fram
 partition assertions and controls. No setup duplication, cache, concurrency or
 dependency was added. These check durations are not emulator performance claims.
 
-The payload is 193054 bytes, largest file 49491, within unchanged aggregate
+That pair's payload was 193054 bytes, largest file 49491, within unchanged aggregate
 196608/per-file 65536 limits. Canonical commands retain separate 58-second
 deadlines; installed harness/setup retain 40/45 seconds; background wrapper,
 positive, negative and production close retain 14/11/4/2 seconds. All other
