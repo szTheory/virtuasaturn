@@ -135,6 +135,7 @@ diagnostic make those testable without protected assets. This milestone improves
 emulator capability; it promises neither retail compatibility nor hardware
 timing. Audio is a plausible following milestone, subject to fresh scope review.
 
-**Next actor:** The agent completes `$gsd-new-milestone` setup using this approved
-scope. The owner can then invoke `$gsd-autonomous` for execution. No application
-was launched during scoping and no implementation was started.
+**Next actor:** The owner can invoke `$gsd-autonomous` for the initialized
+milestone, beginning at Phase 11 discussion/research and planning. No additional
+scope or roadmap acknowledgment is needed for the approved sequence. No
+application was launched during setup and no implementation was started.

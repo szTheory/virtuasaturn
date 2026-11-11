@@ -101,4 +101,4 @@ These directions are deferred, not committed requirements or permission to start
 - [Completed v1.1 requirements](milestones/v1.1-REQUIREMENTS.md).
 
 ---
-*Last updated: 2026-11-10 after owner scope approval; roadmap generation pending.*
+*Last updated: 2026-11-10 after approved roadmap creation; all 18 requirements mapped exactly once to Phases 11–14 and remain pending.*

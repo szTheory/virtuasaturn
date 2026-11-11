@@ -2,11 +2,16 @@
 gsd_state_version: "1.0"
 milestone: v1.2
 milestone_name: Guest-driven VDP1 graphics and play
+current_phase: 11
+current_phase_name: Graphics profile and diagnostic seam
 status: planning
-last_updated: "2026-11-11T01:18:49.368Z"
+stopped_at: v1.2 milestone initialized; ready for gsd-autonomous; no implementation running.
+last_updated: "2026-11-11T01:22:46.577Z"
 last_activity: 2026-11-10
+last_activity_desc: Approved roadmap created; 18 requirements mapped; implementation not started
+state_head: be4288922c151ed6e63d2b816ead0b1a97b582a5
 progress:
-  total_phases: 0
+  total_phases: 4
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -20,43 +25,52 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-10)
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** v1.2 Guest-driven VDP1 graphics and play; approved scope, defining roadmap
+**Current focus:** Phase 11 — Graphics profile and diagnostic seam; v1.2 planning
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-11-10 — Milestone v1.2 started
+Phase: 11 (Graphics profile and diagnostic seam); first of 4 milestone phases
+Plan: None; 0 plans defined
+Status: Planning
+Last activity: 2026-11-10 — Approved roadmap created; 18 requirements mapped; implementation not started
 
+Progress: [░░░░░░░░░░] 0%
 
-## Current Milestone Decisions
+## Performance Metrics
 
-The owner approved the researched v1.2 scope and four-phase sequence (11–14).
-The approved synthesis is `.planning/research/v1.2-scope/SUMMARY.md`; it supersedes
-conflicting preliminary research. Source-backed framebuffer lifecycle, bounded
-device work, preserved v1.1 behavior, distinct diagnostic/play fixtures and
-installed/background-host evidence are required. The 18 atomic requirements are
-defined; no implementation, native application or live test has started.
+- Current milestone: 4 phases; 0 completed; 0 plans defined/completed.
+- Execution time and average plan duration: not yet observed.
+- Prior milestone metrics remain in the archived records.
+
+## Accumulated Context
+
+### Decisions
+
+- Owner approved v1.2 and Phases 11–14; all 18 requirements map once in [ROADMAP.md](ROADMAP.md). Plans remain TBD and every requirement remains pending.
+- [Approved synthesis](research/v1.2-scope/SUMMARY.md) supersedes preliminary conflicts: source-backed buffer lifecycle, bounded CPU/device work, preserved v1.1 semantics, separate diagnostic/play fixtures and one canonical implementation. Use a durable graphics profile if prior observable semantics change.
+- Phase 11 delivers actual public discovery, executable compatibility and diagnostic build/provenance seams; exact admission, controls, quotas and ordering are resolved there. Drawing assertions complete in Phase 12.
+- Background launch applies immediately. Use focused headless checks until AppKit automation is background-safe; adapt activation before any focus-taking native/canonical test. Phase 14 is final acceptance, not deferred permission. Timeouts do not authorize foreground activation or renew old diagnostic allowances.
+
+### Pending Todos
+
+None captured outside the approved roadmap.
+
+### Blockers/Concerns
+
+No blocker to local planning. Native verification awaits background-safe automation; headless work can proceed within scope. Historical repair allowances remain closed. All rights, owner-files/hardware, paid-service, hosted-CI and license/visibility/publication/release stops remain in [AUTONOMY.md](AUTONOMY.md). No routine human UAT is planned for automatable software behavior.
 
 ## Previous Milestone Outcome
 
-v1.1 is complete and archived: five phases, nine plans, all 24 requirements, current goal verification and independent integration passed. Final native/sanitizer checks passed in 21.639879/33.792124 seconds. Exact software limits, review fixes, failed attempts and explicit repair renewals remain in the archive. No scoped blocker or owner UAT remains.
+v1.1 is complete and archived: five phases, nine plans and all 24 requirements verified locally. See [milestone records](MILESTONES.md) for qualification limits and retained evidence. Hardware timing, physical input/scanout, normal boot, audio and broader compatibility remain unqualified.
 
-## Explicit Stops and Next Action
+## Next Action
 
-Milestone setup continues without another scope acknowledgment. The agent acts
-next to create and validate the approved roadmap, then commit the planning
-records. `$gsd-autonomous` is the execution entry point after setup.
-
-License, visibility, publication/release, protected assets, owner files/hardware
-and paid-service authority remain unchanged. Historical diagnostic allowances
-remain closed. Adapt automated AppKit activation before native checks; use
-headless checks until background launch is supported. Physical keyboard/scanout,
-Saturn timing, normal firmware/CD boot, audio and broader compatibility remain
-unqualified. No new material blocker was found for local milestone setup.
+The owner can invoke `$gsd-autonomous` to begin Phase 11 discussion/research and
+planning. No additional scope or roadmap acknowledgment is needed for the approved
+sequence. No implementation, native application or live test has started for v1.2.
 
 ## Session Continuity
 
-Stopped at: v1.2 approved scope; roadmap creation next; no implementation running.
+Last session: 2026-11-10
+Stopped at: v1.2 milestone initialized; ready for gsd-autonomous; no implementation running.
 Resume file: None.
