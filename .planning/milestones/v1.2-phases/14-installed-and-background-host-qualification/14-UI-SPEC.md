@@ -21,7 +21,7 @@ created: "2026-11-11"
 | Icon library | none |
 | Font | AppKit system font; no bundled font |
 
-Visual source: [Phase 9 UI contract](../../milestones/v1.1-phases/09-original-game-and-appkit-play/09-UI-SPEC.md); installed parity inherits [Phase 10 contract](../../milestones/v1.1-phases/10-installed-playable-route-qualification/10-UI-SPEC.md). Guest raster source: [Phase 13 UI contract](../13-vdp2-composition-and-original-graphics-play/13-UI-SPEC.md). No component inventory applies.
+Visual source: [Phase 9 UI contract](../../v1.1-phases/09-original-game-and-appkit-play/09-UI-SPEC.md); installed parity inherits [Phase 10 contract](../../v1.1-phases/10-installed-playable-route-qualification/10-UI-SPEC.md). Guest raster source: [Phase 13 UI contract](../13-vdp2-composition-and-original-graphics-play/13-UI-SPEC.md). No component inventory applies.
 
 ## Spacing Scale
 

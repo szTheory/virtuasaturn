@@ -47,7 +47,7 @@ No open findings in the reviewed scope.
 
 ## Re-review Disposition
 
-- **WR-01 — Resolved in `4acb1f6`.** [CMakeLists.txt](../../../CMakeLists.txt:309) now declares `program.bin` and `build-evidence.json` as outputs and makes the fixture target depend on both. The focused recovery check reproduced the missing-evidence failure before the fix and confirmed regeneration with the binary still present under Unix Makefiles. Binary, ELF, and evidence identities remained unchanged; the AppKit-off build and inspected nine-test selection passed. See [13-REVIEW-FIX.md](13-REVIEW-FIX.md) for the evidence.
+- **WR-01 — Resolved in `4acb1f6`.** [CMakeLists.txt](../../../../CMakeLists.txt#L309) now declares `program.bin` and `build-evidence.json` as outputs and makes the fixture target depend on both. The focused recovery check reproduced the missing-evidence failure before the fix and confirmed regeneration with the binary still present under Unix Makefiles. Binary, ELF, and evidence identities remained unchanged; the AppKit-off build and inspected nine-test selection passed. See [13-REVIEW-FIX.md](13-REVIEW-FIX.md) for the evidence.
 
 ---
 

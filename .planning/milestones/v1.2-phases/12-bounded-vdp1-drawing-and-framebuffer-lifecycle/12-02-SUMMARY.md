@@ -70,7 +70,7 @@ status: complete
 
 ## Verification
 
-- Task 1's exact configure/build/drawing/baseline command passed. Offline admission built identical ELF/raw products twice, retained all 15 admission controls and validated actual entry/code boundaries and drawing opcodes. Current image is 2816 bytes; exact identities, tool provenance and local-use/undecided-redistribution authority remain in the [manifest](../../../tests/fixtures/vdp1-diagnostic/manifest.json).
+- Task 1's exact configure/build/drawing/baseline command passed. Offline admission built identical ELF/raw products twice, retained all 15 admission controls and validated actual entry/code boundaries and drawing opcodes. Current image is 2816 bytes; exact identities, tool provenance and local-use/undecided-redistribution authority remain in the [manifest](../../../../tests/fixtures/vdp1-diagnostic/manifest.json).
 - Four drawing partitions (1, 8, 4096 and 3/1/17/2/31) plus zero calls agree on 197346 CPU attempts/ticks and 131164 device units: 64 fetched words, 20 source reads, 8 writes and 131072 erase pixels. Independent C row literals include opaque black/transparent zero, second-end-code termination and second-source overlap. Guest framebuffer/EDSR loads report matching values. After change, raw CPU memory names the erased former front; no display-memory read is claimed.
 - Public variants establish idle/no-device work, one-word incomplete fetch, END without erase/swap, and the first next-start fetch with CEF=0/BEF=1. Completed-video copy remains NOT_READY with untouched canaries. Existing public engine assertions are reused for live before/after-read mutation, sleep drainage, reset/reload cancellation, malformed commands/ranges/transitions, exact reachable record/read exhaustion and full erase. Their named TAP observations must actually be present for each active case.
 - Task 2's exact headless configure/build and all 17 selected preservation tests passed in 4.43 seconds. Profiles 1–3, unchanged original-game source/products, SMPC, VDP2, execution, shared machine, media and persistence retain checked behavior. A final source-comment/status refresh left ELF/raw identities unchanged; fixture admission and all three focused diagnostic tests then passed in 0.86 seconds.
@@ -78,7 +78,7 @@ status: complete
 
 ## Decisions Made
 
-Reused existing public engine predicates instead of copying their large stress guests. Corrected the vector's unreachable independent-overrun claim to actual maximum/exhaustion observations plus derived relationships, preserving every quota. The authoritative [graphics policy](../../../docs/graphics-profile.md) records current owners, geometry boundaries and retained Phase 13 composition allowance. Baseline execution remains 75 attempts/zero device units; its record explicitly says drawing was not executed by that entry.
+Reused existing public engine predicates instead of copying their large stress guests. Corrected the vector's unreachable independent-overrun claim to actual maximum/exhaustion observations plus derived relationships, preserving every quota. The authoritative [graphics policy](../../../../docs/graphics-profile.md) records current owners, geometry boundaries and retained Phase 13 composition allowance. Baseline execution remains 75 attempts/zero device units; its record explicitly says drawing was not executed by that entry.
 
 ## Deviations from Plan
 

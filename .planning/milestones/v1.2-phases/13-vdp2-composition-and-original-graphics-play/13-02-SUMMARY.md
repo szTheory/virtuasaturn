@@ -119,8 +119,8 @@ diff characters / 4; four commits are measured from the persisted plan ledger.
 ## Retained evidence and architecture
 
 The authoritative fixture provenance, rights limits, recipe, identity, record
-layout and actual measurements live in its [manifest](../../../tests/fixtures/original-four-cell-graphics/manifest.json).
-The [route documentation](../../../docs/original-graphics-game.md) explains the
+layout and actual measurements live in its [manifest](../../../../tests/fixtures/original-four-cell-graphics/manifest.json).
+The [route documentation](../../../../docs/original-graphics-game.md) explains the
 copyable public consumer and captures. Actual initial/win/replay RGB555 bytes,
 matching state/tick/frame-id JSON and derived PNG previews are retained under
 ignored `build/graphics-headless/evidence/original-four-cell-graphics/`. IDs are

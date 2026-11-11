@@ -30,9 +30,37 @@ Narrow research, planner/checker and verifier handoffs sometimes spent minutes p
 
 The exact model/session percentages were not measured. Phase2 summaries record24/28 minutes; substantive later executor summaries record11/24/10/18 minutes with different workloads and intervening fixes, so no model speedup ratio is justified. Final verifier native configure/build/CTest was0.267821/0.267791/4.162749s, total4.715406s; installed1.577131s is inside CTest. Retained final-code sanitizer total9.858806s includes installed2.478793s. Local checks, not emulation benchmarks. No extra cache, jobs, concurrency or dependency is justified by current setup/build cost. No hosted CI ran.
 
+## Milestone: v1.2 — Guest-driven VDP1 graphics and play
+
+**Completed locally:** 2026-11-11; four phases, nine plans and 22 task elements. All 18 requirements, four goals, three phase boundaries and five flows pass. This is engineering completion, not publication/release.
+
+### What Was Built
+
+Named bounded graphics profile, guest VDP1 bus/commands/erase/display ownership, atomic sprite/NBG0 composition and a distinct original graphics guest with full-frame partition assertions. One relocated Release route independently checks diagnostic/game behavior; actual production AppKit timers/views run Prohibited and windowless with privacy-safe evidence.
+
+### What Worked
+
+Literal semantic/raw/bitmap oracles and sensitive negative controls found actual accounting, package and false-evidence issues. Current source/owner/artifact identity binding, actual activation-policy postconditions and typed NOT_READY kept claims precise. The dependency tree stayed flat. Bounded PNG validation, deterministic Apple archive indexing and a small builder-helper split resolved defects without widening limits.
+
+### What Was Inefficient
+
+Delegated report materialization, serial handoffs and evidence/fingerprint bookkeeping dominated local checks. Late comment/validator/status edits invalidated exact artifact or shared-proof identities and forced avoidable finalization cycles. Initial stale captures and a timeout-left FIFO required targeted cleanup. Repeated copy_changed failures remained unexplained until exact ancestor stat operands showed shared temporary-directory churn.
+
+### Patterns and Lessons
+
+- Batch contract wording, validator fixes and validation metadata before the settled canonical pair; use the owner-required validated status from the start of coverage reconciliation.
+- Keep one authoritative qualification record and stable portable observations. Archive moves require local-link repair and owner-generated relocation fingerprints; historical prerequisite stages must not masquerade as current behavior.
+- Prefer isolated owned temporary parents for strict snapshot readers, actual failed operands and targeted reversible cleanup after no live owner remains. Routine diagnosed cleanup needs no human or parent permission handoff. Never relax explicit stops or budgets.
+- Compare decoded artifact bytes before treating a preview discrepancy as lost content. Require meaningful status/raster/shell and structurally bounded PNG observations.
+- Consolidate only measured identical work: removing the direct graphics positive retained the same binary inside its stronger wrapper and preserved distinct Debug/Release/instrumented/package paths. No new cache/concurrency/dependency was justified.
+
+### Cost Observations
+
+Final correctness commands took 37.726056/50.373188 seconds; installed 15.532012/20.782804 is nested, not additive. A post-header rebuild attempt hit the unchanged 58-second sanitizer bound; the diagnosed same-source sanitizer-only retest passed. These are named-host test durations, not emulator benchmarks or controlled model-speed comparisons. Model/session/billing percentages and consistent total orchestration wall time were not measured. Sol/high handled consequential execution/fixes/goal verification; Luna/xhigh handled bounded research/review/integration. No hosted CI ran.
+
 ## Cross-Milestone Trends
 
-Only one engineering milestone is complete; no cross-milestone trend or broad platform/accuracy result is established. Carry forward bounded evidence handoffs, real external consumption and primary-source decision records.
+Three local engineering milestones now establish increasingly rich software routes, without establishing broader platform or hardware accuracy. Repeated evidence favors independent literal oracles, actual relocated consumers and bounded failure controls. Orchestration/evidence churn repeatedly costs more than local runtime; batch settled source changes and reuse fresh results through documentation-only work. Different workloads and model mixes do not establish a controlled performance trend.
 
 ## Milestone: v1.1 — Rights-cleared playable Saturn route
 

@@ -24,7 +24,7 @@ No material UI fixes identified for the Phase 14 delta.
 
 ### Copywriting — 4/4
 
-`initial.png` now says “Guest frame ready” beside the populated frame. `fault.png` retains the contracted readable close/relaunch guidance. The empty-state message and labels remain source-defined in [appkit_host.m](../../../src/host/macos/appkit_host.m#L176); the first-frame status transition is in [appkit_host.m](../../../src/host/macos/appkit_host.m#L317).
+`initial.png` now says “Guest frame ready” beside the populated frame. `fault.png` retains the contracted readable close/relaunch guidance. The empty-state message and labels remain source-defined in [appkit_host.m](../../../../src/host/macos/appkit_host.m#L176); the first-frame status transition is in [appkit_host.m](../../../../src/host/macos/appkit_host.m#L317).
 
 ### Visuals — 4/4
 
@@ -32,11 +32,11 @@ The current initial, win, replay, fault, and legacy captures retain the producti
 
 ### Color — 4/4
 
-The host uses AppKit semantic background, accent, and fault colors ([appkit_host.m](../../../src/host/macos/appkit_host.m#L104)); the detached frame is tagged sRGB after RGB555 conversion ([appkit_host.m](../../../src/host/macos/appkit_host.m#L308)). Native evidence checks independent raw and bitmap pixel samples, including win colors.
+The host uses AppKit semantic background, accent, and fault colors ([appkit_host.m](../../../../src/host/macos/appkit_host.m#L104)); the detached frame is tagged sRGB after RGB555 conversion ([appkit_host.m](../../../../src/host/macos/appkit_host.m#L308)). Native evidence checks independent raw and bitmap pixel samples, including win colors.
 
 ### Typography — 4/4
 
-The renderer uses AppKit system font roles at 12/16-point regular and 20/24-point semibold, with the contracted line heights and wrapping ([appkit_host.m](../../../src/host/macos/appkit_host.m#L66)). The seven-label shell checks pass in every recorded profile-4 checkpoint.
+The renderer uses AppKit system font roles at 12/16-point regular and 20/24-point semibold, with the contracted line heights and wrapping ([appkit_host.m](../../../../src/host/macos/appkit_host.m#L66)). The seven-label shell checks pass in every recorded profile-4 checkpoint.
 
 ### Spacing — 4/4
 

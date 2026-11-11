@@ -1,6 +1,6 @@
 > **Current milestone: v1.2 Guest-driven VDP1 graphics and play.**
 > Use the [approved v1.2 synthesis](v1.2-scope/SUMMARY.md) and
-> [active requirements](../REQUIREMENTS.md) for current decisions.
+> [active requirements](../milestones/v1.2-REQUIREMENTS.md) for current decisions.
 > The v1.1 research below is retained historical context; its deferred VDP1
 > scope and preliminary recommendations do not override the approved v1.2 scope.
 

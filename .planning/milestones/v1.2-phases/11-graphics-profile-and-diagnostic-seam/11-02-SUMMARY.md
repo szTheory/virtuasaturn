@@ -57,9 +57,9 @@ status: complete
 
 ## Accomplishments
 
-- [Fixture manifest](../../../tests/fixtures/vdp1-diagnostic/manifest.json) owns original-content/local-use/undecided-redistribution provenance, source/linker/tool recipe and identities, image bounds, literal observations and baseline expectations. Dedicated closed builder dispatch verifies identical repeated ELF/raw products and nine admission/tool controls. Core and original-game source/manifest are unchanged.
+- [Fixture manifest](../../../../tests/fixtures/vdp1-diagnostic/manifest.json) owns original-content/local-use/undecided-redistribution provenance, source/linker/tool recipe and identities, image bounds, literal observations and baseline expectations. Dedicated closed builder dispatch verifies identical repeated ELF/raw products and nine admission/tool controls. Core and original-game source/manifest are unchanged.
 - Public-only consumer checks copied caller-image mutation, literal markers/report/readback, fault-none/WAITING, exact integer counters and zero device work with chunks 1, 8, 4096 and 3/1/17/2/31. Independent maximum-size code checks the 65536-byte admission cap, entry/range/alignment, zero/max/over-limit budgets, reset/reload, refusal storage and all NOT_READY frame bytes/info.
-- [Independent vectors](../../../tests/fixtures/vdp1-diagnostic/expected-vectors.json) retain lifecycle, second-source overlap, RGB black/transparency and second-end-code literals plus composition and scheduled ordering/drain/reset/retention/quota checks. Each has derivation and activation phase. The bounded runner validates their integrity and rejects an actual wrong-marker child with its dedicated mismatch signal, missing/malformed/altered records, fabricated active status and missing baseline success.
+- [Independent vectors](../../../../tests/fixtures/vdp1-diagnostic/expected-vectors.json) retain lifecycle, second-source overlap, RGB black/transparency and second-end-code literals plus composition and scheduled ordering/drain/reset/retention/quota checks. Each has derivation and activation phase. The bounded runner validates their integrity and rejects an actual wrong-marker child with its dedicated mismatch signal, missing/malformed/altered records, fabricated active status and missing baseline success.
 
 ## Task Commits
 

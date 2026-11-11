@@ -59,7 +59,7 @@ decision, acceptance criterion or material risk; stop at diminishing returns.
 ## Approved requirements
 
 IDs below are distinct from completed milestone IDs. Each maps to one approved
-phase. The active [requirements](../../REQUIREMENTS.md) and
+phase. The active [requirements](../../milestones/v1.2-REQUIREMENTS.md) and
 [roadmap](../../ROADMAP.md) are the execution records; these rows are the approved
 scope baseline, not completion claims.
 

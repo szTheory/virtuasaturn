@@ -79,7 +79,7 @@ status: complete
 
 ## Decisions Made
 
-Followed the frozen contract. The appended copied job/category/owner fields expose real progress and the Phase 13 seam. Exact 65536 sprite pixels and a separate aggregate-overrun guest are unreachable under the encoded geometry and enforced category bounds; the authoritative [graphics policy](../../../docs/graphics-profile.md) records the proofs and reachable controls without changing quotas.
+Followed the frozen contract. The appended copied job/category/owner fields expose real progress and the Phase 13 seam. Exact 65536 sprite pixels and a separate aggregate-overrun guest are unreachable under the encoded geometry and enforced category bounds; the authoritative [graphics policy](../../../../docs/graphics-profile.md) records the proofs and reachable controls without changing quotas.
 
 ## Deviations from Plan
 

@@ -1,5 +1,27 @@
 # Milestones: VirtuaSaturn
 
+## v1.2 Guest-driven VDP1 graphics and play (Shipped: 2026-11-11)
+
+**Delivered:** Bounded guest-controlled VDP1 graphics, atomic NBG0 composition and original graphics play through independently qualified public, installed and background-native consumers.
+
+**Scope:** Four phases (11–14), nine plans, 22 task elements and all 18 requirements verified. The installed CLI recognizes zero tasks from these summary formats; 22 is measured from the retained plan task elements. Three phase boundaries and five end-to-end flows pass. Verified closeout; zero open/suppressed audit items, accepted risks, owner UAT or unresolved scoped findings.
+
+**Accomplishments:**
+- Named graphics profile with typed finite work discovery and preserved profiles 1–3.
+- Guest-driven normal RGB commands, resumable draw/erase, framebuffer ownership, bounded faults and reset cancellation.
+- VDP1/NBG0 priorities, independent transparency/opaque-black/overlap pixels and complete-only copied frame identities.
+- Separate source-built diagnostic and guest-owned four-cell graphics interaction, ending and replay, including full-frame partition equality.
+- One copied/relocated Release public route for both fixtures, sensitive package/result/process controls and exact source/header/archive closure.
+- Prohibited/windowless production AppKit timer/view capture, bounded schema 3 PNG validation, native/sanitizer evidence and portable project-only observations.
+
+**Final evidence:** Current native/sanitizer canonical commands passed 37.726056/50.373188 seconds; installed 15.532012/20.782804. All 31 required tests ran without failure/skip under unchanged limits. Actual source/package/owner/capture identities were checked. [Audit](milestones/v1.2-MILESTONE-AUDIT.md), [requirements](milestones/v1.2-REQUIREMENTS.md), [roadmap](milestones/v1.2-ROADMAP.md), [phase records](milestones/v1.2-phases/), [portable observations](milestones/v1.2-evidence/README.md), [integration](v1.2-INTEGRATION.md), [qualification](../docs/qualification.md#final-schema-3-acceptance).
+
+**Timeline/accounting:** 2026-11-10–11. 31 source/build files changed (+6687/−380 lines) from `d3b7112` through `7a843a8`; later commits retain audits/archive. Software correctness checks are not emulator performance benchmarks. Exact retry/repair history remains in the phase records; failed attempts do not count as acceptance.
+
+“Shipped” is the installed parser heading for local engineering completion. No software release, tag, push, hosted CI, publication, license grant or new milestone is created. Physical input/scanout/console timing, normal firmware/CD/retail boot, audio, broader platforms/compatibility and demonstrated LibFuturo fit remain unqualified. Existing protected-content, owner hardware/files, paid-service and historical diagnostic stops remain. No action is needed for this completed milestone; the owner chooses and authorizes another milestone.
+
+---
+
 ## v1.1 Rights-cleared playable Saturn route (Shipped: 2026-11-10)
 
 **Phases completed:** 5 phases, 9 plans, 6 tasks

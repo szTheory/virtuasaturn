@@ -65,7 +65,7 @@ status: complete
 - New profile, metadata and work queries distinguish current availability from future drawing/composition. Old numeric enums and profile metadata remain exact.
 - Public literal guests prove copied marker, VDP2 word readback and SMPC report semantics; zero/max/over-limit, loader boundaries, aliases, frame NOT_READY and refusal canaries are executable.
 - Private near-UINT64_MAX tests cover whole-instance atomic preflight before no-image/runnable/sleep/fault states, exact integer maxima and real pending input/SMPC progress during CPU sleep.
-- [Graphics contract](../../../docs/graphics-profile.md) owns lifecycle admission, source citations, quota accounting and the enumerated preservation map. It distinguishes hardware source facts from model policy.
+- [Graphics contract](../../../../docs/graphics-profile.md) owns lifecycle admission, source citations, quota accounting and the enumerated preservation map. It distinguishes hardware source facts from model policy.
 
 ## Task Commits
 

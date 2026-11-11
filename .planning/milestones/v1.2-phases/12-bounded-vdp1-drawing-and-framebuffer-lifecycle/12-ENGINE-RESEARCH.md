@@ -1,6 +1,6 @@
 # Phase 12: Bounded VDP1 Drawing and Framebuffer Lifecycle — Engine Research
 
-**Scope:** Implementation seams only; register/source/lifecycle/quota choices are frozen by [11-LIFECYCLE-RESEARCH.md](../11-graphics-profile-and-diagnostic-seam/11-LIFECYCLE-RESEARCH.md) and [graphics-profile.md](../../../docs/graphics-profile.md).
+**Scope:** Implementation seams only; register/source/lifecycle/quota choices are frozen by [11-LIFECYCLE-RESEARCH.md](../11-graphics-profile-and-diagnostic-seam/11-LIFECYCLE-RESEARCH.md) and [graphics-profile.md](../../../../docs/graphics-profile.md).
 **Confidence:** HIGH for in-repo contracts; MEDIUM for archival Sega manual statements. No hardware behavior is newly qualified.
 
 ## Implementation guidance

@@ -656,7 +656,7 @@ The prior local native and ASan/UBSan canonical pair passed on Darwin
 The records below bind source through `789ec1d` and are historical: the later
 `2db32b2` ready-status correction and required schema-3 shell observations change
 the qualified source. Final canonical requalification is recorded in the final schema-3 acceptance section below. The schema-3 bounded smoke is a
-separate prerequisite observation in the [background preflight](../.planning/phases/14-installed-and-background-host-qualification/14-BACKGROUND-PREFLIGHT.md);
+separate prerequisite observation in the [background preflight](../.planning/milestones/v1.2-phases/14-installed-and-background-host-qualification/14-BACKGROUND-PREFLIGHT.md);
 it does not replace the final native/sanitizer pair. Earlier milestone tables
 retain their historical scope.
 
@@ -719,7 +719,7 @@ That pair's payload was 193054 bytes, largest file 49491, within unchanged aggre
 196608/per-file 65536 limits. Canonical commands retain separate 58-second
 deadlines; installed harness/setup retain 40/45 seconds; background wrapper,
 positive, negative and production close retain 14/11/4/2 seconds. All other
-existing child/output limits remain in [validation](../.planning/phases/14-installed-and-background-host-qualification/14-VALIDATION.md).
+existing child/output limits remain in [validation](../.planning/milestones/v1.2-phases/14-installed-and-background-host-qualification/14-VALIDATION.md).
 That record retains the failed policy/capture observations, bounded provenance
 split, deterministic archive correction, stale generated-output cleanup,
 timeout and exact relevant retests; no failed/skipped attempt counts as passing.

@@ -63,8 +63,8 @@ checks the approved scope against current contracts, not hardware qualification.
 
 ## Evidence boundary
 
-**Observed:** tick, sleep, bus, and frame facts are in [`core.h`](../../../include/virtuasaturn/core.h),
-[`core.c`](../../../src/core.c), and the [API contract](../../../docs/api-contract.md).
-**Source:** documented VDP1 controls are summarized in the [approved scope](../../research/v1.2-scope/SUMMARY.md).
+**Observed:** tick, sleep, bus, and frame facts are in [`core.h`](../../../../include/virtuasaturn/core.h),
+[`core.c`](../../../../src/core.c), and the [API contract](../../../../docs/api-contract.md).
+**Source:** documented VDP1 controls are summarized in the [approved scope](../../../research/v1.2-scope/SUMMARY.md).
 **Model choices:** separate device budget, sleep-time progress, staged publication, and VRAM sampling order.
 **Unknown:** register tuple/widths, transitions, work quota, completion boundary, and composition tuple; resolve before Phase 12 without treating synthetic timing as hardware timing.

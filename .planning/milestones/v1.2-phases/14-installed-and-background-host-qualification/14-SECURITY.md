@@ -29,7 +29,7 @@ Trust boundaries: CLI/image→host/core; native automation→shared desktop; cop
 
 No accepted risks or open threats. No new authentication/network surface, dependency, protected input or external authority was introduced.
 
-Evidence owners: `src/host/macos/{main,appkit_host}.m`, `tests/appkit_background_smoke.m`, `tests/{appkit_host_runner,installed_consumer,qualification_evidence_contract}.py`, `tests/installed/graphics_consumer.c`; current native/sanitizer canonical records and [qualification final acceptance](../../../docs/qualification.md#final-schema-3-acceptance). See [preflight](14-BACKGROUND-PREFLIGHT.md), [independent review](14-REVIEW.md), [fix evidence](14-REVIEW-FIX.md) and [validation](14-VALIDATION.md). Final focused re-review follows without replacing these actual observations.
+Evidence owners: `src/host/macos/{main,appkit_host}.m`, `tests/appkit_background_smoke.m`, `tests/{appkit_host_runner,installed_consumer,qualification_evidence_contract}.py`, `tests/installed/graphics_consumer.c`; current native/sanitizer canonical records and [qualification final acceptance](../../../../docs/qualification.md#final-schema-3-acceptance). See [preflight](14-BACKGROUND-PREFLIGHT.md), [independent review](14-REVIEW.md), [fix evidence](14-REVIEW-FIX.md) and [validation](14-VALIDATION.md). Final focused re-review follows without replacing these actual observations.
 
 ## Security Audit
 

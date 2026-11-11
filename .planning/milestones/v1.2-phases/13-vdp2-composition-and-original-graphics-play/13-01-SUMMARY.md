@@ -100,7 +100,7 @@ status: complete
 
 ## Decisions Made
 
-The exact disabled subset and sampling/publication rules are recorded once in [graphics-profile.md](../../../docs/graphics-profile.md#composition-sampling-and-disabled-subset). These are synthetic model policies; passing software checks do not qualify hardware timing or scanout.
+The exact disabled subset and sampling/publication rules are recorded once in [graphics-profile.md](../../../../docs/graphics-profile.md#composition-sampling-and-disabled-subset). These are synthetic model policies; passing software checks do not qualify hardware timing or scanout.
 
 ## Deviations from Plan
 
