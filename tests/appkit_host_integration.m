@@ -372,7 +372,9 @@ done:
     callbackTotal+=host.timerCallbacks; [host.window performClose:nil]; [host close]; pump(.001);
     return check(host.closed && !host.instance && !host.timerActive && host.heldButtons==0,@"close_lifetime") && ok;
 }
-int main(int argc,char **argv) {
+/* Retained historical diagnostics compile for source continuity, but no entry
+   dispatches them. New evidence belongs to appkit_background_smoke. */
+static int __attribute__((unused)) legacyFocusDiagnostics(int argc,char **argv) {
     @autoreleasepool {
         alarm(12); /* Backstop even if a native callback or run-loop regresses. */
         BOOL ok=NO; NSString *error=nil; NSData *image=nil; VSAppKitHost *controlHost=nil;
@@ -388,7 +390,7 @@ int main(int argc,char **argv) {
         }
         image=VSReadImage([NSString stringWithUTF8String:argv[2]],&error);
         if (!image) { failure=@"image_admission"; goto done; }
-        [VSIntegrationApplication sharedApplication]; [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]; [NSApp finishLaunching];
+        [VSIntegrationApplication sharedApplication]; [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited]; [NSApp finishLaunching];
         if ([control isEqual:@"native-failures"]) {
             NSArray *names=@[@"wrong-semantic",@"wrong-pixel",@"no-input",@"missing-frame",@"malformed-frame",@"missing-capture"];
             NSArray *details=@[@"semantic",@"capture_pixel",@"semantic",@"raw_frame",@"frame_geometry",@"capture_missing"];
@@ -438,5 +440,15 @@ done:;
         NSData *json=[NSJSONSerialization dataWithJSONObject:record options:0 error:NULL];
         puts([[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding].UTF8String);
         return ok?0:1;
+    }
+}
+int main(int argc,char **argv) {
+    (void)argc; (void)argv;
+    @autoreleasepool {
+        [VSIntegrationApplication sharedApplication];
+        if (![NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited]) return 1;
+        [NSApp finishLaunching];
+        puts("{\"schema_version\":1,\"component\":\"appkit-host\",\"status\":\"fail\",\"detail\":\"legacy_focus_diagnostics_quarantined\"}");
+        return 1;
     }
 }

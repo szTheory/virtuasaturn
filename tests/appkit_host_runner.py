@@ -30,7 +30,7 @@ def classify(process):
         return "crash", None
     try:
         record = json.loads(process["stdout"].decode("utf-8"))
-        require(record["schema_version"] == 1 and record["component"] == "appkit-host", "schema")
+        require(record["schema_version"] == 2 and record["component"] == "appkit-background", "schema")
         require(record["status"] in ("pass", "fail"), "status")
     except (ValueError, KeyError, TypeError, UnicodeError):
         return "malformed_output", None
@@ -47,6 +47,8 @@ def main():
     parser.add_argument("--app", required=True)
     parser.add_argument("--fixture", required=True, type=Path)
     parser.add_argument("--manifest", required=True, type=Path)
+    parser.add_argument("--legacy-fixture", required=True, type=Path)
+    parser.add_argument("--legacy-manifest", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     start = time.monotonic()
@@ -72,28 +74,56 @@ def main():
         identity = manifest["memory_contract"]["image_identity"]
         require(len(image) == identity["program_bin_bytes"] and
                 hashlib.sha256(image).hexdigest() == identity["program_bin_sha256"], "image_identity")
+        legacy = bounded_read(args.legacy_fixture, 65536)
+        legacy_manifest_bytes = bounded_read(args.legacy_manifest, 65536)
+        legacy_identity = json.loads(legacy_manifest_bytes)["memory_contract"]["image_identity"]
+        require(len(legacy) == legacy_identity["program_bin_bytes"] and
+                hashlib.sha256(legacy).hexdigest() == legacy_identity["program_bin_sha256"], "legacy_identity")
         report["identities"] = dict(image_sha256=hashlib.sha256(image).hexdigest(),
             manifest_sha256=hashlib.sha256(manifest_bytes).hexdigest(),
+            legacy_image_sha256=hashlib.sha256(legacy).hexdigest(),
+            legacy_manifest_sha256=hashlib.sha256(legacy_manifest_bytes).hexdigest(),
             runner_sha256=hashlib.sha256(bounded_read(Path(args.runner), 32*1024*1024)).hexdigest(),
             app_sha256=hashlib.sha256(bounded_read(Path(args.app), 32*1024*1024)).hexdigest())
         captures = args.output.parent / "appkit-captures"
         captures.mkdir(exist_ok=True)
-        expected_captures = {f"{state}-{variant}.png" for state in ("play", "win", "large", "fault")
-                             for variant in (0, 1)}
+        expected_captures = {state+".png" for state in ("initial", "win", "replay", "fault", "legacy-initial")}
         for name in expected_captures:
             (captures/name).unlink(missing_ok=True)
-        command = [args.runner, "--fixture", str(args.fixture)]
-        _, good = attempt("success", command+["--captures", str(captures)], "pass", 11)
-        require(good["actual_window_responder_capture"] and good["policy_invariance"] and
-                good["lifecycle_pass"] and good["completed_checkpoints"] == 49 and
-                len(good["observations"]) == 100 and good["timer_callbacks"] > 0, "native_success_contract")
+        command = [args.runner, "--fixture", str(args.fixture), "--profile", "graphics", "--automation-background"]
+        _, good = attempt("success", command+["--legacy-fixture", str(args.legacy_fixture),
+                         "--captures", str(captures)], "pass", 11)
+        require(good["profile"] == 4 and good["lifecycle_pass"] and
+                len(good["observations"]) == 12 and good["timer_callbacks"] > 0, "native_success_contract")
+        counters = ("activation_requests", "window_requests", "key_requests", "order_requests", "responder_requests",
+                    "policy_requests", "active_notifications", "key_notifications", "main_notifications")
+
+        def safe_record(record):
+            require(all(record[key] == 0 for key in counters) and record["safety"] and
+                    all(item["safe"] and item["policy"] == 2 and not item["active"] and
+                        item["windows"] == 0 and not item["has_responder"] for item in record["safety"]),
+                    "background_safety")
+
+        safe_record(good)
+        # Literal software expectations, independent of the manifest and guest assembler.
+        cells = [1, 0, 0, 1, 1, 2, 2, 3, 3, 1, 1, 1]
+        masks = [0, 1, 1, 1, 1, 5, 5, 13, 13, 0, 0, 0]
+        counts = [0, 1, 1, 1, 1, 2, 2, 3, 3, 0, 0, 0]
+        identities = [1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 384]
         for index, observed in enumerate(good["observations"]):
-            tick = 393216+(index % 50)*32768
-            require(observed["tick"] == tick and observed["frame_id"] == tick//1024 and
+            tick = 393216 if index == 11 else 2097152+min(index, 9)*524288
+            profile = 3 if index == 11 else 4
+            require(observed["profile"] == profile and observed["tick"] == tick and
+                    observed["frame_id"] == identities[index] and observed["cell"] == cells[index] and
+                    observed["mask"] == masks[index] and observed["count"] == counts[index] and
+                    observed["won"] == (1 if index in (7, 8) else 0) and
                     observed["raw_and_semantic_pass"] and observed["capture_pass"] and
+                    observed["literal_samples"] == 16 and
                     observed["capture_width"] > 0 and observed["capture_height"] > 0 and
-                    observed["backing_scale"] >= 1, "native_checkpoint_contract")
+                    observed["capture_width"] <= 1600 and observed["capture_height"] <= 1120,
+                    "native_checkpoint_contract")
         _, rejected = attempt("native-failures", command+["--control", "native-failures"], "pass", 4)
+        safe_record(rejected)
         expected = {"wrong-semantic":"semantic", "wrong-pixel":"capture_pixel", "no-input":"semantic",
                     "missing-frame":"raw_frame", "malformed-frame":"frame_geometry", "missing-capture":"capture_missing"}
         require(len(rejected["negative_controls"]) == len(expected) and
@@ -102,7 +132,9 @@ def main():
         with tempfile.TemporaryDirectory() as directory:
             bad = Path(directory)/"bad.bin"
             bad.write_bytes(b"\xff\xff"+image[2:])
-            attempt("guest-fault", [args.runner, "--fixture", str(bad)], "guest_time_or_fault")
+            _, fault = attempt("guest-fault", [args.runner, "--fixture", str(bad), "--profile", "graphics",
+                                              "--automation-background"], "guest_time_or_fault")
+            safe_record(fault)
             attempt("launch", [str(Path(directory)/"absent-executable")], "harness_failure")
         attempt("malformed-output", [sys.executable, "-c", "print('invalid-json')"], "malformed_output")
         hang = ("import signal,subprocess,sys,time\n"
@@ -131,11 +163,12 @@ def main():
         then = time.monotonic()
         remaining = 14-(time.monotonic()-start)
         require(remaining > 0, "overall_deadline")
-        production = collect([args.app, "--image", str(args.fixture), "--close-after", ".2"], min(2, remaining))
+        production = collect([args.app, "--image", str(args.fixture), "--profile", "graphics",
+                              "--automation-background", "--close-after", ".2"], min(2, remaining))
         require(production["reaped"] and not production["timed_out"] and not production["error"] and
                 production["return_code"] == 0 and not production["stdout_truncated"] and
                 not production["stderr_truncated"], "production_launch_close")
-        report["production"] = dict(explicit_image_argument=True, normal_window_close=True,
+        report["production"] = dict(explicit_image_argument=True, background_close=True, profile=4,
             return_code=0, reaped=True, elapsed_seconds=round(time.monotonic()-then, 6))
         report["captures"] = {name:dict(bytes=(captures/name).stat().st_size,
             sha256=hashlib.sha256(bounded_read(captures/name,2*1024*1024)).hexdigest())
