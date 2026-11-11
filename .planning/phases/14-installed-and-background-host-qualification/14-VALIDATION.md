@@ -95,7 +95,15 @@ CONTEXT assigns no D-NN IDs. Every locked bullet is mapped by source section/ord
 
 ## Execution dispositions to fill
 
-Pending actual background timer/detached-view feasibility and production pixels. Retain prior responder/input/legacy evidence only if relevant source is unchanged; revisit on mapping/dispatch/responder/sampling/view conversion/layout/package closure/platform/toolchain changes. Physical keyboard/scanout/console, other hosts, normal firmware/CD/retail boot/audio remain unobserved. Rights/license/hostedCI/publication/release/new milestone remain outside authority. No package installs. All plans reserve T-14-SC; unique phase threats use ASVS1 and block unresolved high threats.
+Background timer/detached-view feasibility and independent production pixels are
+now observed as recorded below. Installed/canonical acceptance still requires
+the settled pair. Retain prior responder/input evidence only where relevant
+source is unchanged; revisit on mapping/dispatch/responder/sampling/view
+conversion/layout/package closure/platform/toolchain changes. Physical
+keyboard/scanout/console, other hosts, normal firmware/CD/retail boot/audio remain
+unobserved. Rights/license/hostedCI/publication/release/new milestone remain
+outside authority. No package installs. All plans reserve T-14-SC; unique phase
+threats use ASVS1 and block unresolved high threats.
 
 ### First bounded smoke observation
 
@@ -111,13 +119,12 @@ Read-only attributable-process inspection found no remaining smoke, wrapper or
 production-app process. No negative controls, production close, installed route,
 canonical native or sanitizer acceptance ran after this failed prerequisite.
 
-The exact local report is
-`build/background-preflight/appkit-evidence.json`. This establishes a failed
+The retained failed local report is
+`build/background-preflight/appkit-first-policy-failure.json`. This establishes a failed
 policy-request return predicate, not unsafe activation and not safe production
-rendering. GQUAL acceptance remains open. Diagnose the policy return versus
-actual-state operands before a bounded relevant retest; any source correction
-requires renewed parent preflight first. Historical focus/repair stops and all
-existing limits remain unchanged.
+rendering. At that point GQUAL acceptance remained open; the diagnosis and
+preflight-renewed corrections are recorded below. Historical focus/repair stops
+and all existing limits remained unchanged.
 
 ### Settled background smoke
 
@@ -146,3 +153,132 @@ separate production app's explicit background close exited successfully.
 All twelve renewed source bindings and five capture digests were rechecked
 before continuation; this fresh root observation was reused without rerunning
 the smoke. Canonical/installed acceptance remains pending the sequential pair.
+
+### First canonical attempt
+
+The first native command failed in 28.884797 seconds. The copied public graphics
+positive and all five intended negative children passed, as did the actual
+background wrapper (2.849330 seconds). The installed harness then correctly
+refused `capture_output_closure`: its output directory still contained historical
+`waiting-0.png`/`waiting-1.png` (88408/89171 bytes), outside the new/retired known
+capture set. Those exact generated files were moved to the ignored local
+`build/native/phase14-first-canonical-failure/` alongside copies of the failed
+reports. Closure checks were preserved.
+
+Independently, `headless_tracer_record` refused `file_limit`: read-only provenance
+tracing isolated `scripts/build_sh2_tracer.py` at 70668 bytes versus its existing
+65536-byte source-identity read limit; manifest, source assembly and linker
+script reads were below their limits. The fixture setup failure also skipped
+four dependent validators, which do not count as passing evidence. Root resolved
+the source-provenance cause in [the bounded helper split](14-PROVENANCE-FIX.md):
+builder 61797 bytes and support 9904 bytes, both under the unchanged 65536 limit;
+exact source identities and all six fixture dependencies include both files.
+Fifteen focused headless tests and complete native compilation passed with
+unchanged binary/ELF identities. Root renewed the affected preflight; host and
+runtime invocations were unchanged, so the passing standalone smoke was reused.
+No acceptance or resource-limit increase is inferred from the failed attempt.
+
+### Second canonical attempt
+
+The bounded native retry failed in 26.529199 seconds. The installed harness
+passed in 13.375219 seconds, including the actual public diagnostic/game,
+background rendering and package/process controls. Tracer provenance now
+passed, and no test was skipped. Four evidence validators then refused
+`evidence_package_identity` because installed and build archive byte hashes
+differed; the public header identity matched.
+
+Read-only comparison isolated three differing bytes at offsets 30–32 in the
+first `__.SYMDEF SORTED` archive member timestamp. Both archives are 79328 bytes
+and bytes 68 through end match exactly. The generated install script calls
+`/usr/bin/ranlib` on the installed archive, changing that timestamp. This is a
+diagnosed nondeterministic package artifact, not accepted identity equivalence.
+Exact identity checks remained intact. Root applied Apple-only deterministic
+`ranlib -D` after archive build and standard installation, then verified actual
+isolated build/install byte equality and stable repeated indexing; see
+[archive correction](14-ARCHIVE-FIX.md). Renewed affected preflight permits the
+next bounded pair without another standalone smoke because host/runtime paths
+are unchanged. Reports are preserved in the ignored local
+`build/native/phase14-second-canonical-failure/` directory.
+
+### UI predicate dispositions
+
+The next native canonical command passed in 29.387151 seconds with all 32 current
+tests running, no failures/skips and installed acceptance in 13.136968 seconds.
+The following sanitizer attempt failed at the unchanged 58-second overall
+deadline (CTest 50.070522 seconds after build 7.621333 seconds). Its installed
+wrapper passed, but the separate sanitizer output directory still held the same
+two obsolete waiting PNGs and refused `capture_output_closure` after 16.610166
+seconds. Those exact files and the failed reports/current partial CTest log were
+archived under `build/sanitize/phase14-first-canonical-failure/`.
+
+The partial current log completed 29 of 32 tests; no fresh JUnit was produced.
+It measured the direct graphics positive at 5.50 seconds and its stronger
+positive-plus-controls wrapper at 7.38 seconds (native 1.959300/2.278910). This
+identifies the plan's explicit duplicate-positive consolidation candidate;
+do not enlarge deadlines, remove distinct coverage or retry before reviewing
+that source change and preflight. Sanitizer acceptance remains open.
+
+Root reviewed and removed only the measured duplicate direct CTest registration;
+the same C executable, its full capture/control wrapper and distinct installed
+Release/instrumented coverage remain. Current required/generated set is 31;
+[efficiency correction](14-EFFICIENCY-FIX.md) records the source review. The
+final-set native command passed in 22.550813 seconds. Its sanitizer command
+completed within 58 seconds (53.427752), with installed acceptance in 24.498946
+seconds and all tests running, but `installed_copy_contract` encountered an
+unowned `tracer-controls-in3ik8kj/kept-open.fifo` in its recursive fixture copy.
+That exact temporary directory survived the previous collector timeout; the
+other thirty current tests passed. Read-only attributable-process inspection
+found no project test/app process. The exact stale directory and failed reports
+were moved to ignored `build/sanitize/phase14-second-canonical-failure/` without
+changing source, ownership records, validators or limits. A sanitizer-only
+bounded retest can reuse the current native result after this diagnosed cleanup.
+
+Source comparison against the pre-Phase-14 host confirms unchanged production
+view layout/drawRect, label strings/styles/wrapping, key mapping/repeat guard,
+focus-loss clear, fault text and timer pacing/input scheduling. Shared view
+setup moved intact behind separate interactive/background entry points.
+
+| UI row | Evidence and disposition |
+|---|---|
+| Empty/frame | Observed `waiting`: NOT_READY, visible waiting text, no fabricated raw frame/identity before completion and after reset. |
+| Loading/frame | Observed bounded timer progress, copy NOT_READY and complete transaction identities; public frame/partition assertions own partial-publication coverage. |
+| Loading/controls | Source-inherited mapping/repeat guard and cumulative input sampling; background startup bounded with no fallback. No physical key observation. |
+| Error/frame | Observed controlled production fault retains frame 6 and independently matching bitmap; separate malformed guest faults through the actual timer. |
+| Error/controls | Observed readable close/relaunch status, input cleared, timer stopped and instance released on close. |
+| Populated/frame | Observed twelve raw/state/bitmap checkpoints, 16 independent pixel samples each, actual production layout/drawRect/cacheDisplay with explicit sRGB destination. |
+| Long text/controls | Source-inherited objective/control/scope strings, word wrapping and existing size bounds; no new minimum-size foreground observation. |
+| Long text/status | Source-inherited bounded known statuses and existing wrapping; controlled fault status observed without a new unbounded text surface. |
+| Overflow/status | Source-inherited native bounds/wrapping and path-free statuses; captures contain project raster/chrome only. Software capture is not physical scanout. |
+
+Revisit retained input rows on key mapping, responder dispatch, repeat handling
+or input-sampling changes. Revisit layout/text rows on view/layout/font/color
+conversion/status changes or a platform/toolchain change. Revisit copied/runtime
+evidence on package/schema/resource/guest/frame-contract changes. Hardware,
+physical input/scanout and protected-asset observations need separate newly
+authorized access/rights; their absence is not an owner UAT request.
+
+## Settled current acceptance
+
+After the diagnosed cleanup, the sanitizer-only canonical retest passed in
+**46.908439 seconds**, with installed acceptance in **20.597989 seconds**.
+The unchanged-source native result (**22.550813 seconds**, installed
+**13.029269 seconds**) was reused. Both current records contain exactly 31
+running tests, no failures/skips, one install/relocation/primary external Release
+configure/build per mode, complete controls and exact package identity. Their
+copied payload is 193054 bytes, largest file 49491, within unchanged
+196608/65536 caps. Source Debug, copied Release/NDEBUG and instrumented routes
+remain distinct. Both background records contain twelve independent bitmap/
+raw/state observations and 111 callbacks with zero own unsafe events.
+
+All source, artifact, build/config, fixture, tool, schema, run/invocation,
+capture and package closures were revalidated through `validate_evidence`
+using the records' actual CTest owner/invocation. The standalone CLI correctly
+rejects a new parent; its planned invocation is therefore replaced by that
+read-only persisted-record API check, without changing stored ownership. The
+offline qualification mutation controls also pass separately for both build
+directories with their required `--build-dir` argument. This is a verification
+command correction, not relaxed validation or another native run.
+
+Current costs, authoritative report digests, observation boundaries and inherited
+evidence triggers are retained in the additive [qualification delta](../../../docs/qualification.md#phase-14-installed-and-background-graphics-qualification).
+No failed, skipped, synthetic or historical record counts as current acceptance.
