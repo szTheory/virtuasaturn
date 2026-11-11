@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 2
+open_count: 1
 waived_count: 0
-fixed_count: 10
+fixed_count: 11
 total_count: 12
-last_updated: 2026-11-11T02:03:57.319Z
+last_updated: 2026-11-11T02:04:34.564Z
 ---
 
 # Broken Windows Ledger
@@ -26,7 +26,7 @@ last_updated: 2026-11-11T02:03:57.319Z
 | 9 | 08 | deviation | .planning/milestones/v1.1-phases/08-guest-visible-smpc-pad/08-01-SUMMARY.md |  | Expansion tasks 2 and 3 have final passed coverage; separate pre-implementation RED records were not retained. | open |  | 2026-11-10T21:19:36.435Z |  |
 | 10 | 09 | deviation | src/host/macos/appkit_host.m |  | Closed during native policy verification: avoid side effects in AppKit MIN macro operands to prevent uneven-budget underflow. | fixed |  | 2026-11-10T22:30:01.851Z | 2026-11-10T22:31:01.916Z |
 | 11 | 09 | deviation | tests/appkit_host_runner.py |  | Resolved: repeated AppKit process startup exhausted wrapper deadline; group compatible native failures without removing checks. | fixed |  | 2026-11-10T22:31:17.073Z | 2026-11-10T22:31:26.004Z |
-| 12 | 11 | deviation | .planning/STATE.md |  | Resolved pre-execution STATE plan position parsing by adding numeric plan position before SDK advancement | open |  | 2026-11-11T02:03:57.319Z |  |
+| 12 | 11 | deviation | .planning/STATE.md |  | Resolved pre-execution STATE plan position parsing by adding numeric plan position before SDK advancement | fixed |  | 2026-11-11T02:03:57.319Z | 2026-11-11T02:04:34.564Z |
 
 ````json
 [
@@ -180,10 +180,10 @@ last_updated: 2026-11-11T02:03:57.319Z
     "file": ".planning/STATE.md",
     "line": null,
     "description": "Resolved pre-execution STATE plan position parsing by adding numeric plan position before SDK advancement",
-    "status": "open",
+    "status": "fixed",
     "reason": "",
     "recorded_at": "2026-11-11T02:03:57.319Z",
-    "resolved_at": null,
+    "resolved_at": "2026-11-11T02:04:34.564Z",
     "milestone": "v1.2"
   }
 ]
