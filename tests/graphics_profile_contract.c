@@ -36,12 +36,12 @@ static int metadata(void)
     CHECK(strcmp(profile.name,"direct-load-vdp1-graphics")==0);
     CHECK(!profile.retail_ipl_available && !profile.firmware_boot_available && !profile.disc_boot_available);
     CHECK(vs_graphics_profile_get(VS_PROFILE_DIRECT_LOAD_GRAPHICS,&info)==VS_OK);
-    CHECK(info.stage==0 && info.stage==VS_GRAPHICS_STAGE_BASELINE);
+    CHECK(info.stage==1 && info.stage==VS_GRAPHICS_STAGE_DRAWING && VS_GRAPHICS_STAGE_BASELINE==0);
     CHECK(info.time_policy==0 && info.time_policy==VS_GRAPHICS_TIME_SYNTHETIC);
     CHECK(info.order_policy==0 && info.order_policy==VS_GRAPHICS_ORDER_INPUT_SMPC_CPU_DEVICE);
     CHECK(info.memory_policy==0 && info.memory_policy==VS_GRAPHICS_MEMORY_LIVE_AFTER_CPU);
     CHECK(info.register_policy==0 && info.register_policy==VS_GRAPHICS_REGISTERS_ALIGNED_WORD_ONLY);
-    CHECK(!info.drawing_implemented && !info.composition_implemented && !info.audio_available &&
+    CHECK(info.drawing_implemented && !info.composition_implemented && !info.audio_available &&
           !info.retail_ipl_available && !info.firmware_boot_available && !info.disc_boot_available &&
           !info.interrupts_available && !info.hardware_timing_qualified);
     CHECK(info.eventual_video_format==1 && info.surface_width==512 && info.surface_height==256 &&
@@ -166,18 +166,85 @@ static int bus_baseline(void)
     cursor=count=0; store(0x05c00000,0x8000,1); emit(0x001b);
     const size_t fault_size=finish(image);
     CHECK(vs_instance_load_direct(m,image,fault_size,BASE,BASE)==VS_OK);
-    CHECK(vs_instance_advance(m,4096,&result)==VS_OK && result.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT &&
-          result.fault_kind==VS_GUEST_FAULT_DATA_RANGE && result.fault_address==0x05c00000);
+    CHECK(vs_instance_advance(m,4096,&result)==VS_OK && result.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(vs_instance_read_memory(m,0x05c00000,report,2)==VS_OK && report[0]==0x80 && !report[1]);
     CHECK(vs_instance_destroy(&m)==VS_OK); return 1;
+}
+
+/* Inline literal pools let long stress guests use the same public instruction path. */
+static uint8_t guest[65536];
+static size_t gp;
+static void op(uint16_t value) { guest[gp++]=(uint8_t)(value>>8);guest[gp++]=(uint8_t)value; }
+static void imm(unsigned reg,uint32_t value)
+{
+    if(gp&3U) op(9);
+    op((uint16_t)(0xd000U|(reg<<8)|1));op(0xa003);op(9);op(9);
+    op((uint16_t)(value>>16));op((uint16_t)value);
+}
+static void put(uint32_t address,uint32_t value,unsigned width)
+{imm(1,address);imm(0,value);op((uint16_t)(0x2100U|width));}
+static void get(uint32_t address,uint32_t destination,unsigned width)
+{imm(1,address);op((uint16_t)(0x6010U|width));imm(1,destination);op((uint16_t)(0x2100U|width));}
+static void delay(unsigned ticks) { for(unsigned i=0;i<ticks;++i) op(9); }
+static void sprite(unsigned record,uint16_t source,uint16_t size,uint16_t x,uint16_t y)
+{
+    const uint32_t a=0x05c00000U+record*32;
+    put(a+4,0x0028,1);put(a+8,source,1);put(a+10,size,1);put(a+12,x,1);put(a+14,y,1);
+}
+static void erase_config(uint16_t right)
+{put(0x05d00000,0,1);put(0x05d00006,0x83e0,1);put(0x05d00008,0,1);put(0x05d0000a,right,1);}
+static int launch(vs_instance **m)
+{
+    CHECK(gp<=sizeof guest);
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_GRAPHICS,m)==VS_OK);
+    CHECK(vs_instance_load_direct(*m,guest,gp,BASE,BASE)==VS_OK);return 1;
+}
+static int drain(vs_instance *m,unsigned chunk,vs_advance_result *r)
+{
+    for(unsigned calls=0;calls<1000000;++calls) {
+        CHECK(vs_instance_advance(m,chunk,r)==VS_OK);
+        if(r->stop_reason!=VS_ADVANCE_STOP_BUDGET_EXHAUSTED) return 1;
+    }
+    CHECK(0);return 0;
+}
+static int raw(vs_instance *m,uint32_t offset,uint16_t expected)
+{
+    uint8_t b[2];CHECK(vs_instance_read_memory(m,0x05c80000U+offset,b,2)==VS_OK);
+    CHECK(((uint16_t)b[0]<<8|b[1])==expected);return 1;
+}
+static int drawing_tracer(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
+    uint8_t report[8];
+    gp=0; sprite(0,0x100,0x0101,0,0);put(0x05c00020,0x8000,1);
+    put(0x05c00800,0x801f8000,2);erase_config(0x0200);
+    put(0x05d00004,1,1);delay(64);
+    get(0x05c80000,DEST,2);get(0x05d00010,DEST+4,1);
+    put(0x05d00002,2,1);delay(8);put(0x05d00002,3,1);op(0x001b);
+    CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(vs_instance_read_memory(m,DEST,report,6)==VS_OK);
+    const uint8_t expected[]={0x80,0x1f,0x80,0,0,2};
+    CHECK(memcmp(report,expected,6)==0);
+    CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.job==VS_GRAPHICS_JOB_CHANGED &&
+        w.front_surface==1 && w.drawing_surface==0 && w.edsr==2 &&
+        w.command_records==2 && w.command_words==32 && w.source_reads==8 && w.drawing_writes==2 &&
+        w.erase_pixels==8 && !w.composition_pixels && w.transaction_units==50 && w.total_device_units==50);
+    for(unsigned x=0;x<8;++x) CHECK(raw(m,x*2,0x83e0));
+    uint8_t *frame=malloc(FRAME_BYTES);vs_video_frame_info info,before;
+    CHECK(frame);memset(frame,0xa5,FRAME_BYTES);memset(&info,0x5a,sizeof info);before=info;
+    CHECK(vs_instance_copy_video_frame(m,frame,FRAME_BYTES,&info)==VS_NOT_READY && memcmp(&info,&before,sizeof info)==0);
+    for(size_t i=0;i<FRAME_BYTES;++i) CHECK(frame[i]==0xa5);
+    free(frame);CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
 }
 
 int main(void)
 {
-    const char *names[]={"profile 4 literal guest marker","exact graphics discovery","bounded calls and atomic outputs","canonical VDP2 and SMPC guest paths"};
-    int (*const tests[])(void)={literal_marker,metadata,bounds_and_outputs,bus_baseline};
+    const char *names[]={"profile 4 literal guest marker","exact graphics discovery","bounded calls and atomic outputs","canonical VDP2 and SMPC guest paths","guest drawing erase and ownership tracer"};
+    int (*const tests[])(void)={literal_marker,metadata,bounds_and_outputs,bus_baseline,drawing_tracer};
     int passed=1;
-    puts("TAP version 13\n1..4");
-    for(size_t i=0;i<4;++i) {int ok=tests[i](); printf("%s %zu - %s\n",ok?"ok":"not ok",i+1,names[i]);passed &= ok;}
+    printf("TAP version 13\n1..%zu\n",sizeof tests/sizeof tests[0]);
+    for(size_t i=0;i<sizeof tests/sizeof tests[0];++i) {int ok=tests[i](); printf("%s %zu - %s\n",ok?"ok":"not ok",i+1,names[i]);passed &= ok;}
     if (passed) puts("graphics_profile_contract: PASS");
     return passed ? 0 : 1;
 }

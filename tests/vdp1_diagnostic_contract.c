@@ -88,7 +88,7 @@ static int baseline(void)
     CHECK(vs_profile_get(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &profile) == VS_OK &&
           strcmp(profile.name, "direct-load-vdp1-graphics") == 0);
     CHECK(vs_graphics_profile_get(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &graphics) == VS_OK &&
-          graphics.stage == VS_GRAPHICS_STAGE_BASELINE && !graphics.drawing_implemented &&
+          graphics.stage == VS_GRAPHICS_STAGE_DRAWING && graphics.drawing_implemented &&
           !graphics.composition_implemented && graphics.ticks_per_call == 4096);
     const uint64_t one[] = {1}, eight[] = {8}, max[] = {4096}, irregular[] = {3,1,17,2,31};
     return partition(one, 1) && partition(eight, 1) && partition(max, 1) && partition(irregular, 5);

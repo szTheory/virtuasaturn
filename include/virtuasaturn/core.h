@@ -72,7 +72,12 @@ typedef enum {
     VS_GUEST_FAULT_DATA_RANGE,
     VS_GUEST_FAULT_UNKNOWN_OPCODE,
     VS_GUEST_FAULT_ILLEGAL_DELAY_SLOT,
-    VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION
+    VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION,
+    VS_GUEST_FAULT_GRAPHICS_COMMAND,
+    VS_GUEST_FAULT_GRAPHICS_CONFIGURATION,
+    VS_GUEST_FAULT_GRAPHICS_RANGE,
+    VS_GUEST_FAULT_GRAPHICS_TRANSITION,
+    VS_GUEST_FAULT_GRAPHICS_LIMIT
 } vs_guest_fault_kind;
 
 typedef struct {
@@ -104,7 +109,12 @@ typedef enum {
     VS_PROFILE_DIRECT_LOAD_GRAPHICS = 4
 } vs_profile_id;
 
-typedef enum { VS_GRAPHICS_STAGE_BASELINE = 0 } vs_graphics_stage;
+typedef enum { VS_GRAPHICS_STAGE_BASELINE = 0, VS_GRAPHICS_STAGE_DRAWING = 1 } vs_graphics_stage;
+typedef enum {
+    VS_GRAPHICS_JOB_IDLE = 0, VS_GRAPHICS_JOB_FETCH, VS_GRAPHICS_JOB_READ,
+    VS_GRAPHICS_JOB_WRITE, VS_GRAPHICS_JOB_DRAWN, VS_GRAPHICS_JOB_ERASE,
+    VS_GRAPHICS_JOB_ERASED, VS_GRAPHICS_JOB_CHANGED
+} vs_graphics_job;
 typedef enum { VS_GRAPHICS_TIME_SYNTHETIC = 0 } vs_graphics_time_policy;
 typedef enum { VS_GRAPHICS_ORDER_INPUT_SMPC_CPU_DEVICE = 0 } vs_graphics_order_policy;
 typedef enum { VS_GRAPHICS_MEMORY_LIVE_AFTER_CPU = 0 } vs_graphics_memory_policy;
@@ -135,6 +145,11 @@ typedef struct {
 typedef struct {
     uint64_t last_cpu_attempts, last_device_units;
     uint64_t total_cpu_attempts, total_device_units;
+    uint64_t command_records, command_words, source_reads, drawing_writes;
+    uint64_t erase_pixels, composition_pixels, transaction_units;
+    vs_graphics_job job;
+    uint32_t front_surface, drawing_surface;
+    uint32_t command_address, source_address, edsr;
 } vs_graphics_work_info;
 
 /* Profile 4 only; required pointers first, copied outputs unchanged on refusal.

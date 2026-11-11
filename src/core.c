@@ -55,6 +55,17 @@ struct vs_instance {
     uint64_t diagnostic_ticks;
     uint64_t instructions;
     vs_graphics_work_info graphics_work;
+    uint8_t vdp1_vram[0x80000];
+    uint8_t vdp1_surfaces[2][0x40000];
+    uint8_t vdp1_registers[0x12];
+    uint16_t vdp1_command[16], vdp1_pending;
+    uint32_t vdp1_word, vdp1_source, vdp1_width, vdp1_height;
+    uint32_t vdp1_x, vdp1_y, vdp1_pixel, vdp1_end_codes;
+    uint32_t vdp1_erase_x, vdp1_erase_y, vdp1_erase_width, vdp1_erase_height;
+    uint32_t vdp1_erase_pixel;
+    uint16_t vdp1_erase_fill;
+    uint32_t fault_device;
+    vs_guest_fault_kind graphics_access_fault;
     vs_guest_fault fault;
     uint32_t fault_cpu;
     uint32_t image_loaded;
@@ -446,6 +457,18 @@ static void clear_execution_state(vs_instance *instance)
     instance->image_loaded = UINT32_C(0);
     instance->instructions = 0;
     instance->graphics_work = (vs_graphics_work_info){0};
+    instance->graphics_work.drawing_surface = 1;
+    memset(instance->vdp1_vram, 0, sizeof instance->vdp1_vram);
+    memset(instance->vdp1_surfaces, 0, sizeof instance->vdp1_surfaces);
+    memset(instance->vdp1_registers, 0, sizeof instance->vdp1_registers);
+    memset(instance->vdp1_command, 0, sizeof instance->vdp1_command);
+    instance->vdp1_pending = instance->vdp1_erase_fill = 0;
+    instance->vdp1_word = instance->vdp1_source = instance->vdp1_width = instance->vdp1_height = 0;
+    instance->vdp1_x = instance->vdp1_y = instance->vdp1_pixel = instance->vdp1_end_codes = 0;
+    instance->vdp1_erase_x = instance->vdp1_erase_y = instance->vdp1_erase_width = 0;
+    instance->vdp1_erase_height = instance->vdp1_erase_pixel = 0;
+    instance->fault_device = 0;
+    instance->graphics_access_fault = VS_GUEST_FAULT_NONE;
     instance->fault_cpu = 0;
     (void)memset(instance->inputs, 0, sizeof(instance->inputs));
     instance->input_count = 0;
@@ -507,6 +530,7 @@ vs_status vs_instance_create(vs_profile_id profile_id, vs_instance **out_instanc
     }
 
     instance->profile_id = profile_id;
+    instance->graphics_work.drawing_surface = 1;
     instance->reset_generation = UINT64_C(0);
     *out_instance = instance;
     return VS_OK;
@@ -575,7 +599,8 @@ vs_status vs_graphics_profile_get(vs_profile_id profile_id, vs_graphics_profile_
     if (out_info == NULL) return VS_INVALID_ARGUMENT;
     if (profile_id != VS_PROFILE_DIRECT_LOAD_GRAPHICS) return VS_UNSUPPORTED;
     const vs_graphics_profile_info info = {
-        .stage = VS_GRAPHICS_STAGE_BASELINE,
+        .stage = VS_GRAPHICS_STAGE_DRAWING,
+        .drawing_implemented = 1,
         .time_policy = VS_GRAPHICS_TIME_SYNTHETIC,
         .order_policy = VS_GRAPHICS_ORDER_INPUT_SMPC_CPU_DEVICE,
         .memory_policy = VS_GRAPHICS_MEMORY_LIVE_AFTER_CPU,
@@ -908,11 +933,169 @@ static void complete_smpc(vs_instance *instance)
     instance->smpc_pending=0;
 }
 
+static int graphics_pending(const vs_instance *m)
+{
+    const vs_graphics_job job = m->graphics_work.job;
+    return job == VS_GRAPHICS_JOB_FETCH || job == VS_GRAPHICS_JOB_READ ||
+           job == VS_GRAPHICS_JOB_WRITE || job == VS_GRAPHICS_JOB_ERASE;
+}
+
+static const uint8_t *graphics_memory(const vs_instance *m, uint32_t address, size_t size)
+{
+    if (window_valid(address, size, UINT32_C(0x05c00000), sizeof m->vdp1_vram))
+        return m->vdp1_vram + (address - UINT32_C(0x05c00000));
+    if (window_valid(address, size, UINT32_C(0x05c80000), sizeof m->vdp1_surfaces[0]))
+        return m->vdp1_surfaces[m->graphics_work.drawing_surface] + (address - UINT32_C(0x05c80000));
+    return NULL;
+}
+
+static int graphics_register_write(vs_instance *m, uint32_t address, size_t size, uint32_t value)
+{
+    vs_graphics_work_info *w = &m->graphics_work;
+    const uint32_t offset = address - UINT32_C(0x05d00000);
+    vs_guest_fault_kind failure = VS_GUEST_FAULT_GRAPHICS_CONFIGURATION;
+    if (size != 2 || offset > 0x0a || (offset & 1)) goto refuse;
+    if (offset == 0 && value != 0) goto refuse;
+    if (offset == 4) {
+        if (value > 1) goto refuse;
+        failure = VS_GUEST_FAULT_GRAPHICS_TRANSITION;
+        if (value == 0) {
+            if (graphics_pending(m)) goto refuse;
+        } else {
+            if (w->job != VS_GRAPHICS_JOB_IDLE && w->job != VS_GRAPHICS_JOB_CHANGED) goto refuse;
+            const uint32_t front = w->front_surface, drawing = w->drawing_surface;
+            const uint32_t edsr = (w->edsr & 2U) >> 1;
+            const uint64_t last_cpu = w->last_cpu_attempts, last_device = w->last_device_units;
+            const uint64_t total_cpu = w->total_cpu_attempts, total_device = w->total_device_units;
+            *w = (vs_graphics_work_info){.last_cpu_attempts=last_cpu, .last_device_units=last_device,
+                .total_cpu_attempts=total_cpu, .total_device_units=total_device,
+                .front_surface=front, .drawing_surface=drawing, .edsr=edsr,
+                .job=VS_GRAPHICS_JOB_FETCH, .command_address=0x05c00000};
+            m->vdp1_word = 0;
+            write_u16_be(m->vdp1_registers + 0x10, (uint16_t)edsr);
+        }
+    } else if (offset == 2) {
+        if (value != 2 && value != 3) goto refuse;
+        failure = VS_GUEST_FAULT_GRAPHICS_TRANSITION;
+        if (value == 2) {
+            if (w->job != VS_GRAPHICS_JOB_DRAWN) goto refuse;
+            const uint16_t left = read_u16_be(m->vdp1_registers + 8);
+            const uint16_t right = read_u16_be(m->vdp1_registers + 10);
+            const uint32_t x = ((left >> 9) & 63U) * 8U, y = left & 511U;
+            const uint32_t end = (right >> 9) * 8U, bottom = right & 511U;
+            failure = VS_GUEST_FAULT_GRAPHICS_RANGE;
+            if (end <= x || end > 512 || bottom < y || bottom >= 256) goto refuse;
+            m->vdp1_erase_x=x; m->vdp1_erase_y=y;
+            m->vdp1_erase_width=end-x; m->vdp1_erase_height=bottom-y+1;
+            m->vdp1_erase_pixel=0;
+            m->vdp1_erase_fill=read_u16_be(m->vdp1_registers+6);
+            w->job=VS_GRAPHICS_JOB_ERASE;
+        } else {
+            if (w->job != VS_GRAPHICS_JOB_ERASED) goto refuse;
+            const uint32_t front=w->front_surface;
+            w->front_surface=w->drawing_surface; w->drawing_surface=front;
+            w->job=VS_GRAPHICS_JOB_CHANGED;
+        }
+    } else {
+        failure = VS_GUEST_FAULT_GRAPHICS_TRANSITION;
+        if (graphics_pending(m)) goto refuse;
+        failure = VS_GUEST_FAULT_GRAPHICS_RANGE;
+        if (offset == 8 && ((value & 0x8000U) || (value & 511U) >= 256)) goto refuse;
+        if (offset == 10 && ((value >> 9) == 0 || (value >> 9) > 64 || (value & 511U) >= 256)) goto refuse;
+    }
+    write_u16_be(m->vdp1_registers + offset, (uint16_t)value);
+    return 1;
+refuse:
+    m->graphics_access_fault = failure;
+    return 0;
+}
+
+static void graphics_fault(vs_instance *m, vs_guest_fault_kind kind, uint32_t address, uint32_t valid)
+{
+    record_fault(m, kind, 0, 0, 0, address, valid);
+    m->fault_device=1;
+}
+
+/* One unit per invocation; all noncharged transitions take constant work. */
+static void graphics_step(vs_instance *m)
+{
+    vs_graphics_work_info *w=&m->graphics_work;
+    if (!graphics_pending(m)) return;
+    uint64_t *category = w->job == VS_GRAPHICS_JOB_FETCH ? &w->command_words :
+        w->job == VS_GRAPHICS_JOB_READ ? &w->source_reads :
+        w->job == VS_GRAPHICS_JOB_WRITE ? &w->drawing_writes : &w->erase_pixels;
+    const uint64_t cap = w->job == VS_GRAPHICS_JOB_FETCH ? VS_GRAPHICS_COMMAND_WORDS_PER_LIST :
+        w->job == VS_GRAPHICS_JOB_READ ? VS_GRAPHICS_SOURCE_READS_PER_LIST :
+        w->job == VS_GRAPHICS_JOB_WRITE ? VS_GRAPHICS_DRAWING_WRITES_PER_LIST : VS_GRAPHICS_ERASE_PIXELS_PER_TRANSACTION;
+    const uint32_t address = w->job == VS_GRAPHICS_JOB_FETCH ? w->command_address + m->vdp1_word*2 :
+        w->job == VS_GRAPHICS_JOB_READ ? 0x05c00000U+m->vdp1_source+m->vdp1_pixel*2 : 0;
+    if (*category >= cap || w->transaction_units >= VS_GRAPHICS_UNITS_PER_TRANSACTION) {
+        graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_LIMIT, address, address != 0); return;
+    }
+    ++*category; ++w->transaction_units; ++w->total_device_units; ++w->last_device_units;
+    if (w->job == VS_GRAPHICS_JOB_FETCH) {
+        m->vdp1_command[m->vdp1_word++]=read_u16_be(m->vdp1_vram+(address-0x05c00000U));
+        if (m->vdp1_word != 16) return;
+        ++w->command_records;
+        const uint16_t *c=m->vdp1_command;
+        if (c[0] != 0 && c[0] != 0x8000) goto command_fault;
+        for (unsigned i=1;i<16;++i)
+            if ((c[0] == 0x8000 || (i!=2 && i!=4 && i!=5 && i!=6 && i!=7)) && c[i]) goto command_fault;
+        if (c[0] == 0x8000) {
+            w->edsr |= 2; write_u16_be(m->vdp1_registers+0x10,(uint16_t)w->edsr);
+            w->job=VS_GRAPHICS_JOB_DRAWN; return;
+        }
+        if (c[2] != 0x0028 || (c[5]&0xc000U)) goto command_fault;
+        m->vdp1_width=((c[5]>>8)&63U)*8; m->vdp1_height=c[5]&255U;
+        m->vdp1_source=(uint32_t)c[4]*8; m->vdp1_x=c[6]; m->vdp1_y=c[7];
+        const uint32_t pixels=m->vdp1_width*m->vdp1_height;
+        if (!pixels || pixels > VS_GRAPHICS_SOURCE_PIXELS_PER_SPRITE ||
+            m->vdp1_source > sizeof m->vdp1_vram || pixels*2 > sizeof m->vdp1_vram-m->vdp1_source ||
+            m->vdp1_x > 512 || m->vdp1_width > 512-m->vdp1_x ||
+            m->vdp1_y > 256 || m->vdp1_height > 256-m->vdp1_y) {
+            graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_RANGE, w->command_address, 1); return;
+        }
+        m->vdp1_pixel=m->vdp1_end_codes=0; w->source_address=0x05c00000U+m->vdp1_source;
+        w->job=VS_GRAPHICS_JOB_READ; return;
+    }
+    if (w->job == VS_GRAPHICS_JOB_ERASE) {
+        const uint32_t p=m->vdp1_erase_pixel++;
+        const uint32_t index=(m->vdp1_erase_y+p/m->vdp1_erase_width)*512+m->vdp1_erase_x+p%m->vdp1_erase_width;
+        write_u16_be(m->vdp1_surfaces[w->front_surface]+index*2,m->vdp1_erase_fill);
+        if (m->vdp1_erase_pixel == m->vdp1_erase_width*m->vdp1_erase_height) w->job=VS_GRAPHICS_JOB_ERASED;
+        return;
+    }
+    if (w->job == VS_GRAPHICS_JOB_READ) {
+        const uint16_t pixel=read_u16_be(m->vdp1_vram+m->vdp1_source+m->vdp1_pixel*2);
+        w->source_address=address;
+        if (pixel && pixel < 0x7fff) {graphics_fault(m,VS_GUEST_FAULT_GRAPHICS_COMMAND,address,1);return;}
+        if (pixel & 0x8000U) {m->vdp1_pending=pixel;w->job=VS_GRAPHICS_JOB_WRITE;return;}
+        if (pixel == 0x7fff && ++m->vdp1_end_codes == 2)
+            m->vdp1_pixel += m->vdp1_width-1-m->vdp1_pixel%m->vdp1_width;
+    } else {
+        const uint32_t index=(m->vdp1_y+m->vdp1_pixel/m->vdp1_width)*512+m->vdp1_x+m->vdp1_pixel%m->vdp1_width;
+        write_u16_be(m->vdp1_surfaces[w->drawing_surface]+index*2,m->vdp1_pending);
+    }
+    ++m->vdp1_pixel;
+    if (m->vdp1_pixel % m->vdp1_width == 0) m->vdp1_end_codes=0;
+    if (m->vdp1_pixel == m->vdp1_width*m->vdp1_height) {
+        w->command_address+=32; m->vdp1_word=0; w->job=VS_GRAPHICS_JOB_FETCH;
+    } else w->job=VS_GRAPHICS_JOB_READ;
+    return;
+command_fault:
+    graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_COMMAND, w->command_address, 1);
+}
+
 /* A full guest data access must fit one admitted RAM, VRAM, or register span. */
 static const uint8_t *data_pointer(const vs_instance *instance, uint32_t address,
                                   size_t size, int write)
 {
     if (is_direct_load_profile(instance->profile_id)) {
+        if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS) {
+            const uint8_t *graphics=graphics_memory(instance,address,size);
+            if (graphics && (!write || window_valid(address,size,0x05c00000,0x80000))) return graphics;
+            if (!write && address == 0x05d00010 && size == 2) return instance->vdp1_registers+0x10;
+        }
         const uint8_t *pointer = direct_load_ram_pointer(instance, address, size);
         if (pointer != NULL) return pointer;
         pointer = smpc_read(instance, address, size);
@@ -958,6 +1141,17 @@ static int write_guest_data(vs_instance *instance, uint32_t address, size_t size
 
     if (is_direct_load_profile(instance->profile_id)) {
         const uint8_t *ram_pointer = direct_load_ram_pointer(instance, address, size);
+        if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS) {
+            if (address >= 0x05d00000 && address < 0x05d00100)
+                return graphics_register_write(instance,address,size,value);
+            if (window_valid(address,size,0x05c00000,sizeof instance->vdp1_vram)) {
+                destination=instance->vdp1_vram+(address-0x05c00000);
+                if (size==1) destination[0]=(uint8_t)value;
+                else if (size==2) write_u16_be(destination,(uint16_t)value);
+                else write_u32_be(destination,value);
+                return 1;
+            }
+        }
         if (address >= UINT32_C(0x20100000) && address <= UINT32_C(0x201000ff))
             return smpc_write(instance, address, size, value);
         if (ram_pointer != NULL) {
@@ -1069,6 +1263,8 @@ vs_status vs_instance_read_memory(const vs_instance *instance,
     source=is_direct_load_profile(instance->profile_id) ?
            direct_load_ram_pointer(instance, address, size) :
            data_pointer(instance,address,size,0);
+    if (!source && instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS)
+        source=graphics_memory(instance,address,size);
     if (source == NULL) return VS_INVALID_ARGUMENT;
     if (size != 0U) {
         (void)memcpy(destination, source, size);
@@ -1225,15 +1421,15 @@ alignment_fault:
     record_fault(instance, VS_GUEST_FAULT_DATA_ALIGNMENT, pc, opcode, 1, address, 1);
     return;
 range_fault:
-    record_fault(instance, VS_GUEST_FAULT_DATA_RANGE, pc, opcode, 1, address, 1);
+    record_fault(instance, instance->graphics_access_fault != VS_GUEST_FAULT_NONE ?
+                 instance->graphics_access_fault : VS_GUEST_FAULT_DATA_RANGE, pc, opcode, 1, address, 1);
 }
 
 static int terminal_waiting(const vs_instance *instance)
 {
     if (!instance->cpus[0].waiting_for_interrupt) return 0;
     if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS)
-        /* Phase 12 adds actual device jobs to this quiescence predicate. */
-        return instance->input_count == 0 && !instance->smpc_pending;
+        return instance->input_count == 0 && !instance->smpc_pending && !graphics_pending(instance);
     if (instance->profile_id!=VS_PROFILE_SHARED_DIAGNOSTIC) return 1;
     return instance->cpus[1].waiting_for_interrupt &&
            instance->input_count==0 && !instance->transfer_pending;
@@ -1254,13 +1450,14 @@ vs_status vs_instance_advance(vs_instance *instance,
     if (tick_budget>UINT64_MAX-instance->diagnostic_ticks ||
         (shared && 2*tick_budget>UINT64_MAX-instance->instructions) ||
         (direct_load && tick_budget>UINT64_MAX-instance->instructions)) return VS_OVERFLOW;
-    /* Reserve the full potential work before all guest stop paths; the engine
-     * is absent, so reservation is checked capacity, never completed work. */
+    /* Full potential work preflight precedes every stop path; counts stay actual. */
     if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS &&
         (tick_budget > UINT64_MAX-instance->graphics_work.total_cpu_attempts ||
          tick_budget > UINT64_MAX-instance->graphics_work.total_device_units)) return VS_OVERFLOW;
     result.requested_ticks=tick_budget;
     result.stop_reason=VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
+    if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS)
+        instance->graphics_work.last_device_units=0;
     if (tick_budget!=0) {
         if (!instance->image_loaded) result.stop_reason=VS_ADVANCE_STOP_NO_IMAGE;
         else if (instance->fault.kind!=VS_GUEST_FAULT_NONE)
@@ -1300,6 +1497,8 @@ vs_status vs_instance_advance(vs_instance *instance,
                     break;
                 }
             }
+            if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS &&
+                instance->fault.kind == VS_GUEST_FAULT_NONE) graphics_step(instance);
             ++instance->diagnostic_ticks;
             ++result.consumed_ticks;
             if (instance->profile_id == VS_PROFILE_DIRECT_LOAD &&
@@ -1320,12 +1519,12 @@ vs_status vs_instance_advance(vs_instance *instance,
     result.total_instructions=(shared || direct_load)?instance->instructions:0;
     if (result.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT) {
         copy_fault_to_result(&instance->fault,&result);
+        if (instance->fault_device) result.fault_pc_valid=0;
         result.fault_cpu_valid=shared?1U:0U;
         result.fault_cpu=shared?instance->fault_cpu:0U;
     }
     if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS) {
         instance->graphics_work.last_cpu_attempts = result.consumed_instructions;
-        instance->graphics_work.last_device_units = 0;
         instance->graphics_work.total_cpu_attempts += result.consumed_instructions;
     }
     *out_result=result;
