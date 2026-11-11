@@ -299,6 +299,26 @@ if(BUILD_TESTING)
 
     add_executable(vdp2_frame_contract tests/vdp2_frame_contract.c)
     add_executable(original_game_contract tests/original_game_contract.c)
+    add_executable(original_graphics_game_contract tests/original_graphics_game_contract.c)
+    target_link_libraries(original_graphics_game_contract PRIVATE virtuasaturn)
+    target_compile_definitions(original_graphics_game_contract PRIVATE
+        VS_BUILD_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+        VS_BUILD_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+        VS_BUILD_CONFIGURATION="$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,unspecified>")
+    set(ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/original-four-cell-graphics")
+    add_custom_command(OUTPUT "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/program.bin"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
+            --fixture original-four-cell-graphics --output-dir "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}" --verify --self-test
+        DEPENDS scripts/build_sh2_tracer.py tests/fixtures/original-four-cell-graphics/program.s
+            tests/fixtures/original-four-cell-graphics/manifest.json tests/fixtures/sh2-tracer/workram-h.ld
+            ${SH2_TRACER_TOOL_DEPENDENCIES}
+        VERBATIM)
+    add_custom_target(original_graphics_game_fixture DEPENDS "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/program.bin")
+    add_dependencies(original_graphics_game_contract original_graphics_game_fixture)
+    add_test(NAME original_graphics_game COMMAND original_graphics_game_contract --fixture
+        "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/program.bin")
+    set_tests_properties(original_graphics_game PROPERTIES TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "\"status\":\"pass\"")
     target_link_libraries(original_game_contract PRIVATE virtuasaturn)
     target_compile_definitions(original_game_contract PRIVATE
         VS_BUILD_COMPILER_ID="${CMAKE_C_COMPILER_ID}"

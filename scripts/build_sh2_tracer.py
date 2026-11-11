@@ -23,6 +23,10 @@ sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_SPECS = {
+    "original-four-cell-graphics": {
+        "directory": ROOT / "tests/fixtures/original-four-cell-graphics",
+        "linker": ROOT / "tests/fixtures/sh2-tracer/workram-h.ld",
+    },
     "vdp1-diagnostic": {
         "directory": ROOT / "tests/fixtures/vdp1-diagnostic",
         "linker": ROOT / "tests/fixtures/sh2-tracer/workram-h.ld",
@@ -761,10 +765,40 @@ def validate_manifest(manifest: dict[str, object], source: bytes, linker: bytes,
         validate_vdp2_manifest(manifest, source, linker)
     elif fixture == "smpc-pad":
         validate_smpc_manifest(manifest, source, linker)
+    elif fixture == "original-four-cell-graphics":
+        validate_graphics_game_manifest(manifest, source, linker)
     elif fixture == "original-game":
         validate_game_manifest(manifest, source, linker)
     else:
         raise AdmissionError("unsupported_fixture")
+
+
+def validate_graphics_game_manifest(manifest: dict[str, object], source: bytes, linker: bytes) -> None:
+    require(manifest.get("schema_version") == 1 and
+            manifest.get("fixture_name") == "original-four-cell-graphics", "graphics_game_identity")
+    identity = manifest.get("source_identity")
+    require(isinstance(identity, dict) and identity.get("program") ==
+            "tests/fixtures/original-four-cell-graphics/program.s" and
+            identity.get("program_sha256") == sha256_bytes(source) and
+            identity.get("linker_script") == "tests/fixtures/sh2-tracer/workram-h.ld" and
+            identity.get("linker_script_sha256") == sha256_bytes(linker), "graphics_game_source_identity")
+    provenance = manifest.get("toolchain_provenance")
+    require(isinstance(provenance, dict) and provenance.get("version") == EXPECTED_VERSION and
+            provenance.get("archive_sha256") ==
+            "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff", "graphics_game_tool_identity")
+    observed_tool_hashes(manifest, required=True)
+    require(manifest.get("expected_output") == {"initial": [1,0,0,0], "won": [3,13,3,1],
+            "colors": [0,31744,32767,1023,1057,992]}, "graphics_game_oracle")
+    require(manifest.get("vdp2_configuration") == VDP2_REGISTER_TUPLE, "graphics_game_tuple")
+    require(manifest.get("execution_contract") == {
+        "fixed_input_start":2097152, "input_step_ticks":524288, "schedule_checkpoints":49,
+        "max_total_ticks":27787264, "max_per_advance_dispatches":4096,
+        "erase_wait_iterations":23894, "composition_wait_iterations":23894,
+        "wait_loop_instructions":3, "erase_pixels":71680, "composition_pixels":71680},
+        "graphics_game_timing")
+    record = manifest.get("semantic_record")
+    require(isinstance(record, dict) and record.get("base") == "0x06020400" and
+            record.get("initial") == [0x56534747,1,1,0,0,0,0,1], "graphics_game_record")
 
 
 def validate_game_manifest(manifest: dict[str, object], source: bytes, linker: bytes) -> None:
@@ -840,7 +874,7 @@ def verify_product(directory: Path, manifest: dict[str, object], versions: dict[
         return verify_vdp1_product(directory, manifest, versions)
     if fixture == "vdp2-frame":
         return verify_vdp2_product(directory, manifest, versions)
-    if fixture in ("smpc-pad", "original-game"):
+    if fixture in ("smpc-pad", "original-game", "original-four-cell-graphics"):
         binary = bounded_read(directory / "program.bin", IMAGE_CAPACITY)
         layout = parse_layout(bounded_text(directory / "program.map"), len(binary))
         validate_layout(layout)
@@ -1186,7 +1220,7 @@ def main(argv: list[str] | None = None) -> int:
         manifest_bytes = bounded_read(manifest_path, INPUT_LIMIT)
         manifest = parse_manifest(manifest_bytes)
         validate_manifest(manifest, source, linker, args.fixture)
-        observed = observed_tool_hashes(manifest, required=(args.fixture in ("original-game", "vdp1-diagnostic")))
+        observed = observed_tool_hashes(manifest, required=(args.fixture in ("original-game", "original-four-cell-graphics", "vdp1-diagnostic")))
         versions, tool_identities = inspect_tools(paths, observed)
         build_once(output, paths, args.fixture)
         first = verify_product(output, manifest, versions, args.fixture) if args.verify else None
@@ -1219,7 +1253,7 @@ def main(argv: list[str] | None = None) -> int:
                 self_tests = run_self_tests({"layout": first["layout"],
                     "map": bounded_text(output / "program.map"),
                     "readelf": bounded_text(output / "readelf.txt"),"raw_size": first["binary_size"]})
-                for field in (("initial", "colors") if args.fixture == "original-game" else ("report", "pixels")):
+                for field in (("initial", "colors") if args.fixture in ("original-game", "original-four-cell-graphics") else ("report", "pixels")):
                     mutated = json.loads(json.dumps(manifest))
                     mutated["expected_output"][field] = None
                     try:

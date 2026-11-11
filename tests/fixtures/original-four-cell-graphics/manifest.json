@@ -1,0 +1,325 @@
+{
+  "schema_version": 1,
+  "fixture_name": "original-four-cell-graphics",
+  "scope": "Separate original sprite graphics game; direct-load graphics software evidence only",
+  "source_identity": {
+    "program": "tests/fixtures/original-four-cell-graphics/program.s",
+    "program_sha256": "4187836b44683ec221e3933d021e176a28c6e98051d43e000c531ae2682f5251",
+    "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
+    "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
+    "authorship": "Original assembly and literal pixel values authored for this project; no SDK, firmware, retail disc, save, or third-party fixture content is included.",
+    "local_use_authority": "Project owner authorized local development and verification use in this repository.",
+    "rights_status": "This statement is not legal clearance or proof of ownership. The project license and public redistribution status for this source and its assembled output remain undecided; no public license grant is made here.",
+    "redistribution": "This provenance record does not make a public license grant for the fixture or its assembled output.",
+    "reuse": "Four-cell rules and SMPC edge decoding reused from project-authored tests/fixtures/original-game/program.s at 89cb9f6350f58942aed7a1fa497b26625632102198fd2af00360757426ca9533; original remains unchanged. Commands and procedural plus/diamond/pip/bar data are original to this variant."
+  },
+  "toolchain_provenance": {
+    "name": "GNU Binutils sh-elf",
+    "version": "2.47.20260726",
+    "source_archive": "binutils-2.47.tar.xz",
+    "archive_url": "https://sourceware.org/pub/binutils/releases/binutils-2.47.tar.xz",
+    "archive_sha256": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+    "signature_trust": {
+      "detached_signature": "Verified locally against the GNU keyring used by the recorded tool research.",
+      "signer_fingerprint": "3A24BC1E8FB409FA9F14371813FCEF89DD9E3C4F",
+      "local_key_trust": "unknown"
+    },
+    "local_use": "Reuses the already-built repository-local tools. The builder performs no network access, download, install, or fallback assembler selection.",
+    "local_executable_identity_scope": "Historical observed local executable bytes, not universal portability pins. Rebuilt executables can differ with host, compiler and build paths. Build evidence measures each selected regular file before invocation and records its size, SHA-256 and comparison with this set; a different hash is a different selected identity, even with the same version.",
+    "admission_policy": "Expected tool version and declared source/recipe, plus verified emitted image/ELF identities, opcodes, maps and repeat-build reproducibility. Historical executable hashes are compared and reported, not enforced as portable admission gates.",
+    "identity_trust_limits": "An exact local-profile match establishes equality with these observed bytes only. Selected-file hashes do not authenticate source/archive correspondence, invoked libraries or delegated tools, prevent concurrent replacement, establish security isolation or change the unknown local key trust recorded above.",
+    "local_executable_sha256": {
+      "gas/as-new": "2f88584bb41ed4912935835042bacd94d48e24c7003dc37e3a358179881293e9",
+      "ld/ld-new": "d5859f8bbef420127f54af0f79ab647284023ae757f1d1d2087a2ae112793e06",
+      "binutils/objcopy": "08fcbfcfb36f4568ee2848df541ee5bb41922f753bdccf5f09fd0b8a129fcd22",
+      "binutils/objdump": "1ee49a9424e01de6ef92f58539109383bc9bb931ba616ba8a1f2dc8083505bbb",
+      "binutils/readelf": "87c644b02e7ab1d5ac81b4e77a8aa262f149e3cec652a7dcb7a6aa64aae66d90"
+    }
+  },
+  "recipe": {
+    "assembler": [
+      "as-new",
+      "--big",
+      "--isa=sh2",
+      "-o",
+      "program.o",
+      "program.s"
+    ],
+    "linker": [
+      "ld-new",
+      "-EB",
+      "--build-id=none",
+      "-T",
+      "tests/fixtures/sh2-tracer/workram-h.ld",
+      "-Map=program.map",
+      "-o",
+      "program.elf",
+      "program.o"
+    ],
+    "raw_image": [
+      "objcopy",
+      "-O",
+      "binary",
+      "-S",
+      "program.elf",
+      "program.bin"
+    ],
+    "inspection": [
+      "objdump -h -d",
+      "readelf -h -l -r -s"
+    ],
+    "offline_reproducibility": "The builder assembles and links twice in separate output subdirectories and requires identical ELF and raw-image digests."
+  },
+  "memory_contract": {
+    "elf_entry": "0x06004000",
+    "image_region_start": "0x06004000",
+    "image_capacity_bytes": 65536,
+    "direct_workram_h_canonical": [
+      "0x06000000",
+      "0x060fffff"
+    ],
+    "direct_workram_h_cache_through_alias": [
+      "0x26000000",
+      "0x260fffff"
+    ],
+    "vdp2_vram_canonical": [
+      "0x05e00000",
+      "0x05e3ffff"
+    ],
+    "vdp2_registers_canonical": [
+      "0x05f80000",
+      "0x05f800ff"
+    ],
+    "stack_range": [
+      "0x060f0000",
+      "0x06100000"
+    ],
+    "stack_bytes": 65536,
+    "image_identity": {
+      "program_bin_bytes": 7104,
+      "program_bin_sha256": "e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add",
+      "program_elf_sha256": "5eb6f68ebf8408a76968e9131d41d8000718f93005124ace931af917ac37500f"
+    }
+  },
+  "execution_contract": {
+    "fixed_input_start": 2097152,
+    "input_step_ticks": 524288,
+    "schedule_checkpoints": 49,
+    "max_total_ticks": 27787264,
+    "max_per_advance_dispatches": 4096,
+    "erase_wait_iterations": 23894,
+    "composition_wait_iterations": 23894,
+    "wait_loop_instructions": 3,
+    "erase_pixels": 71680,
+    "composition_pixels": 71680
+  },
+  "vdp2_configuration": {
+    "tvmd": "0x8000",
+    "ramctl": "0x0000",
+    "cyca0l": "0x44ef",
+    "cyca0u": "0xffff",
+    "bgon": "0x0101",
+    "chctla": "0x0032",
+    "mpofn": "0x0000",
+    "prina": "0x0001",
+    "scroll_words": "zero at 0x70, 0x72, 0x74, and 0x76",
+    "x_increment_16_16": "0x00010000",
+    "y_increment_16_16": "0x00010000"
+  },
+  "expected_output": {
+    "initial": [
+      1,
+      0,
+      0,
+      0
+    ],
+    "won": [
+      3,
+      13,
+      3,
+      1
+    ],
+    "colors": [
+      0,
+      31744,
+      32767,
+      1023,
+      1057,
+      992
+    ]
+  },
+  "source_citations": [
+    {
+      "title": "Sega Saturn VDP2 User's Manual ST-58-R2-060194",
+      "url": "https://antime.kapsi.fi/sega/files/ST-058-R2-060194.pdf",
+      "sections": [
+        "1.2",
+        "2.1-2.4",
+        "3.2-3.3",
+        "4.1",
+        "4.5-4.6",
+        "10.2",
+        "11.1",
+        "15.2-15.3"
+      ],
+      "use": "Address aliases, bank partition, register fields, bitmap format, cycle allocation, pixel bit layout, and documented dimensions; no manual content is reproduced."
+    },
+    {
+      "title": "Sega SCU User's Manual ST-97-R5-072694",
+      "url": "https://antime.kapsi.fi/sega/files/ST-097-R5-072694.pdf",
+      "sections": [
+        "1.2"
+      ],
+      "use": "Canonical and cache-through memory windows; this fixture uses canonical VDP2 addresses."
+    },
+    {
+      "title": "Renesas SH-1/SH-2/SH-DSP Software Manual Rev. 5.00",
+      "url": "https://www.renesas.com/en/document/mas/sh-1sh-2sh-dsp-software-manual",
+      "sections": [
+        "3.2",
+        "6.1.2",
+        "6.1.10",
+        "6.1.13",
+        "6.1.16",
+        "6.1.33-34",
+        "6.1.52",
+        "6.1.61",
+        "4.2",
+        "6.1.70"
+      ],
+      "use": "SH-2 instruction forms and big-endian memory layout for the authored guest."
+    },
+    {
+      "title": "Sega SMPC Users Manual ST-169-R1",
+      "url": "https://antime.kapsi.fi/sega/files/ST-169-R1-072694.pdf",
+      "sections": [
+        "1.2",
+        "2.2 Figure 2.4",
+        "3.1-3.3 Table 3.18"
+      ],
+      "use": "Byte addresses, issue order and active-low digital pad report; no manual content reproduced."
+    }
+  ],
+  "evidence_limits": [
+    "Synthetic ticks, charged work and fixed input cadence are software-model policy, not hardware timing.",
+    "Literal public semantic/pixel checks and full-frame partition equality establish observed software behavior only.",
+    "Source/product hashes identify bytes, not rights or correctness; local authority only, no public license grant.",
+    "No protected assets, hardware, firmware, native or installed qualification; Phase14 owns background host acceptance."
+  ],
+  "command": {
+    "sf": 1,
+    "ireg": [
+      0,
+      202,
+      240
+    ],
+    "comreg": 16
+  },
+  "semantic_record": {
+    "base": "0x06020400",
+    "word_bytes": 4,
+    "byte_order": "big-endian",
+    "words": [
+      "ready 0x56534747",
+      "layout version 1",
+      "player cell",
+      "collected cell mask",
+      "collected count",
+      "phase: 0 playing, 1 won",
+      "previous relevant logical buttons (Left=4 Right=8 Start=16 A=32)",
+      "completed sample counter"
+    ],
+    "initial": [
+      1448298311,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    "counter_policy": "Initial drawing completes sample 1; each complete publish increments once. Start resets counter before completing its restart iteration (publishes 1), preserves all currently held relevant bits, and later held samples increase the counter without restarting. Core time continues."
+  },
+  "raster_contract": {
+    "backing": "512x256 RGB555 big-endian; visible crop 320x224",
+    "black": 0,
+    "lane": {
+      "x": [
+        32,
+        96,
+        160,
+        224
+      ],
+      "y": 128,
+      "width": 48,
+      "height": 32,
+      "color": 31744
+    },
+    "player": {
+      "x": "cell lane x +16",
+      "y": 160,
+      "width": 16,
+      "height": 16,
+      "color": 32767,
+      "shape": "plus: columns4..11 or rows4..11, transparent corners"
+    },
+    "tokens": {
+      "cells": [
+        0,
+        2,
+        3
+      ],
+      "x": "cell lane x +20",
+      "y": 112,
+      "width": 8,
+      "height": 8,
+      "color": 1023,
+      "shape": "diamond row widths2/4/6/8/8/6/4/2"
+    },
+    "pips": {
+      "x": [
+        136,
+        152,
+        168
+      ],
+      "y": 32,
+      "width": 8,
+      "height": 8,
+      "inactive": 1057,
+      "collected": 992
+    },
+    "win_bar": {
+      "x": 64,
+      "y": 64,
+      "width": 64,
+      "height": 16,
+      "color": 992
+    }
+  },
+  "expectation_provenance": {
+    "kind": "Independent authored rules and literal geometry/colors, not emulator-learned output",
+    "source": "tests/original_graphics_game_contract.c: independent schedule and pixel literals",
+    "rules": "Start cell 1; tokens cells 0/2/3; rising movement clamps, opposing cancels, movement before A; Start edge priority; three tokens wins; won terminal until Start",
+    "comparison": "All eight semantic words and full raw frame payload/identity match fresh whole/uneven runs; representative literal pixels check meaning; restart raster equals initial while time continues."
+  },
+  "components": [
+    {
+      "component": "program.s and rectangle data",
+      "origin": "Original project-authored SH-2 source and literal colors/geometry; no external assets, SDK, fonts, firmware, games or saves"
+    },
+    {
+      "component": "workram-h.ld",
+      "origin": "Original project-authored shared linker from sh2-tracer; unchanged"
+    },
+    {
+      "component": "program.o, program.elf, program.bin, map and listing",
+      "origin": "Generated solely from declared original source/linker with offline GNU tools; generated files stay in ignored build output"
+    },
+    {
+      "component": "GNU build tools",
+      "origin": "Separately built GNU Binutils archive identified above; not linked into the game"
+    }
+  ],
+  "local_review": "Source and component inspection observes only project-authored instructions/data and existing original linker; source/manual correspondence is semantic review, not automated ownership proof. Local original work is authorized; public license, first publication and redistribution remain undecided."
+}

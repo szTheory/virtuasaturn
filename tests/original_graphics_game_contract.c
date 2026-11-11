@@ -44,7 +44,11 @@ static int advance(vs_instance *m,uint64_t *tick,uint64_t end,int split) {
         *tick=r.total_ticks;
         if(!split)consumed_ticks=*tick;
         fault_kind=(unsigned)r.fault_kind;
-        if(r.consumed_ticks!=n||r.fault_kind!=VS_GUEST_FAULT_NONE)return 0;
+        if(r.consumed_ticks!=n||r.fault_kind!=VS_GUEST_FAULT_NONE) {
+            fprintf(stderr,"advance fault kind=%u pc=%08x address=%08x tick=%" PRIu64 "\n",
+                    (unsigned)r.fault_kind,r.fault_pc,r.fault_address,r.total_ticks);
+            return 0;
+        }
     } return 1;
 }
 static int pixels(const uint8_t *p,unsigned cell,unsigned mask,unsigned count,unsigned won,int wrong) {
