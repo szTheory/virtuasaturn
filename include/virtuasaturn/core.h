@@ -20,6 +20,20 @@
 #define VS_MEDIA_SECTOR_BYTES ((size_t)2048)
 #define VS_MEDIA_REQUEST_SECTORS UINT64_C(4)
 
+/* Synthetic graphics-model quotas, not hardware capacities or cycle counts. */
+#define VS_GRAPHICS_TICKS_PER_CALL UINT64_C(4096)
+#define VS_GRAPHICS_CPU_ATTEMPTS_PER_TICK UINT64_C(1)
+#define VS_GRAPHICS_DEVICE_UNITS_PER_TICK UINT64_C(1)
+#define VS_GRAPHICS_DEVICE_UNITS_PER_CALL UINT64_C(4096)
+#define VS_GRAPHICS_COMMAND_RECORDS_PER_LIST UINT64_C(256)
+#define VS_GRAPHICS_COMMAND_WORDS_PER_LIST UINT64_C(4096)
+#define VS_GRAPHICS_SOURCE_PIXELS_PER_SPRITE UINT64_C(65536)
+#define VS_GRAPHICS_SOURCE_READS_PER_LIST UINT64_C(131072)
+#define VS_GRAPHICS_DRAWING_WRITES_PER_LIST UINT64_C(131072)
+#define VS_GRAPHICS_ERASE_PIXELS_PER_TRANSACTION UINT64_C(131072)
+#define VS_GRAPHICS_COMPOSITION_PIXELS_PER_TRANSACTION UINT64_C(71680)
+#define VS_GRAPHICS_UNITS_PER_TRANSACTION UINT64_C(468992)
+
 /* These diagnostic limits are model bounds, not Saturn memory or timing specs. */
 
 /*
@@ -86,8 +100,47 @@ typedef struct {
 typedef enum {
     VS_PROFILE_DIRECT_DIAGNOSTIC = 1,
     VS_PROFILE_SHARED_DIAGNOSTIC = 2,
-    VS_PROFILE_DIRECT_LOAD = 3
+    VS_PROFILE_DIRECT_LOAD = 3,
+    VS_PROFILE_DIRECT_LOAD_GRAPHICS = 4
 } vs_profile_id;
+
+typedef enum { VS_GRAPHICS_STAGE_BASELINE = 0 } vs_graphics_stage;
+typedef enum { VS_GRAPHICS_TIME_SYNTHETIC = 0 } vs_graphics_time_policy;
+typedef enum { VS_GRAPHICS_ORDER_INPUT_SMPC_CPU_DEVICE = 0 } vs_graphics_order_policy;
+typedef enum { VS_GRAPHICS_MEMORY_LIVE_AFTER_CPU = 0 } vs_graphics_memory_policy;
+typedef enum { VS_GRAPHICS_REGISTERS_ALIGNED_WORD_ONLY = 0 } vs_graphics_register_policy;
+typedef enum {
+    VS_VIDEO_FORMAT_NONE = 0,
+    /* Packed Saturn-layout RGB555 words in big-endian byte order. */
+    VS_VIDEO_FORMAT_RGB555_BE = 1
+} vs_video_format;
+
+typedef struct {
+    vs_graphics_stage stage;
+    vs_graphics_time_policy time_policy;
+    vs_graphics_order_policy order_policy;
+    vs_graphics_memory_policy memory_policy;
+    vs_graphics_register_policy register_policy;
+    uint32_t drawing_implemented, composition_implemented;
+    uint32_t audio_available, retail_ipl_available, firmware_boot_available;
+    uint32_t disc_boot_available, interrupts_available, hardware_timing_qualified;
+    vs_video_format eventual_video_format;
+    uint32_t surface_width, surface_height, visible_width, visible_height;
+    uint64_t ticks_per_call, cpu_attempts_per_tick, device_units_per_tick, device_units_per_call;
+    uint64_t command_records_per_list, command_words_per_list, source_pixels_per_sprite;
+    uint64_t source_reads_per_list, drawing_writes_per_list, erase_pixels_per_transaction;
+    uint64_t composition_pixels_per_transaction, units_per_transaction;
+} vs_graphics_profile_info;
+
+typedef struct {
+    uint64_t last_cpu_attempts, last_device_units;
+    uint64_t total_cpu_attempts, total_device_units;
+} vs_graphics_work_info;
+
+/* Profile 4 only; required pointers first, copied outputs unchanged on refusal.
+ * Work is last accepted advance and lifetime since reset/load, not reservation. */
+vs_status vs_graphics_profile_get(vs_profile_id profile_id, vs_graphics_profile_info *out_info);
+vs_status vs_instance_graphics_work_get(const vs_instance *instance, vs_graphics_work_info *out_info);
 
 typedef struct {
     uint64_t timestamp;
@@ -115,12 +168,6 @@ typedef struct {
     uint32_t firmware_boot_available;
     uint32_t disc_boot_available;
 } vs_profile_info;
-
-typedef enum {
-    VS_VIDEO_FORMAT_NONE = 0,
-    /* Packed Saturn-layout RGB555 words in big-endian byte order. */
-    VS_VIDEO_FORMAT_RGB555_BE = 1
-} vs_video_format;
 
 typedef enum {
     VS_AUDIO_FORMAT_NONE = 0
@@ -218,7 +265,7 @@ vs_status vs_instance_load(vs_instance *instance,
                            size_t size,
                            uint32_t load_address,
                            uint32_t entry_address);
-/* Direct-load profile only: copies a nonempty even image into canonical
+/* Direct-load profiles 3 and 4: copies a nonempty even image into canonical
  * WorkRAM-H, below the reserved stack, then starts at an aligned in-image
  * entry. Success resets guest execution state but preserves reset_generation;
  * refusals leave the instance unchanged. Caller operations remain serialized.
@@ -231,7 +278,7 @@ vs_status vs_instance_load_direct(vs_instance *instance,
 /* Shared profile only: copied image at zero, two aligned entries in that image. */
 vs_status vs_instance_load_shared(vs_instance *instance, const uint8_t *bytes,
                                   size_t size, uint32_t master_entry, uint32_t slave_entry);
-/* Copied atomic admission for profiles 2 and 3; absolute synthetic timestamps,
+/* Copied atomic admission for profiles 2, 3 and 4; absolute synthetic timestamps,
  * before same-time CPU work. Profile 3 snapshots at SMPC COMREG issue and
  * completes before next-tick CPU work, after its input. One tick and no IRQ
  * are model policy, not hardware timing.

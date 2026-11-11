@@ -54,6 +54,7 @@ struct vs_instance {
     vs_cpu cpus[2];
     uint64_t diagnostic_ticks;
     uint64_t instructions;
+    vs_graphics_work_info graphics_work;
     vs_guest_fault fault;
     uint32_t fault_cpu;
     uint32_t image_loaded;
@@ -92,11 +93,15 @@ static const vs_profile_info direct_diagnostic_profile = {
     UINT32_C(0)
 };
 
+static int is_direct_load_profile(vs_profile_id profile_id)
+{
+    return profile_id == VS_PROFILE_DIRECT_LOAD || profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS;
+}
+
 static int profile_exists(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_DIAGNOSTIC ||
-           profile_id == VS_PROFILE_SHARED_DIAGNOSTIC ||
-           profile_id == VS_PROFILE_DIRECT_LOAD;
+           profile_id == VS_PROFILE_SHARED_DIAGNOSTIC || is_direct_load_profile(profile_id);
 }
 
 static void clear_media_work(vs_instance *instance)
@@ -425,7 +430,7 @@ static void clear_execution_state(vs_instance *instance)
     clear_media_work(instance);
     (void)memset(instance->memory, 0, sizeof(instance->memory));
     (void)memset(instance->workram, 0, sizeof(instance->workram));
-    if (instance->profile_id == VS_PROFILE_DIRECT_LOAD) {
+    if (is_direct_load_profile(instance->profile_id)) {
         (void)memset(instance->direct_load_ram, 0, sizeof(instance->direct_load_ram));
     }
     (void)memset(instance->vdp2_vram, 0, sizeof(instance->vdp2_vram));
@@ -440,6 +445,7 @@ static void clear_execution_state(vs_instance *instance)
     instance->fault = (vs_guest_fault){0};
     instance->image_loaded = UINT32_C(0);
     instance->instructions = 0;
+    instance->graphics_work = (vs_graphics_work_info){0};
     instance->fault_cpu = 0;
     (void)memset(instance->inputs, 0, sizeof(instance->inputs));
     instance->input_count = 0;
@@ -521,8 +527,9 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
         out_info->machine = "Sega Saturn target; bounded dual SH-2 and SCU diagnostic subset; hardware unqualified";
         out_info->peripherals = "diagnostic logical pad latch; physical peripherals unqualified";
         out_info->media = "bounded copied authored blocks through native API; no guest CD device or disc boot";
-    } else if (profile_id == VS_PROFILE_DIRECT_LOAD) {
-        out_info->name = "direct-load-sh2-tracer";
+    } else if (is_direct_load_profile(profile_id)) {
+        out_info->name = profile_id == VS_PROFILE_DIRECT_LOAD ?
+            "direct-load-sh2-tracer" : "direct-load-vdp1-graphics";
         out_info->machine = "Sega Saturn target; master SH-2 instruction subset; hardware unqualified";
         out_info->revision = "board revision unqualified";
         out_info->area = "area code unqualified";
@@ -563,6 +570,44 @@ vs_status vs_video_capability(vs_profile_id profile_id,
     return VS_OK;
 }
 
+vs_status vs_graphics_profile_get(vs_profile_id profile_id, vs_graphics_profile_info *out_info)
+{
+    if (out_info == NULL) return VS_INVALID_ARGUMENT;
+    if (profile_id != VS_PROFILE_DIRECT_LOAD_GRAPHICS) return VS_UNSUPPORTED;
+    const vs_graphics_profile_info info = {
+        .stage = VS_GRAPHICS_STAGE_BASELINE,
+        .time_policy = VS_GRAPHICS_TIME_SYNTHETIC,
+        .order_policy = VS_GRAPHICS_ORDER_INPUT_SMPC_CPU_DEVICE,
+        .memory_policy = VS_GRAPHICS_MEMORY_LIVE_AFTER_CPU,
+        .register_policy = VS_GRAPHICS_REGISTERS_ALIGNED_WORD_ONLY,
+        .eventual_video_format = VS_VIDEO_FORMAT_RGB555_BE,
+        .surface_width = 512, .surface_height = 256,
+        .visible_width = 320, .visible_height = 224,
+        .ticks_per_call = VS_GRAPHICS_TICKS_PER_CALL,
+        .cpu_attempts_per_tick = VS_GRAPHICS_CPU_ATTEMPTS_PER_TICK,
+        .device_units_per_tick = VS_GRAPHICS_DEVICE_UNITS_PER_TICK,
+        .device_units_per_call = VS_GRAPHICS_DEVICE_UNITS_PER_CALL,
+        .command_records_per_list = VS_GRAPHICS_COMMAND_RECORDS_PER_LIST,
+        .command_words_per_list = VS_GRAPHICS_COMMAND_WORDS_PER_LIST,
+        .source_pixels_per_sprite = VS_GRAPHICS_SOURCE_PIXELS_PER_SPRITE,
+        .source_reads_per_list = VS_GRAPHICS_SOURCE_READS_PER_LIST,
+        .drawing_writes_per_list = VS_GRAPHICS_DRAWING_WRITES_PER_LIST,
+        .erase_pixels_per_transaction = VS_GRAPHICS_ERASE_PIXELS_PER_TRANSACTION,
+        .composition_pixels_per_transaction = VS_GRAPHICS_COMPOSITION_PIXELS_PER_TRANSACTION,
+        .units_per_transaction = VS_GRAPHICS_UNITS_PER_TRANSACTION
+    };
+    *out_info = info;
+    return VS_OK;
+}
+
+vs_status vs_instance_graphics_work_get(const vs_instance *instance, vs_graphics_work_info *out_info)
+{
+    if (instance == NULL || out_info == NULL) return VS_INVALID_ARGUMENT;
+    if (instance->profile_id != VS_PROFILE_DIRECT_LOAD_GRAPHICS) return VS_UNSUPPORTED;
+    *out_info = instance->graphics_work;
+    return VS_OK;
+}
+
 vs_status vs_instance_copy_video_frame(const vs_instance *instance,
                                        uint8_t *destination,
                                        size_t capacity,
@@ -578,7 +623,7 @@ vs_status vs_instance_copy_video_frame(const vs_instance *instance,
     if (instance == NULL || destination == NULL || out_info == NULL) {
         return VS_INVALID_ARGUMENT;
     }
-    if (instance->profile_id != VS_PROFILE_DIRECT_LOAD) {
+    if (!is_direct_load_profile(instance->profile_id)) {
         return VS_UNSUPPORTED;
     }
     if (capacity < VIDEO_FRAME_CAPACITY) {
@@ -686,7 +731,7 @@ vs_status vs_instance_load_direct(vs_instance *instance,
                                   uint32_t entry_address)
 {
     if (instance == NULL || bytes == NULL || size == 0U) return VS_INVALID_ARGUMENT;
-    if (instance->profile_id != VS_PROFILE_DIRECT_LOAD) return VS_UNSUPPORTED;
+    if (!is_direct_load_profile(instance->profile_id)) return VS_UNSUPPORTED;
     if (size > VS_DIRECT_LOAD_IMAGE_CAPACITY) return VS_LIMIT_EXCEEDED;
     if ((size & 1U) != 0U || (load_address & UINT32_C(1)) != 0U ||
         load_address < UINT32_C(0x06000000) ||
@@ -867,7 +912,7 @@ static void complete_smpc(vs_instance *instance)
 static const uint8_t *data_pointer(const vs_instance *instance, uint32_t address,
                                   size_t size, int write)
 {
-    if (instance->profile_id == VS_PROFILE_DIRECT_LOAD) {
+    if (is_direct_load_profile(instance->profile_id)) {
         const uint8_t *pointer = direct_load_ram_pointer(instance, address, size);
         if (pointer != NULL) return pointer;
         pointer = smpc_read(instance, address, size);
@@ -889,7 +934,7 @@ static const uint8_t *data_pointer(const vs_instance *instance, uint32_t address
 
 static uint8_t *write_data_pointer(vs_instance *instance, uint32_t address, size_t size)
 {
-    if (instance->profile_id == VS_PROFILE_DIRECT_LOAD) {
+    if (is_direct_load_profile(instance->profile_id)) {
         if (window_valid(address,size,UINT32_C(0x06000000),VS_DIRECT_LOAD_RAM_CAPACITY))
             return instance->direct_load_ram + (address-UINT32_C(0x06000000));
         if (window_valid(address,size,UINT32_C(0x26000000),VS_DIRECT_LOAD_RAM_CAPACITY))
@@ -911,7 +956,7 @@ static int write_guest_data(vs_instance *instance, uint32_t address, size_t size
     uint8_t *destination;
     size_t offset;
 
-    if (instance->profile_id == VS_PROFILE_DIRECT_LOAD) {
+    if (is_direct_load_profile(instance->profile_id)) {
         const uint8_t *ram_pointer = direct_load_ram_pointer(instance, address, size);
         if (address >= UINT32_C(0x20100000) && address <= UINT32_C(0x201000ff))
             return smpc_write(instance, address, size, value);
@@ -977,7 +1022,7 @@ vs_status vs_instance_schedule_input(vs_instance *instance,
 {
     if (instance == NULL || (count && events == NULL)) return VS_INVALID_ARGUMENT;
     if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC &&
-        instance->profile_id != VS_PROFILE_DIRECT_LOAD) return VS_UNSUPPORTED;
+        !is_direct_load_profile(instance->profile_id)) return VS_UNSUPPORTED;
     if (count > VS_SHARED_INPUT_CAPACITY-instance->input_count) return VS_LIMIT_EXCEEDED;
     for (size_t i=0;i<count;++i) {
         if ((events[i].buttons & ~VS_SHARED_BUTTON_MASK) ||
@@ -1021,7 +1066,7 @@ vs_status vs_instance_read_memory(const vs_instance *instance,
     if (instance == NULL || (destination == NULL && size != 0U)) {
         return VS_INVALID_ARGUMENT;
     }
-    source=instance->profile_id == VS_PROFILE_DIRECT_LOAD ?
+    source=is_direct_load_profile(instance->profile_id) ?
            direct_load_ram_pointer(instance, address, size) :
            data_pointer(instance,address,size,0);
     if (source == NULL) return VS_INVALID_ARGUMENT;
@@ -1046,7 +1091,7 @@ static void step_cpu(vs_instance *instance, vs_cpu *cpu)
     const uint8_t *source;
     size_t width;
     int shared = instance->profile_id == VS_PROFILE_SHARED_DIAGNOSTIC;
-    int direct_load = instance->profile_id == VS_PROFILE_DIRECT_LOAD;
+    int direct_load = is_direct_load_profile(instance->profile_id);
     int in_delay_slot = direct_load && cpu->delay_pending != 0U;
 
     if (pc & UINT32_C(1)) {
@@ -1186,6 +1231,9 @@ range_fault:
 static int terminal_waiting(const vs_instance *instance)
 {
     if (!instance->cpus[0].waiting_for_interrupt) return 0;
+    if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS)
+        /* Phase 12 adds actual device jobs to this quiescence predicate. */
+        return instance->input_count == 0 && !instance->smpc_pending;
     if (instance->profile_id!=VS_PROFILE_SHARED_DIAGNOSTIC) return 1;
     return instance->cpus[1].waiting_for_interrupt &&
            instance->input_count==0 && !instance->transfer_pending;
@@ -1200,12 +1248,17 @@ vs_status vs_instance_advance(vs_instance *instance,
     int direct_load;
     if (instance==NULL || out_result==NULL) return VS_INVALID_ARGUMENT;
     shared=instance->profile_id==VS_PROFILE_SHARED_DIAGNOSTIC;
-    direct_load=instance->profile_id==VS_PROFILE_DIRECT_LOAD;
+    direct_load=is_direct_load_profile(instance->profile_id);
     if (tick_budget>(direct_load?VS_DIRECT_LOAD_TICKS_PER_CALL:VS_DIAGNOSTIC_TICKS_PER_CALL))
         return VS_LIMIT_EXCEEDED;
     if (tick_budget>UINT64_MAX-instance->diagnostic_ticks ||
         (shared && 2*tick_budget>UINT64_MAX-instance->instructions) ||
         (direct_load && tick_budget>UINT64_MAX-instance->instructions)) return VS_OVERFLOW;
+    /* Reserve the full potential work before all guest stop paths; the engine
+     * is absent, so reservation is checked capacity, never completed work. */
+    if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS &&
+        (tick_budget > UINT64_MAX-instance->graphics_work.total_cpu_attempts ||
+         tick_budget > UINT64_MAX-instance->graphics_work.total_device_units)) return VS_OVERFLOW;
     result.requested_ticks=tick_budget;
     result.stop_reason=VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
     if (tick_budget!=0) {
@@ -1249,7 +1302,8 @@ vs_status vs_instance_advance(vs_instance *instance,
             }
             ++instance->diagnostic_ticks;
             ++result.consumed_ticks;
-            if (direct_load && instance->diagnostic_ticks % VIDEO_FRAME_QUANTUM == 0U) {
+            if (instance->profile_id == VS_PROFILE_DIRECT_LOAD &&
+                instance->diagnostic_ticks % VIDEO_FRAME_QUANTUM == 0U) {
                 publish_vdp2_frame(instance);
             }
             if (instance->fault.kind!=VS_GUEST_FAULT_NONE) {
@@ -1268,6 +1322,11 @@ vs_status vs_instance_advance(vs_instance *instance,
         copy_fault_to_result(&instance->fault,&result);
         result.fault_cpu_valid=shared?1U:0U;
         result.fault_cpu=shared?instance->fault_cpu:0U;
+    }
+    if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS) {
+        instance->graphics_work.last_cpu_attempts = result.consumed_instructions;
+        instance->graphics_work.last_device_units = 0;
+        instance->graphics_work.total_cpu_attempts += result.consumed_instructions;
     }
     *out_result=result;
     return VS_OK;
