@@ -23,11 +23,19 @@ static int overflow_states(void)
     vs_advance_result result, sentinel;
     CHECK(before && vs_instance_create(VS_PROFILE_DIRECT_LOAD_GRAPHICS,&m)==VS_OK);
     /* Full-request preflight must precede no image, runnable, sleep and fault. */
-    for(unsigned state=0;state<4;++state) for(unsigned counter=0;counter<4;++counter) {
+    for(unsigned state=0;state<5;++state) for(unsigned counter=0;counter<4;++counter) {
         CHECK(vs_instance_load_direct(m,nop,sizeof nop,BASE,BASE)==VS_OK);
         if(state==0) m->image_loaded=0;
         if(state==2) m->cpus[0].waiting_for_interrupt=1;
         if(state==3) m->fault.kind=VS_GUEST_FAULT_UNKNOWN_OPCODE;
+        if(state==4) {
+            pos=0;literal(1,0x05d00004);literal(0,1);emit(0x2101);emit(0x001b);
+            CHECK(vs_instance_load_direct(m,guest,pos,BASE,BASE)==VS_OK);
+            unsigned calls;
+            for(calls=0;calls<64 && !m->graphics_work.command_words;++calls)
+                CHECK(vs_instance_advance(m,1,&result)==VS_OK);
+            CHECK(calls<64 && m->graphics_work.job==VS_GRAPHICS_JOB_FETCH);
+        }
         if(counter==0) m->diagnostic_ticks=UINT64_MAX-2;
         if(counter==1) m->instructions=UINT64_MAX-2;
         if(counter==2) m->graphics_work.total_cpu_attempts=UINT64_MAX-2;

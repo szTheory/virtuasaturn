@@ -203,6 +203,7 @@ static int drain(vs_instance *m,unsigned chunk,vs_advance_result *r)
 {
     for(unsigned calls=0;calls<1000000;++calls) {
         CHECK(vs_instance_advance(m,chunk,r)==VS_OK);
+        CHECK(r->total_ticks<=1000000);
         if(r->stop_reason!=VS_ADVANCE_STOP_BUDGET_EXHAUSTED) return 1;
     }
     CHECK(0);return 0;
@@ -258,6 +259,9 @@ static int drawing_partitions(void)
             cpu+=w.last_cpu_attempts;device+=w.last_device_units;
             CHECK(cpu==w.total_cpu_attempts && device==w.total_device_units);
             const vs_graphics_work_info before=w;
+            vs_advance_result untouched,sentinel;memset(&untouched,0xa5,sizeof untouched);sentinel=untouched;
+            CHECK(vs_instance_advance(m,4097,&untouched)==VS_LIMIT_EXCEEDED && memcmp(&untouched,&sentinel,sizeof untouched)==0);
+            CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && memcmp(&w,&before,sizeof w)==0);
             CHECK(vs_instance_advance(m,0,&r)==VS_OK && !r.consumed_ticks);
             CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && !w.last_cpu_attempts && !w.last_device_units);
             vs_graphics_work_info zero=before;zero.last_cpu_attempts=zero.last_device_units=0;
@@ -345,10 +349,234 @@ static int cancellation_and_cpu_fault(void)
     return 1;
 }
 
+static int bus_edges(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;uint8_t bytes[8],before[8];
+    gp=0;
+    for(unsigned width=0;width<3;++width) {
+        const uint32_t n=1U<<width;
+        put(0x05c80000U-n,0x89abcdef,width);get(0x05c80000U-n,DEST+width*4,width);
+        get(0x05cc0000U-n,DEST+16+width*4,width);
+    }
+    put(0x05c00000,0x12345678,2);put(0x05c00004,0x9abc,1);put(0x05c00006,0xde,0);
+    op(0x001b);CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(vs_instance_read_memory(m,DEST,bytes,1)==VS_OK && bytes[0]==0xef);
+    CHECK(vs_instance_read_memory(m,DEST+4,bytes,2)==VS_OK && bytes[0]==0xcd && bytes[1]==0xef);
+    CHECK(vs_instance_read_memory(m,DEST+8,bytes,4)==VS_OK && memcmp(bytes,"\x89\xab\xcd\xef",4)==0);
+    CHECK(vs_instance_read_memory(m,DEST+16,bytes,1)==VS_OK && !bytes[0]);
+    CHECK(vs_instance_read_memory(m,DEST+20,bytes,2)==VS_OK && !bytes[0] && !bytes[1]);
+    CHECK(vs_instance_read_memory(m,DEST+24,bytes,4)==VS_OK && !bytes[0] && !bytes[1] && !bytes[2] && !bytes[3]);
+    CHECK(vs_instance_read_memory(m,0x05c00001,bytes,5)==VS_OK && memcmp(bytes,"\x34\x56\x78\x9a\xbc",5)==0);
+    CHECK(vs_instance_read_memory(m,0x05c80000,NULL,0)==VS_OK && vs_instance_read_memory(m,0x05cc0000,NULL,0)==VS_OK);
+    const uint32_t invalid[]={0x05bfffff,0x05cc0000,0x25c00000,0x05d00010,0xffffffff};
+    for(unsigned i=0;i<5;++i) {
+        memset(bytes,0xa5,8);memcpy(before,bytes,8);
+        CHECK(vs_instance_read_memory(m,invalid[i],bytes,8)==VS_INVALID_ARGUMENT && memcmp(bytes,before,8)==0);
+    }
+    CHECK(vs_instance_read_memory(m,0x05cbffff,bytes,2)==VS_INVALID_ARGUMENT);
+    CHECK(vs_instance_read_memory(m,0x05c7ffff,bytes,2)==VS_INVALID_ARGUMENT);
+    CHECK(vs_instance_read_memory(m,0x05cc0001,NULL,0)==VS_INVALID_ARGUMENT);
+    CHECK(vs_instance_read_memory(m,0x05c00000,bytes,SIZE_MAX)==VS_INVALID_ARGUMENT);
+    CHECK(vs_instance_destroy(&m)==VS_OK);
+    /* Every forbidden bus path is an actual CPU instruction, with CPU provenance. */
+    const struct {uint32_t address,value;unsigned width,read;vs_guest_fault_kind kind;} bad[]={
+        {0x05c7ffff,1,1,0,VS_GUEST_FAULT_DATA_ALIGNMENT},
+        {0x05c7fffe,1,2,0,VS_GUEST_FAULT_DATA_ALIGNMENT},
+        {0x05cc0000,0,0,1,VS_GUEST_FAULT_DATA_RANGE},
+        {0x05c80000,1,0,0,VS_GUEST_FAULT_DATA_RANGE},
+        {0x05c80000,1,1,0,VS_GUEST_FAULT_DATA_RANGE},
+        {0x05c80000,1,2,0,VS_GUEST_FAULT_DATA_RANGE},
+        {0x25c00000,1,2,0,VS_GUEST_FAULT_DATA_RANGE},
+        {0x05d00000,0,0,0,VS_GUEST_FAULT_GRAPHICS_CONFIGURATION},
+        {0x05d00000,0,2,0,VS_GUEST_FAULT_GRAPHICS_CONFIGURATION},
+        {0x05d00000,1,1,0,VS_GUEST_FAULT_GRAPHICS_CONFIGURATION},
+        {0x05d00001,0,1,0,VS_GUEST_FAULT_DATA_ALIGNMENT},
+        {0x05d00010,0,1,0,VS_GUEST_FAULT_GRAPHICS_CONFIGURATION},
+        {0x05d0000c,0,1,0,VS_GUEST_FAULT_GRAPHICS_CONFIGURATION},
+        {0x05d00004,2,1,0,VS_GUEST_FAULT_GRAPHICS_CONFIGURATION},
+        {0x05d00002,0,1,0,VS_GUEST_FAULT_GRAPHICS_CONFIGURATION},
+        {0x05d00008,0x8000,1,0,VS_GUEST_FAULT_GRAPHICS_RANGE},
+        {0x05d00008,256,1,0,VS_GUEST_FAULT_GRAPHICS_RANGE},
+        {0x05d0000a,0x82ff,1,0,VS_GUEST_FAULT_GRAPHICS_RANGE},
+        {0x05d0000a,0,1,0,VS_GUEST_FAULT_GRAPHICS_RANGE},
+        {0x05d0000a,0x0300,1,0,VS_GUEST_FAULT_GRAPHICS_RANGE},
+        {0x05d00000,0,1,1,VS_GUEST_FAULT_DATA_RANGE},
+        {0x05d00010,0,0,1,VS_GUEST_FAULT_DATA_RANGE},
+        {0x05d00010,0,2,1,VS_GUEST_FAULT_DATA_RANGE}
+    };
+    for(size_t i=0;i<sizeof bad/sizeof bad[0];++i) {
+        gp=0;if(bad[i].read) get(bad[i].address,DEST,bad[i].width);else put(bad[i].address,bad[i].value,bad[i].width);
+        op(0x001b);CHECK(launch(&m) && drain(m,4096,&r));
+        CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT && r.fault_kind==bad[i].kind &&
+            r.fault_pc_valid && r.fault_opcode_valid && !r.fault_cpu_valid && r.fault_address_valid && r.fault_address==bad[i].address);
+        CHECK(raw(m,0,0));CHECK(vs_instance_destroy(&m)==VS_OK);
+    }
+    return 1;
+}
+
+static int malformed_commands(void)
+{
+    /* Each nonzero forbidden field is independently reached after a full latch. */
+    for(unsigned field=0;field<16;++field) {
+        if(field==2 || field==4 || field==5 || field==6 || field==7) continue;
+        vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
+        gp=0;sprite(0,0x100,0x0101,0,0);put(0x05c00000+field*2,1,1);
+        put(0x05d00004,1,1);op(0x001b);CHECK(launch(&m) && drain(m,4096,&r));
+        CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_COMMAND && !r.fault_pc_valid && !r.fault_opcode_valid &&
+            !r.fault_cpu_valid && r.fault_address==0x05c00000 && r.fault_address_valid);
+        CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.command_words==16 && w.command_records==1 &&
+            !w.source_reads && !w.drawing_writes && !w.edsr && !w.front_surface);
+        const uint64_t units=w.total_device_units;
+        CHECK(vs_instance_advance(m,4096,&r)==VS_OK && !r.consumed_ticks && r.fault_kind==VS_GUEST_FAULT_GRAPHICS_COMMAND);
+        CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.total_device_units==units && !w.last_device_units);
+        CHECK(vs_instance_destroy(&m)==VS_OK);
+    }
+    const struct {unsigned field;uint16_t value;vs_guest_fault_kind fault;} cases[]={
+        {2,0x0029,VS_GUEST_FAULT_GRAPHICS_COMMAND},{5,0xc101,VS_GUEST_FAULT_GRAPHICS_COMMAND},
+        {5,0,VS_GUEST_FAULT_GRAPHICS_RANGE},{5,0x0100,VS_GUEST_FAULT_GRAPHICS_RANGE},
+        {5,0x0001,VS_GUEST_FAULT_GRAPHICS_RANGE},{6,0xffff,VS_GUEST_FAULT_GRAPHICS_RANGE},
+        {7,0xffff,VS_GUEST_FAULT_GRAPHICS_RANGE},{6,505,VS_GUEST_FAULT_GRAPHICS_RANGE},
+        {7,256,VS_GUEST_FAULT_GRAPHICS_RANGE},{4,0xffff,VS_GUEST_FAULT_GRAPHICS_RANGE},
+        {5,0x3f83,VS_GUEST_FAULT_GRAPHICS_RANGE}
+    };
+    for(size_t i=0;i<sizeof cases/sizeof cases[0];++i) {
+        vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
+        gp=0;sprite(0,0x100,0x0101,0,0);put(0x05c00000+cases[i].field*2,cases[i].value,1);
+        put(0x05d00004,1,1);op(0x001b);CHECK(launch(&m) && drain(m,4096,&r));
+        CHECK(r.fault_kind==cases[i].fault && !r.fault_pc_valid);
+        CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.command_words==16 && !w.source_reads && !w.edsr);
+        CHECK(vs_instance_destroy(&m)==VS_OK);
+    }
+    for(unsigned end=0;end<2;++end) {
+        vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
+        gp=0;sprite(0,0x100,0x0101,0,0);put(0x05c00800,0x801f,1);
+        put(0x05c00020,0x8000,1);if(end) put(0x05c00022,1,1);else put(0x05c00802,1,1);
+        put(0x05d00004,1,1);op(0x001b);CHECK(launch(&m) && drain(m,4096,&r));
+        CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_COMMAND && raw(m,0,0x801f));
+        CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && !w.edsr && !w.front_surface && w.drawing_writes==1 &&
+            w.command_words==(end?32:16) && w.source_reads==(end?8:2));
+        uint8_t *pixels=malloc(FRAME_BYTES);vs_video_frame_info info,before;
+        CHECK(pixels);memset(pixels,0xa5,FRAME_BYTES);memset(&info,0x5a,sizeof info);before=info;
+        CHECK(vs_instance_copy_video_frame(m,pixels,FRAME_BYTES,&info)==VS_NOT_READY && memcmp(&info,&before,sizeof info)==0);
+        for(size_t b=0;b<FRAME_BYTES;++b) CHECK(pixels[b]==0xa5);
+        free(pixels);
+        CHECK(vs_instance_destroy(&m)==VS_OK);
+    }
+    return 1;
+}
+
+static int transitions(void)
+{
+    for(unsigned mode=0;mode<12;++mode) {
+        vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
+        gp=0;put(0x05c00000,0x8000,1);erase_config(mode==8?0x0200:0x80ff);
+        if(mode==3) {put(0x05c00100,0x80ff,1);get(0x05c00100,0x05d0000a,1);}
+        if(mode>=2) {put(0x05d00004,1,1);if(mode!=2) delay(16);}
+        if(mode==0 || mode==3) put(0x05d00002,2,1);
+        else if(mode==1 || mode==4) put(0x05d00002,3,1);
+        else if(mode==2 || mode==5) put(0x05d00004,1,1);
+        else if(mode==6) {put(0x05d00002,2,1);put(0x05d00002,2,1);}
+        else if(mode==7) {put(0x05d00002,2,1);put(0x05d00002,3,1);}
+        else if(mode==8) {put(0x05d00002,2,1);delay(8);put(0x05d00002,3,1);put(0x05d00002,3,1);}
+        else if(mode==9) {put(0x05d00008,0x0400,1);put(0x05d0000a,0x0200,1);put(0x05d00002,2,1);}
+        else if(mode==10) {put(0x05d00002,2,1);put(0x05d00004,0,1);}
+        else {put(0x05d00002,2,1);put(0x05d00006,0x801f,1);}
+        op(0x001b);CHECK(launch(&m) && drain(m,4096,&r));
+        if(mode==3) { /* END-only followed by legal full erase drains while asleep. */
+            CHECK(r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+            CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.job==VS_GRAPHICS_JOB_ERASED &&
+                w.erase_pixels==131072 && w.command_words==16 && w.source_reads==0 && w.transaction_units==131088);
+        } else {
+            CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT && r.fault_pc_valid &&
+                r.fault_kind==(mode==9?VS_GUEST_FAULT_GRAPHICS_RANGE:VS_GUEST_FAULT_GRAPHICS_TRANSITION));
+            CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK);
+            if(mode!=8) CHECK(!w.front_surface);
+            else CHECK(w.front_surface==1 && w.job==VS_GRAPHICS_JOB_CHANGED && w.erase_pixels==8);
+        }
+        CHECK(vs_instance_destroy(&m)==VS_OK);
+    }
+    /* A second completed transaction retains old CEF as BEF; idle does no work. */
+    vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
+    gp=0;put(0x05d00000,0xabcd0000,1);put(0x05d00004,0,1);put(0x05c00000,0x8000,1);erase_config(0x0200);
+    put(0x05d00004,1,1);delay(16);put(0x05d00002,2,1);delay(8);put(0x05d00002,3,1);
+    put(0x05d00004,1,1);op(0x001b);CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.edsr==3 && w.command_words==16 &&
+        w.transaction_units==16 && !w.erase_pixels && w.total_device_units==40 && w.front_surface==1);
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
+/* Guest loops initialize large sources; no host writes to private device state. */
+static void fill_source(uint32_t address,uint32_t value,uint32_t longs)
+{
+    imm(1,address);imm(0,value);imm(2,longs);imm(3,0);
+    op(0x2102);op(0x7104);op(0x72ff);op(0x3230);op(0x8bfa);
+}
+static int reachable_limits(void)
+{
+    for(unsigned end=0;end<2;++end) {
+        vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
+        gp=0;for(unsigned record=0;record<256-(end?1U:0U);++record) sprite(record,0x400,0x0101,0,0);
+        if(end) put(0x05c01fe0,0x8000,1);
+        put(0x05d00004,1,1);op(0x001b);CHECK(launch(&m) && drain(m,4096,&r));
+        CHECK(r.stop_reason==(end?VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT:VS_ADVANCE_STOP_GUEST_FAULT));
+        CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.command_records==256 && w.command_words==4096 &&
+            w.source_reads==(end?2040:2048) && !w.drawing_writes && w.edsr==(end?2:0));
+        if(!end) CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_LIMIT && r.fault_address==0x05c02000 && !r.fault_pc_valid);
+        CHECK(vs_instance_destroy(&m)==VS_OK);
+    }
+    for(unsigned opaque=0;opaque<2;++opaque) for(unsigned overflow=0;overflow<2;++overflow) {
+        vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
+        gp=0;sprite(0,0x400,0x3f82,0,0);sprite(1,0x4400,0x3f82,8,126);sprite(2,0x8400,0x0401,0,0);
+        if(overflow) {sprite(3,0x8400,0x0101,0,0);put(0x05c00080,0x8000,1);}
+        else put(0x05c00060,0x8000,1);
+        if(opaque) {fill_source(0x05c02000,0x801f801f,32760);fill_source(0x05c22000,0x83e083e0,32760);
+            fill_source(0x05c42000,0x80008000,16);}
+        put(0x05d00004,1,1);op(0x001b);CHECK(launch(&m) && drain(m,4096,&r));
+        CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.source_reads==131072 &&
+            w.drawing_writes==(opaque?131072:0) && w.command_words==64 && w.command_records==4 &&
+            w.transaction_units==w.command_words+w.source_reads+w.drawing_writes+w.erase_pixels+w.composition_pixels &&
+            w.transaction_units<=468992 && !w.composition_pixels && w.drawing_writes<=w.source_reads);
+        CHECK(r.stop_reason==(overflow?VS_ADVANCE_STOP_GUEST_FAULT:VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT));
+        if(overflow) CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_LIMIT && r.fault_address==0x05c42000 && !w.edsr && !r.fault_pc_valid);
+        else CHECK(w.edsr==2);
+        CHECK(raw(m,0,opaque?0x8000:0) && raw(m,126*1024+16,opaque?0x83e0:0));
+        CHECK(vs_instance_destroy(&m)==VS_OK);
+    }
+    /* Last valid full source and fitting right/bottom rectangle are admitted. */
+    vs_instance *m=NULL;vs_advance_result r;
+    gp=0;sprite(0,0xfffe,0x0101,504,255);put(0x05c7fff0,0x801f,1);put(0x05c00020,0x8000,1);
+    put(0x05d00004,1,1);op(0x001b);CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT && raw(m,255*1024+1008,0x801f));
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
+static int isolated_instances_and_initialization(void)
+{
+    vs_instance *a=NULL,*b=NULL;vs_advance_result r;vs_graphics_work_info w;
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_GRAPHICS,&b)==VS_OK);
+    CHECK(vs_instance_graphics_work_get(b,&w)==VS_OK && w.drawing_surface==1 && !w.front_surface &&
+        !w.total_device_units && !w.edsr && w.job==VS_GRAPHICS_JOB_IDLE);
+    gp=0;sprite(0,0x100,0x0101,0,0);put(0x05c00800,0x801f,1);put(0x05c00020,0x8000,1);
+    put(0x05d00004,1,1);op(0x001b);CHECK(launch(&a) && drain(a,4096,&r));
+    CHECK(raw(a,0,0x801f) && raw(b,0,0));
+    uint8_t zero[16];memset(zero,0xa5,16);CHECK(vs_instance_read_memory(b,0x05c00000,zero,16)==VS_OK);
+    for(unsigned i=0;i<16;++i) CHECK(!zero[i]);
+    CHECK(vs_instance_reset(a)==VS_OK && raw(a,0,0));
+    gp=0;put(0x05c00000,0x8000,1);get(0x05d00010,DEST,1);erase_config(0x0200);
+    put(0x05d00004,1,1);delay(16);put(0x05d00002,2,1);delay(8);put(0x05d00002,3,1);op(0x001b);
+    CHECK(vs_instance_load_direct(a,guest,gp,BASE,BASE)==VS_OK && drain(a,4096,&r));
+    CHECK(raw(a,0,0x83e0));
+    /* New drawing side was reset, and its later presentation still cannot publish a frame. */
+    uint8_t status[2];CHECK(vs_instance_read_memory(a,DEST,status,2)==VS_OK && !status[0] && !status[1]);
+    CHECK(vs_instance_destroy(&a)==VS_OK && vs_instance_destroy(&b)==VS_OK);return 1;
+}
+
 int main(void)
 {
-    const char *names[]={"profile 4 literal guest marker","exact graphics discovery","bounded calls and atomic outputs","canonical VDP2 and SMPC guest paths","guest drawing erase and ownership tracer","literal row ends overlap and partitions","live command and source sampling","reset reload and CPU fault cancellation"};
-    int (*const tests[])(void)={literal_marker,metadata,bounds_and_outputs,bus_baseline,drawing_tracer,drawing_partitions,live_sampling,cancellation_and_cpu_fault};
+    const char *names[]={"profile 4 literal guest marker","exact graphics discovery","bounded calls and atomic outputs","canonical VDP2 and SMPC guest paths","guest drawing erase and ownership tracer","literal row ends overlap and partitions","live command and source sampling","reset reload and CPU fault cancellation","guest and public bus edges","latched malformed commands and truthful sticky faults","explicit transition refusal and CEF BEF","reachable category limits and full extent","isolated canonical instances and initialization"};
+    int (*const tests[])(void)={literal_marker,metadata,bounds_and_outputs,bus_baseline,drawing_tracer,drawing_partitions,live_sampling,cancellation_and_cpu_fault,bus_edges,malformed_commands,transitions,reachable_limits,isolated_instances_and_initialization};
     int passed=1;
     printf("TAP version 13\n1..%zu\n",sizeof tests/sizeof tests[0]);
     for(size_t i=0;i<sizeof tests/sizeof tests[0];++i) {int ok=tests[i](); printf("%s %zu - %s\n",ok?"ok":"not ok",i+1,names[i]);passed &= ok;}

@@ -2,20 +2,20 @@
 
 Profile 4 (`VS_PROFILE_DIRECT_LOAD_GRAPHICS`), named
 `direct-load-vdp1-graphics`, is a synthetic, firmware-free model. Its current
-implementation stage is **baseline only**: copied guest execution, logical
-input, byte SMPC INTBACK and the canonical VDP2 memory helpers work. VDP1 VRAM,
-registers, drawing, erase/change and composition execution arrive in Phases
-12–13. VDP1 guest accesses currently fault as data-range faults. No periodic
+implementation stage is **drawing**: copied guest execution, logical
+input, byte SMPC INTBACK, canonical VDP2 memory helpers and bounded VDP1
+normal RGB drawing, erase/change and raw drawing-buffer reads work.
+Composition and completed video remain Phase 13 work. No periodic
 profile-3 rendering is performed by profile 4.
 
 `vs_graphics_profile_get` copies typed stage, ordering, register and memory
-policies plus the exact bounds below. Drawing/composition flags are false;
+policies plus the exact bounds below. Drawing is implemented; composition is false;
 audio, retail IPL, firmware/disc boot, interrupts and hardware timing are
 unavailable. `vs_video_capability(4)` is unavailable/NONE/zero geometry. The
 metadata's eventual RGB555 format and dimensions describe the admitted future
 layout, not available output. This remains a source API with no stable ABI.
 
-## Current public baseline
+## Public execution and observation
 
 Creation, reset and destroy follow the common lifecycle. The direct loader
 copies 1–65536 bytes (nonempty, even size), with aligned load/entry in canonical
@@ -36,16 +36,31 @@ New graphics metadata/work queries require their pointers first; profiles
 device units, and lifetime totals since load/reset, as uint64 integers. API
 refusals preserve instance, advance result and previous work snapshot. An
 accepted zero request records zero last-call work without changing totals.
-Device work stays zero in this stage; a checked reservation is not completed
+The appended transaction fields report fetched words/complete records, source
+reads, drawing writes, erase/composition pixels and their actual sum. Job stage,
+front/drawing surface IDs, command/source addresses and EDSR are copied metadata;
+they are observations, never a substitute for literal pixel checks. Initial
+front/drawing IDs are 0/1. Composition stays zero in this stage.
+
+Public `read_memory` admits arbitrary bounded byte spans in canonical VDP1 VRAM
+`[05C00000,05C80000)` and the current CPU drawing framebuffer
+`[05C80000,05CC0000)`. A zero-length span at either endpoint succeeds; invalid
+spans preserve caller bytes. These reads do not expose the display surface or
+registers and do not publish a completed frame. Guest VRAM byte/word/long reads
+and writes and drawing-framebuffer byte/word/long reads require natural CPU
+alignment and the entire access in one window. No aliases or framebuffer writes
+are admitted. Unsupported reads/directions/windows and misalignment fault on
+the CPU instruction, preserving PC/opcode provenance. MMIO remains the separate
+aligned-word contract below.
+Only actual device units are counted; a checked reservation is not completed
 work. Full requested budgets are preflighted against timestamp, CPU-attempt and
 device-unit totals before no-image, waiting or sticky-fault handling, using
 subtraction rather than potentially overflowing addition.
 
 Each synthetic timestamp services due input, SMPC completion, at most one
 runnable CPU attempt, then eligible device work. A CPU fault prevents that
-timestamp's device work. Device reads will sample live memory after CPU writes.
-WAITING requires CPU sleep and no pending input/SMPC; Phase 12 adds actual
-resumable device jobs to this predicate. No fake job exists in the baseline.
+timestamp's device work. Device reads sample live memory after CPU writes.
+WAITING requires CPU sleep and no pending input, SMPC or resumable device jobs.
 Profiles 1–3 keep their existing sleep/accounting behavior.
 
 ## Original diagnostic and evidence
@@ -74,7 +89,9 @@ retain exact surface words, lifecycle inputs, black/transparency, second-end-cod
 second-source overlap and composed RGB555 literals, alongside their derivation.
 They distinguish bit-15 VDP1 words from bit-15-cleared public pixels. GPROF-03
 evidence is the reproducible source build, public baseline and retained-vector
-validation. Drawing/lifecycle execution remains **pending Phase 12**;
+validation. Source-built drawing/lifecycle activation is owned by plan 12-02;
+the separate `graphics_profile_contract` already executes the engine through
+independently authored public guest sequences and literal framebuffer reads;
 composition/publication remains **pending Phase 13**. Pending checks contribute
 no passing drawing/composition coverage. The original-game fixture is unchanged.
 
@@ -109,14 +126,20 @@ calls and cannot be reset between stages to evade the transaction ceiling.
 The total is 4096 + 131072 + 131072 + 131072 + 71680. Each fetched command word,
 source read, destination write, erase pixel and composition pixel costs one
 unit, including work subsequently found invalid. Transparent pixels and
-inactive paths cannot bypass traversal or pixel bounds. Phase 12 must validate
-real device counters/cursors and sleep drainage; these quota declarations do
-not establish that an absent engine meets them.
+inactive paths cannot bypass traversal or pixel bounds. The public contract
+checks real device counters/cursors and sleep drainage.
+Completed records cost 16 words, while a partial record retains its fetched
+word count. Writes cannot exceed reads; erase cannot exceed 512×256. Exact
+65536 pixels cannot be encoded by nonzero width units≤63 and height≤255:
+504×130=65520 is admitted and 504×131=66024 is refused. Two 65520-pixel sources
+plus 32 pixels reach 131072 reads (and writes if opaque). Transparent sources
+reach the read cap independently. These relationships and the category-sum
+identity bound total work by 468992; an independent aggregate-overrun guest is
+unreachable. The 71680 composition allowance is reserved for Phase 13.
 
-## Subsequent engine admission (execution pending)
+## Implemented VDP1 engine admission
 
-The following source-backed controls constrain Phase 12; they are not currently
-admitted guest accesses. Canonical VDP1 VRAM spans 05C00000..05C7FFFF inclusive;
+The following source-backed controls are admitted. Canonical VDP1 VRAM spans 05C00000..05C7FFFF inclusive;
 system registers use base 05D00000. Registers admit aligned 16-bit access only,
 rejecting byte/long access and unlisted directions/values before effects.
 
@@ -146,8 +169,11 @@ several hardware register reset values are undefined. PTMR=1 accepts one
 sequential list into the back surface; END completes drawing, sets CEF and
 does not publish or swap. A new accepted start moves old CEF to BEF and clears
 CEF. FBCR=2 after END erases the current front using the configured rectangle;
-FBCR=3 only after that erase completes swaps the surfaces and starts composed
-publication. Idle PTMR=0 does not draw. Early, duplicate, unsupported or
+FBCR=3 only after that erase completes swaps the surfaces exactly once and
+retains a terminal changed state. It does no composition or publication in
+Phase 12. The next accepted start resets transaction categories while retaining
+lifetime CPU/device totals. Idle PTMR=0 does not draw or cancel a pending job.
+Early, duplicate, unsupported or
 over-limit requests fault before new publication. Do not invent erase or
 composition busy bits: guest waits use finite documented synthetic delays.
 
@@ -156,6 +182,27 @@ completes, never on END alone. Private intermediate surfaces/composition are
 unobservable as successful new output. A fault retains the last completed
 frame and identity; reset/reload discard pending jobs and stale output.
 This latch, reset, timestamp, quota and publication policy is model behavior.
+
+The scheduler performs due input, due SMPC, at most one CPU attempt, then at most
+one charged device unit per timestamp. CPU faults skip that timestamp's unit.
+Fetch latches all 16 live command words before validation; source reads latch
+the value for a later destination write. Earlier same-timestamp CPU writes are
+visible to a read; writes after a read cannot replace its pending value. Each
+row's second end code skips its remaining tail in constant work. Drawing/erase
+drain while the CPU sleeps; WAITING requires input, SMPC and device quiescence.
+Zero calls perform no unit. Reset/reload discard both surfaces, registers,
+status, fault, cursors and counts; load preserves reset generation.
+
+Appended typed faults distinguish command, configuration, range, transition and
+limit failures. Invalid controls refuse before register/job/ownership effects.
+Already performed fetch/read work remains charged. Asynchronous command/source
+faults carry only known command/source addresses and clear CPU PC/opcode/CPU
+validity; faults caused by guest stores retain instruction provenance. Faults
+are sticky until reset/load. Raw partial drawing memory can remain observable,
+but faults cannot create CEF, swap ownership or publish a successful frame.
+The Phase 13 compositor will consume the displayed surface and retained
+transaction categories, charge real composition pixels, then atomically publish
+bytes and identity; it must retain the previous valid frame on a later fault.
 
 ### Sequential normal RGB commands
 
@@ -169,7 +216,7 @@ Require nonzero dimensions, the sprite pixel cap, full source span in VRAM,
 and nonnegative signed X/Y coordinates whose complete rectangle fits the
 512×256 surface. Reject unsupported coordinates rather than silently clipping.
 Command tables begin at VRAM offset zero, advance by 32 bytes and include END
-inside the record/word limits. Phase 12 owns executable admission assertions.
+inside the record/word limits. `graphics_profile_contract` owns executable admission assertions.
 
 Mode 5 uses 0000 transparency and 8000..FFFF RGB, with 8000 opaque black.
 0001..7FFE are prohibited. 7FFF is a transparent pattern end code; its second
@@ -178,7 +225,7 @@ This differs from CMDCTRL END. See the [command layout](https://www.infochunk.co
 [end-code rule](https://www.infochunk.com/saturn/segahtml_en/hard/vdp1/hon/p06_34.htm)
 and [RGB mode](https://www.infochunk.com/saturn/segahtml_en/hard/vdp1/hon/p06_36.htm).
 Later commands overwrite earlier sprite pixels on the same surface. Literal
-black/transparency, red/green, overlap and row-end controls activate in Phase 12.
+black/transparency, red/green, overlap and row-end controls run in `graphics_profile_contract`.
 
 ### Phase 13 composition tuple
 

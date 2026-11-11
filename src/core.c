@@ -955,6 +955,8 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
     const uint32_t offset = address - UINT32_C(0x05d00000);
     vs_guest_fault_kind failure = VS_GUEST_FAULT_GRAPHICS_CONFIGURATION;
     if (size != 2 || offset > 0x0a || (offset & 1)) goto refuse;
+    /* A word store drives only the low 16 bits, including sign-extended MOV.W sources. */
+    value = (uint16_t)value;
     if (offset == 0 && value != 0) goto refuse;
     if (offset == 4) {
         if (value > 1) goto refuse;
