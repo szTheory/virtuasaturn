@@ -12,7 +12,7 @@ Owner approved these requirements and the four-phase scope. Completion requires 
 
 - [x] **GPROF-01**: A public consumer identifies the admitted graphics profile, synthetic time, unavailable features and finite work limits.
 - [x] **GPROF-02**: A compatibility table and executable baseline checks preserve existing profile IDs, v1.1 frame/semantic behavior and refusal/accounting policies.
-- [ ] **GPROF-03**: An original source-built command diagnostic has provenance and independently authored lifecycle/pixel expectations; it uses the public load/advance/read boundary.
+- [x] **GPROF-03**: An original source-built command diagnostic has provenance and independently authored lifecycle/pixel expectations; it uses the public load/advance/read boundary.
 
 ### Guest-driven VDP1 drawing
 
@@ -75,7 +75,7 @@ These directions are deferred, not committed requirements or permission to start
 |---|---|---|
 | GPROF-01 | Phase 11 | Complete |
 | GPROF-02 | Phase 11 | Complete |
-| GPROF-03 | Phase 11 | Pending |
+| GPROF-03 | Phase 11 | Complete |
 | DRAW-01 | Phase 12 | Pending |
 | DRAW-02 | Phase 12 | Pending |
 | DRAW-03 | Phase 12 | Pending |
