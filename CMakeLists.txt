@@ -26,6 +26,13 @@ endif()
 add_library(virtuasaturn STATIC src/core.c)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
+if(APPLE)
+    # Apple's install-time ranlib refreshes the archive index timestamp.
+    # Normalize both indices so installed bytes remain the tested build bytes.
+    add_custom_command(TARGET virtuasaturn POST_BUILD
+        COMMAND "${CMAKE_RANLIB}" -D "$<TARGET_FILE:virtuasaturn>"
+        VERBATIM)
+endif()
 if(VS_ENABLE_SANITIZERS)
     target_link_options(virtuasaturn PUBLIC -fsanitize=address,undefined)
 endif()
@@ -39,6 +46,11 @@ configure_package_config_file(cmake/VirtuaSaturnConfig.cmake.in
     INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/VirtuaSaturn")
 install(TARGETS virtuasaturn EXPORT VirtuaSaturnTargets
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+if(APPLE)
+    install(CODE "execute_process(COMMAND \"${CMAKE_RANLIB}\" -D
+        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/$<TARGET_FILE_NAME:virtuasaturn>\"
+        COMMAND_ERROR_IS_FATAL ANY)")
+endif()
 install(FILES include/virtuasaturn/core.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/virtuasaturn")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/VirtuaSaturnConfig.cmake"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/VirtuaSaturn")
