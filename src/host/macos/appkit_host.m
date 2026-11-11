@@ -43,6 +43,10 @@ NSData *VSReadImage(NSString *path, NSString **error) {
 @property(nonatomic) VSHostPolicy policy;
 @property(nonatomic) BOOL inputDirty;
 @property(nonatomic) NSMutableArray<NSDictionary *> *events;
+@property(nonatomic, readwrite) vs_profile_id profile;
+@property(nonatomic, readwrite) BOOL background;
+@property(nonatomic, readwrite) vs_status frameStatus;
+- (void)prepareView;
 - (void)key:(NSEvent *)event down:(BOOL)down;
 - (void)fail:(NSString *)detail;
 - (void)pace:(NSTimer *)timer;
@@ -121,12 +125,17 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
 
 @implementation VSAppKitHost
 - (instancetype)initWithImage:(NSData *)image policy:(VSHostPolicy)policy {
+    return [self initWithImage:image policy:policy profile:VS_PROFILE_DIRECT_LOAD background:NO];
+}
+- (instancetype)initWithImage:(NSData *)image policy:(VSHostPolicy)policy profile:(vs_profile_id)profile background:(BOOL)background {
     NSAssert(NSThread.isMainThread, @"Main thread required");
     self = [super init];
     if (self) {
-        _policy = policy; _stopAtTick = UINT64_MAX; _events = [NSMutableArray array];
+        _policy = policy; _profile = profile; _background = background;
+        _frameStatus = VS_NOT_READY; _stopAtTick = UINT64_MAX; _events = [NSMutableArray array];
         if (policy.interval <= 0 || !isfinite(policy.interval) || policy.renderEvery == 0 ||
-            vs_instance_create(VS_PROFILE_DIRECT_LOAD,&_instance) != VS_OK) return nil;
+            (profile!=VS_PROFILE_DIRECT_LOAD && profile!=VS_PROFILE_DIRECT_LOAD_GRAPHICS) ||
+            vs_instance_create(profile,&_instance) != VS_OK) return nil;
         if (![self reloadImage:image]) { vs_instance_destroy(&_instance); return nil; }
     }
     return self;
@@ -138,7 +147,8 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
 - (NSRect)rasterRect { [self.view layoutSubtreeIfNeeded]; return self.view.raster; }
 - (BOOL)open {
     NSAssert(NSThread.isMainThread, @"Main thread required");
-    if (self.closed || self.window || !self.instance) return NO;
+    if (self.closed || self.view || !self.instance || self.background ||
+        NSApp.activationPolicy==NSApplicationActivationPolicyProhibited) return NO;
     self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,800,560)
         styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskResizable
         backing:NSBackingStoreBuffered defer:NO];
@@ -146,6 +156,24 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
     self.window.title = @"VirtuaSaturn";
     self.window.contentMinSize = NSMakeSize(480,400); self.window.contentMaxSize = NSMakeSize(1280,960);
     self.window.delegate = self;
+    [self prepareView];
+    self.window.contentView = self.view; [self.window center];
+    [self.window makeKeyAndOrderFront:nil]; [self.window makeFirstResponder:self.view];
+    [NSApp activateIgnoringOtherApps:YES]; [NSApp updateWindows];
+    [self setStatus:@"Keyboard ready." color:NSColor.labelColor];
+    [self startTimer];
+    return self.window.visible && self.window.firstResponder == self.view;
+}
+- (BOOL)openBackground {
+    NSAssert(NSThread.isMainThread, @"Main thread required");
+    if (!self.background || self.closed || self.view || !self.instance ||
+        NSApp.activationPolicy!=NSApplicationActivationPolicyProhibited) return NO;
+    [self prepareView];
+    [self setStatus:@"Waiting for guest frame" color:NSColor.labelColor];
+    [self startTimer];
+    return self.view && !self.window && !self.view.window && self.timerActive;
+}
+- (void)prepareView {
     self.view = [[VSGameView alloc] initWithFrame:NSMakeRect(0,0,800,560)]; self.view.host = self;
     NSArray *strings = @[@"VirtuaSaturn", @"Collect all three tokens: move to each token, then press Space (A).",
         @"Controls", @"Left / Right: move · Space (A): collect · Return (Start): restart.",
@@ -168,12 +196,6 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
         attributes:VSTextAttributes(16,NO,NSColor.labelColor)]];
     self.view.waitingLabel.attributedStringValue = waiting;
     [self.view addSubview:self.view.waitingLabel];
-    self.window.contentView = self.view; [self.window center];
-    [self.window makeKeyAndOrderFront:nil]; [self.window makeFirstResponder:self.view];
-    [NSApp activateIgnoringOtherApps:YES]; [NSApp updateWindows];
-    [self setStatus:@"Keyboard ready." color:NSColor.labelColor];
-    [self startTimer];
-    return self.window.visible && self.window.firstResponder == self.view;
 }
 - (void)startTimer {
     [self.timer invalidate];
@@ -217,11 +239,11 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
     NSAssert(NSThread.isMainThread, @"Main thread required");
     if (self.closed || !self.instance || image.length==0 || image.length>VS_DIRECT_LOAD_IMAGE_CAPACITY) return NO;
     [self clearInput]; [self.events removeAllObjects]; self.tick = 0;
-    self.faulted = NO; self.view.image = nil;
+    self.faulted = NO; self.view.image = nil; self.frameStatus = VS_NOT_READY;
     if (vs_instance_reset(self.instance)!=VS_OK || vs_instance_load_direct(self.instance,image.bytes,image.length,
         VS_DIRECT_LOAD_DEFAULT_ADDRESS,VS_DIRECT_LOAD_DEFAULT_ADDRESS)!=VS_OK) { [self fail:@"Image loading failed"]; return NO; }
     if (self.view) {
-        [self setStatus:@"Keyboard ready." color:NSColor.labelColor];
+        [self setStatus:self.background?@"Waiting for guest frame":@"Keyboard ready." color:NSColor.labelColor];
         self.view.needsLayout = YES; self.view.needsDisplay = YES;
         if (!self.timer.valid) [self startTimer];
     }
@@ -264,17 +286,23 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
     NSAssert(NSThread.isMainThread, @"Main thread required");
     if (!self.instance || !bytes || !info || capacity<143360) return NO;
     vs_video_capability_info cap;
-    if (vs_video_capability(VS_PROFILE_DIRECT_LOAD,&cap)!=VS_OK || !cap.available ||
+    self.frameStatus = VS_INVALID_ARGUMENT;
+    if (vs_video_capability(self.profile,&cap)!=VS_OK || !cap.available ||
         cap.format!=VS_VIDEO_FORMAT_RGB555_BE || cap.width!=320 || cap.height!=224) return NO;
     vs_video_frame_info frame;
-    if (vs_instance_copy_video_frame(self.instance,bytes,capacity,&frame)!=VS_OK) return NO;
-    if (frame.width!=320 || frame.height!=224 || frame.row_stride_bytes!=640 || frame.frame_id!=self.tick/1024) return NO;
+    self.frameStatus = vs_instance_copy_video_frame(self.instance,bytes,capacity,&frame);
+    if (self.frameStatus!=VS_OK) return NO;
+    if (frame.width!=320 || frame.height!=224 || frame.row_stride_bytes!=640 ||
+        (self.profile==VS_PROFILE_DIRECT_LOAD && frame.frame_id!=self.tick/1024) ||
+        (self.profile==VS_PROFILE_DIRECT_LOAD_GRAPHICS && frame.frame_id==0)) {
+        self.frameStatus = VS_INVALID_ARGUMENT; return NO;
+    }
     *info = frame; return YES;
 }
 - (BOOL)refreshFrame {
     uint8_t raw[143360]; vs_video_frame_info frame;
     if (![self copyRawFrame:raw capacity:sizeof raw info:&frame]) {
-        if (self.tick<1024) return YES;
+        if (self.frameStatus==VS_NOT_READY) return YES;
         [self fail:@"No valid 320 by 224 RGB555 frame is available"]; return NO;
     }
     NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:320 pixelsHigh:224

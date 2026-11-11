@@ -24,10 +24,15 @@ NSData *VSReadImage(NSString *path, NSString **error);
 @property(nonatomic, readonly) NSString *statusText;
 @property(nonatomic, readonly) NSRect rasterRect;
 @property(nonatomic, readonly) NSArray<NSDictionary *> *admittedEvents;
+@property(nonatomic, readonly) vs_profile_id profile;
+@property(nonatomic, readonly) BOOL background;
+@property(nonatomic, readonly) vs_status frameStatus;
 /* Finite external guest-time ceiling, used by software automation. Default UINT64_MAX. */
 @property(nonatomic) uint64_t stopAtTick;
 - (instancetype)initWithImage:(NSData *)image policy:(VSHostPolicy)policy;
+- (instancetype)initWithImage:(NSData *)image policy:(VSHostPolicy)policy profile:(vs_profile_id)profile background:(BOOL)background;
 - (BOOL)open;
+- (BOOL)openBackground;
 - (BOOL)reloadImage:(NSData *)image;
 - (BOOL)refreshFrame;
 - (BOOL)copyRawFrame:(uint8_t *)bytes capacity:(size_t)capacity info:(vs_video_frame_info *)info;
