@@ -34,7 +34,7 @@ if EVIDENCE:
             report = json.loads(EVIDENCE.read_text())
             self.assertEqual(report["status"], "pass")
             self.assertTrue("original_game" in report, "copied public game observation required")
-            self.assertTrue("appkit" in report, "copied production AppKit observation required")
+            self.assertTrue("appkit_background" in report, "copied background production AppKit observation required")
 
 
 class Admission(unittest.TestCase):
@@ -135,6 +135,11 @@ if BUILD:
                              "appkit-evidence.json","libvirtuasaturn.a"):
                     if (BUILD/name).exists():
                         shutil.copyfile(BUILD/name,root/name)
+                for source in [BUILD/"CMakeCache.txt",BUILD/"CMakeFiles/virtuasaturn.dir/flags.make",
+                               *(BUILD/"CMakeFiles").glob("*/CMakeCCompiler.cmake")]:
+                    destination=root/source.relative_to(BUILD)
+                    destination.parent.mkdir(parents=True,exist_ok=True)
+                    shutil.copyfile(source,destination)
                 def validate():
                     return installed.validate_evidence(root,marker["mode"],"all")
                 validate()
@@ -160,7 +165,7 @@ if BUILD:
                         lambda p:p["build_contract"].update(consumer_instrumented=not (marker["mode"]=="sanitize")),
                         lambda p:p["original_game"].update(sha256="0"*64),
                         lambda p:p["sources"].update({"src/core.c":"0"*64}),
-                        *(([lambda p:p.pop("appkit")]) if sys.platform=="darwin" else [])):
+                        *(([lambda p:p.pop("appkit_background")]) if sys.platform=="darwin" else [])):
                     report=json.loads(baseline)
                     mutation(report)
                     (root/"installed-consumer.json").write_text(json.dumps(report))
@@ -170,7 +175,7 @@ if BUILD:
                 for name in ("installed-consumer.json","installed-run.json","original-game-evidence.json",
                              "installed-artifacts/header","installed-artifacts/original_game_contract",
                              *["installed-artifacts/"+name for name in sorted(installed.PACKAGE_METADATA)],
-                             *((["appkit-evidence.json","appkit-captures/play-0.png"]) if sys.platform=="darwin" else [])):
+                             *((["appkit-evidence.json","appkit-captures/initial.png"]) if sys.platform=="darwin" else [])):
                     path=root/name
                     data=path.read_bytes()
                     path.unlink()

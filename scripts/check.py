@@ -23,8 +23,12 @@ REQUIRED={"headless_interaction_record","lifecycle_headless","headless_diagnosti
           "direct_load_contract","direct_load_assembled","sh2_tracer_fixture_contract",
           "headless_tracer_record","installed_consumer","vdp2_frame_contract","smpc_contract",
           "original_game_contract","installed_copy_contract"}
+REQUIRED.update({"vdp1_diagnostic_baseline","vdp1_diagnostic_drawing","vdp1_diagnostic_contract",
+    "graphics_profile_contract","graphics_work_overflow","graphics_legacy_game",
+    "original_graphics_game","original_graphics_game_contract","installed_graphics_public",
+    "installed_graphics_contract","qualification_evidence_contract"})
 if platform.system()=="Darwin":
-    REQUIRED.add("appkit_host_integration")
+    REQUIRED.add("appkit_background_smoke")
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -44,7 +48,7 @@ def main():
     build=ROOT/"build"/mode
     build.mkdir(parents=True,exist_ok=True)
     start=time.monotonic()
-    report=dict(schema_version=1,mode=mode,status="fail",stages={},tests=[],
+    report=dict(schema_version=2,mode=mode,status="fail",stages={},tests=[],
                 host=dict(system=platform.system(),release=platform.release(),architecture=platform.machine()),
                 tools=dict(python=platform.python_version()),identities={})
     def require(ok,code):
@@ -100,6 +104,7 @@ def main():
         (build/"original-game-evidence.json").unlink(missing_ok=True)
         (build/"appkit-evidence.json").unlink(missing_ok=True)
         invocation=uuid.uuid4().hex
+        report["invocation_id"]=invocation
         result=run("ctest",["cmake","-E","env","VS_CHECK_RUN_ID="+invocation,
                      "ctest","--test-dir",str(build),"--output-on-failure","--no-tests=error",
                      "--output-junit",str(junit)],success=False)
@@ -114,7 +119,9 @@ def main():
         validate_required_tests(tests)
         require(result["return_code"]==0,"ctest_failed")
         marker=json.loads(bounded_read(build/"installed-run.json",4096))
+        then=time.monotonic()
         installed=validate_evidence(build,mode,"all",owner=marker["owner_pid"],invocation=invocation)
+        report["validation_seconds"]=round(time.monotonic()-then,6)
         require(installed["status"]=="pass" and installed["mode"]==mode,"installed_evidence")
         report["installed"]=dict(artifact="installed-consumer.json",sha256=sha(build/"installed-consumer.json"),
                                  elapsed_seconds=installed["elapsed_seconds"],
@@ -122,7 +129,12 @@ def main():
                                  identities=installed["identities"])
         report["installed"].update(run_id=installed["run_id"], copied_inputs=installed["copied_inputs"],
             build_contract=installed["build_contract"],copy_bounds=installed["copy_bounds"],
+            tools=installed["tools"],fixture_admissions=installed["fixture_admissions"],costs=installed["costs"],
             observation_boundary="copied relocated Release public/native consumers")
+        report["graphics_public"]=installed["graphics_public"]
+        report["graphics_fixture_identities"]={name:{product:dict(bytes=(build/"fixtures"/name/product).stat().st_size,
+            sha256=sha(build/"fixtures"/name/product)) for product in ("program.bin","program.elf","build-evidence.json")}
+            for name in ("vdp1-diagnostic","original-four-cell-graphics")}
         tracer=build/"fixtures"/"sh2-tracer"
         generated=("program.bin","program.elf","program.map","program.lst","build-evidence.json")
         report["tracer_fixture_identities"]={name:dict(
@@ -145,17 +157,18 @@ def main():
         if platform.system()=="Darwin":
             native_record=json.loads(bounded_read(build/"appkit-evidence.json",512*1024))
             require(native_record["status"]=="pass","appkit_evidence")
-            report["appkit"]=dict(artifact="appkit-evidence.json",sha256=sha(build/"appkit-evidence.json"),
+            report["appkit_background"]=dict(artifact="appkit-evidence.json",sha256=sha(build/"appkit-evidence.json"),
                 elapsed_seconds=native_record["elapsed_seconds"],identities=native_record["identities"])
         files=["CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","src/core.c","src/headless.c",
                "include/virtuasaturn/core.h","scripts/check.sh","scripts/check.py",
                "scripts/build_sh2_tracer.py","tests/installed/CMakeLists.txt","tests/installed/consumer.c",
-               "tests/installed_consumer.py","tests/installed_copy_contract.py","tests/interaction_record.py","tests/headless_record.py",
+               "tests/installed_consumer.py","tests/installed/graphics_consumer.c","tests/qualification_evidence_contract.py",
+               "tests/installed_copy_contract.py","tests/interaction_record.py","tests/headless_record.py",
                "tests/tracer_record.py","tests/vdp2_frame_contract_runner.py","tests/original_game_record.py"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.c"))
         if platform.system()=="Darwin":
             files+=["src/host/macos/appkit_host.h","src/host/macos/appkit_host.m",
-                    "src/host/macos/main.m","tests/appkit_host_integration.m","tests/appkit_host_runner.py"]
+                    "src/host/macos/main.m","tests/appkit_background_smoke.m","tests/appkit_host_runner.py"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests/fixtures").glob("*/*") if p.is_file())
         report["identities"]={name:sha(ROOT/name) for name in files}
         report["artifacts"]={"core_archive":sha(build/"libvirtuasaturn.a"),
@@ -169,10 +182,19 @@ def main():
                              "vdp2_frame_build_evidence":sha(vdp2/"build-evidence.json")}
         report["artifacts"].update(original_game_runner=sha(build/"original_game_contract"),
             original_game_raw_image=sha(game/"program.bin"),original_game_elf=sha(game/"program.elf"))
+        require(time.monotonic()-start<=58,"overall_deadline")
         report["status"]="pass"
     except Exception as error:
         report["failure"]=str(error) if type(error) is ValueError and str(error).replace("_","").isalnum() else "check_exception"
     report["elapsed_seconds"]=round(time.monotonic()-start,6)
+    report["costs"]=dict(total_wall_seconds=report["elapsed_seconds"],
+        top_level_stages_seconds={k:v["elapsed_seconds"] for k,v in report["stages"].items()},
+        validation_seconds=report.get("validation_seconds",0),
+        nested_installed=report.get("installed",{}).get("costs",{}),
+        ctest_seconds=sum(t["elapsed_seconds"] for t in report["tests"]),
+        counts=dict(configures=int("configure" in report["stages"]),core_builds=int("build" in report["stages"]),
+            ctest_invocations=int("ctest" in report["stages"]),tests=len(report["tests"])),
+        nesting="installed and test durations are nested under ctest; do not add them to top-level wall time")
     (build/"check-evidence.json").write_text(json.dumps(report,indent=2)+"\n")
     print("VirtuaSaturn "+mode+": "+report["status"]+"; evidence build/"+mode+"/check-evidence.json")
     for name,stage in report["stages"].items():

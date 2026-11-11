@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Offline validator controls. Controlled records NEVER qualify native/installed execution.
+
+Only source-built images/admissions are reused. Executable artifacts and observations
+below are explicit validator inputs; no app, guest, compiler, install or child launches.
+"""
+import argparse
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import xml.etree.ElementTree as ET
+
+sys.dont_write_bytecode=True
+import installed_consumer as installed
+sys.path.insert(0,str(installed.ROOT/"scripts"))
+from check import REQUIRED, validate_required_tests
+
+parser=argparse.ArgumentParser()
+parser.add_argument("--build-dir",required=True,type=Path)
+ARGS=parser.parse_args()
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def native_record():
+    record=dict(schema_version=2,component="appkit-background",profile=4,status="pass",detail="none",
+        timer_callbacks=1,lifecycle_pass=True,negative_controls=[],observations=[],
+        safety=[dict(safe=True,policy=2,active=False,windows=0,has_responder=False)])
+    record.update({key:0 for key in ("activation_requests","window_requests","key_requests","order_requests",
+        "responder_requests","policy_requests","active_notifications","key_notifications","main_notifications")})
+    cases=[(1,0,0,0,1),(0,1,1,0,2),(0,1,1,0,2),(1,1,1,0,3),(1,1,1,0,3),
+        (2,5,2,0,4),(2,5,2,0,4),(3,13,3,1,5),(3,13,3,1,5),(1,0,0,0,6),(1,0,0,0,6),(1,0,0,0,384)]
+    for k,(cell,mask,count,won,frame_id) in enumerate(cases):
+        record["observations"].append(dict(profile=3 if k==11 else 4,
+            tick=393216 if k==11 else 2097152+min(k,9)*524288,frame_id=frame_id,cell=cell,mask=mask,count=count,
+            won=won,raw_and_semantic_pass=True,capture_pass=True,literal_samples=16,capture_width=640,capture_height=448))
+    return record
+
+
+def item(classification,record=None):
+    return dict(classification=classification,expected=classification,reaped=True,record=record,
+        return_code=0 if classification=="pass" else 1)
+
+
+class QualificationEvidence(unittest.TestCase):
+    def setUp(self):
+        reader=installed.read_regular
+        def observed_read(path,*args,**kwargs):
+            try:
+                return reader(path,*args,**kwargs)
+            except ValueError as error:
+                if str(error)=="copy_changed":
+                    print("Validator input changed during read: "+Path(path).name,file=sys.stderr)
+                raise
+        probe=patch.object(installed,"read_regular",observed_read)
+        probe.start();self.addCleanup(probe.stop)
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.build=Path(self.tmp.name).resolve()
+        for name in (*installed.GENERATED.values(),"fixtures/vdp1-diagnostic/build-evidence.json",
+                     "fixtures/original-four-cell-graphics/build-evidence.json"):
+            dest=self.build/name;dest.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copyfile(ARGS.build_dir/name,dest)
+        for source in (ARGS.build_dir/"CMakeFiles").glob("*/CMakeCCompiler.cmake"):
+            dest=self.build/source.relative_to(ARGS.build_dir);dest.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copyfile(source,dest)
+        for name in ("CMakeCache.txt","CMakeFiles/virtuasaturn.dir/flags.make"):
+            dest=self.build/name;dest.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copyfile(ARGS.build_dir/name,dest)
+        instrumented=b"-fsanitize=address,undefined" in (self.build/"CMakeFiles/virtuasaturn.dir/flags.make").read_bytes()
+        self.mode="sanitize" if instrumented else "native"
+        (self.build/"libvirtuasaturn.a").write_bytes(b"offline controlled archive")
+        self.report=dict(schema_version=2,component="installed-route-evidence",status="pass",mode=self.mode,
+            run_id="a"*32,owner_pid=os.getppid(),invocation_id="b"*32,generator="Unix Makefiles",
+            copied_inputs=installed.inventory(self.build),sources=installed.source_identities(self.build),
+            fixture_admissions=installed.fixture_admissions(self.build),tools=installed.build_tools(self.build),
+            isolation={key:True for key in ("outside_roots","old_prefix_absent","installed_archive","installed_header",
+                "build_inputs_checked","runtime_cwd_outside_roots","sanitizer_interface_checked")},identities={},artifacts={})
+        r=self.report
+        r["copy_bounds"]=dict(per_file=65536,aggregate=196608,actual=sum(i["bytes"] for i in r["copied_inputs"].values()))
+        targets=["installed-consumer","installed_graphics_consumer","original_game_contract"]
+        sources=["consumer.c","graphics_consumer.c","tests/original_game_contract.c"]
+        if sys.platform=="darwin":
+            targets += ["virtuasaturn-appkit","appkit_background_smoke"]
+            sources += ["src/host/macos/appkit_host.m","src/host/macos/main.m","tests/appkit_background_smoke.m"]
+        r["build_contract"]=dict(consumer_configuration="Release",ndebug=True,consumer_instrumented=instrumented,
+            core_instrumented=instrumented,executable_targets=targets,compile_sources=sources,
+            **{key:"c"*64 for key in ("compile_commands_sha256","link_commands_sha256","core_flags_sha256")})
+        r["build_contract"]["core_flags_sha256"]=installed.sha(self.build/"CMakeFiles/virtuasaturn.dir/flags.make")
+        artifacts=self.build/"installed-artifacts";artifacts.mkdir()
+        for name in targets+["archive","header"]+sorted(installed.PACKAGE_METADATA):
+            data=((installed.ROOT/"include/virtuasaturn/core.h").read_bytes() if name=="header" else
+                  (self.build/"libvirtuasaturn.a").read_bytes() if name=="archive" else b"offline control: "+name.encode())
+            (artifacts/name).write_bytes(data)
+            r["artifacts"][name]=dict(artifact="installed-artifacts/"+name,bytes=len(data),sha256=sha(data))
+            r["identities"][name]=sha(data)
+            if name in installed.PACKAGE_METADATA:
+                r["artifacts"][name]["installed_name"]={"package_config":"VirtuaSaturnConfig.cmake",
+                    "package_targets":"VirtuaSaturnTargets.cmake","package_targets_configuration":"VirtuaSaturnTargets-debug.cmake"}[name]
+        r["graphics_public"]=dict(schema_version=1,component="graphics-public-evidence",status="pass",runs={},
+            identities=dict(runner_sha256=r["identities"]["installed_graphics_consumer"],
+                diagnostic_sha256=r["copied_inputs"]["resources/vdp1-diagnostic.bin"]["sha256"],
+                game_sha256=r["copied_inputs"]["resources/original-four-cell-graphics.bin"]["sha256"]))
+        for name,detail in {"positive":"none","wrong-diagnostic-marker":"diagnostic_marker",
+                "wrong-diagnostic-pixel":"diagnostic_composition","wrong-semantic":"game_semantic",
+                "wrong-pixel":"game_pixel","withheld-input":"game_semantic"}.items():
+            r["graphics_public"]["runs"][name]=dict(schema_version=1,component="installed-graphics-public",
+                status="pass" if name=="positive" else "fail",detail=detail,checkpoints=11 if name=="positive" else 0,
+                full_frame_bytes=143360,timing_seconds=dict(diagnostic=.01,game=.01))
+        legacy=dict(schema_version=1,component="original-game-evidence",status="pass",controls={},runs=[item("pass",
+            dict(schema_version=1,component="original-game",profile=3,status="pass",split_invariance=True,completed_checkpoints=49,
+                observations=[dict(semantic_pass=True,pixel_pass=True,split_pass=True,tick=393216+k*32768,
+                    frame=dict(width=320,height=224,stride=640,id=(393216+k*32768)//1024)) for k in range(50)]))])
+        for name,detail in zip(("wrong-semantic","wrong-pixel","no-input","missing-frame","truncated-frame","malformed-frame",
+            "unsupported-profile","guest-fault","launch","timeout","crash","cleanup-refusal"),
+            ("initial_semantics","initial_pixels","game_semantics","frame_unavailable","frame_capacity","frame_geometry",
+            "load","guest_fault","harness_failure","timeout","crash","cleanup_failure")):
+            legacy["controls"][name]=item(detail)
+        self.components={"original_game":legacy}
+        if sys.platform=="darwin":
+            native=dict(schema_version=1,component="appkit-evidence",status="pass",runs={"success":item("pass",native_record())},
+                controls={},captures={},production=dict(explicit_image_argument=True,background_close=True,profile=4,return_code=0,reaped=True))
+            for name,detail in {"native-failures":"pass","guest-fault":"guest_time_or_fault","launch":"harness_failure",
+                "malformed-output":"malformed_output","timeout":"timeout","crash":"crash","cleanup-refusal":"cleanup_failure"}.items():
+                native["controls"][name]=item(detail,native_record() if name in ("native-failures","guest-fault") else None)
+            native["controls"]["timeout"]["descendant_reaped"]=True
+            native["controls"]["guest-fault"]["record"].update(status="fail",detail="guest_time_or_fault")
+            native["controls"]["native-failures"]["record"]["negative_controls"]=[dict(control=name,detail=detail,observed_success=False)
+                for name,detail in {"wrong-semantic":"semantic","wrong-pixel":"capture_pixel","no-input":"semantic",
+                    "missing-frame":"raw_frame","malformed-frame":"frame_geometry","missing-capture":"capture_missing"}.items()]
+            captures=self.build/"appkit-captures";captures.mkdir()
+            for name in ("initial","win","replay","fault","legacy-initial"):
+                data=b"\x89PNG\r\n\x1a\n"+b"offline validator control "+name.encode()
+                (captures/(name+".png")).write_bytes(data)
+                native["captures"][name+".png"]=dict(bytes=len(data),sha256=sha(data))
+            self.components["appkit_background"]=native
+        for name,component in self.components.items():
+            game="original-game" if name=="original_game" else "original-four-cell-graphics"
+            component["identities"]=dict(runner_sha256=r["identities"]["original_game_contract" if name=="original_game" else "appkit_background_smoke"],
+                image_sha256=r["copied_inputs"]["resources/"+game+".bin"]["sha256"],
+                manifest_sha256=r["copied_inputs"]["tests/fixtures/"+game+"/manifest.json"]["sha256"])
+            if name!="original_game":
+                component["identities"].update(app_sha256=r["identities"]["virtuasaturn-appkit"],
+                    legacy_image_sha256=r["copied_inputs"]["resources/original-game.bin"]["sha256"],
+                    legacy_manifest_sha256=r["copied_inputs"]["tests/fixtures/original-game/manifest.json"]["sha256"])
+        self.marker={key:r[key] for key in ("run_id","mode","owner_pid","invocation_id")}
+        self.marker["build_contract_sha256"]=sha(json.dumps(r["build_contract"],sort_keys=True).encode())
+        self.write()
+
+    def write(self):
+        for name,component in self.components.items():
+            artifact="original-game-evidence.json" if name=="original_game" else "appkit-evidence.json"
+            data=json.dumps(component).encode();(self.build/artifact).write_bytes(data)
+            self.report[name]=dict(artifact=artifact,sha256=sha(data),identities=component["identities"],
+                run_id=self.report["run_id"],mode=self.report["mode"])
+        (self.build/"installed-run.json").write_text(json.dumps(self.marker))
+        (self.build/"installed-consumer.json").write_text(json.dumps(self.report))
+
+    def validate(self):
+        return installed.validate_evidence(self.build,self.mode,"all",invocation="b"*32)
+
+    def test_exact_required_set(self):
+        tests=[ET.fromstring('<testcase name="'+name+'" status="run"/>') for name in sorted(REQUIRED)]
+        validate_required_tests(tests)
+        for change in (lambda rows:rows.pop(),lambda rows:rows.append(copy.deepcopy(rows[0])),
+                lambda rows:rows[0].set("name","unexpected"),lambda rows:rows[0].set("status","notrun"),
+                lambda rows:ET.SubElement(rows[0],"skipped"),lambda rows:ET.SubElement(rows[0],"failure")):
+            rows=copy.deepcopy(tests);change(rows)
+            with self.subTest(change=change),self.assertRaises(ValueError):validate_required_tests(rows)
+
+    def test_current_and_mutated_reports(self):
+        self.validate()
+        baseline=copy.deepcopy(self.report)
+        mutations=[("evidence_schema",lambda r:r.update(schema_version=1)),
+            ("evidence_invocation",lambda r:r.update(run_id="0"*32)),
+            ("evidence_invocation",lambda r:r.update(mode="native" if self.mode=="sanitize" else "sanitize")),
+            ("evidence_invocation",lambda r:r.update(status="skip")),
+            ("evidence_invocation",lambda r:r.update(invocation_id="0"*32)),
+            ("evidence_sources",lambda r:r["sources"].update({"src/core.c":"0"*64})),
+            ("evidence_copy_closure",lambda r:r["copied_inputs"].pop("resources/vdp1-diagnostic.bin")),
+            ("evidence_copy_identity",lambda r:r["copied_inputs"]["resources/original-four-cell-graphics.bin"].update(sha256="0"*64)),
+            ("evidence_admissions",lambda r:r["fixture_admissions"]["vdp1-diagnostic"].update(admission_sha256="0"*64)),
+            ("evidence_targets",lambda r:r["build_contract"]["executable_targets"].append("old-focus-runner")),
+            ("evidence_compile_sources",lambda r:r["build_contract"]["compile_sources"].append("private.c")),
+            ("evidence_instrumentation",lambda r:r["build_contract"].update(consumer_instrumented=not (self.mode=="sanitize"))),
+            ("evidence_build_contract",lambda r:r["build_contract"].update(link_commands_sha256="0"*64)),
+            ("evidence_tools",lambda r:r["tools"].update(compiler="stale")),
+            ("evidence_graphics_result",lambda r:r["graphics_public"]["runs"]["wrong-semantic"].update(status="pass")),
+            ("evidence_graphics_result",lambda r:r["graphics_public"]["runs"]["wrong-pixel"].update(status="pass")),
+            ("evidence_graphics_result",lambda r:r["graphics_public"]["runs"]["withheld-input"].update(status="pass")),
+            ("evidence_graphics_result",lambda r:r["graphics_public"]["runs"]["positive"].update(full_frame_bytes=1))]
+        for reason,mutation in mutations:
+            self.report=copy.deepcopy(baseline);mutation(self.report);self.write()
+            with self.subTest(reason=reason),self.assertRaisesRegex(ValueError,reason):self.validate()
+        self.report=baseline;self.write();self.validate()
+
+    def test_component_and_capture_mutations(self):
+        baseline=copy.deepcopy(self.components)
+        changes=[("original_game",lambda c:c.update(schema_version=0),"evidence_public_pass"),
+            ("original_game",lambda c:c["runs"][0]["record"]["observations"][0].update(pixel_pass=False),"evidence_public_pass")]
+        if sys.platform=="darwin":
+            changes += [("appkit_background",lambda c:c["runs"]["success"]["record"].update(schema_version=1),"evidence_native_safety"),
+                ("appkit_background",lambda c:c["runs"]["success"]["record"].update(activation_requests=1),"evidence_native_safety"),
+                ("appkit_background",lambda c:c["runs"]["success"]["record"]["safety"][0].update(policy=1),"evidence_native_safety"),
+                ("appkit_background",lambda c:c["runs"]["success"]["record"]["observations"][0].update(capture_pass=False),"evidence_native_checkpoint"),
+                ("appkit_background",lambda c:c["controls"]["native-failures"]["record"]["negative_controls"][0].update(observed_success=True),"evidence_native_negatives"),
+                ("appkit_background",lambda c:c["controls"]["native-failures"]["record"]["negative_controls"][1].update(observed_success=True),"evidence_native_negatives"),
+                ("appkit_background",lambda c:c["captures"].pop("legacy-initial.png"),"evidence_capture_set"),
+                ("appkit_background",lambda c:c["captures"]["initial.png"].update(sha256="0"*64),"evidence_capture_digest")]
+        for name,mutation,reason in changes:
+            self.components=copy.deepcopy(baseline);mutation(self.components[name]);self.write()
+            with self.subTest(reason=reason),self.assertRaisesRegex(ValueError,reason):self.validate()
+        self.components=baseline;self.write();self.validate()
+
+    def test_reference_and_component_closure(self):
+        self.validate()
+        path=self.build/"installed-consumer.json";baseline=path.read_bytes()
+        for mutation,reason in ((lambda r:r["original_game"].update(run_id="0"*32),"evidence_reference"),
+                (lambda r:r["original_game"].update(mode="stale"),"evidence_reference"),
+                (lambda r:r.pop("graphics_public"),None),
+                (lambda r:r.pop("original_game"),None),
+                (lambda r:r["graphics_public"]["runs"].pop("positive"),"evidence_graphics_runs")):
+            report=json.loads(baseline);mutation(report);path.write_text(json.dumps(report))
+            if reason:
+                with self.assertRaisesRegex(ValueError,reason):self.validate()
+            else:
+                with self.assertRaises(KeyError):self.validate()
+        path.write_bytes(baseline);self.validate()
+
+    def test_missing_malformed_swapped_and_changed_files(self):
+        self.validate()
+        for name in ("installed-run.json","installed-consumer.json","original-game-evidence.json","installed-artifacts/header",
+                     *(("appkit-evidence.json","appkit-captures/initial.png") if sys.platform=="darwin" else ())):
+            path=self.build/name;data=path.read_bytes();path.unlink()
+            with self.subTest(name=name),self.assertRaises((ValueError,KeyError,OSError)):self.validate()
+            path.write_bytes(data+b"corrupt")
+            with self.subTest(name=name),self.assertRaises((ValueError,KeyError,OSError)):self.validate()
+            path.write_bytes(data)
+        if sys.platform=="darwin":
+            a=self.build/"original-game-evidence.json";b=self.build/"appkit-evidence.json"
+            data=a.read_bytes();a.write_bytes(b.read_bytes())
+            with self.assertRaisesRegex(ValueError,"evidence_report_digest"):self.validate()
+            a.write_bytes(data)
+        self.validate()
+
+    def test_strict_json_and_inventory_never_launches(self):
+        for data in (b'{"schema_version":1,"schema_version":2}',b'{"number":NaN}',b'[]',b'{'):
+            with self.subTest(data=data),self.assertRaises(ValueError):installed.decode(data)
+        with patch.object(installed,"collect",side_effect=AssertionError("inventory launched child")):
+            inventory=installed.inventory(self.build)
+        self.assertEqual(set(inventory),set(installed.COPY_MANIFEST.values()))
+        self.assertLessEqual(sum(i["bytes"] for i in inventory.values()),196608)
+
+    def test_other_instrumentation_mode_is_sensitive(self):
+        # Controlled flag bytes test mode validation; no instrumented execution claim.
+        flags=self.build/"CMakeFiles/virtuasaturn.dir/flags.make"
+        instrumented=self.mode!="sanitize"
+        flags.write_text("-fsanitize=address,undefined" if instrumented else "controlled native flags")
+        self.mode="sanitize" if instrumented else "native"
+        self.report["mode"]=self.marker["mode"]=self.mode
+        contract=self.report["build_contract"]
+        contract.update(core_flags_sha256=installed.sha(flags),consumer_instrumented=instrumented,core_instrumented=instrumented)
+        self.marker["build_contract_sha256"]=sha(json.dumps(contract,sort_keys=True).encode())
+        self.write();self.validate()
+        flags.write_text("mismatched flags")
+        with self.assertRaisesRegex(ValueError,"evidence_core_flags"):self.validate()
+
+
+if __name__=="__main__":
+    unittest.main(argv=[sys.argv[0]])

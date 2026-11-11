@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 /* Compact public-only qualification. Literal oracles ported from this project's
  * vdp1_diagnostic_contract.c and original_graphics_game_contract.c. Local-use
  * fixture rights/provenance remain in their manifests; no generated oracle. */
@@ -5,6 +6,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #define BYTES 143360
 #define BASE 0x06004000
@@ -13,6 +15,7 @@
 #define CHECK(c,s) do { if(!(c)) { failure=s; goto done; } } while(0)
 static const char *failure="none";
 static int wrong_semantic,wrong_pixel,withheld,wrong_marker,wrong_composed;
+static double now(void) {struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return -1;return (double)t.tv_sec+(double)t.tv_nsec/1e9;}
 static uint32_t word(const uint8_t *p) {return (uint32_t)p[0]<<24|(uint32_t)p[1]<<16|(uint32_t)p[2]<<8|p[3];}
 static unsigned pixel(const uint8_t *p,unsigned x,unsigned y) {unsigned i=2*(y*320+x);return (unsigned)p[i]<<8|p[i+1];}
 static int load(const char *path,uint8_t *p,size_t *n) {
@@ -142,8 +145,10 @@ int main(int argc,char **argv) {
         else return 2;
     }
     if(!d||!g||!load(d,image,&size))return 2;
-    int ok=diagnostic(image,size);
-    if(ok) {if(!load(g,image,&size))return 2;ok=game(image,size);}
-    printf("{\"schema_version\":1,\"component\":\"installed-graphics-public\",\"status\":\"%s\",\"detail\":\"%s\",\"checkpoints\":%u,\"full_frame_bytes\":143360}\n",ok?"pass":"fail",failure,ok?11:0);
+    double start=now();if(start<0)return 2;
+    int ok=diagnostic(image,size);double diagnostic_seconds=now()-start,game_seconds=0;
+    if(ok) {if(!load(g,image,&size))return 2;start=now();ok=game(image,size);game_seconds=now()-start;}
+    if(diagnostic_seconds<0||game_seconds<0)return 2;
+    printf("{\"schema_version\":1,\"component\":\"installed-graphics-public\",\"status\":\"%s\",\"detail\":\"%s\",\"checkpoints\":%u,\"full_frame_bytes\":143360,\"timing_seconds\":{\"diagnostic\":%.9f,\"game\":%.9f}}\n",ok?"pass":"fail",failure,ok?11:0,diagnostic_seconds,game_seconds);
     return ok?0:1;
 }

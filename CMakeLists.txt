@@ -92,6 +92,10 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_copy_contract.py"
         --build-dir "${CMAKE_CURRENT_BINARY_DIR}")
     set_tests_properties(installed_copy_contract PROPERTIES TIMEOUT 10 FIXTURES_REQUIRED installed_route)
+    add_test(NAME qualification_evidence_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/qualification_evidence_contract.py"
+        --build-dir "${CMAKE_CURRENT_BINARY_DIR}")
+    set_tests_properties(qualification_evidence_contract PROPERTIES TIMEOUT 10)
 
     set(SH2_DIAGNOSTIC_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/sh2-diagnostic")
     set(SH2_DIAGNOSTIC_FIXTURE "${SH2_DIAGNOSTIC_FIXTURE_DIR}/program.bin")
