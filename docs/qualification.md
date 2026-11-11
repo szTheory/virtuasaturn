@@ -744,29 +744,33 @@ independent Phase 14 reviews and goal verification remain separate work.
 
 ### Final schema-3 acceptance
 
-The final current-source native and ASan/UBSan commands both pass with exactly 31 running tests, no failures/skips, and all original limits unchanged. These results supersede the historical pair above and include the background ready-status correction, all-seven-label shell assertions and bounded persisted PNG validation. The source identities in each canonical record exactly match the current software files, including both builder modules and all changed validators. The source point is `2dc1191` (later changes are documentation only).
+The final current-source native and ASan/UBSan commands both pass with exactly 31 running tests, no failures/skips, and all original limits unchanged. These results supersede the historical pair above and include the background ready-status correction, all-seven-label shell assertions and bounded persisted PNG validation. The source identities in each canonical record exactly match the current software files, including both builder modules and all changed validators. The source point is `7a843a8` (later changes are documentation only).
 
 | Current canonical record | SHA-256 |
 |---|---|
-| `build/native/check-evidence.json` | `d8e279268aef4feb1fecb56e00ce71c479c16aba1c02bf4ad9b44fd0bcc1101e` |
-| `build/sanitize/check-evidence.json` | `536651a11eea7f3d9a2e82729c907f3f10447ee6ac979e479d9ebbd32b4f3154` |
+| `build/native/check-evidence.json` | `108808da6f4d39fb5645b310c254fe406975d91b2688890f4ac3151fa29f8936` |
+| `build/sanitize/check-evidence.json` | `d327394e27d7647bea1b53efb307b7b15c9365754ca882fbe269712c14c7f482` |
 
 | Measured seconds | Native | ASan/UBSan |
 |---|---:|---:|
-| Canonical wall | 25.302024 | 55.041404 |
-| Configure | 0.338165 | 0.314206 |
-| Build | 2.021121 | 1.921354 |
-| CTest | 22.906305 | 52.761012 |
-| Final validation | 0.012500 | 0.016171 |
-| Installed harness (nested) | 13.389492 | 23.323185 |
-| Install (nested) | 0.032423 | 0.031259 |
-| Relocation (nested) | 0.000130 | 0.000150 |
-| External configure (nested) | 0.464629 | 0.467403 |
-| External build (nested) | 1.786365 | 1.953542 |
-| Graphics positive (nested) | 0.535982 | 1.574630 |
-| Legacy wrapper (nested) | 1.389849 | 4.749703 |
-| Background wrapper (nested) | 2.830907 | 4.099305 |
+| Canonical wall | 37.726056 | 50.373188 |
+| Configure | 0.475974 | 0.279031 |
+| Build | 5.354023 | 0.694031 |
+| CTest | 31.851275 | 49.329055 |
+| Final validation | 0.012703 | 0.019685 |
+| Installed harness (nested) | 15.532012 | 20.782804 |
+| Install (nested) | 0.038269 | 0.043271 |
+| Relocation (nested) | 0.000183 | 0.000163 |
+| External configure (nested) | 0.647665 | 0.459786 |
+| External build (nested) | 2.275761 | 1.963952 |
+| Graphics positive (nested) | 0.581899 | 1.432551 |
+| Legacy wrapper (nested) | 1.536458 | 4.360423 |
+| Background wrapper (nested) | 2.903493 | 4.006349 |
 
-Each mode retains one install, relocation and primary external Release configure/build, with distinct Debug/source, Release/copied and sanitizer observations. Intentional missing-input/recovery probes remain separate coverage; no setup, cache, concurrency, dependency or limit was added. Nested timings are included in their parents and must not be added to wall time. Payload is 194458 bytes (largest 49491), below 196608/65536 limits. Native schema 3 records twelve raw/state/bitmap/shell observations and 111 timer callbacks, zero own unsafe events, five bounded structurally valid PNGs and all existing controls. PNG validation checks chunks, CRCs, exact bounded decompression and checkpoint dimensions; actual wrong-format controls reject with recomputed matching digests. Current persisted-record revalidation uses the actual stored CTest owner/invocation and source/artifact/capture identities; no stale or synthetic report is acceptance.
+Each mode retains one install, relocation and primary external Release configure/build, with distinct Debug/source, Release/copied and sanitizer observations. Intentional missing-input/recovery probes remain separate coverage; no setup, cache, concurrency, dependency or limit was added. Nested timings are included in their parents and must not be added to wall time. Payload is 194471 bytes (largest 49491), below 196608/65536 limits. Native schema 3 records twelve raw/state/bitmap/shell observations and 111 timer callbacks, zero own unsafe events, five bounded structurally valid PNGs and all existing controls. PNG validation checks chunks, CRCs, exact bounded decompression and checkpoint dimensions; actual wrong-format controls reject with recomputed matching digests. Current persisted-record revalidation uses the actual stored CTest owner/invocation and source/artifact/capture identities; no stale or synthetic report is acceptance.
 
 The ready status now matches a populated background frame. Independent PNG-byte decoding also resolved the initial preview concern: original initial/win title and controls regions were identical and contained 20999 opaque white shell pixels; the apparent raster-only preview did not establish missing capture content. Existing cacheDisplay rendering is retained. See the focused review/fix records for disposition. Physical input/scanout, ordinary foreground responder behavior, other platforms and rights/publication stops retain the limits above.
+
+Integration review clarified comments naming the shared profile-3/4 SMPC path; C tokens and behavior were unchanged, while final package qualification rebinds the changed header bytes. The first sanitizer attempt after that rebuild reached 58.003729 seconds: build 4.305204 and CTest 53.376163, installed checks passed, 28 tests completed and no test failure was recorded before timeout. The process group was reaped and no live test/app or stale tracer-control input remained. One same-source sanitizer-only bounded retest passed 50.373188 seconds; native 37.726056 was reused. No bound, setup unit, oracle or source semantics changed.
+
+[Portable normalized observations and exact project-only captures](../.planning/milestones/v1.2-evidence/README.md) preserve this final evidence outside ignored build directories. Previous schema 3 acceptance 25.302024/55.041404 seconds preceded only the comment clarification; these final table hashes supersede it.

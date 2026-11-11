@@ -1,0 +1,3257 @@
+{
+  "schema_version": 1,
+  "component": "v1.2-portable-observations",
+  "mode": "native",
+  "status": "pass",
+  "limits": "named local software observations; not original validator input or hardware proof",
+  "source_report_sha256": {
+    "check-evidence.json": "108808da6f4d39fb5645b310c254fe406975d91b2688890f4ac3151fa29f8936",
+    "installed-consumer.json": "8c9df3183aae2ab6057ef6cede87034ab4b80a044013e3238019ea14bb0a8af0",
+    "appkit-evidence.json": "198ad6a484dca3c699628e85545b4c164ed6de687dc2678e68b190b602565ce4"
+  },
+  "ownership_observation": "actual stored CTest owner/invocation validated before extraction; process/run identifiers omitted",
+  "canonical": {
+    "schema_version": 2,
+    "mode": "native",
+    "status": "pass",
+    "stages": {
+      "cmake_version": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.008059,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 90,
+          "sha256": "f46066af33a13476fb604a1a1a24bb8d4dbddb6eb5855e0c24f9f7132784c9f0",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "ctest_version": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.007169,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 90,
+          "sha256": "1c3f216562e2dffaab6038c5a1ba3df2a491bcefaa9260946ece2176a04ccce4",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "configure": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.475974,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 136,
+          "sha256": "21a91aec08815b3fafebe86cfbd36d1b6d132e06837058b85d85ff16fb9db4a3",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "build": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 5.354023,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 4407,
+          "sha256": "b9cd99f867395fb56acd89d462fb014f11c377c872230e020b575d7ff712c492",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "ctest": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 31.851275,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 3592,
+          "sha256": "aba7329aac668e51f6bca7990a1a9b8d27553c9554d6e79c39e4f6838c0e3ddb",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      }
+    },
+    "tests": [
+      {
+        "name": "installed_consumer",
+        "status": "run",
+        "elapsed_seconds": 15.6045,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "installed_copy_contract",
+        "status": "run",
+        "elapsed_seconds": 0.514608,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "qualification_evidence_contract",
+        "status": "run",
+        "elapsed_seconds": 1.2234,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "headless_interaction_record",
+        "status": "run",
+        "elapsed_seconds": 3.00725,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "lifecycle_headless",
+        "status": "run",
+        "elapsed_seconds": 0.00248738,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "headless_diagnostic_record",
+        "status": "run",
+        "elapsed_seconds": 0.929742,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "lifecycle_contract",
+        "status": "run",
+        "elapsed_seconds": 0.28375,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "vdp1_diagnostic_baseline",
+        "status": "run",
+        "elapsed_seconds": 0.270114,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "vdp1_diagnostic_drawing",
+        "status": "run",
+        "elapsed_seconds": 0.0595089,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "vdp1_diagnostic_contract",
+        "status": "run",
+        "elapsed_seconds": 1.28007,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "graphics_profile_contract",
+        "status": "run",
+        "elapsed_seconds": 0.134306,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "profile_contract",
+        "status": "run",
+        "elapsed_seconds": 0.275967,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "output_capabilities",
+        "status": "run",
+        "elapsed_seconds": 0.00198683,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "execution_contract",
+        "status": "run",
+        "elapsed_seconds": 0.267797,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "graphics_work_overflow",
+        "status": "run",
+        "elapsed_seconds": 0.00574258,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "execution_overflow",
+        "status": "run",
+        "elapsed_seconds": 0.267025,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "shared_machine_contract",
+        "status": "run",
+        "elapsed_seconds": 0.258487,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "direct_load_contract",
+        "status": "run",
+        "elapsed_seconds": 0.262048,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "installed_graphics_public",
+        "status": "run",
+        "elapsed_seconds": 1.04858,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "installed_graphics_contract",
+        "status": "run",
+        "elapsed_seconds": 0.0829117,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "original_graphics_game_contract",
+        "status": "run",
+        "elapsed_seconds": 2.70524,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "graphics_legacy_game",
+        "status": "run",
+        "elapsed_seconds": 0.882782,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "original_game_contract",
+        "status": "run",
+        "elapsed_seconds": 0.0787735,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "appkit_background_smoke",
+        "status": "run",
+        "elapsed_seconds": 0.077181,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "smpc_contract",
+        "status": "run",
+        "elapsed_seconds": 0.343895,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "vdp2_frame_contract",
+        "status": "run",
+        "elapsed_seconds": 0.58069,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "direct_load_assembled",
+        "status": "run",
+        "elapsed_seconds": 0.0026525,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "sh2_tracer_fixture_contract",
+        "status": "run",
+        "elapsed_seconds": 0.441109,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "headless_tracer_record",
+        "status": "run",
+        "elapsed_seconds": 0.407981,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "media_contract",
+        "status": "run",
+        "elapsed_seconds": 0.266694,
+        "failed": false,
+        "skipped": false
+      },
+      {
+        "name": "persistence_contract",
+        "status": "run",
+        "elapsed_seconds": 0.259055,
+        "failed": false,
+        "skipped": false
+      }
+    ],
+    "host": {
+      "system": "Darwin",
+      "release": "25.6.0",
+      "architecture": "arm64"
+    },
+    "tools": {
+      "python": "3.14.4",
+      "cmake": "4.4.3",
+      "ctest": "4.4.3",
+      "compiler": "AppleClang",
+      "compiler_version": "21.0.0.21000101"
+    },
+    "identities": {
+      "CMakeLists.txt": "f4c6596271ca8ed521de7c03296b03aebf3b513f48e2e71c4a2b063bcfd57399",
+      "cmake/VirtuaSaturnConfig.cmake.in": "0de4d52393d566af65b44d9ff669fac01cda9152978a2d8f79ea1ab95e776178",
+      "src/core.c": "1afee4c8206925029cd68da8f612301c429f4700fe0140ba5bc2ae4f4d7b077c",
+      "src/headless.c": "65608c2034a470290b0d8d69b430c0ee57a2ba6453456e50a90e67960ddd8c52",
+      "include/virtuasaturn/core.h": "de46c9dec010b8ed55d694dab3236bab476916195b16c05efb961f6424d98f94",
+      "scripts/check.sh": "7ff4b30c9b702bc22696aa77faf6f49880c0366fd5db3a36c9a3a4e41a62f848",
+      "scripts/check.py": "701e40c76f2e858759a0daa8b05dc0a669e64c4c9f02c3f813299488fc5bec5c",
+      "scripts/build_sh2_tracer.py": "3e970291134624b916d24844f93adc1175a553e5d6a68ba1acd3a171bdc3dc74",
+      "scripts/sh2_admission.py": "10a1377fde42f86b31c9cf7907dd8feb16d5e659674442402584ebe39aadfd20",
+      "tests/installed/CMakeLists.txt": "909e02ee453133ba85ccf1d9ac8f703faf36ce5c729e30f4db34b036d77c752b",
+      "tests/installed/consumer.c": "7fe10380ac8e11b75eafc0b4c6073246b67a146a522dd2ecfa23ad3e924eed10",
+      "tests/installed_consumer.py": "533abed1b1f980948ff831c4201b7135d0b7f7b57a287dd8554d91e14279ff7b",
+      "tests/installed/graphics_consumer.c": "16cb4114573a480e882e63725b3597a3025647de6bfd0a676c7aec21a91cc11b",
+      "tests/qualification_evidence_contract.py": "afba03bc360c59be4950f366dc39c80f13cc5f42b30586247e3a71ceacb91e10",
+      "tests/installed_copy_contract.py": "ef5c7ab6a7b225e45acbf919a54702c6f10c4ba52616880ffe569316bb6687c6",
+      "tests/interaction_record.py": "02d8e5948528d4d530e38d512a62f4eb278296cb97f9b17686d7d4977a31e142",
+      "tests/headless_record.py": "4745729794a99b547bc9528b754dac378c41f8a4328ca12e044f0a0451dc746f",
+      "tests/tracer_record.py": "4aebde20b5628eb04e380aa762d850df08dc6ccc1b682a393f0ee076c8928dbb",
+      "tests/vdp2_frame_contract_runner.py": "e4f6917f78b77093e936e097fb7b70623719ea06b29f18300afea82c3dbcdad3",
+      "tests/original_game_record.py": "432aec99b3af91fee078851dff0684aeef861ca644af82368754b958dc5fc6eb",
+      "tests/direct_load_contract.c": "a39cbf777076f41ed78e8a4788821b5708c094f0710984784d1edb2dad2449c2",
+      "tests/execution_contract.c": "c618c8eba01f9c1a7639f0e9015e06963d52dc50cbf0cb225b85668b2f0a1045",
+      "tests/execution_overflow.c": "72679309d4840423ef72a59bc1faa85095cecd5e1a395cd256ec864eb521e1d6",
+      "tests/graphics_profile_contract.c": "c6ddba41365dbfc4fc173789f804caf3f0feb9bdd022823aecb7f37fe9a2c3b6",
+      "tests/graphics_work_overflow.c": "a613a1b74a9dcdbaf0e7c70abc2b5d241213446ae7dd300009f5a2b57d19efca",
+      "tests/lifecycle_smoke.c": "4a97916df9ab3d5f3ce9e2337a4afc3a46062bb7c13a820f777d0f2dcc99b3c2",
+      "tests/media_contract.c": "b4124b409efc6e37bc5c8d1dfd1e0a5a1a01e1444f65b31e2266f98da92a4644",
+      "tests/original_game_contract.c": "e766b7e47af52200669db4e3f163c996cdd7411b3c47ed4cf7649629b9a30a0b",
+      "tests/original_graphics_game_contract.c": "61ab83db8fdbbbf0e539df0db45d4c2994422bd11cae4fe4754c6323797ceadc",
+      "tests/persistence_contract.c": "88e31b5bc7ee8ad60183702a7ca1dd49d7b4aec02bbd6ddda1ff6dc0967f957f",
+      "tests/profile_contract.c": "85f67436a96f604eac350aea36d38b98f04a8a9b776973a2c7eb408e65845097",
+      "tests/shared_machine_contract.c": "3fdb11304fe95edc8d7114791360c99df85a58e46ea0ec689bbd9355c44aa388",
+      "tests/smpc_contract.c": "72cd1806f6c8225a8a542b11d686e9c855cc849a3c977040a43c475c43b3eb56",
+      "tests/vdp1_diagnostic_contract.c": "52226dbc28b88e27ce263d12132b570e28787e376a4213ec64bfc066eb2691f8",
+      "tests/vdp2_frame_contract.c": "31bc85cedae0ff2acac18c4d3dd392fe49f20864e26ff6007e32cbcccff3e63b",
+      "src/host/macos/appkit_host.h": "eaeddc9fd795e0f843c91a13809a0a3da6aa385ce9ce9a6fae397a3beec18e96",
+      "src/host/macos/appkit_host.m": "c741447beeb5de5a8508bf54682b93adcf4b42914a581b166005b4f61902a903",
+      "src/host/macos/main.m": "fcfc35b7438c4888ebe7de69fbeb8cde8a0add42390fda3003bc6067f7056636",
+      "tests/appkit_background_smoke.m": "3f475809eb4757115ea622a3247d3de69e5a59f68b874927efa0a59819276ead",
+      "tests/appkit_host_runner.py": "45c4211e637ae047b59a30fe8cbcc0966e30f86668b817a09afb8af2589314ae",
+      "tests/fixtures/original-four-cell-graphics/manifest.json": "cd92243837d90e71204fdbde2f96b7d4991bd61c96aec1f0eb6c922e3c900c05",
+      "tests/fixtures/original-four-cell-graphics/program.s": "4187836b44683ec221e3933d021e176a28c6e98051d43e000c531ae2682f5251",
+      "tests/fixtures/original-game/manifest.json": "0dae0abfba454d5368c8995405a413cdd1bee8c2631accb38b2c8dec79a4a67c",
+      "tests/fixtures/original-game/program.s": "89cb9f6350f58942aed7a1fa497b26625632102198fd2af00360757426ca9533",
+      "tests/fixtures/sh2-diagnostic/README.md": "19fb5d39082dba766d528894698641d5509daf96f0eda0d0a408a20a9f9957c2",
+      "tests/fixtures/sh2-diagnostic/encode.py": "0db3b5c0d8d089d2c8815485a332bc4a1e8a86596fd0e5eb23aff6ccecd35c9f",
+      "tests/fixtures/sh2-diagnostic/manifest.json": "cf164d370b9c619142ffd4b86415d9853c43531ec4004b4e17829fc6da76be16",
+      "tests/fixtures/sh2-diagnostic/program.s": "758e7648c50a42bdbe3d682834e026017cd5a0ac11ce05e2a27b050e83f76163",
+      "tests/fixtures/sh2-tracer/README.md": "c7bc293b1247531e2a481f993672bdc6a20d41d0f9ba5fd0f410dfaf4ad651e0",
+      "tests/fixtures/sh2-tracer/manifest.json": "3721ea3f6018f8d98f14fb1526af78b20e6de19cb0e4445817f02433e2b91f79",
+      "tests/fixtures/sh2-tracer/program.s": "0ac86528f648e236a7875b62c3a43fa35f8c0f14a6db223a8008f1baa9cbe0d1",
+      "tests/fixtures/sh2-tracer/workram-h.ld": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
+      "tests/fixtures/shared-interaction/README.md": "6b6fecee0d9e3e030280da8cf8fb2b5ecb834fd174de950cfe0f2066a4f9d9b4",
+      "tests/fixtures/shared-interaction/encode.py": "8daa79851619163e7c3012ac30b720eacdbc937b57b1c42a2630bb253b4d5e4d",
+      "tests/fixtures/shared-interaction/manifest.json": "ae2f34da7bcb149e300cb05a6779aa32d98da6451d57e6c1fa91f22099de4d4d",
+      "tests/fixtures/shared-interaction/program.s": "231025920cac0747e7c2c927a014305e68a148c352bfed798803b0a96ac88a06",
+      "tests/fixtures/smpc-pad/manifest.json": "0c2a85fd62db9e0eb9ac8c5a8961bc45403540fafa974efb67fc0f249df54c3e",
+      "tests/fixtures/smpc-pad/program.s": "fd9763da4dcc6a7455291cc841c2f10db9fce37bf8c1f83bd7b275e61c1af95e",
+      "tests/fixtures/vdp1-diagnostic/expected-vectors.json": "15b64c127ea69e03aeec07f7ec8ea6514a88dcedb74aefb79141976b142d4e00",
+      "tests/fixtures/vdp1-diagnostic/manifest.json": "7da0e102425c684a17176b52d068eab07e0cae9a680a2fc16ce037fc76b94abe",
+      "tests/fixtures/vdp1-diagnostic/program.s": "add30688701e6cedef0577f1d00d4f43327efadcae49c6046be2f491051d63ab",
+      "tests/fixtures/vdp2-frame/manifest.json": "9f4218560b3d8b9e45eb2522cbd52df3158790d1851ac0e660a523efb431962c",
+      "tests/fixtures/vdp2-frame/program.s": "46671758e52ecde95832b138b35e4ff67897541355e861b460969fc422b1ceb5"
+    },
+    "generator": "Unix Makefiles",
+    "validation_seconds": 0.012703,
+    "installed": {
+      "artifact": "installed-consumer.json",
+      "sha256": "8c9df3183aae2ab6057ef6cede87034ab4b80a044013e3238019ea14bb0a8af0",
+      "elapsed_seconds": 15.532012,
+      "stages_seconds": {
+        "install": 0.038269,
+        "missing_copy_appkit_host_h_configure": 0.609649,
+        "missing_copy_appkit_host_h_build": 0.100024,
+        "missing_copy_appkit_host_m_configure": 0.610449,
+        "missing_copy_appkit_background_smoke_m_configure": 0.651895,
+        "configure": 0.647665,
+        "build": 2.275761,
+        "archive_symbols": 0.014001,
+        "graphics_positive": 0.581899,
+        "graphics_wrong_diagnostic_marker": 0.003405,
+        "graphics_wrong_diagnostic_pixel": 0.015881,
+        "graphics_wrong_semantic": 0.105477,
+        "graphics_wrong_pixel": 0.107028,
+        "graphics_withheld_input": 0.127065,
+        "original_game": 1.536458,
+        "appkit_background": 2.903493,
+        "execute": 0.303127,
+        "wrong_expectation": 0.038132,
+        "wrong_diagnostic_expectation": 0.009183,
+        "wrong_smpc_report": 0.008451,
+        "wrong_smpc_pixel": 0.008785,
+        "no_smpc_input": 0.007926,
+        "fixture_missing": 0.007503,
+        "fixture_truncated": 0.007886,
+        "fixture_oversized": 0.007635,
+        "fixture_malformed": 0.007678,
+        "missing_config_configure": 0.288414,
+        "restored_config": 0.037963,
+        "missing_archive_configure": 0.283323,
+        "restored_archive": 0.043012,
+        "missing_header_configure": 0.507046,
+        "missing_header_installed-consumer": 0.086405,
+        "missing_header_installed_graphics_consumer": 0.082132,
+        "missing_header_original_game_contract": 0.084819,
+        "missing_header_virtuasaturn-appkit": 0.412584,
+        "missing_header_appkit_background_smoke": 0.374616,
+        "restored_header": 0.03994,
+        "restored_package_configure": 0.060666,
+        "restored_package_build": 2.319163,
+        "private_output": 0.031975,
+        "failed_child": 0.027589,
+        "missing_child": 0.002802
+      },
+      "identities": {
+        "archive": "aa59b2e11678a28540d6edab3ea8c98674cb2db4f76782a98d87d65f6b6e2ee9",
+        "header": "de46c9dec010b8ed55d694dab3236bab476916195b16c05efb961f6424d98f94",
+        "video_fixture": "4be6123e77e1be957a0d383820275c948fe3f74b4f4eb84471a171f7218c7719",
+        "consumer_source": "7fe10380ac8e11b75eafc0b4c6073246b67a146a522dd2ecfa23ad3e924eed10",
+        "consumer_cmake": "909e02ee453133ba85ccf1d9ac8f703faf36ce5c729e30f4db34b036d77c752b",
+        "consumer_executable": "54386a8bba1db783bbdad6b98fdbe863da7545502086845711255cc74c83b544",
+        "installed-consumer": "54386a8bba1db783bbdad6b98fdbe863da7545502086845711255cc74c83b544",
+        "installed_graphics_consumer": "602c37caeebd3b18774f523e8c4fcdcc3ebcefb4e12ec00bf512752050c6a72b",
+        "original_game_contract": "88f2ad7d991d780394c18bd2cf21ed7bdd73d7216944096cf03ef7eccfdc2102",
+        "virtuasaturn-appkit": "013fabf44bb87180510d954f67008cfbcac80dee2699fb626ec086aa3525b42b",
+        "appkit_background_smoke": "1697dfd8620033a3bc47ec8f5a9e012df378375fff2c3b9d899f4b67eecf5ee1",
+        "package_config": "f94a4001bc4a3065d282505b0124cc71170398c501e14bcabdc7508768874ff1",
+        "package_targets": "20b60ab6dcf6adc0eb0fb593ef66726c55001b86cda81ca59197a1bd4cd401c0",
+        "package_targets_configuration": "914e26d9dac67d1070dae552ab51390154c2b194f631450a174836b86df89b0d"
+      },
+      "copied_inputs": {
+        "CMakeLists.txt": {
+          "bytes": 2751,
+          "sha256": "909e02ee453133ba85ccf1d9ac8f703faf36ce5c729e30f4db34b036d77c752b"
+        },
+        "consumer.c": {
+          "bytes": 22476,
+          "sha256": "7fe10380ac8e11b75eafc0b4c6073246b67a146a522dd2ecfa23ad3e924eed10"
+        },
+        "graphics_consumer.c": {
+          "bytes": 9814,
+          "sha256": "16cb4114573a480e882e63725b3597a3025647de6bfd0a676c7aec21a91cc11b"
+        },
+        "tests/original_game_contract.c": {
+          "bytes": 12439,
+          "sha256": "e766b7e47af52200669db4e3f163c996cdd7411b3c47ed4cf7649629b9a30a0b"
+        },
+        "tests/original_game_record.py": {
+          "bytes": 6806,
+          "sha256": "432aec99b3af91fee078851dff0684aeef861ca644af82368754b958dc5fc6eb"
+        },
+        "tests/interaction_record.py": {
+          "bytes": 49491,
+          "sha256": "02d8e5948528d4d530e38d512a62f4eb278296cb97f9b17686d7d4977a31e142"
+        },
+        "tests/appkit_background_smoke.m": {
+          "bytes": 20950,
+          "sha256": "3f475809eb4757115ea622a3247d3de69e5a59f68b874927efa0a59819276ead"
+        },
+        "tests/appkit_host_runner.py": {
+          "bytes": 10647,
+          "sha256": "45c4211e637ae047b59a30fe8cbcc0966e30f86668b817a09afb8af2589314ae"
+        },
+        "src/host/macos/appkit_host.h": {
+          "bytes": 1741,
+          "sha256": "eaeddc9fd795e0f843c91a13809a0a3da6aa385ce9ce9a6fae397a3beec18e96"
+        },
+        "src/host/macos/appkit_host.m": {
+          "bytes": 17952,
+          "sha256": "c741447beeb5de5a8508bf54682b93adcf4b42914a581b166005b4f61902a903"
+        },
+        "src/host/macos/main.m": {
+          "bytes": 3011,
+          "sha256": "fcfc35b7438c4888ebe7de69fbeb8cde8a0add42390fda3003bc6067f7056636"
+        },
+        "tests/fixtures/original-game/manifest.json": {
+          "bytes": 11550,
+          "sha256": "0dae0abfba454d5368c8995405a413cdd1bee8c2631accb38b2c8dec79a4a67c"
+        },
+        "tests/fixtures/original-four-cell-graphics/manifest.json": {
+          "bytes": 12723,
+          "sha256": "cd92243837d90e71204fdbde2f96b7d4991bd61c96aec1f0eb6c922e3c900c05"
+        },
+        "resources/original-game.bin": {
+          "bytes": 1220,
+          "sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d"
+        },
+        "resources/vdp2-frame.bin": {
+          "bytes": 308,
+          "sha256": "4be6123e77e1be957a0d383820275c948fe3f74b4f4eb84471a171f7218c7719"
+        },
+        "resources/vdp1-diagnostic.bin": {
+          "bytes": 3488,
+          "sha256": "35d47a13597fc27c51dc5ee34907152e12968df1e0c67092ffbbdb8ff4265095"
+        },
+        "resources/original-four-cell-graphics.bin": {
+          "bytes": 7104,
+          "sha256": "e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add"
+        }
+      },
+      "build_contract": {
+        "consumer_configuration": "Release",
+        "ndebug": true,
+        "consumer_instrumented": false,
+        "core_instrumented": false,
+        "compile_sources": [
+          "consumer.c",
+          "graphics_consumer.c",
+          "src/host/macos/appkit_host.m",
+          "src/host/macos/main.m",
+          "tests/appkit_background_smoke.m",
+          "tests/original_game_contract.c"
+        ],
+        "executable_targets": [
+          "installed-consumer",
+          "installed_graphics_consumer",
+          "original_game_contract",
+          "virtuasaturn-appkit",
+          "appkit_background_smoke"
+        ],
+        "compile_commands_sha256": "9dfc53eaff93afec821042c02f3a45c46ca74fe1885bbc1acea9fc1c71fcb1e2",
+        "link_commands_sha256": "4bfd2f83954e2473045031374521dd0e5f7adde5a9d6f9c81ebc14bde0aa65a9",
+        "core_flags_sha256": "d7c2367dca74a12f664f4885383b228f7fe1afbb9eb52b6c6b749ffb8c5e1ad7"
+      },
+      "copy_bounds": {
+        "per_file": 65536,
+        "aggregate": 196608,
+        "actual": 194471
+      },
+      "tools": {
+        "python": "3.14.4",
+        "compiler": "AppleClang",
+        "compiler_version": "21.0.0.21000101",
+        "cmake": "4.4.3"
+      },
+      "fixture_admissions": {
+        "vdp1-diagnostic": {
+          "admission_sha256": "814f1c1754b34dbce7553016bf164c5c280a1ec94779c48290d19c18f86cc442",
+          "manifest_sha256": "7da0e102425c684a17176b52d068eab07e0cae9a680a2fc16ce037fc76b94abe",
+          "image_sha256": "35d47a13597fc27c51dc5ee34907152e12968df1e0c67092ffbbdb8ff4265095",
+          "source_sha256": "add30688701e6cedef0577f1d00d4f43327efadcae49c6046be2f491051d63ab",
+          "linker_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
+          "tool_versions": {
+            "assembler": "2.47.20260726",
+            "linker": "2.47.20260726",
+            "objcopy": "2.47.20260726",
+            "objdump": "2.47.20260726",
+            "readelf": "2.47.20260726"
+          },
+          "measured_tools": {
+            "assembler": {
+              "relative_path": "gas/as-new",
+              "size_bytes": 1403736,
+              "sha256": "2f88584bb41ed4912935835042bacd94d48e24c7003dc37e3a358179881293e9",
+              "matches_observed_local": true
+            },
+            "linker": {
+              "relative_path": "ld/ld-new",
+              "size_bytes": 1763624,
+              "sha256": "d5859f8bbef420127f54af0f79ab647284023ae757f1d1d2087a2ae112793e06",
+              "matches_observed_local": true
+            },
+            "objcopy": {
+              "relative_path": "binutils/objcopy",
+              "size_bytes": 1148312,
+              "sha256": "08fcbfcfb36f4568ee2848df541ee5bb41922f753bdccf5f09fd0b8a129fcd22",
+              "matches_observed_local": true
+            },
+            "objdump": {
+              "relative_path": "binutils/objdump",
+              "size_bytes": 1682424,
+              "sha256": "1ee49a9424e01de6ef92f58539109383bc9bb931ba616ba8a1f2dc8083505bbb",
+              "matches_observed_local": true
+            },
+            "readelf": {
+              "relative_path": "binutils/readelf",
+              "size_bytes": 1078120,
+              "sha256": "87c644b02e7ab1d5ac81b4e77a8aa262f149e3cec652a7dcb7a6aa64aae66d90",
+              "matches_observed_local": true
+            }
+          }
+        },
+        "original-four-cell-graphics": {
+          "admission_sha256": "1675dec6d2aa09984f63a73743a537b21ed82749e089faae38e7e3fde28cc94c",
+          "manifest_sha256": "cd92243837d90e71204fdbde2f96b7d4991bd61c96aec1f0eb6c922e3c900c05",
+          "image_sha256": "e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add",
+          "source_sha256": "4187836b44683ec221e3933d021e176a28c6e98051d43e000c531ae2682f5251",
+          "linker_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
+          "tool_versions": {
+            "assembler": "2.47.20260726",
+            "linker": "2.47.20260726",
+            "objcopy": "2.47.20260726",
+            "objdump": "2.47.20260726",
+            "readelf": "2.47.20260726"
+          },
+          "measured_tools": {
+            "assembler": {
+              "relative_path": "gas/as-new",
+              "size_bytes": 1403736,
+              "sha256": "2f88584bb41ed4912935835042bacd94d48e24c7003dc37e3a358179881293e9",
+              "matches_observed_local": true
+            },
+            "linker": {
+              "relative_path": "ld/ld-new",
+              "size_bytes": 1763624,
+              "sha256": "d5859f8bbef420127f54af0f79ab647284023ae757f1d1d2087a2ae112793e06",
+              "matches_observed_local": true
+            },
+            "objcopy": {
+              "relative_path": "binutils/objcopy",
+              "size_bytes": 1148312,
+              "sha256": "08fcbfcfb36f4568ee2848df541ee5bb41922f753bdccf5f09fd0b8a129fcd22",
+              "matches_observed_local": true
+            },
+            "objdump": {
+              "relative_path": "binutils/objdump",
+              "size_bytes": 1682424,
+              "sha256": "1ee49a9424e01de6ef92f58539109383bc9bb931ba616ba8a1f2dc8083505bbb",
+              "matches_observed_local": true
+            },
+            "readelf": {
+              "relative_path": "binutils/readelf",
+              "size_bytes": 1078120,
+              "sha256": "87c644b02e7ab1d5ac81b4e77a8aa262f149e3cec652a7dcb7a6aa64aae66d90",
+              "matches_observed_local": true
+            }
+          }
+        }
+      },
+      "costs": {
+        "total_wall_seconds": 15.532012,
+        "stages_seconds": {
+          "install": 0.038269,
+          "missing_copy_appkit_host_h_configure": 0.609649,
+          "missing_copy_appkit_host_h_build": 0.100024,
+          "missing_copy_appkit_host_m_configure": 0.610449,
+          "missing_copy_appkit_background_smoke_m_configure": 0.651895,
+          "configure": 0.647665,
+          "build": 2.275761,
+          "archive_symbols": 0.014001,
+          "graphics_positive": 0.581899,
+          "graphics_wrong_diagnostic_marker": 0.003405,
+          "graphics_wrong_diagnostic_pixel": 0.015881,
+          "graphics_wrong_semantic": 0.105477,
+          "graphics_wrong_pixel": 0.107028,
+          "graphics_withheld_input": 0.127065,
+          "original_game": 1.536458,
+          "appkit_background": 2.903493,
+          "execute": 0.303127,
+          "wrong_expectation": 0.038132,
+          "wrong_diagnostic_expectation": 0.009183,
+          "wrong_smpc_report": 0.008451,
+          "wrong_smpc_pixel": 0.008785,
+          "no_smpc_input": 0.007926,
+          "fixture_missing": 0.007503,
+          "fixture_truncated": 0.007886,
+          "fixture_oversized": 0.007635,
+          "fixture_malformed": 0.007678,
+          "missing_config_configure": 0.288414,
+          "restored_config": 0.037963,
+          "missing_archive_configure": 0.283323,
+          "restored_archive": 0.043012,
+          "missing_header_configure": 0.507046,
+          "missing_header_installed-consumer": 0.086405,
+          "missing_header_installed_graphics_consumer": 0.082132,
+          "missing_header_original_game_contract": 0.084819,
+          "missing_header_virtuasaturn-appkit": 0.412584,
+          "missing_header_appkit_background_smoke": 0.374616,
+          "restored_header": 0.03994,
+          "restored_package_configure": 0.060666,
+          "restored_package_build": 2.319163,
+          "private_output": 0.031975,
+          "failed_child": 0.027589,
+          "missing_child": 0.002802
+        },
+        "relocation_seconds": 0.000183,
+        "counts": {
+          "installs": 1,
+          "relocations": 1,
+          "primary_external_configures": 1,
+          "primary_external_builds": 1,
+          "all_configure_probes": 8,
+          "all_build_probes": 3,
+          "graphics_consumers": 6,
+          "legacy_wrappers": 1,
+          "native_wrappers": 1
+        },
+        "graphics_nested_seconds": {
+          "positive": {
+            "diagnostic": 0.012443,
+            "game": 0.309437
+          },
+          "wrong-diagnostic-marker": {
+            "diagnostic": 0.000272,
+            "game": 0.0
+          },
+          "wrong-diagnostic-pixel": {
+            "diagnostic": 0.012578,
+            "game": 0.0
+          },
+          "wrong-semantic": {
+            "diagnostic": 0.013085,
+            "game": 0.089021
+          },
+          "wrong-pixel": {
+            "diagnostic": 0.012323,
+            "game": 0.091313
+          },
+          "withheld-input": {
+            "diagnostic": 0.01229,
+            "game": 0.111125
+          }
+        },
+        "nesting": "wrapper child times are contained in wrapper stages; stages are contained in total wall time"
+      },
+      "observation_boundary": "copied relocated Release public/native consumers"
+    },
+    "graphics_public": {
+      "schema_version": 1,
+      "component": "graphics-public-evidence",
+      "status": "pass",
+      "runs": {
+        "positive": {
+          "schema_version": 1,
+          "component": "installed-graphics-public",
+          "status": "pass",
+          "detail": "none",
+          "checkpoints": 11,
+          "full_frame_bytes": 143360,
+          "timing_seconds": {
+            "diagnostic": 0.012443,
+            "game": 0.309437
+          }
+        },
+        "wrong-diagnostic-marker": {
+          "schema_version": 1,
+          "component": "installed-graphics-public",
+          "status": "fail",
+          "detail": "diagnostic_marker",
+          "checkpoints": 0,
+          "full_frame_bytes": 143360,
+          "timing_seconds": {
+            "diagnostic": 0.000272,
+            "game": 0.0
+          }
+        },
+        "wrong-diagnostic-pixel": {
+          "schema_version": 1,
+          "component": "installed-graphics-public",
+          "status": "fail",
+          "detail": "diagnostic_composition",
+          "checkpoints": 0,
+          "full_frame_bytes": 143360,
+          "timing_seconds": {
+            "diagnostic": 0.012578,
+            "game": 0.0
+          }
+        },
+        "wrong-semantic": {
+          "schema_version": 1,
+          "component": "installed-graphics-public",
+          "status": "fail",
+          "detail": "game_semantic",
+          "checkpoints": 0,
+          "full_frame_bytes": 143360,
+          "timing_seconds": {
+            "diagnostic": 0.013085,
+            "game": 0.089021
+          }
+        },
+        "wrong-pixel": {
+          "schema_version": 1,
+          "component": "installed-graphics-public",
+          "status": "fail",
+          "detail": "game_pixel",
+          "checkpoints": 0,
+          "full_frame_bytes": 143360,
+          "timing_seconds": {
+            "diagnostic": 0.012323,
+            "game": 0.091313
+          }
+        },
+        "withheld-input": {
+          "schema_version": 1,
+          "component": "installed-graphics-public",
+          "status": "fail",
+          "detail": "game_semantic",
+          "checkpoints": 0,
+          "full_frame_bytes": 143360,
+          "timing_seconds": {
+            "diagnostic": 0.01229,
+            "game": 0.111125
+          }
+        }
+      },
+      "stages": {},
+      "identities": {
+        "runner_sha256": "602c37caeebd3b18774f523e8c4fcdcc3ebcefb4e12ec00bf512752050c6a72b",
+        "diagnostic_sha256": "35d47a13597fc27c51dc5ee34907152e12968df1e0c67092ffbbdb8ff4265095",
+        "game_sha256": "e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add"
+      }
+    },
+    "graphics_fixture_identities": {
+      "vdp1-diagnostic": {
+        "program.bin": {
+          "bytes": 3488,
+          "sha256": "35d47a13597fc27c51dc5ee34907152e12968df1e0c67092ffbbdb8ff4265095"
+        },
+        "program.elf": {
+          "bytes": 4372,
+          "sha256": "b8bc9c36e85d0e758f0652aa56c2cbd2eb78bf2083d9924e7613ef079a0698d2"
+        },
+        "build-evidence.json": {
+          "bytes": 5515,
+          "sha256": "814f1c1754b34dbce7553016bf164c5c280a1ec94779c48290d19c18f86cc442"
+        }
+      },
+      "original-four-cell-graphics": {
+        "program.bin": {
+          "bytes": 7104,
+          "sha256": "e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add"
+        },
+        "program.elf": {
+          "bytes": 7992,
+          "sha256": "5eb6f68ebf8408a76968e9131d41d8000718f93005124ace931af917ac37500f"
+        },
+        "build-evidence.json": {
+          "bytes": 5177,
+          "sha256": "1675dec6d2aa09984f63a73743a537b21ed82749e089faae38e7e3fde28cc94c"
+        }
+      }
+    },
+    "tracer_fixture_identities": {
+      "program.bin": {
+        "path": "build/native/fixtures/sh2-tracer/program.bin",
+        "byte_length": 296,
+        "sha256": "80482798a2680b99d02015267fb699be1138410a5f67f0ea7de148922a61b37c"
+      },
+      "program.elf": {
+        "path": "build/native/fixtures/sh2-tracer/program.elf",
+        "byte_length": 880,
+        "sha256": "830cf4110ce669e9206d9f995b9978a310491d6ba73f28a5e78003ebf950ca09"
+      },
+      "program.map": {
+        "path": "build/native/fixtures/sh2-tracer/program.map",
+        "byte_length": 2644,
+        "sha256": "e35e455f35f0613bd3bc33edb24799851b0480a6e525630f17dd26401e6d3aec"
+      },
+      "program.lst": {
+        "path": "build/native/fixtures/sh2-tracer/program.lst",
+        "byte_length": 6199,
+        "sha256": "a464b98147c24f7e95f1ff9eabcb4fa703d477bcec97a9620d1e591f91689ba0"
+      },
+      "build-evidence.json": {
+        "path": "build/native/fixtures/sh2-tracer/build-evidence.json",
+        "byte_length": 4809,
+        "sha256": "6b88ee61906dda95dadfc7a037d6026b6e49af1b49b23387eb5d16a1d04aebec"
+      }
+    },
+    "vdp2_frame_fixture_identities": {
+      "program.bin": {
+        "path": "build/native/fixtures/vdp2-frame/program.bin",
+        "byte_length": 308,
+        "sha256": "4be6123e77e1be957a0d383820275c948fe3f74b4f4eb84471a171f7218c7719"
+      },
+      "program.elf": {
+        "path": "build/native/fixtures/vdp2-frame/program.elf",
+        "byte_length": 892,
+        "sha256": "2ccb089dbe7554c6878b3dcc9cd4ede8f0ccd38d0ac8cc058d8f5b8a61fe8c05"
+      },
+      "program.map": {
+        "path": "build/native/fixtures/vdp2-frame/program.map",
+        "byte_length": 2644,
+        "sha256": "49b93ad6a289999d24f6dcfb0a369447f540eb75fe36c136adbe67a831b257c0"
+      },
+      "program.lst": {
+        "path": "build/native/fixtures/vdp2-frame/program.lst",
+        "byte_length": 6847,
+        "sha256": "07001aeada5c18ad5fad842cc5a650e40349475ec7c6654133d99001f56debf5"
+      },
+      "build-evidence.json": {
+        "path": "build/native/fixtures/vdp2-frame/build-evidence.json",
+        "byte_length": 4787,
+        "sha256": "9a98248bbbc788d109eae26567991b8d4182afa465f7667434f84c6e1e06ce65"
+      }
+    },
+    "original_game_fixture_identities": {
+      "program.bin": {
+        "path": "build/native/fixtures/original-game/program.bin",
+        "byte_length": 1220,
+        "sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d"
+      },
+      "program.elf": {
+        "path": "build/native/fixtures/original-game/program.elf",
+        "byte_length": 1804,
+        "sha256": "b18df42c74f7b365806f4b5ede919a5592a5a638540a8677ca98f3efdab80562"
+      },
+      "program.map": {
+        "path": "build/native/fixtures/original-game/program.map",
+        "byte_length": 2659,
+        "sha256": "1f84d20c17647b64cda2b6d87405c960ef9b1a626d02050d23ccd0fae941fa11"
+      },
+      "program.lst": {
+        "path": "build/native/fixtures/original-game/program.lst",
+        "byte_length": 26389,
+        "sha256": "b9d63f572439811822c6d7238aaa36294d6495ed60a27e31f8191e13c2bd2576"
+      },
+      "build-evidence.json": {
+        "path": "build/native/fixtures/original-game/build-evidence.json",
+        "byte_length": 4876,
+        "sha256": "5e552609c61705ffce607b25f4db44dfcabcff93782a534571e55496e5233cd9"
+      }
+    },
+    "original_game": {
+      "artifact": "original-game-evidence.json",
+      "sha256": "0d87469a0fdd2566bd035b4ce1fa766b16a39c00078ae30a3e408d23e573e1ce",
+      "elapsed_seconds": 1.466741,
+      "identities": {
+        "image_sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d",
+        "manifest_sha256": "0dae0abfba454d5368c8995405a413cdd1bee8c2631accb38b2c8dec79a4a67c",
+        "runner_sha256": "88f2ad7d991d780394c18bd2cf21ed7bdd73d7216944096cf03ef7eccfdc2102"
+      }
+    },
+    "appkit_background": {
+      "artifact": "appkit-evidence.json",
+      "sha256": "198ad6a484dca3c699628e85545b4c164ed6de687dc2678e68b190b602565ce4",
+      "elapsed_seconds": 2.83862,
+      "identities": {
+        "image_sha256": "e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add",
+        "manifest_sha256": "cd92243837d90e71204fdbde2f96b7d4991bd61c96aec1f0eb6c922e3c900c05",
+        "legacy_image_sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d",
+        "legacy_manifest_sha256": "0dae0abfba454d5368c8995405a413cdd1bee8c2631accb38b2c8dec79a4a67c",
+        "runner_sha256": "1697dfd8620033a3bc47ec8f5a9e012df378375fff2c3b9d899f4b67eecf5ee1",
+        "app_sha256": "013fabf44bb87180510d954f67008cfbcac80dee2699fb626ec086aa3525b42b"
+      }
+    },
+    "artifacts": {
+      "core_archive": "aa59b2e11678a28540d6edab3ea8c98674cb2db4f76782a98d87d65f6b6e2ee9",
+      "headless": "31e512fa9bac3d4e247acdb5287806edf416abdcd134bffee644792521ba371f",
+      "ctest_result": "7df313ac9420112763c2ad5d8858ec6570ad9a1f3b9d15d875ab520c7b70cc47",
+      "tracer_raw_image": "80482798a2680b99d02015267fb699be1138410a5f67f0ea7de148922a61b37c",
+      "tracer_elf": "830cf4110ce669e9206d9f995b9978a310491d6ba73f28a5e78003ebf950ca09",
+      "tracer_build_evidence": "6b88ee61906dda95dadfc7a037d6026b6e49af1b49b23387eb5d16a1d04aebec",
+      "vdp2_frame_raw_image": "4be6123e77e1be957a0d383820275c948fe3f74b4f4eb84471a171f7218c7719",
+      "vdp2_frame_elf": "2ccb089dbe7554c6878b3dcc9cd4ede8f0ccd38d0ac8cc058d8f5b8a61fe8c05",
+      "vdp2_frame_build_evidence": "9a98248bbbc788d109eae26567991b8d4182afa465f7667434f84c6e1e06ce65",
+      "original_game_runner": "b12977dad052ffeac18658707db7fc413a0cb31ad8dc880b5aaa82340222c65c",
+      "original_game_raw_image": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d",
+      "original_game_elf": "b18df42c74f7b365806f4b5ede919a5592a5a638540a8677ca98f3efdab80562"
+    },
+    "elapsed_seconds": 37.726056,
+    "costs": {
+      "total_wall_seconds": 37.726056,
+      "top_level_stages_seconds": {
+        "cmake_version": 0.008059,
+        "ctest_version": 0.007169,
+        "configure": 0.475974,
+        "build": 5.354023,
+        "ctest": 31.851275
+      },
+      "validation_seconds": 0.012703,
+      "nested_installed": {
+        "total_wall_seconds": 15.532012,
+        "stages_seconds": {
+          "install": 0.038269,
+          "missing_copy_appkit_host_h_configure": 0.609649,
+          "missing_copy_appkit_host_h_build": 0.100024,
+          "missing_copy_appkit_host_m_configure": 0.610449,
+          "missing_copy_appkit_background_smoke_m_configure": 0.651895,
+          "configure": 0.647665,
+          "build": 2.275761,
+          "archive_symbols": 0.014001,
+          "graphics_positive": 0.581899,
+          "graphics_wrong_diagnostic_marker": 0.003405,
+          "graphics_wrong_diagnostic_pixel": 0.015881,
+          "graphics_wrong_semantic": 0.105477,
+          "graphics_wrong_pixel": 0.107028,
+          "graphics_withheld_input": 0.127065,
+          "original_game": 1.536458,
+          "appkit_background": 2.903493,
+          "execute": 0.303127,
+          "wrong_expectation": 0.038132,
+          "wrong_diagnostic_expectation": 0.009183,
+          "wrong_smpc_report": 0.008451,
+          "wrong_smpc_pixel": 0.008785,
+          "no_smpc_input": 0.007926,
+          "fixture_missing": 0.007503,
+          "fixture_truncated": 0.007886,
+          "fixture_oversized": 0.007635,
+          "fixture_malformed": 0.007678,
+          "missing_config_configure": 0.288414,
+          "restored_config": 0.037963,
+          "missing_archive_configure": 0.283323,
+          "restored_archive": 0.043012,
+          "missing_header_configure": 0.507046,
+          "missing_header_installed-consumer": 0.086405,
+          "missing_header_installed_graphics_consumer": 0.082132,
+          "missing_header_original_game_contract": 0.084819,
+          "missing_header_virtuasaturn-appkit": 0.412584,
+          "missing_header_appkit_background_smoke": 0.374616,
+          "restored_header": 0.03994,
+          "restored_package_configure": 0.060666,
+          "restored_package_build": 2.319163,
+          "private_output": 0.031975,
+          "failed_child": 0.027589,
+          "missing_child": 0.002802
+        },
+        "relocation_seconds": 0.000183,
+        "counts": {
+          "installs": 1,
+          "relocations": 1,
+          "primary_external_configures": 1,
+          "primary_external_builds": 1,
+          "all_configure_probes": 8,
+          "all_build_probes": 3,
+          "graphics_consumers": 6,
+          "legacy_wrappers": 1,
+          "native_wrappers": 1
+        },
+        "graphics_nested_seconds": {
+          "positive": {
+            "diagnostic": 0.012443,
+            "game": 0.309437
+          },
+          "wrong-diagnostic-marker": {
+            "diagnostic": 0.000272,
+            "game": 0.0
+          },
+          "wrong-diagnostic-pixel": {
+            "diagnostic": 0.012578,
+            "game": 0.0
+          },
+          "wrong-semantic": {
+            "diagnostic": 0.013085,
+            "game": 0.089021
+          },
+          "wrong-pixel": {
+            "diagnostic": 0.012323,
+            "game": 0.091313
+          },
+          "withheld-input": {
+            "diagnostic": 0.01229,
+            "game": 0.111125
+          }
+        },
+        "nesting": "wrapper child times are contained in wrapper stages; stages are contained in total wall time"
+      },
+      "ctest_seconds": 31.82633439,
+      "counts": {
+        "configures": 1,
+        "core_builds": 1,
+        "ctest_invocations": 1,
+        "tests": 31
+      },
+      "nesting": "installed and test durations are nested under ctest; do not add them to top-level wall time"
+    }
+  },
+  "installed": {
+    "schema_version": 2,
+    "component": "installed-route-evidence",
+    "mode": "native",
+    "status": "pass",
+    "stages": {
+      "install": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.038269,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 761,
+          "sha256": "23e6d692c7a681bc1972210a0ddf1aab7b596394a853653da94d8eb2c4c2da6b",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "missing_copy_appkit_host_h_configure": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.609649,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 661,
+          "sha256": "06af05b3334fc30fca0393de4bab1d7057859f3a7b606dc8dc0daa36ce3d47e4",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "missing_copy_appkit_host_h_build": {
+        "return_code": 2,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.100024,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 99,
+          "sha256": "8e9dbc7fc0313ccc5bbe2470ec626d5c122c28d47821b44e7b272a0041229797",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 525,
+          "sha256": "22435f35230236677c2da66d70a01dff1416ace495b8057b25bde1eeaab5bcba",
+          "truncated": false
+        }
+      },
+      "missing_copy_appkit_host_m_configure": {
+        "return_code": 1,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.610449,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 492,
+          "sha256": "500679c985f251c3722354b583ba662c305bda53060e18c7bba4124c8f7e2416",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 290,
+          "sha256": "edd2afc86ed11a2a3ab1b17edc5e7d88afb767312f859e94054195453212e679",
+          "truncated": false
+        }
+      },
+      "missing_copy_appkit_background_smoke_m_configure": {
+        "return_code": 1,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.651895,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 492,
+          "sha256": "500679c985f251c3722354b583ba662c305bda53060e18c7bba4124c8f7e2416",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 298,
+          "sha256": "59ad18c003830b7c2cefdc9fe6b8273ea3d3eab3f154691f638236f36c375c41",
+          "truncated": false
+        }
+      },
+      "configure": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.647665,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 649,
+          "sha256": "540db017fc6f61b7c48b33a31c4ce12e23240641b1ec1f14a22c2235b3c9d08f",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "build": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 2.275761,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 1129,
+          "sha256": "d6d0aefa7b2304c1486178b282bd4c73010ae8c6b2617b9f7847a028c4508ba1",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "archive_symbols": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.014001,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 129,
+          "sha256": "7e0bb8f882f89f890f461cd13ef71e6b34d0e1e8ee37bd7c3e150b9653078680",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "graphics_positive": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.581899,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 199,
+          "sha256": "e3f85d61c9a12aaf7bf0b7c3ae38a6a81f290279f857c781af308f576bac7b2e",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "graphics_wrong_diagnostic_marker": {
+        "return_code": 1,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.003405,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 211,
+          "sha256": "aba13e1dbd20cf4109bf3b0886ff15f5f7b947604256ae6461ef0303dfc9466e",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "graphics_wrong_diagnostic_pixel": {
+        "return_code": 1,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.015881,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 216,
+          "sha256": "ca5b52b59cc6de9f9fb7cc2baf6fb50a342181b84cf63fcf16b06e15890c8c78",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "graphics_wrong_semantic": {
+        "return_code": 1,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.105477,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 207,
+          "sha256": "0b31791bd3ca714b8369d1eee19bad7832c44a8d055684e6750fbc88d4114e20",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "graphics_wrong_pixel": {
+        "return_code": 1,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.107028,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 204,
+          "sha256": "147b957af6a1ca7ca9f2ee8e8d95d31621519d320e695896ee867a18030a3f98",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "graphics_withheld_input": {
+        "return_code": 1,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.127065,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 207,
+          "sha256": "02b21f4eefc8b15a0dd91e8eb958026596bd1adaa664dc436842edc8bb349b41",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "original_game": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 1.536458,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 42465,
+          "sha256": "6a7c4d3c7113bdbdc09ecc4c7c42010eb8012e723ceaa5853bf942a05ae125df",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "appkit_background": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 2.903493,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 20463,
+          "sha256": "68d4b9a11f04dcb21c9333b8e99222bea6f71480ac6b47511a1ef2743d01dc14",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "execute": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.303127,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 329,
+          "sha256": "dfe740f2c4748b556cf750c5311ef6a41e1eb3c83adcf13497a68dd65df0742f",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "wrong_expectation": {
+        "return_code": 1,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.038132,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 40,
+          "sha256": "165f3dac42943d2be1de30c88413f0a1a86db9d9058c48ed4b1a52eab5e69133",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "wrong_diagnostic_expectation": {
+        "return_code": 1,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.009183,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 58,
+          "sha256": "bc524406a035fa599f2dfdf90b9f478790741c51f191fe2b9125136e900d5ae2",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "wrong_smpc_report": {
+        "return_code": 1,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.008451,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 39,
+          "sha256": "42680dc26eaeaf16a00f9090c1afa7120a8fd7362b437f8c75bab7427168dc02",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "wrong_smpc_pixel": {
+        "return_code": 1,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.008785,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 39,
+          "sha256": "42680dc26eaeaf16a00f9090c1afa7120a8fd7362b437f8c75bab7427168dc02",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "no_smpc_input": {
+        "return_code": 1,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.007926,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 39,
+          "sha256": "42680dc26eaeaf16a00f9090c1afa7120a8fd7362b437f8c75bab7427168dc02",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "fixture_missing": {
+        "return_code": 2,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.007503,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 35,
+          "sha256": "bd1e5ad0d87ad4ce074713ff8d9fe2605ac5a6acd31fecbd304ecd788b088450",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "fixture_truncated": {
+        "return_code": 2,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.007886,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 35,
+          "sha256": "bd1e5ad0d87ad4ce074713ff8d9fe2605ac5a6acd31fecbd304ecd788b088450",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "fixture_oversized": {
+        "return_code": 2,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.007635,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 35,
+          "sha256": "bd1e5ad0d87ad4ce074713ff8d9fe2605ac5a6acd31fecbd304ecd788b088450",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "fixture_malformed": {
+        "return_code": 2,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.007678,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 35,
+          "sha256": "bd1e5ad0d87ad4ce074713ff8d9fe2605ac5a6acd31fecbd304ecd788b088450",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "missing_config_configure": {
+        "return_code": 1,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.288414,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 306,
+          "sha256": "0025fbef58555133b1bfc7e3a1eedeb0997aa53aed20b6f0f58d891fad1eb841",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 511,
+          "sha256": "d4b491e1be5384020727a0ae5154e73a8405cb04f2b8defb792972baece8469d",
+          "truncated": false
+        }
+      },
+      "restored_config": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.037963,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 329,
+          "sha256": "dfe740f2c4748b556cf750c5311ef6a41e1eb3c83adcf13497a68dd65df0742f",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "missing_archive_configure": {
+        "return_code": 1,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.283323,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 306,
+          "sha256": "0025fbef58555133b1bfc7e3a1eedeb0997aa53aed20b6f0f58d891fad1eb841",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 1049,
+          "sha256": "aa2f37b0559eaef2fb9fa7d83eb11fc4b116c795eb8ebc1ee7908343db35836e",
+          "truncated": false
+        }
+      },
+      "restored_archive": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.043012,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 329,
+          "sha256": "dfe740f2c4748b556cf750c5311ef6a41e1eb3c83adcf13497a68dd65df0742f",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "missing_header_configure": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.507046,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 649,
+          "sha256": "8e17074a978147bac1b810a69997a5ff559bcd12b6d2cb8a3dd71cd1b5ee3d73",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "missing_header_installed-consumer": {
+        "return_code": 2,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.086405,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 72,
+          "sha256": "116e3a91b8764f2c36a8c46d5a4c88e39ba5edb3fac4b24e1b2b9f199c5d2c6a",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 488,
+          "sha256": "58f8f1715ffa3757b0ff7963c1d702b5758f53ac31c413b5bdf350ce1959f451",
+          "truncated": false
+        }
+      },
+      "missing_header_installed_graphics_consumer": {
+        "return_code": 2,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.082132,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 90,
+          "sha256": "10979e29c6eaa6640c3e4b244e61e6d7592c5f9b180c7c028beb76292dc508e4",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 542,
+          "sha256": "c9e3027ef742c0d513a8027cfd3ccb6b52fffe5d140571a8d267cac16d8bb878",
+          "truncated": false
+        }
+      },
+      "missing_header_original_game_contract": {
+        "return_code": 2,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.084819,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 96,
+          "sha256": "3522ca7df13356bbdd32dad3e3154f5f51211a51b8e5de15eb0fafd325e2c100",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 544,
+          "sha256": "29bcf1a7975a23526741b01ac572eec64f2cf25ec7884e943515ca99760f5308",
+          "truncated": false
+        }
+      },
+      "missing_header_virtuasaturn-appkit": {
+        "return_code": 2,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.412584,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 99,
+          "sha256": "8e9dbc7fc0313ccc5bbe2470ec626d5c122c28d47821b44e7b272a0041229797",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 684,
+          "sha256": "6dd4025194499bd425c77d5a49e4d3a9256bc6507df4ba9e979440e1ee364103",
+          "truncated": false
+        }
+      },
+      "missing_header_appkit_background_smoke": {
+        "return_code": 2,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.374616,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 99,
+          "sha256": "8e9dbc7fc0313ccc5bbe2470ec626d5c122c28d47821b44e7b272a0041229797",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 692,
+          "sha256": "1fb5b7e0c0fe649433d97420fd0b76ed507da28d158daf65d9e53e6759f268bc",
+          "truncated": false
+        }
+      },
+      "restored_header": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.03994,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 329,
+          "sha256": "dfe740f2c4748b556cf750c5311ef6a41e1eb3c83adcf13497a68dd65df0742f",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "restored_package_configure": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.060666,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 184,
+          "sha256": "840f471c69e4b7a34c146befd1c56d353d7f9b0a44e08dcdfb0013882bb374a6",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "restored_package_build": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 2.319163,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 1129,
+          "sha256": "d6d0aefa7b2304c1486178b282bd4c73010ae8c6b2617b9f7847a028c4508ba1",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "private_output": {
+        "return_code": 0,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.031975,
+        "stdout": {
+          "excerpt": "[raw stream omitted]",
+          "bytes": 79,
+          "sha256": "c3804c59732148a60926e8eb1d2b1f7bdcc3564c86fbcdc04b4fd0ce5bb42f0b",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "failed_child": {
+        "return_code": 7,
+        "timed_out": false,
+        "error": null,
+        "reaped": true,
+        "elapsed_seconds": 0.027589,
+        "stdout": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      },
+      "missing_child": {
+        "return_code": null,
+        "timed_out": false,
+        "error": "collector_or_launch",
+        "reaped": false,
+        "elapsed_seconds": 0.002802,
+        "stdout": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        },
+        "stderr": {
+          "excerpt": "[empty stream]",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false
+        }
+      }
+    },
+    "identities": {
+      "archive": "aa59b2e11678a28540d6edab3ea8c98674cb2db4f76782a98d87d65f6b6e2ee9",
+      "header": "de46c9dec010b8ed55d694dab3236bab476916195b16c05efb961f6424d98f94",
+      "video_fixture": "4be6123e77e1be957a0d383820275c948fe3f74b4f4eb84471a171f7218c7719",
+      "consumer_source": "7fe10380ac8e11b75eafc0b4c6073246b67a146a522dd2ecfa23ad3e924eed10",
+      "consumer_cmake": "909e02ee453133ba85ccf1d9ac8f703faf36ce5c729e30f4db34b036d77c752b",
+      "consumer_executable": "54386a8bba1db783bbdad6b98fdbe863da7545502086845711255cc74c83b544",
+      "installed-consumer": "54386a8bba1db783bbdad6b98fdbe863da7545502086845711255cc74c83b544",
+      "installed_graphics_consumer": "602c37caeebd3b18774f523e8c4fcdcc3ebcefb4e12ec00bf512752050c6a72b",
+      "original_game_contract": "88f2ad7d991d780394c18bd2cf21ed7bdd73d7216944096cf03ef7eccfdc2102",
+      "virtuasaturn-appkit": "013fabf44bb87180510d954f67008cfbcac80dee2699fb626ec086aa3525b42b",
+      "appkit_background_smoke": "1697dfd8620033a3bc47ec8f5a9e012df378375fff2c3b9d899f4b67eecf5ee1",
+      "package_config": "f94a4001bc4a3065d282505b0124cc71170398c501e14bcabdc7508768874ff1",
+      "package_targets": "20b60ab6dcf6adc0eb0fb593ef66726c55001b86cda81ca59197a1bd4cd401c0",
+      "package_targets_configuration": "914e26d9dac67d1070dae552ab51390154c2b194f631450a174836b86df89b0d"
+    },
+    "isolation": {
+      "outside_roots": true,
+      "old_prefix_absent": true,
+      "installed_archive": true,
+      "installed_header": true,
+      "build_inputs_checked": true,
+      "runtime_cwd_outside_roots": true,
+      "sanitizer_interface_checked": true
+    },
+    "tools": {
+      "python": "3.14.4",
+      "compiler": "AppleClang",
+      "compiler_version": "21.0.0.21000101",
+      "cmake": "4.4.3"
+    },
+    "fixture_admissions": {
+      "vdp1-diagnostic": {
+        "admission_sha256": "814f1c1754b34dbce7553016bf164c5c280a1ec94779c48290d19c18f86cc442",
+        "manifest_sha256": "7da0e102425c684a17176b52d068eab07e0cae9a680a2fc16ce037fc76b94abe",
+        "image_sha256": "35d47a13597fc27c51dc5ee34907152e12968df1e0c67092ffbbdb8ff4265095",
+        "source_sha256": "add30688701e6cedef0577f1d00d4f43327efadcae49c6046be2f491051d63ab",
+        "linker_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
+        "tool_versions": {
+          "assembler": "2.47.20260726",
+          "linker": "2.47.20260726",
+          "objcopy": "2.47.20260726",
+          "objdump": "2.47.20260726",
+          "readelf": "2.47.20260726"
+        },
+        "measured_tools": {
+          "assembler": {
+            "relative_path": "gas/as-new",
+            "size_bytes": 1403736,
+            "sha256": "2f88584bb41ed4912935835042bacd94d48e24c7003dc37e3a358179881293e9",
+            "matches_observed_local": true
+          },
+          "linker": {
+            "relative_path": "ld/ld-new",
+            "size_bytes": 1763624,
+            "sha256": "d5859f8bbef420127f54af0f79ab647284023ae757f1d1d2087a2ae112793e06",
+            "matches_observed_local": true
+          },
+          "objcopy": {
+            "relative_path": "binutils/objcopy",
+            "size_bytes": 1148312,
+            "sha256": "08fcbfcfb36f4568ee2848df541ee5bb41922f753bdccf5f09fd0b8a129fcd22",
+            "matches_observed_local": true
+          },
+          "objdump": {
+            "relative_path": "binutils/objdump",
+            "size_bytes": 1682424,
+            "sha256": "1ee49a9424e01de6ef92f58539109383bc9bb931ba616ba8a1f2dc8083505bbb",
+            "matches_observed_local": true
+          },
+          "readelf": {
+            "relative_path": "binutils/readelf",
+            "size_bytes": 1078120,
+            "sha256": "87c644b02e7ab1d5ac81b4e77a8aa262f149e3cec652a7dcb7a6aa64aae66d90",
+            "matches_observed_local": true
+          }
+        }
+      },
+      "original-four-cell-graphics": {
+        "admission_sha256": "1675dec6d2aa09984f63a73743a537b21ed82749e089faae38e7e3fde28cc94c",
+        "manifest_sha256": "cd92243837d90e71204fdbde2f96b7d4991bd61c96aec1f0eb6c922e3c900c05",
+        "image_sha256": "e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add",
+        "source_sha256": "4187836b44683ec221e3933d021e176a28c6e98051d43e000c531ae2682f5251",
+        "linker_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
+        "tool_versions": {
+          "assembler": "2.47.20260726",
+          "linker": "2.47.20260726",
+          "objcopy": "2.47.20260726",
+          "objdump": "2.47.20260726",
+          "readelf": "2.47.20260726"
+        },
+        "measured_tools": {
+          "assembler": {
+            "relative_path": "gas/as-new",
+            "size_bytes": 1403736,
+            "sha256": "2f88584bb41ed4912935835042bacd94d48e24c7003dc37e3a358179881293e9",
+            "matches_observed_local": true
+          },
+          "linker": {
+            "relative_path": "ld/ld-new",
+            "size_bytes": 1763624,
+            "sha256": "d5859f8bbef420127f54af0f79ab647284023ae757f1d1d2087a2ae112793e06",
+            "matches_observed_local": true
+          },
+          "objcopy": {
+            "relative_path": "binutils/objcopy",
+            "size_bytes": 1148312,
+            "sha256": "08fcbfcfb36f4568ee2848df541ee5bb41922f753bdccf5f09fd0b8a129fcd22",
+            "matches_observed_local": true
+          },
+          "objdump": {
+            "relative_path": "binutils/objdump",
+            "size_bytes": 1682424,
+            "sha256": "1ee49a9424e01de6ef92f58539109383bc9bb931ba616ba8a1f2dc8083505bbb",
+            "matches_observed_local": true
+          },
+          "readelf": {
+            "relative_path": "binutils/readelf",
+            "size_bytes": 1078120,
+            "sha256": "87c644b02e7ab1d5ac81b4e77a8aa262f149e3cec652a7dcb7a6aa64aae66d90",
+            "matches_observed_local": true
+          }
+        }
+      }
+    },
+    "copied_inputs": {
+      "CMakeLists.txt": {
+        "bytes": 2751,
+        "sha256": "909e02ee453133ba85ccf1d9ac8f703faf36ce5c729e30f4db34b036d77c752b"
+      },
+      "consumer.c": {
+        "bytes": 22476,
+        "sha256": "7fe10380ac8e11b75eafc0b4c6073246b67a146a522dd2ecfa23ad3e924eed10"
+      },
+      "graphics_consumer.c": {
+        "bytes": 9814,
+        "sha256": "16cb4114573a480e882e63725b3597a3025647de6bfd0a676c7aec21a91cc11b"
+      },
+      "tests/original_game_contract.c": {
+        "bytes": 12439,
+        "sha256": "e766b7e47af52200669db4e3f163c996cdd7411b3c47ed4cf7649629b9a30a0b"
+      },
+      "tests/original_game_record.py": {
+        "bytes": 6806,
+        "sha256": "432aec99b3af91fee078851dff0684aeef861ca644af82368754b958dc5fc6eb"
+      },
+      "tests/interaction_record.py": {
+        "bytes": 49491,
+        "sha256": "02d8e5948528d4d530e38d512a62f4eb278296cb97f9b17686d7d4977a31e142"
+      },
+      "tests/appkit_background_smoke.m": {
+        "bytes": 20950,
+        "sha256": "3f475809eb4757115ea622a3247d3de69e5a59f68b874927efa0a59819276ead"
+      },
+      "tests/appkit_host_runner.py": {
+        "bytes": 10647,
+        "sha256": "45c4211e637ae047b59a30fe8cbcc0966e30f86668b817a09afb8af2589314ae"
+      },
+      "src/host/macos/appkit_host.h": {
+        "bytes": 1741,
+        "sha256": "eaeddc9fd795e0f843c91a13809a0a3da6aa385ce9ce9a6fae397a3beec18e96"
+      },
+      "src/host/macos/appkit_host.m": {
+        "bytes": 17952,
+        "sha256": "c741447beeb5de5a8508bf54682b93adcf4b42914a581b166005b4f61902a903"
+      },
+      "src/host/macos/main.m": {
+        "bytes": 3011,
+        "sha256": "fcfc35b7438c4888ebe7de69fbeb8cde8a0add42390fda3003bc6067f7056636"
+      },
+      "tests/fixtures/original-game/manifest.json": {
+        "bytes": 11550,
+        "sha256": "0dae0abfba454d5368c8995405a413cdd1bee8c2631accb38b2c8dec79a4a67c"
+      },
+      "tests/fixtures/original-four-cell-graphics/manifest.json": {
+        "bytes": 12723,
+        "sha256": "cd92243837d90e71204fdbde2f96b7d4991bd61c96aec1f0eb6c922e3c900c05"
+      },
+      "resources/original-game.bin": {
+        "bytes": 1220,
+        "sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d"
+      },
+      "resources/vdp2-frame.bin": {
+        "bytes": 308,
+        "sha256": "4be6123e77e1be957a0d383820275c948fe3f74b4f4eb84471a171f7218c7719"
+      },
+      "resources/vdp1-diagnostic.bin": {
+        "bytes": 3488,
+        "sha256": "35d47a13597fc27c51dc5ee34907152e12968df1e0c67092ffbbdb8ff4265095"
+      },
+      "resources/original-four-cell-graphics.bin": {
+        "bytes": 7104,
+        "sha256": "e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add"
+      }
+    },
+    "copy_bounds": {
+      "per_file": 65536,
+      "aggregate": 196608,
+      "actual": 194471
+    },
+    "relocation_seconds": 0.000183,
+    "generator": "Unix Makefiles",
+    "build_contract": {
+      "consumer_configuration": "Release",
+      "ndebug": true,
+      "consumer_instrumented": false,
+      "core_instrumented": false,
+      "compile_sources": [
+        "consumer.c",
+        "graphics_consumer.c",
+        "src/host/macos/appkit_host.m",
+        "src/host/macos/main.m",
+        "tests/appkit_background_smoke.m",
+        "tests/original_game_contract.c"
+      ],
+      "executable_targets": [
+        "installed-consumer",
+        "installed_graphics_consumer",
+        "original_game_contract",
+        "virtuasaturn-appkit",
+        "appkit_background_smoke"
+      ],
+      "compile_commands_sha256": "9dfc53eaff93afec821042c02f3a45c46ca74fe1885bbc1acea9fc1c71fcb1e2",
+      "link_commands_sha256": "4bfd2f83954e2473045031374521dd0e5f7adde5a9d6f9c81ebc14bde0aa65a9",
+      "core_flags_sha256": "d7c2367dca74a12f664f4885383b228f7fe1afbb9eb52b6c6b749ffb8c5e1ad7"
+    },
+    "artifacts": {
+      "installed-consumer": {
+        "artifact": "installed-artifacts/installed-consumer",
+        "bytes": 76032,
+        "sha256": "54386a8bba1db783bbdad6b98fdbe863da7545502086845711255cc74c83b544"
+      },
+      "installed_graphics_consumer": {
+        "artifact": "installed-artifacts/installed_graphics_consumer",
+        "bytes": 92392,
+        "sha256": "602c37caeebd3b18774f523e8c4fcdcc3ebcefb4e12ec00bf512752050c6a72b"
+      },
+      "original_game_contract": {
+        "artifact": "installed-artifacts/original_game_contract",
+        "bytes": 92472,
+        "sha256": "88f2ad7d991d780394c18bd2cf21ed7bdd73d7216944096cf03ef7eccfdc2102"
+      },
+      "virtuasaturn-appkit": {
+        "artifact": "installed-artifacts/virtuasaturn-appkit",
+        "bytes": 144944,
+        "sha256": "013fabf44bb87180510d954f67008cfbcac80dee2699fb626ec086aa3525b42b"
+      },
+      "appkit_background_smoke": {
+        "artifact": "installed-artifacts/appkit_background_smoke",
+        "bytes": 164760,
+        "sha256": "1697dfd8620033a3bc47ec8f5a9e012df378375fff2c3b9d899f4b67eecf5ee1"
+      },
+      "archive": {
+        "artifact": "installed-artifacts/archive",
+        "bytes": 79328,
+        "sha256": "aa59b2e11678a28540d6edab3ea8c98674cb2db4f76782a98d87d65f6b6e2ee9"
+      },
+      "header": {
+        "artifact": "installed-artifacts/header",
+        "bytes": 15537,
+        "sha256": "de46c9dec010b8ed55d694dab3236bab476916195b16c05efb961f6424d98f94"
+      },
+      "package_config": {
+        "artifact": "installed-artifacts/package_config",
+        "installed_name": "VirtuaSaturnConfig.cmake",
+        "bytes": 988,
+        "sha256": "f94a4001bc4a3065d282505b0124cc71170398c501e14bcabdc7508768874ff1"
+      },
+      "package_targets": {
+        "artifact": "installed-artifacts/package_targets",
+        "installed_name": "VirtuaSaturnTargets.cmake",
+        "bytes": 4169,
+        "sha256": "20b60ab6dcf6adc0eb0fb593ef66726c55001b86cda81ca59197a1bd4cd401c0"
+      },
+      "package_targets_configuration": {
+        "artifact": "installed-artifacts/package_targets_configuration",
+        "installed_name": "VirtuaSaturnTargets-debug.cmake",
+        "bytes": 903,
+        "sha256": "914e26d9dac67d1070dae552ab51390154c2b194f631450a174836b86df89b0d"
+      }
+    },
+    "graphics_public": {
+      "schema_version": 1,
+      "component": "graphics-public-evidence",
+      "status": "pass",
+      "runs": {
+        "positive": {
+          "schema_version": 1,
+          "component": "installed-graphics-public",
+          "status": "pass",
+          "detail": "none",
+          "checkpoints": 11,
+          "full_frame_bytes": 143360,
+          "timing_seconds": {
+            "diagnostic": 0.012443,
+            "game": 0.309437
+          }
+        },
+        "wrong-diagnostic-marker": {
+          "schema_version": 1,
+          "component": "installed-graphics-public",
+          "status": "fail",
+          "detail": "diagnostic_marker",
+          "checkpoints": 0,
+          "full_frame_bytes": 143360,
+          "timing_seconds": {
+            "diagnostic": 0.000272,
+            "game": 0.0
+          }
+        },
+        "wrong-diagnostic-pixel": {
+          "schema_version": 1,
+          "component": "installed-graphics-public",
+          "status": "fail",
+          "detail": "diagnostic_composition",
+          "checkpoints": 0,
+          "full_frame_bytes": 143360,
+          "timing_seconds": {
+            "diagnostic": 0.012578,
+            "game": 0.0
+          }
+        },
+        "wrong-semantic": {
+          "schema_version": 1,
+          "component": "installed-graphics-public",
+          "status": "fail",
+          "detail": "game_semantic",
+          "checkpoints": 0,
+          "full_frame_bytes": 143360,
+          "timing_seconds": {
+            "diagnostic": 0.013085,
+            "game": 0.089021
+          }
+        },
+        "wrong-pixel": {
+          "schema_version": 1,
+          "component": "installed-graphics-public",
+          "status": "fail",
+          "detail": "game_pixel",
+          "checkpoints": 0,
+          "full_frame_bytes": 143360,
+          "timing_seconds": {
+            "diagnostic": 0.012323,
+            "game": 0.091313
+          }
+        },
+        "withheld-input": {
+          "schema_version": 1,
+          "component": "installed-graphics-public",
+          "status": "fail",
+          "detail": "game_semantic",
+          "checkpoints": 0,
+          "full_frame_bytes": 143360,
+          "timing_seconds": {
+            "diagnostic": 0.01229,
+            "game": 0.111125
+          }
+        }
+      },
+      "stages": {},
+      "identities": {
+        "runner_sha256": "602c37caeebd3b18774f523e8c4fcdcc3ebcefb4e12ec00bf512752050c6a72b",
+        "diagnostic_sha256": "35d47a13597fc27c51dc5ee34907152e12968df1e0c67092ffbbdb8ff4265095",
+        "game_sha256": "e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add"
+      }
+    },
+    "original_game": {
+      "artifact": "original-game-evidence.json",
+      "sha256": "0d87469a0fdd2566bd035b4ce1fa766b16a39c00078ae30a3e408d23e573e1ce",
+      "mode": "native",
+      "elapsed_seconds": 1.466741,
+      "identities": {
+        "image_sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d",
+        "manifest_sha256": "0dae0abfba454d5368c8995405a413cdd1bee8c2631accb38b2c8dec79a4a67c",
+        "runner_sha256": "88f2ad7d991d780394c18bd2cf21ed7bdd73d7216944096cf03ef7eccfdc2102"
+      }
+    },
+    "appkit_background": {
+      "artifact": "appkit-evidence.json",
+      "sha256": "198ad6a484dca3c699628e85545b4c164ed6de687dc2678e68b190b602565ce4",
+      "mode": "native",
+      "elapsed_seconds": 2.83862,
+      "identities": {
+        "image_sha256": "e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add",
+        "manifest_sha256": "cd92243837d90e71204fdbde2f96b7d4991bd61c96aec1f0eb6c922e3c900c05",
+        "legacy_image_sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d",
+        "legacy_manifest_sha256": "0dae0abfba454d5368c8995405a413cdd1bee8c2631accb38b2c8dec79a4a67c",
+        "runner_sha256": "1697dfd8620033a3bc47ec8f5a9e012df378375fff2c3b9d899f4b67eecf5ee1",
+        "app_sha256": "013fabf44bb87180510d954f67008cfbcac80dee2699fb626ec086aa3525b42b"
+      }
+    },
+    "semantic": {
+      "status": "pass",
+      "direct_ticks": 19,
+      "direct_attempts": 19,
+      "shared_ticks": 20,
+      "shared_attempts": 27,
+      "scu_transfers": 1,
+      "media": true,
+      "persistence_refusals": true,
+      "isolation": true,
+      "waiting": true,
+      "video": true,
+      "frame_id": 644,
+      "video_attempts": 659456,
+      "video_chunk_invariance": true,
+      "video_refusals": true,
+      "smpc": true,
+      "smpc_press_release": true
+    },
+    "controls": {
+      "missing_artifacts": {
+        "config": true,
+        "archive": true,
+        "header": true
+      },
+      "wrong_expectation": true,
+      "missing_copied_inputs": {
+        "src/host/macos/appkit_host.h": true,
+        "src/host/macos/appkit_host.m": true,
+        "tests/appkit_background_smoke.m": true,
+        "graphics_consumer.c": true,
+        "tests/fixtures/original-game/manifest.json": true,
+        "tests/fixtures/original-four-cell-graphics/manifest.json": true,
+        "resources/original-game.bin": true,
+        "resources/vdp2-frame.bin": true,
+        "resources/vdp1-diagnostic.bin": true,
+        "resources/original-four-cell-graphics.bin": true
+      },
+      "wrong_diagnostic_expectation": true,
+      "fixture_inputs": {
+        "missing": true,
+        "truncated": true,
+        "oversized": true,
+        "malformed": true
+      },
+      "private_output_omitted": true,
+      "failed_child": true,
+      "missing_child": true
+    },
+    "sources": {
+      "tests/installed/CMakeLists.txt": "909e02ee453133ba85ccf1d9ac8f703faf36ce5c729e30f4db34b036d77c752b",
+      "tests/installed/consumer.c": "7fe10380ac8e11b75eafc0b4c6073246b67a146a522dd2ecfa23ad3e924eed10",
+      "tests/installed/graphics_consumer.c": "16cb4114573a480e882e63725b3597a3025647de6bfd0a676c7aec21a91cc11b",
+      "tests/original_game_contract.c": "e766b7e47af52200669db4e3f163c996cdd7411b3c47ed4cf7649629b9a30a0b",
+      "tests/original_game_record.py": "432aec99b3af91fee078851dff0684aeef861ca644af82368754b958dc5fc6eb",
+      "tests/interaction_record.py": "02d8e5948528d4d530e38d512a62f4eb278296cb97f9b17686d7d4977a31e142",
+      "tests/appkit_background_smoke.m": "3f475809eb4757115ea622a3247d3de69e5a59f68b874927efa0a59819276ead",
+      "tests/appkit_host_runner.py": "45c4211e637ae047b59a30fe8cbcc0966e30f86668b817a09afb8af2589314ae",
+      "src/host/macos/appkit_host.h": "eaeddc9fd795e0f843c91a13809a0a3da6aa385ce9ce9a6fae397a3beec18e96",
+      "src/host/macos/appkit_host.m": "c741447beeb5de5a8508bf54682b93adcf4b42914a581b166005b4f61902a903",
+      "src/host/macos/main.m": "fcfc35b7438c4888ebe7de69fbeb8cde8a0add42390fda3003bc6067f7056636",
+      "tests/fixtures/original-game/manifest.json": "0dae0abfba454d5368c8995405a413cdd1bee8c2631accb38b2c8dec79a4a67c",
+      "tests/fixtures/original-four-cell-graphics/manifest.json": "cd92243837d90e71204fdbde2f96b7d4991bd61c96aec1f0eb6c922e3c900c05",
+      "CMakeLists.txt": "f4c6596271ca8ed521de7c03296b03aebf3b513f48e2e71c4a2b063bcfd57399",
+      "cmake/VirtuaSaturnConfig.cmake.in": "0de4d52393d566af65b44d9ff669fac01cda9152978a2d8f79ea1ab95e776178",
+      "tests/installed_consumer.py": "533abed1b1f980948ff831c4201b7135d0b7f7b57a287dd8554d91e14279ff7b",
+      "tests/installed_copy_contract.py": "ef5c7ab6a7b225e45acbf919a54702c6f10c4ba52616880ffe569316bb6687c6",
+      "tests/qualification_evidence_contract.py": "afba03bc360c59be4950f366dc39c80f13cc5f42b30586247e3a71ceacb91e10",
+      "scripts/check.py": "701e40c76f2e858759a0daa8b05dc0a669e64c4c9f02c3f813299488fc5bec5c",
+      "include/virtuasaturn/core.h": "de46c9dec010b8ed55d694dab3236bab476916195b16c05efb961f6424d98f94",
+      "src/core.c": "1afee4c8206925029cd68da8f612301c429f4700fe0140ba5bc2ae4f4d7b077c",
+      "tests/fixtures/vdp1-diagnostic/manifest.json": "7da0e102425c684a17176b52d068eab07e0cae9a680a2fc16ce037fc76b94abe",
+      "tests/fixtures/vdp1-diagnostic/program.s": "add30688701e6cedef0577f1d00d4f43327efadcae49c6046be2f491051d63ab",
+      "tests/fixtures/original-four-cell-graphics/program.s": "4187836b44683ec221e3933d021e176a28c6e98051d43e000c531ae2682f5251",
+      "tests/fixtures/sh2-tracer/workram-h.ld": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
+      "build/fixtures/original-game/program.bin": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d",
+      "build/fixtures/vdp2-frame/program.bin": "4be6123e77e1be957a0d383820275c948fe3f74b4f4eb84471a171f7218c7719",
+      "build/fixtures/vdp1-diagnostic/program.bin": "35d47a13597fc27c51dc5ee34907152e12968df1e0c67092ffbbdb8ff4265095",
+      "build/fixtures/original-four-cell-graphics/program.bin": "e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add",
+      "build/libvirtuasaturn.a": "aa59b2e11678a28540d6edab3ea8c98674cb2db4f76782a98d87d65f6b6e2ee9",
+      "build/fixtures/vdp1-diagnostic/build-evidence.json": "814f1c1754b34dbce7553016bf164c5c280a1ec94779c48290d19c18f86cc442",
+      "build/fixtures/original-four-cell-graphics/build-evidence.json": "1675dec6d2aa09984f63a73743a537b21ed82749e089faae38e7e3fde28cc94c"
+    },
+    "elapsed_seconds": 15.532012,
+    "costs": {
+      "total_wall_seconds": 15.532012,
+      "stages_seconds": {
+        "install": 0.038269,
+        "missing_copy_appkit_host_h_configure": 0.609649,
+        "missing_copy_appkit_host_h_build": 0.100024,
+        "missing_copy_appkit_host_m_configure": 0.610449,
+        "missing_copy_appkit_background_smoke_m_configure": 0.651895,
+        "configure": 0.647665,
+        "build": 2.275761,
+        "archive_symbols": 0.014001,
+        "graphics_positive": 0.581899,
+        "graphics_wrong_diagnostic_marker": 0.003405,
+        "graphics_wrong_diagnostic_pixel": 0.015881,
+        "graphics_wrong_semantic": 0.105477,
+        "graphics_wrong_pixel": 0.107028,
+        "graphics_withheld_input": 0.127065,
+        "original_game": 1.536458,
+        "appkit_background": 2.903493,
+        "execute": 0.303127,
+        "wrong_expectation": 0.038132,
+        "wrong_diagnostic_expectation": 0.009183,
+        "wrong_smpc_report": 0.008451,
+        "wrong_smpc_pixel": 0.008785,
+        "no_smpc_input": 0.007926,
+        "fixture_missing": 0.007503,
+        "fixture_truncated": 0.007886,
+        "fixture_oversized": 0.007635,
+        "fixture_malformed": 0.007678,
+        "missing_config_configure": 0.288414,
+        "restored_config": 0.037963,
+        "missing_archive_configure": 0.283323,
+        "restored_archive": 0.043012,
+        "missing_header_configure": 0.507046,
+        "missing_header_installed-consumer": 0.086405,
+        "missing_header_installed_graphics_consumer": 0.082132,
+        "missing_header_original_game_contract": 0.084819,
+        "missing_header_virtuasaturn-appkit": 0.412584,
+        "missing_header_appkit_background_smoke": 0.374616,
+        "restored_header": 0.03994,
+        "restored_package_configure": 0.060666,
+        "restored_package_build": 2.319163,
+        "private_output": 0.031975,
+        "failed_child": 0.027589,
+        "missing_child": 0.002802
+      },
+      "relocation_seconds": 0.000183,
+      "counts": {
+        "installs": 1,
+        "relocations": 1,
+        "primary_external_configures": 1,
+        "primary_external_builds": 1,
+        "all_configure_probes": 8,
+        "all_build_probes": 3,
+        "graphics_consumers": 6,
+        "legacy_wrappers": 1,
+        "native_wrappers": 1
+      },
+      "graphics_nested_seconds": {
+        "positive": {
+          "diagnostic": 0.012443,
+          "game": 0.309437
+        },
+        "wrong-diagnostic-marker": {
+          "diagnostic": 0.000272,
+          "game": 0.0
+        },
+        "wrong-diagnostic-pixel": {
+          "diagnostic": 0.012578,
+          "game": 0.0
+        },
+        "wrong-semantic": {
+          "diagnostic": 0.013085,
+          "game": 0.089021
+        },
+        "wrong-pixel": {
+          "diagnostic": 0.012323,
+          "game": 0.091313
+        },
+        "withheld-input": {
+          "diagnostic": 0.01229,
+          "game": 0.111125
+        }
+      },
+      "nesting": "wrapper child times are contained in wrapper stages; stages are contained in total wall time"
+    }
+  },
+  "background": {
+    "schema_version": 1,
+    "component": "appkit-evidence",
+    "status": "pass",
+    "controls": {
+      "native-failures": {
+        "classification": "pass",
+        "expected": "pass",
+        "return_code": 0,
+        "reaped": true,
+        "timed_out": false,
+        "collector_error": null,
+        "elapsed_seconds": 0.396875,
+        "record": {
+          "main_notifications": 0,
+          "negative_controls": [
+            {
+              "control": "missing-frame",
+              "observed_success": false,
+              "detail": "raw_frame"
+            },
+            {
+              "control": "wrong-semantic",
+              "observed_success": false,
+              "detail": "semantic"
+            },
+            {
+              "control": "wrong-pixel",
+              "observed_success": false,
+              "detail": "capture_pixel"
+            },
+            {
+              "control": "malformed-frame",
+              "observed_success": false,
+              "detail": "frame_geometry"
+            },
+            {
+              "control": "missing-capture",
+              "observed_success": false,
+              "detail": "capture_missing"
+            },
+            {
+              "control": "no-input",
+              "observed_success": false,
+              "detail": "semantic"
+            }
+          ],
+          "timer_callbacks": 40,
+          "status": "pass",
+          "elapsed_seconds": 0.3903830414637923,
+          "profile": 4,
+          "lifecycle_pass": false,
+          "activation_requests": 0,
+          "component": "appkit-background",
+          "active_notifications": 0,
+          "policy_request_returned": false,
+          "key_notifications": 0,
+          "order_requests": 0,
+          "pixel_failure": {
+            "y": 565,
+            "actual": [
+              0,
+              0,
+              255
+            ],
+            "sample": 0,
+            "expected": [
+              255,
+              0,
+              255
+            ],
+            "x": 469
+          },
+          "schema_version": 3,
+          "observations": [],
+          "responder_requests": 0,
+          "policy_after": 2,
+          "key_requests": 0,
+          "detail": "none",
+          "safety": [
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.028251249808818102,
+              "safe": true,
+              "stage": "before_launch"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.029749916633591056,
+              "safe": true,
+              "stage": "after_launch"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.03536116657778621,
+              "safe": true,
+              "stage": "open"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.3903079582378268,
+              "safe": true,
+              "stage": "close"
+            }
+          ],
+          "policy_before": 2,
+          "policy_requests": 0,
+          "window_requests": 0
+        }
+      },
+      "guest-fault": {
+        "classification": "guest_time_or_fault",
+        "expected": "guest_time_or_fault",
+        "return_code": 1,
+        "reaped": true,
+        "timed_out": false,
+        "collector_error": null,
+        "elapsed_seconds": 0.053305,
+        "record": {
+          "main_notifications": 0,
+          "negative_controls": [],
+          "timer_callbacks": 1,
+          "status": "fail",
+          "elapsed_seconds": 0.047378874849528074,
+          "profile": 4,
+          "lifecycle_pass": false,
+          "activation_requests": 0,
+          "component": "appkit-background",
+          "active_notifications": 0,
+          "policy_request_returned": false,
+          "key_notifications": 0,
+          "order_requests": 0,
+          "pixel_failure": {},
+          "schema_version": 3,
+          "observations": [],
+          "responder_requests": 0,
+          "policy_after": 2,
+          "key_requests": 0,
+          "detail": "guest_time_or_fault",
+          "safety": [
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.029288249788805842,
+              "safe": true,
+              "stage": "before_launch"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.030630458146333694,
+              "safe": true,
+              "stage": "after_launch"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.03583841654472053,
+              "safe": true,
+              "stage": "open"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.0473169581964612,
+              "safe": true,
+              "stage": "close"
+            }
+          ],
+          "policy_before": 2,
+          "policy_requests": 0,
+          "window_requests": 0
+        }
+      },
+      "launch": {
+        "classification": "harness_failure",
+        "expected": "harness_failure",
+        "return_code": null,
+        "reaped": false,
+        "timed_out": false,
+        "collector_error": "collector_or_launch",
+        "elapsed_seconds": 0.001381,
+        "record": null
+      },
+      "malformed-output": {
+        "classification": "malformed_output",
+        "expected": "malformed_output",
+        "return_code": 0,
+        "reaped": true,
+        "timed_out": false,
+        "collector_error": null,
+        "elapsed_seconds": 0.019421,
+        "record": null
+      },
+      "timeout": {
+        "classification": "timeout",
+        "expected": "timeout",
+        "return_code": 0,
+        "reaped": true,
+        "timed_out": true,
+        "collector_error": null,
+        "elapsed_seconds": 0.310616,
+        "record": null,
+        "descendant_reaped": true
+      },
+      "crash": {
+        "classification": "crash",
+        "expected": "crash",
+        "return_code": -9,
+        "reaped": true,
+        "timed_out": false,
+        "collector_error": null,
+        "elapsed_seconds": 0.016724,
+        "record": null
+      },
+      "cleanup-refusal": {
+        "classification": "cleanup_failure",
+        "expected": "cleanup_failure",
+        "return_code": 0,
+        "reaped": true,
+        "timed_out": false,
+        "collector_error": "cleanup_failure",
+        "elapsed_seconds": 0.018084,
+        "record": null
+      }
+    },
+    "identities": {
+      "image_sha256": "e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add",
+      "manifest_sha256": "cd92243837d90e71204fdbde2f96b7d4991bd61c96aec1f0eb6c922e3c900c05",
+      "legacy_image_sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d",
+      "legacy_manifest_sha256": "0dae0abfba454d5368c8995405a413cdd1bee8c2631accb38b2c8dec79a4a67c",
+      "runner_sha256": "1697dfd8620033a3bc47ec8f5a9e012df378375fff2c3b9d899f4b67eecf5ee1",
+      "app_sha256": "013fabf44bb87180510d954f67008cfbcac80dee2699fb626ec086aa3525b42b"
+    },
+    "runs": {
+      "success": {
+        "classification": "pass",
+        "expected": "pass",
+        "return_code": 0,
+        "reaped": true,
+        "timed_out": false,
+        "collector_error": null,
+        "elapsed_seconds": 1.498326,
+        "record": {
+          "main_notifications": 0,
+          "negative_controls": [],
+          "timer_callbacks": 111,
+          "status": "pass",
+          "elapsed_seconds": 1.2156771249137819,
+          "profile": 4,
+          "lifecycle_pass": true,
+          "activation_requests": 0,
+          "component": "appkit-background",
+          "active_notifications": 0,
+          "policy_request_returned": false,
+          "key_notifications": 0,
+          "order_requests": 0,
+          "pixel_failure": {},
+          "schema_version": 3,
+          "observations": [
+            {
+              "literal_samples": 16,
+              "profile": 4,
+              "cell": 1,
+              "tick": 2097152,
+              "count": 0,
+              "capture_pass": true,
+              "capture_width": 1600,
+              "frame_id": 1,
+              "words": [
+                1448298311,
+                1,
+                1,
+                0,
+                0,
+                0,
+                0,
+                508
+              ],
+              "capture_height": 1120,
+              "mask": 0,
+              "raw_and_semantic_pass": true,
+              "shell_pass": true,
+              "won": 0
+            },
+            {
+              "literal_samples": 16,
+              "profile": 4,
+              "cell": 0,
+              "tick": 2621440,
+              "count": 1,
+              "capture_pass": true,
+              "capture_width": 1600,
+              "frame_id": 2,
+              "words": [
+                1448298311,
+                1,
+                0,
+                1,
+                1,
+                0,
+                36,
+                627
+              ],
+              "capture_height": 1120,
+              "mask": 1,
+              "raw_and_semantic_pass": true,
+              "shell_pass": true,
+              "won": 0
+            },
+            {
+              "literal_samples": 16,
+              "profile": 4,
+              "cell": 0,
+              "tick": 3145728,
+              "count": 1,
+              "capture_pass": true,
+              "capture_width": 1600,
+              "frame_id": 2,
+              "words": [
+                1448298311,
+                1,
+                0,
+                1,
+                1,
+                0,
+                0,
+                794
+              ],
+              "capture_height": 1120,
+              "mask": 1,
+              "raw_and_semantic_pass": true,
+              "shell_pass": true,
+              "won": 0
+            },
+            {
+              "literal_samples": 16,
+              "profile": 4,
+              "cell": 1,
+              "tick": 3670016,
+              "count": 1,
+              "capture_pass": true,
+              "capture_width": 1600,
+              "frame_id": 3,
+              "words": [
+                1448298311,
+                1,
+                1,
+                1,
+                1,
+                0,
+                40,
+                913
+              ],
+              "capture_height": 1120,
+              "mask": 1,
+              "raw_and_semantic_pass": true,
+              "shell_pass": true,
+              "won": 0
+            },
+            {
+              "literal_samples": 16,
+              "profile": 4,
+              "cell": 1,
+              "tick": 4194304,
+              "count": 1,
+              "capture_pass": true,
+              "capture_width": 1600,
+              "frame_id": 3,
+              "words": [
+                1448298311,
+                1,
+                1,
+                1,
+                1,
+                0,
+                0,
+                1080
+              ],
+              "capture_height": 1120,
+              "mask": 1,
+              "raw_and_semantic_pass": true,
+              "shell_pass": true,
+              "won": 0
+            },
+            {
+              "literal_samples": 16,
+              "profile": 4,
+              "cell": 2,
+              "tick": 4718592,
+              "count": 2,
+              "capture_pass": true,
+              "capture_width": 1600,
+              "frame_id": 4,
+              "words": [
+                1448298311,
+                1,
+                2,
+                5,
+                2,
+                0,
+                40,
+                1199
+              ],
+              "capture_height": 1120,
+              "mask": 5,
+              "raw_and_semantic_pass": true,
+              "shell_pass": true,
+              "won": 0
+            },
+            {
+              "literal_samples": 16,
+              "profile": 4,
+              "cell": 2,
+              "tick": 5242880,
+              "count": 2,
+              "capture_pass": true,
+              "capture_width": 1600,
+              "frame_id": 4,
+              "words": [
+                1448298311,
+                1,
+                2,
+                5,
+                2,
+                0,
+                0,
+                1366
+              ],
+              "capture_height": 1120,
+              "mask": 5,
+              "raw_and_semantic_pass": true,
+              "shell_pass": true,
+              "won": 0
+            },
+            {
+              "literal_samples": 16,
+              "profile": 4,
+              "cell": 3,
+              "tick": 5767168,
+              "count": 3,
+              "capture_pass": true,
+              "capture_width": 1600,
+              "frame_id": 5,
+              "words": [
+                1448298311,
+                1,
+                3,
+                13,
+                3,
+                1,
+                40,
+                1486
+              ],
+              "capture_height": 1120,
+              "mask": 13,
+              "raw_and_semantic_pass": true,
+              "shell_pass": true,
+              "won": 1
+            },
+            {
+              "literal_samples": 16,
+              "profile": 4,
+              "cell": 3,
+              "tick": 6291456,
+              "count": 3,
+              "capture_pass": true,
+              "capture_width": 1600,
+              "frame_id": 5,
+              "words": [
+                1448298311,
+                1,
+                3,
+                13,
+                3,
+                1,
+                0,
+                1652
+              ],
+              "capture_height": 1120,
+              "mask": 13,
+              "raw_and_semantic_pass": true,
+              "shell_pass": true,
+              "won": 1
+            },
+            {
+              "literal_samples": 16,
+              "profile": 4,
+              "cell": 1,
+              "tick": 6815744,
+              "count": 0,
+              "capture_pass": true,
+              "capture_width": 1600,
+              "frame_id": 6,
+              "words": [
+                1448298311,
+                1,
+                1,
+                0,
+                0,
+                0,
+                16,
+                120
+              ],
+              "capture_height": 1120,
+              "mask": 0,
+              "raw_and_semantic_pass": true,
+              "shell_pass": true,
+              "won": 0
+            },
+            {
+              "literal_samples": 16,
+              "profile": 4,
+              "cell": 1,
+              "tick": 6815744,
+              "count": 0,
+              "capture_pass": true,
+              "capture_width": 1600,
+              "frame_id": 6,
+              "words": [
+                1448298311,
+                1,
+                1,
+                0,
+                0,
+                0,
+                16,
+                120
+              ],
+              "capture_height": 1120,
+              "mask": 0,
+              "raw_and_semantic_pass": true,
+              "shell_pass": true,
+              "won": 0
+            },
+            {
+              "literal_samples": 16,
+              "profile": 3,
+              "cell": 1,
+              "tick": 393216,
+              "count": 0,
+              "capture_pass": true,
+              "capture_width": 1600,
+              "frame_id": 384,
+              "words": [
+                1448298297,
+                1,
+                1,
+                0,
+                0,
+                0,
+                0,
+                13
+              ],
+              "capture_height": 1120,
+              "mask": 0,
+              "raw_and_semantic_pass": true,
+              "shell_pass": true,
+              "won": 0
+            }
+          ],
+          "responder_requests": 0,
+          "policy_after": 2,
+          "key_requests": 0,
+          "detail": "none",
+          "safety": [
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.037336458219215274,
+              "safe": true,
+              "stage": "before_launch"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.04072508332319558,
+              "safe": true,
+              "stage": "after_launch"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.046601166715845466,
+              "safe": true,
+              "stage": "open"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.3821154166944325,
+              "safe": true,
+              "stage": "capture"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.473203708184883,
+              "safe": true,
+              "stage": "capture"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.5475967084057629,
+              "safe": true,
+              "stage": "capture"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.6208666665479541,
+              "safe": true,
+              "stage": "capture"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.6956738333683461,
+              "safe": true,
+              "stage": "capture"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.7710318332538009,
+              "safe": true,
+              "stage": "capture"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.8467276250012219,
+              "safe": true,
+              "stage": "capture"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 0.9316047499887645,
+              "safe": true,
+              "stage": "capture"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 1.004608874907717,
+              "safe": true,
+              "stage": "capture"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 1.0905439583584666,
+              "safe": true,
+              "stage": "capture"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 1.114786250051111,
+              "safe": true,
+              "stage": "capture"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 1.1258475417271256,
+              "safe": true,
+              "stage": "close"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 1.1265161249320954,
+              "safe": true,
+              "stage": "open"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 1.214743125019595,
+              "safe": true,
+              "stage": "capture"
+            },
+            {
+              "policy": 2,
+              "active": false,
+              "windows": 0,
+              "has_responder": 0,
+              "seconds": 1.2156321667134762,
+              "safe": true,
+              "stage": "close"
+            }
+          ],
+          "policy_before": 2,
+          "policy_requests": 0,
+          "window_requests": 0
+        }
+      }
+    },
+    "production": {
+      "explicit_image_argument": true,
+      "background_close": true,
+      "profile": 4,
+      "return_code": 0,
+      "reaped": true,
+      "elapsed_seconds": 0.519166
+    },
+    "captures": {
+      "fault.png": {
+        "bytes": 95597,
+        "sha256": "de0b7959ac45d0388c0035f5ea8871bd9d0d22052b6f43dbe2d0e59b57d06040"
+      },
+      "initial.png": {
+        "bytes": 88182,
+        "sha256": "11fdbbdb74396fb24ff1d8911f06054d1bc0aae9b4669304a26bcc16a2016611"
+      },
+      "legacy-initial.png": {
+        "bytes": 87987,
+        "sha256": "4a6db1a8b350e52497221cfa7301616317ebc935820f536bc717e9d079bd9465"
+      },
+      "replay.png": {
+        "bytes": 88182,
+        "sha256": "11fdbbdb74396fb24ff1d8911f06054d1bc0aae9b4669304a26bcc16a2016611"
+      },
+      "win.png": {
+        "bytes": 88011,
+        "sha256": "aac234483d415110a1fe72ac5ba2b0b0ebc61280ed4239c802dc300ba060c6ed"
+      }
+    },
+    "elapsed_seconds": 2.83862
+  }
+}

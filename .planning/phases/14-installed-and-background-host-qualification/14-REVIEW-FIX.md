@@ -96,3 +96,7 @@ the pre-existing UI review was untouched.
 ## Final root verification
 
 Both review findings are now addressed in current source/evidence. Current native/sanitizer canonical runs passed 25.302024/55.041404 seconds, with 31 tests/no failures/skips each; stored owner/invocation/source/package/capture revalidation passed. Qualification now distinguishes the historical pair and binds the final schema 3 source and actual reports. No runtime was repeated for prose edits. Independent focused re-review remains, rather than human verification.
+
+## Final integration clarification and retained evidence
+
+Integration review found no broken connection and all five flows complete. Its narrow SMPC comments now explicitly name profiles 3/4; removing comments leaves C tokens unchanged. Final native/sanitizer qualification rebinds the public header and current source at 37.726056/50.373188 seconds, all 31 tests/no failures/skips per mode; installed 15.532012/20.782804. The first rebuilt sanitizer attempt timed out without a recorded test failure; diagnosis and one same-source bounded retest are retained in qualification.md. Current exact source/package/ownership/schema 3/PNG validation passed. [Portable observations](../../milestones/v1.2-evidence/README.md) retain normalized records and exact project-only captures. Earlier numeric acceptance rows are historical observations; the final schema 3 qualification table is authoritative. No software change follows this clarification.
