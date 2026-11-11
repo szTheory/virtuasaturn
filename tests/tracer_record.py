@@ -258,6 +258,11 @@ def fixture_provenance(fixture: Path, manifest_path: Path) -> dict:
     source = path_identity(source_path, 65536)
     linker = path_identity(linker_path, 65536)
     builder = path_identity(builder_path, 65536)
+    builder_support = path_identity(ROOT / "scripts/sh2_admission.py", 65536)
+    builder_sources = {
+        identity["path"]: {key: identity[key] for key in ("byte_length", "sha256")}
+        for identity in (builder, builder_support)
+    }
     manifest_identity = path_identity(manifest_path, MANIFEST_LIMIT)
     require(source["sha256"] == manifest["source_identity"]["program_sha256"],
             "provenance_source_digest")
@@ -279,6 +284,8 @@ def fixture_provenance(fixture: Path, manifest_path: Path) -> dict:
     image_identity = manifest["memory_contract"]["image_identity"]
     tools = manifest["toolchain_provenance"]
     require(evidence.get("status") == "admitted", "provenance_build_not_admitted")
+    require(evidence.get("builder_sources") == builder_sources,
+            "provenance_builder_sources")
     require(evidence.get("source_sha256") == source["sha256"] and
             evidence.get("linker_script_sha256") == linker["sha256"],
             "provenance_build_source_identity")
@@ -297,6 +304,7 @@ def fixture_provenance(fixture: Path, manifest_path: Path) -> dict:
     require(generated["raw_image"]["sha256"] == sha(bounded_read(fixture, IMAGE_LIMIT)),
             "provenance_fixture_identity")
     return dict(source=source, linker_script=linker, builder=builder,
+                builder_sources=builder_sources,
                 manifest=manifest_identity, generated=generated,
                 toolchain=dict(name=tools["name"], version=tools["version"],
                                source_archive=tools["source_archive"],
@@ -399,6 +407,37 @@ def main() -> int:
 
         with tempfile.TemporaryDirectory(prefix="tracer-controls-", dir=args.fixture.parent) as directory:
             temp = Path(directory)
+            provenance_dir = temp / "provenance"
+            provenance_dir.mkdir()
+            for identity in provenance["generated"].values():
+                original = ROOT / identity["path"]
+                (provenance_dir / original.name).write_bytes(
+                    bounded_read(original, identity["byte_length"]))
+            admission_path = provenance_dir / "build-evidence.json"
+            admission_bytes = bounded_read(admission_path, 1024 * 1024)
+            source_controls = {}
+            for case in ("missing_support", "stale_support", "extra_source"):
+                changed = strict_json(admission_bytes)
+                sources = changed["builder_sources"]
+                if case == "missing_support":
+                    del sources["scripts/sh2_admission.py"]
+                elif case == "stale_support":
+                    sources["scripts/sh2_admission.py"]["sha256"] = "0" * 64
+                else:
+                    sources["unexpected.py"] = dict(byte_length=0, sha256="0" * 64)
+                admission_path.write_text(json.dumps(changed), encoding="utf-8")
+                try:
+                    fixture_provenance(provenance_dir / "program.bin", args.manifest)
+                except ValueError as rejected:
+                    require(str(rejected) == "provenance_builder_sources",
+                            "wrong_builder_provenance_predicate")
+                    source_controls[case] = "provenance_builder_sources"
+                else:
+                    raise ValueError("invalid_builder_provenance_accepted")
+            admission_path.write_bytes(admission_bytes)
+            require(fixture_provenance(provenance_dir / "program.bin", args.manifest)[
+                "builder_sources"] == provenance["builder_sources"], "builder_provenance_recovery")
+            controls["builder_provenance"] = source_controls
             mutated = bytearray(image)
             mutated[0:2] = b"\xff\xff"
             mutated_path = temp / "mutated-first-opcode.bin"

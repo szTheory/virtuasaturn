@@ -161,7 +161,8 @@ def main():
                 elapsed_seconds=native_record["elapsed_seconds"],identities=native_record["identities"])
         files=["CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","src/core.c","src/headless.c",
                "include/virtuasaturn/core.h","scripts/check.sh","scripts/check.py",
-               "scripts/build_sh2_tracer.py","tests/installed/CMakeLists.txt","tests/installed/consumer.c",
+               "scripts/build_sh2_tracer.py","scripts/sh2_admission.py",
+               "tests/installed/CMakeLists.txt","tests/installed/consumer.c",
                "tests/installed_consumer.py","tests/installed/graphics_consumer.c","tests/qualification_evidence_contract.py",
                "tests/installed_copy_contract.py","tests/interaction_record.py","tests/headless_record.py",
                "tests/tracer_record.py","tests/vdp2_frame_contract_runner.py","tests/original_game_record.py"]

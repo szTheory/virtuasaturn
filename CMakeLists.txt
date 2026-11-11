@@ -149,6 +149,7 @@ if(BUILD_TESTING)
             --output-dir "${SH2_TRACER_FIXTURE_DIR}" --verify
         DEPENDS
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/sh2_admission.py"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/program.s"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/workram-h.ld"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/manifest.json"
@@ -182,6 +183,7 @@ if(BUILD_TESTING)
             --fixture vdp2-frame --output-dir "${VDP2_FRAME_FIXTURE_DIR}" --verify --self-test
         DEPENDS
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/sh2_admission.py"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/vdp2-frame/program.s"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/vdp2-frame/manifest.json"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/workram-h.ld"
@@ -204,7 +206,7 @@ if(BUILD_TESTING)
         BYPRODUCTS ${VDP1_DIAGNOSTIC_BYPRODUCTS}
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
             --fixture vdp1-diagnostic --output-dir "${VDP1_DIAGNOSTIC_DIR}" --verify --self-test
-        DEPENDS scripts/build_sh2_tracer.py tests/fixtures/vdp1-diagnostic/program.s
+        DEPENDS scripts/build_sh2_tracer.py scripts/sh2_admission.py tests/fixtures/vdp1-diagnostic/program.s
             tests/fixtures/vdp1-diagnostic/manifest.json tests/fixtures/sh2-tracer/workram-h.ld
             ${SH2_TRACER_TOOL_DEPENDENCIES}
         VERBATIM)
@@ -317,7 +319,7 @@ if(BUILD_TESTING)
             "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/build-evidence.json"
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
             --fixture original-four-cell-graphics --output-dir "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}" --verify --self-test
-        DEPENDS scripts/build_sh2_tracer.py tests/fixtures/original-four-cell-graphics/program.s
+        DEPENDS scripts/build_sh2_tracer.py scripts/sh2_admission.py tests/fixtures/original-four-cell-graphics/program.s
             tests/fixtures/original-four-cell-graphics/manifest.json tests/fixtures/sh2-tracer/workram-h.ld
             ${SH2_TRACER_TOOL_DEPENDENCIES}
         VERBATIM)
@@ -361,7 +363,7 @@ if(BUILD_TESTING)
     add_custom_command(OUTPUT "${ORIGINAL_GAME_FIXTURE_DIR}/program.bin"
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
             --fixture original-game --output-dir "${ORIGINAL_GAME_FIXTURE_DIR}" --verify --self-test
-        DEPENDS scripts/build_sh2_tracer.py tests/fixtures/original-game/program.s
+        DEPENDS scripts/build_sh2_tracer.py scripts/sh2_admission.py tests/fixtures/original-game/program.s
             tests/fixtures/original-game/manifest.json tests/fixtures/sh2-tracer/workram-h.ld
             ${SH2_TRACER_TOOL_DEPENDENCIES}
         VERBATIM)
@@ -388,7 +390,7 @@ if(BUILD_TESTING)
     add_custom_command(OUTPUT "${SMPC_FIXTURE_DIR}/program.bin"
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
             --fixture smpc-pad --output-dir "${SMPC_FIXTURE_DIR}" --verify --self-test
-        DEPENDS scripts/build_sh2_tracer.py tests/fixtures/smpc-pad/program.s
+        DEPENDS scripts/build_sh2_tracer.py scripts/sh2_admission.py tests/fixtures/smpc-pad/program.s
             tests/fixtures/smpc-pad/manifest.json tests/fixtures/sh2-tracer/workram-h.ld
             ${SH2_TRACER_TOOL_DEPENDENCIES}
         VERBATIM)
