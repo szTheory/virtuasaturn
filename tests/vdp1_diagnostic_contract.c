@@ -14,6 +14,66 @@ static int wrong_marker;
 static int marker_mismatch;
 static uint8_t fixture[VS_DIRECT_LOAD_IMAGE_CAPACITY];
 static size_t fixture_size;
+static int drawing_mode, wrong_pixel, pixel_mismatch;
+static int no_frame(vs_instance *machine);
+
+static int drawing_partition(const uint64_t *chunks, size_t count)
+{
+    const uint16_t expected[] = {0x801f,0,0,0,0,0x83e0,0x801f,0x8000,2,0,2};
+    uint8_t report[22], guarded[18];
+    vs_instance *m=NULL; vs_advance_result r; vs_graphics_work_info w;
+    uint64_t cpu=0, units=0, ticks=0, calls=0;
+    int observed=0;
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_GRAPHICS,&m)==VS_OK);
+    CHECK(vs_instance_load_direct(m,fixture,fixture_size,BASE,UINT32_C(0x06004230))==VS_OK);
+    do {
+        const uint64_t chunk=chunks[calls%count];
+        CHECK(vs_instance_advance(m,chunk,&r)==VS_OK && !r.fault_kind);
+        CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK);
+        cpu+=r.consumed_instructions; units+=w.last_device_units; ticks+=r.consumed_ticks;
+        CHECK(w.total_cpu_attempts==cpu && w.total_device_units==units &&
+            w.last_device_units<=chunk && r.total_ticks==ticks && r.total_instructions==cpu);
+        CHECK(w.command_words>=16*w.command_records && w.drawing_writes<=w.source_reads &&
+            w.erase_pixels<=131072 && !w.composition_pixels &&
+            w.transaction_units==w.command_words+w.source_reads+w.drawing_writes+w.erase_pixels);
+        if(w.edsr==2 && w.drawing_surface==1) {
+            memset(guarded,0xa5,sizeof guarded);
+            CHECK(vs_instance_read_memory(m,0x05c80c06,guarded+1,16)==VS_OK &&
+                guarded[0]==0xa5 && guarded[17]==0xa5);
+            uint16_t literal=0x83e0;
+            if(wrong_pixel) literal^=1U;
+            if(((uint16_t)guarded[1]<<8|guarded[2])!=literal) {
+                pixel_mismatch=1; fputs("literal_pixel_mismatch\n",stderr);
+                vs_instance_destroy(&m); return 0;
+            }
+            const uint8_t row[]={0x83,0xe0,0x80,0x1f,0x80,0};
+            CHECK(memcmp(guarded+1,row,sizeof row)==0); observed=1;
+        }
+        CHECK(++calls<=220000 && ticks<=220000 && cpu<=210000);
+        vs_advance_result zero;
+        CHECK(vs_instance_advance(m,0,&zero)==VS_OK && !zero.consumed_ticks);
+        CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && !w.last_device_units && !w.last_cpu_attempts);
+    } while(r.stop_reason!=VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(observed && w.job==VS_GRAPHICS_JOB_CHANGED && w.front_surface==1 && !w.drawing_surface &&
+        w.edsr==2 && w.command_records==4 && w.command_words==64 && w.source_reads==20 &&
+        w.drawing_writes==8 && w.erase_pixels==131072 && units==131164);
+    CHECK(vs_instance_read_memory(m,0x06020300,report,sizeof report)==VS_OK);
+    for(size_t i=0;i<sizeof expected/sizeof expected[0];++i)
+        CHECK(((uint16_t)report[i*2]<<8|report[i*2+1])==expected[i]);
+    CHECK(vs_instance_read_memory(m,0x05c80c06,guarded,16)==VS_OK);
+    for(size_t i=0;i<16;++i) CHECK(!guarded[i]);
+    CHECK(no_frame(m));
+    printf("drawing_observation cpu=%llu ticks=%llu units=%llu\n",
+        (unsigned long long)cpu,(unsigned long long)ticks,(unsigned long long)units);
+    CHECK(vs_instance_destroy(&m)==VS_OK); return 1;
+}
+
+static int drawing(void)
+{
+    const uint64_t one[]={1},eight[]={8},max[]={4096},irregular[]={3,1,17,2,31};
+    return drawing_partition(one,1) && drawing_partition(eight,1) &&
+        drawing_partition(max,1) && drawing_partition(irregular,5);
+}
 
 static int no_frame(vs_instance *machine)
 {
@@ -167,6 +227,8 @@ int main(int argc, char **argv)
     for (int i=1; i<argc; ++i) {
         if (strcmp(argv[i], "--fixture") == 0 && i+1<argc) path = argv[++i];
         else if (strcmp(argv[i], "--wrong-marker") == 0) wrong_marker = 1;
+        else if (strcmp(argv[i], "--drawing") == 0) drawing_mode = 1;
+        else if (strcmp(argv[i], "--wrong-pixel") == 0) wrong_pixel = 1;
         else { fputs("invalid_arguments\n", stderr); return 2; }
     }
     if (!path) { fputs("fixture_required\n", stderr); return 2; }
@@ -178,6 +240,14 @@ int main(int argc, char **argv)
     if (error || extra != EOF || !fixture_size || (fixture_size & 1U)) {
         fputs("fixture_read_failed\n", stderr); return 2;
     }
+    if(drawing_mode) {
+        const int ok=drawing();
+        if(pixel_mismatch) return 43;
+        if(!ok) return 1;
+        puts("VDP1 diagnostic drawing passed\nassertion=surface_literals\nassertion=guest_reports\nassertion=erase_change\nassertion=work_partitions\ndrawing_assertions=active_phase_12\ncomposition_assertions=pending_phase_13");
+        return 0;
+    }
+    if(wrong_pixel) return 2;
     puts("TAP version 13\n1..2");
     const int first = baseline();
     printf("%s 1 - diagnostic baseline independent marker\n", first ? "ok" : "not ok");

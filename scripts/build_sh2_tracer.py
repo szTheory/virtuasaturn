@@ -649,15 +649,12 @@ VDP1_BASELINE_OUTPUT = {
     "result_bytes": "5653443142415345f102ffffcc00001f00000000",
     "drawing_assertions": "pending_phase_12", "composition_assertions": "pending_phase_13",
 }
-VDP1_PRODUCT_IDENTITY = {
-    "program_bin_bytes": 512,
-    "program_bin_sha256": "6e57e11e24b148c7b90f1f36860b20daba165512a96c04edf4aeda0ff6e4cb5d",
-    "program_elf_sha256": "b291d3e08fa8731adc8921c6bc9aa3532e9180ec46e01e97d86397f0ab8ad6ec",
-}
+VDP1_PRODUCT_IDENTITY = {'program_bin_bytes': 2816, 'program_bin_sha256': 'f5aa865c7b75dc34b44c86f9fa42eadec7a86d89c2cc81e02340c9409c7e3e68', 'program_elf_sha256': 'ac356a8a3770eb7570719f1bcfa6d35e631c5593720e08c8831183a8d4e59b3c'}
+
 VDP1_LITERALS = [
     {"address": "0x06004160", "bytes": "00000000002800000040010100030002"},
-    {"address": "0x060041c0", "bytes": "801f7fff00007fff83e080000000801f"},
-    {"address": "0x060041e0", "bytes": "83e000008000801f83e0000080000000"},
+    {"address": "0x060041e0", "bytes": "801f7fff00007fff83e080000000801f"},
+    {"address": "0x06004200", "bytes": "83e000008000801f83e0000080000000"},
 ]
 
 
@@ -687,6 +684,7 @@ def validate_vdp1_manifest(manifest: dict[str, object], source: bytes, linker: b
         "image_capacity_bytes": 65536, "stack_range": ["0x060f0000", "0x06100000"],
         "linker_reserved_results": ["0x06020000", "0x06020044"],
         "diagnostic_results": ["0x06020200", "0x06020214"],
+        "drawing_results": ["0x06020300", "0x06020316"],
         "image_identity": VDP1_PRODUCT_IDENTITY,
     }, "vdp1_memory_contract_mismatch")
     execution = manifest.get("execution_contract")
@@ -694,6 +692,10 @@ def validate_vdp1_manifest(manifest: dict[str, object], source: bytes, linker: b
     require(execution.get("max_total_attempted_dispatches") == 4096 and
             execution.get("max_per_advance_dispatches") == 4096 and
             execution.get("exact_attempted_instructions") == 75 and
+            execution.get("drawing_entry") == "0x06004230" and
+            execution.get("drawing_code_end") == "0x06004ae8" and
+            execution.get("drawing_max_attempted_instructions") == 210000 and
+            execution.get("drawing_max_ticks") == 220000 and
             execution.get("baseline_code_end") == "0x06004096", "vdp1_execution_bound_mismatch")
     require(manifest.get("expected_output") == VDP1_BASELINE_OUTPUT,
             "vdp1_baseline_literal_mismatch")
@@ -713,7 +715,14 @@ def verify_vdp1_product(directory: Path, manifest: dict[str, object],
     symbols = validate_readelf_symbols(header, layout)
     require(symbols.get("baseline_end") == 0x06004096 and
             symbols.get("diagnostic_commands") == 0x06004160 and
-            symbols.get("diagnostic_patterns") == 0x060041c0, "vdp1_named_symbol_mismatch")
+            symbols.get("diagnostic_patterns") == 0x060041e0 and
+            symbols.get("drawing_start") == 0x06004230 and
+            symbols.get("drawing_code_end") == 0x06004ae8, "vdp1_named_symbol_mismatch")
+    drawing = [item for item in parse_listing(bounded_text(directory / "program.lst"))
+               if 0x06004230 <= item["address"] < 0x06004ae8]
+    for opcode in (0x6012, 0x2102, 0x6011, 0x2101, 0x72ff, 0x3230, 0x001b):
+        require(any(item["word"] == opcode for item in drawing), "vdp1_drawing_opcode_missing")
+    require(binary[0xae6:0xae8] == bytes.fromhex("001b"), "vdp1_drawing_terminal_sleep")
     validate_sections(bounded_text(directory / "sections.txt"), layout)
     validate_load_segment(header, len(binary))
     instructions = [item for item in parse_listing(bounded_text(directory / "program.lst"))

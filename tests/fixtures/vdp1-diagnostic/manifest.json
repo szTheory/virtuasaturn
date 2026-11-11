@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "fixture_name": "original-sh2-vdp1-diagnostic-baseline",
-  "scope": "Profile 4 software baseline only; drawing pending Phase 12, composition pending Phase 13. No hardware or timing qualification.",
+  "scope": "Profile 4 baseline and drawing/lifecycle software diagnostic; composition pending Phase 13. No hardware or timing qualification.",
   "source_identity": {
     "program": "tests/fixtures/vdp1-diagnostic/program.s",
-    "program_sha256": "9e34e2b969c5b9b13b928aff7786ff6c318fab4a73e3f3b07982adff7442ffb5",
+    "program_sha256": "59d8c5bd2c4462639da28746d1855eed20012c633802e8e3a37a30b3ce175a7a",
     "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
     "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
     "authorship": "Original assembly and literal pixel values authored for this project; no SDK, firmware, retail disc, save, or third-party fixture content is included.",
@@ -84,17 +84,28 @@
       "0x06020214"
     ],
     "image_identity": {
-      "program_bin_bytes": 512,
-      "program_bin_sha256": "6e57e11e24b148c7b90f1f36860b20daba165512a96c04edf4aeda0ff6e4cb5d",
-      "program_elf_sha256": "b291d3e08fa8731adc8921c6bc9aa3532e9180ec46e01e97d86397f0ab8ad6ec"
-    }
+      "program_bin_bytes": 2816,
+      "program_bin_sha256": "f5aa865c7b75dc34b44c86f9fa42eadec7a86d89c2cc81e02340c9409c7e3e68",
+      "program_elf_sha256": "ac356a8a3770eb7570719f1bcfa6d35e631c5593720e08c8831183a8d4e59b3c"
+    },
+    "drawing_results": [
+      "0x06020300",
+      "0x06020316"
+    ]
   },
   "execution_contract": {
     "max_total_attempted_dispatches": 4096,
     "max_per_advance_dispatches": 4096,
     "exact_attempted_instructions": 75,
     "guest_behavior": "Five result longwords cleared; two independent markers; neutral SMPC INTBACK; copied OREG0..3/SR/SF; VDP2 word write/readback and TVMD=0 write/readback; terminal SLEEP. No VDP1 access. SMPC completes at next synthetic timestamp, before report loads.",
-    "baseline_code_end": "0x06004096"
+    "baseline_code_end": "0x06004096",
+    "drawing_entry": "0x06004230",
+    "drawing_code_end": "0x06004ae8",
+    "drawing_max_attempted_instructions": 210000,
+    "drawing_max_ticks": 220000,
+    "drawing_observed_dispatches": 197346,
+    "drawing_observed_device_units": 131164,
+    "drawing_behavior": "Copies three normal commands plus END and three separately authored sources; finite draw wait; guest raw framebuffer/EDSR reports; full manual front erase; finite 65536-iteration three-instruction erase wait; manual change; reports erased current drawing owner and unchanged CEF. Composition unavailable."
   },
   "expected_output": {
     "marker": "0x56534431",
@@ -129,11 +140,11 @@
         "bytes": "00000000002800000040010100030002"
       },
       {
-        "address": "0x060041c0",
+        "address": "0x060041e0",
         "bytes": "801f7fff00007fff83e080000000801f"
       },
       {
-        "address": "0x060041e0",
+        "address": "0x06004200",
         "bytes": "83e000008000801f83e0000080000000"
       }
     ]
@@ -196,14 +207,13 @@
         "5",
         "6"
       ],
-      "use": "Inert original command/pattern data and future vectors; no manual text or SDK content reproduced."
+      "use": "Original command/pattern and lifecycle sequences; no manual text or SDK content reproduced."
     }
   ],
   "evidence_limits": [
     "Independent literals are authored from public source facts and approved model policy; no observed core output generates expected data.",
     "Build digests establish identity and reproducibility, not correctness, authenticated tools or public rights.",
-    "Drawing data is retained but inactive. No VDP1 drawing or composed frame has executed in this phase.",
+    "Separate drawing entry executes original commands, guest framebuffer reports and manual erase/change. Complete video remains pending Phase 13.",
     "Original-game remains a separate fixture with unchanged source and manifest."
   ]
 }
-

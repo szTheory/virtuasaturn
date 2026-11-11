@@ -1,10 +1,10 @@
-/* Original diagnostic: baseline only. No VDP1 MMIO executes in Phase 11.
+/* Original diagnostic: separate baseline and drawing entries.
  * 75 straight-line SH-2 instructions, including terminal SLEEP.
  * Future command/pattern data is inert and belongs to this diagnostic.
  */
     .text
     .balign 4
-    .global _start, baseline_end, future_sequence_pending
+    .global _start, baseline_end, drawing_start, drawing_code_end
     .global diagnostic_commands, diagnostic_patterns, diagnostic_patterns_second
 _start:
     mov.l .Lliteral0,r1
@@ -129,9 +129,6 @@ baseline_end:
 .Lliteral42: .long 0x05f80000
 .Lliteral43: .long 0x06020210
 
-/* Inactive future entry: engine lifecycle sequences activate in Phase 12. */
-future_sequence_pending:
-    sleep
     .balign 32
 /* Two original normal-sprite command records followed by END.
  * PMOD=0028: RGB mode 5, ECD=0, SPD=0. Source/size/position literals
@@ -140,7 +137,9 @@ future_sequence_pending:
 diagnostic_commands:
     .word 0x0000,0x0000,0x0028,0x0000,0x0040,0x0101,0x0003,0x0002
     .word 0,0,0,0,0,0,0,0
-    .word 0x0000,0x0000,0x0028,0x0000,0x0044,0x0101,0x0003,0x0002
+    .word 0x0000,0x0000,0x0028,0x0000,0x0048,0x0101,0x0003,0x0003
+    .word 0,0,0,0,0,0,0,0
+    .word 0x0000,0x0000,0x0028,0x0000,0x0044,0x0101,0x0003,0x0003
     .word 0,0,0,0,0,0,0,0
     .word 0x8000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 diagnostic_patterns:
@@ -148,4 +147,77 @@ diagnostic_patterns:
     .balign 32
 diagnostic_patterns_second:
     .word 0x83e0,0x0000,0x8000,0x801f,0x83e0,0x0000,0x8000,0x0000
+    .balign 32
+diagnostic_patterns_overlap:
+    .word 0x801f,0x801f,0,0,0,0,0,0
+
+/* Inline literal pools keep every PC-relative load in range. */
+    .macro immediate reg,value
+    .balign 4
+    mov.l 991f,\reg
+    bra 992f
+    nop
+    nop
+991: .long \value
+992:
+    .endm
+    .macro write_word address,value
+    immediate r1,\address
+    immediate r0,\value
+    mov.w r0,@r1
+    .endm
+    .macro copy_long source,destination
+    immediate r1,\source
+    mov.l @r1,r0
+    immediate r1,\destination
+    mov.l r0,@r1
+    .endm
+    .macro report_word source,destination
+    immediate r1,\source
+    mov.w @r1,r0
+    immediate r1,\destination
+    mov.w r0,@r1
+    .endm
+    .balign 4
+drawing_start:
+    .set offset,0
+    .rept 32
+    copy_long diagnostic_commands+offset,0x05c00000+offset
+    .set offset,offset+4
+    .endr
+    .set offset,0
+    .rept 4
+    copy_long diagnostic_patterns+offset,0x05c00200+offset
+    copy_long diagnostic_patterns_second+offset,0x05c00220+offset
+    copy_long diagnostic_patterns_overlap+offset,0x05c00240+offset
+    .set offset,offset+4
+    .endr
+    write_word 0x05d00000,0
+    write_word 0x05d00006,0
+    write_word 0x05d00008,0
+    write_word 0x05d0000a,0x80ff
+    write_word 0x05d00004,1
+    .rept 128
+    nop
+    .endr
+    report_word 0x05c80806,0x06020300
+    report_word 0x05c80808,0x06020302
+    report_word 0x05c8080a,0x06020304
+    report_word 0x05c8080c,0x06020306
+    report_word 0x05c8080e,0x06020308
+    report_word 0x05c80c06,0x0602030a
+    report_word 0x05c80c08,0x0602030c
+    report_word 0x05c80c0a,0x0602030e
+    report_word 0x05d00010,0x06020310
+    write_word 0x05d00002,2
+    immediate r2,65536
+    mov #0,r3
+993: add #-1,r2
+    cmp/eq r3,r2
+    bf 993b
+    write_word 0x05d00002,3
+    report_word 0x05c80806,0x06020312
+    report_word 0x05d00010,0x06020314
+    sleep
+drawing_code_end:
 
