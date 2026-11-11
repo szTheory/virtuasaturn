@@ -307,13 +307,16 @@ if(BUILD_TESTING)
         VS_BUILD_CONFIGURATION="$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,unspecified>")
     set(ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/original-four-cell-graphics")
     add_custom_command(OUTPUT "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/program.bin"
+            "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/build-evidence.json"
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
             --fixture original-four-cell-graphics --output-dir "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}" --verify --self-test
         DEPENDS scripts/build_sh2_tracer.py tests/fixtures/original-four-cell-graphics/program.s
             tests/fixtures/original-four-cell-graphics/manifest.json tests/fixtures/sh2-tracer/workram-h.ld
             ${SH2_TRACER_TOOL_DEPENDENCIES}
         VERBATIM)
-    add_custom_target(original_graphics_game_fixture DEPENDS "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/program.bin")
+    add_custom_target(original_graphics_game_fixture DEPENDS
+        "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/program.bin"
+        "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/build-evidence.json")
     add_dependencies(original_graphics_game_contract original_graphics_game_fixture)
     add_test(NAME original_graphics_game COMMAND original_graphics_game_contract --fixture
         "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/program.bin")
