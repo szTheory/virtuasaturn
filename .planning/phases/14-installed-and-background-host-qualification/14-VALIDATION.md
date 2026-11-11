@@ -1,9 +1,9 @@
 ---
 phase: "14"
 slug: "installed-and-background-host-qualification"
-status: planned
+status: complete
 nyquist_compliant: true
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-11-11"
 ---
 # Phase 14 — Validation Strategy
@@ -282,3 +282,19 @@ command correction, not relaxed validation or another native run.
 Current costs, authoritative report digests, observation boundaries and inherited
 evidence triggers are retained in the additive [qualification delta](../../../docs/qualification.md#phase-14-installed-and-background-graphics-qualification).
 No failed, skipped, synthetic or historical record counts as current acceptance.
+
+| Edge row | Final evidence disposition |
+|---|---|
+| GQUAL-01/unclassified | PASS: both actual relocated Release public routes; installed-only header/archive; two admitted profile-4 fixtures; independent typed/literal semantics and complete 143360-byte partition frames/identities. |
+| GQUAL-02/boundary | PASS: actual malformed/limit/fault and package/file/copy/process controls with correct-input recovery; exact artifact closures and unchanged caps/deadlines. |
+| GQUAL-02/precision | PASS: actual wrong marker/semantic/pixel, withheld input, missing/malformed frame/capture and stale/schema/source/required-set rejection controls; no absent/skipped negative accepted. |
+| GQUAL-03/unclassified | PASS: actual production timer/layout/drawRect bitmap, explicit profile 4 and compact profile-3 parity; Prohibited/inactive/windowless/no responder and zero own unsafe events; cleanup. Input/layout inheritance is scoped above. |
+| GQUAL-04/unclassified | PASS: current exact 31-test native/sanitizer sets, source/target/resource/tool/capture/run identities, measured nested costs/counts and explicit retained/missing evidence triggers. |
+
+T-14-08 is mitigated by current parent bindings, fail-closed policy postconditions
+and actual zero-event windowless observations; T-14-09 by exact current closures,
+independent controls and honest failed/passed records; T-14-10 by bounded
+project-only captures/counters with omitted private streams. T-14-SC introduced
+no package/dependency install. No new network/auth surface or unresolved high
+threat was introduced. Independent review/goal verification follows this plan;
+this execution map does not substitute for those reviews.

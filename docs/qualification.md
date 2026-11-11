@@ -647,3 +647,95 @@ Current goal reports are refreshed through the real verification fingerprint/sta
 [P10 API]: ../.planning/milestones/v1.1-phases/10-installed-playable-route-qualification/10-API-COVERAGE.md
 [P10 UI]: ../.planning/milestones/v1.1-phases/10-installed-playable-route-qualification/10-UI-REVIEW.md
 [P10 goal]: ../.planning/milestones/v1.1-phases/10-installed-playable-route-qualification/10-VERIFICATION.md
+
+## Phase 14 installed and background graphics qualification
+
+The current local native and ASan/UBSan canonical commands pass on Darwin
+25.6.0 arm64 with AppleClang 21.0.0.21000101, CMake/CTest 4.4.3 and Python
+3.14.4. Each executes the exact current 31-test set without failure or skip.
+The source state through `789ec1d` is bound by each canonical record's complete
+source/artifact/config/tool/fixture identity maps; subsequent qualification edits
+are documentation only. The records below supersede earlier attempts for
+Phase 14 acceptance, while earlier milestone tables retain historical scope.
+
+| Current canonical record | SHA-256 |
+|---|---|
+| `build/native/check-evidence.json` | `4cb198411cf74e69ff359a6c92a7ca314770133c127c829646ad12eeddeda369` |
+| `build/sanitize/check-evidence.json` | `e3d59545f9f49dd66a3130d2a9f7fd2b267267541c5b0e073f17964b044b7bab` |
+
+Each record binds its actual `installed-consumer.json`, `appkit-evidence.json`,
+capture PNGs, exact installed header/archive/package snapshots and original
+fixture admissions. Diagnostic image `35d47a13597fc27c51dc5ee34907152e12968df1e0c67092ffbbdb8ff4265095`
+(3488 bytes) and graphics-play image `e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add`
+(7104 bytes) are source-built local original fixtures. Their manifests and
+build evidence establish provenance/admission, while independent C literals,
+semantic expectations and complete 143360-byte partition comparisons provide
+the software correctness oracle. Digests do not establish content rights.
+
+The copied route uses one relocated installed core, public-only headers/archive
+and Release/NDEBUG consumers outside source/build roots. Actual diagnostic and
+game positives, wrong marker/pixel/semantic and withheld-input controls pass,
+along with existing malformed/limit/fault, package disappearance/recovery,
+copy, process, cleanup and privacy controls. Instrumentation and exported
+sanitizer link requirements are checked independently for the instrumented mode.
+
+Actual production timer/view capture now passes under Prohibited policy with
+no own windows, responder, activation/key/order requests or notifications.
+Each mode records twelve independent raw/state/bitmap observations, 111 timer
+callbacks and five production PNGs: initial, win, replay, fault-retained and
+profile-3 initial parity. Waiting/NOT_READY, reset, retained fault rendering,
+real timer-driven guest fault and timer/input/instance/process cleanup pass.
+The separate production app also exits through its explicit bounded background
+close. Capture uses the production layout/drawRect/cacheDisplay path with an
+explicit sRGB detached destination; raw RGB555 alone does not qualify rendering.
+
+| Measured stage, seconds | Native | ASan/UBSan |
+|---|---:|---:|
+| Canonical wall time | 22.550813 | 46.908439 |
+| Root configure / build | 0.323103 / 0.771955 | 0.346977 / 0.765634 |
+| CTest | 21.424865 | 45.739279 |
+| Final evidence validation | 0.007475 | 0.008220 |
+| Installed harness, nested in CTest | 13.029269 | 20.597989 |
+| Install / relocation | 0.038142 / 0.000204 | 0.036634 / 0.000122 |
+| Primary external configure / build | 0.450924 / 1.899452 | 0.478063 / 1.958611 |
+| Copied graphics positive | 0.542693 | 1.571500 |
+| Nested diagnostic / game work | 0.011011 / 0.267801 | 0.053002 / 1.038405 |
+| Copied legacy wrapper / background wrapper | 1.402013 / 2.782398 | 4.321907 / 3.996390 |
+
+CTest is the critical path; nested times must not be added to canonical wall
+time. Each successful mode has one install, relocation, primary external
+configure/build, legacy wrapper and native wrapper; six graphics children mean
+one positive plus five sensitive negatives. Eight total configure probes and
+three build probes include intentional missing-input/recovery checks. They are
+distinct failure coverage. The measured duplicate direct source positive
+(1.96 seconds native, 5.50 instrumented) was removed only after confirming the
+stronger wrapper runs the same binary/fixture and retains all 49-state/full-frame
+partition assertions and controls. No setup duplication, cache, concurrency or
+dependency was added. These check durations are not emulator performance claims.
+
+The payload is 193054 bytes, largest file 49491, within unchanged aggregate
+196608/per-file 65536 limits. Canonical commands retain separate 58-second
+deadlines; installed harness/setup retain 40/45 seconds; background wrapper,
+positive, negative and production close retain 14/11/4/2 seconds. All other
+existing child/output limits remain in [validation](../.planning/phases/14-installed-and-background-host-qualification/14-VALIDATION.md).
+That record retains the failed policy/capture observations, bounded provenance
+split, deterministic archive correction, stale generated-output cleanup,
+timeout and exact relevant retests; no failed/skipped attempt counts as passing.
+
+All five edge rows and nine UI predicates have explicit observed or inherited
+dispositions in validation. Ordinary interactive window/input behavior remains
+source-preserved; unchanged label wrapping, mapping/repeat suppression,
+focus-loss and sampling paths retain [Phase 9 UI][P9 UI] and [Phase 10 UI][P10 UI]
+evidence. No foreground/responder diagnostic was replayed. Revisit input evidence
+on mapping/responder/dispatch/sampling changes; layout/color evidence on view,
+font, conversion or status changes; package evidence on schema/resource/source
+closure changes; and all host observations on platform/toolchain changes.
+
+Raw guest frames, rendered software bitmaps and physical scanout/input remain
+separate observations. Physical keyboard/monitor/console timing, other hosts,
+normal firmware/CD/retail boot, audio, broad compatibility and LibFuturo fit
+remain unqualified. Protected assets, owner files/hardware, license, visibility,
+hosted CI, publication, release and the next milestone retain their existing
+authority stops. Hardware/rights evidence requires newly authorized access.
+No owner UAT is needed for these automatically observed software predicates;
+independent Phase 14 reviews and goal verification remain separate work.
