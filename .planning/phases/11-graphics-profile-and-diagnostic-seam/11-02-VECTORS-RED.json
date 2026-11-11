@@ -1,0 +1,10 @@
+{
+  "command": "python3 tests/vdp1_diagnostic_contract_runner.py --vectors tests/fixtures/vdp1-diagnostic/expected-vectors.json --vectors-only",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..1\nnot ok 1 - retained independent surface literals\n",
+  "targetTest": "retained independent surface literals",
+  "targetFile": "tests/vdp1_diagnostic_contract_runner.py",
+  "expected": "Three independently authored black/transparency, second-end-code and second-source overlap surface cases",
+  "actual": "Valid retained JSON has an empty surface_cases array before vector authorship",
+  "semanticAssessment": "The runner executes its explicit literal-record assertion and fails because required independent vectors are absent. JSON loads correctly; no fixture, import, syntax, timeout or discovery failure. This check validates retained vectors, not drawing."
+}
