@@ -24,7 +24,7 @@ Owner approved these requirements and the four-phase scope. Completion requires 
 
 ### VDP1 and VDP2 composition
 
-- [ ] **COMP-01**: The admitted VDP2 sprite/background configuration composes RGB sprites and NBG0 according to source-supported priority behavior.
+- [x] **COMP-01**: The admitted VDP2 sprite/background configuration composes RGB sprites and NBG0 according to source-supported priority behavior.
 - [ ] **COMP-02**: Literal expectations distinguish transparent pixels, opaque RGB black, background visibility and sprite overlap; disabled and unsupported active configurations have explicit outcomes.
 - [ ] **COMP-03**: The copied RGB555 frame API exposes only completed frames with correct identity; host refusals preserve caller storage and the last valid frame retains its identity after a drawing fault.
 
@@ -81,7 +81,7 @@ These directions are deferred, not committed requirements or permission to start
 | DRAW-03 | Phase 12 | Complete |
 | DRAW-04 | Phase 12 | Complete |
 | DRAW-05 | Phase 12 | Complete |
-| COMP-01 | Phase 13 | Pending |
+| COMP-01 | Phase 13 | Complete |
 | COMP-02 | Phase 13 | Pending |
 | COMP-03 | Phase 13 | Pending |
 | GPLAY-01 | Phase 13 | Pending |

@@ -4,18 +4,18 @@ milestone: v1.2
 milestone_name: Guest-driven VDP1 graphics and play
 current_phase: 13
 current_phase_name: VDP2 composition and original graphics play
-current_plan: Not started
-status: planning
-stopped_at: Phase 12 complete, ready to plan Phase 13
-last_updated: "2026-11-11T03:48:16.104Z"
+current_plan: 2
+status: executing
+stopped_at: Completed 13-01-PLAN.md; ready for 13-02 and parent review
+last_updated: "2026-11-11T04:30:56.664Z"
 last_activity: 2026-11-11
-last_activity_desc: Phase 12 complete, transitioned to Phase 13
-state_head: 6569b1fa8a9b0887f265c57a4ce23599bf0e02d0
+last_activity_desc: 13-01 complete; ready for 13-02 and parent review
+state_head: de07384a5a65304cb10d031ae1b09d198b48c6ec
 progress:
   total_phases: 4
   completed_phases: 2
-  total_plans: 4
-  completed_plans: 4
+  total_plans: 6
+  completed_plans: 5
   percent: 50
 ---
 
@@ -26,15 +26,15 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-10)
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 13 — VDP2 composition and original graphics play; discussion/research active
+**Current focus:** Phase 13 — bounded composition complete; original graphics-play plan and parent review next
 
 ## Current Position
 
 Phase: 13 (VDP2 composition and original graphics play); third of 4 milestone phases
-Current Plan: Not started
-Total Plans in Phase: 0
-Status: Ready to plan
-Last activity: 2026-11-10 — Phase 12 complete, transitioned to Phase 13
+Current Plan: 2
+Total Plans in Phase: 2
+Status: In progress
+Last activity: 2026-11-11 — 13-01 complete; ready for 13-02 and parent review
 
 Progress: [█████░░░░░] 50%
 
@@ -51,6 +51,7 @@ Progress: [█████░░░░░] 50%
 | Phase 11 P02 | 13min | 2 tasks | 10 files |
 | Phase 12 P01 | 11min | 3 tasks | 6 files |
 | Phase 12 P02 | 11min | 2 tasks | 8 files |
+| Phase 13 P01 | 16min | 3 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -64,6 +65,7 @@ Progress: [█████░░░░░] 50%
 - [Phase 11]: GPROF-03 source-build/public-baseline and independent retained vectors pass; drawing/composition execution remains pending Phases 12/13.
 - [Phase 12]: Profile 4 now exposes drawing and raw current-owner memory; change retains counters and swaps ownership without composition or completed video.
 - [Phase 12]: Source-built diagnostic drawing is active; named real public assertions establish vectors, while composition and completed video remain pending Phase 13.
+- [Phase 13]: Validate/latch composition controls before accepted change effects; sample unread NBG0 after CPU and publish only after final charged pixel.
 
 ### Pending Todos
 
@@ -79,13 +81,13 @@ v1.1 is complete and archived: five phases, nine plans and all 24 requirements v
 
 ## Next Action
 
-Continue Phase 13 discussion/research, planning and implementation within approved
-scope. Phase 12 is verified and source review is clean. Native/installed tests
+Continue Phase 13 plan 13-02 and parent review within approved scope.
+Plan 13-01 is implemented with passing headless checks. Native/installed tests
 remain stopped until background-safe automation exists; use the fixture-free
 headless guard in AGENTS.md. No user action is needed.
 
 ## Session Continuity
 
-Last session: 2026-11-11T03:20:55.908Z
-Stopped at: Phase 12 complete, ready to plan Phase 13
+Last session: 2026-11-11T04:30:42.768Z
+Stopped at: Completed 13-01-PLAN.md; ready for 13-02 and parent review
 Resume file: None
