@@ -2,7 +2,7 @@
 
 ## What This Is
 
-VirtuaSaturn is a new Sega Saturn emulator for people who want faithful play and for developers integrating a portable deterministic core. It will make support claims against named machine, firmware, area, video timing, media, peripheral, build and evidence profiles. The native C17 core executes an original bounded SH-2 diagnostic through copied images and guest-memory observations on one macOS arm64 environment. A separate shared diagnostic profile now executes two SH-2 contexts, a bounded source-supported WorkRAM-H to VDP1-VRAM transfer and guest-observed logical input. The shared profile also exposes a bounded copied host-native media channel with transactional lifecycle and explicit unsupported persistence. The separate direct-load profile now also produces copied 320×224 RGB555 frames from guest-configured VDP2 NBG0 bitmap state and source-supported standard-pad reports through a narrow SMPC INTBACK path, with independent public and relocated-consumer memory/pixel/refusal observations. Synthetic time, typed stops/refusals and repeatability are verified. A small original silent guest now reaches win and replay through the actual native AppKit responder/view and a copied installed public consumer on the observed macOS arm64 tuple. Saturn hardware timing, retail boot and audio remain unqualified.
+VirtuaSaturn is a Sega Saturn emulator project with a portable C17 deterministic machine, explicit host boundary and evidence-backed named software profiles. The graphics profile executes bounded guest-driven normal RGB sprites, erase/draw/display ownership and atomic VDP1/NBG0 composition. Separate original diagnostic and playable guests establish public memory/state/full-frame behavior and input-driven ending/replay. Installed/relocated Release consumers and Prohibited/windowless production AppKit timer/view observations pass native and sanitizer qualification on the named macOS arm64 environment. Synthetic time and software capture do not establish Saturn hardware timing, retail boot, audio, physical input/scanout or broad compatibility. Market differentiation and LibFuturo fit remain candidates for future evidence, not established product claims.
 
 ## Completed Engineering Milestone: v1.0 Diagnostic Proof
 
@@ -30,13 +30,13 @@ The owner requested research fan-out, adversarial synthesis and autonomous
 execution/closeout following coherent reversible recommendations. All 24 scoped requirements across Phases 6–10 are verified locally; no retail compatibility,
 hardware accuracy, audio, disc boot, publication or rights grant is implied.
 
-## Current Milestone: v1.2 Guest-driven VDP1 graphics and play
+## Completed Engineering Milestone: v1.2 Guest-driven VDP1 graphics and play
 
 **Goal:** Add bounded guest-controlled VDP1 RGB sprites and framebuffer lifecycle,
 compose the displayed sprite surface with VDP2 NBG0, and prove reusable behavior
 through an independent diagnostic and a distinct original playable guest.
 
-**Target features:**
+**Delivered features:**
 - Source-backed graphics profile, finite CPU/device work contract, original
   diagnostic provenance and preserved v1.1 profile behavior.
 - Guest-programmed normal RGB sprites, admitted erase/start/draw/swap lifecycle,
@@ -47,7 +47,7 @@ through an independent diagnostic and a distinct original playable guest.
 **Owner decision:** Approved the researched four-phase scope on 2026-11-10.
 Continue numbering at Phase 11; use v1.2 as a reversible engineering identifier.
 The [approved synthesis](research/v1.2-scope/SUMMARY.md) resolves preliminary
-research conflicts and lists exclusions. All four phases are verified. Profile 4 provides bounded guest-driven normal RGB sprites, explicit framebuffer lifecycle, atomic NBG0 composition and an original guest-owned graphics game. Independent diagnostic/game consumers and background-safe native rendering pass current native/sanitizer qualification. Milestone integration audit and local archival follow. Existing rights, hardware, publication, paid
+research conflicts and lists exclusions. All four phases are verified. Profile 4 provides bounded guest-driven normal RGB sprites, explicit framebuffer lifecycle, atomic NBG0 composition and an original guest-owned graphics game. Independent diagnostic/game consumers and background-safe native rendering pass current native/sanitizer qualification. Milestone integration audit passed; local archival records the completed scope. Existing rights, hardware, publication, paid
 services and exhausted diagnostic budgets remain unchanged.
 
 ## Core Value
@@ -88,7 +88,7 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 ### Active
 
-No implementation remains in the approved v1.2 phase scope. Integration audit and local milestone archival are in progress.
+No implementation remains in the approved milestone. No new milestone is active; the owner selects and authorizes its scope.
 
 ### Future Direction
 
@@ -148,17 +148,13 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 
 ## Current State
 
-v1.1 is complete as local engineering work: five phases and nine plans establish the original firmware-free direct-load guest, narrow source-gated VDP2/SMPC interactions, actual native AppKit play and an independently copied installed/relocated public route. Final native/sanitizer canonical checks passed in 21.639879/33.792124 seconds; all required observations ran. Code findings are fixed and dispositioned, planned security mitigations closed, automated coverage reviewed, actual installed-view parity inspected, and all five goals refreshed through genuine current fingerprints. Cross-phase integration and all 24 requirements pass. The [qualification](../docs/qualification.md) and milestone audit preserve exact limits, identities and historical evidence.
+v1.2 is verified local engineering work: four phases, nine plans and 22 task elements satisfy all 18 requirements, all four current goals, three integration links and five end-to-end flows. Current native/sanitizer canonical checks passed 37.726056/50.373188 seconds under unchanged limits. Source, installed public header/archive, original fixtures and software captures have exact current identities; normalized observations survive ignored build replacement. Independent code/visual/integration reviews are clean and planned security mitigations are closed.
 
-Guest rules and raster remain original guest code; the C17 machine remains separate from host clocks/files/input mapping/presentation. Release/NDEBUG copied consumers and Debug core build/instrumentation are distinguished. The dependency tree remains small: no new runtime package, mandatory LibFuturo integration or protected asset was added. This is a local engineering identifier, not a release, public license or redistribution grant.
-
-v1.2's four phases and nine plans are independently verified: bounded VDP1 drawing/lifecycle and atomic sprite/NBG0 composition, separate original graphics guest interaction/win/replay, and installed/background-native qualification. The final current native/sanitizer commands passed in 25.302024/55.041404 seconds with all required tests running. Current reports bind exact source/package/capture identities and preserve original limits. Code and visual review findings are resolved; physical input/scanout and inherited interactive responder evidence remain explicitly separate. Integration audit and local archival follow; no new implementation scope is active.
-
-Normal firmware/CD boot, audio, broader machine/peripheral/host support, hardware timing and physical input/scanout remain outside this scope. Existing license/visibility/publication/release, protected-content, owner-files/hardware, paid-service and historical diagnostic stops are unchanged. Core value and constraints remain appropriate.
+The canonical C17 machine remains separate from host clocks/files/input mapping/presentation. Original guest code owns drawing/rules, ending and replay; copied Release/NDEBUG and Debug/instrumented observations remain distinct. No new runtime dependency, protected asset, mandatory LibFuturo integration or public release was added. See [milestone records](MILESTONES.md), [qualification](../docs/qualification.md) and [portable evidence](milestones/v1.2-evidence/README.md). Hardware timing, physical input/scanout, normal boot, audio and broader platforms remain unqualified. Existing rights, hardware/files, paid-service, license/visibility/publication/release and historical diagnostic stops remain. No new milestone is active.
 
 ## Evolution
 
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-11-11 after all four v1.2 phase goals verified; local milestone audit/closeout in progress*
+*Last updated: 2026-11-11 after verified v1.2 local milestone completion*
