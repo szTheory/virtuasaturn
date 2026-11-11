@@ -99,7 +99,11 @@
       "program_bin_bytes": 7104,
       "program_bin_sha256": "e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add",
       "program_elf_sha256": "5eb6f68ebf8408a76968e9131d41d8000718f93005124ace931af917ac37500f"
-    }
+    },
+    "semantic_record_range": [
+      "0x06020400",
+      "0x0602041f"
+    ]
   },
   "execution_contract": {
     "fixed_input_start": 2097152,
@@ -305,7 +309,7 @@
   },
   "components": [
     {
-      "component": "program.s and rectangle data",
+      "component": "program.s, VDP1 commands and procedural pattern data",
       "origin": "Original project-authored SH-2 source and literal colors/geometry; no external assets, SDK, fonts, firmware, games or saves"
     },
     {
@@ -321,5 +325,18 @@
       "origin": "Separately built GNU Binutils archive identified above; not linked into the game"
     }
   ],
-  "local_review": "Source and component inspection observes only project-authored instructions/data and existing original linker; source/manual correspondence is semantic review, not automated ownership proof. Local original work is authorized; public license, first publication and redistribution remain undecided."
+  "local_review": "Source and component inspection observes only project-authored instructions/data and existing original linker; source/manual correspondence is semantic review, not automated ownership proof. Local original work is authorized; public license, first publication and redistribution remain undecided.",
+  "observed_measurements": {
+    "readiness_tick": 499712,
+    "initial_cpu": 499712,
+    "initial_units": 145672,
+    "final_cpu": 27787264,
+    "final_units": 2186448,
+    "max_action_latency": 151552,
+    "first_erase": 356352,
+    "first_composition": 430080,
+    "first_changed": 499712,
+    "final_frame_id": 15
+  },
+  "measurement_scope": "Regular4096 observation at fixed boundaries, reproduced by the public consumer. Phase latency upper observations are quantized by at most4095 ticks; instruction-derived waits independently bound71680 erase and71680 composition units. Maximum action observed151552 ticks fits524288 cadence. Main envelope2097152+49*524288=27787264 per partition; separate lifecycle envelope16977216 ticks total."
 }
