@@ -28,9 +28,9 @@ status: clean
 
 # Phase 12: Code Review Report
 
-**Reviewed:** 2026-11-11T03:41:35Z  
-**Depth:** standard  
-**Files Reviewed:** 13  
+**Reviewed:** 2026-11-11T03:41:35Z
+**Depth:** standard
+**Files Reviewed:** 13
 **Status:** clean
 
 ## Summary
@@ -51,6 +51,6 @@ Verification history and the execution-boundary incident remain recorded in [12-
 
 ---
 
-_Reviewed: 2026-11-11T03:41:35Z_  
-_Reviewer: the agent (gsd-code-reviewer)_  
+_Reviewed: 2026-11-11T03:41:35Z_
+_Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_

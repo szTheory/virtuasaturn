@@ -2,21 +2,21 @@
 gsd_state_version: "1.0"
 milestone: v1.2
 milestone_name: Guest-driven VDP1 graphics and play
-current_phase: 12
-current_phase_name: Bounded VDP1 drawing and framebuffer lifecycle
-current_plan: 2
-status: executing
-stopped_at: Completed 12-02-PLAN.md; Phase 12 independent review and verification pending
-last_updated: "2026-11-11T03:20:56.000Z"
+current_phase: 13
+current_phase_name: VDP2 composition and original graphics play
+current_plan: Not started
+status: planning
+stopped_at: Phase 12 complete, ready to plan Phase 13
+last_updated: "2026-11-11T03:48:16.104Z"
 last_activity: 2026-11-11
-last_activity_desc: Phase 12 plans executed; independent review and verification pending
-state_head: 43ad1f86dad3bd210732fe0f33e2ae86160c14b5
+last_activity_desc: Phase 12 complete, transitioned to Phase 13
+state_head: 6569b1fa8a9b0887f265c57a4ce23599bf0e02d0
 progress:
   total_phases: 4
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 4
   completed_plans: 4
-  percent: 25
+  percent: 50
 ---
 
 # Project State
@@ -26,17 +26,17 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-10)
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 12 — Bounded VDP1 drawing and framebuffer lifecycle; both plans executed, independent review and verification pending
+**Current focus:** Phase 13 — VDP2 composition and original graphics play; discussion/research active
 
 ## Current Position
 
-Phase: 12 (Bounded VDP1 drawing and framebuffer lifecycle); second of 4 milestone phases
-Current Plan: 2
-Total Plans in Phase: 2
-Status: Implementation complete; independent review and verification pending
-Last activity: 2026-11-11 — Both Phase 12 plans executed; source-built drawing diagnostic active
+Phase: 13 (VDP2 composition and original graphics play); third of 4 milestone phases
+Current Plan: Not started
+Total Plans in Phase: 0
+Status: Ready to plan
+Last activity: 2026-11-10 — Phase 12 complete, transitioned to Phase 13
 
-Progress: [███░░░░░░░] 25%
+Progress: [█████░░░░░] 50%
 
 ## Performance Metrics
 
@@ -79,12 +79,13 @@ v1.1 is complete and archived: five phases, nine plans and all 24 requirements v
 
 ## Next Action
 
-Perform independent Phase 12 review and verification within approved scope;
-the parent orchestrator owns the next action. Native
-applications remain stopped until background-safe automation exists. No user action is needed.
+Continue Phase 13 discussion/research, planning and implementation within approved
+scope. Phase 12 is verified and source review is clean. Native/installed tests
+remain stopped until background-safe automation exists; use the fixture-free
+headless guard in AGENTS.md. No user action is needed.
 
 ## Session Continuity
 
 Last session: 2026-11-11T03:20:55.908Z
-Stopped at: Completed 12-02-PLAN.md; Phase 12 independent review and verification pending
+Stopped at: Phase 12 complete, ready to plan Phase 13
 Resume file: None

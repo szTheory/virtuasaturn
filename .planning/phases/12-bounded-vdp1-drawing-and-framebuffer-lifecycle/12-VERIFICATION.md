@@ -1,0 +1,154 @@
+---
+phase: 12-bounded-vdp1-drawing-and-framebuffer-lifecycle
+verified: 2026-11-11T03:45:20Z
+status: passed
+score: 10/10 must-haves verified
+covered_files: [".planning/AUTONOMY.md", ".planning/REQUIREMENTS.md", ".planning/ROADMAP.md", ".planning/phases/12-bounded-vdp1-drawing-and-framebuffer-lifecycle/12-01-PLAN.md", ".planning/phases/12-bounded-vdp1-drawing-and-framebuffer-lifecycle/12-01-SUMMARY.md", ".planning/phases/12-bounded-vdp1-drawing-and-framebuffer-lifecycle/12-02-PLAN.md", ".planning/phases/12-bounded-vdp1-drawing-and-framebuffer-lifecycle/12-02-SUMMARY.md", ".planning/phases/12-bounded-vdp1-drawing-and-framebuffer-lifecycle/12-CONTEXT.md", ".planning/phases/12-bounded-vdp1-drawing-and-framebuffer-lifecycle/12-ENGINE-RESEARCH.md", ".planning/phases/12-bounded-vdp1-drawing-and-framebuffer-lifecycle/12-RESEARCH.md", ".planning/phases/12-bounded-vdp1-drawing-and-framebuffer-lifecycle/12-REVIEW-DISPOSITION.md", ".planning/phases/12-bounded-vdp1-drawing-and-framebuffer-lifecycle/12-REVIEW-FIX.md", ".planning/phases/12-bounded-vdp1-drawing-and-framebuffer-lifecycle/12-REVIEW.md", ".planning/phases/12-bounded-vdp1-drawing-and-framebuffer-lifecycle/12-SECURITY.md", ".planning/phases/12-bounded-vdp1-drawing-and-framebuffer-lifecycle/12-VALIDATION.md", "AGENTS.md", "CMakeLists.txt", "docs/graphics-profile.md", "include/virtuasaturn/core.h", "scripts/build_sh2_tracer.py", "src/core.c", "src/headless.c", "tests/fixtures/sh2-tracer/workram-h.ld", "tests/fixtures/vdp1-diagnostic/expected-vectors.json", "tests/fixtures/vdp1-diagnostic/manifest.json", "tests/fixtures/vdp1-diagnostic/program.s", "tests/graphics_profile_contract.c", "tests/graphics_work_overflow.c", "tests/interaction_record.py", "tests/original_game_contract.c", "tests/profile_contract.c", "tests/vdp1_diagnostic_contract.c", "tests/vdp1_diagnostic_contract_runner.py"]
+covered_digest: "v4:sha256:e3b1eac8719a71b68475b756afbf6c34246fe0827f1df932920103d2452e77dc"
+behavior_unverified: 0
+overrides_applied: 0
+human_verification: []
+decision_coverage: {honored: 0, total: 0, not_honored: []}
+---
+
+# Phase 12: Bounded VDP1 Drawing and Framebuffer Lifecycle Verification
+
+**Phase Goal:** Guest code produces bounded normal RGB sprites through admitted VDP1 memory, controls and drawing/display buffers, with deterministic faults and no partial successful output.
+**Verified:** 2026-11-11T03:45:20Z
+**Status:** passed
+**Re-verification:** No — initial verification; no prior Phase 12 VERIFICATION existed.
+
+## Goal Achievement
+
+### Observable Truths
+
+The five roadmap criteria are retained verbatim below. Additional distinct PLAN truths are merged into rows 6–10; repeated bus/lifecycle/pixel/limit claims map to rows 1–5. No declared prohibitions, backstop truths or overrides occur in either plan.
+
+| # | Truth | Status | Code and executed evidence |
+|---|---|---|---|
+| 1 | Public diagnostic observations show guest access to bounded VDP1 VRAM and admitted registers with specified width/alignment and initialized reset/reload state. | VERIFIED | `src/core.c:943–1013,1091–1156,1256–1276` validates complete spans, directions and word controls; `clear_execution_state` clears device state. Passing `bus_edges`, `isolated_instances_and_initialization` and diagnostic guest reports exercise byte/word/long edges, alignment, refusal canaries and reset/load. |
+| 2 | Guest controls determine source-backed drawing start, erase, drawing/display ownership and buffer switching; idle produces no drawing and incomplete work never becomes displayed. | VERIFIED | `graphics_register_write` gates start → DRAWN → ERASE → ERASED → CHANGED; END alone cannot swap. Passing `drawing_tracer`, `transitions`, diagnostic `lifecycle_observations` and `drawing_partition` observe raw owner words, idle/incomplete/END, CEF/BEF, completed front erase and rejected early/duplicate changes. |
+| 3 | Sequential normal RGB sprite commands and an end marker produce independently expected pattern pixels for multiple source addresses and sprite instances. | VERIFIED | `graphics_step` fetches 16 words, validates normal/END and full source/rectangle, then applies transparent/RGB/row-end rules. Passing literal rows and guest framebuffer-load reports establish red/green/black, transparent retention, second-end-code termination/row restart and overlap. `observe_overlap` reads actual guest commands, source words and output at sources 05c00240/05c00220, position (3,3). |
+| 4 | Zero-work, tiny-partition and maximum-work advance requests obey finite CPU/device envelopes covering command traversal, pattern reads, pixel writes and erase, with the composition budget explicitly bounded for Phase 13. | VERIFIED | `vs_instance_advance` preflights the whole budget and permits one `graphics_step` after CPU per timestamp. Passing `drawing_partitions`, `reachable_limits`, diagnostic four-partition observations and `graphics_work_overflow` establish actual categories, zero/1/8/4096/irregular partitions, 4097 refusal, exact record/read/full-erase bounds and atomic integer refusal. Composition remains zero; 71680/468992 composition/transaction caps are discoverable and documented. |
+| 5 | Unsupported active commands/configurations, invalid ranges and exhausted limits produce the specified deterministic guest/device faults without exposing partial work as a new successful frame. | VERIFIED | Command/configuration/range/transition/limit faults are typed; `graphics_fault` clears CPU provenance, and the advance loop stops sticky faults. Passing malformed commands, bus/transition/limit cases and CPU-fault cancellation exercise first-fault behavior, retained charged work and unchanged frame-output canaries after partial drawing/change/fault. |
+| 6 | Persisted fetch/read/write/erase cursors preserve CPU-before-device live sampling, sleeping-job drainage, partition equivalence and reset/reload cancellation. | VERIFIED | Instance holds command words, pending pixel and erase cursor; `terminal_waiting` includes device work. Passing `live_sampling` distinguishes before/after command/source reads and the latched pending write. `cancellation_and_cpu_fault` resets/reloads during fetch/write/erase, checks generation semantics and proves a CPU fault skips its device unit. |
+| 7 | Raw framebuffer reads follow drawing ownership; host copying stays NOT_READY with untouched outputs, including after faults or change. | VERIFIED | `graphics_memory` selects `drawing_surface`; swap changes that index only. No profile-4 publication call exists. `vs_instance_copy_video_frame` refuses before copying; diagnostic `no_frame` and engine canaries exercise partial, changed and faulted states. |
+| 8 | Profiles 1–3, existing enum ordinals and original-game behavior retain their established contract. | VERIFIED | Graphics bus/scheduler paths are profile-4 gated; periodic VDP2 publication remains profile 3 only. Passing `profile_contract` asserts old ordinals/metadata/refusal preservation, `output_capabilities` preserves outputs, and direct `graphics_legacy_game` exercises independent semantic/literal/full-frame/partition/replay assertions. Broader current preservation evidence is retained in `12-REVIEW-FIX.md`, not substituted for these fresh checks. |
+| 9 | Active vectors have real public assertion owners, and bounded diagnostic validation rejects wrong pixels/markers, stale overlap/measurements, malformed/missing/false records and process failures. | VERIFIED | Runner `validate_active` requires successful diagnostic/engine observations, `validate_drawing` binds all four actual records to manifest measurements, and C literals remain independent of JSON. Passing runner executes real mismatch children plus changed guest source/position, metadata, per-partition count, JSON, timeout/reap/output/launch/exit/signal controls. Composition remains pending. |
+| 10 | The original diagnostic is source-built twice with current provenance and fixed offline tools, independently of the pixel oracle, without a new dependency or rights claim. | VERIFIED | Fresh `build_sh2_tracer.py --fixture vdp1-diagnostic --verify --self-test` admits the current source, pinned five tools, ELF/map/opcodes/spans and measurement types; produces identical repeat ELF/raw identities and passes all 18 admission controls. Assembly itself programs VRAM/MMIO and loads framebuffer/EDSR reports. Manifest retains local-use and undecided redistribution limits. |
+
+**Score:** 10/10 truths verified; 0 present-but-behavior-unverified. Behavioral statuses above depend on passing named contract tests, not symbol presence. No incidental-ordering, undeclared-precondition or fixture-only reliance was identified: production ordering is explicit, and public tests supply guest images through the actual loader.
+
+### Required Artifacts
+
+Both owner-CLI `verify.artifacts` calls returned all_passed (5/5 each). Substantive implementation and actual consumers were also read:
+
+| Artifact | Expected / actual wiring | Status |
+|---|---|---|
+| `src/core.c` | Canonical VRAM/register bus, resumable graphics engine, reset and scheduler; public APIs call these paths | VERIFIED |
+| `include/virtuasaturn/core.h` | Appended stage/fault/job/work declarations consumed by core, headless and public tests | VERIFIED |
+| `tests/graphics_profile_contract.c` | Real guest stores/loads, independent raw literals and lifecycle/order/fault/limit assertions; linked to canonical library and CTest | VERIFIED |
+| `tests/graphics_work_overflow.c` | Full-state integer preflight controls; private setup is limited to unreachable counter-boundary state, rendering uses guests | VERIFIED |
+| `docs/graphics-profile.md` | Exact current bus/control/progress/finite-work policy and Phase 13 boundary; matches inspected code | VERIFIED |
+| `tests/fixtures/vdp1-diagnostic/program.s` | Original baseline and active guest drawing/report/erase/change entries, built by registered fixture command | VERIFIED |
+| `tests/fixtures/vdp1-diagnostic/manifest.json` | Current source/product/tool/recipe/bounds/measurement/authority record, consumed by builder and runner | VERIFIED |
+| `tests/vdp1_diagnostic_contract.c` | Public loader/advance/read observations and independent literals, executed by baseline/drawing/runner tests | VERIFIED |
+| `tests/vdp1_diagnostic_contract_runner.py` | Bounded real-child and active-vector/process validation, wired in CMake with manifest/fixture/engine arguments | VERIFIED |
+| `tests/fixtures/vdp1-diagnostic/expected-vectors.json` | Active drawing/lifecycle/limits and explicitly pending composition; validated against actual assertion owners | VERIFIED |
+
+### Key Link Verification
+
+The CLI key-link heuristic returned negative results because PLAN `from`/`to` entries include symbol descriptions and composite endpoints rather than literal file paths/references. These are parser misses, not missing code. All six declared links were resolved by direct source tracing and runtime contracts:
+
+| From | To / via | Status |
+|---|---|---|
+| `data_pointer` / `write_guest_data` | Profile-4 `graphics_memory` / `graphics_register_write`, complete-span admission before effects | WIRED |
+| `vs_instance_advance` | Persistent `graphics_step`, only after successful CPU work; `graphics_pending` prevents premature WAITING | WIRED |
+| `graphics_profile_contract` | Actual `vs_instance_load_direct`, `vs_instance_advance`, `vs_instance_read_memory` public calls | WIRED |
+| Fixture builder / CMake | Registered diagnostic source and manifest, closed offline build, independent repeat products | WIRED |
+| Diagnostic C consumer | Loaded authored guest → actual MMIO/VRAM/guest framebuffer loads → public memory reads | WIRED |
+| Diagnostic Python runner | C child/engine observations → strict vectors and live manifest comparison → bounded failure classification | WIRED |
+
+### Data-Flow Trace (Level 4)
+
+| Observed value | Actual source and flow | Status |
+|---|---|---|
+| Literal VDP1 surface words | Authored source → assembled copied guest → CPU VRAM stores → charged device source reads/pending writes → canonical drawing surface → public reader | FLOWING |
+| Guest framebuffer/status reports | Actual guest drawing-window/EDSR loads → WorkRAM stores → `read_memory` → independent C literals | FLOWING |
+| Overlap provenance | Public read of guest-copied commands → calculated real source addresses → public source reads and framebuffer words → exact runner record | FLOWING |
+| Work measurements | Actual CPU attempts and charged category increments → public results/work query → four child records → manifest comparison | FLOWING |
+| Complete host frame | No profile-4 producer; unavailable by explicit Phase 12 contract, with untouched refusal outputs | N/A — Phase 13 |
+
+No static success return, hollow data input or fixture-recognition render path was found.
+
+### Behavioral Spot-Checks
+
+Current `build/graphics-headless/CMakeCache.txt` has `VS_ENABLE_APPKIT:BOOL=OFF`. Before execution, exact CTest selections were inspected with `-N --fixture-exclude-any '.*'`; only the named tests appeared. Each test below ran separately with:
+
+`ctest --test-dir build/graphics-headless --output-on-failure --no-tests=error --fixture-exclude-any '.*' -R '^NAME$'`
+
+| Named test / command | Observed result | Status |
+|---|---|---|
+| `graphics_profile_contract` | All public bus/literal/order/cancellation/lifecycle/limit predicates passed; 0.05 s total | PASS |
+| `graphics_work_overflow` | Atomic full-budget and sleeping pending-work checks; 0.02 s | PASS |
+| `vdp1_diagnostic_baseline` | Preserved baseline public assertions; 0.01 s | PASS |
+| `vdp1_diagnostic_drawing` | Actual source-built reports/overlap/work/ownership across four partitions; 0.04 s | PASS |
+| `vdp1_diagnostic_contract` | Actual baseline/drawing/engine observations plus meaningful negative controls; 0.55 s | PASS |
+| `graphics_legacy_game` | Direct old-game public semantic/pixel/full-frame regressions; 0.73 s | PASS |
+| `profile_contract` | Existing IDs/ordinals/metadata/refusal outputs; 0.02 s | PASS |
+| `output_capabilities` | Existing output availability/refusal contracts; 0.00 s | PASS |
+| `cmake --build build/graphics-headless --target graphics_profile_contract graphics_work_overflow vdp1_diagnostic_contract` | Current canonical engine and consumers build | PASS |
+| `cmake --build build/graphics-headless --target virtuasaturn-headless` | Current strict headless build, including all five graphics fault-name switch cases | PASS |
+| `python3 scripts/build_sh2_tracer.py --fixture vdp1-diagnostic --output-dir build/graphics-headless/verifier-vdp1 --verify --self-test` | Fresh 2816-byte image; identical ELF/raw repeat products; 18 admission controls passed | PASS |
+| `git diff --check` | No whitespace errors | PASS |
+
+The first build invocation used a nonexistent underscore spelling of the headless target; the actual hyphenated target above then built successfully. No source fix or native attempt was involved. The full workspace suite was not repeated.
+
+### Probe Execution
+
+No documented/conventional `scripts/*/tests/probe-*.sh` exists for this phase. The actual declared offline fixture admission command was independently executed above; SUMMARY pass claims were not used as probe evidence.
+
+### Requirements Coverage
+
+| Requirement | Source plans | Description | Status | Actual evidence |
+|---|---|---|---|---|
+| DRAW-01 | 12-01, 12-02 | Bounded VDP1 memory/register width/alignment and initialization | SATISFIED | Truth 1; public bus edges, reset/load and assembled guest |
+| DRAW-02 | 12-01, 12-02 | Guest start/erase/ownership/swap; idle/incomplete protection | SATISFIED | Truths 2, 6, 7; real lifecycle/owner/latch/cancellation predicates |
+| DRAW-03 | 12-01, 12-02 | Sequential normal RGB sprites, END and multiple sources/instances | SATISFIED | Truth 3; independent literal rows, source provenance and real wrong-pixel failure |
+| DRAW-04 | 12-01, 12-02 | Finite per-request/category/transaction work, zero/tiny requests and reserved composition envelope | SATISFIED | Truths 4, 6; reachable maxima/exhaustion, independent read-only exhaustion, full erase, integer preflight and explicit derived redundant bounds |
+| DRAW-05 | 12-01, 12-02 | Deterministic invalid/limit faults with no new partial successful frame | SATISFIED | Truths 5, 7, 9; typed CPU/device attribution, sticky faults, output canaries and negative controls |
+
+All five IDs mapped to Phase 12 in REQUIREMENTS are claimed by both plans; none is orphaned. No requirement was waived by a SUMMARY claim.
+
+### Decision Coverage
+
+Owner CLI: **No trackable decisions in CONTEXT.md.** The gate skipped with total=0, honored=0; no D-NN identifiers exist. Semantic section decisions were checked against actual implementation using the map in `12-VALIDATION.md`, especially live cursors, drawing-only observations, no fixture bypass and pending composition. No dropped decision was found.
+
+### Test Quality Audit
+
+| Test file | Linked requirements | Active / skipped | Oracle / strongest assertion | Verdict |
+|---|---|---|---|---|
+| `graphics_profile_contract.c` | DRAW-01..05 | Active; none disabled | Independent guest programs/literal raw words, multi-step state/refusal/cancellation/limit assertions | PASS |
+| `graphics_work_overflow.c` | DRAW-04/05 | Active; none disabled | Entire instance/result preservation at integer boundary; real public pending-job setup | PASS |
+| `vdp1_diagnostic_contract.c` | DRAW-01..05 | Active; none disabled | Independent C literals against assembled guest reports, source/table/position/owner and exact work records | PASS |
+| `vdp1_diagnostic_contract_runner.py` | DRAW-01..05 | Active; none disabled | Actual successful children plus real wrong-pixel/marker/source/position and process controls; strict metadata mutations | PASS |
+
+No circular pixel oracle or disabled requirement test was found. Builder product digests establish reproducibility/identity only; the independent literal and lifecycle assertions establish software behavior. Injected unreaped records test classification only; actual timeout controls separately observe owned-child reaping. No hardware-parity requirement is inferred from these model tests.
+
+### Anti-Patterns Found
+
+No unreferenced TBD/FIXME/XXX, TODO/HACK/PLACEHOLDER or disabled-test marker was found in the phase implementation files scanned. Zero initial state is populated by real guest/device paths; unavailable composition/frame output is deliberate scope rather than a rendered-data stub. No blocker or implementation warning remains. The clean independent review and fixes are recorded in `12-REVIEW.md` and `12-REVIEW-FIX.md`; the actual corrected provenance/measurement/fault-name code was inspected here.
+
+### Human Verification Required
+
+None. This phase delivers deterministic core behavior that the public software contracts observe automatically. No transition truth remains behavior-unverified. Hardware timing, physical scanout and native-host acceptance are outside this verdict.
+
+### Gaps Summary and Evidence Limits
+
+No Phase 12 goal gap remains. Phase 13 explicitly owns VDP2 composition, completed-frame bytes/identity/retention and separate graphics gameplay; Phase 14 owns installed/background-host acceptance. Those are roadmap boundaries, not waived Phase 12 failures. Raw partial VDP1 memory is intentionally readable and never represented as a new successful complete frame.
+
+No native, canonical or installed test/app ran during this verification. The earlier failed installed/AppKit fixture attempt remains excluded evidence as recorded in `12-REVIEW-FIX.md`; its stop and closed allowances remain unchanged. These checks qualify only the admitted synthetic software profile, not Saturn timing, protected content, hardware, publication or release authority. Parent owns commit and transition; no owner action is needed.
+
+---
+
+_Verifier: the agent (gsd-verifier)_

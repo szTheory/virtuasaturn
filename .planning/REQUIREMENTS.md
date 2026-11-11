@@ -16,11 +16,11 @@ Owner approved these requirements and the four-phase scope. Completion requires 
 
 ### Guest-driven VDP1 drawing
 
-- [ ] **DRAW-01**: Guest memory accesses reach bounded VDP1 VRAM and the admitted registers with specified width/alignment and reset/reload initialization.
-- [ ] **DRAW-02**: Guest controls determine admitted drawing start, erase, drawing/display ownership and buffer switching; idle does not draw and incomplete work does not become displayed.
-- [ ] **DRAW-03**: Sequential normal RGB sprite commands and an end marker produce expected pattern pixels for multiple source addresses and sprite instances.
-- [ ] **DRAW-04**: Command traversal, pattern reads, pixel writes, erase and composition have finite limits and a documented work envelope per advance request, including zero work and tiny partitions.
-- [ ] **DRAW-05**: Unsupported active commands/configurations, invalid ranges and exhausted limits produce specified deterministic guest/device faults without publishing a partial/new successful frame.
+- [x] **DRAW-01**: Guest memory accesses reach bounded VDP1 VRAM and the admitted registers with specified width/alignment and reset/reload initialization.
+- [x] **DRAW-02**: Guest controls determine admitted drawing start, erase, drawing/display ownership and buffer switching; idle does not draw and incomplete work does not become displayed.
+- [x] **DRAW-03**: Sequential normal RGB sprite commands and an end marker produce expected pattern pixels for multiple source addresses and sprite instances.
+- [x] **DRAW-04**: Command traversal, pattern reads, pixel writes, erase and composition have finite limits and a documented work envelope per advance request, including zero work and tiny partitions.
+- [x] **DRAW-05**: Unsupported active commands/configurations, invalid ranges and exhausted limits produce specified deterministic guest/device faults without publishing a partial/new successful frame.
 
 ### VDP1 and VDP2 composition
 
@@ -76,11 +76,11 @@ These directions are deferred, not committed requirements or permission to start
 | GPROF-01 | Phase 11 | Complete |
 | GPROF-02 | Phase 11 | Complete |
 | GPROF-03 | Phase 11 | Complete |
-| DRAW-01 | Phase 12 | Pending |
-| DRAW-02 | Phase 12 | Pending |
-| DRAW-03 | Phase 12 | Pending |
-| DRAW-04 | Phase 12 | Pending |
-| DRAW-05 | Phase 12 | Pending |
+| DRAW-01 | Phase 12 | Complete |
+| DRAW-02 | Phase 12 | Complete |
+| DRAW-03 | Phase 12 | Complete |
+| DRAW-04 | Phase 12 | Complete |
+| DRAW-05 | Phase 12 | Complete |
 | COMP-01 | Phase 13 | Pending |
 | COMP-02 | Phase 13 | Pending |
 | COMP-03 | Phase 13 | Pending |
