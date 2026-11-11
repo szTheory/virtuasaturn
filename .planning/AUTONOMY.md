@@ -110,6 +110,48 @@ This direction does not grant protected-asset permissions, hardware access,
 publication, hosted CI, license choice, paid services or release authority, and
 does not turn source availability or a repository license into content clearance.
 
+## Owner reaffirmation — next-milestone scoping, 2026-11-10
+
+For new-milestone scoping and subsequent phase discussions, the owner explicitly
+requests decision-focused subagent research, relevant stakeholder lenses,
+credible alternatives and an adversarial pass, followed by one coherent set of
+recommendations. Enumerate the questions that can change scope or design; fan
+out further only while new evidence can change the decision. Prefer reputable
+primary sources and concise owned outputs. Apply reversible recommendations
+within the selected scope without repeated acknowledgments. A request to scope
+the next milestone does not itself start implementation; preserve the real
+milestone boundary and all existing concrete stops and exhausted budgets.
+
+Verification should move to the earliest useful component, seam, integration,
+end-to-end, installed-package and smoke boundaries. Aim for no owner UAT when
+automation can observe the behavior reliably. Throwaway checks are welcome;
+retain CI work only for demonstrated recurring feedback. Record dispositions
+and change triggers so settled questions do not churn. At CI and release steps,
+inspect measured critical paths and remove low-risk duplicate work while
+preserving distinct failure coverage. Prefer a small, flat dependency tree;
+local code or a rights-cleared copy still needs maintenance and provenance.
+The substantive policies below already apply; this reaffirmation adds no rights,
+publication, hosted-CI, hardware, paid-service or execution-budget authority.
+
+Automated applications and tests launch in the background by default so the
+shared computer remains usable. Use foreground only for a specific observation
+that requires focus, explain that need before activation, and bound its interval.
+Diagnose background failures within existing limits; a timeout alone never
+authorizes taking focus. Preserve ordinary interactive application behavior.
+
+## Owner approval — v1.2 graphics milestone setup, 2026-11-10
+
+The owner approved the researched “Guest-driven VDP1 graphics and play” scope:
+Phases 11–14, with source-backed buffer lifecycle, bounded device work, preserved
+v1.1 behavior, a separate diagnostic and original graphics-play fixture, and
+installed/background-host qualification. Complete milestone setup, requirement
+mapping, roadmap and local planning commits on `main` without repeated scope
+acknowledgments. Use the approved synthesis at
+`research/v1.2-scope/SUMMARY.md`; its decisions supersede conflicting preliminary
+research recommendations. `$gsd-autonomous` remains the next execution entry
+point; this approval does not renew closed repair allowances or authorize
+foreground testing, protected assets, hardware, publication or paid services.
+
 ## Efficiency correction — 2026-11-10
 
 After the owner questioned elapsed time beyond four hours, inspection found

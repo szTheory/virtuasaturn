@@ -1,0 +1,34 @@
+# Verification Route: v1.2 Graphics Expansion
+
+**Scope:** Guest VDP1 sprites composed with the existing VDP2 output and the original owned game fixture. This recommends verification placement; it does not start implementation or renew a test budget.
+
+## Evidence and cheapest useful route
+
+The project already has an effective pattern to extend. `vdp2_frame_contract.c` checks public raw-frame geometry, literal pixels, whole-versus-chunked execution, lifecycle, unsupported states and refused-call postconditions. Its runner proves a deliberately wrong pixel expectation fails. `original_game_contract.c` separately checks guest-produced state and pixels at named input/tick checkpoints, compares full frames across chunking, and checks restart behavior. `original_game_record.py` bounds child execution and exercises wrong expectations, malformed input, guest fault, timeout/descendant cleanup, crash and harness failure. The canonical `scripts/check.py` requires all CTest entries, rejects skips/stale evidence and applies a 58-second overall deadline. The relocated installed consumer already exercises the copied public game path and missing-package/artifact controls.
+
+Recommended route:
+
+1. **Component, while developing:** Add a focused VDP1 raster/command contract with tiny synthetic command lists and independently authored expected pixels. Cover admitted sprite modes, transparent pixels, clipping, priority/order and palette interpretation only to the promised profile. Give display-list traversal and raster work explicit finite limits; test cyclic links, unterminated lists, invalid addresses/sizes, unsupported command encodings and out-of-bounds draws. A malformed list must terminate within its operation bound and leave outputs/postconditions defined. Keep this contract selectable by name for a fast local build/run loop.
+2. **Guest-to-output seam:** Add one composed VDP1-over-VDP2 contract driven through public guest execution. Check a few hand-calculated background, sprite-edge, overlap/priority and transparent-pixel coordinates plus game-state checkpoints at fixed logical ticks. Compare complete raw frames and semantics between one large advance and irregular partitions. Include reset/restart and a refused/malformed command case. Expected values must be authored independently from the renderer and fixture generator; a passing screenshot or frame hash alone is not an oracle. Retain a wrong-pixel control that fails on the literal assertion.
+3. **Installed/headless:** Extend the existing relocated public consumer with the same owned game fixture and a compact semantic/raw-frame assertion. Reuse its installation, relocation, missing-header/archive/config and child-process controls; do not rerun a second copy of that matrix inside the new contract. Record source/fixture/build identities and raw video separately from host presentation.
+4. **Canonical/native:** Register the focused contracts once in CTest and `scripts/check.py`'s required set, then run the existing native and sanitizer canonical checks at milestone acceptance if graphics/API code changed. Extend AppKit coverage only if host presentation or input routing changes. The public raw-frame contract establishes raster output; it does not need a GUI to confirm those pixels.
+
+## Cost, limits, and repeat policy
+
+The final v1.1 canonical native/sanitizer checks took 21.64/33.79 seconds locally; these are correctness-check costs, not emulation-performance measurements. Keep the focused component and seam checks in the ordinary test list because they provide early failure localization. Run the relevant focused target during iterative work, then one full canonical native/sanitizer pair for milestone acceptance. Reuse passing evidence after prose-only changes; repeat only for affected code, a failure, unresolved concern or required independent observation. Do not add a hosted CI job, cache, matrix or dependency without measured recurring benefit. No live test was run for this research.
+
+Phase 10's two remaining diagnostic runs were budgeted only for its native-input repair, which passed and closed. They are not a v1.2 retry budget; its exhausted historical cycles stay closed. Use existing CTest/canonical deadlines for ordinary work. For any genuinely novel native diagnostic, compile-preflight first, state the counted end-to-end unit and limit prospectively, and stop on exhaustion rather than borrowing the old allowance.
+
+## Human, host, and hardware evidence
+
+**Human UAT disposition: none for deterministic game, command-list, composition or raw-pixel claims.** Automation can observe these directly and the existing project uses independent semantic and pixel literals. Hardware accuracy remains unknown: an emulator-to-emulator comparison is not independent hardware truth, and physical-console testing with owner-held hardware/files is an explicit stop in `.planning/AUTONOMY.md`. Trigger a human/owner decision only if acceptance expands to console comparison or requires protected content; no such authority is granted by this scope.
+
+Automated apps and tests must launch in the background by default. Existing `appkit_host.m` and `appkit_host_integration.m` explicitly make windows key and activate `NSApp`; scope those paths for a non-activating/background adaptation before using them in the new route. Do not foreground a test because a background wait timed out. If an acceptance criterion truly requires key-focus or physical keyboard behavior, first explain why foreground activation is essential and give a bounded interval; keep that check separate from the headless graphics assertions. Do not take focus during this research.
+
+## Breadth to defer
+
+Keep audio and CD out of this graphics milestone. Audio has its own guest timing, sample-fetch and raw-audio expectations; CD adds TOC/track/sector parsing, hostile metadata and rights-bearing media. Neither is needed to prove sprite composition in the owned original game. Existing media checks and parser boundaries can be reused when a later milestone actually adds disc-backed content; do not infer full Saturn CD/audio coverage from them.
+
+## Basis and confidence
+
+**High confidence (repository observations):** `.planning/AUTONOMY.md`, `.planning/RETROSPECTIVE.md`, `scripts/check.py`, `CMakeLists.txt`, `tests/vdp2_frame_contract.c`, `tests/vdp2_frame_contract_runner.py`, `tests/original_game_contract.c`, `tests/original_game_record.py`, `tests/installed_consumer.py`, `src/host/macos/appkit_host.m`, `tests/appkit_host_integration.m`, and the scoped Phase 10 repair record. **Medium confidence (recommendation):** the proposed test split and audio/CD deferral follow from those existing seams and costs; hardware truth and final VDP1 profile semantics remain unverified and belong in milestone-specific research before implementation.

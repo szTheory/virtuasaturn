@@ -1,51 +1,62 @@
 ---
 gsd_state_version: "1.0"
-milestone: v1.1
-milestone_name: Rights-cleared playable Saturn route
-status: Awaiting next milestone
-stopped_at: Phase 10 complete — all phases complete
-last_updated: "2026-11-11T00:23:05.523Z"
+milestone: v1.2
+milestone_name: Guest-driven VDP1 graphics and play
+status: planning
+last_updated: "2026-11-11T01:18:49.368Z"
 last_activity: 2026-11-10
-last_activity_desc: Milestone v1.1 completed and archived
-state_head: 5cae46949519884d4ebe483dad7a03a69b535a90
 progress:
-  total_phases: 5
-  completed_phases: 5
-  total_plans: 9
-  completed_plans: 9
-  percent: 100
-current_phase: 10
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-11)
+See: .planning/PROJECT.md (updated 2026-11-10)
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** v1.1 complete; awaiting owner-selected scope
+**Current focus:** v1.2 Guest-driven VDP1 graphics and play; approved scope, defining roadmap
 
 ## Current Position
 
-Phase: Milestone v1.1 complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-11-10 — Milestone v1.1 completed and archived
+Status: Defining requirements
+Last activity: 2026-11-10 — Milestone v1.2 started
 
-## Final Local Observations
 
-All five phases and nine plans are verified. The final post-review-fix native/sanitizer canonical pair passed in 21.639879/33.792124 seconds. Prior timing tables, failed attempts, review findings and explicit budget renewals remain historical evidence in the milestone archive. Current goals, integration and all 24 requirements pass; no next milestone is active.
+## Current Milestone Decisions
 
-## Completed Outcome
+The owner approved the researched v1.2 scope and four-phase sequence (11–14).
+The approved synthesis is `.planning/research/v1.2-scope/SUMMARY.md`; it supersedes
+conflicting preliminary research. Source-backed framebuffer lifecycle, bounded
+device work, preserved v1.1 behavior, distinct diagnostic/play fixtures and
+installed/background-host evidence are required. The 18 atomic requirements are
+defined; no implementation, native application or live test has started.
+
+## Previous Milestone Outcome
 
 v1.1 is complete and archived: five phases, nine plans, all 24 requirements, current goal verification and independent integration passed. Final native/sanitizer checks passed in 21.639879/33.792124 seconds. Exact software limits, review fixes, failed attempts and explicit repair renewals remain in the archive. No scoped blocker or owner UAT remains.
 
 ## Explicit Stops and Next Action
 
-No next milestone is selected or started. License, visibility, publication/release, protected assets, owner files/hardware and paid-service authority remain unchanged. Physical keyboard/scanout, Saturn timing, normal firmware/CD boot, audio and broader compatibility remain unqualified. The owner acts next only when choosing a new milestone or resolving a material rights/publication/hardware decision. No user action is needed for the completed local milestone.
+Milestone setup continues without another scope acknowledgment. The agent acts
+next to create and validate the approved roadmap, then commit the planning
+records. `$gsd-autonomous` is the execution entry point after setup.
+
+License, visibility, publication/release, protected assets, owner files/hardware
+and paid-service authority remain unchanged. Historical diagnostic allowances
+remain closed. Adapt automated AppKit activation before native checks; use
+headless checks until background launch is supported. Physical keyboard/scanout,
+Saturn timing, normal firmware/CD boot, audio and broader compatibility remain
+unqualified. No new material blocker was found for local milestone setup.
 
 ## Session Continuity
 
-Stopped at: v1.1 verified local closeout; no implementation running.
+Stopped at: v1.2 approved scope; roadmap creation next; no implementation running.
 Resume file: None.
