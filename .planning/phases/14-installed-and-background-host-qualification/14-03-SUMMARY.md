@@ -113,3 +113,7 @@ The parent can perform Phase 14 independent reviews/goal verification and the au
 All named created/output files exist; all seven ledger commits are ancestors of
 HEAD. Current canonical/source/report assertions, both offline mutation selections
 and whitespace validation pass. No generated untracked files remain.
+
+## Post-review final evidence
+
+The original task observations above are historical after the schema-3 review delta. The ready-status correction and shell assertions passed the bounded smoke in 2.619959 seconds. Following PNG validation repair, the final current native/sanitizer pair passed 25.302024/55.041404 seconds with 31 tests per mode/no failures or skips; installed 13.389492/23.323185 seconds. Current exact source/ownership/package/schema 3/PNG evidence was revalidated. Payload 194458/largest 49491 remains within original caps. Current authoritative digests and measured stages are in qualification.md#final-schema-3-acceptance. The original ledger and duration remain historical task accounting. Focused reviews and goal verification follow; no extra runtime check is needed for documentation-only edits.

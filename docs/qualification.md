@@ -655,13 +655,12 @@ The prior local native and ASan/UBSan canonical pair passed on Darwin
 3.14.4, executing the then-current 31-test set without failure or skip.
 The records below bind source through `789ec1d` and are historical: the later
 `2db32b2` ready-status correction and required schema-3 shell observations change
-the qualified source. Final canonical requalification against the current source
-and persisted-capture validator is pending. The schema-3 bounded smoke is a
+the qualified source. Final canonical requalification is recorded in the final schema-3 acceptance section below. The schema-3 bounded smoke is a
 separate prerequisite observation in the [background preflight](../.planning/phases/14-installed-and-background-host-qualification/14-BACKGROUND-PREFLIGHT.md);
 it does not replace the final native/sanitizer pair. Earlier milestone tables
 retain their historical scope.
 
-| Historical canonical record (through `789ec1d`) | SHA-256 |
+| Historical digest recorded before the current rerun (through `789ec1d`) | SHA-256 |
 |---|---|
 | `build/native/check-evidence.json` | `4cb198411cf74e69ff359a6c92a7ca314770133c127c829646ad12eeddeda369` |
 | `build/sanitize/check-evidence.json` | `e3d59545f9f49dd66a3130d2a9f7fd2b267267541c5b0e073f17964b044b7bab` |
@@ -742,3 +741,32 @@ hosted CI, publication, release and the next milestone retain their existing
 authority stops. Hardware/rights evidence requires newly authorized access.
 No owner UAT is needed for these automatically observed software predicates;
 independent Phase 14 reviews and goal verification remain separate work.
+
+### Final schema-3 acceptance
+
+The final current-source native and ASan/UBSan commands both pass with exactly 31 running tests, no failures/skips, and all original limits unchanged. These results supersede the historical pair above and include the background ready-status correction, all-seven-label shell assertions and bounded persisted PNG validation. The source identities in each canonical record exactly match the current software files, including both builder modules and all changed validators. The source point is `2dc1191` (later changes are documentation only).
+
+| Current canonical record | SHA-256 |
+|---|---|
+| `build/native/check-evidence.json` | `d8e279268aef4feb1fecb56e00ce71c479c16aba1c02bf4ad9b44fd0bcc1101e` |
+| `build/sanitize/check-evidence.json` | `536651a11eea7f3d9a2e82729c907f3f10447ee6ac979e479d9ebbd32b4f3154` |
+
+| Measured seconds | Native | ASan/UBSan |
+|---|---:|---:|
+| Canonical wall | 25.302024 | 55.041404 |
+| Configure | 0.338165 | 0.314206 |
+| Build | 2.021121 | 1.921354 |
+| CTest | 22.906305 | 52.761012 |
+| Final validation | 0.012500 | 0.016171 |
+| Installed harness (nested) | 13.389492 | 23.323185 |
+| Install (nested) | 0.032423 | 0.031259 |
+| Relocation (nested) | 0.000130 | 0.000150 |
+| External configure (nested) | 0.464629 | 0.467403 |
+| External build (nested) | 1.786365 | 1.953542 |
+| Graphics positive (nested) | 0.535982 | 1.574630 |
+| Legacy wrapper (nested) | 1.389849 | 4.749703 |
+| Background wrapper (nested) | 2.830907 | 4.099305 |
+
+Each mode retains one install, relocation and primary external Release configure/build, with distinct Debug/source, Release/copied and sanitizer observations. Intentional missing-input/recovery probes remain separate coverage; no setup, cache, concurrency, dependency or limit was added. Nested timings are included in their parents and must not be added to wall time. Payload is 194458 bytes (largest 49491), below 196608/65536 limits. Native schema 3 records twelve raw/state/bitmap/shell observations and 111 timer callbacks, zero own unsafe events, five bounded structurally valid PNGs and all existing controls. PNG validation checks chunks, CRCs, exact bounded decompression and checkpoint dimensions; actual wrong-format controls reject with recomputed matching digests. Current persisted-record revalidation uses the actual stored CTest owner/invocation and source/artifact/capture identities; no stale or synthetic report is acceptance.
+
+The ready status now matches a populated background frame. Independent PNG-byte decoding also resolved the initial preview concern: original initial/win title and controls regions were identical and contained 20999 opaque white shell pixels; the apparent raster-only preview did not establish missing capture content. Existing cacheDisplay rendering is retained. See the focused review/fix records for disposition. Physical input/scanout, ordinary foreground responder behavior, other platforms and rights/publication stops retain the limits above.

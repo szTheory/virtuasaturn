@@ -280,3 +280,20 @@ validators and are inspected with `ctest -N` first, as recorded in AGENTS.md.
 Native work stays stopped until the authorized background adaptation is in place;
 headless implementation, review and scoped checks continue. Preserve existing
 rights, authority, deadline and historical-budget stops.
+
+## Verification efficiency lessons — Phase 14
+
+- Prefer actual AppKit policy postconditions over a policy setter's return alone.
+  Unavailable desktop-service policy is a failed prerequisite; it never permits
+  an activatable fallback. Preserve Prohibited/windowless automation.
+- Give offline mutable test trees a quiet, build-owned temporary parent when
+  strict descriptor walks snapshot ancestor metadata. Shared temporary-directory
+  churn was measured to preempt leaf reads; keep protected-reader checks intact.
+- Confirm apparent missing capture content against decoded artifact bytes before
+  changing rendering. A preview discrepancy alone did not establish missing PNG
+  content. Keep independent ready-status, raster, shell and bounded PNG checks.
+- After a known failure, reversible archival of exact attributable stale generated
+  artifacts and a bounded relevant retest proceed within existing authority.
+  Confirm no live owner first. Do not hand routine cleanup back for approval.
+  Source/invocation safety changes still require the current-source preflight;
+  historical stops and exact deadlines remain unchanged.

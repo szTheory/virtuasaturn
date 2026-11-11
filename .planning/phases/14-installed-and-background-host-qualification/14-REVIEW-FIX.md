@@ -4,9 +4,9 @@ fixed_at: 2026-11-11T07:38:32Z
 review_path: .planning/phases/14-installed-and-background-host-qualification/14-REVIEW.md
 iteration: 1
 findings_in_scope: 2
-fixed: 1
-skipped: 1
-status: partial
+fixed: 2
+skipped: 0
+status: awaiting_rereview
 ---
 
 # Phase 14: Code Review Fix Report
@@ -92,3 +92,7 @@ all metadata comparisons remain unchanged. The bounded offline retry passed.
 Two commits exist: one interim documentation correction and one completed
 validator fix. This report is intentionally uncommitted for the orchestrator;
 the pre-existing UI review was untouched.
+
+## Final root verification
+
+Both review findings are now addressed in current source/evidence. Current native/sanitizer canonical runs passed 25.302024/55.041404 seconds, with 31 tests/no failures/skips each; stored owner/invocation/source/package/capture revalidation passed. Qualification now distinguishes the historical pair and binds the final schema 3 source and actual reports. No runtime was repeated for prose edits. Independent focused re-review remains, rather than human verification.

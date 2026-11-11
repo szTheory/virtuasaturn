@@ -96,8 +96,7 @@ CONTEXT assigns no D-NN IDs. Every locked bullet is mapped by source section/ord
 ## Execution dispositions to fill
 
 Background timer/detached-view feasibility and independent production pixels are
-now observed as recorded below. Installed/canonical acceptance still requires
-the settled pair. Retain prior responder/input evidence only where relevant
+now observed as recorded below. Installed/canonical acceptance is established by the final settled pair below. Retain prior responder/input evidence only where relevant
 source is unchanged; revisit on mapping/dispatch/responder/sampling/view
 conversion/layout/package closure/platform/toolchain changes. Physical
 keyboard/scanout/console, other hosts, normal firmware/CD/retail boot/audio remain
@@ -152,7 +151,7 @@ timeout/descendant reap, crash and cleanup-refusal controls also passed. The
 separate production app's explicit background close exited successfully.
 All twelve renewed source bindings and five capture digests were rechecked
 before continuation; this fresh root observation was reused without rerunning
-the smoke. Canonical/installed acceptance remains pending the sequential pair.
+the smoke. At that point canonical/installed acceptance still awaited the sequential pair.
 
 ### First canonical attempt
 
@@ -257,7 +256,7 @@ evidence on package/schema/resource/guest/frame-contract changes. Hardware,
 physical input/scanout and protected-asset observations need separate newly
 authorized access/rights; their absence is not an owner UAT request.
 
-## Settled current acceptance
+## Initial schema-2 acceptance (historical)
 
 After the diagnosed cleanup, the sanitizer-only canonical retest passed in
 **46.908439 seconds**, with installed acceptance in **20.597989 seconds**.
@@ -298,3 +297,9 @@ project-only captures/counters with omitted private streams. T-14-SC introduced
 no package/dependency install. No new network/auth surface or unresolved high
 threat was introduced. Independent review/goal verification follows this plan;
 this execution map does not substitute for those reviews.
+
+## Final current-source acceptance after review fixes
+
+The schema-3 status/shell smoke passed in 2.619959 seconds. Final native/sanitizer canonical commands passed in 25.302024/55.041404 seconds, installed 13.389492/23.323185 seconds. Exactly 31 tests ran in each mode with no failures/skips. Current source, owner/invocation, exact package, native schema 3 and all five PNG structures/dimensions/digests were revalidated. Payload 194458/largest 49491 stays under unchanged 196608/65536 caps. This supersedes the schema 2 currentness wording above; failed and historical attempts remain evidence only of their stated observations.
+
+Review WR-01 is implemented by bounded PNG parsing and valid synthetic/corruption controls. CR-01 is addressed by the final actual pair and current digests in docs/qualification.md. The actual stale ready status was corrected. The raster-only preview warning was contradicted by independent byte decoding: initial/win title and controls regions are identical, with 20999 opaque white shell pixels, so the production cache method was retained. New shell assertions check visible ink for all seven labels. All five edge/nine UI dispositions retain their software versus inherited/physical boundaries. Focused independent re-review and goal verification remain.
