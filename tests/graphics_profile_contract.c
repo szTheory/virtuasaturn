@@ -36,7 +36,8 @@ static int metadata(void)
     CHECK(strcmp(profile.name,"direct-load-vdp1-graphics")==0);
     CHECK(!profile.retail_ipl_available && !profile.firmware_boot_available && !profile.disc_boot_available);
     CHECK(vs_graphics_profile_get(VS_PROFILE_DIRECT_LOAD_GRAPHICS,&info)==VS_OK);
-    CHECK(info.stage==2 && VS_GRAPHICS_STAGE_BASELINE==0);
+    CHECK(info.stage==2 && VS_GRAPHICS_STAGE_BASELINE==0 && VS_GRAPHICS_STAGE_DRAWING==1 &&
+        VS_GRAPHICS_JOB_CHANGED==7 && VS_GRAPHICS_JOB_COMPOSING==8);
     CHECK(info.time_policy==0 && info.time_policy==VS_GRAPHICS_TIME_SYNTHETIC);
     CHECK(info.order_policy==0 && info.order_policy==VS_GRAPHICS_ORDER_INPUT_SMPC_CPU_DEVICE);
     CHECK(info.memory_policy==0 && info.memory_policy==VS_GRAPHICS_MEMORY_LIVE_AFTER_CPU);
@@ -295,18 +296,30 @@ static int composition_latch_live(void)
     return 1;
 }
 
+static void fill_source(uint32_t address,uint32_t value,uint32_t longs);
 static int composition_retention(void)
 {
     /* Valid output first, then a second transaction with independently bad
      * active config, encoded surface, guest code, command, or busy control. */
-    for(unsigned mode=0;mode<12;++mode) {
+    for(unsigned mode=0;mode<14;++mode) {
         vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;vs_video_frame_info info;
         uint8_t *good=malloc(FRAME_BYTES),*pixels=malloc(FRAME_BYTES+2);CHECK(good && pixels);
         compose_scene(mode==5?1:0x83e0);
         composition_wait();put(0x05c00000,0x8000,1);
         for(unsigned field=1;field<16;++field) put(0x05c00000+field*2,0,1);
+        if(mode==12) fill_source(0x05c00000,0,2048);
+        if(mode==12) for(unsigned record=0;record<256;++record) {
+            put(0x05c00000+record*32,0,1);sprite(record,0x400,0x0101,0,0);
+        }
         if(mode==6) put(0x05c00000,1,1);
-        put(0x05d00004,1,1);delay(16);put(0x05d00002,2,1);delay(8);
+        if(mode==13) {
+            put(0x05c00000,0,1);sprite(0,0x100,0x0101,0,0);
+            put(0x05c00020,0x8000,1);
+            for(unsigned field=1;field<16;++field) put(0x05c00020+field*2,0,1);
+        }
+        put(0x05d00004,1,1);
+        if(mode!=12) {
+        delay(mode==13?128:16);put(0x05d00002,2,1);delay(8);
         if(mode==0) put(0x05f80000,0,1);
         if(mode==1) {put(0x05f80020,0,1);put(0x05f80028,0,1);}
         if(mode==2) put(0x05f800e0,0,1);
@@ -318,6 +331,7 @@ static int composition_retention(void)
         put(0x05d00002,3,1);
         if(mode==10) {delay(16);op(0xffff);}
         if(mode==11) put(0x05d00004,1,1);
+        }
         op(0x001b);CHECK(launch(&m));
         do {CHECK(vs_instance_advance(m,1,&r)==VS_OK && !r.fault_kind);
             CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK);
@@ -327,19 +341,21 @@ static int composition_retention(void)
         do {
             CHECK(vs_instance_advance(m,1,&r)==VS_OK && vs_instance_graphics_work_get(m,&w)==VS_OK);
             if(w.job==VS_GRAPHICS_JOB_FETCH) second=1;
-            if(second && w.job!=VS_GRAPHICS_JOB_CHANGED && r.total_ticks%8192==1 && !r.fault_kind) {
+            if(second && w.job!=VS_GRAPHICS_JOB_CHANGED &&
+                (r.total_ticks%8192==1 || w.job==VS_GRAPHICS_JOB_WRITE || w.erase_pixels==1) && !r.fault_kind) {
                 CHECK(vs_instance_copy_video_frame(m,pixels+1,FRAME_BYTES,&info)==VS_OK && info.frame_id==1 &&
                     !memcmp(good,pixels+1,FRAME_BYTES));
             }
             CHECK(r.total_ticks<300000);
         } while(r.stop_reason==VS_ADVANCE_STOP_BUDGET_EXHAUSTED);
         CHECK(second);
-        if(mode<2) {
+        if(mode<2 || mode==13) {
             CHECK(!r.fault_kind && vs_instance_copy_video_frame(m,pixels+1,FRAME_BYTES,&info)==VS_OK && info.frame_id==2);
             if(mode==0) for(unsigned i=0;i<FRAME_BYTES;++i) CHECK(!pixels[i+1]);
             if(mode==1) CHECK(frame_word(pixels+1,2)==0x3e0 && frame_word(pixels+1,8)==0);
         } else {
             CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
+            if(mode==12) CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_LIMIT);
             CHECK(vs_instance_copy_video_frame(m,pixels+1,FRAME_BYTES,&info)==VS_OK && info.frame_id==1 &&
                 !memcmp(good,pixels+1,FRAME_BYTES));
             if(mode==2 || mode==3 || mode==4 || mode==7 || mode==8 || mode==9)
@@ -359,17 +375,28 @@ static int composition_retention(void)
 
 static int composition_cancellation(void)
 {
-    for(unsigned reload=0;reload<2;++reload) {
+    for(unsigned reload=0;reload<4;++reload) {
         vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;vs_video_frame_info info;
-        uint8_t *pixels=malloc(FRAME_BYTES);CHECK(pixels);compose_scene(0x83e0);op(0x001b);CHECK(launch(&m));
+        uint8_t *pixels=malloc(FRAME_BYTES);CHECK(pixels);compose_scene(0x83e0);
+        if(reload>=2) {
+            composition_wait();put(0x05c00000,0x8000,1);
+            for(unsigned field=1;field<16;++field) put(0x05c00000+field*2,0,1);
+            put(0x05d00004,1,1);delay(16);put(0x05d00002,2,1);delay(8);put(0x05d00002,3,1);
+        }
+        op(0x001b);CHECK(launch(&m));
         do {CHECK(vs_instance_advance(m,1,&r)==VS_OK && !r.fault_kind);
             CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK);
-        } while(w.composition_pixels!=17);
-        if(reload) CHECK(vs_instance_load_direct(m,guest,gp,BASE,BASE)==VS_OK);
-        else {CHECK(vs_instance_reset(m)==VS_OK);CHECK(vs_instance_load_direct(m,guest,gp,BASE,BASE)==VS_OK);}
+        } while(w.composition_pixels!=17 || (reload>=2 && w.front_surface!=0));
+        if(reload>=2) CHECK(vs_instance_copy_video_frame(m,pixels,FRAME_BYTES,&info)==VS_OK && info.frame_id==1);
+        if(reload&1U) CHECK(vs_instance_load_direct(m,guest,gp,BASE,BASE)==VS_OK);
+        else {
+            CHECK(vs_instance_reset(m)==VS_OK && vs_instance_copy_video_frame(m,pixels,FRAME_BYTES,&info)==VS_NOT_READY);
+            CHECK(vs_instance_load_direct(m,guest,gp,BASE,BASE)==VS_OK);
+        }
         CHECK(vs_instance_copy_video_frame(m,pixels,FRAME_BYTES,&info)==VS_NOT_READY);
         CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && !w.composition_pixels && !w.total_device_units && w.job==VS_GRAPHICS_JOB_IDLE);
-        CHECK(drain(m,4096,&r) && !r.fault_kind && vs_instance_copy_video_frame(m,pixels,FRAME_BYTES,&info)==VS_OK && info.frame_id==1);
+        CHECK(drain(m,4096,&r) && !r.fault_kind && vs_instance_copy_video_frame(m,pixels,FRAME_BYTES,&info)==VS_OK &&
+            info.frame_id==(reload>=2?2U:1U));
         CHECK(vs_instance_reset(m)==VS_OK && vs_instance_copy_video_frame(m,pixels,FRAME_BYTES,&info)==VS_NOT_READY);
         CHECK(vs_instance_destroy(&m)==VS_OK);free(pixels);
     }
@@ -746,7 +773,7 @@ static int isolated_instances_and_initialization(void)
 int main(void)
 {
     if(!composed_partitions() || !composition_latch_live() || !composition_retention() || !composition_cancellation()) return 1;
-    puts("assertion=composition_cases\nassertion=retention\nassertion=reset_reload_publication\nassertion=composition_limit");
+    puts("assertion=composition_cases\nassertion=retention\nassertion=reset_reload_publication");
     const char *names[]={"profile 4 literal guest marker","exact graphics discovery","bounded calls and atomic outputs","canonical VDP2 and SMPC guest paths","guest drawing erase and ownership tracer","literal row ends overlap and partitions","live command and source sampling","reset reload and CPU fault cancellation","guest and public bus edges","latched malformed commands and truthful sticky faults","explicit transition refusal and CEF BEF","reachable category limits and full extent","isolated canonical instances and initialization"};
     int (*const tests[])(void)={literal_marker,metadata,bounds_and_outputs,bus_baseline,drawing_tracer,drawing_partitions,live_sampling,cancellation_and_cpu_fault,bus_edges,malformed_commands,transitions,reachable_limits,isolated_instances_and_initialization};
     int passed=1;

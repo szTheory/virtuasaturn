@@ -180,6 +180,28 @@ diagnostic_patterns_overlap:
     .endm
     .balign 4
 drawing_start:
+    /* Guest-owned admitted composition tuple. Baseline entry is unchanged. */
+    write_word 0x05f80000,0x8000
+    write_word 0x05f80010,0x44ef
+    write_word 0x05f80012,0xffff
+    write_word 0x05f80020,0x0101
+    write_word 0x05f80028,0x0032
+    write_word 0x05f80078,1
+    write_word 0x05f8007c,1
+    write_word 0x05f800e0,0x0020
+    write_word 0x05f800ec,0
+    write_word 0x05f800f0,2
+    write_word 0x05f800f8,1
+    .set offset,0
+    .rept 5
+    write_word 0x05e00806+offset,0x4210
+    .set offset,offset+2
+    .endr
+    .set offset,0
+    .rept 8
+    write_word 0x05e00c06+offset,0x4210
+    .set offset,offset+2
+    .endr
     .set offset,0
     .rept 32
     copy_long diagnostic_commands+offset,0x05c00000+offset

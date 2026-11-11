@@ -11,9 +11,8 @@ profile-3 rendering is performed by profile 4.
 `vs_graphics_profile_get` copies typed stage, ordering, register and memory
 policies plus the exact bounds below. Drawing and composition are implemented;
 audio, retail IPL, firmware/disc boot, interrupts and hardware timing are
-unavailable. `vs_video_capability(4)` is unavailable/NONE/zero geometry. The
-metadata's eventual RGB555 format and dimensions describe the admitted future
-layout, not available output. This remains a source API with no stable ABI.
+unavailable. `vs_video_capability(4)` reports available RGB555 at 320x224. The
+metadata and copied output use the same geometry. This remains a source API with no stable ABI.
 
 ## Public execution and observation
 
@@ -27,8 +26,9 @@ output; load preserves reset generation. No fixture recognition is used.
 
 The copied frame route validates instance/destination/info pointers, then
 profile, 143360-byte capacity, then overlap of the first 143360 destination
-bytes with the info object. Profile 4 then returns NOT_READY. Both outputs
-remain untouched. Old profiles retain their existing return precedence.
+bytes with the info object. Profile 4 returns NOT_READY until first complete composition; after that
+it copies only the most recently published frame. Refusals leave both outputs
+untouched. Old profiles retain their existing return precedence.
 New graphics metadata/work queries require their pointers first; profiles
 1–3 and unknown IDs are unsupported without writing caller storage.
 
@@ -96,16 +96,17 @@ sources into VDP1 VRAM. Guest framebuffer loads report row-end red/transparent
 words, overlapping green/red and opaque black; independent C literals check
 those reports and the raw drawing-owner surface. The full erase and manual
 change leave the CPU window reading the cleared former front. This is not a
-read of the current display surface. Composition/publication remains
-**pending Phase 13**. The original-game fixture is unchanged.
+read of the current display surface. The entry now sets up the admitted VDP2
+tuple and background, then drains composition to complete public output. The original-game fixture is unchanged.
 
-The current twice-built image is 2816 bytes; exact source/product digests and
+The current twice-built image is 3488 bytes; exact source/product digests and
 bounds remain authoritative in the manifest. All four chunk patterns consume
-197346 CPU attempts/ticks and 131164 device units: 64 command words, 20 source
-reads, 8 drawing writes and 131072 erase pixels. Calls/ticks are bounded separately
+197538 CPU attempts, 269196 synthetic ticks and 202844 device units: 64 command
+words, 20 source reads, 8 drawing writes, 131072 erase pixels and 71680
+composition pixels. Calls/ticks are bounded separately
 from CPU work. A public variant observes the first next-start fetch with CEF=0,
-BEF=1, before END can set CEF again. Complete video remains unavailable with
-untouched output canaries throughout.
+BEF=1, before END can set CEF again, while the completed frame retains identity1.
+The baseline entry continues to check unavailable output without drawing.
 
 | Active vector | Assertion owner observed by the bounded runner |
 |---|---|
@@ -116,6 +117,9 @@ untouched output canaries throughout.
 | Live command/source before/after-read mutations | `graphics_profile_contract`: `live_sampling` |
 | Sleep drainage, transition refusals and full erase | `graphics_profile_contract`: `transitions` |
 | Reset/reload during fetch/write/erase, CPU fault ordering | `graphics_profile_contract`: `cancellation_and_cpu_fault` |
+| Composed RGB black/transparency and row-end output | Diagnostic `composed_literals` |
+| Last-good retention, cancellation and live controls | Public engine `composition_retention`, `composition_cancellation`, `composition_latch_live` |
+| Numerical composition/transaction/identity limits | Private `composition_numerical_limits`; actual cap completion stays public |
 | Reachable record/read exhaustion, full extent and derived bounds | `graphics_profile_contract`: `reachable_limits` |
 
 The runner requires exact successful child records and each active vector's
@@ -123,8 +127,9 @@ named owner; literal-file status alone cannot establish execution. Real
 wrong-marker and wrong-pixel children must return dedicated mismatch signals.
 Missing/malformed/duplicate/altered vectors, false composition/owner/success
 claims, missing observations, timeout, output overflow, child exit/crash, launch
-failure and reap failure are separately rejected. Retained Phase 13 cases remain
-pending and contribute no composition coverage. Diagnostic-source runtime loops
+failure and reap failure are separately rejected. Phase 13 composed literals
+require the diagnostic composed assertion; retention/reset require public engine
+assertions, and numerical exhaustion requires the separate overflow child. Diagnostic-source runtime loops
 are bounded waits under model policy, not a hardware timing measurement.
 
 Focused headless verification uses `vdp1_diagnostic_baseline` for the preserved
@@ -170,7 +175,7 @@ word count. Writes cannot exceed reads; erase cannot exceed 512×256. Exact
 plus 32 pixels reach 131072 reads (and writes if opaque). Transparent sources
 reach the read cap independently. These relationships and the category-sum
 identity bound total work by 468992; an independent aggregate-overrun guest is
-unreachable. The 71680 composition allowance is reserved for Phase 13.
+unreachable. The visible crop requires exactly 71680 charged composition units.
 
 ## Implemented VDP1 engine admission
 

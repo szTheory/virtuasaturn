@@ -16,6 +16,8 @@ static uint8_t fixture[VS_DIRECT_LOAD_IMAGE_CAPACITY];
 static size_t fixture_size;
 static int drawing_mode, wrong_pixel, pixel_mismatch;
 static int wrong_overlap_source, wrong_overlap_position, overlap_mismatch;
+static int wrong_composed, composed_mismatch;
+static int missing_completion, completion_mismatch;
 static int no_frame(vs_instance *machine);
 
 static unsigned word(const uint8_t *bytes)
@@ -76,20 +78,21 @@ static int lifecycle_observations(void)
     /* Public variant: replace terminal SLEEP with BRA to an appended literal
      * PTMR start. Observe the very first fetch before END can set CEF again. */
     uint8_t restart[VS_DIRECT_LOAD_IMAGE_CAPACITY]; memcpy(restart,fixture,fixture_size);
-    CHECK(fixture_size==0xb00);
-    restart[0xae6]=0xa0; restart[0xae7]=0x0b;
-    const uint8_t start[]={0xd1,1,0xe0,1,0x21,1,0,0x1b,5,0xd0,0,4};
+    CHECK(fixture_size==0xda0);
+    restart[0xd86]=0xa0; restart[0xd87]=0x0b;
+    const uint8_t start[]={0xd2,3,0xe3,0,0x72,0xff,0x32,0x30,0x8b,0xfc,0xa0,3,0,9,0,9,0,0,0x5d,0xc0,0xd1,1,0xe0,1,0x21,1,0,0x1b,5,0xd0,0,4};
     memcpy(restart+fixture_size,start,sizeof start);
     CHECK(vs_instance_load_direct(m,restart,fixture_size+sizeof start,BASE,0x06004230)==VS_OK);
     unsigned calls;
-    for(calls=0;calls<220000;++calls) {
+    for(calls=0;calls<320000;++calls) {
         CHECK(vs_instance_advance(m,1,&r)==VS_OK && !r.fault_kind);
         CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK);
         if(w.edsr==1) break;
     }
-    CHECK(calls<220000 && w.job==VS_GRAPHICS_JOB_FETCH && w.command_words==1 &&
+    CHECK(calls<320000 && w.job==VS_GRAPHICS_JOB_FETCH && w.command_words==1 &&
         w.front_surface==1 && !w.drawing_surface && !w.erase_pixels && !w.source_reads);
-    CHECK(no_frame(m));
+    uint8_t frame[FRAME_BYTES];vs_video_frame_info info;
+    CHECK(vs_instance_copy_video_frame(m,frame,sizeof frame,&info)==VS_OK && info.frame_id==1);
     CHECK(vs_instance_destroy(&m)==VS_OK);
     puts("assertion=idle_incomplete_END\nassertion=start_latches"); return 1;
 }
@@ -111,8 +114,8 @@ static int drawing_partition(const uint64_t *chunks, size_t count)
         CHECK(w.total_cpu_attempts==cpu && w.total_device_units==units &&
             w.last_device_units<=chunk && r.total_ticks==ticks && r.total_instructions==cpu);
         CHECK(w.command_words>=16*w.command_records && w.drawing_writes<=w.source_reads &&
-            w.erase_pixels<=131072 && !w.composition_pixels &&
-            w.transaction_units==w.command_words+w.source_reads+w.drawing_writes+w.erase_pixels);
+            w.erase_pixels<=131072 && w.composition_pixels<=71680 &&
+            w.transaction_units==w.command_words+w.source_reads+w.drawing_writes+w.erase_pixels+w.composition_pixels);
         if(w.edsr==2 && w.drawing_surface==1) {
             memset(guarded,0xa5,sizeof guarded);
             CHECK(vs_instance_read_memory(m,0x05c80c06,guarded+1,16)==VS_OK &&
@@ -131,20 +134,34 @@ static int drawing_partition(const uint64_t *chunks, size_t count)
             CHECK(memcmp(guarded+1,row,sizeof row)==0);
             observed=1;
         }
-        CHECK(++calls<=220000 && ticks<=220000 && cpu<=210000);
+        CHECK(++calls<=320000 && ticks<=320000 && cpu<=210000);
         vs_advance_result zero;
         CHECK(vs_instance_advance(m,0,&zero)==VS_OK && !zero.consumed_ticks);
         CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && !w.last_device_units && !w.last_cpu_attempts);
     } while(r.stop_reason!=VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    if(w.job!=VS_GRAPHICS_JOB_CHANGED || w.composition_pixels!=71680) {
+        completion_mismatch=1;fputs("composition_completion_missing\n",stderr);vs_instance_destroy(&m);return 0;
+    }
     CHECK(observed && w.job==VS_GRAPHICS_JOB_CHANGED && w.front_surface==1 && !w.drawing_surface &&
         w.edsr==2 && w.command_records==4 && w.command_words==64 && w.source_reads==20 &&
-        w.drawing_writes==8 && w.erase_pixels==131072 && units==131164);
+        w.drawing_writes==8 && w.erase_pixels==131072 && w.composition_pixels==71680 && units==202844);
     CHECK(vs_instance_read_memory(m,0x06020300,report,sizeof report)==VS_OK);
     for(size_t i=0;i<sizeof expected/sizeof expected[0];++i)
         CHECK(((uint16_t)report[i*2]<<8|report[i*2+1])==expected[i]);
     CHECK(vs_instance_read_memory(m,0x05c80c06,guarded,16)==VS_OK);
     for(size_t i=0;i<16;++i) CHECK(!guarded[i]);
-    CHECK(no_frame(m));
+    uint8_t frame[FRAME_BYTES+2];vs_video_frame_info info;
+    memset(frame,0xa5,sizeof frame);
+    CHECK(vs_instance_copy_video_frame(m,frame+1,FRAME_BYTES,&info)==VS_OK && info.frame_id==1 &&
+        frame[0]==0xa5 && frame[FRAME_BYTES+1]==0xa5);
+    const unsigned end_row[]={0x1f,0x4210,0x4210,0x4210,0x4210};
+    const unsigned overlap_row[]={0x3e0,0x1f,0,0x1f,0x3e0,0x4210,0,0x4210};
+    if(word(frame+1+(2*320+4)*2)!=0x4210) {
+        composed_mismatch=1;fputs("composed_pixel_mismatch\n",stderr);vs_instance_destroy(&m);return 0;
+    }
+    for(unsigned i=0;i<5;++i) CHECK(word(frame+1+(2*320+3+i)*2)==end_row[i]);
+    for(unsigned i=0;i<8;++i) CHECK(word(frame+1+(3*320+3+i)*2)==overlap_row[i]);
+    CHECK(word(frame+1+319*2)==0 && word(frame+1+320*2)==0);
     printf("drawing_observation cpu=%llu ticks=%llu units=%llu\n",
         (unsigned long long)cpu,(unsigned long long)ticks,(unsigned long long)units);
     CHECK(vs_instance_destroy(&m)==VS_OK); return 1;
@@ -230,8 +247,8 @@ static int baseline(void)
     CHECK(vs_profile_get(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &profile) == VS_OK &&
           strcmp(profile.name, "direct-load-vdp1-graphics") == 0);
     CHECK(vs_graphics_profile_get(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &graphics) == VS_OK &&
-          graphics.stage == VS_GRAPHICS_STAGE_DRAWING && graphics.drawing_implemented &&
-          !graphics.composition_implemented && graphics.ticks_per_call == 4096);
+          graphics.stage == VS_GRAPHICS_STAGE_COMPOSITION && graphics.drawing_implemented &&
+          graphics.composition_implemented && graphics.ticks_per_call == 4096);
     const uint64_t one[] = {1}, eight[] = {8}, max[] = {4096}, irregular[] = {3,1,17,2,31};
     return partition(one, 1) && partition(eight, 1) && partition(max, 1) && partition(irregular, 5);
 }
@@ -313,6 +330,8 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--wrong-pixel") == 0) wrong_pixel = 1;
         else if (strcmp(argv[i], "--wrong-overlap-source") == 0) wrong_overlap_source = 1;
         else if (strcmp(argv[i], "--wrong-overlap-position") == 0) wrong_overlap_position = 1;
+        else if (strcmp(argv[i], "--wrong-composed") == 0) wrong_composed = 1;
+        else if (strcmp(argv[i], "--missing-completion") == 0) missing_completion = 1;
         else { fputs("invalid_arguments\n", stderr); return 2; }
     }
     if (!path) { fputs("fixture_required\n", stderr); return 2; }
@@ -328,12 +347,24 @@ int main(int argc, char **argv)
         /* Mutate actual guest command literals, never the expected pixel oracle. */
         if(wrong_overlap_source) fixture[0x189]=0x40;
         if(wrong_overlap_position) fixture[0x18d]=4;
+        if(missing_completion) {
+            if(word(fixture+0xd44)!=0x2101) return 2;
+            fixture[0xd44]=0;fixture[0xd45]=9; /* Omit actual FBCR change. */
+        }
+        if(wrong_composed) {
+            /* Corrupt an actual guest background literal, keeping the
+             * independently authored composed-pixel oracle unchanged. */
+            for(size_t i=0;i+4<=fixture_size;i+=4)
+                if(!memcmp(fixture+i,"\x00\x00\x42\x10",4)) {fixture[i+3]^=1;}
+        }
         const int ok=drawing();
+        if(composed_mismatch) return 45;
+        if(completion_mismatch) return 46;
         if(pixel_mismatch) return 43;
         if(overlap_mismatch) return 44;
         if(!ok) return 1;
         if(!lifecycle_observations()) return 1;
-        puts("VDP1 diagnostic drawing passed\nassertion=surface_literals\nassertion=second_source_overlap\nassertion=guest_reports\nassertion=erase_change\nassertion=work_partitions\ndrawing_assertions=active_phase_12\ncomposition_assertions=pending_phase_13");
+        puts("VDP1 diagnostic drawing passed\nassertion=surface_literals\nassertion=second_source_overlap\nassertion=guest_reports\nassertion=erase_change\nassertion=work_partitions\nassertion=composed_literals\ndrawing_assertions=active_phase_12\ncomposition_assertions=active_phase_13");
         return 0;
     }
     if(wrong_pixel) return 2;
@@ -344,6 +375,6 @@ int main(int argc, char **argv)
     const int second = boundaries();
     printf("%s 2 - copied admission and bounded refusal preservation\n", second ? "ok" : "not ok");
     if (!(first && second)) return 1;
-    puts("VDP1 diagnostic baseline passed\ndrawing_assertions=not_executed_baseline\ncomposition_assertions=pending_phase_13");
+    puts("VDP1 diagnostic baseline passed\ndrawing_assertions=not_executed_baseline\ncomposition_assertions=not_executed_baseline");
     return 0;
 }

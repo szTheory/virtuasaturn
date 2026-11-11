@@ -69,7 +69,7 @@ SCHEDULED_CASES = {
                                "source_pixels_per_sprite": 65536, "source_reads_per_list": 131072,
                                "drawing_writes_per_list": 131072, "erase_pixels_per_transaction": 131072,
                                "units_per_transaction": 468992},
-                     "expected": "reachable command/read exhaustion and full erase; words=16*records when complete; writes<=reads; erase<=131072; total=sum categories<=468992; composition 71680 pending Phase 13"}),
+                     "expected": "reachable command/read exhaustion and full erase; words=16*records when complete; writes<=reads; erase<=131072; total=sum categories<=468992; composition cap independently covered by Phase 13 assertions"}),
     "composition_limit": (13, {"input": {"composition_pixels_per_transaction": 71680,
                                           "units_per_transaction": 468992},
                                 "expected": "composition category and cumulative transaction exhaustion retain frame"}),
@@ -90,6 +90,9 @@ OWNERS = {
     "sleep_drain": "engine:explicit transition refusal and CEF BEF",
     "reset_reload": "engine:reset reload and CPU fault cancellation",
     "limits": "engine:reachable category limits and full extent",
+    "retention": "engine:retention",
+    "reset_reload_publication": "engine:reset_reload_publication",
+    "composition_limit": "overflow:composition_limits",
 }
 ENGINE_NAMES = ["profile 4 literal guest marker", "exact graphics discovery",
     "bounded calls and atomic outputs", "canonical VDP2 and SMPC guest paths",
@@ -151,10 +154,10 @@ def check_group(record: dict, key: str, cases: dict, phase: int) -> None:
     require(set(ids) == set(cases), "vectors_structure:" + key)
     for case in group:
         require(case.get("activation_phase") == phase and case.get("status") ==
-                ("active_phase_12" if phase == 12 else "pending_phase_13"),
+                f"active_phase_{phase}",
                 "vectors_activation:" + case["id"])
-        if phase == 12:
-            require(case.get("assertion_owner") == OWNERS[case["id"]], "vectors_owner:" + case["id"])
+        owner = "diagnostic:composed_literals" if key == "composition_cases" else OWNERS[case["id"]]
+        require(case.get("assertion_owner") == owner, "vectors_owner:" + case["id"])
         require(case.get("literal_case") == cases[case["id"]], "vectors_literal:" + case["id"])
         require(isinstance(case.get("derivation"), str) and len(case["derivation"]) >= 20,
                 "vectors_derivation:" + case["id"])
@@ -165,7 +168,7 @@ def validate_vectors(record: dict) -> None:
     require(record.get("expectation_origin") == "independent_literals_and_approved_model_policy",
             "vectors_origin")
     require(record.get("execution_status") == {"baseline": "active_phase_11", "drawing": "active_phase_12",
-                                               "composition": "pending_phase_13"}, "vectors_activation")
+                                               "composition": "active_phase_13"}, "vectors_activation")
     require(record.get("formats") == {"surface": "VDP1 RGB bit 15 retained; 0000 transparent; 8000 opaque black",
                                      "output": "RGB555 bit 15 cleared after priority/composition"}, "vectors_formats")
     check_group(record, "surface_cases", SURFACE_CASES, 12)
@@ -221,7 +224,9 @@ def drawing_measurement(manifest: dict) -> bytes:
             len(execution["drawing_behavior"]) >= 20, "manifest_drawing_measurements")
     # Counts are compared with real public observations in every partition.
     # Approved counts/behavior are independently admitted by the fixture builder.
-    return f"drawing_observation cpu={cpu} ticks={cpu} units={units}".encode()
+    ticks = execution.get("drawing_observed_ticks")
+    require(type(ticks) is int and cpu <= ticks <= 320000, "manifest_drawing_measurements")
+    return f"drawing_observation cpu={cpu} ticks={ticks} units={units}".encode()
 
 
 def validate_drawing(process: dict, record: dict, manifest: dict) -> set[str]:
@@ -230,8 +235,8 @@ def validate_drawing(process: dict, record: dict, manifest: dict) -> set[str]:
         [overlap_observation(record), drawing_measurement(manifest)]*4 + [
         b"assertion=idle_incomplete_END", b"assertion=start_latches", b"VDP1 diagnostic drawing passed",
         b"assertion=surface_literals", b"assertion=second_source_overlap", b"assertion=guest_reports", b"assertion=erase_change",
-        b"assertion=work_partitions", b"drawing_assertions=active_phase_12",
-        b"composition_assertions=pending_phase_13"] and not process["stderr"], "drawing_output")
+        b"assertion=work_partitions", b"assertion=composed_literals", b"drawing_assertions=active_phase_12",
+        b"composition_assertions=active_phase_13"] and not process["stderr"], "drawing_output")
     return {"diagnostic:" + line.decode().split("=", 1)[1]
             for line in process["stdout"].splitlines() if line.startswith(b"assertion=")}
 
@@ -239,15 +244,27 @@ def validate_drawing(process: dict, record: dict, manifest: dict) -> set[str]:
 def validate_engine(process: dict) -> set[str]:
     validate_process(process)
     validate_exit(process, "engine_exit")
-    expected = ["TAP version 13", "1..13"] + [
+    assertions = ["composition_cases", "retention", "reset_reload_publication"]
+    expected = ["assertion=" + name for name in assertions] + ["TAP version 13", "1..13"] + [
         f"ok {i} - {name}" for i, name in enumerate(ENGINE_NAMES, 1)] + ["graphics_profile_contract: PASS"]
     require(process["stdout"].splitlines() == [line.encode() for line in expected] and
             not process["stderr"], "engine_output")
-    return {"engine:" + name for name in ENGINE_NAMES}
+    return {"engine:" + name for name in ENGINE_NAMES + assertions}
+
+
+def validate_overflow(process: dict) -> set[str]:
+    validate_process(process)
+    validate_exit(process, "overflow_exit")
+    require(process["stdout"].splitlines() == [b"TAP version 13", b"1..3",
+        b"ok 1 - full budget overflow atomicity and exact integer limits",
+        b"ok 2 - sleeping CPU drains real input and SMPC work",
+        b"ok 3 - composition category transaction and identity limits preserve publication",
+        b"graphics_work_overflow: PASS"] and not process["stderr"], "overflow_output")
+    return {"overflow:composition_limits"}
 
 
 def validate_active(record: dict, observed: set[str]) -> None:
-    for key in ("surface_cases", "lifecycle_cases", "scheduled_phase_12"):
+    for key in ("surface_cases", "lifecycle_cases", "scheduled_phase_12", "composition_cases", "scheduled_phase_13"):
         for case in record[key]:
             require(case["assertion_owner"] in observed, "active_unobserved:" + case["id"])
 
@@ -257,7 +274,7 @@ def validate_baseline(process: dict) -> None:
     require(process["stdout"].splitlines() == [b"TAP version 13", b"1..2",
         b"ok 1 - diagnostic baseline independent marker", b"ok 2 - copied admission and bounded refusal preservation",
         b"VDP1 diagnostic baseline passed", b"drawing_assertions=not_executed_baseline",
-        b"composition_assertions=pending_phase_13"] and not process["stderr"], "baseline_output")
+        b"composition_assertions=not_executed_baseline"] and not process["stderr"], "baseline_output")
 
 
 def expect_rejected(action, predicate: str) -> None:
@@ -326,7 +343,7 @@ def manifest_controls(manifest: dict, drawing: dict, record: dict) -> None:
             require(duplicate != raw and json.loads(duplicate) == manifest, "invalid_manifest_duplicate_control")
             path.write_text(duplicate, encoding="utf-8")
             expect_rejected(lambda: load_json_record(path, "manifest"), "manifest_duplicate_json_key")
-    for field in ("drawing_observed_dispatches", "drawing_observed_device_units"):
+    for field in ("drawing_observed_dispatches", "drawing_observed_device_units", "drawing_observed_ticks"):
         changed = copy.deepcopy(manifest)
         changed["execution_contract"][field] += 1
         expect_rejected(lambda: validate_drawing(drawing, record, changed), "drawing_output")
@@ -380,6 +397,7 @@ def main() -> int:
     parser.add_argument("--runner")
     parser.add_argument("--fixture")
     parser.add_argument("--engine-runner")
+    parser.add_argument("--overflow-runner")
     parser.add_argument("--vectors", type=Path, required=True)
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--vectors-only", action="store_true")
@@ -396,7 +414,7 @@ def main() -> int:
             print("TAP version 13\n1..1")
             print(("ok" if ok else "not ok") + " 1 - retained independent surface literals")
             return 0 if ok else 1
-        require(bool(args.runner and args.fixture and args.engine_runner and args.manifest), "runner_and_fixture_required")
+        require(bool(args.runner and args.fixture and args.engine_runner and args.overflow_runner and args.manifest), "runner_and_fixture_required")
         manifest = load_json_record(args.manifest, "manifest")
         validate_vectors(record)
         correct = run_contract(args.runner, args.fixture)
@@ -405,6 +423,8 @@ def main() -> int:
         observed = validate_drawing(drawing, record, manifest)
         engine = collect([args.engine_runner], deadline=5)
         observed |= validate_engine(engine)
+        overflow = collect([args.overflow_runner], deadline=5)
+        observed |= validate_overflow(overflow)
         validate_active(record, observed)
         negative = run_contract(args.runner, args.fixture, "--wrong-marker")
         require(negative["return_code"] == 42 and negative["stderr"] == b"literal_marker_mismatch\n" and
@@ -418,11 +438,26 @@ def main() -> int:
             require(changed_guest["return_code"] == 44 and not changed_guest["stdout"] and
                     changed_guest["stderr"] == b"overlap_provenance_mismatch\n",
                     "wrong_guest_overlap_classification:" + flag)
+        bad_composition = run_contract(args.runner, args.fixture, "--drawing", "--wrong-composed")
+        require(bad_composition["return_code"] == 45 and
+                bad_composition["stderr"] == b"composed_pixel_mismatch\n", "wrong_composed_classification")
+        incomplete = run_contract(args.runner, args.fixture, "--drawing", "--missing-completion")
+        require(incomplete["return_code"] == 46 and
+                incomplete["stderr"] == b"composition_completion_missing\n", "missing_completion_classification")
+        expect_rejected(lambda: validate_drawing({**drawing,
+            "stdout": drawing["stdout"].replace(b"assertion=composed_literals\n", b"")}, record, manifest),
+            "drawing_output")
+        expect_rejected(lambda: validate_active(record, observed - {"diagnostic:composed_literals"}),
+                        "active_unobserved:black_transparency")
+        expect_rejected(lambda: validate_active(record, observed - {"overflow:composition_limits"}),
+                        "active_unobserved:composition_limit")
+        expect_rejected(lambda: validate_overflow({**overflow, "stdout": b"graphics_work_overflow: PASS\n"}),
+                        "overflow_output")
         mutation_controls(record, correct)
         manifest_controls(manifest, drawing, record)
         process_controls(drawing, engine, record, manifest)
         print("VDP1 diagnostic contract passed; actual baseline/drawing, public engine observations and rejection controls verified.")
-        print("drawing=active_phase_12 composition=pending_phase_13")
+        print("drawing=active_phase_12 composition=active_phase_13")
         return 0
     except Rejected as error:
         print("VDP1 diagnostic runner: " + str(error), file=sys.stderr)

@@ -5,7 +5,7 @@
   "execution_status": {
     "baseline": "active_phase_11",
     "drawing": "active_phase_12",
-    "composition": "pending_phase_13"
+    "composition": "active_phase_13"
   },
   "formats": {
     "surface": "VDP1 RGB bit 15 retained; 0000 transparent; 8000 opaque black",
@@ -127,7 +127,7 @@
     {
       "id": "black_transparency",
       "activation_phase": 13,
-      "status": "pending_phase_13",
+      "status": "active_phase_13",
       "literal_case": {
         "surface": [
           "8000",
@@ -139,12 +139,13 @@
           "4210"
         ]
       },
-      "derivation": "Admitted SPCLMD=1, SPTYPE=0, sprite priority 2 over NBG0 priority 1: opaque black becomes output 0000, transparent surface reveals B=4210. Clear RGB bit 15 only after transparency/priority."
+      "derivation": "Admitted SPCLMD=1, SPTYPE=0, sprite priority 2 over NBG0 priority 1: opaque black becomes output 0000, transparent surface reveals B=4210. Clear RGB bit 15 only after transparency/priority.",
+      "assertion_owner": "diagnostic:composed_literals"
     },
     {
       "id": "second_end_code",
       "activation_phase": 13,
-      "status": "pending_phase_13",
+      "status": "active_phase_13",
       "literal_case": {
         "surface": [
           "801f",
@@ -162,7 +163,8 @@
           "4210"
         ]
       },
-      "derivation": "Combine the independent second-end-code surface with the admitted priority tuple: red becomes 001f, and all four transparent surface positions reveal literal NBG0 B=4210."
+      "derivation": "Combine the independent second-end-code surface with the admitted priority tuple: red becomes 001f, and all four transparent surface positions reveal literal NBG0 B=4210.",
+      "assertion_owner": "diagnostic:composed_literals"
     }
   ],
   "lifecycle_cases": [
@@ -369,7 +371,7 @@
           "erase_pixels_per_transaction": 131072,
           "units_per_transaction": 468992
         },
-        "expected": "reachable command/read exhaustion and full erase; words=16*records when complete; writes<=reads; erase<=131072; total=sum categories<=468992; composition 71680 pending Phase 13"
+        "expected": "reachable command/read exhaustion and full erase; words=16*records when complete; writes<=reads; erase<=131072; total=sum categories<=468992; composition cap independently covered by Phase 13 assertions"
       },
       "derivation": "Finite quotas are model policy. 504x130=65520 fits, 504x131=66024 is refused; 65536 cannot be encoded exactly. Actual max/exhaustion and derived bounds replace unreachable independent overruns.",
       "assertion_owner": "engine:reachable category limits and full extent"
@@ -379,7 +381,7 @@
     {
       "id": "retention",
       "activation_phase": 13,
-      "status": "pending_phase_13",
+      "status": "active_phase_13",
       "literal_case": {
         "input": [
           "incomplete draw",
@@ -392,22 +394,24 @@
           "frame_identity": "unchanged"
         }
       },
-      "derivation": "Approved atomic publication policy retains completed frame bytes and identity through partial or failed work. This is scheduled public-output evidence, not a Phase 11 pass."
+      "derivation": "Approved atomic publication policy retains completed frame bytes and identity through partial or failed work. This is scheduled public-output evidence, not a Phase 11 pass.",
+      "assertion_owner": "engine:retention"
     },
     {
       "id": "reset_reload_publication",
       "activation_phase": 13,
-      "status": "pending_phase_13",
+      "status": "active_phase_13",
       "literal_case": {
         "input": "reset or load during pending composition",
         "expected": "staged frame canceled; stale output unavailable"
       },
-      "derivation": "Approved reset/load cancellation discards private staged composition and invalidates stale output; future public copy must observe NOT_READY."
+      "derivation": "Approved reset/load cancellation discards private staged composition and invalidates stale output; future public copy must observe NOT_READY.",
+      "assertion_owner": "engine:reset_reload_publication"
     },
     {
       "id": "composition_limit",
       "activation_phase": 13,
-      "status": "pending_phase_13",
+      "status": "active_phase_13",
       "literal_case": {
         "input": {
           "composition_pixels_per_transaction": 71680,
@@ -415,7 +419,8 @@
         },
         "expected": "composition category and cumulative transaction exhaustion retain frame"
       },
-      "derivation": "Approved 320x224 crop costs 71680 composition units; total 468992 includes command/source/write/erase/compose charges. Future independent category/total exhaustion checks retain publication."
+      "derivation": "Approved 320x224 crop costs 71680 composition units; total 468992 includes command/source/write/erase/compose charges. Future independent category/total exhaustion checks retain publication.",
+      "assertion_owner": "overflow:composition_limits"
     }
   ],
   "diagnostic_owned_sequence": {
@@ -428,5 +433,5 @@
     "original_game": "unchanged_separate_fixture",
     "execution": "active_phase_12"
   },
-  "evidence_limits": "Active cases require actual named public C assertions observed by the runner. Composition remains pending Phase 13. Local-use authority and undecided redistribution are recorded once in manifest.json."
+  "evidence_limits": "Active cases require observed named public assertions; unreachable numerical composition/identity limits have a separate private overflow owner. Local-use authority and undecided redistribution remain in manifest.json."
 }

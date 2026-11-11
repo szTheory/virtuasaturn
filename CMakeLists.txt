@@ -253,10 +253,11 @@ if(BUILD_TESTING)
         --fixture "${VDP1_DIAGNOSTIC_FIXTURE}" --drawing)
     set_tests_properties(vdp1_diagnostic_drawing PROPERTIES TIMEOUT 10
         PASS_REGULAR_EXPRESSION "VDP1 diagnostic drawing passed")
-    add_dependencies(vdp1_diagnostic_contract graphics_profile_contract)
+    add_dependencies(vdp1_diagnostic_contract graphics_profile_contract graphics_work_overflow)
     add_test(NAME vdp1_diagnostic_contract COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/vdp1_diagnostic_contract_runner.py"
         --runner $<TARGET_FILE:vdp1_diagnostic_contract> --fixture "${VDP1_DIAGNOSTIC_FIXTURE}"
+        --overflow-runner $<TARGET_FILE:graphics_work_overflow>
         --engine-runner $<TARGET_FILE:graphics_profile_contract>
         --manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/vdp1-diagnostic/manifest.json"
         --vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/vdp1-diagnostic/expected-vectors.json")

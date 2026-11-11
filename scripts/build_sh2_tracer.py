@@ -647,14 +647,10 @@ VDP1_BASELINE_OUTPUT = {
     "report": ["f1", "02", "ff", "ff"], "sr": "cc", "sf": "00",
     "vram_word": "001f", "tvmd_word": "0000",
     "result_bytes": "5653443142415345f102ffffcc00001f00000000",
-    "drawing_assertions": "active_phase_12", "composition_assertions": "pending_phase_13",
+    "drawing_assertions": "active_phase_12", "composition_assertions": "active_phase_13",
 }
-VDP1_PRODUCT_IDENTITY = {'program_bin_bytes': 2816, 'program_bin_sha256': 'f5aa865c7b75dc34b44c86f9fa42eadec7a86d89c2cc81e02340c9409c7e3e68', 'program_elf_sha256': 'ac356a8a3770eb7570719f1bcfa6d35e631c5593720e08c8831183a8d4e59b3c'}
-VDP1_DRAWING_MEASUREMENTS = {
-    "drawing_observed_dispatches": 197346,
-    "drawing_observed_device_units": 131164,
-    "drawing_behavior": "Copies three normal commands plus END and three separately authored sources; finite draw wait; guest raw framebuffer/EDSR reports; full manual front erase; finite 65536-iteration three-instruction erase wait; manual change; reports erased current drawing owner and unchanged CEF. Composition unavailable.",
-}
+VDP1_PRODUCT_IDENTITY = {'program_bin_bytes': 3488, 'program_bin_sha256': '35d47a13597fc27c51dc5ee34907152e12968df1e0c67092ffbbdb8ff4265095', 'program_elf_sha256': 'b8bc9c36e85d0e758f0652aa56c2cbd2eb78bf2083d9924e7613ef079a0698d2'}
+VDP1_DRAWING_MEASUREMENTS = {'drawing_observed_dispatches': 197538, 'drawing_observed_ticks': 269196, 'drawing_observed_device_units': 202844, 'drawing_behavior': 'Copies three original normal commands plus END and independent overlap sources; guest configures admitted VDP2 tuple and literal background; finite draw and full erase waits; manual change; complete charged composition drains during SLEEP.'}
 
 VDP1_LITERALS = [
     {"address": "0x06004160", "bytes": "00000000002800000040010100030002"},
@@ -698,9 +694,9 @@ def validate_vdp1_manifest(manifest: dict[str, object], source: bytes, linker: b
             execution.get("max_per_advance_dispatches") == 4096 and
             execution.get("exact_attempted_instructions") == 75 and
             execution.get("drawing_entry") == "0x06004230" and
-            execution.get("drawing_code_end") == "0x06004ae8" and
+            execution.get("drawing_code_end") == "0x06004d88" and
             execution.get("drawing_max_attempted_instructions") == 210000 and
-            execution.get("drawing_max_ticks") == 220000 and
+            execution.get("drawing_max_ticks") == 320000 and
             execution.get("baseline_code_end") == "0x06004096", "vdp1_execution_bound_mismatch")
     for field, expected in VDP1_DRAWING_MEASUREMENTS.items():
         require(type(execution.get(field)) is type(expected) and execution[field] == expected,
@@ -725,12 +721,12 @@ def verify_vdp1_product(directory: Path, manifest: dict[str, object],
             symbols.get("diagnostic_commands") == 0x06004160 and
             symbols.get("diagnostic_patterns") == 0x060041e0 and
             symbols.get("drawing_start") == 0x06004230 and
-            symbols.get("drawing_code_end") == 0x06004ae8, "vdp1_named_symbol_mismatch")
+            symbols.get("drawing_code_end") == 0x06004d88, "vdp1_named_symbol_mismatch")
     drawing = [item for item in parse_listing(bounded_text(directory / "program.lst"))
-               if 0x06004230 <= item["address"] < 0x06004ae8]
+               if 0x06004230 <= item["address"] < 0x06004d88]
     for opcode in (0x6012, 0x2102, 0x6011, 0x2101, 0x72ff, 0x3230, 0x001b):
         require(any(item["word"] == opcode for item in drawing), "vdp1_drawing_opcode_missing")
-    require(binary[0xae6:0xae8] == bytes.fromhex("001b"), "vdp1_drawing_terminal_sleep")
+    require(binary[0xd86:0xd88] == bytes.fromhex("001b"), "vdp1_drawing_terminal_sleep")
     validate_sections(bounded_text(directory / "sections.txt"), layout)
     validate_load_segment(header, len(binary))
     instructions = [item for item in parse_listing(bounded_text(directory / "program.lst"))
