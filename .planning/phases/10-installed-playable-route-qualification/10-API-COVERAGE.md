@@ -1,0 +1,7 @@
+# Phase 10 — API and source-compatibility coverage
+
+No new external API integration or public C symbol is introduced. Phase 10 copies the existing production AppKit consumer and public game/diagnostic consumers; system-framework use and UI design remain the reviewed Phase 9 route. The public header/API policy and generic core are unchanged by this phase.
+
+The current final canonical native/sanitizer pair retains lifecycle/profile/output, execution/overflow, direct/shared machine, logical input/video, media and unsupported persistence/refusal checks. The relocated public consumer independently repeats the applicable copied-load/advance/read/frame/input and lifecycle/refusal behavior against installed headers/archive; game/native records exercise the named playable subset. Real missing/restored metadata/header/archive controls prevent a source-tree fallback claim. Release/NDEBUG consumer compilation and actual sanitizer compilation/link/archive identities are inspected. No source-compatible or hardware/API behavior beyond these observations is inferred. Stable ABI, LibFuturo fit and broader device/media support remain unclaimed.
+
+This is semantic source/API review plus linked automated behavior, not an automated proof of documentation. The authoritative API policy remains `docs/api-contract.md`; actual test coverage and narrow-copy scope are recorded by the final canonical reports and `10-VALIDATION.md`.

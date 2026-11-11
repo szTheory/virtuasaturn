@@ -564,7 +564,7 @@ emulator performance benchmarks. The 58-second shared canonical, 40/45-second
 installed, 11-second native success, 14-second wrapper, 15-second named tests
 and 12-second child alarm limits are unchanged.
 
-The following SHA-256 values freeze the current files under
+The following SHA-256 values retain the pre-review-fix observations under
 `build/{native,sanitize}/`; generated files are local evidence, not distributed
 content or a release artifact.
 
@@ -577,10 +577,7 @@ content or a release artifact.
 
 ### Active requirement map
 
-“Final pair” means the exact observations above, with source and ancillary
-identities in their canonical records. Existing independent dispositions are
-linked below; Phase 10's independent review and current goal fingerprints are
-pending parent verification, not inferred from passing implementation checks.
+“Final pair” means the post-review-fix pair recorded below, with source and ancillary identities in its canonical records. Independent review dispositions are linked below; current goal acceptance is recorded by the linked verification reports, not inferred from implementation checks.
 
 | Requirement | Authoritative source / current observation | Independent disposition |
 | --- | --- | --- |
@@ -589,7 +586,7 @@ pending parent verification, not inferred from passing implementation checks.
 | LOAD-01 | [API policy](api-contract.md); `direct_load_contract`, `direct_load_assembled` | [P6] |
 | CORE-05 | [Core](../src/core.c); direct-load and original-game semantic records | [P6], [P9] |
 | CORE-06 | [API policy](api-contract.md); execution/overflow and exact finite game work | [P6] |
-| CORE-07 | [Canonical check](../scripts/check.py); final pair's unchanged diagnostic/shared/media/refusal tests | [P6]; P10 pending |
+| CORE-07 | [Canonical check](../scripts/check.py); final pair's unchanged diagnostic/shared/media/refusal tests | [P6]; [P10 code] |
 | VIDEO-02 | [Core](../src/core.c); `vdp2_frame_contract`, copied guest/raw observations | [P7] |
 | VIDEO-03 | [API policy](api-contract.md); public frame capacity/refusal and exact full-frame comparisons | [P7] |
 | VIDEO-04 | [Video expectations](../tests/vdp2_frame_contract.c); required video/raw controls | [P7] |
@@ -598,16 +595,16 @@ pending parent verification, not inferred from passing implementation checks.
 | INPUT-04 | [SMPC contract](../tests/smpc_contract.c); guest-driven state/pixels and withheld-input controls | [P8] |
 | PLAY-02 | [Original game](../tests/fixtures/original-game/program.s); independent public/native semantic and raster observations | [P9] |
 | PLAY-03 | [Public consumer](../tests/original_game_contract.c); both wins and Start replay | [P9] |
-| HOST-02 | [Production host](../src/host/macos/appkit_host.m); actual app launch/close and captured production view | [P9 UI]; P10 parity pending |
-| HOST-03 | [Native integration](../tests/appkit_host_integration.m); real input receipts, focus release, reset/fault/close | [P9 UI]; P10 repair review pending |
-| HOST-04 | [Native wrapper](../tests/appkit_host_runner.py); 100 actual responder/view observations and eight PNGs per mode | [P9 UI]; P10 parity pending |
-| HOST-05 | [Native integration](../tests/appkit_host_integration.m); two pacing/render/chunk policies agree | [P9]; P10 repair review pending |
-| PKG-03 | [Installed harness](../tests/installed_consumer.py); relocated Release compiler/link/include closure | P10 implementation/security review pending |
-| PKG-04 | [Installed consumer](../tests/installed/consumer.c); semantic/refusal and real package disappearance/recovery | P10 implementation/API-coverage review pending |
-| RUN-05 | [Public wrapper](../tests/original_game_record.py); copied content/profile/build/event/work and independent raw/semantic records | [P9]; P10 installed review pending |
-| RUN-06 | [Wrappers](../tests/appkit_host_runner.py), [copy controls](../tests/installed_copy_contract.py); actual required failures and skip/stale rejection | P10 implementation/security review pending |
-| QUAL-03 | [Canonical check](../scripts/check.py); final native/instrumented pair, single fixture ownership and measured stages | P10 implementation/API-coverage review pending |
-| QUAL-04 | This additive map and exact final pair; independent source review remains separate from automation | P10 dispositions and refreshed P6–P9/current P10 goals pending |
+| HOST-02 | [Production host](../src/host/macos/appkit_host.m); actual app launch/close and captured production view | [P9 UI]; [P10 UI] |
+| HOST-03 | [Native integration](../tests/appkit_host_integration.m); real input receipts, focus release, reset/fault/close | [P9 UI]; [P10 code] |
+| HOST-04 | [Native wrapper](../tests/appkit_host_runner.py); 100 actual responder/view observations and eight PNGs per mode | [P9 UI]; [P10 UI] |
+| HOST-05 | [Native integration](../tests/appkit_host_integration.m); two pacing/render/chunk policies agree | [P9]; [P10 code] |
+| PKG-03 | [Installed harness](../tests/installed_consumer.py); relocated Release compiler/link/include closure | [P10 code], [P10 security] |
+| PKG-04 | [Installed consumer](../tests/installed/consumer.c); semantic/refusal and real package disappearance/recovery | [P10 code], [P10 API] |
+| RUN-05 | [Public wrapper](../tests/original_game_record.py); copied content/profile/build/event/work and independent raw/semantic records | [P9]; [P10 code] |
+| RUN-06 | [Wrappers](../tests/appkit_host_runner.py), [copy controls](../tests/installed_copy_contract.py); actual required failures and skip/stale rejection | [P10 code], [P10 security] |
+| QUAL-03 | [Canonical check](../scripts/check.py); final native/instrumented pair, single fixture ownership and measured stages | [P10 code], [P10 API] |
+| QUAL-04 | This additive map and exact final pair; independent source review remains separate from automation | [P10 code], [P10 security], [P10 API], [P10 UI]; current [P10 goal] |
 
 [P6]: ../.planning/phases/06-direct-load-profile-and-sh-2-tracer/06-VERIFICATION.md
 [P7]: ../.planning/phases/07-guest-configured-vdp2-frames/07-VERIFICATION.md
@@ -631,3 +628,22 @@ unqualified. Protected assets, owner files/hardware, license, visibility,
 publication, hosted CI, paid services and release retain their explicit owner
 stops. No owner UAT or other user action is needed for the authorized local
 software review and closeout.
+
+### Final review disposition and stable evidence
+
+The narrow package-metadata finding is fixed: the source identity map now includes the package configuration template, and actual installed Config/Targets snapshots are retained and validated with real mutation, removal and corruption controls. [Code review/fix](../.planning/phases/10-installed-playable-route-qualification/10-REVIEW-FIX.md), [security](../.planning/phases/10-installed-playable-route-qualification/10-SECURITY.md), [coverage](../.planning/phases/10-installed-playable-route-qualification/10-VALIDATION.md), [API policy review](../.planning/phases/10-installed-playable-route-qualification/10-API-COVERAGE.md) and [installed UI parity](../.planning/phases/10-installed-playable-route-qualification/10-UI-REVIEW.md) preserve their distinct evidence.
+
+The final post-fix native/sanitizer canonical pair passed in **21.639879/33.792124 seconds**, with all 21 required checks running and the same resource limits. Installed setup took 16.222475/22.317101 seconds; copied public wrappers took 1.500067/4.515163 seconds and copied native wrappers 5.472369/8.367485 seconds. This pair supersedes the pre-review-fix timings and digests above; those remain historical observations. The exact final ancillary report digests and metadata snapshot identities are in the linked fix report and canonical records, avoiding another duplicate identity table here.
+
+| Final canonical record | SHA-256 |
+|---|---|
+| Native `build/native/check-evidence.json` | `b5eabbdc4c0199e1333fae2e10ecf44ad3b628f62969ea8d883e06178217ac5b` |
+| ASan/UBSan `build/sanitize/check-evidence.json` | `9f9b27d13b5deb38111a744e4985a797f13a0d9a28fa5e553569318e2c0eb167` |
+
+Current goal reports are refreshed through the real verification fingerprint/status owner against these stable source/report bytes. Earlier source/hardware analyses and measurements retain their historical scope. QUAL-04 acceptance depends on the actual current goal reports and milestone audit; this paragraph does not substitute for either. No further check run is needed for prose-only dispositions.
+
+[P10 code]: ../.planning/phases/10-installed-playable-route-qualification/10-REVIEW-DISPOSITION.md
+[P10 security]: ../.planning/phases/10-installed-playable-route-qualification/10-SECURITY.md
+[P10 API]: ../.planning/phases/10-installed-playable-route-qualification/10-API-COVERAGE.md
+[P10 UI]: ../.planning/phases/10-installed-playable-route-qualification/10-UI-REVIEW.md
+[P10 goal]: ../.planning/phases/10-installed-playable-route-qualification/10-VERIFICATION.md

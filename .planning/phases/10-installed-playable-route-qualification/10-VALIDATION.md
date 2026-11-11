@@ -1,9 +1,9 @@
 ---
 phase: "10"
 slug: "installed-playable-route-qualification"
-status: planned
+status: validated
 nyquist_compliant: true
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-11-10"
 ---
 
@@ -61,3 +61,7 @@ milestone audit/archive; no extra execution phase or owner UAT is needed.
 
 Sign-off remains pending implementation, actual observations and independent
 review dispositions. Source reconciliation and executable planning are complete.
+
+## Execution audit
+
+All three task rows and seven phase requirements have their named automated observations in the final source-matching native/sanitizer pair (21.639879/33.792124 seconds); all 21 required CTest entries ran without failure or skip. The focused admission/evidence test exists and exercises real path/descriptor/cap/metadata/fixture failures. Every copied consumer and installed core has the claimed instrumentation checked independently of build labels. Original game/native full observations execute once per invocation, with fresh dependent validators; prior registered diagnostic/refusal checks remain present and green. The metadata review fix adds real template mutation and absent/corrupt Config/Targets rejection. No missing behavioral automation was found. Independent source, security and actual installed-view parity reviews are separate records; final goal/qualification acceptance remains the verifier's decision. Physical keyboard, scanout, hardware timing and publication rights remain outside scope, not outstanding owner UAT.
