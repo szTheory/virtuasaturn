@@ -650,6 +650,11 @@ VDP1_BASELINE_OUTPUT = {
     "drawing_assertions": "active_phase_12", "composition_assertions": "pending_phase_13",
 }
 VDP1_PRODUCT_IDENTITY = {'program_bin_bytes': 2816, 'program_bin_sha256': 'f5aa865c7b75dc34b44c86f9fa42eadec7a86d89c2cc81e02340c9409c7e3e68', 'program_elf_sha256': 'ac356a8a3770eb7570719f1bcfa6d35e631c5593720e08c8831183a8d4e59b3c'}
+VDP1_DRAWING_MEASUREMENTS = {
+    "drawing_observed_dispatches": 197346,
+    "drawing_observed_device_units": 131164,
+    "drawing_behavior": "Copies three normal commands plus END and three separately authored sources; finite draw wait; guest raw framebuffer/EDSR reports; full manual front erase; finite 65536-iteration three-instruction erase wait; manual change; reports erased current drawing owner and unchanged CEF. Composition unavailable.",
+}
 
 VDP1_LITERALS = [
     {"address": "0x06004160", "bytes": "00000000002800000040010100030002"},
@@ -697,6 +702,9 @@ def validate_vdp1_manifest(manifest: dict[str, object], source: bytes, linker: b
             execution.get("drawing_max_attempted_instructions") == 210000 and
             execution.get("drawing_max_ticks") == 220000 and
             execution.get("baseline_code_end") == "0x06004096", "vdp1_execution_bound_mismatch")
+    for field, expected in VDP1_DRAWING_MEASUREMENTS.items():
+        require(type(execution.get(field)) is type(expected) and execution[field] == expected,
+                "vdp1_recorded_measurement_mismatch:" + field)
     require(manifest.get("expected_output") == VDP1_BASELINE_OUTPUT,
             "vdp1_baseline_literal_mismatch")
     require(manifest.get("admitted_observations") == {
@@ -1094,6 +1102,30 @@ def run_vdp1_self_tests(manifest: dict[str, object], source: bytes, linker: byte
             else:
                 raise AdmissionError("vdp1_malformed_shape_accepted:" + field)
         tests.append("reject_malformed_shape:" + field)
+    for field, expected in VDP1_DRAWING_MEASUREMENTS.items():
+        wrong_values = [None, [], True, "stale recorded behavior"]
+        if type(expected) is int:
+            wrong_values.extend([expected+1, float(expected), str(expected)])
+        for value in wrong_values:
+            mutated = json.loads(json.dumps(manifest))
+            mutated["execution_contract"][field] = value
+            try:
+                validate_vdp1_manifest(mutated, source, linker)
+            except AdmissionError as rejected:
+                require(str(rejected) == "vdp1_recorded_measurement_mismatch:" + field,
+                        "vdp1_wrong_measurement_predicate:" + str(rejected))
+            else:
+                raise AdmissionError("vdp1_recorded_measurement_accepted:" + field)
+        mutated = json.loads(json.dumps(manifest))
+        del mutated["execution_contract"][field]
+        try:
+            validate_vdp1_manifest(mutated, source, linker)
+        except AdmissionError as rejected:
+            require(str(rejected) == "vdp1_recorded_measurement_mismatch:" + field,
+                    "vdp1_wrong_measurement_predicate:" + str(rejected))
+        else:
+            raise AdmissionError("vdp1_missing_measurement_accepted:" + field)
+        tests.append("reject_changed_or_missing_recorded_measurement:" + field)
     raw = json.dumps(manifest)
     for field, wrong, correct in (("schema_version", 0, 1),
                                   ("local_key_trust", "trusted", "unknown")):

@@ -258,6 +258,7 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/vdp1_diagnostic_contract_runner.py"
         --runner $<TARGET_FILE:vdp1_diagnostic_contract> --fixture "${VDP1_DIAGNOSTIC_FIXTURE}"
         --engine-runner $<TARGET_FILE:graphics_profile_contract>
+        --manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/vdp1-diagnostic/manifest.json"
         --vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/vdp1-diagnostic/expected-vectors.json")
     set_tests_properties(vdp1_diagnostic_contract PROPERTIES TIMEOUT 30
         PASS_REGULAR_EXPRESSION "VDP1 diagnostic contract passed")

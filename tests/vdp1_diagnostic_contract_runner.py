@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import math
 from pathlib import Path
 import sys
 import tempfile
@@ -108,25 +109,36 @@ def require(condition: bool, code: str) -> None:
         raise Rejected(code)
 
 
-def load_vectors(path: Path) -> dict:
+def load_json_record(path: Path, kind: str = "vectors") -> dict:
     def pairs(items):
         result = {}
         for key, value in items:
-            require(key not in result, "vectors_duplicate_json_key")
+            require(key not in result, kind + "_duplicate_json_key")
             result[key] = value
         return result
+
+    def nonfinite(_value):
+        raise Rejected(kind + "_nonfinite_json_number")
+
+    def finite_float(value):
+        number = float(value)
+        require(math.isfinite(number), kind + "_nonfinite_json_number")
+        return number
 
     try:
         # Bounded local JSON; reject oversized, invalid encoding and malformed structure.
         with path.open("rb") as stream:
             raw = stream.read(65537)
-        require(len(raw) <= 65536, "vectors_size_limit")
-        record = json.loads(raw.decode("utf-8"), object_pairs_hook=pairs)
+        require(len(raw) <= 65536, kind + "_size_limit")
+        record = json.loads(raw.decode("utf-8"), object_pairs_hook=pairs,
+                            parse_constant=nonfinite, parse_float=finite_float)
     except FileNotFoundError as error:
-        raise Rejected("vectors_missing") from error
-    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError) as error:
-        raise Rejected("vectors_malformed") from error
-    require(isinstance(record, dict), "vectors_malformed")
+        raise Rejected(kind + "_missing") from error
+    except Rejected:
+        raise
+    except (OSError, UnicodeError, ValueError, RecursionError) as error:
+        raise Rejected(kind + "_malformed") from error
+    require(isinstance(record, dict), kind + "_malformed")
     return record
 
 
@@ -198,10 +210,24 @@ def overlap_observation(record: dict) -> bytes:
             " surface=" + ",".join(case["expected_surface"])).encode()
 
 
-def validate_drawing(process: dict, record: dict) -> set[str]:
+def drawing_measurement(manifest: dict) -> bytes:
+    execution = manifest.get("execution_contract")
+    require(isinstance(execution, dict), "manifest_drawing_measurements")
+    cpu = execution.get("drawing_observed_dispatches")
+    units = execution.get("drawing_observed_device_units")
+    require(type(cpu) is int and 0 < cpu <= 210000 and
+            type(units) is int and 0 < units <= 468992 and
+            isinstance(execution.get("drawing_behavior"), str) and
+            len(execution["drawing_behavior"]) >= 20, "manifest_drawing_measurements")
+    # Counts are compared with real public observations in every partition.
+    # Approved counts/behavior are independently admitted by the fixture builder.
+    return f"drawing_observation cpu={cpu} ticks={cpu} units={units}".encode()
+
+
+def validate_drawing(process: dict, record: dict, manifest: dict) -> set[str]:
     validate_exit(process, "drawing_exit")
     require(process["stdout"].splitlines() ==
-        [overlap_observation(record), b"drawing_observation cpu=197346 ticks=197346 units=131164"]*4 + [
+        [overlap_observation(record), drawing_measurement(manifest)]*4 + [
         b"assertion=idle_incomplete_END", b"assertion=start_latches", b"VDP1 diagnostic drawing passed",
         b"assertion=surface_literals", b"assertion=second_source_overlap", b"assertion=guest_reports", b"assertion=erase_change",
         b"assertion=work_partitions", b"drawing_assertions=active_phase_12",
@@ -246,13 +272,13 @@ def expect_rejected(action, predicate: str) -> None:
 def mutation_controls(record: dict, correct: dict) -> None:
     with tempfile.TemporaryDirectory(prefix="vdp1-vector-controls-") as directory:
         path = Path(directory) / "expected-vectors.json"
-        expect_rejected(lambda: load_vectors(path), "vectors_missing")
+        expect_rejected(lambda: load_json_record(path), "vectors_missing")
         path.write_bytes(b"{not JSON}")
-        expect_rejected(lambda: load_vectors(path), "vectors_malformed")
+        expect_rejected(lambda: load_json_record(path), "vectors_malformed")
         for data, code in ((b"\xff", "vectors_malformed"), (b" "*65537, "vectors_size_limit"),
                            (b"[]", "vectors_malformed")):
             path.write_bytes(data)
-            expect_rejected(lambda: load_vectors(path), code)
+            expect_rejected(lambda: load_json_record(path), code)
         raw = json.dumps(record)
         for field, wrong, correct_value in (("schema_version", 0, 1),
                                             ("expected_surface", [], ["8000", "0000"])):
@@ -261,7 +287,7 @@ def mutation_controls(record: dict, correct: dict) -> None:
                 duplicate = raw.replace(token, json.dumps(field) + ": " + json.dumps(value) + ", " + token, 1)
                 require(duplicate != raw and json.loads(duplicate) == record, "invalid_duplicate_control")
                 path.write_text(duplicate, encoding="utf-8")
-                expect_rejected(lambda: load_vectors(path), "vectors_duplicate_json_key")
+                expect_rejected(lambda: load_json_record(path), "vectors_duplicate_json_key")
     malformed = {**record, "surface_cases": None}
     expect_rejected(lambda: validate_vectors(malformed), "vectors_structure:surface_cases")
     malformed_id = copy.deepcopy(record)
@@ -281,17 +307,54 @@ def mutation_controls(record: dict, correct: dict) -> None:
     expect_rejected(lambda: validate_active(record, set()), "active_unobserved:black_transparency")
 
 
-def process_controls(drawing: dict, engine: dict, record: dict) -> None:
+def manifest_controls(manifest: dict, drawing: dict, record: dict) -> None:
+    with tempfile.TemporaryDirectory(prefix="vdp1-manifest-controls-") as directory:
+        path = Path(directory) / "manifest.json"
+        expect_rejected(lambda: load_json_record(path, "manifest"), "manifest_missing")
+        for data, code in ((b"{invalid}", "manifest_malformed"), (b"\xff", "manifest_malformed"),
+                           (b"[]", "manifest_malformed"), (b" "*65537, "manifest_size_limit"),
+                           (b'{"x":NaN}', "manifest_nonfinite_json_number"),
+                           (b'{"x":1e9999}', "manifest_nonfinite_json_number")):
+            path.write_bytes(data)
+            expect_rejected(lambda: load_json_record(path, "manifest"), code)
+        raw = json.dumps(manifest)
+        field = "drawing_observed_dispatches"
+        count = manifest["execution_contract"][field]
+        token = json.dumps(field) + ": " + str(count)
+        for value in (count, count+1):
+            duplicate = raw.replace(token, json.dumps(field) + ": " + str(value) + ", " + token, 1)
+            require(duplicate != raw and json.loads(duplicate) == manifest, "invalid_manifest_duplicate_control")
+            path.write_text(duplicate, encoding="utf-8")
+            expect_rejected(lambda: load_json_record(path, "manifest"), "manifest_duplicate_json_key")
+    for field in ("drawing_observed_dispatches", "drawing_observed_device_units"):
+        changed = copy.deepcopy(manifest)
+        changed["execution_contract"][field] += 1
+        expect_rejected(lambda: validate_drawing(drawing, record, changed), "drawing_output")
+        expected = drawing_measurement(manifest)
+        altered = drawing_measurement(changed)
+        for partition in range(4):
+            lines = drawing["stdout"].splitlines()
+            index = 2*partition+1
+            require(lines[index] == expected, "invalid_measurement_control")
+            lines[index] = altered
+            expect_rejected(lambda: validate_drawing({**drawing, "stdout": b"\n".join(lines)+b"\n"}, record, manifest),
+                            "drawing_output")
+        for value in (None, True, float(manifest["execution_contract"][field])):
+            changed["execution_contract"][field] = value
+            expect_rejected(lambda: validate_drawing(drawing, record, changed), "manifest_drawing_measurements")
+
+
+def process_controls(drawing: dict, engine: dict, record: dict, manifest: dict) -> None:
     for output in (b"", b"success\n", drawing["stdout"]+b"composition_assertions=active_phase_13\n",
                    drawing["stdout"].replace(b"assertion=guest_reports\n", b"")):
-        expect_rejected(lambda: validate_drawing({**drawing, "stdout": output}, record), "drawing_output")
+        expect_rejected(lambda: validate_drawing({**drawing, "stdout": output}, record, manifest), "drawing_output")
     for field, value in (("source_addresses", ["05c00200", "05c00220"]), ("position", [3, 2])):
         changed = copy.deepcopy(record)
         changed["surface_cases"][2]["literal_case"][field] = value
         expect_rejected(lambda: validate_vectors(changed), "vectors_literal:second_source_overlap")
         # Also prove actual process observations disagree if duplicated literal
         # admission were bypassed or updated to match stale metadata.
-        expect_rejected(lambda: validate_drawing(drawing, changed), "drawing_output")
+        expect_rejected(lambda: validate_drawing(drawing, changed, manifest), "drawing_output")
     expect_rejected(lambda: validate_engine({**engine, "stdout": b"graphics_profile_contract: PASS\n"}), "engine_output")
     for code, expected in (("import time; time.sleep(2)", "child_timeout"),
                            ("import sys; sys.stdout.write('x'*70000)", "child_output_limit")):
@@ -307,7 +370,7 @@ def process_controls(drawing: dict, engine: dict, record: dict) -> None:
         require(child["return_code"] != 0, "control_exit_missing")
         classification = "child_crash" if child["return_code"] < 0 else "child_exit"
         require(classification == expected, "control_exit_classification")
-        expect_rejected(lambda: validate_drawing(child, record),
+        expect_rejected(lambda: validate_drawing(child, record, manifest),
                         "child_crash" if expected == "child_crash" else "drawing_exit")
     expect_rejected(lambda: validate_process({**drawing, "reaped": False}), "child_reap_failure")
 
@@ -318,10 +381,11 @@ def main() -> int:
     parser.add_argument("--fixture")
     parser.add_argument("--engine-runner")
     parser.add_argument("--vectors", type=Path, required=True)
+    parser.add_argument("--manifest", type=Path)
     parser.add_argument("--vectors-only", action="store_true")
     args = parser.parse_args()
     try:
-        record = load_vectors(args.vectors)
+        record = load_json_record(args.vectors)
         if args.vectors_only:
             # TAP assertion for test-first retained literals, without running a guest.
             try:
@@ -332,12 +396,13 @@ def main() -> int:
             print("TAP version 13\n1..1")
             print(("ok" if ok else "not ok") + " 1 - retained independent surface literals")
             return 0 if ok else 1
-        require(bool(args.runner and args.fixture and args.engine_runner), "runner_and_fixture_required")
+        require(bool(args.runner and args.fixture and args.engine_runner and args.manifest), "runner_and_fixture_required")
+        manifest = load_json_record(args.manifest, "manifest")
         validate_vectors(record)
         correct = run_contract(args.runner, args.fixture)
         validate_baseline(correct)
         drawing = run_contract(args.runner, args.fixture, "--drawing")
-        observed = validate_drawing(drawing, record)
+        observed = validate_drawing(drawing, record, manifest)
         engine = collect([args.engine_runner], deadline=5)
         observed |= validate_engine(engine)
         validate_active(record, observed)
@@ -354,7 +419,8 @@ def main() -> int:
                     changed_guest["stderr"] == b"overlap_provenance_mismatch\n",
                     "wrong_guest_overlap_classification:" + flag)
         mutation_controls(record, correct)
-        process_controls(drawing, engine, record)
+        manifest_controls(manifest, drawing, record)
+        process_controls(drawing, engine, record, manifest)
         print("VDP1 diagnostic contract passed; actual baseline/drawing, public engine observations and rejection controls verified.")
         print("drawing=active_phase_12 composition=pending_phase_13")
         return 0
