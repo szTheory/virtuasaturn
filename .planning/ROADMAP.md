@@ -29,7 +29,11 @@ The [approved synthesis](research/v1.2-scope/SUMMARY.md) governs scope and super
   1. A public consumer obtains the implemented graphics profile identity, synthetic time policy, unavailable features and finite CPU/device work limits through discoverable public behavior.
   2. Executable baseline observations reproduce existing profile IDs, v1.1 guest/frame semantics and refusal/accounting policies against an explicit preservation table.
   3. A developer builds the original command diagnostic from recorded source/provenance and exercises its admitted baseline through public load/advance/read calls; independently authored lifecycle and literal pixel vectors are available for drawing assertions activated in Phase 12.
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 11-01-PLAN.md — Public graphics profile, finite work policy and executable preservation.
+- [ ] 11-02-PLAN.md — Original source-built public diagnostic and independent pending drawing vectors.
 
 Phase 11 resolves exact register admission/widths, lifecycle sequencing, controls, quotas, CPU/device ordering, completion observation and publication cadence through source-backed discussion/research. It delivers running discovery/baseline/build seams, not documentation alone. Drawing behavior is completed in Phase 12. Use a durable named graphics profile if prior observable semantics change; profiles share one canonical implementation.
 
@@ -87,7 +91,7 @@ Execution order: 11 → 12 → 13 → 14. Plans are not yet defined; no implemen
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 11. Graphics profile and diagnostic seam | 0/TBD | Not started | - |
+| 11. Graphics profile and diagnostic seam | 0/2 | Planned | - |
 | 12. Bounded VDP1 drawing and framebuffer lifecycle | 0/TBD | Not started | - |
 | 13. VDP2 composition and original graphics play | 0/TBD | Not started | - |
 | 14. Installed and background host qualification | 0/TBD | Not started | - |
