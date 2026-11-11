@@ -76,8 +76,9 @@ and identity/oracle mutation controls. No download or alternate tool is selected
 The [public consumer](../tests/vdp1_diagnostic_contract.c) copies and executes the
 guest under chunks 1, 8, 4096 and 3/1/17/2/31. Independent C literals check markers
 56534431/42415345, neutral SMPC F1/02/FF/FF with SR=CC/SF=0, VDP2 word 001F and
-TVMD=0 readback. Source-reviewed execution takes exactly 75 synthetic CPU
-attempts; no device work or displayed frame is claimed. Caller-image mutation,
+TVMD=0 readback. This preserved baseline entry takes exactly 75 synthetic CPU
+attempts and zero device units; its output labels drawing as not executed by
+that entry. Caller-image mutation,
 loader sizes/alignment/ranges, zero/max/over-limit budgets, reset/reload and
 untouched NOT_READY frame buffers are checked. The bounded
 [runner](../tests/vdp1_diagnostic_contract_runner.py) observes an actual
@@ -88,15 +89,49 @@ malformed or altered vectors and fabricated active status.
 retain exact surface words, lifecycle inputs, black/transparency, second-end-code,
 second-source overlap and composed RGB555 literals, alongside their derivation.
 They distinguish bit-15 VDP1 words from bit-15-cleared public pixels. GPROF-03
-evidence is the reproducible source build, public baseline and retained-vector
-validation. Source-built drawing/lifecycle activation is owned by plan 12-02;
-the separate `graphics_profile_contract` already executes the engine through
-independently authored public guest sequences and literal framebuffer reads;
-composition/publication remains **pending Phase 13**. Pending checks contribute
-no passing drawing/composition coverage. The original-game fixture is unchanged.
+evidence in Phase 11 was the reproducible source build, public baseline and
+retained-vector validation. Phase 12 activates source-built drawing/lifecycle:
+the separate entry at 06004230 copies three commands plus END and three original
+sources into VDP1 VRAM. Guest framebuffer loads report row-end red/transparent
+words, overlapping green/red and opaque black; independent C literals check
+those reports and the raw drawing-owner surface. The full erase and manual
+change leave the CPU window reading the cleared former front. This is not a
+read of the current display surface. Composition/publication remains
+**pending Phase 13**. The original-game fixture is unchanged.
 
-Focused headless verification uses `vdp1_diagnostic_baseline` for early feedback
-and `vdp1_diagnostic_contract` for baseline/control/vector validation. Build/CTest
+The current twice-built image is 2816 bytes; exact source/product digests and
+bounds remain authoritative in the manifest. All four chunk patterns consume
+197346 CPU attempts/ticks and 131164 device units: 64 command words, 20 source
+reads, 8 drawing writes and 131072 erase pixels. Calls/ticks are bounded separately
+from CPU work. A public variant observes the first next-start fetch with CEF=0,
+BEF=1, before END can set CEF again. Complete video remains unavailable with
+untouched output canaries throughout.
+
+| Active vector | Assertion owner observed by the bounded runner |
+|---|---|
+| Black/transparency, overlap, second end code | Diagnostic `drawing_partition`: independent full row literals and guest reports |
+| Idle, incomplete fetch, END without erase/change | Diagnostic `lifecycle_observations`: `idle_incomplete_END` |
+| CEF-to-BEF start latch | Diagnostic `lifecycle_observations`: `start_latches` |
+| Full front erase, ownership change, chunk/zero invariance | Diagnostic `drawing_partition`: `erase_change`, `work_partitions` |
+| Live command/source before/after-read mutations | `graphics_profile_contract`: `live_sampling` |
+| Sleep drainage, transition refusals and full erase | `graphics_profile_contract`: `transitions` |
+| Reset/reload during fetch/write/erase, CPU fault ordering | `graphics_profile_contract`: `cancellation_and_cpu_fault` |
+| Reachable record/read exhaustion, full extent and derived bounds | `graphics_profile_contract`: `reachable_limits` |
+
+The runner requires exact successful child records and each active vector's
+named owner; literal-file status alone cannot establish execution. Real
+wrong-marker and wrong-pixel children must return dedicated mismatch signals.
+Missing/malformed/duplicate/altered vectors, false composition/owner/success
+claims, missing observations, timeout, output overflow, child exit/crash, launch
+failure and reap failure are separately rejected. Retained Phase 13 cases remain
+pending and contribute no composition coverage. Diagnostic-source runtime loops
+are bounded waits under model policy, not a hardware timing measurement.
+
+Focused headless verification uses `vdp1_diagnostic_baseline` for the preserved
+control, `vdp1_diagnostic_drawing` for source-built pixels/lifecycle, and
+`vdp1_diagnostic_contract` for both entries, reused public engine predicates and
+failure controls. Each real child has a five-second deadline; the combined
+contract has a 30-second CTest deadline. Build/CTest
 elapsed costs measure verification cost, not emulator throughput or hardware
 timing. Existing native automation and qualification stops remain in force.
 

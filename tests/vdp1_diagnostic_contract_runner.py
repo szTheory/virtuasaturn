@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate baseline/control execution and retained, explicitly inactive vectors."""
+"""Validate real baseline/drawing observations and bounded failure controls."""
 from __future__ import annotations
 
 import argparse
@@ -68,11 +68,35 @@ SCHEDULED_CASES = {
                                "source_pixels_per_sprite": 65536, "source_reads_per_list": 131072,
                                "drawing_writes_per_list": 131072, "erase_pixels_per_transaction": 131072,
                                "units_per_transaction": 468992},
-                     "expected": "each category and total independently exhausted with bounded fault and no publication"}),
+                     "expected": "reachable command/read exhaustion and full erase; words=16*records when complete; writes<=reads; erase<=131072; total=sum categories<=468992; composition 71680 pending Phase 13"}),
     "composition_limit": (13, {"input": {"composition_pixels_per_transaction": 71680,
                                           "units_per_transaction": 468992},
                                 "expected": "composition category and cumulative transaction exhaustion retain frame"}),
 }
+
+OWNERS = {
+    "black_transparency": "diagnostic:surface_literals",
+    "second_end_code": "diagnostic:guest_reports",
+    "second_source_overlap": "diagnostic:surface_literals",
+    "ptmr_idle": "diagnostic:idle_incomplete_END",
+    "incomplete_list": "diagnostic:idle_incomplete_END",
+    "END_only": "diagnostic:idle_incomplete_END",
+    "manual_erase_front": "diagnostic:erase_change",
+    "manual_change": "diagnostic:erase_change",
+    "cef_to_bef": "diagnostic:start_latches",
+    "work_partitions": "diagnostic:work_partitions",
+    "live_memory": "engine:live command and source sampling",
+    "sleep_drain": "engine:explicit transition refusal and CEF BEF",
+    "reset_reload": "engine:reset reload and CPU fault cancellation",
+    "limits": "engine:reachable category limits and full extent",
+}
+ENGINE_NAMES = ["profile 4 literal guest marker", "exact graphics discovery",
+    "bounded calls and atomic outputs", "canonical VDP2 and SMPC guest paths",
+    "guest drawing erase and ownership tracer", "literal row ends overlap and partitions",
+    "live command and source sampling", "reset reload and CPU fault cancellation",
+    "guest and public bus edges", "latched malformed commands and truthful sticky faults",
+    "explicit transition refusal and CEF BEF", "reachable category limits and full extent",
+    "isolated canonical instances and initialization"]
 
 
 class Rejected(ValueError):
@@ -114,8 +138,11 @@ def check_group(record: dict, key: str, cases: dict, phase: int) -> None:
     require(all(isinstance(identifier, str) for identifier in ids), "vectors_structure:" + key)
     require(set(ids) == set(cases), "vectors_structure:" + key)
     for case in group:
-        require(case.get("activation_phase") == phase and case.get("status") == f"pending_phase_{phase}",
+        require(case.get("activation_phase") == phase and case.get("status") ==
+                ("active_phase_12" if phase == 12 else "pending_phase_13"),
                 "vectors_activation:" + case["id"])
+        if phase == 12:
+            require(case.get("assertion_owner") == OWNERS[case["id"]], "vectors_owner:" + case["id"])
         require(case.get("literal_case") == cases[case["id"]], "vectors_literal:" + case["id"])
         require(isinstance(case.get("derivation"), str) and len(case["derivation"]) >= 20,
                 "vectors_derivation:" + case["id"])
@@ -125,7 +152,7 @@ def validate_vectors(record: dict) -> None:
     require(record.get("schema_version") == 1, "vectors_schema")
     require(record.get("expectation_origin") == "independent_literals_and_approved_model_policy",
             "vectors_origin")
-    require(record.get("execution_status") == {"baseline": "active_phase_11", "drawing": "pending_phase_12",
+    require(record.get("execution_status") == {"baseline": "active_phase_11", "drawing": "active_phase_12",
                                                "composition": "pending_phase_13"}, "vectors_activation")
     require(record.get("formats") == {"surface": "VDP1 RGB bit 15 retained; 0000 transparent; 8000 opaque black",
                                      "output": "RGB555 bit 15 cleared after priority/composition"}, "vectors_formats")
@@ -137,23 +164,61 @@ def validate_vectors(record: dict) -> None:
                     {key: case for key, (p, case) in SCHEDULED_CASES.items() if p == phase}, phase)
     require(record.get("diagnostic_owned_sequence") == {
         "source": "tests/fixtures/vdp1-diagnostic/program.s", "symbols": ["diagnostic_commands", "diagnostic_patterns", "diagnostic_patterns_second"],
-        "original_game": "unchanged_separate_fixture", "execution": "pending_phase_12"}, "vectors_ownership")
+        "original_game": "unchanged_separate_fixture", "execution": "active_phase_12"}, "vectors_ownership")
 
 
-def run_contract(runner: str, fixture: str, wrong: bool = False) -> dict:
-    command = [runner, "--fixture", fixture] + (["--wrong-marker"] if wrong else [])
-    process = collect(command, deadline=5)
-    require(process["reaped"] and not process["timed_out"] and process["error"] is None,
-            "child_process_failure")
+def validate_process(process: dict) -> None:
+    require(process["reaped"] or process["error"] == "collector_or_launch", "child_reap_failure")
+    require(not process["timed_out"], "child_timeout")
     require(not process["stdout_truncated"] and not process["stderr_truncated"], "child_output_limit")
+    require(process["error"] is None, "harness_failure")
+
+
+def run_contract(runner: str, fixture: str, *flags: str) -> dict:
+    process = collect([runner, "--fixture", fixture, *flags], deadline=5)
+    validate_process(process)
     return process
 
 
+def validate_exit(process: dict, code: str) -> None:
+    require(isinstance(process["return_code"], int), "child_exit_record")
+    require(process["return_code"] >= 0, "child_crash")
+    require(process["return_code"] == 0, code)
+
+
+def validate_drawing(process: dict) -> set[str]:
+    validate_exit(process, "drawing_exit")
+    require(process["stdout"].splitlines() ==
+        [b"drawing_observation cpu=197346 ticks=197346 units=131164"]*4 + [
+        b"assertion=idle_incomplete_END", b"assertion=start_latches", b"VDP1 diagnostic drawing passed",
+        b"assertion=surface_literals", b"assertion=guest_reports", b"assertion=erase_change",
+        b"assertion=work_partitions", b"drawing_assertions=active_phase_12",
+        b"composition_assertions=pending_phase_13"] and not process["stderr"], "drawing_output")
+    return {"diagnostic:" + line.decode().split("=", 1)[1]
+            for line in process["stdout"].splitlines() if line.startswith(b"assertion=")}
+
+
+def validate_engine(process: dict) -> set[str]:
+    validate_process(process)
+    validate_exit(process, "engine_exit")
+    expected = ["TAP version 13", "1..13"] + [
+        f"ok {i} - {name}" for i, name in enumerate(ENGINE_NAMES, 1)] + ["graphics_profile_contract: PASS"]
+    require(process["stdout"].splitlines() == [line.encode() for line in expected] and
+            not process["stderr"], "engine_output")
+    return {"engine:" + name for name in ENGINE_NAMES}
+
+
+def validate_active(record: dict, observed: set[str]) -> None:
+    for key in ("surface_cases", "lifecycle_cases", "scheduled_phase_12"):
+        for case in record[key]:
+            require(case["assertion_owner"] in observed, "active_unobserved:" + case["id"])
+
+
 def validate_baseline(process: dict) -> None:
-    require(process["return_code"] == 0, "baseline_exit")
+    validate_exit(process, "baseline_exit")
     require(process["stdout"].splitlines() == [b"TAP version 13", b"1..2",
         b"ok 1 - diagnostic baseline independent marker", b"ok 2 - copied admission and bounded refusal preservation",
-        b"VDP1 diagnostic baseline passed", b"drawing_assertions=pending_phase_12",
+        b"VDP1 diagnostic baseline passed", b"drawing_assertions=not_executed_baseline",
         b"composition_assertions=pending_phase_13"] and not process["stderr"], "baseline_output")
 
 
@@ -172,6 +237,10 @@ def mutation_controls(record: dict, correct: dict) -> None:
         expect_rejected(lambda: load_vectors(path), "vectors_missing")
         path.write_bytes(b"{not JSON}")
         expect_rejected(lambda: load_vectors(path), "vectors_malformed")
+        for data, code in ((b"\xff", "vectors_malformed"), (b" "*65537, "vectors_size_limit"),
+                           (b"[]", "vectors_malformed")):
+            path.write_bytes(data)
+            expect_rejected(lambda: load_vectors(path), code)
         raw = json.dumps(record)
         for field, wrong, correct_value in (("schema_version", 0, 1),
                                             ("expected_surface", [], ["8000", "0000"])):
@@ -194,12 +263,41 @@ def mutation_controls(record: dict, correct: dict) -> None:
     expect_rejected(lambda: validate_vectors(active), "vectors_activation:black_transparency")
     missing = {**correct, "stdout": correct["stdout"].replace(b"VDP1 diagnostic baseline passed\n", b"")}
     expect_rejected(lambda: validate_baseline(missing), "baseline_output")
+    owner = copy.deepcopy(record)
+    owner["surface_cases"][0]["assertion_owner"] = "invented_success"
+    expect_rejected(lambda: validate_vectors(owner), "vectors_owner:black_transparency")
+    expect_rejected(lambda: validate_active(record, set()), "active_unobserved:black_transparency")
+
+
+def process_controls(drawing: dict, engine: dict) -> None:
+    for output in (b"", b"success\n", drawing["stdout"]+b"composition_assertions=active_phase_13\n",
+                   drawing["stdout"].replace(b"assertion=guest_reports\n", b"")):
+        expect_rejected(lambda: validate_drawing({**drawing, "stdout": output}), "drawing_output")
+    expect_rejected(lambda: validate_engine({**engine, "stdout": b"graphics_profile_contract: PASS\n"}), "engine_output")
+    for code, expected in (("import time; time.sleep(2)", "child_timeout"),
+                           ("import sys; sys.stdout.write('x'*70000)", "child_output_limit")):
+        child = collect([sys.executable, "-c", code], deadline=0.25)
+        require(child["reaped"], "control_not_reaped")
+        expect_rejected(lambda: validate_process(child), expected)
+    child = collect(["/nonexistent/vdp1-diagnostic-control"], deadline=0.25)
+    expect_rejected(lambda: validate_process(child), "harness_failure")
+    for code, expected in (("raise SystemExit(7)", "child_exit"),
+                           ("import os,signal; os.kill(os.getpid(),signal.SIGTERM)", "child_crash")):
+        child = collect([sys.executable, "-c", code], deadline=1)
+        validate_process(child)
+        require(child["return_code"] != 0, "control_exit_missing")
+        classification = "child_crash" if child["return_code"] < 0 else "child_exit"
+        require(classification == expected, "control_exit_classification")
+        expect_rejected(lambda: validate_drawing(child),
+                        "child_crash" if expected == "child_crash" else "drawing_exit")
+    expect_rejected(lambda: validate_process({**drawing, "reaped": False}), "child_reap_failure")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runner")
     parser.add_argument("--fixture")
+    parser.add_argument("--engine-runner")
     parser.add_argument("--vectors", type=Path, required=True)
     parser.add_argument("--vectors-only", action="store_true")
     args = parser.parse_args()
@@ -215,17 +313,26 @@ def main() -> int:
             print("TAP version 13\n1..1")
             print(("ok" if ok else "not ok") + " 1 - retained independent surface literals")
             return 0 if ok else 1
-        require(bool(args.runner and args.fixture), "runner_and_fixture_required")
+        require(bool(args.runner and args.fixture and args.engine_runner), "runner_and_fixture_required")
         validate_vectors(record)
         correct = run_contract(args.runner, args.fixture)
         validate_baseline(correct)
-        negative = run_contract(args.runner, args.fixture, True)
+        drawing = run_contract(args.runner, args.fixture, "--drawing")
+        observed = validate_drawing(drawing)
+        engine = collect([args.engine_runner], deadline=5)
+        observed |= validate_engine(engine)
+        validate_active(record, observed)
+        negative = run_contract(args.runner, args.fixture, "--wrong-marker")
         require(negative["return_code"] == 42 and negative["stderr"] == b"literal_marker_mismatch\n" and
                 negative["stdout"].splitlines() == [b"TAP version 13", b"1..2",
                     b"not ok 1 - diagnostic baseline independent marker"], "wrong_marker_classification")
+        pixel = run_contract(args.runner, args.fixture, "--drawing", "--wrong-pixel")
+        require(pixel["return_code"] == 43 and pixel["stderr"] == b"literal_pixel_mismatch\n" and
+                not pixel["stdout"], "wrong_pixel_classification")
         mutation_controls(record, correct)
-        print("VDP1 diagnostic contract passed; baseline and rejection controls verified.")
-        print("Retained vector validation only: drawing=pending_phase_12 composition=pending_phase_13")
+        process_controls(drawing, engine)
+        print("VDP1 diagnostic contract passed; actual baseline/drawing, public engine observations and rejection controls verified.")
+        print("drawing=active_phase_12 composition=pending_phase_13")
         return 0
     except Rejected as error:
         print("VDP1 diagnostic runner: " + str(error), file=sys.stderr)

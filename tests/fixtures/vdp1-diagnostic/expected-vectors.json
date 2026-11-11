@@ -2,129 +2,431 @@
   "schema_version": 1,
   "expectation_origin": "independent_literals_and_approved_model_policy",
   "authorship": "Original literal vectors authored for this project separately from assembly, builder and emulator implementation. No observed drawing output supplies expectations.",
-  "execution_status": {"baseline": "active_phase_11", "drawing": "pending_phase_12", "composition": "pending_phase_13"},
+  "execution_status": {
+    "baseline": "active_phase_11",
+    "drawing": "active_phase_12",
+    "composition": "pending_phase_13"
+  },
   "formats": {
     "surface": "VDP1 RGB bit 15 retained; 0000 transparent; 8000 opaque black",
     "output": "RGB555 bit 15 cleared after priority/composition"
   },
   "source_basis": [
-    {"url": "https://www.infochunk.com/saturn/segahtml_en/hard/vdp1/hon/p04_12.htm", "facts": "Separate manual erase and manual change; approved synthetic completion boundaries are project policy."},
-    {"url": "https://www.infochunk.com/saturn/segahtml_en/hard/vdp1/hon/p04_13.htm", "facts": "PTMR idle and explicit start."},
-    {"url": "https://www.infochunk.com/saturn/segahtml_en/hard/vdp1/hon/p08_10.htm", "facts": "CEF/BEF end-bit meanings; reset and next-start latch timing here are model policy."},
-    {"url": "https://www.infochunk.com/saturn/segahtml_en/hard/vdp1/hon/p06_34.htm", "facts": "ECD=0 second end code terminates row; SPD=0 transparency."},
-    {"url": "https://www.infochunk.com/saturn/segahtml_en/hard/vdp1/hon/p06_36.htm", "facts": "Mode-5 RGB high bit and opaque black representation."},
-    {"url": "https://www.infochunk.com/saturn/segahtml_en/faq/sbl/p01_10.htm", "facts": "Framebuffer command order permits later opaque pixels to replace earlier ones."},
-    {"url": "https://www.infochunk.com/saturn/segahtml_en/hard/vdp2/hon/p09_20.htm", "facts": "Sprite/background priority; admitted sprite priority 2 over NBG0 priority 1 is profile policy."}
+    {
+      "url": "https://www.infochunk.com/saturn/segahtml_en/hard/vdp1/hon/p04_12.htm",
+      "facts": "Separate manual erase and manual change; approved synthetic completion boundaries are project policy."
+    },
+    {
+      "url": "https://www.infochunk.com/saturn/segahtml_en/hard/vdp1/hon/p04_13.htm",
+      "facts": "PTMR idle and explicit start."
+    },
+    {
+      "url": "https://www.infochunk.com/saturn/segahtml_en/hard/vdp1/hon/p08_10.htm",
+      "facts": "CEF/BEF end-bit meanings; reset and next-start latch timing here are model policy."
+    },
+    {
+      "url": "https://www.infochunk.com/saturn/segahtml_en/hard/vdp1/hon/p06_34.htm",
+      "facts": "ECD=0 second end code terminates row; SPD=0 transparency."
+    },
+    {
+      "url": "https://www.infochunk.com/saturn/segahtml_en/hard/vdp1/hon/p06_36.htm",
+      "facts": "Mode-5 RGB high bit and opaque black representation."
+    },
+    {
+      "url": "https://www.infochunk.com/saturn/segahtml_en/faq/sbl/p01_10.htm",
+      "facts": "Framebuffer command order permits later opaque pixels to replace earlier ones."
+    },
+    {
+      "url": "https://www.infochunk.com/saturn/segahtml_en/hard/vdp2/hon/p09_20.htm",
+      "facts": "Sprite/background priority; admitted sprite priority 2 over NBG0 priority 1 is profile policy."
+    }
   ],
   "surface_cases": [
     {
-      "id": "black_transparency", "activation_phase": 12, "status": "pending_phase_12",
-      "literal_case": {"source_words": ["8000", "0000"], "initial_surface": ["0000", "0000"], "expected_surface": ["8000", "0000"]},
-      "derivation": "Manual RGB mode 5 and SPD=0: bit-15 black writes an opaque surface word; zero performs no write. Initial transparent surface is model policy."
+      "id": "black_transparency",
+      "activation_phase": 12,
+      "status": "active_phase_12",
+      "literal_case": {
+        "source_words": [
+          "8000",
+          "0000"
+        ],
+        "initial_surface": [
+          "0000",
+          "0000"
+        ],
+        "expected_surface": [
+          "8000",
+          "0000"
+        ]
+      },
+      "derivation": "Manual RGB mode 5 and SPD=0: bit-15 black writes an opaque surface word; zero performs no write. Initial transparent surface is model policy.",
+      "assertion_owner": "diagnostic:surface_literals"
     },
     {
-      "id": "second_end_code", "activation_phase": 12, "status": "pending_phase_12",
-      "literal_case": {"source_words": ["801f", "7fff", "0000", "7fff", "83e0"], "initial_surface": ["0000", "0000", "0000", "0000", "0000"], "expected_surface": ["801f", "0000", "0000", "0000", "0000"]},
-      "derivation": "Manual ECD=0: red writes first; both 7fff end codes are transparent and the second terminates this row before green. Zero remains transparent with SPD=0."
+      "id": "second_end_code",
+      "activation_phase": 12,
+      "status": "active_phase_12",
+      "literal_case": {
+        "source_words": [
+          "801f",
+          "7fff",
+          "0000",
+          "7fff",
+          "83e0"
+        ],
+        "initial_surface": [
+          "0000",
+          "0000",
+          "0000",
+          "0000",
+          "0000"
+        ],
+        "expected_surface": [
+          "801f",
+          "0000",
+          "0000",
+          "0000",
+          "0000"
+        ]
+      },
+      "derivation": "Manual ECD=0: red writes first; both 7fff end codes are transparent and the second terminates this row before green. Zero remains transparent with SPD=0.",
+      "assertion_owner": "diagnostic:guest_reports"
     },
     {
-      "id": "second_source_overlap", "activation_phase": 12, "status": "pending_phase_12",
-      "literal_case": {"source_addresses": ["05c00200", "05c00220"], "position": [3, 2], "first_sprite": ["801f", "801f"], "second_sprite": ["83e0", "0000"], "expected_surface": ["83e0", "801f"]},
-      "derivation": "Manual command order and SPD=0: second-source green overwrites earlier red at x=3, while its transparent next word retains earlier red at x=4. This sequence is diagnostic-owned."
+      "id": "second_source_overlap",
+      "activation_phase": 12,
+      "status": "active_phase_12",
+      "literal_case": {
+        "source_addresses": [
+          "05c00200",
+          "05c00220"
+        ],
+        "position": [
+          3,
+          2
+        ],
+        "first_sprite": [
+          "801f",
+          "801f"
+        ],
+        "second_sprite": [
+          "83e0",
+          "0000"
+        ],
+        "expected_surface": [
+          "83e0",
+          "801f"
+        ]
+      },
+      "derivation": "Manual command order and SPD=0: second-source green overwrites earlier red at x=3, while its transparent next word retains earlier red at x=4. This sequence is diagnostic-owned.",
+      "assertion_owner": "diagnostic:surface_literals"
     }
   ],
   "composition_cases": [
     {
-      "id": "black_transparency", "activation_phase": 13, "status": "pending_phase_13",
-      "literal_case": {"surface": ["8000", "0000"], "nbg0": "4210", "expected_rgb555": ["0000", "4210"]},
+      "id": "black_transparency",
+      "activation_phase": 13,
+      "status": "pending_phase_13",
+      "literal_case": {
+        "surface": [
+          "8000",
+          "0000"
+        ],
+        "nbg0": "4210",
+        "expected_rgb555": [
+          "0000",
+          "4210"
+        ]
+      },
       "derivation": "Admitted SPCLMD=1, SPTYPE=0, sprite priority 2 over NBG0 priority 1: opaque black becomes output 0000, transparent surface reveals B=4210. Clear RGB bit 15 only after transparency/priority."
     },
     {
-      "id": "second_end_code", "activation_phase": 13, "status": "pending_phase_13",
-      "literal_case": {"surface": ["801f", "0000", "0000", "0000", "0000"], "nbg0": "4210", "expected_rgb555": ["001f", "4210", "4210", "4210", "4210"]},
+      "id": "second_end_code",
+      "activation_phase": 13,
+      "status": "pending_phase_13",
+      "literal_case": {
+        "surface": [
+          "801f",
+          "0000",
+          "0000",
+          "0000",
+          "0000"
+        ],
+        "nbg0": "4210",
+        "expected_rgb555": [
+          "001f",
+          "4210",
+          "4210",
+          "4210",
+          "4210"
+        ]
+      },
       "derivation": "Combine the independent second-end-code surface with the admitted priority tuple: red becomes 001f, and all four transparent surface positions reveal literal NBG0 B=4210."
     }
   ],
   "lifecycle_cases": [
     {
-      "id": "ptmr_idle", "activation_phase": 12, "status": "pending_phase_12",
-      "literal_case": {"input": {"ptmr": "0000", "ticks": 1}, "expected": {"device_units": 0, "cef": 0, "bef": 0, "frame_delta": 0}},
-      "derivation": "Manual PTMR=0 idles; deterministic zero reset status and zero synthetic device work are model policy."
+      "id": "ptmr_idle",
+      "activation_phase": 12,
+      "status": "active_phase_12",
+      "literal_case": {
+        "input": {
+          "ptmr": "0000",
+          "ticks": 1
+        },
+        "expected": {
+          "device_units": 0,
+          "cef": 0,
+          "bef": 0,
+          "frame_delta": 0
+        }
+      },
+      "derivation": "Manual PTMR=0 idles; deterministic zero reset status and zero synthetic device work are model policy.",
+      "assertion_owner": "diagnostic:idle_incomplete_END"
     },
     {
-      "id": "incomplete_list", "activation_phase": 12, "status": "pending_phase_12",
-      "literal_case": {"input": {"ptmr": "0001", "list": "normal_sprite_without_END", "ticks": 1}, "expected": {"cef": 0, "frame_delta": 0, "display_bytes": "unchanged"}},
-      "derivation": "Manual explicit start with no fetched END cannot set CEF. One charged command-word fetch and private back-buffer work cannot publish under approved model policy."
+      "id": "incomplete_list",
+      "activation_phase": 12,
+      "status": "active_phase_12",
+      "literal_case": {
+        "input": {
+          "ptmr": "0001",
+          "list": "normal_sprite_without_END",
+          "ticks": 1
+        },
+        "expected": {
+          "cef": 0,
+          "frame_delta": 0,
+          "display_bytes": "unchanged"
+        }
+      },
+      "derivation": "Manual explicit start with no fetched END cannot set CEF. One charged command-word fetch and private back-buffer work cannot publish under approved model policy.",
+      "assertion_owner": "diagnostic:idle_incomplete_END"
     },
     {
-      "id": "END_only", "activation_phase": 12, "status": "pending_phase_12",
-      "literal_case": {"input": {"command": "8000", "prior_cef": 0, "prior_bef": 0}, "expected": {"cef": 1, "bef": 0, "erase_started": false, "swapped": false, "frame_delta": 0}},
-      "derivation": "Manual command END sets CEF and stops drawing. Separate FBCR requests are required for erase/change; model policy forbids implicit publication."
+      "id": "END_only",
+      "activation_phase": 12,
+      "status": "active_phase_12",
+      "literal_case": {
+        "input": {
+          "command": "8000",
+          "prior_cef": 0,
+          "prior_bef": 0
+        },
+        "expected": {
+          "cef": 1,
+          "bef": 0,
+          "erase_started": false,
+          "swapped": false,
+          "frame_delta": 0
+        }
+      },
+      "derivation": "Manual command END sets CEF and stops drawing. Separate FBCR requests are required for erase/change; model policy forbids implicit publication.",
+      "assertion_owner": "diagnostic:idle_incomplete_END"
     },
     {
-      "id": "manual_erase_front", "activation_phase": 12, "status": "pending_phase_12",
-      "literal_case": {"input": {"draw_complete": true, "fbcr": "0002", "ewdr": "0000", "ewlr": "0000", "ewrr": "80ff", "drain": true}, "expected": {"front_fill": "0000", "swapped": false, "published_bytes": "unchanged", "frame_delta": 0}},
-      "derivation": "Manual erase ownership and rectangle encoding: X3=64 gives right=511 and Y3=255; zero fill covers the front surface. Synthetic completion and retained published bytes are model policy."
+      "id": "manual_erase_front",
+      "activation_phase": 12,
+      "status": "active_phase_12",
+      "literal_case": {
+        "input": {
+          "draw_complete": true,
+          "fbcr": "0002",
+          "ewdr": "0000",
+          "ewlr": "0000",
+          "ewrr": "80ff",
+          "drain": true
+        },
+        "expected": {
+          "front_fill": "0000",
+          "swapped": false,
+          "published_bytes": "unchanged",
+          "frame_delta": 0
+        }
+      },
+      "derivation": "Manual erase ownership and rectangle encoding: X3=64 gives right=511 and Y3=255; zero fill covers the front surface. Synthetic completion and retained published bytes are model policy.",
+      "assertion_owner": "diagnostic:erase_change"
     },
     {
-      "id": "manual_change", "activation_phase": 12, "status": "pending_phase_12",
-      "literal_case": {"input": {"erase_complete": true, "fbcr": "0003", "drain": true}, "expected": {"front": "completed_draw_buffer", "back": "erased_previous_front", "swaps": 1}},
-      "derivation": "Manual separate change switches drawing/display ownership after erase. One accepted transition causes exactly one ownership swap under model policy; composed publication is a Phase 13 assertion."
+      "id": "manual_change",
+      "activation_phase": 12,
+      "status": "active_phase_12",
+      "literal_case": {
+        "input": {
+          "erase_complete": true,
+          "fbcr": "0003",
+          "drain": true
+        },
+        "expected": {
+          "front": "completed_draw_buffer",
+          "back": "erased_previous_front",
+          "swaps": 1
+        }
+      },
+      "derivation": "Manual separate change switches drawing/display ownership after erase. One accepted transition causes exactly one ownership swap under model policy; composed publication is a Phase 13 assertion.",
+      "assertion_owner": "diagnostic:erase_change"
     },
     {
-      "id": "cef_to_bef", "activation_phase": 12, "status": "pending_phase_12",
-      "literal_case": {"input": {"prior_cef": 1, "prior_bef": 0, "ptmr": "0001"}, "expected": {"cef": 0, "bef": 1}},
-      "derivation": "Manual distinguishes current/prior frame end flags. Approved synthetic start policy moves previous CEF to BEF and clears CEF at next accepted start."
+      "id": "cef_to_bef",
+      "activation_phase": 12,
+      "status": "active_phase_12",
+      "literal_case": {
+        "input": {
+          "prior_cef": 1,
+          "prior_bef": 0,
+          "ptmr": "0001"
+        },
+        "expected": {
+          "cef": 0,
+          "bef": 1
+        }
+      },
+      "derivation": "Manual distinguishes current/prior frame end flags. Approved synthetic start policy moves previous CEF to BEF and clears CEF at next accepted start.",
+      "assertion_owner": "diagnostic:start_latches"
     },
     {
-      "id": "work_partitions", "activation_phase": 12, "status": "pending_phase_12",
-      "literal_case": {"input": {"partitions": [[0], [1], [4096], [3, 1, 17, 2, 31]]}, "expected": {"zero_units": 0, "tiny_units_at_most": 1, "max_units_at_most": 4096, "completed_surfaces_and_counters": "equal_for_equal_completed_work"}},
-      "derivation": "Approved synthetic work policy: one eligible unit per timestamp, zero for zero budget, persistent cursors and equal completed work independent of host partition. Not a hardware timing claim."
+      "id": "work_partitions",
+      "activation_phase": 12,
+      "status": "active_phase_12",
+      "literal_case": {
+        "input": {
+          "partitions": [
+            [
+              0
+            ],
+            [
+              1
+            ],
+            [
+              4096
+            ],
+            [
+              3,
+              1,
+              17,
+              2,
+              31
+            ]
+          ]
+        },
+        "expected": {
+          "zero_units": 0,
+          "tiny_units_at_most": 1,
+          "max_units_at_most": 4096,
+          "completed_surfaces_and_counters": "equal_for_equal_completed_work"
+        }
+      },
+      "derivation": "Approved synthetic work policy: one eligible unit per timestamp, zero for zero budget, persistent cursors and equal completed work independent of host partition. Not a hardware timing claim.",
+      "assertion_owner": "diagnostic:work_partitions"
     }
   ],
   "scheduled_phase_12": [
     {
-      "id": "live_memory", "activation_phase": 12, "status": "pending_phase_12",
-      "literal_case": {"input": "CPU source-word write before same-timestamp device read", "expected": "device samples new word from live VRAM"},
-      "derivation": "Approved model ordering is due input, SMPC, CPU, then device; live memory is sampled after the CPU write. No hardware arbitration claim."
+      "id": "live_memory",
+      "activation_phase": 12,
+      "status": "active_phase_12",
+      "literal_case": {
+        "input": "CPU source-word write before same-timestamp device read",
+        "expected": "device samples new word from live VRAM"
+      },
+      "derivation": "Approved model ordering is due input, SMPC, CPU, then device; live memory is sampled after the CPU write. No hardware arbitration claim.",
+      "assertion_owner": "engine:live command and source sampling"
     },
     {
-      "id": "sleep_drain", "activation_phase": 12, "status": "pending_phase_12",
-      "literal_case": {"input": "CPU SLEEP with active draw/erase job", "expected": "device units advance; CPU attempts stop; WAITING only when quiescent"},
-      "derivation": "Approved model has independent CPU attempts/device units and includes pending device jobs in the quiescence predicate."
+      "id": "sleep_drain",
+      "activation_phase": 12,
+      "status": "active_phase_12",
+      "literal_case": {
+        "input": "CPU SLEEP with active draw/erase job",
+        "expected": "device units advance; CPU attempts stop; WAITING only when quiescent"
+      },
+      "derivation": "Approved model has independent CPU attempts/device units and includes pending device jobs in the quiescence predicate.",
+      "assertion_owner": "engine:explicit transition refusal and CEF BEF"
     },
     {
-      "id": "reset_reload", "activation_phase": 12, "status": "pending_phase_12",
-      "literal_case": {"input": "reset or load during pending draw/erase", "expected": "jobs, cursors and counters canceled; surfaces transparent; output unavailable"},
-      "derivation": "Approved deterministic reset/load policy clears pending work and output. Undefined physical reset register contents are not inferred."
+      "id": "reset_reload",
+      "activation_phase": 12,
+      "status": "active_phase_12",
+      "literal_case": {
+        "input": "reset or load during pending draw/erase",
+        "expected": "jobs, cursors and counters canceled; surfaces transparent; output unavailable"
+      },
+      "derivation": "Approved deterministic reset/load policy clears pending work and output. Undefined physical reset register contents are not inferred.",
+      "assertion_owner": "engine:reset reload and CPU fault cancellation"
     },
     {
-      "id": "limits", "activation_phase": 12, "status": "pending_phase_12",
-      "literal_case": {"input": {"command_records_per_list": 256, "command_words_per_list": 4096, "source_pixels_per_sprite": 65536, "source_reads_per_list": 131072, "drawing_writes_per_list": 131072, "erase_pixels_per_transaction": 131072, "units_per_transaction": 468992}, "expected": "each category and total independently exhausted with bounded fault and no publication"},
-      "derivation": "Approved public finite quotas are model policy. Each category and cumulative transaction need an independent exhaustion control; advance partitioning cannot reset them."
+      "id": "limits",
+      "activation_phase": 12,
+      "status": "active_phase_12",
+      "literal_case": {
+        "input": {
+          "command_records_per_list": 256,
+          "command_words_per_list": 4096,
+          "source_pixels_per_sprite": 65536,
+          "source_reads_per_list": 131072,
+          "drawing_writes_per_list": 131072,
+          "erase_pixels_per_transaction": 131072,
+          "units_per_transaction": 468992
+        },
+        "expected": "reachable command/read exhaustion and full erase; words=16*records when complete; writes<=reads; erase<=131072; total=sum categories<=468992; composition 71680 pending Phase 13"
+      },
+      "derivation": "Finite quotas are model policy. 504x130=65520 fits, 504x131=66024 is refused; 65536 cannot be encoded exactly. Actual max/exhaustion and derived bounds replace unreachable independent overruns.",
+      "assertion_owner": "engine:reachable category limits and full extent"
     }
   ],
   "scheduled_phase_13": [
     {
-      "id": "retention", "activation_phase": 13, "status": "pending_phase_13",
-      "literal_case": {"input": ["incomplete draw", "guest fault", "limit exhaustion", "incomplete composition"], "expected": {"published_bytes": "unchanged", "frame_identity": "unchanged"}},
+      "id": "retention",
+      "activation_phase": 13,
+      "status": "pending_phase_13",
+      "literal_case": {
+        "input": [
+          "incomplete draw",
+          "guest fault",
+          "limit exhaustion",
+          "incomplete composition"
+        ],
+        "expected": {
+          "published_bytes": "unchanged",
+          "frame_identity": "unchanged"
+        }
+      },
       "derivation": "Approved atomic publication policy retains completed frame bytes and identity through partial or failed work. This is scheduled public-output evidence, not a Phase 11 pass."
     },
     {
-      "id": "reset_reload_publication", "activation_phase": 13, "status": "pending_phase_13",
-      "literal_case": {"input": "reset or load during pending composition", "expected": "staged frame canceled; stale output unavailable"},
+      "id": "reset_reload_publication",
+      "activation_phase": 13,
+      "status": "pending_phase_13",
+      "literal_case": {
+        "input": "reset or load during pending composition",
+        "expected": "staged frame canceled; stale output unavailable"
+      },
       "derivation": "Approved reset/load cancellation discards private staged composition and invalidates stale output; future public copy must observe NOT_READY."
     },
     {
-      "id": "composition_limit", "activation_phase": 13, "status": "pending_phase_13",
-      "literal_case": {"input": {"composition_pixels_per_transaction": 71680, "units_per_transaction": 468992}, "expected": "composition category and cumulative transaction exhaustion retain frame"},
+      "id": "composition_limit",
+      "activation_phase": 13,
+      "status": "pending_phase_13",
+      "literal_case": {
+        "input": {
+          "composition_pixels_per_transaction": 71680,
+          "units_per_transaction": 468992
+        },
+        "expected": "composition category and cumulative transaction exhaustion retain frame"
+      },
       "derivation": "Approved 320x224 crop costs 71680 composition units; total 468992 includes command/source/write/erase/compose charges. Future independent category/total exhaustion checks retain publication."
     }
   ],
   "diagnostic_owned_sequence": {
     "source": "tests/fixtures/vdp1-diagnostic/program.s",
-    "symbols": ["diagnostic_commands", "diagnostic_patterns", "diagnostic_patterns_second"],
-    "original_game": "unchanged_separate_fixture", "execution": "pending_phase_12"
+    "symbols": [
+      "diagnostic_commands",
+      "diagnostic_patterns",
+      "diagnostic_patterns_second"
+    ],
+    "original_game": "unchanged_separate_fixture",
+    "execution": "active_phase_12"
   },
-  "evidence_limits": "Validation of this record establishes literal integrity and truthful scheduling only. None of the pending surface/lifecycle/composition/scheduled cases has executed. Local-use authority and undecided redistribution are recorded once in manifest.json."
+  "evidence_limits": "Active cases require actual named public C assertions observed by the runner. Composition remains pending Phase 13. Local-use authority and undecided redistribution are recorded once in manifest.json."
 }

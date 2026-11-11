@@ -17,6 +17,51 @@ static size_t fixture_size;
 static int drawing_mode, wrong_pixel, pixel_mismatch;
 static int no_frame(vs_instance *machine);
 
+static int lifecycle_observations(void)
+{
+    /* MOV.L PTMR; MOV #0; MOV.W; SLEEP; literal PTMR address. */
+    const uint8_t idle[]={0xd1,1,0xe0,0,0x21,1,0,0x1b,5,0xd0,0,4};
+    vs_instance *m=NULL; vs_advance_result r; vs_graphics_work_info w;
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_GRAPHICS,&m)==VS_OK);
+    CHECK(vs_instance_load_direct(m,idle,sizeof idle,BASE,BASE)==VS_OK);
+    CHECK(vs_instance_advance(m,4096,&r)==VS_OK && !r.fault_kind);
+    CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && !w.total_device_units && !w.edsr);
+    CHECK(no_frame(m));
+    for(unsigned end=0;end<2;++end) {
+        uint8_t copy[VS_DIRECT_LOAD_IMAGE_CAPACITY]; memcpy(copy,fixture,fixture_size);
+        if(end) {memset(copy+0x160,0,32); copy[0x160]=0x80;}
+        CHECK(vs_instance_load_direct(m,copy,fixture_size,BASE,0x06004230)==VS_OK);
+        unsigned calls;
+        for(calls=0;calls<10000;++calls) {
+            CHECK(vs_instance_advance(m,1,&r)==VS_OK && !r.fault_kind);
+            CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK);
+            if(w.command_words==(end?16U:1U)) break;
+        }
+        CHECK(calls<10000 && !w.front_surface && w.drawing_surface==1 && !w.erase_pixels);
+        CHECK(w.edsr==(end?2U:0U) && w.job==(end?VS_GRAPHICS_JOB_DRAWN:VS_GRAPHICS_JOB_FETCH));
+        CHECK(no_frame(m));
+    }
+    /* Public variant: replace terminal SLEEP with BRA to an appended literal
+     * PTMR start. Observe the very first fetch before END can set CEF again. */
+    uint8_t restart[VS_DIRECT_LOAD_IMAGE_CAPACITY]; memcpy(restart,fixture,fixture_size);
+    CHECK(fixture_size==0xb00);
+    restart[0xae6]=0xa0; restart[0xae7]=0x0b;
+    const uint8_t start[]={0xd1,1,0xe0,1,0x21,1,0,0x1b,5,0xd0,0,4};
+    memcpy(restart+fixture_size,start,sizeof start);
+    CHECK(vs_instance_load_direct(m,restart,fixture_size+sizeof start,BASE,0x06004230)==VS_OK);
+    unsigned calls;
+    for(calls=0;calls<220000;++calls) {
+        CHECK(vs_instance_advance(m,1,&r)==VS_OK && !r.fault_kind);
+        CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK);
+        if(w.edsr==1) break;
+    }
+    CHECK(calls<220000 && w.job==VS_GRAPHICS_JOB_FETCH && w.command_words==1 &&
+        w.front_surface==1 && !w.drawing_surface && !w.erase_pixels && !w.source_reads);
+    CHECK(no_frame(m));
+    CHECK(vs_instance_destroy(&m)==VS_OK);
+    puts("assertion=idle_incomplete_END\nassertion=start_latches"); return 1;
+}
+
 static int drawing_partition(const uint64_t *chunks, size_t count)
 {
     const uint16_t expected[] = {0x801f,0,0,0,0,0x83e0,0x801f,0x8000,2,0,2};
@@ -46,7 +91,8 @@ static int drawing_partition(const uint64_t *chunks, size_t count)
                 pixel_mismatch=1; fputs("literal_pixel_mismatch\n",stderr);
                 vs_instance_destroy(&m); return 0;
             }
-            const uint8_t row[]={0x83,0xe0,0x80,0x1f,0x80,0};
+            const uint8_t row[]={0x83,0xe0,0x80,0x1f,0x80,0,0x80,0x1f,
+                0x83,0xe0,0,0,0x80,0,0,0};
             CHECK(memcmp(guarded+1,row,sizeof row)==0); observed=1;
         }
         CHECK(++calls<=220000 && ticks<=220000 && cpu<=210000);
@@ -244,6 +290,7 @@ int main(int argc, char **argv)
         const int ok=drawing();
         if(pixel_mismatch) return 43;
         if(!ok) return 1;
+        if(!lifecycle_observations()) return 1;
         puts("VDP1 diagnostic drawing passed\nassertion=surface_literals\nassertion=guest_reports\nassertion=erase_change\nassertion=work_partitions\ndrawing_assertions=active_phase_12\ncomposition_assertions=pending_phase_13");
         return 0;
     }
@@ -255,6 +302,6 @@ int main(int argc, char **argv)
     const int second = boundaries();
     printf("%s 2 - copied admission and bounded refusal preservation\n", second ? "ok" : "not ok");
     if (!(first && second)) return 1;
-    puts("VDP1 diagnostic baseline passed\ndrawing_assertions=pending_phase_12\ncomposition_assertions=pending_phase_13");
+    puts("VDP1 diagnostic baseline passed\ndrawing_assertions=not_executed_baseline\ncomposition_assertions=pending_phase_13");
     return 0;
 }

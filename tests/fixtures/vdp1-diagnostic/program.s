@@ -1,6 +1,6 @@
 /* Original diagnostic: separate baseline and drawing entries.
  * 75 straight-line SH-2 instructions, including terminal SLEEP.
- * Future command/pattern data is inert and belongs to this diagnostic.
+ * Drawing command/pattern data belongs to this independent diagnostic.
  */
     .text
     .balign 4
@@ -130,9 +130,9 @@ baseline_end:
 .Lliteral43: .long 0x06020210
 
     .balign 32
-/* Two original normal-sprite command records followed by END.
+/* Three original normal-sprite command records followed by END.
  * PMOD=0028: RGB mode 5, ECD=0, SPD=0. Source/size/position literals
- * describe separate sources and overlap; not copied into VDP1 by baseline.
+ * describe separate sources and overlap; the baseline does not copy them.
  */
 diagnostic_commands:
     .word 0x0000,0x0000,0x0028,0x0000,0x0040,0x0101,0x0003,0x0002

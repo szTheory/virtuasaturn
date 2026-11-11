@@ -4,7 +4,7 @@
   "scope": "Profile 4 baseline and drawing/lifecycle software diagnostic; composition pending Phase 13. No hardware or timing qualification.",
   "source_identity": {
     "program": "tests/fixtures/vdp1-diagnostic/program.s",
-    "program_sha256": "59d8c5bd2c4462639da28746d1855eed20012c633802e8e3a37a30b3ce175a7a",
+    "program_sha256": "f13fb56256c7c2818a39688f9a909a9a4f31bde185eb45ffac6287c1165793f3",
     "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
     "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
     "authorship": "Original assembly and literal pixel values authored for this project; no SDK, firmware, retail disc, save, or third-party fixture content is included.",
@@ -121,7 +121,7 @@
     "vram_word": "001f",
     "tvmd_word": "0000",
     "result_bytes": "5653443142415345f102ffffcc00001f00000000",
-    "drawing_assertions": "pending_phase_12",
+    "drawing_assertions": "active_phase_12",
     "composition_assertions": "pending_phase_13"
   },
   "admitted_observations": {

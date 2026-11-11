@@ -647,7 +647,7 @@ VDP1_BASELINE_OUTPUT = {
     "report": ["f1", "02", "ff", "ff"], "sr": "cc", "sf": "00",
     "vram_word": "001f", "tvmd_word": "0000",
     "result_bytes": "5653443142415345f102ffffcc00001f00000000",
-    "drawing_assertions": "pending_phase_12", "composition_assertions": "pending_phase_13",
+    "drawing_assertions": "active_phase_12", "composition_assertions": "pending_phase_13",
 }
 VDP1_PRODUCT_IDENTITY = {'program_bin_bytes': 2816, 'program_bin_sha256': 'f5aa865c7b75dc34b44c86f9fa42eadec7a86d89c2cc81e02340c9409c7e3e68', 'program_elf_sha256': 'ac356a8a3770eb7570719f1bcfa6d35e631c5593720e08c8831183a8d4e59b3c'}
 
