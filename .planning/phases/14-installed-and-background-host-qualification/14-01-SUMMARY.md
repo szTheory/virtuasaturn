@@ -83,6 +83,10 @@ Unchanged key mapping, repeat suppression and focus-loss clearing retain prior s
 
 None. Compile-only tracer verification was the plan's explicit prerequisite gate; no requirement was marked complete.
 
+## Bookkeeping
+
+The initial STATE plan position was still `Not started` with zero plans, which the SDK refused to advance. Restored the numbered position from the three plans on disk, then the SDK advanced it to plan 2. ROADMAP records one of three plans complete; Phase 14 remains in progress.
+
 ## Next Action
 
 Continue 14-02, then have the parent review current source and exact invocations before 14-03's bounded smoke. Preserve the native stop until that review. No user action is needed; this plan does not complete Phase 14.
