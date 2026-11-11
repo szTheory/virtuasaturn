@@ -1,6 +1,6 @@
 ---
 phase: 11-graphics-profile-and-diagnostic-seam
-reviewed: 2026-11-11T02:27:46Z
+reviewed: 2026-11-11T02:33:00Z
 depth: standard
 files_reviewed: 14
 files_reviewed_list:
@@ -20,42 +20,40 @@ files_reviewed_list:
   - tests/vdp1_diagnostic_contract_runner.py
 findings:
   critical: 0
-  warning: 2
+  warning: 0
   info: 0
-  total: 2
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 11: Code Review Report
 
-**Reviewed:** 2026-11-11T02:27:46Z
+**Reviewed:** 2026-11-11T02:33:00Z
 **Depth:** standard
 **Files Reviewed:** 14
-**Status:** issues_found
+**Status:** clean
 
 ## Summary
 
-Reviewed the Phase 11 source delta, including profile-3 preservation paths and the profile-4 baseline. Drawing and composition remain explicitly pending Phases 12–13. Two robustness issues affect fixture admission and vector validation; no blocker was found. No tests were run as requested.
+Focused re-review confirms both original findings are fixed: malformed manifest objects now produce controlled admission errors, and duplicate JSON keys are rejected by the manifest and vector readers. No residual warning remains. The fix report records the verification run; this independent re-review did not rerun tests.
 
-## Warnings
+## Resolved Findings
 
-### WR-01: Malformed VDP1 manifest shapes escape admission handling
+### WR-01: Malformed VDP1 manifest shapes escape admission handling — resolved
 
-**Severity:** WARNING
-**File:** `scripts/build_sh2_tracer.py:655`
-**Issue:** `validate_vdp1_manifest` calls `.get()` on nested manifest values without first checking their types (`source_identity`, `toolchain_provenance.signature_trust`, and `execution_contract`). Valid JSON with one of these fields set to `null` or another non-object raises `AttributeError`; `main` catches only admission, I/O, and JSON decoding errors, so the intended rejection becomes an uncaught traceback.
-**Fix:** Require each nested value to be a dictionary before reading it, including `signature_trust`, and raise `AdmissionError` with the corresponding field name for malformed shapes.
+**Original finding:** `scripts/build_sh2_tracer.py:655`
+**Fix commit:** `c3bd464`
+**Re-review:** `source_identity`, `toolchain_provenance`, `signature_trust`, and `execution_contract` are checked as objects before field access. Invalid shapes raise `AdmissionError`; controls cover null, array, string, integer, and boolean values.
 
-### WR-02: Duplicate JSON keys bypass manifest and oracle ambiguity checks
+### WR-02: Duplicate JSON keys bypass manifest and oracle ambiguity checks — resolved
 
-**Severity:** WARNING
-**File:** `scripts/build_sh2_tracer.py:1098`; `tests/vdp1_diagnostic_contract_runner.py:93`
-**Issue:** Both new readers use default `json.loads`, which silently keeps the last occurrence of a duplicate object key. A manifest or expected-vector file can therefore contain contradictory duplicate fields while validation sees only one value, leaving the admission record and independent oracle ambiguous to other readers.
-**Fix:** Parse with an `object_pairs_hook` that rejects duplicate keys in both paths; `tests/interaction_record.py` already uses this pattern.
+**Original finding:** `scripts/build_sh2_tracer.py:1098`; `tests/vdp1_diagnostic_contract_runner.py:93`
+**Fix commit:** `99c791b`
+**Re-review:** Both readers now reject duplicate object keys at any depth. New controls cover contradictory and identical duplicates in manifest and vector inputs.
 
 ---
 
-_Reviewed: 2026-11-11T02:27:46Z_
+_Reviewed: 2026-11-11T02:33:00Z_
 _Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_
