@@ -48,6 +48,41 @@ WAITING requires CPU sleep and no pending input/SMPC; Phase 12 adds actual
 resumable device jobs to this predicate. No fake job exists in the baseline.
 Profiles 1–3 keep their existing sleep/accounting behavior.
 
+## Original diagnostic and evidence
+
+The separate [original diagnostic](../tests/fixtures/vdp1-diagnostic/program.s)
+is admitted by the closed offline fixture builder. Its single authoritative
+[manifest](../tests/fixtures/vdp1-diagnostic/manifest.json) records source/linker
+identities, the existing five GNU tools and recipe, ELF/raw identities, bounds,
+local-use authority and undecided public redistribution. The fixture target
+builds twice and checks actual ELF/endian/map/range, literal/opcode observations
+and identity/oracle mutation controls. No download or alternate tool is selected.
+
+The [public consumer](../tests/vdp1_diagnostic_contract.c) copies and executes the
+guest under chunks 1, 8, 4096 and 3/1/17/2/31. Independent C literals check markers
+56534431/42415345, neutral SMPC F1/02/FF/FF with SR=CC/SF=0, VDP2 word 001F and
+TVMD=0 readback. Source-reviewed execution takes exactly 75 synthetic CPU
+attempts; no device work or displayed frame is claimed. Caller-image mutation,
+loader sizes/alignment/ranges, zero/max/over-limit budgets, reset/reload and
+untouched NOT_READY frame buffers are checked. The bounded
+[runner](../tests/vdp1_diagnostic_contract_runner.py) observes an actual
+wrong-marker failure with a dedicated mismatch signal and rejects missing,
+malformed or altered vectors and fabricated active status.
+
+[Independent vectors](../tests/fixtures/vdp1-diagnostic/expected-vectors.json)
+retain exact surface words, lifecycle inputs, black/transparency, second-end-code,
+second-source overlap and composed RGB555 literals, alongside their derivation.
+They distinguish bit-15 VDP1 words from bit-15-cleared public pixels. GPROF-03
+evidence is the reproducible source build, public baseline and retained-vector
+validation. Drawing/lifecycle execution remains **pending Phase 12**;
+composition/publication remains **pending Phase 13**. Pending checks contribute
+no passing drawing/composition coverage. The original-game fixture is unchanged.
+
+Focused headless verification uses `vdp1_diagnostic_baseline` for early feedback
+and `vdp1_diagnostic_contract` for baseline/control/vector validation. Build/CTest
+elapsed costs measure verification cost, not emulator throughput or hardware
+timing. Existing native automation and qualification stops remain in force.
+
 ## Finite model work
 
 All numbers here are reversible model policy, not Saturn timing or capacities.

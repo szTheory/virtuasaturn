@@ -249,6 +249,12 @@ if(BUILD_TESTING)
         --fixture "${VDP1_DIAGNOSTIC_FIXTURE}")
     set_tests_properties(vdp1_diagnostic_baseline PROPERTIES TIMEOUT 10
         PASS_REGULAR_EXPRESSION "VDP1 diagnostic baseline passed")
+    add_test(NAME vdp1_diagnostic_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/vdp1_diagnostic_contract_runner.py"
+        --runner $<TARGET_FILE:vdp1_diagnostic_contract> --fixture "${VDP1_DIAGNOSTIC_FIXTURE}"
+        --vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/vdp1-diagnostic/expected-vectors.json")
+    set_tests_properties(vdp1_diagnostic_contract PROPERTIES TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "VDP1 diagnostic contract passed")
     target_link_libraries(graphics_profile_contract PRIVATE virtuasaturn)
     add_test(NAME graphics_profile_contract COMMAND graphics_profile_contract)
     set_tests_properties(graphics_profile_contract PROPERTIES TIMEOUT 10

@@ -7,6 +7,7 @@ import copy
 import json
 from pathlib import Path
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 from interaction_record import collect, excerpt
@@ -102,7 +103,9 @@ def check_group(record: dict, key: str, cases: dict, phase: int) -> None:
     group = record.get(key)
     require(isinstance(group, list) and len(group) == len(cases), "vectors_structure:" + key)
     require(all(isinstance(case, dict) for case in group), "vectors_structure:" + key)
-    require({case.get("id") for case in group} == set(cases), "vectors_structure:" + key)
+    ids = [case.get("id") for case in group]
+    require(all(isinstance(identifier, str) for identifier in ids), "vectors_structure:" + key)
+    require(set(ids) == set(cases), "vectors_structure:" + key)
     for case in group:
         require(case.get("activation_phase") == phase and case.get("status") == f"pending_phase_{phase}",
                 "vectors_activation:" + case["id"])
@@ -157,8 +160,16 @@ def expect_rejected(action, predicate: str) -> None:
 
 
 def mutation_controls(record: dict, correct: dict) -> None:
+    with tempfile.TemporaryDirectory(prefix="vdp1-vector-controls-") as directory:
+        path = Path(directory) / "expected-vectors.json"
+        expect_rejected(lambda: load_vectors(path), "vectors_missing")
+        path.write_bytes(b"{not JSON}")
+        expect_rejected(lambda: load_vectors(path), "vectors_malformed")
     malformed = {**record, "surface_cases": None}
     expect_rejected(lambda: validate_vectors(malformed), "vectors_structure:surface_cases")
+    malformed_id = copy.deepcopy(record)
+    malformed_id["surface_cases"][0]["id"] = []
+    expect_rejected(lambda: validate_vectors(malformed_id), "vectors_structure:surface_cases")
     changed = copy.deepcopy(record)
     changed["surface_cases"][0]["literal_case"]["expected_surface"][0] = "0000"
     expect_rejected(lambda: validate_vectors(changed), "vectors_literal:black_transparency")
@@ -180,11 +191,11 @@ def main() -> int:
         record = load_vectors(args.vectors)
         if args.vectors_only:
             # TAP assertion for test-first retained literals, without running a guest.
-            ok = record.get("surface_cases") == [
-                {"id": key, "literal_case": value, "activation_phase": 12,
-                 "status": "pending_phase_12", "derivation": case["derivation"]}
-                for (key, value), case in zip(SURFACE_CASES.items(), record.get("surface_cases", []))]
-            ok = ok and len(record.get("surface_cases", [])) == 3
+            try:
+                validate_vectors(record)
+                ok = True
+            except Rejected:
+                ok = False
             print("TAP version 13\n1..1")
             print(("ok" if ok else "not ok") + " 1 - retained independent surface literals")
             return 0 if ok else 1
