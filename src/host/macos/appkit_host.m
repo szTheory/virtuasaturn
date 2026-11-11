@@ -317,7 +317,10 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
     bitmap = [bitmap bitmapImageRepByRetaggingWithColorSpace:NSColorSpace.sRGBColorSpace];
     if (!bitmap) { [self fail:@"Frame color-space tagging failed"]; return NO; }
     NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(320,224)]; [image addRepresentation:bitmap];
-    self.view.image=image; self.view.needsLayout=YES; self.view.needsDisplay=YES; return YES;
+    self.view.image=image;
+    if (self.background && !self.faulted)
+        [self setStatus:@"Guest frame ready" color:NSColor.labelColor];
+    self.view.needsLayout=YES; self.view.needsDisplay=YES; return YES;
 }
 - (void)windowWillClose:(NSNotification *)notification { (void)notification; [self close]; }
 - (void)close {

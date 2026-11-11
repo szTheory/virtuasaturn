@@ -107,6 +107,7 @@ static BOOL observe(VSAppKitHost *host,unsigned cell,unsigned mask,unsigned coun
             if (!check(((unsigned)raw[offset]<<8|raw[offset+1])==colors[i],@"raw_pixel")) return NO;
         }
         if (!check([host refreshFrame],@"production_view")) return NO;
+        if (!check(host.faulted || [host.statusText isEqual:@"Guest frame ready"],@"ready_status")) return NO;
         NSView *view=host.gameView; [view layoutSubtreeIfNeeded];
         NSRect rect=view.bounds,raster=host.rasterRect;
         if (!check(!view.window && NSContainsRect(rect,raster) && rect.size.width==800 && rect.size.height==560,@"capture_geometry")) return NO;
@@ -125,6 +126,22 @@ static BOOL observe(VSAppKitHost *host,unsigned cell,unsigned mask,unsigned coun
         [view cacheDisplayInRect:rect toBitmapImageRep:bitmap];
         bitmap=[bitmap bitmapImageRepByConvertingToColorSpace:NSColorSpace.sRGBColorSpace renderingIntent:NSColorRenderingIntentDefault];
         if (!check(bitmap && bitmap.colorSpace.colorSpaceModel==NSColorSpaceModelRGB,@"capture_color_space")) return NO;
+        /* Every shell label must contribute visible ink in the full capture.
+           A raster-only cache can otherwise satisfy all guest-pixel checks. */
+        for (NSUInteger labelIndex=0;labelIndex<7;labelIndex++) {
+            NSRect label=view.subviews[labelIndex].frame;
+            unsigned low=255,high=0;
+            for (NSInteger y=(NSInteger)floor(NSMinY(label)*bitmap.pixelsHigh/rect.size.height);
+                 y<(NSInteger)ceil(NSMaxY(label)*bitmap.pixelsHigh/rect.size.height);y+=2)
+                for (NSInteger x=(NSInteger)floor(NSMinX(label)*bitmap.pixelsWide/rect.size.width);
+                     x<(NSInteger)ceil(NSMaxX(label)*bitmap.pixelsWide/rect.size.width);x+=2) {
+                    NSUInteger rgb[8]={0};
+                    if (!check(x>=0 && y>=0 && x<bitmap.pixelsWide && y<bitmap.pixelsHigh,@"shell_geometry")) return NO;
+                    [bitmap getPixel:rgb atX:x y:y];
+                    for (unsigned k=0;k<3;k++) { low=MIN(low,(unsigned)rgb[k]); high=MAX(high,(unsigned)rgb[k]); }
+                }
+            if (!check(high-low>=48,@"capture_shell")) return NO;
+        }
         for (unsigned i=0;i<n;i++) {
             NSInteger x=(NSInteger)floor((raster.origin.x+(coordinates[i][0]+.5)*raster.size.width/320)*bitmap.pixelsWide/rect.size.width);
             NSInteger y=(NSInteger)floor((raster.origin.y+(coordinates[i][1]+.5)*raster.size.height/224)*bitmap.pixelsHigh/rect.size.height);
@@ -150,7 +167,7 @@ static BOOL observe(VSAppKitHost *host,unsigned cell,unsigned mask,unsigned coun
         for (unsigned i=0;i<8;i++) [words addObject:@(word(state+4*i))];
         [observations addObject:@{@"profile":@(host.profile),@"tick":@(host.tick),@"frame_id":@(info.frame_id),
             @"words":words,@"cell":@(cell),@"mask":@(mask),@"count":@(count),@"won":@(won),
-            @"raw_and_semantic_pass":@YES,@"capture_pass":@YES,@"literal_samples":@(n),
+            @"raw_and_semantic_pass":@YES,@"capture_pass":@YES,@"shell_pass":@YES,@"literal_samples":@(n),
             @"capture_width":@(bitmap.pixelsWide),@"capture_height":@(bitmap.pixelsHigh)}];
         return safe(host,@"capture");
     }
@@ -280,7 +297,7 @@ int main(int argc,char **argv) {
             }
         }
 done:;
-        NSDictionary *record=@{@"schema_version":@2,@"component":@"appkit-background",@"status":ok?@"pass":@"fail",@"detail":failure,
+        NSDictionary *record=@{@"schema_version":@3,@"component":@"appkit-background",@"status":ok?@"pass":@"fail",@"detail":failure,
             @"profile":@4,@"timer_callbacks":@(callbacks),@"lifecycle_pass":@(lifecycle),@"negative_controls":results,
             @"policy_before":@(policyBefore),@"policy_request_returned":@(policyRequestReturned),@"policy_after":@(policyAfter),
             @"pixel_failure":pixelFailure?pixelFailure:@{},

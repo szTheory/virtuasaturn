@@ -32,7 +32,7 @@ def sha(data):
 
 
 def native_record():
-    record=dict(schema_version=2,component="appkit-background",profile=4,status="pass",detail="none",
+    record=dict(schema_version=3,component="appkit-background",profile=4,status="pass",detail="none",
         timer_callbacks=1,lifecycle_pass=True,negative_controls=[],observations=[],
         safety=[dict(safe=True,policy=2,active=False,windows=0,has_responder=False)])
     record.update({key:0 for key in ("activation_requests","window_requests","key_requests","order_requests",
@@ -42,7 +42,7 @@ def native_record():
     for k,(cell,mask,count,won,frame_id) in enumerate(cases):
         record["observations"].append(dict(profile=3 if k==11 else 4,
             tick=393216 if k==11 else 2097152+min(k,9)*524288,frame_id=frame_id,cell=cell,mask=mask,count=count,
-            won=won,raw_and_semantic_pass=True,capture_pass=True,literal_samples=16,capture_width=640,capture_height=448))
+            won=won,raw_and_semantic_pass=True,capture_pass=True,shell_pass=True,literal_samples=16,capture_width=640,capture_height=448))
     return record
 
 

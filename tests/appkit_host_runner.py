@@ -30,7 +30,7 @@ def classify(process):
         return "crash", None
     try:
         record = json.loads(process["stdout"].decode("utf-8"))
-        require(record["schema_version"] == 2 and record["component"] == "appkit-background", "schema")
+        require(record["schema_version"] == 3 and record["component"] == "appkit-background", "schema")
         require(record["status"] in ("pass", "fail"), "status")
     except (ValueError, KeyError, TypeError, UnicodeError):
         return "malformed_output", None
@@ -117,7 +117,7 @@ def main():
                     observed["frame_id"] == identities[index] and observed["cell"] == cells[index] and
                     observed["mask"] == masks[index] and observed["count"] == counts[index] and
                     observed["won"] == (1 if index in (7, 8) else 0) and
-                    observed["raw_and_semantic_pass"] and observed["capture_pass"] and
+                    observed["raw_and_semantic_pass"] and observed["capture_pass"] and observed["shell_pass"] and
                     observed["literal_samples"] == 16 and
                     observed["capture_width"] > 0 and observed["capture_height"] > 0 and
                     observed["capture_width"] <= 1600 and observed["capture_height"] <= 1120,

@@ -272,7 +272,7 @@ def validate_native(observation):
             all(r["observed_success"] is False for r in negative),"evidence_native_negatives")
     for item in (observation["runs"]["success"],observation["controls"]["native-failures"],observation["controls"]["guest-fault"]):
         record = item["record"]
-        require(record["schema_version"]==2 and record["component"]=="appkit-background" and record["profile"]==4 and
+        require(record["schema_version"]==3 and record["component"]=="appkit-background" and record["profile"]==4 and
                 all(record[k]==0 for k in ("activation_requests","window_requests","key_requests","order_requests",
                     "responder_requests","policy_requests","active_notifications","key_notifications","main_notifications")) and
                 record["safety"] and all(r["safe"] and r["policy"]==2 and not r["active"] and r["windows"]==0 and
@@ -288,7 +288,7 @@ def validate_native(observation):
     for k,r in enumerate(good["observations"]):
         require(r["profile"]==(3 if k==11 else 4) and r["tick"]==(393216 if k==11 else 2097152+min(k,9)*524288) and
             r["frame_id"]==ids[k] and r["cell"]==cells[k] and r["mask"]==masks[k] and r["count"]==counts[k] and
-            r["won"]==(1 if k in (7,8) else 0) and r["raw_and_semantic_pass"] and r["capture_pass"] and
+            r["won"]==(1 if k in (7,8) else 0) and r["raw_and_semantic_pass"] and r["capture_pass"] and r["shell_pass"] and
             r["literal_samples"]==16 and 0<r["capture_width"]<=1600 and 0<r["capture_height"]<=1120,"evidence_native_checkpoint")
     production = observation["production"]
     require(production["explicit_image_argument"] and production["background_close"] and production["profile"]==4 and

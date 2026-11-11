@@ -36,20 +36,21 @@ The JSON block is authoritative for automatic freshness checks. Any listed sourc
 ```json
 {
   "src/host/macos/appkit_host.h": "eaeddc9fd795e0f843c91a13809a0a3da6aa385ce9ce9a6fae397a3beec18e96",
-  "src/host/macos/appkit_host.m": "94046005b232bb8f67a669c85d0c32394c411cad68af2c6b84c8274c4f762f04",
+  "src/host/macos/appkit_host.m": "f3964b7ff0ff5de95f67ddde0cc14f4039620c6f1534679723a170439a92d7db",
   "src/host/macos/main.m": "fcfc35b7438c4888ebe7de69fbeb8cde8a0add42390fda3003bc6067f7056636",
-  "tests/appkit_background_smoke.m": "b0a68c6a932a4a1830b5d51b990818272c0ccfaabb64760afccd2fc276abc1db",
+  "tests/appkit_background_smoke.m": "3f475809eb4757115ea622a3247d3de69e5a59f68b874927efa0a59819276ead",
   "tests/appkit_host_integration.m": "78539d509334cafb2df74c756823a9ec6f2f3856fde259f84afd795fd4d8550c",
-  "tests/appkit_host_runner.py": "fc4a9474687112cb5e7db1e3fd0cc95bd715f48d27af8129abe16b47178056ca",
+  "tests/appkit_host_runner.py": "45c4211e637ae047b59a30fe8cbcc0966e30f86668b817a09afb8af2589314ae",
   "tests/installed/CMakeLists.txt": "909e02ee453133ba85ccf1d9ac8f703faf36ce5c729e30f4db34b036d77c752b",
-  "tests/installed_consumer.py": "11858c629f41b3f98e3813835110792970545f520479b3870ad384be3173e5c0",
+  "tests/installed_consumer.py": "7aea64bd0c77378389dca40a4ae033961986fe284b55e8d21efee93a3d1c882c",
   "tests/interaction_record.py": "02d8e5948528d4d530e38d512a62f4eb278296cb97f9b17686d7d4977a31e142",
   "scripts/check.py": "701e40c76f2e858759a0daa8b05dc0a669e64c4c9f02c3f813299488fc5bec5c",
   "scripts/check.sh": "7ff4b30c9b702bc22696aa77faf6f49880c0366fd5db3a36c9a3a4e41a62f848",
   "CMakeLists.txt": "f4c6596271ca8ed521de7c03296b03aebf3b513f48e2e71c4a2b063bcfd57399",
   "scripts/build_sh2_tracer.py": "3e970291134624b916d24844f93adc1175a553e5d6a68ba1acd3a171bdc3dc74",
   "scripts/sh2_admission.py": "10a1377fde42f86b31c9cf7907dd8feb16d5e659674442402584ebe39aadfd20",
-  "tests/tracer_record.py": "4aebde20b5628eb04e380aa762d850df08dc6ccc1b682a393f0ee076c8928dbb"
+  "tests/tracer_record.py": "4aebde20b5628eb04e380aa762d850df08dc6ccc1b682a393f0ee076c8928dbb",
+  "tests/qualification_evidence_contract.py": "efb7895ee0700cbbaa5953e07e38fbab43b9e8ed947d0936a4af7bc20653d4ac"
 }
 ```
 
@@ -80,3 +81,9 @@ The next canonical attempt ran installed runtime/control coverage successfully, 
 ## Measured duplicate-positive consolidation review
 
 The first sanitizer run reached the unchanged58-second ceiling after29 tests, with a separately diagnosed stale waiting-PNG closure failure now archived in its own output mode. Measured direct graphics positive5.50 seconds duplicated the wrapper positive (wrapper total7.38 seconds). Root inspected the wrapper: it invokes the same C assertion binary with the same fixture plus capture output and validates all49 states, full-frame partitions, lifecycle, input and failure controls. Removed only the duplicate direct CTest registration and required name; binary/fixture/Debug wrapper and installed Release/sanitizer observations remain. No timeout, test oracle, child workload or distinct mode was weakened. Current native dry run has31 tests; wrapper and offline required-set rejection tests passed in the inspected fixture-free selection. Host source and runtime invocation remain unchanged from passed smoke; bindings renewed for the final canonical pair.
+
+## UI status correction and shell assertions preflight
+
+Independent audit found a genuine stale ready status and an apparent raster-only preview. Root decoded original and corrected PNG bytes independently: both original initial/win files have identical top198 rows and controls rows800–1019, with20999 opaque white shell pixels. The raster-only preview finding is contradicted by actual file bytes; it does not establish missing content. The existing production cacheDisplay capture method is retained. Background frame installation now sets a factual ready status unless faulted; interactive status is unchanged. All seven shell labels must additionally contribute visible bitmap ink and ready status is asserted. Native schema3 requires shell_pass; validators/offline inputs align and oldschema2 cannot pass. Source review preserves Prohibited/empty own windows/zero-event metrics and all deadlines/copy caps. Both targets compile and inventory/offline controls pass. Bindings renewed for a bounded smoke before any canonical retest.
+
+The current schema3 bounded smoke passed in2.619959 seconds with12 raw/state/bitmap/shell observations, all existing controls and zero own unsafe events. Canonical requalification follows source review; prior schema2 canonical results are historical after this source delta.
