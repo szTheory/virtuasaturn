@@ -1,13 +1,16 @@
 # VirtuaSaturn
 
-VirtuaSaturn is a Sega Saturn emulator project. Its current native C library
-provides an opaque instance boundary and a small bounded SH-2 direct-diagnostic
-profile plus a shared-machine diagnostic with two CPU contexts, a narrow SCU
-transfer and a scheduled logical input latch. The headless executable can load an authored instruction image, run
-it in finite synthetic dispatch-tick chunks, and report guest-memory results.
-This is not a complete Saturn machine. Retail IPL, firmware boot, disc boot,
-and raw audio/video are unavailable. The shared profile also provides a bounded
-native authored-sector channel; it has no guest CD device or disc boot.
+VirtuaSaturn is a Sega Saturn emulator project with a portable C17 core and a
+native macOS AppKit host. Its direct-load profile runs an original silent
+collection game: SH-2 guest code owns movement, collection, win and restart,
+configures VDP2 bitmap video, and reads a standard pad through SMPC INTBACK.
+The host presents copied 320×224 RGB555 frames and supplies logical input.
+
+Separate direct/shared diagnostic profiles retain bounded SH-2 execution,
+dual-context/SCU interaction and a host-native authored-sector channel. The
+machine uses synthetic dispatch time. Firmware/CD boot, audio, Saturn hardware
+timing and retail compatibility remain unqualified. Exact local observations
+and limits are in the [qualification report](docs/qualification.md).
 
 ## Build and check
 
@@ -17,8 +20,8 @@ On the observed development host, run:
 ./scripts/check.sh
 ```
 
-This configures a strict C17 CMake build, builds the static library and
-headless diagnostic, and runs CTest using the qualified `Unix Makefiles`
+This configures a strict C17 CMake build, builds the static library, original
+guests, headless and AppKit consumers, and runs CTest using the qualified `Unix Makefiles`
 generator. A conflicting existing build cache is refused without deletion;
 other generators remain untested. To run the same checks with
 AddressSanitizer and UndefinedBehaviorSanitizer on a supported Clang toolchain:
@@ -33,8 +36,12 @@ uses libc only; no third-party runtime dependency, firmware, disc image, or
 other protected asset is required. Other operating systems and compilers have
 not been qualified.
 
-The headless result separates observed guest semantics, synthetic dispatch
-ticks, build identity, and unavailable audio/video. Fixture source, reviewed
+Fixture builds use the pinned local GNU SH tools; see the
+[toolchain record](.planning/milestones/v1.1-phases/06-direct-load-profile-and-sh-2-tracer/06-TOOLS-RESEARCH.md).
+Missing tools fail with setup guidance; recurring checks do not download them.
+
+The diagnostic headless result separates observed guest semantics, synthetic
+dispatch ticks, build identity, and unavailable diagnostic audio/video. Fixture source, reviewed
 expected values, rights status, and the reproduction recipe are documented in
 [the diagnostic fixture record](tests/fixtures/sh2-diagnostic/README.md).
 These checks establish only the authored subset and the observed host build;
@@ -42,6 +49,20 @@ they do not establish Saturn hardware timing, hardware execution, CPU/RAM
 isolation, or retail compatibility. [The implemented and future API contract](docs/api-contract.md)
 describes ownership and refusal semantics. [The LibFuturo fit report](docs/libfuturo-fit.md)
 records current-source uncertainty as an adoption-only blocker.
+
+## Play the original game
+
+After the native check, launch:
+
+```sh
+build/native/virtuasaturn-appkit --image build/native/fixtures/original-game/program.bin
+```
+
+Use **Left/Right** to move, **Space (A)** to collect a token, and **Return
+(Start)** to restart. Collect all three tokens to win. Closing the window exits.
+The [original source and manifest](tests/fixtures/original-game/manifest.json)
+record the guest, tooling and local-use provenance. The verified route uses
+direct RAM loading on the observed macOS arm64 host.
 
 ## Local installed package
 
@@ -66,16 +87,18 @@ not a release or permission to redistribute protected or unlicensed content.
 
 Both canonical commands automatically install into an owned temporary prefix,
 move it, and build/run the [independent consumer](tests/installed/consumer.c)
-outside the checkout and core build. They retain the original checks and real
-missing-artifact/wrong-expectation controls. Normalized result identities,
+plus copied public game and production AppKit consumers outside the checkout and
+core build. They retain real missing-artifact, wrong-expectation and native
+event/capture controls. Normalized result identities,
 individual test outcomes and timings are in
 `build/{native,sanitize}/check-evidence.json` and `installed-consumer.json`.
 Raw child text is omitted from those JSON reports. CTest logs and XML are local
 diagnostic files and can contain paths; review them before sharing.
 [The qualification report](docs/qualification.md) maps every milestone
-requirement, the actual host evidence, synthetic-time limits, unresolved rights
-and conditional next playable-route research. No other host, hardware accuracy,
-retail playability, durable save, raw A/V or LibFuturo fit is qualified.
+requirement, actual host evidence, synthetic-time limits and unresolved rights.
+Playable qualification covers the original direct-loaded silent game and the
+installed native route. Other hosts, hardware accuracy, retail compatibility,
+durable saves, audio and LibFuturo fit remain unqualified.
 
 ## Shared interaction evidence
 

@@ -2,11 +2,11 @@
 
 ## What This Is
 
-VirtuaSaturn is a new Sega Saturn emulator for people who want faithful play and for developers integrating a portable deterministic core. It will make support claims against named machine, firmware, area, video timing, media, peripheral, build and evidence profiles. The native C17 core executes an original bounded SH-2 diagnostic through copied images and guest-memory observations on one macOS arm64 environment. A separate shared diagnostic profile now executes two SH-2 contexts, a bounded source-supported WorkRAM-H to VDP1-VRAM transfer and guest-observed logical input. The shared profile also exposes a bounded copied host-native media channel with transactional lifecycle and explicit unsupported persistence. The separate direct-load profile now also produces copied 320×224 RGB555 frames from guest-configured VDP2 NBG0 bitmap state and source-supported standard-pad reports through a narrow SMPC INTBACK path, with independent public and relocated-consumer memory/pixel/refusal observations. Synthetic time, typed stops/refusals and repeatability are verified; A small original silent guest now reaches win and replay through the actual native AppKit responder/view and a copied installed public consumer on the observed macOS arm64 tuple. Saturn hardware timing, retail boot and audio remain unqualified.
+VirtuaSaturn is a new Sega Saturn emulator for people who want faithful play and for developers integrating a portable deterministic core. It will make support claims against named machine, firmware, area, video timing, media, peripheral, build and evidence profiles. The native C17 core executes an original bounded SH-2 diagnostic through copied images and guest-memory observations on one macOS arm64 environment. A separate shared diagnostic profile now executes two SH-2 contexts, a bounded source-supported WorkRAM-H to VDP1-VRAM transfer and guest-observed logical input. The shared profile also exposes a bounded copied host-native media channel with transactional lifecycle and explicit unsupported persistence. The separate direct-load profile now also produces copied 320×224 RGB555 frames from guest-configured VDP2 NBG0 bitmap state and source-supported standard-pad reports through a narrow SMPC INTBACK path, with independent public and relocated-consumer memory/pixel/refusal observations. Synthetic time, typed stops/refusals and repeatability are verified. A small original silent guest now reaches win and replay through the actual native AppKit responder/view and a copied installed public consumer on the observed macOS arm64 tuple. Saturn hardware timing, retail boot and audio remain unqualified.
 
 ## Completed Engineering Milestone: v1.0 Diagnostic Proof
 
-**Outcome:** The original direct/shared diagnostics and native media/refusal contract are independently reproduced through an installed and relocated public C package. All24 scoped requirements are verified; v1.1 is in progress.
+**Outcome:** The original direct/shared diagnostics and native media/refusal contract are independently reproduced through an installed and relocated public C package. All 24 scoped requirements are verified; the subsequent v1.1 milestone is also complete.
 
 This is a reversible GSD engineering milestone identifier, not a software release version, publication decision, or license grant.
 
@@ -16,7 +16,7 @@ This is a reversible GSD engineering milestone identifier, not a software releas
 named deterministic machine profile and usable host route, with independently
 verified guest progress and raw video. The selected route is an original silent 2D SH-2 guest, direct RAM injection,
 guest-configured VDP2 NBG0, guest-read SMPC INTBACK and a native AppKit host.
-Exact CPU/device details and tooling remain phase research gates.
+The archived phase research records the selected CPU/device details and tooling.
 
 **Target features:**
 - A pinned original or component-audited program, lawful firmware-free or
