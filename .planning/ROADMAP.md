@@ -82,7 +82,12 @@ Plans:
   2. Wrong-pixel/semantic and malformed/limit/fault controls detect the intended failures; existing package/process controls retain their distinct coverage without duplicate setup.
   3. Automated host/test launch defaults to background operation, ordinary interactive use remains usable, and the necessary production-view smoke observes the new route without taking focus.
   4. Relevant native/sanitizer canonical checks establish prior-route regression and new-route acceptance, with measured stage costs, coverage dispositions and concrete triggers for revisiting omitted checks retained.
-**Plans**: TBD
+**Plans**: 3 plans
+
+Plans:
+- [ ] 14-01-PLAN.md — Compile windowless production-view automation and safe launch defaults
+- [ ] 14-02-PLAN.md — Integrate compact installed graphics consumers and current canonical evidence
+- [ ] 14-03-PLAN.md — Observe guarded background smoke and qualify native/sanitizer installed routes
 **UI hint**: yes
 
 ## Execution and Verification Constraints
@@ -102,7 +107,7 @@ Execution order: 11 → 12 → 13 → 14. Phases 11–12 are verified complete; 
 | 11. Graphics profile and diagnostic seam | 2/2 | Complete    | 2026-11-10 |
 | 12. Bounded VDP1 drawing and framebuffer lifecycle | 2/2 | Complete    | 2026-11-10 |
 | 13. VDP2 composition and original graphics play | 2/2 | Complete    | 2026-11-11 |
-| 14. Installed and background host qualification | 0/TBD | Not started | - |
+| 14. Installed and background host qualification | 0/3 | Planned | - |
 
 **Coverage:** 18/18 requirements mapped exactly once; no orphaned or duplicate mappings.
 **Next entry:** Continue `$gsd-autonomous` with Phase 13 parent reviews and independent verification. No further roadmap approval is required for this faithful approved sequence.
