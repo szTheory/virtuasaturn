@@ -36,12 +36,12 @@ static int metadata(void)
     CHECK(strcmp(profile.name,"direct-load-vdp1-graphics")==0);
     CHECK(!profile.retail_ipl_available && !profile.firmware_boot_available && !profile.disc_boot_available);
     CHECK(vs_graphics_profile_get(VS_PROFILE_DIRECT_LOAD_GRAPHICS,&info)==VS_OK);
-    CHECK(info.stage==1 && info.stage==VS_GRAPHICS_STAGE_DRAWING && VS_GRAPHICS_STAGE_BASELINE==0);
+    CHECK(info.stage==2 && VS_GRAPHICS_STAGE_BASELINE==0);
     CHECK(info.time_policy==0 && info.time_policy==VS_GRAPHICS_TIME_SYNTHETIC);
     CHECK(info.order_policy==0 && info.order_policy==VS_GRAPHICS_ORDER_INPUT_SMPC_CPU_DEVICE);
     CHECK(info.memory_policy==0 && info.memory_policy==VS_GRAPHICS_MEMORY_LIVE_AFTER_CPU);
     CHECK(info.register_policy==0 && info.register_policy==VS_GRAPHICS_REGISTERS_ALIGNED_WORD_ONLY);
-    CHECK(info.drawing_implemented && !info.composition_implemented && !info.audio_available &&
+    CHECK(info.drawing_implemented && info.composition_implemented && !info.audio_available &&
           !info.retail_ipl_available && !info.firmware_boot_available && !info.disc_boot_available &&
           !info.interrupts_available && !info.hardware_timing_qualified);
     CHECK(info.eventual_video_format==1 && info.surface_width==512 && info.surface_height==256 &&
@@ -53,7 +53,7 @@ static int metadata(void)
           info.drawing_writes_per_list==131072 && info.erase_pixels_per_transaction==131072 &&
           info.composition_pixels_per_transaction==71680 && info.units_per_transaction==468992);
     CHECK(vs_video_capability(VS_PROFILE_DIRECT_LOAD_GRAPHICS,&video)==VS_OK &&
-          !video.available && video.format==VS_VIDEO_FORMAT_NONE && !video.width && !video.height);
+          video.available && video.format==VS_VIDEO_FORMAT_RGB555_BE && video.width==320 && video.height==224);
     CHECK(vs_audio_capability(VS_PROFILE_DIRECT_LOAD_GRAPHICS,&audio)==VS_OK &&
           !audio.available && audio.format==VS_AUDIO_FORMAT_NONE && !audio.channels &&
           !audio.cadence_numerator && !audio.cadence_denominator);
@@ -213,16 +213,32 @@ static int raw(vs_instance *m,uint32_t offset,uint16_t expected)
     uint8_t b[2];CHECK(vs_instance_read_memory(m,0x05c80000U+offset,b,2)==VS_OK);
     CHECK(((uint16_t)b[0]<<8|b[1])==expected);return 1;
 }
+static void composition_config(void)
+{
+    const uint16_t offsets[]={0,0x10,0x12,0x20,0x28,0x78,0x7c,0xe0,0xf0,0xf8};
+    const uint16_t values[]={0x8000,0x44ef,0xffff,0x0101,0x32,1,1,0x20,2,1};
+    for(unsigned i=0;i<10;++i) put(0x05f80000U+offsets[i],values[i],1);
+}
+static void composition_wait(void)
+{imm(2,24000);imm(3,0);op(0x72ff);op(0x3230);op(0x8bfc);}
 static int drawing_tracer(void)
 {
     vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
     uint8_t report[8];
-    gp=0; sprite(0,0x100,0x0101,0,0);put(0x05c00020,0x8000,1);
+    gp=0; composition_config();put(0x05e00004,0x4210,1); sprite(0,0x100,0x0101,0,0);put(0x05c00020,0x8000,1);
     put(0x05c00800,0x801f8000,2);erase_config(0x0200);
     put(0x05d00004,1,1);delay(64);
     get(0x05c80000,DEST,2);get(0x05d00010,DEST+4,1);
     put(0x05d00002,2,1);delay(8);put(0x05d00002,3,1);op(0x001b);
-    CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(launch(&m));
+    do {CHECK(vs_instance_advance(m,1,&r)==VS_OK && !r.fault_kind);
+        CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK);
+    } while(w.composition_pixels!=71679);
+    uint8_t *partial=malloc(FRAME_BYTES);vs_video_frame_info partial_info;
+    CHECK(partial && vs_instance_copy_video_frame(m,partial,FRAME_BYTES,&partial_info)==VS_NOT_READY);
+    CHECK(vs_instance_advance(m,0,&r)==VS_OK && !r.consumed_ticks);
+    CHECK(vs_instance_advance(m,1,&r)==VS_OK);free(partial);
+    CHECK(drain(m,4096,&r));
     CHECK(r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
     CHECK(vs_instance_read_memory(m,DEST,report,6)==VS_OK);
     const uint8_t expected[]={0x80,0x1f,0x80,0,0,2};
@@ -230,12 +246,12 @@ static int drawing_tracer(void)
     CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.job==VS_GRAPHICS_JOB_CHANGED &&
         w.front_surface==1 && w.drawing_surface==0 && w.edsr==2 &&
         w.command_records==2 && w.command_words==32 && w.source_reads==8 && w.drawing_writes==2 &&
-        w.erase_pixels==8 && !w.composition_pixels && w.transaction_units==50 && w.total_device_units==50);
+        w.erase_pixels==8 && w.composition_pixels==71680 && w.transaction_units==71730 && w.total_device_units==71730);
     for(unsigned x=0;x<8;++x) CHECK(raw(m,x*2,0x83e0));
-    uint8_t *frame=malloc(FRAME_BYTES);vs_video_frame_info info,before;
-    CHECK(frame);memset(frame,0xa5,FRAME_BYTES);memset(&info,0x5a,sizeof info);before=info;
-    CHECK(vs_instance_copy_video_frame(m,frame,FRAME_BYTES,&info)==VS_NOT_READY && memcmp(&info,&before,sizeof info)==0);
-    for(size_t i=0;i<FRAME_BYTES;++i) CHECK(frame[i]==0xa5);
+    uint8_t *frame=malloc(FRAME_BYTES);vs_video_frame_info info;
+    CHECK(frame);memset(frame,0xa5,FRAME_BYTES);memset(&info,0x5a,sizeof info);
+    CHECK(vs_instance_copy_video_frame(m,frame,FRAME_BYTES,&info)==VS_OK && info.frame_id==1);
+    for(size_t i=0;i<FRAME_BYTES;++i) CHECK(frame[i]==(i==1?0x1f:i==4?0x42:i==5?0x10:0));
     free(frame);CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
 }
 
@@ -492,18 +508,18 @@ static int transitions(void)
                 r.fault_kind==(mode==9?VS_GUEST_FAULT_GRAPHICS_RANGE:VS_GUEST_FAULT_GRAPHICS_TRANSITION));
             CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK);
             if(mode!=8) CHECK(!w.front_surface);
-            else CHECK(w.front_surface==1 && w.job==VS_GRAPHICS_JOB_CHANGED && w.erase_pixels==8);
+            else CHECK(w.front_surface==1 && w.job==VS_GRAPHICS_JOB_COMPOSING && w.erase_pixels==8);
         }
         CHECK(vs_instance_destroy(&m)==VS_OK);
     }
     /* A second completed transaction retains old CEF as BEF; idle does no work. */
     vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
     gp=0;put(0x05d00000,0xabcd0000,1);put(0x05d00004,0,1);put(0x05c00000,0x8000,1);erase_config(0x0200);
-    put(0x05d00004,1,1);delay(16);put(0x05d00002,2,1);delay(8);put(0x05d00002,3,1);
+    put(0x05d00004,1,1);delay(16);put(0x05d00002,2,1);delay(8);put(0x05d00002,3,1);composition_wait();
     put(0x05d00004,1,1);op(0x001b);CHECK(launch(&m) && drain(m,4096,&r));
     CHECK(r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
     CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.edsr==3 && w.command_words==16 &&
-        w.transaction_units==16 && !w.erase_pixels && w.total_device_units==40 && w.front_surface==1);
+        w.transaction_units==16 && !w.erase_pixels && w.total_device_units==71720 && w.front_surface==1);
     CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
 }
 

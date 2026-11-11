@@ -46,6 +46,8 @@ struct vs_instance {
     uint8_t vdp2_vram[VDP2_VRAM_CAPACITY];
     uint8_t vdp2_registers[VDP2_REGISTER_CAPACITY];
     uint8_t video_frame[VIDEO_FRAME_CAPACITY];
+    uint8_t graphics_frames[2][VIDEO_FRAME_CAPACITY];
+    uint32_t graphics_published, graphics_pixel, graphics_display, graphics_background;
     uint64_t video_frame_id;
     uint32_t video_frame_availability;
     uint8_t workram[256];
@@ -447,6 +449,9 @@ static void clear_execution_state(vs_instance *instance)
     (void)memset(instance->vdp2_vram, 0, sizeof(instance->vdp2_vram));
     (void)memset(instance->vdp2_registers, 0, sizeof(instance->vdp2_registers));
     (void)memset(instance->video_frame, 0, sizeof(instance->video_frame));
+    (void)memset(instance->graphics_frames, 0, sizeof(instance->graphics_frames));
+    instance->graphics_published = instance->graphics_pixel = 0;
+    instance->graphics_display = instance->graphics_background = 0;
     instance->video_frame_id = UINT64_C(0);
     instance->video_frame_availability = VIDEO_FRAME_NONE;
     (void)memset(instance->vram, 0, sizeof(instance->vram));
@@ -583,7 +588,7 @@ vs_status vs_video_capability(vs_profile_id profile_id,
     }
 
     *out_capability = unavailable;
-    if (profile_id == VS_PROFILE_DIRECT_LOAD) {
+    if (is_direct_load_profile(profile_id)) {
         *out_capability = (vs_video_capability_info){
             UINT32_C(1),
             VS_VIDEO_FORMAT_RGB555_BE,
@@ -599,8 +604,9 @@ vs_status vs_graphics_profile_get(vs_profile_id profile_id, vs_graphics_profile_
     if (out_info == NULL) return VS_INVALID_ARGUMENT;
     if (profile_id != VS_PROFILE_DIRECT_LOAD_GRAPHICS) return VS_UNSUPPORTED;
     const vs_graphics_profile_info info = {
-        .stage = VS_GRAPHICS_STAGE_DRAWING,
+        .stage = VS_GRAPHICS_STAGE_COMPOSITION,
         .drawing_implemented = 1,
+        .composition_implemented = 1,
         .time_policy = VS_GRAPHICS_TIME_SYNTHETIC,
         .order_policy = VS_GRAPHICS_ORDER_INPUT_SMPC_CPU_DEVICE,
         .memory_policy = VS_GRAPHICS_MEMORY_LIVE_AFTER_CPU,
@@ -664,7 +670,9 @@ vs_status vs_instance_copy_video_frame(const vs_instance *instance,
         return VS_UNSUPPORTED;
     }
 
-    (void)memcpy(destination, instance->video_frame, VIDEO_FRAME_CAPACITY);
+    const uint8_t *published = instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS ?
+        instance->graphics_frames[instance->graphics_published] : instance->video_frame;
+    (void)memcpy(destination, published, VIDEO_FRAME_CAPACITY);
     *out_info = info;
     return VS_OK;
 }
@@ -809,8 +817,13 @@ static int vdp2_register_offset(uint32_t address, size_t size, size_t *out_offse
     return 0;
 }
 
-static int vdp2_register_write_mask(size_t offset, uint16_t *out_mask)
+static int vdp2_register_write_mask(const vs_instance *m, size_t offset, uint16_t *out_mask)
 {
+    if (m->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS) {
+        if (offset == 0xe0) {*out_mask=0x073f; return 1;}
+        if (offset == 0xec) {*out_mask=0xffff; return 1;}
+        if (offset == 0xf0) {*out_mask=0x7777; return 1;}
+    }
     switch (offset) {
     case 0x000U: *out_mask = UINT16_C(0x81f7); return 1; /* TVMD */
     case 0x00eU: *out_mask = UINT16_C(0xb3ff); return 1; /* RAMCTL */
@@ -856,7 +869,7 @@ static int vdp2_access_pointer(const vs_instance *instance, uint32_t address, si
     for (size_t half = 0U; half < size; half += 2U) {
         uint16_t ignored;
         const size_t register_offset = offset + half;
-        if (!vdp2_register_write_mask(register_offset, &ignored) ||
+        if (!vdp2_register_write_mask(instance, register_offset, &ignored) ||
             (!write && !vdp2_register_readable(register_offset))) {
             return 0;
         }
@@ -937,7 +950,21 @@ static int graphics_pending(const vs_instance *m)
 {
     const vs_graphics_job job = m->graphics_work.job;
     return job == VS_GRAPHICS_JOB_FETCH || job == VS_GRAPHICS_JOB_READ ||
-           job == VS_GRAPHICS_JOB_WRITE || job == VS_GRAPHICS_JOB_ERASE;
+           job == VS_GRAPHICS_JOB_WRITE || job == VS_GRAPHICS_JOB_ERASE ||
+           job == VS_GRAPHICS_JOB_COMPOSING;
+}
+
+/* Disabled TV ignores inactive controls. With TV on, sprites remain active;
+ * NBG0-off ignores only its own bitmap controls, never other active layers. */
+static int graphics_composition_admitted(const vs_instance *m)
+{
+    const uint16_t tv = vdp2_register_word(m, 0);
+    if (tv == 0) return 1;
+    const uint16_t bg = vdp2_register_word(m, 0x20);
+    if (tv != 0x8000 || (bg != 0 && bg != 0x0101) ||
+        vdp2_register_word(m, 0xe0) != 0x20 ||
+        vdp2_register_word(m, 0xf0) != 2 || vdp2_register_word(m, 0xec) != 0) return 0;
+    return bg == 0 || vdp2_configuration_admitted(m);
 }
 
 static const uint8_t *graphics_memory(const vs_instance *m, uint32_t address, size_t size)
@@ -994,9 +1021,14 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
             w->job=VS_GRAPHICS_JOB_ERASE;
         } else {
             if (w->job != VS_GRAPHICS_JOB_ERASED) goto refuse;
+            failure = VS_GUEST_FAULT_GRAPHICS_CONFIGURATION;
+            if (!graphics_composition_admitted(m)) goto refuse;
+            m->graphics_display = vdp2_register_word(m, 0) == 0x8000;
+            m->graphics_background = vdp2_register_word(m, 0x20) == 0x0101;
+            m->graphics_pixel = 0;
             const uint32_t front=w->front_surface;
             w->front_surface=w->drawing_surface; w->drawing_surface=front;
-            w->job=VS_GRAPHICS_JOB_CHANGED;
+            w->job=VS_GRAPHICS_JOB_COMPOSING;
         }
     } else {
         failure = VS_GUEST_FAULT_GRAPHICS_TRANSITION;
@@ -1025,16 +1057,42 @@ static void graphics_step(vs_instance *m)
     if (!graphics_pending(m)) return;
     uint64_t *category = w->job == VS_GRAPHICS_JOB_FETCH ? &w->command_words :
         w->job == VS_GRAPHICS_JOB_READ ? &w->source_reads :
-        w->job == VS_GRAPHICS_JOB_WRITE ? &w->drawing_writes : &w->erase_pixels;
+        w->job == VS_GRAPHICS_JOB_WRITE ? &w->drawing_writes :
+        w->job == VS_GRAPHICS_JOB_COMPOSING ? &w->composition_pixels : &w->erase_pixels;
     const uint64_t cap = w->job == VS_GRAPHICS_JOB_FETCH ? VS_GRAPHICS_COMMAND_WORDS_PER_LIST :
         w->job == VS_GRAPHICS_JOB_READ ? VS_GRAPHICS_SOURCE_READS_PER_LIST :
-        w->job == VS_GRAPHICS_JOB_WRITE ? VS_GRAPHICS_DRAWING_WRITES_PER_LIST : VS_GRAPHICS_ERASE_PIXELS_PER_TRANSACTION;
+        w->job == VS_GRAPHICS_JOB_WRITE ? VS_GRAPHICS_DRAWING_WRITES_PER_LIST :
+        w->job == VS_GRAPHICS_JOB_COMPOSING ? VS_GRAPHICS_COMPOSITION_PIXELS_PER_TRANSACTION : VS_GRAPHICS_ERASE_PIXELS_PER_TRANSACTION;
     const uint32_t address = w->job == VS_GRAPHICS_JOB_FETCH ? w->command_address + m->vdp1_word*2 :
         w->job == VS_GRAPHICS_JOB_READ ? 0x05c00000U+m->vdp1_source+m->vdp1_pixel*2 : 0;
     if (*category >= cap || w->transaction_units >= VS_GRAPHICS_UNITS_PER_TRANSACTION) {
         graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_LIMIT, address, address != 0); return;
     }
+    if (w->job == VS_GRAPHICS_JOB_COMPOSING && m->video_frame_id == UINT64_MAX) {
+        graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_LIMIT, 0, 0); return;
+    }
     ++*category; ++w->transaction_units; ++w->total_device_units; ++w->last_device_units;
+    if (w->job == VS_GRAPHICS_JOB_COMPOSING) {
+        const uint32_t p = m->graphics_pixel;
+        const uint32_t offset = (p / 320U * 512U + p % 320U) * 2U;
+        uint16_t color = 0;
+        if (m->graphics_display) {
+            const uint16_t sprite = read_u16_be(m->vdp1_surfaces[w->front_surface] + offset);
+            if (sprite && !(sprite & 0x8000U)) {
+                graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_CONFIGURATION, 0x05c80000U + offset, 1); return;
+            }
+            color = sprite & 0x8000U ? sprite : m->graphics_background ?
+                read_u16_be(m->vdp2_vram + offset) : 0;
+        }
+        write_u16_be(m->graphics_frames[m->graphics_published ^ 1U] + p * 2U, color & 0x7fffU);
+        if (++m->graphics_pixel == VS_GRAPHICS_COMPOSITION_PIXELS_PER_TRANSACTION) {
+            m->graphics_published ^= 1U;
+            ++m->video_frame_id;
+            m->video_frame_availability = VIDEO_FRAME_AVAILABLE;
+            w->job = VS_GRAPHICS_JOB_CHANGED;
+        }
+        return;
+    }
     if (w->job == VS_GRAPHICS_JOB_FETCH) {
         m->vdp1_command[m->vdp1_word++]=read_u16_be(m->vdp1_vram+(address-0x05c00000U));
         if (m->vdp1_word != 16) return;
@@ -1175,7 +1233,7 @@ static int write_guest_data(vs_instance *instance, uint32_t address, size_t size
             uint16_t mask;
             const uint16_t word = size == 2U ? (uint16_t)value :
                                   (half == 0U ? (uint16_t)(value >> 16U) : (uint16_t)value);
-            if (!vdp2_register_write_mask(offset + half, &mask) || (word & (uint16_t)~mask) != 0U)
+            if (!vdp2_register_write_mask(instance, offset + half, &mask) || (word & (uint16_t)~mask) != 0U)
                 return 0;
         }
         for (size_t half = 0U; half < size; half += 2U) {
