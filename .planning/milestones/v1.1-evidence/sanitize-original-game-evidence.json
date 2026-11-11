@@ -1,0 +1,1780 @@
+{
+  "schema_version": 1,
+  "component": "original-game-evidence",
+  "status": "pass",
+  "runs": [
+    {
+      "classification": "pass",
+      "expected": "pass",
+      "return_code": 0,
+      "reaped": true,
+      "timed_out": false,
+      "collector_error": null,
+      "record": {
+        "schema_version": 1,
+        "component": "original-game",
+        "status": "pass",
+        "detail": "none",
+        "profile": 3,
+        "fixture": "original-game/program.bin",
+        "image_bytes": 1220,
+        "build": {
+          "compiler": "AppleClang",
+          "compiler_version": "21.0.0.21000101",
+          "configuration": "Release"
+        },
+        "control": "none",
+        "readiness_tick": 356352,
+        "readiness_limit": 1048576,
+        "input_start": 393216,
+        "step_ticks": 32768,
+        "per_call_limit": 4096,
+        "requested_ticks": 1998848,
+        "consumed_ticks": 1998848,
+        "fault_kind": 0,
+        "completed_checkpoints": 49,
+        "split_invariance": true,
+        "observations": [
+          {
+            "input_tick": 0,
+            "buttons": 0,
+            "tick": 393216,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              13
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 384
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 393216,
+            "buttons": 32,
+            "tick": 425984,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              32,
+              23
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 416
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 425984,
+            "buttons": 32,
+            "tick": 458752,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              32,
+              33
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 448
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 458752,
+            "buttons": 0,
+            "tick": 491520,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              44
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 480
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 491520,
+            "buttons": 4,
+            "tick": 524288,
+            "words": [
+              1448298297,
+              1,
+              0,
+              0,
+              0,
+              0,
+              4,
+              51
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 512
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 524288,
+            "buttons": 4,
+            "tick": 557056,
+            "words": [
+              1448298297,
+              1,
+              0,
+              0,
+              0,
+              0,
+              4,
+              61
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 544
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 557056,
+            "buttons": 0,
+            "tick": 589824,
+            "words": [
+              1448298297,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              71
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 576
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 589824,
+            "buttons": 4,
+            "tick": 622592,
+            "words": [
+              1448298297,
+              1,
+              0,
+              0,
+              0,
+              0,
+              4,
+              82
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 608
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 622592,
+            "buttons": 0,
+            "tick": 655360,
+            "words": [
+              1448298297,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              92
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 640
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 655360,
+            "buttons": 32,
+            "tick": 688128,
+            "words": [
+              1448298297,
+              1,
+              0,
+              1,
+              1,
+              0,
+              32,
+              99
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 672
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 688128,
+            "buttons": 0,
+            "tick": 720896,
+            "words": [
+              1448298297,
+              1,
+              0,
+              1,
+              1,
+              0,
+              0,
+              109
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 704
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 720896,
+            "buttons": 32,
+            "tick": 753664,
+            "words": [
+              1448298297,
+              1,
+              0,
+              1,
+              1,
+              0,
+              32,
+              120
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 736
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 753664,
+            "buttons": 0,
+            "tick": 786432,
+            "words": [
+              1448298297,
+              1,
+              0,
+              1,
+              1,
+              0,
+              0,
+              130
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 768
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 786432,
+            "buttons": 12,
+            "tick": 819200,
+            "words": [
+              1448298297,
+              1,
+              0,
+              1,
+              1,
+              0,
+              12,
+              141
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 800
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 819200,
+            "buttons": 0,
+            "tick": 851968,
+            "words": [
+              1448298297,
+              1,
+              0,
+              1,
+              1,
+              0,
+              0,
+              151
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 832
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 851968,
+            "buttons": 8,
+            "tick": 884736,
+            "words": [
+              1448298297,
+              1,
+              1,
+              1,
+              1,
+              0,
+              8,
+              158
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 864
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 884736,
+            "buttons": 8,
+            "tick": 917504,
+            "words": [
+              1448298297,
+              1,
+              1,
+              1,
+              1,
+              0,
+              8,
+              168
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 896
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 917504,
+            "buttons": 0,
+            "tick": 950272,
+            "words": [
+              1448298297,
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              179
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 928
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 950272,
+            "buttons": 40,
+            "tick": 983040,
+            "words": [
+              1448298297,
+              1,
+              2,
+              5,
+              2,
+              0,
+              40,
+              185
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 960
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 983040,
+            "buttons": 40,
+            "tick": 1015808,
+            "words": [
+              1448298297,
+              1,
+              2,
+              5,
+              2,
+              0,
+              40,
+              196
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 992
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1015808,
+            "buttons": 0,
+            "tick": 1048576,
+            "words": [
+              1448298297,
+              1,
+              2,
+              5,
+              2,
+              0,
+              0,
+              206
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1024
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1048576,
+            "buttons": 8,
+            "tick": 1081344,
+            "words": [
+              1448298297,
+              1,
+              3,
+              5,
+              2,
+              0,
+              8,
+              213
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1056
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1081344,
+            "buttons": 0,
+            "tick": 1114112,
+            "words": [
+              1448298297,
+              1,
+              3,
+              5,
+              2,
+              0,
+              0,
+              224
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1088
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1114112,
+            "buttons": 8,
+            "tick": 1146880,
+            "words": [
+              1448298297,
+              1,
+              3,
+              5,
+              2,
+              0,
+              8,
+              234
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1120
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1146880,
+            "buttons": 0,
+            "tick": 1179648,
+            "words": [
+              1448298297,
+              1,
+              3,
+              5,
+              2,
+              0,
+              0,
+              244
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1152
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1179648,
+            "buttons": 32,
+            "tick": 1212416,
+            "words": [
+              1448298297,
+              1,
+              3,
+              13,
+              3,
+              1,
+              32,
+              250
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1184
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1212416,
+            "buttons": 0,
+            "tick": 1245184,
+            "words": [
+              1448298297,
+              1,
+              3,
+              13,
+              3,
+              1,
+              0,
+              260
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1216
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1245184,
+            "buttons": 36,
+            "tick": 1277952,
+            "words": [
+              1448298297,
+              1,
+              3,
+              13,
+              3,
+              1,
+              36,
+              270
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1248
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1277952,
+            "buttons": 0,
+            "tick": 1310720,
+            "words": [
+              1448298297,
+              1,
+              3,
+              13,
+              3,
+              1,
+              0,
+              281
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1280
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1310720,
+            "buttons": 60,
+            "tick": 1343488,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              60,
+              1
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1312
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1343488,
+            "buttons": 60,
+            "tick": 1376256,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              60,
+              12
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1344
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1376256,
+            "buttons": 0,
+            "tick": 1409024,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              22
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1376
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1409024,
+            "buttons": 36,
+            "tick": 1441792,
+            "words": [
+              1448298297,
+              1,
+              0,
+              1,
+              1,
+              0,
+              36,
+              29
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1408
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1441792,
+            "buttons": 0,
+            "tick": 1474560,
+            "words": [
+              1448298297,
+              1,
+              0,
+              1,
+              1,
+              0,
+              0,
+              39
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1440
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1474560,
+            "buttons": 56,
+            "tick": 1507328,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              56,
+              2
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1472
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1507328,
+            "buttons": 56,
+            "tick": 1540096,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              56,
+              13
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1504
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1540096,
+            "buttons": 0,
+            "tick": 1572864,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              23
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1536
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1572864,
+            "buttons": 1,
+            "tick": 1605632,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              33
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1568
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1605632,
+            "buttons": 0,
+            "tick": 1638400,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              44
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1600
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1638400,
+            "buttons": 36,
+            "tick": 1671168,
+            "words": [
+              1448298297,
+              1,
+              0,
+              1,
+              1,
+              0,
+              36,
+              51
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1632
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1671168,
+            "buttons": 0,
+            "tick": 1703936,
+            "words": [
+              1448298297,
+              1,
+              0,
+              1,
+              1,
+              0,
+              0,
+              61
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1664
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1703936,
+            "buttons": 8,
+            "tick": 1736704,
+            "words": [
+              1448298297,
+              1,
+              1,
+              1,
+              1,
+              0,
+              8,
+              68
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1696
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1736704,
+            "buttons": 0,
+            "tick": 1769472,
+            "words": [
+              1448298297,
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              78
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1728
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1769472,
+            "buttons": 40,
+            "tick": 1802240,
+            "words": [
+              1448298297,
+              1,
+              2,
+              5,
+              2,
+              0,
+              40,
+              85
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1760
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1802240,
+            "buttons": 0,
+            "tick": 1835008,
+            "words": [
+              1448298297,
+              1,
+              2,
+              5,
+              2,
+              0,
+              0,
+              95
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1792
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1835008,
+            "buttons": 40,
+            "tick": 1867776,
+            "words": [
+              1448298297,
+              1,
+              3,
+              13,
+              3,
+              1,
+              40,
+              101
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1824
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1867776,
+            "buttons": 0,
+            "tick": 1900544,
+            "words": [
+              1448298297,
+              1,
+              3,
+              13,
+              3,
+              1,
+              0,
+              111
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1856
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1900544,
+            "buttons": 16,
+            "tick": 1933312,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              16,
+              2
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1888
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1933312,
+            "buttons": 16,
+            "tick": 1966080,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              16,
+              12
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1920
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 1966080,
+            "buttons": 0,
+            "tick": 1998848,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              23
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 1952
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          }
+        ]
+      }
+    }
+  ],
+  "controls": {
+    "wrong-semantic": {
+      "classification": "initial_semantics",
+      "expected": "initial_semantics",
+      "return_code": 1,
+      "reaped": true,
+      "timed_out": false,
+      "collector_error": null,
+      "record": {
+        "schema_version": 1,
+        "component": "original-game",
+        "status": "fail",
+        "detail": "initial_semantics",
+        "profile": 3,
+        "fixture": "original-game/program.bin",
+        "image_bytes": 1220,
+        "build": {
+          "compiler": "AppleClang",
+          "compiler_version": "21.0.0.21000101",
+          "configuration": "Release"
+        },
+        "control": "wrong-semantic",
+        "readiness_tick": 356352,
+        "readiness_limit": 1048576,
+        "input_start": 393216,
+        "step_ticks": 32768,
+        "per_call_limit": 4096,
+        "requested_ticks": 393216,
+        "consumed_ticks": 393216,
+        "fault_kind": 0,
+        "completed_checkpoints": 0,
+        "split_invariance": false,
+        "observations": [
+          {
+            "input_tick": 0,
+            "buttons": 0,
+            "tick": 393216,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              13
+            ],
+            "frame": {
+              "width": 0,
+              "height": 0,
+              "stride": 0,
+              "id": 0
+            },
+            "semantic_pass": false,
+            "pixel_pass": false,
+            "split_pass": false
+          }
+        ]
+      }
+    },
+    "wrong-pixel": {
+      "classification": "initial_pixels",
+      "expected": "initial_pixels",
+      "return_code": 1,
+      "reaped": true,
+      "timed_out": false,
+      "collector_error": null,
+      "record": {
+        "schema_version": 1,
+        "component": "original-game",
+        "status": "fail",
+        "detail": "initial_pixels",
+        "profile": 3,
+        "fixture": "original-game/program.bin",
+        "image_bytes": 1220,
+        "build": {
+          "compiler": "AppleClang",
+          "compiler_version": "21.0.0.21000101",
+          "configuration": "Release"
+        },
+        "control": "wrong-pixel",
+        "readiness_tick": 356352,
+        "readiness_limit": 1048576,
+        "input_start": 393216,
+        "step_ticks": 32768,
+        "per_call_limit": 4096,
+        "requested_ticks": 393216,
+        "consumed_ticks": 393216,
+        "fault_kind": 0,
+        "completed_checkpoints": 0,
+        "split_invariance": false,
+        "observations": [
+          {
+            "input_tick": 0,
+            "buttons": 0,
+            "tick": 393216,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              13
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 384
+            },
+            "semantic_pass": true,
+            "pixel_pass": false,
+            "split_pass": false
+          }
+        ]
+      }
+    },
+    "no-input": {
+      "classification": "game_semantics",
+      "expected": "game_semantics",
+      "return_code": 1,
+      "reaped": true,
+      "timed_out": false,
+      "collector_error": null,
+      "record": {
+        "schema_version": 1,
+        "component": "original-game",
+        "status": "fail",
+        "detail": "game_semantics",
+        "profile": 3,
+        "fixture": "original-game/program.bin",
+        "image_bytes": 1220,
+        "build": {
+          "compiler": "AppleClang",
+          "compiler_version": "21.0.0.21000101",
+          "configuration": "Release"
+        },
+        "control": "no-input",
+        "readiness_tick": 356352,
+        "readiness_limit": 1048576,
+        "input_start": 393216,
+        "step_ticks": 32768,
+        "per_call_limit": 4096,
+        "requested_ticks": 524288,
+        "consumed_ticks": 524288,
+        "fault_kind": 0,
+        "completed_checkpoints": 3,
+        "split_invariance": false,
+        "observations": [
+          {
+            "input_tick": 0,
+            "buttons": 0,
+            "tick": 393216,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              13
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 384
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 393216,
+            "buttons": 0,
+            "tick": 425984,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              23
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 416
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 425984,
+            "buttons": 0,
+            "tick": 458752,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              33
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 448
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 458752,
+            "buttons": 0,
+            "tick": 491520,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              44
+            ],
+            "frame": {
+              "width": 320,
+              "height": 224,
+              "stride": 640,
+              "id": 480
+            },
+            "semantic_pass": true,
+            "pixel_pass": true,
+            "split_pass": true
+          },
+          {
+            "input_tick": 491520,
+            "buttons": 0,
+            "tick": 524288,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              54
+            ],
+            "frame": {
+              "width": 0,
+              "height": 0,
+              "stride": 0,
+              "id": 0
+            },
+            "semantic_pass": false,
+            "pixel_pass": false,
+            "split_pass": false
+          }
+        ]
+      }
+    },
+    "missing-frame": {
+      "classification": "frame_unavailable",
+      "expected": "frame_unavailable",
+      "return_code": 1,
+      "reaped": true,
+      "timed_out": false,
+      "collector_error": null,
+      "record": {
+        "schema_version": 1,
+        "component": "original-game",
+        "status": "fail",
+        "detail": "frame_unavailable",
+        "profile": 3,
+        "fixture": "original-game/program.bin",
+        "image_bytes": 1220,
+        "build": {
+          "compiler": "AppleClang",
+          "compiler_version": "21.0.0.21000101",
+          "configuration": "Release"
+        },
+        "control": "missing-frame",
+        "readiness_tick": 0,
+        "readiness_limit": 1048576,
+        "input_start": 393216,
+        "step_ticks": 32768,
+        "per_call_limit": 4096,
+        "requested_ticks": 0,
+        "consumed_ticks": 0,
+        "fault_kind": 0,
+        "completed_checkpoints": 0,
+        "split_invariance": false,
+        "observations": []
+      }
+    },
+    "truncated-frame": {
+      "classification": "frame_capacity",
+      "expected": "frame_capacity",
+      "return_code": 1,
+      "reaped": true,
+      "timed_out": false,
+      "collector_error": null,
+      "record": {
+        "schema_version": 1,
+        "component": "original-game",
+        "status": "fail",
+        "detail": "frame_capacity",
+        "profile": 3,
+        "fixture": "original-game/program.bin",
+        "image_bytes": 1220,
+        "build": {
+          "compiler": "AppleClang",
+          "compiler_version": "21.0.0.21000101",
+          "configuration": "Release"
+        },
+        "control": "truncated-frame",
+        "readiness_tick": 356352,
+        "readiness_limit": 1048576,
+        "input_start": 393216,
+        "step_ticks": 32768,
+        "per_call_limit": 4096,
+        "requested_ticks": 393216,
+        "consumed_ticks": 393216,
+        "fault_kind": 0,
+        "completed_checkpoints": 0,
+        "split_invariance": false,
+        "observations": [
+          {
+            "input_tick": 0,
+            "buttons": 0,
+            "tick": 393216,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              13
+            ],
+            "frame": {
+              "width": 0,
+              "height": 0,
+              "stride": 0,
+              "id": 0
+            },
+            "semantic_pass": true,
+            "pixel_pass": false,
+            "split_pass": false
+          }
+        ]
+      }
+    },
+    "malformed-frame": {
+      "classification": "frame_geometry",
+      "expected": "frame_geometry",
+      "return_code": 1,
+      "reaped": true,
+      "timed_out": false,
+      "collector_error": null,
+      "record": {
+        "schema_version": 1,
+        "component": "original-game",
+        "status": "fail",
+        "detail": "frame_geometry",
+        "profile": 3,
+        "fixture": "original-game/program.bin",
+        "image_bytes": 1220,
+        "build": {
+          "compiler": "AppleClang",
+          "compiler_version": "21.0.0.21000101",
+          "configuration": "Release"
+        },
+        "control": "malformed-frame",
+        "readiness_tick": 356352,
+        "readiness_limit": 1048576,
+        "input_start": 393216,
+        "step_ticks": 32768,
+        "per_call_limit": 4096,
+        "requested_ticks": 393216,
+        "consumed_ticks": 393216,
+        "fault_kind": 0,
+        "completed_checkpoints": 0,
+        "split_invariance": false,
+        "observations": [
+          {
+            "input_tick": 0,
+            "buttons": 0,
+            "tick": 393216,
+            "words": [
+              1448298297,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              13
+            ],
+            "frame": {
+              "width": 0,
+              "height": 0,
+              "stride": 0,
+              "id": 0
+            },
+            "semantic_pass": true,
+            "pixel_pass": false,
+            "split_pass": false
+          }
+        ]
+      }
+    },
+    "unsupported-profile": {
+      "classification": "load",
+      "expected": "load",
+      "return_code": 1,
+      "reaped": true,
+      "timed_out": false,
+      "collector_error": null,
+      "record": {
+        "schema_version": 1,
+        "component": "original-game",
+        "status": "fail",
+        "detail": "load",
+        "profile": 1,
+        "fixture": "original-game/program.bin",
+        "image_bytes": 1220,
+        "build": {
+          "compiler": "AppleClang",
+          "compiler_version": "21.0.0.21000101",
+          "configuration": "Release"
+        },
+        "control": "unsupported-profile",
+        "readiness_tick": 0,
+        "readiness_limit": 1048576,
+        "input_start": 393216,
+        "step_ticks": 32768,
+        "per_call_limit": 4096,
+        "requested_ticks": 0,
+        "consumed_ticks": 0,
+        "fault_kind": 0,
+        "completed_checkpoints": 0,
+        "split_invariance": false,
+        "observations": []
+      }
+    },
+    "guest-fault": {
+      "classification": "guest_fault",
+      "expected": "guest_fault",
+      "return_code": 1,
+      "reaped": true,
+      "timed_out": false,
+      "collector_error": null,
+      "record": {
+        "schema_version": 1,
+        "component": "original-game",
+        "status": "fail",
+        "detail": "guest_fault",
+        "profile": 3,
+        "fixture": "original-game/program.bin",
+        "image_bytes": 1220,
+        "build": {
+          "compiler": "AppleClang",
+          "compiler_version": "21.0.0.21000101",
+          "configuration": "Release"
+        },
+        "control": "none",
+        "readiness_tick": 0,
+        "readiness_limit": 1048576,
+        "input_start": 393216,
+        "step_ticks": 32768,
+        "per_call_limit": 4096,
+        "requested_ticks": 4096,
+        "consumed_ticks": 1,
+        "fault_kind": 5,
+        "completed_checkpoints": 0,
+        "split_invariance": false,
+        "observations": []
+      }
+    },
+    "launch": {
+      "classification": "harness_failure",
+      "expected": "harness_failure",
+      "return_code": null,
+      "reaped": false,
+      "timed_out": false,
+      "collector_error": "collector_or_launch",
+      "record": null
+    },
+    "timeout": {
+      "classification": "timeout",
+      "expected": "timeout",
+      "return_code": 0,
+      "reaped": true,
+      "timed_out": true,
+      "collector_error": null,
+      "record": null,
+      "descendant_reaped": true
+    },
+    "crash": {
+      "classification": "crash",
+      "expected": "crash",
+      "return_code": -9,
+      "reaped": true,
+      "timed_out": false,
+      "collector_error": null,
+      "record": null
+    },
+    "cleanup-refusal": {
+      "classification": "cleanup_failure",
+      "expected": "cleanup_failure",
+      "return_code": 0,
+      "reaped": true,
+      "timed_out": false,
+      "collector_error": "cleanup_failure",
+      "record": null
+    }
+  },
+  "identities": {
+    "image_sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d",
+    "manifest_sha256": "0dae0abfba454d5368c8995405a413cdd1bee8c2631accb38b2c8dec79a4a67c",
+    "runner_sha256": "8eb2b5c17e426a80522da44cb823b3d016788b8da41647f08d0c9e6af794b50c"
+  },
+  "elapsed_seconds": 4.515163
+}

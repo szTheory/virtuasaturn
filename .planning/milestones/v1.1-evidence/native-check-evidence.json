@@ -1,0 +1,573 @@
+{
+  "schema_version": 1,
+  "mode": "native",
+  "status": "pass",
+  "stages": {
+    "cmake_version": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.008481,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 90,
+        "sha256": "f46066af33a13476fb604a1a1a24bb8d4dbddb6eb5855e0c24f9f7132784c9f0",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "ctest_version": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.020944,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 90,
+        "sha256": "1c3f216562e2dffaab6038c5a1ba3df2a491bcefaa9260946ece2176a04ccce4",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "configure": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.375109,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 136,
+        "sha256": "21a91aec08815b3fafebe86cfbd36d1b6d132e06837058b85d85ff16fb9db4a3",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "build": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 0.774855,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 886,
+        "sha256": "f231254f326f295ea08fa5bc9fb253223ad41b59e3933d19a74b0dbcd6e690e0",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    },
+    "ctest": {
+      "return_code": 0,
+      "timed_out": false,
+      "error": null,
+      "reaped": true,
+      "elapsed_seconds": 20.448477,
+      "stdout": {
+        "excerpt": "[raw stream omitted]",
+        "bytes": 2419,
+        "sha256": "be2fc2d837674a9c3236f5cf2a783357f307998b286d829cadd28dfd27288482",
+        "truncated": false
+      },
+      "stderr": {
+        "excerpt": "[empty stream]",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "truncated": false
+      }
+    }
+  },
+  "tests": [
+    {
+      "name": "installed_consumer",
+      "status": "run",
+      "elapsed_seconds": 16.2824,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "installed_copy_contract",
+      "status": "run",
+      "elapsed_seconds": 0.193554,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "headless_interaction_record",
+      "status": "run",
+      "elapsed_seconds": 2.02173,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "lifecycle_headless",
+      "status": "run",
+      "elapsed_seconds": 0.00267642,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "headless_diagnostic_record",
+      "status": "run",
+      "elapsed_seconds": 0.651007,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "lifecycle_contract",
+      "status": "run",
+      "elapsed_seconds": 0.011848,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "profile_contract",
+      "status": "run",
+      "elapsed_seconds": 0.011728,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "output_capabilities",
+      "status": "run",
+      "elapsed_seconds": 0.00145429,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "execution_contract",
+      "status": "run",
+      "elapsed_seconds": 0.0117171,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "execution_overflow",
+      "status": "run",
+      "elapsed_seconds": 0.013303,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "shared_machine_contract",
+      "status": "run",
+      "elapsed_seconds": 0.0121464,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "direct_load_contract",
+      "status": "run",
+      "elapsed_seconds": 0.0115413,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "original_game_contract",
+      "status": "run",
+      "elapsed_seconds": 0.052628,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "appkit_host_integration",
+      "status": "run",
+      "elapsed_seconds": 0.0522808,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "smpc_contract",
+      "status": "run",
+      "elapsed_seconds": 0.0760737,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "vdp2_frame_contract",
+      "status": "run",
+      "elapsed_seconds": 0.102675,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "direct_load_assembled",
+      "status": "run",
+      "elapsed_seconds": 0.00216092,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "sh2_tracer_fixture_contract",
+      "status": "run",
+      "elapsed_seconds": 0.471533,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "headless_tracer_record",
+      "status": "run",
+      "elapsed_seconds": 0.41665,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "media_contract",
+      "status": "run",
+      "elapsed_seconds": 0.0154495,
+      "failed": false,
+      "skipped": false
+    },
+    {
+      "name": "persistence_contract",
+      "status": "run",
+      "elapsed_seconds": 0.0116912,
+      "failed": false,
+      "skipped": false
+    }
+  ],
+  "host": {
+    "system": "Darwin",
+    "release": "25.6.0",
+    "architecture": "arm64"
+  },
+  "tools": {
+    "python": "3.14.4",
+    "cmake": "4.4.3",
+    "ctest": "4.4.3",
+    "compiler": "AppleClang",
+    "compiler_version": "21.0.0.21000101"
+  },
+  "identities": {
+    "CMakeLists.txt": "aec6cf37aa2863aaaed3e3a045b3177a312118f1881a944c7712c612dd9fa3f8",
+    "cmake/VirtuaSaturnConfig.cmake.in": "0de4d52393d566af65b44d9ff669fac01cda9152978a2d8f79ea1ab95e776178",
+    "src/core.c": "74812fcadb09c72c50f154960ae8ee2f542e83f0887a8e51aecfc5f266618967",
+    "src/headless.c": "0742b44a7d60074f6e7d64c4e153893e2fe706c5fc12081fa500fbce0a18bd1a",
+    "include/virtuasaturn/core.h": "424c5ae74da6a87343c7693e19cec2afafd2557db8b4cf24ac12cdfaa300305e",
+    "scripts/check.sh": "7ff4b30c9b702bc22696aa77faf6f49880c0366fd5db3a36c9a3a4e41a62f848",
+    "scripts/check.py": "fb33e01ad3e7688dd3341404a8928a3aa2b9221e22eaf9f51fe211020d06fdcd",
+    "scripts/build_sh2_tracer.py": "9d48a6b7cc0bc9a2c437a2b615f9e87a71cbf05a88f5abd259a21fb4da260301",
+    "tests/installed/CMakeLists.txt": "6ce6f6c7ae0f7ac9e729448ff13ba84aa09b45ad545d373ab0fa9c5fc31b0b19",
+    "tests/installed/consumer.c": "7fe10380ac8e11b75eafc0b4c6073246b67a146a522dd2ecfa23ad3e924eed10",
+    "tests/installed_consumer.py": "790faedab3461db7afff18056f06893e11a9b3bb3b753e1e77590a10dd4c1a2f",
+    "tests/installed_copy_contract.py": "05155f9034dd04d2adc097f4a8c76ce3a61524eba734a49f3c102eacf47acc13",
+    "tests/interaction_record.py": "02d8e5948528d4d530e38d512a62f4eb278296cb97f9b17686d7d4977a31e142",
+    "tests/headless_record.py": "4745729794a99b547bc9528b754dac378c41f8a4328ca12e044f0a0451dc746f",
+    "tests/tracer_record.py": "83c5529b9f1923cc34466b2132958658d9b0208b7c835f081b61974fa544747a",
+    "tests/vdp2_frame_contract_runner.py": "e4f6917f78b77093e936e097fb7b70623719ea06b29f18300afea82c3dbcdad3",
+    "tests/original_game_record.py": "432aec99b3af91fee078851dff0684aeef861ca644af82368754b958dc5fc6eb",
+    "tests/direct_load_contract.c": "a39cbf777076f41ed78e8a4788821b5708c094f0710984784d1edb2dad2449c2",
+    "tests/execution_contract.c": "c618c8eba01f9c1a7639f0e9015e06963d52dc50cbf0cb225b85668b2f0a1045",
+    "tests/execution_overflow.c": "72679309d4840423ef72a59bc1faa85095cecd5e1a395cd256ec864eb521e1d6",
+    "tests/lifecycle_smoke.c": "4a97916df9ab3d5f3ce9e2337a4afc3a46062bb7c13a820f777d0f2dcc99b3c2",
+    "tests/media_contract.c": "b4124b409efc6e37bc5c8d1dfd1e0a5a1a01e1444f65b31e2266f98da92a4644",
+    "tests/original_game_contract.c": "e766b7e47af52200669db4e3f163c996cdd7411b3c47ed4cf7649629b9a30a0b",
+    "tests/persistence_contract.c": "88e31b5bc7ee8ad60183702a7ca1dd49d7b4aec02bbd6ddda1ff6dc0967f957f",
+    "tests/profile_contract.c": "22ce44a5fe25853b7bf0b4b54bf5961b299845cc34097c134dac37a1dde924d7",
+    "tests/shared_machine_contract.c": "3fdb11304fe95edc8d7114791360c99df85a58e46ea0ec689bbd9355c44aa388",
+    "tests/smpc_contract.c": "72cd1806f6c8225a8a542b11d686e9c855cc849a3c977040a43c475c43b3eb56",
+    "tests/vdp2_frame_contract.c": "31bc85cedae0ff2acac18c4d3dd392fe49f20864e26ff6007e32cbcccff3e63b",
+    "src/host/macos/appkit_host.h": "c864f76313743a7c4ca00a21d1f0e447c3b6a4c921208ccf60871b7d0f3bcdd5",
+    "src/host/macos/appkit_host.m": "df6b46884249c15df8ad7f40a5c659d436723970fc1dbacf1526aa0bce9da1fc",
+    "src/host/macos/main.m": "d739a66757a275c66ed88c890f5c1d6fa93d6026df71b52d246f93acd8e8dcd9",
+    "tests/appkit_host_integration.m": "067244cbd907e96100b6ac687ed89a8c6eba1aa97c09fca4f54ae9ac84ea3fc2",
+    "tests/appkit_host_runner.py": "2ba6e2e99191ac51b50322c4f4bf8a919b2cb1c770fbc074f1d9eddc6aaad761",
+    "tests/fixtures/original-game/manifest.json": "0dae0abfba454d5368c8995405a413cdd1bee8c2631accb38b2c8dec79a4a67c",
+    "tests/fixtures/original-game/program.s": "89cb9f6350f58942aed7a1fa497b26625632102198fd2af00360757426ca9533",
+    "tests/fixtures/sh2-diagnostic/README.md": "19fb5d39082dba766d528894698641d5509daf96f0eda0d0a408a20a9f9957c2",
+    "tests/fixtures/sh2-diagnostic/encode.py": "0db3b5c0d8d089d2c8815485a332bc4a1e8a86596fd0e5eb23aff6ccecd35c9f",
+    "tests/fixtures/sh2-diagnostic/manifest.json": "cf164d370b9c619142ffd4b86415d9853c43531ec4004b4e17829fc6da76be16",
+    "tests/fixtures/sh2-diagnostic/program.s": "758e7648c50a42bdbe3d682834e026017cd5a0ac11ce05e2a27b050e83f76163",
+    "tests/fixtures/sh2-tracer/README.md": "c7bc293b1247531e2a481f993672bdc6a20d41d0f9ba5fd0f410dfaf4ad651e0",
+    "tests/fixtures/sh2-tracer/manifest.json": "3721ea3f6018f8d98f14fb1526af78b20e6de19cb0e4445817f02433e2b91f79",
+    "tests/fixtures/sh2-tracer/program.s": "0ac86528f648e236a7875b62c3a43fa35f8c0f14a6db223a8008f1baa9cbe0d1",
+    "tests/fixtures/sh2-tracer/workram-h.ld": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
+    "tests/fixtures/shared-interaction/README.md": "6b6fecee0d9e3e030280da8cf8fb2b5ecb834fd174de950cfe0f2066a4f9d9b4",
+    "tests/fixtures/shared-interaction/encode.py": "8daa79851619163e7c3012ac30b720eacdbc937b57b1c42a2630bb253b4d5e4d",
+    "tests/fixtures/shared-interaction/manifest.json": "ae2f34da7bcb149e300cb05a6779aa32d98da6451d57e6c1fa91f22099de4d4d",
+    "tests/fixtures/shared-interaction/program.s": "231025920cac0747e7c2c927a014305e68a148c352bfed798803b0a96ac88a06",
+    "tests/fixtures/smpc-pad/manifest.json": "0c2a85fd62db9e0eb9ac8c5a8961bc45403540fafa974efb67fc0f249df54c3e",
+    "tests/fixtures/smpc-pad/program.s": "fd9763da4dcc6a7455291cc841c2f10db9fce37bf8c1f83bd7b275e61c1af95e",
+    "tests/fixtures/vdp2-frame/manifest.json": "9f4218560b3d8b9e45eb2522cbd52df3158790d1851ac0e660a523efb431962c",
+    "tests/fixtures/vdp2-frame/program.s": "46671758e52ecde95832b138b35e4ff67897541355e861b460969fc422b1ceb5"
+  },
+  "generator": "Unix Makefiles",
+  "installed": {
+    "artifact": "installed-consumer.json",
+    "sha256": "881cca231395420954449d018407beaeed9a7ef0bb6b61b8a5f7815052db7435",
+    "elapsed_seconds": 16.222475,
+    "stages_seconds": {
+      "install": 0.051389,
+      "missing_copy_appkit_host_h_configure": 0.674109,
+      "missing_copy_appkit_host_h_build": 0.120273,
+      "missing_copy_appkit_host_m_configure": 0.655212,
+      "configure": 0.689271,
+      "build": 2.411702,
+      "archive_symbols": 0.024754,
+      "original_game": 1.573968,
+      "appkit": 5.540244,
+      "execute": 0.310092,
+      "wrong_expectation": 0.035597,
+      "wrong_diagnostic_expectation": 0.009025,
+      "wrong_smpc_report": 0.009212,
+      "wrong_smpc_pixel": 0.008319,
+      "no_smpc_input": 0.008871,
+      "fixture_missing": 0.008935,
+      "fixture_truncated": 0.008812,
+      "fixture_oversized": 0.008817,
+      "fixture_malformed": 0.008962,
+      "missing_config_configure": 0.299913,
+      "restored_config": 0.034335,
+      "missing_archive_configure": 0.27642,
+      "restored_archive": 0.034364,
+      "missing_header_configure": 0.491543,
+      "missing_header_installed-consumer": 0.089475,
+      "missing_header_original_game_contract": 0.099709,
+      "missing_header_virtuasaturn-appkit": 0.376482,
+      "missing_header_appkit_host_integration": 0.3572,
+      "restored_header": 0.035173,
+      "restored_package_configure": 0.057932,
+      "restored_package_build": 1.826978,
+      "private_output": 0.019825,
+      "failed_child": 0.019295,
+      "missing_child": 0.00142
+    },
+    "identities": {
+      "archive": "ce0873e300f0ee5e53eab9c67197a40beb04143cc20ca7be1fe2d20c3eec181e",
+      "header": "424c5ae74da6a87343c7693e19cec2afafd2557db8b4cf24ac12cdfaa300305e",
+      "video_fixture": "4be6123e77e1be957a0d383820275c948fe3f74b4f4eb84471a171f7218c7719",
+      "consumer_source": "7fe10380ac8e11b75eafc0b4c6073246b67a146a522dd2ecfa23ad3e924eed10",
+      "consumer_cmake": "6ce6f6c7ae0f7ac9e729448ff13ba84aa09b45ad545d373ab0fa9c5fc31b0b19",
+      "consumer_executable": "bf410d03db1347d8ced4c68425e1f0eef52a3c215bdb0e6a2f3040598134750b",
+      "installed-consumer": "bf410d03db1347d8ced4c68425e1f0eef52a3c215bdb0e6a2f3040598134750b",
+      "original_game_contract": "54f49aac13cf558443020aaf26495e8bd25b41836413ad09740aff23a5da36a5",
+      "virtuasaturn-appkit": "779933ae184980f3a170a6e251104272923f2cfe9a27912fecce98b7d6a0fcd1",
+      "appkit_host_integration": "72a11a0611b777e9f7bb568f3d5c408b41e3ed31aa3eaa3690a083e92d45da87",
+      "package_config": "f94a4001bc4a3065d282505b0124cc71170398c501e14bcabdc7508768874ff1",
+      "package_targets": "20b60ab6dcf6adc0eb0fb593ef66726c55001b86cda81ca59197a1bd4cd401c0",
+      "package_targets_configuration": "914e26d9dac67d1070dae552ab51390154c2b194f631450a174836b86df89b0d"
+    },
+    "run_id": "b85c3b9392b8401da6ecbc3b93a7dd55",
+    "copied_inputs": {
+      "CMakeLists.txt": {
+        "bytes": 2508,
+        "sha256": "6ce6f6c7ae0f7ac9e729448ff13ba84aa09b45ad545d373ab0fa9c5fc31b0b19"
+      },
+      "consumer.c": {
+        "bytes": 22476,
+        "sha256": "7fe10380ac8e11b75eafc0b4c6073246b67a146a522dd2ecfa23ad3e924eed10"
+      },
+      "tests/original_game_contract.c": {
+        "bytes": 12439,
+        "sha256": "e766b7e47af52200669db4e3f163c996cdd7411b3c47ed4cf7649629b9a30a0b"
+      },
+      "tests/original_game_record.py": {
+        "bytes": 6806,
+        "sha256": "432aec99b3af91fee078851dff0684aeef861ca644af82368754b958dc5fc6eb"
+      },
+      "tests/interaction_record.py": {
+        "bytes": 49491,
+        "sha256": "02d8e5948528d4d530e38d512a62f4eb278296cb97f9b17686d7d4977a31e142"
+      },
+      "tests/appkit_host_integration.m": {
+        "bytes": 29514,
+        "sha256": "067244cbd907e96100b6ac687ed89a8c6eba1aa97c09fca4f54ae9ac84ea3fc2"
+      },
+      "tests/appkit_host_runner.py": {
+        "bytes": 8287,
+        "sha256": "2ba6e2e99191ac51b50322c4f4bf8a919b2cb1c770fbc074f1d9eddc6aaad761"
+      },
+      "src/host/macos/appkit_host.h": {
+        "bytes": 1427,
+        "sha256": "c864f76313743a7c4ca00a21d1f0e447c3b6a4c921208ccf60871b7d0f3bcdd5"
+      },
+      "src/host/macos/appkit_host.m": {
+        "bytes": 16305,
+        "sha256": "df6b46884249c15df8ad7f40a5c659d436723970fc1dbacf1526aa0bce9da1fc"
+      },
+      "src/host/macos/main.m": {
+        "bytes": 1715,
+        "sha256": "d739a66757a275c66ed88c890f5c1d6fa93d6026df71b52d246f93acd8e8dcd9"
+      },
+      "tests/fixtures/original-game/manifest.json": {
+        "bytes": 11550,
+        "sha256": "0dae0abfba454d5368c8995405a413cdd1bee8c2631accb38b2c8dec79a4a67c"
+      },
+      "resources/original-game.bin": {
+        "bytes": 1220,
+        "sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d"
+      },
+      "resources/vdp2-frame.bin": {
+        "bytes": 308,
+        "sha256": "4be6123e77e1be957a0d383820275c948fe3f74b4f4eb84471a171f7218c7719"
+      }
+    },
+    "build_contract": {
+      "consumer_configuration": "Release",
+      "ndebug": true,
+      "consumer_instrumented": false,
+      "core_instrumented": false,
+      "compile_sources": [
+        "consumer.c",
+        "src/host/macos/appkit_host.m",
+        "src/host/macos/main.m",
+        "tests/appkit_host_integration.m",
+        "tests/original_game_contract.c"
+      ],
+      "executable_targets": [
+        "installed-consumer",
+        "original_game_contract",
+        "virtuasaturn-appkit",
+        "appkit_host_integration"
+      ],
+      "compile_commands_sha256": "4afcfb2aa4aeaec7c48570ef47ed168e4740510f96dc332b50a8a4e9f2f8fa5a",
+      "link_commands_sha256": "ac39c7d11579d9014a29b70b85e6cd43ffe0b66055c885d3f7d6e02e5b47c073",
+      "core_flags_sha256": "d7c2367dca74a12f664f4885383b228f7fe1afbb9eb52b6c6b749ffb8c5e1ad7"
+    },
+    "copy_bounds": {
+      "per_file": 65536,
+      "aggregate": 196608,
+      "actual": 164046
+    },
+    "observation_boundary": "copied relocated Release public/native consumers"
+  },
+  "tracer_fixture_identities": {
+    "program.bin": {
+      "path": "build/native/fixtures/sh2-tracer/program.bin",
+      "byte_length": 296,
+      "sha256": "80482798a2680b99d02015267fb699be1138410a5f67f0ea7de148922a61b37c"
+    },
+    "program.elf": {
+      "path": "build/native/fixtures/sh2-tracer/program.elf",
+      "byte_length": 880,
+      "sha256": "830cf4110ce669e9206d9f995b9978a310491d6ba73f28a5e78003ebf950ca09"
+    },
+    "program.map": {
+      "path": "build/native/fixtures/sh2-tracer/program.map",
+      "byte_length": 2644,
+      "sha256": "e35e455f35f0613bd3bc33edb24799851b0480a6e525630f17dd26401e6d3aec"
+    },
+    "program.lst": {
+      "path": "build/native/fixtures/sh2-tracer/program.lst",
+      "byte_length": 6199,
+      "sha256": "a464b98147c24f7e95f1ff9eabcb4fa703d477bcec97a9620d1e591f91689ba0"
+    },
+    "build-evidence.json": {
+      "path": "build/native/fixtures/sh2-tracer/build-evidence.json",
+      "byte_length": 4476,
+      "sha256": "46fe94be4ef1a2253339d2bd2b95acd9ed1d962c70e9f32532be79b01bce1be2"
+    }
+  },
+  "vdp2_frame_fixture_identities": {
+    "program.bin": {
+      "path": "build/native/fixtures/vdp2-frame/program.bin",
+      "byte_length": 308,
+      "sha256": "4be6123e77e1be957a0d383820275c948fe3f74b4f4eb84471a171f7218c7719"
+    },
+    "program.elf": {
+      "path": "build/native/fixtures/vdp2-frame/program.elf",
+      "byte_length": 892,
+      "sha256": "2ccb089dbe7554c6878b3dcc9cd4ede8f0ccd38d0ac8cc058d8f5b8a61fe8c05"
+    },
+    "program.map": {
+      "path": "build/native/fixtures/vdp2-frame/program.map",
+      "byte_length": 2644,
+      "sha256": "49b93ad6a289999d24f6dcfb0a369447f540eb75fe36c136adbe67a831b257c0"
+    },
+    "program.lst": {
+      "path": "build/native/fixtures/vdp2-frame/program.lst",
+      "byte_length": 6847,
+      "sha256": "07001aeada5c18ad5fad842cc5a650e40349475ec7c6654133d99001f56debf5"
+    },
+    "build-evidence.json": {
+      "path": "build/native/fixtures/vdp2-frame/build-evidence.json",
+      "byte_length": 4454,
+      "sha256": "e216d4bf3bfa716f6ae49a3e87e2165daceb2db7e01b706e0bca835d2f0cd9f8"
+    }
+  },
+  "original_game_fixture_identities": {
+    "program.bin": {
+      "path": "build/native/fixtures/original-game/program.bin",
+      "byte_length": 1220,
+      "sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d"
+    },
+    "program.elf": {
+      "path": "build/native/fixtures/original-game/program.elf",
+      "byte_length": 1804,
+      "sha256": "b18df42c74f7b365806f4b5ede919a5592a5a638540a8677ca98f3efdab80562"
+    },
+    "program.map": {
+      "path": "build/native/fixtures/original-game/program.map",
+      "byte_length": 2659,
+      "sha256": "1f84d20c17647b64cda2b6d87405c960ef9b1a626d02050d23ccd0fae941fa11"
+    },
+    "program.lst": {
+      "path": "build/native/fixtures/original-game/program.lst",
+      "byte_length": 26389,
+      "sha256": "b9d63f572439811822c6d7238aaa36294d6495ed60a27e31f8191e13c2bd2576"
+    },
+    "build-evidence.json": {
+      "path": "build/native/fixtures/original-game/build-evidence.json",
+      "byte_length": 4543,
+      "sha256": "7d0fbea8490cd448bd978711795a8450f28d1b1622113838a91778534282009a"
+    }
+  },
+  "original_game": {
+    "artifact": "original-game-evidence.json",
+    "sha256": "2673c96b81def6687749e5d60a6f7e592850b5a6c00610c423ef520e6b9f69f4",
+    "elapsed_seconds": 1.500067,
+    "identities": {
+      "image_sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d",
+      "manifest_sha256": "0dae0abfba454d5368c8995405a413cdd1bee8c2631accb38b2c8dec79a4a67c",
+      "runner_sha256": "54f49aac13cf558443020aaf26495e8bd25b41836413ad09740aff23a5da36a5"
+    }
+  },
+  "appkit": {
+    "artifact": "appkit-evidence.json",
+    "sha256": "38d4de839e3f710c8f7b6eefcd6f5a7253d9b49186e1165dedde1743aa763846",
+    "elapsed_seconds": 5.472369,
+    "identities": {
+      "image_sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d",
+      "manifest_sha256": "0dae0abfba454d5368c8995405a413cdd1bee8c2631accb38b2c8dec79a4a67c",
+      "runner_sha256": "72a11a0611b777e9f7bb568f3d5c408b41e3ed31aa3eaa3690a083e92d45da87",
+      "app_sha256": "779933ae184980f3a170a6e251104272923f2cfe9a27912fecce98b7d6a0fcd1"
+    }
+  },
+  "artifacts": {
+    "core_archive": "197956bb3cb3862e5abe084d14c26504648a322e99c39bb56da6483334721c46",
+    "headless": "6f317f4aab06dab4f2db6b09277e82fc222fe66f433b81a542c27452d857950c",
+    "ctest_result": "15c2b861c274444e4d852bf78a410e35f9f34ba1cda53ca65e2d6ea0a2c95518",
+    "tracer_raw_image": "80482798a2680b99d02015267fb699be1138410a5f67f0ea7de148922a61b37c",
+    "tracer_elf": "830cf4110ce669e9206d9f995b9978a310491d6ba73f28a5e78003ebf950ca09",
+    "tracer_build_evidence": "46fe94be4ef1a2253339d2bd2b95acd9ed1d962c70e9f32532be79b01bce1be2",
+    "vdp2_frame_raw_image": "4be6123e77e1be957a0d383820275c948fe3f74b4f4eb84471a171f7218c7719",
+    "vdp2_frame_elf": "2ccb089dbe7554c6878b3dcc9cd4ede8f0ccd38d0ac8cc058d8f5b8a61fe8c05",
+    "vdp2_frame_build_evidence": "e216d4bf3bfa716f6ae49a3e87e2165daceb2db7e01b706e0bca835d2f0cd9f8",
+    "original_game_runner": "ac355e85bbb892b03fc7bcbe94ad2207613100494c06fad65e83e1b6e8a9900a",
+    "original_game_raw_image": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d",
+    "original_game_elf": "b18df42c74f7b365806f4b5ede919a5592a5a638540a8677ca98f3efdab80562"
+  },
+  "elapsed_seconds": 21.639879
+}

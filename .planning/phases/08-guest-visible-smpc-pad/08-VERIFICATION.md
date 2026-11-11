@@ -1,14 +1,21 @@
 ---
 phase: 08-guest-visible-smpc-pad
-verified: 2026-11-10T21:33:15Z
+verified: 2026-11-11T00:14:07Z
 status: passed
 score: 6/6 must-haves verified
-covered_files: [".planning/phases/08-guest-visible-smpc-pad/08-01-PLAN.md",".planning/phases/08-guest-visible-smpc-pad/08-01-SUMMARY.md",".planning/phases/08-guest-visible-smpc-pad/08-ADVERSARIAL.md",".planning/phases/08-guest-visible-smpc-pad/08-REVIEW-DISPOSITION.md",".planning/phases/08-guest-visible-smpc-pad/08-REVIEW-FIX.md",".planning/phases/08-guest-visible-smpc-pad/08-REVIEW.md",".planning/phases/08-guest-visible-smpc-pad/08-SECURITY.md",".planning/phases/08-guest-visible-smpc-pad/08-VALIDATION.md","CMakeLists.txt","build/native/check-evidence.json","build/native/installed-consumer.json","build/sanitize/check-evidence.json","build/sanitize/installed-consumer.json","docs/api-contract.md","docs/qualification.md","include/virtuasaturn/core.h","scripts/build_sh2_tracer.py","scripts/check.py","src/core.c","tests/direct_load_contract.c","tests/fixtures/sh2-tracer/workram-h.ld","tests/fixtures/smpc-pad/manifest.json","tests/fixtures/smpc-pad/program.s","tests/installed/CMakeLists.txt","tests/installed/consumer.c","tests/installed_consumer.py","tests/profile_contract.c","tests/smpc_contract.c","tests/smpc_contract_runner.py"]
-covered_digest: "v4:sha256:0953562269c305f7bf4ba0912d0e9af1fe6b1245b521da69956ba6c23da21ea2"
+covered_files: [".planning/phases/08-guest-visible-smpc-pad/08-01-PLAN.md",".planning/phases/08-guest-visible-smpc-pad/08-01-SUMMARY.md",".planning/phases/08-guest-visible-smpc-pad/08-ADVERSARIAL.md",".planning/phases/08-guest-visible-smpc-pad/08-REVIEW-DISPOSITION.md",".planning/phases/08-guest-visible-smpc-pad/08-REVIEW-FIX.md",".planning/phases/08-guest-visible-smpc-pad/08-REVIEW.md",".planning/phases/08-guest-visible-smpc-pad/08-SECURITY.md",".planning/phases/08-guest-visible-smpc-pad/08-VALIDATION.md","CMakeLists.txt","build/native/appkit-captures/fault-0.png","build/native/appkit-captures/fault-1.png","build/native/appkit-captures/large-0.png","build/native/appkit-captures/large-1.png","build/native/appkit-captures/play-0.png","build/native/appkit-captures/play-1.png","build/native/appkit-captures/win-0.png","build/native/appkit-captures/win-1.png","build/native/appkit-evidence.json","build/native/check-ctest.xml","build/native/check-evidence.json","build/native/installed-artifacts/appkit_host_integration","build/native/installed-artifacts/archive","build/native/installed-artifacts/header","build/native/installed-artifacts/installed-consumer","build/native/installed-artifacts/original_game_contract","build/native/installed-artifacts/package_config","build/native/installed-artifacts/package_targets","build/native/installed-artifacts/package_targets_configuration","build/native/installed-artifacts/virtuasaturn-appkit","build/native/installed-consumer.json","build/native/original-game-evidence.json","build/sanitize/appkit-captures/fault-0.png","build/sanitize/appkit-captures/fault-1.png","build/sanitize/appkit-captures/large-0.png","build/sanitize/appkit-captures/large-1.png","build/sanitize/appkit-captures/play-0.png","build/sanitize/appkit-captures/play-1.png","build/sanitize/appkit-captures/win-0.png","build/sanitize/appkit-captures/win-1.png","build/sanitize/appkit-evidence.json","build/sanitize/check-ctest.xml","build/sanitize/check-evidence.json","build/sanitize/installed-artifacts/appkit_host_integration","build/sanitize/installed-artifacts/archive","build/sanitize/installed-artifacts/header","build/sanitize/installed-artifacts/installed-consumer","build/sanitize/installed-artifacts/original_game_contract","build/sanitize/installed-artifacts/package_config","build/sanitize/installed-artifacts/package_targets","build/sanitize/installed-artifacts/package_targets_configuration","build/sanitize/installed-artifacts/virtuasaturn-appkit","build/sanitize/installed-consumer.json","build/sanitize/original-game-evidence.json","cmake/VirtuaSaturnConfig.cmake.in","docs/api-contract.md","docs/qualification.md","include/virtuasaturn/core.h","scripts/build_sh2_tracer.py","scripts/check.py","src/core.c","tests/direct_load_contract.c","tests/fixtures/sh2-tracer/workram-h.ld","tests/fixtures/smpc-pad/manifest.json","tests/fixtures/smpc-pad/program.s","tests/installed/CMakeLists.txt","tests/installed/consumer.c","tests/installed_consumer.py","tests/installed_copy_contract.py","tests/profile_contract.c","tests/smpc_contract.c","tests/smpc_contract_runner.py"]
+covered_digest: "v4:sha256:ea7a7a2d2e426fe4add9680332d99e26f8f8f828be797d5198f95fd299dec133"
 behavior_unverified: 0
 overrides_applied: 0
 human_verification: []
 decision_coverage: {honored: 0, total: 0, not_honored: []}
+re_verification:
+  previous_status: passed
+  previous_score: "6/6"
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
+
 ---
 
 # Phase 8: Guest-visible SMPC Pad Verification Report
@@ -17,6 +24,18 @@ decision_coverage: {honored: 0, total: 0, not_honored: []}
 **Verified:** 2026-11-10T21:33:15Z  
 **Status:** passed  
 **Re-verification:** No — initial verification
+
+## Current Regression Verification — 2026-11-11T00:14:07Z
+
+This is an additive current-source regression refresh after Phase 10 changed CMake fixture ownership, common evidence logs and installed integration. The original tables, source analysis, independent reviews and measurements below retain their historical scope. No old whole-scope review is represented as newly performed. Current evidence is the frozen post-metadata-fix native/sanitizer pair, **21.639879/33.792124 seconds**, identified in [qualification](../../../docs/qualification.md#final-review-disposition-and-stable-evidence) and [fix evidence](../10-installed-playable-route-qualification/10-REVIEW-FIX.md). This verifier independently reconciled every canonical source identity, referenced public/native report, installed artifact/metadata snapshot, generated fixture and current capture digest; zero mismatches. All 21 required entries ran with no failure or skip in each mode. Existing passed behavioral observations are reused under AUTONOMY's prose-only evidence policy; no tests or common logs were regenerated.
+
+`smpc_contract` and the relocated installed consumer ran and passed in both final records. The identity-matched core and guest still connect logical schedules through INTBACK reports to guest memory and raw pixels; protocol, uneven chunking, refusals and reset/reload assertions remain active. INPUT-02/03/04 retain their original mappings and 6/6 score.
+
+The real fingerprint owner generated the covered fields above from current bytes; it includes current installed evidence and packaging sources because those are the changed regression boundary. No phase requirement was removed or deferred. No new blocker, warning, behavior-unverified item, human UAT or coincidental-reliance dependency was found. Physical keyboard delivery, monitor scanout, console accuracy and unresolved content/publication authority remain outside the qualified software scope; existing stops remain in force. **Current status: passed.**
+
+### Advisory (New Scope, Unevidenced)
+
+None.
 
 ## Goal Achievement
 

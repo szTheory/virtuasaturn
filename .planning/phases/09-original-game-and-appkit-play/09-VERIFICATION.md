@@ -1,14 +1,21 @@
 ---
 phase: 09-original-game-and-appkit-play
-verified: 2026-11-10T23:06:40Z
+verified: 2026-11-11T00:14:07Z
 status: passed
 score: 6/6 must-haves verified
 behavior_unverified: 0
 overrides_applied: 0
 human_verification: []
 decision_coverage: {honored: 0, total: 0, not_honored: []}
-covered_files: [".planning/phases/09-original-game-and-appkit-play/09-01-PLAN.md", ".planning/phases/09-original-game-and-appkit-play/09-01-SUMMARY.md", ".planning/phases/09-original-game-and-appkit-play/09-02-PLAN.md", ".planning/phases/09-original-game-and-appkit-play/09-02-SUMMARY.md", "CMakeLists.txt", "build/native/appkit-captures/fault-0.png", "build/native/appkit-captures/play-1.png", "build/native/appkit-captures/waiting-0.png", "build/native/appkit-evidence.json", "build/native/check-evidence.json", "build/native/original-game-evidence.json", "build/sanitize/appkit-evidence.json", "build/sanitize/check-evidence.json", "build/sanitize/original-game-evidence.json", "docs/api-contract.md", "docs/qualification.md", "scripts/build_sh2_tracer.py", "scripts/check.py", "src/core.c", "src/host/macos/appkit_host.h", "src/host/macos/appkit_host.m", "src/host/macos/main.m", "tests/appkit_host_integration.m", "tests/appkit_host_runner.py", "tests/execution_contract.c", "tests/fixtures/original-game/manifest.json", "tests/fixtures/original-game/program.s", "tests/original_game_contract.c", "tests/original_game_record.py"]
-covered_digest: "v4:sha256:22c5ed1f00afbce0d26de5f829916f97bbb0d6ca6c2be86c7eaab3160d1ba2ba"
+covered_files: [".planning/phases/09-original-game-and-appkit-play/09-01-PLAN.md",".planning/phases/09-original-game-and-appkit-play/09-01-SUMMARY.md",".planning/phases/09-original-game-and-appkit-play/09-02-PLAN.md",".planning/phases/09-original-game-and-appkit-play/09-02-SUMMARY.md","CMakeLists.txt","build/native/appkit-captures/fault-0.png","build/native/appkit-captures/fault-1.png","build/native/appkit-captures/large-0.png","build/native/appkit-captures/large-1.png","build/native/appkit-captures/play-0.png","build/native/appkit-captures/play-1.png","build/native/appkit-captures/win-0.png","build/native/appkit-captures/win-1.png","build/native/appkit-evidence.json","build/native/check-ctest.xml","build/native/check-evidence.json","build/native/installed-artifacts/appkit_host_integration","build/native/installed-artifacts/archive","build/native/installed-artifacts/header","build/native/installed-artifacts/installed-consumer","build/native/installed-artifacts/original_game_contract","build/native/installed-artifacts/package_config","build/native/installed-artifacts/package_targets","build/native/installed-artifacts/package_targets_configuration","build/native/installed-artifacts/virtuasaturn-appkit","build/native/installed-consumer.json","build/native/original-game-evidence.json","build/sanitize/appkit-captures/fault-0.png","build/sanitize/appkit-captures/fault-1.png","build/sanitize/appkit-captures/large-0.png","build/sanitize/appkit-captures/large-1.png","build/sanitize/appkit-captures/play-0.png","build/sanitize/appkit-captures/play-1.png","build/sanitize/appkit-captures/win-0.png","build/sanitize/appkit-captures/win-1.png","build/sanitize/appkit-evidence.json","build/sanitize/check-ctest.xml","build/sanitize/check-evidence.json","build/sanitize/installed-artifacts/appkit_host_integration","build/sanitize/installed-artifacts/archive","build/sanitize/installed-artifacts/header","build/sanitize/installed-artifacts/installed-consumer","build/sanitize/installed-artifacts/original_game_contract","build/sanitize/installed-artifacts/package_config","build/sanitize/installed-artifacts/package_targets","build/sanitize/installed-artifacts/package_targets_configuration","build/sanitize/installed-artifacts/virtuasaturn-appkit","build/sanitize/installed-consumer.json","build/sanitize/original-game-evidence.json","cmake/VirtuaSaturnConfig.cmake.in","docs/api-contract.md","docs/qualification.md","scripts/build_sh2_tracer.py","scripts/check.py","src/core.c","src/host/macos/appkit_host.h","src/host/macos/appkit_host.m","src/host/macos/main.m","tests/appkit_host_integration.m","tests/appkit_host_runner.py","tests/execution_contract.c","tests/fixtures/original-game/manifest.json","tests/fixtures/original-game/program.s","tests/installed/CMakeLists.txt","tests/installed_consumer.py","tests/installed_copy_contract.py","tests/original_game_contract.c","tests/original_game_record.py"]
+covered_digest: "v4:sha256:acb549d31ef23ae71d7fd81bde1162dd55cf4975ec7c5c401772ad5e6ded1f0d"
+re_verification:
+  previous_status: passed
+  previous_score: "6/6"
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
+
 ---
 
 # Phase 9: Original Game and AppKit Play Verification Report
@@ -16,6 +23,18 @@ covered_digest: "v4:sha256:22c5ed1f00afbce0d26de5f829916f97bbb0d6ca6c2be86c7eaab
 **Phase Goal:** A user can pursue an objective, reach a terminal outcome and restart one reproducible original guest game in a visible macOS AppKit window.
 
 **Status:** passed. Initial verification; no previous report or overrides existed. All five roadmap success criteria were retained, with the additional public-C schedule truth from the plans. Other plan truths refine these same behaviors. No declared prohibitions or backstop truths were present.
+
+## Current Regression Verification — 2026-11-11T00:14:07Z
+
+This is an additive current-source regression refresh after Phase 10 changed CMake fixture ownership, common evidence logs and installed integration. The original tables, source analysis, independent reviews and measurements below retain their historical scope. No old whole-scope review is represented as newly performed. Current evidence is the frozen post-metadata-fix native/sanitizer pair, **21.639879/33.792124 seconds**, identified in [qualification](../../../docs/qualification.md#final-review-disposition-and-stable-evidence) and [fix evidence](../10-installed-playable-route-qualification/10-REVIEW-FIX.md). This verifier independently reconciled every canonical source identity, referenced public/native report, installed artifact/metadata snapshot, generated fixture and current capture digest; zero mismatches. All 21 required entries ran with no failure or skip in each mode. Existing passed behavioral observations are reused under AUTONOMY's prose-only evidence policy; no tests or common logs were regenerated.
+
+The current canonical `original_game_contract` and `appkit_host_integration` names validate the same-invocation observations executed once by the installed fixture, rather than rerunning the historical build-tree schedule. Copied Release/NDEBUG public/native consumers execute the unchanged guest and production host; sanitizer consumers and the installed Debug core are instrumented with ASan/UBSan. Both records retain 100 semantic/raw/captured-pixel observations, 270 delivered/requested synthetic dispatch receipts, policy invariance, actual focus transfer and release, reset/fault/recovery/close, and production launch/close. Literal game/pixel oracles and required wrong-result/input/frame/process controls pass. EVID-02, PLAY-02/03 and HOST-02–05 retain their mappings and 6/6 score. The historical waiting PNG/source inspection below remains historical; it is not one of the current report's eight captures. Current installed-view parity is the scoped Phase 10 UI review, not a new whole-view review. The original sampled-button failure cause remains unproven; final assertions passed without weakening them.
+
+The real fingerprint owner generated the covered fields above from current bytes; it includes current installed evidence and packaging sources because those are the changed regression boundary. No phase requirement was removed or deferred. No new blocker, warning, behavior-unverified item, human UAT or coincidental-reliance dependency was found. Physical keyboard delivery, monitor scanout, console accuracy and unresolved content/publication authority remain outside the qualified software scope; existing stops remain in force. **Current status: passed.**
+
+### Advisory (New Scope, Unevidenced)
+
+None.
 
 ## Goal Achievement
 

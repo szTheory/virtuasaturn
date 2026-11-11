@@ -1,0 +1,2378 @@
+{
+  "schema_version": 1,
+  "component": "appkit-evidence",
+  "status": "pass",
+  "controls": {
+    "native-failures": {
+      "classification": "pass",
+      "expected": "pass",
+      "return_code": 0,
+      "reaped": true,
+      "timed_out": false,
+      "collector_error": null,
+      "elapsed_seconds": 0.832003,
+      "record": {
+        "schema_version": 1,
+        "detail": "none",
+        "delivered_event_count": 0,
+        "policies": [
+          {
+            "chunks": [
+              4096
+            ],
+            "interval": 0.016666666666666666,
+            "render_every": 1
+          },
+          {
+            "chunks": [
+              997,
+              4096,
+              211,
+              17
+            ],
+            "interval": 0.008333333333333333,
+            "render_every": 3
+          }
+        ],
+        "events": [],
+        "component": "appkit-host",
+        "observations": [
+          {
+            "won": 0,
+            "frame_id": 384,
+            "raw_and_semantic_pass": true,
+            "tick": 393216,
+            "cell": 1,
+            "mask": 0,
+            "count": 0
+          }
+        ],
+        "requested_event_count": 0,
+        "policy_invariance": 0,
+        "lifecycle_pass": 0,
+        "timer_callbacks": 16,
+        "actual_window_responder_capture": 0,
+        "completed_checkpoints": 3,
+        "negative_controls": [
+          {
+            "control": "wrong-semantic",
+            "observed_success": false,
+            "detail": "semantic"
+          },
+          {
+            "control": "wrong-pixel",
+            "observed_success": false,
+            "detail": "capture_pixel"
+          },
+          {
+            "control": "no-input",
+            "observed_success": false,
+            "detail": "semantic"
+          },
+          {
+            "control": "missing-frame",
+            "observed_success": false,
+            "detail": "raw_frame"
+          },
+          {
+            "control": "malformed-frame",
+            "observed_success": false,
+            "detail": "frame_geometry"
+          },
+          {
+            "control": "missing-capture",
+            "observed_success": false,
+            "detail": "capture_missing"
+          }
+        ],
+        "focus_states": [],
+        "status": "pass",
+        "input_states": [
+          {
+            "admitted_count": 1,
+            "checkpoint": 1,
+            "tick": 393216,
+            "stage": "boundary_before",
+            "policy": 0,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "request": 9223372036854775807,
+            "held_buttons": 0,
+            "sample_counter": 13,
+            "boundary": 393216,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 0
+            }
+          },
+          {
+            "admitted_count": 1,
+            "checkpoint": 1,
+            "tick": 425984,
+            "stage": "boundary_after",
+            "policy": 0,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "request": 9223372036854775807,
+            "held_buttons": 0,
+            "sample_counter": 23,
+            "boundary": 425984,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 0
+            }
+          },
+          {
+            "admitted_count": 1,
+            "checkpoint": 1,
+            "tick": 425984,
+            "stage": "checkpoint",
+            "policy": 0,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "request": 9223372036854775807,
+            "held_buttons": 0,
+            "sample_counter": 23,
+            "boundary": 425984,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 0
+            }
+          },
+          {
+            "admitted_count": 1,
+            "checkpoint": 2,
+            "tick": 425984,
+            "stage": "boundary_before",
+            "policy": 0,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "request": 9223372036854775807,
+            "held_buttons": 0,
+            "sample_counter": 23,
+            "boundary": 425984,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 0
+            }
+          },
+          {
+            "admitted_count": 1,
+            "checkpoint": 2,
+            "tick": 458752,
+            "stage": "boundary_after",
+            "policy": 0,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "request": 9223372036854775807,
+            "held_buttons": 0,
+            "sample_counter": 33,
+            "boundary": 458752,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 0
+            }
+          },
+          {
+            "admitted_count": 1,
+            "checkpoint": 2,
+            "tick": 458752,
+            "stage": "checkpoint",
+            "policy": 0,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "request": 9223372036854775807,
+            "held_buttons": 0,
+            "sample_counter": 33,
+            "boundary": 458752,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 0
+            }
+          },
+          {
+            "admitted_count": 1,
+            "checkpoint": 3,
+            "tick": 458752,
+            "stage": "boundary_before",
+            "policy": 0,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "request": 9223372036854775807,
+            "held_buttons": 0,
+            "sample_counter": 33,
+            "boundary": 458752,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 0
+            }
+          },
+          {
+            "admitted_count": 1,
+            "checkpoint": 3,
+            "tick": 491520,
+            "stage": "boundary_after",
+            "policy": 0,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "request": 9223372036854775807,
+            "held_buttons": 0,
+            "sample_counter": 44,
+            "boundary": 491520,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 0
+            }
+          },
+          {
+            "admitted_count": 1,
+            "checkpoint": 3,
+            "tick": 491520,
+            "stage": "checkpoint",
+            "policy": 0,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "request": 9223372036854775807,
+            "held_buttons": 0,
+            "sample_counter": 44,
+            "boundary": 491520,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 0
+            }
+          },
+          {
+            "admitted_count": 1,
+            "checkpoint": 4,
+            "tick": 491520,
+            "stage": "boundary_before",
+            "policy": 0,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "request": 9223372036854775807,
+            "held_buttons": 0,
+            "sample_counter": 44,
+            "boundary": 491520,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 0
+            }
+          },
+          {
+            "admitted_count": 1,
+            "checkpoint": 4,
+            "tick": 524288,
+            "stage": "boundary_after",
+            "policy": 0,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "request": 9223372036854775807,
+            "held_buttons": 0,
+            "sample_counter": 54,
+            "boundary": 524288,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 0
+            }
+          },
+          {
+            "admitted_count": 1,
+            "checkpoint": 4,
+            "tick": 524288,
+            "stage": "checkpoint",
+            "policy": 0,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "request": 9223372036854775807,
+            "held_buttons": 0,
+            "sample_counter": 54,
+            "boundary": 524288,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 0
+            }
+          }
+        ]
+      }
+    },
+    "guest-fault": {
+      "classification": "guest_time_or_fault",
+      "expected": "guest_time_or_fault",
+      "return_code": 1,
+      "reaped": true,
+      "timed_out": false,
+      "collector_error": null,
+      "elapsed_seconds": 0.318126,
+      "record": {
+        "schema_version": 1,
+        "detail": "guest_time_or_fault",
+        "delivered_event_count": 0,
+        "policies": [
+          {
+            "chunks": [
+              4096
+            ],
+            "interval": 0.016666666666666666,
+            "render_every": 1
+          },
+          {
+            "chunks": [
+              997,
+              4096,
+              211,
+              17
+            ],
+            "interval": 0.008333333333333333,
+            "render_every": 3
+          }
+        ],
+        "events": [],
+        "component": "appkit-host",
+        "observations": [],
+        "requested_event_count": 0,
+        "policy_invariance": 0,
+        "lifecycle_pass": 0,
+        "timer_callbacks": 1,
+        "actual_window_responder_capture": 0,
+        "completed_checkpoints": 0,
+        "negative_controls": [],
+        "focus_states": [],
+        "status": "fail",
+        "input_states": [
+          {
+            "admitted_count": 0,
+            "checkpoint": 0,
+            "tick": 0,
+            "stage": "boundary_before",
+            "policy": 0,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "request": 9223372036854775807,
+            "held_buttons": 0,
+            "sample_counter": 0,
+            "boundary": 393216,
+            "last_admitted": {}
+          },
+          {
+            "admitted_count": 1,
+            "checkpoint": 0,
+            "tick": 1,
+            "stage": "boundary_after",
+            "policy": 0,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "request": 9223372036854775807,
+            "held_buttons": 0,
+            "sample_counter": 0,
+            "boundary": 393216,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 0
+            }
+          }
+        ]
+      }
+    },
+    "launch": {
+      "classification": "harness_failure",
+      "expected": "harness_failure",
+      "return_code": null,
+      "reaped": false,
+      "timed_out": false,
+      "collector_error": "collector_or_launch",
+      "elapsed_seconds": 0.001465,
+      "record": null
+    },
+    "malformed-output": {
+      "classification": "malformed_output",
+      "expected": "malformed_output",
+      "return_code": 0,
+      "reaped": true,
+      "timed_out": false,
+      "collector_error": null,
+      "elapsed_seconds": 0.020879,
+      "record": null
+    },
+    "timeout": {
+      "classification": "timeout",
+      "expected": "timeout",
+      "return_code": 0,
+      "reaped": true,
+      "timed_out": true,
+      "collector_error": null,
+      "elapsed_seconds": 0.309989,
+      "record": null,
+      "descendant_reaped": true
+    },
+    "crash": {
+      "classification": "crash",
+      "expected": "crash",
+      "return_code": -9,
+      "reaped": true,
+      "timed_out": false,
+      "collector_error": null,
+      "elapsed_seconds": 0.017766,
+      "record": null
+    },
+    "cleanup-refusal": {
+      "classification": "cleanup_failure",
+      "expected": "cleanup_failure",
+      "return_code": 0,
+      "reaped": true,
+      "timed_out": false,
+      "collector_error": "cleanup_failure",
+      "elapsed_seconds": 0.019208,
+      "record": null
+    }
+  },
+  "identities": {
+    "image_sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d",
+    "manifest_sha256": "0dae0abfba454d5368c8995405a413cdd1bee8c2631accb38b2c8dec79a4a67c",
+    "runner_sha256": "d83e0a245dc130bf42fe96764e6e9579bf3771b97a3f8905764111cf41ff85d3",
+    "app_sha256": "b708686462eae949f47571073e80ef0c42476f2681a210bb265280853318738a"
+  },
+  "runs": {
+    "success": {
+      "classification": "pass",
+      "expected": "pass",
+      "return_code": 0,
+      "reaped": true,
+      "timed_out": false,
+      "collector_error": null,
+      "elapsed_seconds": 6.073232,
+      "record": {
+        "schema_version": 1,
+        "detail": "none",
+        "delivered_event_count": 270,
+        "policies": [
+          {
+            "chunks": [
+              4096
+            ],
+            "interval": 0.016666666666666666,
+            "render_every": 1
+          },
+          {
+            "chunks": [
+              997,
+              4096,
+              211,
+              17
+            ],
+            "interval": 0.008333333333333333,
+            "render_every": 3
+          }
+        ],
+        "events": [
+          {
+            "tick": 0,
+            "buttons": 0
+          },
+          {
+            "tick": 393216,
+            "buttons": 32
+          },
+          {
+            "tick": 458752,
+            "buttons": 0
+          },
+          {
+            "tick": 491520,
+            "buttons": 4
+          },
+          {
+            "tick": 557056,
+            "buttons": 0
+          },
+          {
+            "tick": 589824,
+            "buttons": 4
+          },
+          {
+            "tick": 622592,
+            "buttons": 0
+          },
+          {
+            "tick": 655360,
+            "buttons": 32
+          },
+          {
+            "tick": 688128,
+            "buttons": 0
+          },
+          {
+            "tick": 720896,
+            "buttons": 32
+          },
+          {
+            "tick": 753664,
+            "buttons": 0
+          },
+          {
+            "tick": 786432,
+            "buttons": 12
+          },
+          {
+            "tick": 819200,
+            "buttons": 0
+          },
+          {
+            "tick": 851968,
+            "buttons": 8
+          },
+          {
+            "tick": 917504,
+            "buttons": 0
+          },
+          {
+            "tick": 950272,
+            "buttons": 40
+          },
+          {
+            "tick": 1015808,
+            "buttons": 0
+          },
+          {
+            "tick": 1048576,
+            "buttons": 8
+          },
+          {
+            "tick": 1081344,
+            "buttons": 0
+          },
+          {
+            "tick": 1114112,
+            "buttons": 8
+          },
+          {
+            "tick": 1146880,
+            "buttons": 0
+          },
+          {
+            "tick": 1179648,
+            "buttons": 32
+          },
+          {
+            "tick": 1212416,
+            "buttons": 0
+          },
+          {
+            "tick": 1245184,
+            "buttons": 36
+          },
+          {
+            "tick": 1277952,
+            "buttons": 0
+          },
+          {
+            "tick": 1310720,
+            "buttons": 60
+          },
+          {
+            "tick": 1376256,
+            "buttons": 0
+          },
+          {
+            "tick": 1409024,
+            "buttons": 36
+          },
+          {
+            "tick": 1441792,
+            "buttons": 0
+          },
+          {
+            "tick": 1474560,
+            "buttons": 56
+          },
+          {
+            "tick": 1540096,
+            "buttons": 0
+          },
+          {
+            "tick": 1638400,
+            "buttons": 36
+          },
+          {
+            "tick": 1671168,
+            "buttons": 0
+          },
+          {
+            "tick": 1703936,
+            "buttons": 8
+          },
+          {
+            "tick": 1736704,
+            "buttons": 0
+          },
+          {
+            "tick": 1769472,
+            "buttons": 40
+          },
+          {
+            "tick": 1802240,
+            "buttons": 0
+          },
+          {
+            "tick": 1835008,
+            "buttons": 40
+          },
+          {
+            "tick": 1867776,
+            "buttons": 0
+          },
+          {
+            "tick": 1900544,
+            "buttons": 16
+          },
+          {
+            "tick": 1966080,
+            "buttons": 0
+          }
+        ],
+        "component": "appkit-host",
+        "observations": [
+          {
+            "won": 0,
+            "frame_id": 384,
+            "raw_and_semantic_pass": true,
+            "tick": 393216,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 1600,
+            "capture_height": 1120
+          },
+          {
+            "won": 0,
+            "frame_id": 416,
+            "raw_and_semantic_pass": true,
+            "tick": 425984,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 448,
+            "raw_and_semantic_pass": true,
+            "tick": 458752,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 480,
+            "raw_and_semantic_pass": true,
+            "tick": 491520,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 512,
+            "raw_and_semantic_pass": true,
+            "tick": 524288,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 544,
+            "raw_and_semantic_pass": true,
+            "tick": 557056,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 576,
+            "raw_and_semantic_pass": true,
+            "tick": 589824,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 608,
+            "raw_and_semantic_pass": true,
+            "tick": 622592,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 640,
+            "raw_and_semantic_pass": true,
+            "tick": 655360,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 672,
+            "raw_and_semantic_pass": true,
+            "tick": 688128,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 704,
+            "raw_and_semantic_pass": true,
+            "tick": 720896,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 736,
+            "raw_and_semantic_pass": true,
+            "tick": 753664,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 768,
+            "raw_and_semantic_pass": true,
+            "tick": 786432,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 800,
+            "raw_and_semantic_pass": true,
+            "tick": 819200,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 832,
+            "raw_and_semantic_pass": true,
+            "tick": 851968,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 864,
+            "raw_and_semantic_pass": true,
+            "tick": 884736,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 896,
+            "raw_and_semantic_pass": true,
+            "tick": 917504,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 928,
+            "raw_and_semantic_pass": true,
+            "tick": 950272,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 960,
+            "raw_and_semantic_pass": true,
+            "tick": 983040,
+            "backing_scale": 2,
+            "cell": 2,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 992,
+            "raw_and_semantic_pass": true,
+            "tick": 1015808,
+            "backing_scale": 2,
+            "cell": 2,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1024,
+            "raw_and_semantic_pass": true,
+            "tick": 1048576,
+            "backing_scale": 2,
+            "cell": 2,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1056,
+            "raw_and_semantic_pass": true,
+            "tick": 1081344,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1088,
+            "raw_and_semantic_pass": true,
+            "tick": 1114112,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1120,
+            "raw_and_semantic_pass": true,
+            "tick": 1146880,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1152,
+            "raw_and_semantic_pass": true,
+            "tick": 1179648,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 1,
+            "frame_id": 1184,
+            "raw_and_semantic_pass": true,
+            "tick": 1212416,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 13,
+            "count": 3,
+            "capture_pass": true,
+            "capture_width": 1600,
+            "capture_height": 1120
+          },
+          {
+            "won": 1,
+            "frame_id": 1216,
+            "raw_and_semantic_pass": true,
+            "tick": 1245184,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 13,
+            "count": 3,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 1,
+            "frame_id": 1248,
+            "raw_and_semantic_pass": true,
+            "tick": 1277952,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 13,
+            "count": 3,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 1,
+            "frame_id": 1280,
+            "raw_and_semantic_pass": true,
+            "tick": 1310720,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 13,
+            "count": 3,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1312,
+            "raw_and_semantic_pass": true,
+            "tick": 1343488,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1344,
+            "raw_and_semantic_pass": true,
+            "tick": 1376256,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1376,
+            "raw_and_semantic_pass": true,
+            "tick": 1409024,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1408,
+            "raw_and_semantic_pass": true,
+            "tick": 1441792,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1440,
+            "raw_and_semantic_pass": true,
+            "tick": 1474560,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1472,
+            "raw_and_semantic_pass": true,
+            "tick": 1507328,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1504,
+            "raw_and_semantic_pass": true,
+            "tick": 1540096,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1536,
+            "raw_and_semantic_pass": true,
+            "tick": 1572864,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1568,
+            "raw_and_semantic_pass": true,
+            "tick": 1605632,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1600,
+            "raw_and_semantic_pass": true,
+            "tick": 1638400,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1632,
+            "raw_and_semantic_pass": true,
+            "tick": 1671168,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1664,
+            "raw_and_semantic_pass": true,
+            "tick": 1703936,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1696,
+            "raw_and_semantic_pass": true,
+            "tick": 1736704,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1728,
+            "raw_and_semantic_pass": true,
+            "tick": 1769472,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1760,
+            "raw_and_semantic_pass": true,
+            "tick": 1802240,
+            "backing_scale": 2,
+            "cell": 2,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1792,
+            "raw_and_semantic_pass": true,
+            "tick": 1835008,
+            "backing_scale": 2,
+            "cell": 2,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 1,
+            "frame_id": 1824,
+            "raw_and_semantic_pass": true,
+            "tick": 1867776,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 13,
+            "count": 3,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 1,
+            "frame_id": 1856,
+            "raw_and_semantic_pass": true,
+            "tick": 1900544,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 13,
+            "count": 3,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1888,
+            "raw_and_semantic_pass": true,
+            "tick": 1933312,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1920,
+            "raw_and_semantic_pass": true,
+            "tick": 1966080,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 1952,
+            "raw_and_semantic_pass": true,
+            "tick": 1998848,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 840,
+            "capture_height": 586
+          },
+          {
+            "won": 0,
+            "frame_id": 384,
+            "raw_and_semantic_pass": true,
+            "tick": 393216,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 960,
+            "capture_height": 800
+          },
+          {
+            "won": 0,
+            "frame_id": 416,
+            "raw_and_semantic_pass": true,
+            "tick": 425984,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 448,
+            "raw_and_semantic_pass": true,
+            "tick": 458752,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 480,
+            "raw_and_semantic_pass": true,
+            "tick": 491520,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 512,
+            "raw_and_semantic_pass": true,
+            "tick": 524288,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 544,
+            "raw_and_semantic_pass": true,
+            "tick": 557056,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 576,
+            "raw_and_semantic_pass": true,
+            "tick": 589824,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 608,
+            "raw_and_semantic_pass": true,
+            "tick": 622592,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 640,
+            "raw_and_semantic_pass": true,
+            "tick": 655360,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 672,
+            "raw_and_semantic_pass": true,
+            "tick": 688128,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 704,
+            "raw_and_semantic_pass": true,
+            "tick": 720896,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 736,
+            "raw_and_semantic_pass": true,
+            "tick": 753664,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 768,
+            "raw_and_semantic_pass": true,
+            "tick": 786432,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 800,
+            "raw_and_semantic_pass": true,
+            "tick": 819200,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 832,
+            "raw_and_semantic_pass": true,
+            "tick": 851968,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 864,
+            "raw_and_semantic_pass": true,
+            "tick": 884736,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 896,
+            "raw_and_semantic_pass": true,
+            "tick": 917504,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 928,
+            "raw_and_semantic_pass": true,
+            "tick": 950272,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 960,
+            "raw_and_semantic_pass": true,
+            "tick": 983040,
+            "backing_scale": 2,
+            "cell": 2,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 992,
+            "raw_and_semantic_pass": true,
+            "tick": 1015808,
+            "backing_scale": 2,
+            "cell": 2,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1024,
+            "raw_and_semantic_pass": true,
+            "tick": 1048576,
+            "backing_scale": 2,
+            "cell": 2,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1056,
+            "raw_and_semantic_pass": true,
+            "tick": 1081344,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1088,
+            "raw_and_semantic_pass": true,
+            "tick": 1114112,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1120,
+            "raw_and_semantic_pass": true,
+            "tick": 1146880,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1152,
+            "raw_and_semantic_pass": true,
+            "tick": 1179648,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 1,
+            "frame_id": 1184,
+            "raw_and_semantic_pass": true,
+            "tick": 1212416,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 13,
+            "count": 3,
+            "capture_pass": true,
+            "capture_width": 960,
+            "capture_height": 800
+          },
+          {
+            "won": 1,
+            "frame_id": 1216,
+            "raw_and_semantic_pass": true,
+            "tick": 1245184,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 13,
+            "count": 3,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 1,
+            "frame_id": 1248,
+            "raw_and_semantic_pass": true,
+            "tick": 1277952,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 13,
+            "count": 3,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 1,
+            "frame_id": 1280,
+            "raw_and_semantic_pass": true,
+            "tick": 1310720,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 13,
+            "count": 3,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1312,
+            "raw_and_semantic_pass": true,
+            "tick": 1343488,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1344,
+            "raw_and_semantic_pass": true,
+            "tick": 1376256,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1376,
+            "raw_and_semantic_pass": true,
+            "tick": 1409024,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1408,
+            "raw_and_semantic_pass": true,
+            "tick": 1441792,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1440,
+            "raw_and_semantic_pass": true,
+            "tick": 1474560,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1472,
+            "raw_and_semantic_pass": true,
+            "tick": 1507328,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1504,
+            "raw_and_semantic_pass": true,
+            "tick": 1540096,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1536,
+            "raw_and_semantic_pass": true,
+            "tick": 1572864,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1568,
+            "raw_and_semantic_pass": true,
+            "tick": 1605632,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1600,
+            "raw_and_semantic_pass": true,
+            "tick": 1638400,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1632,
+            "raw_and_semantic_pass": true,
+            "tick": 1671168,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1664,
+            "raw_and_semantic_pass": true,
+            "tick": 1703936,
+            "backing_scale": 2,
+            "cell": 0,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1696,
+            "raw_and_semantic_pass": true,
+            "tick": 1736704,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1728,
+            "raw_and_semantic_pass": true,
+            "tick": 1769472,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 1,
+            "count": 1,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1760,
+            "raw_and_semantic_pass": true,
+            "tick": 1802240,
+            "backing_scale": 2,
+            "cell": 2,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1792,
+            "raw_and_semantic_pass": true,
+            "tick": 1835008,
+            "backing_scale": 2,
+            "cell": 2,
+            "mask": 5,
+            "count": 2,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 1,
+            "frame_id": 1824,
+            "raw_and_semantic_pass": true,
+            "tick": 1867776,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 13,
+            "count": 3,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 1,
+            "frame_id": 1856,
+            "raw_and_semantic_pass": true,
+            "tick": 1900544,
+            "backing_scale": 2,
+            "cell": 3,
+            "mask": 13,
+            "count": 3,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1888,
+            "raw_and_semantic_pass": true,
+            "tick": 1933312,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1920,
+            "raw_and_semantic_pass": true,
+            "tick": 1966080,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          },
+          {
+            "won": 0,
+            "frame_id": 1952,
+            "raw_and_semantic_pass": true,
+            "tick": 1998848,
+            "backing_scale": 2,
+            "cell": 1,
+            "mask": 0,
+            "count": 0,
+            "capture_pass": true,
+            "capture_width": 320,
+            "capture_height": 222
+          }
+        ],
+        "requested_event_count": 270,
+        "policy_invariance": 1,
+        "lifecycle_pass": 1,
+        "timer_callbacks": 138,
+        "actual_window_responder_capture": 1,
+        "completed_checkpoints": 49,
+        "negative_controls": [],
+        "focus_states": [
+          {
+            "policy": 0,
+            "other_key": false,
+            "host_first_responder": 1,
+            "focus_lost_status": false,
+            "application_active": true,
+            "held_buttons": 0,
+            "stage": "before_hold",
+            "host_key": true
+          },
+          {
+            "policy": 0,
+            "other_key": false,
+            "host_first_responder": 1,
+            "focus_lost_status": false,
+            "application_active": true,
+            "held_buttons": 0,
+            "stage": "key_acquired",
+            "host_key": true
+          },
+          {
+            "policy": 0,
+            "other_key": false,
+            "host_first_responder": 1,
+            "focus_lost_status": false,
+            "application_active": true,
+            "held_buttons": 52,
+            "stage": "after_hold",
+            "host_key": true
+          },
+          {
+            "policy": 0,
+            "other_key": true,
+            "host_first_responder": 1,
+            "focus_lost_status": true,
+            "application_active": true,
+            "held_buttons": 0,
+            "stage": "after_transfer",
+            "host_key": false
+          },
+          {
+            "policy": 1,
+            "other_key": false,
+            "host_first_responder": 1,
+            "focus_lost_status": false,
+            "application_active": true,
+            "held_buttons": 0,
+            "stage": "before_hold",
+            "host_key": true
+          },
+          {
+            "policy": 1,
+            "other_key": false,
+            "host_first_responder": 1,
+            "focus_lost_status": false,
+            "application_active": true,
+            "held_buttons": 0,
+            "stage": "key_acquired",
+            "host_key": true
+          },
+          {
+            "policy": 1,
+            "other_key": false,
+            "host_first_responder": 1,
+            "focus_lost_status": false,
+            "application_active": true,
+            "held_buttons": 52,
+            "stage": "after_hold",
+            "host_key": true
+          },
+          {
+            "policy": 1,
+            "other_key": true,
+            "host_first_responder": 1,
+            "focus_lost_status": true,
+            "application_active": true,
+            "held_buttons": 0,
+            "stage": "after_transfer",
+            "host_key": false
+          }
+        ],
+        "status": "pass",
+        "input_states": [
+          {
+            "admitted_count": 0,
+            "key_code": 36,
+            "checkpoint": 49,
+            "tick": 0,
+            "timestamp": 1731236.7276819583,
+            "repeat": true,
+            "stage": "delivery_after",
+            "policy": 1,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "window": 318805,
+            "down": 1,
+            "received_event": {
+              "window": 318805,
+              "down": 1,
+              "timestamp": 1731236.727681958,
+              "key_code": 36,
+              "repeat": true
+            },
+            "request": 267,
+            "held_buttons": 52,
+            "sample_counter": 0,
+            "boundary": 393216,
+            "last_admitted": {}
+          },
+          {
+            "admitted_count": 0,
+            "key_code": 36,
+            "checkpoint": 49,
+            "tick": 0,
+            "timestamp": 1731236.7276819583,
+            "repeat": true,
+            "stage": "post_return",
+            "policy": 1,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "window": 318805,
+            "down": 1,
+            "request": 267,
+            "held_buttons": 52,
+            "sample_counter": 0,
+            "boundary": 393216,
+            "last_admitted": {}
+          },
+          {
+            "admitted_count": 1,
+            "key_code": 124,
+            "checkpoint": 49,
+            "tick": 1,
+            "timestamp": 1731236.7578498751,
+            "repeat": false,
+            "stage": "requested",
+            "policy": 1,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "window": 318805,
+            "down": 1,
+            "request": 268,
+            "held_buttons": 0,
+            "sample_counter": 0,
+            "boundary": 4096,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 52
+            }
+          },
+          {
+            "admitted_count": 1,
+            "key_code": 124,
+            "checkpoint": 49,
+            "tick": 1,
+            "timestamp": 1731236.7578498751,
+            "repeat": false,
+            "stage": "delivery_before",
+            "policy": 1,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "window": 318805,
+            "down": 1,
+            "received_event": {
+              "window": 318805,
+              "down": 1,
+              "timestamp": 1731236.757849875,
+              "key_code": 124,
+              "repeat": false
+            },
+            "request": 268,
+            "held_buttons": 0,
+            "sample_counter": 0,
+            "boundary": 4096,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 52
+            }
+          },
+          {
+            "admitted_count": 1,
+            "key_code": 124,
+            "checkpoint": 49,
+            "tick": 1,
+            "timestamp": 1731236.7578498751,
+            "repeat": false,
+            "stage": "delivery_after",
+            "policy": 1,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "window": 318805,
+            "down": 1,
+            "received_event": {
+              "window": 318805,
+              "down": 1,
+              "timestamp": 1731236.757849875,
+              "key_code": 124,
+              "repeat": false
+            },
+            "request": 268,
+            "held_buttons": 0,
+            "sample_counter": 0,
+            "boundary": 4096,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 52
+            }
+          },
+          {
+            "admitted_count": 1,
+            "key_code": 124,
+            "checkpoint": 49,
+            "tick": 1,
+            "timestamp": 1731236.7578498751,
+            "repeat": false,
+            "stage": "post_return",
+            "policy": 1,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "window": 318805,
+            "down": 1,
+            "request": 268,
+            "held_buttons": 0,
+            "sample_counter": 0,
+            "boundary": 4096,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 52
+            }
+          },
+          {
+            "admitted_count": 1,
+            "key_code": 124,
+            "checkpoint": 49,
+            "tick": 1,
+            "timestamp": 1731236.7581360417,
+            "repeat": true,
+            "stage": "requested",
+            "policy": 1,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "window": 318805,
+            "down": 1,
+            "request": 269,
+            "held_buttons": 0,
+            "sample_counter": 0,
+            "boundary": 4096,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 52
+            }
+          },
+          {
+            "admitted_count": 1,
+            "key_code": 124,
+            "checkpoint": 49,
+            "tick": 1,
+            "timestamp": 1731236.7581360417,
+            "repeat": true,
+            "stage": "delivery_before",
+            "policy": 1,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "window": 318805,
+            "down": 1,
+            "received_event": {
+              "window": 318805,
+              "down": 1,
+              "timestamp": 1731236.758136041,
+              "key_code": 124,
+              "repeat": true
+            },
+            "request": 269,
+            "held_buttons": 0,
+            "sample_counter": 0,
+            "boundary": 4096,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 52
+            }
+          },
+          {
+            "admitted_count": 1,
+            "key_code": 124,
+            "checkpoint": 49,
+            "tick": 1,
+            "timestamp": 1731236.7581360417,
+            "repeat": true,
+            "stage": "delivery_after",
+            "policy": 1,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "window": 318805,
+            "down": 1,
+            "received_event": {
+              "window": 318805,
+              "down": 1,
+              "timestamp": 1731236.758136041,
+              "key_code": 124,
+              "repeat": true
+            },
+            "request": 269,
+            "held_buttons": 0,
+            "sample_counter": 0,
+            "boundary": 4096,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 52
+            }
+          },
+          {
+            "admitted_count": 1,
+            "key_code": 124,
+            "checkpoint": 49,
+            "tick": 1,
+            "timestamp": 1731236.7581360417,
+            "repeat": true,
+            "stage": "post_return",
+            "policy": 1,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "window": 318805,
+            "down": 1,
+            "request": 269,
+            "held_buttons": 0,
+            "sample_counter": 0,
+            "boundary": 4096,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 52
+            }
+          },
+          {
+            "admitted_count": 0,
+            "checkpoint": 49,
+            "tick": 0,
+            "stage": "boundary_before",
+            "policy": 1,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "request": 9223372036854775807,
+            "held_buttons": 0,
+            "sample_counter": 0,
+            "boundary": 4096,
+            "last_admitted": {}
+          },
+          {
+            "admitted_count": 1,
+            "checkpoint": 49,
+            "tick": 393216,
+            "stage": "boundary_after",
+            "policy": 1,
+            "memory_status": 0,
+            "guest_buttons": 0,
+            "first_responder": 1,
+            "request": 9223372036854775807,
+            "held_buttons": 0,
+            "sample_counter": 13,
+            "boundary": 393216,
+            "last_admitted": {
+              "tick": 0,
+              "buttons": 0
+            }
+          }
+        ]
+      }
+    }
+  },
+  "production": {
+    "explicit_image_argument": true,
+    "normal_window_close": true,
+    "return_code": 0,
+    "reaped": true,
+    "elapsed_seconds": 0.771488
+  },
+  "captures": {
+    "fault-0.png": {
+      "bytes": 87144,
+      "sha256": "c1d743ca2c7bed851a7b2262579b16ca7e7d9d70bd6bd8c7ec3c2619a92985ed"
+    },
+    "fault-1.png": {
+      "bytes": 87144,
+      "sha256": "c1d743ca2c7bed851a7b2262579b16ca7e7d9d70bd6bd8c7ec3c2619a92985ed"
+    },
+    "large-0.png": {
+      "bytes": 136716,
+      "sha256": "29634dcfb44801a2f45cbe45a7d832cb107c90571758a0e320780aa1e60bc9dd"
+    },
+    "large-1.png": {
+      "bytes": 136716,
+      "sha256": "29634dcfb44801a2f45cbe45a7d832cb107c90571758a0e320780aa1e60bc9dd"
+    },
+    "play-0.png": {
+      "bytes": 87565,
+      "sha256": "249708bd28be4434f2cdc7f9d187ed628bf8b8e3a8909c03745ed9bf72986855"
+    },
+    "play-1.png": {
+      "bytes": 67774,
+      "sha256": "f127492c4bca82f40de41f5d7f978b37a90864f2e1c565a86169dbb0db07f4df"
+    },
+    "win-0.png": {
+      "bytes": 87507,
+      "sha256": "c3c4124aefae26d8de20039d4a132be6b6c58d93438a84e4a2c881bd89957b10"
+    },
+    "win-1.png": {
+      "bytes": 67773,
+      "sha256": "b7ac1abe593f2ab62eb682362ce68d8f69a275d9540505dc8618b280e42234fa"
+    }
+  },
+  "elapsed_seconds": 8.367485
+}

@@ -20,8 +20,8 @@ key-files:
 key-decisions:
   - Keep copied Release consumers and Debug core configurations distinct; inspect compilation, linking and installed archive instrumentation.
   - Reuse one installed fixture observation per invocation; named tests validate fresh identities.
-requirements-completed: [CORE-07, PKG-03, PKG-04, RUN-05, RUN-06, QUAL-03]
-requirements-pending: [QUAL-04]
+requirements-completed: [CORE-07, PKG-03, PKG-04, RUN-05, RUN-06, QUAL-03, QUAL-04]
+requirements-pending: []
 actuals:
   tokens: 18827
   tasks: 3
@@ -82,3 +82,7 @@ Implementation tasks are complete. **QUAL-04 acceptance remains pending** genuin
 ## Self-Check: PASSED
 
 Created source, qualification and final report files exist; every task/repair commit above is an ancestor of HEAD. Required checks passed with current source/artifact identities. Parent review and qualification acceptance remain explicitly pending.
+
+## Parent closeout disposition
+
+The earlier handoff above records implementation-time status. Parent independent code/security/coverage/API/UI review is complete; the metadata finding is fixed and independently rechecked. All five current goal reports and cross-phase integration pass. QUAL-04 is accepted against the final post-fix 21.639879/33.792124-second pair. This adds no runtime observation or rights/publication claim.

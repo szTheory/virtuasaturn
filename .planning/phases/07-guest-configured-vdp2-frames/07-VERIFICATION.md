@@ -1,20 +1,39 @@
 ---
 phase: 07-guest-configured-vdp2-frames
-verified: 2026-11-10T21:03:18Z
+verified: 2026-11-11T00:14:07Z
 status: passed
 score: 9/9 must-haves verified
-covered_files: [".planning/phases/07-guest-configured-vdp2-frames/07-01-PLAN.md", ".planning/phases/07-guest-configured-vdp2-frames/07-01-SUMMARY.md", ".planning/phases/07-guest-configured-vdp2-frames/07-02-PLAN.md", ".planning/phases/07-guest-configured-vdp2-frames/07-02-SUMMARY.md", ".planning/phases/07-guest-configured-vdp2-frames/07-ADVERSARIAL.md", ".planning/phases/07-guest-configured-vdp2-frames/07-REVIEW-DISPOSITION.md", ".planning/phases/07-guest-configured-vdp2-frames/07-REVIEW-FIX.md", ".planning/phases/07-guest-configured-vdp2-frames/07-REVIEW.md", ".planning/phases/07-guest-configured-vdp2-frames/07-SECURITY.md", ".planning/phases/07-guest-configured-vdp2-frames/07-VALIDATION.md", "CMakeLists.txt", "build/native/check-evidence.json", "build/sanitize/check-evidence.json", "docs/api-contract.md", "docs/qualification.md", "include/virtuasaturn/core.h", "scripts/build_sh2_tracer.py", "scripts/check.py", "scripts/check.sh", "src/core.c", "tests/direct_load_contract.c", "tests/fixtures/vdp2-frame/manifest.json", "tests/fixtures/vdp2-frame/program.s", "tests/installed/consumer.c", "tests/installed_consumer.py", "tests/profile_contract.c", "tests/tracer_record.py", "tests/vdp2_frame_contract.c", "tests/vdp2_frame_contract_runner.py"]
-covered_digest: "v4:sha256:c5b08547853b5dc27c5563ef0421125c60f02593840fbf5c93f8429ce238bb06"
+covered_files: [".planning/phases/07-guest-configured-vdp2-frames/07-01-PLAN.md",".planning/phases/07-guest-configured-vdp2-frames/07-01-SUMMARY.md",".planning/phases/07-guest-configured-vdp2-frames/07-02-PLAN.md",".planning/phases/07-guest-configured-vdp2-frames/07-02-SUMMARY.md",".planning/phases/07-guest-configured-vdp2-frames/07-ADVERSARIAL.md",".planning/phases/07-guest-configured-vdp2-frames/07-REVIEW-DISPOSITION.md",".planning/phases/07-guest-configured-vdp2-frames/07-REVIEW-FIX.md",".planning/phases/07-guest-configured-vdp2-frames/07-REVIEW.md",".planning/phases/07-guest-configured-vdp2-frames/07-SECURITY.md",".planning/phases/07-guest-configured-vdp2-frames/07-VALIDATION.md","CMakeLists.txt","build/native/appkit-captures/fault-0.png","build/native/appkit-captures/fault-1.png","build/native/appkit-captures/large-0.png","build/native/appkit-captures/large-1.png","build/native/appkit-captures/play-0.png","build/native/appkit-captures/play-1.png","build/native/appkit-captures/win-0.png","build/native/appkit-captures/win-1.png","build/native/appkit-evidence.json","build/native/check-ctest.xml","build/native/check-evidence.json","build/native/installed-artifacts/appkit_host_integration","build/native/installed-artifacts/archive","build/native/installed-artifacts/header","build/native/installed-artifacts/installed-consumer","build/native/installed-artifacts/original_game_contract","build/native/installed-artifacts/package_config","build/native/installed-artifacts/package_targets","build/native/installed-artifacts/package_targets_configuration","build/native/installed-artifacts/virtuasaturn-appkit","build/native/installed-consumer.json","build/native/original-game-evidence.json","build/sanitize/appkit-captures/fault-0.png","build/sanitize/appkit-captures/fault-1.png","build/sanitize/appkit-captures/large-0.png","build/sanitize/appkit-captures/large-1.png","build/sanitize/appkit-captures/play-0.png","build/sanitize/appkit-captures/play-1.png","build/sanitize/appkit-captures/win-0.png","build/sanitize/appkit-captures/win-1.png","build/sanitize/appkit-evidence.json","build/sanitize/check-ctest.xml","build/sanitize/check-evidence.json","build/sanitize/installed-artifacts/appkit_host_integration","build/sanitize/installed-artifacts/archive","build/sanitize/installed-artifacts/header","build/sanitize/installed-artifacts/installed-consumer","build/sanitize/installed-artifacts/original_game_contract","build/sanitize/installed-artifacts/package_config","build/sanitize/installed-artifacts/package_targets","build/sanitize/installed-artifacts/package_targets_configuration","build/sanitize/installed-artifacts/virtuasaturn-appkit","build/sanitize/installed-consumer.json","build/sanitize/original-game-evidence.json","cmake/VirtuaSaturnConfig.cmake.in","docs/api-contract.md","docs/qualification.md","include/virtuasaturn/core.h","scripts/build_sh2_tracer.py","scripts/check.py","scripts/check.sh","src/core.c","tests/direct_load_contract.c","tests/fixtures/vdp2-frame/manifest.json","tests/fixtures/vdp2-frame/program.s","tests/installed/CMakeLists.txt","tests/installed/consumer.c","tests/installed_consumer.py","tests/installed_copy_contract.py","tests/profile_contract.c","tests/tracer_record.py","tests/vdp2_frame_contract.c","tests/vdp2_frame_contract_runner.py"]
+covered_digest: "v4:sha256:b7cd485d02734f43175c4b9b0ad973dfc7127b7bbb82b03e47070aac61e5b3c4"
 behavior_unverified: 0
 overrides_applied: 0
 human_verification: []
 decision_coverage: {honored: 0, total: 0, not_honored: []}
+re_verification:
+  previous_status: passed
+  previous_score: "9/9"
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
+
 ---
 
 # Phase 7: Guest-configured VDP2 Frames Verification Report
 
 **Phase Goal:** A caller can view and independently check a copied 320×224 RGB frame derived from the guest's own admitted VDP2 NBG0 configuration and VRAM writes.
 **Verified:** 2026-11-10T21:03:18Z · **Status:** passed · **Re-verification:** No — initial verification; no previous report existed.
+
+## Current Regression Verification — 2026-11-11T00:14:07Z
+
+This is an additive current-source regression refresh after Phase 10 changed CMake fixture ownership, common evidence logs and installed integration. The original tables, source analysis, independent reviews and measurements below retain their historical scope. No old whole-scope review is represented as newly performed. Current evidence is the frozen post-metadata-fix native/sanitizer pair, **21.639879/33.792124 seconds**, identified in [qualification](../../../docs/qualification.md#final-review-disposition-and-stable-evidence) and [fix evidence](../10-installed-playable-route-qualification/10-REVIEW-FIX.md). This verifier independently reconciled every canonical source identity, referenced public/native report, installed artifact/metadata snapshot, generated fixture and current capture digest; zero mismatches. All 21 required entries ran with no failure or skip in each mode. Existing passed behavioral observations are reused under AUTONOMY's prose-only evidence policy; no tests or common logs were regenerated.
+
+`vdp2_frame_contract` and the relocated installed consumer ran and passed in both final records. The current renderer/public-copy implementation, guest fixture and literal geometry/color/blank/refusal oracles remain identity-matched; copied public consumers still exercise real guest-backed pixels. VIDEO-02/03/04 retain their original mappings and 9/9 score.
+
+The real fingerprint owner generated the covered fields above from current bytes; it includes current installed evidence and packaging sources because those are the changed regression boundary. No phase requirement was removed or deferred. No new blocker, warning, behavior-unverified item, human UAT or coincidental-reliance dependency was found. Physical keyboard delivery, monitor scanout, console accuracy and unresolved content/publication authority remain outside the qualified software scope; existing stops remain in force. **Current status: passed.**
+
+### Advisory (New Scope, Unevidenced)
+
+None.
 
 ## Goal Achievement
 

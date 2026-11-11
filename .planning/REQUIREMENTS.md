@@ -129,7 +129,7 @@ PLAY-01 normal boot is not silently redefined as direct loading.
   sanitizer path for the new route, retaining useful component/seam/integration
   checks while measuring runtime and avoiding duplicate builds or needless
   permanent CI work.
-- [ ] **QUAL-04**: A maintainer can review a profile-scoped qualification report
+- [x] **QUAL-04**: A maintainer can review a profile-scoped qualification report
   and independent implementation/security review dispositions that link each
   requirement to observed evidence, distinguish manual source review from
   automation and state remaining rights, hardware, host and publication limits.
@@ -196,10 +196,10 @@ does not mark partial evidence complete or postpone cross-phase checks.
 | RUN-05 | Phase 10 | Complete |
 | RUN-06 | Phase 10 | Complete |
 | QUAL-03 | Phase 10 | Complete |
-| QUAL-04 | Phase 10 | Pending |
+| QUAL-04 | Phase 10 | Complete |
 
 **Coverage:** 24/24 v1.1 requirements mapped once; no orphaned or duplicate
-primary assignments. All remain pending implementation and verification.
+primary assignments. All are implemented and verified against the final local native/sanitizer evidence and independent reviews.
 
 ---
-*Last updated: 2026-11-10 after upstream synthesis and delegated scope selection.*
+*Last updated: 2026-11-11 after final goal and integration verification.*
