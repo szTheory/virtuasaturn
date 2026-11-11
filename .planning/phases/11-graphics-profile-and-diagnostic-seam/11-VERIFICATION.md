@@ -4,7 +4,7 @@ verified: 2026-11-11T02:35:56Z
 status: passed
 score: 8/8 must-haves verified
 covered_files: [".planning/phases/11-graphics-profile-and-diagnostic-seam/11-01-PLAN.md", ".planning/phases/11-graphics-profile-and-diagnostic-seam/11-01-SUMMARY.md", ".planning/phases/11-graphics-profile-and-diagnostic-seam/11-02-PLAN.md", ".planning/phases/11-graphics-profile-and-diagnostic-seam/11-02-SUMMARY.md", ".planning/phases/11-graphics-profile-and-diagnostic-seam/11-CONTEXT.md", ".planning/phases/11-graphics-profile-and-diagnostic-seam/11-RESEARCH.md", ".planning/phases/11-graphics-profile-and-diagnostic-seam/11-REVIEW-FIX.md", ".planning/phases/11-graphics-profile-and-diagnostic-seam/11-REVIEW.md", ".planning/phases/11-graphics-profile-and-diagnostic-seam/11-SECURITY.md", ".planning/phases/11-graphics-profile-and-diagnostic-seam/11-VALIDATION.md", "CMakeLists.txt", "docs/api-contract.md", "docs/graphics-profile.md", "include/virtuasaturn/core.h", "scripts/build_sh2_tracer.py", "src/core.c", "tests/direct_load_contract.c", "tests/execution_contract.c", "tests/execution_overflow.c", "tests/fixtures/original-game/manifest.json", "tests/fixtures/original-game/program.s", "tests/fixtures/sh2-tracer/workram-h.ld", "tests/fixtures/vdp1-diagnostic/expected-vectors.json", "tests/fixtures/vdp1-diagnostic/manifest.json", "tests/fixtures/vdp1-diagnostic/program.s", "tests/graphics_profile_contract.c", "tests/graphics_work_overflow.c", "tests/interaction_record.py", "tests/media_contract.c", "tests/original_game_contract.c", "tests/persistence_contract.c", "tests/profile_contract.c", "tests/shared_machine_contract.c", "tests/smpc_contract.c", "tests/vdp1_diagnostic_contract.c", "tests/vdp1_diagnostic_contract_runner.py", "tests/vdp2_frame_contract.c"]
-covered_digest: "v4:sha256:1b9391378c0f64b1ad11c5008799dc7e263e646166f9e53aea40d820227c99c6"
+covered_digest: "v4:sha256:de57af33866a6b09377168567cef39942926144d433b15336a8bf7e34aa221bc"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage:
@@ -98,6 +98,8 @@ ctest --test-dir build/graphics-headless --output-on-failure --no-tests=error -R
 | Diagnostic success, real wrong marker, parser/vector controls after fixture build | Named test exit 0; 0.75 seconds; strict success/pending markers required | PASS |
 
 These are local verification costs, not emulator performance or hardware timing measurements. Each behavioral check completed within ten seconds.
+
+Documentation-only follow-up: inspected both plans' two-line `execution_context` changes from private absolute runtime locations to portable `@$HOME/.codex/` references. No requirement, command, implementation or test behavior changed. The execution evidence above remains applicable; no tests or whole review were repeated. The owner CLI recomputed the covered-input fingerprint for the updated plans, and its status query accepted the refreshed report as `passed`.
 
 ### Probe Execution
 
