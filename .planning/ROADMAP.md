@@ -48,7 +48,11 @@ Phase 11 resolves exact register admission/widths, lifecycle sequencing, control
   3. Sequential normal RGB sprite commands and an end marker produce independently expected pattern pixels for multiple source addresses and sprite instances.
   4. Zero-work, tiny-partition and maximum-work advance requests obey finite CPU/device envelopes covering command traversal, pattern reads, pixel writes and erase, with the composition budget explicitly bounded for Phase 13.
   5. Unsupported active commands/configurations, invalid ranges and exhausted limits produce the specified deterministic guest/device faults without exposing partial work as a new successful frame.
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 12-01-PLAN.md — Canonical bounded VDP1 drawing, raw framebuffer reads and erase/change lifecycle.
+- [ ] 12-02-PLAN.md — Active source-built diagnostic, independent pixel vectors and bounded failure controls.
 
 ### Phase 13: VDP2 composition and original graphics play
 
