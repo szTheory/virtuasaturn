@@ -99,12 +99,12 @@
       "status": "active_phase_12",
       "literal_case": {
         "source_addresses": [
-          "05c00200",
+          "05c00240",
           "05c00220"
         ],
         "position": [
           3,
-          2
+          3
         ],
         "first_sprite": [
           "801f",
@@ -120,7 +120,7 @@
         ]
       },
       "derivation": "Manual command order and SPD=0: second-source green overwrites earlier red at x=3, while its transparent next word retains earlier red at x=4. This sequence is diagnostic-owned.",
-      "assertion_owner": "diagnostic:surface_literals"
+      "assertion_owner": "diagnostic:second_source_overlap"
     }
   ],
   "composition_cases": [

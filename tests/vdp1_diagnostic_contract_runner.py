@@ -24,7 +24,7 @@ SURFACE_CASES = {
         "expected_surface": ["801f", "0000", "0000", "0000", "0000"],
     },
     "second_source_overlap": {
-        "source_addresses": ["05c00200", "05c00220"], "position": [3, 2],
+        "source_addresses": ["05c00240", "05c00220"], "position": [3, 3],
         "first_sprite": ["801f", "801f"], "second_sprite": ["83e0", "0000"],
         "expected_surface": ["83e0", "801f"],
     },
@@ -77,7 +77,7 @@ SCHEDULED_CASES = {
 OWNERS = {
     "black_transparency": "diagnostic:surface_literals",
     "second_end_code": "diagnostic:guest_reports",
-    "second_source_overlap": "diagnostic:surface_literals",
+    "second_source_overlap": "diagnostic:second_source_overlap",
     "ptmr_idle": "diagnostic:idle_incomplete_END",
     "incomplete_list": "diagnostic:idle_incomplete_END",
     "END_only": "diagnostic:idle_incomplete_END",
@@ -186,12 +186,24 @@ def validate_exit(process: dict, code: str) -> None:
     require(process["return_code"] == 0, code)
 
 
-def validate_drawing(process: dict) -> set[str]:
+def overlap_observation(record: dict) -> bytes:
+    case = next(case["literal_case"] for case in record["surface_cases"]
+                if case["id"] == "second_source_overlap")
+    # Compare observed guest inputs/output with recorded provenance. The C
+    # consumer keeps its pixel oracle independent of this metadata.
+    return ("overlap_observation sources=" + ",".join(case["source_addresses"]) +
+            " position=" + ",".join(map(str, case["position"])) +
+            " first=" + ",".join(case["first_sprite"]) +
+            " second=" + ",".join(case["second_sprite"]) +
+            " surface=" + ",".join(case["expected_surface"])).encode()
+
+
+def validate_drawing(process: dict, record: dict) -> set[str]:
     validate_exit(process, "drawing_exit")
     require(process["stdout"].splitlines() ==
-        [b"drawing_observation cpu=197346 ticks=197346 units=131164"]*4 + [
+        [overlap_observation(record), b"drawing_observation cpu=197346 ticks=197346 units=131164"]*4 + [
         b"assertion=idle_incomplete_END", b"assertion=start_latches", b"VDP1 diagnostic drawing passed",
-        b"assertion=surface_literals", b"assertion=guest_reports", b"assertion=erase_change",
+        b"assertion=surface_literals", b"assertion=second_source_overlap", b"assertion=guest_reports", b"assertion=erase_change",
         b"assertion=work_partitions", b"drawing_assertions=active_phase_12",
         b"composition_assertions=pending_phase_13"] and not process["stderr"], "drawing_output")
     return {"diagnostic:" + line.decode().split("=", 1)[1]
@@ -269,10 +281,17 @@ def mutation_controls(record: dict, correct: dict) -> None:
     expect_rejected(lambda: validate_active(record, set()), "active_unobserved:black_transparency")
 
 
-def process_controls(drawing: dict, engine: dict) -> None:
+def process_controls(drawing: dict, engine: dict, record: dict) -> None:
     for output in (b"", b"success\n", drawing["stdout"]+b"composition_assertions=active_phase_13\n",
                    drawing["stdout"].replace(b"assertion=guest_reports\n", b"")):
-        expect_rejected(lambda: validate_drawing({**drawing, "stdout": output}), "drawing_output")
+        expect_rejected(lambda: validate_drawing({**drawing, "stdout": output}, record), "drawing_output")
+    for field, value in (("source_addresses", ["05c00200", "05c00220"]), ("position", [3, 2])):
+        changed = copy.deepcopy(record)
+        changed["surface_cases"][2]["literal_case"][field] = value
+        expect_rejected(lambda: validate_vectors(changed), "vectors_literal:second_source_overlap")
+        # Also prove actual process observations disagree if duplicated literal
+        # admission were bypassed or updated to match stale metadata.
+        expect_rejected(lambda: validate_drawing(drawing, changed), "drawing_output")
     expect_rejected(lambda: validate_engine({**engine, "stdout": b"graphics_profile_contract: PASS\n"}), "engine_output")
     for code, expected in (("import time; time.sleep(2)", "child_timeout"),
                            ("import sys; sys.stdout.write('x'*70000)", "child_output_limit")):
@@ -288,7 +307,7 @@ def process_controls(drawing: dict, engine: dict) -> None:
         require(child["return_code"] != 0, "control_exit_missing")
         classification = "child_crash" if child["return_code"] < 0 else "child_exit"
         require(classification == expected, "control_exit_classification")
-        expect_rejected(lambda: validate_drawing(child),
+        expect_rejected(lambda: validate_drawing(child, record),
                         "child_crash" if expected == "child_crash" else "drawing_exit")
     expect_rejected(lambda: validate_process({**drawing, "reaped": False}), "child_reap_failure")
 
@@ -318,7 +337,7 @@ def main() -> int:
         correct = run_contract(args.runner, args.fixture)
         validate_baseline(correct)
         drawing = run_contract(args.runner, args.fixture, "--drawing")
-        observed = validate_drawing(drawing)
+        observed = validate_drawing(drawing, record)
         engine = collect([args.engine_runner], deadline=5)
         observed |= validate_engine(engine)
         validate_active(record, observed)
@@ -329,8 +348,13 @@ def main() -> int:
         pixel = run_contract(args.runner, args.fixture, "--drawing", "--wrong-pixel")
         require(pixel["return_code"] == 43 and pixel["stderr"] == b"literal_pixel_mismatch\n" and
                 not pixel["stdout"], "wrong_pixel_classification")
+        for flag in ("--wrong-overlap-source", "--wrong-overlap-position"):
+            changed_guest = run_contract(args.runner, args.fixture, "--drawing", flag)
+            require(changed_guest["return_code"] == 44 and not changed_guest["stdout"] and
+                    changed_guest["stderr"] == b"overlap_provenance_mismatch\n",
+                    "wrong_guest_overlap_classification:" + flag)
         mutation_controls(record, correct)
-        process_controls(drawing, engine)
+        process_controls(drawing, engine, record)
         print("VDP1 diagnostic contract passed; actual baseline/drawing, public engine observations and rejection controls verified.")
         print("drawing=active_phase_12 composition=pending_phase_13")
         return 0

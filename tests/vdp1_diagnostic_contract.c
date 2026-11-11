@@ -15,7 +15,39 @@ static int marker_mismatch;
 static uint8_t fixture[VS_DIRECT_LOAD_IMAGE_CAPACITY];
 static size_t fixture_size;
 static int drawing_mode, wrong_pixel, pixel_mismatch;
+static int wrong_overlap_source, wrong_overlap_position, overlap_mismatch;
 static int no_frame(vs_instance *machine);
+
+static unsigned word(const uint8_t *bytes)
+{
+    return (unsigned)bytes[0]<<8 | bytes[1];
+}
+
+static int observe_overlap(vs_instance *m, const uint8_t *surface)
+{
+    uint8_t commands[64], first[4], second[4];
+    /* Read the guest-copied second/third commands and their live sources.
+     * These independent literals are the oracle; JSON only records provenance. */
+    const uint8_t first_command[]={0,0,0,0,0,0x28,0,0,0,0x48,1,1,0,3,0,3};
+    const uint8_t second_command[]={0,0,0,0,0,0x28,0,0,0,0x44,1,1,0,3,0,3};
+    CHECK(vs_instance_read_memory(m,0x05c00020,commands,sizeof commands)==VS_OK);
+    if(memcmp(commands,first_command,sizeof first_command) ||
+       memcmp(commands+32,second_command,sizeof second_command)) {
+        overlap_mismatch=1; fputs("overlap_provenance_mismatch\n",stderr); return 0;
+    }
+    const unsigned first_address=0x05c00000U+8U*word(commands+8);
+    const unsigned second_address=0x05c00000U+8U*word(commands+40);
+    CHECK(vs_instance_read_memory(m,first_address,first,sizeof first)==VS_OK);
+    CHECK(vs_instance_read_memory(m,second_address,second,sizeof second)==VS_OK);
+    CHECK(word(first)==0x801f && word(first+2)==0x801f &&
+          word(second)==0x83e0 && !word(second+2));
+    CHECK(word(surface)==0x83e0 && word(surface+2)==0x801f);
+    printf("overlap_observation sources=%08x,%08x position=%u,%u first=%04x,%04x "
+           "second=%04x,%04x surface=%04x,%04x\n",
+        first_address,second_address,word(commands+12),word(commands+14),
+        word(first),word(first+2),word(second),word(second+2),word(surface),word(surface+2));
+    return 1;
+}
 
 static int lifecycle_observations(void)
 {
@@ -85,6 +117,9 @@ static int drawing_partition(const uint64_t *chunks, size_t count)
             memset(guarded,0xa5,sizeof guarded);
             CHECK(vs_instance_read_memory(m,0x05c80c06,guarded+1,16)==VS_OK &&
                 guarded[0]==0xa5 && guarded[17]==0xa5);
+            if(!observed && !wrong_pixel && !observe_overlap(m,guarded+1)) {
+                vs_instance_destroy(&m); return 0;
+            }
             uint16_t literal=0x83e0;
             if(wrong_pixel) literal^=1U;
             if(((uint16_t)guarded[1]<<8|guarded[2])!=literal) {
@@ -93,7 +128,8 @@ static int drawing_partition(const uint64_t *chunks, size_t count)
             }
             const uint8_t row[]={0x83,0xe0,0x80,0x1f,0x80,0,0x80,0x1f,
                 0x83,0xe0,0,0,0x80,0,0,0};
-            CHECK(memcmp(guarded+1,row,sizeof row)==0); observed=1;
+            CHECK(memcmp(guarded+1,row,sizeof row)==0);
+            observed=1;
         }
         CHECK(++calls<=220000 && ticks<=220000 && cpu<=210000);
         vs_advance_result zero;
@@ -275,6 +311,8 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--wrong-marker") == 0) wrong_marker = 1;
         else if (strcmp(argv[i], "--drawing") == 0) drawing_mode = 1;
         else if (strcmp(argv[i], "--wrong-pixel") == 0) wrong_pixel = 1;
+        else if (strcmp(argv[i], "--wrong-overlap-source") == 0) wrong_overlap_source = 1;
+        else if (strcmp(argv[i], "--wrong-overlap-position") == 0) wrong_overlap_position = 1;
         else { fputs("invalid_arguments\n", stderr); return 2; }
     }
     if (!path) { fputs("fixture_required\n", stderr); return 2; }
@@ -287,11 +325,15 @@ int main(int argc, char **argv)
         fputs("fixture_read_failed\n", stderr); return 2;
     }
     if(drawing_mode) {
+        /* Mutate actual guest command literals, never the expected pixel oracle. */
+        if(wrong_overlap_source) fixture[0x189]=0x40;
+        if(wrong_overlap_position) fixture[0x18d]=4;
         const int ok=drawing();
         if(pixel_mismatch) return 43;
+        if(overlap_mismatch) return 44;
         if(!ok) return 1;
         if(!lifecycle_observations()) return 1;
-        puts("VDP1 diagnostic drawing passed\nassertion=surface_literals\nassertion=guest_reports\nassertion=erase_change\nassertion=work_partitions\ndrawing_assertions=active_phase_12\ncomposition_assertions=pending_phase_13");
+        puts("VDP1 diagnostic drawing passed\nassertion=surface_literals\nassertion=second_source_overlap\nassertion=guest_reports\nassertion=erase_change\nassertion=work_partitions\ndrawing_assertions=active_phase_12\ncomposition_assertions=pending_phase_13");
         return 0;
     }
     if(wrong_pixel) return 2;
