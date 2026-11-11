@@ -67,7 +67,7 @@ These directions are deferred, not committed requirements or permission to start
 - Run useful focused checks early; adapt automated AppKit activation before any native check. Until background operation exists, use focused headless checks rather than starting focus-taking canonical tests. GQUAL-03 is final acceptance of that behavior, not permission to defer the activation policy.
 - Historical repair allowances remain closed. Ordinary approved checks retain existing deadlines; new diagnostics cannot borrow old allowances or foreground the app after a timeout.
 - No new runtime dependency by default; copied code still needs rights, provenance and maintenance ownership.
-- Scope approval authorizes milestone setup. No implementation or live test has started; use `$gsd-autonomous` as the execution entry point.
+- The approved `$gsd-autonomous` run implemented and qualified the scoped software routes; local milestone verification/closeout does not authorize a new milestone.
 
 ## Traceability
 
@@ -101,4 +101,4 @@ These directions are deferred, not committed requirements or permission to start
 - [Completed v1.1 requirements](milestones/v1.1-REQUIREMENTS.md).
 
 ---
-*Last updated: 2026-11-10 after approved roadmap creation; all 18 requirements mapped exactly once to Phases 11–14 and remain pending.*
+*Last updated: 2026-11-11 after implementation, current canonical qualification and focused reviews; all 18 requirements remain mapped exactly once. Final goal verification and local milestone audit/closeout follow.*
