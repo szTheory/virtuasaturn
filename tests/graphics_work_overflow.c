@@ -4,6 +4,18 @@
 #define CHECK(c) do { if (!(c)) { fprintf(stderr,"graphics_work_overflow:%d: %s\n",__LINE__,#c); return 0; } } while (0)
 #define BASE UINT32_C(0x06004000)
 
+static uint8_t guest[512];
+static size_t pos;
+static void emit(uint16_t value) {guest[pos++]=(uint8_t)(value>>8);guest[pos++]=(uint8_t)value;}
+static void literal(unsigned reg,uint32_t value)
+{
+    if(pos&3U) emit(9);
+    emit((uint16_t)(0xd001U|(reg<<8)));emit(0xa003);emit(9);emit(9);
+    emit((uint16_t)(value>>16));emit((uint16_t)value);
+}
+static void store(uint32_t address,uint32_t value)
+{literal(1,address);literal(0,value);emit(0x2100);}
+
 static int overflow_states(void)
 {
     const uint8_t nop[]={0,9,0,0x1b};
@@ -62,12 +74,11 @@ static int sleeping_pending_work(void)
     CHECK(!m->input_count && m->logical_buttons==(1U<<5));
     CHECK(vs_instance_graphics_work_get(m,&work)==VS_OK && !work.last_cpu_attempts &&
           work.total_cpu_attempts==1 && !work.total_device_units);
-    CHECK(vs_instance_load_direct(m,sleep,sizeof sleep,BASE,BASE)==VS_OK);
-    CHECK(write_guest_data(m,0x20100063,1,1) && write_guest_data(m,0x20100001,1,0) &&
-          write_guest_data(m,0x20100003,1,0xca) && write_guest_data(m,0x20100005,1,0xf0) &&
-          write_guest_data(m,0x2010001f,1,0x10));
-    CHECK(vs_instance_advance(m,4096,&result)==VS_OK && result.consumed_ticks==2 &&
-          result.consumed_instructions==1 && result.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    pos=0;store(0x20100063,1);store(0x20100001,0);store(0x20100003,0xca);
+    store(0x20100005,0xf0);store(0x2010001f,0x10);emit(0x001b);
+    CHECK(vs_instance_load_direct(m,guest,pos,BASE,BASE)==VS_OK);
+    CHECK(vs_instance_advance(m,4096,&result)==VS_OK &&
+          result.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
     CHECK(!m->smpc_pending && m->smpc_sr==0xcc && m->smpc_oreg[0]==0xf1);
     CHECK(vs_instance_destroy(&m)==VS_OK); return 1;
 }
