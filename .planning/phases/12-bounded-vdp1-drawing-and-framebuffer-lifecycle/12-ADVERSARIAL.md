@@ -1,0 +1,23 @@
+# Phase 12 Adversarial Review
+
+**Disposition:** Keep Phase 12 to guest-driven drawing, lifecycle and bounded work. Use the proposed source-backed CPU framebuffer-read window as a diagnostic seam only after the companion source check pins its address, read semantics and front/back ownership. Those reads are raw guest memory observations; `vs_instance_copy_video_frame` remains `NOT_READY` until Phase 13 composition.
+
+## Findings and resolutions
+
+1. **Scheduler ordering must be implemented at the timestamp seam.** Profile 4 currently drains input, completes SMPC, attempts CPU, then advances the timestamp; `terminal_waiting` can return before the loop. Add at most one device unit after a successful CPU attempt and before timestamp accounting, skip it on CPU fault, and include pending VDP1 jobs in both early and in-loop quiescence checks. Otherwise same-time CPU writes are invisible to the device or a sleeping CPU strands a draw/erase. Zero ticks do nothing; device counters and cursors persist across calls.
+
+2. **Live reads need a precise sampling point.** Charge each command-word fetch, pattern-word read, and destination write separately. Decode a complete command from its charged words before applying it; a pattern value is fixed at its read unit even if CPU changes VRAM before the later write unit. Add a guest write to a not-yet-read pattern/command and a write after sampling; repeat with one-tick and irregular partitions to prove the documented CPU-before-device rule.
+
+3. **Keep VDP1 bus effects separate from VDP2's generic path.** The current direct-load helpers admit RAM and VDP2 only; VDP2 longword writes validate then commit adjacent words. Add VDP1 VRAM/read-window mapping explicitly and handle registers with a dedicated aligned-word-only transaction path. Reject byte/long, misaligned, boundary-crossing, wrong-direction and unsupported-value accesses before any register, latch, counter or ownership change. Exercise every admitted VDP1 VRAM access width and the full-window edges.
+
+4. **Lifecycle is an ordered state machine, not writable status.** PTMR idle must not walk commands; accepted start alone moves CEF to BEF and clears CEF; CMDCTRL END alone completes drawing and sets CEF; FBCR=2 erases the current front; FBCR=3 is legal only after erase completes and swaps exactly once. EDSR exposes only CEF/BEF; never invent erase-busy bits. Guest waits use CEF for list completion and finite work/drain behavior for erase/change. Test early, duplicate, idle, reset and reload transitions.
+
+5. **Command words and row end codes are easy to conflate.** END is CMDCTRL `8000`; pattern `7FFF` is transparent and, with ECD=0, its second occurrence terminates that row. Preserve `0000` transparency and `8000` opaque black. Validate full source spans, coordinate rectangles, unused fields and multiplication/offset bounds before unsafe access; charge fetched words/reads even when a later value is invalid. Compare independent literal pixels for both source addresses, overlap, black/transparent and second-end-code vectors.
+
+6. **Public pixel observability is a phase boundary.** With the read-only framebuffer window verified, have the original diagnostic write commands through guest VRAM/register accesses and read completed draw pixels through the guest load path; use public `vs_instance_read_memory` only to collect its result/status. After swap, verify new-front pixels and that the former front is cleared before it becomes the next drawing buffer. Do not infer pixel success from CEF, work counters, hashes, internal state, or fixture recognition. Distinguish raw framebuffer reads from complete public frames.
+
+7. **Independent limits and fault controls must prove no accidental bypass.** Test exact maximum and max+1 for command records (END included), fetched command words, per-sprite pixels, list reads, drawing writes, and erase pixels; each category needs its own trigger and bounded advance partitions. Include zero/tiny/4096-unit advances and cumulative counters across calls. Make a later bad command/range or exhausted category follow valid back-buffer writes; assert deterministic fault, no END/swap, unchanged front ownership/content, and retained `NOT_READY` frame-copy outputs. Composition and the aggregate total including its 71,680 composition units remain Phase 13 evidence.
+
+## Evidence boundary
+
+The 512×256 surfaces, one-unit-per-timestamp ordering, CEF/BEF latch policy, reset values, work limits and read-only diagnostic seam are model/API policy except where individually pinned to the retained VDP1 source. Passing public tests establishes this software profile only; it does not establish Saturn arbitration, scanout, or hardware timing.
