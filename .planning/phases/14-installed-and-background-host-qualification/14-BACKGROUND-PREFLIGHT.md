@@ -36,7 +36,7 @@ The JSON block is authoritative for automatic freshness checks. Any listed sourc
 ```json
 {
   "src/host/macos/appkit_host.h": "eaeddc9fd795e0f843c91a13809a0a3da6aa385ce9ce9a6fae397a3beec18e96",
-  "src/host/macos/appkit_host.m": "f3964b7ff0ff5de95f67ddde0cc14f4039620c6f1534679723a170439a92d7db",
+  "src/host/macos/appkit_host.m": "c741447beeb5de5a8508bf54682b93adcf4b42914a581b166005b4f61902a903",
   "src/host/macos/main.m": "fcfc35b7438c4888ebe7de69fbeb8cde8a0add42390fda3003bc6067f7056636",
   "tests/appkit_background_smoke.m": "3f475809eb4757115ea622a3247d3de69e5a59f68b874927efa0a59819276ead",
   "tests/appkit_host_integration.m": "78539d509334cafb2df74c756823a9ec6f2f3856fde259f84afd795fd4d8550c",
@@ -50,7 +50,8 @@ The JSON block is authoritative for automatic freshness checks. Any listed sourc
   "scripts/build_sh2_tracer.py": "3e970291134624b916d24844f93adc1175a553e5d6a68ba1acd3a171bdc3dc74",
   "scripts/sh2_admission.py": "10a1377fde42f86b31c9cf7907dd8feb16d5e659674442402584ebe39aadfd20",
   "tests/tracer_record.py": "4aebde20b5628eb04e380aa762d850df08dc6ccc1b682a393f0ee076c8928dbb",
-  "tests/qualification_evidence_contract.py": "afba03bc360c59be4950f366dc39c80f13cc5f42b30586247e3a71ceacb91e10"
+  "tests/qualification_evidence_contract.py": "afba03bc360c59be4950f366dc39c80f13cc5f42b30586247e3a71ceacb91e10",
+  "include/virtuasaturn/core.h": "de46c9dec010b8ed55d694dab3236bab476916195b16c05efb961f6424d98f94"
 }
 ```
 
@@ -91,3 +92,7 @@ The current schema3 bounded smoke passed in2.619959 seconds with12 raw/state/bit
 ## Persisted PNG validation correction review
 
 Root reviewed the new parent-side bounded PNG chunk/CRC/IHDR/dimension/IEND and exact streaming-zlib checks plus valid synthetic baseline/corruption controls. All previous owner/invocation/package checks, file/image/deadline bounds and actual native source/invocations remain unchanged. The source binding is renewed for both parent validator files; reuse the actual schema3 passing smoke. Offline test inputs now use a quiet build-owned temporary parent after measured shared-TMPDIR ancestor metadata churn, while protected-reader comparisons stay intact. Final native/sanitizer commands may now run sequentially under their existing58-second limits.
+
+## Integration comment clarification preflight
+
+Independent integration audit traced all3 phase boundaries and5 flows with no broken runtime connections, but noted comments naming only profile3 in the shared SMPC path. Root changed only those comments to name profiles3/4 explicitly. Removing C block comments leaves both changed files byte-identical to their prior versions; all native activation/window/invocation paths and limits are unchanged. Source bindings are renewed, now including the public header. Existing schema3 smoke remains behavioral evidence; a final canonical pair rebinds the changed public installed header bytes and current source identities before archive.

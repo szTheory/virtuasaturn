@@ -255,7 +255,7 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
     if (self.closed || self.faulted || !self.instance || self.tick>=self.stopAtTick) return;
     self.timerCallbacks++;
     /* Dirty logical state is copied at the next cumulative guest boundary,
-       before the CPU work at that timestamp, through profile-3 SMPC. */
+       before the CPU work at that timestamp, through the shared profile-3/4 SMPC. */
     if (self.inputDirty) {
         vs_input_event event = {self.tick,self.heldButtons};
         if (vs_instance_schedule_input(self.instance,&event,1)!=VS_OK) { [self fail:@"Input admission failed"]; return; }
