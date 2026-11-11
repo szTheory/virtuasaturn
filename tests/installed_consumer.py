@@ -8,12 +8,14 @@ import os
 import re
 import shlex
 import stat
+import struct
 from pathlib import Path
 import shutil
 import sys
 import tempfile
 import time
 import uuid
+import zlib
 
 sys.dont_write_bytecode = True
 from interaction_record import bounded_read, collect, excerpt
@@ -296,6 +298,65 @@ def validate_native(observation):
             observation["controls"]["timeout"]["descendant_reaped"],"evidence_native_production")
 
 
+def validate_capture_png(data, width, height):
+    """Check native RGB/RGBA8 PNGs without allocating a decoded image."""
+    error = "evidence_capture_png"
+    require(8 <= len(data) <= 2*1024*1024 and data[:8] == b"\x89PNG\r\n\x1a\n", error)
+    require(type(width) is int and type(height) is int and 0 < width <= 1600 and 0 < height <= 1120,
+            "evidence_capture_dimensions")
+    view = memoryview(data)
+    position = 8
+    seen_header = seen_data = ended_data = seen_palette = False
+    decoder = zlib.decompressobj()
+    decoded = expected = stride = 0
+    while position < len(data):
+        require(position+12 <= len(data), error)
+        length, kind = struct.unpack_from(">I4s", data, position)
+        end = position+8+length
+        require(end+4 <= len(data) and all(65 <= c <= 90 or 97 <= c <= 122 for c in kind) and
+                65 <= kind[2] <= 90, error)
+        require(zlib.crc32(view[position+4:end]) == struct.unpack_from(">I", data, end)[0], error)
+        payload = view[position+8:end]
+        require(seen_header or kind == b"IHDR", error)
+        if kind == b"IHDR":
+            require(not seen_header and length == 13, error)
+            w, h, depth, color, compression, filtering, interlace = struct.unpack(">IIBBBBB", payload)
+            require(0 < w <= 1600 and 0 < h <= 1120 and depth == 8 and color in (2,6) and
+                    (compression,filtering,interlace) == (0,0,0), error)
+            require((w,h) == (width,height), "evidence_capture_dimensions")
+            stride = w*(4 if color == 6 else 3)+1
+            expected = stride*h
+            seen_header = True
+        elif kind == b"IDAT":
+            require(not ended_data, error)
+            seen_data = True
+            try:
+                pending = payload
+                while pending:
+                    # At most 64 KiB of output at a time, including one overflow
+                    # byte to reject bombs; never allocate the full bitmap.
+                    block = decoder.decompress(pending, min(65536,expected-decoded+1))
+                    require(decoded+len(block) <= expected and not decoder.unused_data, error)
+                    require(all(block[i] <= 4 for i in range((-decoded)%stride,len(block),stride)), error)
+                    decoded += len(block)
+                    pending = decoder.unconsumed_tail
+            except zlib.error:
+                raise ValueError(error) from None
+        else:
+            ended_data = seen_data
+            if kind == b"IEND":
+                require(length == 0 and end+4 == len(data) and seen_data and decoder.eof and
+                        decoded == expected, error)
+                return
+            if kind == b"PLTE":
+                require(not seen_palette and not seen_data and 0 < length <= 768 and length%3 == 0, error)
+                seen_palette = True
+            else:
+                require(kind[0] & 32, error)  # Unknown critical chunks are unsupported.
+        position = end+4
+    require(False, error)  # Missing IEND, even when the zlib stream is complete.
+
+
 def validate_evidence(build, mode, component, owner=None, invocation=None):
     """Only this CTest parent's fresh setup and unchanged artifacts can pass."""
     owner = os.getppid() if owner is None else owner
@@ -409,13 +470,17 @@ def validate_evidence(build, mode, component, owner=None, invocation=None):
                 observation["identities"]["legacy_image_sha256"]==report["copied_inputs"]["resources/original-game.bin"]["sha256"] and
                 observation["identities"]["legacy_manifest_sha256"]==report["copied_inputs"]["tests/fixtures/original-game/manifest.json"]["sha256"],"evidence_native_identity")
             validate_native(observation)
-            expected = {state+".png" for state in ("initial","win","replay","fault","legacy-initial")}
+            checkpoints = dict(zip((state+".png" for state in ("initial","win","replay","fault","legacy-initial")),
+                                   (0,7,9,10,11)))
+            expected = set(checkpoints)
             require(set(observation["captures"]) == expected and
                 {p.name for p in (build/"appkit-captures").iterdir()}==expected,"evidence_capture_set")
             for capture, identity in observation["captures"].items():
                 data = read_regular(build/"appkit-captures"/capture,2*1024*1024)
-                require(data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) == identity["bytes"] and hashlib.sha256(data).hexdigest() == identity["sha256"],
+                require(len(data) == identity["bytes"] and hashlib.sha256(data).hexdigest() == identity["sha256"],
                         "evidence_capture_digest")
+                bitmap = observation["runs"]["success"]["record"]["observations"][checkpoints[capture]]
+                validate_capture_png(data,bitmap["capture_width"],bitmap["capture_height"])
         require(all(item["classification"] == item["expected"] and item["reaped"] or
                     item["classification"] in ("harness_failure","cleanup_failure") and
                     item["classification"] == item["expected"]

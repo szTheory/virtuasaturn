@@ -11,11 +11,13 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
+import zlib
 
 sys.dont_write_bytecode=True
 import installed_consumer as installed
@@ -29,6 +31,18 @@ ARGS=parser.parse_args()
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def png_chunk(kind, data):
+    return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data))
+
+
+def png_image(width=640, height=448, raw=None, color=6):
+    # Valid, explicitly synthetic validator input; no rendered/native claim.
+    if raw is None:
+        raw=(b"\0"+bytes(width*(4 if color==6 else 3)))*height
+    return (b"\x89PNG\r\n\x1a\n"+png_chunk(b"IHDR",struct.pack(">IIBBBBB",width,height,8,color,0,0,0))+
+            png_chunk(b"IDAT",zlib.compress(raw))+png_chunk(b"IEND",b""))
 
 
 def native_record():
@@ -63,7 +77,10 @@ class QualificationEvidence(unittest.TestCase):
                 raise
         probe=patch.object(installed,"read_regular",observed_read)
         probe.start();self.addCleanup(probe.stop)
-        self.tmp=tempfile.TemporaryDirectory()
+        # The shared system temp directory changes as unrelated processes create
+        # entries. Keep our inputs under this build's quiet, owned parent so the
+        # no-follow reader can retain its strict ancestor metadata comparisons.
+        self.tmp=tempfile.TemporaryDirectory(dir=ARGS.build_dir)
         self.addCleanup(self.tmp.cleanup)
         self.build=Path(self.tmp.name).resolve()
         for name in (*installed.GENERATED.values(),"fixtures/vdp1-diagnostic/build-evidence.json",
@@ -139,7 +156,7 @@ class QualificationEvidence(unittest.TestCase):
                     "missing-frame":"raw_frame","malformed-frame":"frame_geometry","missing-capture":"capture_missing"}.items()]
             captures=self.build/"appkit-captures";captures.mkdir()
             for name in ("initial","win","replay","fault","legacy-initial"):
-                data=b"\x89PNG\r\n\x1a\n"+b"offline validator control "+name.encode()
+                data=png_image()
                 (captures/(name+".png")).write_bytes(data)
                 native["captures"][name+".png"]=dict(bytes=len(data),sha256=sha(data))
             self.components["appkit_background"]=native
@@ -235,6 +252,56 @@ class QualificationEvidence(unittest.TestCase):
             else:
                 with self.assertRaises(KeyError):self.validate()
         path.write_bytes(baseline);self.validate()
+
+    def test_png_structure_and_bounded_decode(self):
+        valid=png_image()
+        installed.validate_capture_png(valid,640,448)
+        installed.validate_capture_png(png_image(color=2),640,448)
+        # Match native ancillary metadata and consecutive split IDAT chunks.
+        start=33;size=struct.unpack_from(">I",valid,start)[0]
+        compressed=valid[start+8:start+8+size]
+        split=(valid[:start]+png_chunk(b"sRGB",b"\0")+png_chunk(b"IDAT",compressed[:5])+
+               png_chunk(b"IDAT",compressed[5:])+valid[-12:])
+        installed.validate_capture_png(split,640,448)
+        bad_crc=bytearray(valid);bad_crc[32]^=1
+        row=b"\0"+bytes(640*4)
+        malformed=[b"\x89PNG\r\n\x1a\nplain text",valid[:40],bytes(bad_crc),valid[:-12],valid+b"trailing",
+            valid[:33]+png_chunk(b"IDAT",compressed[:-2])+valid[-12:],
+            png_image(raw=row*449),png_image(raw=row*447),png_image(raw=b"\5"+row[1:]+row*447),
+            valid[:33]+png_chunk(b"WHAT",b"")+valid[33:],
+            valid[:8]+png_chunk(b"IHDR",struct.pack(">IIBBBBB",1601,448,8,6,0,0,0))+valid[33:],
+            valid[:33]+valid[8:33]+valid[33:],valid[:33]+valid[-12:],
+            valid[:33]+png_chunk(b"IDAT",compressed[:5])+png_chunk(b"sRGB",b"\0")+
+                png_chunk(b"IDAT",compressed[5:])+valid[-12:],
+            valid[:33]+png_chunk(b"IDAT",compressed+zlib.compress(row))+valid[-12:]]
+        for number,data in enumerate(malformed):
+            with self.subTest(case=number),self.assertRaisesRegex(ValueError,"^evidence_capture_png$"):
+                installed.validate_capture_png(data,640,448)
+        with self.assertRaisesRegex(ValueError,"^evidence_capture_dimensions$"):
+            installed.validate_capture_png(png_image(width=641),640,448)
+        installed.validate_capture_png(valid,640,448)
+
+    @unittest.skipUnless(sys.platform=="darwin","native report validator is Darwin-only")
+    def test_persisted_png_corruption_and_checkpoint_dimensions(self):
+        self.validate()
+        native=self.components["appkit_background"]
+        valid=png_image();bad_crc=bytearray(valid);bad_crc[32]^=1
+        for capture,index in zip(("initial","win","replay","fault","legacy-initial"),(0,7,9,10,11)):
+            name=capture+".png";path=self.build/"appkit-captures"/name
+            mutations=[(valid[:40],"evidence_capture_png"),(bytes(bad_crc),"evidence_capture_png"),
+                (png_image(width=641),"evidence_capture_dimensions"),(valid[:-12],"evidence_capture_png"),
+                (valid+b"trailing","evidence_capture_png")]
+            for data,reason in mutations:
+                # Update both hashes so the PNG predicate, not stale identity, must reject.
+                path.write_bytes(data);native["captures"][name]=dict(bytes=len(data),sha256=sha(data));self.write()
+                with self.subTest(capture=capture,reason=reason),self.assertRaisesRegex(ValueError,"^"+reason+"$"):
+                    self.validate()
+            path.write_bytes(valid);native["captures"][name]=dict(bytes=len(valid),sha256=sha(valid))
+            bitmap=native["runs"]["success"]["record"]["observations"][index]
+            bitmap["capture_width"]=641;self.write()
+            with self.subTest(checkpoint=index),self.assertRaisesRegex(ValueError,"^evidence_capture_dimensions$"):
+                self.validate()
+            bitmap["capture_width"]=640;self.write();self.validate()
 
     def test_missing_malformed_swapped_and_changed_files(self):
         self.validate()
