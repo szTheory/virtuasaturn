@@ -33,3 +33,13 @@ The exact model/session percentages were not measured. Phase2 summaries record24
 ## Cross-Milestone Trends
 
 Only one engineering milestone is complete; no cross-milestone trend or broad platform/accuracy result is established. Carry forward bounded evidence handoffs, real external consumption and primary-source decision records.
+
+## Milestone: v1.1 — Rights-cleared playable Saturn route
+
+Completed locally across Phases 6–10: original direct-load guest, source-gated VDP2/SMPC subset, guest-owned win/replay, actual AppKit responder/view and copied relocated public consumers. All 24 requirements and current goals pass; original content avoids protected firmware/game dependencies. Final correctness-check durations are 21.639879/33.792124 seconds, not emulator performance benchmarks.
+
+What worked: literal guest/raw/capture expectations, actual package disappearance and hostile-file controls, observed compilation/link/archive instrumentation, fresh fixture-owned reports and independent review exposed concrete defects. One installed observation owner, bounded transient capture lifetime and raster-only unnamed captures reduced duplicate work without changing assertions or resource limits.
+
+What cost time: delegated report materialization and repeated finalization dominated short local checks. Release native testing exposed missing activation/delivery preconditions; a pointer-identity receipt oracle was invalid. Actual NSApplication dispatch fields plus production state preserve the real route. Retain actual failed operands, use compile-only preflight before specifically budgeted end-to-end runs when the owner authorizes that distinction, and state units prospectively. Exhausted auto-fix/repair budgets must stop; a fresh agent never resets them. Explicit owner renewals, the excess executor attempt and unknown original sampled-input cause remain in the repair record.
+
+Carry forward concise bounded handoffs, one authoritative record per topic, stable final evidence through prose-only edits, genuine per-report fingerprints, and no optional polish after acceptance defects are fixed. Lightweight work can use Luna; consequential executor/verifier/fixer routing used the configured Sol/high pilot. Different workloads do not establish a controlled model speedup. No new dependency/cache/concurrency, paid service, hosted CI, publication, tag or next milestone was justified or started.

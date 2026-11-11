@@ -221,7 +221,7 @@ This is the implementation coverage map for the direct-load API. The
 
 Only profile 3 adds this path; profiles 1/2 retain their prior bus and output
 meanings. The exact admitted NBG0 tuple and source corrections are retained in
-the [source disposition](../.planning/phases/07-guest-configured-vdp2-frames/07-ADVERSARIAL.md).
+the [source disposition](../.planning/milestones/v1.1-phases/07-guest-configured-vdp2-frames/07-ADVERSARIAL.md).
 The [original fixture manifest](../tests/fixtures/vdp2-frame/manifest.json)
 is authoritative for source/tool/image identities, local-use provenance and
 independent pixel literals. Recognizing a register word does not imply that

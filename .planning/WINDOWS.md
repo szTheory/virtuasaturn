@@ -23,7 +23,7 @@ last_updated: 2026-11-10T22:31:26.004Z
 | 6 | 03 | deviation | tests/interaction_record.py |  | Final review exposed evidence loss after a late host exception; owned incremental reports now preserve observed runs and controls. | fixed |  | 2026-11-10T05:13:49.858Z | 2026-11-10T05:14:10.329Z |
 | 7 | 04 | deviation | include/virtuasaturn/core.h |  | Clarified media_read output-size and destination disjoint storage precondition; resolved in header/docs. | fixed |  | 2026-11-10T06:15:21.368Z | 2026-11-10T06:15:38.298Z |
 | 8 | 07 | deviation | tests/vdp2_frame_contract.c |  | Resolved: use existing JSR instead of extending JMP to observe device fetch refusal. | fixed |  | 2026-11-10T20:37:39.997Z | 2026-11-10T20:38:06.402Z |
-| 9 | 08 | deviation | .planning/phases/08-guest-visible-smpc-pad/08-01-SUMMARY.md |  | Expansion tasks 2 and 3 have final passed coverage; separate pre-implementation RED records were not retained. | open |  | 2026-11-10T21:19:36.435Z |  |
+| 9 | 08 | deviation | .planning/milestones/v1.1-phases/08-guest-visible-smpc-pad/08-01-SUMMARY.md |  | Expansion tasks 2 and 3 have final passed coverage; separate pre-implementation RED records were not retained. | open |  | 2026-11-10T21:19:36.435Z |  |
 | 10 | 09 | deviation | src/host/macos/appkit_host.m |  | Closed during native policy verification: avoid side effects in AppKit MIN macro operands to prevent uneven-budget underflow. | fixed |  | 2026-11-10T22:30:01.851Z | 2026-11-10T22:31:01.916Z |
 | 11 | 09 | deviation | tests/appkit_host_runner.py |  | Resolved: repeated AppKit process startup exhausted wrapper deadline; group compatible native failures without removing checks. | fixed |  | 2026-11-10T22:31:17.073Z | 2026-11-10T22:31:26.004Z |
 
@@ -137,7 +137,7 @@ last_updated: 2026-11-10T22:31:26.004Z
     "id": 9,
     "kind": "deviation",
     "phase": "08",
-    "file": ".planning/phases/08-guest-visible-smpc-pad/08-01-SUMMARY.md",
+    "file": ".planning/milestones/v1.1-phases/08-guest-visible-smpc-pad/08-01-SUMMARY.md",
     "line": null,
     "description": "Expansion tasks 2 and 3 have final passed coverage; separate pre-implementation RED records were not retained.",
     "status": "open",

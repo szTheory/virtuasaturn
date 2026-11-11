@@ -297,7 +297,7 @@ This additive observation covers the profile-3 NBG0 software path. The
 [API contract](api-contract.md#guest-configured-raw-frames) defines its copied
 format, admission and synthetic publication; the [fixture manifest](../tests/fixtures/vdp2-frame/manifest.json)
 holds the original 308-byte guest's local-use provenance, offline recipe,
-identities and independent literals. The [source disposition](../.planning/phases/07-guest-configured-vdp2-frames/07-ADVERSARIAL.md)
+identities and independent literals. The [source disposition](../.planning/milestones/v1.1-phases/07-guest-configured-vdp2-frames/07-ADVERSARIAL.md)
 records exact register facts and corrections from primary manual sections.
 Manual semantic source review supports the chosen tuple; it does not qualify
 the implementation against console hardware.
@@ -528,7 +528,7 @@ semantics recover. Existing public/native wrong-result, input, frame, profile,
 fault, launch, malformed-output, timeout/descendant-reap, crash and cleanup
 controls retain their predicates.
 
-The integration's [bounded dispatch-receipt repair](../.planning/phases/10-installed-playable-route-qualification/10-NODE-REPAIR.md)
+The integration's [bounded dispatch-receipt repair](../.planning/milestones/v1.1-phases/10-installed-playable-route-qualification/10-NODE-REPAIR.md)
 observes stable event fields through actual NSApplication `sendEvent:` followed
 by superclass dispatch and the production responder. Fixed guest ceilings stay
 in place until receipt; actual key acquisition and notification-driven focus
@@ -606,11 +606,11 @@ content or a release artifact.
 | QUAL-03 | [Canonical check](../scripts/check.py); final native/instrumented pair, single fixture ownership and measured stages | [P10 code], [P10 API] |
 | QUAL-04 | This additive map and exact final pair; independent source review remains separate from automation | [P10 code], [P10 security], [P10 API], [P10 UI]; current [P10 goal] |
 
-[P6]: ../.planning/phases/06-direct-load-profile-and-sh-2-tracer/06-VERIFICATION.md
-[P7]: ../.planning/phases/07-guest-configured-vdp2-frames/07-VERIFICATION.md
-[P8]: ../.planning/phases/08-guest-visible-smpc-pad/08-VERIFICATION.md
-[P9]: ../.planning/phases/09-original-game-and-appkit-play/09-VERIFICATION.md
-[P9 UI]: ../.planning/phases/09-original-game-and-appkit-play/09-UI-REVIEW.md
+[P6]: ../.planning/milestones/v1.1-phases/06-direct-load-profile-and-sh-2-tracer/06-VERIFICATION.md
+[P7]: ../.planning/milestones/v1.1-phases/07-guest-configured-vdp2-frames/07-VERIFICATION.md
+[P8]: ../.planning/milestones/v1.1-phases/08-guest-visible-smpc-pad/08-VERIFICATION.md
+[P9]: ../.planning/milestones/v1.1-phases/09-original-game-and-appkit-play/09-VERIFICATION.md
+[P9 UI]: ../.planning/milestones/v1.1-phases/09-original-game-and-appkit-play/09-UI-REVIEW.md
 
 Existing code/security dispositions are retained in each linked phase directory's
 `REVIEW-DISPOSITION.md` and `SECURITY.md`; the Phase 6 coverage audit and inherited
@@ -631,7 +631,7 @@ software review and closeout.
 
 ### Final review disposition and stable evidence
 
-The narrow package-metadata finding is fixed: the source identity map now includes the package configuration template, and actual installed Config/Targets snapshots are retained and validated with real mutation, removal and corruption controls. [Code review/fix](../.planning/phases/10-installed-playable-route-qualification/10-REVIEW-FIX.md), [security](../.planning/phases/10-installed-playable-route-qualification/10-SECURITY.md), [coverage](../.planning/phases/10-installed-playable-route-qualification/10-VALIDATION.md), [API policy review](../.planning/phases/10-installed-playable-route-qualification/10-API-COVERAGE.md) and [installed UI parity](../.planning/phases/10-installed-playable-route-qualification/10-UI-REVIEW.md) preserve their distinct evidence.
+The narrow package-metadata finding is fixed: the source identity map now includes the package configuration template, and actual installed Config/Targets snapshots are retained and validated with real mutation, removal and corruption controls. [Code review/fix](../.planning/milestones/v1.1-phases/10-installed-playable-route-qualification/10-REVIEW-FIX.md), [security](../.planning/milestones/v1.1-phases/10-installed-playable-route-qualification/10-SECURITY.md), [coverage](../.planning/milestones/v1.1-phases/10-installed-playable-route-qualification/10-VALIDATION.md), [API policy review](../.planning/milestones/v1.1-phases/10-installed-playable-route-qualification/10-API-COVERAGE.md) and [installed UI parity](../.planning/milestones/v1.1-phases/10-installed-playable-route-qualification/10-UI-REVIEW.md) preserve their distinct evidence.
 
 The final post-fix native/sanitizer canonical pair passed in **21.639879/33.792124 seconds**, with all 21 required checks running and the same resource limits. Installed setup took 16.222475/22.317101 seconds; copied public wrappers took 1.500067/4.515163 seconds and copied native wrappers 5.472369/8.367485 seconds. This pair supersedes the pre-review-fix timings and digests above; those remain historical observations. The exact final ancillary report digests and metadata snapshot identities are in the linked fix report and canonical records, avoiding another duplicate identity table here.
 
@@ -642,8 +642,8 @@ The final post-fix native/sanitizer canonical pair passed in **21.639879/33.7921
 
 Current goal reports are refreshed through the real verification fingerprint/status owner against these stable source/report bytes. Earlier source/hardware analyses and measurements retain their historical scope. QUAL-04 acceptance depends on the actual current goal reports and milestone audit; this paragraph does not substitute for either. No further check run is needed for prose-only dispositions.
 
-[P10 code]: ../.planning/phases/10-installed-playable-route-qualification/10-REVIEW-DISPOSITION.md
-[P10 security]: ../.planning/phases/10-installed-playable-route-qualification/10-SECURITY.md
-[P10 API]: ../.planning/phases/10-installed-playable-route-qualification/10-API-COVERAGE.md
-[P10 UI]: ../.planning/phases/10-installed-playable-route-qualification/10-UI-REVIEW.md
-[P10 goal]: ../.planning/phases/10-installed-playable-route-qualification/10-VERIFICATION.md
+[P10 code]: ../.planning/milestones/v1.1-phases/10-installed-playable-route-qualification/10-REVIEW-DISPOSITION.md
+[P10 security]: ../.planning/milestones/v1.1-phases/10-installed-playable-route-qualification/10-SECURITY.md
+[P10 API]: ../.planning/milestones/v1.1-phases/10-installed-playable-route-qualification/10-API-COVERAGE.md
+[P10 UI]: ../.planning/milestones/v1.1-phases/10-installed-playable-route-qualification/10-UI-REVIEW.md
+[P10 goal]: ../.planning/milestones/v1.1-phases/10-installed-playable-route-qualification/10-VERIFICATION.md

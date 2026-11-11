@@ -1,5 +1,29 @@
 # Milestones: VirtuaSaturn
 
+## v1.1 Rights-cleared playable Saturn route (Shipped: 2026-11-10)
+
+**Phases completed:** 5 phases, 9 plans, 6 tasks
+
+**Key accomplishments:**
+- A new direct-load profile runs a copied literal SH-2 program, and an offline GNU toolchain builder admits the original semantic fixture and its bounded image.
+- The direct-load profile now executes the admitted SH-2 subset with bounded memory, delayed branches, typed faults and exact synthetic instruction accounting.
+- The original SH-2 tracer now runs through a bounded public headless process with strict semantic and failure-sensitive evidence.
+- Original SH-2 guests configure NBG0 and produce copied 320×224 RGB555 frames with cumulative synthetic identity and transactional device access.
+- One relocated public C consumer checks every guest-produced RGB555 crop word, boundary identity and atomic copy refusal while retaining prior diagnostic/package controls.
+- Guest-issued INTBACK reads copied logical input and drives independently expected press, hold and release memory and pixels.
+- Original SH-2 rules and rectangles independently reach win and replay through public logical input, RAM and copied raw frames.
+- A real AppKit responder drives guest-owned play, win and Start replay while the production view presents independently checked copied pixels.
+
+**Closeout:** Verified local engineering scope; all 24 requirements, five current goals, four integration links and five end-to-end flows pass. No open or suppressed audit item, accepted risk, owner UAT or unresolved scoped implementation finding remains. The CLI's six-task count recognizes only some summary formats; the nine retained plans contain **23 task elements**.
+
+**Final evidence:** Native/sanitizer canonical checks passed in 21.639879/33.792124 seconds, with every required observation and unchanged limits. [Audit](milestones/v1.1-MILESTONE-AUDIT.md), [requirements](milestones/v1.1-REQUIREMENTS.md), [phase records](milestones/v1.1-phases/), [portable final observations](milestones/v1.1-evidence/README.md), [qualification](../docs/qualification.md).
+
+“Shipped” is the installed GSD parser heading for local engineering completion. This is not a software release or license/redistribution decision. No tag, push, hosted CI, publication or next milestone was created. Physical input/scanout, Saturn hardware timing, normal boot, audio and broad compatibility remain unqualified; existing rights/owner-file/hardware/paid-service stops remain.
+
+The repair history is retained with exact exhausted budgets and owner renewals. Final input assertions were preserved and passed; the earlier sampled-input failure's runtime cause remains unproven. Original implementation handoff text marking QUAL-04 pending is historical; current goal/audit/requirements record its later parent acceptance.
+
+---
+
 ## v1.0 Diagnostic Proof (Shipped: 2026-11-10)
 
 The installed GSD heading uses “Shipped” for parser compatibility; this records completed local engineering scope only, not publication or a software release.
