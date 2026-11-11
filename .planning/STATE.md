@@ -4,18 +4,18 @@ milestone: v1.2
 milestone_name: Guest-driven VDP1 graphics and play
 current_phase: 14
 current_phase_name: Installed and background host qualification
-current_plan: 2
+current_plan: 3
 status: executing
-stopped_at: Completed 14-01-PLAN.md; 14-02 next; native gate remains closed
-last_updated: "2026-11-11T05:59:33.416Z"
+stopped_at: Completed 14-02-PLAN.md; parent source/invocation review before 14-03 native gate
+last_updated: "2026-11-11T06:21:10.591Z"
 last_activity: 2026-11-11
-last_activity_desc: Phase 14 plan 01 compiled; plan 02 next; native gate remains closed
-state_head: fedc74ae7ec81118196ff2104f1a9e78e4e23e3e
+last_activity_desc: Phase 14 installed prerequisite prepared; parent review before plan 03 native gate
+state_head: ce1ae162f72ffae0778ae278d909378f33600fa3
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 9
-  completed_plans: 7
+  completed_plans: 8
   percent: 75
 ---
 
@@ -26,21 +26,21 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-10)
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 14 — Installed and background host qualification; compiled background prerequisite, installed integration next
+**Current focus:** Phase 14 — Installed and background host qualification; installed integration prepared, parent safety review next
 
 ## Current Position
 
 Phase: 14 (Installed and background host qualification); fourth of 4 milestone phases
-Current Plan: 2
+Current Plan: 3
 Total Plans in Phase: 3
 Status: Ready to execute
-Last activity: 2026-11-11 — Phase 14 plan 01 compiled; plan 02 next; native gate remains closed
+Last activity: 2026-11-11 — Phase 14 installed prerequisite prepared; parent review before plan 03 native gate
 
 Progress: [████████░░] 75%
 
 ## Performance Metrics
 
-- Current milestone: 4 phases; 3 verified complete; Phase 14 has one of three plans executed.
+- Current milestone: 4 phases; 3 verified complete; Phase 14 has two of three plans executed.
 - Prior milestone metrics remain in the archived records.
 
 **Per-Plan Metrics:**
@@ -54,6 +54,7 @@ Progress: [████████░░] 75%
 | Phase 13 P01 | 16min | 3 tasks | 12 files |
 | Phase 13 P02 | 16min | 3 tasks | 8 files |
 | Phase 14 P01 | 7min | 2 tasks | 7 files |
+| Phase 14 P02 | 18min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -70,6 +71,8 @@ Progress: [████████░░] 75%
 - [Phase 13]: Validate/latch composition controls before accepted change effects; sample unread NBG0 after CPU and publish only after final charged pixel.
 - [Phase 13]: Separate original graphics guest uses fixed absolute input and instruction-derived erase/composition waits; actual public frame/work observations and copied captures are retained for review.
 - [Phase 14]: Plan 01 is compile-only preparation; native execution remains stopped until current-source and invocation review followed by 14-03 background smoke.
+- [Phase 14]: Diagnostic manifest/admission checks stay parent-side; unused manifest is omitted from the copied runtime payload while image/source/tool identities remain bound.
+- [Phase 14]: Installed route schema 2 requires current graphics/background resources; offline validator records establish rejection behavior only, with native/installed acceptance pending plan 03.
 
 ### Pending Todos
 
@@ -85,14 +88,16 @@ v1.1 is complete and archived: five phases, nine plans and all 24 requirements v
 
 ## Next Action
 
-Continue 14-02 installed integration, then parent current-source/invocation
-review before 14-03 bounded background smoke. Plan 01 compiled without launching
-an app; detached production-view capture remains unproven. Keep native/installed
-execution stopped until the review. Historical allowances stay closed.
+Parent reviews current source and exact invocations before 14-03 bounded
+background smoke. Headless public/offline controls and complete native compile
+pass; installed/native runtime and detached production-view capture remain
+unproven. See [14-02 summary](phases/14-installed-and-background-host-qualification/14-02-SUMMARY.md)
+for measured bounds and transient protected-reader observations. Keep
+native/installed execution stopped until the review. Historical allowances stay closed.
 No user action is needed.
 
 ## Session Continuity
 
-Last session: 2026-11-11T05:59:17.481Z
-Stopped at: Completed 14-01-PLAN.md; 14-02 next; native gate remains closed
+Last session: 2026-11-11T06:21:10.423Z
+Stopped at: Completed 14-02-PLAN.md; parent source/invocation review before 14-03 native gate
 Resume file: None
