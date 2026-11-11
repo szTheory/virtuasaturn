@@ -47,9 +47,9 @@ through an independent diagnostic and a distinct original playable guest.
 **Owner decision:** Approved the researched four-phase scope on 2026-11-10.
 Continue numbering at Phase 11; use v1.2 as a reversible engineering identifier.
 The [approved synthesis](research/v1.2-scope/SUMMARY.md) resolves preliminary
-research conflicts and lists exclusions. Milestone setup and local planning
-commits are authorized; implementation has not started. `$gsd-autonomous` is
-the next execution entry point. Existing rights, hardware, publication, paid
+research conflicts and lists exclusions. Autonomous execution is active. Phase 11 is verified: named profile-4 baseline,
+typed finite work discovery, preserved prior profiles and an original source-built
+public diagnostic with independent retained vectors. Phase 12 implements drawing. Existing rights, hardware, publication, paid
 services and exhausted diagnostic budgets remain unchanged.
 
 ## Core Value
@@ -59,6 +59,8 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 ## Requirements
 
 ### Validated
+
+- ✓ Named profile-4 baseline, typed synthetic work contract, prior-profile preservation and reproducible public diagnostic with independent retained drawing vectors — Phase 11; drawing/composition remain pending.
 
 - ✓ Original guest-owned movement/collection/win/Start replay; actual native responder/timer/production-view capture and safe focus/reset/fault/close; copied relocated Release public/native consumers with instrumented sanitizer evidence — v1.1. All 24 scoped requirements and current phase goals pass; physical input/scanout and hardware/retail claims remain excluded.
 
@@ -82,8 +84,7 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 ### Active
 
-- [ ] Named source-backed graphics profile and original diagnostic with unchanged
-  prior-profile behavior — GPROF requirements.
+
 - [ ] Bounded guest-driven VDP1 normal RGB sprites, framebuffer lifecycle and
   explicit malformed/unsupported-operation outcomes — DRAW requirements.
 - [ ] VDP1/VDP2 composition and atomic completed RGB555 output — COMP requirements.
@@ -144,7 +145,7 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 | Native media boundary | Copied bounded metadata/bytes, instance-scoped monotonic tickets and distinct mount generation; reset/load retain mount and invalidate work | Phase4 verified; no guest CD protocol, parser, durable backup or snapshot support |
 | Direct-load raw video | Source-supported zero-scroll RGB555 NBG0 bitmap; 1024-attempt publication is synthetic policy | Phase 7 verified through public and relocated consumers; masks independently corrected/reviewed |
 | Original local playable route | Guest-owned rules plus real responder/raw/capture and installed observations | v1.1 verified within the narrow direct-load silent profile; no normal boot/hardware claim |
-| Next graphics scope | Owner approved the researched VDP1/VDP2 route and four-phase sequence | v1.2 planning; source-backed buffer lifecycle and bounded device work required; preserve v1.1 |
+| Next graphics scope | Owner approved the researched VDP1/VDP2 route and four-phase sequence | Phase 11 verified; Phase 12 implements the frozen source-backed bounded device contract |
 | Automated host activation | Owner requires background-first automated apps/tests; timeout alone never authorizes focus | Adapt automation before native use; ordinary interactive behavior preserved |
 | Installed evidence ownership | One copied Release project and one fixture-owned observation with fresh digests | v1.1 verified; metadata template and actual Config/Targets bound; no stable ABI claim |
 | Direct-load pad protocol | Documented byte-wide SMPC view, peripheral-only INTBACK and issue snapshot/next-tick completion | Phase 8 verified through public and installed consumers; terminal-time admission independently corrected |
@@ -156,8 +157,9 @@ v1.1 is complete as local engineering work: five phases and nine plans establish
 
 Guest rules and raster remain original guest code; the C17 machine remains separate from host clocks/files/input mapping/presentation. Release/NDEBUG copied consumers and Debug core build/instrumentation are distinguished. The dependency tree remains small: no new runtime package, mandatory LibFuturo integration or protected asset was added. This is a local engineering identifier, not a release, public license or redistribution grant.
 
-v1.2 is now the selected planning milestone: guest-driven VDP1 graphics and play,
-Phases 11–14. No implementation or live app/test run has started for it. Normal
+v1.2 autonomous execution is active: Phase 11 passed public discovery, preservation,
+source-build/admission and headless goal verification. Phase 12 implements bounded
+VDP1 drawing and lifecycle; composition/play and installed/background-host work follow. Normal
 firmware/CD boot, audio, broader machine/peripheral/host support, hardware timing
 and physical input/scanout remain outside this scope. Existing
 license/visibility/publication/release, protected-content, owner-files/hardware,
@@ -169,4 +171,4 @@ constraints remain appropriate; no business-context section exists to revise.
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-11-10 after owner approval of v1.2 milestone setup*
+*Last updated: 2026-11-10 after verified Phase 11; autonomous execution continuing*

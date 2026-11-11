@@ -2,21 +2,21 @@
 gsd_state_version: "1.0"
 milestone: v1.2
 milestone_name: Guest-driven VDP1 graphics and play
-current_phase: 11
-current_phase_name: Graphics profile and diagnostic seam
-current_plan: 2
-status: verifying
-stopped_at: Completed 11-02-PLAN.md; selected headless checks pass; Phase 11 review and verification next
-last_updated: "2026-11-11T02:19:09.733Z"
+current_phase: 12
+current_phase_name: Bounded VDP1 drawing and framebuffer lifecycle
+current_plan: Not started
+status: planning
+stopped_at: Phase 11 complete, ready to plan Phase 12
+last_updated: "2026-11-11T02:38:32.963Z"
 last_activity: 2026-11-11
-last_activity_desc: Phase 11 plans complete; public diagnostic and selected headless preservation pass
-state_head: 4d45244b2dac7ae2797d03a63a199412825346e5
+last_activity_desc: Phase 11 complete, transitioned to Phase 12
+state_head: f0755609cf54398787f206d7aa5bd7b0eb2d36b3
 progress:
   total_phases: 4
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 2
   completed_plans: 2
-  percent: 0
+  percent: 25
 ---
 
 # Project State
@@ -26,21 +26,21 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-10)
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 11 — Graphics profile and diagnostic seam; plans complete, review and verification next
+**Current focus:** Phase 12 — Bounded VDP1 drawing and framebuffer lifecycle; discussion/research active
 
 ## Current Position
 
-Phase: 11 (Graphics profile and diagnostic seam); first of 4 milestone phases
-Current Plan: 2
-Total Plans in Phase: 2
-Status: Phase complete — ready for verification
-Last activity: 2026-11-11 — Plan 11-02 diagnostic/vectors complete; selected headless regression passed
+Phase: 12 (Bounded VDP1 drawing and framebuffer lifecycle); second of 4 milestone phases
+Current Plan: Not started
+Total Plans in Phase: 0
+Status: Ready to plan
+Last activity: 2026-11-10 — Phase 11 complete, transitioned to Phase 12
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [███░░░░░░░] 25%
 
 ## Performance Metrics
 
-- Current milestone: 4 phases; 0 verified complete; Phase 11 has 2 defined plans, both executed.
+- Current milestone: 4 phases; 1 verified complete; Phase 11 has 2 executed and verified plans.
 - Prior milestone metrics remain in the archived records.
 
 **Per-Plan Metrics:**
@@ -75,13 +75,12 @@ v1.1 is complete and archived: five phases, nine plans and all 24 requirements v
 
 ## Next Action
 
-Both Phase 11 plans are complete. Continue with orchestrator review and goal
-verification using the recorded headless evidence; drawing/composition remain
-scheduled for Phases 12/13. Native applications remain stopped until automation
-is background-safe. No user action is needed.
+Continue Phase 12 discussion/research, planning and implementation within approved
+scope. Phase 11 is verified; no human UAT or open review finding remains. Native
+applications remain stopped until background-safe automation exists. No user action is needed.
 
 ## Session Continuity
 
 Last session: 2026-11-11T02:19:09.713Z
-Stopped at: Completed 11-02-PLAN.md; selected headless checks pass; Phase 11 review and verification next
+Stopped at: Phase 11 complete, ready to plan Phase 12
 Resume file: None
