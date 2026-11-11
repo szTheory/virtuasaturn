@@ -85,12 +85,19 @@ def require(condition: bool, code: str) -> None:
 
 
 def load_vectors(path: Path) -> dict:
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            require(key not in result, "vectors_duplicate_json_key")
+            result[key] = value
+        return result
+
     try:
         # Bounded local JSON; reject oversized, invalid encoding and malformed structure.
         with path.open("rb") as stream:
             raw = stream.read(65537)
         require(len(raw) <= 65536, "vectors_size_limit")
-        record = json.loads(raw.decode("utf-8"))
+        record = json.loads(raw.decode("utf-8"), object_pairs_hook=pairs)
     except FileNotFoundError as error:
         raise Rejected("vectors_missing") from error
     except (OSError, UnicodeError, json.JSONDecodeError, RecursionError) as error:
@@ -165,6 +172,15 @@ def mutation_controls(record: dict, correct: dict) -> None:
         expect_rejected(lambda: load_vectors(path), "vectors_missing")
         path.write_bytes(b"{not JSON}")
         expect_rejected(lambda: load_vectors(path), "vectors_malformed")
+        raw = json.dumps(record)
+        for field, wrong, correct_value in (("schema_version", 0, 1),
+                                            ("expected_surface", [], ["8000", "0000"])):
+            token = json.dumps(field) + ": " + json.dumps(correct_value)
+            for value in (wrong, correct_value):
+                duplicate = raw.replace(token, json.dumps(field) + ": " + json.dumps(value) + ", " + token, 1)
+                require(duplicate != raw and json.loads(duplicate) == record, "invalid_duplicate_control")
+                path.write_text(duplicate, encoding="utf-8")
+                expect_rejected(lambda: load_vectors(path), "vectors_duplicate_json_key")
     malformed = {**record, "surface_cases": None}
     expect_rejected(lambda: validate_vectors(malformed), "vectors_structure:surface_cases")
     malformed_id = copy.deepcopy(record)

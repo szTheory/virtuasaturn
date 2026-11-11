@@ -150,6 +150,19 @@ def bounded_text(path: Path, limit: int = TEXT_LIMIT) -> str:
         raise AdmissionError("non_utf8_output:" + path.name) from error
 
 
+def parse_manifest(data: bytes) -> dict[str, object]:
+    def pairs(items: list[tuple[str, object]]) -> dict[str, object]:
+        result = {}
+        for key, value in items:
+            require(key not in result, "manifest_duplicate_json_key")
+            result[key] = value
+        return result
+
+    manifest = json.loads(data.decode("utf-8", errors="strict"), object_pairs_hook=pairs)
+    require(isinstance(manifest, dict), "manifest_not_object")
+    return manifest
+
+
 def kill_process_group(process: subprocess.Popen[bytes]) -> None:
     try:
         if os.name == "posix":
@@ -1072,6 +1085,23 @@ def run_vdp1_self_tests(manifest: dict[str, object], source: bytes, linker: byte
             else:
                 raise AdmissionError("vdp1_malformed_shape_accepted:" + field)
         tests.append("reject_malformed_shape:" + field)
+    raw = json.dumps(manifest)
+    for field, wrong, correct in (("schema_version", 0, 1),
+                                  ("local_key_trust", "trusted", "unknown")):
+        token = json.dumps(field) + ": " + json.dumps(correct)
+        for value in (wrong, correct):
+            duplicate = raw.replace(token, json.dumps(field) + ": " + json.dumps(value) + ", " + token, 1)
+            # The old last-value-wins reader admits both contradictory and repeated values.
+            require(duplicate != raw and json.loads(duplicate) == manifest,
+                    "vdp1_invalid_duplicate_control:" + field)
+            try:
+                parse_manifest(duplicate.encode("utf-8"))
+            except AdmissionError as rejected:
+                require(str(rejected) == "manifest_duplicate_json_key",
+                        "vdp1_wrong_duplicate_predicate:" + str(rejected))
+            else:
+                raise AdmissionError("vdp1_duplicate_key_accepted:" + field)
+        tests.append("reject_duplicate_manifest_key:" + field)
     return tests
 
 
@@ -1117,8 +1147,7 @@ def main(argv: list[str] | None = None) -> int:
         source = bounded_read(source_path, INPUT_LIMIT)
         linker = bounded_read(linker_path, INPUT_LIMIT)
         manifest_bytes = bounded_read(manifest_path, INPUT_LIMIT)
-        manifest = json.loads(manifest_bytes.decode("utf-8", errors="strict"))
-        require(isinstance(manifest, dict), "manifest_not_object")
+        manifest = parse_manifest(manifest_bytes)
         validate_manifest(manifest, source, linker, args.fixture)
         observed = observed_tool_hashes(manifest, required=(args.fixture in ("original-game", "vdp1-diagnostic")))
         versions, tool_identities = inspect_tools(paths, observed)
