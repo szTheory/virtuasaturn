@@ -1,7 +1,7 @@
 ---
 phase: "14"
 slug: "installed-and-background-host-qualification"
-status: complete
+status: validated
 nyquist_compliant: true
 wave_0_complete: true
 created: "2026-11-11"

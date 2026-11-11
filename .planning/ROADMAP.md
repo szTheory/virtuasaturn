@@ -16,7 +16,7 @@ The [approved synthesis](research/v1.2-scope/SUMMARY.md) governs scope and super
 - [x] **Phase 11: Graphics profile and diagnostic seam** - Discoverable public graphics contract, executable compatibility baseline and reproducible diagnostic seam. (completed 2026-11-10)
 - [x] **Phase 12: Bounded VDP1 drawing and framebuffer lifecycle** - Guest-driven normal RGB sprites, source-backed erase/start/swap and finite device work. (completed 2026-11-10)
 - [x] **Phase 13: VDP2 composition and original graphics play** - Complete composed frames and a distinct original guest with interaction, ending and replay. (completed 2026-11-11)
-- [ ] **Phase 14: Installed and background host qualification** - Independent packaged-consumer proof and acceptance of background-safe native automation.
+- [x] **Phase 14: Installed and background host qualification** - Independent packaged-consumer proof and acceptance of background-safe native automation. (completed 2026-11-11)
 
 ## Phase Details
 
@@ -82,7 +82,7 @@ Plans:
   2. Wrong-pixel/semantic and malformed/limit/fault controls detect the intended failures; existing package/process controls retain their distinct coverage without duplicate setup.
   3. Automated host/test launch defaults to background operation, ordinary interactive use remains usable, and the necessary production-view smoke observes the new route without taking focus.
   4. Relevant native/sanitizer canonical checks establish prior-route regression and new-route acceptance, with measured stage costs, coverage dispositions and concrete triggers for revisiting omitted checks retained.
-**Plans**: 3/3 plans executed
+**Plans**: 3/3 plans complete
 
 Plans:
 - [x] 14-01-PLAN.md — Compile windowless production-view automation and safe launch defaults
@@ -107,7 +107,7 @@ Execution order: 11 → 12 → 13 → 14. Phases 11–12 are verified complete; 
 | 11. Graphics profile and diagnostic seam | 2/2 | Complete    | 2026-11-10 |
 | 12. Bounded VDP1 drawing and framebuffer lifecycle | 2/2 | Complete    | 2026-11-10 |
 | 13. VDP2 composition and original graphics play | 2/2 | Complete    | 2026-11-11 |
-| 14. Installed and background host qualification | 3/3 | In Progress | - |
+| 14. Installed and background host qualification | 3/3 | Complete    | 2026-11-11 |
 
 **Coverage:** 18/18 requirements mapped exactly once; no orphaned or duplicate mappings.
 **Next entry:** Parent reviews current source and exact invocations before 14-03 bounded background smoke and installed/native qualification. Keep the native gate closed until that review; no further roadmap approval is required.
