@@ -18,7 +18,7 @@ host supplies logical input and observes public memory/work/frame APIs only.
 
 The board has redrawn NBG0 lane marks at x=32/96/160/224, y=128, 48×32. A white
 16×16 plus at `(cell_x+16,160)` identifies the player: columns4..11 or rows4..11
-are opaque, with transparent corners. Cyan 8×8 diamonds at `(cell_x+20,112)`
+are opaque, with transparent corners. Yellow/gold 8×8 diamonds at `(cell_x+20,112)`
 exist at cells0/2/3 until collected, with centered row widths2/4/6/8/8/6/4/2.
 Three 8×8 pips at `(136+16k,32)` change from `0421` to `03e0`; a 64×16 `03e0`
 bar appears at `(64,64)` only after winning. Lane/player/target words are
