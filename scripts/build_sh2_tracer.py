@@ -787,6 +787,14 @@ def validate_graphics_game_manifest(manifest: dict[str, object], source: bytes, 
             provenance.get("archive_sha256") ==
             "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff", "graphics_game_tool_identity")
     observed_tool_hashes(manifest, required=True)
+    memory = manifest.get("memory_contract")
+    require(isinstance(memory, dict), "graphics_game_memory")
+    product = memory.get("image_identity")
+    require(isinstance(product, dict) and set(product) == {
+        "program_bin_bytes", "program_bin_sha256", "program_elf_sha256"} and
+        type(product.get("program_bin_bytes")) is int and 0 < product["program_bin_bytes"] <= IMAGE_CAPACITY and
+        all(isinstance(product.get(key), str) and re.fullmatch(r"[0-9a-f]{64}",product[key])
+            for key in ("program_bin_sha256","program_elf_sha256")), "graphics_game_product_fields")
     require(manifest.get("expected_output") == {"initial": [1,0,0,0], "won": [3,13,3,1],
             "colors": [0,31744,32767,1023,1057,992]}, "graphics_game_oracle")
     require(manifest.get("vdp2_configuration") == VDP2_REGISTER_TUPLE, "graphics_game_tuple")
@@ -799,6 +807,20 @@ def validate_graphics_game_manifest(manifest: dict[str, object], source: bytes, 
     record = manifest.get("semantic_record")
     require(isinstance(record, dict) and record.get("base") == "0x06020400" and
             record.get("initial") == [0x56534747,1,1,0,0,0,0,1], "graphics_game_record")
+    observed = manifest.get("observed_measurements")
+    require(isinstance(observed, dict) and all(type(v) is int for v in observed.values()) and
+            observed == {"readiness_tick":499712, "initial_cpu":499712, "initial_units":145672,
+                "final_cpu":27787264, "final_units":2186448, "max_action_latency":151552,
+                "first_erase":356352, "first_composition":430080, "first_changed":499712,
+                "final_frame_id":15}, "graphics_game_measurements")
+    require(manifest.get("recipe") == {
+        "assembler":["as-new","--big","--isa=sh2","-o","program.o","program.s"],
+        "linker":["ld-new","-EB","--build-id=none","-T","tests/fixtures/sh2-tracer/workram-h.ld",
+                  "-Map=program.map","-o","program.elf","program.o"],
+        "raw_image":["objcopy","-O","binary","-S","program.elf","program.bin"],
+        "inspection":["objdump -h -d","readelf -h -l -r -s"],
+        "offline_reproducibility":"The builder assembles and links twice in separate output subdirectories and requires identical ELF and raw-image digests."
+    }, "graphics_game_recipe")
 
 
 def validate_game_manifest(manifest: dict[str, object], source: bytes, linker: bytes) -> None:
@@ -886,6 +908,9 @@ def verify_product(directory: Path, manifest: dict[str, object], versions: dict[
         instructions = parse_listing(bounded_text(directory / "program.lst"))
         for word in (0x2100,0x6010,0x2101,0x3020):
             require(any(item["word"] == word for item in instructions), "smpc_golden_opcode_missing")
+        if fixture == "original-four-cell-graphics":
+            for word in (0x6012,0x2502,0x6011):
+                require(any(item["word"] == word for item in instructions), "graphics_game_opcode_missing")
         identity = manifest["memory_contract"]["image_identity"]
         raw_hash = sha256_bytes(binary)
         elf_hash = sha256_bytes(bounded_read(directory / "program.elf", 4*1024*1024))
@@ -1262,6 +1287,31 @@ def main(argv: list[str] | None = None) -> int:
                         self_tests.append("reject_changed_" + field)
                     else:
                         raise AdmissionError("smpc_wrong_expectation_accepted")
+                if args.fixture == "original-four-cell-graphics":
+                    for label, changed_source, changed_linker in (
+                            ("source", source+b"\n", linker), ("linker", source, linker+b"\n")):
+                        try:
+                            validate_graphics_game_manifest(manifest, changed_source, changed_linker)
+                        except AdmissionError:
+                            self_tests.append("reject_changed_"+label)
+                        else:
+                            raise AdmissionError("graphics_game_changed_source_accepted")
+                    for field in ("observed_measurements", "execution_contract", "semantic_record", "recipe", "memory_contract"):
+                        changed = json.loads(json.dumps(manifest)); changed[field] = None
+                        try:
+                            validate_graphics_game_manifest(changed, source, linker)
+                        except AdmissionError:
+                            self_tests.append("reject_changed_"+field)
+                        else:
+                            raise AdmissionError("graphics_game_changed_manifest_accepted")
+                    changed = json.loads(json.dumps(manifest))
+                    changed["memory_contract"]["image_identity"]["program_bin_sha256"] = "0"*64
+                    try:
+                        verify_product(output, changed, versions, args.fixture)
+                    except AdmissionError:
+                        self_tests.append("reject_changed_product_identity")
+                    else:
+                        raise AdmissionError("graphics_game_changed_product_accepted")
             self_tests.extend(run_tool_identity_self_tests(paths, versions, tool_identities, output))
         evidence: dict[str, object] = {
             "schema_version": 1,

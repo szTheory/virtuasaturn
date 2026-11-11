@@ -342,3 +342,16 @@ sampling, latch behavior, crop adjacency, overlap, disabled modes, last-good
 faults and copy canaries. Private injection covers only unreachable arithmetic
 limits. These observations establish synthetic model behavior, not scanout or
 hardware timing.
+
+### Separate graphics-play evidence
+
+The [original graphics game](original-graphics-game.md) now exercises profile4
+through a distinct source-built guest: procedural VDP1 plus/diamond/pip/bar
+commands, guest-owned SMPC edges/rules/ending/replay, and fixed absolute input.
+`original_graphics_game` checks literal states/pixels and complete frame/identity
+equality across regular/irregular calls; `original_graphics_game_contract` binds
+strict admission and measured work to that observation, checks real failure
+controls and retains copied initial/win/replay frames. The separate diagnostic
+continues to own opaque-black, row-end and overlap vectors absent from gameplay.
+Legacy `graphics_legacy_game` remains unchanged. These are local headless software
+observations; installed/background-native acceptance remains Phase14.

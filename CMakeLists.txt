@@ -319,6 +319,14 @@ if(BUILD_TESTING)
         "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/program.bin")
     set_tests_properties(original_graphics_game PROPERTIES TIMEOUT 30
         PASS_REGULAR_EXPRESSION "\"status\":\"pass\"")
+    add_test(NAME original_graphics_game_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/original_graphics_game_runner.py"
+        --runner $<TARGET_FILE:original_graphics_game_contract>
+        --fixture "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/program.bin"
+        --manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-four-cell-graphics/manifest.json"
+        --admission "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/build-evidence.json"
+        --capture-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/original-four-cell-graphics")
+    set_tests_properties(original_graphics_game_contract PROPERTIES TIMEOUT 30)
     target_link_libraries(original_game_contract PRIVATE virtuasaturn)
     target_compile_definitions(original_game_contract PRIVATE
         VS_BUILD_COMPILER_ID="${CMAKE_C_COMPILER_ID}"

@@ -1,4 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE
+#endif
 #include "virtuasaturn/core.h"
 #include <fcntl.h>
 #include <inttypes.h>
@@ -20,13 +23,13 @@
 #define STEP UINT64_C(524288)
 static const char *failure="none";
 static const char *control="none";
+static const char *capture_dir;
 static uint64_t readiness_tick,consumed_ticks,requested_ticks;
 static unsigned fault_kind,completed_checkpoints;
 static int split_invariance;
 static unsigned observed_jobs,partial_checks;
 static uint64_t initial_device_units,initial_cpu_attempts;
 static int lifecycle_pass,pending_input_pass;
-static unsigned schedule_limit=49;
 static uint64_t final_device_units,final_cpu_attempts;
 static int measure_main=1;
 static uint64_t latest_input_tick,max_action_latency;
@@ -43,6 +46,34 @@ static size_t observation_count;
 static int controlled(const char *name) { return strcmp(control,name)==0; }
 #define REQUIRE(c,why) do { if(!(c)) { failure=why; goto done; } } while(0)
 static uint32_t word(const uint8_t *p) { return (uint32_t)p[0]<<24|(uint32_t)p[1]<<16|(uint32_t)p[2]<<8|p[3]; }
+static int capture_file(int dir,const char *name) {
+    struct stat st;
+    int fd=openat(dir,name,O_WRONLY|O_CREAT|O_NONBLOCK|O_NOFOLLOW,0600);
+    if(fd<0)return -1;
+    if(fstat(fd,&st)||!S_ISREG(st.st_mode)||ftruncate(fd,0)) {close(fd);return -1;}
+    return fd;
+}
+static int capture(const char *name,const uint8_t *frame,const observation *o) {
+    if(!capture_dir)return 1;
+    int dir=open(capture_dir,O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
+    if(dir<0)return 0;
+    char filename[64];snprintf(filename,sizeof filename,"%s.rgb555",name);
+    int fd=capture_file(dir,filename);
+    if(fd<0){close(dir);return 0;}
+    size_t n=0;
+    while(n<FRAME_BYTES){ssize_t count=write(fd,frame+n,FRAME_BYTES-n);if(count<=0){close(fd);close(dir);return 0;}n+=(size_t)count;}
+    if(close(fd)){close(dir);return 0;}
+    snprintf(filename,sizeof filename,"%s.json",name);
+    fd=capture_file(dir,filename);close(dir);
+    if(fd<0)return 0;
+    FILE *f=fdopen(fd,"w");if(!f){close(fd);return 0;}
+    fprintf(f,"{\"schema_version\":1,\"fixture\":\"original-four-cell-graphics\","
+        "\"origin\":\"public_copy_video_frame\",\"tick\":%" PRIu64 ",\"frame_id\":%" PRIu64 ","
+        "\"width\":320,\"height\":224,\"stride\":640,\"bytes\":143360,\"words\":[",
+        o->tick,o->frame.frame_id);
+    for(unsigned k=0;k<8;k++)fprintf(f,"%s%u",k?",":"",o->words[k]);
+    fputs("]}\n",f);int error=ferror(f);return fclose(f)==0&&!error;
+}
 static int advance(vs_instance *m,uint64_t *tick,uint64_t end,int split) {
     static const uint64_t chunks[]={1,17,997,4096,211}; size_t i=0;
     uint8_t before[FRAME_BYTES],after[FRAME_BYTES]; vs_video_frame_info bi,ai;
@@ -190,7 +221,11 @@ static int run(const uint8_t *image,size_t size) {
     int ok=0; uint32_t previous_counter=0,previous_buttons=0;
     REQUIRE(vs_instance_create(controlled("unsupported-profile")?VS_PROFILE_DIRECT_DIAGNOSTIC:
             VS_PROFILE_DIRECT_LOAD_GRAPHICS,&m)==VS_OK,"create");
-    REQUIRE(vs_instance_load_direct(m,image,size,0x06004000,0x06004000)==VS_OK,"load");
+    REQUIRE(vs_instance_load_direct(m,image,size,0x06004000,0x06004000)==VS_OK,
+        controlled("unsupported-profile")?"unsupported_profile":"load");
+    if(controlled("unsupported-profile")) {
+        REQUIRE(vs_instance_copy_video_frame(m,frame,sizeof frame,&info)==VS_OK,"unsupported_profile");
+    }
     REQUIRE(unavailable(m),"before_first_not_ready");
     if(controlled("missing-frame")) {
         /* Real not-ready public copy before guest VDP2 initialization. */
@@ -230,8 +265,9 @@ static int run(const uint8_t *image,size_t size) {
             vs_instance_copy_video_frame(other,second_frame,sizeof second_frame,&second_info)==VS_OK&&
             info.frame_id==second_info.frame_id&&memcmp(frame,second_frame,sizeof frame)==0,"initial_split_invariance");
     initial->split=1;
+    REQUIRE(capture("initial",frame,initial),"capture_initial");
     uint64_t previous_id=info.frame_id;
-    for(size_t i=0;i<schedule_limit;i++) {
+    for(size_t i=0;i<sizeof schedule/sizeof schedule[0];i++) {
         const checkpoint *e=&schedule[i]; vs_input_event event={tick,controlled("no-input")?0:e->buttons};
         latest_input_tick=event.timestamp;
         REQUIRE(vs_instance_schedule_input(m,&event,1)==VS_OK,"input");
@@ -258,7 +294,6 @@ static int run(const uint8_t *image,size_t size) {
                     ((e->buttons&16)&&!(previous->words[6]&16));
         /* Every changed visual state publishes once; stable polls never publish.
          * Start always redraws, including from an already initial state. */
-        if((e->buttons&16)&&word(state+28)<previous->words[7])changed=1;
         REQUIRE(info.frame_id==previous_id+(changed?1U:0U),"publication_identity");
         previous_id=info.frame_id;
         REQUIRE(vs_instance_graphics_work_get(m,&o->work)==VS_OK,"checkpoint_work");
@@ -278,6 +313,8 @@ static int run(const uint8_t *image,size_t size) {
         if(e->buttons&16) REQUIRE(memcmp(frame,initial_frame,sizeof frame)==0,"fresh_restart_raster");
         if(i==24)memcpy(won_frame,frame,sizeof frame);
         o->split=1; completed_checkpoints++;
+        if(i==24)REQUIRE(capture("win",frame,o),"capture_win");
+        if(i==28)REQUIRE(capture("replay",frame,o),"capture_replay");
     }
     final_device_units=observations[observation_count-1].work.total_device_units;
     final_cpu_attempts=observations[observation_count-1].work.total_cpu_attempts;
@@ -289,12 +326,13 @@ done:
 }
 int main(int argc,char **argv) {
     uint8_t image[VS_DIRECT_LOAD_IMAGE_CAPACITY]; struct stat st; int fd=-1,ok=0; size_t size=0;
-    if((argc!=3&&argc!=4)||strcmp(argv[1],"--fixture")) { failure="arguments"; goto done; }
-    if(argc==4) {
+    if(argc<3||strcmp(argv[1],"--fixture")) { failure="arguments"; goto done; }
+    for(int i=3;i<argc;i++) {
+        if(!strcmp(argv[i],"--capture-dir")&&i+1<argc&&!capture_dir) {capture_dir=argv[++i];continue;}
         const char *options[]={"wrong-semantic","wrong-pixel","no-input","missing-frame","truncated-frame","malformed-frame","unsupported-profile"};
         int found=0;
         for(size_t k=0;k<sizeof options/sizeof options[0];k++)
-            if(strncmp(argv[3],"--",2)==0&&strcmp(argv[3]+2,options[k])==0) {control=options[k];found=1;}
+            if(!strcmp(control,"none")&&strncmp(argv[i],"--",2)==0&&strcmp(argv[i]+2,options[k])==0) {control=options[k];found=1;}
         if(!found) {failure="arguments";goto done;}
     }
     fd=open(argv[2],O_RDONLY|O_NONBLOCK);
