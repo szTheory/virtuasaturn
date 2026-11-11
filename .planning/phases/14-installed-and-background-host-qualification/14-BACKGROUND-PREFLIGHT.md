@@ -42,7 +42,7 @@ The JSON block is authoritative for automatic freshness checks. Any listed sourc
   "tests/appkit_host_integration.m": "78539d509334cafb2df74c756823a9ec6f2f3856fde259f84afd795fd4d8550c",
   "tests/appkit_host_runner.py": "45c4211e637ae047b59a30fe8cbcc0966e30f86668b817a09afb8af2589314ae",
   "tests/installed/CMakeLists.txt": "909e02ee453133ba85ccf1d9ac8f703faf36ce5c729e30f4db34b036d77c752b",
-  "tests/installed_consumer.py": "7aea64bd0c77378389dca40a4ae033961986fe284b55e8d21efee93a3d1c882c",
+  "tests/installed_consumer.py": "533abed1b1f980948ff831c4201b7135d0b7f7b57a287dd8554d91e14279ff7b",
   "tests/interaction_record.py": "02d8e5948528d4d530e38d512a62f4eb278296cb97f9b17686d7d4977a31e142",
   "scripts/check.py": "701e40c76f2e858759a0daa8b05dc0a669e64c4c9f02c3f813299488fc5bec5c",
   "scripts/check.sh": "7ff4b30c9b702bc22696aa77faf6f49880c0366fd5db3a36c9a3a4e41a62f848",
@@ -50,7 +50,7 @@ The JSON block is authoritative for automatic freshness checks. Any listed sourc
   "scripts/build_sh2_tracer.py": "3e970291134624b916d24844f93adc1175a553e5d6a68ba1acd3a171bdc3dc74",
   "scripts/sh2_admission.py": "10a1377fde42f86b31c9cf7907dd8feb16d5e659674442402584ebe39aadfd20",
   "tests/tracer_record.py": "4aebde20b5628eb04e380aa762d850df08dc6ccc1b682a393f0ee076c8928dbb",
-  "tests/qualification_evidence_contract.py": "efb7895ee0700cbbaa5953e07e38fbab43b9e8ed947d0936a4af7bc20653d4ac"
+  "tests/qualification_evidence_contract.py": "afba03bc360c59be4950f366dc39c80f13cc5f42b30586247e3a71ceacb91e10"
 }
 ```
 
@@ -87,3 +87,7 @@ The first sanitizer run reached the unchanged58-second ceiling after29 tests, wi
 Independent audit found a genuine stale ready status and an apparent raster-only preview. Root decoded original and corrected PNG bytes independently: both original initial/win files have identical top198 rows and controls rows800–1019, with20999 opaque white shell pixels. The raster-only preview finding is contradicted by actual file bytes; it does not establish missing content. The existing production cacheDisplay capture method is retained. Background frame installation now sets a factual ready status unless faulted; interactive status is unchanged. All seven shell labels must additionally contribute visible bitmap ink and ready status is asserted. Native schema3 requires shell_pass; validators/offline inputs align and oldschema2 cannot pass. Source review preserves Prohibited/empty own windows/zero-event metrics and all deadlines/copy caps. Both targets compile and inventory/offline controls pass. Bindings renewed for a bounded smoke before any canonical retest.
 
 The current schema3 bounded smoke passed in2.619959 seconds with12 raw/state/bitmap/shell observations, all existing controls and zero own unsafe events. Canonical requalification follows source review; prior schema2 canonical results are historical after this source delta.
+
+## Persisted PNG validation correction review
+
+Root reviewed the new parent-side bounded PNG chunk/CRC/IHDR/dimension/IEND and exact streaming-zlib checks plus valid synthetic baseline/corruption controls. All previous owner/invocation/package checks, file/image/deadline bounds and actual native source/invocations remain unchanged. The source binding is renewed for both parent validator files; reuse the actual schema3 passing smoke. Offline test inputs now use a quiet build-owned temporary parent after measured shared-TMPDIR ancestor metadata churn, while protected-reader comparisons stay intact. Final native/sanitizer commands may now run sequentially under their existing58-second limits.
