@@ -1,9 +1,9 @@
 ---
 phase: "13"
 slug: "vdp2-composition-and-original-graphics-play"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-11-10"
 ---
 # Phase 13 — Validation Strategy
@@ -18,7 +18,7 @@ Use existing CMake/CTest and offline assembler in build/graphics-headless, VS_EN
 | GPLAY02 | Equal absolute schedules, regular/irregular calls, full semantic/raw frame equality and finite whole-run/per-call envelope |
 | GPLAY03 | Reset/reload cancellation and stale-state discard; independent diagnostic-only sequence runs without fixture recognition |
 
-Task-owned checks run at the earliest public seam. Source-build and run measurements remain separate from correctness/rights claims. No application/native, installed-route, hardware or network observation is claimed. These are planned checks, not executed evidence.
+Task-owned checks run at the earliest public seam. Source-build and run measurements remain separate from correctness/rights claims. No application/native, installed-route, hardware or network observation is claimed. The named task owners are now executed evidence, as recorded in the summaries and audit below.
 
 ## Task verification map
 
@@ -31,11 +31,11 @@ Task-owned checks run at the earliest public seam. Source-build and run measurem
 |13-02-2|original_graphics_game|Literal checkpoint, full-frame/state partition, fixed envelope, replay/reset mismatch|
 |13-02-3|original_graphics_game_contract plus direct game/diagnostic/old-route selection|Wrong actual result passes, malformed/absent output accepted, timeout/crash not classified/reaped, regression|
 
-Every automated task command is in its PLAN and has a `fails_when` predicate. Every CTest selection uses AppKit OFF, inspected `-N`, `--fixture-exclude-any '.*'`, and omits installed validators including `original_game_contract`. `graphics_legacy_game` is the direct preserved guest observation. Both final task commands build all headless targets to catch enum consumers. Existing C17/CMake/CTest and offline builder need no Wave0 dependency installation; new test scaffolds are created with their owning tracer. No tests have run during planning. Global TDD mode is false; meaningful behavior-first assertions are included without ceremonial RED commits.
+Every automated task command is in its PLAN and has a `fails_when` predicate. Every CTest selection uses AppKit OFF, inspected `-N`, `--fixture-exclude-any '.*'`, and omits installed validators including `original_game_contract`. `graphics_legacy_game` is the direct preserved guest observation. Both final task commands build all headless targets to catch enum consumers. Existing C17/CMake/CTest and offline builder need no Wave0 dependency installation; new test scaffolds are created with their owning tracer. The owning task checks have run after implementation. Global TDD mode is false; meaningful behavior-first assertions are included without ceremonial RED commits.
 
 ## Eight requirement-edge assumptions resolved into observable predicates
 
-These surfaced probe rows remain explicit assumptions until their named checks pass; they are not waived by matching digests.
+These surfaced probe rows are resolved by their named passing observations; they are not waived by matching digests.
 
 | Probe row | Planned observable predicate | Owner |
 |---|---|---|
@@ -50,7 +50,7 @@ These surfaced probe rows remain explicit assumptions until their named checks p
 
 ## All23 resolved UI-state predicates
 
-These are visible planned assumptions until execution establishes them. Public engine tests own fault/partial/refusal behavior; the source-built guest owns presentation/state cases. Coordinates/colors are fixed by the checked13-UI-SPEC, not generated from observed frames.
+These predicates are established by the named public engine/game observations. Public engine tests own fault/partial/refusal behavior; the source-built guest owns presentation/state cases. Coordinates/colors are fixed by the checked13-UI-SPEC, not generated from observed frames.
 
 | UI probe row | Predicate | Owner |
 |---|---|---|
@@ -112,3 +112,7 @@ CONTEXT contains section/bullet decisions without D-NN identifiers; task actions
 ## Dependency and cost basis
 
 Plan01 needs Phase12 drawing/lifecycle and creates working copied composition plus independent diagnostic; Plan02 needs that output and creates the separate guest/public consumer. No same-wave file conflict exists; CMake/fixture wiring stays in Plan02. Each plan has3 tasks, at most5 files/task. Raw estimates43000/40000 are calibrated with factor1, sample_count0, confidence low from the current estimate-calibration query. Discovery is Level0: established C17/CMake/offline source-build patterns, current source-backed tuple and no new external library. Graph context is disabled. No new user setup or material irreversible choice is introduced.
+
+## Validation Audit
+
+All six task owners exist and ran green after implementation; no Phase13 gap or manual-only predicate remains. Public compositor/overflow/diagnostic owners establish completed output, real charged work, disabled/unsupported outcomes, latch/live sampling, faults/refusals/reset and diagnostic-only behavior. The separate game establishes49 fixed checkpoints, independent semantic/UI samples, full143360-byte frame equality across regular/irregular partitions, replay/reset/reload and pending input. Its actual initial/win/replay captures were read and compared: correct size/origin/geometry and independent sample pixels, replay equal initial, win distinct. Source/admission and actual negative-result/process controls pass. Current summaries retain exact commands and costs; no duplicate tests generated. Native/installed evidence remains14.
