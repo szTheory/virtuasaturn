@@ -14,6 +14,7 @@ static NSUInteger callbacks;
 static BOOL lifecycle;
 static NSInteger policyBefore=-1, policyAfter=-1;
 static BOOL policyRequestReturned;
+static NSDictionary *pixelFailure;
 @interface VSBackgroundApplication : NSApplication
 @end
 @implementation VSBackgroundApplication
@@ -116,6 +117,11 @@ static BOOL observe(VSAppKitHost *host,unsigned cell,unsigned mask,unsigned coun
         if (!check(bitmap && bitmap.bitmapData && bitmap.pixelsWide>0 && bitmap.pixelsHigh>0 &&
             bitmap.pixelsWide<=1600 && bitmap.pixelsHigh<=1120 && bitmap.bitsPerSample==8 &&
             bitmap.samplesPerPixel>=3 && bitmap.bytesPerRow>0 && bitmap.bytesPerRow<=12800,@"capture_missing")) return NO;
+        /* A detached view has no window color space. Set the destination's
+           explicit space before AppKit draws into it, rather than interpreting
+           an implicit device-space capture as sRGB afterwards. */
+        bitmap=[bitmap bitmapImageRepByRetaggingWithColorSpace:NSColorSpace.sRGBColorSpace];
+        if (!check(bitmap!=nil,@"capture_color_space")) return NO;
         [view cacheDisplayInRect:rect toBitmapImageRep:bitmap];
         bitmap=[bitmap bitmapImageRepByConvertingToColorSpace:NSColorSpace.sRGBColorSpace renderingIntent:NSColorRenderingIntentDefault];
         if (!check(bitmap && bitmap.colorSpace.colorSpaceModel==NSColorSpaceModelRGB,@"capture_color_space")) return NO;
@@ -127,7 +133,14 @@ static BOOL observe(VSAppKitHost *host,unsigned cell,unsigned mask,unsigned coun
             unsigned expected[]={(colors[i]&31)*255/31,((colors[i]>>5)&31)*255/31,((colors[i]>>10)&31)*255/31};
             if ([control isEqual:@"wrong-pixel"] && i==0) expected[0]=255;
             if (!check(labs((long)rgb[0]-expected[0])<=4 && labs((long)rgb[1]-expected[1])<=4 &&
-                labs((long)rgb[2]-expected[2])<=4,@"capture_pixel")) return NO;
+                labs((long)rgb[2]-expected[2])<=4,@"capture_pixel")) {
+                pixelFailure=@{@"sample":@(i),@"x":@(x),@"y":@(y),
+                    @"actual":@[@(rgb[0]),@(rgb[1]),@(rgb[2])],
+                    @"expected":@[@(expected[0]),@(expected[1]),@(expected[2])]};
+                if (captures) [[bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}]
+                    writeToFile:[captures stringByAppendingPathComponent:@"diagnostic-failure.png"] atomically:YES];
+                return NO;
+            }
         }
         if (captures && name) {
             NSData *png=[bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
@@ -270,6 +283,7 @@ done:;
         NSDictionary *record=@{@"schema_version":@2,@"component":@"appkit-background",@"status":ok?@"pass":@"fail",@"detail":failure,
             @"profile":@4,@"timer_callbacks":@(callbacks),@"lifecycle_pass":@(lifecycle),@"negative_controls":results,
             @"policy_before":@(policyBefore),@"policy_request_returned":@(policyRequestReturned),@"policy_after":@(policyAfter),
+            @"pixel_failure":pixelFailure?pixelFailure:@{},
             @"observations":observations,@"safety":safety,@"elapsed_seconds":@(NSProcessInfo.processInfo.systemUptime-started),
             @"activation_requests":@(activationRequests),@"window_requests":@(windowRequests),@"key_requests":@(keyRequests),
             @"order_requests":@(orderRequests),@"responder_requests":@(responderRequests),@"policy_requests":@(policyRequests),

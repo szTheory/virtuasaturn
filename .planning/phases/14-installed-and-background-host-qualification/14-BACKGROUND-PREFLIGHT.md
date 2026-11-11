@@ -38,7 +38,7 @@ The JSON block is authoritative for automatic freshness checks. Any listed sourc
   "src/host/macos/appkit_host.h": "eaeddc9fd795e0f843c91a13809a0a3da6aa385ce9ce9a6fae397a3beec18e96",
   "src/host/macos/appkit_host.m": "94046005b232bb8f67a669c85d0c32394c411cad68af2c6b84c8274c4f762f04",
   "src/host/macos/main.m": "fcfc35b7438c4888ebe7de69fbeb8cde8a0add42390fda3003bc6067f7056636",
-  "tests/appkit_background_smoke.m": "216735e903f393792f29fc6f82481ad02437174fa18b8e14a81e51f5ae7aae0a",
+  "tests/appkit_background_smoke.m": "b0a68c6a932a4a1830b5d51b990818272c0ccfaabb64760afccd2fc276abc1db",
   "tests/appkit_host_integration.m": "78539d509334cafb2df74c756823a9ec6f2f3856fde259f84afd795fd4d8550c",
   "tests/appkit_host_runner.py": "fc4a9474687112cb5e7db1e3fd0cc95bd715f48d27af8129abe16b47178056ca",
   "tests/installed/CMakeLists.txt": "909e02ee453133ba85ccf1d9ac8f703faf36ce5c729e30f4db34b036d77c752b",
@@ -53,3 +53,15 @@ The JSON block is authoritative for automatic freshness checks. Any listed sourc
 ## Policy-state correction review
 
 The first smoke failed before launch because `setActivationPolicy` returned NO; actual policy was unrecorded. Apple documents a policy-switch return, while `activationPolicy` exposes the actual postcondition ([primary API](https://developer.apple.com/documentation/appkit/nsapplication/setactivationpolicy(_:).md)). Root corrected the smoke to record before/request-return/after and require actual Prohibited before any launch; its existing inactive/windowless checks still apply. Production main also requires actual requested policy. This does not infer why NO occurred or relax policy. Both targets rebuilt successfully. The affected source binding above is renewed; one bounded diagnostic smoke may observe the actual postcondition, with no native/installed continuation unless all acceptance passes.
+
+## Capture failure diagnostic review
+
+The normal-service-access smoke reached actual Prohibited policy (before/after2, requestNO),32 real timer callbacks and zero own unsafe events, then rejected its first production bitmap sample. Sandboxed policy remained -1 and no launch occurred there. This isolates service access as a prerequisite for usable AppKit policy on this host, without claiming a reason for the NO return. Root added only bounded failed sample coordinates/actual/expected RGB and an ignored local diagnostic PNG, retaining all rejection predicates and shared renderer. Target recompilation passed. Source binding renewed for one cause-diagnostic bounded smoke with normal desktop-service access; installed/canonical still stopped.
+
+## Detached destination color-space review
+
+The diagnostic sample was captured blue RGB(4,51,255), expected(0,0,255), with correct independent raw bytes and actual rendered geometry. Root inspected the actual diagnostic PNG. A detached view has no window color-space source; the smoke now explicitly tags its destination sRGB before production cacheDisplay, while retaining the same production drawRect, conversion, independent sample oracle and tolerance. No fixture-generated substitute renderer or changed expected color was introduced. The compact target rebuild passed; affected binding renewed for a bounded correction check.
+
+## Bounded smoke result
+
+The corrected exact wrapper passed in2.757407 seconds with12 positive observations,111 real callbacks, all own unsafe counters zero, actual Prohibited/inactive/windowless safety samples,5 production-view PNGs and all intended native/guest/process negative controls. Source bindings match. Runtime commands require normal desktop-service access (the tool execution sandbox made policy unavailable); this changes neither Prohibited/windowless behavior nor any deadline. The sequential native/sanitizer canonical commands may now proceed under these current bindings. First failed reports remain ignored local evidence; qualification documentation must retain the distinction.
