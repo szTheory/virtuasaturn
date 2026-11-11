@@ -354,6 +354,16 @@ static const char *fault_kind_name(vs_guest_fault_kind kind)
         return "illegal_delay_slot";
     case VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION:
         return "unsupported_instruction";
+    case VS_GUEST_FAULT_GRAPHICS_COMMAND:
+        return "graphics_command";
+    case VS_GUEST_FAULT_GRAPHICS_CONFIGURATION:
+        return "graphics_configuration";
+    case VS_GUEST_FAULT_GRAPHICS_RANGE:
+        return "graphics_range";
+    case VS_GUEST_FAULT_GRAPHICS_TRANSITION:
+        return "graphics_transition";
+    case VS_GUEST_FAULT_GRAPHICS_LIMIT:
+        return "graphics_limit";
     }
     return "unknown";
 }
