@@ -44,9 +44,12 @@ The JSON block is authoritative for automatic freshness checks. Any listed sourc
   "tests/installed/CMakeLists.txt": "909e02ee453133ba85ccf1d9ac8f703faf36ce5c729e30f4db34b036d77c752b",
   "tests/installed_consumer.py": "11858c629f41b3f98e3813835110792970545f520479b3870ad384be3173e5c0",
   "tests/interaction_record.py": "02d8e5948528d4d530e38d512a62f4eb278296cb97f9b17686d7d4977a31e142",
-  "scripts/check.py": "445566a9a0bd308fb33553aa92f30422f1b9f8deea9244c69284bd3aa3866e23",
+  "scripts/check.py": "1450f9e932d24835bccd69f0978f9bacb5423c29b6d2381b7aceeb4b1a8a90a5",
   "scripts/check.sh": "7ff4b30c9b702bc22696aa77faf6f49880c0366fd5db3a36c9a3a4e41a62f848",
-  "CMakeLists.txt": "5e4e9ff2886d3282f489013fd4c2539a7a1d4bf8af1d8bc2b5172aa8726d6ad7"
+  "CMakeLists.txt": "e08b5e2f29417ecf575fac1175ba12bbbe6bf3c407c50a6a006f0cc1e7e60448",
+  "scripts/build_sh2_tracer.py": "3e970291134624b916d24844f93adc1175a553e5d6a68ba1acd3a171bdc3dc74",
+  "scripts/sh2_admission.py": "10a1377fde42f86b31c9cf7907dd8feb16d5e659674442402584ebe39aadfd20",
+  "tests/tracer_record.py": "4aebde20b5628eb04e380aa762d850df08dc6ccc1b682a393f0ee076c8928dbb"
 }
 ```
 
@@ -65,3 +68,7 @@ The diagnostic sample was captured blue RGB(4,51,255), expected(0,0,255), with c
 ## Bounded smoke result
 
 The corrected exact wrapper passed in2.757407 seconds with12 positive observations,111 real callbacks, all own unsafe counters zero, actual Prohibited/inactive/windowless safety samples,5 production-view PNGs and all intended native/guest/process negative controls. Source bindings match. Runtime commands require normal desktop-service access (the tool execution sandbox made policy unavailable); this changes neither Prohibited/windowless behavior nor any deadline. The sequential native/sanitizer canonical commands may now proceed under these current bindings. First failed reports remain ignored local evidence; qualification documentation must retain the distinction.
+
+## Provenance dependency correction review
+
+Root reviewed the bounded-helper module split and changed CMake/canonical source-identity rows. Only builder support/dependency/provenance ownership changed; native source and runtime invocations are unchanged from the passing smoke. Both builder files fit the original65536-byte source limit, fixture products are unchanged, and complete compile/headless checks are recorded in14-PROVENANCE-FIX.md. Current bindings now include the complete builder/tracer source closure. Reuse the fresh passing host smoke; a bounded native canonical retest may proceed after archiving only diagnosed stale generated waiting PNGs, followed by sanitizer if native passes. No deadline or historical diagnostic allowance changed.
