@@ -1,12 +1,19 @@
 ---
 phase: 14-installed-and-background-host-qualification
-verified: 2026-11-11T08:02:51Z
+verified: 2026-11-11T08:08:00Z
+initial_verified: 2026-11-11T08:02:51Z
 status: passed
 score: 9/9 must-haves verified
 covered_files: [".planning/phases/14-installed-and-background-host-qualification/14-01-PLAN.md",".planning/phases/14-installed-and-background-host-qualification/14-01-SUMMARY.md",".planning/phases/14-installed-and-background-host-qualification/14-02-PLAN.md",".planning/phases/14-installed-and-background-host-qualification/14-02-SUMMARY.md",".planning/phases/14-installed-and-background-host-qualification/14-03-PLAN.md",".planning/phases/14-installed-and-background-host-qualification/14-03-SUMMARY.md",".planning/phases/14-installed-and-background-host-qualification/14-ARCHIVE-FIX.md",".planning/phases/14-installed-and-background-host-qualification/14-BACKGROUND-PREFLIGHT.md",".planning/phases/14-installed-and-background-host-qualification/14-BACKGROUND-RESEARCH.md",".planning/phases/14-installed-and-background-host-qualification/14-CONTEXT.md",".planning/phases/14-installed-and-background-host-qualification/14-EFFICIENCY-FIX.md",".planning/phases/14-installed-and-background-host-qualification/14-INSTALLED-ADVERSARIAL.md",".planning/phases/14-installed-and-background-host-qualification/14-PATTERNS.md",".planning/phases/14-installed-and-background-host-qualification/14-PROVENANCE-FIX.md",".planning/phases/14-installed-and-background-host-qualification/14-RESEARCH.md",".planning/phases/14-installed-and-background-host-qualification/14-REVIEW-DISPOSITION.md",".planning/phases/14-installed-and-background-host-qualification/14-REVIEW-FIX.md",".planning/phases/14-installed-and-background-host-qualification/14-REVIEW.md",".planning/phases/14-installed-and-background-host-qualification/14-SECURITY.md",".planning/phases/14-installed-and-background-host-qualification/14-UI-REVIEW.md",".planning/phases/14-installed-and-background-host-qualification/14-UI-SPEC.md",".planning/phases/14-installed-and-background-host-qualification/14-VALIDATION.md","CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","docs/graphics-profile.md","docs/original-graphics-game.md","docs/qualification.md","include/virtuasaturn/core.h","scripts/build_sh2_tracer.py","scripts/check.py","scripts/check.sh","scripts/sh2_admission.py","src/core.c","src/headless.c","src/host/macos/appkit_host.h","src/host/macos/appkit_host.m","src/host/macos/main.m","tests/appkit_background_smoke.m","tests/appkit_host_runner.py","tests/direct_load_contract.c","tests/execution_contract.c","tests/execution_overflow.c","tests/fixtures/original-four-cell-graphics/manifest.json","tests/fixtures/original-four-cell-graphics/program.s","tests/fixtures/original-game/manifest.json","tests/fixtures/original-game/program.s","tests/fixtures/sh2-diagnostic/README.md","tests/fixtures/sh2-diagnostic/encode.py","tests/fixtures/sh2-diagnostic/manifest.json","tests/fixtures/sh2-diagnostic/program.s","tests/fixtures/sh2-tracer/README.md","tests/fixtures/sh2-tracer/manifest.json","tests/fixtures/sh2-tracer/program.s","tests/fixtures/sh2-tracer/workram-h.ld","tests/fixtures/shared-interaction/README.md","tests/fixtures/shared-interaction/encode.py","tests/fixtures/shared-interaction/manifest.json","tests/fixtures/shared-interaction/program.s","tests/fixtures/smpc-pad/manifest.json","tests/fixtures/smpc-pad/program.s","tests/fixtures/vdp1-diagnostic/expected-vectors.json","tests/fixtures/vdp1-diagnostic/manifest.json","tests/fixtures/vdp1-diagnostic/program.s","tests/fixtures/vdp2-frame/manifest.json","tests/fixtures/vdp2-frame/program.s","tests/graphics_profile_contract.c","tests/graphics_work_overflow.c","tests/headless_record.py","tests/installed/CMakeLists.txt","tests/installed/consumer.c","tests/installed/graphics_consumer.c","tests/installed_consumer.py","tests/installed_copy_contract.py","tests/interaction_record.py","tests/lifecycle_smoke.c","tests/media_contract.c","tests/original_game_contract.c","tests/original_game_record.py","tests/original_graphics_game_contract.c","tests/original_graphics_game_runner.py","tests/persistence_contract.c","tests/profile_contract.c","tests/qualification_evidence_contract.py","tests/shared_machine_contract.c","tests/smpc_contract.c","tests/tracer_record.py","tests/vdp1_diagnostic_contract.c","tests/vdp1_diagnostic_contract_runner.py","tests/vdp2_frame_contract.c","tests/vdp2_frame_contract_runner.py"]
-covered_digest: "v4:sha256:a3218307742d77c1e815fd10e29b4f3ccb9d19fca8a56810e6d228cbbcb4b31b"
+covered_digest: "v4:sha256:1eb30365576910755060b9816e8a02a09c5dd7988f6678139b7f9a72e7d607ad"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: passed
+  previous_score: 9/9
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 decision_coverage: {honored: 0, total: 0, not_honored: []}
 human_verification: []
 ---
@@ -14,9 +21,14 @@ human_verification: []
 # Phase 14: Installed and Background Host Qualification Verification Report
 
 **Phase Goal:** Independent packaged consumers reproduce diagnostic and graphics-play behavior, and necessary native host observations run without taking focus under measured acceptance checks.
-**Verified:** 2026-11-11T08:02:51Z
+**Initial goal verification:** 2026-11-11T08:02:51Z
+**Current metadata re-verification:** 2026-11-11T08:08:00Z
 **Status:** passed
-**Re-verification:** No — initial Phase 14 goal verification.
+**Re-verification:** Yes — documentation-only validation lifecycle correction.
+
+## Documentation-only re-verification
+
+The validation owner requires `status: validated`. The only change to `14-VALIDATION.md` since goal verification is `complete` → `validated`; its task/evidence map, `nyquist_compliant: true` and `wave_0_complete: true` are byte-for-byte preserved. This metadata now agrees with its recorded current passing coverage. Both canonical records were revalidated read-only against unchanged source and actual stored owner/invocation/artifact/PNG identities: 31 running tests per mode, no failures/skips, and the same 25.302024/55.041404-second observations. The 9/9 goal verdict and all evidence limits below remain unchanged. No new test or application was launched. The owning CLI regenerated the full existing covered-input set; global STATE/ROADMAP transitions are not covered inputs.
 
 ## Goal Achievement
 
