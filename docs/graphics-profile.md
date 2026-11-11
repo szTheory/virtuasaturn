@@ -2,14 +2,14 @@
 
 Profile 4 (`VS_PROFILE_DIRECT_LOAD_GRAPHICS`), named
 `direct-load-vdp1-graphics`, is a synthetic, firmware-free model. Its current
-implementation stage is **drawing**: copied guest execution, logical
+implementation stage is **composition**: copied guest execution, logical
 input, byte SMPC INTBACK, canonical VDP2 memory helpers and bounded VDP1
 normal RGB drawing, erase/change and raw drawing-buffer reads work.
-Composition and completed video remain Phase 13 work. No periodic
+Bounded composition and completed copied video are implemented. No periodic
 profile-3 rendering is performed by profile 4.
 
 `vs_graphics_profile_get` copies typed stage, ordering, register and memory
-policies plus the exact bounds below. Drawing is implemented; composition is false;
+policies plus the exact bounds below. Drawing and composition are implemented;
 audio, retail IPL, firmware/disc boot, interrupts and hardware timing are
 unavailable. `vs_video_capability(4)` is unavailable/NONE/zero geometry. The
 metadata's eventual RGB555 format and dimensions describe the admitted future
@@ -40,7 +40,7 @@ The appended transaction fields report fetched words/complete records, source
 reads, drawing writes, erase/composition pixels and their actual sum. Job stage,
 front/drawing surface IDs, command/source addresses and EDSR are copied metadata;
 they are observations, never a substitute for literal pixel checks. Initial
-front/drawing IDs are 0/1. Composition stays zero in this stage.
+front/drawing IDs are 0/1. Composition counts actual completed visible pixels.
 
 Public `read_memory` admits arbitrary bounded byte spans in canonical VDP1 VRAM
 `[05C00000,05C80000)` and the current CPU drawing framebuffer
@@ -205,8 +205,8 @@ sequential list into the back surface; END completes drawing, sets CEF and
 does not publish or swap. A new accepted start moves old CEF to BEF and clears
 CEF. FBCR=2 after END erases the current front using the configured rectangle;
 FBCR=3 only after that erase completes swaps the surfaces exactly once and
-retains a terminal changed state. It does no composition or publication in
-Phase 12. The next accepted start resets transaction categories while retaining
+starts bounded composition. Only its final visible pixel establishes the terminal
+changed state and publishes output. The next accepted start resets transaction categories while retaining
 lifetime CPU/device totals. Idle PTMR=0 does not draw or cancel a pending job.
 Early, duplicate, unsupported or
 over-limit requests fault before new publication. Do not invent erase or
@@ -235,9 +235,9 @@ faults carry only known command/source addresses and clear CPU PC/opcode/CPU
 validity; faults caused by guest stores retain instruction provenance. Faults
 are sticky until reset/load. Raw partial drawing memory can remain observable,
 but faults cannot create CEF, swap ownership or publish a successful frame.
-The Phase 13 compositor will consume the displayed surface and retained
-transaction categories, charge real composition pixels, then atomically publish
-bytes and identity; it must retain the previous valid frame on a later fault.
+The compositor consumes the displayed surface and retained
+transaction categories, charges real composition pixels, then atomically publishes
+bytes and identity, retaining the previous valid frame on a later fault.
 
 ### Sequential normal RGB commands
 
@@ -272,8 +272,8 @@ priority 1. Sources: [sprite format](https://www.infochunk.com/saturn/segahtml_e
 [priority selection](https://www.infochunk.com/saturn/segahtml_en/hard/vdp2/hon/p09_20.htm),
 [register fields](https://www.infochunk.com/saturn/segahtml_en/hard/vdp2/hon/p15_30.htm).
 Unsupported active tuples fault before publication; disabled output is explicit.
-Phase 13 must assert literal composed pixels and frame identity before claiming
-composition. Neither graphics phase qualifies physical scanout or hardware time.
+The public contract asserts literal composed pixels, exact final-pixel publication,
+frame identity and last-good retention. Neither graphics phase qualifies physical scanout or hardware time.
 
 ## Executable preservation map
 
@@ -302,3 +302,38 @@ requires active device-drain/cursor/category/transaction limit observations;
 composition arrival requires literal completed frame/identity and fault-retention
 observations. Pending engine/composition coverage is not a skipped success.
 No broader qualification, dependency, protected asset or new authority follows.
+
+
+### Composition sampling and disabled subset
+
+An accepted FBCR=3 validates the active tuple before changing either ownership
+or the FBCR register. It latches TV display and NBG0 enable into the transaction;
+all other admitted controls have one fixed value. Later register stores apply
+to the next transaction. Each post-CPU device unit samples one live unread NBG0
+word and immutable displayed-surface word, in visible row-major order. A CPU
+store at the same timestamp is visible for that pixel; already composed pixels
+remain unchanged. A sleeping CPU permits progress. Calls and copies serialize
+on a handle; no thread synchronization is implied.
+
+TVMD=0000 disables all display and composes complete black, ignoring inactive
+controls and encoded surface words. With TVMD=8000, sprites require SPCTL=0020,
+PRISA=0002 and CCCTL=0000. BGON=0000 disables NBG0 only and ignores its inactive
+bitmap/priority controls; other active layers remain unsupported. BGON=0101
+requires the full existing NBG0 tuple, including PRINA=0001. Every other active
+tuple faults. A nonzero displayed sprite word without RGB bit15 faults;
+0000 is transparent, while 8000 is opaque black. Priority is resolved before
+bit15 is removed. NBG0 RGB555 words retain the existing bit15-mask policy.
+
+Two private output slots retain complete publication independently of device
+surfaces. Each charged unit writes one candidate pixel; the 71680th switches
+the published slot and increments identity in constant work. Change, completion
+and copy perform no hidden render/clear pass. Copy performs only the required
+copy of published bytes. Composition, drawing, read, command and erase category
+counts remain in the transaction sum until the next accepted start. Exhaustion
+or identity overflow faults before publication without wrap. Reset/reload clear
+both output slots, availability, cursors, controls and surfaces. Public tests
+cover equal complete frames across one/eight/4096/irregular partitions, live
+sampling, latch behavior, crop adjacency, overlap, disabled modes, last-good
+faults and copy canaries. Private injection covers only unreachable arithmetic
+limits. These observations establish synthetic model behavior, not scanout or
+hardware timing.

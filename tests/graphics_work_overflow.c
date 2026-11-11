@@ -91,12 +91,43 @@ static int sleeping_pending_work(void)
     CHECK(vs_instance_destroy(&m)==VS_OK); return 1;
 }
 
+static int composition_numerical_limits(void)
+{
+    const uint8_t sleep[]={0,0x1b};vs_instance *m=NULL;vs_advance_result r;
+    uint8_t pixels[VIDEO_FRAME_CAPACITY];vs_video_frame_info info;
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_GRAPHICS,&m)==VS_OK);
+    for(unsigned mode=0;mode<3;++mode) {
+        CHECK(vs_instance_load_direct(m,sleep,sizeof sleep,BASE,BASE)==VS_OK);
+        /* Only unreachable arithmetic states are injected. The public contract
+         * separately completes all 71680 real charged pixels. */
+        m->cpus[0].waiting_for_interrupt=1;
+        m->graphics_work.job=VS_GRAPHICS_JOB_COMPOSING;
+        m->graphics_pixel=71679;
+        m->graphics_work.composition_pixels=mode==0?71680:71679;
+        m->graphics_work.transaction_units=mode==1?468992:71679;
+        m->video_frame_availability=VIDEO_FRAME_AVAILABLE;
+        m->video_frame_id=mode==2?UINT64_MAX:7;
+        memset(m->graphics_frames[0],0x3a,sizeof m->graphics_frames[0]);
+        const uint64_t category=m->graphics_work.composition_pixels;
+        const uint64_t transaction=m->graphics_work.transaction_units;
+        CHECK(vs_instance_advance(m,1,&r)==VS_OK && r.fault_kind==VS_GUEST_FAULT_GRAPHICS_LIMIT &&
+            !r.fault_pc_valid && !r.fault_opcode_valid && !r.fault_address_valid);
+        CHECK(m->graphics_work.composition_pixels==category && m->graphics_work.transaction_units==transaction &&
+            !m->graphics_work.last_device_units && m->graphics_pixel==71679 && !m->graphics_published);
+        CHECK(vs_instance_copy_video_frame(m,pixels,sizeof pixels,&info)==VS_OK &&
+            info.frame_id==(mode==2?UINT64_MAX:7));
+        for(size_t i=0;i<sizeof pixels;++i) CHECK(pixels[i]==0x3a);
+    }
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
 int main(void)
 {
-    const int overflow=overflow_states(), sleep=sleeping_pending_work();
-    puts("TAP version 13\n1..2");
+    const int overflow=overflow_states(), sleep=sleeping_pending_work(), composition=composition_numerical_limits();
+    puts("TAP version 13\n1..3");
     printf("%s 1 - full budget overflow atomicity and exact integer limits\n",overflow?"ok":"not ok");
     printf("%s 2 - sleeping CPU drains real input and SMPC work\n",sleep?"ok":"not ok");
-    if(overflow && sleep) puts("graphics_work_overflow: PASS");
-    return overflow && sleep ? 0 : 1;
+    printf("%s 3 - composition category transaction and identity limits preserve publication\n",composition?"ok":"not ok");
+    if(overflow && sleep && composition) puts("graphics_work_overflow: PASS");
+    return overflow && sleep && composition ? 0 : 1;
 }

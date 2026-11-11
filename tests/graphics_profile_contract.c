@@ -221,6 +221,160 @@ static void composition_config(void)
 }
 static void composition_wait(void)
 {imm(2,24000);imm(3,0);op(0x72ff);op(0x3230);op(0x8bfc);}
+static void compose_scene(uint16_t fill)
+{
+    gp=0;composition_config();
+    sprite(0,0x100,0x0101,0,0);sprite(1,0x110,0x0101,1,0);
+    sprite(2,0x120,0x0101,318,0);put(0x05c00060,0x8000,1);
+    const uint16_t p[]={0x801f,0x8000,0,0x7fff,0x801f,0x7fff,1,1};
+    for(unsigned i=0;i<8;++i) put(0x05c00800+i*2,p[i],1);
+    put(0x05c00880,0x83e00000,2);put(0x05c00900,0x8000801f,2);
+    put(0x05e00004,0x4210,1);put(0x05e00006,0x4210,1);
+    put(0x05e00008,0x4210,1);put(0x05e0000a,0x4210,1);
+    put(0x05e0027c,0x4210,1);put(0x05e0027e,0x4210,1);
+    erase_config(0x0200);put(0x05d00006,fill,1);put(0x05d00004,1,1);delay(128);
+    put(0x05d00002,2,1);delay(8);put(0x05d00002,3,1);
+}
+static unsigned frame_word(const uint8_t *p,unsigned index)
+{return (unsigned)p[index*2]<<8|p[index*2+1];}
+
+static int composed_partitions(void)
+{
+    uint8_t *reference=malloc(FRAME_BYTES),*pixels=malloc(FRAME_BYTES+2);
+    CHECK(reference && pixels);vs_graphics_work_info reference_work={0};uint64_t end=0;
+    compose_scene(0x83e0);op(0x001b);
+    for(unsigned mode=0;mode<4;++mode) {
+        const unsigned regular[]={1,8,4096},irregular[]={3,1,17,2,31};
+        vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;vs_video_frame_info info;
+        CHECK(launch(&m));unsigned calls=0;
+        do {
+            const unsigned chunk=mode<3?regular[mode]:irregular[calls%5];
+            CHECK(vs_instance_advance(m,chunk,&r)==VS_OK && !r.fault_kind);
+            CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.last_device_units<=chunk);
+            CHECK(w.transaction_units==w.command_words+w.source_reads+w.drawing_writes+w.erase_pixels+w.composition_pixels);
+            CHECK(w.composition_pixels<=71680 && ++calls<200000);
+            if(w.job==VS_GRAPHICS_JOB_COMPOSING && w.composition_pixels%8192==1) {
+                memset(pixels,0xa5,FRAME_BYTES+2);memset(&info,0x5a,sizeof info);
+                vs_video_frame_info before=info;
+                CHECK(vs_instance_copy_video_frame(m,pixels+1,FRAME_BYTES,&info)==VS_NOT_READY &&
+                    !memcmp(&info,&before,sizeof info));
+                for(unsigned i=0;i<FRAME_BYTES+2;++i) CHECK(pixels[i]==0xa5);
+            }
+        } while(r.stop_reason!=VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+        memset(pixels,0xa5,FRAME_BYTES+2);
+        CHECK(vs_instance_copy_video_frame(m,pixels+1,FRAME_BYTES,&info)==VS_OK && info.frame_id==1 &&
+            pixels[0]==0xa5 && pixels[FRAME_BYTES+1]==0xa5);
+        const unsigned first[]={0x1f,0x3e0,0x4210,0x4210,0x1f,0x4210,0,0};
+        for(unsigned i=0;i<8;++i) CHECK(frame_word(pixels+1,i)==first[i]);
+        CHECK(frame_word(pixels+1,318)==0 && frame_word(pixels+1,319)==0x1f && frame_word(pixels+1,320)==0);
+        w.last_cpu_attempts=w.last_device_units=0;
+        if(!mode) {memcpy(reference,pixels+1,FRAME_BYTES);reference_work=w;end=r.total_ticks;}
+        else CHECK(!memcmp(reference,pixels+1,FRAME_BYTES) && !memcmp(&reference_work,&w,sizeof w) && end==r.total_ticks);
+        CHECK(w.composition_pixels==71680 && w.job==VS_GRAPHICS_JOB_CHANGED);
+        CHECK(vs_instance_advance(m,0,&r)==VS_OK && !r.consumed_ticks);
+        CHECK(vs_instance_destroy(&m)==VS_OK);
+    }
+    free(reference);free(pixels);return 1;
+}
+
+static int composition_latch_live(void)
+{
+    for(unsigned mode=0;mode<2;++mode) {
+        vs_instance *m=NULL;vs_advance_result r;uint8_t *pixels=malloc(FRAME_BYTES);vs_video_frame_info info;
+        CHECK(pixels);gp=0;composition_config();put(0x05e00000,0x42104210,2);
+        put(0x05c00000,0x8000,1);erase_config(0x0200);put(0x05d00004,1,1);delay(16);
+        put(0x05d00002,2,1);delay(8);
+        imm(2,0x05e00000U+mode*2);imm(3,0x03e0);put(0x05d00002,3,1);
+        op(0x2231); /* CPU write at composition pixel 1's timestamp. */
+        put(0x05f800e0,0,1); /* Next transaction only. */
+        op(0x001b);CHECK(launch(&m) && drain(m,4096,&r) && !r.fault_kind);
+        CHECK(vs_instance_copy_video_frame(m,pixels,FRAME_BYTES,&info)==VS_OK && info.frame_id==1);
+        CHECK(frame_word(pixels,0)==0x4210 && frame_word(pixels,1)==(mode?0x03e0:0x4210));
+        free(pixels);CHECK(vs_instance_destroy(&m)==VS_OK);
+    }
+    return 1;
+}
+
+static int composition_retention(void)
+{
+    /* Valid output first, then a second transaction with independently bad
+     * active config, encoded surface, guest code, command, or busy control. */
+    for(unsigned mode=0;mode<12;++mode) {
+        vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;vs_video_frame_info info;
+        uint8_t *good=malloc(FRAME_BYTES),*pixels=malloc(FRAME_BYTES+2);CHECK(good && pixels);
+        compose_scene(mode==5?1:0x83e0);
+        composition_wait();put(0x05c00000,0x8000,1);
+        for(unsigned field=1;field<16;++field) put(0x05c00000+field*2,0,1);
+        if(mode==6) put(0x05c00000,1,1);
+        put(0x05d00004,1,1);delay(16);put(0x05d00002,2,1);delay(8);
+        if(mode==0) put(0x05f80000,0,1);
+        if(mode==1) {put(0x05f80020,0,1);put(0x05f80028,0,1);}
+        if(mode==2) put(0x05f800e0,0,1);
+        if(mode==3) put(0x05f800ec,1,1);
+        if(mode==4) put(0x05f80028,0,1);
+        if(mode==7) {put(0x05f80020,2,1);}
+        if(mode==8) {put(0x05f80020,0,1);put(0x05f800e0,0,1);}
+        if(mode==9) put(0x05f800f0,1,1);
+        put(0x05d00002,3,1);
+        if(mode==10) {delay(16);op(0xffff);}
+        if(mode==11) put(0x05d00004,1,1);
+        op(0x001b);CHECK(launch(&m));
+        do {CHECK(vs_instance_advance(m,1,&r)==VS_OK && !r.fault_kind);
+            CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK);
+        } while(w.job!=VS_GRAPHICS_JOB_CHANGED);
+        CHECK(vs_instance_copy_video_frame(m,good,FRAME_BYTES,&info)==VS_OK && info.frame_id==1);
+        int second=0;
+        do {
+            CHECK(vs_instance_advance(m,1,&r)==VS_OK && vs_instance_graphics_work_get(m,&w)==VS_OK);
+            if(w.job==VS_GRAPHICS_JOB_FETCH) second=1;
+            if(second && w.job!=VS_GRAPHICS_JOB_CHANGED && r.total_ticks%8192==1 && !r.fault_kind) {
+                CHECK(vs_instance_copy_video_frame(m,pixels+1,FRAME_BYTES,&info)==VS_OK && info.frame_id==1 &&
+                    !memcmp(good,pixels+1,FRAME_BYTES));
+            }
+            CHECK(r.total_ticks<300000);
+        } while(r.stop_reason==VS_ADVANCE_STOP_BUDGET_EXHAUSTED);
+        CHECK(second);
+        if(mode<2) {
+            CHECK(!r.fault_kind && vs_instance_copy_video_frame(m,pixels+1,FRAME_BYTES,&info)==VS_OK && info.frame_id==2);
+            if(mode==0) for(unsigned i=0;i<FRAME_BYTES;++i) CHECK(!pixels[i+1]);
+            if(mode==1) CHECK(frame_word(pixels+1,2)==0x3e0 && frame_word(pixels+1,8)==0);
+        } else {
+            CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
+            CHECK(vs_instance_copy_video_frame(m,pixels+1,FRAME_BYTES,&info)==VS_OK && info.frame_id==1 &&
+                !memcmp(good,pixels+1,FRAME_BYTES));
+            if(mode==2 || mode==3 || mode==4 || mode==7 || mode==8 || mode==9)
+                CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_CONFIGURATION && w.front_surface==1 && w.job==VS_GRAPHICS_JOB_ERASED);
+        }
+        memset(pixels,0xa5,FRAME_BYTES+2);memset(&info,0x5a,sizeof info);vs_video_frame_info saved=info;
+        CHECK(vs_instance_copy_video_frame(NULL,pixels+1,0,&info)==VS_INVALID_ARGUMENT);
+        CHECK(vs_instance_copy_video_frame(m,NULL,0,&info)==VS_INVALID_ARGUMENT);
+        CHECK(vs_instance_copy_video_frame(m,pixels+1,FRAME_BYTES-1,&info)==VS_LIMIT_EXCEEDED);
+        CHECK(vs_instance_copy_video_frame(m,pixels+1,FRAME_BYTES,(vs_video_frame_info *)(void *)(pixels+8))==VS_INVALID_ARGUMENT);
+        CHECK(!memcmp(&info,&saved,sizeof info));
+        for(unsigned i=0;i<FRAME_BYTES+2;++i) CHECK(pixels[i]==0xa5);
+        CHECK(vs_instance_destroy(&m)==VS_OK);free(good);free(pixels);
+    }
+    return 1;
+}
+
+static int composition_cancellation(void)
+{
+    for(unsigned reload=0;reload<2;++reload) {
+        vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;vs_video_frame_info info;
+        uint8_t *pixels=malloc(FRAME_BYTES);CHECK(pixels);compose_scene(0x83e0);op(0x001b);CHECK(launch(&m));
+        do {CHECK(vs_instance_advance(m,1,&r)==VS_OK && !r.fault_kind);
+            CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK);
+        } while(w.composition_pixels!=17);
+        if(reload) CHECK(vs_instance_load_direct(m,guest,gp,BASE,BASE)==VS_OK);
+        else {CHECK(vs_instance_reset(m)==VS_OK);CHECK(vs_instance_load_direct(m,guest,gp,BASE,BASE)==VS_OK);}
+        CHECK(vs_instance_copy_video_frame(m,pixels,FRAME_BYTES,&info)==VS_NOT_READY);
+        CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && !w.composition_pixels && !w.total_device_units && w.job==VS_GRAPHICS_JOB_IDLE);
+        CHECK(drain(m,4096,&r) && !r.fault_kind && vs_instance_copy_video_frame(m,pixels,FRAME_BYTES,&info)==VS_OK && info.frame_id==1);
+        CHECK(vs_instance_reset(m)==VS_OK && vs_instance_copy_video_frame(m,pixels,FRAME_BYTES,&info)==VS_NOT_READY);
+        CHECK(vs_instance_destroy(&m)==VS_OK);free(pixels);
+    }
+    return 1;
+}
 static int drawing_tracer(void)
 {
     vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
@@ -591,6 +745,8 @@ static int isolated_instances_and_initialization(void)
 
 int main(void)
 {
+    if(!composed_partitions() || !composition_latch_live() || !composition_retention() || !composition_cancellation()) return 1;
+    puts("assertion=composition_cases\nassertion=retention\nassertion=reset_reload_publication\nassertion=composition_limit");
     const char *names[]={"profile 4 literal guest marker","exact graphics discovery","bounded calls and atomic outputs","canonical VDP2 and SMPC guest paths","guest drawing erase and ownership tracer","literal row ends overlap and partitions","live command and source sampling","reset reload and CPU fault cancellation","guest and public bus edges","latched malformed commands and truthful sticky faults","explicit transition refusal and CEF BEF","reachable category limits and full extent","isolated canonical instances and initialization"};
     int (*const tests[])(void)={literal_marker,metadata,bounds_and_outputs,bus_baseline,drawing_tracer,drawing_partitions,live_sampling,cancellation_and_cpu_fault,bus_edges,malformed_commands,transitions,reachable_limits,isolated_instances_and_initialization};
     int passed=1;
