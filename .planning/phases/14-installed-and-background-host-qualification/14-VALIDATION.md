@@ -118,3 +118,31 @@ rendering. GQUAL acceptance remains open. Diagnose the policy return versus
 actual-state operands before a bounded relevant retest; any source correction
 requires renewed parent preflight first. Historical focus/repair stops and all
 existing limits remain unchanged.
+
+### Settled background smoke
+
+Root diagnosed and corrected two separate issues before bounded retests. The
+default tool sandbox exposed unavailable actual policy (`-1`); normal desktop
+service access exposed actual Prohibited before/after (`2`) despite the policy
+setter returning `NO`. The production/smoke gates now require the actual policy
+postcondition and record all operands. A subsequent bitmap rejection reported
+RGB `(4,51,255)` versus independent `(0,0,255)`. Root inspected the failed PNG,
+then tagged the detached bitmap destination sRGB before production
+`cacheDisplay`; the production renderer, expected colors and tolerance stayed
+unchanged. Both corrections were compiled, committed and preflight-reviewed
+before their bounded observations. Failed reports remain ignored local records
+beside the final report; they are not acceptance evidence.
+
+The corrected exact smoke passed in **2.757407 seconds**: twelve independent
+raw/state/production-bitmap observations, 111 timer callbacks, five PNGs, explicit
+profile-4 play/win/replay/fault and profile-3 initial parity. Actual Prohibited,
+inactive/windowless/no-responder safety samples passed throughout; all own
+unsafe requests and notifications were zero. NOT_READY/waiting, real timer
+guest fault, retained fault image, reset and timer/input/instance close passed.
+Missing frame/capture, malformed stride, wrong semantic/pixel and withheld-input
+controls rejected their intended predicates; launch, malformed output,
+timeout/descendant reap, crash and cleanup-refusal controls also passed. The
+separate production app's explicit background close exited successfully.
+All twelve renewed source bindings and five capture digests were rechecked
+before continuation; this fresh root observation was reused without rerunning
+the smoke. Canonical/installed acceptance remains pending the sequential pair.
