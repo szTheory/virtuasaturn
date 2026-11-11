@@ -5,17 +5,17 @@ milestone_name: Guest-driven VDP1 graphics and play
 current_phase: 14
 current_phase_name: Installed and background host qualification
 current_plan: 3
-status: executing
-stopped_at: Completed 14-02-PLAN.md; parent source/invocation review before 14-03 native gate
-last_updated: "2026-11-11T06:21:10.591Z"
+status: verifying
+stopped_at: Completed 14-03-PLAN.md; Phase 14 independent reviews and goal verification next
+last_updated: "2026-11-11T07:03:09.615Z"
 last_activity: 2026-11-11
-last_activity_desc: Phase 14 installed prerequisite prepared; parent review before plan 03 native gate
-state_head: ce1ae162f72ffae0778ae278d909378f33600fa3
+last_activity_desc: Phase 14 execution complete; current native and sanitizer qualification passes; independent reviews next
+state_head: 9fad61d1f0fb89df8982e8e8461a4668b97342ce
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 9
-  completed_plans: 8
+  completed_plans: 9
   percent: 75
 ---
 
@@ -26,21 +26,21 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-10)
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 14 — Installed and background host qualification; installed integration prepared, parent safety review next
+**Current focus:** Phase 14 — execution complete; independent reviews and goal verification next
 
 ## Current Position
 
 Phase: 14 (Installed and background host qualification); fourth of 4 milestone phases
 Current Plan: 3
 Total Plans in Phase: 3
-Status: Ready to execute
-Last activity: 2026-11-11 — Phase 14 installed prerequisite prepared; parent review before plan 03 native gate
+Status: Phase complete — ready for verification
+Last activity: 2026-11-11 — Current installed/background native and sanitizer qualification passes; independent reviews next
 
 Progress: [████████░░] 75%
 
 ## Performance Metrics
 
-- Current milestone: 4 phases; 3 verified complete; Phase 14 has two of three plans executed.
+- Current milestone: 4 phases; 3 verified complete; all three Phase 14 plans executed; independent verification remains.
 - Prior milestone metrics remain in the archived records.
 
 **Per-Plan Metrics:**
@@ -55,6 +55,7 @@ Progress: [████████░░] 75%
 | Phase 13 P02 | 16min | 3 tasks | 8 files |
 | Phase 14 P01 | 7min | 2 tasks | 7 files |
 | Phase 14 P02 | 18min | 2 tasks | 7 files |
+| Phase 14 P03 | 37min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -73,6 +74,8 @@ Progress: [████████░░] 75%
 - [Phase 14]: Plan 01 is compile-only preparation; native execution remains stopped until current-source and invocation review followed by 14-03 background smoke.
 - [Phase 14]: Diagnostic manifest/admission checks stay parent-side; unused manifest is omitted from the copied runtime payload while image/source/tool identities remain bound.
 - [Phase 14]: Installed route schema 2 requires current graphics/background resources; offline validator records establish rejection behavior only, with native/installed acceptance pending plan 03.
+- [Phase 14]: Actual Prohibited/windowless production bitmap and installed native/sanitizer acceptance pass; retain input/layout inheritance and physical limits.
+- [Phase 14]: Preserve exact archive/source bounds with deterministic Apple indexing and bounded helper provenance; remove only measured duplicate positive coverage.
 
 ### Pending Todos
 
@@ -80,7 +83,13 @@ None captured outside the approved roadmap.
 
 ### Blockers/Concerns
 
-No blocker to headless execution. Native verification awaits background-safe automation; headless work can proceed within scope. Historical repair allowances remain closed. All rights, owner-files/hardware, paid-service, hosted-CI and license/visibility/publication/release stops remain in [AUTONOMY.md](AUTONOMY.md). No routine human UAT is planned for automatable software behavior.
+No execution blocker remains. Current Prohibited/windowless production pixels and
+the exact native/sanitizer installed routes pass within unchanged bounds.
+Independent reviews and goal verification remain before phase/milestone close.
+Historical repair allowances remain closed. All rights, owner-files/hardware,
+paid-service, hosted-CI and license/visibility/publication/release stops remain
+in [AUTONOMY.md](AUTONOMY.md). No routine human UAT is needed for observed software
+behavior; physical input/scanout and other unobserved limits remain explicit.
 
 ## Previous Milestone Outcome
 
@@ -88,16 +97,13 @@ v1.1 is complete and archived: five phases, nine plans and all 24 requirements v
 
 ## Next Action
 
-Parent reviews current source and exact invocations before 14-03 bounded
-background smoke. Headless public/offline controls and complete native compile
-pass; installed/native runtime and detached production-view capture remain
-unproven. See [14-02 summary](phases/14-installed-and-background-host-qualification/14-02-SUMMARY.md)
-for measured bounds and transient protected-reader observations. Keep
-native/installed execution stopped until the review. Historical allowances stay closed.
-No user action is needed.
+Parent performs Phase 14 independent reviews and goal verification, followed by
+the authorized local milestone audit/closeout. See [14-03 summary](phases/14-installed-and-background-host-qualification/14-03-SUMMARY.md)
+for the settled evidence, diagnosed corrections, costs and retained limits.
+Reuse current passed checks for documentation-only work. No user action is needed.
 
 ## Session Continuity
 
-Last session: 2026-11-11T06:21:10.423Z
-Stopped at: Completed 14-02-PLAN.md; parent source/invocation review before 14-03 native gate
+Last session: 2026-11-11T07:03:09.457Z
+Stopped at: Completed 14-03-PLAN.md; Phase 14 independent reviews and goal verification next
 Resume file: None

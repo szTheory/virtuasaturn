@@ -36,10 +36,10 @@ Owner approved these requirements and the four-phase scope. Completion requires 
 
 ### Installed and background host qualification
 
-- [ ] **GQUAL-01**: One installed/relocated public consumer route reproduces both diagnostic and graphics-play expectations against the packaged canonical core.
-- [ ] **GQUAL-02**: Required wrong-pixel/semantic and malformed/limit/fault controls fail sensitively; existing package/process controls are reused instead of duplicated.
-- [ ] **GQUAL-03**: Automated host/test launch runs in the background by default, preserving ordinary interactive use; necessary production-view smoke observes the new route without taking focus.
-- [ ] **GQUAL-04**: Relevant native/sanitizer canonical checks establish regression and new-route acceptance; measured stage costs, coverage dispositions and concrete change triggers are retained.
+- [x] **GQUAL-01**: One installed/relocated public consumer route reproduces both diagnostic and graphics-play expectations against the packaged canonical core.
+- [x] **GQUAL-02**: Required wrong-pixel/semantic and malformed/limit/fault controls fail sensitively; existing package/process controls are reused instead of duplicated.
+- [x] **GQUAL-03**: Automated host/test launch runs in the background by default, preserving ordinary interactive use; necessary production-view smoke observes the new route without taking focus.
+- [x] **GQUAL-04**: Relevant native/sanitizer canonical checks establish regression and new-route acceptance; measured stage costs, coverage dispositions and concrete change triggers are retained.
 
 ## Future Requirements
 
@@ -87,10 +87,10 @@ These directions are deferred, not committed requirements or permission to start
 | GPLAY-01 | Phase 13 | Complete |
 | GPLAY-02 | Phase 13 | Complete |
 | GPLAY-03 | Phase 13 | Complete |
-| GQUAL-01 | Phase 14 | Pending |
-| GQUAL-02 | Phase 14 | Pending |
-| GQUAL-03 | Phase 14 | Pending |
-| GQUAL-04 | Phase 14 | Pending |
+| GQUAL-01 | Phase 14 | Complete |
+| GQUAL-02 | Phase 14 | Complete |
+| GQUAL-03 | Phase 14 | Complete |
+| GQUAL-04 | Phase 14 | Complete |
 
 **Coverage:** 18 milestone requirements; 18 mapped; 0 unmapped.
 
