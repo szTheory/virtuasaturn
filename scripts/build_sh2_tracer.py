@@ -652,16 +652,20 @@ def validate_vdp1_manifest(manifest: dict[str, object], source: bytes, linker: b
     require(manifest.get("schema_version") == 1 and
             manifest.get("fixture_name") == "original-sh2-vdp1-diagnostic-baseline",
             "vdp1_manifest_identity")
-    identity = manifest.get("source_identity", {})
+    identity = manifest.get("source_identity")
+    require(isinstance(identity, dict), "vdp1_manifest_not_object:source_identity")
     require(identity.get("program") == "tests/fixtures/vdp1-diagnostic/program.s" and
             identity.get("program_sha256") == sha256_bytes(source), "vdp1_source_digest_mismatch")
     require(identity.get("linker_script") == "tests/fixtures/sh2-tracer/workram-h.ld" and
             identity.get("linker_script_sha256") == sha256_bytes(linker), "vdp1_linker_digest_mismatch")
-    provenance = manifest.get("toolchain_provenance", {})
+    provenance = manifest.get("toolchain_provenance")
+    require(isinstance(provenance, dict), "vdp1_manifest_not_object:toolchain_provenance")
+    trust = provenance.get("signature_trust")
+    require(isinstance(trust, dict), "vdp1_manifest_not_object:toolchain_provenance.signature_trust")
     require(provenance.get("version") == EXPECTED_VERSION and
             provenance.get("archive_sha256") ==
             "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff" and
-            provenance.get("signature_trust", {}).get("local_key_trust") == "unknown",
+            trust.get("local_key_trust") == "unknown",
             "vdp1_tool_provenance_mismatch")
     observed_tool_hashes(manifest, required=True)
     memory = manifest.get("memory_contract", {})
@@ -672,7 +676,8 @@ def validate_vdp1_manifest(manifest: dict[str, object], source: bytes, linker: b
         "diagnostic_results": ["0x06020200", "0x06020214"],
         "image_identity": VDP1_PRODUCT_IDENTITY,
     }, "vdp1_memory_contract_mismatch")
-    execution = manifest.get("execution_contract", {})
+    execution = manifest.get("execution_contract")
+    require(isinstance(execution, dict), "vdp1_manifest_not_object:execution_contract")
     require(execution.get("max_total_attempted_dispatches") == 4096 and
             execution.get("max_per_advance_dispatches") == 4096 and
             execution.get("exact_attempted_instructions") == 75 and
@@ -1050,6 +1055,23 @@ def run_vdp1_self_tests(manifest: dict[str, object], source: bytes, linker: byte
             tests.append("reject_changed_" + field)
         else:
             raise AdmissionError("vdp1_mutation_accepted:" + field)
+    for fields in (("source_identity",), ("toolchain_provenance",),
+                   ("toolchain_provenance", "signature_trust"), ("execution_contract",)):
+        field = ".".join(fields)
+        for value in (None, [], "not an object", 1, True):
+            mutated = json.loads(json.dumps(manifest))
+            target = mutated
+            for parent in fields[:-1]:
+                target = target[parent]
+            target[fields[-1]] = value
+            try:
+                validate_vdp1_manifest(mutated, source, linker)
+            except AdmissionError as rejected:
+                require(str(rejected) == "vdp1_manifest_not_object:" + field,
+                        "vdp1_wrong_shape_predicate:" + str(rejected))
+            else:
+                raise AdmissionError("vdp1_malformed_shape_accepted:" + field)
+        tests.append("reject_malformed_shape:" + field)
     return tests
 
 
