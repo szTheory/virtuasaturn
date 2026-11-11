@@ -29,7 +29,9 @@ int main(int argc, char **argv) {
         if (!image) { fprintf(stderr,"VirtuaSaturn: %s\n",error.UTF8String); return 1; }
         if (background && !closeAfter) closeAfter=2;
         [NSApplication sharedApplication];
-        if (![NSApp setActivationPolicy:background?NSApplicationActivationPolicyProhibited:NSApplicationActivationPolicyRegular]) return 1;
+        NSApplicationActivationPolicy requested=background?NSApplicationActivationPolicyProhibited:NSApplicationActivationPolicyRegular;
+        [NSApp setActivationPolicy:requested];
+        if (NSApp.activationPolicy!=requested) return 1;
         VSApplicationDelegate *delegate=[VSApplicationDelegate new]; NSApp.delegate=delegate; [NSApp finishLaunching];
         VSAppKitHost *host=[[VSAppKitHost alloc] initWithImage:image policy:(VSHostPolicy){1.0/60,1,NO} profile:profile background:background];
         if (!(background?[host openBackground]:[host open])) { [host close]; fputs("VirtuaSaturn: Host launch failed.\n",stderr); return 1; }

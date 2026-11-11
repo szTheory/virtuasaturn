@@ -12,6 +12,8 @@ static NSMutableArray *safety, *observations;
 static NSString *failure=@"none", *control=@"none", *captures;
 static NSUInteger callbacks;
 static BOOL lifecycle;
+static NSInteger policyBefore=-1, policyAfter=-1;
+static BOOL policyRequestReturned;
 @interface VSBackgroundApplication : NSApplication
 @end
 @implementation VSBackgroundApplication
@@ -243,7 +245,10 @@ int main(int argc,char **argv) {
           [center addObserverForName:NSWindowDidBecomeMainNotification object:nil queue:nil usingBlock:^(NSNotification *note) { (void)note; mainNotifications++; }];
         }
         [VSBackgroundApplication sharedApplication];
-        if (!check([NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited],@"background_policy")) goto done;
+        policyBefore=NSApp.activationPolicy;
+        policyRequestReturned=[NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+        policyAfter=NSApp.activationPolicy;
+        if (!check(policyAfter==NSApplicationActivationPolicyProhibited,@"background_policy")) goto done;
         if (!safe(nil,@"before_launch")) goto done;
         [NSApp finishLaunching];
         if (!safe(nil,@"after_launch")) goto done;
@@ -264,6 +269,7 @@ int main(int argc,char **argv) {
 done:;
         NSDictionary *record=@{@"schema_version":@2,@"component":@"appkit-background",@"status":ok?@"pass":@"fail",@"detail":failure,
             @"profile":@4,@"timer_callbacks":@(callbacks),@"lifecycle_pass":@(lifecycle),@"negative_controls":results,
+            @"policy_before":@(policyBefore),@"policy_request_returned":@(policyRequestReturned),@"policy_after":@(policyAfter),
             @"observations":observations,@"safety":safety,@"elapsed_seconds":@(NSProcessInfo.processInfo.systemUptime-started),
             @"activation_requests":@(activationRequests),@"window_requests":@(windowRequests),@"key_requests":@(keyRequests),
             @"order_requests":@(orderRequests),@"responder_requests":@(responderRequests),@"policy_requests":@(policyRequests),

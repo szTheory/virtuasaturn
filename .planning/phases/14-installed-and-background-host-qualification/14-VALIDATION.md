@@ -96,3 +96,25 @@ CONTEXT assigns no D-NN IDs. Every locked bullet is mapped by source section/ord
 ## Execution dispositions to fill
 
 Pending actual background timer/detached-view feasibility and production pixels. Retain prior responder/input/legacy evidence only if relevant source is unchanged; revisit on mapping/dispatch/responder/sampling/view conversion/layout/package closure/platform/toolchain changes. Physical keyboard/scanout/console, other hosts, normal firmware/CD/retail boot/audio remain unobserved. Rights/license/hostedCI/publication/release/new milestone remain outside authority. No package installs. All plans reserve T-14-SC; unique phase threats use ASVS1 and block unresolved high threats.
+
+### First bounded smoke observation
+
+The parent preflight's twelve source SHA-256 bindings matched immediately before
+the exact 03.1 wrapper invocation. It failed in 0.311712 seconds at
+`background_policy`: the call requesting Prohibited policy returned `NO` at
+`appkit_background_smoke.m:246`, before `before_launch` safety sampling or
+`finishLaunching`. Actual policy was therefore not recorded. The report has
+zero timer callbacks, empty observations/safety, false lifecycle acceptance and
+zero own activation/window/key/order/responder/policy requests or notifications.
+The child exited 1, was reaped, did not time out and had no collector error.
+Read-only attributable-process inspection found no remaining smoke, wrapper or
+production-app process. No negative controls, production close, installed route,
+canonical native or sanitizer acceptance ran after this failed prerequisite.
+
+The exact local report is
+`build/background-preflight/appkit-evidence.json`. This establishes a failed
+policy-request return predicate, not unsafe activation and not safe production
+rendering. GQUAL acceptance remains open. Diagnose the policy return versus
+actual-state operands before a bounded relevant retest; any source correction
+requires renewed parent preflight first. Historical focus/repair stops and all
+existing limits remain unchanged.

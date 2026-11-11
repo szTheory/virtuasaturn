@@ -37,8 +37,8 @@ The JSON block is authoritative for automatic freshness checks. Any listed sourc
 {
   "src/host/macos/appkit_host.h": "eaeddc9fd795e0f843c91a13809a0a3da6aa385ce9ce9a6fae397a3beec18e96",
   "src/host/macos/appkit_host.m": "94046005b232bb8f67a669c85d0c32394c411cad68af2c6b84c8274c4f762f04",
-  "src/host/macos/main.m": "efc6040c71ee3fb3945bef080ff1aba534f5b798992a453df3361b342c9177b8",
-  "tests/appkit_background_smoke.m": "72912afd4f7494c178a19f9f1738ab5336e07c61bdb39eb044777d4a4547ad3e",
+  "src/host/macos/main.m": "fcfc35b7438c4888ebe7de69fbeb8cde8a0add42390fda3003bc6067f7056636",
+  "tests/appkit_background_smoke.m": "216735e903f393792f29fc6f82481ad02437174fa18b8e14a81e51f5ae7aae0a",
   "tests/appkit_host_integration.m": "78539d509334cafb2df74c756823a9ec6f2f3856fde259f84afd795fd4d8550c",
   "tests/appkit_host_runner.py": "fc4a9474687112cb5e7db1e3fd0cc95bd715f48d27af8129abe16b47178056ca",
   "tests/installed/CMakeLists.txt": "909e02ee453133ba85ccf1d9ac8f703faf36ce5c729e30f4db34b036d77c752b",
@@ -49,3 +49,7 @@ The JSON block is authoritative for automatic freshness checks. Any listed sourc
   "CMakeLists.txt": "5e4e9ff2886d3282f489013fd4c2539a7a1d4bf8af1d8bc2b5172aa8726d6ad7"
 }
 ```
+
+## Policy-state correction review
+
+The first smoke failed before launch because `setActivationPolicy` returned NO; actual policy was unrecorded. Apple documents a policy-switch return, while `activationPolicy` exposes the actual postcondition ([primary API](https://developer.apple.com/documentation/appkit/nsapplication/setactivationpolicy(_:).md)). Root corrected the smoke to record before/request-return/after and require actual Prohibited before any launch; its existing inactive/windowless checks still apply. Production main also requires actual requested policy. This does not infer why NO occurred or relax policy. Both targets rebuilt successfully. The affected source binding above is renewed; one bounded diagnostic smoke may observe the actual postcondition, with no native/installed continuation unless all acceptance passes.
