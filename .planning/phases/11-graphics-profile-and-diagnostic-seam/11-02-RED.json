@@ -1,0 +1,10 @@
+{
+  "command": "build/graphics-headless/vdp1_diagnostic_contract",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..1\nnot ok 1 - diagnostic baseline independent marker\n",
+  "targetTest": "diagnostic baseline independent marker",
+  "targetFile": "tests/vdp1_diagnostic_contract.c",
+  "expected": "Public profile-4 RAM contains independent diagnostic marker 56534431 at 06020200",
+  "actual": "Fresh public instance RAM is zero before diagnostic fixture implementation",
+  "semanticAssessment": "Compiled public target executes and fails the planned literal-memory assertion. Profile creation/read succeed; no build, discovery or fixture setup error. The subsequent source-built guest must supply the marker through execution."
+}

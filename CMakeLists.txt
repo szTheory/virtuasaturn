@@ -223,6 +223,11 @@ if(BUILD_TESTING)
 
     add_executable(profile_contract_tests tests/profile_contract.c)
     add_executable(graphics_profile_contract tests/graphics_profile_contract.c)
+    add_executable(vdp1_diagnostic_contract tests/vdp1_diagnostic_contract.c)
+    target_link_libraries(vdp1_diagnostic_contract PRIVATE virtuasaturn)
+    add_test(NAME vdp1_diagnostic_baseline COMMAND vdp1_diagnostic_contract)
+    set_tests_properties(vdp1_diagnostic_baseline PROPERTIES TIMEOUT 10
+        PASS_REGULAR_EXPRESSION "VDP1 diagnostic baseline passed")
     target_link_libraries(graphics_profile_contract PRIVATE virtuasaturn)
     add_test(NAME graphics_profile_contract COMMAND graphics_profile_contract)
     set_tests_properties(graphics_profile_contract PROPERTIES TIMEOUT 10
