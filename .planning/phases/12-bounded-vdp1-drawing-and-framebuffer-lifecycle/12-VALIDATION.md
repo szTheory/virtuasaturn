@@ -1,14 +1,14 @@
 ---
 phase: "12"
 slug: "bounded-vdp1-drawing-and-framebuffer-lifecycle"
-status: draft
+status: validated
 nyquist_compliant: true
 wave_0_complete: true
 created: "2026-11-10"
 ---
 # Phase 12 — Validation Strategy
 
-C17 CMake/CTest and the existing offline assembler run only in `build/graphics-headless` with `VS_ENABLE_APPKIT=OFF`. Existing targets/runner provide Wave-0 infrastructure; task-owned assertions and drawing-mode wiring are created before or alongside implementation. Compliance means every planned behavior has an automated owner, not that unimplemented drawing has passed. No implementation checks ran during planning.
+C17 CMake/CTest and the existing offline assembler run only in `build/graphics-headless` with `VS_ENABLE_APPKIT=OFF`. Existing targets/runner provide Wave-0 infrastructure; task-owned assertions and drawing-mode wiring are created before or alongside implementation. Compliance means every planned behavior has an automated owner, not that unimplemented drawing has passed. Implementation is now observed by the executed contracts listed below.
 
 ## Task validation map
 
@@ -16,11 +16,11 @@ Run the exact root-relative `<automated>` command in each linked plan; every com
 
 | Task | Requirements | Exact CTest/public owner | Required failure signal | State |
 |---|---|---|---|---|
-| [12-01.1](12-01-PLAN.md) | DRAW-01/02/03/04/05 | `graphics_profile_contract`, existing `vdp1_diagnostic_baseline/contract` | Literal/ownership/work assertion or preserved baseline failure | Planned |
-| 12-01.2 | DRAW-02/03/04/05 | `graphics_profile_contract`, `graphics_work_overflow` | Partition, latch, sleep, fault-order or reset mismatch | Planned |
-| 12-01.3 | DRAW-01/02/04/05 | Same two targets plus preservation selection in plan | Boundary/refusal/first-fault/category or legacy regression | Planned |
-| [12-02.1](12-02-PLAN.md) | DRAW-01/02/03/04 | `vdp1_diagnostic_contract --drawing`, `vdp1_diagnostic_baseline`; fixture build admission | Actual pixel/report/work mismatch or source/product admission failure | Planned |
-| 12-02.2 | DRAW-01..05 | `vdp1_diagnostic_drawing`, `vdp1_diagnostic_contract`, preservation selection | `literal_pixel_mismatch`, retained marker classification, JSON/process/false-claim rejection | Planned |
+| [12-01.1](12-01-PLAN.md) | DRAW-01/02/03/04/05 | `graphics_profile_contract`, existing `vdp1_diagnostic_baseline/contract` | Literal/ownership/work assertion or preserved baseline failure | Green |
+| 12-01.2 | DRAW-02/03/04/05 | `graphics_profile_contract`, `graphics_work_overflow` | Partition, latch, sleep, fault-order or reset mismatch | Green |
+| 12-01.3 | DRAW-01/02/04/05 | Same two targets plus preservation selection in plan | Boundary/refusal/first-fault/category or legacy regression | Green |
+| [12-02.1](12-02-PLAN.md) | DRAW-01/02/03/04 | `vdp1_diagnostic_contract --drawing`, `vdp1_diagnostic_baseline`; fixture build admission | Actual pixel/report/work mismatch or source/product admission failure | Green |
+| 12-02.2 | DRAW-01..05 | `vdp1_diagnostic_drawing`, `vdp1_diagnostic_contract`, preservation selection | `literal_pixel_mismatch`, retained marker classification, JSON/process/false-claim rejection | Green |
 
 At execution, record actual assertion names and observations in the owning concise SUMMARY and graphics-profile preservation map. Use public guest paths for pixels, controls, faults and mutation. Existing private near-uint64 setup isolates integer-overflow preflight only. A query/status/counter/digest alone never proves a pixel or complete frame.
 
@@ -28,13 +28,13 @@ At execution, record actual assertion names and observations in the owning conci
 
 | Source predicate | Planning disposition | Visible predicate and owner |
 |---|---|---|
-| DRAW-01 admission — unclassified | Flagged until observed | Each admitted byte/word/long data width, word-only register direction/value, last valid/misaligned/crossing/zero-size span, read-only drawing owner and reset defaults; 12-01.1/3 |
-| DRAW-02 lifecycle — unclassified | Flagged until observed | Idle/start, CEF→BEF, END without erase/swap, completed front erase, one change, early/duplicate faults, ownership by raw literals; 12-01.1/3 and 12-02 |
-| DRAW-03 literal semantics — unclassified | Flagged until observed | Black vs transparency, second row end code, row restart, two source addresses/instances and overwrite, real wrong-pixel mismatch; 12-01.2 and 12-02 |
-| DRAW-04 interruption/concurrency | Resolved design; execution pending | Serialized handle caller, persisted word/read/write/erase cursors, zero/tiny/irregular/max chunk equality, sleep and same-time live write/latch; 12-01.2 |
-| DRAW-05 adjacency | Resolved design; execution pending | Last valid/crossing VRAM/framebuffer/source rectangle; no unsafe access or partial refused store; 12-01.3 |
-| DRAW-05 empty | Resolved design; execution pending | END-only accepted, zero dimensions refused, missing END reaches finite fault, zero ticks inert; 12-01.2/3 |
-| DRAW-05 ordering | Resolved design; execution pending | Later opaque overlap, transparency retention, first invalid command/access wins, CPU fault skips device, sticky fault retains no-success state; 12-01.2/3 |
+| DRAW-01 admission — unclassified | Resolved by passing public observations | Each admitted byte/word/long data width, word-only register direction/value, last valid/misaligned/crossing/zero-size span, read-only drawing owner and reset defaults; 12-01.1/3 |
+| DRAW-02 lifecycle — unclassified | Resolved by passing public observations | Idle/start, CEF→BEF, END without erase/swap, completed front erase, one change, early/duplicate faults, ownership by raw literals; 12-01.1/3 and 12-02 |
+| DRAW-03 literal semantics — unclassified | Resolved by passing public observations | Black vs transparency, second row end code, row restart, two source addresses/instances and overwrite, real wrong-pixel mismatch; 12-01.2 and 12-02 |
+| DRAW-04 interruption/concurrency | Resolved by passing execution observations | Serialized handle caller, persisted word/read/write/erase cursors, zero/tiny/irregular/max chunk equality, sleep and same-time live write/latch; 12-01.2 |
+| DRAW-05 adjacency | Resolved by passing execution observations | Last valid/crossing VRAM/framebuffer/source rectangle; no unsafe access or partial refused store; 12-01.3 |
+| DRAW-05 empty | Resolved by passing execution observations | END-only accepted, zero dimensions refused, missing END reaches finite fault, zero ticks inert; 12-01.2/3 |
+| DRAW-05 ordering | Resolved by passing execution observations | Later opaque overlap, transparency retention, first invalid command/access wins, CPU fault skips device, sticky fault retains no-success state; 12-01.2/3 |
 
 Raw diagnostics observe current drawing memory only. Phase12 never publishes a complete frame: frame-copy remains NOT_READY and preserves bytes/info throughout partial work, fault and change. After swap the read window names the cleared former front. Hardware scanout/arbitration and complete video are not inferred.
 
@@ -81,3 +81,7 @@ Exclusions are exactly the source-deferred Phase13 composition/gameplay and Phas
 ## Dependency and estimate notes
 
 12-01 creates canonical engine/public observations; 12-02 consumes them and touches shared consumer/docs, so waves1→2 are sequential with no same-wave file overlap. Within each plan task order is tracer then behavioral expansion. Calibration returned factor1/sample_count0/confidence low; estimates48000 and31000 are raw projections multiplied by1. All tasks modify at most five files. No manual-only validation or owner action is required.
+
+## Validation Audit
+
+All five task owners exist and run green after implementation. Current selected headless CTest covers active source-built drawing/runner, engine/public work/overflow and unchanged profile/CPU/SMPC/VDP2/original-game/media/persistence observations. No Phase12 validation gap or manual-only observation remains. Actual TAP case names and independent pixels are mapped by the runner; meaningful wrong-pixel/marker, malformed, false-active and bounded process controls pass. Composition/public video remains pending Phase13. The engine summary and diagnostic summary retain exact commands and measured costs; no duplicate tests are generated for already-covered behavior.
