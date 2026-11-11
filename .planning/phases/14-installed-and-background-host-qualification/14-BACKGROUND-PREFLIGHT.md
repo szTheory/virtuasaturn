@@ -44,9 +44,9 @@ The JSON block is authoritative for automatic freshness checks. Any listed sourc
   "tests/installed/CMakeLists.txt": "909e02ee453133ba85ccf1d9ac8f703faf36ce5c729e30f4db34b036d77c752b",
   "tests/installed_consumer.py": "11858c629f41b3f98e3813835110792970545f520479b3870ad384be3173e5c0",
   "tests/interaction_record.py": "02d8e5948528d4d530e38d512a62f4eb278296cb97f9b17686d7d4977a31e142",
-  "scripts/check.py": "1450f9e932d24835bccd69f0978f9bacb5423c29b6d2381b7aceeb4b1a8a90a5",
+  "scripts/check.py": "701e40c76f2e858759a0daa8b05dc0a669e64c4c9f02c3f813299488fc5bec5c",
   "scripts/check.sh": "7ff4b30c9b702bc22696aa77faf6f49880c0366fd5db3a36c9a3a4e41a62f848",
-  "CMakeLists.txt": "290291d832a3c0dbef32dfb53434b064e641d2875ab33ff2026563b362e5929d",
+  "CMakeLists.txt": "f4c6596271ca8ed521de7c03296b03aebf3b513f48e2e71c4a2b063bcfd57399",
   "scripts/build_sh2_tracer.py": "3e970291134624b916d24844f93adc1175a553e5d6a68ba1acd3a171bdc3dc74",
   "scripts/sh2_admission.py": "10a1377fde42f86b31c9cf7907dd8feb16d5e659674442402584ebe39aadfd20",
   "tests/tracer_record.py": "4aebde20b5628eb04e380aa762d850df08dc6ccc1b682a393f0ee076c8928dbb"
@@ -76,3 +76,7 @@ Root reviewed the bounded-helper module split and changed CMake/canonical source
 ## Deterministic archive correction review
 
 The next canonical attempt ran installed runtime/control coverage successfully, but four validators rejected exact package identity: Apple install-time ranlib changed only the archive index timestamp. Root added Apple-only `ranlib -D` after core archive build and after the standard install-time indexing, retaining exact byte comparison. The local installed tool documents-D as reproducible zero archive mtime. Actual AppKit-OFF core build/install under an isolated temporary prefix now has identical build/installed SHA256; repeated-D indexing preserves the digest. CMake runtime launch paths are unchanged; native source/invocations and all limits remain those of the passed background smoke. This source binding is renewed; native canonical retest then sanitizer remain permitted under unchanged limits.
+
+## Measured duplicate-positive consolidation review
+
+The first sanitizer run reached the unchanged58-second ceiling after29 tests, with a separately diagnosed stale waiting-PNG closure failure now archived in its own output mode. Measured direct graphics positive5.50 seconds duplicated the wrapper positive (wrapper total7.38 seconds). Root inspected the wrapper: it invokes the same C assertion binary with the same fixture plus capture output and validates all49 states, full-frame partitions, lifecycle, input and failure controls. Removed only the duplicate direct CTest registration and required name; binary/fixture/Debug wrapper and installed Release/sanitizer observations remain. No timeout, test oracle, child workload or distinct mode was weakened. Current native dry run has31 tests; wrapper and offline required-set rejection tests passed in the inspected fixture-free selection. Host source and runtime invocation remain unchanged from passed smoke; bindings renewed for the final canonical pair.

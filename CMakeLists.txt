@@ -354,10 +354,8 @@ if(BUILD_TESTING)
     if(TARGET appkit_background_smoke)
         add_dependencies(appkit_background_smoke original_graphics_game_fixture original_game_fixture)
     endif()
-    add_test(NAME original_graphics_game COMMAND original_graphics_game_contract --fixture
-        "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/program.bin")
-    set_tests_properties(original_graphics_game PROPERTIES TIMEOUT 30
-        PASS_REGULAR_EXPRESSION "\"status\":\"pass\"")
+    # The wrapper runs this same positive binary with full-frame/capture checks
+    # and negative controls; a second direct positive duplicated its guest work.
     add_test(NAME original_graphics_game_contract COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/original_graphics_game_runner.py"
         --runner $<TARGET_FILE:original_graphics_game_contract>

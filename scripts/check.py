@@ -25,7 +25,7 @@ REQUIRED={"headless_interaction_record","lifecycle_headless","headless_diagnosti
           "original_game_contract","installed_copy_contract"}
 REQUIRED.update({"vdp1_diagnostic_baseline","vdp1_diagnostic_drawing","vdp1_diagnostic_contract",
     "graphics_profile_contract","graphics_work_overflow","graphics_legacy_game",
-    "original_graphics_game","original_graphics_game_contract","installed_graphics_public",
+    "original_graphics_game_contract","installed_graphics_public",
     "installed_graphics_contract","qualification_evidence_contract"})
 if platform.system()=="Darwin":
     REQUIRED.add("appkit_background_smoke")
