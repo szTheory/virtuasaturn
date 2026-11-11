@@ -65,12 +65,12 @@ Plans:
   3. A distinct original guest or named graphics variant owns sprite commands, input-driven interaction, an ending and replay without host-side rules or drawing.
   4. Equal logical input schedules at equal guest boundaries reproduce equal semantic results and complete raw frames across regular and irregular advance partitions, within the admitted work envelope.
   5. Reset/reload discards in-flight device work and stale sprite state; an independently expected diagnostic command sequence absent from gameplay also succeeds, demonstrating behavior without fixture recognition.
-**Plans**: 1/2 plans executed
+**Plans**: 2/2 plans executed
 **UI hint**: yes
 
 Plans:
 - [x] 13-01-PLAN.md — Bounded composition, atomic copied output and active independent diagnostic.
-- [ ] 13-02-PLAN.md — Separate original graphics guest, fixed-input play/replay and public deterministic evidence.
+- [x] 13-02-PLAN.md — Separate original graphics guest, fixed-input play/replay and public deterministic evidence.
 
 ### Phase 14: Installed and background host qualification
 
@@ -95,14 +95,14 @@ Plans:
 
 ## Progress
 
-Execution order: 11 → 12 → 13 → 14. Phase 11 is verified complete; Phase 12 has one of two plans executed, with diagnostic activation and independent phase verification next.
+Execution order: 11 → 12 → 13 → 14. Phases 11–12 are verified complete; Phase 13 has both plans executed, with parent reviews and independent verification next.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 11. Graphics profile and diagnostic seam | 2/2 | Complete    | 2026-11-10 |
 | 12. Bounded VDP1 drawing and framebuffer lifecycle | 2/2 | Complete    | 2026-11-10 |
-| 13. VDP2 composition and original graphics play | 1/2 | In Progress | - |
+| 13. VDP2 composition and original graphics play | 2/2 | In Progress | - |
 | 14. Installed and background host qualification | 0/TBD | Not started | - |
 
 **Coverage:** 18/18 requirements mapped exactly once; no orphaned or duplicate mappings.
-**Next entry:** Continue `$gsd-autonomous` with plan 12-02. No further roadmap approval is required for this faithful approved sequence.
+**Next entry:** Continue `$gsd-autonomous` with Phase 13 parent reviews and independent verification. No further roadmap approval is required for this faithful approved sequence.

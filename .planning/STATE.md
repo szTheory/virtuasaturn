@@ -5,17 +5,17 @@ milestone_name: Guest-driven VDP1 graphics and play
 current_phase: 13
 current_phase_name: VDP2 composition and original graphics play
 current_plan: 2
-status: executing
-stopped_at: Completed 13-01-PLAN.md; ready for 13-02 and parent review
-last_updated: "2026-11-11T04:30:56.664Z"
+status: verifying
+stopped_at: Completed 13-02-PLAN.md; Phase 13 parent reviews and independent verification next
+last_updated: "2026-11-11T04:47:49.484Z"
 last_activity: 2026-11-11
-last_activity_desc: 13-01 complete; ready for 13-02 and parent review
-state_head: de07384a5a65304cb10d031ae1b09d198b48c6ec
+last_activity_desc: Both Phase 13 plans executed; parent reviews and independent verification pending
+state_head: 73f1494ab213c9181a74bd77e122edd0629e5ea5
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 6
-  completed_plans: 5
+  completed_plans: 6
   percent: 50
 ---
 
@@ -26,21 +26,21 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-10)
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 13 — bounded composition complete; original graphics-play plan and parent review next
+**Current focus:** Phase 13 — both plans executed; parent source/guest-visual reviews and independent verification next
 
 ## Current Position
 
 Phase: 13 (VDP2 composition and original graphics play); third of 4 milestone phases
 Current Plan: 2
 Total Plans in Phase: 2
-Status: In progress
-Last activity: 2026-11-11 — 13-01 complete; ready for 13-02 and parent review
+Status: Plans executed — parent reviews and independent verification pending
+Last activity: 2026-11-11 — both Phase 13 plans executed with passing headless checks
 
 Progress: [█████░░░░░] 50%
 
 ## Performance Metrics
 
-- Current milestone: 4 phases; 1 verified complete; Phase 11 has 2 executed and verified plans.
+- Current milestone: 4 phases; 2 verified complete; Phase 13 has both plans executed and awaits review/verification.
 - Prior milestone metrics remain in the archived records.
 
 **Per-Plan Metrics:**
@@ -52,6 +52,7 @@ Progress: [█████░░░░░] 50%
 | Phase 12 P01 | 11min | 3 tasks | 6 files |
 | Phase 12 P02 | 11min | 2 tasks | 8 files |
 | Phase 13 P01 | 16min | 3 tasks | 12 files |
+| Phase 13 P02 | 16min | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -66,6 +67,7 @@ Progress: [█████░░░░░] 50%
 - [Phase 12]: Profile 4 now exposes drawing and raw current-owner memory; change retains counters and swaps ownership without composition or completed video.
 - [Phase 12]: Source-built diagnostic drawing is active; named real public assertions establish vectors, while composition and completed video remain pending Phase 13.
 - [Phase 13]: Validate/latch composition controls before accepted change effects; sample unread NBG0 after CPU and publish only after final charged pixel.
+- [Phase 13]: Separate original graphics guest uses fixed absolute input and instruction-derived erase/composition waits; actual public frame/work observations and copied captures are retained for review.
 
 ### Pending Todos
 
@@ -81,13 +83,13 @@ v1.1 is complete and archived: five phases, nine plans and all 24 requirements v
 
 ## Next Action
 
-Continue Phase 13 plan 13-02 and parent review within approved scope.
-Plan 13-01 is implemented with passing headless checks. Native/installed tests
+Continue Phase 13 parent source/guest-visual reviews and independent verification.
+Both plans are implemented with passing headless checks. Native/installed tests
 remain stopped until background-safe automation exists; use the fixture-free
 headless guard in AGENTS.md. No user action is needed.
 
 ## Session Continuity
 
-Last session: 2026-11-11T04:30:42.768Z
-Stopped at: Completed 13-01-PLAN.md; ready for 13-02 and parent review
+Last session: 2026-11-11T04:47:49.307Z
+Stopped at: Completed 13-02-PLAN.md; Phase 13 parent reviews and independent verification next
 Resume file: None

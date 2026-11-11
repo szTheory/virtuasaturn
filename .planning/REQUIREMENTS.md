@@ -25,14 +25,14 @@ Owner approved these requirements and the four-phase scope. Completion requires 
 ### VDP1 and VDP2 composition
 
 - [x] **COMP-01**: The admitted VDP2 sprite/background configuration composes RGB sprites and NBG0 according to source-supported priority behavior.
-- [ ] **COMP-02**: Literal expectations distinguish transparent pixels, opaque RGB black, background visibility and sprite overlap; disabled and unsupported active configurations have explicit outcomes.
-- [ ] **COMP-03**: The copied RGB555 frame API exposes only completed frames with correct identity; host refusals preserve caller storage and the last valid frame retains its identity after a drawing fault.
+- [x] **COMP-02**: Literal expectations distinguish transparent pixels, opaque RGB black, background visibility and sprite overlap; disabled and unsupported active configurations have explicit outcomes.
+- [x] **COMP-03**: The copied RGB555 frame API exposes only completed frames with correct identity; host refusals preserve caller storage and the last valid frame retains its identity after a drawing fault.
 
 ### Original graphics play
 
-- [ ] **GPLAY-01**: A separate original guest or named graphics variant uses guest-owned sprite commands, input, interaction, an ending and replay without host-side rules or drawing.
-- [ ] **GPLAY-02**: Equal logical input schedules at equal guest boundaries produce equal semantic results and complete raw frames under regular and irregular advance partitions.
-- [ ] **GPLAY-03**: Reset/reload clears in-flight device work and stale sprite state; at least one diagnostic command sequence is absent from gameplay and works without fixture recognition.
+- [x] **GPLAY-01**: A separate original guest or named graphics variant uses guest-owned sprite commands, input, interaction, an ending and replay without host-side rules or drawing.
+- [x] **GPLAY-02**: Equal logical input schedules at equal guest boundaries produce equal semantic results and complete raw frames under regular and irregular advance partitions.
+- [x] **GPLAY-03**: Reset/reload clears in-flight device work and stale sprite state; at least one diagnostic command sequence is absent from gameplay and works without fixture recognition.
 
 ### Installed and background host qualification
 
@@ -82,11 +82,11 @@ These directions are deferred, not committed requirements or permission to start
 | DRAW-04 | Phase 12 | Complete |
 | DRAW-05 | Phase 12 | Complete |
 | COMP-01 | Phase 13 | Complete |
-| COMP-02 | Phase 13 | Pending |
-| COMP-03 | Phase 13 | Pending |
-| GPLAY-01 | Phase 13 | Pending |
-| GPLAY-02 | Phase 13 | Pending |
-| GPLAY-03 | Phase 13 | Pending |
+| COMP-02 | Phase 13 | Complete |
+| COMP-03 | Phase 13 | Complete |
+| GPLAY-01 | Phase 13 | Complete |
+| GPLAY-02 | Phase 13 | Complete |
+| GPLAY-03 | Phase 13 | Complete |
 | GQUAL-01 | Phase 14 | Pending |
 | GQUAL-02 | Phase 14 | Pending |
 | GQUAL-03 | Phase 14 | Pending |
