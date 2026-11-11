@@ -20,6 +20,7 @@ from interaction_record import bounded_read, collect, excerpt
 ROOT = Path(__file__).resolve().parents[1]
 FILE_CAP = 65536
 TOTAL_CAP = 196608
+PACKAGE_METADATA = {"package_config", "package_targets", "package_targets_configuration"}
 COPY_MANIFEST = {
     "tests/installed/CMakeLists.txt": "CMakeLists.txt",
     "tests/installed/consumer.c": "consumer.c",
@@ -126,7 +127,8 @@ def publish_regular(destination, name, data):
 
 def source_identities(build):
     names = [name for name in COPY_MANIFEST if name not in ("original_image","video_image")]
-    names += ["CMakeLists.txt", "tests/installed_consumer.py", "tests/installed_copy_contract.py",
+    names += ["CMakeLists.txt", "cmake/VirtuaSaturnConfig.cmake.in",
+              "tests/installed_consumer.py", "tests/installed_copy_contract.py",
               "scripts/check.py", "include/virtuasaturn/core.h", "src/core.c"]
     result = {name:sha(ROOT/name) for name in names}
     result.update({"build/"+name:sha(build/name) for name in (
@@ -161,11 +163,19 @@ def validate_evidence(build, mode, component, owner=None, invocation=None):
     if sys.platform == "darwin":
         expected_targets.update(("virtuasaturn-appkit","appkit_host_integration"))
     require(set(contract["executable_targets"]) == expected_targets, "evidence_targets")
-    require(set(report["artifacts"]) == expected_targets | {"archive","header"}, "evidence_artifacts")
+    require(set(report["artifacts"]) == expected_targets | {"archive","header"} | PACKAGE_METADATA,
+            "evidence_artifacts")
     for name, identity in report["artifacts"].items():
         path = "installed-artifacts/"+name
         require(identity["artifact"] == path, "evidence_artifact_path")
-        data = read_regular(build/path,32*1024*1024)
+        if name in PACKAGE_METADATA:
+            installed_name=identity["installed_name"]
+            require(installed_name == {"package_config":"VirtuaSaturnConfig.cmake",
+                    "package_targets":"VirtuaSaturnTargets.cmake"}.get(name) or
+                    name == "package_targets_configuration" and
+                    re.fullmatch(r"VirtuaSaturnTargets-[a-z0-9_]+\.cmake",installed_name) is not None,
+                    "evidence_metadata_name")
+        data = read_regular(build/path,FILE_CAP if name in PACKAGE_METADATA else 32*1024*1024)
         require(len(data) == identity["bytes"] and hashlib.sha256(data).hexdigest() == identity["sha256"] and
                 identity["sha256"] == report["identities"][name], "evidence_artifact_digest")
     components = {"original_game":"original-game-evidence.json"}
@@ -289,6 +299,13 @@ def main():
             run("install",["cmake","--install",str(build),"--prefix",str(old)])
             old.rename(prefix)
             require(not old.exists(),"old_prefix_present")
+            package_dir=prefix/"lib/cmake/VirtuaSaturn"
+            configurations=list(package_dir.glob("VirtuaSaturnTargets-*.cmake"))
+            require(len(configurations)==1,"package_metadata_closure")
+            metadata={"package_config":package_dir/"VirtuaSaturnConfig.cmake",
+                      "package_targets":package_dir/"VirtuaSaturnTargets.cmake",
+                      "package_targets_configuration":configurations[0]}
+            metadata_bytes={name:read_regular(path) for name,path in metadata.items()}
             def configure(label, dest):
                 return run(label,["cmake","-G","Unix Makefiles","-S",str(source),"-B",str(dest),
                     "-DCMAKE_BUILD_TYPE=Release","-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
@@ -398,6 +415,8 @@ def main():
                 "consumer_source":sha(source/"consumer.c"),"consumer_cmake":sha(source/"CMakeLists.txt"),
                 "consumer_executable":sha(target/"installed-consumer")}
             report["identities"].update({name:sha(target/name) for name in executables})
+            report["identities"].update({name:hashlib.sha256(data).hexdigest()
+                                         for name,data in metadata_bytes.items()})
             artifacts=build/"installed-artifacts"
             artifacts.mkdir(exist_ok=True)
             report["artifacts"]={}
@@ -405,6 +424,12 @@ def main():
                 shutil.copyfile(origin,artifacts/name)
                 report["artifacts"][name]=dict(artifact="installed-artifacts/"+name,
                     bytes=(artifacts/name).stat().st_size,sha256=sha(artifacts/name))
+            for name,data in metadata_bytes.items():
+                (artifacts/name).unlink(missing_ok=True)
+                publish_regular(artifacts,name,data)
+                report["artifacts"][name]=dict(artifact="installed-artifacts/"+name,
+                    installed_name=metadata[name].name,
+                    bytes=len(data),sha256=hashlib.sha256(data).hexdigest())
             image=source/"resources/original-game.bin"
             manifest=source/"tests/fixtures/original-game/manifest.json"
             for label, wrapper, executable, output in (

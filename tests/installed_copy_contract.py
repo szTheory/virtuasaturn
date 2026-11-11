@@ -7,6 +7,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode = True
@@ -137,6 +138,20 @@ if BUILD:
                 def validate():
                     return installed.validate_evidence(root,marker["mode"],"all")
                 validate()
+                # Change the actual template bytes used by the current-source
+                # comparison, keeping the retained report untouched.
+                source_root=root/"current-source"
+                for name in json.loads((root/"installed-consumer.json").read_bytes())["sources"]:
+                    if not name.startswith("build/"):
+                        destination=source_root/name
+                        destination.parent.mkdir(parents=True,exist_ok=True)
+                        shutil.copyfile(installed.ROOT/name,destination)
+                with patch.object(installed,"ROOT",source_root):
+                    validate()
+                    template=source_root/"cmake/VirtuaSaturnConfig.cmake.in"
+                    template.write_bytes(template.read_bytes()+b"\n# changed package template\n")
+                    with self.assertRaisesRegex(ValueError,"evidence_sources"):
+                        validate()
                 with self.assertRaises(ValueError):
                     installed.validate_evidence(root,marker["mode"],"all",owner=-1)
                 baseline=(root/"installed-consumer.json").read_bytes()
@@ -154,6 +169,7 @@ if BUILD:
                 (root/"installed-consumer.json").write_bytes(baseline)
                 for name in ("installed-consumer.json","installed-run.json","original-game-evidence.json",
                              "installed-artifacts/header","installed-artifacts/original_game_contract",
+                             *["installed-artifacts/"+name for name in sorted(installed.PACKAGE_METADATA)],
                              *((["appkit-evidence.json","appkit-captures/play-0.png"]) if sys.platform=="darwin" else [])):
                     path=root/name
                     data=path.read_bytes()
