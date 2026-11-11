@@ -7,15 +7,15 @@
 
 ## v1.2 — Guest-driven VDP1 graphics and play
 
-Owner approved Phases 11–14 on 2026-11-10. Deliver bounded guest-controlled VDP1 RGB sprites and framebuffer lifecycle, compose the displayed sprite surface with VDP2 NBG0, and prove reusable behavior through an independent diagnostic and a distinct original playable guest. Phases 11–12 are implemented and verified; autonomous execution continues at Phase 13. v1.2 is a local engineering identifier, not a software release.
+Owner approved Phases 11–14 on 2026-11-10. Deliver bounded guest-controlled VDP1 RGB sprites and framebuffer lifecycle, compose the displayed sprite surface with VDP2 NBG0, and prove reusable behavior through an independent diagnostic and a distinct original playable guest. Phases 11–13 are implemented and verified; autonomous execution continues at Phase 14. v1.2 is a local engineering identifier, not a software release.
 
-The [approved synthesis](research/v1.2-scope/SUMMARY.md) governs scope and supersedes conflicting preliminary research. The eight Phase 11–12 [requirements](REQUIREMENTS.md) are complete; composition/play/qualification work is pending.
+The [approved synthesis](research/v1.2-scope/SUMMARY.md) governs scope and supersedes conflicting preliminary research. The fourteen Phase 11–13 [requirements](REQUIREMENTS.md) are complete; installed/background-host qualification is pending.
 
 ## Phases
 
 - [x] **Phase 11: Graphics profile and diagnostic seam** - Discoverable public graphics contract, executable compatibility baseline and reproducible diagnostic seam. (completed 2026-11-10)
 - [x] **Phase 12: Bounded VDP1 drawing and framebuffer lifecycle** - Guest-driven normal RGB sprites, source-backed erase/start/swap and finite device work. (completed 2026-11-10)
-- [ ] **Phase 13: VDP2 composition and original graphics play** - Complete composed frames and a distinct original guest with interaction, ending and replay.
+- [x] **Phase 13: VDP2 composition and original graphics play** - Complete composed frames and a distinct original guest with interaction, ending and replay. (completed 2026-11-11)
 - [ ] **Phase 14: Installed and background host qualification** - Independent packaged-consumer proof and acceptance of background-safe native automation.
 
 ## Phase Details
@@ -65,7 +65,7 @@ Plans:
   3. A distinct original guest or named graphics variant owns sprite commands, input-driven interaction, an ending and replay without host-side rules or drawing.
   4. Equal logical input schedules at equal guest boundaries reproduce equal semantic results and complete raw frames across regular and irregular advance partitions, within the admitted work envelope.
   5. Reset/reload discards in-flight device work and stale sprite state; an independently expected diagnostic command sequence absent from gameplay also succeeds, demonstrating behavior without fixture recognition.
-**Plans**: 2/2 plans executed
+**Plans**: 2/2 plans complete
 **UI hint**: yes
 
 Plans:
@@ -101,7 +101,7 @@ Execution order: 11 → 12 → 13 → 14. Phases 11–12 are verified complete; 
 |-------|----------------|--------|-----------|
 | 11. Graphics profile and diagnostic seam | 2/2 | Complete    | 2026-11-10 |
 | 12. Bounded VDP1 drawing and framebuffer lifecycle | 2/2 | Complete    | 2026-11-10 |
-| 13. VDP2 composition and original graphics play | 2/2 | In Progress | - |
+| 13. VDP2 composition and original graphics play | 2/2 | Complete    | 2026-11-11 |
 | 14. Installed and background host qualification | 0/TBD | Not started | - |
 
 **Coverage:** 18/18 requirements mapped exactly once; no orphaned or duplicate mappings.
