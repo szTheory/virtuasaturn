@@ -238,6 +238,11 @@ if(BUILD_TESTING)
     set_tests_properties(execution_contract PROPERTIES TIMEOUT 10)
 
     add_executable(execution_overflow tests/execution_overflow.c)
+    add_executable(graphics_work_overflow tests/graphics_work_overflow.c)
+    target_include_directories(graphics_work_overflow PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    add_test(NAME graphics_work_overflow COMMAND graphics_work_overflow)
+    set_tests_properties(graphics_work_overflow PROPERTIES TIMEOUT 10
+        PASS_REGULAR_EXPRESSION "graphics_work_overflow: PASS")
     target_include_directories(execution_overflow PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     add_test(NAME execution_overflow COMMAND execution_overflow)
     set_tests_properties(execution_overflow PROPERTIES TIMEOUT 10)
@@ -269,6 +274,10 @@ if(BUILD_TESTING)
         VERBATIM)
     add_custom_target(original_game_fixture DEPENDS "${ORIGINAL_GAME_FIXTURE_DIR}/program.bin")
     add_dependencies(original_game_contract original_game_fixture)
+    add_test(NAME graphics_legacy_game COMMAND original_game_contract --fixture
+        "${ORIGINAL_GAME_FIXTURE_DIR}/program.bin")
+    set_tests_properties(graphics_legacy_game PROPERTIES TIMEOUT 15
+        PASS_REGULAR_EXPRESSION "\"status\":\"pass\"")
     add_test(NAME original_game_contract COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer.py"
         --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --validate original_game ${VS_INSTALLED_MODE_ARGUMENT})

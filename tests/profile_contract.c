@@ -31,6 +31,55 @@ static int check_generation(const vs_instance *instance, uint64_t expected)
     return 0;
 }
 
+static int check_preserved_ordinals_and_metadata(void)
+{
+    CHECK(VS_PROFILE_DIRECT_DIAGNOSTIC==1 && VS_PROFILE_SHARED_DIAGNOSTIC==2 && VS_PROFILE_DIRECT_LOAD==3);
+    CHECK(VS_OK==0 && VS_INVALID_ARGUMENT==1 && VS_UNSUPPORTED==2 && VS_OUT_OF_MEMORY==3 &&
+          VS_LIMIT_EXCEEDED==4 && VS_OVERFLOW==5 && VS_NOT_READY==6);
+    CHECK(VS_ADVANCE_STOP_BUDGET_EXHAUSTED==0 && VS_ADVANCE_STOP_NO_IMAGE==1 &&
+          VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT==2 && VS_ADVANCE_STOP_GUEST_FAULT==3);
+    CHECK(VS_GUEST_FAULT_NONE==0 && VS_GUEST_FAULT_FETCH_ALIGNMENT==1 && VS_GUEST_FAULT_FETCH_RANGE==2 &&
+          VS_GUEST_FAULT_DATA_ALIGNMENT==3 && VS_GUEST_FAULT_DATA_RANGE==4 && VS_GUEST_FAULT_UNKNOWN_OPCODE==5 &&
+          VS_GUEST_FAULT_ILLEGAL_DELAY_SLOT==6 && VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION==7);
+    CHECK(VS_VIDEO_FORMAT_NONE==0 && VS_VIDEO_FORMAT_RGB555_BE==1 && VS_AUDIO_FORMAT_NONE==0);
+    const char *const names[]={"direct-diagnostic","shared-machine-diagnostic","direct-load-sh2-tracer"};
+    const char *const machines[]={
+        "Sega Saturn target; bounded SH-2 diagnostic subset only; hardware unqualified",
+        "Sega Saturn target; bounded dual SH-2 and SCU diagnostic subset; hardware unqualified",
+        "Sega Saturn target; master SH-2 instruction subset; hardware unqualified"};
+    const char *const peripherals[]={"unqualified","diagnostic logical pad latch; physical peripherals unqualified",
+        "one logical digital pad through byte SMPC INTBACK; synthetic polling timing; no IRQ or physical peripherals"};
+    const char *const media[]={"no media support implemented",
+        "bounded copied authored blocks through native API; no guest CD device or disc boot",
+        "no CD device or disc boot implemented"};
+    for(int id=1;id<=3;++id) {
+        vs_instance *m=NULL; vs_profile_info info; vs_graphics_profile_info graphics, sentinel;
+        vs_graphics_work_info work, work_sentinel; vs_audio_capability_info audio;
+        CHECK(vs_profile_get((vs_profile_id)id,&info)==VS_OK);
+        CHECK(same_text(info.name,names[id-1]) && same_text(info.machine,machines[id-1]) &&
+              same_text(info.peripherals,peripherals[id-1]) && same_text(info.media,media[id-1]));
+        CHECK(same_text(info.revision,id==3?"board revision unqualified":"unqualified") &&
+              same_text(info.area,id==3?"area code unqualified":"unqualified") &&
+              same_text(info.video_timing,id==3?"NTSC/PAL timing unqualified":"unqualified"));
+        CHECK(same_text(info.boot_route,id==3?
+              "direct WorkRAM-H image injection; retail IPL and firmware boot unavailable":
+              "direct diagnostic injection (copied images and bounded SH-2 subset; retail IPL/firmware/disc boot unavailable)"));
+        CHECK(!info.retail_ipl_available && !info.firmware_boot_available && !info.disc_boot_available);
+        CHECK(vs_audio_capability((vs_profile_id)id,&audio)==VS_OK && !audio.available &&
+              audio.format==VS_AUDIO_FORMAT_NONE && !audio.channels && !audio.cadence_numerator && !audio.cadence_denominator);
+        memset(&graphics,0xa5,sizeof graphics); memcpy(&sentinel,&graphics,sizeof graphics);
+        memset(&work,0x5a,sizeof work); memcpy(&work_sentinel,&work,sizeof work);
+        CHECK(vs_graphics_profile_get((vs_profile_id)id,&graphics)==VS_UNSUPPORTED &&
+              memcmp(&graphics,&sentinel,sizeof graphics)==0);
+        CHECK(vs_instance_create((vs_profile_id)id,&m)==VS_OK);
+        CHECK(vs_instance_graphics_work_get(m,&work)==VS_UNSUPPORTED && memcmp(&work,&work_sentinel,sizeof work)==0);
+        CHECK(vs_graphics_profile_get((vs_profile_id)id,NULL)==VS_INVALID_ARGUMENT);
+        CHECK(vs_instance_graphics_work_get(m,NULL)==VS_INVALID_ARGUMENT);
+        CHECK(vs_instance_destroy(&m)==VS_OK);
+    }
+    return 0;
+}
+
 static int check_profile_contract(void)
 {
     const char *const marker_name = "sentinel-name";
@@ -215,6 +264,7 @@ int main(int argc, char **argv)
         return 2;
     }
     if (strcmp(argv[1], "profile") == 0) {
+        CHECK(check_preserved_ordinals_and_metadata()==0);
         int result = check_profile_contract();
         return result == 0 ? check_shared_profile() : result;
     }
