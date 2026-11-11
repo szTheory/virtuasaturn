@@ -321,6 +321,18 @@ if(BUILD_TESTING)
         "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/program.bin"
         "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/build-evidence.json")
     add_dependencies(original_graphics_game_contract original_graphics_game_fixture)
+    add_executable(installed_graphics_consumer tests/installed/graphics_consumer.c)
+    target_link_libraries(installed_graphics_consumer PRIVATE virtuasaturn)
+    target_compile_options(installed_graphics_consumer PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_dependencies(installed_graphics_consumer original_graphics_game_fixture vdp1_diagnostic_fixture)
+    add_test(NAME installed_graphics_public COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer.py"
+        --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --graphics-public-only)
+    set_tests_properties(installed_graphics_public PROPERTIES TIMEOUT 30)
+    add_test(NAME installed_graphics_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer.py"
+        --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --validate graphics_public ${VS_INSTALLED_MODE_ARGUMENT})
+    set_tests_properties(installed_graphics_contract PROPERTIES TIMEOUT 15 FIXTURES_REQUIRED installed_route)
     if(TARGET appkit_background_smoke)
         add_dependencies(appkit_background_smoke original_graphics_game_fixture original_game_fixture)
     endif()
@@ -361,10 +373,10 @@ if(BUILD_TESTING)
     set_tests_properties(original_game_contract PROPERTIES TIMEOUT 15 FIXTURES_REQUIRED installed_route)
     if(APPLE AND VS_ENABLE_APPKIT)
         add_dependencies(appkit_host_integration original_game_fixture)
-        add_test(NAME appkit_host_integration COMMAND "${Python3_EXECUTABLE}"
+        add_test(NAME appkit_background_smoke COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer.py"
-            --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --validate appkit ${VS_INSTALLED_MODE_ARGUMENT})
-        set_tests_properties(appkit_host_integration PROPERTIES TIMEOUT 15 FIXTURES_REQUIRED installed_route)
+            --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --validate appkit_background ${VS_INSTALLED_MODE_ARGUMENT})
+        set_tests_properties(appkit_background_smoke PROPERTIES TIMEOUT 15 FIXTURES_REQUIRED installed_route)
     endif()
     add_executable(smpc_contract tests/smpc_contract.c)
     target_include_directories(smpc_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)

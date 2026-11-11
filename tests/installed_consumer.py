@@ -24,15 +24,67 @@ PACKAGE_METADATA = {"package_config", "package_targets", "package_targets_config
 COPY_MANIFEST = {
     "tests/installed/CMakeLists.txt": "CMakeLists.txt",
     "tests/installed/consumer.c": "consumer.c",
+    "tests/installed/graphics_consumer.c": "graphics_consumer.c",
     **{name: name for name in (
         "tests/original_game_contract.c", "tests/original_game_record.py",
-        "tests/interaction_record.py", "tests/appkit_host_integration.m",
+        "tests/interaction_record.py", "tests/appkit_background_smoke.m",
         "tests/appkit_host_runner.py", "src/host/macos/appkit_host.h",
         "src/host/macos/appkit_host.m", "src/host/macos/main.m",
-        "tests/fixtures/original-game/manifest.json")},
+        "tests/fixtures/original-game/manifest.json",
+        "tests/fixtures/original-four-cell-graphics/manifest.json")},
     "original_image": "resources/original-game.bin",
     "video_image": "resources/vdp2-frame.bin",
+    "diagnostic_image": "resources/vdp1-diagnostic.bin",
+    "graphics_image": "resources/original-four-cell-graphics.bin",
 }
+GENERATED = {
+    "original_image": "fixtures/original-game/program.bin",
+    "video_image": "fixtures/vdp2-frame/program.bin",
+    "diagnostic_image": "fixtures/vdp1-diagnostic/program.bin",
+    "graphics_image": "fixtures/original-four-cell-graphics/program.bin",
+}
+
+
+def copy_origins(build):
+    return {name: build/GENERATED[name] if name in GENERATED else ROOT/name for name in COPY_MANIFEST}
+
+
+def inventory(build):
+    # Read-only: admit every byte through the same no-follow reader, no child or install.
+    items = {COPY_MANIFEST[name]: dict(bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+             for name, path in copy_origins(build).items() for data in (read_regular(path),)}
+    require(sum(item["bytes"] for item in items.values()) <= TOTAL_CAP, "copy_total_size")
+    return items
+
+
+def graphics_public(runner, diagnostic, game, run=None):
+    """Run the same compact consumer and real controls in Debug or copied Release."""
+    stages = {}
+    def child(label, command):
+        if run is not None:
+            return run(label, command, success=False)
+        then = time.monotonic()
+        p = collect(command, deadline=10)
+        stages[label] = process_record(p,time.monotonic()-then)
+        return p
+    command = [str(runner), "--diagnostic", str(diagnostic), "--game", str(game)]
+    expected = {"positive": (0,"none"), "wrong-diagnostic-marker": (1,"diagnostic_marker"),
+                "wrong-diagnostic-pixel": (1,"diagnostic_composition"), "wrong-semantic": (1,"game_semantic"),
+                "wrong-pixel": (1,"game_pixel"), "withheld-input": (1,"game_semantic")}
+    observations = {}
+    for name, (code, detail) in expected.items():
+        p = child("graphics_"+name.replace("-","_"), command+([] if name=="positive" else ["--"+name]))
+        require(healthy(p) and not p["stdout_truncated"] and not p["stderr_truncated"],"graphics_collection")
+        record = json.loads(p["stdout"])
+        require(p["return_code"]==code and record["schema_version"]==1 and
+                record["component"]=="installed-graphics-public" and record["detail"]==detail and
+                record["status"]==("pass" if code==0 else "fail") and
+                record["checkpoints"]==(11 if code==0 else 0) and record["full_frame_bytes"]==143360,
+                "graphics_control_"+name.replace("-","_"))
+        observations[name] = record
+    return dict(schema_version=1,component="graphics-public-evidence",status="pass",
+                runs=observations,stages=stages,
+                identities=dict(runner_sha256=sha(runner),diagnostic_sha256=sha(diagnostic),game_sha256=sha(game)))
 
 
 def require(ok, code):
@@ -126,14 +178,94 @@ def publish_regular(destination, name, data):
 
 
 def source_identities(build):
-    names = [name for name in COPY_MANIFEST if name not in ("original_image","video_image")]
+    names = [name for name in COPY_MANIFEST if name not in GENERATED]
     names += ["CMakeLists.txt", "cmake/VirtuaSaturnConfig.cmake.in",
               "tests/installed_consumer.py", "tests/installed_copy_contract.py",
-              "scripts/check.py", "include/virtuasaturn/core.h", "src/core.c"]
+              "scripts/check.py", "include/virtuasaturn/core.h", "src/core.c",
+              "tests/fixtures/vdp1-diagnostic/manifest.json",
+              "tests/fixtures/vdp1-diagnostic/program.s",
+              "tests/fixtures/original-four-cell-graphics/program.s",
+              "tests/fixtures/sh2-tracer/workram-h.ld"]
     result = {name:sha(ROOT/name) for name in names}
     result.update({"build/"+name:sha(build/name) for name in (
-        "fixtures/original-game/program.bin", "fixtures/vdp2-frame/program.bin", "libvirtuasaturn.a")})
+        *GENERATED.values(), "libvirtuasaturn.a",
+        "fixtures/vdp1-diagnostic/build-evidence.json",
+        "fixtures/original-four-cell-graphics/build-evidence.json")})
     return result
+
+
+def fixture_admissions(build):
+    result = {}
+    for name in ("vdp1-diagnostic","original-four-cell-graphics"):
+        manifest_path = ROOT/"tests/fixtures"/name/"manifest.json"
+        manifest = json.loads(read_regular(manifest_path))
+        admission_path = build/"fixtures"/name/"build-evidence.json"
+        admission = json.loads(read_regular(admission_path))
+        image = read_regular(build/"fixtures"/name/"program.bin")
+        identity = manifest["memory_contract"]["image_identity"]
+        primary, repeat = admission["primary"], admission["repeat"]
+        require(admission["schema_version"]==1 and admission["status"]=="admitted" and
+                admission["fixture"]==name and
+                primary["binary_sha256"]==repeat["binary_sha256"]==identity["program_bin_sha256"]==hashlib.sha256(image).hexdigest() and
+                primary["binary_size"]==repeat["binary_size"]==identity["program_bin_bytes"]==len(image) and
+                primary["elf_sha256"]==repeat["elf_sha256"]==identity["program_elf_sha256"] and
+                admission["source_sha256"]==manifest["source_identity"]["program_sha256"]==sha(ROOT/"tests/fixtures"/name/"program.s") and
+                admission["linker_script_sha256"]==manifest["source_identity"]["linker_script_sha256"]==sha(ROOT/"tests/fixtures/sh2-tracer/workram-h.ld") and
+                admission["tool_versions"]==primary["versions"]==repeat["versions"] and
+                set(admission["selected_tool_executables"])==set(admission["tool_versions"]) and
+                admission["negative_admission_tests"], "fixture_admission")
+        result[name] = dict(admission_sha256=sha(admission_path),manifest_sha256=sha(manifest_path),
+            image_sha256=hashlib.sha256(image).hexdigest(),source_sha256=admission["source_sha256"],
+            linker_sha256=admission["linker_script_sha256"],tool_versions=admission["tool_versions"],
+            measured_tools=admission["selected_tool_executables"])
+    return result
+
+
+def validate_graphics(observation, identities):
+    require(observation["schema_version"]==1 and observation["component"]=="graphics-public-evidence" and
+            observation["status"]=="pass" and observation["identities"]==identities,"evidence_graphics_identity")
+    require(set(observation["runs"])=={"positive","wrong-diagnostic-marker","wrong-diagnostic-pixel",
+            "wrong-semantic","wrong-pixel","withheld-input"},"evidence_graphics_runs")
+    for name, record in observation["runs"].items():
+        require(record==dict(schema_version=1,component="installed-graphics-public",
+            status="pass" if name=="positive" else "fail",
+            detail={"positive":"none","wrong-diagnostic-marker":"diagnostic_marker","wrong-diagnostic-pixel":"diagnostic_composition",
+                "wrong-semantic":"game_semantic","wrong-pixel":"game_pixel","withheld-input":"game_semantic"}[name],
+            checkpoints=11 if name=="positive" else 0,full_frame_bytes=143360),"evidence_graphics_result")
+
+
+def validate_native(observation):
+    require(observation["schema_version"]==1 and observation["component"]=="appkit-evidence" and
+            observation["status"]=="pass","evidence_native_schema")
+    require(set(observation["runs"])=={"success"},"evidence_native_runs")
+    controls = {"native-failures","guest-fault","launch","malformed-output","timeout","crash","cleanup-refusal"}
+    require(set(observation["controls"])==controls,"evidence_native_controls")
+    expected = {"wrong-semantic":"semantic","wrong-pixel":"capture_pixel","no-input":"semantic",
+        "missing-frame":"raw_frame","malformed-frame":"frame_geometry","missing-capture":"capture_missing"}
+    negative = observation["controls"]["native-failures"]["record"]["negative_controls"]
+    require(len(negative)==6 and {r["control"]:r["detail"] for r in negative}==expected and
+            all(r["observed_success"] is False for r in negative),"evidence_native_negatives")
+    for item in (observation["runs"]["success"],observation["controls"]["native-failures"],observation["controls"]["guest-fault"]):
+        record = item["record"]
+        require(record["schema_version"]==2 and record["component"]=="appkit-background" and record["profile"]==4 and
+                all(record[k]==0 for k in ("activation_requests","window_requests","key_requests","order_requests",
+                    "responder_requests","policy_requests","active_notifications","key_notifications","main_notifications")) and
+                record["safety"] and all(r["safe"] and r["policy"]==2 and not r["active"] and r["windows"]==0 and
+                    not r["has_responder"] for r in record["safety"]),"evidence_native_safety")
+    good = observation["runs"]["success"]["record"]
+    require(good["status"]=="pass" and good["lifecycle_pass"] and good["timer_callbacks"]>0 and
+            len(good["observations"])==12,"evidence_native_pass")
+    cells=[1,0,0,1,1,2,2,3,3,1,1,1]; masks=[0,1,1,1,1,5,5,13,13,0,0,0]
+    counts=[0,1,1,1,1,2,2,3,3,0,0,0]; ids=[1,2,2,3,3,4,4,5,5,6,6,384]
+    for k,r in enumerate(good["observations"]):
+        require(r["profile"]==(3 if k==11 else 4) and r["tick"]==(393216 if k==11 else 2097152+min(k,9)*524288) and
+            r["frame_id"]==ids[k] and r["cell"]==cells[k] and r["mask"]==masks[k] and r["count"]==counts[k] and
+            r["won"]==(1 if k in (7,8) else 0) and r["raw_and_semantic_pass"] and r["capture_pass"] and
+            r["literal_samples"]==16 and 0<r["capture_width"]<=1600 and 0<r["capture_height"]<=1120,"evidence_native_checkpoint")
+    production = observation["production"]
+    require(production["explicit_image_argument"] and production["background_close"] and production["profile"]==4 and
+            production["return_code"]==0 and production["reaped"] and
+            observation["controls"]["timeout"]["descendant_reaped"],"evidence_native_production")
 
 
 def validate_evidence(build, mode, component, owner=None, invocation=None):
@@ -141,6 +273,8 @@ def validate_evidence(build, mode, component, owner=None, invocation=None):
     owner = os.getppid() if owner is None else owner
     marker = json.loads(bounded_read(build/"installed-run.json",4096))
     report = json.loads(bounded_read(build/"installed-consumer.json",128*1024))
+    require(report["schema_version"]==2 and report["component"]=="installed-route-evidence" and
+            mode in ("native","sanitize"),"evidence_schema")
     require(marker["owner_pid"] == owner and report["owner_pid"] == owner and
             marker["run_id"] == report["run_id"] and marker["mode"] == report["mode"] == mode and
             report["status"] == "pass", "evidence_invocation")
@@ -149,19 +283,21 @@ def validate_evidence(build, mode, component, owner=None, invocation=None):
     require(report["sources"] == source_identities(build), "evidence_sources")
     require(set(report["copied_inputs"]) == set(COPY_MANIFEST.values()),"evidence_copy_closure")
     for origin, destination in COPY_MANIFEST.items():
-        source={"original_image":"build/fixtures/original-game/program.bin",
-                "video_image":"build/fixtures/vdp2-frame/program.bin"}.get(origin,origin)
+        source="build/"+GENERATED[origin] if origin in GENERATED else origin
         identity=report["copied_inputs"][destination]
         require(identity["sha256"] == report["sources"][source] and
-                0 <= identity["bytes"] <= FILE_CAP,"evidence_copy_identity")
+                0 <= identity["bytes"] <= FILE_CAP and identity["bytes"]==len(read_regular(copy_origins(build)[origin])),"evidence_copy_identity")
     require(sum(i["bytes"] for i in report["copied_inputs"].values()) <= TOTAL_CAP,"evidence_copy_bounds")
     contract = report["build_contract"]
     require(contract["consumer_configuration"] == "Release" and contract["ndebug"] is True and
             contract["consumer_instrumented"] == contract["core_instrumented"] == (mode=="sanitize"),
             "evidence_instrumentation")
-    expected_targets = {"installed-consumer","original_game_contract"}
+    require(report["fixture_admissions"]==fixture_admissions(build),"evidence_admissions")
+    require(report["copy_bounds"]==dict(per_file=FILE_CAP,aggregate=TOTAL_CAP,
+        actual=sum(i["bytes"] for i in report["copied_inputs"].values())),"evidence_copy_limits")
+    expected_targets = {"installed-consumer","installed_graphics_consumer","original_game_contract"}
     if sys.platform == "darwin":
-        expected_targets.update(("virtuasaturn-appkit","appkit_host_integration"))
+        expected_targets.update(("virtuasaturn-appkit","appkit_background_smoke"))
     require(set(contract["executable_targets"]) == expected_targets, "evidence_targets")
     require(set(report["artifacts"]) == expected_targets | {"archive","header"} | PACKAGE_METADATA,
             "evidence_artifacts")
@@ -180,8 +316,11 @@ def validate_evidence(build, mode, component, owner=None, invocation=None):
                 identity["sha256"] == report["identities"][name], "evidence_artifact_digest")
     components = {"original_game":"original-game-evidence.json"}
     if sys.platform == "darwin":
-        components["appkit"] = "appkit-evidence.json"
-    require(component in components or component == "all", "evidence_component")
+        components["appkit_background"] = "appkit-evidence.json"
+    require(component in components or component in ("graphics_public","all"), "evidence_component")
+    validate_graphics(report["graphics_public"],dict(runner_sha256=report["identities"]["installed_graphics_consumer"],
+        diagnostic_sha256=report["copied_inputs"]["resources/vdp1-diagnostic.bin"]["sha256"],
+        game_sha256=report["copied_inputs"]["resources/original-four-cell-graphics.bin"]["sha256"]))
     for name, artifact in components.items():
         reference = report[name]
         require(reference["artifact"] == artifact and reference["run_id"] == marker["run_id"] and
@@ -192,11 +331,12 @@ def validate_evidence(build, mode, component, owner=None, invocation=None):
         require(observation["status"] == "pass" and observation["component"] ==
                 ("original-game-evidence" if name == "original_game" else "appkit-evidence"),
                 "evidence_observation")
+        image_name="original-game" if name=="original_game" else "original-four-cell-graphics"
         require(observation["identities"] == reference["identities"] and
                 observation["identities"]["runner_sha256"] == report["identities"][
-                    "original_game_contract" if name == "original_game" else "appkit_host_integration"] and
-                observation["identities"]["image_sha256"] == report["copied_inputs"]["resources/original-game.bin"]["sha256"] and
-                observation["identities"]["manifest_sha256"] == report["copied_inputs"]["tests/fixtures/original-game/manifest.json"]["sha256"],
+                    "original_game_contract" if name == "original_game" else "appkit_background_smoke"] and
+                observation["identities"]["image_sha256"] == report["copied_inputs"]["resources/"+image_name+".bin"]["sha256"] and
+                observation["identities"]["manifest_sha256"] == report["copied_inputs"]["tests/fixtures/"+image_name+"/manifest.json"]["sha256"],
                 "evidence_observation_identity")
         if name == "original_game":
             require(len(observation["runs"]) == 1 and observation["runs"][0]["classification"] == "pass" and
@@ -204,10 +344,10 @@ def validate_evidence(build, mode, component, owner=None, invocation=None):
                     "evidence_public_pass")
         else:
             require(observation["identities"]["app_sha256"] == report["identities"]["virtuasaturn-appkit"] and
-                    observation["runs"]["success"]["classification"] == "pass" and
-                    observation["runs"]["success"]["record"]["actual_window_responder_capture"] == 1,
-                    "evidence_native_pass")
-            expected = {f"{state}-{variant}.png" for state in ("play","win","large","fault") for variant in (0,1)}
+                observation["identities"]["legacy_image_sha256"]==report["copied_inputs"]["resources/original-game.bin"]["sha256"] and
+                observation["identities"]["legacy_manifest_sha256"]==report["copied_inputs"]["tests/fixtures/original-game/manifest.json"]["sha256"],"evidence_native_identity")
+            validate_native(observation)
+            expected = {state+".png" for state in ("initial","win","replay","fault","legacy-initial")}
             require(set(observation["captures"]) == expected, "evidence_capture_set")
             for capture, identity in observation["captures"].items():
                 data = read_regular(build/"appkit-captures"/capture,2*1024*1024)
@@ -243,10 +383,24 @@ def main():
     parser.add_argument("--original-image",type=Path)
     parser.add_argument("--original-manifest",type=Path)
     parser.add_argument("--sanitize",action="store_true")
-    parser.add_argument("--validate",choices=("original_game","appkit","all"))
+    parser.add_argument("--inventory-only",action="store_true")
+    parser.add_argument("--graphics-public-only",action="store_true")
+    parser.add_argument("--validate",choices=("original_game","graphics_public","appkit_background","all"))
     args=parser.parse_args()
     build=args.build_dir.resolve()
     mode="sanitize" if args.sanitize else "native"
+    if args.inventory_only or args.graphics_public_only:
+        try:
+            result = (dict(status="pass", per_file=FILE_CAP, aggregate=TOTAL_CAP, inputs=inventory(build))
+                      if args.inventory_only else graphics_public(build/"installed_graphics_consumer",
+                          build/GENERATED["diagnostic_image"],build/GENERATED["graphics_image"]))
+            if args.inventory_only:
+                result["actual"] = sum(item["bytes"] for item in result["inputs"].values())
+            print(json.dumps(result,sort_keys=True))
+            return 0
+        except Exception as error:
+            print(json.dumps(dict(status="fail", failure=str(error) if type(error) is ValueError else "graphics_harness")))
+            return 1
     if args.validate:
         try:
             validate_evidence(build,mode,args.validate)
@@ -256,7 +410,7 @@ def main():
             print("installed evidence validation: fail")
             return 1
     start=time.monotonic()
-    report=dict(schema_version=1, mode=mode, run_id=uuid.uuid4().hex,owner_pid=os.getppid(),
+    report=dict(schema_version=2, component="installed-route-evidence", mode=mode, run_id=uuid.uuid4().hex,owner_pid=os.getppid(),
                 invocation_id=os.environ.get("VS_CHECK_RUN_ID"),
                 status="fail", stages={}, identities={}, isolation={})
     for name in ("installed-consumer.json","original-game-evidence.json","appkit-evidence.json"):
@@ -277,19 +431,21 @@ def main():
         return p
     try:
         require(all((args.consumer_source,args.fixture,args.original_image,args.original_manifest)),"input_arguments")
+        report["fixture_admissions"] = fixture_admissions(build)
         with tempfile.TemporaryDirectory(prefix="vs-installed-") as tmp:
             home=Path(tmp).resolve()
             require(not within(home,ROOT) and not within(home,build),"temporary_root")
             old=home/"old-prefix"; prefix=home/"relocated-prefix"
             source=home/"consumer-src"; target=home/"consumer-build"
             source.mkdir()
-            origins={name:ROOT/name for name in COPY_MANIFEST}
+            origins=copy_origins(build)
             origins.update(original_image=args.original_image, video_image=args.fixture)
             origins["tests/installed/consumer.c"]=args.consumer_source/"consumer.c"
             origins["tests/installed/CMakeLists.txt"]=args.consumer_source/"CMakeLists.txt"
             origins["tests/fixtures/original-game/manifest.json"]=args.original_manifest
             report["copied_inputs"]=admit_copy(
                 [(dest,origins[name]) for name,dest in COPY_MANIFEST.items()],source)
+            require(report["copied_inputs"]==inventory(build),"copy_source_identity")
             report["copy_bounds"]=dict(per_file=FILE_CAP, aggregate=TOTAL_CAP,
                                        actual=sum(i["bytes"] for i in report["copied_inputs"].values()))
             fixture=source/"resources/vdp2-frame.bin"
@@ -316,22 +472,25 @@ def main():
                     "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF"],success=False)
             copy_controls={}
             if sys.platform=="darwin":
-                for name in ("appkit_host.h","appkit_host.m"):
-                    artifact=source/"src/host/macos"/name
+                for name in ("src/host/macos/appkit_host.h","src/host/macos/appkit_host.m",
+                             "tests/appkit_background_smoke.m"):
+                    artifact=source/name
                     hidden=artifact.with_suffix(artifact.suffix+".hidden")
                     artifact.rename(hidden)
                     try:
-                        dest=home/("missing-copy-"+name)
-                        p=configure("missing_copy_"+name.replace(".","_")+"_configure",dest)
+                        dest=home/("missing-copy-"+Path(name).name)
+                        label="missing_copy_"+Path(name).name.replace(".","_")
+                        p=configure(label+"_configure",dest)
                         if p["return_code"]==0:
-                            p=run("missing_copy_"+name.replace(".","_")+"_build",
-                                  ["cmake","--build",str(dest),"--target","appkit_host_integration"],success=False)
+                            p=run(label+"_build",
+                                  ["cmake","--build",str(dest),"--target","appkit_background_smoke"],success=False)
                         require(p["return_code"] is not None and p["return_code"]>0 and
-                                name.encode() in p["stdout"]+p["stderr"],"missing_copy_source_control")
+                                Path(name).name.encode() in p["stdout"]+p["stderr"],"missing_copy_source_control")
                         copy_controls[name]=True
                     finally:
                         hidden.rename(artifact)
-            for name in ("resources/original-game.bin","tests/fixtures/original-game/manifest.json"):
+            for name in ("graphics_consumer.c",*(name for name in COPY_MANIFEST.values()
+                         if name.startswith(("resources/","tests/fixtures/")))):
                 artifact=source/name
                 hidden=artifact.with_suffix(artifact.suffix+".hidden")
                 artifact.rename(hidden)
@@ -358,12 +517,12 @@ def main():
             require(within(archive,prefix) and archive.is_file(),"archive_path")
             require(within(header,prefix) and header.is_file(),"header_path")
             commands=json.loads((target/"compile_commands.json").read_text())
-            expected={"consumer.c","tests/original_game_contract.c"}
-            executables=["installed-consumer","original_game_contract"]
+            expected={"consumer.c","graphics_consumer.c","tests/original_game_contract.c"}
+            executables=["installed-consumer","installed_graphics_consumer","original_game_contract"]
             if sys.platform=="darwin":
                 expected.update(("src/host/macos/appkit_host.m","src/host/macos/main.m",
-                                 "tests/appkit_host_integration.m"))
-                executables.extend(("virtuasaturn-appkit","appkit_host_integration"))
+                                 "tests/appkit_background_smoke.m"))
+                executables.extend(("virtuasaturn-appkit","appkit_background_smoke"))
             require({str(Path(c["file"]).relative_to(source)) for c in commands}==expected and
                     len(commands)==len(expected),"compile_inputs")
             for c in commands:
@@ -393,7 +552,7 @@ def main():
                 actual=(target/("CMakeFiles/"+name+".dir/link.txt")).read_text()
                 require(str(archive) in actual and
                         ("-fsanitize=address,undefined" in actual)==args.sanitize,"target_link_inputs")
-                if name in ("virtuasaturn-appkit","appkit_host_integration"):
+                if name in ("virtuasaturn-appkit","appkit_background_smoke"):
                     require("AppKit.framework" in actual or "-framework AppKit" in actual,
                             "target_framework")
             core_flags=(build/"CMakeFiles/virtuasaturn.dir/flags.make").read_text()
@@ -432,18 +591,24 @@ def main():
                     bytes=len(data),sha256=hashlib.sha256(data).hexdigest())
             image=source/"resources/original-game.bin"
             manifest=source/"tests/fixtures/original-game/manifest.json"
+            report["graphics_public"] = graphics_public(target/"installed_graphics_consumer",
+                source/"resources/vdp1-diagnostic.bin",source/"resources/original-four-cell-graphics.bin",run)
             for label, wrapper, executable, output in (
                     ("original_game","original_game_record.py","original_game_contract","original-game-evidence.json"),
-                    *(([("appkit","appkit_host_runner.py","appkit_host_integration","appkit-evidence.json")])
+                    *(([("appkit_background","appkit_host_runner.py","appkit_background_smoke","appkit-evidence.json")])
                       if sys.platform=="darwin" else [])):
                 argv=[sys.executable,str(source/"tests"/wrapper),"--runner",str(target/executable),
                       "--fixture",str(image),"--manifest",str(manifest),"--output",str(source/output)]
-                if label=="appkit":
-                    argv += ["--app",str(target/"virtuasaturn-appkit")]
+                if label=="appkit_background":
+                    argv = [sys.executable,str(source/"tests"/wrapper),"--runner",str(target/executable),
+                        "--fixture",str(source/"resources/original-four-cell-graphics.bin"),
+                        "--manifest",str(source/"tests/fixtures/original-four-cell-graphics/manifest.json"),
+                        "--legacy-fixture",str(image),"--legacy-manifest",str(manifest),
+                        "--output",str(source/output),"--app",str(target/"virtuasaturn-appkit")]
                 p=run(label,["cmake","-E","chdir",str(source)]+argv,deadline=15,success=False)
                 observation=json.loads(bounded_read(source/output,512*1024))
                 shutil.copyfile(source/output,build/output)
-                if label=="appkit":
+                if label=="appkit_background":
                     captures=build/"appkit-captures"
                     captures.mkdir(exist_ok=True)
                     for name in observation.get("captures",{}):
