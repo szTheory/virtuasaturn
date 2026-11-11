@@ -1,9 +1,9 @@
 ---
 phase: "11"
 slug: "graphics-profile-and-diagnostic-seam"
-status: planned
+status: validated
 nyquist_compliant: true
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-11-10"
 ---
 # Phase 11 — Validation Strategy
@@ -17,7 +17,7 @@ Use existing C17 CMake/CTest and offline GNU fixture tooling. Build with VS_ENAB
 | Source-built diagnostic | GPROF-03 | New offline fixture build/admission and public contract | Repeated build identity, independent marker, explicit pending drawing vectors |
 | Host refusal and edge cases | GPROF-01/03 | Focused zero/max/over-limit, invalid profile and canary checks | No guest or output mutation on refusal |
 
-New test scaffolds are created in their owning tracer tasks before implementation; no separate infrastructure wave is required. `wave_0_complete` remains false until those planned scaffolds exist. Every planned automated command has an immediately following `fails_when` signal. All commands run from the repository root, configure `VS_ENABLE_APPKIT=OFF`, select nonempty CTest names with `--no-tests=error`, and require bounded execution and positive success markers. No native/canonical/installed route runs in Phase 11. The retained selected headless baseline passed in 12.18 seconds; this planning-only change did not rerun it.
+New test scaffolds are created in their owning tracer tasks before implementation; no separate infrastructure wave is required. The planned scaffolds now exist and ran green. Every planned automated command has an immediately following `fails_when` signal. All commands run from the repository root, configure `VS_ENABLE_APPKIT=OFF`, select nonempty CTest names with `--no-tests=error`, and require bounded execution and positive success markers. No native/canonical/installed route runs in Phase 11. The retained selected headless baseline passed in 12.18 seconds; this planning-only change did not rerun it.
 
 ## Task validation map
 
@@ -32,9 +32,9 @@ New test scaffolds are created in their owning tracer tasks before implementatio
 
 | Assumption | Planned concrete predicates | Disposition now | Resolution/change trigger |
 |---|---|---|---|
-| GPROF-01 discovery was unclassified by edge probe | ID/name/stage; exact typed category/transaction caps; synthetic ordering; all unavailable features; zero device work | FLAGGED, not execution evidence | Resolve only after 11-01 exact field assertions pass; engine arrival requires active device counters/cursors/drain checks |
-| GPROF-02 preservation was unclassified by edge probe | Explicit old ID/enum/metadata/admission/accounting/frame/game rows in `docs/graphics-profile.md`, each with executable owner | FLAGGED, not execution evidence | Resolve only after 11-01 preservation observations pass; shared helper changes require relevant regressions |
-| GPROF-03 boundary/precision | Copied-size/alignment/cap and zero/max/over-limit cases; uint64 counters and overflow preflight | RESOLVED INTO TESTABLE PREDICATES, checks pending | 11-01/02 actual assertions; no float or digest-only semantic oracle |
+| GPROF-01 discovery was unclassified by edge probe | ID/name/stage; exact typed category/transaction caps; synthetic ordering; all unavailable features; zero device work | RESOLVED by current passing observations | Resolve only after 11-01 exact field assertions pass; engine arrival requires active device counters/cursors/drain checks |
+| GPROF-02 preservation was unclassified by edge probe | Explicit old ID/enum/metadata/admission/accounting/frame/game rows in `docs/graphics-profile.md`, each with executable owner | RESOLVED by current passing observations | Resolve only after 11-01 preservation observations pass; shared helper changes require relevant regressions |
+| GPROF-03 boundary/precision | Copied-size/alignment/cap and zero/max/over-limit cases; uint64 counters and overflow preflight | RESOLVED by current passing boundary assertions | 11-01/02 actual assertions; no float or digest-only semantic oracle |
 | Device/composition execution | Sleep drainage, live-memory order, incomplete/fault retention, lifecycle/pixel/limit vectors | PENDING PHASES 12/13 | Activate engine vectors in Phase 12, composed-frame vectors in Phase 13; pending never counts as passed |
 
 ## Dependency and ownership
@@ -62,3 +62,7 @@ Context uses unnumbered bullets; D-01–D-10 below are local aliases defined in 
 | CONTEXT | D-09 separate independent diagnostic/provenance; D-10 headless/no dependency/authority limits | 11-01/1–2; 11-02/1–2 | COVERED |
 
 Deferred broader sprites, palette, blending, timing/interrupts, audio, normal boot, LibFuturo and extra hosts are excluded. Drawing engine (Phase 12) and composition/play (Phase 13) are excluded from Phase 11 implementation claims. No missing in-phase source item remains.
+
+## Validation Audit
+
+All four task owners exist, target observable public/boundary behavior and ran green after implementation. Current selected headless CTest passed in 2.28 seconds; positive baseline/graphics markers and original-game semantics/pixels/replay/partition checks are present. All GPROF requirements are COVERED; no validation gap or manual-only behavior is assigned to Phase 11. Drawing/composition remain explicitly scheduled for Phases 12/13. No extra test generation or repeated historical audit is needed.
