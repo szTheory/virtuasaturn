@@ -1,0 +1,10 @@
+{
+  "command": "build/graphics-headless/graphics_profile_contract",
+  "exitCode": 1,
+  "output": "TAP version 13\n1..1\nnot ok 1 - profile 4 literal guest marker\n",
+  "targetTest": "profile 4 literal guest marker",
+  "targetFile": "tests/graphics_profile_contract.c",
+  "expected": "Profile 4 creates, loads literal guest and stores byte 42 before SLEEP",
+  "actual": "vs_instance_create((vs_profile_id)4) returns VS_UNSUPPORTED",
+  "semanticAssessment": "Compiled target ran; the planned public creation prerequisite fails before guest execution because profile 4 is not admitted. No fixture, syntax or test-discovery failure."
+}

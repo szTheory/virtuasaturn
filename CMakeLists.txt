@@ -222,6 +222,11 @@ if(BUILD_TESTING)
     set_tests_properties(lifecycle_contract PROPERTIES TIMEOUT 10)
 
     add_executable(profile_contract_tests tests/profile_contract.c)
+    add_executable(graphics_profile_contract tests/graphics_profile_contract.c)
+    target_link_libraries(graphics_profile_contract PRIVATE virtuasaturn)
+    add_test(NAME graphics_profile_contract COMMAND graphics_profile_contract)
+    set_tests_properties(graphics_profile_contract PROPERTIES TIMEOUT 10
+        PASS_REGULAR_EXPRESSION "graphics_profile_contract: PASS")
     target_link_libraries(profile_contract_tests PRIVATE virtuasaturn)
     add_test(NAME profile_contract COMMAND profile_contract_tests profile)
     add_test(NAME output_capabilities COMMAND profile_contract_tests outputs)
