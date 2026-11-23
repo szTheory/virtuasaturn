@@ -699,6 +699,21 @@ vs_status vs_audio_capability(vs_profile_id profile_id,
     return VS_OK;
 }
 
+vs_status vs_audio_profile_get(vs_profile_id profile_id, vs_audio_profile_info *out_info)
+{
+    (void)profile_id;
+    if (out_info == NULL) return VS_INVALID_ARGUMENT;
+    return VS_UNSUPPORTED;
+}
+
+vs_status vs_instance_audio_read(vs_instance *instance, int16_t *destination,
+                                 size_t capacity_frames, vs_audio_read_info *out_info)
+{
+    (void)capacity_frames;
+    if (instance == NULL || destination == NULL || out_info == NULL) return VS_INVALID_ARGUMENT;
+    return VS_UNSUPPORTED;
+}
+
 vs_status vs_instance_reset(vs_instance *instance)
 {
     if (instance == NULL) {

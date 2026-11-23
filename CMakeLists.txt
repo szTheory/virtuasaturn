@@ -288,6 +288,11 @@ if(BUILD_TESTING)
     add_test(NAME graphics_profile_contract COMMAND graphics_profile_contract)
     set_tests_properties(graphics_profile_contract PROPERTIES TIMEOUT 10
         PASS_REGULAR_EXPRESSION "graphics_profile_contract: PASS")
+    add_executable(audio_profile_contract_tests tests/audio_profile_contract.c)
+    target_link_libraries(audio_profile_contract_tests PRIVATE virtuasaturn)
+    add_test(NAME audio_profile_contract COMMAND audio_profile_contract_tests)
+    set_tests_properties(audio_profile_contract PROPERTIES TIMEOUT 15
+        PASS_REGULAR_EXPRESSION "audio_profile_contract: PASS")
     target_link_libraries(profile_contract_tests PRIVATE virtuasaturn)
     add_test(NAME profile_contract COMMAND profile_contract_tests profile)
     add_test(NAME output_capabilities COMMAND profile_contract_tests outputs)

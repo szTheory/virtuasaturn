@@ -34,6 +34,32 @@
 #define VS_GRAPHICS_COMPOSITION_PIXELS_PER_TRANSACTION UINT64_C(71680)
 #define VS_GRAPHICS_UNITS_PER_TRANSACTION UINT64_C(468992)
 
+/* Synthetic audio-model policy, not hardware timing or capacities. */
+#define VS_AUDIO_TICKS_PER_FRAME UINT64_C(512)
+#define VS_AUDIO_FIFO_FRAMES UINT64_C(256)
+#define VS_AUDIO_READ_FRAMES_PER_CALL UINT64_C(256)
+#define VS_AUDIO_FRAMES_PER_ADVANCE \
+    ((VS_AUDIO_TICKS_PER_FRAME - 1 + VS_DIRECT_LOAD_TICKS_PER_CALL) / VS_AUDIO_TICKS_PER_FRAME)
+#define VS_AUDIO_CHANNELS UINT32_C(2)
+#define VS_AUDIO_BYTES_PER_FRAME ((size_t)4)
+
+/* Audio features the profile-5 model does not provide (unavailable_features bits). */
+#define VS_AUDIO_UNAVAILABLE_SLOT_PLAYBACK UINT32_C(0x0001)
+#define VS_AUDIO_UNAVAILABLE_SOUND_CPU UINT32_C(0x0002)
+#define VS_AUDIO_UNAVAILABLE_DSP UINT32_C(0x0004)
+#define VS_AUDIO_UNAVAILABLE_FM UINT32_C(0x0008)
+#define VS_AUDIO_UNAVAILABLE_LFO UINT32_C(0x0010)
+#define VS_AUDIO_UNAVAILABLE_NOISE UINT32_C(0x0020)
+#define VS_AUDIO_UNAVAILABLE_DMA UINT32_C(0x0040)
+#define VS_AUDIO_UNAVAILABLE_TIMERS UINT32_C(0x0080)
+#define VS_AUDIO_UNAVAILABLE_INTERRUPTS UINT32_C(0x0100)
+#define VS_AUDIO_UNAVAILABLE_EXACT_ENVELOPE UINT32_C(0x0200)
+#define VS_AUDIO_UNAVAILABLE_INTERPOLATION UINT32_C(0x0400)
+#define VS_AUDIO_UNAVAILABLE_DAC_18BIT UINT32_C(0x0800)
+#define VS_AUDIO_UNAVAILABLE_HARDWARE_TIMING UINT32_C(0x1000)
+/* LPCTL reverse and alternating loop modes; only loop off or normal loop are modeled. */
+#define VS_AUDIO_UNAVAILABLE_ALTERNATE_LOOP UINT32_C(0x2000)
+
 /* These diagnostic limits are model bounds, not Saturn memory or timing specs. */
 
 /*
@@ -106,7 +132,8 @@ typedef enum {
     VS_PROFILE_DIRECT_DIAGNOSTIC = 1,
     VS_PROFILE_SHARED_DIAGNOSTIC = 2,
     VS_PROFILE_DIRECT_LOAD = 3,
-    VS_PROFILE_DIRECT_LOAD_GRAPHICS = 4
+    VS_PROFILE_DIRECT_LOAD_GRAPHICS = 4,
+    VS_PROFILE_DIRECT_LOAD_AUDIO = 5
 } vs_profile_id;
 
 typedef enum { VS_GRAPHICS_STAGE_BASELINE = 0, VS_GRAPHICS_STAGE_DRAWING = 1,
@@ -153,7 +180,7 @@ typedef struct {
     uint32_t command_address, source_address, edsr;
 } vs_graphics_work_info;
 
-/* Profile 4 only; required pointers first, copied outputs unchanged on refusal.
+/* Profiles 4 and 5; required pointers first, copied outputs unchanged on refusal.
  * Work is last accepted advance and lifetime since reset/load, not reservation. */
 vs_status vs_graphics_profile_get(vs_profile_id profile_id, vs_graphics_profile_info *out_info);
 vs_status vs_instance_graphics_work_get(const vs_instance *instance, vs_graphics_work_info *out_info);
@@ -186,8 +213,11 @@ typedef struct {
 } vs_profile_info;
 
 typedef enum {
-    VS_AUDIO_FORMAT_NONE = 0
+    VS_AUDIO_FORMAT_NONE = 0,
+    /* Signed 16-bit native-endian samples, interleaved left then right. */
+    VS_AUDIO_FORMAT_S16 = 1
 } vs_audio_format;
+typedef enum { VS_AUDIO_TIME_SYNTHETIC = 0 } vs_audio_time_policy;
 
 typedef struct {
     uint32_t available;
@@ -210,6 +240,27 @@ typedef struct {
     uint32_t cadence_numerator;
     uint32_t cadence_denominator;
 } vs_audio_capability_info;
+
+typedef struct {
+    vs_audio_format format;
+    uint32_t channels;
+    vs_audio_time_policy time_policy;
+    uint32_t unavailable_features;
+    uint64_t ticks_per_frame;
+    uint64_t fifo_capacity_frames;
+    uint64_t read_frames_per_call;
+    uint64_t frames_per_advance;
+} vs_audio_profile_info;
+
+typedef struct {
+    uint64_t frames;
+    uint64_t first_frame_id;
+} vs_audio_read_info;
+
+/* Profile 5 only: the required pointer precedes the profile check and output is
+ * unchanged on refusal. One frame per 512 synthetic ticks and the 256-frame FIFO
+ * are synthetic model policy, not 44.1 kHz hardware timing or SCSP capacities. */
+vs_status vs_audio_profile_get(vs_profile_id profile_id, vs_audio_profile_info *out_info);
 
 typedef struct {
     uint64_t reset_generation;
@@ -281,7 +332,7 @@ vs_status vs_instance_load(vs_instance *instance,
                            size_t size,
                            uint32_t load_address,
                            uint32_t entry_address);
-/* Direct-load profiles 3 and 4: copies a nonempty even image into canonical
+/* Direct-load profiles 3, 4 and 5: copies a nonempty even image into canonical
  * WorkRAM-H, below the reserved stack, then starts at an aligned in-image
  * entry. Success resets guest execution state but preserves reset_generation;
  * refusals leave the instance unchanged. Caller operations remain serialized.
@@ -294,12 +345,12 @@ vs_status vs_instance_load_direct(vs_instance *instance,
 /* Shared profile only: copied image at zero, two aligned entries in that image. */
 vs_status vs_instance_load_shared(vs_instance *instance, const uint8_t *bytes,
                                   size_t size, uint32_t master_entry, uint32_t slave_entry);
-/* Copied atomic admission for profiles 2, 3 and 4; absolute synthetic timestamps,
- * before same-time CPU work. Profiles 3 and 4 snapshot at SMPC COMREG issue and
+/* Copied atomic admission for profiles 2 to 5; absolute synthetic timestamps,
+ * before same-time CPU work. Profiles 3 to 5 snapshot at SMPC COMREG issue and
  * completes before next-tick CPU work, after its input. One tick and no IRQ
  * are model policy, not hardware timing.
  * Logical active-high bits: Up,Down,Left,Right,Start,A,B,C,X,Y,Z,L,R (bits 0..12).
- * Profile 2 retains its diagnostic latch; profiles 3 and 4 use active-low SMPC reports. */
+ * Profile 2 retains its diagnostic latch; profiles 3 to 5 use active-low SMPC reports. */
 vs_status vs_instance_schedule_input(vs_instance *instance,
                                      const vs_input_event *events, size_t count);
 /* One pending aligned four-byte WorkRAM-H -> VDP1 VRAM copy; reads source when due. */
@@ -316,6 +367,9 @@ vs_status vs_instance_read_memory(const vs_instance *instance,
  * or input/SCU/master/slave timestamp for shared. These are not hardware cycles.
  * Shared preflight reserves two instruction attempts per requested timestamp.
  * API refusals preserve instance and result; guest stops are reported in out_result.
+ * VS_LIMIT_EXCEEDED means a budget over the tick cap. Profile 5 returns
+ * VS_NOT_READY before any mutation when pending audio frames plus the request's
+ * worst-case new frames would exceed the FIFO; drain, then retry.
  */
 vs_status vs_instance_advance(vs_instance *instance,
                               uint64_t tick_budget,
@@ -334,6 +388,23 @@ vs_status vs_instance_copy_video_frame(const vs_instance *instance,
                                        uint8_t *destination,
                                        size_t capacity,
                                        vs_video_frame_info *out_info);
+/*
+ * Profile 5 consuming drain of S16 frames (interleaved left, right). Refusal
+ * order: NULL instance, destination or out_info (a NULL destination is always
+ * refused) is VS_INVALID_ARGUMENT; another profile is VS_UNSUPPORTED; overlap of
+ * the destination's first min(capacity_frames, 256) * 4 bytes with out_info is
+ * VS_INVALID_ARGUMENT; capacity_frames below the pending count is
+ * VS_LIMIT_EXCEEDED. Consumption is all-or-nothing: success removes every
+ * pending frame and writes frames * 4 bytes plus out_info, whose first_frame_id
+ * counts frames since reset or load. An empty FIFO is VS_OK with frames=0 and
+ * the destination untouched. Refusals preserve the FIFO, machine state and both
+ * outputs. Samples are idle zeros until slot playback exists; the cadence and
+ * FIFO are synthetic policy, not 44.1 kHz hardware timing.
+ */
+vs_status vs_instance_audio_read(vs_instance *instance,
+                                 int16_t *destination,
+                                 size_t capacity_frames,
+                                 vs_audio_read_info *out_info);
 /* Frees an owned live handle and nulls its slot; a null handle is a no-op. */
 vs_status vs_instance_destroy(vs_instance **instance_slot);
 
