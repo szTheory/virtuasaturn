@@ -34,7 +34,13 @@ The 15 [requirements](REQUIREMENTS.md) (AUD-01..15) map to Phases 15–18. The s
   3. A developer builds the original SH-2 audio diagnostic from recorded source and a provenance manifest; its waveform tables regenerate from a stated formula, and a reference generator that never imports the core emits the expected frame vectors that Phase 16 turns on.
   4. A single numeric-behavior record classifies every SCSP behavior the slice uses (pitch, level, pan, envelope, interpolation) as source-backed, citing the primary text or scanned figure consulted, or as explicit model policy. Claims beyond relative gain, period, loop position and silence appear only where a source supports them.
 
-**Plans**: TBD
+**Plans**: 4 plans
+
+Plans:
+- [ ] 15-01-PLAN.md — Tracer: profile 5 discoverable, SCSP TU, consuming drain, preflight, full public C contract, profile-4 inheritance predicate (wave 1)
+- [ ] 15-02-PLAN.md — AUD-15 numeric-behavior record and preservation map (docs/audio-profile.md) plus api-contract/libfuturo-fit/qualification deltas (wave 2)
+- [ ] 15-03-PLAN.md — Original SH-2 audio diagnostic, integer-formula tables, core-independent oracle vectors, builder admission and fixture target (wave 2)
+- [ ] 15-04-PLAN.md — audio_profile_contract runner with oracle/provenance/record controls; full headless, registry sync and sanitizer gates (wave 3)
 
 Phase 15 research resolves the source questions the engine depends on: the main-CPU access-width conflict (p03_10 word-only vs p01_10 word/long), behavior before the post-reset 0x0200 write to 0x25B00400, whether slots run with the 68000 held in reset, the admitted register subset and the cadence value. Re-read primary sources; the candidate file is not a source of record. Put SCSP in its own translation unit rather than growing `core.c`. Add audio format values without renumbering existing ordinals.
 
@@ -104,7 +110,7 @@ Execution order: 15 → 16 → 17 → 18.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 15. Audio profile, stream seam and oracle provenance | 0/TBD | Not started | - |
+| 15. Audio profile, stream seam and oracle provenance | 0/4 | Planned | - |
 | 16. SCSP PCM slot engine | 0/TBD | Not started | - |
 | 17. Original audible guest and headless proof | 0/TBD | Not started | - |
 | 18. Installed and host playback qualification | 0/TBD | Not started | - |
