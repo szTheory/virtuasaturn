@@ -59,7 +59,7 @@ static int metadata(void)
           !audio.available && audio.format==VS_AUDIO_FORMAT_NONE && !audio.channels &&
           !audio.cadence_numerator && !audio.cadence_denominator);
     memset(&info,0xa5,sizeof info); memcpy(&before,&info,sizeof info);
-    for (int id=1;id<=5;++id) if (id!=4) {
+    for (int id=1;id<=3;++id) {
         CHECK(vs_graphics_profile_get((vs_profile_id)id,&info)==VS_UNSUPPORTED);
         CHECK(memcmp(&info,&before,sizeof info)==0);
     }

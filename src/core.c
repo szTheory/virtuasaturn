@@ -113,10 +113,15 @@ static int is_audio_profile(vs_profile_id profile_id)
     return profile_id == VS_PROFILE_DIRECT_LOAD_AUDIO;
 }
 
+/* Profile 5 is profile 4 plus the SCSP stream seam, so it shares every graphics path. */
+static int is_graphics_profile(vs_profile_id profile_id)
+{
+    return profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS || is_audio_profile(profile_id);
+}
+
 static int is_direct_load_profile(vs_profile_id profile_id)
 {
-    return profile_id == VS_PROFILE_DIRECT_LOAD || profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS ||
-           is_audio_profile(profile_id);
+    return profile_id == VS_PROFILE_DIRECT_LOAD || is_graphics_profile(profile_id);
 }
 
 static int profile_exists(vs_profile_id profile_id)
@@ -614,11 +619,12 @@ vs_status vs_video_capability(vs_profile_id profile_id,
 vs_status vs_graphics_profile_get(vs_profile_id profile_id, vs_graphics_profile_info *out_info)
 {
     if (out_info == NULL) return VS_INVALID_ARGUMENT;
-    if (profile_id != VS_PROFILE_DIRECT_LOAD_GRAPHICS) return VS_UNSUPPORTED;
+    if (!is_graphics_profile(profile_id)) return VS_UNSUPPORTED;
     const vs_graphics_profile_info info = {
         .stage = VS_GRAPHICS_STAGE_COMPOSITION,
         .drawing_implemented = 1,
         .composition_implemented = 1,
+        .audio_available = (uint32_t)is_audio_profile(profile_id),
         .time_policy = VS_GRAPHICS_TIME_SYNTHETIC,
         .order_policy = VS_GRAPHICS_ORDER_INPUT_SMPC_CPU_DEVICE,
         .memory_policy = VS_GRAPHICS_MEMORY_LIVE_AFTER_CPU,
@@ -646,7 +652,7 @@ vs_status vs_graphics_profile_get(vs_profile_id profile_id, vs_graphics_profile_
 vs_status vs_instance_graphics_work_get(const vs_instance *instance, vs_graphics_work_info *out_info)
 {
     if (instance == NULL || out_info == NULL) return VS_INVALID_ARGUMENT;
-    if (instance->profile_id != VS_PROFILE_DIRECT_LOAD_GRAPHICS) return VS_UNSUPPORTED;
+    if (!is_graphics_profile(instance->profile_id)) return VS_UNSUPPORTED;
     *out_info = instance->graphics_work;
     return VS_OK;
 }
@@ -682,7 +688,7 @@ vs_status vs_instance_copy_video_frame(const vs_instance *instance,
         return VS_UNSUPPORTED;
     }
 
-    const uint8_t *published = instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS ?
+    const uint8_t *published = is_graphics_profile(instance->profile_id) ?
         instance->graphics_frames[instance->graphics_published] : instance->video_frame;
     (void)memcpy(destination, published, VIDEO_FRAME_CAPACITY);
     *out_info = info;
@@ -892,7 +898,7 @@ static int vdp2_register_offset(uint32_t address, size_t size, size_t *out_offse
 
 static int vdp2_register_write_mask(const vs_instance *m, size_t offset, uint16_t *out_mask)
 {
-    if (m->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS) {
+    if (is_graphics_profile(m->profile_id)) {
         if (offset == 0xe0) {*out_mask=0x073f; return 1;}
         if (offset == 0xec) {*out_mask=0xffff; return 1;}
         if (offset == 0xf0) {*out_mask=0x7777; return 1;}
@@ -1224,7 +1230,7 @@ static const uint8_t *data_pointer(const vs_instance *instance, uint32_t address
                                   size_t size, int write)
 {
     if (is_direct_load_profile(instance->profile_id)) {
-        if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS) {
+        if (is_graphics_profile(instance->profile_id)) {
             const uint8_t *graphics=graphics_memory(instance,address,size);
             if (graphics && (!write || window_valid(address,size,0x05c00000,0x80000))) return graphics;
             if (!write && address == 0x05d00010 && size == 2) return instance->vdp1_registers+0x10;
@@ -1274,7 +1280,7 @@ static int write_guest_data(vs_instance *instance, uint32_t address, size_t size
 
     if (is_direct_load_profile(instance->profile_id)) {
         const uint8_t *ram_pointer = direct_load_ram_pointer(instance, address, size);
-        if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS) {
+        if (is_graphics_profile(instance->profile_id)) {
             if (address >= 0x05d00000 && address < 0x05d00100)
                 return graphics_register_write(instance,address,size,value);
             if (window_valid(address,size,0x05c00000,sizeof instance->vdp1_vram)) {
@@ -1396,7 +1402,7 @@ vs_status vs_instance_read_memory(const vs_instance *instance,
     source=is_direct_load_profile(instance->profile_id) ?
            direct_load_ram_pointer(instance, address, size) :
            data_pointer(instance,address,size,0);
-    if (!source && instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS)
+    if (!source && is_graphics_profile(instance->profile_id))
         source=graphics_memory(instance,address,size);
     if (source == NULL) return VS_INVALID_ARGUMENT;
     if (size != 0U) {
@@ -1561,8 +1567,9 @@ range_fault:
 static int terminal_waiting(const vs_instance *instance)
 {
     if (!instance->cpus[0].waiting_for_interrupt) return 0;
-    if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS)
-        return instance->input_count == 0 && !instance->smpc_pending && !graphics_pending(instance);
+    if (is_graphics_profile(instance->profile_id))
+        return instance->input_count == 0 && !instance->smpc_pending && !graphics_pending(instance) &&
+               !scsp_busy(&instance->scsp);
     if (instance->profile_id!=VS_PROFILE_SHARED_DIAGNOSTIC) return 1;
     return instance->cpus[1].waiting_for_interrupt &&
            instance->input_count==0 && !instance->transfer_pending;
@@ -1584,7 +1591,7 @@ vs_status vs_instance_advance(vs_instance *instance,
         (shared && 2*tick_budget>UINT64_MAX-instance->instructions) ||
         (direct_load && tick_budget>UINT64_MAX-instance->instructions)) return VS_OVERFLOW;
     /* Full potential work preflight precedes every stop path; counts stay actual. */
-    if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS &&
+    if (is_graphics_profile(instance->profile_id) &&
         (tick_budget > UINT64_MAX-instance->graphics_work.total_cpu_attempts ||
          tick_budget > UINT64_MAX-instance->graphics_work.total_device_units)) return VS_OVERFLOW;
     /* Profile 5 FIFO preflight: worst-case new frames must fit before any mutation. */
@@ -1592,7 +1599,7 @@ vs_status vs_instance_advance(vs_instance *instance,
         return VS_NOT_READY;
     result.requested_ticks=tick_budget;
     result.stop_reason=VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
-    if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS)
+    if (is_graphics_profile(instance->profile_id))
         instance->graphics_work.last_device_units=0;
     if (tick_budget!=0) {
         if (!instance->image_loaded) result.stop_reason=VS_ADVANCE_STOP_NO_IMAGE;
@@ -1633,7 +1640,7 @@ vs_status vs_instance_advance(vs_instance *instance,
                     break;
                 }
             }
-            if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS &&
+            if (is_graphics_profile(instance->profile_id) &&
                 instance->fault.kind == VS_GUEST_FAULT_NONE) graphics_step(instance);
             ++instance->diagnostic_ticks;
             /* After the tick's CPU, SMPC and graphics work; a faulting tick still counts. */
@@ -1661,7 +1668,7 @@ vs_status vs_instance_advance(vs_instance *instance,
         result.fault_cpu_valid=shared?1U:0U;
         result.fault_cpu=shared?instance->fault_cpu:0U;
     }
-    if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS) {
+    if (is_graphics_profile(instance->profile_id)) {
         instance->graphics_work.last_cpu_attempts = result.consumed_instructions;
         instance->graphics_work.total_cpu_attempts += result.consumed_instructions;
     }
