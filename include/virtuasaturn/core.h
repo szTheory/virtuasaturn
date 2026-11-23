@@ -375,11 +375,11 @@ vs_status vs_instance_advance(vs_instance *instance,
                               uint64_t tick_budget,
                               vs_advance_result *out_result);
 /*
- * Copies the latest completed profile-3 or profile-4 frame into caller storage.
+ * Copies the latest completed profile-3, 4 or 5 frame into caller storage.
  * RGB555 uses Saturn bit fields B[14:10], G[9:5], R[4:0], with bit 15 clear,
  * packed big-endian at 320x224 and 640 bytes per row. frame_id counts each
- * 1024 cumulative attempted dispatches for profile 3; profile 4 increments it
- * once after a complete charged composition. These synthetic boundaries are
+ * 1024 cumulative attempted dispatches for profile 3; profiles 4 and 5 increment
+ * it once after a complete charged composition. These synthetic boundaries are
  * not Saturn cycles, V blank, or calibrated display timing. The destination's
  * first 143360 bytes and out_info must be disjoint. Invalid/unavailable/
  * unsupported requests preserve both outputs and machine state.
