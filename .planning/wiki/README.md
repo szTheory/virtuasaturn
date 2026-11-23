@@ -1,0 +1,11 @@
+# Planning wiki (project second brain)
+
+High-signal, provenance-tagged distillations that outlive a session. Not a spec and not a source of record: each page links the files and sources it came from and says how fresh it is. Re-read primary sources before turning anything here into a requirement or support claim (see root AGENTS.md).
+
+| Page | Purpose |
+|---|---|
+| [milestone-scoping-protocol.md](milestone-scoping-protocol.md) | Standing owner-directed procedure for scoping every new milestone |
+| [rolling-priorities.md](rolling-priorities.md) | Near/mid/long-term route candidates, ordering rationale and change triggers |
+| [route-takeaways-2026-11.md](route-takeaways-2026-11.md) | Facts, gaps and unknowns found while researching the v1.3 candidate routes |
+
+Conventions: label each claim `[S]` source fact, `[O]` project observation, `[I]` inference/recommendation, `[U]` unknown, `[D]` owner decision. Every page ends with a Provenance line (inputs, date, confidence). Update a page in place when evidence changes and note the date; do not append duplicates. Never record protected content, private paths or credentials.

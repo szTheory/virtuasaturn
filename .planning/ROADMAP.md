@@ -81,6 +81,15 @@ Phase 15 research resolves the source questions the engine depends on: the main-
 
 Host status text must stay accurate per profile. The current "silent" host label must not appear for profile 5, and must not change for profiles 1–4.
 
+## Rolling priorities
+
+Researched recommendations, not commitments; each milestone is rescoped per the [scoping protocol](wiki/milestone-scoping-protocol.md) and needs owner approval. Detail, ratings and change triggers: [wiki/rolling-priorities.md](wiki/rolling-priorities.md).
+
+- **Now:** v1.3 SCSP PCM audio (Phases 15–18).
+- **Near:** v1.4 machine fidelity thin slice (SH-2 ISA completeness, interrupts/exceptions, minimal SCU interrupt controller); v1.5 indexed-color graphics (CRAM, palette sprites, command-list control). May swap.
+- **Mid:** 68000 sound CPU and driver-style audio; VDP2 second plane/rotation, SCU DMA, timing model; boot/media Tier 0 (authored disc, area code, open HLE boot).
+- **Long / owner-gated:** guest-visible CD block and backup memory; retail boot, compatibility, other hosts, hardware timing, LibFuturo adoption, license/publication/release.
+
 ## Execution and Verification Constraints
 
 - Background launch is standing policy. Automated runs never play through speakers or take focus; offline rendering is the automated playback path, and a timeout never authorizes activation. Phases 15–17 use headless checks.

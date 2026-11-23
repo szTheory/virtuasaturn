@@ -152,6 +152,22 @@ research recommendations. `$gsd-autonomous` remains the next execution entry
 point; this approval does not renew closed repair allowances or authorize
 foreground testing, protected assets, hardware, publication or paid services.
 
+## Owner standing instruction — milestone scoping protocol, 2026-11-23
+
+For every new milestone, scope it automatically without being asked: clean and
+reconcile the boundary, enumerate candidate routes and decision points, fan out
+bounded subagent research (stop at diminishing returns), apply every relevant
+stakeholder/technical lens with pros, cons, tradeoffs, patterns, antipatterns
+and lessons learned, prefer reputable primary sources (other products as
+non-authoritative cross-checks), run an adversarial pass, and synthesize one
+coherent set of recommendations. Then ask the owner to approve scope and roadmap
+before committing the milestone start. Refresh the rolling near/mid/long-term
+priorities and record high-signal takeaways with provenance in the planning wiki.
+Prefer small copy-paste over a new dependency; run cheap consistency checks before
+long suites and look for bottlenecks. Full procedure:
+[wiki/milestone-scoping-protocol.md](wiki/milestone-scoping-protocol.md). This
+adds no rights, hardware, publication, paid-service or budget authority.
+
 ## Efficiency correction — 2026-11-10
 
 After the owner questioned elapsed time beyond four hours, inspection found
