@@ -1,4 +1,5 @@
 #include "virtuasaturn/core.h"
+#include "scsp.h"
 
 #include <stddef.h>
 #include <stdlib.h>
@@ -90,6 +91,7 @@ struct vs_instance {
     uint32_t media_pending;
     uint32_t media_ready;
     uint8_t media_bytes[VS_MEDIA_SECTOR_BYTES * VS_MEDIA_REQUEST_SECTORS];
+    vs_scsp scsp;
 };
 
 static const vs_profile_info direct_diagnostic_profile = {
@@ -106,9 +108,15 @@ static const vs_profile_info direct_diagnostic_profile = {
     UINT32_C(0)
 };
 
+static int is_audio_profile(vs_profile_id profile_id)
+{
+    return profile_id == VS_PROFILE_DIRECT_LOAD_AUDIO;
+}
+
 static int is_direct_load_profile(vs_profile_id profile_id)
 {
-    return profile_id == VS_PROFILE_DIRECT_LOAD || profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS;
+    return profile_id == VS_PROFILE_DIRECT_LOAD || profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS ||
+           is_audio_profile(profile_id);
 }
 
 static int profile_exists(vs_profile_id profile_id)
@@ -486,6 +494,7 @@ static void clear_execution_state(vs_instance *instance)
     (void)memset(instance->smpc_oreg, 0, sizeof(instance->smpc_oreg));
     instance->transfer = (vs_scu_transfer){0};
     instance->transfer_pending = 0;
+    scsp_reset(&instance->scsp);
 }
 
 static void record_fault(vs_instance *instance,
@@ -557,9 +566,12 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
         out_info->peripherals = "diagnostic logical pad latch; physical peripherals unqualified";
         out_info->media = "bounded copied authored blocks through native API; no guest CD device or disc boot";
     } else if (is_direct_load_profile(profile_id)) {
-        out_info->name = profile_id == VS_PROFILE_DIRECT_LOAD ?
-            "direct-load-sh2-tracer" : "direct-load-vdp1-graphics";
-        out_info->machine = "Sega Saturn target; master SH-2 instruction subset; hardware unqualified";
+        out_info->name = profile_id == VS_PROFILE_DIRECT_LOAD ? "direct-load-sh2-tracer" :
+            is_audio_profile(profile_id) ? "direct-load-scsp-audio" : "direct-load-vdp1-graphics";
+        out_info->machine = is_audio_profile(profile_id) ?
+            "Sega Saturn target; master SH-2 instruction subset; main-side SCSP PCM seam with the "
+            "68000 held in reset (documented-capability-only); hardware unqualified" :
+            "Sega Saturn target; master SH-2 instruction subset; hardware unqualified";
         out_info->revision = "board revision unqualified";
         out_info->area = "area code unqualified";
         out_info->video_timing = "NTSC/PAL timing unqualified";
@@ -696,22 +708,68 @@ vs_status vs_audio_capability(vs_profile_id profile_id,
     }
 
     *out_capability = unavailable;
+    if (is_audio_profile(profile_id)) {
+        *out_capability = (vs_audio_capability_info){
+            UINT32_C(1),
+            VS_AUDIO_FORMAT_S16,
+            VS_AUDIO_CHANNELS,
+            (uint32_t)VS_AUDIO_TICKS_PER_FRAME,
+            UINT32_C(1)
+        };
+    }
     return VS_OK;
 }
 
+/* Phase 15 profile 5 models no slot playback, sound CPU, DSP, FM, LFO, noise,
+ * DMA, timers, interrupts, exact envelope, interpolation, 18-bit DAC, hardware
+ * timing or alternate/reverse loop modes. */
+#define AUDIO_UNAVAILABLE_FEATURES (VS_AUDIO_UNAVAILABLE_SLOT_PLAYBACK | \
+    VS_AUDIO_UNAVAILABLE_SOUND_CPU | VS_AUDIO_UNAVAILABLE_DSP | VS_AUDIO_UNAVAILABLE_FM | \
+    VS_AUDIO_UNAVAILABLE_LFO | VS_AUDIO_UNAVAILABLE_NOISE | VS_AUDIO_UNAVAILABLE_DMA | \
+    VS_AUDIO_UNAVAILABLE_TIMERS | VS_AUDIO_UNAVAILABLE_INTERRUPTS | \
+    VS_AUDIO_UNAVAILABLE_EXACT_ENVELOPE | VS_AUDIO_UNAVAILABLE_INTERPOLATION | \
+    VS_AUDIO_UNAVAILABLE_DAC_18BIT | VS_AUDIO_UNAVAILABLE_HARDWARE_TIMING | \
+    VS_AUDIO_UNAVAILABLE_ALTERNATE_LOOP)
+
 vs_status vs_audio_profile_get(vs_profile_id profile_id, vs_audio_profile_info *out_info)
 {
-    (void)profile_id;
     if (out_info == NULL) return VS_INVALID_ARGUMENT;
-    return VS_UNSUPPORTED;
+    if (!is_audio_profile(profile_id)) return VS_UNSUPPORTED;
+    const vs_audio_profile_info info = {
+        .format = VS_AUDIO_FORMAT_S16,
+        .channels = VS_AUDIO_CHANNELS,
+        .time_policy = VS_AUDIO_TIME_SYNTHETIC,
+        .unavailable_features = AUDIO_UNAVAILABLE_FEATURES,
+        .ticks_per_frame = VS_AUDIO_TICKS_PER_FRAME,
+        .fifo_capacity_frames = VS_AUDIO_FIFO_FRAMES,
+        .read_frames_per_call = VS_AUDIO_READ_FRAMES_PER_CALL,
+        .frames_per_advance = VS_AUDIO_FRAMES_PER_ADVANCE
+    };
+    *out_info = info;
+    return VS_OK;
 }
 
 vs_status vs_instance_audio_read(vs_instance *instance, int16_t *destination,
                                  size_t capacity_frames, vs_audio_read_info *out_info)
 {
-    (void)capacity_frames;
+    vs_audio_read_info info;
+    size_t checked_frames;
+
     if (instance == NULL || destination == NULL || out_info == NULL) return VS_INVALID_ARGUMENT;
-    return VS_UNSUPPORTED;
+    if (!is_audio_profile(instance->profile_id)) return VS_UNSUPPORTED;
+    /* Clamp before multiplying so the checked byte length cannot overflow. */
+    checked_frames = capacity_frames < (size_t)VS_AUDIO_READ_FRAMES_PER_CALL ?
+        capacity_frames : (size_t)VS_AUDIO_READ_FRAMES_PER_CALL;
+    if (output_ranges_overlap(destination, checked_frames * VS_AUDIO_BYTES_PER_FRAME,
+                              out_info, sizeof(*out_info))) {
+        return VS_INVALID_ARGUMENT;
+    }
+    if (capacity_frames < scsp_pending(&instance->scsp)) return VS_LIMIT_EXCEEDED;
+    info.frames = scsp_pending(&instance->scsp);
+    info.first_frame_id = scsp_first_frame_id(&instance->scsp);
+    if (info.frames != 0U) scsp_drain(&instance->scsp, destination);
+    *out_info = info;
+    return VS_OK;
 }
 
 vs_status vs_instance_reset(vs_instance *instance)
@@ -1529,6 +1587,9 @@ vs_status vs_instance_advance(vs_instance *instance,
     if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS &&
         (tick_budget > UINT64_MAX-instance->graphics_work.total_cpu_attempts ||
          tick_budget > UINT64_MAX-instance->graphics_work.total_device_units)) return VS_OVERFLOW;
+    /* Profile 5 FIFO preflight: worst-case new frames must fit before any mutation. */
+    if (is_audio_profile(instance->profile_id) && scsp_would_overflow(&instance->scsp, tick_budget))
+        return VS_NOT_READY;
     result.requested_ticks=tick_budget;
     result.stop_reason=VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
     if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS)
@@ -1575,6 +1636,8 @@ vs_status vs_instance_advance(vs_instance *instance,
             if (instance->profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS &&
                 instance->fault.kind == VS_GUEST_FAULT_NONE) graphics_step(instance);
             ++instance->diagnostic_ticks;
+            /* After the tick's CPU, SMPC and graphics work; a faulting tick still counts. */
+            if (is_audio_profile(instance->profile_id)) scsp_tick(&instance->scsp);
             ++result.consumed_ticks;
             if (instance->profile_id == VS_PROFILE_DIRECT_LOAD &&
                 instance->diagnostic_ticks % VIDEO_FRAME_QUANTUM == 0U) {

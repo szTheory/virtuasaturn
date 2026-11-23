@@ -1,4 +1,5 @@
 #include "../src/core.c"
+#include "../src/scsp.c"
 #include <stdio.h>
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr,"graphics_work_overflow:%d: %s\n",__LINE__,#c); return 0; } } while (0)

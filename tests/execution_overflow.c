@@ -1,4 +1,5 @@
 #include "../src/core.c"
+#include "../src/scsp.c"
 
 #include <stdio.h>
 #include <stdlib.h>
