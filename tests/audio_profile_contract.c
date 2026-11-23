@@ -435,6 +435,147 @@ static int check_lifecycle(void)
     return 1;
 }
 
+/* Composed profile-4 scene, ported with the same literals from
+ * graphics_profile_contract.c compose_scene(0x83e0) followed by SLEEP: VDP2
+ * composition config, three sprites, source and palette words, NBG0 cells and one
+ * erase/draw/swap. Inline literal pools keep every store on the public path. */
+#define FRAME_BYTES ((size_t)320*224*2)
+static size_t scene_size;
+static int scene_overflow;
+static void scene_op(uint16_t value)
+{
+    if (scene_size+2>IMAGE_BYTES) { scene_overflow=1; return; }
+    image_buffer[scene_size++]=(uint8_t)(value>>8);
+    image_buffer[scene_size++]=(uint8_t)value;
+}
+static void scene_imm(unsigned reg, uint32_t value)
+{
+    if (scene_size&3U) scene_op(9);
+    scene_op((uint16_t)(0xd000U|(reg<<8)|1)); scene_op(0xa003); scene_op(9); scene_op(9);
+    scene_op((uint16_t)(value>>16)); scene_op((uint16_t)value);
+}
+static void scene_put(uint32_t address, uint32_t value, unsigned width)
+{
+    scene_imm(1,address); scene_imm(0,value); scene_op((uint16_t)(0x2100U|width));
+}
+static void scene_sprite(unsigned record, uint16_t source, uint16_t size, uint16_t x, uint16_t y)
+{
+    const uint32_t a=0x05c00000U+record*32;
+    scene_put(a+4,0x0028,1); scene_put(a+8,source,1); scene_put(a+10,size,1);
+    scene_put(a+12,x,1); scene_put(a+14,y,1);
+}
+static size_t composed_scene(void)
+{
+    static const uint16_t offsets[]={0,0x10,0x12,0x20,0x28,0x78,0x7c,0xe0,0xf0,0xf8};
+    static const uint16_t values[]={0x8000,0x44ef,0xffff,0x0101,0x32,1,1,0x20,2,1};
+    static const uint16_t words[]={0x801f,0x8000,0,0x7fff,0x801f,0x7fff,1,1};
+    static const uint32_t cells[]={0x05e00004,0x05e00006,0x05e00008,0x05e0000a,0x05e0027c,0x05e0027e};
+    scene_size=0; scene_overflow=0;
+    for (unsigned i=0;i<10;++i) scene_put(0x05f80000U+offsets[i],values[i],1);
+    scene_sprite(0,0x100,0x0101,0,0); scene_sprite(1,0x110,0x0101,1,0); scene_sprite(2,0x120,0x0101,318,0);
+    scene_put(0x05c00060,0x8000,1);
+    for (unsigned i=0;i<8;++i) scene_put(0x05c00800+i*2,words[i],1);
+    scene_put(0x05c00880,0x83e00000,2); scene_put(0x05c00900,0x8000801f,2);
+    for (unsigned i=0;i<6;++i) scene_put(cells[i],0x4210,1);
+    scene_put(0x05d00000,0,1); scene_put(0x05d00006,0x83e0,1); scene_put(0x05d00008,0,1);
+    scene_put(0x05d0000a,0x0200,1); scene_put(0x05d00006,0x83e0,1); scene_put(0x05d00004,1,1);
+    for (unsigned i=0;i<128;++i) scene_op(9);
+    scene_put(0x05d00002,2,1);
+    for (unsigned i=0;i<8;++i) scene_op(9);
+    scene_put(0x05d00002,3,1);
+    scene_op(0x001b);
+    return scene_overflow ? 0 : scene_size;
+}
+
+/* Both copies must agree on status, metadata and every byte; returns the status. */
+static int same_frame(const vs_instance *a, const vs_instance *b, uint8_t *fa, uint8_t *fb, vs_status *out)
+{
+    vs_video_frame_info ia, ib;
+    memset(fa,0xa5,FRAME_BYTES); memset(fb,0xa5,FRAME_BYTES);
+    memset(&ia,0x5a,sizeof ia); memset(&ib,0x5a,sizeof ib);
+    const vs_status sa=vs_instance_copy_video_frame(a,fa,FRAME_BYTES,&ia);
+    const vs_status sb=vs_instance_copy_video_frame(b,fb,FRAME_BYTES,&ib);
+    CHECK(sa==sb && (sa==VS_OK || sa==VS_NOT_READY));
+    CHECK(ia.width==ib.width && ia.height==ib.height && ia.row_stride_bytes==ib.row_stride_bytes &&
+          ia.frame_id==ib.frame_id && memcmp(fa,fb,FRAME_BYTES)==0);
+    *out=sa;
+    return 1;
+}
+
+static unsigned frame_word(const uint8_t *p, unsigned index) { return (unsigned)p[index*2]<<8|p[index*2+1]; }
+
+/* Profile 5 inherits profile-4 graphics: the same composed guest and chunk schedule
+ * give identical advance results, graphics work, VDP1 memory and a byte-identical
+ * published frame. A missed graphics site would leave profile 5 on the profile-3
+ * path (for example copying the blank profile-3 buffer). */
+static int check_profile4_inheritance(void)
+{
+    static const uint64_t chunks[]={4096,1,17,4096,511,2,31,4096};
+    static const unsigned first[]={0x1f,0x3e0,0x4210,0x4210,0x1f,0x4210,0,0};
+    static const struct { uint32_t address; size_t size; } windows[]={
+        {UINT32_C(0x05c00000),0x1000},{UINT32_C(0x05c80000),0x1000},{BASE,0x800}};
+    static uint8_t f4[FRAME_BYTES], f5[FRAME_BYTES], m4[0x1000], m5[0x1000];
+    vs_graphics_profile_info g4, g5, gs, before;
+    vs_graphics_work_info w4, w5;
+    vs_advance_result r4, r5;
+    vs_audio_read_info audio;
+    vs_status frame=VS_NOT_READY;
+    vs_instance *p4=NULL, *p5=NULL;
+    uint64_t frames=0;
+    unsigned calls=0;
+
+    const size_t size=composed_scene();
+    CHECK(size!=0);
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_GRAPHICS,&p4)==VS_OK && vs_instance_create(AUDIO,&p5)==VS_OK);
+    CHECK(load(p4,image_buffer,size) && load(p5,image_buffer,size));
+    do {
+        const uint64_t chunk=chunks[calls%8];
+        CHECK(++calls<4096);
+        memset(&r4,0xa5,sizeof r4); memset(&r5,0xa5,sizeof r5);
+        CHECK(vs_instance_advance(p4,chunk,&r4)==VS_OK && vs_instance_advance(p5,chunk,&r5)==VS_OK);
+        memset(&w4,0xa5,sizeof w4); memset(&w5,0xa5,sizeof w5);
+        CHECK(vs_instance_graphics_work_get(p4,&w4)==VS_OK && vs_instance_graphics_work_get(p5,&w5)==VS_OK &&
+              memcmp(&w4,&w5,sizeof w5)==0);
+        CHECK(memcmp(&r4,&r5,sizeof r5)==0 && r4.fault_kind==VS_GUEST_FAULT_NONE &&
+              (r4.stop_reason==VS_ADVANCE_STOP_BUDGET_EXHAUSTED ||
+               r4.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT));
+        CHECK(same_frame(p4,p5,f4,f5,&frame));
+        /* The profile-5 stream keeps its cadence beside the graphics work. */
+        CHECK(drain(p5,&audio) && audio.first_frame_id==frames);
+        frames+=audio.frames;
+    } while (r4.stop_reason!=VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(frames==r5.total_ticks/512 && w5.composition_pixels==71680 && w5.job==VS_GRAPHICS_JOB_CHANGED);
+
+    /* The published frame is the composed scene, not a blank buffer. */
+    CHECK(frame==VS_OK);
+    for (unsigned i=0;i<8;++i) CHECK(frame_word(f5,i)==first[i]);
+    CHECK(frame_word(f5,318)==0 && frame_word(f5,319)==0x1f && frame_word(f5,320)==0);
+    for (size_t i=0;i<sizeof windows/sizeof windows[0];++i) {
+        memset(m4,0xa5,sizeof m4); memset(m5,0x5a,sizeof m5);
+        CHECK(vs_instance_read_memory(p4,windows[i].address,m4,windows[i].size)==VS_OK &&
+              vs_instance_read_memory(p5,windows[i].address,m5,windows[i].size)==VS_OK &&
+              memcmp(m4,m5,windows[i].size)==0);
+    }
+    /* A finished scene stays terminal on both. */
+    CHECK(vs_instance_advance(p4,4096,&r4)==VS_OK && vs_instance_advance(p5,4096,&r5)==VS_OK &&
+          memcmp(&r4,&r5,sizeof r5)==0 && r5.consumed_ticks==0 &&
+          r5.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(vs_instance_destroy(&p4)==VS_OK && vs_instance_destroy(&p5)==VS_OK);
+
+    /* Profile 5 reports profile-4 graphics content plus audio; ids 1-3 and 99 refuse. */
+    memset(&g4,0x5a,sizeof g4); memset(&g5,0x5a,sizeof g5);
+    CHECK(vs_graphics_profile_get(VS_PROFILE_DIRECT_LOAD_GRAPHICS,&g4)==VS_OK && !g4.audio_available);
+    CHECK(vs_graphics_profile_get(AUDIO,&g5)==VS_OK && g5.audio_available==1);
+    g4.audio_available=1;
+    CHECK(memcmp(&g4,&g5,sizeof g5)==0);
+    for (int id=1;id<=3;++id) {
+        memset(&gs,0xa5,sizeof gs); memcpy(&before,&gs,sizeof gs);
+        CHECK(vs_graphics_profile_get((vs_profile_id)id,&gs)==VS_UNSUPPORTED && memcmp(&gs,&before,sizeof gs)==0);
+    }
+    CHECK(vs_graphics_profile_get((vs_profile_id)99,&gs)==VS_UNSUPPORTED && memcmp(&gs,&before,sizeof gs)==0);
+    return 1;
+}
+
 typedef struct { const char *name; int (*run)(void); } check_case;
 
 int main(int argc, char **argv)
@@ -448,6 +589,7 @@ int main(int argc, char **argv)
         {"stop_paths",check_stop_paths},
         {"preflight",check_preflight},
         {"lifecycle",check_lifecycle},
+        {"profile4_inheritance",check_profile4_inheritance},
     };
     const size_t count=sizeof cases/sizeof cases[0];
     int passed=1;

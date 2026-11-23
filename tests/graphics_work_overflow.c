@@ -17,12 +17,13 @@ static void literal(unsigned reg,uint32_t value)
 static void store(uint32_t address,uint32_t value)
 {literal(1,address);literal(0,value);emit(0x2100);}
 
-static int overflow_states(void)
+/* Profile 5 inherits the profile-4 graphics preflight through the graphics predicate. */
+static int overflow_states(vs_profile_id profile)
 {
     const uint8_t nop[]={0,9,0,0x1b};
     vs_instance *m=NULL, *before=malloc(sizeof *before);
     vs_advance_result result, sentinel;
-    CHECK(before && vs_instance_create(VS_PROFILE_DIRECT_LOAD_GRAPHICS,&m)==VS_OK);
+    CHECK(before && vs_instance_create(profile,&m)==VS_OK);
     /* Full-request preflight must precede no image, runnable, sleep and fault. */
     for(unsigned state=0;state<5;++state) for(unsigned counter=0;counter<4;++counter) {
         CHECK(vs_instance_load_direct(m,nop,sizeof nop,BASE,BASE)==VS_OK);
@@ -124,7 +125,8 @@ static int composition_numerical_limits(void)
 
 int main(void)
 {
-    const int overflow=overflow_states(), sleep=sleeping_pending_work(), composition=composition_numerical_limits();
+    const int overflow=overflow_states(VS_PROFILE_DIRECT_LOAD_GRAPHICS) &&
+                       overflow_states(VS_PROFILE_DIRECT_LOAD_AUDIO), sleep=sleeping_pending_work(), composition=composition_numerical_limits();
     puts("TAP version 13\n1..3");
     printf("%s 1 - full budget overflow atomicity and exact integer limits\n",overflow?"ok":"not ok");
     printf("%s 2 - sleeping CPU drains real input and SMPC work\n",sleep?"ok":"not ok");
