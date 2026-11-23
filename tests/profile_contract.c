@@ -34,6 +34,7 @@ static int check_generation(const vs_instance *instance, uint64_t expected)
 static int check_preserved_ordinals_and_metadata(void)
 {
     CHECK(VS_PROFILE_DIRECT_DIAGNOSTIC==1 && VS_PROFILE_SHARED_DIAGNOSTIC==2 && VS_PROFILE_DIRECT_LOAD==3);
+    CHECK(VS_PROFILE_DIRECT_LOAD_GRAPHICS==4 && VS_PROFILE_DIRECT_LOAD_AUDIO==5);
     CHECK(VS_OK==0 && VS_INVALID_ARGUMENT==1 && VS_UNSUPPORTED==2 && VS_OUT_OF_MEMORY==3 &&
           VS_LIMIT_EXCEEDED==4 && VS_OVERFLOW==5 && VS_NOT_READY==6);
     CHECK(VS_ADVANCE_STOP_BUDGET_EXHAUSTED==0 && VS_ADVANCE_STOP_NO_IMAGE==1 &&
@@ -41,7 +42,8 @@ static int check_preserved_ordinals_and_metadata(void)
     CHECK(VS_GUEST_FAULT_NONE==0 && VS_GUEST_FAULT_FETCH_ALIGNMENT==1 && VS_GUEST_FAULT_FETCH_RANGE==2 &&
           VS_GUEST_FAULT_DATA_ALIGNMENT==3 && VS_GUEST_FAULT_DATA_RANGE==4 && VS_GUEST_FAULT_UNKNOWN_OPCODE==5 &&
           VS_GUEST_FAULT_ILLEGAL_DELAY_SLOT==6 && VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION==7);
-    CHECK(VS_VIDEO_FORMAT_NONE==0 && VS_VIDEO_FORMAT_RGB555_BE==1 && VS_AUDIO_FORMAT_NONE==0);
+    CHECK(VS_VIDEO_FORMAT_NONE==0 && VS_VIDEO_FORMAT_RGB555_BE==1 && VS_AUDIO_FORMAT_NONE==0 &&
+          VS_AUDIO_FORMAT_S16==1);
     const char *const names[]={"direct-diagnostic","shared-machine-diagnostic","direct-load-sh2-tracer"};
     const char *const machines[]={
         "Sega Saturn target; bounded SH-2 diagnostic subset only; hardware unqualified",

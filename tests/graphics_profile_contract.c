@@ -58,6 +58,32 @@ static int metadata(void)
     CHECK(vs_audio_capability(VS_PROFILE_DIRECT_LOAD_GRAPHICS,&audio)==VS_OK &&
           !audio.available && audio.format==VS_AUDIO_FORMAT_NONE && !audio.channels &&
           !audio.cadence_numerator && !audio.cadence_denominator);
+    /* Profile 5 is profile 4 plus the SCSP stream seam: the same literal graphics
+     * fields with audio_available set, the same video and an S16 audio descriptor. */
+    CHECK(VS_PROFILE_DIRECT_LOAD_AUDIO == 5);
+    CHECK(vs_profile_get(VS_PROFILE_DIRECT_LOAD_AUDIO,&profile)==VS_OK);
+    CHECK(strcmp(profile.name,"direct-load-scsp-audio")==0);
+    memset(&info,0x5a,sizeof info);
+    CHECK(vs_graphics_profile_get(VS_PROFILE_DIRECT_LOAD_AUDIO,&info)==VS_OK);
+    CHECK(info.stage==2 && info.time_policy==0 && info.order_policy==0 && info.memory_policy==0 &&
+          info.register_policy==0);
+    CHECK(info.drawing_implemented==1 && info.composition_implemented==1 && info.audio_available==1 &&
+          !info.retail_ipl_available && !info.firmware_boot_available && !info.disc_boot_available &&
+          !info.interrupts_available && !info.hardware_timing_qualified);
+    CHECK(info.eventual_video_format==1 && info.surface_width==512 && info.surface_height==256 &&
+          info.visible_width==320 && info.visible_height==224);
+    CHECK(info.ticks_per_call==4096 && info.cpu_attempts_per_tick==1 &&
+          info.device_units_per_tick==1 && info.device_units_per_call==4096);
+    CHECK(info.command_records_per_list==256 && info.command_words_per_list==4096 &&
+          info.source_pixels_per_sprite==65536 && info.source_reads_per_list==131072 &&
+          info.drawing_writes_per_list==131072 && info.erase_pixels_per_transaction==131072 &&
+          info.composition_pixels_per_transaction==71680 && info.units_per_transaction==468992);
+    memset(&video,0x5a,sizeof video); memset(&audio,0x5a,sizeof audio);
+    CHECK(vs_video_capability(VS_PROFILE_DIRECT_LOAD_AUDIO,&video)==VS_OK && video.available==1 &&
+          video.format==VS_VIDEO_FORMAT_RGB555_BE && video.width==320 && video.height==224);
+    CHECK(vs_audio_capability(VS_PROFILE_DIRECT_LOAD_AUDIO,&audio)==VS_OK && audio.available==1 &&
+          audio.format==VS_AUDIO_FORMAT_S16 && audio.channels==2 &&
+          audio.cadence_numerator==512 && audio.cadence_denominator==1);
     memset(&info,0xa5,sizeof info); memcpy(&before,&info,sizeof info);
     for (int id=1;id<=3;++id) {
         CHECK(vs_graphics_profile_get((vs_profile_id)id,&info)==VS_UNSUPPORTED);
