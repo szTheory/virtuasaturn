@@ -43,4 +43,4 @@ No work or user action is required for this completed milestone. The owner acts 
 
 ## Session Continuity
 
-Paused at the owner's request. [Boundary handoff](.continue-here.md) and [structured handoff](HANDOFF.json) preserve context. Use `$gsd-resume-work` to review it; milestone status remains complete and a new scope still requires an owner decision. See [retrospective](RETROSPECTIVE.md) for lessons.
+Resumed 2026-11-23. The pause handoff was consumed and the project runtime switched from codex to claude (config commit `eb560fc`). Milestone status remains complete; the owner has asked to scope the next milestone. See [retrospective](RETROSPECTIVE.md) for lessons.
