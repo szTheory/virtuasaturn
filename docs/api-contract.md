@@ -16,18 +16,20 @@ query and destroy support all profiles.
 
 | Declaration | Status | Contract |
 |---|---|---|
-| `vs_instance_create` | Implemented | Creates one independent opaque lifecycle handle for `VS_PROFILE_DIRECT_DIAGNOSTIC`, `VS_PROFILE_SHARED_DIAGNOSTIC`, `VS_PROFILE_DIRECT_LOAD`, or `VS_PROFILE_DIRECT_LOAD_GRAPHICS`. `out_instance` must be writable and initially `NULL`. A null output pointer or occupied slot returns `VS_INVALID_ARGUMENT`; an unknown profile returns `VS_UNSUPPORTED`; allocation failure returns `VS_OUT_OF_MEMORY`. Every refusal leaves the output slot unchanged. Success publishes the handle only after initialization. |
+| `vs_instance_create` | Implemented | Creates one independent opaque lifecycle handle for `VS_PROFILE_DIRECT_DIAGNOSTIC`, `VS_PROFILE_SHARED_DIAGNOSTIC`, `VS_PROFILE_DIRECT_LOAD`, `VS_PROFILE_DIRECT_LOAD_GRAPHICS`, or `VS_PROFILE_DIRECT_LOAD_AUDIO`. `out_instance` must be writable and initially `NULL`. A null output pointer or occupied slot returns `VS_INVALID_ARGUMENT`; an unknown profile returns `VS_UNSUPPORTED`; allocation failure returns `VS_OUT_OF_MEMORY`. Every refusal leaves the output slot unchanged. Success publishes the handle only after initialization. |
 | `vs_instance_reset` | Implemented | A live handle clears the active profile's memory, registers, PC, loaded-image state, wait/fault/delay state and execution counters, then increments `reset_generation`. A null handle returns `VS_INVALID_ARGUMENT` and changes nothing. The unsigned generation counter wraps modulo 2^64; it is lifecycle metadata, not guest time. |
 | `vs_instance_get_state` | Implemented | Copies lifecycle metadata to caller-owned writable storage. A null handle or output pointer returns `VS_INVALID_ARGUMENT`; the output is unchanged on refusal. |
 | `vs_instance_load` | Implemented | Copies a nonempty, even-sized image of at most 4096 bytes into the 4096-byte diagnostic memory window. The caller keeps `bytes` readable for the call only; the core retains no caller pointer. The load address and entry must be even, and the entry must cover a full instruction inside the image. All bounds are checked before mutation. Success clears memory/registers/time/fault/wait, copies the image and starts at the entry while preserving `reset_generation`. Invalid arguments leave the prior runnable machine unchanged; an image over the named capacity returns `VS_LIMIT_EXCEEDED`. |
-| `vs_instance_load_direct` | Implemented | Available for profiles 3 and 4. Copies a nonempty, even-sized image of at most 65,536 bytes into canonical WorkRAM-H below the reserved stack. The entry must be even and contain a complete instruction in the image. Pointer checks precede profile admission, then size-cap refusal, image-span validation and entry validation. Refusals preserve the complete current machine, including a pending delay slot. Success clears the profile's 1 MiB RAM and execution state, copies caller bytes, sets PC to the entry and R15 to `0x06100000`; R0–R14, PR, T and delay state start at zero while `reset_generation` is preserved. |
+| `vs_instance_load_direct` | Implemented | Available for direct-load profiles 3, 4 and 5. Copies a nonempty, even-sized image of at most 65,536 bytes into canonical WorkRAM-H below the reserved stack. The entry must be even and contain a complete instruction in the image. Pointer checks precede profile admission, then size-cap refusal, image-span validation and entry validation. Refusals preserve the complete current machine, including a pending delay slot. Success clears the profile's 1 MiB RAM and execution state, copies caller bytes, sets PC to the entry and R15 to `0x06100000`; R0–R14, PR, T and delay state start at zero while `reset_generation` is preserved. |
 | `vs_instance_read_memory` | Implemented | Copies a valid byte range from private profile memory. A null destination is allowed only for a valid zero-length read. Address/range and pointer errors return `VS_INVALID_ARGUMENT`; invalid requests write no caller bytes and change no machine state. Reads are byte-exact; guest longwords use big-endian layout. Direct-load zero-length reads accept a null destination at any mapped byte or the exact window endpoint. |
-| `vs_instance_advance` | Implemented | Accepts at most 4096 synthetic dispatch attempts per call. Every attempted instruction, including a delay-slot instruction, fault, or `SLEEP`, consumes one tick; these are not SH-2 cycles or Saturn timing. Full-request tick and applicable instruction-counter overflow are checked before machine or result mutation and return `VS_OVERFLOW`; oversized budgets return `VS_LIMIT_EXCEEDED`. Other preflight refusals return a `vs_status` and preserve the result. A valid request returns exact requested/consumed/total ticks and an applicable profile stop reason: budget exhausted, no image, waiting for interrupt, or guest fault. Zero budget is a valid no-op; positive work without an image reports `NO_IMAGE` with zero consumption. Waiting and fault stops are sticky and consume zero on later calls. Guest faults return `VS_OK` with typed cause and explicit PC/opcode/address validity flags; earlier committed instructions remain observable. |
+| `vs_instance_advance` | Implemented | Accepts at most 4096 synthetic dispatch attempts per call. Every attempted instruction, including a delay-slot instruction, fault, or `SLEEP`, consumes one tick; these are not SH-2 cycles or Saturn timing. Full-request tick and applicable instruction-counter overflow are checked before machine or result mutation and return `VS_OVERFLOW`; oversized budgets return `VS_LIMIT_EXCEEDED`. Other preflight refusals return a `vs_status` and preserve the result. A valid request returns exact requested/consumed/total ticks and an applicable profile stop reason: budget exhausted, no image, waiting for interrupt, or guest fault. Zero budget is a valid no-op; positive work without an image reports `NO_IMAGE` with zero consumption. Waiting and fault stops are sticky and consume zero on later calls. Guest faults return `VS_OK` with typed cause and explicit PC/opcode/address validity flags; earlier committed instructions remain observable. Profile 5 also returns `VS_NOT_READY` before any mutation when the audio FIFO could overflow; see [Profile 5 audio stream seam](#profile-5-audio-stream-seam-phase-15). |
 | `vs_instance_destroy` | Implemented | Requires a writable slot containing either `NULL` or a live handle owned by the caller. A null slot is invalid; a null handle is an idempotent success; a live handle is freed and its slot set to `NULL`. It cannot detect a forged, dangling, aliased, or concurrently used handle. |
 | `vs_profile_get` | Implemented | Copies the requested named diagnostic profile fields. Text pointers refer to immutable static strings borrowed for the process lifetime. A null output returns `VS_INVALID_ARGUMENT`; an unknown profile returns `VS_UNSUPPORTED`; refusals preserve caller storage. |
-| `vs_video_capability` | Implemented | Profile 3 reports `available=1`, `VS_VIDEO_FORMAT_RGB555_BE`, 320×224. Profiles 1/2 retain unavailable video: `available=0`, `VS_VIDEO_FORMAT_NONE`, zero dimensions (unknown/inapplicable metadata). Null output precedes unknown-profile refusal; refusals preserve the descriptor. |
-| `vs_instance_copy_video_frame` | Implemented | Copies the latest completed profile-3 frame and metadata into disjoint caller storage. Profile 4 validates pointers/capacity/overlap then returns NOT_READY in its baseline stage. The exact format, validation order, timing and lifecycle contract follows under Guest-configured raw frames. |
-| `vs_audio_capability` | Implemented | Reports unavailable raw audio: `available=0`, format `VS_AUDIO_FORMAT_NONE`, channel count and cadence numerator/denominator zero. These zeros mean unknown or inapplicable metadata; no silence, samples, or timing are produced. Refusals preserve the descriptor. |
+| `vs_video_capability` | Implemented | Direct-load profiles 3, 4 and 5 report `available=1`, `VS_VIDEO_FORMAT_RGB555_BE`, 320×224. Profiles 1/2 retain unavailable video: `available=0`, `VS_VIDEO_FORMAT_NONE`, zero dimensions (unknown/inapplicable metadata). Null output precedes unknown-profile refusal; refusals preserve the descriptor. |
+| `vs_instance_copy_video_frame` | Implemented | Copies the latest completed frame of direct-load profiles 3, 4 and 5 and its metadata into disjoint caller storage. Profiles 4 and 5 validate pointers/capacity/overlap then return NOT_READY until a complete composition is published after reset or load. The exact format, validation order, timing and lifecycle contract follows under Guest-configured raw frames. |
+| `vs_audio_capability` | Implemented | Profile 5 reports `available=1`, `VS_AUDIO_FORMAT_S16`, 2 channels and cadence 512/1 (synthetic ticks per frame, not hardware timing). Profiles 1-4 keep unavailable raw audio: `available=0`, format `VS_AUDIO_FORMAT_NONE`, channel count and cadence numerator/denominator zero. These zeros mean unknown or inapplicable metadata; no silence, samples, or timing are produced. Refusals preserve the descriptor. |
+| `vs_audio_profile_get` | Implemented | Profile 5 only: copies the synthetic stream policy and unavailable-feature mask. A null output precedes the profile check; every other profile returns `VS_UNSUPPORTED`; refusals preserve the output. See [Profile 5 audio stream seam](#profile-5-audio-stream-seam-phase-15). |
+| `vs_instance_audio_read` | Implemented | Profile 5 consuming, all-or-nothing drain of interleaved S16 frames with a fixed refusal order; refusals preserve the FIFO, machine and both outputs. See [Profile 5 audio stream seam](#profile-5-audio-stream-seam-phase-15). |
 
 The implemented status values are `VS_OK`, `VS_INVALID_ARGUMENT`,
 `VS_UNSUPPORTED`, `VS_OUT_OF_MEMORY`, `VS_LIMIT_EXCEEDED`, `VS_OVERFLOW`, and
@@ -560,7 +562,7 @@ must identify its request, result, ownership, errors, and refusal guarantees.
 | Same-time ordering | Resolve events at the same guest tick with a fixed machine-defined priority and stable per-source order. Host wall-clock or callback arrival order must not decide guest behavior. Publish the concrete priority order and test ties before exposing timed subsystems. |
 | Logical input | Accept logical guest input, separate from physical-device mapping. Define when staged values become visible at guest-time boundaries, how simultaneous changes are ordered, and what malformed or unsupported samples preserve. A refusal leaves the prior staged and sampled input unchanged. |
 | Broader raw video | Preserve the implemented copied RGB555 contract above when adding other formats, geometry or field/interlace structure. Define new capacities and lifetimes before admission; unavailable output never fabricates a frame. |
-| Raw audio | Describe availability, sample format, channel count, exact cadence/rate, frames requested or produced, and required byte capacity. Check arithmetic and buffers before advancement or writes; unavailable output never fabricates samples or silence. |
+| Raw audio | Describe availability, sample format, channel count, exact cadence/rate, frames requested or produced, and required byte capacity. Check arithmetic and buffers before advancement or writes; unavailable output never fabricates samples or silence. Profile 5 implements this for its synthetic stream; see [Profile 5 audio stream seam](#profile-5-audio-stream-seam-phase-15). |
 | Media identity and sectors | Keep file access and disc parsing in the host. Identify inserted media and track layout explicitly. Define bounded sector requests by track/address/count, request identity, result bytes and guest-visible errors. Reject malformed, unsupported, short, or out-of-range results without partial output or state mutation. |
 | Future-profile reset | Define the reset state and treatment of media, sampled input, pending events, and output buffers for each future profile. The current direct-diagnostic reset behavior is listed in the implemented table above. |
 | Eject | Define the absent-media identity and the guest-visible device transition at the current guest-time boundary. A refusal preserves the prior media identity and machine state. The host performs no implicit file operation through the core. |
@@ -634,3 +636,50 @@ Source facts: [SMPC manual ST-169-R1](https://antime.kapsi.fi/sega/files/ST-169-
 contract, with no public interface freeze or broader SMPC accuracy claim.
 The [original fixture manifest](../tests/fixtures/smpc-pad/manifest.json)
 is the canonical source/tool/provenance and independent-oracle record.
+
+## Profile 5 audio stream seam (Phase 15)
+
+`VS_PROFILE_DIRECT_LOAD_AUDIO` (5), named `direct-load-scsp-audio`, is profile 4
+plus a main-side SCSP PCM seam with the 68000 held in reset
+(documented-capability-only). It inherits every profile-4 graphics path. All
+numeric policy, source classes and unknowns are in the
+[audio profile record](audio-profile.md); this section states the API contract.
+
+`vs_audio_profile_get` fills eight `vs_audio_profile_info` fields: `format`
+`VS_AUDIO_FORMAT_S16`, `channels` 2, `time_policy` `VS_AUDIO_TIME_SYNTHETIC`,
+`unavailable_features`, `ticks_per_frame` 512, `fifo_capacity_frames` 256,
+`read_frames_per_call` 256 and `frames_per_advance` 8. The counts are synthetic
+policy. `unavailable_features` holds fourteen `VS_AUDIO_UNAVAILABLE_*` bits, mask
+`0x3fff` in Phase 15, including `VS_AUDIO_UNAVAILABLE_ALTERNATE_LOOP` (0x2000) for
+the LPCTL reverse and alternating loop modes.
+
+`vs_instance_audio_read` consumes the FIFO. Samples are interleaved native-endian
+S16 left, right, and are idle zeros until Phase 16 slot playback. Success is
+all-or-nothing: it removes every pending frame, writes `frames * 4` bytes and
+`out_info`, whose `first_frame_id` counts frames since reset or load. An empty
+FIFO returns `VS_OK` with `frames=0`, `first_frame_id` equal to the next frame id
+and the destination untouched. Refusals, in this order, preserve the FIFO,
+instance, destination and `out_info`:
+
+1. NULL instance, destination (at every capacity) or `out_info`: `VS_INVALID_ARGUMENT`.
+2. Any other profile: `VS_UNSUPPORTED`.
+3. The destination's first `min(capacity_frames, 256) * 4` bytes overlap `out_info`: `VS_INVALID_ARGUMENT`.
+4. `capacity_frames` below the pending count: `VS_LIMIT_EXCEEDED`.
+
+`vs_instance_copy_video_frame` checks capacity before overlap. The drain reverses
+that because its capacity requirement depends on machine state (pending frames),
+so stateless argument validation (pointers, overlap) runs first; the video copy's
+capacity is a fixed constant.
+
+On profile 5, `vs_instance_advance` returns `VS_NOT_READY` before any state, tick,
+input or result mutation when pending + floor((carry + budget) / 512) > 256;
+drain, then retry. The check is conservative and request-based: it may refuse a
+request that would stop early, and the FIFO never overflows. It ranks after
+`VS_LIMIT_EXCEEDED` and every `VS_OVERFLOW` preflight, and `VS_LIMIT_EXCEEDED`
+still means only a budget over the tick cap.
+
+Per-tick order on profile 5: pending input delivery, SMPC command completion, the
+CPU instruction attempt, the graphics device step (skipped when that instruction
+faults), the diagnostic tick increment, then the audio frame clock, which emits
+one frame each time the carried count reaches 512. A faulting tick is still
+counted. The carry and FIFO are cleared by reset and every load.

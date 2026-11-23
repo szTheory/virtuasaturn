@@ -774,3 +774,21 @@ The ready status now matches a populated background frame. Independent PNG-byte 
 Integration review clarified comments naming the shared profile-3/4 SMPC path; C tokens and behavior were unchanged, while final package qualification rebinds the changed header bytes. The first sanitizer attempt after that rebuild reached 58.003729 seconds: build 4.305204 and CTest 53.376163, installed checks passed, 28 tests completed and no test failure was recorded before timeout. The process group was reaped and no live test/app or stale tracer-control input remained. One same-source sanitizer-only bounded retest passed 50.373188 seconds; native 37.726056 was reused. No bound, setup unit, oracle or source semantics changed.
 
 [Portable normalized observations and exact project-only captures](../.planning/milestones/v1.2-evidence/README.md) preserve this final evidence outside ignored build directories. Previous schema 3 acceptance 25.302024/55.041404 seconds preceded only the comment clarification; these final table hashes supersede it.
+
+## Phase 15 audio stream seam delta
+
+Observed, as headless software predicates: the `audio_profile_contract` CTest's
+public-API C assertions cover profile-5 identity, capability 512/1, profile info
+and mask `0x3fff`, the drain refusal order, floor(ticks/512) idle frames across
+partitions and fault/SLEEP/no-image stops (with `--wrong-cadence` and
+`--wrong-total` negative controls), the advance `VS_NOT_READY` preflight,
+reset/load clearing and profile-4 graphics inheritance. Later in Phase 15 its
+runner adds the oracle cadence cross-check, fixture provenance and checks of the
+[audio profile record](audio-profile.md). The preserved `profile_contract`,
+`output_capabilities` and `graphics_profile_contract` owners keep profiles 1-4
+unchanged, and `graphics_work_overflow` also covers the profile-5 overflow preflight.
+
+Unobserved: slot playback, audible output, speaker or host playback, hardware
+accuracy and timing, sound-CPU behavior, and installed and native AppKit
+consumers of profile 5 (Phases 16-18). Phase 15 frames are idle zeros. No timing
+is measured or claimed in this delta.
