@@ -173,11 +173,11 @@ Cadence cross-check with the core (cheap, real): the C test prints `partition=<n
 | A4 | scsp.c textual include compiles clean under `-Werror` (not built this session) | 5 | Trivial rename fixes |
 | A5 | Slot register bit positions (+00 `0x1820`) derived MSB-first | 3 | Wrong literals; re-check against DISCUSS Q4 when writing the manifest |
 
-## Open Questions
-1. Refusal order: follow the locked list (overlap before short capacity) although the video copy order is the reverse (core.c:660 vs 663)? Recommendation: locked list, pinned by a test.
-2. AUD-15 asks for "scanned primary figures consulted"; the ST-077 scan is unobtainable. Recommendation: cite the HTML-archive figure GIFs actually opened (i073_01, i073_02, i074_01, i074_02, i042_01, i047_01 per DISCUSS) and mark the scan "not consulted", keeping the [U] list and the claim limit; planner should surface this to the owner if the literal wording is a gate.
-3. Add `src/scsp.*` to installed source identities now (recommended, one line) or defer to Phase 18.
-4. `vs_audio_profile_info` extra `ticks_per_frame` field and a `SLOT_PLAYBACK` unavailable bit (cleared in Phase 16) are discretionary; recommended for honesty about idle-only output.
+## Open Questions (RESOLVED)
+1. (RESOLVED: locked list, overlap first, pinned by a both-conditions test; 15-01 Task 1) Refusal order: follow the locked list (overlap before short capacity) although the video copy order is the reverse (core.c:660 vs 663)? Recommendation: locked list, pinned by a test.
+2. (RESOLVED: cite opened GIFs, scan 'not consulted', kept as an explicit open item surfaced at verification rather than an edit to REQUIREMENTS.md; 15-02/15-04) AUD-15 asks for "scanned primary figures consulted"; the ST-077 scan is unobtainable. Recommendation: cite the HTML-archive figure GIFs actually opened (i073_01, i073_02, i074_01, i074_02, i042_01, i047_01 per DISCUSS) and mark the scan "not consulted", keeping the [U] list and the claim limit; planner should surface this to the owner if the literal wording is a gate.
+3. (RESOLVED: add now; 15-01 Task 2) Add `src/scsp.*` to installed source identities now (recommended, one line) or defer to Phase 18.
+4. (RESOLVED: adopted; 15-01 interface block) `vs_audio_profile_info` extra `ticks_per_frame` field and a `SLOT_PLAYBACK` unavailable bit (cleared in Phase 16) are discretionary; recommended for honesty about idle-only output.
 
 ## Environment Availability
 | Dependency | Required by | Available | Version | Fallback |
