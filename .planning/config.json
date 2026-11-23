@@ -101,19 +101,24 @@
       "gsd-code-fixer": "high"
     }
   },
-  "resolve_model_ids": "omit",
+  "resolve_model_ids": false,
   "model_profile_overrides": {
+    "claude": {
+      "opus": "claude-opus-5-5",
+      "sonnet": "claude-sonnet-5-5",
+      "haiku": "claude-haiku-5-5"
+    },
     "codex": {
-      "opus": "gpt-6.1-sol",
+      "opus": "gpt-6.2-sol",
       "sonnet": "gpt-6-luna",
       "haiku": "gpt-6-luna"
     }
   },
-  "runtime": "codex",
+  "runtime": "claude",
   "granularity": "standard",
   "model_overrides": {
-    "gsd-executor": "gpt-6.1-sol",
-    "gsd-verifier": "gpt-6.1-sol",
-    "gsd-code-fixer": "gpt-6.1-sol"
+    "gsd-executor": "claude-opus-5-5",
+    "gsd-verifier": "claude-opus-5-5",
+    "gsd-code-fixer": "claude-opus-5-5"
   }
 }
