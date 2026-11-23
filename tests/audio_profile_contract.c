@@ -458,6 +458,12 @@ static void scene_put(uint32_t address, uint32_t value, unsigned width)
 {
     scene_imm(1,address); scene_imm(0,value); scene_op((uint16_t)(0x2100U|width));
 }
+#define READBACK UINT32_C(0x06020000)
+static void scene_get(uint32_t address, uint32_t destination, unsigned width)
+{
+    scene_imm(1,address); scene_op((uint16_t)(0x6010U|width));
+    scene_imm(1,destination); scene_op((uint16_t)(0x2100U|width));
+}
 static void scene_sprite(unsigned record, uint16_t source, uint16_t size, uint16_t x, uint16_t y)
 {
     const uint32_t a=0x05c00000U+record*32;
@@ -476,6 +482,9 @@ static size_t composed_scene(void)
     scene_put(0x05c00060,0x8000,1);
     for (unsigned i=0;i<8;++i) scene_put(0x05c00800+i*2,words[i],1);
     scene_put(0x05c00880,0x83e00000,2); scene_put(0x05c00900,0x8000801f,2);
+    /* Guest readbacks of VDP1 VRAM and EDSR into RAM (not in the ported scene) exercise the
+     * graphics data-read path, which the composed frame alone does not observe. */
+    scene_get(0x05c00800,READBACK,1); scene_get(0x05d00010,READBACK+2,1); scene_get(0x05c00880,READBACK+4,2);
     for (unsigned i=0;i<6;++i) scene_put(cells[i],0x4210,1);
     scene_put(0x05d00000,0,1); scene_put(0x05d00006,0x83e0,1); scene_put(0x05d00008,0,1);
     scene_put(0x05d0000a,0x0200,1); scene_put(0x05d00006,0x83e0,1); scene_put(0x05d00004,1,1);
@@ -513,7 +522,7 @@ static int check_profile4_inheritance(void)
     static const uint64_t chunks[]={4096,1,17,4096,511,2,31,4096};
     static const unsigned first[]={0x1f,0x3e0,0x4210,0x4210,0x1f,0x4210,0,0};
     static const struct { uint32_t address; size_t size; } windows[]={
-        {UINT32_C(0x05c00000),0x1000},{UINT32_C(0x05c80000),0x1000},{BASE,0x800}};
+        {UINT32_C(0x05c00000),0x1000},{UINT32_C(0x05c80000),0x1000},{BASE,0x800},{READBACK,0x10}};
     static uint8_t f4[FRAME_BYTES], f5[FRAME_BYTES], m4[0x1000], m5[0x1000];
     vs_graphics_profile_info g4, g5, gs, before;
     vs_graphics_work_info w4, w5;
@@ -556,6 +565,8 @@ static int check_profile4_inheritance(void)
               vs_instance_read_memory(p5,windows[i].address,m5,windows[i].size)==VS_OK &&
               memcmp(m4,m5,windows[i].size)==0);
     }
+    /* m5 now holds the readback window: the VRAM word and long reached the guest. */
+    CHECK(m5[0]==0x80 && m5[1]==0x1f && m5[4]==0x83 && m5[5]==0xe0 && m5[6]==0 && m5[7]==0);
     /* A finished scene stays terminal on both. */
     CHECK(vs_instance_advance(p4,4096,&r4)==VS_OK && vs_instance_advance(p5,4096,&r5)==VS_OK &&
           memcmp(&r4,&r5,sizeof r5)==0 && r5.consumed_ticks==0 &&
