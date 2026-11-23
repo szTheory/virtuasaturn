@@ -1,0 +1,147 @@
+# Profile 5 audio (SCSP PCM seam)
+
+Profile 5 (`VS_PROFILE_DIRECT_LOAD_AUDIO`, named `direct-load-scsp-audio`) is profile 4 plus a main-side, SH-2-driven SCSP PCM seam with the 68000 sound CPU held in reset. It is labeled documented-capability-only (D-12): at power-on the 68000 is off and the sound block is accessible from the main side [S SMPC p01_10, M p01_10], but no page says the slots run in that state. The SNDOFF remark at SMPC p02_30 discourages leaving sound RAM without main-side access for 0.5 s or more; that remark is recorded as a provenance caveat and is not modeled.
+
+Phase 15 frames are idle zeros. `available=1` means the stream exists; `VS_AUDIO_UNAVAILABLE_SLOT_PLAYBACK` says slot playback does not exist yet. `vs_audio_profile_info.unavailable_features` reports fourteen bits, all prefixed `VS_AUDIO_UNAVAILABLE_`: `SLOT_PLAYBACK` 0x0001, `SOUND_CPU` 0x0002, `DSP` 0x0004, `FM` 0x0008, `LFO` 0x0010, `NOISE` 0x0020, `DMA` 0x0040, `TIMERS` 0x0080, `INTERRUPTS` 0x0100, `EXACT_ENVELOPE` 0x0200, `INTERPOLATION` 0x0400, `DAC_18BIT` 0x0800, `HARDWARE_TIMING` 0x1000 and `ALTERNATE_LOOP` 0x2000. The Phase-15 mask is `0x3fff`. `VS_AUDIO_UNAVAILABLE_ALTERNATE_LOOP` covers the LPCTL reverse and alternating loop modes, which Phase 16 faults (D-13, AUD-08).
+
+## Synthetic stream policy
+
+`VS_AUDIO_TICKS_PER_FRAME` (512), `VS_AUDIO_FIFO_FRAMES` (256), `VS_AUDIO_FRAMES_PER_ADVANCE` (8) and `VS_AUDIO_READ_FRAMES_PER_CALL` (256) are synthetic model policy, labeled like the `VS_GRAPHICS_*` quotas (D-08, D-09). None is a hardware timing or an SCSP capacity.
+
+M p02_10 gives the SCSP clock as 22.5792 MHz and Fs as 44.1 kHz [S, carried from the discuss notes]. Their ratio, 512, is project arithmetic [I], not a figure the page states. A tick is one attempted SH-2 dispatch, so the equality with `VS_AUDIO_TICKS_PER_FRAME` is a coincidence, not a derivation. No 44.1 kHz output timing and no rate of 22.58 M instructions/s is claimed.
+
+The tick carry (ticks mod 512) is instance state cleared by reset and every load, so total frames equal floor(total ticks / 512) for any advance partition. Where frame production sits within a tick is stated once, in the [API contract](api-contract.md#profile-5-audio-stream-seam-phase-15).
+
+## Numeric-behavior record (AUD-15)
+
+Every source fact in this table is carried from the 2026-11-23 discuss research notes (15-DISCUSS-numeric-policy.md and 15-DISCUSS-source-access.md, Phase 15 planning records), pages accessed 2026-11-23, and was not re-read during Phase 15 execution. A source row claims only what those notes record. Source keys are listed under Sources consulted; `grp/` ids are figure GIFs. Manual material is Copyright SEGA 1997 and every Note is a paraphrase. Classes: `source-backed` (page text), `source-backed-figure` (stated only in a figure), `model-policy` (project choice), `inference` (project reasoning from sources), `unsupported-fault` (Phase 16 typed fault), `unknown`.
+
+| Behavior | Class | Source | Note | Provenance |
+|---|---|---|---|---|
+| `output_rate` | source-backed | M p02_10, p03_10, p04_fm1 | The output and resample rate is fixed at 44.1 kHz, one Fs period about 22.68 us. The synthetic stream does not claim this timing. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `scsp_clock` | source-backed | M p02_10 | The SCSP clock figure is 22.5792 MHz and Fs is 44.1 kHz. This is an SCSP clock, not an SH-2 clock. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `scsp_clock_512` | inference | M p02_10 | 22.5792 MHz / 44.1 kHz = 512 is project arithmetic, marked [I] in the discuss notes; the page does not state the factor. | project record |
+| `cadence` | model-policy | project policy | `VS_AUDIO_TICKS_PER_FRAME`: one stereo frame per 512 synthetic ticks. Its equality with `scsp_clock_512` is a coincidence, not a derivation. | project record |
+| `tick_carry` | model-policy | project policy | Ticks mod 512 carry across calls and are cleared by reset and every load; total frames are floor(total ticks / 512) for every partition and stop reason. | project record |
+| `fifo_capacity` | model-policy | project policy | 256-frame FIFO and 256-frame read bound; at most 8 new frames per 4096-tick advance. Not an SCSP buffer size. | project record |
+| `keyon_frame` | model-policy | project policy | A KYONEX store at 1-based tick ordinal T (since reset or load) first sounds in frame `f0 = (T-1)//512`; frames before f0 are [0,0], and frame f0 outputs sample index 0. Follows from the per-tick order in api-contract.md; to be confirmed in Phase 16. | project record |
+| `pitch_formula` | source-backed-figure | grp/i073_02, grp/i074_01, grp/i074_02 | The figures relate FNS to pitch: within one octave the frequency ratio is (1024+FNS)/1024, also given in cents as 1200 log2 of that ratio. The p04_25 text only points to the figures. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `oct_range` | source-backed | M p02_10, p04_25, grp/i073_01 | OCT is a 4-bit signed octave from -8 to +7. OCT=0 with FNS=0 plays at the source rate, and each OCT step is one octave (Fig 4.45). | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `oct_encoding` | inference | grp/i073_01 | Two's-complement encoding, so OCT bit 3 marks a negative octave, is inferred from the figure's Dh-to-3h ordering through 0. | project record |
+| `pitch_step` | model-policy | project policy | Each output sample advances the source position by (1024+FNS)/1024 x 2^OCT samples, derived from `pitch_formula` and the fixed output rate. The admitted subset gives integer steps 1, 2, 4 up to 128. | project record |
+| `pitch_admitted` | unsupported-fault | project policy | OCT >= 0 with FNS = 0 is admitted. FNS != 0 or OCT < 0 is a typed unsupported fault in v1.3 unless Phase 16 shows that an exact rational model fits (D-14). | project record |
+| `phase_accumulator` | unknown | M p04_fm1 | The page says the phase generator adds a constant increment each Fs but gives no widths. Accumulator width and increment truncation are unknown; no bit-exact phase claim is made. | project record |
+| `interpolation_existence` | source-backed | M p02_10, p04_fm2 | Resampling uses first-order interpolation, which is its own step in the slot pipeline. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `interpolation_weights` | unknown | M p02_10, p04_fm2 | Weight precision and rounding are not stated. | project record |
+| `interpolation_integer_step` | inference | M p02_10, p04_fm2 | At an integer step every interpolation weight is zero, so the stored sample is output whatever the rounding. The admitted pitch subset therefore needs no weights. | project record |
+| `tl_weights` | source-backed | M p04_24 | Table 4.18: each TL bit adds a fixed nominal attenuation, from -0.4 dB at bit 0 to -48 dB at bit 7, each about twice the previous; TL=0 is no attenuation and FFh is about -95.7 dB. Bit 4 is a nominal -6 dB weight, amplitude ratio 10^(-6/20), about 0.5012; the table's simplified ratio column prints 1/2. This row claims the nominal weight only, not an exact half. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `tl_bit4_half` | model-policy | project policy | The Phase 16 vector policy applies TL bit 4 as exact integer halving, `(x*256)//2` for an expanded 8-bit sample x, exact because the operand is a multiple of 256. Tolerance against the nominal -6 dB: ratio 0.5 vs 0.501187, a relative deviation of 0.24 percent or 0.021 dB, at most 20 LSB at the diagnostic's peak slot-1 input of 16384. Any claim stays relative gain within that tolerance. Evidence: discuss numeric-policy lines 21 and 40. | project record |
+| `level_power_of_two` | model-policy | project policy | Any other admitted 6 dB-multiple level step that vectors apply as a power of two (TL bits 5-7, DISDL steps, even DIPAN steps) uses exact shifts under the `tl_bit4_half` rule, deviating 0.021 dB per halving. TL bits 0-3 and odd DIPAN steps have no integer rule yet; Phase 16 (AUD-07) records one before any vector uses them. | project record |
+| `sdir_bypass` | source-backed | M p04_24 | SDIR=1 bypasses the EG, TL and amplitude LFO for that slot. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `disdl_steps` | source-backed | M p04_27 | Table 4.20: DISDL 0 mutes the direct output; values 1 to 7 rise from -36 dB to 0 dB in 6 dB steps, so 7 is unity. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `dipan_steps` | source-backed | M p04_27 | Table 4.21: bit 4 picks the attenuated side (0 attenuates left), and the low four bits attenuate that one side by 3 dB per step, down to muted at Fh; the other side stays at 0 dB, and 00h and 10h are centre. This is one-side attenuation, not constant power. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `mvol_endpoints` | source-backed | M p01_30, p04_12 | MVOL 0 gives no output and Fh is 0 dB, the normal setting. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `mvol_intermediate` | unsupported-fault | project policy | MVOL 1h to Eh has no recorded step values; Phase 16 faults them (D-16). | project record |
+| `unity_mapping` | model-policy | project policy | At all-unity settings (TL=0, EG 000h or SDIR=1, DISDL=7, DIPAN 00h or 10h, MVOL=Fh) the output equals the int16 sample unchanged. The source supports relative gain 1.0 only, not a full-scale or DAC level. | project record |
+| `eg_level_domain` | source-backed-figure | M p04_22, grp/i042_01 | The EG level is 10 bits: 000h is maximum level and 3FFh is silent (page text and the Fig 4.8 axis). | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `eg_rates` | source-backed | M p04_22 | Qualitative only: AR, D1R, D2R and RR run from 0 (minimal change per step) to 1Fh (maximum change); DL=0 is the loudest hold level and D2R=0 sustains. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `eg_timing` | unknown | M p04_22 | Time per rate step, key-rate scaling, EGHOLD hold time and whether rate 1Fh takes one sample are not stated. | project record |
+| `eg_stub` | model-policy | project policy | Admitted only as AR=1Fh, D1R=0, D2R=0, DL=0, RR=1Fh, KRS=Fh, EGHOLD=0, LPSLNK=0, or with SDIR=1. Full level from the key-on frame and silence from the frame after key-off; these one-frame edges are policy, not source timing (D-15). | project record |
+| `eg_other` | unsupported-fault | project policy | Every other EG setting with SDIR=0 is a typed fault in Phase 16 (D-15). | project record |
+| `mix_sum` | model-policy | project policy | Slot outputs after level and pan are summed per channel in int32 with no headroom scaling; the discuss notes record no mix arithmetic. | project record |
+| `mix_saturation` | unsupported-fault | project policy | The discuss notes record that the manual mentions clipping noise and no overflow protection on the mix stack, but the saturation arithmetic is unknown. The policy is therefore one slot or proven non-overflow sums, with a typed fault otherwise. The Phase 15 diagnostic keeps every sum at or below 16384 in magnitude, and Phase 16 (AUD-07) owns replacing this row with its saturating policy. | project record |
+| `rounding` | model-policy | project policy | Integer arithmetic only; any intermediate result truncates toward zero in int32. Diagnostic values are chosen so admitted gains are exact. | project record |
+| `loop_end` | inference | M p04_21 | LEA is exclusive (the sample at LEA is not output) and a normal loop wraps to LSA. The page defines LSA and LEA but not whether LEA itself is played; loop lengths stay multiples of the step so overshoot is never observable. | project record |
+| `loop_off_stop` | source-backed | M p04_21 | With LPCTL=0 playback ends when the read point reaches LEA; with a loop it ends at maximum attenuation after release. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `loop_off_silence` | model-policy | project policy | A slot whose loop-off playback has ended contributes zero until its next key-on. | project record |
+| `loop_modes_unadmitted` | unsupported-fault | M p04_21 | The page defines LPCTL 2 (reverse) and 3 (alternating) loops. Phase 16 faults them (D-13, AUD-08), and `VS_AUDIO_UNAVAILABLE_ALTERNATE_LOOP` reports them. | project record |
+| `pcm8_format` | source-backed | M p04_21 | PCM8B=0 selects 16-bit and PCM8B=1 selects 8-bit two's-complement samples. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `pcm8_expansion` | model-policy | project policy | An 8-bit sample x becomes the int16 value x*256 (shift left 8); the source does not state the expansion. | project record |
+| `sample_addressing` | source-backed | M p04_21 | SA is a byte address and must be even for 16-bit data; LSA and LEA count samples from SA. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `byte_order` | source-backed | M p01_10 | Table 1.1: in a 16-bit register or word the even address holds the high byte (big-endian, matching the 68000 layout). | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `access_width` | unsupported-fault | M p03_10, p01_10 | Aligned 16-bit main-side reads and writes only; byte, odd-address and long-word accesses are typed faults (D-10). Both pages prohibit byte access, p03_10 states word units only while p01_10 recommends word or long-word, and the long-word split order is unknown. | project record |
+| `meminit_gate` | model-policy | M p01_20 | Any other sound RAM or register access before the post-reset 0x0200 write to 0x25B00400 (MEM4MB=1, DAC18B=0, MVOL=0) is a typed fault. The page says operation is not guaranteed without that write and gives no reset values (D-11). | project record |
+| `common_register_fields` | source-backed | M p01_20, p04_12, p04_27, p04_29 | Tables 1.2 and 4.3: at +0x400, bit 9 is MEM4MB, bit 8 DAC18B, bits 7-4 the read-only VER and bits 3-0 MVOL; MEM4MB, DAC18B and MVOL are write-only. MEM4MB must be 1 in this system and DAC18B=0 selects the 16-bit DAC. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `sound_cpu_reset` | inference | SMPC p01_10, M p01_10, p01_20, p02_10 | Slots, EG and mixer are presumed to run with the 68000 held in reset because the SCSP is a separate LSI and the block is controllable from the main side. No page states it, so profile 5 is documented-capability-only (D-12). | project record |
+| `register_subset` | model-policy | project policy | PCM only: SSCTL=0, SBCTL=0, LPCTL off or normal loop, and no FM, LFO, DSP, noise, DMA, timer or interrupt enables; anything else is a typed fault (D-13). | project record |
+| `slot_register_stride` | source-backed | M p04_11, p01_10 | Slot n's registers start at 0x25B00000 + n x 0x20 on the main side (the sound-CPU register offset plus the main-side base), with 18 bytes used per slot. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `slot_bit_positions` | inference | M p04_21 to p04_27 | Field bit positions (for example KYONEX bit 12, KYONB bit 11, LPCTL bits 6-5 and PCM8B bit 4 at +00) are derived MSB-first from the layout tables; the pages do not state them as numbers. | project record |
+| `kyonex_all_slots` | source-backed | M p04_21 | Writing 1 to KYONEX in any slot applies key-on or key-off to every slot according to each slot's KYONB; the bit need not be written back to 0. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `write_only_reads` | source-backed | M p04_20 | Reading a write-only register or bit returns 0; reserved and read-only bits must be written as 0. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `sound_memory_map` | source-backed | M p01_10 | Table 1.1: 512 KB of sound RAM at 0x25A00000 to 0x25A7FFFF and control registers at 0x25B00000 to 0x25B00EE3, both through the cache-through alias. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+
+## Claim limit
+
+Only relative gain, period, loop position and silence are claimed. Absolute amplitude, timing (including 44.1 kHz output timing) and DAC output are not. Any claim outside those four appears only on a `source-backed` or `source-backed-figure` row, and a passing check establishes only what that check observes.
+
+## Sources consulted
+
+All pages and figures below were accessed 2026-11-23 during the discuss research. This record carries those notes; none was re-read during Phase 15 execution. Source: Sega Saturn SCSP and SMPC manual HTML archive, Copyright SEGA 1997, cited and paraphrased; no passage, table or figure is reproduced.
+
+| Key | Base | Pages or figures | Accessed |
+|---|---|---|---|
+| M | https://www.infochunk.com/saturn/segahtml_en/hard/scsp/hon/ (page + `.htm`) | p01_10, p01_20, p01_30, p02_10, p03_10, p04_10, p04_11, p04_12, p04_20 to p04_25, p04_27, p04_29, p04_fm1, p04_fm2 | 2026-11-23 |
+| SMPC | https://www.infochunk.com/saturn/segahtml_en/hard/smpc/hon/ (page + `.htm`) | p01_10, p02_30 | 2026-11-23 |
+| grp | https://www.infochunk.com/saturn/segahtml_en/hard/scsp/grp/ (id + `.gif`, opened as images) | i073_01 (Fig 4.45), i073_02, i074_01, i074_02, i042_01 (Fig 4.8), i047_01 (Fig 4.12) | 2026-11-23 |
+
+The discuss research also checked the archive's figure index (zumokuzi.htm) and found no EG rate table, MVOL table or interpolation arithmetic figure in the HTML set. The block diagrams i048_01 and i048_02 were not read for bit widths.
+
+The scanned ST-077-R2-052594 manual was not consulted: it was not obtainable, because one source site (a wiki) blocked automated fetch and no archived copy was found. Nothing here derives from it. Other emulators were not consulted.
+
+## Unknowns
+
+- Phase accumulator width and increment truncation.
+- EG rate tables: time per rate step, key-rate scaling effect, EGHOLD hold time, and whether AR=1Fh takes a single sample.
+- EG value to amplitude mapping (attenuation per EG step).
+- First-order interpolation weights and rounding, including 8-bit sample handling.
+- MVOL steps 1h to Eh.
+- Mix-stack and DAC saturation, and the 16-bit or 18-bit output truncation.
+- Register reset values (slot and common) and the VER read value.
+- Slot-register and sound-RAM mirroring beyond the map (registers past 0x25B00EE3, sound RAM past 512 KB).
+- Long-word access split order and atomicity, and the B-bus width of a long-word SH-2 access.
+- The effect of a byte access that happens anyway.
+- Sound RAM behavior while MEM4MB=0, and what fails after the SNDOFF 0.5 s no-access condition.
+- Whether the printed ST-077 figures differ from the 1997 HTML, which is a later edition (inference from copyright dates); the scan was not consulted.
+
+### Manual inconsistencies noted
+
+- Table 4.3 (M p04_12) prints the VER bit range as 7:5, while its layout and Table 1.2 imply 7:4.
+- The p01_20 text writes the common register address with a typo ("25B0040H"); Table 1.2 gives 25B00400/1.
+- The EGHOLD labels in Fig 4.8 look swapped relative to the p04_22 text.
+- The p04_24 text refers to a "Fig 4.50" for the TL bit-4 figure, whose caption is 4.44.
+
+## Open items
+
+- AUD-15 scanned-figure clause: scan not obtainable; clause not met literally; surfaced to owner at verification.
+
+The HTML figures listed under Sources consulted were used where the HTML text omits a formula, and the scanned figures were not consulted.
+
+## Phase 16 fault naming convention
+
+`VS_GUEST_FAULT_AUDIO_*` values will be appended after `VS_GUEST_FAULT_GRAPHICS_LIMIT` without renumbering any existing value. Phase 15 adds none, and Phase 16 adds only the values it uses (D-26).
+
+## Adversarial dispositions
+
+1. Profile 5 advertises available audio while Phase 15 emits only idle frames. Accepted because Phase 16 follows in the same milestone; `VS_AUDIO_UNAVAILABLE_SLOT_PLAYBACK`, the idle-zero assertions and this record say so.
+2. 512 invites reading as a hardware derivation and locks vectors to a timing model. Mitigated by one named constant, its policy label, the coincidence statement above and a cadence-parameterized oracle.
+3. A fault before the 0x0200 write may reject software that assumes defaults. Unobservable without hardware; kept as labeled policy (`meminit_gate`).
+4. The oracle is authored by the same project, so its independence is limited to sharing no code with the core. Stated limit; vectors derive from recorded source facts and policy, not core output.
+5. The all-or-nothing drain forces hosts to drain every advance. Acceptable for a bounded single-threaded core; the Phase 18 host owns pacing.
+
+## Executable preservation map
+
+Rows name actual headless CTest owners and `audio_profile_contract` TAP assertions. No installed or native test is part of this map.
+
+| Preserved or new observation | Exact executable owner |
+|---|---|
+| IDs 1-4: metadata, all-zero audio capability, audio getter and drain refusals with caller storage unchanged | `audio_profile_contract`: `check_preserved_profiles`; `profile_contract`; `output_capabilities` |
+| Profile-4 graphics fields; profile-5 graphics inheritance (same results, work, memory and copied frame) | `graphics_profile_contract`; `audio_profile_contract`: `check_profile4_inheritance`; `graphics_work_overflow` (profile-5 overflow preflight) |
+| Textual-include internals with `src/scsp.c` beside `src/core.c` | `smpc_contract`; `graphics_work_overflow`; `execution_overflow` |
+| Profile-5 identity, capability 512/1, profile info and mask `0x3fff`; first idle stream | `audio_profile_contract`: `check_profile5_identity`, `check_tracer_stream` |
+| Drain refusal order and atomicity | `audio_profile_contract`: `check_drain_refusals` |
+| floor(ticks/512) idle frames across partitions; fault, SLEEP and no-image stops | `audio_profile_contract`: `check_partitions`, `check_stop_paths`; `--wrong-cadence` and `--wrong-total` controls |
+| Advance `VS_NOT_READY` preflight before mutation | `audio_profile_contract`: `check_preflight` |
+| Reset and load clear the carry and FIFO | `audio_profile_contract`: `check_lifecycle` |
+| Oracle cadence cross-check, fixture provenance and this record | `audio_profile_contract` runner, added later in Phase 15 |
+
+Passing observations resolve these software predicates only. They establish no audible output, hardware timing or accuracy.
