@@ -14,7 +14,7 @@ The tick carry (ticks mod 512) is instance state cleared by reset and every load
 
 ## Numeric-behavior record (AUD-15)
 
-Every source fact in this table is carried from the 2026-11-23 discuss research notes (15-DISCUSS-numeric-policy.md and 15-DISCUSS-source-access.md, Phase 15 planning records), pages accessed 2026-11-23, and was not re-read during Phase 15 execution. A source row claims only what those notes record. Source keys are listed under Sources consulted; `grp/` ids are figure GIFs. Manual material is Copyright SEGA 1997 and every Note is a paraphrase. Classes: `source-backed` (page text), `source-backed-figure` (stated only in a figure), `model-policy` (project choice), `inference` (project reasoning from sources), `unsupported-fault` (Phase 16 typed fault), `unknown`.
+Every source fact in this table is carried from the 2026-11-23 discuss research notes (15-DISCUSS-numeric-policy.md and 15-DISCUSS-source-access.md, Phase 15 planning records), pages accessed 2026-11-23, and was not re-read during Phase 15 execution. A source row claims only what those notes record. Source keys are listed under Sources consulted; `grp/` ids are figure GIFs. Manual material is Copyright SEGA 1997 and every Note is a paraphrase. Classes: `source-backed` (page text), `source-backed-figure` (stated only in a figure), `model-policy` (project choice), `inference` (project reasoning from sources), `unsupported-fault` (Phase 16 typed fault), `unknown`. D-numbers are the Phase 15 context decisions (15-CONTEXT.md), numbered in document order; AUD-numbers are milestone requirements.
 
 | Behavior | Class | Source | Note | Provenance |
 |---|---|---|---|---|
