@@ -4,6 +4,17 @@
 
 VirtuaSaturn is a Sega Saturn emulator project with a portable C17 deterministic machine, explicit host boundary and evidence-backed named software profiles. The graphics profile executes bounded guest-driven normal RGB sprites, erase/draw/display ownership and atomic VDP1/NBG0 composition. Separate original diagnostic and playable guests establish public memory/state/full-frame behavior and input-driven ending/replay. Installed/relocated Release consumers and Prohibited/windowless production AppKit timer/view observations pass native and sanitizer qualification on the named macOS arm64 environment. Synthetic time and software capture do not establish Saturn hardware timing, retail boot, audio, physical input/scanout or broad compatibility. Market differentiation and LibFuturo fit remain candidates for future evidence, not established product claims.
 
+## Current Milestone: v1.3 Guest-driven SCSP audio
+
+**Goal:** Add a bounded, deterministic raw-audio path: an original SH-2 guest programs SCSP PCM slots through the main-side window, the core produces stereo S16 frames into a bounded FIFO with a consuming copy-out API, and the original graphics game gains guest-owned sound cues. Profiles 1–4 stay unchanged.
+
+**Target features:**
+- Profile 5 audio capability, stream seam, explicit synthetic ticks-per-frame cadence policy and original diagnostic provenance.
+- SCSP PCM slot engine with no 68000 sound CPU: key on/off, loops, pitch, level/master volume, saturating mix and typed faults for unsupported SCSP features.
+- Original audible guest, chunk-invariant raw audio/video/semantic equivalence, headless WAV/digest proof, installed public-consumer proof and background-safe (offline-rendered) host playback.
+
+**Owner decision:** Selected the Audio route on 2026-11-23 from four researched candidates (audio, indexed-color graphics, machine fidelity, boot/media); see [route research](research/v1.3-scope/). Continue numbering at Phase 15; v1.3 is a reversible engineering identifier. Excluded: 68000 execution, SNDON, SCSP DSP/FM/LFO/noise, DMA/timers/interrupts, exact EG curves, hardware timing, retail audio/SDK sound data. Existing rights, hardware, paid-service, publication and exhausted diagnostic-budget stops are unchanged.
+
 ## Completed Engineering Milestone: v1.0 Diagnostic Proof
 
 **Outcome:** The original direct/shared diagnostics and native media/refusal contract are independently reproduced through an installed and relocated public C package. All 24 scoped requirements are verified; the subsequent v1.1 milestone is also complete.
@@ -88,7 +99,7 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 ### Active
 
-No implementation remains in the approved milestone. No new milestone is active; the owner selects and authorizes its scope.
+v1.3 audio requirements (AUD-01..15) in [REQUIREMENTS.md](REQUIREMENTS.md); none implemented yet.
 
 ### Future Direction
 
@@ -150,11 +161,11 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 
 v1.2 is verified local engineering work: four phases, nine plans and 22 task elements satisfy all 18 requirements, all four current goals, three integration links and five end-to-end flows. Current native/sanitizer canonical checks passed 37.726056/50.373188 seconds under unchanged limits. Source, installed public header/archive, original fixtures and software captures have exact current identities; normalized observations survive ignored build replacement. Independent code/visual/integration reviews are clean and planned security mitigations are closed.
 
-The canonical C17 machine remains separate from host clocks/files/input mapping/presentation. Original guest code owns drawing/rules, ending and replay; copied Release/NDEBUG and Debug/instrumented observations remain distinct. No new runtime dependency, protected asset, mandatory LibFuturo integration or public release was added. See [milestone records](MILESTONES.md), [qualification](../docs/qualification.md) and [portable evidence](milestones/v1.2-evidence/README.md). Hardware timing, physical input/scanout, normal boot, audio and broader platforms remain unqualified. Existing rights, hardware/files, paid-service, license/visibility/publication/release and historical diagnostic stops remain. No new milestone is active.
+The canonical C17 machine remains separate from host clocks/files/input mapping/presentation. Original guest code owns drawing/rules, ending and replay; copied Release/NDEBUG and Debug/instrumented observations remain distinct. No new runtime dependency, protected asset, mandatory LibFuturo integration or public release was added. See [milestone records](MILESTONES.md), [qualification](../docs/qualification.md) and [portable evidence](milestones/v1.2-evidence/README.md). Hardware timing, physical input/scanout, normal boot, audio and broader platforms remain unqualified. Existing rights, hardware/files, paid-service, license/visibility/publication/release and historical diagnostic stops remain. v1.3 (audio) is the active milestone, started 2026-11-23.
 
 ## Evolution
 
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-11-11 after verified v1.2 local milestone completion*
+*Last updated: 2026-11-23 after starting milestone v1.3 (audio)*
