@@ -26,7 +26,8 @@ REQUIRED={"headless_interaction_record","lifecycle_headless","headless_diagnosti
 REQUIRED.update({"vdp1_diagnostic_baseline","vdp1_diagnostic_drawing","vdp1_diagnostic_contract",
     "graphics_profile_contract","graphics_work_overflow","graphics_legacy_game",
     "original_graphics_game_contract","installed_graphics_public",
-    "installed_graphics_contract","qualification_evidence_contract"})
+    "installed_graphics_contract","qualification_evidence_contract",
+    "audio_profile_contract"})
 if platform.system()=="Darwin":
     REQUIRED.add("appkit_background_smoke")
 
@@ -159,7 +160,8 @@ def main():
             require(native_record["status"]=="pass","appkit_evidence")
             report["appkit_background"]=dict(artifact="appkit-evidence.json",sha256=sha(build/"appkit-evidence.json"),
                 elapsed_seconds=native_record["elapsed_seconds"],identities=native_record["identities"])
-        files=["CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","src/core.c","src/headless.c",
+        files=["CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","src/core.c","src/scsp.c",
+               "src/scsp.h","src/headless.c",
                "include/virtuasaturn/core.h","scripts/check.sh","scripts/check.py",
                "scripts/build_sh2_tracer.py","scripts/sh2_admission.py",
                "tests/installed/CMakeLists.txt","tests/installed/consumer.c",
