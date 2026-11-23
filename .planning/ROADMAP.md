@@ -6,4 +6,98 @@
 - **v1.1 Rights-cleared playable Saturn route** — Phases 6–10, complete 2026-11-10. [Archive](milestones/v1.1-ROADMAP.md)
 - **v1.0 Diagnostic Proof** — Phases 1–5, complete 2026-11-10. [Archive](milestones/v1.0-ROADMAP.md)
 
-No milestone is active. The next phase number is 15 after the owner selects and authorizes a new milestone. Broader goals remain in [PROJECT.md](PROJECT.md); existing authority and qualification stops remain in [AUTONOMY.md](AUTONOMY.md). Local completion is not a software release or publication.
+Broader goals remain in [PROJECT.md](PROJECT.md); existing authority and qualification stops remain in [AUTONOMY.md](AUTONOMY.md). Local completion is not a software release or publication.
+
+## v1.3 — Guest-driven SCSP audio
+
+Active milestone, started 2026-11-23. Owner selected the Audio route from four researched candidates ([route research](research/v1.3-scope/), candidate [AUDIO.md](research/v1.3-scope/AUDIO.md)). Deliver a bounded, deterministic raw-audio path: an original SH-2 guest programs SCSP PCM slots through the main-side window with no 68000 sound CPU, the core produces stereo S16 frames into a bounded FIFO with a consuming copy-out API, and the original graphics game gains guest-owned sound cues. Profiles 1–4 stay unchanged. v1.3 is a local engineering identifier, not a software release.
+
+The 15 [requirements](REQUIREMENTS.md) (AUD-01..15) map to Phases 15–18. The sequence follows the candidate research: the stream seam, reference oracle and source/policy record come before the engine, so wrong-expectation controls exist before behavior does.
+
+## Phases
+
+- [ ] **Phase 15: Audio profile, stream seam and oracle provenance** - Discoverable profile 5 audio contract, partition-invariant consuming drain, source-vs-policy record and a core-independent reference oracle for an original diagnostic.
+- [ ] **Phase 16: SCSP PCM slot engine** - Guest-programmed sound RAM and slot registers produce bounded PCM playback, pitch, level and saturating mix, with typed faults for unsupported features.
+- [ ] **Phase 17: Original audible guest and headless proof** - Guest-owned game sound cues with chunk-invariant audio/video/semantic results and sensitive headless WAV/digest evidence.
+- [ ] **Phase 18: Installed and host playback qualification** - Packaged-consumer audio proof, background-safe offline host rendering and native/sanitizer acceptance.
+
+## Phase Details
+
+### Phase 15: Audio profile, stream seam and oracle provenance
+
+**Goal**: Public consumers can discover the profile 5 audio contract and drain a deterministic, partition-invariant frame stream, and independently authored expected audio exists for an original diagnostic before any SCSP behavior is implemented.
+**Depends on**: Phase 14 (completed v1.2)
+**Requirements**: AUD-01, AUD-02, AUD-03, AUD-15
+**Success Criteria** (what must be TRUE):
+  1. A public consumer obtains profile 5 identity, S16 stereo format, the exact ticks-per-frame cadence labeled as synthetic policy, FIFO capacity, per-call frame bound and unavailable features; an executable preservation table shows profiles 1–4 metadata and behavior unchanged.
+  2. Across regular, tiny and irregular advance partitions, the consuming drain returns exactly floor(ticks/cadence) frames in total; null, overlapping, short-capacity and would-overflow requests are refused with machine state and caller buffers unchanged, and an advance that could overflow the FIFO is refused before it starts.
+  3. A developer builds the original SH-2 audio diagnostic from recorded source and a provenance manifest; its waveform tables regenerate from a stated formula, and a reference generator that never imports the core emits the expected frame vectors that Phase 16 turns on.
+  4. A single numeric-behavior record classifies every SCSP behavior the slice uses (pitch, level, pan, envelope, interpolation) as source-backed, citing the primary text or scanned figure consulted, or as explicit model policy. Claims beyond relative gain, period, loop position and silence appear only where a source supports them.
+
+**Plans**: TBD
+
+Phase 15 research resolves the source questions the engine depends on: the main-CPU access-width conflict (p03_10 word-only vs p01_10 word/long), behavior before the post-reset 0x0200 write to 0x25B00400, whether slots run with the 68000 held in reset, the admitted register subset and the cadence value. Re-read primary sources; the candidate file is not a source of record. Put SCSP in its own translation unit rather than growing `core.c`. Add audio format values without renumbering existing ordinals.
+
+### Phase 16: SCSP PCM slot engine
+
+**Goal**: Guest code produces bounded PCM playback through admitted sound RAM and slot registers, and every behavior that is out of scope or unsupported produces a deterministic typed fault instead of partial output.
+**Depends on**: Phase 15
+**Requirements**: AUD-04, AUD-05, AUD-06, AUD-07, AUD-08
+**Success Criteria** (what must be TRUE):
+  1. Guest word accesses reach the 512 KiB sound RAM and admitted SCSP registers; byte, long, odd and unadmitted accesses produce the typed guest faults listed in a literal table; write-only registers read as zero; reset/reload clears sound RAM, registers and the FIFO, and a stale-state control confirms it.
+  2. Diagnostic slots using key on/off, start address, loop start/end, 8/16-bit PCM and loop-off/normal-loop modes produce output index sequences equal to hand-written expectations, including wrap and stop at loop end.
+  3. At octave/fraction zero, pitch advances one source sample per frame, and each non-negative octave advances an exact integer step. Fractional and negative-octave rates either stay within a stated tolerance of an ideal linear reference or produce a typed unsupported fault, measured by period against the manual's pitch examples.
+  4. Total-level bit weights and master-volume endpoints match ratio vectors, 32-slot mixing saturates rather than wrapping per clip vectors, and idle slots yield counted zero frames that consumers can tell apart from unavailable output.
+  5. Active FM, LFO, noise, alternate/reverse loops, DSP, DMA, timers, interrupt enables and SNDON/sound-CPU release each give a typed fault and publish no partial frame; mutation controls show that each fault check detects its target.
+
+**Plans**: TBD
+
+### Phase 17: Original audible guest and headless proof
+
+**Goal**: The original graphics game plays guest-owned sound cues, and its audio is reproducible, partition-invariant and verified headlessly with sensitive negative controls.
+**Depends on**: Phase 16
+**Requirements**: AUD-09, AUD-10, AUD-11
+**Success Criteria** (what must be TRUE):
+  1. Guest code drives collect, win and replay cues with no host synthesis, and raw-audio vectors at named checkpoints match literal expectations; a digest or non-silent buffer alone is not accepted.
+  2. Diagnostic cues are absent from gameplay, and the engine plays them without recognizing a particular fixture.
+  3. Equal logical input schedules produce equal audio, video and semantic results under regular and irregular advance partitions; reset/reload during or after a cue leaves no stale sound state.
+  4. A headless runner/consumer writes WAV and digest output, and the wrong-sample, truncation, FIFO-full and silent-guest controls each fail.
+
+**Plans**: TBD
+
+### Phase 18: Installed and host playback qualification
+
+**Goal**: Independent packaged consumers reproduce the audio expectations, the native host plays the FIFO through a background-safe offline path, and canonical checks accept the new route without weakening prior coverage.
+**Depends on**: Phase 17
+**Requirements**: AUD-12, AUD-13, AUD-14
+**Success Criteria** (what must be TRUE):
+  1. One installed/relocated public consumer reproduces the stream and game-audio expectations against the packaged canonical core, reusing the existing package and process controls without duplicate setup.
+  2. Automated AppKit host runs drain the FIFO into offline rendering with no speaker output and no focus change. Rendered frames equal produced frames, underruns and overruns are counted, and live speaker playback stays owner-optional.
+  3. Native and sanitizer canonical checks pass under unchanged time limits, consolidating duplicate work where needed and never raising a bound without a measured reason; stage costs and coverage dispositions are retained.
+  4. Qualification records state that speaker audibility, hardware accuracy and sound-CPU behavior remain unobserved.
+
+**Plans**: TBD
+**UI hint**: yes
+
+Host status text must stay accurate per profile. The current "silent" host label must not appear for profile 5, and must not change for profiles 1–4.
+
+## Execution and Verification Constraints
+
+- Background launch is standing policy. Automated runs never play through speakers or take focus; offline rendering is the automated playback path, and a timeout never authorizes activation. Phases 15–17 use headless checks.
+- Preserve profiles 1–4 IDs, fixture behavior and existing refusal/accounting contracts. Keep one canonical deterministic machine separate from host clocks, audio devices, threads, resampling and pacing. Add no runtime dependency to the core; host playback may use a macOS system framework only.
+- Cadence is explicit synthetic policy (ticks are attempted SH-2 dispatches), not 44.1 kHz hardware timing. Later interrupt/timing work may invalidate recorded vectors. Each audio outcome needs its named independent oracle; a digest or non-silent buffer alone never satisfies one.
+- Use only original script-generated waveforms. No Sega Sound Driver, SDK sound data, BIOS or retail audio; cite manuals and do not reproduce them. Excluded from this milestone: 68000 execution, SNDON, SCSP DSP/FM/LFO/noise, DMA/timers/interrupts, exact EG curves, the 18-bit DAC and hardware timing.
+- Automate verification at the earliest component, seam, guest, installed and smoke boundaries; no routine human UAT is expected. Existing rights, hardware, paid-service, license/visibility/publication/release and exhausted diagnostic-budget stops remain in [AUTONOMY.md](AUTONOMY.md).
+
+## Progress
+
+Execution order: 15 → 16 → 17 → 18.
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 15. Audio profile, stream seam and oracle provenance | 0/TBD | Not started | - |
+| 16. SCSP PCM slot engine | 0/TBD | Not started | - |
+| 17. Original audible guest and headless proof | 0/TBD | Not started | - |
+| 18. Installed and host playback qualification | 0/TBD | Not started | - |
+
+**Coverage:** 15/15 requirements mapped exactly once; no orphaned or duplicate mappings.

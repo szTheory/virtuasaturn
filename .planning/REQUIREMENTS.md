@@ -53,16 +53,29 @@ IDs are distinct from completed milestones. Each maps to one phase. A digest or 
 
 ## Traceability
 
-Filled by the roadmapper.
-
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| AUD-01 | Phase 15 | Pending |
+| AUD-02 | Phase 15 | Pending |
+| AUD-03 | Phase 15 | Pending |
+| AUD-15 | Phase 15 | Pending |
+| AUD-04 | Phase 16 | Pending |
+| AUD-05 | Phase 16 | Pending |
+| AUD-06 | Phase 16 | Pending |
+| AUD-07 | Phase 16 | Pending |
+| AUD-08 | Phase 16 | Pending |
+| AUD-09 | Phase 17 | Pending |
+| AUD-10 | Phase 17 | Pending |
+| AUD-11 | Phase 17 | Pending |
+| AUD-12 | Phase 18 | Pending |
+| AUD-13 | Phase 18 | Pending |
+| AUD-14 | Phase 18 | Pending |
 
 **Coverage:**
 - v1.3 requirements: 15 total
-- Mapped to phases: 0
-- Unmapped: 15 ⚠️
+- Mapped to phases: 15
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-11-23*
-*Last updated: 2026-11-23 after owner scope selection*
+*Last updated: 2026-11-23 after roadmap creation (traceability filled)*
