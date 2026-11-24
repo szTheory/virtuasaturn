@@ -29,7 +29,7 @@ Each source row is either carried from the 2026-11-23 discuss research notes (15
 | `oct_range` | source-backed | M p02_10, p04_25, grp/i073_01 | OCT is a 4-bit signed octave from -8 to +7. OCT=0 with FNS=0 plays at the source rate, and each OCT step is one octave (Fig 4.45). | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
 | `oct_encoding` | inference | grp/i073_01 | Two's-complement encoding, so OCT bit 3 marks a negative octave, is inferred from the figure's Dh-to-3h ordering through 0. | project record |
 | `pitch_step` | model-policy | project policy | Each output sample advances the source position by (1024+FNS)/1024 x 2^OCT samples, derived from `pitch_formula` and the fixed output rate. The admitted subset gives integer steps 1, 2, 4 up to 128. | project record |
-| `pitch_admitted` | unsupported-fault | project policy | OCT >= 0 with FNS = 0 is admitted. FNS != 0 or OCT < 0 is a typed unsupported fault in v1.3 unless Phase 16 shows that an exact rational model fits (D-14). | project record |
+| `pitch_admitted` | unsupported-fault | project policy | OCT >= 0 with FNS = 0 is admitted. FNS != 0 or OCT < 0 is a typed unsupported fault at KYONEX (`slot_validation`). Phase 16 keeps the fault because no exact rational model is admitted (D-14, 16-CONTEXT D-09), so the Table 4.13 B3 example faults (`pitch_examples`). | project record |
 | `phase_accumulator` | unknown | M p04_fm1 | The page says the phase generator adds a constant increment each Fs but gives no widths. Accumulator width and increment truncation are unknown; no bit-exact phase claim is made. | project record |
 | `interpolation_existence` | source-backed | M p02_10, p04_fm2 | Resampling uses first-order interpolation, which is its own step in the slot pipeline. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
 | `interpolation_weights` | unknown | M p02_10, p04_fm2 | Weight precision and rounding are not stated. | project record |
@@ -54,7 +54,7 @@ Each source row is either carried from the 2026-11-23 discuss research notes (15
 | `loop_end` | inference | M p04_21 | LEA is exclusive (the sample at LEA is not output) and a normal loop wraps to LSA. The page defines LSA and LEA but not whether LEA itself is played; loop lengths stay multiples of the step so overshoot is never observable. | project record |
 | `loop_off_stop` | source-backed | M p04_21 | With LPCTL=0 playback ends when the read point reaches LEA; with a loop it ends at maximum attenuation after release. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
 | `loop_off_silence` | model-policy | project policy | A slot whose loop-off playback has ended contributes zero until its next key-on. | project record |
-| `loop_modes_unadmitted` | unsupported-fault | M p04_21 | The page defines LPCTL 2 (reverse) and 3 (alternating) loops. Phase 16 faults them (D-13, AUD-08), and `VS_AUDIO_UNAVAILABLE_ALTERNATE_LOOP` reports them. | project record |
+| `loop_modes_unadmitted` | unsupported-fault | M p04_21 | The page defines LPCTL 2 (reverse) and 3 (alternating) loops. Phase 16 faults them at KYONEX (`slot_validation`; D-13, AUD-08), and `VS_AUDIO_UNAVAILABLE_ALTERNATE_LOOP` reports them. | project record |
 | `pcm8_format` | source-backed | M p04_21 | PCM8B=0 selects 16-bit and PCM8B=1 selects 8-bit two's-complement samples. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
 | `pcm8_expansion` | model-policy | project policy | An 8-bit sample x becomes the int16 value x*256 (shift left 8); the source does not state the expansion. | project record |
 | `sample_addressing` | source-backed | M p04_21 | SA is a byte address and must be even for 16-bit data; LSA and LEA count samples from SA. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
@@ -69,6 +69,52 @@ Each source row is either carried from the 2026-11-23 discuss research notes (15
 | `kyonex_all_slots` | source-backed | M p04_21 | Writing 1 to KYONEX in any slot applies key-on or key-off to every slot according to each slot's KYONB; the bit need not be written back to 0. | re-read 2026-11-24 UTC in Phase 16 research |
 | `write_only_reads` | source-backed | M p04_20, p04_21, p04_27, p04_29 | Reading a write-only register or bit returns 0, and read-only bits must be written as 0. The write-only fields are KYONEX (p04_21), MVOL and DAC18B (p04_27) and MEM4MB (p04_29). The page does not address reserved bits or access width; the Phase 15 note's reserved-bit clause is not on it. | re-read 2026-11-24 UTC in Phase 16 research |
 | `sound_memory_map` | source-backed | M p01_10 | Table 1.1: 512 KB of sound RAM at 0x25A00000 to 0x25A7FFFF and control registers at 0x25B00000 to 0x25B00EE3, both through the cache-through alias. | carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15 |
+| `slot_register_rw` | source-backed | M p04_20, p04_21, p04_27, p04_29 | KYONEX (+00 bit 12), MVOL and DAC18B (+400) and MEM4MB (+400) are headed write-only; every other documented slot field is headed read/write. The model stores each slot word raw and reads it back as written except KYONEX, which reads 0, and a +400 read returns 0, so VER reads 0 as model policy (16-CONTEXT D-16). | re-read 2026-11-24 UTC in Phase 16 research |
+| `kyonex_keyed_slot` | source-backed-figure | grp/i035_01 (Fig 4.2), M p04_21 | Fig 4.2: writing KYONB=1 only registers a key-on; the first KYONEX then executes it; a further KYONEX while KYONB stays 1 is labeled ignored; KYONB=0 followed by KYONEX executes key-off; a further KYONEX with KYONB=0 is labeled meaningless. The labels are printed in Japanese and the translation is the project's. The model therefore leaves a playing keyed-on slot running and keys off a KYONB=0 slot. | re-read 2026-11-24 UTC in Phase 16 research |
+| `kyonex_ended_ignored` | model-policy | project policy | A loop-off slot that has ended while its KYONB stays 1 counts as keyed on and ignores a further KYONEX, like any keyed-on slot (`kyonex_keyed_slot`); restart needs a key-off KYONEX first. Decided 2026-11-24 UTC (16-CONTEXT D-07) as narrower than restarting and closer to the figure, which does not show an ended slot. Change trigger: a guest cue that re-keys a finished slot without key-off. | project record |
+| `kyonex_latch` | model-policy | project policy | Slot fields are latched at KYONEX (16-CONTEXT D-06): later writes to a playing slot's words change only the register file until the next KYONEX. Sample RAM is read at frame time, not latched; MVOL is global and read every frame. Hardware live-read behavior is unknown. Change trigger: any guest cue that edits a playing slot. | project record |
+| `key_off_frame` | model-policy | project policy | A key-off KYONEX store at 1-based tick ordinal T silences the slot from frame `(T-1)//512`, symmetric with `keyon_frame`; earlier frames keep its output (16-CONTEXT D-07). With the `eg_stub` this is the one-frame release edge, policy rather than source timing. | project record |
+| `gain_division` | model-policy | project policy | Per channel, each slot's output is one truncating-toward-zero integer division of its sample by 2^(tl_shift + disdl_shift + pan_shift), so stage order cannot change a result (16-CONTEXT D-10). tl_shift = TL>>4 from TL bits 4-7, and 0 when SDIR=1; DISDL 7 to 1 give disdl_shift 0 to 6 and DISDL 0 mutes; an even DIPAN step 2m gives pan_shift m on the side that bit 4 selects, and 0Fh mutes that side; MVOL 0 mutes and Fh is unity. The shift sum is at most 28. Right shift is never used for attenuation because it floors negative values. | project record |
+| `tl_low_bits` | unsupported-fault | M p04_24 | With SDIR=0, nonzero TL bits 0-3 are explicit typed faults at KYONEX (`slot_validation`), not weighted: their Table 4.18 ratios are irrational and no integer rule is recorded. TL bits 4-7 are exact shifts (`gain_division`), so ROADMAP SC4 "total-level bit weights" is met by bits 4-7 plus these faults. A Q16 gain table for bits 0-3 is a later reversible widening (16-CONTEXT D-10). | project record |
+| `dipan_odd_steps` | unsupported-fault | M p04_27 | Odd DIPAN steps 1 to 13 on either side (3 dB multiples that are not whole halvings) fault at KYONEX (`slot_validation`); even steps are exact shifts and 0Fh mutes the attenuated side (`gain_division`, 16-CONTEXT D-10). | project record |
+| `reserved_bits` | unsupported-fault | project policy | Nonzero reserved bits in a word of a slot that a KYONEX would start fault at KYONEX (`slot_validation`): +00 bits 15-13, +0C bits 15-10 and +10 bits 15 and 10; the +0E, +12 and +14 words must be 0 whole and +08/+0A follow `eg_stub`. The manual does not address reserved bits (`write_only_reads`), so this is a narrowing inference, relaxable later. | project record |
+| `slot_validation` | unsupported-fault | project policy | Global features fault at the store (fault table rows 6, 7 and 9). Slot features are stored raw and checked at KYONEX: every slot the KYONEX would start is validated before any is applied, in ascending slot then word order, and the first offender names its register word in fault_address while the KYONEX store is the pc (16-CONTEXT D-05). A refused KYONEX applies no key-on or key-off. The renderer has no fault path, which is how no partial frame is published. | project record |
+| `common_map_unsupported` | unsupported-fault | M p04_12 | After init, every word 0x25B00402 to 0x25B00EE2, read or write, faults AUDIO_UNSUPPORTED. Table 4.3 places the ring buffer at +02, MIDI at +04/+06, the slot monitor at +08 (a setting-prohibited span follows), DMA at +12 to +16, timers at +18 to +1C, sound-CPU interrupts at +1E to +28 and main-CPU interrupts at +2A to +2E; the words from 0x25B00430 are not described on the pages read. | project record |
+| `sndon_fault` | unsupported-fault | project policy | On profile 5 only, a byte store of 0x06 (SNDON) or 0x07 (SNDOFF) to SMPC COMREG 0x2010001F faults AUDIO_UNSUPPORTED at 0x2010001F, so the 68000 stays in reset (16-CONTEXT D-04). Profiles 1-4 keep DATA_RANGE for those stores. | project record |
+| `pitch_examples` | source-backed | M p04_25 | Table 4.13 gives C5 as OCT=1, FNS=0 and B3 as OCT=Fh, FNS=38Dh. C5 is admitted as step 2 (`pitch_step`); B3 faults under `pitch_admitted` (16-CONTEXT D-09), and its OCT=Fh pairing supports `oct_encoding`. | re-read 2026-11-24 UTC in Phase 16 research |
+
+## Fault table (AUD-04)
+
+Profile 5 checks every guest data access against these rows in order, and the first matching row decides the fault (16-CONTEXT D-02). The four `AUDIO_*` kinds are `vs_guest_fault_kind` values 13 to 16. `fault_address` is the accessed address on every row except row 8, where it names the offending slot register word (16-CONTEXT D-05). The pc and opcode are always the faulting instruction's. Row 1 is any width misalignment, not only an odd address, because the core checks alignment before the data path.
+
+| Row | Condition (checked in this order) | Kind | fault_address |
+|---|---|---|---|
+| 1 | Access misaligned for its width (a word at an odd address, a long not a multiple of 4), any state | `VS_GUEST_FAULT_DATA_ALIGNMENT` | accessed address |
+| 2 | Aligned access outside both windows (RAM 0x25A00000-0x25A7FFFF, registers 0x25B00000-0x25B00EE3) and outside every other admitted span | `VS_GUEST_FAULT_DATA_RANGE` | accessed address |
+| 3 | Byte or aligned long access starting inside a window, any state | `VS_GUEST_FAULT_AUDIO_ACCESS_WIDTH` | accessed address |
+| 4 | Word at a slot hole (+18h, +1Ah, +1Ch or +1Eh of any slot) | `VS_GUEST_FAULT_AUDIO_UNADMITTED` | accessed address |
+| 5 | Any other access before the post-reset 0x0200 write to +400, including a 0x020F first write, +400 reads and common words | `VS_GUEST_FAULT_AUDIO_UNINITIALIZED` | accessed address |
+| 6 | After init, a word 0x25B00402 to 0x25B00EE2, read or write (`common_map_unsupported`) | `VS_GUEST_FAULT_AUDIO_UNSUPPORTED` | accessed address |
+| 7 | After init, a +400 write other than 0x0200 or 0x020F | `VS_GUEST_FAULT_AUDIO_UNSUPPORTED` | accessed address |
+| 8 | A KYONEX store when a slot it would start fails `slot_validation`: FM, LFO, noise, SBCTL, reverse or alternating loop, DSP input or effect send, EG other than the stub with SDIR=0, STWINH, TL bits 0-3 with SDIR=0, odd DIPAN steps, negative octave or nonzero FNS, reserved bits, odd 16-bit SA, or SA, LSA or LEA range | `VS_GUEST_FAULT_AUDIO_UNSUPPORTED` | the offending register word; the pc is the KYONEX store |
+| 9 | Profile 5 only: a byte store of 0x06 (SNDON) or 0x07 (SNDOFF) to SMPC COMREG 0x2010001F (`sndon_fault`) | `VS_GUEST_FAULT_AUDIO_UNSUPPORTED` | 0x2010001F |
+
+Admitted set: after init, aligned word reads and writes of sound RAM and of slot words +00 to +16 of any slot; +400 reads, which return 0; and +400 writes of 0x0200 or 0x020F. Before init only the 0x0200 write to +400 is admitted, after every reset and load. A word store uses the low 16 bits of the source register.
+
+Postconditions of every row:
+
+- The faulting instruction commits nothing.
+- A refused KYONEX applies no key-on or key-off and leaves the stored +00 word unchanged.
+- The fault is sticky: later advances consume zero ticks, so no later frame is produced.
+- Frames already in the FIFO stay and can be drained.
+- The faulting tick still completes its frame from pre-fault state, so frames equal floor(ticks / 512) up to and including that tick.
+
+## Phase 16 slot engine policy
+
+- SC4: TL bits 0-3 are explicit typed faults with SDIR=0, not weighted, and TL bits 4-7 are exact shifts (`tl_low_bits`, `gain_division`).
+- AUD-06: OCT 0 to 7 with FNS 0 give integer steps 1 to 128; negative octaves and nonzero FNS are typed unsupported faults, measured against the Table 4.13 examples in `pitch_examples` (C5 admitted as step 2, B3 faulted).
+- Counted zeros (16-CONTEXT D-12): profile-5 idle frames are counted zeros with `available=1`; profiles 1-4 report audio unavailable.
+- Requirement wording: "bit weights" in AUD-07 and ROADMAP SC4 means TL bits 4-7 as exact shifts plus typed faults for bits 0-3, and AUD-06 is verified as step ratios and the admitted Table 4.13 examples, not as absolute frequencies in Hz. REQUIREMENTS.md is not edited; this reading is surfaced at phase verification.
 
 ## Claim limit
 
@@ -111,6 +157,10 @@ The scanned ST-077-R2-052594 manual was not consulted: it was not obtainable, be
 - The effect of a byte access that happens anyway.
 - Sound RAM behavior while MEM4MB=0, and what fails after the SNDOFF 0.5 s no-access condition.
 - Whether the printed ST-077 figures differ from the 1997 HTML, which is a later edition (inference from copyright dates); the scan was not consulted.
+- Hardware behavior of a KYONEX on a loop-off slot that ended while its KYONB stayed 1 (`kyonex_ended_ignored`).
+- The content of 0x25B00430 to 0x25B00EE2, which the pages read do not describe.
+- Reserved-bit behavior on write and on read (`reserved_bits`).
+- Whether hardware latches slot fields at key-on or reads them live (`kyonex_latch`).
 
 ### Manual inconsistencies noted
 
@@ -127,7 +177,7 @@ The HTML figures listed under Sources consulted were used where the HTML text om
 
 ## Phase 16 fault naming convention
 
-`VS_GUEST_FAULT_AUDIO_*` values will be appended after `VS_GUEST_FAULT_GRAPHICS_LIMIT` without renumbering any existing value. Phase 15 adds none, and Phase 16 adds only the values it uses (D-26).
+Phase 16 appends four kinds after `VS_GUEST_FAULT_GRAPHICS_LIMIT` (12) without renumbering any existing value (16-CONTEXT D-01): `VS_GUEST_FAULT_AUDIO_ACCESS_WIDTH` 13, `VS_GUEST_FAULT_AUDIO_UNADMITTED` 14, `VS_GUEST_FAULT_AUDIO_UNINITIALIZED` 15 and `VS_GUEST_FAULT_AUDIO_UNSUPPORTED` 16. Misaligned accesses reuse `VS_GUEST_FAULT_DATA_ALIGNMENT` and accesses outside the windows keep `VS_GUEST_FAULT_DATA_RANGE`. Phase 15 added none and Phase 16 adds only the values it uses (D-26); per-feature kinds would be a pure enum append if a consumer needs them.
 
 ## Adversarial dispositions
 
@@ -136,6 +186,14 @@ The HTML figures listed under Sources consulted were used where the HTML text om
 3. A fault before the 0x0200 write may reject software that assumes defaults. Unobservable without hardware; kept as labeled policy (`meminit_gate`).
 4. The oracle is authored by the same project, so its independence is limited to sharing no code with the core. Stated limit; vectors derive from recorded source facts and policy, not core output.
 5. The all-or-nothing drain forces hosts to drain every advance. Acceptable for a bounded single-threaded core; the Phase 18 host owns pacing.
+
+### Phase 16
+
+- A1 Latching slot fields at KYONEX diverges from probable live register reads. Accepted as labeled model policy (`kyonex_latch`) with its change trigger.
+- A2 Validating at KYONEX makes the fault pc the KYONEX store. Mitigated: fault_address names the offending word (`slot_validation`) and per-check mutation controls guard attribution.
+- A3 Four coarse kinds overload fault_address. Accepted: the fault table states what each row's address means; per-feature kinds remain an enum append.
+- A4 The oracle and core share the MSB-first bit-position inference (common mode). The 2026-11-24 UTC re-read found every inferred position consistent with the Table 4.2 layout (`slot_bit_positions` stays inference); truncating division and mutation controls cover the arithmetic; the claim limit is unchanged.
+- A5 Busy while any slot plays means a looping slot never reports WAITING_FOR_INTERRUPT. Accepted and documented; hosts bound every advance by its tick budget.
 
 ## Executable preservation map
 

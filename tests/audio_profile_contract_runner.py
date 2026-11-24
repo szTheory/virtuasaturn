@@ -106,9 +106,23 @@ PROJECT_LABEL = "project record"
 REQUIRED_ROWS = ("cadence", "keyon_frame", "pitch_formula", "pitch_admitted", "interpolation_weights",
                  "tl_weights", "tl_bit4_half", "scsp_clock", "scsp_clock_512", "mix_saturation",
                  "loop_modes_unadmitted", "disdl_steps", "dipan_steps", "eg_stub", "loop_end", "pcm8_expansion",
-                 "access_width", "meminit_gate", "sound_cpu_reset", "slot_bit_positions")
+                 "access_width", "meminit_gate", "sound_cpu_reset", "slot_bit_positions",
+                 # Phase 16 rows (16-CONTEXT D-02..D-10).
+                 "slot_register_rw", "kyonex_keyed_slot", "kyonex_ended_ignored", "kyonex_latch", "key_off_frame",
+                 "gain_division", "tl_low_bits", "dipan_odd_steps", "reserved_bits", "slot_validation",
+                 "common_map_unsupported", "sndon_fault", "pitch_examples")
 PINNED_CLASSES = {"cadence": "model-policy", "keyon_frame": "model-policy", "tl_bit4_half": "model-policy",
-                  "scsp_clock_512": "inference", "mix_saturation": "model-policy"}
+                  "scsp_clock_512": "inference", "mix_saturation": "model-policy",
+                  "kyonex_ended_ignored": "model-policy", "kyonex_latch": "model-policy",
+                  "key_off_frame": "model-policy", "gain_division": "model-policy",
+                  "tl_low_bits": "unsupported-fault", "dipan_odd_steps": "unsupported-fault",
+                  "kyonex_keyed_slot": "source-backed-figure"}
+# Literal AUD-04 fault table: Kind cells in row order, then AUDIO_UNSUPPORTED for every remaining row.
+FAULT_HEADING = "## Fault table (AUD-04)"
+FAULT_COLUMNS = ["Row", "Condition (checked in this order)", "Kind", "fault_address"]
+FAULT_ORDER = ("DATA_ALIGNMENT", "DATA_RANGE", "AUDIO_ACCESS_WIDTH", "AUDIO_UNADMITTED", "AUDIO_UNINITIALIZED")
+FAULT_REST = "AUDIO_UNSUPPORTED"
+FAULT_MIN_ROWS = 9
 MIN_ROWS = 35
 MIN_UNKNOWNS = 8
 OPEN_ITEM = ("AUD-15 scanned-figure clause: scan not obtainable; clause not met literally; surfaced to owner "
@@ -393,6 +407,20 @@ def record_rows(body: list) -> dict:
     return rows
 
 
+def check_fault_table(body) -> None:
+    """Header, separator, then rows numbered 1..N with four cells and the literal kind order."""
+    table = [line for line in body or () if line.startswith("|")]
+    require(len(table) >= 2 and record_cells(table[0]) == FAULT_COLUMNS and
+            len(record_cells(table[1])) == len(FAULT_COLUMNS) and
+            all(cell and set(cell) <= set("-:") for cell in record_cells(table[1])), "record_fault_table")
+    rows = [record_cells(line) for line in table[2:]]
+    kinds = list(FAULT_ORDER) + [FAULT_REST] * max(0, len(rows) - len(FAULT_ORDER))
+    require(len(rows) >= FAULT_MIN_ROWS and all(len(cells) == len(FAULT_COLUMNS) for cells in rows) and
+            [cells[0] for cells in rows] == [str(number) for number in range(1, len(rows) + 1)] and
+            [cells[2] for cells in rows] == ["`VS_GUEST_FAULT_" + kind + "`" for kind in kinds] and
+            all(cells[1] and cells[3] for cells in rows), "record_fault_table")
+
+
 def validate_record(text: str, oracle, vectors: dict) -> None:
     """AUD-15 record: one class and a source per row, pinned policy classes, labels, Unknowns, no scan claim."""
     sections = record_sections(text)
@@ -408,6 +436,8 @@ def validate_record(text: str, oracle, vectors: dict) -> None:
         require(key in rows, "record_row_missing:" + key)
     for key, wanted in PINNED_CLASSES.items():
         require(rows[key]["Class"] == wanted, "record_policy_class:" + key)
+    require("not weighted" in rows["tl_low_bits"]["Note"], "record_tl_low_bits")  # ROADMAP SC4 clarification
+    check_fault_table(sections.get(FAULT_HEADING))
     for key in oracle.SCENARIO["policy_rows"]:  # every row the oracle says it applies is recorded policy
         require(key in rows, "record_row_missing:" + key)
         require(rows[key]["Class"] in POLICY_CLASSES, "record_policy_class:" + key)
@@ -625,11 +655,26 @@ def record_section_lines(text: str, heading: str, edit) -> str:
     return "\n".join(kept)
 
 
+def fault_rows_swapped(text: str, first: int, second: int, renumber: bool) -> str:
+    """Swap two fault-table lines; with renumber the Row cells stay in place, so only the content moves."""
+    lines = text.split("\n")
+    prefixes = ["| %d | " % number for number in (first, second)]
+    where = [[index for index, line in enumerate(lines) if line.startswith(prefix)] for prefix in prefixes]
+    require(all(len(found) == 1 for found in where), "invalid_record_control:fault_rows")
+    (a,), (b,) = where
+    lines[a], lines[b] = lines[b], lines[a]
+    if renumber:
+        lines[a] = prefixes[0] + lines[a][len(prefixes[1]):]
+        lines[b] = prefixes[1] + lines[b][len(prefixes[0]):]
+    return "\n".join(lines)
+
+
 def record_controls(state, root: Path) -> None:
     """In-memory edits of the record; the tracked file is never written."""
     text = state.record
     sources = "## Sources consulted\n"
     stride_line = next((line for line in text.split("\n") if line.startswith("| `slot_register_stride` |")), "")
+    tl_low_line = next((line for line in text.split("\n") if line.startswith("| `tl_low_bits` |")), "")
     for changed, predicate in (
             (record_row_edit(text, "pitch_formula", "Class", ""), "record_row_unclassified:pitch_formula"),
             (record_row_edit(text, "eg_rates", "Class", "source-backed, inference"),
@@ -659,6 +704,17 @@ def record_controls(state, root: Path) -> None:
              "record_stride"),
             (record_row_edit(text, "mix_saturation", "Class", "unsupported-fault"),
              "record_policy_class:mix_saturation"),
+            (record_section_removed(text, FAULT_HEADING), "record_fault_table"),
+            (fault_rows_swapped(text, 3, 4, renumber=True), "record_fault_table"),  # kinds out of order
+            (fault_rows_swapped(text, 6, 7, renumber=False), "record_fault_table"),  # Row cells out of order
+            ("\n".join(line for line in text.split("\n") if not re.match(r"\| ([0-9]+) \| ", line) or
+                       int(re.match(r"\| ([0-9]+) \| ", line).group(1)) < 9),
+             "record_fault_table"),  # rows 1..8 stay in order: only the nine-row bound (a literal here) rejects them
+            (text.replace(tl_low_line, tl_low_line.replace("not weighted", "weighted"), 1) if tl_low_line else text,
+             "record_tl_low_bits"),
+            (record_row_edit(text, "kyonex_ended_ignored", "Class", "source-backed"),
+             "record_policy_class:kyonex_ended_ignored"),
+            (record_row_removed(text, "kyonex_latch"), "record_row_missing:kyonex_latch"),
             (record_section_removed(text, "## Unknowns"), "record_unknowns_missing"),
             (text.replace(sources, sources + "\nThe ST-077 scan was consulted for the EG rate figures.\n", 1),
              "record_scan_claim"),
