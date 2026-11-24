@@ -345,6 +345,11 @@ if(BUILD_TESTING)
     target_include_directories(execution_overflow PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     add_test(NAME execution_overflow COMMAND execution_overflow)
     set_tests_properties(execution_overflow PROPERTIES TIMEOUT 10)
+    add_executable(audio_fault_contract tests/audio_fault_contract.c)
+    target_include_directories(audio_fault_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    add_test(NAME audio_fault_contract COMMAND audio_fault_contract)
+    set_tests_properties(audio_fault_contract PROPERTIES TIMEOUT 10
+        PASS_REGULAR_EXPRESSION "audio_fault_contract: PASS")
 
     add_executable(shared_machine_contract tests/shared_machine_contract.c)
     target_link_libraries(shared_machine_contract PRIVATE virtuasaturn)

@@ -22,11 +22,44 @@
 
 enum { VS_SCSP_IDLE = 0, VS_SCSP_PLAYING = 1, VS_SCSP_ENDED = 2 };
 
+/*
+ * KYONEX validator checks, one bit each, in evaluation order within a slot
+ * (word offset in the comment). They exist for the mutation controls: only the
+ * textual-include fault contract sets vs_scsp.test_skip_mask, and a set bit
+ * skips exactly that check. A refused check names its word in fault_address.
+ */
+#define VS_SCSP_CHECK_RESERVED_00 (UINT32_C(1) << 0)   /* +00 bits 15:13 */
+#define VS_SCSP_CHECK_SBCTL (UINT32_C(1) << 1)         /* +00 SBCTL nonzero */
+#define VS_SCSP_CHECK_SSCTL (UINT32_C(1) << 2)         /* +00 SSCTL nonzero (noise, other sources) */
+#define VS_SCSP_CHECK_LPCTL (UINT32_C(1) << 3)         /* +00 LPCTL 2 reverse or 3 alternating */
+#define VS_SCSP_CHECK_SA_PARITY (UINT32_C(1) << 4)     /* +02 odd SA on a 16-bit slot */
+#define VS_SCSP_CHECK_LOOP_ORDER (UINT32_C(1) << 5)    /* +04 LPCTL 1 with LSA >= LEA */
+#define VS_SCSP_CHECK_LEA_ZERO (UINT32_C(1) << 6)      /* +06 LEA 0 */
+#define VS_SCSP_CHECK_RANGE (UINT32_C(1) << 7)         /* +06 SA + LEA * bytes > 0x80000 */
+#define VS_SCSP_CHECK_EG_08 (UINT32_C(1) << 8)         /* +08 not 0x001F with SDIR 0 */
+#define VS_SCSP_CHECK_EG_0A (UINT32_C(1) << 9)         /* +0A not 0x3C1F with SDIR 0 */
+#define VS_SCSP_CHECK_RESERVED_0C (UINT32_C(1) << 10)  /* +0C bits 15:10 */
+#define VS_SCSP_CHECK_STWINH (UINT32_C(1) << 11)       /* +0C STWINH */
+#define VS_SCSP_CHECK_TL_LOW (UINT32_C(1) << 12)       /* +0C TL bits 3:0 with SDIR 0 */
+#define VS_SCSP_CHECK_FM (UINT32_C(1) << 13)           /* +0E word nonzero */
+#define VS_SCSP_CHECK_RESERVED_10 (UINT32_C(1) << 14)  /* +10 bits 15 or 10 */
+#define VS_SCSP_CHECK_OCT_NEGATIVE (UINT32_C(1) << 15) /* +10 OCT 8..15 (-8..-1) */
+#define VS_SCSP_CHECK_FNS (UINT32_C(1) << 16)          /* +10 FNS nonzero */
+#define VS_SCSP_CHECK_LFO (UINT32_C(1) << 17)          /* +12 word nonzero */
+#define VS_SCSP_CHECK_DSP_INPUT (UINT32_C(1) << 18)    /* +14 word nonzero */
+#define VS_SCSP_CHECK_DSP_SEND (UINT32_C(1) << 19)     /* +16 EFSDL or EFPAN nonzero */
+#define VS_SCSP_CHECK_DIPAN_ODD (UINT32_C(1) << 20)    /* +16 DIPAN bits 3:0 odd, not 0Fh */
+#define VS_SCSP_CHECK_ALL ((UINT32_C(1) << 21) - 1U)   /* test-only: every check bit */
+
 /* Playback state; the fields after state are latched from the register file at
- * KYONEX (model policy), so later register writes do not reach a playing slot. */
+ * KYONEX (model policy), so later register writes do not reach a playing slot.
+ * lpctl is 1 for a normal loop and 0 otherwise; step is 1 << OCT; shift_l and
+ * shift_r are the TL + DISDL + DIPAN attenuation (at most 28), mute_l/mute_r
+ * silence a side (DISDL 0 or DIPAN n = 15). */
 typedef struct {
     uint32_t state, pos, step;
     uint32_t sa, lsa, lea, lpctl, pcm8;
+    uint32_t shift_l, shift_r, mute_l, mute_r;
 } vs_scsp_slot;
 
 /*
@@ -46,6 +79,11 @@ typedef struct {
     uint16_t slot_reg[VS_SCSP_SLOTS][VS_SCSP_SLOT_WORDS];
     uint32_t initialized, mvol;
     vs_scsp_slot slot[VS_SCSP_SLOTS];
+    /* Test-only: set only by the textual-include fault contract, zero in
+     * production (no public API writes it) and cleared by vs_scsp_reset, so
+     * tests set it after every load or reset. A set VS_SCSP_CHECK_* bit skips
+     * exactly that KYONEX check; masked configurations stay memory-safe. */
+    uint32_t test_skip_mask;
 } vs_scsp;
 
 void vs_scsp_reset(vs_scsp *s);
