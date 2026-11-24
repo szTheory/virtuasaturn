@@ -24,7 +24,7 @@ Design input: 16-DISCUSS-design.md (decision table D1-D21, plan decomposition, a
 ### Slot semantics (model policy where hardware is unknown)
 - Global features fault at the store; slot features are stored raw and all slots a KYONEX would start are validated before any is applied (all-or-nothing); the renderer has no fault path, which is how no partial frame is guaranteed; AUDIO_UNSUPPORTED at KYONEX names the offending register word in fault_address and the KYONEX store as pc — **Reversibility:** costly — fault attribution contract and mutation controls.
 - Slot parameters are latched at KYONEX; later writes to a playing slot change only the register file until the next KYONEX (labeled model policy; change trigger: any guest cue that edits a playing slot) — **Reversibility:** costly once Phase 17 cues exist.
-- KYONEX starts slots with KYONB=1 that are not PLAYING at index 0, leaves PLAYING slots running, and sets KYONB=0 slots idle; ENDED plus KYONEX restarts; key-off at store tick T silences frames from (T-1)//512 (labeled model policy, to be confirmed against the source if U-3 yields a statement) — **Reversibility:** costly — vectors.
+- KYONEX starts slots with KYONB=1 that are not PLAYING at index 0, leaves PLAYING slots running, and sets KYONB=0 slots idle; an ENDED loop-off slot whose KYONB is still 1 ignores a further KYONEX like any keyed-on slot (restart requires a key-off KYONEX first; decided 2026-11-24 after the primary-source recheck found the manual figure labels a KYONEX on a keyed-on slot 'ignored' — narrower and source-closer than the discuss default of restarting); key-off at store tick T silences frames from (T-1)//512 (labeled model policy) — **Reversibility:** costly — vectors.
 - Slot state machine IDLE/PLAYING/ENDED with sample position, step and latched fields; normal loop wraps by exact modular arithmetic so step overshoot is defined; loop-off ends at LEA exclusive; 8-bit samples expand as (int8)byte*256 — **Reversibility:** costly — vectors.
 - Admit only OCT>=0 with FNS=0 (integer steps 1,2,4,...); everything else is typed unsupported — **Reversibility:** costly — constrains cues.
 
@@ -76,3 +76,7 @@ Adversarial pass (see 16-DISCUSS-design.md section 3): latch-at-KYONEX versus li
 - Q16 gain table for TL bits 0-3 and odd pan steps; fractional pitch; live register decode for playing slots; per-feature fault kinds (pure enum append); active-slot count in the read info (Phase 17 may add).
 
 </deferred>
+
+<corrections>
+- Research recheck (2026-11-24): slot register stride is 0x18 bytes (record row slot_register_stride said '18 bytes', reading hex as decimal); +0E (FM) and +12 (LFO) are real words stored raw and validated at KYONEX; only +18h/+1Ah/+1Ch/+1Eh are undescribed holes. Appending the four fault kinds breaks the -Werror build until src/headless.c fault_kind_name gains cases. See 16-RESEARCH.md.
+</corrections>
