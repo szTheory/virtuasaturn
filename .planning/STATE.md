@@ -4,17 +4,17 @@ milestone: v1.3
 milestone_name: Guest-driven SCSP audio
 current_phase: 16
 current_phase_name: SCSP PCM slot engine
-status: executing
-stopped_at: Completed 16-06-PLAN.md
-last_updated: "2026-11-24T04:11:15.638Z"
+status: verifying
+stopped_at: Completed 16-07-PLAN.md
+last_updated: "2026-11-24T04:22:03.936Z"
 last_activity: 2026-11-23
 last_activity_desc: Phase 16 execution started
-state_head: 443aefdb81a46e10cf173ed50305bd803d9a3604
+state_head: 24382b0994db31d9d259953446fbf86e168bc8eb
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 12
-  completed_plans: 11
+  completed_plans: 12
   percent: 25
 ---
 
@@ -31,7 +31,7 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS
 
 Phase: 16 (SCSP PCM slot engine) — EXECUTING
 Plan: 7 of 7
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-11-23 — Phase 16 execution started
 
 Progress: [███░░░░░░░] 25%
@@ -51,8 +51,8 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Session Continuity
 
-**Last session:** 2026-11-24T04:11:15.538Z
-**Stopped at:** Completed 16-06-PLAN.md
+**Last session:** 2026-11-24T04:22:03.838Z
+**Stopped at:** Completed 16-07-PLAN.md
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
@@ -72,6 +72,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 | Phase 16 P04 | 10min | 2 tasks | 8 files |
 | Phase 16 P05 | 14 min | 2 tasks | 1 files |
 | Phase 16 P06 | 9min | 2 tasks | 5 files |
+| Phase 16 P07 | 9min | 2 tasks | 5 files |
 
 ## Decisions
 
@@ -98,3 +99,4 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 16]: 16-05: one field apart is checked mechanically: twin and refused images differ only inside one opcode or one aligned literal
 - [Phase 16]: 16-06: slot-case expected end omits pc; the runner requires pc=none without a fault and an even in-image pc on a fault
 - [Phase 16]: 16-06: KYONEX is written into a slot's already-stored +00 word so key-on/off never depend on same-store KYONB
+- [Phase 16]: 16-07: AUD-04..08 owner map stays in docs/audio-profile.md (other docs link it); sanitizer HX ctest 34.42 s (<=45 s), projected canonical sanitizer wall about 55 s of 58 s is a Phase 18 risk (inference)
