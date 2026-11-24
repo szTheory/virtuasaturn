@@ -86,6 +86,8 @@ typedef enum {
 typedef enum {
     VS_ADVANCE_STOP_BUDGET_EXHAUSTED = 0,
     VS_ADVANCE_STOP_NO_IMAGE,
+    /* Profile 5 reports this only while no SCSP slot is PLAYING, so a guest that
+     * SLEEPs with a normal-loop slot playing never reports it (see advance). */
     VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT,
     VS_ADVANCE_STOP_GUEST_FAULT
 } vs_advance_stop_reason;
@@ -366,6 +368,11 @@ vs_status vs_instance_schedule_scu_transfer(vs_instance *instance,
                                             const vs_scu_transfer *transfer);
 /* Reads private big-endian guest bytes into caller-owned storage. A null destination
  * is valid only for a valid zero-length read; refusal writes no partial bytes.
+ * Profile 5 also serves sound RAM and the guest view of the SCSP registers at any
+ * alignment and without the init gate: slot words read as stored (KYONEX reads 0),
+ * and slot holes, +400 and the common words read 0. A span crossing a window end
+ * is VS_INVALID_ARGUMENT, a zero-length read at a window end is admitted, and a
+ * host read changes no machine state.
  */
 vs_status vs_instance_read_memory(const vs_instance *instance,
                                   uint32_t address,
@@ -378,6 +385,10 @@ vs_status vs_instance_read_memory(const vs_instance *instance,
  * VS_LIMIT_EXCEEDED means a budget over the tick cap. Profile 5 returns
  * VS_NOT_READY before any mutation when pending audio frames plus the request's
  * worst-case new frames would exceed the FIFO; drain, then retry.
+ * Profile 5: while any SCSP slot is PLAYING, a sleeping guest keeps consuming
+ * ticks and producing frames, and WAITING_FOR_INTERRUPT is reported only once no
+ * slot plays. A normal-loop slot never ends, so with one playing an advance ends
+ * only at its tick budget or a guest fault; bound every host loop by ticks.
  */
 vs_status vs_instance_advance(vs_instance *instance,
                               uint64_t tick_budget,
