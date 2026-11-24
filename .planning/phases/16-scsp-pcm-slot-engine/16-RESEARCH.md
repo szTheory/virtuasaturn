@@ -174,13 +174,13 @@ Sign-aware division (use C `/`; Python `trunc_div`, never `>>` or `//` on negati
 | A1 | Fig 4.2 label translation (ignored, executed, meaningless) is mine | A U-3 | PLAYING-continues policy is unaffected; only the source label changes |
 | A2 | Validator narrowing rules (reserved bits zero, LEA>=1, LSA<LEA for loops, +14 word zero, range check, +0A/+08 exact stub) are policy beyond CONTEXT | B3 | Guests writing nonzero reserved bits fault; relaxable later |
 | A3 | Struct and runtime estimates (3.35 MB, +0.5 s native, +2-4 s sanitizer) are not measured | B6, Pitfalls | Budget miss caught by the 16-04 timing record |
-| A4 | ENDED+KYONEX restart (locked D7) differs from a literal reading of Fig 4.2 if the key trigger stays on after loop-off ends | A, Open Q | Phase 17 cues that re-key without key-off would need a policy change |
+| A4 | Narrowed per 16-CONTEXT.md D-07 (2026-11-24 UTC): an ENDED loop-off slot whose KYONB stays 1 ignores a further KYONEX like any keyed-on slot; restart needs a key-off KYONEX first. Hardware behavior for that case is still unobserved | A, Open Q | Phase 17 cues that re-key a finished slot without key-off would need a policy change (record row `kyonex_ended_ignored`) |
 
 ## Open Questions (RESOLVED)
 1. **Uninitialised gate versus common words (RESOLVED):** implement the CONTEXT order exactly (B2): the gate precedes the common-word and +400-value rows.
 2. **Where do scripted frames live (RESOLVED):** 16-frame window plus SHA-256 in the vectors file, full stream recomputed by the oracle in the runner (size bounds).
 3. **manifest `executed` change (RESOLVED):** lockstep edit of manifest and sh2_audio_admission.py:118, no program.s change.
-4. **ENDED restart tension T1 (RESOLVED):** keep locked D7; record `kyonex_keyed_slot` (figure) and `kyonex_ended_restart` (policy, divergence stated) with change trigger "a cue re-keys a finished slot without key-off". Narrowing costs least before 16-04 vectors exist; the owner can choose it at plan check.
+4. **ENDED restart tension T1 (RESOLVED, narrowed):** 16-CONTEXT.md D-07 supersedes the restart default: an ENDED loop-off slot with KYONB still 1 ignores KYONEX, and restart requires a key-off KYONEX first. Record `kyonex_keyed_slot` (figure) and `kyonex_ended_ignored` (model policy) with change trigger "a cue re-keys a finished slot without key-off". The `kyonex_ended_restart` name and the "ENDED included" candidate rule elsewhere in this file (user_constraints copy, section B3 state machine, record change list R5, B5 case list) are superseded by 16-CONTEXT.md and the plans.
 5. **Validator location (RESOLVED):** complete in 16-02, tests in 16-03.
 
 ## Environment Availability

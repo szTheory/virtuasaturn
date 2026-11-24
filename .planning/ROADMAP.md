@@ -64,11 +64,11 @@ Plans:
 - [ ] 16-02-PLAN.md — Record corrections first: 0x18 slot stride, re-read provenance label, mix_saturation model policy, Phase 16 policy rows, literal fault table and SC4 TL statement, runner pins (wave 1)
 - [ ] 16-03-PLAN.md — Complete KYONEX validator and test-only skip mask, narrowed KYONEX state machine, latched gains/pitch, key-off, saturating mix, busy-on-PLAYING, mask 0x3ffe (wave 2)
 - [ ] 16-04-PLAN.md — Diagnostic vector on: oracle trunc_div, active statuses, manifest/admission lockstep, image player, three-schedule execution with sensitivity control, keyon_frame/loop_end confirmation (wave 3)
-- [ ] 16-05-PLAN.md — AUD-08 feature matrix, no-partial-frame assertions, per-check mutation controls and paired store-time programs (wave 3)
-- [ ] 16-06-PLAN.md — Second core-independent oracle and script player for the remaining index, period, ratio, clip and key-timing vectors; audio_slot_contract CTest (wave 4)
-- [ ] 16-07-PLAN.md — check.py REQUIRED and identities, API/profile/qualification deltas, headless, registry-sync and timed sanitizer gates, VALIDATION sign-off (wave 5)
+- [ ] 16-05-PLAN.md — AUD-08 feature matrix, no-partial-frame assertions, per-check mutation controls and paired store-time programs; serialized after 16-04, which shares its worktree (wave 4)
+- [ ] 16-06-PLAN.md — Second core-independent oracle and script player for the remaining index, period, ratio, clip and key-timing vectors; audio_slot_contract CTest (wave 5)
+- [ ] 16-07-PLAN.md — check.py REQUIRED and identities, API/profile/qualification deltas, headless, registry-sync and timed sanitizer gates, VALIDATION sign-off (wave 6)
 
-TL bits 0-3 are explicit typed faults, not weighted, and bits 4-7 are exact shifts; SC4 "total-level bit weights" is met by bits 4-7 plus those faults (16-CONTEXT.md, 16-02).
+TL bits 0-3 are explicit typed faults, not weighted, and bits 4-7 are exact shifts; SC4 "total-level bit weights" is met by bits 4-7 plus those faults (16-CONTEXT.md, 16-02). AUD-06 is verified as step ratios and the admitted Table 4.13 examples, not absolute frequency in Hz.
 
 ### Phase 17: Original audible guest and headless proof
 
