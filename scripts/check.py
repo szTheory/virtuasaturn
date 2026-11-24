@@ -163,7 +163,7 @@ def main():
         files=["CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","src/core.c","src/scsp.c",
                "src/scsp.h","src/headless.c",
                "include/virtuasaturn/core.h","scripts/check.sh","scripts/check.py",
-               "scripts/build_sh2_tracer.py","scripts/sh2_admission.py",
+               "scripts/build_sh2_tracer.py","scripts/sh2_admission.py","scripts/sh2_audio_admission.py",
                "tests/installed/CMakeLists.txt","tests/installed/consumer.c",
                "tests/installed_consumer.py","tests/installed/graphics_consumer.c","tests/qualification_evidence_contract.py",
                "tests/installed_copy_contract.py","tests/interaction_record.py","tests/headless_record.py",

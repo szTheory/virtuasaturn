@@ -224,6 +224,25 @@ if(BUILD_TESTING)
         VERBATIM)
     add_custom_target(vdp1_diagnostic_fixture DEPENDS "${VDP1_DIAGNOSTIC_FIXTURE}")
 
+    set(AUDIO_DIAGNOSTIC_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/audio-diagnostic")
+    set(AUDIO_DIAGNOSTIC_FIXTURE "${AUDIO_DIAGNOSTIC_DIR}/program.bin")
+    set(AUDIO_DIAGNOSTIC_BYPRODUCTS)
+    foreach(PRODUCT program.o program.elf program.map program.lst sections.txt readelf.txt build-evidence.json)
+        list(APPEND AUDIO_DIAGNOSTIC_BYPRODUCTS "${AUDIO_DIAGNOSTIC_DIR}/${PRODUCT}")
+    endforeach()
+    foreach(PRODUCT program.o program.elf program.bin program.map program.lst sections.txt readelf.txt)
+        list(APPEND AUDIO_DIAGNOSTIC_BYPRODUCTS "${AUDIO_DIAGNOSTIC_DIR}/repeat/${PRODUCT}")
+    endforeach()
+    add_custom_command(OUTPUT "${AUDIO_DIAGNOSTIC_FIXTURE}"
+        BYPRODUCTS ${AUDIO_DIAGNOSTIC_BYPRODUCTS}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
+            --fixture audio-diagnostic --output-dir "${AUDIO_DIAGNOSTIC_DIR}" --verify --self-test
+        DEPENDS scripts/build_sh2_tracer.py scripts/sh2_admission.py scripts/sh2_audio_admission.py
+            tests/fixtures/audio-diagnostic/program.s tests/fixtures/audio-diagnostic/manifest.json
+            tests/fixtures/sh2-tracer/workram-h.ld ${SH2_TRACER_TOOL_DEPENDENCIES}
+        VERBATIM)
+    add_custom_target(audio_diagnostic_fixture DEPENDS "${AUDIO_DIAGNOSTIC_FIXTURE}")
+
     set(SHARED_INTERACTION_FIXTURE "${CMAKE_CURRENT_BINARY_DIR}/fixtures/shared-interaction/program.bin")
     add_custom_command(
         OUTPUT "${SHARED_INTERACTION_FIXTURE}"
@@ -290,6 +309,7 @@ if(BUILD_TESTING)
         PASS_REGULAR_EXPRESSION "graphics_profile_contract: PASS")
     add_executable(audio_profile_contract_tests tests/audio_profile_contract.c)
     target_link_libraries(audio_profile_contract_tests PRIVATE virtuasaturn)
+    add_dependencies(audio_profile_contract_tests audio_diagnostic_fixture)
     add_test(NAME audio_profile_contract COMMAND audio_profile_contract_tests)
     set_tests_properties(audio_profile_contract PROPERTIES TIMEOUT 15
         PASS_REGULAR_EXPRESSION "audio_profile_contract: PASS")

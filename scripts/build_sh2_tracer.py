@@ -36,6 +36,10 @@ FIXTURE_SPECS = {
         "directory": ROOT / "tests/fixtures/vdp1-diagnostic",
         "linker": ROOT / "tests/fixtures/sh2-tracer/workram-h.ld",
     },
+    "audio-diagnostic": {
+        "directory": ROOT / "tests/fixtures/audio-diagnostic",
+        "linker": ROOT / "tests/fixtures/sh2-tracer/workram-h.ld",
+    },
     "original-game": {
         "directory": ROOT / "tests/fixtures/original-game",
         "linker": ROOT / "tests/fixtures/sh2-tracer/workram-h.ld",
@@ -527,9 +531,19 @@ def verify_vdp1_product(directory: Path, manifest: dict[str, object],
                 binary_size=len(binary), instruction_words=len(instructions), versions=versions)
 
 
+def audio_admission():
+    """Audio-diagnostic admission (validate_audio_manifest, verify_audio_product, self-tests) lives
+    in scripts/sh2_audio_admission.py so this file stays under INPUT_LIMIT; load it only on demand."""
+    sys.modules.setdefault("scripts.build_sh2_tracer", sys.modules[__name__])
+    from scripts import sh2_audio_admission
+    return sh2_audio_admission
+
+
 def validate_manifest(manifest: dict[str, object], source: bytes, linker: bytes,
                       fixture: str = "sh2-tracer") -> None:
-    if fixture == "vdp1-diagnostic":
+    if fixture == "audio-diagnostic":
+        audio_admission().validate_audio_manifest(manifest, source, linker)
+    elif fixture == "vdp1-diagnostic":
         validate_vdp1_manifest(manifest, source, linker)
     elif fixture == "sh2-tracer":
         validate_tracer_manifest(manifest, source, linker)
@@ -664,6 +678,8 @@ def verify_vdp2_product(directory: Path, manifest: dict[str, object],
 
 def verify_product(directory: Path, manifest: dict[str, object], versions: dict[str, str],
                    fixture: str = "sh2-tracer") -> dict[str, object]:
+    if fixture == "audio-diagnostic":
+        return audio_admission().verify_audio_product(directory, manifest, versions)
     if fixture == "vdp1-diagnostic":
         return verify_vdp1_product(directory, manifest, versions)
     if fixture == "vdp2-frame":
@@ -1017,7 +1033,7 @@ def main(argv: list[str] | None = None) -> int:
         manifest_bytes = bounded_read(manifest_path, INPUT_LIMIT)
         manifest = parse_manifest(manifest_bytes)
         validate_manifest(manifest, source, linker, args.fixture)
-        observed = observed_tool_hashes(manifest, required=(args.fixture in ("original-game", "original-four-cell-graphics", "vdp1-diagnostic")))
+        observed = observed_tool_hashes(manifest, required=(args.fixture in ("original-game", "original-four-cell-graphics", "vdp1-diagnostic", "audio-diagnostic")))
         versions, tool_identities = inspect_tools(paths, observed)
         build_once(output, paths, args.fixture)
         first = verify_product(output, manifest, versions, args.fixture) if args.verify else None
@@ -1034,6 +1050,11 @@ def main(argv: list[str] | None = None) -> int:
             assert first is not None
             if args.fixture == "vdp1-diagnostic":
                 self_tests = run_vdp1_self_tests(manifest, source, linker, {
+                    "layout": first["layout"], "map": bounded_text(output / "program.map"),
+                    "readelf": bounded_text(output / "readelf.txt"), "raw_size": first["binary_size"],
+                })
+            elif args.fixture == "audio-diagnostic":
+                self_tests = audio_admission().run_audio_self_tests(manifest, source, linker, output, versions, {
                     "layout": first["layout"], "map": bounded_text(output / "program.map"),
                     "readelf": bounded_text(output / "readelf.txt"), "raw_size": first["binary_size"],
                 })
@@ -1102,7 +1123,8 @@ def main(argv: list[str] | None = None) -> int:
             "linker_script_sha256": sha256_bytes(linker),
             "builder_sources": {
                 name: {"byte_length": len(data), "sha256": sha256_bytes(data)}
-                for name in ("scripts/build_sh2_tracer.py", "scripts/sh2_admission.py")
+                for name in ("scripts/build_sh2_tracer.py", "scripts/sh2_admission.py") + (
+                    ("scripts/sh2_audio_admission.py",) if args.fixture == "audio-diagnostic" else ())
                 for data in (bounded_read(ROOT / name, INPUT_LIMIT),)
             },
             "primary": first,
