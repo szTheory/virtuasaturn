@@ -360,7 +360,7 @@ enum { FC_BYTE = 0, FC_WORD = 1, FC_LONG = 2 };
  * tick, so fc_ticks is the ordinal of the last executed instruction emitted;
  * fc_at and fc_tick_at name the access under test (the last one marked). */
 static uint16_t fc_words[4096];
-static uint8_t fc_image[sizeof fc_words];
+static uint8_t fc_image[sizeof fc_words], fc_twin[sizeof fc_words];
 static uint32_t fc_lits[128];
 static size_t fc_cursor, fc_loads[128], fc_nlit, fc_pooled, fc_at;
 static uint64_t fc_ticks, fc_tick_at;
@@ -785,6 +785,287 @@ static int fc_check_no_partial_frame_boundary(void)
     return fc_no_growth(4);
 }
 
+/* ---- D-17 mutation controls: the skip mask and paired programs ---- */
+
+/* A 16-bit normal loop over four samples at 0x1000 (LSA 0, LEA 4, EG stub,
+ * TL 0, DISDL 7 centre), which the validator admits. */
+static const uint16_t fc_mbase[VS_SCSP_SLOT_WORDS] = {
+    0x0820, 0x1000, 0x0000, 0x0004, 0x001f, 0x3c1f, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0xe000,
+};
+static const uint16_t fc_msamples[4] = {0x1000, 0x2000, 0x3000, 0x4000};
+/* Leading NOPs place KYONEX at ordinal 607, after frame 0, so the refused
+ * stream is one counted zero frame. */
+#define FC_MPAD 550U
+#define FC_MKEYON 607U
+
+typedef struct {
+    uint32_t check;
+    unsigned word;      /* violating word index */
+    uint16_t bad, good; /* violating and admitted values, one field apart */
+    uint32_t offset;    /* the word the fault names */
+    int effect;         /* the latch uses the field: masked frames differ from the twin's too */
+} fc_mutation;
+
+/* One row per VS_SCSP_CHECK_* bit, in validator order. */
+static const fc_mutation fc_mutations[] = {
+    {VS_SCSP_CHECK_RESERVED_00, 0, 0x2820, 0x0820, 0x00, 0},
+    {VS_SCSP_CHECK_SBCTL, 0, 0x0a20, 0x0820, 0x00, 0},
+    {VS_SCSP_CHECK_SSCTL, 0, 0x08a0, 0x0820, 0x00, 0},
+    {VS_SCSP_CHECK_LPCTL, 0, 0x0840, 0x0820, 0x00, 1},
+    {VS_SCSP_CHECK_SA_PARITY, 1, 0x1001, 0x1000, 0x02, 1},
+    {VS_SCSP_CHECK_LOOP_ORDER, 2, 0x0004, 0x0003, 0x04, 1},
+    {VS_SCSP_CHECK_LEA_ZERO, 3, 0x0000, 0x0004, 0x06, 1},
+    {VS_SCSP_CHECK_RANGE, 0, 0x0828, 0x0827, 0x06, 1},
+    {VS_SCSP_CHECK_EG_08, 4, 0x001e, 0x001f, 0x08, 0},
+    {VS_SCSP_CHECK_EG_0A, 5, 0x3c1e, 0x3c1f, 0x0a, 0},
+    {VS_SCSP_CHECK_RESERVED_0C, 6, 0x0400, 0x0000, 0x0c, 0},
+    {VS_SCSP_CHECK_STWINH, 6, 0x0200, 0x0000, 0x0c, 0},
+    {VS_SCSP_CHECK_TL_LOW, 6, 0x0011, 0x0010, 0x0c, 0},
+    {VS_SCSP_CHECK_FM, 7, 0x1000, 0x0000, 0x0e, 0},
+    {VS_SCSP_CHECK_RESERVED_10, 8, 0x0400, 0x0000, 0x10, 0},
+    {VS_SCSP_CHECK_OCT_NEGATIVE, 8, 0x4800, 0x0800, 0x10, 1},
+    {VS_SCSP_CHECK_FNS, 8, 0x0001, 0x0000, 0x10, 0},
+    {VS_SCSP_CHECK_LFO, 9, 0x8000, 0x0000, 0x12, 0},
+    {VS_SCSP_CHECK_DSP_INPUT, 10, 0x0008, 0x0000, 0x14, 0},
+    {VS_SCSP_CHECK_DSP_SEND, 11, 0xe020, 0xe000, 0x16, 0},
+    {VS_SCSP_CHECK_DIPAN_ODD, 11, 0xe300, 0xe200, 0x16, 0},
+};
+
+/* The row's slot words. A normal loop with LEA 0 also fails the +04 order
+ * check, so the LEA 0 row runs as loop-off to reach its own +06 check. */
+static void fc_mutation_words(const fc_mutation *row, int bad, uint16_t *w)
+{
+    memcpy(w, fc_mbase, sizeof fc_mbase);
+    if (row->check == VS_SCSP_CHECK_LEA_ZERO) w[0] = 0x0800;
+    w[row->word] = bad ? row->bad : row->good;
+}
+
+/* NOPs, init, MVOL Fh, the samples, the slot words (+02..+16, then +00), then
+ * the marked KYONEX store at ordinal 607. */
+static size_t fc_mutation_program(const fc_mutation *row, unsigned slot, int bad)
+{
+    uint16_t w[VS_SCSP_SLOT_WORDS];
+    fc_mutation_words(row, bad, w);
+    fc_begin();
+    fc_nops(FC_MPAD);
+    fc_st(FC_INIT, 0x0200, FC_WORD);
+    fc_st(FC_INIT, 0x020f, FC_WORD);
+    for (unsigned k = 0; k < 4U; ++k) fc_st(FC_RAM + 0x1000U + 2U * k, fc_msamples[k], FC_WORD);
+    for (unsigned i = 1; i < VS_SCSP_SLOT_WORDS; ++i) fc_st(FC_SLOT(slot) + 2U * i, w[i], FC_WORD);
+    fc_st(FC_SLOT(slot), w[0], FC_WORD);
+    fc_st(FC_SLOT(slot), (uint32_t)w[0] | 0x1000U, FC_WORD);
+    return fc_finish();
+}
+
+/* The mask is set after the load, which clears it (Pitfall 3). KYONEX starts
+ * the slot at index 0; 4096 ticks then give 8 frames, drained into lr. */
+static int fc_mutation_sound(size_t size, uint32_t mask, unsigned slot, int16_t *lr)
+{
+    vs_audio_read_info info;
+    FC_CHECK(fc_tick_at == FC_MKEYON && fc_put(fc_m, fc_image, size) && fc_m->scsp.test_skip_mask == 0U);
+    fc_m->scsp.test_skip_mask = mask;
+    FC_CHECK(fc_go(fc_m, fc_tick_at));
+    FC_CHECK(fc_m->scsp.slot[slot].state == VS_SCSP_PLAYING && fc_m->scsp.slot[slot].pos == 0U);
+    FC_CHECK(fc_go(fc_m, 4096U - fc_tick_at));
+    FC_CHECK(vs_instance_audio_read(fc_m, lr, 8, &info) == VS_OK && info.frames == 8U && info.first_frame_id == 0U);
+    return 1;
+}
+
+/* The exact fault at the KYONEX store with state kept; the refused stream is
+ * floor(607/512) = 1 counted zero frame and nothing after it. */
+static int fc_mutation_refused(size_t size, uint32_t mask, uint32_t address)
+{
+    FC_CHECK(fc_tick_at == FC_MKEYON && fc_put(fc_m, fc_image, size) && fc_m->scsp.test_skip_mask == 0U);
+    fc_m->scsp.test_skip_mask = mask;
+    FC_CHECK(fc_go(fc_m, fc_tick_at - 1U));
+    fc_snap(fc_m);
+    FC_CHECK(fc_fault(fc_m, VS_GUEST_FAULT_AUDIO_UNSUPPORTED, address) && fc_kept(fc_m));
+    FC_CHECK(fc_drained(fc_m, FC_MKEYON / VS_AUDIO_TICKS_PER_FRAME, 0));
+    return 1;
+}
+
+static int fc_differ_twin;
+
+/* Per bit b: mask 0 and mask ALL & ~b both give the exact fault; mask b lets
+ * KYONEX start the slot, and its frames differ from the all-zero refused
+ * stream (and from the admitted twin's where the latch uses the field). */
+static int fc_mutation_row(const fc_mutation *row, unsigned slot)
+{
+    const uint32_t address = FC_SLOT(slot) + row->offset;
+    int16_t twin[16], masked[16];
+    int sounds = 0, differs;
+    FC_CHECK(fc_mutation_sound(fc_mutation_program(row, slot, 0), 0, slot, twin));
+    FC_CHECK(fc_mutation_refused(fc_mutation_program(row, slot, 1), 0, address));
+    FC_CHECK(fc_mutation_refused(fc_mutation_program(row, slot, 1), VS_SCSP_CHECK_ALL & ~row->check, address));
+    FC_CHECK(fc_mutation_sound(fc_mutation_program(row, slot, 1), row->check, slot, masked));
+    for (size_t i = 0; i < 16U; ++i) sounds = sounds || masked[i] != 0;
+    differs = memcmp(twin, masked, sizeof twin) != 0;
+    FC_CHECK(sounds && (differs || !row->effect));
+    fc_differ_twin += differs;
+    return 1;
+}
+
+static int fc_check_mutation_controls(void)
+{
+    const size_t rules = sizeof scsp_rules / sizeof scsp_rules[0];
+    const size_t rows = sizeof fc_mutations / sizeof fc_mutations[0];
+    uint32_t defined = 0, tested = 0;
+    unsigned bits = 0;
+    /* The defined check set: one distinct bit per validator rule. */
+    for (size_t k = 0; k < rules; ++k) {
+        const uint32_t c = scsp_rules[k].check;
+        FC_CHECK(c != 0U && (c & (c - 1U)) == 0U && !(defined & c));
+        defined |= c;
+    }
+    FC_CHECK(defined == VS_SCSP_CHECK_ALL && rows == rules);
+    fc_differ_twin = 0;
+    for (size_t i = 0; i < rows; ++i) {
+        const fc_mutation *row = &fc_mutations[i];
+        uint16_t bad[VS_SCSP_SLOT_WORDS], good[VS_SCSP_SLOT_WORDS];
+        FC_CHECK(!(tested & row->check));
+        tested |= row->check;
+        ++bits;
+        /* The violating words fail exactly this row's rule, at its word; the twin passes. */
+        fc_mutation_words(row, 1, bad);
+        fc_mutation_words(row, 0, good);
+        for (size_t k = 0; k < rules; ++k) {
+            const int mine = scsp_rules[k].check == row->check;
+            FC_CHECK(!scsp_rules[k].bad(bad) == !mine && (!mine || scsp_rules[k].offset == row->offset));
+        }
+        FC_CHECK(scsp_offender(good, 0) == SCSP_STRIDE);
+        if (!fc_mutation_row(row, (unsigned)i)) {
+            fprintf(stderr, "audio_fault_contract: mutation row %zu (check 0x%06x, word +%02x) failed\n", i,
+                    (unsigned)row->check, 2U * row->word);
+            return 0;
+        }
+    }
+    /* Adding a check bit without a row fails here. */
+    FC_CHECK(tested == defined && tested == VS_SCSP_CHECK_ALL);
+    printf("# mutation_controls: %u of %zu check bits covered, %d differ from the admitted twin\n", bits, rules,
+           fc_differ_twin);
+    /* The mask never survives a reset or a load. */
+    fc_m->scsp.test_skip_mask = VS_SCSP_CHECK_ALL;
+    FC_CHECK(vs_instance_reset(fc_m) == VS_OK && fc_m->scsp.test_skip_mask == 0U);
+    fc_m->scsp.test_skip_mask = VS_SCSP_CHECK_ALL;
+    FC_CHECK(fc_put(fc_m, fc_image, fc_mutation_program(&fc_mutations[0], 0, 0)) &&
+             fc_m->scsp.test_skip_mask == 0U);
+    return 1;
+}
+
+/* Store-time pairs: one builder, the admitted twin (0) and the refused
+ * program (1) differ in one field. */
+static void fc_pair_mvol(int refused)
+{
+    fc_st(FC_INIT, 0x0200, FC_WORD);
+    fc_st(FC_INIT, refused ? 0x020e : 0x020f, FC_WORD);
+}
+static int fc_ok_mvol(const vs_instance *m) { return m->scsp.mvol == 0x0fU; }
+
+static void fc_pair_slot(int refused)
+{
+    fc_st(FC_INIT, 0x0200, FC_WORD);
+    fc_st(FC_SLOT(0) + (refused ? 0x18U : 0x16U), 0xe000, FC_WORD);
+}
+static int fc_ok_slot(const vs_instance *m) { return m->scsp.slot_reg[0][11] == 0xe000U; }
+
+/* MVOL Fh is written first, so a readable +400 would not read 0. */
+static void fc_pair_read(int refused)
+{
+    fc_st(FC_INIT, 0x0200, FC_WORD);
+    fc_st(FC_INIT, 0x020f, FC_WORD);
+    fc_ld(FC_INIT + (refused ? 2U : 0U));
+}
+static int fc_ok_read(const vs_instance *m) { return m->cpus[0].registers[5] == 0U && m->scsp.mvol == 0x0fU; }
+
+static void fc_pair_ram(int refused)
+{
+    fc_st(FC_INIT, 0x0200, FC_WORD);
+    fc_st(refused ? UINT32_C(0x25a80000) : UINT32_C(0x25a7fffe), 0xbeef, FC_WORD);
+}
+static int fc_ok_ram(const vs_instance *m) { return m->scsp.ram[0x7fffe] == 0xbeU && m->scsp.ram[0x7ffff] == 0xefU; }
+
+static void fc_pair_width(int refused)
+{
+    fc_st(FC_INIT, 0x0200, FC_WORD);
+    fc_st(FC_RAM, 0x12ab, refused ? FC_BYTE : FC_WORD);
+}
+static int fc_ok_width(const vs_instance *m) { return m->scsp.ram[0] == 0x12U && m->scsp.ram[1] == 0xabU; }
+
+static void fc_pair_init(int refused) { fc_st(FC_INIT, refused ? 0x020f : 0x0200, FC_WORD); }
+static int fc_ok_init(const vs_instance *m) { return m->scsp.initialized == 1U && m->scsp.mvol == 0U; }
+
+/* SF, then IREG0-2 = 00/CA/F0 (the SMPC preconditions), then COMREG. */
+static void fc_pair_comreg(int refused)
+{
+    fc_st(UINT32_C(0x20100063), 0x01, FC_BYTE);
+    fc_st(UINT32_C(0x20100001), 0x00, FC_BYTE);
+    fc_st(UINT32_C(0x20100003), 0xca, FC_BYTE);
+    fc_st(UINT32_C(0x20100005), 0xf0, FC_BYTE);
+    fc_st(FC_COMREG, refused ? 0x06 : 0x10, FC_BYTE);
+}
+static int fc_ok_comreg(const vs_instance *m) { return m->smpc_pending == 1U && m->smpc_sf == 1U; }
+
+typedef struct {
+    const char *name;
+    void (*build)(int refused);
+    vs_guest_fault_kind kind;
+    uint32_t address;
+    int (*admitted)(const vs_instance *m);
+} fc_pair;
+
+static const fc_pair fc_pairs[] = {
+    {"+400 0x020F / 0x020E", fc_pair_mvol, VS_GUEST_FAULT_AUDIO_UNSUPPORTED, FC_INIT, fc_ok_mvol},
+    {"slot 0 +16 / +18", fc_pair_slot, VS_GUEST_FAULT_AUDIO_UNADMITTED, FC_SLOT(0) + 0x18U, fc_ok_slot},
+    {"+400 read / +402 read", fc_pair_read, VS_GUEST_FAULT_AUDIO_UNSUPPORTED, FC_INIT + 2U, fc_ok_read},
+    {"RAM 0x25A7FFFE / 0x25A80000", fc_pair_ram, VS_GUEST_FAULT_DATA_RANGE, UINT32_C(0x25a80000), fc_ok_ram},
+    {"MOV.W / MOV.B 0x25A00000", fc_pair_width, VS_GUEST_FAULT_AUDIO_ACCESS_WIDTH, FC_RAM, fc_ok_width},
+    {"first +400 0x0200 / 0x020F", fc_pair_init, VS_GUEST_FAULT_AUDIO_UNINITIALIZED, FC_INIT, fc_ok_init},
+    {"COMREG 0x10 / 0x06", fc_pair_comreg, VS_GUEST_FAULT_AUDIO_UNSUPPORTED, FC_COMREG, fc_ok_comreg},
+};
+
+/* Both images share layout and the marked access, and their bytes differ only
+ * inside one opcode or one aligned literal. The twin commits its effect at the
+ * access ordinal and keeps running; the refused program gives the exact fault
+ * with nothing committed. */
+static int fc_run_pair(const fc_pair *p)
+{
+    size_t twin_size, size, at, first = 0, last = 0;
+    uint64_t tick;
+    int differ = 0;
+    fc_begin();
+    p->build(0);
+    twin_size = fc_finish();
+    FC_CHECK(twin_size != 0U);
+    memcpy(fc_twin, fc_image, twin_size);
+    at = fc_at;
+    tick = fc_tick_at;
+    fc_begin();
+    p->build(1);
+    size = fc_finish();
+    FC_CHECK(size == twin_size && fc_at == at && fc_tick_at == tick);
+    for (size_t b = 0; b < size; ++b) {
+        if (fc_twin[b] == fc_image[b]) continue;
+        if (!differ) first = b;
+        last = b;
+        differ = 1;
+    }
+    FC_CHECK(differ && first / 4U == last / 4U);
+    FC_CHECK(fc_put(fc_m, fc_twin, twin_size) && fc_go(fc_m, tick) && p->admitted(fc_m) && fc_go(fc_m, 512));
+    FC_CHECK(fc_refuse(fc_m, size, p->kind, p->address) && fc_kept(fc_m) && fc_m->smpc_pending == 0U);
+    return 1;
+}
+
+static int fc_check_paired_programs(void)
+{
+    for (size_t i = 0; i < sizeof fc_pairs / sizeof fc_pairs[0]; ++i) {
+        if (!fc_run_pair(&fc_pairs[i])) {
+            fprintf(stderr, "audio_fault_contract: pair %s failed\n", fc_pairs[i].name);
+            return 0;
+        }
+    }
+    return 1;
+}
+
 typedef struct { const char *name; int (*run)(void); } fc_case;
 
 int main(void)
@@ -801,6 +1082,8 @@ int main(void)
         {"sndon_matrix", fc_check_sndon},
         {"no_partial_frame_inside", fc_check_no_partial_frame_inside},
         {"no_partial_frame_boundary", fc_check_no_partial_frame_boundary},
+        {"mutation_controls", fc_check_mutation_controls},
+        {"paired_programs", fc_check_paired_programs},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
