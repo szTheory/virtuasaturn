@@ -5,9 +5,12 @@ The profile-5 C contract binary prints one `partition=<name> ticks=<N> frames=<M
 pinned advance partition. This runner requires every M to equal the core-independent
 oracle's frames_for_ticks(N, cadence) and the committed stream case; core output never
 supplies an expectation. Before running the oracle it lints the oracle's syntax tree:
-stdlib allow-list imports and module attributes; no dynamic code, reflection, open() or
-path step above the oracle's own directory; no literal naming core sources or build
-outputs. The lint is not a sandbox: code that assembles names or paths at run time could
+stdlib allow-list imports and module attributes; no dynamic code, reflection or builtin
+open(); Path.open only in mode 'rb'; argv parsing and file writes only inside main(), which
+only the __main__ guard calls; no cwd path, path-navigation attribute or path step above the
+oracle's own directory; no literal naming core sources or build outputs (check_oracle_source
+lists each rule). The lint is static and not a sandbox: it follows no values, so a name or
+path obtained at run time (assembled, or relative to the caller's working directory) could
 evade it. The runner also checks that the oracle regenerates the committed vectors and the
 program.s table block exactly, and binds the manifest scenario and the builder's admission
 evidence to the oracle. From Phase 16 it also runs the admitted diagnostic image through the
@@ -48,14 +51,26 @@ ORACLE_NAMES = frozenset({"open", "getattr", "setattr", "delattr", "globals", "l
                           "socket"})
 ORACLE_DUNDER_NAMES = frozenset({"__file__", "__name__", "__doc__"})
 ORACLE_DUNDER_ATTRIBUTES = frozenset({"__name__"})
-# Frame introspection and path navigation or file APIs the oracle does not use.
+# Frame introspection and path navigation or file APIs the oracle does not use. From 16-REVIEW WR-02 also
+# segment navigation (parts), path construction (with_segments, relative_to, from_uri), filesystem probes
+# and every write, link, permission, copy or move API of pathlib (Path.copy and Path.move are Python 3.14).
 ORACLE_ATTRIBUTES = frozenset({"modules", "gi_frame", "cr_frame", "ag_frame", "f_back", "f_globals", "f_locals",
                                "f_builtins", "tb_frame", "parents", "anchor", "root", "drive", "with_name",
                                "cwd", "home", "absolute", "expanduser", "readlink", "read_text", "read_bytes",
-                               "write_bytes", "iterdir", "glob", "rglob", "walk", "unlink", "rename", "mkdir"})
+                               "write_bytes", "iterdir", "glob", "rglob", "walk", "unlink", "rename", "mkdir",
+                               "parts", "with_segments", "relative_to", "from_uri", "stat", "lstat", "exists",
+                               "is_file", "is_dir", "is_symlink", "samefile", "touch", "rmdir", "symlink_to",
+                               "hardlink_to", "link_to", "chmod", "lchmod", "copy", "copy_into", "move",
+                               "move_into"})
+# Allowed only inside the body of the one top-level main(), which only the __main__ guard may call: argv
+# parsing returns the caller's argv (in the runner, its build-tree paths) and write_text writes a file.
+ORACLE_MAIN_ONLY = frozenset({"parse_args", "parse_known_args", "parse_intermixed_args",
+                              "parse_known_intermixed_args", "write_text"})
+ORACLE_GUARD = "__name__ == '__main__'"  # ast.unparse form of the only test whose body may call main()
+ORACLE_OPEN_MODE = "rb"  # Path.open is accepted only as .open('rb')
 ORACLE_PARENT = "pathlib.Path(__file__).resolve().parent"  # the one upward step: the oracle's own directory
 ORACLE_REFERENCES = ("libvirtuasaturn", "virtuasaturn-headless", "build/", "include/", "src/", "core.h",
-                     "core.c")
+                     "core.c", "scsp.c", "scsp.h", "headless.c", "audio_slot_player")
 ORACLE_SEGMENTS = frozenset({"build", "src", "include", ".."})
 ORACLE_INTERFACE = ("frames_for_ticks", "first_sounding_frame", "keyon_ordinal", "build_vectors",
                     "vectors_text", "program_block", "table_sha256", "waveform_record")
@@ -249,15 +264,38 @@ def is_literal(node) -> bool:
     return isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes))
 
 
+def oracle_main_regions(tree: ast.Module) -> tuple:
+    """(nodes in the body of the one top-level def main, nodes in the bodies of the __main__ guards).
+
+    Defaults, decorators and annotations of main run at definition time, so they are not body nodes.
+    """
+    mains = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "main"]
+    require(len(mains) <= 1 and not any(
+        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == "main" and
+        node not in mains for node in ast.walk(tree)), "oracle_forbidden_name:main")
+    guards = [statement for node in tree.body if isinstance(node, ast.If) and ast.unparse(node.test) == ORACLE_GUARD
+              for statement in node.body]
+    body = mains[0].body if mains else []
+    return ({item for statement in body for item in ast.walk(statement)},
+            {item for statement in guards for item in ast.walk(statement)})
+
+
 def check_oracle_source(path: Path) -> ast.Module:
     """Static lint of the oracle's syntax tree; it is not a sandbox.
 
     Refuses: imports outside ORACLE_IMPORTS, and aliased, dotted or unlisted from-imports; module
     attributes outside ORACLE_MODULE_ATTRIBUTES; a module name used other than as an attribute base;
-    the ORACLE_CALLS and ORACLE_NAMES names; dunder names and attributes outside the allow-lists; the
-    ORACLE_ATTRIBUTES names; any .parent other than ORACLE_PARENT; a str or bytes literal inside
-    pathlib.Path(...); and literals naming core sources, build outputs or a parent step. Code that
-    assembles names or paths at run time can still evade it, and the oracle runs in this process.
+    the ORACLE_CALLS and ORACLE_NAMES names (builtin open() included); dunder names and attributes
+    outside the allow-lists, and any dunder name that is assigned or deleted; the ORACLE_ATTRIBUTES
+    names; any .parent other than ORACLE_PARENT; the ORACLE_MAIN_ONLY names (argv parsing, write_text)
+    outside the body of the one top-level main(), any other def or class named main, and the name main
+    other than as a call inside an `if __name__ == '__main__':` body; .open other than as .open('rb');
+    .replace other than as the str/bytes call with at least two positional arguments; pathlib.Path
+    other than called with exactly one positional, non-starred argument and no keyword (so no cwd
+    path), and a str or bytes literal inside that call; and literals naming core sources, build
+    outputs or a parent step. It follows no values, so a name, path or callable obtained at run time
+    (an assembled string, a relative path resolved against the caller's working directory, an alias
+    of an allowed object) can still evade it, and the oracle runs in this process.
     """
     source = read_bounded(path, SOURCE_LIMIT, "oracle")
     try:
@@ -265,6 +303,7 @@ def check_oracle_source(path: Path) -> ast.Module:
     except (UnicodeError, SyntaxError, ValueError, RecursionError) as error:
         raise Rejected("oracle_malformed") from error
     parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+    main_body, main_guard = oracle_main_regions(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -288,6 +327,10 @@ def check_oracle_source(path: Path) -> ast.Module:
             parent = parents.get(node)
             require(node.id not in ORACLE_IMPORTS or (isinstance(parent, ast.Attribute) and parent.value is node),
                     "oracle_module_alias:" + node.id)
+            require(not node.id.startswith("__") or isinstance(node.ctx, ast.Load), "oracle_forbidden_name:" + node.id)
+            require(node.id != "main" or (node in main_guard and isinstance(parent, ast.Call) and parent.func is node),
+                    "oracle_forbidden_name:main")
+            require(node.id != "Path" or (isinstance(parent, ast.Call) and parent.func is node), "oracle_path_argument")
         elif isinstance(node, ast.Attribute):
             require(node.attr not in ORACLE_CALLS, "oracle_forbidden_call:" + node.attr)
             base = node.value.id if isinstance(node.value, ast.Name) else None
@@ -297,7 +340,20 @@ def check_oracle_source(path: Path) -> ast.Module:
                     (not node.attr.startswith("__") or node.attr in ORACLE_DUNDER_ATTRIBUTES),
                     "oracle_forbidden_attribute:" + node.attr)
             require(node.attr != "parent" or ast.unparse(node) == ORACLE_PARENT, "oracle_forbidden_attribute:parent")
+            require(node.attr not in ORACLE_MAIN_ONLY or node in main_body, "oracle_main_only:" + node.attr)
+            parent = parents.get(node)
+            called = isinstance(parent, ast.Call) and parent.func is node
+            positional = parent.args if called else []
+            require(node.attr != "replace" or (len(positional) >= 2 and
+                                               not any(isinstance(item, ast.Starred) for item in positional)),
+                    "oracle_forbidden_attribute:replace")  # Path.replace(target) takes one argument
+            require(node.attr != "open" or (len(positional) == 1 and not parent.keywords and
+                                            isinstance(positional[0], ast.Constant) and
+                                            positional[0].value == ORACLE_OPEN_MODE), "oracle_open_mode")
+            require(dotted(node) != "pathlib.Path" or called, "oracle_path_argument")
         elif isinstance(node, ast.Call) and dotted(node.func) in ("pathlib.Path", "Path"):
+            require(len(node.args) == 1 and not isinstance(node.args[0], ast.Starred) and not node.keywords,
+                    "oracle_path_argument")
             require(not any(is_literal(item) for argument in [*node.args, *node.keywords]
                             for item in ast.walk(argument)), "oracle_path_literal")
         elif is_literal(node):
@@ -579,7 +635,33 @@ def oracle_controls(state, root: Path) -> None:
             ("parent_walk", source + b"\n_probe = HERE.parent\n", "oracle_forbidden_attribute:parent"),
             ("source_reference", source + b"\n_probe = HERE.joinpath('..', 'src', 'core.c')\n",
              "oracle_forbidden_reference"),
-            ("parent_segment", source + b"\n_probe = HERE / '..' / '..'\n", "oracle_forbidden_reference")):
+            ("parent_segment", source + b"\n_probe = HERE / '..' / '..'\n", "oracle_forbidden_reference"),
+            # The 16-REVIEW WR-02 bypasses (its lint probes, verbatim where it gave code), then siblings.
+            ("argv_parse_known", source + b"\n_probe = pathlib.Path(argparse.ArgumentParser().parse_known_args()"
+                                          b"[1][1]).open('rb').read()\n", "oracle_main_only:parse_known_args"),
+            ("starred_path", source + b"\n_probe = pathlib.Path(*pathlib.Path(__file__).resolve().parent.parts"
+                                      b"[:-3])\n", "oracle_path_argument"),
+            ("parts_walk", source + b"\n_probe = pathlib.Path(__file__).resolve().parent.parts[:-3]\n",
+             "oracle_forbidden_attribute:parts"),
+            ("write_text", source + b"\n_probe = pathlib.Path(_p).write_text('x')\n", "oracle_main_only:write_text"),
+            ("touch", source + b"\n_probe = pathlib.Path(_p).touch()\n", "oracle_forbidden_attribute:touch"),
+            ("rmdir", source + b"\n_probe = pathlib.Path(_p).rmdir()\n", "oracle_forbidden_attribute:rmdir"),
+            ("path_replace", source + b"\n_probe = pathlib.Path(_p).replace(_q)\n",
+             "oracle_forbidden_attribute:replace"),
+            ("scsp_reference", source + b"\n_probe = HERE / 'scsp.c'\n", "oracle_forbidden_reference"),
+            ("argv_parse_args", source + b"\n_probe = argparse.ArgumentParser().parse_args()\n",
+             "oracle_main_only:parse_args"),
+            ("main_default", source.replace(b"def main(argv=None):", b"def main(argv=argparse.ArgumentParser()"
+                                            b".parse_known_args()[1]):", 1), "oracle_main_only:parse_known_args"),
+            ("main_call", source + b"\n_probe = main(['--emit-vectors', _p])\n", "oracle_forbidden_name:main"),
+            ("name_rebind", source + b"\n__name__ = '__main__'\n", "oracle_forbidden_name:__name__"),
+            ("path_cwd", source + b"\n_probe = pathlib.Path() / _p\n", "oracle_path_argument"),
+            ("path_alias", source + b"\n_probe = pathlib.Path\n", "oracle_path_argument"),
+            ("open_write", source + b"\n_probe = pathlib.Path(_p).open('wb')\n", "oracle_open_mode"),
+            ("symlink_to", source + b"\n_probe = pathlib.Path(_p).symlink_to(_q)\n",
+             "oracle_forbidden_attribute:symlink_to"),
+            ("player_reference", source + b"\n_probe = HERE / 'audio_slot_player'\n", "oracle_forbidden_reference")):
+        require(text != source, "invalid_oracle_control:" + name)
         path = root / ("oracle_" + name + ".py")
         path.write_bytes(text)
         expect_rejected(lambda: check_oracle_source(path), predicate)

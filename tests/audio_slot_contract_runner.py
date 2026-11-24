@@ -2,7 +2,8 @@
 """audio_slot_contract: every slot-oracle case through the public-API script player.
 
 Lints tests/fixtures/audio-slot-cases/oracle.py with check_oracle_source (the profile runner's
-independence lint, unchanged), executes exactly the checked tree with load_slot_oracle and requires
+static independence lint, shared; its rejection controls run there), executes exactly the checked
+tree with load_slot_oracle and requires
 oracle.vectors_text() to equal the committed vectors byte for byte. For every case it writes
 oracle.script_text(case) to a temporary file, runs the player once (10 s deadline) and requires the
 full frame stream and end line to equal oracle.render_case(case) and the committed frame_count, end,
