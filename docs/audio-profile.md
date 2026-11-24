@@ -142,6 +142,6 @@ Rows name actual headless CTest owners and `audio_profile_contract` TAP assertio
 | floor(ticks/512) idle frames across partitions; fault, SLEEP and no-image stops | `audio_profile_contract`: `check_partitions`, `check_stop_paths`; `--wrong-cadence` and `--wrong-total` controls |
 | Advance `VS_NOT_READY` preflight before mutation | `audio_profile_contract`: `check_preflight` |
 | Reset and load clear the carry and FIFO | `audio_profile_contract`: `check_lifecycle` |
-| Oracle cadence cross-check, fixture provenance and this record | `audio_profile_contract` runner, added later in Phase 15 |
+| Oracle cadence cross-check, fixture provenance and this record | `audio_profile_contract` runner (`tests/audio_profile_contract_runner.py`): partition counts against the oracle, both negative controls, oracle independence, vectors and table regeneration, admission identity and this record's structure, each with exact-predicate rejection controls |
 
 Passing observations resolve these software predicates only. They establish no audible output, hardware timing or accuracy.
