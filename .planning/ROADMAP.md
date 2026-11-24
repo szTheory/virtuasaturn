@@ -57,7 +57,7 @@ Phase 15 research resolves the source questions the engine depends on: the main-
   4. Total-level bit weights and master-volume endpoints match ratio vectors, 32-slot mixing saturates rather than wrapping per clip vectors, and idle slots yield counted zero frames that consumers can tell apart from unavailable output.
   5. Active FM, LFO, noise, alternate/reverse loops, DSP, DMA, timers, interrupt enables and SNDON/sound-CPU release each give a typed fault and publish no partial frame; mutation controls show that each fault check detects its target.
 
-**Plans**: 5/7 plans executed
+**Plans**: 6/7 plans executed
 
 Plans:
 - [x] 16-01-PLAN.md — Tracer: guest SCSP init, sample stores and one KYONEX drain exact frames; four appended fault kinds, literal fault table, read-back, host read, SNDON, gated reset and stale-state control (wave 1)
@@ -65,7 +65,7 @@ Plans:
 - [x] 16-03-PLAN.md — Complete KYONEX validator and test-only skip mask, narrowed KYONEX state machine, latched gains/pitch, key-off, saturating mix, busy-on-PLAYING, mask 0x3ffe (wave 2)
 - [x] 16-04-PLAN.md — Diagnostic vector on: oracle trunc_div, active statuses, manifest/admission lockstep, image player, three-schedule execution with sensitivity control, keyon_frame/loop_end confirmation (wave 3)
 - [x] 16-05-PLAN.md — AUD-08 feature matrix, no-partial-frame assertions, per-check mutation controls and paired store-time programs; serialized after 16-04, which shares its worktree (wave 4)
-- [ ] 16-06-PLAN.md — Second core-independent oracle and script player for the remaining index, period, ratio, clip and key-timing vectors; audio_slot_contract CTest (wave 5)
+- [x] 16-06-PLAN.md — Second core-independent oracle and script player for the remaining index, period, ratio, clip and key-timing vectors; audio_slot_contract CTest (wave 5)
 - [ ] 16-07-PLAN.md — check.py REQUIRED and identities, API/profile/qualification deltas, headless, registry-sync and timed sanitizer gates, VALIDATION sign-off (wave 6)
 
 TL bits 0-3 are explicit typed faults, not weighted, and bits 4-7 are exact shifts; SC4 "total-level bit weights" is met by bits 4-7 plus those faults (16-CONTEXT.md, 16-02). AUD-06 is verified as step ratios and the admitted Table 4.13 examples, not absolute frequency in Hz.
@@ -123,7 +123,7 @@ Execution order: 15 → 16 → 17 → 18.
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 15. Audio profile, stream seam and oracle provenance | 5/5 | Complete    | 2026-11-23 |
-| 16. SCSP PCM slot engine | 5/7 | In Progress | - |
+| 16. SCSP PCM slot engine | 6/7 | In Progress | - |
 | 17. Original audible guest and headless proof | 0/TBD | Not started | - |
 | 18. Installed and host playback qualification | 0/TBD | Not started | - |
 

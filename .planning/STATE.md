@@ -5,16 +5,16 @@ milestone_name: Guest-driven SCSP audio
 current_phase: 16
 current_phase_name: SCSP PCM slot engine
 status: executing
-stopped_at: Completed 16-05-PLAN.md
-last_updated: "2026-11-24T03:52:52.835Z"
+stopped_at: Completed 16-06-PLAN.md
+last_updated: "2026-11-24T04:11:15.638Z"
 last_activity: 2026-11-23
 last_activity_desc: Phase 16 execution started
-state_head: b8e3aeb60c806bdcd11e003d6509a3c96234c58f
+state_head: 443aefdb81a46e10cf173ed50305bd803d9a3604
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 12
-  completed_plans: 10
+  completed_plans: 11
   percent: 25
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS
 ## Current Position
 
 Phase: 16 (SCSP PCM slot engine) — EXECUTING
-Plan: 6 of 7
+Plan: 7 of 7
 Status: Ready to execute
 Last activity: 2026-11-23 — Phase 16 execution started
 
@@ -51,8 +51,8 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Session Continuity
 
-**Last session:** 2026-11-24T03:52:52.755Z
-**Stopped at:** Completed 16-05-PLAN.md
+**Last session:** 2026-11-24T04:11:15.538Z
+**Stopped at:** Completed 16-06-PLAN.md
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
@@ -71,6 +71,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 | Phase 16 P03 | 12 min | 2 tasks | 8 files |
 | Phase 16 P04 | 10min | 2 tasks | 8 files |
 | Phase 16 P05 | 14 min | 2 tasks | 1 files |
+| Phase 16 P06 | 9min | 2 tasks | 5 files |
 
 ## Decisions
 
@@ -95,3 +96,5 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 16]: 16-05: a refusal off a frame boundary equals the pre-access heap snapshot except carry+1 (the faulting tick still counts); at the boundary tick vs_scsp equals an exact expected state
 - [Phase 16]: 16-05: mutation programs key on at ordinal 607 so the refused stream is one counted zero frame; masked frames must be nonzero and, on the 6 latch-consumed rows, differ from the admitted twin
 - [Phase 16]: 16-05: one field apart is checked mechanically: twin and refused images differ only inside one opcode or one aligned literal
+- [Phase 16]: 16-06: slot-case expected end omits pc; the runner requires pc=none without a fault and an even in-image pc on a fault
+- [Phase 16]: 16-06: KYONEX is written into a slot's already-stored +00 word so key-on/off never depend on same-store KYONB
