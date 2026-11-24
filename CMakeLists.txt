@@ -310,9 +310,17 @@ if(BUILD_TESTING)
     add_executable(audio_profile_contract_tests tests/audio_profile_contract.c)
     target_link_libraries(audio_profile_contract_tests PRIVATE virtuasaturn)
     add_dependencies(audio_profile_contract_tests audio_diagnostic_fixture)
-    add_test(NAME audio_profile_contract COMMAND audio_profile_contract_tests)
+    add_test(NAME audio_profile_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/audio_profile_contract_runner.py"
+        --runner $<TARGET_FILE:audio_profile_contract_tests>
+        --vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-diagnostic/expected-vectors.json"
+        --manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-diagnostic/manifest.json"
+        --admission "${AUDIO_DIAGNOSTIC_DIR}/build-evidence.json"
+        --oracle "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-diagnostic/oracle.py"
+        --program "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-diagnostic/program.s"
+        --record "${CMAKE_CURRENT_SOURCE_DIR}/docs/audio-profile.md")
     set_tests_properties(audio_profile_contract PROPERTIES TIMEOUT 15
-        PASS_REGULAR_EXPRESSION "audio_profile_contract: PASS")
+        PASS_REGULAR_EXPRESSION "audio profile contract passed")
     target_link_libraries(profile_contract_tests PRIVATE virtuasaturn)
     add_test(NAME profile_contract COMMAND profile_contract_tests profile)
     add_test(NAME output_capabilities COMMAND profile_contract_tests outputs)

@@ -167,7 +167,8 @@ def main():
                "tests/installed/CMakeLists.txt","tests/installed/consumer.c",
                "tests/installed_consumer.py","tests/installed/graphics_consumer.c","tests/qualification_evidence_contract.py",
                "tests/installed_copy_contract.py","tests/interaction_record.py","tests/headless_record.py",
-               "tests/tracer_record.py","tests/vdp2_frame_contract_runner.py","tests/original_game_record.py"]
+               "tests/tracer_record.py","tests/vdp2_frame_contract_runner.py",
+               "tests/audio_profile_contract_runner.py","tests/original_game_record.py"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.c"))
         if platform.system()=="Darwin":
             files+=["src/host/macos/appkit_host.h","src/host/macos/appkit_host.m",
