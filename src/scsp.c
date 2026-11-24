@@ -3,7 +3,8 @@
 #include <string.h>
 
 /* Every file-scope static here carries the scsp_ prefix: three tests include
- * this file textually beside core.c. Integer-only; no allocation. */
+ * this file textually beside core.c. External functions carry vs_scsp_ because
+ * they land in the installed archive. Integer-only; no allocation. */
 
 #define SCSP_FIFO_FRAMES ((uint32_t)VS_AUDIO_FIFO_FRAMES)
 
@@ -18,36 +19,36 @@ static void scsp_push_idle(vs_scsp *s)
     ++s->produced;
 }
 
-void scsp_reset(vs_scsp *s)
+void vs_scsp_reset(vs_scsp *s)
 {
     (void)memset(s, 0, sizeof(*s));
 }
 
-void scsp_tick(vs_scsp *s)
+void vs_scsp_tick(vs_scsp *s)
 {
     if (++s->carry < VS_AUDIO_TICKS_PER_FRAME) return;
     s->carry = 0;
     scsp_push_idle(s);
 }
 
-int scsp_would_overflow(const vs_scsp *s, uint64_t tick_budget)
+int vs_scsp_would_overflow(const vs_scsp *s, uint64_t tick_budget)
 {
     /* tick_budget is already validated <= VS_DIRECT_LOAD_TICKS_PER_CALL. */
     return (uint64_t)s->count + ((uint64_t)s->carry + tick_budget) / VS_AUDIO_TICKS_PER_FRAME >
            VS_AUDIO_FIFO_FRAMES;
 }
 
-uint32_t scsp_pending(const vs_scsp *s)
+uint32_t vs_scsp_pending(const vs_scsp *s)
 {
     return s->count;
 }
 
-uint64_t scsp_first_frame_id(const vs_scsp *s)
+uint64_t vs_scsp_first_frame_id(const vs_scsp *s)
 {
     return s->produced - s->count;
 }
 
-void scsp_drain(vs_scsp *s, int16_t *destination)
+void vs_scsp_drain(vs_scsp *s, int16_t *destination)
 {
     for (uint32_t i = 0; i < s->count; ++i) {
         const uint32_t index = (s->head + i) % SCSP_FIFO_FRAMES;
@@ -58,7 +59,7 @@ void scsp_drain(vs_scsp *s, int16_t *destination)
     s->count = 0;
 }
 
-int scsp_busy(const vs_scsp *s)
+int vs_scsp_busy(const vs_scsp *s)
 {
     (void)s;
     return 0;

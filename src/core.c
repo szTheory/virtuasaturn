@@ -499,7 +499,7 @@ static void clear_execution_state(vs_instance *instance)
     (void)memset(instance->smpc_oreg, 0, sizeof(instance->smpc_oreg));
     instance->transfer = (vs_scu_transfer){0};
     instance->transfer_pending = 0;
-    scsp_reset(&instance->scsp);
+    vs_scsp_reset(&instance->scsp);
 }
 
 static void record_fault(vs_instance *instance,
@@ -770,10 +770,10 @@ vs_status vs_instance_audio_read(vs_instance *instance, int16_t *destination,
                               out_info, sizeof(*out_info))) {
         return VS_INVALID_ARGUMENT;
     }
-    if (capacity_frames < scsp_pending(&instance->scsp)) return VS_LIMIT_EXCEEDED;
-    info.frames = scsp_pending(&instance->scsp);
-    info.first_frame_id = scsp_first_frame_id(&instance->scsp);
-    if (info.frames != 0U) scsp_drain(&instance->scsp, destination);
+    if (capacity_frames < vs_scsp_pending(&instance->scsp)) return VS_LIMIT_EXCEEDED;
+    info.frames = vs_scsp_pending(&instance->scsp);
+    info.first_frame_id = vs_scsp_first_frame_id(&instance->scsp);
+    if (info.frames != 0U) vs_scsp_drain(&instance->scsp, destination);
     *out_info = info;
     return VS_OK;
 }
@@ -1569,7 +1569,7 @@ static int terminal_waiting(const vs_instance *instance)
     if (!instance->cpus[0].waiting_for_interrupt) return 0;
     if (is_graphics_profile(instance->profile_id))
         return instance->input_count == 0 && !instance->smpc_pending && !graphics_pending(instance) &&
-               !scsp_busy(&instance->scsp);
+               !vs_scsp_busy(&instance->scsp);
     if (instance->profile_id!=VS_PROFILE_SHARED_DIAGNOSTIC) return 1;
     return instance->cpus[1].waiting_for_interrupt &&
            instance->input_count==0 && !instance->transfer_pending;
@@ -1595,7 +1595,7 @@ vs_status vs_instance_advance(vs_instance *instance,
         (tick_budget > UINT64_MAX-instance->graphics_work.total_cpu_attempts ||
          tick_budget > UINT64_MAX-instance->graphics_work.total_device_units)) return VS_OVERFLOW;
     /* Profile 5 FIFO preflight: worst-case new frames must fit before any mutation. */
-    if (is_audio_profile(instance->profile_id) && scsp_would_overflow(&instance->scsp, tick_budget))
+    if (is_audio_profile(instance->profile_id) && vs_scsp_would_overflow(&instance->scsp, tick_budget))
         return VS_NOT_READY;
     result.requested_ticks=tick_budget;
     result.stop_reason=VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
@@ -1644,7 +1644,7 @@ vs_status vs_instance_advance(vs_instance *instance,
                 instance->fault.kind == VS_GUEST_FAULT_NONE) graphics_step(instance);
             ++instance->diagnostic_ticks;
             /* After the tick's CPU, SMPC and graphics work; a faulting tick still counts. */
-            if (is_audio_profile(instance->profile_id)) scsp_tick(&instance->scsp);
+            if (is_audio_profile(instance->profile_id)) vs_scsp_tick(&instance->scsp);
             ++result.consumed_ticks;
             if (instance->profile_id == VS_PROFILE_DIRECT_LOAD &&
                 instance->diagnostic_ticks % VIDEO_FRAME_QUANTUM == 0U) {

@@ -1,7 +1,9 @@
 #ifndef VIRTUASATURN_SCSP_H
 #define VIRTUASATURN_SCSP_H
 
-/* Private SCSP seam for profile 5; not installed. */
+/* Private SCSP seam for profile 5; this header is not installed. The functions
+ * still have external linkage in the installed archive, so they carry the
+ * project's vs_scsp_ prefix; they are not public API. */
 #include <stdint.h>
 
 #include "virtuasaturn/core.h"
@@ -18,15 +20,15 @@ typedef struct {
     uint64_t produced;
 } vs_scsp;
 
-void scsp_reset(vs_scsp *s);
+void vs_scsp_reset(vs_scsp *s);
 /* One call per consumed tick, after that tick's CPU, SMPC and graphics work. */
-void scsp_tick(vs_scsp *s);
-int scsp_would_overflow(const vs_scsp *s, uint64_t tick_budget);
-uint32_t scsp_pending(const vs_scsp *s);
-uint64_t scsp_first_frame_id(const vs_scsp *s);
+void vs_scsp_tick(vs_scsp *s);
+int vs_scsp_would_overflow(const vs_scsp *s, uint64_t tick_budget);
+uint32_t vs_scsp_pending(const vs_scsp *s);
+uint64_t vs_scsp_first_frame_id(const vs_scsp *s);
 /* Copies every pending frame in order as interleaved int16 L,R and empties the FIFO. */
-void scsp_drain(vs_scsp *s, int16_t *destination);
+void vs_scsp_drain(vs_scsp *s, int16_t *destination);
 /* Phase 16 seam: nonzero while slots must keep ticks flowing. Always 0 for now. */
-int scsp_busy(const vs_scsp *s);
+int vs_scsp_busy(const vs_scsp *s);
 
 #endif
