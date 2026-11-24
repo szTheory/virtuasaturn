@@ -819,7 +819,7 @@ executable preservation map, and the API contract is in
   advance schedules, with a sensitivity control and player-output controls.
 - `audio_slot_contract`: 36 cases authored by a second core-independent oracle
   and run as scripts through the public-API player, compared frame for frame,
-  with periods and gain ratios re-measured from the stream and 16 rejection
+  with periods and gain ratios re-measured from the stream and 15 rejection
   controls.
 
 Counted zero versus unavailable: profile-5 frames with no PLAYING slot are
