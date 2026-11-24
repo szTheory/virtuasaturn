@@ -114,13 +114,14 @@ REQUIRED_ROWS = ("cadence", "keyon_frame", "pitch_formula", "pitch_admitted", "i
                  # Phase 16 rows (16-CONTEXT D-02..D-10).
                  "slot_register_rw", "kyonex_keyed_slot", "kyonex_ended_ignored", "kyonex_latch", "key_off_frame",
                  "gain_division", "tl_low_bits", "dipan_odd_steps", "reserved_bits", "slot_validation",
-                 "common_map_unsupported", "sndon_fault", "pitch_examples")
+                 "common_map_unsupported", "sndon_fault", "pitch_examples",
+                 "loop_wrap")  # 16-REVIEW WR-01: the modular overshoot rule (16-CONTEXT D-08)
 PINNED_CLASSES = {"cadence": "model-policy", "keyon_frame": "model-policy", "tl_bit4_half": "model-policy",
                   "scsp_clock_512": "inference", "mix_saturation": "model-policy",
                   "kyonex_ended_ignored": "model-policy", "kyonex_latch": "model-policy",
                   "key_off_frame": "model-policy", "gain_division": "model-policy",
                   "tl_low_bits": "unsupported-fault", "dipan_odd_steps": "unsupported-fault",
-                  "kyonex_keyed_slot": "source-backed-figure"}
+                  "kyonex_keyed_slot": "source-backed-figure", "loop_wrap": "model-policy"}
 # Literal AUD-04 fault table: Kind cells in row order, then AUDIO_UNSUPPORTED for every remaining row.
 FAULT_HEADING = "## Fault table (AUD-04)"
 FAULT_COLUMNS = ["Row", "Condition (checked in this order)", "Kind", "fault_address"]
@@ -135,6 +136,7 @@ KEYON_SAMPLES = (1, 512, 513, 1024, 1025)
 KEYON_CONFIRMED = "confirmed by the Phase 16 diagnostic vector (audio_profile_contract); still model policy"
 LOOP_END_OBSERVED = ("Phase 16 diagnostic vector observes slot 1 silent from frame f0+128 and slot 0 at index 0 "
                      "again at f0+128")
+LOOP_END_WRAP = "overshoots LEA is defined by `loop_wrap`"  # loop_end defers overshoot to the policy row
 # Diagnostic vector (tests/audio_slot_player.c): independently pinned literals.
 SCHEDULES = ("regular", "irregular", "tiny")
 DIAGNOSTIC_FRAMES = 262  # 2 idle frames, then the 260 sounding frames of diagnostic_keyon_mix
@@ -463,7 +465,8 @@ def validate_record(text: str, oracle, vectors: dict) -> None:
     keyon = rows["keyon_frame"]["Note"]
     require("(T-1)//%d" % cadence in keyon and KEYON_CONFIRMED in keyon, "record_keyon_rule")
     loop_end = rows["loop_end"]
-    require(loop_end["Class"] == "inference" and LOOP_END_OBSERVED in loop_end["Note"], "record_loop_end")
+    require(loop_end["Class"] == "inference" and LOOP_END_OBSERVED in loop_end["Note"] and
+            LOOP_END_WRAP in loop_end["Note"], "record_loop_end")
     for key, row in rows.items():
         allowed = SOURCE_LABELS if row["Class"] in SOURCE_CLASSES else (PROJECT_LABEL,)
         require(row["Provenance"] in allowed, "record_provenance_unlabeled:" + key)
@@ -727,6 +730,9 @@ def record_controls(state, root: Path) -> None:
             (text.replace(KEYON_CONFIRMED, "confirmed", 1), "record_keyon_rule"),
             (text.replace(LOOP_END_OBSERVED, "Phase 16 diagnostic vector", 1), "record_loop_end"),
             (record_row_edit(text, "loop_end", "Class", "model-policy"), "record_loop_end"),
+            (text.replace(LOOP_END_WRAP, "overshoots LEA is never observable", 1), "record_loop_end"),
+            (record_row_edit(text, "loop_wrap", "Class", "inference"), "record_policy_class:loop_wrap"),
+            (record_row_removed(text, "loop_wrap"), "record_row_missing:loop_wrap"),
             (record_row_edit(text, "tl_weights", "Provenance", ""), "record_provenance_unlabeled:tl_weights"),
             (record_row_edit(text, "eg_stub", "Provenance", CARRIED_LABEL), "record_provenance_unlabeled:eg_stub"),
             (record_row_edit(text, "tl_weights", "Provenance", PROJECT_LABEL),

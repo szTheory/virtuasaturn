@@ -221,7 +221,7 @@
     {
       "id": "loop_step_overshoot",
       "claim": "loop_position",
-      "policy_rows": ["loop_end", "pitch_step", "keyon_frame"],
+      "policy_rows": ["loop_end", "loop_wrap", "pitch_step", "keyon_frame"],
       "source_rows": ["oct_range"],
       "frame_count": 24,
       "end": {
@@ -256,7 +256,7 @@
     {
       "id": "loop_off_end_step2",
       "claim": "loop_position",
-      "policy_rows": ["loop_end", "loop_off_silence", "pitch_step"],
+      "policy_rows": ["loop_end", "loop_wrap", "loop_off_silence", "pitch_step"],
       "source_rows": [],
       "frame_count": 20,
       "end": {

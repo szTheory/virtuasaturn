@@ -54,7 +54,7 @@ CLAIMS = ("relative_gain", "period", "loop_position", "silence", "typed_fault")
 POLICY_ROWS = frozenset({
     "cadence", "tick_carry", "keyon_frame", "key_off_frame", "pitch_step", "oct_encoding", "tl_bit4_half",
     "level_power_of_two", "gain_division", "rounding", "unity_mapping", "eg_stub", "mix_sum",
-    "mix_saturation", "loop_end", "loop_off_silence", "pcm8_expansion", "kyonex_ended_ignored",
+    "mix_saturation", "loop_end", "loop_wrap", "loop_off_silence", "pcm8_expansion", "kyonex_ended_ignored",
     "kyonex_latch", "interpolation_integer_step", "slot_bit_positions", "meminit_gate", "register_subset"})
 # Source-class rows a case observes against the model (never a hardware claim).
 SOURCE_ROWS = frozenset({
@@ -98,7 +98,7 @@ def clamp16(value):
 
 
 def loop_index(step, k, lsa, lea):
-    """Closed form of the normal loop (loop_end): p = step*k wraps to LSA by exact modular arithmetic."""
+    """Closed form of the normal loop (loop_end, loop_wrap): p = step*k wraps to LSA by exact modular arithmetic."""
     p = step * k
     return p if p < lea else lsa + (p - lsa) % (lea - lsa)
 
@@ -568,10 +568,10 @@ def make_cases():
         case_sa_nonzero(),
         single("loop_lsa_positive", "loop_position", ["loop_end", "pitch_step", "keyon_frame"], [], 30,
                table16=IDX16[:8], lsa=3, lea=8),
-        single("loop_step_overshoot", "loop_position", ["loop_end", "pitch_step", "keyon_frame"], ["oct_range"],
-               24, table16=IDX16[:6], lsa=1, lea=6, octave=2),
-        single("loop_off_end_step2", "loop_position", ["loop_end", "loop_off_silence", "pitch_step"], [], 20,
-               table16=IDX16[:5], lea=5, lpctl=0, octave=1),
+        single("loop_step_overshoot", "loop_position", ["loop_end", "loop_wrap", "pitch_step", "keyon_frame"],
+               ["oct_range"], 24, table16=IDX16[:6], lsa=1, lea=6, octave=2),
+        single("loop_off_end_step2", "loop_position", ["loop_end", "loop_wrap", "loop_off_silence", "pitch_step"],
+               [], 20, table16=IDX16[:5], lea=5, lpctl=0, octave=1),
         single("pcm8_signed", "loop_position", ["pcm8_expansion", "loop_end"], ["pcm8_format"], 20,
                table8=[-128, -1, 0, 1, 127, -64, 64, -2], lea=8),
         pitch_case("pitch_oct0", 0, ["oct_range"]),
