@@ -99,13 +99,16 @@ RECORD_CLASSES = frozenset({"source-backed", "source-backed-figure", "model-poli
 SOURCE_CLASSES = frozenset({"source-backed", "source-backed-figure"})
 POLICY_CLASSES = frozenset({"model-policy", "inference"})  # classes an oracle-applied policy row may carry
 CARRIED_LABEL = "carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15"
+RE_READ_LABEL = "re-read 2026-11-24 UTC in Phase 16 research"
+SOURCE_LABELS = (CARRIED_LABEL, RE_READ_LABEL)  # the only labels a source-class row may carry
+RE_READ_DATE = "2026-11-24 UTC"  # the Accessed cell a re-read Sources row must carry
 PROJECT_LABEL = "project record"
 REQUIRED_ROWS = ("cadence", "keyon_frame", "pitch_formula", "pitch_admitted", "interpolation_weights",
                  "tl_weights", "tl_bit4_half", "scsp_clock", "scsp_clock_512", "mix_saturation",
                  "loop_modes_unadmitted", "disdl_steps", "dipan_steps", "eg_stub", "loop_end", "pcm8_expansion",
                  "access_width", "meminit_gate", "sound_cpu_reset", "slot_bit_positions")
 PINNED_CLASSES = {"cadence": "model-policy", "keyon_frame": "model-policy", "tl_bit4_half": "model-policy",
-                  "scsp_clock_512": "inference", "mix_saturation": "unsupported-fault"}
+                  "scsp_clock_512": "inference", "mix_saturation": "model-policy"}
 MIN_ROWS = 35
 MIN_UNKNOWNS = 8
 OPEN_ITEM = ("AUD-15 scanned-figure clause: scan not obtainable; clause not met literally; surfaced to owner "
@@ -414,15 +417,21 @@ def validate_record(text: str, oracle, vectors: dict) -> None:
     keyon = rows["keyon_frame"]["Note"]
     require("(T-1)//%d" % cadence in keyon and "to be confirmed in Phase 16" in keyon, "record_keyon_rule")
     for key, row in rows.items():
-        wanted = CARRIED_LABEL if row["Class"] in SOURCE_CLASSES else PROJECT_LABEL
-        require(row["Provenance"] == wanted, "record_provenance_unlabeled:" + key)
+        allowed = SOURCE_LABELS if row["Class"] in SOURCE_CLASSES else (PROJECT_LABEL,)
+        require(row["Provenance"] in allowed, "record_provenance_unlabeled:" + key)
+    stride = rows.get("slot_register_stride")
+    require(stride is not None and stride["Class"] == "source-backed" and "0x18" in stride["Note"] and
+            "+18h" in stride["Note"], "record_stride")
+    sources = sections.get("## Sources consulted")
+    if any(row["Provenance"] == RE_READ_LABEL for row in rows.values()):  # a re-read row needs a dated entry
+        require(sources is not None and any(record_cells(line)[-1:] == [RE_READ_DATE] for line in sources
+                                            if line.startswith("| ")), "record_reread_unlisted")
     unknowns = sections.get("## Unknowns")
     if unknowns is not None:
         unknowns = unknowns[:next((index for index, line in enumerate(unknowns) if line.startswith("### ")),
                                   len(unknowns))]
     require(unknowns is not None and sum(line.startswith("- ") for line in unknowns) >= MIN_UNKNOWNS,
             "record_unknowns_missing")
-    sources = sections.get("## Sources consulted")
     require(sources is not None and any("not consulted" in line for line in sources), "record_sources_unlabeled")
     open_items = sections.get("## Open items")
     require(open_items is not None and any(line.startswith("- ") and OPEN_ITEM in line for line in open_items),
@@ -602,10 +611,25 @@ def record_section_removed(text: str, heading: str) -> str:
     return "\n".join(kept)
 
 
+def record_section_lines(text: str, heading: str, edit) -> str:
+    """Apply edit(line) to the body lines under one '## ' heading; edit returns the new line or None to drop it."""
+    kept, inside = [], False
+    for line in text.split("\n"):
+        if line.startswith("## "):
+            inside = line == heading
+        elif inside:
+            line = edit(line)
+            if line is None:
+                continue
+        kept.append(line)
+    return "\n".join(kept)
+
+
 def record_controls(state, root: Path) -> None:
     """In-memory edits of the record; the tracked file is never written."""
     text = state.record
     sources = "## Sources consulted\n"
+    stride_line = next((line for line in text.split("\n") if line.startswith("| `slot_register_stride` |")), "")
     for changed, predicate in (
             (record_row_edit(text, "pitch_formula", "Class", ""), "record_row_unclassified:pitch_formula"),
             (record_row_edit(text, "eg_rates", "Class", "source-backed, inference"),
@@ -623,6 +647,18 @@ def record_controls(state, root: Path) -> None:
             (text.replace("to be confirmed in Phase 16", "confirmed", 1), "record_keyon_rule"),
             (record_row_edit(text, "tl_weights", "Provenance", ""), "record_provenance_unlabeled:tl_weights"),
             (record_row_edit(text, "eg_stub", "Provenance", CARRIED_LABEL), "record_provenance_unlabeled:eg_stub"),
+            (record_row_edit(text, "tl_weights", "Provenance", PROJECT_LABEL),
+             "record_provenance_unlabeled:tl_weights"),
+            (record_row_edit(text, "cadence", "Provenance", RE_READ_LABEL), "record_provenance_unlabeled:cadence"),
+            (record_section_lines(text, "## Sources consulted",
+                                  lambda line: None if RE_READ_DATE in line else line), "record_reread_unlisted"),
+            (record_section_lines(text, "## Sources consulted",
+                                  lambda line: line.replace(RE_READ_DATE, RE_READ_DATE[:-len(" UTC")])),
+             "record_reread_unlisted"),
+            (text.replace(stride_line, stride_line.replace("0x18", "18"), 1) if stride_line else text,
+             "record_stride"),
+            (record_row_edit(text, "mix_saturation", "Class", "unsupported-fault"),
+             "record_policy_class:mix_saturation"),
             (record_section_removed(text, "## Unknowns"), "record_unknowns_missing"),
             (text.replace(sources, sources + "\nThe ST-077 scan was consulted for the EG rate figures.\n", 1),
              "record_scan_claim"),
