@@ -7,15 +7,114 @@
  * they land in the installed archive. Integer-only; no allocation. */
 
 #define SCSP_FIFO_FRAMES ((uint32_t)VS_AUDIO_FIFO_FRAMES)
+#define SCSP_STRIDE UINT32_C(0x20)
+#define SCSP_RAM_MASK (VS_SCSP_RAM_BYTES - 1U)
+#define SCSP_KYONEX UINT16_C(0x1000)
+#define SCSP_KYONB UINT16_C(0x0800)
+#define SCSP_INIT_WORD UINT16_C(0x0200)
+#define SCSP_MVOL_FULL UINT16_C(0x020f)
 
-/* Phase 15 render seam: every frame is idle silence until slot playback exists. */
-static void scsp_push_idle(vs_scsp *s)
+static vs_guest_fault_kind scsp_refuse(uint32_t *fault_address, uint32_t address,
+                                       vs_guest_fault_kind kind)
 {
+    *fault_address = address;
+    return kind;
+}
+
+static uint32_t scsp_slot_sa(const uint16_t *reg)
+{
+    return ((uint32_t)(reg[0] & 0x000fU) << 16) | reg[1];
+}
+
+/* Memory-safety subset of the KYONEX validator (the full validator is Plan 03):
+ * returns the offset of the lowest offending word of a slot KYONEX would start,
+ * or SCSP_STRIDE when the slot passes. */
+static uint32_t scsp_unsafe_word(const uint16_t *reg)
+{
+    const uint32_t pcm8 = (reg[0] >> 4) & 1U, lpctl = (reg[0] >> 5) & 3U;
+    const uint32_t sa = scsp_slot_sa(reg), lsa = reg[2], lea = reg[3];
+    if (!pcm8 && (sa & 1U)) return 0x02;
+    if (lpctl == 1U && lsa >= lea) return 0x04;
+    if (lea == 0U || sa + lea * (pcm8 ? 1U : 2U) > VS_SCSP_RAM_BYTES) return 0x06;
+    return SCSP_STRIDE;
+}
+
+/* KYONEX acts on every slot by its stored KYONB: IDLE keyed slots start at index
+ * 0, PLAYING keyed slots continue, unkeyed slots become IDLE. Every slot it would
+ * start is checked first, so a refusal applies nothing (all-or-nothing). */
+static vs_guest_fault_kind scsp_kyonex(vs_scsp *s, uint32_t *fault_address)
+{
+    for (uint32_t i = 0; i < VS_SCSP_SLOTS; ++i) {
+        const uint16_t *reg = s->slot_reg[i];
+        if (!(reg[0] & SCSP_KYONB) || s->slot[i].state != VS_SCSP_IDLE) continue;
+        const uint32_t word = scsp_unsafe_word(reg);
+        if (word != SCSP_STRIDE)
+            return scsp_refuse(fault_address, VS_SCSP_REG_BASE + i * SCSP_STRIDE + word,
+                               VS_GUEST_FAULT_AUDIO_UNSUPPORTED);
+    }
+    for (uint32_t i = 0; i < VS_SCSP_SLOTS; ++i) {
+        const uint16_t *reg = s->slot_reg[i];
+        vs_scsp_slot *slot = &s->slot[i];
+        if (!(reg[0] & SCSP_KYONB)) {
+            *slot = (vs_scsp_slot){0};
+        } else if (slot->state == VS_SCSP_IDLE) {
+            *slot = (vs_scsp_slot){
+                .state = VS_SCSP_PLAYING, .pos = 0, .step = 1,
+                .sa = scsp_slot_sa(reg), .lsa = reg[2], .lea = reg[3],
+                .lpctl = (reg[0] >> 5) & 3U, .pcm8 = (reg[0] >> 4) & 1U,
+            };
+        }
+    }
+    return VS_GUEST_FAULT_NONE;
+}
+
+/* Every RAM index is masked, so no slot configuration can read out of bounds. */
+static int32_t scsp_sample(const vs_scsp *s, const vs_scsp_slot *slot)
+{
+    if (slot->pcm8) {
+        const uint32_t b = s->ram[(slot->sa + slot->pos) & SCSP_RAM_MASK];
+        return ((int32_t)b - (int32_t)((b & 0x80U) << 1)) * 256;
+    }
+    const uint32_t at = slot->sa + 2U * slot->pos;
+    const uint32_t w = ((uint32_t)s->ram[at & SCSP_RAM_MASK] << 8) | s->ram[(at + 1U) & SCSP_RAM_MASK];
+    return (int32_t)w - (int32_t)((w & 0x8000U) << 1);
+}
+
+/* Normal loop wraps by exact modular arithmetic; lsa >= lea plays as loop-off,
+ * which ends at LEA exclusive. */
+static void scsp_advance(vs_scsp_slot *slot)
+{
+    slot->pos += slot->step;
+    if (slot->pos < slot->lea) return;
+    if (slot->lpctl == 1U && slot->lsa < slot->lea)
+        slot->pos = slot->lsa + (slot->pos - slot->lsa) % (slot->lea - slot->lsa);
+    else
+        slot->state = VS_SCSP_ENDED;
+}
+
+static int16_t scsp_clamp(int32_t sum)
+{
+    return (int16_t)(sum > 32767 ? 32767 : (sum < -32768 ? -32768 : sum));
+}
+
+/* Renders one frame from every PLAYING slot; there is no fault path here. */
+static void scsp_render(vs_scsp *s)
+{
+    int32_t left = 0, right = 0;
     /* Unreachable while vs_instance_advance's preflight is the only route here;
-     * the bound keeps the linear index in range and count within one read call. */
+     * the bound keeps the linear index in range and count within one read call.
+     * That preflight is this refusal's only guard (D-13, review WR-05). */
     if (s->count >= SCSP_FIFO_FRAMES) return;
-    s->fifo[s->count][0] = 0;
-    s->fifo[s->count][1] = 0;
+    for (uint32_t i = 0; i < VS_SCSP_SLOTS; ++i) {
+        vs_scsp_slot *slot = &s->slot[i];
+        if (slot->state != VS_SCSP_PLAYING) continue;
+        const int32_t x = scsp_sample(s, slot);
+        left += x;
+        right += x;
+        scsp_advance(slot);
+    }
+    s->fifo[s->count][0] = s->mvol == 0U ? 0 : scsp_clamp(left);
+    s->fifo[s->count][1] = s->mvol == 0U ? 0 : scsp_clamp(right);
     ++s->count;
     ++s->produced;
 }
@@ -29,7 +128,7 @@ void vs_scsp_tick(vs_scsp *s)
 {
     if (++s->carry < VS_AUDIO_TICKS_PER_FRAME) return;
     s->carry = 0;
-    scsp_push_idle(s);
+    scsp_render(s);
 }
 
 int vs_scsp_would_overflow(const vs_scsp *s, uint64_t tick_budget)
@@ -62,4 +161,53 @@ int vs_scsp_busy(const vs_scsp *s)
 {
     (void)s;
     return 0;
+}
+
+int vs_scsp_in_window(uint32_t address)
+{
+    return address - VS_SCSP_RAM_BASE < VS_SCSP_RAM_BYTES ||
+           address - VS_SCSP_REG_BASE < VS_SCSP_REG_BYTES;
+}
+
+vs_guest_fault_kind vs_scsp_write16(vs_scsp *s, uint32_t address, size_t size, uint32_t value,
+                                    uint32_t *fault_address)
+{
+    const uint16_t word = (uint16_t)value;
+    const uint32_t ram = address - VS_SCSP_RAM_BASE, reg = address - VS_SCSP_REG_BASE;
+    if (!vs_scsp_in_window(address) || size != 2U)
+        return scsp_refuse(fault_address, address, VS_GUEST_FAULT_DATA_RANGE);
+    if (!s->initialized) {
+        if (reg != VS_SCSP_COMMON || word != SCSP_INIT_WORD)
+            return scsp_refuse(fault_address, address, VS_GUEST_FAULT_AUDIO_UNINITIALIZED);
+        s->initialized = 1;
+        s->mvol = 0;
+        return VS_GUEST_FAULT_NONE;
+    }
+    if (ram < VS_SCSP_RAM_BYTES) {
+        s->ram[ram] = (uint8_t)(word >> 8);
+        s->ram[ram + 1U] = (uint8_t)word;
+        return VS_GUEST_FAULT_NONE;
+    }
+    if (reg < VS_SCSP_COMMON) {
+        const uint32_t slot = reg / SCSP_STRIDE, index = (reg % SCSP_STRIDE) / 2U;
+        if (index >= VS_SCSP_SLOT_WORDS)
+            return scsp_refuse(fault_address, address, VS_GUEST_FAULT_DATA_RANGE);
+        if (index == 0U && (word & SCSP_KYONEX)) {
+            /* Stage the word without its write-only KYONEX bit, run KYONEX, and
+             * restore the old word if it refuses so the store commits nothing. */
+            const uint16_t old = s->slot_reg[slot][0];
+            vs_guest_fault_kind kind;
+            s->slot_reg[slot][0] = (uint16_t)(word & ~SCSP_KYONEX);
+            kind = scsp_kyonex(s, fault_address);
+            if (kind != VS_GUEST_FAULT_NONE) s->slot_reg[slot][0] = old;
+            return kind;
+        }
+        s->slot_reg[slot][index] = word;
+        return VS_GUEST_FAULT_NONE;
+    }
+    if (reg == VS_SCSP_COMMON && (word == SCSP_INIT_WORD || word == SCSP_MVOL_FULL)) {
+        s->mvol = word & 0x000fU;
+        return VS_GUEST_FAULT_NONE;
+    }
+    return scsp_refuse(fault_address, address, VS_GUEST_FAULT_DATA_RANGE);
 }

@@ -364,6 +364,14 @@ static const char *fault_kind_name(vs_guest_fault_kind kind)
         return "graphics_transition";
     case VS_GUEST_FAULT_GRAPHICS_LIMIT:
         return "graphics_limit";
+    case VS_GUEST_FAULT_AUDIO_ACCESS_WIDTH:
+        return "audio_access_width";
+    case VS_GUEST_FAULT_AUDIO_UNADMITTED:
+        return "audio_unadmitted";
+    case VS_GUEST_FAULT_AUDIO_UNINITIALIZED:
+        return "audio_uninitialized";
+    case VS_GUEST_FAULT_AUDIO_UNSUPPORTED:
+        return "audio_unsupported";
     }
     return "unknown";
 }

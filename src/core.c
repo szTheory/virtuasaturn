@@ -68,7 +68,8 @@ struct vs_instance {
     uint32_t vdp1_erase_pixel;
     uint16_t vdp1_erase_fill;
     uint32_t fault_device;
-    vs_guest_fault_kind graphics_access_fault;
+    vs_guest_fault_kind data_access_fault;
+    uint32_t data_fault_address;
     vs_guest_fault fault;
     uint32_t fault_cpu;
     uint32_t image_loaded;
@@ -486,7 +487,8 @@ static void clear_execution_state(vs_instance *instance)
     instance->vdp1_erase_x = instance->vdp1_erase_y = instance->vdp1_erase_width = 0;
     instance->vdp1_erase_height = instance->vdp1_erase_pixel = 0;
     instance->fault_device = 0;
-    instance->graphics_access_fault = VS_GUEST_FAULT_NONE;
+    instance->data_access_fault = VS_GUEST_FAULT_NONE;
+    instance->data_fault_address = 0;
     instance->fault_cpu = 0;
     (void)memset(instance->inputs, 0, sizeof(instance->inputs));
     instance->input_count = 0;
@@ -516,6 +518,13 @@ static void record_fault(vs_instance *instance,
     instance->fault.address = address;
     instance->fault.opcode_valid = opcode_valid;
     instance->fault.address_valid = address_valid;
+}
+
+/* A typed data-path refusal; range_fault reports it at its own address. */
+static void set_data_fault(vs_instance *m, vs_guest_fault_kind kind, uint32_t address)
+{
+    m->data_access_fault = kind;
+    m->data_fault_address = address;
 }
 
 static void copy_fault_to_result(const vs_guest_fault *fault, vs_advance_result *result)
@@ -1126,7 +1135,7 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
     write_u16_be(m->vdp1_registers + offset, (uint16_t)value);
     return 1;
 refuse:
-    m->graphics_access_fault = failure;
+    set_data_fault(m, failure, address);
     return 0;
 }
 
@@ -1286,6 +1295,14 @@ static int write_guest_data(vs_instance *instance, uint32_t address, size_t size
     size_t offset;
 
     if (is_direct_load_profile(instance->profile_id)) {
+        if (is_audio_profile(instance->profile_id) && vs_scsp_in_window(address)) {
+            uint32_t fault_address;
+            const vs_guest_fault_kind kind =
+                vs_scsp_write16(&instance->scsp, address, size, value, &fault_address);
+            if (kind == VS_GUEST_FAULT_NONE) return 1;
+            set_data_fault(instance, kind, fault_address);
+            return 0;
+        }
         const uint8_t *ram_pointer = direct_load_ram_pointer(instance, address, size);
         if (is_graphics_profile(instance->profile_id)) {
             if (address >= 0x05d00000 && address < 0x05d00100)
@@ -1567,8 +1584,10 @@ alignment_fault:
     record_fault(instance, VS_GUEST_FAULT_DATA_ALIGNMENT, pc, opcode, 1, address, 1);
     return;
 range_fault:
-    record_fault(instance, instance->graphics_access_fault != VS_GUEST_FAULT_NONE ?
-                 instance->graphics_access_fault : VS_GUEST_FAULT_DATA_RANGE, pc, opcode, 1, address, 1);
+    if (instance->data_access_fault != VS_GUEST_FAULT_NONE)
+        record_fault(instance, instance->data_access_fault, pc, opcode, 1, instance->data_fault_address, 1);
+    else
+        record_fault(instance, VS_GUEST_FAULT_DATA_RANGE, pc, opcode, 1, address, 1);
 }
 
 static int terminal_waiting(const vs_instance *instance)
