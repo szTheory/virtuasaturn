@@ -4,10 +4,13 @@
 The profile-5 C contract binary prints one `partition=<name> ticks=<N> frames=<M>` line per
 pinned advance partition. This runner requires every M to equal the core-independent
 oracle's frames_for_ticks(N, cadence) and the committed stream case; core output never
-supplies an expectation. It also proves the oracle imports only its stdlib allow-list,
-regenerates the committed vectors and the program.s table block exactly, and binds the
-manifest scenario and the builder's admission evidence to the oracle. Every negative
-control must fail with its exact predicate.
+supplies an expectation. Before running the oracle it lints the oracle's syntax tree:
+stdlib allow-list imports and module attributes; no dynamic code, reflection, open() or
+path step above the oracle's own directory; no literal naming core sources or build
+outputs. The lint is not a sandbox: code that assembles names or paths at run time could
+evade it. The runner also checks that the oracle regenerates the committed vectors and the
+program.s table block exactly, and binds the manifest scenario and the builder's admission
+evidence to the oracle. Every negative control must fail with its exact predicate.
 """
 from __future__ import annotations
 
@@ -31,8 +34,26 @@ from vdp1_diagnostic_contract_runner import (  # noqa: E402
     Rejected, expect_rejected, load_json_record, require, validate_exit, validate_process)
 
 ORACLE_IMPORTS = frozenset({"argparse", "hashlib", "json", "pathlib", "sys"})
+# The only module attributes the oracle names; pathlib.os, sys.modules and the like are refused.
+ORACLE_MODULE_ATTRIBUTES = {"argparse": frozenset({"ArgumentParser"}), "hashlib": frozenset({"sha256"}),
+                            "json": frozenset({"dumps", "loads"}), "pathlib": frozenset({"Path"}),
+                            "sys": frozenset({"stdout", "stderr"})}
 ORACLE_CALLS = frozenset({"__import__", "exec", "eval", "compile"})
-ORACLE_REFERENCES = ("libvirtuasaturn", "virtuasaturn-headless", "build/")
+# Builtins and module names that open files, reflect on namespaces or reach processes and loaders.
+ORACLE_NAMES = frozenset({"open", "getattr", "setattr", "delattr", "globals", "locals", "vars", "breakpoint",
+                          "input", "os", "subprocess", "ctypes", "importlib", "builtins", "io", "shutil",
+                          "socket"})
+ORACLE_DUNDER_NAMES = frozenset({"__file__", "__name__", "__doc__"})
+ORACLE_DUNDER_ATTRIBUTES = frozenset({"__name__"})
+# Frame introspection and path navigation or file APIs the oracle does not use.
+ORACLE_ATTRIBUTES = frozenset({"modules", "gi_frame", "cr_frame", "ag_frame", "f_back", "f_globals", "f_locals",
+                               "f_builtins", "tb_frame", "parents", "anchor", "root", "drive", "with_name",
+                               "cwd", "home", "absolute", "expanduser", "readlink", "read_text", "read_bytes",
+                               "write_bytes", "iterdir", "glob", "rglob", "walk", "unlink", "rename", "mkdir"})
+ORACLE_PARENT = "pathlib.Path(__file__).resolve().parent"  # the one upward step: the oracle's own directory
+ORACLE_REFERENCES = ("libvirtuasaturn", "virtuasaturn-headless", "build/", "include/", "src/", "core.h",
+                     "core.c")
+ORACLE_SEGMENTS = frozenset({"build", "src", "include", ".."})
 ORACLE_INTERFACE = ("frames_for_ticks", "first_sounding_frame", "keyon_ordinal", "build_vectors",
                     "vectors_text", "program_block", "table_sha256", "waveform_record")
 SOURCE_LIMIT = 64 * 1024
@@ -175,27 +196,77 @@ def validate_vectors_schema(vectors: dict) -> None:
                 "vectors_activation:" + case["id"])
 
 
+def dotted(node) -> str | None:
+    """'a.b.c' for a Name/Attribute chain, else None."""
+    if isinstance(node, ast.Name):
+        return node.id
+    base = dotted(node.value) if isinstance(node, ast.Attribute) else None
+    return None if base is None else base + "." + node.attr
+
+
+def oracle_reference(value) -> bool:
+    text = value.decode("latin-1") if isinstance(value, bytes) else value
+    return (any(word in text for word in ORACLE_REFERENCES) or
+            not ORACLE_SEGMENTS.isdisjoint(re.split(r"[/\\]", text)))
+
+
+def is_literal(node) -> bool:
+    return isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes))
+
+
 def check_oracle_source(path: Path) -> ast.Module:
-    """Independence scan: stdlib allow-list imports, no dynamic import or code execution, no build refs."""
+    """Static lint of the oracle's syntax tree; it is not a sandbox.
+
+    Refuses: imports outside ORACLE_IMPORTS, and aliased, dotted or unlisted from-imports; module
+    attributes outside ORACLE_MODULE_ATTRIBUTES; a module name used other than as an attribute base;
+    the ORACLE_CALLS and ORACLE_NAMES names; dunder names and attributes outside the allow-lists; the
+    ORACLE_ATTRIBUTES names; any .parent other than ORACLE_PARENT; a str or bytes literal inside
+    pathlib.Path(...); and literals naming core sources, build outputs or a parent step. Code that
+    assembles names or paths at run time can still evade it, and the oracle runs in this process.
+    """
     source = read_bounded(path, SOURCE_LIMIT, "oracle")
     try:
         tree = ast.parse(source.decode("utf-8"), filename=str(path))
     except (UnicodeError, SyntaxError, ValueError, RecursionError) as error:
         raise Rejected("oracle_malformed") from error
+    parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 top = alias.name.split(".")[0]
                 require(top in ORACLE_IMPORTS, "oracle_forbidden_import:" + top)
+                require(alias.name == top, "oracle_forbidden_import:" + alias.name)
+                require(alias.asname is None, "oracle_import_alias:" + alias.name)
         elif isinstance(node, ast.ImportFrom):
             top = (node.module or "").split(".")[0] if node.level == 0 else "." * node.level + (node.module or "")
             require(node.level == 0 and top in ORACLE_IMPORTS, "oracle_forbidden_import:" + top)
+            require(node.module == top, "oracle_forbidden_import:" + node.module)
+            for alias in node.names:
+                require(alias.name in ORACLE_MODULE_ATTRIBUTES[top],
+                        "oracle_forbidden_attribute:" + top + "." + alias.name)
+                require(alias.asname is None, "oracle_import_alias:" + alias.name)
         elif isinstance(node, ast.Name):
             require(node.id not in ORACLE_CALLS, "oracle_forbidden_call:" + node.id)
+            require(node.id not in ORACLE_NAMES and
+                    (not node.id.startswith("__") or node.id in ORACLE_DUNDER_NAMES),
+                    "oracle_forbidden_name:" + node.id)
+            parent = parents.get(node)
+            require(node.id not in ORACLE_IMPORTS or (isinstance(parent, ast.Attribute) and parent.value is node),
+                    "oracle_module_alias:" + node.id)
         elif isinstance(node, ast.Attribute):
             require(node.attr not in ORACLE_CALLS, "oracle_forbidden_call:" + node.attr)
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            require(not any(word in node.value for word in ORACLE_REFERENCES), "oracle_forbidden_reference")
+            base = node.value.id if isinstance(node.value, ast.Name) else None
+            require(base not in ORACLE_IMPORTS or node.attr in ORACLE_MODULE_ATTRIBUTES[base],
+                    "oracle_forbidden_attribute:%s.%s" % (base, node.attr))
+            require(node.attr not in ORACLE_ATTRIBUTES and
+                    (not node.attr.startswith("__") or node.attr in ORACLE_DUNDER_ATTRIBUTES),
+                    "oracle_forbidden_attribute:" + node.attr)
+            require(node.attr != "parent" or ast.unparse(node) == ORACLE_PARENT, "oracle_forbidden_attribute:parent")
+        elif isinstance(node, ast.Call) and dotted(node.func) in ("pathlib.Path", "Path"):
+            require(not any(is_literal(item) for argument in [*node.args, *node.keywords]
+                            for item in ast.walk(argument)), "oracle_path_literal")
+        elif is_literal(node):
+            require(not oracle_reference(node.value), "oracle_forbidden_reference")
     return tree
 
 
@@ -414,7 +485,28 @@ def oracle_controls(state, root: Path) -> None:
             ("dunder_import", source + b"\n_probe = __import__('os')\n", "oracle_forbidden_call:__import__"),
             ("exec_call", source + b"\nexec('_probe = 1')\n", "oracle_forbidden_call:exec"),
             ("build_reference", source + b"\n_probe = 'build/audio-headless/libvirtuasaturn.a'\n",
-             "oracle_forbidden_reference")):
+             "oracle_forbidden_reference"),
+            # The four review bypasses (15-REVIEW WR-03), then the lint's other rules.
+            ("open_core_header", source + b"\n_probe = open('include/virtuasaturn/core.h').read()\n",
+             "oracle_forbidden_name:open"),
+            ("build_path", source + b"\n_probe = pathlib.Path('build') / 'audio-headless'"
+                                    b" / 'audio_profile_contract_tests'\n", "oracle_path_literal"),
+            ("sys_modules", source + b"\n_probe = sys.modules.get('subprocess')\n",
+             "oracle_forbidden_attribute:sys.modules"),
+            ("builtins_getattr", source + b"\n_probe = getattr(__builtins__, '__imp' + 'ort__')\n",
+             "oracle_forbidden_name:getattr"),
+            ("builtins_name", source + b"\n_probe = __builtins__\n", "oracle_forbidden_name:__builtins__"),
+            ("pathlib_os", source + b"\n_probe = pathlib.os\n", "oracle_forbidden_attribute:pathlib.os"),
+            ("from_pathlib_os", b"from pathlib import os\n" + source, "oracle_forbidden_attribute:pathlib.os"),
+            ("dotted_import", b"import json.decoder\n" + source, "oracle_forbidden_import:json.decoder"),
+            ("import_alias", b"import json as encoder\n" + source, "oracle_import_alias:json"),
+            ("module_alias", source + b"\n_probe = pathlib\n", "oracle_module_alias:pathlib"),
+            ("dunder_attribute", source + b"\n_probe = ().__class__\n", "oracle_forbidden_attribute:__class__"),
+            ("frame_walk", source + b"\n_probe = (x for x in ()).gi_frame\n", "oracle_forbidden_attribute:gi_frame"),
+            ("parent_walk", source + b"\n_probe = HERE.parent\n", "oracle_forbidden_attribute:parent"),
+            ("source_reference", source + b"\n_probe = HERE.joinpath('..', 'src', 'core.c')\n",
+             "oracle_forbidden_reference"),
+            ("parent_segment", source + b"\n_probe = HERE / '..' / '..'\n", "oracle_forbidden_reference")):
         path = root / ("oracle_" + name + ".py")
         path.write_bytes(text)
         expect_rejected(lambda: check_oracle_source(path), predicate)
