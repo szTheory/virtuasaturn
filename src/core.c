@@ -755,6 +755,11 @@ vs_status vs_audio_profile_get(vs_profile_id profile_id, vs_audio_profile_info *
     return VS_OK;
 }
 
+/* The all-or-nothing drain writes every pending frame, so a full FIFO must fit
+ * one read call; the overlap check below is sized by that FIFO bound. */
+_Static_assert(VS_AUDIO_FIFO_FRAMES <= VS_AUDIO_READ_FRAMES_PER_CALL,
+               "all-or-nothing drain must fit one read call");
+
 vs_status vs_instance_audio_read(vs_instance *instance, int16_t *destination,
                                  size_t capacity_frames, vs_audio_read_info *out_info)
 {
@@ -763,9 +768,11 @@ vs_status vs_instance_audio_read(vs_instance *instance, int16_t *destination,
 
     if (instance == NULL || destination == NULL || out_info == NULL) return VS_INVALID_ARGUMENT;
     if (!is_audio_profile(instance->profile_id)) return VS_UNSUPPORTED;
-    /* Clamp before multiplying so the checked byte length cannot overflow. */
-    checked_frames = capacity_frames < (size_t)VS_AUDIO_READ_FRAMES_PER_CALL ?
-        capacity_frames : (size_t)VS_AUDIO_READ_FRAMES_PER_CALL;
+    /* A successful drain writes pending * 4 bytes with pending <= capacity_frames
+     * and pending <= the FIFO, so check exactly that range. Clamping before the
+     * multiply also keeps the checked byte length from overflowing. */
+    checked_frames = capacity_frames < (size_t)VS_AUDIO_FIFO_FRAMES ?
+        capacity_frames : (size_t)VS_AUDIO_FIFO_FRAMES;
     if (output_ranges_overlap(destination, checked_frames * VS_AUDIO_BYTES_PER_FRAME,
                               out_info, sizeof(*out_info))) {
         return VS_INVALID_ARGUMENT;
