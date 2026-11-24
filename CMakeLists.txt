@@ -324,6 +324,13 @@ if(BUILD_TESTING)
         --player $<TARGET_FILE:audio_slot_player> --image "${AUDIO_DIAGNOSTIC_DIR}/program.bin")
     set_tests_properties(audio_profile_contract PROPERTIES TIMEOUT 15
         PASS_REGULAR_EXPRESSION "audio profile contract passed")
+    add_test(NAME audio_slot_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/audio_slot_contract_runner.py"
+        --player $<TARGET_FILE:audio_slot_player>
+        --oracle "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-slot-cases/oracle.py"
+        --vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-slot-cases/expected-vectors.json")
+    set_tests_properties(audio_slot_contract PROPERTIES TIMEOUT 10
+        PASS_REGULAR_EXPRESSION "audio slot contract passed")
     add_executable(audio_access_contract_tests tests/audio_access_contract.c)
     target_link_libraries(audio_access_contract_tests PRIVATE virtuasaturn)
     add_test(NAME audio_access_contract COMMAND audio_access_contract_tests)
