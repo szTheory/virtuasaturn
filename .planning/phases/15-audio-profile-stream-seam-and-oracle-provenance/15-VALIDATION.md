@@ -1,9 +1,9 @@
 ---
 phase: "15"
 slug: "audio-profile-stream-seam-and-oracle-provenance"
-status: draft
+status: complete
 nyquist_compliant: true
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-11-23"
 ---
 
@@ -57,10 +57,10 @@ Sampling continuity: every task has an automated command; no three consecutive t
 
 ## Wave 0 Requirements
 
-- [ ] `tests/audio_profile_contract.c` and runner — AUD-01, AUD-02, AUD-03
-- [ ] `tests/fixtures/audio-diagnostic/` (program.s, manifest.json, oracle, expected vectors) — AUD-03
-- [ ] `docs/audio-profile.md` — AUD-15
-- [ ] `scripts/check.py` REQUIRED and source-identity updates
+- [x] `tests/audio_profile_contract.c` and runner — AUD-01, AUD-02, AUD-03
+- [x] `tests/fixtures/audio-diagnostic/` (program.s, manifest.json, oracle, expected vectors) — AUD-03
+- [x] `docs/audio-profile.md` — AUD-15
+- [x] `scripts/check.py` REQUIRED and source-identity updates
 
 ## Manual-Only Verifications
 
@@ -74,5 +74,7 @@ All phase behaviors have automated verification. Speaker audibility and hardware
 - [x] No watch-mode flags
 - [x] Feedback latency < 60s (per-task commands are quick subsets; full suites are wave/phase gates)
 - [x] `nyquist_compliant: true` set in frontmatter
+- [x] Per-task map rows match the commands run (15-04 T1/T2 unchanged)
+- [x] Phase gates green: headless 26/26, registry sync `[]`, sanitizer 26/26 with the ctest stage at 26.15 s wall (under 45 s), D-25 diff empty. Timings are in 15-04-SUMMARY.md.
 
-**Approval:** pending
+**Approval:** automated gates green 2026-11-24 (15-04). The AUD-15 scanned-figure clause remains open for owner disposition at verification.
