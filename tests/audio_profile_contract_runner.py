@@ -17,6 +17,7 @@ import copy
 import hashlib
 import importlib.util
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -95,17 +96,87 @@ def read_text(path: Path, limit: int, kind: str) -> str:
 
 
 def load_admission(path: Path) -> dict:
-    # RED stub: accepts any JSON.
-    return json.loads(read_bounded(path, ADMISSION_LIMIT, "admission"))
+    """Builder evidence under the same strict JSON rules as load_json_record, with a 512 KiB bound."""
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            require(key not in result, "admission_duplicate_json_key")
+            result[key] = value
+        return result
+
+    def nonfinite(_value):
+        raise Rejected("admission_nonfinite_json_number")
+
+    def finite_float(value):
+        number = float(value)
+        require(math.isfinite(number), "admission_nonfinite_json_number")
+        return number
+
+    raw = read_bounded(path, ADMISSION_LIMIT, "admission")
+    try:
+        record = json.loads(raw.decode("utf-8"), object_pairs_hook=pairs, parse_constant=nonfinite,
+                            parse_float=finite_float)
+    except Rejected:
+        raise
+    except (UnicodeError, ValueError, RecursionError) as error:
+        raise Rejected("admission_malformed") from error
+    require(isinstance(record, dict), "admission_malformed")
+    return record
 
 
 def validate_vectors_schema(vectors: dict) -> None:
-    pass  # RED stub
+    require(vectors.get("schema_version") == 1, "vectors_schema")
+    require(vectors.get("expectation_origin") == ORIGIN, "vectors_origin")
+    authorship = vectors.get("authorship")
+    require(isinstance(authorship, str) and "No core output supplies expectations" in authorship,
+            "vectors_authorship")
+    require(vectors.get("execution_status") == EXECUTION_STATUS, "vectors_activation")
+    require(vectors.get("cadence") == CADENCE, "vectors_cadence")
+    streams = vectors.get("stream_cases")
+    require(isinstance(streams, list) and streams and all(
+        isinstance(case, dict) and isinstance(case.get("id"), str) and case["id"].startswith("partition_")
+        for case in streams), "vectors_structure:stream_cases")
+    require(len({case["id"] for case in streams}) == len(streams), "vectors_structure:stream_cases")
+    for case in streams:
+        identifier = case["id"]
+        require(case.get("activation_phase") == 15 and case.get("status") == "active_phase_15",
+                "vectors_activation:" + identifier)
+        require(case.get("assertion_owner") == STREAM_OWNER, "vectors_owner:" + identifier)
+        literal = case.get("literal_case")
+        require(isinstance(literal, dict) and literal.get("partition") == identifier[len("partition_"):] and
+                type(literal.get("ticks")) is int and type(literal.get("frames")) is int and
+                literal.get("samples") == "all_zero", "vectors_literal:" + identifier)
+    slots = vectors.get("slot_cases")
+    require(isinstance(slots, list) and slots and all(
+        isinstance(case, dict) and isinstance(case.get("id"), str) for case in slots),
+        "vectors_structure:slot_cases")
+    for case in slots:
+        require(case.get("activation_phase") == 16 and case.get("status") == "pending_phase_16",
+                "vectors_activation:" + case["id"])
 
 
 def check_oracle_source(path: Path) -> ast.Module:
-    # RED stub: parses without the independence scan.
-    return ast.parse(read_bounded(path, SOURCE_LIMIT, "oracle"))
+    """Independence scan: stdlib allow-list imports, no dynamic import or code execution, no build refs."""
+    source = read_bounded(path, SOURCE_LIMIT, "oracle")
+    try:
+        tree = ast.parse(source.decode("utf-8"), filename=str(path))
+    except (UnicodeError, SyntaxError, ValueError, RecursionError) as error:
+        raise Rejected("oracle_malformed") from error
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                top = alias.name.split(".")[0]
+                require(top in ORACLE_IMPORTS, "oracle_forbidden_import:" + top)
+        elif isinstance(node, ast.ImportFrom):
+            top = (node.module or "").split(".")[0] if node.level == 0 else "." * node.level + (node.module or "")
+            require(node.level == 0 and top in ORACLE_IMPORTS, "oracle_forbidden_import:" + top)
+        elif isinstance(node, ast.Name):
+            require(node.id not in ORACLE_CALLS, "oracle_forbidden_call:" + node.id)
+        elif isinstance(node, ast.Attribute):
+            require(node.attr not in ORACLE_CALLS, "oracle_forbidden_call:" + node.attr)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            require(not any(word in node.value for word in ORACLE_REFERENCES), "oracle_forbidden_reference")
+    return tree
 
 
 def load_oracle(path: Path) -> types.ModuleType:
@@ -124,20 +195,73 @@ def load_oracle(path: Path) -> types.ModuleType:
     return module
 
 
+def first_difference(committed: dict, expected: dict):
+    """None when equal, else the first differing case id (cases first), else the top-level key."""
+    for key in ("stream_cases", "slot_cases"):
+        mine, wanted = committed.get(key), expected[key]
+        if not isinstance(mine, list):
+            return key
+        for index in range(max(len(mine), len(wanted))):
+            if index < len(mine) and index < len(wanted) and mine[index] == wanted[index]:
+                continue
+            case = wanted[index] if index < len(wanted) else mine[index]
+            return case["id"] if isinstance(case, dict) and isinstance(case.get("id"), str) else key
+    for key in [*expected, *(key for key in committed if key not in expected)]:
+        if key not in committed or key not in expected or committed[key] != expected[key]:
+            return key
+    return None
+
+
 def check_vectors(oracle, committed: dict, cadence: int) -> None:
-    pass  # RED stub
+    difference = first_difference(committed, oracle.build_vectors(cadence))
+    require(difference is None, "vectors_mismatch:" + str(difference))
 
 
 def check_program(oracle, text: str) -> None:
-    pass  # RED stub
+    lines = text.split("\n")
+    begin = [index for index, line in enumerate(lines) if line.startswith("/* BEGIN GENERATED audio tables")]
+    end = [index for index, line in enumerate(lines) if line.startswith("/* END GENERATED audio tables")]
+    require(len(begin) == 1 and len(end) == 1 and begin[0] < end[0] and
+            lines[begin[0]] == BEGIN_LINE and lines[end[0]] == END_LINE, "program_markers")
+    block = "".join(line + "\n" for line in lines[begin[0] + 1:end[0]])
+    require(block == oracle.program_block(), "program_table_mismatch")
 
 
 def check_manifest(oracle, manifest: dict, cadence: int) -> None:
-    pass  # RED stub
+    require(manifest.get("audio_scenario") == oracle.SCENARIO, "scenario_mismatch")
+    waveform = manifest.get("waveform")
+    require(isinstance(waveform, dict) and waveform.get("table_sha256") == oracle.table_sha256() and
+            waveform == oracle.waveform_record(), "scenario_mismatch")
+    record = manifest.get("oracle")
+    require(isinstance(record, dict) and type(record.get("cadence")) is int and record["cadence"] == cadence,
+            "scenario_mismatch")
 
 
 def check_admission(admission: dict, manifest: dict, path: Path, program: bytes, oracle) -> None:
-    pass  # RED stub
+    """Builder evidence names the manifest's image, the oracle's tables and the current program.s."""
+    code = "admission_identity_mismatch"
+    memory = manifest.get("memory_contract")
+    identity = memory.get("image_identity") if isinstance(memory, dict) else None
+    require(isinstance(identity, dict), code)
+    image_sha, image_bytes = identity.get("program_bin_sha256"), identity.get("program_bin_bytes")
+    require(isinstance(image_sha, str) and len(image_sha) == 64 and type(image_bytes) is int and
+            0 < image_bytes <= SOURCE_LIMIT, code)
+    require(admission.get("status") == "admitted" and admission.get("fixture") == "audio-diagnostic", code)
+    ordinal = oracle.keyon_ordinal(oracle.SCENARIO)
+    for build in ("primary", "repeat"):
+        product = admission.get(build)
+        require(isinstance(product, dict) and product.get("binary_sha256") == image_sha and
+                product.get("binary_size") == image_bytes and product.get("table_sha256") == oracle.table_sha256()
+                and product.get("keyon_ordinal") == ordinal, code)
+    controls = admission.get("negative_admission_tests")
+    require(isinstance(controls, list) and controls and all(isinstance(name, str) for name in controls) and
+            AUDIO_ADMISSION_CONTROLS <= set(controls), code)
+    source = manifest.get("source_identity")
+    require(isinstance(source, dict) and
+            source.get("program_sha256") == hashlib.sha256(program).hexdigest() == admission.get("source_sha256"),
+            code)
+    image = read_bounded(path.parent / "program.bin", SOURCE_LIMIT, "admission_image")
+    require(len(image) == image_bytes and hashlib.sha256(image).hexdigest() == image_sha, code)
 
 
 def static_checks(args) -> types.SimpleNamespace:
@@ -251,12 +375,45 @@ def static_controls(state) -> None:
     provenance_controls(state)
 
 
+def stream_literals(state) -> dict:
+    return {case["id"][len("partition_"):]: case["literal_case"] for case in state.vectors["stream_cases"]}
+
+
 def validate_contract(process: dict, state) -> None:
-    validate_process(process)  # RED stub: no output or cadence checks
+    """Exact TAP 1..9 plus PASS; every printed frame count equals the oracle's cadence and the vectors."""
+    validate_process(process)
+    validate_exit(process, "contract_output")
+    lines = process["stdout"].splitlines()
+    rows = [index for index, line in enumerate(lines) if line.startswith(PARTITION_PREFIX)]
+    require([line for line in lines if not line.startswith(PARTITION_PREFIX)] == EXPECTED_TAP and
+            rows == list(range(PARTITION_ROW, PARTITION_ROW + len(rows))) and
+            process["stdout"].endswith(b"\n") and not process["stderr"], "contract_output")
+    cases = stream_literals(state)
+    seen = []
+    for index in rows:
+        match = PARTITION_LINE.fullmatch(lines[index])
+        require(match is not None, "contract_output")
+        name = match.group(1).decode("ascii")
+        ticks, frames = int(match.group(2)), int(match.group(3))
+        case = cases.get(name)
+        require(case is not None and name not in seen, "cadence_cross_check:" + name)
+        require(frames == state.oracle.frames_for_ticks(ticks, state.cadence) and ticks == case["ticks"] and
+                frames == case["frames"], "cadence_cross_check:" + name)
+        seen.append(name)
+    missing = [name for name in cases if name not in seen]
+    require(not missing, "cadence_cross_check:" + ",".join(missing))
 
 
 def validate_negative(process: dict, flag: str, state) -> None:
-    validate_process(process)  # RED stub: accepts a passing control
+    """A wrong-expectation control must fail on the partition comparison, never pass."""
+    validate_process(process)
+    require(process["return_code"] == 1 and PASS_LINE not in process["stdout"] and
+            MISMATCH_TOKEN in process["stderr"], "negative_control_accepted:" + flag)
+    match = MISMATCH_LINE.search(process["stderr"])
+    case = stream_literals(state).get(match.group(1).decode("ascii")) if match else None
+    require(case is not None and int(match.group(3)) == case["frames"] ==
+            state.oracle.frames_for_ticks(case["ticks"], state.cadence) and
+            int(match.group(2)) != int(match.group(3)), "negative_control_reason:" + flag)
 
 
 def contract_controls(processes: dict, state) -> None:
