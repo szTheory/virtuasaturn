@@ -4,17 +4,17 @@ milestone: v1.3
 milestone_name: Guest-driven SCSP audio
 current_phase: 15
 current_phase_name: Audio profile, stream seam and oracle provenance
-status: executing
-stopped_at: Completed 15-03-PLAN.md
-last_updated: "2026-11-24T00:15:12.654Z"
+status: verifying
+stopped_at: Completed 15-04-PLAN.md
+last_updated: "2026-11-24T00:31:52.960Z"
 last_activity: 2026-11-23
 last_activity_desc: Phase 15 execution started
-state_head: 30689aa279de0ff5a6fa58641088f93242378978
+state_head: 57be77bf6ff090d97a3fc1c45f41c67e846c8dab
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 5
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS
 
 Phase: 15 (Audio profile, stream seam and oracle provenance) — EXECUTING
 Plan: 5 of 5
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-11-23 — Phase 15 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -51,8 +51,8 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Session Continuity
 
-**Last session:** 2026-11-24T00:15:12.634Z
-**Stopped at:** Completed 15-03-PLAN.md
+**Last session:** 2026-11-24T00:31:52.942Z
+**Stopped at:** Completed 15-04-PLAN.md
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
@@ -65,6 +65,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 | Phase 15 P05 | 9 min | 2 tasks | 6 files |
 | Phase 15 P02 | 9 min | 2 tasks | 4 files |
 | Phase 15 P03 | 18 min | 2 tasks | 8 files |
+| Phase 15 P04 | 11 min | 2 tasks | 5 files |
 
 ## Decisions
 
@@ -74,3 +75,5 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 15]: 15-02: TL bit 4 is recorded as a source-backed nominal -6 dB weight plus a separate model-policy exact halving (0.24 percent / 0.021 dB tolerance); the per-tick order is stated only in api-contract.md
 - [Phase 15]: 15-03: audio admission lives in scripts/sh2_audio_admission.py, loaded lazily for --fixture audio-diagnostic, keeping the builder under its 64 KiB source bound; build evidence names the module for that fixture only
 - [Phase 15]: 15-03: the builder decodes the 23 register stores from the product and requires them to equal manifest audio_scenario.writes, which equals the oracle SCENARIO the vectors are rendered from
+- [Phase 15]: 15-04: the audio_profile_contract runner execs the oracle AST it scanned (spec_from_file_location plus compile of the checked tree), so the executed code is the code that passed the independence scan
+- [Phase 15]: 15-04: AUD-15 record rows that are not source-backed must carry exactly 'project record', and every oracle SCENARIO policy_rows key must be a recorded model-policy or inference row
