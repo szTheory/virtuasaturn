@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.3
 milestone_name: Guest-driven SCSP audio
-current_phase: 15
-current_phase_name: Audio profile, stream seam and oracle provenance
-status: verifying
-stopped_at: Completed 15-04-PLAN.md
-last_updated: "2026-11-24T00:31:52.960Z"
+current_phase: 16
+current_phase_name: SCSP PCM slot engine
+status: planning
+stopped_at: Phase 15 complete, ready to plan Phase 16
+last_updated: "2026-11-24T01:10:22.765Z"
 last_activity: 2026-11-23
-last_activity_desc: Phase 15 execution started
-state_head: 57be77bf6ff090d97a3fc1c45f41c67e846c8dab
+last_activity_desc: Phase 15 complete, transitioned to Phase 16
+state_head: a29a130b32ddc9df52377eb8a0978643e22fd9d0
 progress:
   total_phases: 4
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 5
   completed_plans: 5
-  percent: 0
+  percent: 25
 ---
 
 # Project State
@@ -29,12 +29,12 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS
 
 ## Current Position
 
-Phase: 15 (Audio profile, stream seam and oracle provenance) — EXECUTING
-Plan: 5 of 5
-Status: Phase complete — ready for verification
-Last activity: 2026-11-23 — Phase 15 execution started
+Phase: 16 — SCSP PCM slot engine
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-11-23 — Phase 15 complete, transitioned to Phase 16
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [███░░░░░░░] 25%
 
 ## Boundaries
 
@@ -52,7 +52,7 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 ## Session Continuity
 
 **Last session:** 2026-11-24T00:31:52.942Z
-**Stopped at:** Completed 15-04-PLAN.md
+**Stopped at:** Phase 15 complete, ready to plan Phase 16
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.

@@ -10,10 +10,10 @@ IDs are distinct from completed milestones. Each maps to one phase. A digest or 
 
 ### Profile and stream seam
 
-- [ ] **AUD-01**: A public consumer identifies profile 5 (profile 4 plus SH-2-driven SCSP PCM), S16 stereo format, the exact ticks-per-frame cadence labeled as synthetic policy, FIFO capacity, per-call frame bound and unavailable features; profiles 1–4 metadata and behavior are unchanged per an executable preservation table.
-- [ ] **AUD-02**: A consuming audio drain call returns exactly floor(ticks/cadence) frames across any advance partition; refusals (null, overlap, short capacity, would-overflow) preserve machine state and caller buffers; advance preflight-refuses rather than stopping mid-call.
-- [ ] **AUD-03**: An original source-built SH-2 audio diagnostic has a provenance manifest; waveform tables are script-generated from a stated formula; expected frames are authored by a reference generator that never imports the core, before the engine exists.
-- [ ] **AUD-15**: Every SCSP numeric behavior used (pitch, level, pan, envelope, interpolation) is recorded as source-backed or explicit model policy, with the scanned primary figures consulted where the HTML text omits them; claims are limited to relative gain, period, loop position and silence unless source-backed.
+- [x] **AUD-01**: A public consumer identifies profile 5 (profile 4 plus SH-2-driven SCSP PCM), S16 stereo format, the exact ticks-per-frame cadence labeled as synthetic policy, FIFO capacity, per-call frame bound and unavailable features; profiles 1–4 metadata and behavior are unchanged per an executable preservation table.
+- [x] **AUD-02**: A consuming audio drain call returns exactly floor(ticks/cadence) frames across any advance partition; refusals (null, overlap, short capacity, would-overflow) preserve machine state and caller buffers; advance preflight-refuses rather than stopping mid-call.
+- [x] **AUD-03**: An original source-built SH-2 audio diagnostic has a provenance manifest; waveform tables are script-generated from a stated formula; expected frames are authored by a reference generator that never imports the core, before the engine exists.
+- [x] **AUD-15**: Every SCSP numeric behavior used (pitch, level, pan, envelope, interpolation) is recorded as source-backed or explicit model policy, with the scanned primary figures consulted where the HTML text omits them; claims are limited to relative gain, period, loop position and silence unless source-backed.
 
 ### SCSP PCM slot engine
 
@@ -55,10 +55,10 @@ IDs are distinct from completed milestones. Each maps to one phase. A digest or 
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| AUD-01 | Phase 15 | Pending |
-| AUD-02 | Phase 15 | Pending |
-| AUD-03 | Phase 15 | Pending |
-| AUD-15 | Phase 15 | Pending |
+| AUD-01 | Phase 15 | Complete |
+| AUD-02 | Phase 15 | Complete |
+| AUD-03 | Phase 15 | Complete |
+| AUD-15 | Phase 15 | Complete |
 | AUD-04 | Phase 16 | Pending |
 | AUD-05 | Phase 16 | Pending |
 | AUD-06 | Phase 16 | Pending |

@@ -16,7 +16,7 @@ The 15 [requirements](REQUIREMENTS.md) (AUD-01..15) map to Phases 15–18. The s
 
 ## Phases
 
-- [ ] **Phase 15: Audio profile, stream seam and oracle provenance** - Discoverable profile 5 audio contract, partition-invariant consuming drain, source-vs-policy record and a core-independent reference oracle for an original diagnostic.
+- [x] **Phase 15: Audio profile, stream seam and oracle provenance** - Discoverable profile 5 audio contract, partition-invariant consuming drain, source-vs-policy record and a core-independent reference oracle for an original diagnostic. (completed 2026-11-23)
 - [ ] **Phase 16: SCSP PCM slot engine** - Guest-programmed sound RAM and slot registers produce bounded PCM playback, pitch, level and saturating mix, with typed faults for unsupported features.
 - [ ] **Phase 17: Original audible guest and headless proof** - Guest-owned game sound cues with chunk-invariant audio/video/semantic results and sensitive headless WAV/digest evidence.
 - [ ] **Phase 18: Installed and host playback qualification** - Packaged-consumer audio proof, background-safe offline host rendering and native/sanitizer acceptance.
@@ -34,7 +34,7 @@ The 15 [requirements](REQUIREMENTS.md) (AUD-01..15) map to Phases 15–18. The s
   3. A developer builds the original SH-2 audio diagnostic from recorded source and a provenance manifest; its waveform tables regenerate from a stated formula, and a reference generator that never imports the core emits the expected frame vectors that Phase 16 turns on.
   4. A single numeric-behavior record classifies every SCSP behavior the slice uses (pitch, level, pan, envelope, interpolation) as source-backed, citing the primary text or scanned figure consulted, or as explicit model policy. Claims beyond relative gain, period, loop position and silence appear only where a source supports them.
 
-**Plans**: 5/5 plans executed
+**Plans**: 5/5 plans complete
 
 Plans:
 - [x] 15-01-PLAN.md — Tracer: profile 5 discoverable, SCSP TU, consuming drain, preflight, full public C contract (wave 1)
@@ -111,7 +111,7 @@ Execution order: 15 → 16 → 17 → 18.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 15. Audio profile, stream seam and oracle provenance | 5/5 | In Progress | - |
+| 15. Audio profile, stream seam and oracle provenance | 5/5 | Complete    | 2026-11-23 |
 | 16. SCSP PCM slot engine | 0/TBD | Not started | - |
 | 17. Original audible guest and headless proof | 0/TBD | Not started | - |
 | 18. Installed and host playback qualification | 0/TBD | Not started | - |

@@ -1,11 +1,11 @@
 ---
 phase: 15-audio-profile-stream-seam-and-oracle-provenance
 verified: 2026-11-24T01:06:36Z
-status: human_needed
+status: passed
 score: 16/16 must-haves verified
 # Requirement level: AUD-01, AUD-02 and AUD-03 are satisfied. AUD-15 is satisfied except for its
 # scanned-figure clause, which is NOT MET (the scan was observed not consulted). That clause needs
-# an owner decision; see human_verification.
+# an owner decision, recorded below as an accepted override (2026-11-24).
 covered_files:
   - .planning/phases/15-audio-profile-stream-seam-and-oracle-provenance/15-01-PLAN.md
   - .planning/phases/15-audio-profile-stream-seam-and-oracle-provenance/15-01-SUMMARY.md
@@ -43,22 +43,23 @@ covered_files:
   - tests/smpc_contract.c
 covered_digest: "v4:sha256:837b8ec50322a58ea35d1139759f74b04d77992c8689deeb433a5ba79ef49070"
 behavior_unverified: 0
-overrides_applied: 0
+overrides_applied: 1
 decision_coverage:
   honored: 0
   total: 0
   not_honored: []
-human_verification:
-  - test: "Owner decision on the AUD-15 scanned-figure clause. REQUIREMENTS.md AUD-15 asks for 'the scanned primary figures consulted where the HTML text omits them'. The scanned ST-077-R2-052594 manual was not consulted: one source site blocked automated fetch and no archived copy was found. docs/audio-profile.md says so and lists the clause as an open item. Choose one: (a) accept an override (suggested block in the report body), (b) amend the AUD-15 wording in REQUIREMENTS.md, or (c) supply a rights-reviewable local copy of the scan, so that a later research step can re-check the Unknowns list and the 1997 HTML figures against it."
-    expected: "A recorded owner disposition. Under (a) or (b), re-verification counts AUD-15 as satisfied. Under (c), Phase 16 research re-checks the Unknowns list against the scan before any vector uses those behaviors. If the owner keeps the literal wording and supplies no scan, AUD-15 becomes a gap."
-    why_human: "The clause is observed not met, not uncertain. No automated plan can close it: getting past a site's anti-bot block is not an acceptable route, and changing a requirement's meaning or accepting a deviation is an owner decision under AUTONOMY.md. The roadmap contract (SC4: 'citing the primary text or scanned figure consulted') is met, and no behavior the slice uses depends on the missing scan. Every figure-only value is recorded as unknown and is avoided or faulted."
+overrides:
+  - must_have: "AUD-15 scanned primary figures consulted where the HTML text omits them"
+    reason: "The ST-077-R2-052594 scan was not obtainable (one source site blocked automated fetch, no archived copy found). The 1997 HTML archive's figure GIFs were consulted where its text omits a formula. Every remaining figure-only value is recorded unknown, and the slice avoids or faults it, so no used behavior depends on the scan. The roadmap SC4 wording ('primary text or scanned figure') is met. If a rights-reviewable scan is later supplied, Phase 16 research re-checks the Unknowns list against it."
+    accepted_by: "owner, by delegating the choice to the recommended option (reply 'follow ur recs'); recommended option was to accept the override and leave REQUIREMENTS.md wording literal"
+    accepted_at: "2026-11-24"
 ---
 
 # Phase 15: Audio profile, stream seam and oracle provenance Verification Report
 
 **Phase Goal:** Public consumers can discover the profile 5 audio contract and drain a deterministic, partition-invariant frame stream, and independently authored expected audio exists for an original diagnostic before any SCSP behavior is implemented.
 **Verified:** 2026-11-24T01:06:36Z
-**Status:** human_needed (one owner decision; all automated must-haves verified)
+**Status:** passed (16/16 must-haves; AUD-15 scan clause accepted as an override by owner delegation, 2026-11-24)
 **Re-verification:** No (initial verification)
 
 Every claim below comes from a fresh observation in this session, not from SUMMARY.md. I clean-rebuilt `build/audio-headless` and `build/audio-headless-san` (`--clean-first`; every binary was newer than the last source change). I inspected `ctest -N` before each run. I wrote my own public-API probe and mutation probes in the session scratchpad, so no repository file was modified.
