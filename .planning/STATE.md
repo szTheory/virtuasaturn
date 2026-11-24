@@ -5,16 +5,16 @@ milestone_name: Guest-driven SCSP audio
 current_phase: 16
 current_phase_name: SCSP PCM slot engine
 status: executing
-stopped_at: Completed 16-01-PLAN.md
-last_updated: "2026-11-24T02:51:59.729Z"
+stopped_at: Completed 16-02-PLAN.md
+last_updated: "2026-11-24T03:05:27.104Z"
 last_activity: 2026-11-23
 last_activity_desc: Phase 16 execution started
-state_head: df1e4c9742edc88016002c5904696c31dbd7a903
+state_head: d893d0763bcb64c343031990a3d56dc4b8f59369
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 12
-  completed_plans: 6
+  completed_plans: 7
   percent: 25
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS
 ## Current Position
 
 Phase: 16 (SCSP PCM slot engine) — EXECUTING
-Plan: 2 of 7
+Plan: 3 of 7
 Status: Ready to execute
 Last activity: 2026-11-23 — Phase 16 execution started
 
@@ -51,8 +51,8 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Session Continuity
 
-**Last session:** 2026-11-24T02:51:59.580Z
-**Stopped at:** Completed 16-01-PLAN.md
+**Last session:** 2026-11-24T03:05:27.016Z
+**Stopped at:** Completed 16-02-PLAN.md
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
@@ -67,6 +67,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 | Phase 15 P03 | 18 min | 2 tasks | 8 files |
 | Phase 15 P04 | 11 min | 2 tasks | 5 files |
 | Phase 16 P01 | 18 min | 2 tasks | 8 files |
+| Phase 16 P02 | 11 min | 2 tasks | 2 files |
 
 ## Decisions
 
@@ -81,3 +82,5 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 16]: 16-01: KYONEX memory-safety subset validates +02 (odd 16-bit SA), +04 (LSA>=LEA with LPCTL=1), +06 (LEA 0 or span past 0x80000) per started slot, lowest slot first; a refusal restores the staged +00 word
 - [Phase 16]: 16-01: profile-5 host view reads slot holes, +400 and unmodeled common words as 0; vs_scsp_reset runs only for profile 5
 - [Phase 16]: 16-01: sizeof(vs_instance) 2804528 -> 3330616 and sizeof(vs_scsp) 1040 -> 527128; instance and vs_scsp snapshots in tests must be heap copies
+- [Phase 16]: 16-02: slot_register_stride cites Table 4.24 on M p04_27 (the plan wrote p04_24, which holds Table 4.18); record rows carry exactly the Phase 15 carried label or 're-read 2026-11-24 UTC in Phase 16 research', and a re-read row needs a Sources row whose Accessed cell is '2026-11-24 UTC'
+- [Phase 16]: 16-02: the literal AUD-04 fault table is nine rows checked by record_fault_table (kind order DATA_ALIGNMENT..AUDIO_UNINITIALIZED then AUDIO_UNSUPPORTED); row 8's fault_address is the offending slot register word; TL bits 0-3 are faults, not weighted

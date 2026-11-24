@@ -57,11 +57,11 @@ Phase 15 research resolves the source questions the engine depends on: the main-
   4. Total-level bit weights and master-volume endpoints match ratio vectors, 32-slot mixing saturates rather than wrapping per clip vectors, and idle slots yield counted zero frames that consumers can tell apart from unavailable output.
   5. Active FM, LFO, noise, alternate/reverse loops, DSP, DMA, timers, interrupt enables and SNDON/sound-CPU release each give a typed fault and publish no partial frame; mutation controls show that each fault check detects its target.
 
-**Plans**: 1/7 plans executed
+**Plans**: 2/7 plans executed
 
 Plans:
 - [x] 16-01-PLAN.md — Tracer: guest SCSP init, sample stores and one KYONEX drain exact frames; four appended fault kinds, literal fault table, read-back, host read, SNDON, gated reset and stale-state control (wave 1)
-- [ ] 16-02-PLAN.md — Record corrections first: 0x18 slot stride, re-read provenance label, mix_saturation model policy, Phase 16 policy rows, literal fault table and SC4 TL statement, runner pins (wave 1)
+- [x] 16-02-PLAN.md — Record corrections first: 0x18 slot stride, re-read provenance label, mix_saturation model policy, Phase 16 policy rows, literal fault table and SC4 TL statement, runner pins (wave 1)
 - [ ] 16-03-PLAN.md — Complete KYONEX validator and test-only skip mask, narrowed KYONEX state machine, latched gains/pitch, key-off, saturating mix, busy-on-PLAYING, mask 0x3ffe (wave 2)
 - [ ] 16-04-PLAN.md — Diagnostic vector on: oracle trunc_div, active statuses, manifest/admission lockstep, image player, three-schedule execution with sensitivity control, keyon_frame/loop_end confirmation (wave 3)
 - [ ] 16-05-PLAN.md — AUD-08 feature matrix, no-partial-frame assertions, per-check mutation controls and paired store-time programs; serialized after 16-04, which shares its worktree (wave 4)
@@ -123,7 +123,7 @@ Execution order: 15 → 16 → 17 → 18.
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 15. Audio profile, stream seam and oracle provenance | 5/5 | Complete    | 2026-11-23 |
-| 16. SCSP PCM slot engine | 1/7 | In Progress | - |
+| 16. SCSP PCM slot engine | 2/7 | In Progress | - |
 | 17. Original audible guest and headless proof | 0/TBD | Not started | - |
 | 18. Installed and host playback qualification | 0/TBD | Not started | - |
 
