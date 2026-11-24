@@ -168,19 +168,34 @@ SCENARIO = {
 
 
 def square(n, a):
-    return [0] * n  # RED stub
+    """Negative half first; the half selector is exact because n is even."""
+    require(is_int(n) and is_int(a) and n >= 2 and n % 2 == 0 and a > 0, "square_parameters")
+    return [-a if (2 * i) // n == 0 else a for i in range(n)]
 
 
 def triangle(n, a):
-    return [0] * n  # RED stub
+    """-a at i=0, +a at i=h; every division by h is required to be exact."""
+    require(is_int(n) and is_int(a) and n >= 2 and n % 2 == 0 and a > 0, "triangle_parameters")
+    h = n // 2
+    samples = []
+    for i in range(n):
+        numerator = 2 * a * abs(i - h)
+        require(numerator % h == 0, "triangle_inexact_division")
+        samples.append(a - numerator // h)
+    return samples
 
 
 def pack16(samples):
-    return []  # RED stub
+    """One big-endian two's-complement word per 16-bit sample."""
+    require(all(is_int(s) and -32768 <= s <= 32767 for s in samples), "pcm16_range")
+    return [s & 0xFFFF for s in samples]
 
 
 def pack8(samples):
-    return []  # RED stub
+    """Two 8-bit samples per word: sample 2k in the high byte (even address), 2k+1 low."""
+    require(len(samples) % 2 == 0, "pcm8_pairing")
+    require(all(is_int(s) and -128 <= s <= 127 for s in samples), "pcm8_range")
+    return [((samples[k] & 0xFF) << 8) | (samples[k + 1] & 0xFF) for k in range(0, len(samples), 2)]
 
 
 def waveform_words(name):
@@ -212,15 +227,24 @@ def table_sha256():
 
 
 def frames_for_ticks(ticks, cadence):
-    return 0  # RED stub
+    """Policy tick_carry: total frames are floor(total ticks / cadence) for any partition."""
+    require(is_int(ticks) and is_int(cadence) and ticks >= 0 and cadence > 0, "frames_for_ticks_arguments")
+    return ticks // cadence
 
 
 def keyon_ordinal(scenario):
-    return 0  # RED stub
+    """1-based attempted dispatch of keyon_store in the straight-line diagnostic."""
+    copy = scenario["copy"]
+    fields = ("pre_instructions", "copy_iterations", "body_instructions", "post_instructions")
+    require(all(is_int(copy[name]) and copy[name] > 0 for name in fields), "keyon_ordinal_fields")
+    return (copy["pre_instructions"] + copy["copy_iterations"] * copy["body_instructions"] +
+            copy["post_instructions"])
 
 
 def first_sounding_frame(t, cadence):
-    return 0  # RED stub
+    """Policy keyon_frame: a KYONEX store at ordinal T first sounds in frame (T-1)//cadence."""
+    require(is_int(t) and is_int(cadence) and t >= 1 and cadence > 0, "first_sounding_frame_arguments")
+    return (t - 1) // cadence
 
 
 def slot_register_words(slot):
@@ -281,8 +305,52 @@ def validate_scenario(scenario):
     require(scenario["terminal"] == "bra_self", "scenario_terminal")
 
 
+def signed16(high, low):
+    value = (high << 8) | low
+    return value - 0x10000 if value >= 0x8000 else value
+
+
+def signed8(byte):
+    return byte - 0x100 if byte >= 0x80 else byte
+
+
+def slot_sample(slot, ram, k):
+    """Output of one keyed-on slot k frames after its first sounding frame, before mixing."""
+    if slot["lpctl"] == 1:
+        # loop_end: LEA is exclusive and a normal loop wraps to LSA (step 1, so no overshoot).
+        index = k if k < slot["lea"] else slot["lsa"] + (k - slot["lsa"]) % (slot["lea"] - slot["lsa"])
+    elif k < slot["lea"]:
+        index = k
+    else:
+        return 0  # loop_off_silence: ended loop-off playback contributes zero
+    sa = int(slot["sa"], 16)
+    if slot["pcm8b"]:
+        value = signed8(ram[sa + index]) * 256  # pcm8_expansion: x*256
+    else:
+        value = signed16(ram[sa + 2 * index], ram[sa + 2 * index + 1])
+    if slot["tl"] == 16:
+        require(value % 2 == 0, "tl_bit4_half_inexact")
+        value = value // 2  # tl_bit4_half: exact integer halving (nominal -6 dB weight)
+    return value  # TL=0, EG stub at full level, DISDL=7 and DIPAN=0 are unity (unity_mapping)
+
+
 def render(scenario, cadence, frame_count):
-    return []  # RED stub
+    """Expected stream frames 0..frame_count-1 as [L, R] for the diagnostic scenario."""
+    validate_scenario(scenario)
+    require(is_int(frame_count) and frame_count >= 0, "render_frame_count")
+    ram = words_bytes(table_words())  # sound RAM 0x25a00000 + offset after the copy loop
+    f0 = first_sounding_frame(keyon_ordinal(scenario), cadence)
+    frames = []
+    for frame in range(frame_count):
+        if frame < f0:
+            frames.append([0, 0])
+            continue
+        mixed = 0
+        for slot in scenario["slots"]:
+            mixed += slot_sample(slot, ram, frame - f0)  # mix_sum in int32, no headroom scaling
+        require(-32768 <= mixed <= 32767, "mix_out_of_range")
+        frames.append([mixed, mixed])  # DIPAN 0 is centre and MVOL Fh is 0 dB: L == R
+    return frames
 
 
 def waveform_record():
@@ -299,7 +367,18 @@ def waveform_record():
 
 
 def program_block():
-    return ""  # RED stub
+    """The exact text program.s carries between the BEGIN and END GENERATED markers."""
+    lines = ["audio_tables:"]
+    for name in WAVEFORM_ORDER:
+        spec = WAVEFORMS[name]
+        words = waveform_words(name)
+        lines.append("    /* " + name + ": " + spec["kind"] + " n=" + str(spec["n"]) + " a=" + str(spec["a"]) +
+                     ", " + str(len(words)) + " words for sound RAM +" + spec["sound_ram_offset"] + " */")
+        for start in range(0, len(words), WORDS_PER_LINE):
+            chunk = words[start:start + WORDS_PER_LINE]
+            lines.append("    .word " + ", ".join("0x%04x" % word for word in chunk))
+    lines.append("audio_tables_end:")
+    return "".join(line + "\n" for line in lines)
 
 
 def extract_block(text):
@@ -310,8 +389,135 @@ def extract_block(text):
     return "".join(line + "\n" for line in lines[begin[0] + 1:end[0]])
 
 
+SOURCE_BASIS = [
+    {"url": SOURCE_BASE + "p04_21.htm",
+     "facts": ("KYONEX written as 1 in any slot keys on or off every slot by its KYONB; PCM8B selects 16-bit "
+               "or 8-bit two's-complement samples; SA is a byte address and LSA and LEA count samples from "
+               "SA; with LPCTL=0 playback ends when the read point reaches LEA.")},
+    {"url": SOURCE_BASE + "p04_24.htm",
+     "facts": ("Each TL bit adds a fixed nominal attenuation; bit 4 is a nominal -6 dB weight (amplitude "
+               "ratio about 0.5012) and TL=0 is no attenuation.")},
+    {"url": SOURCE_BASE + "p04_27.htm",
+     "facts": ("DISDL 7 is 0 dB and 0 mutes the direct output; DIPAN 00h is centre with both sides at 0 dB; "
+               "EFSDL and EFPAN apply to the effect output only.")},
+    {"url": SOURCE_BASE + "p01_30.htm",
+     "facts": "MVOL 0 gives no output and Fh is 0 dB, the normal setting."},
+    {"url": SOURCE_BASE + "p01_20.htm",
+     "facts": ("After reset the main side writes 0200h to the common register at +400h (MEM4MB=1, "
+               "DAC18B=0); operation is not guaranteed without that write.")},
+    {"url": SOURCE_BASE + "p01_10.htm",
+     "facts": ("Sound RAM is 512 KB at 25A00000h and the control registers start at 25B00000h on the main "
+               "side; main-side byte access is prohibited; the even address holds the high byte.")},
+    {"url": "docs/audio-profile.md",
+     "facts": ("Model-policy rows applied here: cadence, tick_carry, keyon_frame, pitch_step, "
+               "pcm8_expansion, tl_bit4_half, unity_mapping, eg_stub, mix_sum, rounding, loop_off_silence; "
+               "inference row loop_end. The manual facts above are carried from the 2026-11-23 discuss "
+               "notes, paraphrased, and were not re-read in Phase 15.")},
+]
+
+
 def build_vectors(cadence=CADENCE_DEFAULT):
-    return {}  # RED stub
+    """Expected-vectors document (vdp1 schema shape) for the given cadence."""
+    require(is_int(cadence) and cadence > 0, "cadence_not_positive")
+    t = keyon_ordinal(SCENARIO)
+    f0 = first_sounding_frame(t, cadence)
+    require(f0 >= MIN_IDLE_PREFIX, "idle_prefix_below_two_frames")
+    frames = render(SCENARIO, cadence, f0 + SOUNDING_FRAMES)
+    require(all(frame == [0, 0] for frame in frames[:f0]), "idle_prefix_not_silent")
+    sounding = frames[f0:]
+    require(all(frame != [0, 0] for frame in sounding[:128]), "mixed_frame_silent")
+    lea = SCENARIO["slots"][1]["lea"]
+    peak = max(abs(frame[0]) for frame in sounding)
+    require(peak <= 16384, "mix_exceeds_16384")
+    stream_cases = []
+    for name, schedule in PARTITIONS:
+        stream_cases.append({
+            "id": "partition_" + name,
+            "activation_phase": 15,
+            "status": "active_phase_15",
+            "literal_case": {"partition": name, "schedule": schedule, "ticks": PARTITION_TICKS,
+                             "frames": frames_for_ticks(PARTITION_TICKS, cadence), "samples": "all_zero"},
+            "derivation": ("Recorded tick_carry and cadence policy: total frames are floor(total ticks "
+                           "over the cadence) for every partition, and Phase 15 emits idle zero frames."),
+            "assertion_owner": "audio_profile_contract:check_partitions",
+        })
+    slot_case = {
+        "id": "diagnostic_keyon_mix",
+        "activation_phase": 16,
+        "status": "pending_phase_16",
+        "literal_case": {
+            "keyon_ordinal": t,
+            "idle_prefix_frames": f0,
+            "first_sounding_frame": f0,
+            "frame_count": len(sounding),
+            "frames_meaning": "frames[i] is stream frame idle_prefix_frames + i; every earlier frame is [0, 0]",
+            "frames": sounding,
+        },
+        "derived": {
+            "square_period_frames": WAVEFORMS["square16"]["n"],
+            "slot1_silent_from_frame": f0 + lea,
+            "slot1_relative_gain": {
+                "ratio": [1, 2],
+                "policy": "tl_bit4_half",
+                "nominal": "TL bit 4, a nominal -6 dB weight (M p04_24)",
+                "tolerance": ("0.24 percent or 0.021 dB against the nominal; at most 20 LSB at the peak "
+                              "slot-1 input of 16384"),
+            },
+            "peak_magnitude": peak,
+            "left_equals_right": all(frame[0] == frame[1] for frame in sounding),
+        },
+        "derivation": ("Frame f0 = (T-1)//cadence is the first sounding frame (keyon_frame) and outputs sample "
+                       "index 0. Frame f0+k is L = R = square16[k mod 128] (slot 0: TL=0, normal loop, LSA=0, "
+                       "LEA=128 exclusive) plus, for k < 128 only, (triangle8[k]*256)//2 (slot 1: "
+                       "pcm8_expansion, TL bit 4 as exact halving under tl_bit4_half, loop off and silent from "
+                       "k=128 under loop_off_silence). DISDL=7, DIPAN=0 and MVOL=Fh are unity; slots sum in "
+                       "int32 (mix_sum) and stay within 16384 in magnitude."),
+        "assertion_owner": "phase_16:audio_diagnostic",
+    }
+    waveforms = {}
+    for name in WAVEFORM_ORDER:
+        spec = WAVEFORMS[name]
+        waveforms[name] = {"formula": spec["formula"], "n": spec["n"], "a": spec["a"],
+                           "sha256": hashlib.sha256(words_bytes(waveform_words(name))).hexdigest()}
+    return {
+        "schema_version": 1,
+        "expectation_origin": "independent_reference_generator_and_recorded_model_policy",
+        "authorship": ("Generated by " + SCRIPT + " from stated integer formulas and the recorded model "
+                       "policy in docs/audio-profile.md. No core output supplies expectations; the generator "
+                       "shares no code with the core and the same project authored both."),
+        "generator": {"script": SCRIPT, "cadence_parameter": cadence,
+                      "command": ("python3 -I " + SCRIPT + " --cadence " + str(cadence) +
+                                  " --emit-vectors " + VECTORS)},
+        "execution_status": {"stream": "active_phase_15", "slots": "pending_phase_16"},
+        "cadence": {"ticks_per_frame": cadence, "label": "synthetic policy",
+                    "constant": "VS_AUDIO_TICKS_PER_FRAME"},
+        "formats": {
+            "frame": "S16 native-endian interleaved L,R",
+            "frames_literal": "[L, R] signed integers",
+            "tables": "16-bit two's complement big-endian words; 8-bit pairs, even address high byte",
+        },
+        "source_basis": SOURCE_BASIS,
+        "waveforms": waveforms,
+        "table_sha256": table_sha256(),
+        "scenario": SCENARIO,
+        "stream_cases": stream_cases,
+        "slot_cases": [slot_case],
+        "diagnostic_owned_sequence": {
+            "source": PROGRAM,
+            "symbols": ["audio_tables", "copy_loop", "copy_loop_end", "keyon_store", "audio_code_end"],
+            "execution": "pending_phase_16",
+        },
+        "evidence_limits": [
+            "Claims only relative gain, period, loop position and silence; no absolute amplitude, 44.1 kHz "
+            "output timing or DAC level.",
+            "The key-on frame, the 8-bit x*256 expansion and the exact TL bit-4 halving are model policy; the "
+            "first two are to be confirmed in Phase 16.",
+            "Vectors are generated from formulas and recorded policy, not observed from hardware or any "
+            "emulator; they are not hardware truth.",
+            "Stream cases are active in Phase 15; slot cases stay pending until Phase 16 executes the "
+            "diagnostic.",
+        ],
+    }
 
 
 def dump_json(value, depth=0):
