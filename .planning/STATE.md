@@ -5,16 +5,16 @@ milestone_name: Guest-driven SCSP audio
 current_phase: 16
 current_phase_name: SCSP PCM slot engine
 status: executing
-stopped_at: Completed 16-03-PLAN.md
-last_updated: "2026-11-24T03:20:25.689Z"
+stopped_at: Completed 16-04-PLAN.md
+last_updated: "2026-11-24T03:33:20.905Z"
 last_activity: 2026-11-23
 last_activity_desc: Phase 16 execution started
-state_head: da38ca574c3ec2ac2051acc7f5d7288c00a6fe93
+state_head: d9b88dd150260b7059542194145698f3c68de597
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 12
-  completed_plans: 8
+  completed_plans: 9
   percent: 25
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS
 ## Current Position
 
 Phase: 16 (SCSP PCM slot engine) — EXECUTING
-Plan: 4 of 7
+Plan: 5 of 7
 Status: Ready to execute
 Last activity: 2026-11-23 — Phase 16 execution started
 
@@ -51,8 +51,8 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Session Continuity
 
-**Last session:** 2026-11-24T03:20:25.610Z
-**Stopped at:** Completed 16-03-PLAN.md
+**Last session:** 2026-11-24T03:33:20.695Z
+**Stopped at:** Completed 16-04-PLAN.md
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
@@ -69,6 +69,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 | Phase 16 P01 | 18 min | 2 tasks | 8 files |
 | Phase 16 P02 | 11 min | 2 tasks | 2 files |
 | Phase 16 P03 | 12 min | 2 tasks | 8 files |
+| Phase 16 P04 | 10min | 2 tasks | 8 files |
 
 ## Decisions
 
@@ -87,3 +88,6 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 16]: 16-02: the literal AUD-04 fault table is nine rows checked by record_fault_table (kind order DATA_ALIGNMENT..AUDIO_UNINITIALIZED then AUDIO_UNSUPPORTED); row 8's fault_address is the offending slot register word; TL bits 0-3 are faults, not weighted
 - [Phase 16]: 16-03: EG check split into EG_08/EG_0A so each of the 21 VS_SCSP_CHECK_* bits names one word; VS_SCSP_CHECK_ALL added now for Plan 05
 - [Phase 16]: 16-03: DISDL 0 latches shift 0 and DIPAN n=15 latches n>>1 on the muted side, so every latched shift is at most 28
+- [Phase 16]: 16-04: the slot case assertion_owner is audio_profile_contract:diagnostic_vector and the runner pins it (vectors_owner:diagnostic_keyon_mix)
+- [Phase 16]: 16-04: the player's --image must hash to the manifest image identity (diagnostic_vector:image)
+- [Phase 16]: 16-04: the expected diagnostic end line is pinned in full (ticks=134144 frames=262 stop=budget_exhausted fault=none pc=none address=none)
