@@ -169,16 +169,51 @@ int vs_scsp_in_window(uint32_t address)
            address - VS_SCSP_REG_BASE < VS_SCSP_REG_BYTES;
 }
 
+/* Literal fault table rows 3-7 for an access inside a window, in precedence
+ * order (rows 1 and 2, misalignment and out-of-window, are the core's paths).
+ * Only a word write of exactly 0x0200 to +400 passes before initialization. */
+static vs_guest_fault_kind scsp_classify(const vs_scsp *s, uint32_t address, size_t size,
+                                         int write, uint16_t word)
+{
+    const uint32_t reg = address - VS_SCSP_REG_BASE;
+    const int in_reg = reg < VS_SCSP_REG_BYTES;
+    if (!vs_scsp_in_window(address)) return VS_GUEST_FAULT_DATA_RANGE;
+    if (size != 2U) return VS_GUEST_FAULT_AUDIO_ACCESS_WIDTH;
+    if (in_reg && reg < VS_SCSP_COMMON && reg % SCSP_STRIDE >= 2U * VS_SCSP_SLOT_WORDS)
+        return VS_GUEST_FAULT_AUDIO_UNADMITTED;
+    if (!s->initialized)
+        return write && reg == VS_SCSP_COMMON && word == SCSP_INIT_WORD ?
+               VS_GUEST_FAULT_NONE : VS_GUEST_FAULT_AUDIO_UNINITIALIZED;
+    /* Ring buffer, MIDI, slot monitor, DMA, timers, interrupts and the undescribed span. */
+    if (in_reg && reg > VS_SCSP_COMMON) return VS_GUEST_FAULT_AUDIO_UNSUPPORTED;
+    if (write && reg == VS_SCSP_COMMON && word != SCSP_INIT_WORD && word != SCSP_MVOL_FULL)
+        return VS_GUEST_FAULT_AUDIO_UNSUPPORTED;
+    return VS_GUEST_FAULT_NONE;
+}
+
+/* Guest view of an even register offset: slot words read as stored (KYONEX is
+ * never stored); holes, +400 (MEM4MB, DAC18B and MVOL are write-only; VER reads
+ * 0 as model policy) and the unmodeled common words read 0. */
+static uint16_t scsp_reg_word(const vs_scsp *s, uint32_t reg)
+{
+    if (reg < VS_SCSP_COMMON && (reg % SCSP_STRIDE) / 2U < VS_SCSP_SLOT_WORDS)
+        return s->slot_reg[reg / SCSP_STRIDE][(reg % SCSP_STRIDE) / 2U];
+    return 0;
+}
+
+static int scsp_span(uint32_t offset, size_t size, uint32_t bytes)
+{
+    return offset <= bytes && size <= (size_t)(bytes - offset);
+}
+
 vs_guest_fault_kind vs_scsp_write16(vs_scsp *s, uint32_t address, size_t size, uint32_t value,
                                     uint32_t *fault_address)
 {
     const uint16_t word = (uint16_t)value;
     const uint32_t ram = address - VS_SCSP_RAM_BASE, reg = address - VS_SCSP_REG_BASE;
-    if (!vs_scsp_in_window(address) || size != 2U)
-        return scsp_refuse(fault_address, address, VS_GUEST_FAULT_DATA_RANGE);
+    const vs_guest_fault_kind kind = scsp_classify(s, address, size, 1, word);
+    if (kind != VS_GUEST_FAULT_NONE) return scsp_refuse(fault_address, address, kind);
     if (!s->initialized) {
-        if (reg != VS_SCSP_COMMON || word != SCSP_INIT_WORD)
-            return scsp_refuse(fault_address, address, VS_GUEST_FAULT_AUDIO_UNINITIALIZED);
         s->initialized = 1;
         s->mvol = 0;
         return VS_GUEST_FAULT_NONE;
@@ -188,26 +223,51 @@ vs_guest_fault_kind vs_scsp_write16(vs_scsp *s, uint32_t address, size_t size, u
         s->ram[ram + 1U] = (uint8_t)word;
         return VS_GUEST_FAULT_NONE;
     }
-    if (reg < VS_SCSP_COMMON) {
-        const uint32_t slot = reg / SCSP_STRIDE, index = (reg % SCSP_STRIDE) / 2U;
-        if (index >= VS_SCSP_SLOT_WORDS)
-            return scsp_refuse(fault_address, address, VS_GUEST_FAULT_DATA_RANGE);
-        if (index == 0U && (word & SCSP_KYONEX)) {
-            /* Stage the word without its write-only KYONEX bit, run KYONEX, and
-             * restore the old word if it refuses so the store commits nothing. */
-            const uint16_t old = s->slot_reg[slot][0];
-            vs_guest_fault_kind kind;
-            s->slot_reg[slot][0] = (uint16_t)(word & ~SCSP_KYONEX);
-            kind = scsp_kyonex(s, fault_address);
-            if (kind != VS_GUEST_FAULT_NONE) s->slot_reg[slot][0] = old;
-            return kind;
-        }
-        s->slot_reg[slot][index] = word;
-        return VS_GUEST_FAULT_NONE;
-    }
-    if (reg == VS_SCSP_COMMON && (word == SCSP_INIT_WORD || word == SCSP_MVOL_FULL)) {
+    if (reg == VS_SCSP_COMMON) {
         s->mvol = word & 0x000fU;
         return VS_GUEST_FAULT_NONE;
     }
-    return scsp_refuse(fault_address, address, VS_GUEST_FAULT_DATA_RANGE);
+    /* Classification leaves only slot words +00..+16 here. */
+    const uint32_t slot = reg / SCSP_STRIDE, index = (reg % SCSP_STRIDE) / 2U;
+    if (index == 0U && (word & SCSP_KYONEX)) {
+        /* Stage the word without its write-only KYONEX bit, run KYONEX, and
+         * restore the old word if it refuses so the store commits nothing. */
+        const uint16_t old = s->slot_reg[slot][0];
+        vs_guest_fault_kind started;
+        s->slot_reg[slot][0] = (uint16_t)(word & ~SCSP_KYONEX);
+        started = scsp_kyonex(s, fault_address);
+        if (started != VS_GUEST_FAULT_NONE) s->slot_reg[slot][0] = old;
+        return started;
+    }
+    s->slot_reg[slot][index] = word;
+    return VS_GUEST_FAULT_NONE;
+}
+
+vs_guest_fault_kind vs_scsp_read16(const vs_scsp *s, uint32_t address, size_t size, uint16_t *value,
+                                   uint32_t *fault_address)
+{
+    const uint32_t ram = address - VS_SCSP_RAM_BASE;
+    const vs_guest_fault_kind kind = scsp_classify(s, address, size, 0, 0);
+    if (kind != VS_GUEST_FAULT_NONE) return scsp_refuse(fault_address, address, kind);
+    if (ram < VS_SCSP_RAM_BYTES)
+        *value = (uint16_t)(((uint32_t)s->ram[ram] << 8) | s->ram[ram + 1U]);
+    else
+        *value = scsp_reg_word(s, address - VS_SCSP_REG_BASE);
+    return VS_GUEST_FAULT_NONE;
+}
+
+int vs_scsp_peek(const vs_scsp *s, uint32_t address, uint8_t *destination, size_t size)
+{
+    const uint32_t ram = address - VS_SCSP_RAM_BASE, reg = address - VS_SCSP_REG_BASE;
+    if (scsp_span(ram, size, VS_SCSP_RAM_BYTES)) {
+        if (size != 0U) (void)memcpy(destination, s->ram + ram, size);
+        return 1;
+    }
+    if (!scsp_span(reg, size, VS_SCSP_REG_BYTES)) return 0;
+    for (size_t i = 0; i < size; ++i) {
+        const uint32_t at = reg + (uint32_t)i;
+        const uint16_t word = scsp_reg_word(s, at & ~UINT32_C(1));
+        destination[i] = (at & 1U) ? (uint8_t)word : (uint8_t)(word >> 8);
+    }
+    return 1;
 }

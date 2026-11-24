@@ -501,7 +501,8 @@ static void clear_execution_state(vs_instance *instance)
     (void)memset(instance->smpc_oreg, 0, sizeof(instance->smpc_oreg));
     instance->transfer = (vs_scu_transfer){0};
     instance->transfer_pending = 0;
-    vs_scsp_reset(&instance->scsp);
+    /* Profiles 1-4 never touch the SCSP state and the instance is calloc'd. */
+    if (is_audio_profile(instance->profile_id)) vs_scsp_reset(&instance->scsp);
 }
 
 static void record_fault(vs_instance *instance,
@@ -1303,6 +1304,12 @@ static int write_guest_data(vs_instance *instance, uint32_t address, size_t size
             set_data_fault(instance, kind, fault_address);
             return 0;
         }
+        /* SNDON/SNDOFF would release the sound CPU that profile 5 holds in reset. */
+        if (is_audio_profile(instance->profile_id) && address == UINT32_C(0x2010001f) && size == 1U &&
+            ((uint8_t)value == 0x06U || (uint8_t)value == 0x07U)) {
+            set_data_fault(instance, VS_GUEST_FAULT_AUDIO_UNSUPPORTED, address);
+            return 0;
+        }
         const uint8_t *ram_pointer = direct_load_ram_pointer(instance, address, size);
         if (is_graphics_profile(instance->profile_id)) {
             if (address >= 0x05d00000 && address < 0x05d00100)
@@ -1428,6 +1435,9 @@ vs_status vs_instance_read_memory(const vs_instance *instance,
            data_pointer(instance,address,size,0);
     if (!source && is_graphics_profile(instance->profile_id))
         source=graphics_memory(instance,address,size);
+    /* Profile 5: sound RAM and the guest-view register file, no init gate. */
+    if (!source && is_audio_profile(instance->profile_id))
+        return vs_scsp_peek(&instance->scsp, address, destination, size) ? VS_OK : VS_INVALID_ARGUMENT;
     if (source == NULL) return VS_INVALID_ARGUMENT;
     if (size != 0U) {
         (void)memcpy(destination, source, size);
@@ -1542,6 +1552,7 @@ static void step_cpu(vs_instance *instance, vs_cpu *cpu)
                (direct_load && (opcode & UINT16_C(0xf000)) == UINT16_C(0x9000))) {
         const int pc_relative_long = (opcode & UINT16_C(0xf000)) == UINT16_C(0xd000);
         const int pc_relative_word = (opcode & UINT16_C(0xf000)) == UINT16_C(0x9000);
+        uint8_t scsp_word[2];
         if (pc_relative_long) {
             width = 4U;
             address = ((pc + UINT32_C(4)) & ~UINT32_C(3)) +
@@ -1556,8 +1567,23 @@ static void step_cpu(vs_instance *instance, vs_cpu *cpu)
                     ((opcode & UINT16_C(0x000f)) == UINT16_C(0x0001) ? 2U : 4U);
         }
         if (address & (uint32_t)(width - 1U)) goto alignment_fault;
-        source = data_pointer(instance, address, width, 0);
-        if (source == NULL) goto range_fault;
+        if (is_audio_profile(instance->profile_id) && vs_scsp_in_window(address)) {
+            /* Register reads need write-only masks and the init gate, so the SCSP
+             * returns a value; a refusal leaves the destination register unwritten. */
+            uint16_t word;
+            uint32_t fault_address;
+            const vs_guest_fault_kind kind =
+                vs_scsp_read16(&instance->scsp, address, width, &word, &fault_address);
+            if (kind != VS_GUEST_FAULT_NONE) {
+                set_data_fault(instance, kind, fault_address);
+                goto range_fault;
+            }
+            write_u16_be(scsp_word, word);
+            source = scsp_word;
+        } else {
+            source = data_pointer(instance, address, width, 0);
+            if (source == NULL) goto range_fault;
+        }
         if (width == 1U) value = sign_extend_imm8(source[0]);
         else if (width == 2U) {
             value = read_u16_be(source);

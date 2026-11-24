@@ -62,10 +62,18 @@ int vs_scsp_busy(const vs_scsp *s);
 
 /* Nonzero when address lies inside the sound RAM or register window. */
 int vs_scsp_in_window(uint32_t address);
-/* Guest data access inside a window, after the core's alignment check. Returns
- * VS_GUEST_FAULT_NONE on commit; a refusal sets *fault_address and changes no
- * state. Word stores use the low 16 bits of value. */
+/* Guest store inside a window, after the core's alignment check, in literal
+ * fault-table order. Returns VS_GUEST_FAULT_NONE on commit; a refusal sets
+ * *fault_address and changes no state. Word stores use the low 16 bits. */
 vs_guest_fault_kind vs_scsp_write16(vs_scsp *s, uint32_t address, size_t size, uint32_t value,
                                     uint32_t *fault_address);
+/* Guest load inside a window: the same fault order, then the guest view (RAM
+ * big-endian, slot words as stored, write-only and unmodeled words 0). */
+vs_guest_fault_kind vs_scsp_read16(const vs_scsp *s, uint32_t address, size_t size, uint16_t *value,
+                                   uint32_t *fault_address);
+/* Host view for vs_instance_read_memory: any alignment, no init gate, the guest
+ * view of the register file. 1 when the span lies wholly inside one window;
+ * 0 otherwise, with nothing written. */
+int vs_scsp_peek(const vs_scsp *s, uint32_t address, uint8_t *destination, size_t size);
 
 #endif
