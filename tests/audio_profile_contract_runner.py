@@ -70,6 +70,26 @@ AUDIO_ADMISSION_CONTROLS = frozenset("reject_audio_" + name for name in (
     "product_identity_mismatch", "write_sequence_mismatch", "named_symbol_mismatch", "instruction_mismatch",
     "instruction_mismatch:listing_binary", "copy_loop_mismatch", "terminal_mismatch",
     "terminal_mismatch:keyon_store"))
+# AUD-15 record (docs/audio-profile.md) structure.
+RECORD_HEADING = "## Numeric-behavior record (AUD-15)"
+RECORD_COLUMNS = ["Behavior", "Class", "Source", "Note", "Provenance"]
+RECORD_CLASSES = frozenset({"source-backed", "source-backed-figure", "model-policy", "inference",
+                            "unsupported-fault", "unknown"})
+SOURCE_CLASSES = frozenset({"source-backed", "source-backed-figure"})
+POLICY_CLASSES = frozenset({"model-policy", "inference"})  # classes an oracle-applied policy row may carry
+CARRIED_LABEL = "carried from 2026-11-23 discuss notes (15-DISCUSS-*.md), not re-read in Phase 15"
+PROJECT_LABEL = "project record"
+REQUIRED_ROWS = ("cadence", "keyon_frame", "pitch_formula", "pitch_admitted", "interpolation_weights",
+                 "tl_weights", "tl_bit4_half", "scsp_clock", "scsp_clock_512", "mix_saturation",
+                 "loop_modes_unadmitted", "disdl_steps", "dipan_steps", "eg_stub", "loop_end", "pcm8_expansion",
+                 "access_width", "meminit_gate", "sound_cpu_reset", "slot_bit_positions")
+PINNED_CLASSES = {"cadence": "model-policy", "keyon_frame": "model-policy", "tl_bit4_half": "model-policy",
+                  "scsp_clock_512": "inference", "mix_saturation": "unsupported-fault"}
+MIN_ROWS = 35
+MIN_UNKNOWNS = 8
+OPEN_ITEM = ("AUD-15 scanned-figure clause: scan not obtainable; clause not met literally; surfaced to owner "
+             "at verification")
+KEYON_SAMPLES = (1, 512, 513, 1024, 1025)
 PASS_MESSAGE = ("audio profile contract passed; public C contract, oracle cadence cross-check, provenance "
                 "and rejection controls verified.")
 STATIC_MESSAGE = ("audio profile contract static checks passed; vectors, oracle, provenance and record "
@@ -264,6 +284,14 @@ def check_admission(admission: dict, manifest: dict, path: Path, program: bytes,
     require(len(image) == image_bytes and hashlib.sha256(image).hexdigest() == image_sha, code)
 
 
+def validate_record(text: str, oracle, vectors: dict) -> None:
+    pass  # RED stub
+
+
+def check_keyon_policy(oracle, vectors: dict, manifest: dict) -> None:
+    pass  # RED stub
+
+
 def static_checks(args) -> types.SimpleNamespace:
     vectors = load_json_record(args.vectors, "vectors")
     manifest = load_json_record(args.manifest, "manifest")
@@ -279,7 +307,9 @@ def static_checks(args) -> types.SimpleNamespace:
     check_program(oracle, program)
     check_manifest(oracle, manifest, cadence)
     check_admission(admission, manifest, args.admission, program_bytes, oracle)
-    record = read_text(args.record, RECORD_LIMIT, "record")  # structure checked in a later task
+    record = read_text(args.record, RECORD_LIMIT, "record")
+    validate_record(record, oracle, vectors)
+    check_keyon_policy(oracle, vectors, manifest)
     return types.SimpleNamespace(args=args, vectors=vectors, vectors_raw=vectors_raw, manifest=manifest,
                                  admission=admission, cadence=cadence, oracle=oracle,
                                  program=program, program_bytes=program_bytes, record=record)
@@ -367,12 +397,87 @@ def provenance_controls(state) -> None:
                                             state.program_bytes + b"\n", oracle), "admission_identity_mismatch")
 
 
+def record_row_edit(text: str, key: str, column: str, value: str) -> str:
+    lines = text.split("\n")
+    where = [index for index, line in enumerate(lines) if line.startswith("| `" + key + "` |")]
+    require(len(where) == 1, "invalid_record_control:" + key)
+    cells = [cell.strip() for cell in lines[where[0]].strip()[1:-1].split("|")]
+    cells[RECORD_COLUMNS.index(column)] = value
+    lines[where[0]] = "| " + " | ".join(cells) + " |"
+    return "\n".join(lines)
+
+
+def record_row_removed(text: str, key: str) -> str:
+    return "\n".join(line for line in text.split("\n") if not line.startswith("| `" + key + "` |"))
+
+
+def record_section_removed(text: str, heading: str) -> str:
+    kept, skipping = [], False
+    for line in text.split("\n"):
+        if line.startswith("## "):
+            skipping = line == heading
+        if not skipping:
+            kept.append(line)
+    return "\n".join(kept)
+
+
+def record_controls(state, root: Path) -> None:
+    """In-memory edits of the record; the tracked file is never written."""
+    text = state.record
+    sources = "## Sources consulted\n"
+    for changed, predicate in (
+            (record_row_edit(text, "pitch_formula", "Class", ""), "record_row_unclassified:pitch_formula"),
+            (record_row_edit(text, "eg_rates", "Class", "source-backed, inference"),
+             "record_row_unclassified:eg_rates"),
+            (record_row_edit(text, "disdl_steps", "Source", ""), "record_row_unsourced:disdl_steps"),
+            (record_row_removed(text, "mix_saturation"), "record_row_missing:mix_saturation"),
+            (record_row_removed(text, "loop_off_silence"), "record_row_missing:loop_off_silence"),
+            (record_row_edit(text, "cadence", "Class", "source-backed"), "record_policy_class:cadence"),
+            (record_row_edit(text, "tl_bit4_half", "Class", "source-backed"), "record_policy_class:tl_bit4_half"),
+            (record_row_edit(text, "scsp_clock_512", "Class", "source-backed"),
+             "record_policy_class:scsp_clock_512"),
+            (record_row_edit(text, "unity_mapping", "Class", "source-backed"), "record_policy_class:unity_mapping"),
+            (text.replace("per 512 synthetic ticks", "per 256 synthetic ticks", 1), "record_cadence_value"),
+            (text.replace("(T-1)//512", "T//512", 1), "record_keyon_rule"),
+            (text.replace("to be confirmed in Phase 16", "confirmed", 1), "record_keyon_rule"),
+            (record_row_edit(text, "tl_weights", "Provenance", ""), "record_provenance_unlabeled:tl_weights"),
+            (record_row_edit(text, "eg_stub", "Provenance", CARRIED_LABEL), "record_provenance_unlabeled:eg_stub"),
+            (record_section_removed(text, "## Unknowns"), "record_unknowns_missing"),
+            (text.replace(sources, sources + "\nThe ST-077 scan was consulted for the EG rate figures.\n", 1),
+             "record_scan_claim"),
+            (text.replace(sources, sources + "\nThe scanned figures were consulted for the EG curves.\n", 1),
+             "record_scan_claim"),
+            (record_section_removed(text, "## Open items"), "record_open_item_missing"),
+            (record_section_removed(text, RECORD_HEADING), "record_section_missing")):
+        require(changed != text, "invalid_record_control:" + predicate)
+        expect_rejected(lambda: validate_record(changed, state.oracle, state.vectors), predicate)
+    path = root / "audio-profile.md"
+    path.write_bytes(b"#" * (RECORD_LIMIT + 1))
+    expect_rejected(lambda: read_text(path, RECORD_LIMIT, "record"), "record_size_limit")
+
+
+def keyon_controls(state) -> None:
+    """The record's (T-1)//cadence rule must hold in the oracle, the vectors and the admitted manifest."""
+    shifted = types.SimpleNamespace(first_sounding_frame=lambda t, cadence: t // cadence,
+                                    keyon_ordinal=state.oracle.keyon_ordinal, SCENARIO=state.oracle.SCENARIO)
+    expect_rejected(lambda: check_keyon_policy(shifted, state.vectors, state.manifest), "keyon_policy_mismatch")
+    for field, value in (("idle_prefix_frames", 3), ("first_sounding_frame", 1), ("keyon_ordinal", 1225)):
+        changed = copy.deepcopy(state.vectors)
+        changed["slot_cases"][0]["literal_case"][field] = value
+        expect_rejected(lambda: check_keyon_policy(state.oracle, changed, state.manifest), "keyon_policy_mismatch")
+    changed = copy.deepcopy(state.manifest)
+    changed["execution_contract"]["keyon_ordinal"] += 1
+    expect_rejected(lambda: check_keyon_policy(state.oracle, state.vectors, changed), "keyon_policy_mismatch")
+
+
 def static_controls(state) -> None:
     with tempfile.TemporaryDirectory(prefix="audio-contract-controls-") as directory:
         root = Path(directory)
         oracle_controls(state, root)
         json_controls(state, root)
+        record_controls(state, root)
     provenance_controls(state)
+    keyon_controls(state)
 
 
 def stream_literals(state) -> dict:
