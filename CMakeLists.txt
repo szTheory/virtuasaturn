@@ -310,6 +310,8 @@ if(BUILD_TESTING)
     add_executable(audio_profile_contract_tests tests/audio_profile_contract.c)
     target_link_libraries(audio_profile_contract_tests PRIVATE virtuasaturn)
     add_dependencies(audio_profile_contract_tests audio_diagnostic_fixture)
+    add_executable(audio_slot_player tests/audio_slot_player.c)
+    target_link_libraries(audio_slot_player PRIVATE virtuasaturn)
     add_test(NAME audio_profile_contract COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/audio_profile_contract_runner.py"
         --runner $<TARGET_FILE:audio_profile_contract_tests>
@@ -318,7 +320,8 @@ if(BUILD_TESTING)
         --admission "${AUDIO_DIAGNOSTIC_DIR}/build-evidence.json"
         --oracle "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-diagnostic/oracle.py"
         --program "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-diagnostic/program.s"
-        --record "${CMAKE_CURRENT_SOURCE_DIR}/docs/audio-profile.md")
+        --record "${CMAKE_CURRENT_SOURCE_DIR}/docs/audio-profile.md"
+        --player $<TARGET_FILE:audio_slot_player> --image "${AUDIO_DIAGNOSTIC_DIR}/program.bin")
     set_tests_properties(audio_profile_contract PROPERTIES TIMEOUT 15
         PASS_REGULAR_EXPRESSION "audio profile contract passed")
     add_executable(audio_access_contract_tests tests/audio_access_contract.c)

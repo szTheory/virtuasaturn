@@ -10,7 +10,10 @@ path step above the oracle's own directory; no literal naming core sources or bu
 outputs. The lint is not a sandbox: code that assembles names or paths at run time could
 evade it. The runner also checks that the oracle regenerates the committed vectors and the
 program.s table block exactly, and binds the manifest scenario and the builder's admission
-evidence to the oracle. Every negative control must fail with its exact predicate.
+evidence to the oracle. From Phase 16 it also runs the admitted diagnostic image through the
+public-API player under three advance schedules and requires every drained frame to equal the
+oracle's diagnostic_keyon_mix vector; a copy with the KYONEX literal cleared must be rejected
+by the same comparison. Every negative control must fail with its exact predicate.
 """
 from __future__ import annotations
 
@@ -129,8 +132,19 @@ MIN_UNKNOWNS = 8
 OPEN_ITEM = ("AUD-15 scanned-figure clause: scan not obtainable; clause not met literally; surfaced to owner "
              "at verification")
 KEYON_SAMPLES = (1, 512, 513, 1024, 1025)
-PASS_MESSAGE = ("audio profile contract passed; public C contract, oracle cadence cross-check, provenance "
-                "and rejection controls verified.")
+KEYON_CONFIRMED = "confirmed by the Phase 16 diagnostic vector (audio_profile_contract); still model policy"
+LOOP_END_OBSERVED = ("Phase 16 diagnostic vector observes slot 1 silent from frame f0+128 and slot 0 at index 0 "
+                     "again at f0+128")
+# Diagnostic vector (tests/audio_slot_player.c): independently pinned literals.
+SCHEDULES = ("regular", "irregular", "tiny")
+DIAGNOSTIC_FRAMES = 262  # 2 idle frames, then the 260 sounding frames of diagnostic_keyon_mix
+DIAGNOSTIC_END = b"end ticks=134144 frames=262 stop=budget_exhausted fault=none pc=none address=none"
+KYONEX_LITERAL, KYONEX_CLEARED = b"\x18\x20", b"\x08\x20"  # keyon_store's MOV.W literal, KYONEX bit 12 cleared
+PLAYER_FRAME = re.compile(rb"frame (0|[1-9][0-9]{0,3}) (0|-?[1-9][0-9]{0,4}) (0|-?[1-9][0-9]{0,4})")
+PLAYER_END = re.compile(rb"end ticks=(0|[1-9][0-9]{0,9}) frames=(0|[1-9][0-9]{0,3}) stop=[a-z_]{1,32} "
+                        rb"fault=[a-z_]{1,32} pc=(?:none|0x[0-9a-f]{8}) address=(?:none|0x[0-9a-f]{8})")
+PASS_MESSAGE = ("audio profile contract passed; public C contract, oracle cadence cross-check, diagnostic "
+                "vector, provenance and rejection controls verified.")
 STATIC_MESSAGE = ("audio profile contract static checks passed; vectors, oracle, provenance and record "
                   "controls verified (C contract not run).")
 
@@ -447,7 +461,9 @@ def validate_record(text: str, oracle, vectors: dict) -> None:
     require("per %d synthetic ticks" % cadence in rows["cadence"]["Note"] and
             CADENCE["constant"] in rows["cadence"]["Note"], "record_cadence_value")
     keyon = rows["keyon_frame"]["Note"]
-    require("(T-1)//%d" % cadence in keyon and "to be confirmed in Phase 16" in keyon, "record_keyon_rule")
+    require("(T-1)//%d" % cadence in keyon and KEYON_CONFIRMED in keyon, "record_keyon_rule")
+    loop_end = rows["loop_end"]
+    require(loop_end["Class"] == "inference" and LOOP_END_OBSERVED in loop_end["Note"], "record_loop_end")
     for key, row in rows.items():
         allowed = SOURCE_LABELS if row["Class"] in SOURCE_CLASSES else (PROJECT_LABEL,)
         require(row["Provenance"] in allowed, "record_provenance_unlabeled:" + key)
@@ -513,7 +529,20 @@ def static_checks(args) -> types.SimpleNamespace:
     check_keyon_policy(oracle, vectors, manifest)
     return types.SimpleNamespace(args=args, vectors=vectors, vectors_raw=vectors_raw, manifest=manifest,
                                  admission=admission, cadence=cadence, oracle=oracle,
-                                 program=program, program_bytes=program_bytes, record=record)
+                                 program=program, program_bytes=program_bytes, record=record,
+                                 diagnostic=diagnostic_expected(vectors))
+
+
+def diagnostic_expected(vectors: dict) -> list:
+    """Stream frames 0..261: the idle prefix as [0, 0], then the oracle's diagnostic_keyon_mix frames."""
+    case = next((case for case in vectors["slot_cases"] if case.get("id") == "diagnostic_keyon_mix"), None)
+    literal = case.get("literal_case") if isinstance(case, dict) else None
+    require(isinstance(literal, dict) and type(literal.get("idle_prefix_frames")) is int and
+            isinstance(literal.get("frames"), list) and literal.get("frame_count") == len(literal["frames"]),
+            "diagnostic_vector:expected")
+    frames = [[0, 0]] * literal["idle_prefix_frames"] + literal["frames"]
+    require(len(frames) == DIAGNOSTIC_FRAMES, "diagnostic_vector:expected")
+    return frames
 
 
 def oracle_controls(state, root: Path) -> None:
@@ -695,7 +724,9 @@ def record_controls(state, root: Path) -> None:
             (record_row_edit(text, "unity_mapping", "Class", "source-backed"), "record_policy_class:unity_mapping"),
             (text.replace("per 512 synthetic ticks", "per 256 synthetic ticks", 1), "record_cadence_value"),
             (text.replace("(T-1)//512", "T//512", 1), "record_keyon_rule"),
-            (text.replace("to be confirmed in Phase 16", "confirmed", 1), "record_keyon_rule"),
+            (text.replace(KEYON_CONFIRMED, "confirmed", 1), "record_keyon_rule"),
+            (text.replace(LOOP_END_OBSERVED, "Phase 16 diagnostic vector", 1), "record_loop_end"),
+            (record_row_edit(text, "loop_end", "Class", "model-policy"), "record_loop_end"),
             (record_row_edit(text, "tl_weights", "Provenance", ""), "record_provenance_unlabeled:tl_weights"),
             (record_row_edit(text, "eg_stub", "Provenance", CARRIED_LABEL), "record_provenance_unlabeled:eg_stub"),
             (record_row_edit(text, "tl_weights", "Provenance", PROJECT_LABEL),
@@ -827,6 +858,102 @@ def contract_controls(processes: dict, state) -> None:
         expect_rejected(lambda: validate_negative(accepted, flag, state), "negative_control_accepted:" + flag)
 
 
+def player_argv(player: str, image: Path, schedule: str) -> list:
+    return [player, "--image", str(image), "--frames", str(DIAGNOSTIC_FRAMES), "--schedule", schedule]
+
+
+def parse_player(stdout: bytes, code: str):
+    """Strict grammar: `frame I L R` lines with consecutive ids from 0 and S16 values, then one end line."""
+    require(stdout.endswith(b"\n"), code)
+    *frame_lines, end = stdout[:-1].split(b"\n")
+    frames = []
+    for index, line in enumerate(frame_lines):
+        match = PLAYER_FRAME.fullmatch(line)
+        require(match is not None and int(match.group(1)) == index, code)
+        sample = [int(match.group(2)), int(match.group(3))]
+        require(all(-32768 <= value <= 32767 for value in sample), code)
+        frames.append(sample)
+    match = PLAYER_END.fullmatch(end)
+    require(match is not None and int(match.group(2)) == len(frames), code)
+    return frames, end
+
+
+def validate_diagnostic(process: dict, state, label: str) -> None:
+    """The player's drained frames equal the oracle vector and the run ends budget-exhausted without a fault."""
+    validate_process(process)
+    code = "diagnostic_vector:" + label
+    require(process["return_code"] == 0 and not process["stderr"], code)
+    frames, end = parse_player(process["stdout"], code)
+    if frames != state.diagnostic:
+        index = next((index for index, (actual, wanted) in enumerate(zip(frames, state.diagnostic))
+                      if actual != wanted), min(len(frames), len(state.diagnostic)))
+        error = Rejected(code)
+        error.detail = "first differing frame %d: expected %s, actual %s" % (
+            index, state.diagnostic[index] if index < len(state.diagnostic) else "none",
+            frames[index] if index < len(frames) else "none")
+        raise error
+    require(end == DIAGNOSTIC_END, code)
+
+
+def diagnostic_controls(process: dict, state) -> None:
+    """Malformed or wrong player output on the regular run is rejected by the same comparison."""
+    stdout = process["stdout"]
+    lines = stdout.splitlines(keepends=True)
+    require(len(lines) == DIAGNOSTIC_FRAMES + 1, "invalid_diagnostic_control")
+    middle = DIAGNOSTIC_FRAMES // 2
+    match = PLAYER_FRAME.fullmatch(lines[middle].rstrip(b"\n"))
+    require(match is not None and state.diagnostic[middle] != [0, 0], "invalid_diagnostic_control")
+    right = int(match.group(3))
+    changed_value = b"frame %s %s %d\n" % (match.group(1), match.group(2), right - 1 if right > -32768 else right + 1)
+    for changed in (
+            lines[:middle] + [changed_value] + lines[middle + 1:],  # one frame value changed
+            lines[:-2] + lines[-1:],  # last frame line removed
+            lines[:-1],  # end line removed
+            lines[:-1] + [b"frame %d 0 0\n" % DIAGNOSTIC_FRAMES] + lines[-1:],  # extra frame line appended
+            [b"frame 0 0 1\n"] + lines[1:],  # a counted idle-prefix frame not zero
+            lines[:middle] + [lines[middle].replace(b"frame %d " % middle, b"frame %d " % (middle + 1), 1)] +
+            lines[middle + 1:],  # values unchanged, ids no longer consecutive
+            lines[:-1] + [lines[-1].replace(b"stop=budget_exhausted", b"stop=waiting_for_interrupt")]):
+        output = b"".join(changed)
+        require(output != stdout, "invalid_diagnostic_control")
+        expect_rejected(lambda: validate_diagnostic({**process, "stdout": output}, state, "regular"),
+                        "diagnostic_vector:regular")
+    for changed in ({**process, "return_code": 2}, {**process, "stderr": b"audio_slot_player: frame_id_gap\n"}):
+        expect_rejected(lambda: validate_diagnostic(changed, state, "regular"), "diagnostic_vector:regular")
+
+
+def sensitivity_control(args, state, processes: dict) -> None:
+    """A temp copy with the one KYONEX literal 0x1820 set to 0x0820 must fail the frame comparison."""
+    image = read_bounded(args.image, SOURCE_LIMIT, "diagnostic_image")
+    offsets = [index for index in range(0, len(image) - 1, 2) if image[index:index + 2] == KYONEX_LITERAL]
+    require(len(offsets) == 1, "diagnostic_vector:sensitivity_literal")
+    patched = image[:offsets[0]] + KYONEX_CLEARED + image[offsets[0] + 2:]
+    with tempfile.TemporaryDirectory(prefix="audio-diagnostic-sensitivity-") as directory:
+        path = Path(directory) / "program.bin"
+        path.write_bytes(patched)
+        processes["sensitivity"] = collect(player_argv(args.player, path, "regular"), deadline=CONTRACT_DEADLINE)
+    validate_process(processes["sensitivity"])
+    try:
+        validate_diagnostic(processes["sensitivity"], state, "sensitivity")
+    except Rejected as error:  # rejected by the frame comparison itself, not by a crash or malformed output
+        require(str(error) == "diagnostic_vector:sensitivity" and hasattr(error, "detail"),
+                "negative_control_reason:sensitivity")
+    else:
+        raise Rejected("negative_control_accepted:sensitivity")
+
+
+def run_diagnostic(args, state, processes: dict) -> None:
+    image = read_bounded(args.image, SOURCE_LIMIT, "diagnostic_image")
+    identity = state.manifest["memory_contract"]["image_identity"]
+    require(hashlib.sha256(image).hexdigest() == identity["program_bin_sha256"], "diagnostic_vector:image")
+    for schedule in SCHEDULES:
+        name = "diagnostic_" + schedule
+        processes[name] = collect(player_argv(args.player, args.image, schedule), deadline=CONTRACT_DEADLINE)
+        validate_diagnostic(processes[name], state, schedule)
+    diagnostic_controls(processes["diagnostic_regular"], state)
+    sensitivity_control(args, state, processes)
+
+
 def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--runner", help="audio_profile_contract_tests executable")
@@ -836,6 +963,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--oracle", type=Path, required=True)
     parser.add_argument("--program", type=Path, required=True)
     parser.add_argument("--record", type=Path, required=True, help="docs/audio-profile.md")
+    parser.add_argument("--player", help="audio_slot_player executable")
+    parser.add_argument("--image", type=Path, help="the admitted audio-diagnostic program.bin")
     parser.add_argument("--vectors-only", action="store_true", help="static checks only; no child process")
     return parser.parse_args(argv)
 
@@ -850,20 +979,26 @@ def main(argv=None) -> int:
             print(STATIC_MESSAGE)
             return 0
         require(bool(args.runner), "runner_required")
+        require(bool(args.player) and args.image is not None, "player_required")
         processes["contract"] = collect([args.runner], deadline=CONTRACT_DEADLINE)
         validate_contract(processes["contract"], state)
         for flag in CONTROL_FLAGS:
             processes[flag] = collect([args.runner, flag], deadline=CONTRACT_DEADLINE)
             validate_negative(processes[flag], flag, state)
         contract_controls(processes, state)
+        run_diagnostic(args, state, processes)
         print(PASS_MESSAGE)
         return 0
     except Rejected as error:
         code = str(error)
+        detail = getattr(error, "detail", None)
     except Exception as error:  # an oracle precondition or a harness defect, never a pass
         code = ("oracle_error:" + str(error) if type(error).__name__ == "OracleError"
                 else "harness_exception:" + type(error).__name__)
+        detail = None
     print("audio profile contract failed: " + code, file=sys.stderr)
+    if detail:
+        print("detail: " + detail, file=sys.stderr)
     for name, process in processes.items():
         print(name + " stdout: " + excerpt(process["stdout"]), file=sys.stderr)
         print(name + " stderr: " + excerpt(process["stderr"]), file=sys.stderr)
