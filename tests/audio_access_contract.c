@@ -26,12 +26,21 @@ static uint32_t literals[256];
 static uint8_t image[4096];
 static int16_t samples[2 * 256];
 
-static void begin(void) { cursor = literal_count = fetch_count = 0; }
-static void emit(uint16_t word) { if (cursor < sizeof words / sizeof words[0]) words[cursor++] = word; }
+static int encode_bad; /* a word or literal did not fit; finish() then refuses */
+
+static void begin(void) { cursor = literal_count = fetch_count = 0; encode_bad = 0; }
+static void emit(uint16_t word)
+{
+    if (cursor < sizeof words / sizeof words[0]) words[cursor++] = word;
+    else encode_bad = 1;
+}
 /* MOV.L @(disp,PC),Rn; the displacement is fixed up when the pool is appended. */
 static void literal(unsigned reg, uint32_t value)
 {
-    if (literal_count >= sizeof literals / sizeof literals[0]) return;
+    if (literal_count >= sizeof literals / sizeof literals[0]) {
+        encode_bad = 1;
+        return;
+    }
     loads[literal_count] = cursor;
     literals[literal_count++] = value;
     emit((uint16_t)(0xd000U | (reg << 8)));
@@ -70,7 +79,8 @@ static void pad(uint32_t n)
     emit(0x8bfc);
 }
 /* BRA self plus NOP, then the 4-byte aligned literal pool. Returns 0 when a
- * displacement exceeds the 8-bit MOV.L reach or the buffers would overflow. */
+ * displacement exceeds the 8-bit MOV.L reach, the buffers would overflow, or a
+ * word or literal was dropped (review IN-05: a dropped MOV.L shifts the program). */
 static size_t finish(void)
 {
     emit(0xaffe);
@@ -85,7 +95,7 @@ static size_t finish(void)
         emit((uint16_t)(literals[i] >> 16));
         emit((uint16_t)literals[i]);
     }
-    if (cursor >= sizeof words / sizeof words[0] || cursor * 2U > sizeof image) return 0;
+    if (encode_bad || cursor >= sizeof words / sizeof words[0] || cursor * 2U > sizeof image) return 0;
     for (size_t i = 0; i < cursor; ++i) {
         image[2 * i] = (uint8_t)(words[i] >> 8);
         image[2 * i + 1] = (uint8_t)words[i];
@@ -395,6 +405,9 @@ done:
  * alignment, no init gate, spans wholly inside one window. Profile 4 unchanged. */
 static int check_host_read(void)
 {
+    /* As large as the oversized span below, so a regressed span check fails
+     * the comparison instead of writing past caller storage (review IN-05). */
+    static uint8_t span[0x80004];
     vs_instance *m = NULL;
     vs_advance_result r;
     uint8_t b[4];
@@ -419,11 +432,12 @@ static int check_host_read(void)
     if (vs_instance_read_memory(m, UINT32_C(0x25b00ee2), b, 2) != VS_OK || b[0] || b[1]) goto done;
     /* A span leaving a window is refused and writes nothing. */
     memset(b, 0xa5, sizeof b);
+    memset(span, 0xa5, sizeof span);
     if (vs_instance_read_memory(m, UINT32_C(0x25a7ffff), b, 2) != VS_INVALID_ARGUMENT ||
         vs_instance_read_memory(m, UINT32_C(0x25b00ee3), b, 2) != VS_INVALID_ARGUMENT ||
         vs_instance_read_memory(m, UINT32_C(0x25b00ee4), b, 1) != VS_INVALID_ARGUMENT ||
-        vs_instance_read_memory(m, UINT32_C(0x25a7fffc), b, 0x80004) != VS_INVALID_ARGUMENT ||
-        b[0] != 0xa5 || b[1] != 0xa5) goto done;
+        vs_instance_read_memory(m, UINT32_C(0x25a7fffc), span, sizeof span) != VS_INVALID_ARGUMENT ||
+        b[0] != 0xa5 || b[1] != 0xa5 || span[0] != 0xa5 || span[3] != 0xa5) goto done;
     (void)vs_instance_destroy(&m);
     /* Profile 4: the windows stay unreadable and a guest store is DATA_RANGE. */
     CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &m) == VS_OK);
