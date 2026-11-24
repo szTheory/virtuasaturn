@@ -4,17 +4,17 @@ milestone: v1.3
 milestone_name: Guest-driven SCSP audio
 current_phase: 16
 current_phase_name: SCSP PCM slot engine
-status: planning
-stopped_at: Phase 15 complete, ready to plan Phase 16
-last_updated: "2026-11-24T01:10:22.765Z"
+status: executing
+stopped_at: Completed 16-01-PLAN.md
+last_updated: "2026-11-24T02:51:59.729Z"
 last_activity: 2026-11-23
-last_activity_desc: Phase 15 complete, transitioned to Phase 16
-state_head: a29a130b32ddc9df52377eb8a0978643e22fd9d0
+last_activity_desc: Phase 16 execution started
+state_head: df1e4c9742edc88016002c5904696c31dbd7a903
 progress:
   total_phases: 4
   completed_phases: 1
-  total_plans: 5
-  completed_plans: 5
+  total_plans: 12
+  completed_plans: 6
   percent: 25
 ---
 
@@ -25,14 +25,14 @@ progress:
 See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 15 — Audio profile, stream seam and oracle provenance
+**Current focus:** Phase 16 — SCSP PCM slot engine
 
 ## Current Position
 
-Phase: 16 — SCSP PCM slot engine
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-11-23 — Phase 15 complete, transitioned to Phase 16
+Phase: 16 (SCSP PCM slot engine) — EXECUTING
+Plan: 2 of 7
+Status: Ready to execute
+Last activity: 2026-11-23 — Phase 16 execution started
 
 Progress: [███░░░░░░░] 25%
 
@@ -51,8 +51,8 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Session Continuity
 
-**Last session:** 2026-11-24T00:31:52.942Z
-**Stopped at:** Phase 15 complete, ready to plan Phase 16
+**Last session:** 2026-11-24T02:51:59.580Z
+**Stopped at:** Completed 16-01-PLAN.md
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
@@ -66,6 +66,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 | Phase 15 P02 | 9 min | 2 tasks | 4 files |
 | Phase 15 P03 | 18 min | 2 tasks | 8 files |
 | Phase 15 P04 | 11 min | 2 tasks | 5 files |
+| Phase 16 P01 | 18 min | 2 tasks | 8 files |
 
 ## Decisions
 
@@ -77,3 +78,6 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 15]: 15-03: the builder decodes the 23 register stores from the product and requires them to equal manifest audio_scenario.writes, which equals the oracle SCENARIO the vectors are rendered from
 - [Phase 15]: 15-04: the audio_profile_contract runner execs the oracle AST it scanned (spec_from_file_location plus compile of the checked tree), so the executed code is the code that passed the independence scan
 - [Phase 15]: 15-04: AUD-15 record rows that are not source-backed must carry exactly 'project record', and every oracle SCENARIO policy_rows key must be a recorded model-policy or inference row
+- [Phase 16]: 16-01: KYONEX memory-safety subset validates +02 (odd 16-bit SA), +04 (LSA>=LEA with LPCTL=1), +06 (LEA 0 or span past 0x80000) per started slot, lowest slot first; a refusal restores the staged +00 word
+- [Phase 16]: 16-01: profile-5 host view reads slot holes, +400 and unmodeled common words as 0; vs_scsp_reset runs only for profile 5
+- [Phase 16]: 16-01: sizeof(vs_instance) 2804528 -> 3330616 and sizeof(vs_scsp) 1040 -> 527128; instance and vs_scsp snapshots in tests must be heap copies
