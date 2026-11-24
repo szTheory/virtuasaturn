@@ -1,9 +1,9 @@
 ---
 phase: "16"
 slug: "scsp-pcm-slot-engine"
-status: draft
+status: complete
 nyquist_compliant: true
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-11-24"
 ---
 
@@ -35,20 +35,20 @@ created: "2026-11-24"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command (abridged) | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|------------------------------|-------------|--------|
-| 16-01-01 | 01 | 1 | AUD-04, AUD-05 | T-16-01, T-16-02 | window-bounded indices; renderer masks RAM offsets | C public API (tracer) | configure + build `B`; ctest `-R '^(audio_access_contract\|smpc_contract\|graphics_work_overflow\|execution_overflow\|graphics_profile_contract)$'`; `B/audio_profile_contract_tests` | ❌ W0 (audio_access_contract.c created here) | ⬜ pending |
-| 16-01-02 | 01 | 1 | AUD-04 | T-16-01, T-16-03, T-16-05 | every refusal commits nothing; host read guest view only; no stack-resident instance copy | C public API | build; ctest `-R` seven-test selection adding profile_contract, output_capabilities; `B/audio_profile_contract_tests`; plan gate: sanitizer subset in `S` (audio_access_contract, execution_overflow, graphics_work_overflow, smpc_contract) | ✅ after 16-01-01 | ⬜ pending |
-| 16-02-01 | 02 | 1 | AUD-04, AUD-07 | T-16-06, T-16-07 | provenance labels exact; bounded record read | Python static | `python3 R` | ✅ | ⬜ pending |
-| 16-02-02 | 02 | 1 | AUD-04, AUD-07, AUD-08 | T-16-06, T-16-08 | fault table order machine-checked; paraphrase only | Python static | `python3 R` | ✅ | ⬜ pending |
-| 16-03-01 | 03 | 2 | AUD-05, AUD-06, AUD-08 | T-16-11, T-16-12 | all-or-nothing KYONEX; mask cleared by reset | C textual include | build; ctest `-R '^(audio_fault_contract\|audio_access_contract\|smpc_contract\|graphics_work_overflow\|execution_overflow)$'` | ❌ W0 (audio_fault_contract.c created here) | ⬜ pending |
-| 16-03-02 | 03 | 2 | AUD-05, AUD-06, AUD-07 | T-16-09, T-16-10, T-16-13 | bounded shifts and positions; single clamp | C public API | build; ctest nine-test selection incl. audio_profile_contract, profile_contract, output_capabilities; plan gate: sanitizer subset in `S` adding audio_fault_contract | ✅ | ⬜ pending |
-| 16-04-01 | 04 | 3 | AUD-05, AUD-07 | T-16-16 | vectors from the oracle only, frames equal the Phase 15 vectors | Python static + builder | oracle `--check-vectors`, `--self-check`; inline frame-equality vs `git show 2af5861:`; phase gate: `--target audio_diagnostic_fixture` rebuild (builder self-test, up to 60 s, once); `python3 R` | ✅ | ⬜ pending |
-| 16-04-02 | 04 | 3 | AUD-05, AUD-07 | T-16-14, T-16-15, T-16-17 | bounded child output; strict parse | runner + player | build `B`; ctest `-R '^(audio_profile_contract\|audio_access_contract)$'` | ❌ W0 (audio_slot_player.c created here) | ⬜ pending |
-| 16-05-01 | 05 | 4 | AUD-04, AUD-08 | T-16-18 | heap memcmp snapshots around refusals; mid-frame (1600) and boundary (2048) fault ticks | C textual include | build `B`; ctest `-R '^(audio_fault_contract\|audio_access_contract\|audio_profile_contract\|graphics_work_overflow\|execution_overflow)$'` | ✅ | ⬜ pending |
-| 16-05-02 | 05 | 4 | AUD-08 | T-16-19, T-16-20 | each check detects its own target | C textual include | build `B`; ctest same five in `B` | ✅ | ⬜ pending |
-| 16-06-01 | 06 | 5 | AUD-05, AUD-06, AUD-07 | T-16-23, T-16-24 | oracle independence lint | Python static | slot oracle `--self-check`, `--check-vectors`; `check_oracle_source` import | ❌ W0 (audio-slot-cases/ created here) | ⬜ pending |
-| 16-06-02 | 06 | 5 | AUD-05, AUD-06, AUD-07 | T-16-21, T-16-22 | bounded script parse and runtime | runner + player | build `B`; ctest `-R '^audio_(slot\|profile\|access\|fault)_contract$'` | ❌ W0 (audio_slot_contract_runner.py created here) | ⬜ pending |
-| 16-07-01 | 07 | 6 | AUD-04..AUD-08 | T-16-26 | REQUIRED matches registry | Python + grep | REQUIRED subset check; grep chain over docs; `python3 R` | ✅ | ⬜ pending |
-| 16-07-02 | 07 | 6 | AUD-04..AUD-08 | T-16-25, T-16-27 | headless boundary; no bound raised | CTest gates | build `B`; full `HX` suite; registry sync prints `[]` | ✅ | ⬜ pending |
+| 16-01-01 | 01 | 1 | AUD-04, AUD-05 | T-16-01, T-16-02 | window-bounded indices; renderer masks RAM offsets | C public API (tracer) | configure + build `B`; ctest `-R '^(audio_access_contract\|smpc_contract\|graphics_work_overflow\|execution_overflow\|graphics_profile_contract)$'`; `B/audio_profile_contract_tests` | ❌ W0 (audio_access_contract.c created here) | ✅ green |
+| 16-01-02 | 01 | 1 | AUD-04 | T-16-01, T-16-03, T-16-05 | every refusal commits nothing; host read guest view only; no stack-resident instance copy | C public API | build; ctest `-R` seven-test selection adding profile_contract, output_capabilities; `B/audio_profile_contract_tests`; plan gate: sanitizer subset in `S` (audio_access_contract, execution_overflow, graphics_work_overflow, smpc_contract) | ✅ after 16-01-01 | ✅ green |
+| 16-02-01 | 02 | 1 | AUD-04, AUD-07 | T-16-06, T-16-07 | provenance labels exact; bounded record read | Python static | `python3 R` | ✅ | ✅ green |
+| 16-02-02 | 02 | 1 | AUD-04, AUD-07, AUD-08 | T-16-06, T-16-08 | fault table order machine-checked; paraphrase only | Python static | `python3 R` | ✅ | ✅ green |
+| 16-03-01 | 03 | 2 | AUD-05, AUD-06, AUD-08 | T-16-11, T-16-12 | all-or-nothing KYONEX; mask cleared by reset | C textual include | build; ctest `-R '^(audio_fault_contract\|audio_access_contract\|smpc_contract\|graphics_work_overflow\|execution_overflow)$'` | ❌ W0 (audio_fault_contract.c created here) | ✅ green |
+| 16-03-02 | 03 | 2 | AUD-05, AUD-06, AUD-07 | T-16-09, T-16-10, T-16-13 | bounded shifts and positions; single clamp | C public API | build; ctest nine-test selection incl. audio_profile_contract, profile_contract, output_capabilities; plan gate: sanitizer subset in `S` adding audio_fault_contract | ✅ | ✅ green |
+| 16-04-01 | 04 | 3 | AUD-05, AUD-07 | T-16-16 | vectors from the oracle only, frames equal the Phase 15 vectors | Python static + builder | oracle `--check-vectors`, `--self-check`; inline frame-equality vs `git show 2af5861:`; phase gate: `--target audio_diagnostic_fixture` rebuild (builder self-test, up to 60 s, once); `python3 R` | ✅ | ✅ green |
+| 16-04-02 | 04 | 3 | AUD-05, AUD-07 | T-16-14, T-16-15, T-16-17 | bounded child output; strict parse | runner + player | build `B`; ctest `-R '^(audio_profile_contract\|audio_access_contract)$'` | ❌ W0 (audio_slot_player.c created here) | ✅ green |
+| 16-05-01 | 05 | 4 | AUD-04, AUD-08 | T-16-18 | heap memcmp snapshots around refusals; mid-frame (1600) and boundary (2048) fault ticks | C textual include | build `B`; ctest `-R '^(audio_fault_contract\|audio_access_contract\|audio_profile_contract\|graphics_work_overflow\|execution_overflow)$'` | ✅ | ✅ green |
+| 16-05-02 | 05 | 4 | AUD-08 | T-16-19, T-16-20 | each check detects its own target | C textual include | build `B`; ctest same five in `B` | ✅ | ✅ green |
+| 16-06-01 | 06 | 5 | AUD-05, AUD-06, AUD-07 | T-16-23, T-16-24 | oracle independence lint | Python static | slot oracle `--self-check`, `--check-vectors`; `check_oracle_source` import | ❌ W0 (audio-slot-cases/ created here) | ✅ green |
+| 16-06-02 | 06 | 5 | AUD-05, AUD-06, AUD-07 | T-16-21, T-16-22 | bounded script parse and runtime | runner + player | build `B`; ctest `-R '^audio_(slot\|profile\|access\|fault)_contract$'` | ❌ W0 (audio_slot_contract_runner.py created here) | ✅ green |
+| 16-07-01 | 07 | 6 | AUD-04..AUD-08 | T-16-26 | REQUIRED matches registry | Python + grep | REQUIRED subset check; grep chain over docs; `python3 R` | ✅ | ✅ green |
+| 16-07-02 | 07 | 6 | AUD-04..AUD-08 | T-16-25, T-16-27 | headless boundary; no bound raised | CTest gates | build `B`; full `HX` suite; registry sync prints `[]` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -61,12 +61,12 @@ Sampling continuity: every task has an automated command; no three consecutive t
 
 ## Wave 0 Requirements
 
-- [ ] `tests/audio_access_contract.c` and the `audio_access_contract` CTest — AUD-04, AUD-05 (16-01)
-- [ ] Literal fault table and Phase 16 rows in `docs/audio-profile.md`, runner re-read label — AUD-04, AUD-07, AUD-08 (16-02)
-- [ ] `tests/audio_fault_contract.c` and the `audio_fault_contract` CTest — AUD-08 (16-03)
-- [ ] `tests/audio_slot_player.c` — AUD-05, AUD-07 (16-04)
-- [ ] `tests/fixtures/audio-slot-cases/` oracle and vectors, `tests/audio_slot_contract_runner.py`, the `audio_slot_contract` CTest — AUD-05, AUD-06, AUD-07 (16-06)
-- [ ] `scripts/check.py` REQUIRED and identity updates (16-07 only)
+- [x] `tests/audio_access_contract.c` and the `audio_access_contract` CTest — AUD-04, AUD-05 (16-01)
+- [x] Literal fault table and Phase 16 rows in `docs/audio-profile.md`, runner re-read label — AUD-04, AUD-07, AUD-08 (16-02)
+- [x] `tests/audio_fault_contract.c` and the `audio_fault_contract` CTest — AUD-08 (16-03)
+- [x] `tests/audio_slot_player.c` — AUD-05, AUD-07 (16-04)
+- [x] `tests/fixtures/audio-slot-cases/` oracle and vectors, `tests/audio_slot_contract_runner.py`, the `audio_slot_contract` CTest — AUD-05, AUD-06, AUD-07 (16-06)
+- [x] `scripts/check.py` REQUIRED and identity updates (16-07 only)
 
 ## Manual-Only Verifications
 
@@ -80,7 +80,7 @@ All phase behaviors have automated verification. Speaker audibility, absolute le
 - [x] No watch-mode flags
 - [x] Feedback latency < 60s (per-task commands are quick subsets; full suites are wave/phase gates)
 - [x] `nyquist_compliant: true` set in frontmatter
-- [ ] Per-task map rows match the commands run (16-07 Task 2)
-- [ ] Phase gates green: headless, registry sync `[]`, sanitizer ctest stage at most 45 s wall (16-07 Task 2)
+- [x] Per-task map rows match the commands run (16-07 Task 2; no row's command changed during execution)
+- [x] Phase gates green: headless, registry sync `[]`, sanitizer ctest stage at most 45 s wall (16-07 Task 2)
 
-**Approval:** pending (planning complete 2026-11-24 UTC, revised after plan check; execution gates in 16-07).
+**Approval:** signed off 2026-11-24 UTC after the 16-07 phase gates: headless `HX` 29/29 in `B` (8.20 s, rerun 8.98 s), registry sync `[]`, sanitizer `HX` 29/29 in `S` with a ctest run stage of 34.42 s wall (threshold 45 s; no `ERROR: AddressSanitizer` or `runtime error:` line), and `git diff --quiet 2af5861 -- .planning/REQUIREMENTS.md src/host scripts/build_sh2_tracer.py` exit 0. No bound, deadline or TIMEOUT was raised. Stage costs are in 16-07-SUMMARY.md.
