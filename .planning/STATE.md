@@ -5,16 +5,16 @@ milestone_name: Guest-driven SCSP audio
 current_phase: 16
 current_phase_name: SCSP PCM slot engine
 status: executing
-stopped_at: Completed 16-04-PLAN.md
-last_updated: "2026-11-24T03:33:20.905Z"
+stopped_at: Completed 16-05-PLAN.md
+last_updated: "2026-11-24T03:52:52.835Z"
 last_activity: 2026-11-23
 last_activity_desc: Phase 16 execution started
-state_head: d9b88dd150260b7059542194145698f3c68de597
+state_head: b8e3aeb60c806bdcd11e003d6509a3c96234c58f
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 12
-  completed_plans: 9
+  completed_plans: 10
   percent: 25
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS
 ## Current Position
 
 Phase: 16 (SCSP PCM slot engine) — EXECUTING
-Plan: 5 of 7
+Plan: 6 of 7
 Status: Ready to execute
 Last activity: 2026-11-23 — Phase 16 execution started
 
@@ -51,8 +51,8 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Session Continuity
 
-**Last session:** 2026-11-24T03:33:20.695Z
-**Stopped at:** Completed 16-04-PLAN.md
+**Last session:** 2026-11-24T03:52:52.755Z
+**Stopped at:** Completed 16-05-PLAN.md
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
@@ -70,6 +70,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 | Phase 16 P02 | 11 min | 2 tasks | 2 files |
 | Phase 16 P03 | 12 min | 2 tasks | 8 files |
 | Phase 16 P04 | 10min | 2 tasks | 8 files |
+| Phase 16 P05 | 14 min | 2 tasks | 1 files |
 
 ## Decisions
 
@@ -91,3 +92,6 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 16]: 16-04: the slot case assertion_owner is audio_profile_contract:diagnostic_vector and the runner pins it (vectors_owner:diagnostic_keyon_mix)
 - [Phase 16]: 16-04: the player's --image must hash to the manifest image identity (diagnostic_vector:image)
 - [Phase 16]: 16-04: the expected diagnostic end line is pinned in full (ticks=134144 frames=262 stop=budget_exhausted fault=none pc=none address=none)
+- [Phase 16]: 16-05: a refusal off a frame boundary equals the pre-access heap snapshot except carry+1 (the faulting tick still counts); at the boundary tick vs_scsp equals an exact expected state
+- [Phase 16]: 16-05: mutation programs key on at ordinal 607 so the refused stream is one counted zero frame; masked frames must be nonzero and, on the 6 latch-consumed rows, differ from the admitted twin
+- [Phase 16]: 16-05: one field apart is checked mechanically: twin and refused images differ only inside one opcode or one aligned literal
