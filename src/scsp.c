@@ -257,14 +257,17 @@ int vs_scsp_in_window(uint32_t address)
            address - VS_SCSP_REG_BASE < VS_SCSP_REG_BYTES;
 }
 
-/* Literal fault table rows 3-7 for an access inside a window, in precedence
- * order (rows 1 and 2, misalignment and out-of-window, are the core's paths).
+/* Literal fault table rows 1-7 for one access, in precedence order. Rows 1 and
+ * 2 (misalignment, out-of-window) are also the core's own paths, which run
+ * first; here they keep this externally linked seam memory-safe for any input
+ * (review IN-01: an odd word address would index one byte past ram[]).
  * Only a word write of exactly 0x0200 to +400 passes before initialization. */
 static vs_guest_fault_kind scsp_classify(const vs_scsp *s, uint32_t address, size_t size,
                                          int write, uint16_t word)
 {
     const uint32_t reg = address - VS_SCSP_REG_BASE;
     const int in_reg = reg < VS_SCSP_REG_BYTES;
+    if ((size == 2U || size == 4U) && (address & (uint32_t)(size - 1U))) return VS_GUEST_FAULT_DATA_ALIGNMENT;
     if (!vs_scsp_in_window(address)) return VS_GUEST_FAULT_DATA_RANGE;
     if (size != 2U) return VS_GUEST_FAULT_AUDIO_ACCESS_WIDTH;
     if (in_reg && reg < VS_SCSP_COMMON && reg % SCSP_STRIDE >= 2U * VS_SCSP_SLOT_WORDS)

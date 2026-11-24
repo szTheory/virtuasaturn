@@ -103,8 +103,10 @@ int vs_scsp_busy(const vs_scsp *s);
 /* Nonzero when address lies inside the sound RAM or register window. */
 int vs_scsp_in_window(uint32_t address);
 /* Guest store inside a window, after the core's alignment check, in literal
- * fault-table order. Returns VS_GUEST_FAULT_NONE on commit; a refusal sets
- * *fault_address and changes no state. Word stores use the low 16 bits. */
+ * fault-table order (a misaligned word or long is also refused here as
+ * DATA_ALIGNMENT, so any input is memory-safe). Returns VS_GUEST_FAULT_NONE on
+ * commit; a refusal sets *fault_address and changes no state. Word stores use
+ * the low 16 bits. */
 vs_guest_fault_kind vs_scsp_write16(vs_scsp *s, uint32_t address, size_t size, uint32_t value,
                                     uint32_t *fault_address);
 /* Guest load inside a window: the same fault order, then the guest view (RAM
