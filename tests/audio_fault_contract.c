@@ -1,8 +1,11 @@
 /* KYONEX validator matrix (textual include, so the test reads vs_scsp directly):
  * one refused and one admitted configuration per VS_SCSP_CHECK_* bit, the
  * all-or-nothing refusal, the narrowed KYONEX state machine, the latched slot
- * fields and the test-only skip mask. Every helper is fc_-prefixed so it cannot
- * collide with a core.c or scsp.c static. */
+ * fields and the test-only skip mask. The AUD-08 cases then drive every
+ * unsupported feature through guest programs with exact attribution, assert
+ * that no refusal publishes a partial frame or partial state, and pair each
+ * check and store-time row with a control one field away. Every helper is
+ * fc_-prefixed so it cannot collide with a core.c or scsp.c static. */
 #include "../src/core.c"
 #include "../src/scsp.c"
 #include <stdio.h>
@@ -20,8 +23,10 @@ static const uint16_t fc_admitted[VS_SCSP_SLOT_WORDS] = {
 };
 
 static vs_instance *fc_m;
-/* Heap copy: vs_scsp holds the 512 KiB sound RAM, so it is never a stack local. */
-static vs_scsp *fc_before;
+/* Heap copies: vs_scsp holds the 512 KiB sound RAM, so it is never a stack
+ * local; fc_expect is built from fc_before, fc_cpu snapshots the CPU. */
+static vs_scsp *fc_before, *fc_expect;
+static vs_cpu *fc_cpu;
 
 static int fc_store(uint32_t address, uint16_t value)
 {
@@ -335,6 +340,451 @@ static int fc_check_skip_mask(void)
     return 1;
 }
 
+/* ---- AUD-08 through guest programs ---- */
+
+/* Appended after GRAPHICS_LIMIT; pinned here as well as in audio_access_contract. */
+_Static_assert(VS_GUEST_FAULT_GRAPHICS_LIMIT == 12, "fault ordinal 12");
+_Static_assert(VS_GUEST_FAULT_AUDIO_ACCESS_WIDTH == 13, "fault ordinal 13");
+_Static_assert(VS_GUEST_FAULT_AUDIO_UNADMITTED == 14, "fault ordinal 14");
+_Static_assert(VS_GUEST_FAULT_AUDIO_UNINITIALIZED == 15, "fault ordinal 15");
+_Static_assert(VS_GUEST_FAULT_AUDIO_UNSUPPORTED == 16, "fault ordinal 16");
+
+#define FC_RAM VS_SCSP_RAM_BASE
+#define FC_COMREG UINT32_C(0x2010001f)
+#define FC_SENTINEL UINT32_C(0xa5a5c3c3)
+/* MOV.x width codes: the low nibble of the 0x2nm0..2 stores and 0x6nm0..2 loads. */
+enum { FC_BYTE = 0, FC_WORD = 1, FC_LONG = 2 };
+
+/* An fc_ copy of the literal encoder in tests/smpc_contract.c (pc-relative
+ * MOV.L with a pool fixup), not that file. Every executed instruction is one
+ * tick, so fc_ticks is the ordinal of the last executed instruction emitted;
+ * fc_at and fc_tick_at name the access under test (the last one marked). */
+static uint16_t fc_words[4096];
+static uint8_t fc_image[sizeof fc_words];
+static uint32_t fc_lits[128];
+static size_t fc_cursor, fc_loads[128], fc_nlit, fc_pooled, fc_at;
+static uint64_t fc_ticks, fc_tick_at;
+static int fc_bad;
+
+static void fc_begin(void)
+{
+    fc_cursor = fc_nlit = fc_pooled = fc_at = 0;
+    fc_ticks = fc_tick_at = 0;
+    fc_bad = 0;
+}
+
+static void fc_emit(uint16_t word)
+{
+    if (fc_cursor < sizeof fc_words / sizeof fc_words[0]) fc_words[fc_cursor++] = word;
+    else fc_bad = 1;
+}
+
+static void fc_op(uint16_t word)
+{
+    fc_emit(word);
+    ++fc_ticks;
+}
+
+/* MOV.L @(disp,PC),Rn; the displacement is fixed up when the pool is placed. */
+static void fc_lit(unsigned reg, uint32_t value)
+{
+    if (fc_nlit >= sizeof fc_lits / sizeof fc_lits[0]) {
+        fc_bad = 1;
+        return;
+    }
+    fc_loads[fc_nlit] = fc_cursor;
+    fc_lits[fc_nlit++] = value;
+    fc_op((uint16_t)(0xd000U | (reg << 8)));
+}
+
+static void fc_mark(uint16_t opcode)
+{
+    fc_at = fc_cursor;
+    fc_op(opcode);
+    fc_tick_at = fc_ticks;
+}
+
+/* R1 = address, R0 = value, then the marked MOV.x R0,@R1: three ticks. */
+static void fc_st(uint32_t address, uint32_t value, unsigned width)
+{
+    fc_lit(1, address);
+    fc_lit(0, value);
+    fc_mark((uint16_t)(0x2100U | width));
+}
+
+/* R5 = sentinel, R1 = address, then the marked MOV.W @R1,R5: three ticks. */
+static void fc_ld(uint32_t address)
+{
+    fc_lit(5, FC_SENTINEL);
+    fc_lit(1, address);
+    fc_mark(0x6511);
+}
+
+static void fc_nops(uint64_t n)
+{
+    while (n-- != 0U) fc_op(0x0009);
+}
+
+/* Places the pending literals in a 4-byte aligned pool. With skip, a BRA over
+ * the pool and its NOP delay slot come first (two ticks). A displacement past
+ * the 8-bit MOV.L reach (1020 bytes) or the buffer marks the program bad. */
+static void fc_pool(int skip)
+{
+    const size_t bra = fc_cursor;
+    if (fc_cursor + 3U + 2U * (fc_nlit - fc_pooled) > sizeof fc_words / sizeof fc_words[0]) {
+        fc_bad = 1;
+        return;
+    }
+    if (skip) {
+        fc_op(0xa000);
+        fc_op(0x0009);
+    }
+    if (fc_cursor & 1U) fc_emit(0x0009);
+    for (size_t i = fc_pooled; i < fc_nlit; ++i) {
+        const uint32_t target = FC_BASE + (uint32_t)(fc_cursor * 2U);
+        const uint32_t origin = (FC_BASE + (uint32_t)(fc_loads[i] * 2U) + 4U) & ~UINT32_C(3);
+        const uint32_t disp = (target - origin) / 4U;
+        if (disp > 0xffU) fc_bad = 1;
+        fc_words[fc_loads[i]] |= (uint16_t)(disp & 0xffU);
+        fc_emit((uint16_t)(fc_lits[i] >> 16));
+        fc_emit((uint16_t)fc_lits[i]);
+    }
+    fc_pooled = fc_nlit;
+    if (skip) fc_words[bra] |= (uint16_t)((fc_cursor - bra - 2U) & 0x7ffU);
+}
+
+/* BRA self with a NOP delay slot, the remaining pool, then the image; 0 when
+ * the program is bad. */
+static size_t fc_finish(void)
+{
+    fc_emit(0xaffe);
+    fc_emit(0x0009);
+    fc_pool(0);
+    if (fc_bad) return 0;
+    for (size_t i = 0; i < fc_cursor; ++i) {
+        fc_image[2U * i] = (uint8_t)(fc_words[i] >> 8);
+        fc_image[2U * i + 1U] = (uint8_t)fc_words[i];
+    }
+    return fc_cursor * 2U;
+}
+
+static uint32_t fc_pc(size_t at) { return FC_BASE + (uint32_t)(at * 2U); }
+
+static int fc_put(vs_instance *m, const uint8_t *image, size_t size)
+{
+    return size != 0U && vs_instance_load_direct(m, image, size, FC_BASE, FC_BASE) == VS_OK;
+}
+
+/* Exactly ticks ticks, budget exhausted, no fault. */
+static int fc_go(vs_instance *m, uint64_t ticks)
+{
+    vs_advance_result r;
+    return vs_instance_advance(m, ticks, &r) == VS_OK && r.stop_reason == VS_ADVANCE_STOP_BUDGET_EXHAUSTED &&
+           r.consumed_ticks == ticks && r.fault_kind == VS_GUEST_FAULT_NONE;
+}
+
+static void fc_snap(const vs_instance *m)
+{
+    memcpy(fc_before, &m->scsp, sizeof *fc_before);
+    memcpy(fc_cpu, &m->cpus[0], sizeof *fc_cpu);
+}
+
+/* The next tick is the marked access. It must fault with kind at address,
+ * report that instruction's pc and opcode, consume exactly that tick, commit
+ * nothing in the CPU (registers, pc, T) and stay sticky. */
+static int fc_fault(vs_instance *m, vs_guest_fault_kind kind, uint32_t address)
+{
+    vs_advance_result r;
+    const uint64_t total = m->diagnostic_ticks + 1U;
+    FC_CHECK(total == fc_tick_at);
+    FC_CHECK(vs_instance_advance(m, 4096, &r) == VS_OK);
+    if (r.stop_reason != VS_ADVANCE_STOP_GUEST_FAULT || r.fault_kind != kind || r.fault_address != address ||
+        r.fault_pc != fc_pc(fc_at) || r.fault_opcode != fc_words[fc_at] || r.consumed_ticks != 1U ||
+        r.total_ticks != total || !r.fault_pc_valid || !r.fault_address_valid || !r.fault_opcode_valid) {
+        fprintf(stderr, "audio_fault_contract: expected kind %d at %08x pc %08x; got stop %d kind %d pc %08x "
+                "opcode %04x address %08x ticks %llu\n", (int)kind, (unsigned)address, (unsigned)fc_pc(fc_at),
+                (int)r.stop_reason, (int)r.fault_kind, (unsigned)r.fault_pc, (unsigned)r.fault_opcode,
+                (unsigned)r.fault_address, (unsigned long long)r.consumed_ticks);
+        return 0;
+    }
+    FC_CHECK(memcmp(&m->cpus[0], fc_cpu, sizeof *fc_cpu) == 0);
+    FC_CHECK(vs_instance_advance(m, 4096, &r) == VS_OK && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+             r.consumed_ticks == 0U && r.total_ticks == total);
+    return 1;
+}
+
+/* Loads the program just built, steps to the tick before the marked access
+ * with an exact budget, snapshots, and requires the access to fault. */
+static int fc_refuse(vs_instance *m, size_t size, vs_guest_fault_kind kind, uint32_t address)
+{
+    FC_CHECK(fc_put(m, fc_image, size) && fc_tick_at != 0U && fc_go(m, fc_tick_at - 1U));
+    fc_snap(m);
+    return fc_fault(m, kind, address);
+}
+
+/* Off a frame boundary a refusal leaves vs_scsp byte-equal to the snapshot
+ * taken before the access, except the frame-clock carry, which the faulting
+ * tick still advances by one (docs/audio-profile.md row postconditions). */
+static int fc_kept(const vs_instance *m)
+{
+    memcpy(fc_expect, fc_before, sizeof *fc_expect);
+    FC_CHECK(fc_expect->carry + 1U < VS_AUDIO_TICKS_PER_FRAME);
+    ++fc_expect->carry;
+    FC_CHECK(memcmp(fc_expect, &m->scsp, sizeof *fc_expect) == 0);
+    return 1;
+}
+
+/* Drains and requires exactly n frames from id 0: all zero, or the tracer's
+ * L == R 0x1234 (even index), 0x5678 (odd index). */
+static int fc_drained(vs_instance *m, uint32_t n, int tracer)
+{
+    int16_t lr[2 * 16];
+    vs_audio_read_info info;
+    FC_CHECK(n <= 16U && vs_instance_audio_read(m, lr, 16, &info) == VS_OK);
+    FC_CHECK(info.frames == n && (n == 0U || info.first_frame_id == 0U));
+    for (uint32_t f = 0; f < n; ++f) {
+        const int16_t expected = !tracer ? 0 : (int16_t)((f & 1U) ? 0x5678 : 0x1234);
+        FC_CHECK(lr[2U * f] == expected && lr[2U * f + 1U] == expected);
+    }
+    return 1;
+}
+
+typedef struct {
+    const char *name;
+    unsigned word;
+    uint16_t value;
+} fc_feature;
+
+/* One changed word each over the admitted slot 0 base; the +00 rows change the
+ * word the KYONEX store itself carries. */
+static const fc_feature fc_features[] = {
+    {"FM +0E", 7, 0x1000},
+    {"LFO +12", 9, 0x8000},
+    {"noise SSCTL 1", 0, 0x08a0},
+    {"SBCTL 1", 0, 0x0a20},
+    {"reverse loop LPCTL 2", 0, 0x0840},
+    {"alternating loop LPCTL 3", 0, 0x0860},
+    {"DSP input +14", 10, 0x0008},
+    {"DSP send EFSDL 1", 11, 0xe020},
+};
+
+/* Init, MVOL Fh, the admitted slot 0 base (+02..+16, then +00 without KYONEX),
+ * the changed word, then the marked KYONEX store: 16 stores, ordinal 48. */
+static size_t fc_feature_program(const fc_feature *f)
+{
+    const uint16_t w00 = f->word == 0U ? f->value : fc_admitted[0];
+    fc_begin();
+    fc_st(FC_INIT, 0x0200, FC_WORD);
+    fc_st(FC_INIT, 0x020f, FC_WORD);
+    for (unsigned i = 1; i < VS_SCSP_SLOT_WORDS; ++i) fc_st(FC_SLOT(0) + 2U * i, fc_admitted[i], FC_WORD);
+    fc_st(FC_SLOT(0), fc_admitted[0], FC_WORD);
+    fc_st(FC_SLOT(0) + 2U * f->word, f->value, FC_WORD);
+    fc_st(FC_SLOT(0), (uint32_t)w00 | 0x1000U, FC_WORD);
+    return fc_finish();
+}
+
+static int fc_check_features(void)
+{
+    /* Admitted twin: the same program with +0E written 0 starts slot 0. */
+    static const fc_feature twin = {"base", 7, 0x0000};
+    FC_CHECK(fc_put(fc_m, fc_image, fc_feature_program(&twin)) && fc_tick_at == 48U);
+    FC_CHECK(fc_go(fc_m, 48) && fc_m->scsp.slot[0].state == VS_SCSP_PLAYING && fc_m->scsp.slot[0].pos == 0U);
+    for (size_t i = 0; i < sizeof fc_features / sizeof fc_features[0]; ++i) {
+        const fc_feature *f = &fc_features[i];
+        const size_t size = fc_feature_program(f);
+        if (fc_tick_at != 48U ||
+            !fc_refuse(fc_m, size, VS_GUEST_FAULT_AUDIO_UNSUPPORTED, FC_SLOT(0) + 2U * f->word) ||
+            !fc_kept(fc_m) || fc_m->scsp.slot[0].state != VS_SCSP_IDLE || !fc_drained(fc_m, 0, 0)) {
+            fprintf(stderr, "audio_fault_contract: feature %s failed\n", f->name);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Common words and the undescribed span: guest stores and loads after init. */
+static const uint32_t fc_common[] = {
+    UINT32_C(0x25b00402), /* first word after +400 (ring buffer) */
+    UINT32_C(0x25b00412), /* DMA */
+    UINT32_C(0x25b00418), /* timer A */
+    UINT32_C(0x25b0041e), /* sound-CPU interrupt enable */
+    UINT32_C(0x25b0042a), /* main-CPU interrupt enable */
+    UINT32_C(0x25b00700), /* DSP span (undescribed, not admitted) */
+};
+
+static int fc_check_common_words(void)
+{
+    for (size_t i = 0; i < sizeof fc_common / sizeof fc_common[0]; ++i) {
+        for (int load = 0; load < 2; ++load) {
+            fc_begin();
+            fc_st(FC_INIT, 0x0200, FC_WORD);
+            if (load) fc_ld(fc_common[i]);
+            else fc_st(fc_common[i], 0x0001, FC_WORD);
+            if (!fc_refuse(fc_m, fc_finish(), VS_GUEST_FAULT_AUDIO_UNSUPPORTED, fc_common[i]) ||
+                !fc_kept(fc_m) || (load && fc_m->cpus[0].registers[5] != FC_SENTINEL)) {
+                fprintf(stderr, "audio_fault_contract: common %08x %s failed\n", (unsigned)fc_common[i],
+                        load ? "load" : "store");
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
+/* Direct seam sweep of every even word 0x25B00402..0x25B00EE2 after init: a
+ * refused write changes nothing and a refused read leaves *value unwritten. */
+static int fc_check_common_sweep(void)
+{
+    uint32_t words = 0;
+    FC_CHECK(fc_load());
+    memcpy(fc_before, &fc_m->scsp, sizeof *fc_before);
+    for (uint32_t a = VS_SCSP_REG_BASE + 0x402U; a <= VS_SCSP_REG_BASE + 0xee2U; a += 2U, ++words) {
+        uint32_t fault_address = 0;
+        uint16_t value = 0x5a5a;
+        FC_CHECK(vs_scsp_write16(&fc_m->scsp, a, 2, 0xffff, &fault_address) == VS_GUEST_FAULT_AUDIO_UNSUPPORTED);
+        FC_CHECK(fault_address == a && fc_unchanged());
+        fault_address = 0;
+        FC_CHECK(vs_scsp_read16(&fc_m->scsp, a, 2, &value, &fault_address) == VS_GUEST_FAULT_AUDIO_UNSUPPORTED);
+        FC_CHECK(fault_address == a && value == 0x5a5a);
+    }
+    FC_CHECK(words == (0xee2U - 0x402U) / 2U + 1U && fc_unchanged());
+    return 1;
+}
+
+/* SNDON/SNDOFF byte stores to COMREG: AUDIO_UNSUPPORTED only on profile 5;
+ * profiles 3 and 4 keep their pre-Phase-16 DATA_RANGE at the same address. */
+static int fc_check_sndon(void)
+{
+    static const struct {
+        vs_profile_id profile;
+        uint8_t value;
+        vs_guest_fault_kind kind;
+    } rows[] = {
+        {VS_PROFILE_DIRECT_LOAD_AUDIO, 0x06, VS_GUEST_FAULT_AUDIO_UNSUPPORTED},
+        {VS_PROFILE_DIRECT_LOAD_AUDIO, 0x07, VS_GUEST_FAULT_AUDIO_UNSUPPORTED},
+        {VS_PROFILE_DIRECT_LOAD, 0x06, VS_GUEST_FAULT_DATA_RANGE},
+        {VS_PROFILE_DIRECT_LOAD, 0x07, VS_GUEST_FAULT_DATA_RANGE},
+        {VS_PROFILE_DIRECT_LOAD_GRAPHICS, 0x06, VS_GUEST_FAULT_DATA_RANGE},
+        {VS_PROFILE_DIRECT_LOAD_GRAPHICS, 0x07, VS_GUEST_FAULT_DATA_RANGE},
+    };
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; ++i) {
+        vs_instance *m = NULL;
+        int ok;
+        fc_begin();
+        fc_st(FC_COMREG, rows[i].value, FC_BYTE);
+        ok = vs_instance_create(rows[i].profile, &m) == VS_OK && fc_tick_at == 3U &&
+             fc_refuse(m, fc_finish(), rows[i].kind, FC_COMREG) &&
+             (rows[i].profile != VS_PROFILE_DIRECT_LOAD_AUDIO || fc_kept(m)) && m->smpc_pending == 0U;
+        (void)vs_instance_destroy(&m);
+        if (!ok) {
+            fprintf(stderr, "audio_fault_contract: sndon row %zu (profile %d, 0x%02x) failed\n", i,
+                    (int)rows[i].profile, rows[i].value);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static uint64_t fc_keyon_tick;
+
+/* Shared no-partial-frame setup. The Plan 01 tracer keys slot 0 at ordinal 36
+ * (frames alternate 0x1234, 0x5678 from frame 0). Slot 1 then takes the
+ * admitted base with KYONB and +0E = 0x1000 (FM), stored raw, so it stays
+ * IDLE. R2/R3 take the KYONEX address and value, the pool is flushed behind a
+ * BRA (so every MOV.L stays in reach), NOPs pad, and the refused second KYONEX
+ * (MOV.W R3,@R2) lands at ordinal t. */
+static size_t fc_partial_program(uint64_t t)
+{
+    fc_begin();
+    fc_st(FC_INIT, 0x0200, FC_WORD);
+    fc_st(FC_RAM, 0x1234, FC_WORD);
+    fc_st(FC_RAM + 2U, 0x5678, FC_WORD);
+    fc_st(FC_SLOT(0), 0x0820, FC_WORD);
+    fc_st(FC_SLOT(0) + 0x02U, 0x0000, FC_WORD);
+    fc_st(FC_SLOT(0) + 0x04U, 0x0000, FC_WORD);
+    fc_st(FC_SLOT(0) + 0x06U, 0x0002, FC_WORD);
+    fc_st(FC_SLOT(0) + 0x08U, 0x001f, FC_WORD);
+    fc_st(FC_SLOT(0) + 0x0aU, 0x3c1f, FC_WORD);
+    fc_st(FC_SLOT(0) + 0x16U, 0xe000, FC_WORD);
+    fc_st(FC_INIT, 0x020f, FC_WORD);
+    fc_st(FC_SLOT(0), 0x1820, FC_WORD);
+    fc_keyon_tick = fc_ticks;
+    for (unsigned i = 1; i < VS_SCSP_SLOT_WORDS; ++i) fc_st(FC_SLOT(1) + 2U * i, fc_admitted[i], FC_WORD);
+    fc_st(FC_SLOT(1), fc_admitted[0], FC_WORD);
+    fc_st(FC_SLOT(1) + 0x0eU, 0x1000, FC_WORD);
+    fc_lit(2, FC_SLOT(0));
+    fc_lit(3, 0x1820);
+    fc_pool(1);
+    if (fc_ticks != 79U || t <= fc_ticks) return 0;
+    fc_nops(t - fc_ticks - 1U);
+    fc_mark(0x2231);
+    return fc_finish();
+}
+
+/* Runs to tick t - 1 and refuses the KYONEX at tick t (fault 0x25B0002E, the
+ * KYONEX MOV.W); returns with fc_before holding the tick t - 1 snapshot. */
+static int fc_partial_refusal(uint64_t t)
+{
+    const uint64_t before = (t - 1U) / VS_AUDIO_TICKS_PER_FRAME;
+    const size_t size = fc_partial_program(t);
+    /* The encoder-computed ordinal of the refused store, before running. */
+    FC_CHECK(size != 0U && fc_tick_at == t && fc_keyon_tick == 36U);
+    FC_CHECK(fc_put(fc_m, fc_image, size) && fc_go(fc_m, t - 1U));
+    FC_CHECK(fc_m->scsp.produced == before && vs_scsp_pending(&fc_m->scsp) == before &&
+             vs_scsp_first_frame_id(&fc_m->scsp) == 0U);
+    FC_CHECK(fc_m->scsp.slot[0].state == VS_SCSP_PLAYING && fc_m->scsp.slot[1].state == VS_SCSP_IDLE);
+    FC_CHECK(fc_m->scsp.slot_reg[1][0] == 0x0820U && fc_m->scsp.slot_reg[1][7] == 0x1000U);
+    fc_snap(fc_m);
+    FC_CHECK(fc_fault(fc_m, VS_GUEST_FAULT_AUDIO_UNSUPPORTED, FC_SLOT(1) + 0x0eU));
+    FC_CHECK(fc_m->diagnostic_ticks == t && fc_m->scsp.slot[1].state == VS_SCSP_IDLE);
+    return 1;
+}
+
+/* Nothing after the fault: a further advance consumes 0 ticks and adds no frame. */
+static int fc_no_growth(uint64_t frames)
+{
+    vs_advance_result r;
+    FC_CHECK(vs_instance_advance(fc_m, 4096, &r) == VS_OK && r.consumed_ticks == 0U &&
+             r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    FC_CHECK(fc_m->scsp.produced == frames && frames == fc_m->diagnostic_ticks / VS_AUDIO_TICKS_PER_FRAME);
+    FC_CHECK(vs_scsp_pending(&fc_m->scsp) == 0U);
+    return 1;
+}
+
+/* T = 1600 lies inside frame 3's interval 1537..2048: produced stays
+ * floor(1600/512) = 3 = floor(1599/512) and no frame renders in the faulting tick. */
+static int fc_check_no_partial_frame_inside(void)
+{
+    FC_CHECK(fc_partial_refusal(1600));
+    FC_CHECK(fc_before->carry == 63U && fc_kept(fc_m));
+    FC_CHECK(fc_m->scsp.produced == 3U && fc_m->scsp.produced == fc_before->produced);
+    FC_CHECK(vs_scsp_pending(&fc_m->scsp) == vs_scsp_pending(fc_before));
+    FC_CHECK(vs_scsp_first_frame_id(&fc_m->scsp) == vs_scsp_first_frame_id(fc_before));
+    FC_CHECK(fc_drained(fc_m, 3, 1));
+    return fc_no_growth(3);
+}
+
+/* T = 2048 is frame 3's boundary: produced goes from floor(2047/512) = 3 to
+ * floor(2048/512) = 4, exactly one frame, rendered from pre-fault state (slot 0
+ * index 1); slot 1 never sounds and only slot 0's position advanced. */
+static int fc_check_no_partial_frame_boundary(void)
+{
+    FC_CHECK(fc_partial_refusal(2048));
+    FC_CHECK(fc_before->carry == 511U && fc_before->produced == 3U && fc_before->slot[0].pos == 1U);
+    memcpy(fc_expect, fc_before, sizeof *fc_expect);
+    fc_expect->carry = 0;
+    fc_expect->fifo[3][0] = fc_expect->fifo[3][1] = 0x5678;
+    fc_expect->count = 4;
+    fc_expect->produced = 4;
+    fc_expect->slot[0].pos = 0;
+    FC_CHECK(memcmp(fc_expect, &fc_m->scsp, sizeof *fc_expect) == 0);
+    FC_CHECK(memcmp(fc_m->scsp.slot_reg, fc_before->slot_reg, sizeof fc_before->slot_reg) == 0);
+    FC_CHECK(memcmp(fc_m->scsp.ram, fc_before->ram, sizeof fc_before->ram) == 0);
+    FC_CHECK(memcmp(&fc_m->scsp.slot[1], &fc_before->slot[1], sizeof fc_before->slot[1]) == 0);
+    FC_CHECK(fc_drained(fc_m, 4, 1));
+    return fc_no_growth(4);
+}
+
 typedef struct { const char *name; int (*run)(void); } fc_case;
 
 int main(void)
@@ -345,13 +795,24 @@ int main(void)
         {"state_machine", fc_check_state_machine},
         {"latch", fc_check_latch},
         {"skip_mask", fc_check_skip_mask},
+        {"feature_matrix", fc_check_features},
+        {"common_words", fc_check_common_words},
+        {"common_sweep", fc_check_common_sweep},
+        {"sndon_matrix", fc_check_sndon},
+        {"no_partial_frame_inside", fc_check_no_partial_frame_inside},
+        {"no_partial_frame_boundary", fc_check_no_partial_frame_boundary},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
-    fc_before = malloc(sizeof *fc_before);
-    if (fc_before == NULL || vs_instance_create(VS_PROFILE_DIRECT_LOAD_AUDIO, &fc_m) != VS_OK) {
+    fc_before = calloc(1, sizeof *fc_before);
+    fc_expect = calloc(1, sizeof *fc_expect);
+    fc_cpu = calloc(1, sizeof *fc_cpu);
+    if (fc_before == NULL || fc_expect == NULL || fc_cpu == NULL ||
+        vs_instance_create(VS_PROFILE_DIRECT_LOAD_AUDIO, &fc_m) != VS_OK) {
         fprintf(stderr, "audio_fault_contract: setup failed\n");
         free(fc_before);
+        free(fc_expect);
+        free(fc_cpu);
         return 1;
     }
     printf("1..%zu\n", count);
@@ -362,6 +823,8 @@ int main(void)
     }
     (void)vs_instance_destroy(&fc_m);
     free(fc_before);
+    free(fc_expect);
+    free(fc_cpu);
     if (passed) puts("audio_fault_contract: PASS");
     return passed ? 0 : 1;
 }
