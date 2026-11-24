@@ -284,12 +284,101 @@ def check_admission(admission: dict, manifest: dict, path: Path, program: bytes,
     require(len(image) == image_bytes and hashlib.sha256(image).hexdigest() == image_sha, code)
 
 
+def record_sections(text: str) -> dict:
+    """Body lines under each '## ' heading, up to the next '## ' heading."""
+    sections, current = {}, None
+    for line in text.split("\n"):
+        if line.startswith("## "):
+            require(line not in sections, "record_section_duplicate")
+            current = line
+            sections[current] = []
+        elif current is not None:
+            sections[current].append(line)
+    return sections
+
+
+def record_cells(line: str) -> list:
+    stripped = line.strip()
+    return [cell.strip() for cell in stripped[1:-1].split("|")] if stripped.endswith("|") else []
+
+
+def record_rows(body: list) -> dict:
+    table = [line for line in body if line.startswith("|")]
+    require(len(table) >= 2 and record_cells(table[0]) == RECORD_COLUMNS and
+            len(record_cells(table[1])) == len(RECORD_COLUMNS) and
+            all(cell and set(cell) <= set("-:") for cell in record_cells(table[1])), "record_table_header")
+    rows = {}
+    for line in table[2:]:
+        cells = record_cells(line)
+        match = re.fullmatch(r"`([a-z0-9_]+)`", cells[0]) if line.startswith("| `") and cells else None
+        require(match is not None, "record_row_malformed")
+        key = match.group(1)
+        require(len(cells) == len(RECORD_COLUMNS), "record_row_malformed:" + key)
+        require(key not in rows, "record_row_duplicate:" + key)
+        rows[key] = dict(zip(RECORD_COLUMNS, cells))
+    return rows
+
+
 def validate_record(text: str, oracle, vectors: dict) -> None:
-    pass  # RED stub
+    """AUD-15 record: one class and a source per row, pinned policy classes, labels, Unknowns, no scan claim."""
+    sections = record_sections(text)
+    body = sections.get(RECORD_HEADING)
+    require(body is not None, "record_section_missing")
+    rows = record_rows(body)
+    for key, row in rows.items():
+        require(row["Class"] in RECORD_CLASSES, "record_row_unclassified:" + key)
+        require(row["Source"] != "", "record_row_unsourced:" + key)
+        require(row["Note"] != "", "record_row_unexplained:" + key)
+    require(len(rows) >= MIN_ROWS, "record_row_count")
+    for key in REQUIRED_ROWS:
+        require(key in rows, "record_row_missing:" + key)
+    for key, wanted in PINNED_CLASSES.items():
+        require(rows[key]["Class"] == wanted, "record_policy_class:" + key)
+    for key in oracle.SCENARIO["policy_rows"]:  # every row the oracle says it applies is recorded policy
+        require(key in rows, "record_row_missing:" + key)
+        require(rows[key]["Class"] in POLICY_CLASSES, "record_policy_class:" + key)
+    cadence = vectors["cadence"]["ticks_per_frame"]
+    require("per %d synthetic ticks" % cadence in rows["cadence"]["Note"] and
+            CADENCE["constant"] in rows["cadence"]["Note"], "record_cadence_value")
+    keyon = rows["keyon_frame"]["Note"]
+    require("(T-1)//%d" % cadence in keyon and "to be confirmed in Phase 16" in keyon, "record_keyon_rule")
+    for key, row in rows.items():
+        wanted = CARRIED_LABEL if row["Class"] in SOURCE_CLASSES else PROJECT_LABEL
+        require(row["Provenance"] == wanted, "record_provenance_unlabeled:" + key)
+    unknowns = sections.get("## Unknowns")
+    if unknowns is not None:
+        unknowns = unknowns[:next((index for index, line in enumerate(unknowns) if line.startswith("### ")),
+                                  len(unknowns))]
+    require(unknowns is not None and sum(line.startswith("- ") for line in unknowns) >= MIN_UNKNOWNS,
+            "record_unknowns_missing")
+    sources = sections.get("## Sources consulted")
+    require(sources is not None and any("not consulted" in line for line in sources), "record_sources_unlabeled")
+    open_items = sections.get("## Open items")
+    require(open_items is not None and any(line.startswith("- ") and OPEN_ITEM in line for line in open_items),
+            "record_open_item_missing")
+    heading = None
+    for line in text.split("\n"):
+        if line.startswith("## "):
+            heading = line
+        lowered = line.lower()
+        if ("st-077" in lowered or ("scan" in lowered and "consult" in lowered)) and "not consulted" not in lowered:
+            require(heading == "## Unknowns", "record_scan_claim")
 
 
 def check_keyon_policy(oracle, vectors: dict, manifest: dict) -> None:
-    pass  # RED stub
+    """First sounding frame (T-1)//cadence agrees across the oracle, the vectors and the admitted manifest."""
+    cadence = vectors["cadence"]["ticks_per_frame"]
+    require(all(oracle.first_sounding_frame(t, cadence) == (t - 1) // cadence for t in KEYON_SAMPLES),
+            "keyon_policy_mismatch")
+    case = next((case for case in vectors["slot_cases"] if case.get("id") == "diagnostic_keyon_mix"), None)
+    literal = case.get("literal_case") if isinstance(case, dict) else None
+    execution = manifest.get("execution_contract")
+    require(isinstance(literal, dict) and isinstance(execution, dict), "keyon_policy_mismatch")
+    ordinal = literal.get("keyon_ordinal")
+    require(type(ordinal) is int and ordinal >= 1 and
+            execution.get("keyon_ordinal") == ordinal == oracle.keyon_ordinal(oracle.SCENARIO), "keyon_policy_mismatch")
+    require(literal.get("idle_prefix_frames") == literal.get("first_sounding_frame") == (ordinal - 1) // cadence,
+            "keyon_policy_mismatch")
 
 
 def static_checks(args) -> types.SimpleNamespace:
