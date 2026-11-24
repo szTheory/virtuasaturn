@@ -237,6 +237,9 @@ typedef struct {
     uint32_t available;
     vs_audio_format format;
     uint32_t channels;
+    /* Synthetic ticks per audio frame as numerator/denominator, not a sample rate
+     * or frames per tick. Profile 5 reports 512/1 (VS_AUDIO_TICKS_PER_FRAME), which
+     * is synthetic model policy. Both are zero when audio is unavailable. */
     uint32_t cadence_numerator;
     uint32_t cadence_denominator;
 } vs_audio_capability_info;
