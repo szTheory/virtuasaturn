@@ -792,3 +792,53 @@ Unobserved: slot playback, audible output, speaker or host playback, hardware
 accuracy and timing, sound-CPU behavior, and installed and native AppKit
 consumers of profile 5 (Phases 16-18). Phase 15 frames are idle zeros. No timing
 is measured or claimed in this delta.
+
+## Phase 16 SCSP slot engine delta
+
+Observed, as headless software predicates, by four CTests that are all in the
+canonical `scripts/check.py` REQUIRED set from Phase 16. The owner of each
+observation is listed in the [audio profile record](audio-profile.md)'s
+executable preservation map, and the API contract is in
+[Profile 5 SCSP slot engine](api-contract.md#profile-5-scsp-slot-engine-phase-16).
+
+- `audio_access_contract` (16 TAP cases, public API): AUD-04 fault table rows
+  1-7 and 9 with kind, PC, opcode, address, stickiness and frame count;
+  write-only read-back; profile-5 host reads of both windows; SNDON/SNDOFF;
+  reset and load clearing; the KYONEX memory-safety refusal; and the AUD-05 to
+  AUD-07 engine arithmetic (truncating gains, pan and DISDL, pitch steps, 8-bit
+  loop-off, the single clamp, key-on and key-off frames, busy while PLAYING).
+- `audio_fault_contract` (13 TAP cases, textual include): AUD-08. It covers the
+  KYONEX validator matrix and attribution; FM, LFO, noise, SBCTL, reverse and
+  alternating loops, DSP input and effect send through guest programs; DMA,
+  timer, interrupt and DSP words by store and load, plus all 1393 common words;
+  SNDON on profiles 3-5; no partial frame at a mid-frame tick (1600) and a
+  frame-boundary tick (2048); skip-mask mutation controls for all 21 validator
+  checks; and seven paired programs one field apart.
+- `audio_profile_contract`: the Phase 15 assertions with mask `0x3ffe`, plus the
+  assembled diagnostic (262 frames) equal to its oracle vector under three
+  advance schedules, with a sensitivity control and player-output controls.
+- `audio_slot_contract`: 36 cases authored by a second core-independent oracle
+  and run as scripts through the public-API player, compared frame for frame,
+  with periods and gain ratios re-measured from the stream and 16 rejection
+  controls.
+
+Counted zero versus unavailable: profile-5 frames with no PLAYING slot are
+counted zero frames with `available=1`, while profiles 1-4 report audio
+unavailable and produce no frames. Both are asserted through the public API;
+neither is a measurement of speaker silence.
+
+Requirement reading: AUD-07 "bit weights" is met as TL bits 4-7 exact shifts
+plus typed faults for bits 0-3, and AUD-06 is verified as step ratios and the
+admitted Table 4.13 examples, not absolute frequency in Hz. REQUIREMENTS.md is
+unchanged; this reading is surfaced for owner acceptance at phase verification.
+
+Claim limit: only relative gain, period, loop position and silence are claimed.
+Audibility, absolute level, hardware timing (including 44.1 kHz output timing),
+DAC output and sound-CPU behavior are not. Both oracles are project-authored
+and share no code with the core, so a match establishes agreement with the
+recorded policy, not with hardware.
+
+Not run: the canonical native `./scripts/check.sh` and `scripts/check.py`,
+installed_* and AppKit checks (AGENTS.md headless boundary). Phase 18 owns
+them, with the 58 s canonical deadline as its stop condition and the Phase 16
+stage costs in 16-07-SUMMARY.md as its baseline.

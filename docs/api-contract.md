@@ -21,15 +21,15 @@ query and destroy support all profiles.
 | `vs_instance_get_state` | Implemented | Copies lifecycle metadata to caller-owned writable storage. A null handle or output pointer returns `VS_INVALID_ARGUMENT`; the output is unchanged on refusal. |
 | `vs_instance_load` | Implemented | Copies a nonempty, even-sized image of at most 4096 bytes into the 4096-byte diagnostic memory window. The caller keeps `bytes` readable for the call only; the core retains no caller pointer. The load address and entry must be even, and the entry must cover a full instruction inside the image. All bounds are checked before mutation. Success clears memory/registers/time/fault/wait, copies the image and starts at the entry while preserving `reset_generation`. Invalid arguments leave the prior runnable machine unchanged; an image over the named capacity returns `VS_LIMIT_EXCEEDED`. |
 | `vs_instance_load_direct` | Implemented | Available for direct-load profiles 3, 4 and 5. Copies a nonempty, even-sized image of at most 65,536 bytes into canonical WorkRAM-H below the reserved stack. The entry must be even and contain a complete instruction in the image. Pointer checks precede profile admission, then size-cap refusal, image-span validation and entry validation. Refusals preserve the complete current machine, including a pending delay slot. Success clears the profile's 1 MiB RAM and execution state, copies caller bytes, sets PC to the entry and R15 to `0x06100000`; R0–R14, PR, T and delay state start at zero while `reset_generation` is preserved. |
-| `vs_instance_read_memory` | Implemented | Copies a valid byte range from private profile memory. A null destination is allowed only for a valid zero-length read. Address/range and pointer errors return `VS_INVALID_ARGUMENT`; invalid requests write no caller bytes and change no machine state. Reads are byte-exact; guest longwords use big-endian layout. Direct-load zero-length reads accept a null destination at any mapped byte or the exact window endpoint. |
-| `vs_instance_advance` | Implemented | Accepts at most 4096 synthetic dispatch attempts per call. Every attempted instruction, including a delay-slot instruction, fault, or `SLEEP`, consumes one tick; these are not SH-2 cycles or Saturn timing. Full-request tick and applicable instruction-counter overflow are checked before machine or result mutation and return `VS_OVERFLOW`; oversized budgets return `VS_LIMIT_EXCEEDED`. Other preflight refusals return a `vs_status` and preserve the result. A valid request returns exact requested/consumed/total ticks and an applicable profile stop reason: budget exhausted, no image, waiting for interrupt, or guest fault. Zero budget is a valid no-op; positive work without an image reports `NO_IMAGE` with zero consumption. Waiting and fault stops are sticky and consume zero on later calls. Guest faults return `VS_OK` with typed cause and explicit PC/opcode/address validity flags; earlier committed instructions remain observable. Profile 5 also returns `VS_NOT_READY` before any mutation when the audio FIFO could overflow; see [Profile 5 audio stream seam](#profile-5-audio-stream-seam-phase-15). |
+| `vs_instance_read_memory` | Implemented | Copies a valid byte range from private profile memory. A null destination is allowed only for a valid zero-length read. Address/range and pointer errors return `VS_INVALID_ARGUMENT`; invalid requests write no caller bytes and change no machine state. Reads are byte-exact; guest longwords use big-endian layout. Direct-load zero-length reads accept a null destination at any mapped byte or the exact window endpoint. On profile 5 it also serves sound RAM and the guest view of the SCSP registers at any alignment and without the init gate; see [Profile 5 SCSP slot engine](#profile-5-scsp-slot-engine-phase-16). |
+| `vs_instance_advance` | Implemented | Accepts at most 4096 synthetic dispatch attempts per call. Every attempted instruction, including a delay-slot instruction, fault, or `SLEEP`, consumes one tick; these are not SH-2 cycles or Saturn timing. Full-request tick and applicable instruction-counter overflow are checked before machine or result mutation and return `VS_OVERFLOW`; oversized budgets return `VS_LIMIT_EXCEEDED`. Other preflight refusals return a `vs_status` and preserve the result. A valid request returns exact requested/consumed/total ticks and an applicable profile stop reason: budget exhausted, no image, waiting for interrupt, or guest fault. Zero budget is a valid no-op; positive work without an image reports `NO_IMAGE` with zero consumption. Waiting and fault stops are sticky and consume zero on later calls. Guest faults return `VS_OK` with typed cause and explicit PC/opcode/address validity flags; earlier committed instructions remain observable. Profile 5 also returns `VS_NOT_READY` before any mutation when the audio FIFO could overflow; see [Profile 5 audio stream seam](#profile-5-audio-stream-seam-phase-15). From Phase 16, profile 5 reports waiting for interrupt only once no SCSP slot is PLAYING; see [Profile 5 SCSP slot engine](#profile-5-scsp-slot-engine-phase-16). |
 | `vs_instance_destroy` | Implemented | Requires a writable slot containing either `NULL` or a live handle owned by the caller. A null slot is invalid; a null handle is an idempotent success; a live handle is freed and its slot set to `NULL`. It cannot detect a forged, dangling, aliased, or concurrently used handle. |
 | `vs_profile_get` | Implemented | Copies the requested named diagnostic profile fields. Text pointers refer to immutable static strings borrowed for the process lifetime. A null output returns `VS_INVALID_ARGUMENT`; an unknown profile returns `VS_UNSUPPORTED`; refusals preserve caller storage. |
 | `vs_video_capability` | Implemented | Direct-load profiles 3, 4 and 5 report `available=1`, `VS_VIDEO_FORMAT_RGB555_BE`, 320×224. Profiles 1/2 retain unavailable video: `available=0`, `VS_VIDEO_FORMAT_NONE`, zero dimensions (unknown/inapplicable metadata). Null output precedes unknown-profile refusal; refusals preserve the descriptor. |
 | `vs_instance_copy_video_frame` | Implemented | Copies the latest completed frame of direct-load profiles 3, 4 and 5 and its metadata into disjoint caller storage. Profiles 4 and 5 validate pointers/capacity/overlap then return NOT_READY until a complete composition is published after reset or load. The exact format, validation order, timing and lifecycle contract follows under Guest-configured raw frames. |
 | `vs_audio_capability` | Implemented | Profile 5 reports `available=1`, `VS_AUDIO_FORMAT_S16`, 2 channels and cadence 512/1 (synthetic ticks per frame, not hardware timing). Profiles 1-4 keep unavailable raw audio: `available=0`, format `VS_AUDIO_FORMAT_NONE`, channel count and cadence numerator/denominator zero. These zeros mean unknown or inapplicable metadata; no silence, samples, or timing are produced. Refusals preserve the descriptor. |
 | `vs_audio_profile_get` | Implemented | Profile 5 only: copies the synthetic stream policy and unavailable-feature mask. A null output precedes the profile check; every other profile returns `VS_UNSUPPORTED`; refusals preserve the output. See [Profile 5 audio stream seam](#profile-5-audio-stream-seam-phase-15). |
-| `vs_instance_audio_read` | Implemented | Profile 5 consuming, all-or-nothing drain of interleaved S16 frames with a fixed refusal order; refusals preserve the FIFO, machine and both outputs. See [Profile 5 audio stream seam](#profile-5-audio-stream-seam-phase-15). |
+| `vs_instance_audio_read` | Implemented | Profile 5 consuming, all-or-nothing drain of interleaved S16 frames with a fixed refusal order; refusals preserve the FIFO, machine and both outputs. See [Profile 5 audio stream seam](#profile-5-audio-stream-seam-phase-15); frames carry the slot mix from Phase 16 ([Profile 5 SCSP slot engine](#profile-5-scsp-slot-engine-phase-16)). |
 
 The implemented status values are `VS_OK`, `VS_INVALID_ARGUMENT`,
 `VS_UNSUPPORTED`, `VS_OUT_OF_MEMORY`, `VS_LIMIT_EXCEEDED`, `VS_OVERFLOW`, and
@@ -651,10 +651,12 @@ numeric policy, source classes and unknowns are in the
 `read_frames_per_call` 256 and `frames_per_advance` 8. The counts are synthetic
 policy. `unavailable_features` holds fourteen `VS_AUDIO_UNAVAILABLE_*` bits, mask
 `0x3fff` in Phase 15, including `VS_AUDIO_UNAVAILABLE_ALTERNATE_LOOP` (0x2000) for
-the LPCTL reverse and alternating loop modes.
+the LPCTL reverse and alternating loop modes. Phase 16 clears
+`VS_AUDIO_UNAVAILABLE_SLOT_PLAYBACK`, so the mask is `0x3ffe` from Phase 16.
 
 `vs_instance_audio_read` consumes the FIFO. Samples are interleaved native-endian
-S16 left, right, and are idle zeros until Phase 16 slot playback. Success is
+S16 left, right. They were idle zeros in Phase 15; from Phase 16 they carry the
+slot mix, see [Profile 5 SCSP slot engine](#profile-5-scsp-slot-engine-phase-16). Success is
 all-or-nothing: it removes every pending frame, writes `frames * 4` bytes and
 `out_info`, whose `first_frame_id` counts frames since reset or load. An empty
 FIFO returns `VS_OK` with `frames=0`, `first_frame_id` equal to the next frame id
@@ -683,3 +685,92 @@ CPU instruction attempt, the graphics device step (skipped when that instruction
 faults), the diagnostic tick increment, then the audio frame clock, which emits
 one frame each time the carried count reaches 512. A faulting tick is still
 counted. The carry and FIFO are cleared by reset and every load.
+
+## Profile 5 SCSP slot engine (Phase 16)
+
+Phase 16 gives profile-5 guest code word access to the SCSP and a bounded PCM
+slot engine that renders into the Phase 15 FIFO. Numeric policy, source classes
+and the literal fault table are in the [audio profile record](audio-profile.md);
+this section states the API contract. D-numbers here are the Phase 16 context
+decisions (16-CONTEXT.md, in document order). Profiles 1-4 are unchanged.
+
+**Guest access.** On profile 5 the SH-2 data path reaches sound RAM
+`0x25A00000`-`0x25A7FFFF` and the SCSP registers `0x25B00000`-`0x25B00EE3`
+with aligned 16-bit reads and writes only. After init the admitted set is sound
+RAM words, slot words +00 to +16 of each of the 32 slots (0x20 stride), +400
+reads and +400 writes of 0x0200 or 0x020F. Before init, after every reset and
+load, only the 0x0200 write to +400 is admitted. A word store uses the low 16
+bits of the source register.
+
+**Faults (D-01 to D-03).** Every other access is a sticky typed guest fault
+chosen by the first matching row of the
+[fault table](audio-profile.md#fault-table-aud-04). Four kinds are appended
+after `VS_GUEST_FAULT_GRAPHICS_LIMIT` (12) without renumbering:
+
+| Kind | Value | Raised for |
+|---|---:|---|
+| `VS_GUEST_FAULT_AUDIO_ACCESS_WIDTH` | 13 | a byte or aligned long access starting inside a window |
+| `VS_GUEST_FAULT_AUDIO_UNADMITTED` | 14 | a word at a slot hole (+18h, +1Ah, +1Ch or +1Eh) |
+| `VS_GUEST_FAULT_AUDIO_UNINITIALIZED` | 15 | any other access before the post-reset 0x0200 write to +400 |
+| `VS_GUEST_FAULT_AUDIO_UNSUPPORTED` | 16 | common, DSP, DMA, timer and interrupt words, other +400 values, a KYONEX whose slot fails validation, SNDON/SNDOFF |
+
+Misaligned accesses keep `VS_GUEST_FAULT_DATA_ALIGNMENT` and accesses outside
+the windows keep `VS_GUEST_FAULT_DATA_RANGE`. These faults use the same
+data-path fault mechanism as the graphics refusals, whose reports are
+unchanged. `fault_address` is the accessed address, except for a refused
+KYONEX, where it names the offending slot register word and the PC is the
+KYONEX store. The faulting instruction commits nothing, and a refused KYONEX
+applies no key-on or key-off. The faulting tick still counts and completes its
+frame from pre-fault state, so no partial frame is published; queued frames can
+still be drained.
+
+**SNDON/SNDOFF (D-04).** On profile 5 a byte store of 0x06 (SNDON) or 0x07
+(SNDOFF) to SMPC COMREG `0x2010001F` faults `VS_GUEST_FAULT_AUDIO_UNSUPPORTED`
+at `0x2010001F`, so the 68000 stays in reset. Profiles 3 and 4 keep
+`VS_GUEST_FAULT_DATA_RANGE` for those stores.
+
+**Reads (D-15, D-16).** Write-only fields read 0: KYONEX (+00 bit 12) and the
+whole +400 word. Every other admitted slot word reads back raw, as written. On
+profile 5 `vs_instance_read_memory` serves both windows in the same guest view,
+at any alignment and without the init gate; slot holes, +400 and the common
+words read 0. A span crossing a window end returns `VS_INVALID_ARGUMENT`, a
+zero-length read at a window end is admitted, and a host read changes no
+machine state. Reset and every load clear sound RAM, the register file, the
+slot state, the init gate and the FIFO on profile 5 only.
+
+**Slots.** Slot words are stored raw and validated at KYONEX. Every slot the
+KYONEX would start is validated before any is applied (all or nothing). KYONEX
+starts IDLE slots with KYONB=1 at sample index 0, leaves PLAYING and ENDED
+keyed slots unchanged, and idles slots with KYONB=0. Slot fields are latched at
+KYONEX, so later writes to a PLAYING slot change only the register file until
+the next KYONEX; sample RAM and MVOL are read at frame time. Each frame sums
+the 32 slots per channel in int32, applies the MVOL endpoint and clamps once to
+S16. The renderer has no fault path.
+
+**Store-to-frame rule (D-07).** A store at 1-based tick ordinal T since reset
+or load is visible from frame `(T-1)//512`, because the frame clock runs after
+the tick's CPU attempt. A key-on KYONEX first sounds in that frame at sample
+index 0, and a key-off KYONEX silences the slot from that frame. Earlier frames
+are unchanged.
+
+**Counted zeros and the mask (D-12).** A frame with no PLAYING slot is a
+counted zero frame: it is produced, numbered by `first_frame_id` and drained
+like any other frame, with `available=1`. Profiles 1-4 report audio unavailable
+(`available=0`) and produce no frames, which is not silence.
+`unavailable_features` is `0x3ffe` from Phase 16 (`0x3fff` in Phase 15). Only
+`VS_AUDIO_UNAVAILABLE_SLOT_PLAYBACK` is cleared; the other thirteen bits still
+name features that do not exist.
+
+**Stop reason (D-13).** `SLEEP` enters the waiting state as before, but while
+any slot is PLAYING the advance keeps consuming ticks and producing frames.
+`VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT` is reported only once no slot is
+PLAYING, for example after a loop-off slot ends. A normal-loop slot never ends,
+so a guest that sleeps with one playing never reports a waiting stop. This is
+the accepted trade-off: hosts bound every advance by its tick budget, and the
+4096-tick cap and the `VS_NOT_READY` FIFO preflight still apply.
+
+The executable owner of each AUD-04 to AUD-08 observation is listed in the
+audio profile record's executable preservation map, and all four
+`audio_*_contract` CTests are in the canonical `scripts/check.py` REQUIRED set.
+Only relative gain, period, loop position and silence are claimed. Audibility,
+absolute level, hardware timing, DAC output and sound-CPU behavior are not.

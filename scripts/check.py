@@ -27,7 +27,7 @@ REQUIRED.update({"vdp1_diagnostic_baseline","vdp1_diagnostic_drawing","vdp1_diag
     "graphics_profile_contract","graphics_work_overflow","graphics_legacy_game",
     "original_graphics_game_contract","installed_graphics_public",
     "installed_graphics_contract","qualification_evidence_contract",
-    "audio_profile_contract"})
+    "audio_profile_contract","audio_access_contract","audio_fault_contract","audio_slot_contract"})
 if platform.system()=="Darwin":
     REQUIRED.add("appkit_background_smoke")
 
@@ -168,7 +168,8 @@ def main():
                "tests/installed_consumer.py","tests/installed/graphics_consumer.c","tests/qualification_evidence_contract.py",
                "tests/installed_copy_contract.py","tests/interaction_record.py","tests/headless_record.py",
                "tests/tracer_record.py","tests/vdp2_frame_contract_runner.py",
-               "tests/audio_profile_contract_runner.py","tests/original_game_record.py"]
+               "tests/audio_profile_contract_runner.py","tests/audio_slot_contract_runner.py",
+               "tests/original_game_record.py"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.c"))
         if platform.system()=="Darwin":
             files+=["src/host/macos/appkit_host.h","src/host/macos/appkit_host.m",
