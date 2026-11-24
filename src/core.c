@@ -736,11 +736,10 @@ vs_status vs_audio_capability(vs_profile_id profile_id,
     return VS_OK;
 }
 
-/* Phase 15 profile 5 models no slot playback, sound CPU, DSP, FM, LFO, noise,
- * DMA, timers, interrupts, exact envelope, interpolation, 18-bit DAC, hardware
- * timing or alternate/reverse loop modes. */
-#define AUDIO_UNAVAILABLE_FEATURES (VS_AUDIO_UNAVAILABLE_SLOT_PLAYBACK | \
-    VS_AUDIO_UNAVAILABLE_SOUND_CPU | VS_AUDIO_UNAVAILABLE_DSP | VS_AUDIO_UNAVAILABLE_FM | \
+/* Profile 5 plays PCM slots (Phase 16) but models no sound CPU, DSP, FM, LFO,
+ * noise, DMA, timers, interrupts, exact envelope, interpolation, 18-bit DAC,
+ * hardware timing or alternate/reverse loop modes. */
+#define AUDIO_UNAVAILABLE_FEATURES (VS_AUDIO_UNAVAILABLE_SOUND_CPU | VS_AUDIO_UNAVAILABLE_DSP | VS_AUDIO_UNAVAILABLE_FM | \
     VS_AUDIO_UNAVAILABLE_LFO | VS_AUDIO_UNAVAILABLE_NOISE | VS_AUDIO_UNAVAILABLE_DMA | \
     VS_AUDIO_UNAVAILABLE_TIMERS | VS_AUDIO_UNAVAILABLE_INTERRUPTS | \
     VS_AUDIO_UNAVAILABLE_EXACT_ENVELOPE | VS_AUDIO_UNAVAILABLE_INTERPOLATION | \
@@ -1621,7 +1620,7 @@ static int terminal_waiting(const vs_instance *instance)
     if (!instance->cpus[0].waiting_for_interrupt) return 0;
     if (is_graphics_profile(instance->profile_id))
         return instance->input_count == 0 && !instance->smpc_pending && !graphics_pending(instance) &&
-               !vs_scsp_busy(&instance->scsp);
+               !(is_audio_profile(instance->profile_id) && vs_scsp_busy(&instance->scsp));
     if (instance->profile_id!=VS_PROFILE_SHARED_DIAGNOSTIC) return 1;
     return instance->cpus[1].waiting_for_interrupt &&
            instance->input_count==0 && !instance->transfer_pending;

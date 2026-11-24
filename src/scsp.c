@@ -169,12 +169,22 @@ static void scsp_advance(vs_scsp_slot *slot)
         slot->state = VS_SCSP_ENDED;
 }
 
+/* One channel's gain: 0 when muted, else one C division by 2^shift, which
+ * truncates toward zero. A right shift would floor negative samples, so it is
+ * never used for attenuation. shift is at most 28 (scsp_latch). */
+static int32_t scsp_gain(int32_t x, uint32_t mute, uint32_t shift)
+{
+    return mute ? 0 : x / (int32_t)(UINT32_C(1) << shift);
+}
+
 static int16_t scsp_clamp(int32_t sum)
 {
     return (int16_t)(sum > 32767 ? 32767 : (sum < -32768 ? -32768 : sum));
 }
 
-/* Renders one frame from every PLAYING slot; there is no fault path here. */
+/* Renders one frame from every PLAYING slot; there is no fault path here. The
+ * 32 slots sum per channel in int32 (at most 32 * 32768), MVOL 0 gives 0,0 and
+ * otherwise each sum is clamped once to [-32768, 32767]. */
 static void scsp_render(vs_scsp *s)
 {
     int32_t left = 0, right = 0;
@@ -186,8 +196,8 @@ static void scsp_render(vs_scsp *s)
         vs_scsp_slot *slot = &s->slot[i];
         if (slot->state != VS_SCSP_PLAYING) continue;
         const int32_t x = scsp_sample(s, slot);
-        left += x;
-        right += x;
+        left += scsp_gain(x, slot->mute_l, slot->shift_l);
+        right += scsp_gain(x, slot->mute_r, slot->shift_r);
         scsp_advance(slot);
     }
     s->fifo[s->count][0] = s->mvol == 0U ? 0 : scsp_clamp(left);
@@ -236,7 +246,8 @@ void vs_scsp_drain(vs_scsp *s, int16_t *destination)
 
 int vs_scsp_busy(const vs_scsp *s)
 {
-    (void)s;
+    for (uint32_t i = 0; i < VS_SCSP_SLOTS; ++i)
+        if (s->slot[i].state == VS_SCSP_PLAYING) return 1;
     return 0;
 }
 

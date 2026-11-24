@@ -75,7 +75,7 @@ static int check_tracer_stream(void)
     CHECK(vs_audio_capability(AUDIO,&cap)==VS_OK && cap.available==1 && cap.format==VS_AUDIO_FORMAT_S16 &&
           cap.channels==2 && cap.cadence_numerator==512 && cap.cadence_denominator==1);
     CHECK(vs_audio_profile_get(AUDIO,&info)==VS_OK && info.format==VS_AUDIO_FORMAT_S16 && info.channels==2 &&
-          info.time_policy==VS_AUDIO_TIME_SYNTHETIC && info.unavailable_features==UINT32_C(0x3fff) &&
+          info.time_policy==VS_AUDIO_TIME_SYNTHETIC && info.unavailable_features==UINT32_C(0x3ffe) &&
           info.ticks_per_frame==512 && info.fifo_capacity_frames==256 && info.read_frames_per_call==256 &&
           info.frames_per_advance==8);
     memset(&info,0xa5,sizeof info); memcpy(&sentinel,&info,sizeof info);
@@ -124,7 +124,7 @@ static int check_profile5_identity(void)
     memset(&info,0xa5,sizeof info);
     CHECK(vs_audio_profile_get(AUDIO,&info)==VS_OK);
     CHECK(info.format==VS_AUDIO_FORMAT_S16 && info.channels==2 && info.time_policy==VS_AUDIO_TIME_SYNTHETIC &&
-          info.unavailable_features==0x3fff && info.ticks_per_frame==512 && info.fifo_capacity_frames==256 &&
+          info.unavailable_features==0x3ffe && info.ticks_per_frame==512 && info.fifo_capacity_frames==256 &&
           info.read_frames_per_call==256 && info.frames_per_advance==8);
     memset(&cap,0xa5,sizeof cap);
     CHECK(vs_audio_capability(AUDIO,&cap)==VS_OK && cap.available==1 && cap.format==VS_AUDIO_FORMAT_S16 &&

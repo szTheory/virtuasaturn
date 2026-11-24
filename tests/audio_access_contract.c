@@ -570,6 +570,294 @@ done:
     return ok;
 }
 
+/* Engine cases: public-API guest programs whose drained frames are compared
+ * with literal hand-computed values. Every program keys on before tick 512, so
+ * it sounds from frame 0, unless a case places a store at an exact tick:
+ * instruction k runs at tick k, pad(n) costs 2 + 3n ticks and a frame renders
+ * after the CPU step of its 512th tick, so a store at tick T is visible from
+ * frame (T-1)//512. */
+
+static void nops(unsigned n) { while (n-- != 0U) emit(0x0009); }
+
+/* Nine stores (27 ticks): +02 SA low, +04 LSA, +06 LEA, the EG stub, +0C,
+ * +10, +16, then +00 without KYONEX. */
+static void voice(uint32_t slot, uint16_t w00, uint16_t w02, uint16_t lsa, uint16_t lea, uint16_t w0c,
+                  uint16_t w10, uint16_t w16)
+{
+    const uint32_t at = REG + slot * 0x20U;
+    (void)store(at + 0x02U, w02, W_WORD);
+    (void)store(at + 0x04U, lsa, W_WORD);
+    (void)store(at + 0x06U, lea, W_WORD);
+    (void)store(at + 0x08U, 0x001f, W_WORD);
+    (void)store(at + 0x0aU, 0x3c1f, W_WORD);
+    (void)store(at + 0x0cU, w0c, W_WORD);
+    (void)store(at + 0x10U, w10, W_WORD);
+    (void)store(at + 0x16U, w16, W_WORD);
+    (void)store(at + 0x00U, w00, W_WORD);
+}
+
+static void keyon(uint32_t slot, uint16_t w00) { (void)store(REG + slot * 0x20U, (uint32_t)w00 | 0x1000U, W_WORD); }
+
+/* init, then n RAM words from offset 0. */
+static void table(const uint16_t *ram, size_t n)
+{
+    (void)store(COMMON, 0x0200, W_WORD);
+    for (size_t i = 0; i < n; ++i) (void)store(RAM + 2U * (uint32_t)i, ram[i], W_WORD);
+}
+
+/* Runs the program for ticks (no fault, budget exhausted), drains, and requires
+ * ticks / 512 frames from frame 0 equal to the literal L,R pairs in lr. */
+static int frames_are(const char *name, size_t size, uint64_t ticks, const int16_t *lr)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_audio_read_info info;
+    const size_t frames = (size_t)(ticks / 512U);
+    int ok = 0;
+    CHECK(size != 0 && ticks <= 4096 && vs_instance_create(AUDIO, &m) == VS_OK);
+    if (!load(m, size) || vs_instance_advance(m, ticks, &r) != VS_OK ||
+        r.stop_reason != VS_ADVANCE_STOP_BUDGET_EXHAUSTED || r.consumed_ticks != ticks) {
+        fprintf(stderr, "audio_access_contract: %s stop %d kind %d pc %08x address %08x ticks %llu\n", name,
+                (int)r.stop_reason, (int)r.fault_kind, (unsigned)r.fault_pc, (unsigned)r.fault_address,
+                (unsigned long long)r.consumed_ticks);
+        goto done;
+    }
+    if (!drain(m, &info) || info.frames != frames || info.first_frame_id != 0) goto done;
+    for (size_t f = 0; f < frames; ++f) {
+        if (samples[2 * f] != lr[2 * f] || samples[2 * f + 1] != lr[2 * f + 1]) {
+            fprintf(stderr, "audio_access_contract: %s frame %zu L=%d R=%d expected %d %d\n", name, f,
+                    samples[2 * f], samples[2 * f + 1], lr[2 * f], lr[2 * f + 1]);
+            goto done;
+        }
+    }
+    ok = 1;
+done:
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* One truncating division per channel: -3 / 2 = -1 (floor or >> gives -2);
+ * 8-bit 0xFF is -256 and -256 / 512 = 0 (floor gives -1), 0x80 gives -64. */
+static int check_gain_truncation(void)
+{
+    static const uint16_t ram16[] = {0xfffd, 0x0003};
+    static const uint16_t ram8[] = {0x0000, 0xff80};
+    static const int16_t expect16[] = {-1, -1, 1, 1, -1, -1, 1, 1, -1, -1, 1, 1, -1, -1, 1, 1};
+    static const int16_t expect8[] = {0, 0, -64, -64, 0, 0, -64, -64, 0, 0, -64, -64, 0, 0, -64, -64};
+    int ok;
+    begin();
+    table(ram16, 2);
+    voice(0, 0x0820, 0x0000, 0, 2, 0x0010, 0x0000, 0xe000);
+    (void)store(COMMON, 0x020f, W_WORD);
+    keyon(0, 0x0820);
+    ok = frames_are("gain16", finish(), 4096, expect16);
+    begin();
+    table(ram8, 2);
+    voice(0, 0x0830, 0x0002, 0, 2, 0x0090, 0x0000, 0xe000);
+    (void)store(COMMON, 0x020f, W_WORD);
+    keyon(0, 0x0830);
+    return frames_are("gain8", finish(), 4096, expect8) && ok;
+}
+
+/* Sample 0x4000 through DIPAN and DISDL (TL in the last row adds 1). */
+static int check_pan_disdl(void)
+{
+    static const uint16_t ram[] = {0x4000};
+    static const struct { uint16_t w0c, w16; int16_t l, r; } rows[] = {
+        {0x0000, 0xe200, 0x2000, 0x4000}, {0x0000, 0xff00, 0x4000, 0x0000},
+        {0x0000, 0xc000, 0x2000, 0x2000}, {0x0000, 0x0000, 0x0000, 0x0000},
+        {0x0000, 0xf200, 0x4000, 0x2000}, {0x0000, 0xef00, 0x0000, 0x4000},
+        {0x0000, 0xee00, 0x0080, 0x4000}, {0x0010, 0xc200, 0x0800, 0x1000},
+    };
+    int ok = 1;
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; ++i) {
+        const int16_t expect[] = {rows[i].l, rows[i].r, rows[i].l, rows[i].r};
+        begin();
+        table(ram, 1);
+        voice(0, 0x0820, 0x0000, 0, 1, rows[i].w0c, 0x0000, rows[i].w16);
+        (void)store(COMMON, 0x020f, W_WORD);
+        keyon(0, 0x0820);
+        if (!frames_are("pan_disdl", finish(), 1024, expect)) {
+            fprintf(stderr, "audio_access_contract: pan_disdl row %zu\n", i);
+            ok = 0;
+        }
+    }
+    return ok;
+}
+
+/* Index-coded table 0x0100 * (i + 1): OCT 1 steps 2, OCT 2 steps 4, and OCT 2
+ * with LSA 1, LEA 6 wraps the overshoot modularly: 0,4,3,2,1,5,4,3. */
+static int check_pitch_steps(void)
+{
+    static const uint16_t ram[] = {0x0100, 0x0200, 0x0300, 0x0400, 0x0500, 0x0600, 0x0700, 0x0800};
+    static const struct { uint16_t w10, lsa, lea; unsigned index[8]; } rows[] = {
+        {0x0800, 0, 8, {0, 2, 4, 6, 0, 2, 4, 6}},
+        {0x1000, 0, 8, {0, 4, 0, 4, 0, 4, 0, 4}},
+        {0x1000, 1, 6, {0, 4, 3, 2, 1, 5, 4, 3}},
+        {0x0000, 2, 5, {0, 1, 2, 3, 4, 2, 3, 4}},
+    };
+    int ok = 1;
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; ++i) {
+        int16_t expect[16];
+        for (size_t f = 0; f < 8; ++f)
+            expect[2 * f] = expect[2 * f + 1] = (int16_t)(0x0100 * (rows[i].index[f] + 1U));
+        begin();
+        table(ram, 8);
+        voice(0, 0x0820, 0x0000, rows[i].lsa, rows[i].lea, 0x0000, rows[i].w10, 0xe000);
+        (void)store(COMMON, 0x020f, W_WORD);
+        keyon(0, 0x0820);
+        if (!frames_are("pitch_steps", finish(), 4096, expect)) {
+            fprintf(stderr, "audio_access_contract: pitch_steps row %zu\n", i);
+            ok = 0;
+        }
+    }
+    return ok;
+}
+
+/* 8-bit loop-off, step 2, LEA 5: bytes 0x10, 0x90, 0x7F at indices 0, 2, 4
+ * expand as byte * 256, then the slot ends and frames are zero. */
+static int check_pcm8_loop_off(void)
+{
+    static const uint16_t ram[] = {0x1020, 0x9040, 0x7f60};
+    static const int16_t expect[] = {4096, 4096, -28672, -28672, 32512, 32512, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    begin();
+    table(ram, 3);
+    voice(0, 0x0810, 0x0000, 0, 5, 0x0000, 0x0800, 0xe000);
+    (void)store(COMMON, 0x020f, W_WORD);
+    keyon(0, 0x0810);
+    return frames_are("pcm8_loop_off", finish(), 4096, expect);
+}
+
+/* int32 sum, one clamp: slots 0-1 (left) at 0x7000 give 32767, slots 2-3
+ * (right) at 0x9000 give -32768; a 0x0200 store to +400 at tick 128 + 3 * 330
+ * = 1118 gives 0,0 from frame 1117 // 512 = 2. Then 0x7000 + 0x7000 + 0x9000
+ * centred is 28672 (a running clamp would give 4095). */
+static int check_mix_clamp(void)
+{
+    static const uint16_t ram[] = {0x7000, 0x9000};
+    static const int16_t expect[] = {32767, -32768, 32767, -32768, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    static const int16_t once[] = {28672, 28672, 28672, 28672};
+    int ok;
+    begin();
+    table(ram, 2);
+    voice(0, 0x0820, 0x0000, 0, 1, 0x0000, 0x0000, 0xff00);
+    voice(1, 0x0820, 0x0000, 0, 1, 0x0000, 0x0000, 0xff00);
+    voice(2, 0x0820, 0x0002, 0, 1, 0x0000, 0x0000, 0xef00);
+    voice(3, 0x0820, 0x0002, 0, 1, 0x0000, 0x0000, 0xef00);
+    (void)store(COMMON, 0x020f, W_WORD);
+    keyon(0, 0x0820);
+    pad(330);
+    (void)store(COMMON, 0x0200, W_WORD);
+    ok = frames_are("mix_clamp", finish(), 4096, expect);
+    begin();
+    table(ram, 2);
+    voice(0, 0x0820, 0x0000, 0, 1, 0x0000, 0x0000, 0xe000);
+    voice(1, 0x0820, 0x0000, 0, 1, 0x0000, 0x0000, 0xe000);
+    voice(2, 0x0820, 0x0002, 0, 1, 0x0000, 0x0000, 0xe000);
+    (void)store(COMMON, 0x020f, W_WORD);
+    keyon(0, 0x0820);
+    return frames_are("mix_clamp_once", finish(), 1024, once) && ok;
+}
+
+/* A store at tick T is visible from frame (T-1)//512, for key-on and key-off.
+ * Key-on: 12 stores (36 ticks), pad(157), k NOPs, KYONEX at 41 + 471 + k.
+ * Key-off: 14 stores (42 ticks, the last clears KYONB), pad(n), k NOPs, then a
+ * KYONEX store at 47 + 3n + k: 1025 silences frame 2, 1024 frame 1. */
+static int check_keyoff_frame(void)
+{
+    static const uint16_t ram[] = {0x1234};
+    static const struct { int off; uint32_t n, k; size_t first; } rows[] = {
+        {0, 157, 0, 0}, {0, 157, 1, 1}, {1, 326, 0, 2}, {1, 325, 2, 1},
+    };
+    int ok = 1;
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; ++i) {
+        int16_t expect[16];
+        for (size_t f = 0; f < 8; ++f) {
+            const int sounding = rows[i].off ? f < rows[i].first : f >= rows[i].first;
+            expect[2 * f] = expect[2 * f + 1] = (int16_t)(sounding ? 0x1234 : 0);
+        }
+        begin();
+        table(ram, 1);
+        voice(0, 0x0820, 0x0000, 0, 1, 0x0000, 0x0000, 0xe000);
+        (void)store(COMMON, 0x020f, W_WORD);
+        if (rows[i].off) {
+            keyon(0, 0x0820);
+            (void)store(REG, 0x0020, W_WORD);
+        }
+        pad(rows[i].n);
+        nops(rows[i].k);
+        keyon(0, rows[i].off ? 0x0020 : 0x0820);
+        if (!frames_are("keyoff_frame", finish(), 4096, expect)) {
+            fprintf(stderr, "audio_access_contract: keyoff_frame row %zu\n", i);
+            ok = 0;
+        }
+    }
+    return ok;
+}
+
+/* Slot 0 (left, normal loop over 8 index-coded words) keeps counting through a
+ * second KYONEX at tick 92 + 3 * 500 = 1592 (frame 3). Slot 1 (right, loop-off
+ * LEA 2) ends after frame 1, stays silent through that KYONEX, is keyed off at
+ * 1598 and restarts at index 0 from the KYONB=1 KYONEX at 1603 + 3 * 330 =
+ * 2593 (frame 5). */
+static int check_keyon_semantics(void)
+{
+    static const uint16_t ram[] = {0x0100, 0x0200, 0x0300, 0x0400, 0x0500, 0x0600, 0x0700, 0x0800};
+    static const int16_t expect[] = {
+        0x0100, 0x0100, 0x0200, 0x0200, 0x0300, 0, 0x0400, 0,
+        0x0500, 0, 0x0600, 0x0100, 0x0700, 0x0200, 0x0800, 0,
+    };
+    begin();
+    table(ram, 8);
+    voice(0, 0x0820, 0x0000, 0, 8, 0x0000, 0x0000, 0xff00);
+    voice(1, 0x0800, 0x0000, 0, 2, 0x0000, 0x0000, 0xef00);
+    (void)store(COMMON, 0x020f, W_WORD);
+    keyon(0, 0x0820);
+    pad(500);
+    keyon(0, 0x0820);
+    (void)store(REG + 0x20U, 0x0000, W_WORD);
+    keyon(1, 0x0000);
+    pad(330);
+    keyon(1, 0x0800);
+    return frames_are("keyon_semantics", finish(), 4096, expect);
+}
+
+/* SLEEP with a looping slot keeps ticks flowing (busy); with a loop-off slot
+ * the advance stops WAITING_FOR_INTERRUPT after the frame that ends it. */
+static int check_busy_waiting(void)
+{
+    static const uint16_t ram[] = {0x1234, 0x5678};
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_audio_read_info info;
+    int ok = 0;
+    for (unsigned loop = 0; loop < 2; ++loop) {
+        begin();
+        table(ram, 2);
+        voice(0, loop ? 0x0820 : 0x0800, 0x0000, 0, 2, 0x0000, 0x0000, 0xe000);
+        (void)store(COMMON, 0x020f, W_WORD);
+        keyon(0, loop ? 0x0820 : 0x0800);
+        emit(0x001b);
+        CHECK(vs_instance_create(AUDIO, &m) == VS_OK);
+        if (!load(m, finish()) || vs_instance_advance(m, 4096, &r) != VS_OK) goto done;
+        if (loop ? r.stop_reason != VS_ADVANCE_STOP_BUDGET_EXHAUSTED || r.consumed_ticks != 4096
+                 : r.stop_reason != VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT || r.consumed_ticks != 1024) {
+            fprintf(stderr, "audio_access_contract: busy loop %u stop %d ticks %llu\n", loop,
+                    (int)r.stop_reason, (unsigned long long)r.consumed_ticks);
+            goto done;
+        }
+        if (!drain(m, &info) || info.frames != r.consumed_ticks / 512U) goto done;
+        for (size_t f = 0; f < info.frames; ++f)
+            if (samples[2 * f] != ((f & 1U) ? 0x5678 : 0x1234) || samples[2 * f + 1] != samples[2 * f]) goto done;
+        (void)vs_instance_destroy(&m);
+    }
+    ok = 1;
+done:
+    if (!ok) fprintf(stderr, "audio_access_contract: busy_waiting failed\n");
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
 typedef struct { const char *name; int (*run)(void); } check_case;
 
 int main(void)
@@ -583,6 +871,14 @@ int main(void)
         {"sndon", check_sndon},
         {"stale_state", check_stale_state},
         {"kyonex_refusal", check_kyonex_refusal},
+        {"gain_truncation", check_gain_truncation},
+        {"pan_disdl", check_pan_disdl},
+        {"pitch_steps", check_pitch_steps},
+        {"pcm8_loop_off", check_pcm8_loop_off},
+        {"mix_clamp", check_mix_clamp},
+        {"keyoff_frame", check_keyoff_frame},
+        {"keyon_semantics", check_keyon_semantics},
+        {"busy_waiting", check_busy_waiting},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;

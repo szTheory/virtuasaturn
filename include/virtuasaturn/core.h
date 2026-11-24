@@ -406,8 +406,9 @@ vs_status vs_instance_copy_video_frame(const vs_instance *instance,
  * pending frame and writes frames * 4 bytes plus out_info, whose first_frame_id
  * counts frames since reset or load. An empty FIFO is VS_OK with frames=0 and
  * the destination untouched. Refusals preserve the FIFO, machine state and both
- * outputs. Samples are idle zeros until slot playback exists; the cadence and
- * FIFO are synthetic policy, not 44.1 kHz hardware timing.
+ * outputs. Samples are the mixed slot output; idle slots give counted zero
+ * frames. The cadence and FIFO are synthetic policy, not 44.1 kHz hardware
+ * timing.
  */
 vs_status vs_instance_audio_read(vs_instance *instance,
                                  int16_t *destination,

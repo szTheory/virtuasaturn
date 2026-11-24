@@ -95,7 +95,9 @@ uint32_t vs_scsp_pending(const vs_scsp *s);
 uint64_t vs_scsp_first_frame_id(const vs_scsp *s);
 /* Copies every pending frame in order as interleaved int16 L,R and empties the FIFO. */
 void vs_scsp_drain(vs_scsp *s, int16_t *destination);
-/* Phase 16 seam: nonzero while slots must keep ticks flowing. Always 0 for now. */
+/* Nonzero while any slot is PLAYING, so a sleeping guest keeps ticks flowing
+ * (D-13); a looping slot therefore never reports WAITING_FOR_INTERRUPT and
+ * hosts bound every advance by its tick budget. */
 int vs_scsp_busy(const vs_scsp *s);
 
 /* Nonzero when address lies inside the sound RAM or register window. */
