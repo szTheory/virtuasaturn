@@ -5,16 +5,16 @@ milestone_name: Guest-driven SCSP audio
 current_phase: 15
 current_phase_name: Audio profile, stream seam and oracle provenance
 status: executing
-stopped_at: Completed 15-02-PLAN.md
-last_updated: "2026-11-23T23:50:56.122Z"
+stopped_at: Completed 15-03-PLAN.md
+last_updated: "2026-11-24T00:15:12.654Z"
 last_activity: 2026-11-23
 last_activity_desc: Phase 15 execution started
-state_head: 9990c7550ea7c0bab5f9924b68111bee8a06a918
+state_head: 30689aa279de0ff5a6fa58641088f93242378978
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 5
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS
 ## Current Position
 
 Phase: 15 (Audio profile, stream seam and oracle provenance) — EXECUTING
-Plan: 4 of 5
+Plan: 5 of 5
 Status: Ready to execute
 Last activity: 2026-11-23 — Phase 15 execution started
 
@@ -51,8 +51,8 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Session Continuity
 
-**Last session:** 2026-11-23T23:50:56.106Z
-**Stopped at:** Completed 15-02-PLAN.md
+**Last session:** 2026-11-24T00:15:12.634Z
+**Stopped at:** Completed 15-03-PLAN.md
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
@@ -64,6 +64,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 | Phase 15 P01 | 13 min | 2 tasks | 11 files |
 | Phase 15 P05 | 9 min | 2 tasks | 6 files |
 | Phase 15 P02 | 9 min | 2 tasks | 4 files |
+| Phase 15 P03 | 18 min | 2 tasks | 8 files |
 
 ## Decisions
 
@@ -71,3 +72,5 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 15]: 15-01: Phase-15 audio unavailable mask 0x3fff is a test-pinned literal, not a public macro; core.c ORs the 14 public bits
 - [Phase 15]: 15-05: profile 5 inherits every profile-4 graphics path through is_graphics_profile; VS_PROFILE_DIRECT_LOAD_GRAPHICS remains on one core.c line (the predicate)
 - [Phase 15]: 15-02: TL bit 4 is recorded as a source-backed nominal -6 dB weight plus a separate model-policy exact halving (0.24 percent / 0.021 dB tolerance); the per-tick order is stated only in api-contract.md
+- [Phase 15]: 15-03: audio admission lives in scripts/sh2_audio_admission.py, loaded lazily for --fixture audio-diagnostic, keeping the builder under its 64 KiB source bound; build evidence names the module for that fixture only
+- [Phase 15]: 15-03: the builder decodes the 23 register stores from the product and requires them to equal manifest audio_scenario.writes, which equals the oracle SCENARIO the vectors are rendered from
