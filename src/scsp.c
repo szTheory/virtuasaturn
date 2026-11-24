@@ -11,10 +11,11 @@
 /* Phase 15 render seam: every frame is idle silence until slot playback exists. */
 static void scsp_push_idle(vs_scsp *s)
 {
-    const uint32_t index = (s->head + s->count) % SCSP_FIFO_FRAMES;
-
-    s->fifo[index][0] = 0;
-    s->fifo[index][1] = 0;
+    /* Unreachable while vs_instance_advance's preflight is the only route here;
+     * the bound keeps the linear index in range and count within one read call. */
+    if (s->count >= SCSP_FIFO_FRAMES) return;
+    s->fifo[s->count][0] = 0;
+    s->fifo[s->count][1] = 0;
     ++s->count;
     ++s->produced;
 }
@@ -51,11 +52,9 @@ uint64_t vs_scsp_first_frame_id(const vs_scsp *s)
 void vs_scsp_drain(vs_scsp *s, int16_t *destination)
 {
     for (uint32_t i = 0; i < s->count; ++i) {
-        const uint32_t index = (s->head + i) % SCSP_FIFO_FRAMES;
-        destination[2U * i] = s->fifo[index][0];
-        destination[2U * i + 1U] = s->fifo[index][1];
+        destination[2U * i] = s->fifo[i][0];
+        destination[2U * i + 1U] = s->fifo[i][1];
     }
-    s->head = 0;
     s->count = 0;
 }
 

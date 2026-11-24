@@ -10,13 +10,14 @@
 
 /*
  * Synthetic frame clock (one frame per VS_AUDIO_TICKS_PER_FRAME consumed ticks),
- * the sub-frame tick carry and a ring FIFO of interleaved left/right frames.
- * produced counts frames since reset or load; count never exceeds the FIFO
- * because vs_instance_advance admits only requests that fit.
+ * the sub-frame tick carry and a linear FIFO of interleaved left/right frames,
+ * held from index 0 because every drain empties it. produced counts frames
+ * since reset or load; count never exceeds the FIFO because vs_instance_advance
+ * admits only requests that fit.
  */
 typedef struct {
     int16_t fifo[VS_AUDIO_FIFO_FRAMES][VS_AUDIO_CHANNELS];
-    uint32_t head, count, carry;
+    uint32_t count, carry;
     uint64_t produced;
 } vs_scsp;
 
