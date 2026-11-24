@@ -115,7 +115,7 @@ def validate_audio_manifest(manifest: dict[str, object], source: bytes, linker: 
     execution = manifest["execution_contract"]
     copy = manifest["audio_scenario"].get("copy")
     counts = ("pre_instructions", "copy_iterations", "body_instructions", "post_instructions")
-    require(execution.get("executed") == "pending_phase_16" and execution.get("terminal") == "bra_self" and
+    require(execution.get("executed") == "active_phase_16" and execution.get("terminal") == "bra_self" and
             execution.get("body_instructions") == 6 and
             execution.get("copy_iterations") == AUDIO_COPY_ITERATIONS and
             all(type(execution.get(name)) is int for name in counts + ("keyon_ordinal",)) and

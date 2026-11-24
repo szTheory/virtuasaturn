@@ -305,6 +305,13 @@ def validate_scenario(scenario):
     require(scenario["terminal"] == "bra_self", "scenario_terminal")
 
 
+def trunc_div(numerator, divisor):
+    """Integer division truncating toward zero (gain_division), never floor: trunc_div(-3, 2) == -1."""
+    require(is_int(numerator) and is_int(divisor) and divisor >= 1, "trunc_div_arguments")
+    quotient = abs(numerator) // divisor
+    return quotient if numerator >= 0 else -quotient
+
+
 def signed16(high, low):
     value = (high << 8) | low
     return value - 0x10000 if value >= 0x8000 else value
@@ -330,7 +337,7 @@ def slot_sample(slot, ram, k):
         value = signed16(ram[sa + 2 * index], ram[sa + 2 * index + 1])
     if slot["tl"] == 16:
         require(value % 2 == 0, "tl_bit4_half_inexact")
-        value = value // 2  # tl_bit4_half: exact integer halving (nominal -6 dB weight)
+        value = trunc_div(value, 2)  # tl_bit4_half: exact integer halving (nominal -6 dB weight)
     return value  # TL=0, EG stub at full level, DISDL=7 and DIPAN=0 are unity (unity_mapping)
 
 
@@ -444,7 +451,7 @@ def build_vectors(cadence=CADENCE_DEFAULT):
     slot_case = {
         "id": "diagnostic_keyon_mix",
         "activation_phase": 16,
-        "status": "pending_phase_16",
+        "status": "active_phase_16",
         "literal_case": {
             "keyon_ordinal": t,
             "idle_prefix_frames": f0,
@@ -468,11 +475,11 @@ def build_vectors(cadence=CADENCE_DEFAULT):
         },
         "derivation": ("Frame f0 = (T-1)//cadence is the first sounding frame (keyon_frame) and outputs sample "
                        "index 0. Frame f0+k is L = R = square16[k mod 128] (slot 0: TL=0, normal loop, LSA=0, "
-                       "LEA=128 exclusive) plus, for k < 128 only, (triangle8[k]*256)//2 (slot 1: "
+                       "LEA=128 exclusive) plus, for k < 128 only, trunc_div(triangle8[k]*256, 2) (slot 1: "
                        "pcm8_expansion, TL bit 4 as exact halving under tl_bit4_half, loop off and silent from "
                        "k=128 under loop_off_silence). DISDL=7, DIPAN=0 and MVOL=Fh are unity; slots sum in "
                        "int32 (mix_sum) and stay within 16384 in magnitude."),
-        "assertion_owner": "phase_16:audio_diagnostic",
+        "assertion_owner": "audio_profile_contract:diagnostic_vector",
     }
     waveforms = {}
     for name in WAVEFORM_ORDER:
@@ -488,7 +495,7 @@ def build_vectors(cadence=CADENCE_DEFAULT):
         "generator": {"script": SCRIPT, "cadence_parameter": cadence,
                       "command": ("python3 -I " + SCRIPT + " --cadence " + str(cadence) +
                                   " --emit-vectors " + VECTORS)},
-        "execution_status": {"stream": "active_phase_15", "slots": "pending_phase_16"},
+        "execution_status": {"stream": "active_phase_15", "slots": "active_phase_16"},
         "cadence": {"ticks_per_frame": cadence, "label": "synthetic policy",
                     "constant": "VS_AUDIO_TICKS_PER_FRAME"},
         "formats": {
@@ -505,17 +512,17 @@ def build_vectors(cadence=CADENCE_DEFAULT):
         "diagnostic_owned_sequence": {
             "source": PROGRAM,
             "symbols": ["audio_tables", "copy_loop", "copy_loop_end", "keyon_store", "audio_code_end"],
-            "execution": "pending_phase_16",
+            "execution": "active_phase_16",
         },
         "evidence_limits": [
             "Claims only relative gain, period, loop position and silence; no absolute amplitude, 44.1 kHz "
             "output timing or DAC level.",
             "The key-on frame, the 8-bit x*256 expansion and the exact TL bit-4 halving are model policy; the "
-            "first two are to be confirmed in Phase 16.",
+            "Phase 16 diagnostic vector observes the first two against the model, not against hardware.",
             "Vectors are generated from formulas and recorded policy, not observed from hardware or any "
             "emulator; they are not hardware truth.",
-            "Stream cases are active in Phase 15; slot cases stay pending until Phase 16 executes the "
-            "diagnostic.",
+            "Stream cases are active from Phase 15; slot cases are executed by audio_profile_contract from "
+            "Phase 16.",
         ],
     }
 
@@ -644,6 +651,15 @@ def check_frame_counts():
     expect_refused(lambda: first_sounding_frame(0, 512), "zero_ordinal")
 
 
+def check_trunc_div():
+    """gain_division truncates toward zero; the negative-odd control shows floor division differs."""
+    expect(trunc_div(-3, 2) == -1 and -3 // 2 == -2, "negative_odd_truncates")
+    expect(trunc_div(3, 2) == 1 and trunc_div(-256, 512) == 0 and trunc_div(0, 4) == 0, "trunc_div_values")
+    expect(trunc_div(-16384, 2) == -16384 // 2, "even_halving_matches_floor")
+    expect_refused(lambda: trunc_div(1, 0), "zero_divisor")
+    expect_refused(lambda: trunc_div(1, -2), "negative_divisor")
+
+
 def check_render_policy():
     t = keyon_ordinal(SCENARIO)
     f0 = (t - 1) // 512
@@ -696,6 +712,7 @@ def self_check(program_path, vectors_path):
     cases = [
         ("waveform_values", check_waveform_values),
         ("frame_counts", check_frame_counts),
+        ("trunc_div", check_trunc_div),
         ("render_policy", check_render_policy),
         ("scenario_consistency", check_scenario_consistency),
         ("vectors_regenerate", lambda: check_vectors_regenerate(vectors_path)),

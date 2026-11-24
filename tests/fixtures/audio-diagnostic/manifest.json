@@ -90,7 +90,7 @@
     }
   },
   "execution_contract": {
-    "executed": "pending_phase_16",
+    "executed": "active_phase_16",
     "terminal": "bra_self",
     "pre_instructions": 6,
     "copy_iterations": 192,
@@ -98,7 +98,7 @@
     "post_instructions": 66,
     "keyon_ordinal": 1224,
     "keyon_symbol": "keyon_store",
-    "guest_behavior": "Writes 0x0200 to 0x25b00400 before any other sound access, copies 192 table words to sound RAM, writes slot 0 and slot 1 registers with one aligned word store each, sets MVOL=Fh, keys on both slots with one KYONEX store at keyon_store, then loops on bra-to-self. Not executed in Phase 15: profile 5 has no SCSP window yet, so its first store would fault."
+    "guest_behavior": "Writes 0x0200 to 0x25b00400 before any other sound access, copies 192 table words to sound RAM, writes slot 0 and slot 1 registers with one aligned word store each, sets MVOL=Fh, keys on both slots with one KYONEX store at keyon_store, then loops on bra-to-self. Executed on profile 5 from Phase 16: audio_profile_contract compares its drained frames with the oracle vectors."
   },
   "audio_scenario": {
     "name": "diagnostic_keyon_mix",
@@ -420,6 +420,6 @@
   "evidence_limits": [
     "Expected frames come from the core-independent oracle and recorded model policy in docs/audio-profile.md; no core output generates them.",
     "Build digests establish identity and reproducibility, not correctness, authenticated tools or public rights.",
-    "Field bit positions are inferred MSB-first from the register layout tables; the key-on frame and 8-bit expansion are model policy to be confirmed in Phase 16."
+    "Field bit positions are inferred MSB-first from the register layout tables; the key-on frame and 8-bit expansion stay model policy, observed by the Phase 16 diagnostic vector against the model, not against hardware."
   ]
 }

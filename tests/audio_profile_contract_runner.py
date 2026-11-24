@@ -64,9 +64,10 @@ CONTRACT_DEADLINE = 10
 
 # Independently pinned literals, not read from the oracle or the core.
 CADENCE = {"ticks_per_frame": 512, "label": "synthetic policy", "constant": "VS_AUDIO_TICKS_PER_FRAME"}
-EXECUTION_STATUS = {"stream": "active_phase_15", "slots": "pending_phase_16"}
+EXECUTION_STATUS = {"stream": "active_phase_15", "slots": "active_phase_16"}
 ORIGIN = "independent_reference_generator_and_recorded_model_policy"
 STREAM_OWNER = "audio_profile_contract:check_partitions"
+SLOT_OWNER = "audio_profile_contract:diagnostic_vector"
 TAP_NAMES = ("tracer_stream", "profile5_identity", "preserved_profiles", "drain_refusals", "partitions",
              "stop_paths", "preflight", "lifecycle", "profile4_inheritance")
 PASS_LINE = b"audio_profile_contract: PASS"
@@ -209,8 +210,9 @@ def validate_vectors_schema(vectors: dict) -> None:
         isinstance(case, dict) and isinstance(case.get("id"), str) for case in slots),
         "vectors_structure:slot_cases")
     for case in slots:
-        require(case.get("activation_phase") == 16 and case.get("status") == "pending_phase_16",
+        require(case.get("activation_phase") == 16 and case.get("status") == "active_phase_16",
                 "vectors_activation:" + case["id"])
+        require(case.get("assertion_owner") == SLOT_OWNER, "vectors_owner:" + case["id"])
 
 
 def dotted(node) -> str | None:
@@ -589,7 +591,11 @@ def provenance_controls(state) -> None:
             (lambda v: v["stream_cases"][0].update(assertion_owner="invented_success"),
              "vectors_owner:partition_regular_4096"),
             (lambda v: v["slot_cases"][0].update(status="active_phase_15"),
-             "vectors_activation:diagnostic_keyon_mix")):
+             "vectors_activation:diagnostic_keyon_mix"),
+            (lambda v: v["slot_cases"][0].update(status="pending_phase_16"),  # the Phase 15 status is refused
+             "vectors_activation:diagnostic_keyon_mix"),
+            (lambda v: v["slot_cases"][0].update(assertion_owner="phase_16:audio_diagnostic"),
+             "vectors_owner:diagnostic_keyon_mix")):
         changed = copy.deepcopy(state.vectors)
         edit(changed)
         expect_rejected(lambda: validate_vectors_schema(changed), predicate)

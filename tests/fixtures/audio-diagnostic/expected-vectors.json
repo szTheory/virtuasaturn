@@ -9,7 +9,7 @@
   },
   "execution_status": {
     "stream": "active_phase_15",
-    "slots": "pending_phase_16"
+    "slots": "active_phase_16"
   },
   "cadence": {
     "ticks_per_frame": 512,
@@ -394,7 +394,7 @@
     {
       "id": "diagnostic_keyon_mix",
       "activation_phase": 16,
-      "status": "pending_phase_16",
+      "status": "active_phase_16",
       "literal_case": {
         "keyon_ordinal": 1224,
         "idle_prefix_frames": 2,
@@ -676,8 +676,8 @@
         "peak_magnitude": 16384,
         "left_equals_right": true
       },
-      "derivation": "Frame f0 = (T-1)//cadence is the first sounding frame (keyon_frame) and outputs sample index 0. Frame f0+k is L = R = square16[k mod 128] (slot 0: TL=0, normal loop, LSA=0, LEA=128 exclusive) plus, for k < 128 only, (triangle8[k]*256)//2 (slot 1: pcm8_expansion, TL bit 4 as exact halving under tl_bit4_half, loop off and silent from k=128 under loop_off_silence). DISDL=7, DIPAN=0 and MVOL=Fh are unity; slots sum in int32 (mix_sum) and stay within 16384 in magnitude.",
-      "assertion_owner": "phase_16:audio_diagnostic"
+      "derivation": "Frame f0 = (T-1)//cadence is the first sounding frame (keyon_frame) and outputs sample index 0. Frame f0+k is L = R = square16[k mod 128] (slot 0: TL=0, normal loop, LSA=0, LEA=128 exclusive) plus, for k < 128 only, trunc_div(triangle8[k]*256, 2) (slot 1: pcm8_expansion, TL bit 4 as exact halving under tl_bit4_half, loop off and silent from k=128 under loop_off_silence). DISDL=7, DIPAN=0 and MVOL=Fh are unity; slots sum in int32 (mix_sum) and stay within 16384 in magnitude.",
+      "assertion_owner": "audio_profile_contract:diagnostic_vector"
     }
   ],
   "diagnostic_owned_sequence": {
@@ -689,12 +689,12 @@
       "keyon_store",
       "audio_code_end"
     ],
-    "execution": "pending_phase_16"
+    "execution": "active_phase_16"
   },
   "evidence_limits": [
     "Claims only relative gain, period, loop position and silence; no absolute amplitude, 44.1 kHz output timing or DAC level.",
-    "The key-on frame, the 8-bit x*256 expansion and the exact TL bit-4 halving are model policy; the first two are to be confirmed in Phase 16.",
+    "The key-on frame, the 8-bit x*256 expansion and the exact TL bit-4 halving are model policy; the Phase 16 diagnostic vector observes the first two against the model, not against hardware.",
     "Vectors are generated from formulas and recorded policy, not observed from hardware or any emulator; they are not hardware truth.",
-    "Stream cases are active in Phase 15; slot cases stay pending until Phase 16 executes the diagnostic."
+    "Stream cases are active from Phase 15; slot cases are executed by audio_profile_contract from Phase 16."
   ]
 }
