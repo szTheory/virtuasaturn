@@ -23,6 +23,8 @@ N-a (18-05, run at most once):
 ctest --test-dir build/native -R '^appkit_audio_smoke$' --output-on-failure --no-tests=error
 ```
 
+N-a was consumed and failed. The owner then approved exactly one renewed N-a run of this same command; see "Renewed N-a" below.
+
 - **N-b** (18-06, installed stage). 18-06 writes the exact command here before its run.
 - **N-c** (18-07, native canonical `./scripts/check.sh`). 18-07 writes the exact command here before its run.
 - **N-d** (18-07, sanitizer canonical `./scripts/check.sh --sanitize`). 18-07 writes the exact command here before its run.
@@ -95,8 +97,8 @@ The JSON block is authoritative for `preflight_fresh.py --check`. A change to an
   "src/host/macos/appkit_host.m": "6a6ef75bfdad24357b21ec8e46d100d2bf642b351294ae51a1f55e4fde1ac2d5",
   "src/host/macos/main.m": "478b8b0afa80b45c59f3399fa9e325428b45800d9638690abafe7c3775bceba9",
   "src/host/macos/audio_sink.h": "1b39e11f6f118b21b3cd6dbd016c56bdc8997156f661acbf881b141812806910",
-  "tests/appkit_audio_smoke.m": "e4a79dfc1874400a50d5aeecd803842fb3430c07d7632ef33b3af22fbd1b6a59",
-  "tests/appkit_audio_runner.py": "623759b663b9d0bddcbec7e182ab6698f47806e12c5555bd87bc47663cea9369",
+  "tests/appkit_audio_smoke.m": "d8476b5ecdd7a3b30bdc1f2c782a1753134ddb43b659cae4f4c1eb156c7ef1bd",
+  "tests/appkit_audio_runner.py": "2c8a6bce976503fc18a9a612654a29756b524d1cdf8be5de0be8e18e3c831f86",
   "tests/audio_reference.h": "a1511708064db3995510170cd987b5ef18238810cce261cc7d272b7a9f9ee6d9",
   "tests/appkit_background_smoke.m": "3f475809eb4757115ea622a3247d3de69e5a59f68b874927efa0a59819276ead",
   "tests/appkit_host_runner.py": "45c4211e637ae047b59a30fe8cbcc0966e30f86668b817a09afb8af2589314ae",
@@ -121,7 +123,7 @@ The JSON block is authoritative for `preflight_fresh.py --check`. A change to an
 - `-N` listed exactly `Test #32: appkit_audio_smoke`.
 - The process check was clean before and after.
 
-**Record.** The retained record is `evidence/N-a/appkit-audio-evidence.json`.
+**Record.** The retained record is `evidence/N-a/run-1-failed/appkit-audio-evidence.json`. It was moved there byte-for-byte before the renewed run, whose record takes `evidence/N-a/appkit-audio-evidence.json`.
 
 **Observed.** Safety held throughout, the probe passed, and the main child failed on its first callback:
 
@@ -154,3 +156,28 @@ The JSON block is authoritative for `preflight_fresh.py --check`. A change to an
 Not observed: the production launch, the refusal children and the synthetic children (the runner fails fast), and the main host's stream identities and engine-vs-pulled comparison.
 
 **Disposition.** The plan stopped for an owner decision. There was no rerun and no source change. A renewed N-a needs explicit owner approval after a reviewed smoke fix and a re-bound preflight.
+
+## Renewed N-a (owner approval 2026-11-25)
+
+**Approval basis.** AUTONOMY.md `## Owner approval — one renewed N-a run, 2026-11-25`:
+
+> After N-a (the first appkit_audio_smoke run) failed once on a defect in the test itself, the owner chose "Fix test, one more run": fix only the test file (input ordering, boolean type, matching self-test record), reproduce the input order headlessly, redo preflight, then run the AppKit host test exactly once more under the same background-only rules. A second failure stops with AUD-13 partly unmet; it authorizes no further native retry of this test.
+
+**Reviewed test-side changes** (commit 835a535). Host, core, `main.m` and `include/` are unchanged; their bound hashes below are the same as for the first run.
+
+- **Input order.** The main child now runs the host to boundary 0, the schedule start (1,048,576 > 0). The host admits its own `{tick 0, buttons 0}` at its first callback, and the core consumes it at tick 0. Only then are the 16 Phase 17 events admitted, at their exact timestamps. The first event is at the current tick. The smoke records `input_admission` and `host_events`, and its argument check requires a start above 0.
+- **JSON booleans.** Every boolean record field now goes through `flag()`, which returns `@YES` or `@NO`. That includes `engine_frames_equal_pulled` and `has_responder`, which were boxed comparisons serialized as integers.
+- **Runner self-test.**
+  - A smoke serialization lint rejects any boxed comparison. It requires every boolean key to be `flag()`, `@YES` or `@NO`, and no other key to be. It rejects the pre-fix smoke source.
+  - `record_types` checks the synthetic records. The synthetic `sample_rate` is now an integer, as the real probe emitted, and the controls carry `opened`/`closed`/`*_moved`.
+- **Headless replica.** `host_audio_sink_contract` case `host_input_order` mirrors `reloadImage`/`pace:`: uneven chunks, a drain after every advance, pulls of at most 512 frames and the refreshFrame predicate, against the core's 16-slot queue.
+  - The old order is refused at tick 0 with VS_LIMIT_EXCEEDED.
+  - The corrected order runs 80 callbacks, 73 of them with a guest frame. Its pulled and float-round-tripped streams are byte-equal to the reference: 10,240 frames, 544 nonzero, peak 16,256.
+  - A scratch mutation that pre-schedules in the corrected path fails the case. The case passes under ASan/UBSan.
+- **Other children re-read.** No further latent defect was found in the main child's later stages, the production launch, the three refusals or the synthetic children. The real first-run probe, controls, scope and reference sections pass `validate_main` when combined with passing stream fields.
+
+**Permitted command.** The N-a command above, exactly once more. Counted unit: one invocation, whatever the outcome. The same background-only rules, prerequisites, process check and evidence rules apply.
+
+**If it fails.** One bounded diagnosis from the retained record, then stop. There is no rerun. AUD-13's native observation is recorded as partly unmet. `appkit_audio_smoke` is not run natively again, including inside N-c or N-d, without a new owner decision. 18-07 must exclude it from, or stop before, those canonical runs.
+
+**If it passes.** N-c and N-d keep their original once-only terms, including the `appkit_audio_smoke` run inside each.
