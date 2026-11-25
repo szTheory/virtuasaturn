@@ -44,6 +44,13 @@ RECORD_MAGIC = 0x56534747  # semantic record at 0x06020400 (v1.2 game)
 CUE_RECORD_MAGIC = 0x56534741  # cue record at 0x06020420 (this fork)
 CUE_IDS = {"collect": 1, "win": 2, "replay": 3}
 CUE_ORDER = ["collect", "win", "replay"]
+# Record rows (docs/audio-profile.md, AUD-15) of class model-policy or inference that this model applies.
+POLICY_ROWS = ("cadence", "keyon_frame", "key_off_frame", "pitch_step", "tl_bit4_half", "level_power_of_two",
+               "gain_division", "rounding", "unity_mapping", "pcm8_expansion", "mix_sum", "mix_saturation",
+               "eg_stub", "loop_end", "loop_off_silence", "kyonex_ended_ignored", "kyonex_latch")
+# Source-class rows the model's register decoding relies on (never a hardware-fidelity claim).
+SOURCE_ROWS = ("disdl_steps", "dipan_steps", "mvol_endpoints", "loop_off_stop", "pcm8_format",
+               "sample_addressing", "byte_order")
 
 
 class OracleError(Exception):
@@ -424,6 +431,76 @@ def check_vectors_file(path):
     return differing
 
 
+# Self-check. Every literal below was worked out by hand from the stated formulas (17-RESEARCH.md
+# section 2 and the comments above); none is produced by calling the function under test, so an
+# oracle regenerated together with its vectors cannot pass by agreeing with itself.
+
+def check_truncation():
+    require(trunc_div(-10001, 2) == -5000 and -10001 // 2 == -5001, "trunc_div_odd_negative")
+    require(trunc_div(10001, 2) == 5000 and trunc_div(-3, 2) == -1 and trunc_div(-1, 4) == 0, "trunc_div_values")
+
+
+def check_samples():
+    collect, win, replay = cue_samples("collect"), cue_samples("win"), cue_samples("replay")
+    require(collect[0] == 12000 and collect[8] == -12000 and collect[48] == 12000 and collect[52] == -12000,
+            "collect_samples")
+    require(win[0] == 6001 and win[8] == -6001 and win[64] == 8001 and win[70] == -8001 and win[128] == 10001,
+            "win_samples")
+    require(replay[0] == 127 and replay[1] == 125 and replay[127] == -127, "replay_samples")
+    require(collect[0] != 0 and win[0] != 0 and replay[0] != 0, "first_sample_nonzero")
+
+
+def check_frames():
+    collect, win, replay = render_cue("collect"), render_cue("win"), render_cue("replay")
+    require(len(collect) == 96 and len(win) == 192 and len(replay) == 64, "frame_counts")
+    require(collect[0] == (12000, 12000) and collect[8] == (-12000, -12000), "collect_frames")
+    require(win[0] == (3000, 6001) and win[8] == (-3000, -6001) and win[64] == (4000, 8001) and
+            win[128] == (5000, 10001), "win_frames")
+    require(replay[0] == (16256, 8128) and replay[63] == (-16000, -8000), "replay_frames")
+
+
+def check_tables():
+    words = table_words()
+    require(len(words) == 352 and words[0] == 0x2EE0 and words[8] == 0xD120 and words[96] == 0x1771 and
+            words[288] == 0x7F7D and words[351] == 0x8381, "table_words")
+
+
+def check_schedule():
+    require(frames_for_ticks(5242880, 512) == 10240 and frames_for_ticks(511, 512) == 0 and
+            frames_for_ticks(512, 512) == 1, "frames_for_ticks")
+    require(CHECKPOINTS[13][0] == "step-13" and CHECKPOINTS[13][4] == 8704 and
+            frames_for_ticks(4456448, 512) == 8704, "window_start_step_13")
+    cues, tuples = rules_checkpoints()
+    require(cues == [None, None, "collect", None, None, None, None, "collect", None, None, "win", None, None,
+                     "replay", None, "collect"], "rule_cues")
+    require(tuples[3] == (0, 1, 1, 0, 32, 1, 1) and tuples[11] == (3, 13, 3, 1, 32, 3, 2) and
+            tuples[16] == (0, 1, 1, 0, 32, 5, 1), "rule_checkpoints")
+
+
+def check_rows():
+    require(len(POLICY_ROWS) == len(set(POLICY_ROWS)) and len(SOURCE_ROWS) == len(set(SOURCE_ROWS)) and
+            not set(POLICY_ROWS) & set(SOURCE_ROWS), "record_row_sets")
+
+
+def self_check():
+    checks = [("truncation", check_truncation), ("samples", check_samples), ("frames", check_frames),
+              ("tables", check_tables), ("schedule", check_schedule), ("rows", check_rows)]
+    print("TAP version 13")
+    print("1.." + str(len(checks)))
+    failed = 0
+    for number, (name, check) in enumerate(checks, 1):
+        try:
+            check()
+        except (OracleError, ValueError, KeyError, IndexError, TypeError) as error:
+            failed += 1
+            print("not ok " + str(number) + " - " + name)
+            print("# " + type(error).__name__ + ": " + str(error))
+        else:
+            print("ok " + str(number) + " - " + name)
+    print("# game oracle self-check: " + ("PASS" if failed == 0 else "FAIL " + str(failed)))
+    return 0 if failed == 0 else 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     action = parser.add_mutually_exclusive_group(required=True)
@@ -431,8 +508,11 @@ def main(argv=None):
     action.add_argument("--check-program", metavar="PATH", help="compare the GENERATED block in PATH")
     action.add_argument("--emit-vectors", metavar="PATH", help="write the expected vectors")
     action.add_argument("--check-vectors", metavar="PATH", help="regenerate and compare the vectors")
+    action.add_argument("--self-check", action="store_true", help="run the TAP self-check")
     args = parser.parse_args(argv)
     try:
+        if args.self_check:
+            return self_check()
         if args.emit_program_block:
             sys.stdout.write(program_block())
         elif args.emit_vectors:
