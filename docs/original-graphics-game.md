@@ -97,3 +97,7 @@ actual bytes, using low-five-bit red, then green, then blue. They add no indepen
 hardware evidence. Native/background and installed acceptance belong to Phase14;
 hardware, scanout, cycle accuracy, normal boot, audio and broader compatibility
 remain unqualified.
+
+Phase 17 forks this guest into a separate audible fixture with guest-owned cues
+on profile 5; see [Original audible four-cell game](original-audio-game.md).
+This fixture, its manifest and its profile-4 pins are unchanged.

@@ -842,3 +842,67 @@ Not run: the canonical native `./scripts/check.sh` and `scripts/check.py`,
 installed_* and AppKit checks (AGENTS.md headless boundary). Phase 18 owns
 them, with the 58 s canonical deadline as its stop condition and the Phase 16
 stage costs in 16-07-SUMMARY.md as its baseline.
+
+## Phase 17 original audible guest delta
+
+Observed, as headless software predicates, by two CTests that are in the
+canonical `scripts/check.py` REQUIRED set from Phase 17. The contract and its
+limits are in [Original audible four-cell game](original-audio-game.md), and the
+owner rows are in the [audio profile record](audio-profile.md)'s executable
+preservation map.
+
+- `original_audio_game_contract`: the audible fork of the v1.2 guest plays
+  guest-owned collect, win and replay cues on slots 8-10 through the public API
+  on profile 5. Across 16 windows and 17 checkpoints, the cue windows equal the
+  oracle's literal frames onset-relative, with the onsets pinned. The regular
+  and irregular partitions give equal evidence. The v1.2 image is preserved on
+  profiles 4 and 5. A test-only consumer writes audio.wav, video.bin and
+  run.json, and the runner recomputes audio-digest.json from the bytes on disk.
+  The four controls fail with their exact codes (`audio_vector_mismatch`,
+  `wav_truncated`, `fifo_full`, `silent_guest`). Reset and reload cases clear
+  sound RAM, registers and the FIFO, and their reruns equal a fresh run. The
+  diagnostic cues are absent. The patched-table run, the host-scripted register
+  replay and the scripted preempt each equal their oracle.
+- `audio_oracle_self_check`: both oracle self-checks and the record-row
+  classes. The game render of each cue equals the slot oracle's simulation of
+  the same register writes, which closes Phase 16 IN-04.
+
+Requirement readings, surfaced for owner acceptance at phase verification
+(REQUIREMENTS.md is unchanged):
+
+1. The literal vectors are onset-relative. The onset is bounded at 16 frames
+   and pinned as an observation (4, 4, 0, 5 and 2 frames); no oracle timing
+   model predicts it.
+2. The WAV header rate 44100 is a playback convention, not hardware or tick
+   timing. The cadence is the synthetic 512 ticks per frame.
+3. `fifo_full` means a consumer that stops draining is refused by the advance
+   preflight at call 33 (131,072 ticks consumed, 256 frames pending) and
+   reports it. It is a consumer-detection control, not a core overflow.
+4. No in-guest preempt pair exists (research C1). The in-guest case is
+   retrigger after ENDED on slot 8 (steps 2 and 7), and preemption is shown by
+   a scripted control on the same register sets.
+5. The lifecycle cases cannot see a surviving ENDED slot, because the guest's
+   key-off clears it; Phase 16 `stale_state` covers that state. The limit is
+   slot-internal only: surviving sound RAM or register bytes are caught by
+   `sound_ram_zero` and `registers_zero`. Reload shares reset's
+   `clear_execution_state` helper, so it is not an independent check.
+6. Comparison with v1.2 uses semantic words 0-6. Word 7, the sample counter,
+   differs by the 2,389 boot ticks, which are recorded only.
+7. The src scan is a lint, not proof. No-recognition rests on the patched-table
+   run and on the host-scripted register replay through
+   `audio_slot_player --script`, which runs no SH-2 guest image.
+8. The headless runner and consumer are a test-only public-API consumer plus a
+   Python runner. `src/headless.c` is not extended (Phase 18 scope).
+9. The silent-guest control is the unmodified v1.2 image on profile 5 (counted
+   zeros), which also shows preservation.
+10. The schedule has 16 steps and 17 checkpoints.
+
+Claim limit: only software predicates are claimed, as agreement with the
+recorded policy and the two project-authored oracles. Audibility, absolute
+level, hardware timing (including 44.1 kHz output timing), DAC output and
+sound-CPU behavior are not claimed.
+
+Not run: the canonical native `./scripts/check.sh` and `scripts/check.py`,
+installed_* and AppKit checks (AGENTS.md headless boundary). Phase 18 owns
+them, with the 58 s canonical deadline as its stop condition and the Phase 17
+stage costs in 17-05-SUMMARY.md as its baseline.

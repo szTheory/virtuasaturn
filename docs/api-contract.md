@@ -774,3 +774,13 @@ audio profile record's executable preservation map, and all four
 `audio_*_contract` CTests are in the canonical `scripts/check.py` REQUIRED set.
 Only relative gain, period, loop position and silence are claimed. Audibility,
 absolute level, hardware timing, DAC output and sound-CPU behavior are not.
+
+## Profile 5 audible game consumer (Phase 17)
+
+Phase 17 changes no public header, function or profile. Its test-only consumer,
+`tests/original_audio_game_consumer.c`, uses only the calls above. It drains
+after every advance, keeps its own tick counter because a refused advance
+writes no result, and uses `vs_instance_reset` and `vs_instance_load_direct`
+for its lifecycle cases. Its arguments, output files, `audio-digest.json`
+fields and the WAV header-rate convention are documented once, in
+[Original audible four-cell game](original-audio-game.md), which Phase 18 reuses.
