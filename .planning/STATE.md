@@ -5,17 +5,17 @@ milestone_name: Guest-driven SCSP audio
 current_phase: 18
 current_phase_name: Installed and host playback qualification
 status: executing
-stopped_at: Completed 18-01-PLAN.md
-last_updated: "2026-11-25T18:49:22.265Z"
+stopped_at: Completed 18-02-PLAN.md
+last_updated: "2026-11-25T19:04:27.617Z"
 last_activity: 2026-11-25
 last_activity_desc: Phase 18 execution started
-state_head: 1a0104fbd51ab05e69e9e4af7f50f25b8809b98d
+state_head: 9311036a834ea4e700470c71596ea0af7d91047a
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 26
-  completed_plans: 19
-  percent: 73
+  completed_plans: 20
+  percent: 75
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS
 ## Current Position
 
 Phase: 18 (Installed and host playback qualification) — EXECUTING
-Plan: 2 of 8
+Plan: 3 of 8
 Status: Ready to execute
 Last activity: 2026-11-25 — Phase 18 execution started
 
-Progress: [███████░░░] 73%
+Progress: [████████░░] 75%
 
 ## Boundaries
 
@@ -51,8 +51,8 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Session Continuity
 
-**Last session:** 2026-11-25T18:49:21.778Z
-**Stopped at:** Completed 18-01-PLAN.md
+**Last session:** 2026-11-25T19:04:27.364Z
+**Stopped at:** Completed 18-02-PLAN.md
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
@@ -80,6 +80,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 | Phase 17 P05 | 10 min | 2 tasks | 8 files |
 | Phase 17 P06 | 7 min | 2 tasks | 6 files |
 | Phase 18 P01 | 10 min | 2 tasks | 3 files |
+| Phase 18 P02 | 12 min | 2 tasks | 3 files |
 
 ## Decisions
 
@@ -124,3 +125,5 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 18]: 18-01: vs_host_audio_advance delegates to vs_host_audio_advance_with_drain(..., vs_host_audio_drain); the drain hook exists only so the contract can prove the refused-retry branch
 - [Phase 18]: 18-01: core_not_ready counts every VS_NOT_READY from vs_instance_advance (a recovered retry adds 1, a refused retry adds 2)
 - [Phase 18]: 18-01: audio_sink.h measures 17,265 bytes (research estimate about 8 KB); 18-04 must use the measured size in the copy-cap inventory
+- [Phase 18]: 18-02: ctest_parallel = 4 by the plan rule (sanitizer -j4/-j3 0.786 <= 0.85; contended installed_consumer inference 31.72 s <= 34 s); projected sanitizer canonical 31.18 s and native 28.37 s (inference, chain-bound); 18-07 applies -j 4
+- [Phase 18]: 18-02: RESOURCE_LOCK groups vs_build_tree, vs_sh2_tracer, vs_appkit_process pinned by test_resource_lock_groups (json-v1 registry, importable check_lock_groups); writer audit found no unlocked writer or AppKit launcher
