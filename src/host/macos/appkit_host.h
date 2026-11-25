@@ -29,6 +29,13 @@ NSData *VSReadImage(NSString *path, NSString **error);
 @property(nonatomic, readonly) vs_status frameStatus;
 /* Finite external guest-time ceiling, used by software automation. Default UINT64_MAX. */
 @property(nonatomic) uint64_t stopAtTick;
+/* Profile-5 audio path (D-01, D-02). Sink and engine counters, keys produced,
+   enqueued, overrun_frames, core_not_ready, pulled, underrun_frames,
+   underrun_events, source_frames, pending, core_next_frame_id, engine_frames,
+   engine_sample_time and render_calls; empty when the profile has no audio. */
+@property(nonatomic, readonly) NSDictionary *audioCounters;
+/* none (profiles 3/4), offline, live or live_failed. */
+@property(nonatomic, readonly) NSString *audioMode;
 - (instancetype)initWithImage:(NSData *)image policy:(VSHostPolicy)policy;
 - (instancetype)initWithImage:(NSData *)image policy:(VSHostPolicy)policy profile:(vs_profile_id)profile background:(BOOL)background;
 - (BOOL)open;

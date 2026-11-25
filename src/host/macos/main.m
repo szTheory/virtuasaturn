@@ -18,13 +18,14 @@ int main(int argc, char **argv) {
                 const char *name=argv[++i];
                 if (!strcmp(name,"graphics")) profile=VS_PROFILE_DIRECT_LOAD_GRAPHICS;
                 else if (!strcmp(name,"legacy")) profile=VS_PROFILE_DIRECT_LOAD;
+                else if (!strcmp(name,"audio")) profile=VS_PROFILE_DIRECT_LOAD_AUDIO;
                 else return 1;
             } else if (!strcmp(argv[i],"--close-after") && i+1<argc) {
                 char *end=NULL; closeAfter=strtod(argv[++i],&end); background=YES;
                 if (!end || *end || !isfinite(closeAfter) || closeAfter<=0 || closeAfter>10) return 1;
             } else return 1;
         }
-        if (!path) { fputs("Usage: virtuasaturn-appkit --image FILE [--profile legacy|graphics] [--automation-background] [--close-after SECONDS]\n",stderr); return 1; }
+        if (!path) { fputs("Usage: virtuasaturn-appkit --image FILE [--profile legacy|graphics|audio] [--automation-background] [--close-after SECONDS]\n",stderr); return 1; }
         NSString *error=nil; NSData *image=VSReadImage(path,&error);
         if (!image) { fprintf(stderr,"VirtuaSaturn: %s\n",error.UTF8String); return 1; }
         if (background && !closeAfter) closeAfter=2;
