@@ -4,17 +4,17 @@ milestone: v1.3
 milestone_name: Guest-driven SCSP audio
 current_phase: 17
 current_phase_name: Original audible guest and headless proof
-status: executing
-stopped_at: Completed 17-04-PLAN.md
-last_updated: "2026-11-25T15:23:28.659Z"
+status: verifying
+stopped_at: Completed 17-05-PLAN.md
+last_updated: "2026-11-25T15:35:50.790Z"
 last_activity: 2026-11-25
 last_activity_desc: Phase 17 execution started
-state_head: f1cc9bbfe5cc93908cb4f17368f5aed8db79bd73
+state_head: 242427863f4f405a94db5a539e8f687e395b0909
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 17
-  completed_plans: 16
+  completed_plans: 17
   percent: 50
 ---
 
@@ -31,7 +31,7 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS
 
 Phase: 17 (Original audible guest and headless proof) — EXECUTING
 Plan: 5 of 5
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-11-25 — Phase 17 execution started
 
 Progress: [█████░░░░░] 50%
@@ -51,8 +51,8 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Session Continuity
 
-**Last session:** 2026-11-25T15:23:28.500Z
-**Stopped at:** Completed 17-04-PLAN.md
+**Last session:** 2026-11-25T15:35:50.615Z
+**Stopped at:** Completed 17-05-PLAN.md
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
@@ -77,6 +77,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 | Phase 17 P02 | 10min | 2 tasks | 7 files |
 | Phase 17 P03 | 8 min | 2 tasks | 2 files |
 | Phase 17 P04 | 11 min | 2 tasks | 2 files |
+| Phase 17 P05 | 10 min | 2 tasks | 8 files |
 
 ## Decisions
 
@@ -114,3 +115,5 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 17]: 17-04: each lifecycle case records the state it interrupted (frames, nonzero frames, last frame, slot +00 words, live zero checks) so during/ENDED is verified, not asserted
 - [Phase 17]: 17-04: the scripted preempt places the key-off triple and replay key-on from the first tick of sounding frame 20; both KYONEX stores are asserted in that frame
 - [Phase 17]: 17-04: the src scan (src/*.c,*.h, lowercased) is a lint, not proof; no-recognition rests on the patched-table run and the host-scripted register replay
+- [Phase 17]: 17-05: D-11 applied: sanitizer ctest stage 50.12 s (> 45 s, load about 12); reload_ended dropped (the other two levers were already in effect); the one rerun measured 41.63 s; no bound raised
+- [Phase 17]: 17-05: Phase 18 risk (inference): canonical sanitizer wall projects to about 61 s against the 58 s deadline (Phase 14 50.37 s + about 4.7 s Phases 15-16 + about 5.9 s Phase 17)
