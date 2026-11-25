@@ -321,7 +321,8 @@ guest's bytes and registers, not the fixture's identity:
   and the game oracle's render; the key-on frames are collect 0, win 1 and
   replay 0. This shows engine independence from the fork's image identity. The
   generated program is not a second hand-written game: it has no game logic,
-  input or video, only the stores, tick-count waits and a final idle loop.
+  input or video, only the stores, the branches over its literal pools and a final
+  idle loop.
 
 The src scan is a lint, not proof. It lowercases `src/*.c` and `src/*.h` and
 refuses the fixture name, "four-cell", the cue-record address, the cue-table

@@ -541,7 +541,8 @@ static int check_kyonex_refusal(void)
     return ok;
 }
 
-/* Reset and reload both clear sound RAM, registers, slot state and the FIFO. */
+/* Reset and reload both clear sound RAM, registers, the init gate and the FIFO.
+   Slot-internal state is covered by audio_fault_contract slot_state_cleared. */
 static int check_stale_state(void)
 {
     vs_instance *m = NULL;
