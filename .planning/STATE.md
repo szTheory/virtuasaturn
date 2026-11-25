@@ -5,16 +5,16 @@ milestone_name: Guest-driven SCSP audio
 current_phase: 18
 current_phase_name: Installed and host playback qualification
 status: executing
-stopped_at: Completed 18-02-PLAN.md
-last_updated: "2026-11-25T19:04:27.617Z"
+stopped_at: Completed 18-03-PLAN.md
+last_updated: "2026-11-25T19:22:27.355Z"
 last_activity: 2026-11-25
 last_activity_desc: Phase 18 execution started
-state_head: 9311036a834ea4e700470c71596ea0af7d91047a
+state_head: 0ecbd3089a9afac380ce910a6b63ae5140eee5e1
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 26
-  completed_plans: 20
+  completed_plans: 21
   percent: 75
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS
 ## Current Position
 
 Phase: 18 (Installed and host playback qualification) — EXECUTING
-Plan: 3 of 8
+Plan: 4 of 8
 Status: Ready to execute
 Last activity: 2026-11-25 — Phase 18 execution started
 
@@ -51,8 +51,8 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Session Continuity
 
-**Last session:** 2026-11-25T19:04:27.364Z
-**Stopped at:** Completed 18-02-PLAN.md
+**Last session:** 2026-11-25T19:22:27.131Z
+**Stopped at:** Completed 18-03-PLAN.md
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
@@ -81,6 +81,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 | Phase 17 P06 | 7 min | 2 tasks | 6 files |
 | Phase 18 P01 | 10 min | 2 tasks | 3 files |
 | Phase 18 P02 | 12 min | 2 tasks | 3 files |
+| Phase 18 P03 | 12 min | 2 tasks | 4 files |
 
 ## Decisions
 
@@ -127,3 +128,6 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 18]: 18-01: audio_sink.h measures 17,265 bytes (research estimate about 8 KB); 18-04 must use the measured size in the copy-cap inventory
 - [Phase 18]: 18-02: ctest_parallel = 4 by the plan rule (sanitizer -j4/-j3 0.786 <= 0.85; contended installed_consumer inference 31.72 s <= 34 s); projected sanitizer canonical 31.18 s and native 28.37 s (inference, chain-bound); 18-07 applies -j 4
 - [Phase 18]: 18-02: RESOURCE_LOCK groups vs_build_tree, vs_sh2_tracer, vs_appkit_process pinned by test_resource_lock_groups (json-v1 registry, importable check_lock_groups); writer audit found no unlocked writer or AppKit launcher
+- [Phase 18]: 18-03: every installed audio child's full record is pinned in AUDIO_RUNS; post-run checks run windows, totals, checkpoints, output in that order so --withheld-input fails as audio_cue_window
+- [Phase 18]: 18-03: PCM is written only after all checks pass (O_EXCL), children must leave stderr empty, and audio_consumer.c is 26,084 B (copy-cap headroom about 6 KB under 262,144, inference)
+- [Phase 18]: 18-03: build-owned temp parent for strict reads not applied; dev path never runs under ctest -j and the installed home must stay outside ROOT/build; 18-06 owns the change
