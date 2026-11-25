@@ -114,6 +114,13 @@ Window k covers frames [2048 + 512k, 2048 + 512k + 512):
 At each checkpoint, semantic words 0-6 and the cue record must equal the oracle's
 literal table. That table is derived from the game rules, not from a run.
 
+One oracle rule differs from the guest, and the difference does not arise on this
+schedule. The oracle cancels opposing direction *edges*: Left and Right both newly
+pressed in one step. The guest cancels opposing *presses*: while Left and Right
+are both held, neither moves, even when only one of them is a new edge. No step of
+the literal schedule holds Left and Right together, so the two rules agree on it.
+A schedule that holds both would need the guest's rule in the oracle.
+
 The vectors in `expected-vectors.json` are onset-relative. A cue window must hold
 zeros, then exactly the oracle's literal frames from the first nonzero frame, then
 zeros. Every other window must be all zero. Every frame outside the windows, which
