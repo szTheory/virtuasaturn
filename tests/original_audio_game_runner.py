@@ -544,7 +544,7 @@ def preservation_controls(fork: dict, p4: dict, p5: dict, oracle) -> int:
 def match_window(stream: list[tuple[int, int]], step: int, start: int, cue) -> int | None:
     """Onset of the window's cue (None when silent) or audio_vector_mismatch:<step>:<frame>:<channel>."""
     window = stream[start:start + WINDOW_FRAMES]
-    require(len(window) == WINDOW_FRAMES, "audio_vector_mismatch:%d:%d:0" % (step, start + len(window)))
+    require(len(window) == WINDOW_FRAMES, "audio_vector_mismatch:%d:%d:L" % (step, start + len(window)))
     onset = next((index for index, frame in enumerate(window) if frame != (0, 0)), None)
     expected = [(0, 0)] * WINDOW_FRAMES
     if cue is not None:
@@ -553,8 +553,8 @@ def match_window(stream: list[tuple[int, int]], step: int, start: int, cue) -> i
         expected[at:at + len(frames)] = frames
         expected = expected[:WINDOW_FRAMES]
     for index, (got, want) in enumerate(zip(window, expected)):
-        for channel in (0, 1):
-            require(got[channel] == want[channel], "audio_vector_mismatch:%d:%d:%d" % (step, start + index, channel))
+        for channel, label in ((0, "L"), (1, "R")):
+            require(got[channel] == want[channel], "audio_vector_mismatch:%d:%d:%s" % (step, start + index, label))
     return onset if cue is not None else None
 
 
@@ -687,6 +687,10 @@ def audio_controls(regular: dict, baseline_p5: dict, vectors: dict, onsets: dict
     flipped = bytearray(wav)
     flipped[start + 4 * sample] ^= 1
     icmt = wav.replace(ICMT_TEXT, b"S" + ICMT_TEXT[1:], 1)
+    # Rule guards: the 3-frame copy is header-consistent (it parses as a 3-frame-shorter stream, so only rule 4
+    # can refuse it), and the 6-byte cut leaves the RIFF size past the file end (rule 1).
+    require(len(parse_wav(resize_wav(wav, frames, -12), frames - 3)) == frames - 3, "invalid_control:rule4")
+    require(u32(wav, 4) + 8 > len(wav[:-6]), "invalid_control:rule1")
     cases = (
         ("wrong_sample", bytes(flipped), run, "audio_vector_mismatch:2:%d:L" % sample),
         ("drop_3_frames", resize_wav(wav, frames, -12), run, "wav_truncated"),  # parse rule 4
