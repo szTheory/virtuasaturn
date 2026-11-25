@@ -12,6 +12,15 @@ first nonzero frame at most ONSET_BOUND frames after the window start. The runne
 writes audio-digest.json beside the regular run's audio.wav and recomputes every
 field from the written WAV, video and run bytes; both partitions must give equal
 per-checkpoint audio, video and semantic digests, frame ids and work totals.
+
+Lifecycle (D-08): reset and load-without-reset, during the collect cue and after its slot
+ENDED with KYONB=1, leave all sound RAM and register bytes zero and an empty FIFO from frame
+id 0, and a rerun equals a fresh run. These cases cannot see a surviving ENDED slot (the
+guest's own key-off clears it); Phase 16's stale_state case covers that. Absence and
+recognition (D-09): no diagnostic table run, slot or SA byte in the game; slot 0/1 words
+zero in every fork run; a patched collect table plays its own render; a host-scripted
+register replay through audio_slot_player (no SH-2 guest image) equals both oracles; a
+scripted preempt equals the slot oracle. The src scan is a lint, not proof.
 """
 from __future__ import annotations
 
@@ -24,11 +33,14 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import struct
 import tempfile
 import types
 
-from audio_profile_contract_runner import check_oracle_source
+from audio_oracle_self_check import TAIL_FRAMES, cue_script
+from audio_profile_contract_runner import check_oracle_source, load_oracle
+from audio_slot_contract_runner import END_FIELDS, load_slot_oracle, player_stream, run_player
 from interaction_record import collect
 from vdp1_diagnostic_contract_runner import (
     Rejected, expect_rejected, load_json_record, require, validate_process,
@@ -87,6 +99,19 @@ LIFECYCLE_FIELDS = ("operation", "tick", "before", "sound_ram_zero", "registers_
 BEFORE_FIELDS = ("frames", "nonzero_frames", "last_frame_nonzero", "sound_ram_zero", "registers_zero", "key_words")
 COLLECT_SLOT = 8
 KYONB = 0x0800  # +00 key-on bit as the host reads it (KYONEX reads 0)
+KYONEX = 0x1000
+PCM8 = 0x0010  # +00 PCM8B
+# Recognition and absence (D-09).
+IMAGE_BASE = 0x06004000  # load address of the direct-load image (VS_DIRECT_LOAD_DEFAULT_ADDRESS)
+GAME_SLOTS = frozenset({8, 9, 10})
+GAME_SA_RANGE = (0x1000, 0x12C0)  # sound RAM bytes 0x1000-0x12BF hold the three cue tables
+RUN_WORDS = 16  # a shared run this long would mean a diagnostic table was copied into the game
+KEY_OFF_TRIPLE = ((8, 0x0000), (9, 0x0000), (10, 0x1010))  # the guest trigger's key-off stores; slot 10's has KYONEX
+PREEMPT_SWITCH = 20  # 0-based sounding frames 0-19 are collect; the key-off and replay key-on land in frame 20
+SRC_TOKENS = ("audio-four-cell-game", "four-cell", "0x06020420", "audio_cue_tables", "56534741")
+HEX64 = re.compile(r"[0-9a-f]{64}")
+SRC_LIMIT = 256 * 1024
+REPOSITORY = Path(__file__).resolve().parent.parent
 DIGEST_NAME = "audio-digest.json"
 CADENCE_LABEL = "synthetic policy"
 HEADER_RATE_LABEL = "playback convention, not hardware or tick timing"
@@ -325,8 +350,9 @@ def run_consumer(args, oracle, name: str, image: Path, profile: int = 5, partiti
         require(not (out / "audio.wav").exists(), "run_record:audio_written")
     require(stdout == "consumer: ok frames=%d\n" % (run["audio"]["frames"] if profile == 5 else 0),
             "consumer_stdout")
-    return {"name": name, "dir": out, "image": image, "profile": profile, "run": run, "wav": wav,
-            "video": read_video(out / "video.bin", len(schedule_rows(schedule)))}
+    names = [row[0] for row in schedule_rows(schedule)]
+    return {"name": name, "dir": out, "image": image, "profile": profile, "run": run, "wav": wav, "names": names,
+            "video": read_video(out / "video.bin", len(names))}
 
 
 def wav_data(wav: bytes, frames: int) -> bytes:
@@ -909,6 +935,279 @@ def lifecycle_controls(case: dict, reference: dict, cue_frames: int) -> int:
     return 2
 
 
+def table_words_at(image: bytes, offset: int, count: int) -> list[int]:
+    data = image[offset:offset + 2 * count]
+    require(offset >= 0 and len(data) == 2 * count, "cue_table_location")
+    return [int.from_bytes(data[index:index + 2], "big") for index in range(0, len(data), 2)]
+
+
+def cue_table_offset(args, oracle, image: bytes) -> int:
+    """The image offset of the audio_cue_tables symbol that admission reports; its bytes are the oracle's tables."""
+    evidence = load_json_record(args.admission, "admission")
+    address = (evidence.get("primary") or {}).get("cue_table_address")
+    require(isinstance(address, str) and re.fullmatch(r"0x[0-9a-f]{8}", address) is not None, "cue_table_location")
+    offset = int(address, 16) - IMAGE_BASE
+    require(offset % 2 == 0 and table_words_at(image, offset, len(oracle.table_words())) == oracle.table_words(),
+            "cue_table_location")
+    return offset
+
+
+def check_table_absence(diagnostic_words: list[int], game_words: list[int]) -> int:
+    """No 16-word run of the diagnostic tables occurs anywhere in the game's cue tables."""
+    runs = {tuple(diagnostic_words[i:i + RUN_WORDS]) for i in range(len(diagnostic_words) - RUN_WORDS + 1)}
+    require(runs and len(game_words) >= RUN_WORDS, "invalid_control:table_runs")
+    for index in range(len(game_words) - RUN_WORDS + 1):
+        require(tuple(game_words[index:index + RUN_WORDS]) not in runs, "diagnostic_table_present")
+    return len(runs)
+
+
+def game_slot_layout(oracle) -> tuple[set[int], list[tuple[int, int]]]:
+    """Slots and sound RAM byte ranges [SA, SA + LEA * sample bytes) of the three cues."""
+    slots, ranges = set(), []
+    for name in oracle.CUE_ORDER:
+        registers = oracle.cue_registers(name)
+        sa, lea = registers["words"][0x02], registers["words"][0x06]
+        slots.add(registers["slot"])
+        ranges.append((sa, sa + lea * (1 if registers["key_on"] & PCM8 else 2)))
+    return slots, ranges
+
+
+def diagnostic_slot_layout(diagnostic) -> tuple[set[int], list[tuple[int, int]]]:
+    slots, ranges = set(), []
+    for slot in diagnostic.SCENARIO["slots"]:
+        sa = int(slot["sa"], 16)
+        slots.add(slot["slot"])
+        ranges.append((sa, sa + slot["lea"] * (1 if slot["pcm8b"] else 2)))
+    return slots, ranges
+
+
+def check_slot_disjoint(game: tuple, diagnostic: tuple) -> None:
+    """Game slots 8-10 and SA bytes 0x1000-0x12BF share no slot and no sound RAM byte with the diagnostic."""
+    game_slots, game_ranges = game
+    diagnostic_slots, diagnostic_ranges = diagnostic
+    ordered = sorted(game_ranges)
+    require(game_slots == GAME_SLOTS and (ordered[0][0], ordered[-1][1]) == GAME_SA_RANGE and
+            all(a[1] == b[0] for a, b in zip(ordered, ordered[1:])), "game_slot_layout")
+    require(not game_slots & diagnostic_slots, "diagnostic_slot_overlap")
+    for low, high in game_ranges:
+        for other_low, other_high in diagnostic_ranges:
+            require(high <= other_low or other_high <= low, "diagnostic_slot_overlap")
+
+
+def check_slot_words(result: dict) -> int:
+    """The host-read slot 0 and 1 register words (the diagnostic's slots) are zero at every checkpoint."""
+    for label, item in zip(result["names"], result["run"]["checkpoints"]):
+        require(all(word == 0 for word in item["slot_words"]), "diagnostic_slot_touched:%s:%s" % (result["name"], label))
+    return len(result["run"]["checkpoints"])
+
+
+def absence_controls(image: bytes, offset: int, diagnostic, oracle, regular: dict) -> int:
+    """A game-table copy with a diagnostic 16-word run spliced in, a diagnostic layout sharing slot 8 or one sound
+    RAM byte, and a run.json copy with a nonzero slot-0 word are each refused with the exact code."""
+    run = diagnostic.table_words()[40:40 + RUN_WORDS]
+    count = len(oracle.table_words())
+    spliced = image[:offset + 64] + b"".join(word.to_bytes(2, "big") for word in run) + image[offset + 64 + 32:]
+    require(len(spliced) == len(image) and spliced != image, "invalid_control:splice")
+    with tempfile.TemporaryDirectory() as scratch:
+        copy = Path(scratch) / "program.bin"
+        copy.write_bytes(spliced)
+        game_words = table_words_at(read_bounded(copy, IMAGE_LIMIT, "fixture"), offset, count)
+        exact_control(lambda: check_table_absence(diagnostic.table_words(), game_words), "diagnostic_table_present")
+        run_json = json.loads(json.dumps(regular["run"]))
+        at = regular["names"].index("step-07")
+        run_json["checkpoints"][at]["slot_words"][0] = 0x0820  # the diagnostic's slot 0 +00 word
+        path = Path(scratch) / "run.json"
+        path.write_bytes(canonical_json(run_json))
+        copied = dict(regular, run=load_json_record(path, "run"))
+        exact_control(lambda: check_slot_words(copied), "diagnostic_slot_touched:%s:step-07" % regular["name"])
+    game = game_slot_layout(oracle)
+    slots, ranges = diagnostic_slot_layout(diagnostic)
+    exact_control(lambda: check_slot_disjoint(game, (slots | {COLLECT_SLOT}, ranges)), "diagnostic_slot_overlap")
+    exact_control(lambda: check_slot_disjoint(game, (slots, ranges + [(0x12BF, 0x12C1)])), "diagnostic_slot_overlap")
+    return 4
+
+
+def patched_table(image: bytes, offset: int, oracle) -> tuple[bytes, list[int]]:
+    """A copy whose collect table (the first 96 table words) holds every collect sample negated."""
+    samples = oracle.cue_samples("collect")
+    require(table_words_at(image, offset, len(samples)) == [value & 0xFFFF for value in samples],
+            "invalid_control:patched_table")
+    patched_samples = [-value for value in samples]
+    data = b"".join((value & 0xFFFF).to_bytes(2, "big") for value in patched_samples)
+    copy = image[:offset] + data + image[offset + len(data):]
+    require(len(copy) == len(image) and copy != image, "invalid_control:patched_table")
+    return copy, patched_samples
+
+
+def check_patched(stream: list[tuple[int, int]], cue: list[tuple[int, int]], onset: int) -> None:
+    """Lifecycle schedule: silence before the A frame, then `cue` from the reference onset, then silence."""
+    start = (LIFECYCLE_SCHEDULE["start"] + LIFECYCLE_SCHEDULE["step"]) // CADENCE
+    try:
+        require(all(frame == (0, 0) for frame in stream[:start]), "recognition_patched_mismatch")
+        got = match_window(stream, "patched", start, cue, len(stream) - start)
+    except Rejected as error:
+        raise Rejected("recognition_patched_mismatch") from error
+    require(got == onset, "recognition_patched_mismatch")
+
+
+def run_patched(args, oracle, image: bytes, offset: int, manifest: dict, reference: dict, onset: int) -> dict:
+    """The patched copy (TemporaryDirectory only, never the admitted product) runs the lifecycle schedule: its
+    collect window plays the oracle's render of the replaced bytes, and nothing but the audio changes."""
+    copy, samples = patched_table(image, offset, oracle)
+    identity = manifest["memory_contract"]["image_identity"]
+    require(hashlib.sha256(copy).hexdigest() != identity["program_bin_sha256"], "recognition_patched_identity")
+    patched_render = [tuple(frame) for frame in oracle.render_cue("collect", samples)]
+    original_render = [tuple(frame) for frame in oracle.render_cue("collect")]
+    require(patched_render != original_render and len(patched_render) == len(original_render),
+            "recognition_patched_mismatch")
+    with tempfile.TemporaryDirectory() as scratch:
+        path = Path(scratch) / "patched-table.bin"
+        path.write_bytes(copy)
+        result = run_consumer(args, oracle, "patched-table", path, schedule=LIFECYCLE_SCHEDULE)
+    stream = lifecycle_stream(result)
+    check_patched(stream, patched_render, onset)
+    for got, want in zip(lifecycle_rows(result), lifecycle_rows(reference)):
+        for field, label in (("semantic_sha256", "words"), ("frame_id", "frame_id"), ("video_sha256", "video"),
+                             ("work", "work")):
+            require(got[field] == want[field], "recognition_patched_mismatch:" + label)
+    # Controls: the patched stream against the unpatched render, and the reference against the patched render.
+    exact_control(lambda: check_patched(stream, original_render, onset), "recognition_patched_mismatch")
+    exact_control(lambda: check_patched(lifecycle_stream(reference), patched_render, onset),
+                  "recognition_patched_mismatch")
+    return result
+
+
+def end_state(end: bytes, code: str) -> dict:
+    match = END_FIELDS.fullmatch(end)
+    require(match is not None, code)
+    ticks, count, stop, fault, _pc, address = match.groups()
+    return {"ticks": int(ticks), "frames": int(count), "stop": stop.decode(), "fault": fault.decode(),
+            "address": address.decode()}
+
+
+def play_script(args, slot, directory: Path, name: str, script, count: int, code: str) -> tuple[list, list]:
+    """One audio_slot_player --script child (10 s deadline through collect, script in the TemporaryDirectory);
+    its frames and end line must equal the slot oracle's simulate of the same stores."""
+    require(1 <= count <= slot.MAX_FRAMES and len(script.ops) <= slot.MAX_OPS, code)
+    text = script.text(name)
+    require(len(text.encode("utf-8")) <= slot.SCRIPT_LIMIT, code)
+    process = run_player(str(args.player), directory, name, text, count)
+    CHILDREN["player"] += 1
+    frames, end = player_stream(process, code)
+    frames = [tuple(frame) for frame in frames]
+    simulated, simulated_end = slot.simulate(script.stores, count)
+    require(end_state(end, code) == simulated_end and simulated_end["stop"] == "budget_exhausted", code)
+    return frames, [tuple(frame) for frame in simulated]
+
+
+def host_register_replay(args, oracle, slot, directory: Path) -> dict[str, int]:
+    """Engine independence: for each cue, the host-scripted register replay of the cue's register writes (no SH-2
+    guest image runs) gives the slot oracle's frames and, from the first nonzero frame, the game oracle's render."""
+    onsets = {}
+    for name in oracle.CUE_ORDER:
+        code = "cue_cross_check_mismatch:player:" + name
+        script = cue_script(oracle, slot, name)
+        render = [tuple(frame) for frame in oracle.render_cue(name)]
+        onset = (script.stores[-1][0] - 1) // slot.CADENCE  # the key-on store's frame
+        frames, simulated = play_script(args, slot, directory, "register-replay-" + name, script,
+                                        onset + len(render) + TAIL_FRAMES, code)
+        require(frames == simulated, code)
+        first = next((index for index, frame in enumerate(frames) if frame != (0, 0)), None)
+        require(first == onset and frames == [(0, 0)] * onset + render + [(0, 0)] * TAIL_FRAMES, code)
+        onsets[name] = onset
+    return onsets
+
+
+def preempt_script(oracle, slot):
+    """Collect and replay set up as the boot hunk does, collect keyed on at sounding frame 0, then the guest
+    trigger's key-off triple and the replay key-on together in sounding frame 20 (17-RESEARCH C1, Pitfall 13)."""
+    collect, replay = oracle.cue_registers("collect"), oracle.cue_registers("replay")
+    table = oracle.table_words()
+    script = slot.Script()
+    script.w(slot.COMMON, slot.INIT_MUTE)
+    for registers in (collect, replay):
+        words = registers["words"]
+        first = (words[0x02] - oracle.SOUND_RAM_TABLE_BASE) // 2
+        count = (words[0x06] if registers["key_on"] & PCM8 else 2 * words[0x06]) // 2
+        for index, word in enumerate(table[first:first + count]):
+            script.w(slot.RAM_BASE + words[0x02] + 2 * index, word)
+    for registers in (collect, replay):
+        for offset in sorted(registers["words"]):
+            script.w(registers["base"] + offset, registers["words"][offset])
+        script.w(registers["base"], registers["key_off"])
+    script.w(slot.COMMON, slot.INIT_FULL)
+    keyon = script.w(collect["base"], collect["key_on"])
+    onset = (keyon - 1) // slot.CADENCE
+    switch = slot.CADENCE * (onset + PREEMPT_SWITCH)  # the last tick of sounding frame 19
+    triple = [oracle.cue_registers(name) for name in oracle.CUE_ORDER]
+    require([(item["slot"], item["key_off"] | (KYONEX if item is triple[-1] else 0)) for item in triple] ==
+            list(KEY_OFF_TRIPLE), "invalid_control:preempt_triple")
+    ordinals = [script.w_at(switch + 3, triple[0]["base"], KEY_OFF_TRIPLE[0][1])]
+    ordinals += [script.w(item["base"], value) for item, (_, value) in zip(triple[1:], KEY_OFF_TRIPLE[1:])]
+    ordinals.append(script.w(replay["base"], replay["key_on"]))
+    # Both KYONEX stores (the slot-10 key-off and the replay key-on) land in sounding frame 20.
+    require(all((ordinal - 1) // slot.CADENCE == onset + PREEMPT_SWITCH for ordinal in ordinals),
+            "invalid_control:preempt_frame")
+    return script, onset
+
+
+def preempt_expected(onset: int, total: int, collect: list, replay: list, switch: int = PREEMPT_SWITCH) -> list:
+    """0-based player frames: collect frames 0..switch-1 at onset.., replay frames 0..63 from onset + switch."""
+    frames = [(0, 0)] * total
+    frames[onset:onset + switch] = collect[:switch]
+    frames[onset + switch:onset + switch + len(replay)] = replay
+    return frames[:total]
+
+
+def check_preempt(frames: list, simulated: list, expected: list) -> None:
+    for index in range(max(len(frames), len(simulated), len(expected))):
+        got = frames[index] if index < len(frames) else None
+        require(got is not None and index < len(simulated) and index < len(expected) and
+                got == simulated[index] == expected[index], "preempt_control_mismatch:%d" % index)
+
+
+def scripted_preempt(args, oracle, slot, directory: Path) -> tuple[int, int]:
+    """The preempt the guest cannot produce (C1), as a host-scripted register replay of the same three register
+    sets: player = slot simulate = collect 0-19 then replay 0-63 from sounding frame 20, every other frame zero.
+    Control: the expectation shifted by one frame fails at the first shifted player frame."""
+    script, onset = preempt_script(oracle, slot)
+    collect = [tuple(frame) for frame in oracle.render_cue("collect")]
+    replay = [tuple(frame) for frame in oracle.render_cue("replay")]
+    total = onset + PREEMPT_SWITCH + len(replay) + TAIL_FRAMES
+    frames, simulated = play_script(args, slot, directory, "register-replay-preempt", script, total,
+                                    "preempt_control_mismatch:%d" % total)
+    check_preempt(frames, simulated, preempt_expected(onset, total, collect, replay))
+    shifted = preempt_expected(onset, total, collect, replay, PREEMPT_SWITCH + 1)
+    exact_control(lambda: check_preempt(frames, simulated, shifted),
+                  "preempt_control_mismatch:%d" % (onset + PREEMPT_SWITCH))
+    return onset, len(script.ops)
+
+
+def scan_sources(root: Path) -> int:
+    """Lint, not proof: src/*.c and src/*.h name no fixture, cue-record address or magic, cue-table symbol and no
+    64-hex-digit run (a digest). The no-recognition claim rests on the patched-table run and the host-scripted
+    register replay; a core could recognize the fixture without naming it."""
+    files = sorted(path for pattern in ("*.c", "*.h") for path in (root / "src").glob(pattern) if path.is_file())
+    require(files, "src_scan_empty")
+    for path in files:
+        label = path.relative_to(root).as_posix()
+        text = read_bounded(path, SRC_LIMIT, "src").decode("utf-8", errors="replace").lower()
+        for token in SRC_TOKENS:
+            require(token not in text, "src_fixture_reference:%s:%s" % (label, token))
+        require(HEX64.search(text) is None, "src_fixture_reference:%s:hex64" % label)
+    return len(files)
+
+
+def src_scan_control(root: Path) -> None:
+    """A temp copy of one src file with the fixture name appended is refused through the same function."""
+    original = root / "src" / "scsp.h"
+    with tempfile.TemporaryDirectory() as scratch:
+        copy = Path(scratch) / "src" / "scsp.h"
+        copy.parent.mkdir()
+        copy.write_bytes(read_bounded(original, SRC_LIMIT, "src") + b"/* audio-four-cell-game */\n")
+        exact_control(lambda: scan_sources(Path(scratch)), "src_fixture_reference:src/scsp.h:audio-four-cell-game")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     for name in ("consumer", "fixture", "manifest", "admission", "oracle", "program", "vectors", "baseline-fixture",
@@ -953,6 +1252,23 @@ def main() -> int:
         fifo = fifo_control(args, oracle)
         reference, lifecycle_onset, lifecycle_runs = run_lifecycle(args, oracle)
         lifecycle_control_count = lifecycle_controls(lifecycle_runs[0], reference, len(oracle.render_cue("collect")))
+        # D-09: diagnostic cues absent (static tables and layout, dynamic slot 0/1 words) and no recognition.
+        diagnostic = load_oracle(args.diagnostic_oracle)
+        slot = load_slot_oracle(args.slot_oracle)
+        image = read_bounded(args.fixture, IMAGE_LIMIT, "fixture")
+        offset = cue_table_offset(args, oracle, image)
+        table_runs = check_table_absence(diagnostic.table_words(),
+                                         table_words_at(image, offset, len(oracle.table_words())))
+        check_slot_disjoint(game_slot_layout(oracle), diagnostic_slot_layout(diagnostic))
+        patched = run_patched(args, oracle, image, offset, manifest, reference, lifecycle_onset)
+        fork_runs = [regular, irregular, reference, *lifecycle_runs, patched]
+        slot_checkpoints = sum(check_slot_words(result) for result in fork_runs)
+        absence_control_count = absence_controls(image, offset, diagnostic, oracle, regular)
+        with tempfile.TemporaryDirectory(prefix="audio-game-register-replay-") as scratch:
+            replay_onsets = host_register_replay(args, oracle, slot, Path(scratch))
+            preempt_onset, preempt_ops = scripted_preempt(args, oracle, slot, Path(scratch))
+        src_files = scan_sources(REPOSITORY)
+        src_scan_control(REPOSITORY)
     except Rejected as error:
         print("original audio game contract failed: " + str(error))
         return 1
@@ -963,7 +1279,14 @@ def main() -> int:
           "(v1.2 profile 5); wav controls=%d (%s); vector controls=%d; partition controls=%d; "
           "preservation controls=%d; digest controls=%d; admission controls=%d (+1 runner control); "
           "lifecycle: %s each leave sound RAM, registers and FIFO zeroed and rerun equal to the fresh run "
-          "(reference collect onset %d); lifecycle controls=%d; consumer children=%d; consumer ticks=%d" % (
+          "(reference collect onset %d); lifecycle controls=%d; absence: no 16-word run of the diagnostic tables "
+          "(%d runs) in the cue tables, slots 8-10 and SA 0x1000-0x12BF disjoint from the diagnostic's, slot 0/1 "
+          "words zero at %d checkpoints of %d fork runs, absence controls=%d; recognition: the patched collect table "
+          "plays its own render (2 controls); host-scripted register replay of %s equals the slot oracle and the "
+          "game render; scripted preempt (%d ops, collect from player frame %d, replay from sounding frame %d) "
+          "equals the slot oracle (1 shifted-frame control); src scan is a lint, not proof (%d files, 1 control): "
+          "no-recognition rests on the patched-table run and the host-scripted register replay; "
+          "consumer children=%d; player children=%d; consumer ticks=%d" % (
               len(stream), len(vectors["windows"]), len(vectors["checkpoints"]),
               ",".join("%d:%d" % item for item in sorted(onsets.items())), run["advance_calls"],
               irregular["run"]["advance_calls"], DIGEST_NAME, digest["pcm_sha256"][:12], fifo["advance_call"],
@@ -971,7 +1294,9 @@ def main() -> int:
               partition_control_count, preservation_control_count, digest_control_count,
               len(REQUIRED_ADMISSION_CONTROLS),
               ",".join("%s@%d" % (item["case"], item["tick"]) for item in lifecycle_runs), lifecycle_onset,
-              lifecycle_control_count, CHILDREN["consumer"], CHILDREN["ticks"]))
+              lifecycle_control_count, table_runs, slot_checkpoints, len(fork_runs), absence_control_count,
+              ",".join("%s@%d" % item for item in replay_onsets.items()), preempt_ops, preempt_onset, PREEMPT_SWITCH,
+              src_files, CHILDREN["consumer"], CHILDREN["player"], CHILDREN["ticks"]))
     return 0
 
 
