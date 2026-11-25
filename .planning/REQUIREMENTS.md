@@ -31,9 +31,9 @@ IDs are distinct from completed milestones. Each maps to one phase. A digest or 
 
 ### Qualification
 
-- [ ] **AUD-12**: One installed/relocated public consumer reproduces the stream and game-audio expectations against the packaged canonical core, reusing the existing package and process controls.
-- [ ] **AUD-13**: The AppKit host drains the FIFO to a playback path; automated runs render offline with no speaker output and no focus change; rendered frames equal produced frames with underrun/overrun counted; live speaker playback remains owner-optional.
-- [ ] **AUD-14**: Native and sanitizer canonical checks pass under unchanged time limits (consolidating duplicate work if needed, never raising a bound without a measured reason); qualification states that speaker audibility, hardware accuracy and sound-CPU behavior are unobserved; stage costs and dispositions are retained.
+- [x] **AUD-12**: One installed/relocated public consumer reproduces the stream and game-audio expectations against the packaged canonical core, reusing the existing package and process controls.
+- [x] **AUD-13**: The AppKit host drains the FIFO to a playback path; automated runs render offline with no speaker output and no focus change; rendered frames equal produced frames with underrun/overrun counted; live speaker playback remains owner-optional.
+- [x] **AUD-14**: Native and sanitizer canonical checks pass under unchanged time limits (consolidating duplicate work if needed, never raising a bound without a measured reason); qualification states that speaker audibility, hardware accuracy and sound-CPU behavior are unobserved; stage costs and dispositions are retained.
 
 ## Future Requirements
 
@@ -67,9 +67,9 @@ IDs are distinct from completed milestones. Each maps to one phase. A digest or 
 | AUD-09 | Phase 17 | Complete |
 | AUD-10 | Phase 17 | Complete |
 | AUD-11 | Phase 17 | Complete |
-| AUD-12 | Phase 18 | Pending |
-| AUD-13 | Phase 18 | Pending |
-| AUD-14 | Phase 18 | Pending |
+| AUD-12 | Phase 18 | Complete |
+| AUD-13 | Phase 18 | Complete |
+| AUD-14 | Phase 18 | Complete |
 
 **Coverage:**
 - v1.3 requirements: 15 total

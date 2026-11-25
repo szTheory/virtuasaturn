@@ -19,7 +19,7 @@ The 15 [requirements](REQUIREMENTS.md) (AUD-01..15) map to Phases 15–18. The s
 - [x] **Phase 15: Audio profile, stream seam and oracle provenance** - Discoverable profile 5 audio contract, partition-invariant consuming drain, source-vs-policy record and a core-independent reference oracle for an original diagnostic. (completed 2026-11-23)
 - [x] **Phase 16: SCSP PCM slot engine** - Guest-programmed sound RAM and slot registers produce bounded PCM playback, pitch, level and saturating mix, with typed faults for unsupported features. (completed 2026-11-25)
 - [x] **Phase 17: Original audible guest and headless proof** - Guest-owned game sound cues with chunk-invariant audio/video/semantic results and sensitive headless WAV/digest evidence. (completed 2026-11-25)
-- [ ] **Phase 18: Installed and host playback qualification** - Packaged-consumer audio proof, background-safe offline host rendering and native/sanitizer acceptance.
+- [x] **Phase 18: Installed and host playback qualification** - Packaged-consumer audio proof, background-safe offline host rendering and native/sanitizer acceptance. (completed 2026-11-25)
 
 ## Phase Details
 
@@ -104,7 +104,7 @@ The in-guest preempt pair is replaced by retrigger-after-ENDED plus a scripted p
   3. Native and sanitizer canonical checks pass under unchanged time limits, consolidating duplicate work where needed and never raising a bound without a measured reason; stage costs and coverage dispositions are retained.
   4. Qualification records state that speaker audibility, hardware accuracy and sound-CPU behavior remain unobserved.
 
-**Plans**: 8/8 plans executed
+**Plans**: 8/8 plans complete
 
 Plans:
 - [x] 18-01-PLAN.md — Tracer: header-only host audio sink, counters/controls/text table, headless sink contract (wave 1)
@@ -145,6 +145,6 @@ Execution order: 15 → 16 → 17 → 18.
 | 15. Audio profile, stream seam and oracle provenance | 5/5 | Complete    | 2026-11-23 |
 | 16. SCSP PCM slot engine | 7/7 | Complete    | 2026-11-25 |
 | 17. Original audible guest and headless proof | 6/6 | Complete    | 2026-11-25 |
-| 18. Installed and host playback qualification | 8/8 | In Progress | - |
+| 18. Installed and host playback qualification | 8/8 | Complete    | 2026-11-25 |
 
 **Coverage:** 15/15 requirements mapped exactly once; no orphaned or duplicate mappings.
