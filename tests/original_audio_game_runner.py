@@ -55,6 +55,7 @@ REQUIRED_ADMISSION_CONTROLS = (
 )) + ("test_detects_same_version_substitute", "test_rejects_malformed_observation_set",
       "test_rejects_nonregular_and_oversized_tool")
 CADENCE = 512  # synthetic policy ticks per frame (VS_AUDIO_TICKS_PER_FRAME), not hardware timing
+ADVANCE_TICKS = 4096  # the consumer's regular advance budget
 WINDOW_FRAMES = 512
 ONSET_BOUND = 16
 VECTORS_LIMIT = 65536  # load_json_record's bound
@@ -71,6 +72,21 @@ SLOT_WORDS = 32  # host-read 16-bit words at 0x25B00000-0x25B0003F (slots 0 and 
 WORK_FIELDS = ("job", "total_cpu_attempts", "total_device_units")
 AUDIO_FIELDS = ("available", "frames", "nonzero_frames", "peak", "first_frame_continuous")
 CONSUMER_DEADLINE = 15
+RUN_KEYS = ("schema_version", "origin", "profile", "partition", "ticks", "advance_calls", "drain_calls", "audio",
+            "checkpoints")
+# Lifecycle (D-08): the guest is ready at tick 501,797; Left at 600,000 moves to cell 0 and A at 800,000 (frame
+# 1562) collects it, so the collect cue sounds frames 1567-1662 (17-RESEARCH section 5, observed). Each case
+# interrupts that schedule at `tick` with vs_instance_reset (then a load) or with vs_instance_load_direct alone,
+# and reruns the whole schedule on the same instance; `phase` names the collect slot's state at the operation.
+LIFECYCLE_SCHEDULE = {"start": 600000, "step": 200000, "buttons": [4, 32], "end": 900000}
+LIFECYCLE_CASES = (("reset_during", "reset", 810000, "during"), ("reset_ended", "reset", 880000, "ended"),
+                   ("reload_during", "reload", 810000, "during"), ("reload_ended", "reload", 880000, "ended"))
+LIFECYCLE_ONSET = 5  # observed frames after the A frame (17-RESEARCH section 5: frames 1567-1662)
+LIFECYCLE_FIELDS = ("operation", "tick", "before", "sound_ram_zero", "registers_zero", "drain_frames",
+                    "drain_first_frame_id")
+BEFORE_FIELDS = ("frames", "nonzero_frames", "last_frame_nonzero", "sound_ram_zero", "registers_zero", "key_words")
+COLLECT_SLOT = 8
+KYONB = 0x0800  # +00 key-on bit as the host reads it (KYONEX reads 0)
 DIGEST_NAME = "audio-digest.json"
 CADENCE_LABEL = "synthetic policy"
 HEADER_RATE_LABEL = "playback convention, not hardware or tick timing"
@@ -231,14 +247,25 @@ def consumer_command(args, image: Path, out: Path, profile: int, partition: str,
             "--buttons", ",".join(str(value) for value in schedule["buttons"]), "--out-dir", str(out)]
 
 
-def check_run_record(run: dict, oracle, profile: int, partition: str) -> None:
+def schedule_rows(schedule: dict) -> list[tuple[str, int]]:
+    """(name, tick) of every consumer checkpoint: each event tick, then end unless end is the last event tick."""
+    ticks = [schedule["start"] + index * schedule["step"] for index in range(len(schedule["buttons"]))]
+    rows = [("step-%02d" % index, tick) for index, tick in enumerate(ticks)]
+    return rows + ([("end", schedule["end"])] if schedule["end"] != ticks[-1] else [])
+
+
+def check_run_record(run: dict, oracle, profile: int, partition: str, schedule: dict | None = None,
+                     lifecycle: bool = False) -> None:
     """Strict shape of the consumer's run.json (values the runner owns are compared here, counts later)."""
+    schedule = schedule or oracle.SCHEDULE
+    rows = schedule_rows(schedule)
     checkpoints = run.get("checkpoints")
     audio = run.get("audio")
-    require(run.get("schema_version") == 1 and run.get("profile") == profile and run.get("partition") == partition and
-            run.get("ticks") == oracle.SCHEDULE["end"] and is_int(run.get("advance_calls"), 1) and
+    require(sorted(run) == sorted(RUN_KEYS + (("lifecycle",) if lifecycle else ())) and
+            run.get("schema_version") == 1 and run.get("profile") == profile and run.get("partition") == partition and
+            run.get("ticks") == schedule["end"] and is_int(run.get("advance_calls"), 1) and
             is_int(run.get("drain_calls")) and isinstance(audio, dict) and
-            isinstance(checkpoints, list) and len(checkpoints) == len(oracle.CHECKPOINTS), "run_record")
+            isinstance(checkpoints, list) and len(checkpoints) == len(rows), "run_record")
     if profile == 5:
         require(sorted(audio) == sorted(AUDIO_FIELDS) and audio["available"] is True and
                 all(is_int(audio[field]) for field in ("frames", "nonzero_frames", "peak")) and
@@ -246,7 +273,7 @@ def check_run_record(run: dict, oracle, profile: int, partition: str) -> None:
     else:
         require(audio == {"available": False}, "run_record:audio_unavailable")
     keys = ["cue", "frame_id", "tick", "words", "work"] + (["slot_words"] if profile == 5 else [])
-    for item, row in zip(checkpoints, oracle.CHECKPOINTS):
+    for item, row in zip(checkpoints, rows):
         require(isinstance(item, dict) and sorted(item) == sorted(keys) and item["tick"] == row[1] and
                 is_int(item["frame_id"]) and int_list(item["words"], 8, 0xFFFFFFFF) and
                 int_list(item["cue"], 3, 0xFFFFFFFF) and isinstance(item["work"], dict) and
@@ -268,18 +295,28 @@ def read_video(path: Path, count: int) -> bytes:
     return data
 
 
-def run_consumer(args, oracle, name: str, image: Path, profile: int = 5, partition: str = "regular") -> dict:
-    """One consumer child on the literal schedule; returns its run record and written bytes."""
+CHILDREN = {"consumer": 0, "player": 0, "ticks": 0}  # children spawned and consumer ticks executed
+
+
+def run_consumer(args, oracle, name: str, image: Path, profile: int = 5, partition: str = "regular",
+                 schedule: dict | None = None, lifecycle: tuple[str, int] | None = None) -> dict:
+    """One consumer child on the literal schedule (or `schedule`), optionally interrupted by a lifecycle
+    operation at a tick and rerun; returns its run record and written bytes (the rerun's, for lifecycle)."""
+    schedule = schedule or oracle.SCHEDULE
     out = evidence_directory(args.out_dir / name)
     for product in ("audio.wav", "video.bin", "run.json", DIGEST_NAME):
         (out / product).unlink(missing_ok=True)
-    process = collect(consumer_command(args, image, out, profile, partition, oracle.SCHEDULE),
+    extra = ["--lifecycle", lifecycle[0], "--at", str(lifecycle[1])] if lifecycle else []
+    process = collect(consumer_command(args, image, out, profile, partition, schedule) + extra,
                       deadline=CONSUMER_DEADLINE)
+    CHILDREN["consumer"] += 1
+    CHILDREN["ticks"] += schedule["end"] + (lifecycle[1] if lifecycle else 0)
     validate_process(process)
     stdout = process["stdout"].decode("utf-8", errors="replace")
-    require(process["return_code"] == 0, "consumer_failed:" + stdout.strip()[:200])
+    require(process["return_code"] == 0,
+            "consumer_failed:%s:%d:%s" % (name, process["return_code"], stdout.strip()[:200]))
     run = load_json_record(out / "run.json", "run")
-    check_run_record(run, oracle, profile, partition)
+    check_run_record(run, oracle, profile, partition, schedule, lifecycle is not None)
     wav = None
     if profile == 5:
         check_audio_counts(run)
@@ -289,7 +326,7 @@ def run_consumer(args, oracle, name: str, image: Path, profile: int = 5, partiti
     require(stdout == "consumer: ok frames=%d\n" % (run["audio"]["frames"] if profile == 5 else 0),
             "consumer_stdout")
     return {"name": name, "dir": out, "image": image, "profile": profile, "run": run, "wav": wav,
-            "video": read_video(out / "video.bin", len(oracle.CHECKPOINTS))}
+            "video": read_video(out / "video.bin", len(schedule_rows(schedule)))}
 
 
 def wav_data(wav: bytes, frames: int) -> bytes:
@@ -541,20 +578,20 @@ def preservation_controls(fork: dict, p4: dict, p5: dict, oracle) -> int:
     return 4
 
 
-def match_window(stream: list[tuple[int, int]], step: int, start: int, cue) -> int | None:
+def match_window(stream: list[tuple[int, int]], step, start: int, cue, length: int = WINDOW_FRAMES) -> int | None:
     """Onset of the window's cue (None when silent) or audio_vector_mismatch:<step>:<frame>:<channel>."""
-    window = stream[start:start + WINDOW_FRAMES]
-    require(len(window) == WINDOW_FRAMES, "audio_vector_mismatch:%d:%d:L" % (step, start + len(window)))
+    window = stream[start:start + length]
+    require(len(window) == length, "audio_vector_mismatch:%s:%d:L" % (step, start + len(window)))
     onset = next((index for index, frame in enumerate(window) if frame != (0, 0)), None)
-    expected = [(0, 0)] * WINDOW_FRAMES
+    expected = [(0, 0)] * length
     if cue is not None:
         frames = cue
         at = onset if onset is not None and onset <= ONSET_BOUND else ONSET_BOUND
         expected[at:at + len(frames)] = frames
-        expected = expected[:WINDOW_FRAMES]
+        expected = expected[:length]
     for index, (got, want) in enumerate(zip(window, expected)):
         for channel, label in ((0, "L"), (1, "R")):
-            require(got[channel] == want[channel], "audio_vector_mismatch:%d:%d:%s" % (step, start + index, label))
+            require(got[channel] == want[channel], "audio_vector_mismatch:%s:%d:%s" % (step, start + index, label))
     return onset if cue is not None else None
 
 
@@ -733,6 +770,7 @@ def fifo_control(args, oracle) -> dict:
         (out / product).unlink(missing_ok=True)
     process = collect(consumer_command(args, args.fixture, out, 5, "regular", oracle.SCHEDULE) +
                       ["--control", "no-drain"], deadline=CONSUMER_DEADLINE)
+    CHILDREN["consumer"] += 1
     validate_process(process)
     require(process["return_code"] == 1, "fifo_control_mismatch:return_code")
     record = parse_fifo_stdout(process["stdout"])
@@ -740,12 +778,135 @@ def fifo_control(args, oracle) -> dict:
             "fifo_control_mismatch:fields")
     for field, value in FIFO_EXPECTED.items():
         require(type(record[field]) is type(value) and record[field] == value, "fifo_control_mismatch:" + field)
+    CHILDREN["ticks"] += record["consumed_ticks"] + ADVANCE_TICKS  # the accepted advances, then the retried budget
     require(not any((out / product).exists() for product in ("audio.wav", "video.bin", "run.json")),
             "fifo_control_mismatch:outputs")
     expect_rejected(lambda: parse_fifo_stdout(b'{"failure":"fifo_full","failure":"fifo_full"}\n'),
                     "fifo_stdout_duplicate_json_key")
     exact_control(lambda: raise_code(record["failure"]), "fifo_full")
     return record
+
+
+def lifecycle_stream(result: dict) -> list[tuple[int, int]]:
+    return parse_wav(result["wav"], LIFECYCLE_SCHEDULE["end"] // CADENCE)
+
+
+def check_lifecycle_reference(reference: dict, oracle) -> int:
+    """The fresh lifecycle-schedule run: silence before the A frame, then the collect cue onset-relative (the
+    observed onset pinned), then silence. At the A tick the record holds the rules' words after Left (cell 0,
+    nothing collected, prior input Left) and no cue; at end the cue record names one collect cue. The semantic
+    record is not compared at end: the guest republishes it only after its redraw, about 146k ticks after the
+    trigger (17-RESEARCH C1), which is past end."""
+    stream = lifecycle_stream(reference)
+    start = (LIFECYCLE_SCHEDULE["start"] + LIFECYCLE_SCHEDULE["step"]) // CADENCE  # the A frame, 1562
+    label = "lifecycle-reference"
+    for index, frame in enumerate(stream[:start]):
+        for channel, name in ((0, "L"), (1, "R")):
+            require(frame[channel] == 0, "audio_vector_mismatch:%s:%d:%s" % (label, index, name))
+    onset = match_window(stream, label, start, [tuple(frame) for frame in oracle.render_cue("collect")],
+                         len(stream) - start)
+    require(onset == LIFECYCLE_ONSET, "lifecycle_mismatch:reference:onset")
+    press, end = reference["run"]["checkpoints"][1:]
+    require(press["words"][:7] == [oracle.RECORD_MAGIC, 1, 0, 0, 0, 0, 4] and
+            press["cue"] == [oracle.CUE_RECORD_MAGIC, 0, 0] and
+            end["cue"] == [oracle.CUE_RECORD_MAGIC, 1, oracle.CUE_IDS["collect"]], "lifecycle_mismatch:reference:words")
+    return onset
+
+
+def lifecycle_rows(result: dict) -> list[dict]:
+    pcm = wav_data(result["wav"], LIFECYCLE_SCHEDULE["end"] // CADENCE)
+    return checkpoint_rows(result["run"], result["video"], pcm, [row[0] for row in schedule_rows(LIFECYCLE_SCHEDULE)])
+
+
+RERUN_FIELDS = (("audio_sha256", "audio"), ("semantic_sha256", "words"), ("words", "words"),
+                ("frame_id", "frame_id"), ("video_sha256", "video"), ("work", "work"))
+
+
+def check_lifecycle_case(result: dict, reference: dict, cue_frames: int) -> None:
+    """One lifecycle case: the run.json lifecycle record is strict; after the operation all sound RAM and
+    register bytes read zero and a drain returns 0 frames from frame id 0 (stale_state:<case>:<field>); the
+    operation really met the named state; and the rerun equals the fresh reference (lifecycle_mismatch)."""
+    case = result["case"]
+    life = result["run"].get("lifecycle")
+    require(isinstance(life, dict) and sorted(life) == sorted(LIFECYCLE_FIELDS) and
+            life["operation"] == result["operation"] and type(life["tick"]) is int and
+            life["tick"] == result["tick"], "lifecycle_record:" + case)
+    before = life["before"]
+    require(isinstance(before, dict) and sorted(before) == sorted(BEFORE_FIELDS) and
+            all(is_int(before[field]) for field in ("frames", "nonzero_frames")) and
+            all(type(before[field]) is bool for field in ("last_frame_nonzero", "sound_ram_zero", "registers_zero")) and
+            int_list(before["key_words"], 32, 0xFFFF), "lifecycle_record:" + case)
+    for field, want in (("sound_ram_zero", True), ("registers_zero", True), ("drain_frames", 0),
+                        ("drain_first_frame_id", 0)):
+        require(type(life[field]) is type(want) and life[field] == want, "stale_state:%s:%s" % (case, field))
+    # The operation met the intended state, and the same zero checks saw the live sound RAM and registers.
+    during = result["phase"] == "during"
+    for field, holds in (
+            ("frames", before["frames"] == result["tick"] // CADENCE),
+            ("sound_ram_zero", before["sound_ram_zero"] is False),
+            ("registers_zero", before["registers_zero"] is False),
+            ("key_words", before["key_words"][COLLECT_SLOT] == KYONB),
+            ("last_frame_nonzero", before["last_frame_nonzero"] is during),
+            ("nonzero_frames", 0 < before["nonzero_frames"] < cue_frames if during else
+             before["nonzero_frames"] == cue_frames)):
+        require(holds, "lifecycle_precondition:%s:%s" % (case, field))
+    try:
+        rows = lifecycle_rows(result)
+    except Rejected as error:
+        raise Rejected("lifecycle_mismatch:%s:audio" % case) from error
+    for got, want in zip(rows, lifecycle_rows(reference)):
+        for field, label in RERUN_FIELDS:
+            require(got[field] == want[field], "lifecycle_mismatch:%s:%s" % (case, label))
+    for got, want in zip(result["run"]["checkpoints"], reference["run"]["checkpoints"]):
+        require(got["slot_words"] == want["slot_words"], "lifecycle_mismatch:%s:words" % case)
+    require(result["wav"] == reference["wav"], "lifecycle_mismatch:%s:audio" % case)
+    require(result["video"] == reference["video"], "lifecycle_mismatch:%s:video" % case)
+    require(all(result["run"][field] == reference["run"][field]
+                for field in ("ticks", "advance_calls", "drain_calls", "audio")), "lifecycle_mismatch:%s:record" % case)
+
+
+def run_lifecycle(args, oracle) -> tuple[dict, int, list[dict]]:
+    """The fresh reference (shared with the patched-table run), then the four reset/reload cases."""
+    reference = run_consumer(args, oracle, "lifecycle-reference", args.fixture, schedule=LIFECYCLE_SCHEDULE)
+    onset = check_lifecycle_reference(reference, oracle)
+    cue_frames = len(oracle.render_cue("collect"))
+    cases = []
+    for case, operation, tick, phase in LIFECYCLE_CASES:
+        require(0 < tick < LIFECYCLE_SCHEDULE["end"], "invalid_control:lifecycle_tick")
+        result = run_consumer(args, oracle, "lifecycle-" + case, args.fixture, schedule=LIFECYCLE_SCHEDULE,
+                              lifecycle=(operation, tick))
+        result.update(case=case, operation=operation, tick=tick, phase=phase)
+        check_lifecycle_case(result, reference, cue_frames)
+        cases.append(result)
+    return reference, onset, cases
+
+
+def lifecycle_controls(case: dict, reference: dict, cue_frames: int) -> int:
+    """Temp copies: a lifecycle run.json with sound_ram_zero false and a rerun WAV with one changed sample are
+    refused with their exact codes; the unchanged copies are accepted."""
+    name = case["case"]
+    with tempfile.TemporaryDirectory() as scratch:
+        run_path, wav_path = Path(scratch) / "run.json", Path(scratch) / "audio.wav"
+        run_path.write_bytes(canonical_json(case["run"]))
+        wav_path.write_bytes(case["wav"])
+
+        def from_copies() -> dict:
+            return dict(case, run=load_json_record(run_path, "run"), wav=read_bounded(wav_path, WAV_LIMIT, "wav"))
+
+        check_lifecycle_case(from_copies(), reference, cue_frames)
+        run = json.loads(json.dumps(case["run"]))
+        run["lifecycle"]["sound_ram_zero"] = False
+        run_path.write_bytes(canonical_json(run))
+        exact_control(lambda: check_lifecycle_case(from_copies(), reference, cue_frames),
+                      "stale_state:%s:sound_ram_zero" % name)
+        run_path.write_bytes(canonical_json(case["run"]))
+        wav = bytearray(case["wav"])
+        at = len(wav) - 4 * (LIFECYCLE_SCHEDULE["end"] // CADENCE - 1580)  # left sample of frame 1580 (in the cue)
+        wav[at] ^= 1
+        wav_path.write_bytes(bytes(wav))
+        exact_control(lambda: check_lifecycle_case(from_copies(), reference, cue_frames),
+                      "lifecycle_mismatch:%s:audio" % name)
+    return 2
 
 
 def main() -> int:
@@ -759,6 +920,8 @@ def main() -> int:
                      "baseline_manifest", "slot_oracle", "diagnostic_oracle", "player"):
             require(getattr(args, name).is_file(), "missing_input:" + name)
         oracle = load_game_oracle(args.oracle)
+        require(schedule_rows(oracle.SCHEDULE) == [(row[0], row[1]) for row in oracle.CHECKPOINTS],
+                "oracle_interface:schedule")
         manifest = load_json_record(args.manifest, "manifest")
         check_provenance(args, oracle, manifest)
         vectors = load_vectors(args.vectors, oracle)
@@ -788,6 +951,8 @@ def main() -> int:
         admission_controls_control(args.admission)
         wav_controls = audio_controls(regular, baseline_p5, vectors, onsets)
         fifo = fifo_control(args, oracle)
+        reference, lifecycle_onset, lifecycle_runs = run_lifecycle(args, oracle)
+        lifecycle_control_count = lifecycle_controls(lifecycle_runs[0], reference, len(oracle.render_cue("collect")))
     except Rejected as error:
         print("original audio game contract failed: " + str(error))
         return 1
@@ -797,13 +962,16 @@ def main() -> int:
           "wav_truncated (drop_3_frames, cut_6_bytes), fifo_full (call %d, %d ticks, %d pending), silent_guest "
           "(v1.2 profile 5); wav controls=%d (%s); vector controls=%d; partition controls=%d; "
           "preservation controls=%d; digest controls=%d; admission controls=%d (+1 runner control); "
-          "consumer children=5" % (
+          "lifecycle: %s each leave sound RAM, registers and FIFO zeroed and rerun equal to the fresh run "
+          "(reference collect onset %d); lifecycle controls=%d; consumer children=%d; consumer ticks=%d" % (
               len(stream), len(vectors["windows"]), len(vectors["checkpoints"]),
               ",".join("%d:%d" % item for item in sorted(onsets.items())), run["advance_calls"],
               irregular["run"]["advance_calls"], DIGEST_NAME, digest["pcm_sha256"][:12], fifo["advance_call"],
               fifo["consumed_ticks"], fifo["pending_frames"], len(wav_controls), ",".join(wav_controls), controls,
               partition_control_count, preservation_control_count, digest_control_count,
-              len(REQUIRED_ADMISSION_CONTROLS)))
+              len(REQUIRED_ADMISSION_CONTROLS),
+              ",".join("%s@%d" % (item["case"], item["tick"]) for item in lifecycle_runs), lifecycle_onset,
+              lifecycle_control_count, CHILDREN["consumer"], CHILDREN["ticks"]))
     return 0
 
 
