@@ -429,6 +429,12 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer.py"
         --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --graphics-public-only)
     set_tests_properties(installed_graphics_public PROPERTIES TIMEOUT 30)
+    # Unregistered development twin of the installed audio consumer (Phase 18 D-08): run headless
+    # by tests/installed_consumer.py --audio-public-only. Registered tests must equal REQUIRED.
+    add_executable(installed_audio_consumer tests/installed/audio_consumer.c)
+    target_link_libraries(installed_audio_consumer PRIVATE virtuasaturn)
+    target_compile_options(installed_audio_consumer PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_dependencies(installed_audio_consumer audio_game_fixture)
     add_test(NAME installed_graphics_contract COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer.py"
         --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --validate graphics_public ${VS_INSTALLED_MODE_ARGUMENT})

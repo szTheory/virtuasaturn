@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Install once, relocate, and exercise a copied public-only C project."""
 import argparse
+import contextlib
 import hashlib
 import json
 import math
@@ -48,6 +49,12 @@ GENERATED = {
 }
 
 
+AUDIO_IMAGE = "fixtures/audio-four-cell-game/program.bin"
+# Phase 17 audio-digest.json pcm_sha256 (the WAV data chunk of the regular profile-5 run).
+PHASE17_PCM_SHA256 = "12e55fe492e8a78ce177ffbfb066e1b236d984f7e1703a77a8760199348c997b"
+AUDIO_PCM_BYTES = 40960
+
+
 def copy_origins(build):
     return {name: build/GENERATED[name] if name in GENERATED else ROOT/name for name in COPY_MANIFEST}
 
@@ -89,6 +96,41 @@ def graphics_public(runner, diagnostic, game, run=None):
                 runs=observations,stages=stages,
                 identities=dict(runner_sha256=sha(runner),diagnostic_sha256=sha(diagnostic),game_sha256=sha(game)))
     validate_graphics(result,result["identities"])
+    return result
+
+
+def audio_public(runner, image, run=None, scratch=None):
+    """Run the compact audio consumer; its PCM must equal the Phase 17 digest literal."""
+    stages = {}
+    def child(label, command):
+        if run is not None:
+            return run(label, command, success=False)
+        then = time.monotonic()
+        p = collect(command, deadline=10)
+        stages[label] = process_record(p,time.monotonic()-then)
+        return p
+    owned = (tempfile.TemporaryDirectory(prefix="vs-audio-public-") if scratch is None else
+             contextlib.nullcontext(scratch))
+    with owned as directory:
+        # A harness-owned output directory outside the repository and build roots.
+        scratch = Path(directory).resolve()
+        require(not within(scratch,ROOT),"audio_scratch_root")
+        out = scratch/"audio.pcm"
+        require(not os.path.lexists(out),"audio_output_exists")
+        p = child("audio_positive",[str(runner),"--game",str(image),"--out",str(out)])
+        require(healthy(p) and not p["stdout_truncated"] and not p["stderr_truncated"],"audio_collection")
+        require(p["stdout"].count(b"\n")==1 and p["stdout"].endswith(b"\n"),"audio_record_line")
+        record = decode(p["stdout"])
+        require(p["return_code"]==0 and record["schema_version"]==1 and
+                record["component"]=="installed-audio-public" and record["status"]=="pass" and
+                record["detail"]=="none" and record["frames"]==10240,"audio_control_positive")
+        pcm = read_regular(out,FILE_CAP)
+        pcm_sha256 = hashlib.sha256(pcm).hexdigest()
+    result = dict(schema_version=1,component="audio-public-evidence",status="pass",
+                  runs=dict(positive=record),stages=stages,
+                  identities=dict(runner_sha256=sha(runner),image_sha256=sha(image)),
+                  pcm_sha256=pcm_sha256,pcm_bytes=len(pcm))
+    require(pcm_sha256==PHASE17_PCM_SHA256 and len(pcm)==AUDIO_PCM_BYTES,"audio_pcm")
     return result
 
 
@@ -533,21 +575,26 @@ def main():
     parser.add_argument("--sanitize",action="store_true")
     parser.add_argument("--inventory-only",action="store_true")
     parser.add_argument("--graphics-public-only",action="store_true")
+    parser.add_argument("--audio-public-only",action="store_true")
     parser.add_argument("--validate",choices=("original_game","graphics_public","appkit_background","all"))
     args=parser.parse_args()
     build=args.build_dir.resolve()
     mode="sanitize" if args.sanitize else "native"
-    if args.inventory_only or args.graphics_public_only:
+    if args.inventory_only or args.graphics_public_only or args.audio_public_only:
         try:
-            result = (dict(status="pass", per_file=FILE_CAP, aggregate=TOTAL_CAP, inputs=inventory(build))
-                      if args.inventory_only else graphics_public(build/"installed_graphics_consumer",
-                          build/GENERATED["diagnostic_image"],build/GENERATED["graphics_image"]))
             if args.inventory_only:
+                result = dict(status="pass", per_file=FILE_CAP, aggregate=TOTAL_CAP, inputs=inventory(build))
                 result["actual"] = sum(item["bytes"] for item in result["inputs"].values())
+            elif args.graphics_public_only:
+                result = graphics_public(build/"installed_graphics_consumer",
+                    build/GENERATED["diagnostic_image"],build/GENERATED["graphics_image"])
+            else:
+                result = audio_public(build/"installed_audio_consumer",build/AUDIO_IMAGE)
             print(json.dumps(result,sort_keys=True))
             return 0
         except Exception as error:
-            print(json.dumps(dict(status="fail", failure=str(error) if type(error) is ValueError else "graphics_harness")))
+            print(json.dumps(dict(status="fail", failure=str(error) if type(error) is ValueError else
+                ("audio_harness" if args.audio_public_only else "graphics_harness"))))
             return 1
     if args.validate:
         try:
