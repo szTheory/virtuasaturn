@@ -99,15 +99,22 @@ if(BUILD_TESTING)
         --original-image "${CMAKE_CURRENT_BINARY_DIR}/fixtures/original-game/program.bin"
         --original-manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-game/manifest.json"
         ${VS_INSTALLED_MODE_ARGUMENT})
-    set_tests_properties(installed_consumer PROPERTIES TIMEOUT 45 FIXTURES_SETUP installed_route)
+    # ctest -j lock groups (Phase 18 D-11); tests/qualification_evidence_contract.py LOCK_GROUPS
+    # pins the membership. vs_build_tree: strict no-follow ancestor walks of build-tree reports
+    # must not overlap the installed route or build-root temporary directories. vs_sh2_tracer:
+    # fixtures/sh2-tracer is rewritten at test time. vs_appkit_process: at most one AppKit
+    # process group runs at a time (the installed route launches the copied AppKit wrapper).
+    set_tests_properties(installed_consumer PROPERTIES TIMEOUT 45 FIXTURES_SETUP installed_route
+        RESOURCE_LOCK "vs_build_tree;vs_appkit_process")
     add_test(NAME installed_copy_contract COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_copy_contract.py"
         --build-dir "${CMAKE_CURRENT_BINARY_DIR}")
-    set_tests_properties(installed_copy_contract PROPERTIES TIMEOUT 10 FIXTURES_REQUIRED installed_route)
+    set_tests_properties(installed_copy_contract PROPERTIES TIMEOUT 10 FIXTURES_REQUIRED installed_route
+        RESOURCE_LOCK vs_build_tree)
     add_test(NAME qualification_evidence_contract COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/qualification_evidence_contract.py"
         --build-dir "${CMAKE_CURRENT_BINARY_DIR}")
-    set_tests_properties(qualification_evidence_contract PROPERTIES TIMEOUT 10)
+    set_tests_properties(qualification_evidence_contract PROPERTIES TIMEOUT 10 RESOURCE_LOCK vs_build_tree)
 
     set(SH2_DIAGNOSTIC_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/sh2-diagnostic")
     set(SH2_DIAGNOSTIC_FIXTURE "${SH2_DIAGNOSTIC_FIXTURE_DIR}/program.bin")
@@ -425,7 +432,8 @@ if(BUILD_TESTING)
     add_test(NAME installed_graphics_contract COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer.py"
         --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --validate graphics_public ${VS_INSTALLED_MODE_ARGUMENT})
-    set_tests_properties(installed_graphics_contract PROPERTIES TIMEOUT 15 FIXTURES_REQUIRED installed_route)
+    set_tests_properties(installed_graphics_contract PROPERTIES TIMEOUT 15 FIXTURES_REQUIRED installed_route
+        RESOURCE_LOCK vs_build_tree)
     if(TARGET appkit_background_smoke)
         add_dependencies(appkit_background_smoke original_graphics_game_fixture original_game_fixture)
     endif()
@@ -499,13 +507,15 @@ if(BUILD_TESTING)
     add_test(NAME original_game_contract COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer.py"
         --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --validate original_game ${VS_INSTALLED_MODE_ARGUMENT})
-    set_tests_properties(original_game_contract PROPERTIES TIMEOUT 15 FIXTURES_REQUIRED installed_route)
+    set_tests_properties(original_game_contract PROPERTIES TIMEOUT 15 FIXTURES_REQUIRED installed_route
+        RESOURCE_LOCK vs_build_tree)
     if(APPLE AND VS_ENABLE_APPKIT)
         add_dependencies(appkit_host_integration original_game_fixture)
         add_test(NAME appkit_background_smoke COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer.py"
             --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --validate appkit_background ${VS_INSTALLED_MODE_ARGUMENT})
-        set_tests_properties(appkit_background_smoke PROPERTIES TIMEOUT 15 FIXTURES_REQUIRED installed_route)
+        set_tests_properties(appkit_background_smoke PROPERTIES TIMEOUT 15 FIXTURES_REQUIRED installed_route
+            RESOURCE_LOCK vs_build_tree)
     endif()
     add_executable(smpc_contract tests/smpc_contract.c)
     target_include_directories(smpc_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -534,19 +544,19 @@ if(BUILD_TESTING)
     add_dependencies(direct_load_contract sh2_tracer_fixture)
     add_test(NAME direct_load_assembled
         COMMAND direct_load_contract --fixture "${SH2_TRACER_FIXTURE}")
-    set_tests_properties(direct_load_assembled PROPERTIES TIMEOUT 10)
+    set_tests_properties(direct_load_assembled PROPERTIES TIMEOUT 10 RESOURCE_LOCK vs_sh2_tracer)
     add_test(NAME sh2_tracer_fixture_contract
         COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
             --output-dir "${SH2_TRACER_FIXTURE_DIR}" --verify --self-test)
-    set_tests_properties(sh2_tracer_fixture_contract PROPERTIES TIMEOUT 10)
+    set_tests_properties(sh2_tracer_fixture_contract PROPERTIES TIMEOUT 10 RESOURCE_LOCK vs_sh2_tracer)
     add_test(NAME headless_tracer_record
         COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/tracer_record.py"
             --runner $<TARGET_FILE:virtuasaturn-headless>
             --fixture "${SH2_TRACER_FIXTURE}"
             --manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/manifest.json")
-    set_tests_properties(headless_tracer_record PROPERTIES TIMEOUT 30)
+    set_tests_properties(headless_tracer_record PROPERTIES TIMEOUT 30 RESOURCE_LOCK vs_sh2_tracer)
 
     add_executable(media_contract tests/media_contract.c)
     target_link_libraries(media_contract PRIVATE virtuasaturn)

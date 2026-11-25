@@ -21,12 +21,74 @@ import zlib
 
 sys.dont_write_bytecode=True
 import installed_consumer as installed
+import interaction_record
 sys.path.insert(0,str(installed.ROOT/"scripts"))
 from check import REQUIRED, validate_required_tests
 
 parser=argparse.ArgumentParser()
 parser.add_argument("--build-dir",required=True,type=Path)
-ARGS=parser.parse_args()
+# Parsed only as a script so check_lock_groups stays importable (18-05 reads the AppKit-ON registry).
+ARGS=parser.parse_args() if __name__=="__main__" else None
+
+# ctest -j lock groups (CMakeLists.txt RESOURCE_LOCK, Phase 18 D-11). A registry holds a subset of
+# these names (AppKit-only tests, tests registered by later plans); every group keeps a member.
+LOCK_GROUPS={
+    "vs_build_tree":frozenset(("installed_consumer","installed_copy_contract","installed_graphics_contract",
+        "original_game_contract","appkit_background_smoke","qualification_evidence_contract",
+        "installed_audio_contract")),
+    "vs_sh2_tracer":frozenset(("direct_load_assembled","sh2_tracer_fixture_contract","headless_tracer_record")),
+    "vs_appkit_process":frozenset(("installed_consumer","appkit_audio_smoke")),
+}
+
+
+def registry_locks(registry):
+    """{test name: RESOURCE_LOCK values} from a decoded `ctest --show-only=json-v1` registry."""
+    installed.require(registry.get("kind")=="ctestInfo" and isinstance(registry.get("tests"),list),"lock_registry")
+    locks={}
+    for test in registry["tests"]:
+        name=test.get("name") if isinstance(test,dict) else None
+        properties=test.get("properties",[]) if isinstance(test,dict) else None
+        installed.require(isinstance(name,str) and name not in locks and isinstance(properties,list),"lock_registry")
+        values=set()
+        for prop in properties:
+            installed.require(isinstance(prop,dict) and isinstance(prop.get("name"),str),"lock_registry")
+            if prop["name"]=="RESOURCE_LOCK":
+                value=prop.get("value")
+                installed.require(isinstance(value,list) and value and all(isinstance(v,str) for v in value),
+                    "lock_registry")
+                values.update(value)
+        locks[name]=frozenset(values)
+    return locks
+
+
+def check_lock_groups(registry):
+    """Each group's holders equal LOCK_GROUPS[group] & registered names (nonempty); no other lock."""
+    locks=registry_locks(registry)
+    for name,values in sorted(locks.items()):
+        unknown=sorted(values-set(LOCK_GROUPS))
+        installed.require(not unknown,"lock_unknown:"+name+":"+",".join(unknown))
+    for group,members in sorted(LOCK_GROUPS.items()):
+        expected=members&set(locks)
+        installed.require(expected,"lock_group_empty:"+group)
+        holders={name for name,values in locks.items() if group in values}
+        installed.require(not expected-holders,"lock_group_missing:"+group+":"+",".join(sorted(expected-holders)))
+        installed.require(not holders-expected,"lock_group_extra:"+group+":"+",".join(sorted(holders-expected)))
+    return locks
+
+
+def ctest_command(build):
+    """The ctest that configured this tree (CMakeCache.txt), else the one on PATH."""
+    try:
+        data=(Path(build)/"CMakeCache.txt").read_bytes()
+    except OSError:
+        data=b""
+    if len(data)<=1<<20:
+        for line in data.decode("utf-8","replace").splitlines():
+            if line.startswith("CMAKE_CTEST_COMMAND:INTERNAL="):
+                return line.split("=",1)[1]
+    found=shutil.which("ctest")
+    installed.require(found,"lock_registry_ctest")
+    return found
 
 
 def sha(data):
@@ -340,6 +402,44 @@ class QualificationEvidence(unittest.TestCase):
         self.write();self.validate()
         flags.write_text("mismatched flags")
         with self.assertRaisesRegex(ValueError,"evidence_core_flags"):self.validate()
+
+
+class ResourceLockGroups(unittest.TestCase):
+    """Registry-only drift control: lists the CTest registry and never runs a test."""
+    def test_resource_lock_groups(self):
+        p=interaction_record.collect([ctest_command(ARGS.build_dir),"--test-dir",str(ARGS.build_dir),
+            "--show-only=json-v1"],deadline=10)
+        self.assertTrue(p["reaped"] and not p["timed_out"] and not p["error"] and p["return_code"]==0 and
+            not p["stdout_truncated"] and not p["stderr_truncated"],
+            {key:p[key] for key in ("return_code","timed_out","error","reaped","stdout_truncated","stderr_truncated")})
+        registry=installed.decode(p["stdout"])
+        locks=check_lock_groups(registry)
+        self.assertIn("vs_build_tree",locks["qualification_evidence_contract"])
+        member=sorted(LOCK_GROUPS["vs_build_tree"]&set(locks))[0]
+        outsider=sorted(set(locks)-set().union(*LOCK_GROUPS.values()))[0]
+        def mutated(change):
+            copied=copy.deepcopy(registry)
+            for test in copied["tests"]:
+                change(test)
+            return copied
+        def drop(test):
+            # A member loses vs_build_tree; any other lock it holds (vs_appkit_process) stays.
+            if test["name"]!=member:return
+            for prop in test["properties"]:
+                if prop["name"]=="RESOURCE_LOCK":prop["value"]=[v for v in prop["value"] if v!="vs_build_tree"]
+            test["properties"]=[prop for prop in test["properties"] if prop["name"]!="RESOURCE_LOCK" or prop["value"]]
+        def gain(lock):
+            def change(test):
+                if test["name"]==outsider:test.setdefault("properties",[]).append(dict(name="RESOURCE_LOCK",value=[lock]))
+            return change
+        controls=[(mutated(drop),"^lock_group_missing:vs_build_tree:"+member+"$"),
+            (mutated(gain("vs_sh2_tracer")),"^lock_group_extra:vs_sh2_tracer:"+outsider+"$"),
+            (mutated(gain("vs_unlisted")),"^lock_unknown:"+outsider+":vs_unlisted$"),
+            (dict(registry,tests=[t for t in registry["tests"] if t["name"] not in LOCK_GROUPS["vs_sh2_tracer"]]),
+                "^lock_group_empty:vs_sh2_tracer$")]
+        for changed,reason in controls:
+            with self.subTest(reason=reason),self.assertRaisesRegex(ValueError,reason):check_lock_groups(changed)
+        self.assertEqual(check_lock_groups(registry),locks)
 
 
 if __name__=="__main__":
