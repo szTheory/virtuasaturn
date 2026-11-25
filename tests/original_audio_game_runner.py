@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Original audible four-cell game contract (Phase 17, AUD-09/AUD-11).
+"""Original audible four-cell game contract (Phase 17, AUD-09/AUD-10/AUD-11).
 
 Lints and executes the fork's stdlib oracle (never imports it), checks the fork's
 GENERATED table block, cue-table digest, product identity and admission evidence,
 runs the test-only public-API consumer on profile 5 with the oracle's literal
-schedule, parses its WAV strictly and matches cue windows frame for frame against
-the oracle's literal render. Vectors are onset-relative: a cue window holds zeros,
+schedule under the regular (4096) and irregular (1/17/997/4096/211) partitions,
+parses each WAV strictly and matches cue windows frame for frame against the
+oracle's literal render. Vectors are onset-relative: a cue window holds zeros,
 then exactly the oracle's frames from the first nonzero frame, then zeros, with the
-first nonzero frame at most ONSET_BOUND frames after the window start.
+first nonzero frame at most ONSET_BOUND frames after the window start. The runner
+writes audio-digest.json beside the regular run's audio.wav and recomputes every
+field from the written WAV, video and run bytes; both partitions must give equal
+per-checkpoint audio, video and semantic digests, frame ids and work totals.
 """
 from __future__ import annotations
 
@@ -18,6 +22,7 @@ sys.dont_write_bytecode = True
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import struct
 import tempfile
@@ -61,6 +66,14 @@ ICMT_TEXT = (b"synthetic cadence 512 ticks/frame; header rate 44100 is a playbac
              b"not hardware or tick timing")
 FMT_FIELDS = (("format", 1), ("channels", 2), ("sample_rate", WAV_RATE), ("byte_rate", WAV_RATE * 4),
               ("block_align", 4), ("bits_per_sample", 16))
+FRAME_BYTES = 320 * 224 * 2  # one copied RGB555 frame per checkpoint in video.bin
+SLOT_WORDS = 32  # host-read 16-bit words at 0x25B00000-0x25B0003F (slots 0 and 1), profile 5 only
+WORK_FIELDS = ("job", "total_cpu_attempts", "total_device_units")
+AUDIO_FIELDS = ("available", "frames", "nonzero_frames", "peak", "first_frame_continuous")
+CONSUMER_DEADLINE = 15
+DIGEST_NAME = "audio-digest.json"
+CADENCE_LABEL = "synthetic policy"
+HEADER_RATE_LABEL = "playback convention, not hardware or tick timing"
 
 
 def read_bounded(path: Path, limit: int, kind: str) -> bytes:
@@ -197,31 +210,275 @@ def admission_controls_control(path: Path) -> None:
                         "admission_controls_mismatch")
 
 
-def run_consumer(args, oracle, name: str) -> tuple[dict, list[tuple[int, int]]]:
-    schedule = oracle.SCHEDULE
-    out = args.out_dir / name
-    out.mkdir(parents=True, exist_ok=True)
-    for product in ("audio.wav", "run.json"):
+def is_int(value, low: int = 0, high: int = 2 ** 64 - 1) -> bool:
+    return type(value) is int and low <= value <= high
+
+
+def int_list(value, count: int, high: int) -> bool:
+    return isinstance(value, list) and len(value) == count and all(is_int(item, 0, high) for item in value)
+
+
+def evidence_directory(path: Path) -> Path:
+    """Create a runner-owned output directory; a symlinked directory is refused before any write."""
+    path.mkdir(parents=True, exist_ok=True)
+    require(not path.is_symlink() and path.is_dir(), "evidence_directory:" + path.name)
+    return path
+
+
+def consumer_command(args, image: Path, out: Path, profile: int, partition: str, schedule: dict) -> list[str]:
+    return [str(args.consumer), "--fixture", str(image), "--profile", str(profile), "--partition", partition,
+            "--start", str(schedule["start"]), "--step", str(schedule["step"]), "--end", str(schedule["end"]),
+            "--buttons", ",".join(str(value) for value in schedule["buttons"]), "--out-dir", str(out)]
+
+
+def check_run_record(run: dict, oracle, profile: int, partition: str) -> None:
+    """Strict shape of the consumer's run.json (values the runner owns are compared here, counts later)."""
+    checkpoints = run.get("checkpoints")
+    audio = run.get("audio")
+    require(run.get("schema_version") == 1 and run.get("profile") == profile and run.get("partition") == partition and
+            run.get("ticks") == oracle.SCHEDULE["end"] and is_int(run.get("advance_calls"), 1) and
+            is_int(run.get("drain_calls")) and isinstance(audio, dict) and
+            isinstance(checkpoints, list) and len(checkpoints) == len(oracle.CHECKPOINTS), "run_record")
+    if profile == 5:
+        require(sorted(audio) == sorted(AUDIO_FIELDS) and audio["available"] is True and
+                all(is_int(audio[field]) for field in ("frames", "nonzero_frames", "peak")) and
+                type(audio["first_frame_continuous"]) is bool, "run_record:audio")
+    else:
+        require(audio == {"available": False}, "run_record:audio_unavailable")
+    keys = ["cue", "frame_id", "tick", "words", "work"] + (["slot_words"] if profile == 5 else [])
+    for item, row in zip(checkpoints, oracle.CHECKPOINTS):
+        require(isinstance(item, dict) and sorted(item) == sorted(keys) and item["tick"] == row[1] and
+                is_int(item["frame_id"]) and int_list(item["words"], 8, 0xFFFFFFFF) and
+                int_list(item["cue"], 3, 0xFFFFFFFF) and isinstance(item["work"], dict) and
+                sorted(item["work"]) == sorted(WORK_FIELDS) and all(is_int(item["work"][f]) for f in WORK_FIELDS) and
+                (profile != 5 or int_list(item["slot_words"], SLOT_WORDS, 0xFFFF)), "run_record:" + row[0])
+
+
+def check_audio_counts(run: dict) -> None:
+    """Profile 5: floor(ticks / cadence) frames drained, and every drain continued the previous frame id."""
+    audio = run["audio"]
+    require(audio["frames"] == run["ticks"] // CADENCE, "frame_count_mismatch")
+    require(audio["first_frame_continuous"] is True, "first_frame_discontinuity")
+
+
+def read_video(path: Path, count: int) -> bytes:
+    """video.bin is exactly one copied frame per checkpoint."""
+    data = read_bounded(path, count * FRAME_BYTES, "video")
+    require(len(data) == count * FRAME_BYTES, "video_length")
+    return data
+
+
+def run_consumer(args, oracle, name: str, image: Path, profile: int = 5, partition: str = "regular") -> dict:
+    """One consumer child on the literal schedule; returns its run record and written bytes."""
+    out = evidence_directory(args.out_dir / name)
+    for product in ("audio.wav", "video.bin", "run.json", DIGEST_NAME):
         (out / product).unlink(missing_ok=True)
-    process = collect([str(args.consumer), "--fixture", str(args.fixture), "--profile", "5",
-                       "--partition", "regular", "--start", str(schedule["start"]),
-                       "--step", str(schedule["step"]), "--end", str(schedule["end"]),
-                       "--buttons", ",".join(str(value) for value in schedule["buttons"]),
-                       "--out-dir", str(out)], deadline=15)
+    process = collect(consumer_command(args, image, out, profile, partition, oracle.SCHEDULE),
+                      deadline=CONSUMER_DEADLINE)
     validate_process(process)
     stdout = process["stdout"].decode("utf-8", errors="replace")
     require(process["return_code"] == 0, "consumer_failed:" + stdout.strip()[:200])
     run = load_json_record(out / "run.json", "run")
-    expected_frames = oracle.frames_for_ticks(schedule["end"], CADENCE)
-    checkpoints = run.get("checkpoints")
-    require(run.get("schema_version") == 1 and run.get("profile") == 5 and run.get("partition") == "regular" and
-            run.get("ticks") == schedule["end"] and run.get("frames") == expected_frames and
-            isinstance(checkpoints, list) and len(checkpoints) == len(oracle.CHECKPOINTS) and
-            [item.get("tick") if isinstance(item, dict) else None for item in checkpoints] ==
-            [row[1] for row in oracle.CHECKPOINTS], "run_record")
-    require(stdout == "consumer: ok frames=%d\n" % expected_frames, "consumer_stdout")
-    stream = parse_wav(read_bounded(out / "audio.wav", WAV_LIMIT, "wav"), run["ticks"] // CADENCE)
-    return run, stream
+    check_run_record(run, oracle, profile, partition)
+    wav = None
+    if profile == 5:
+        check_audio_counts(run)
+        wav = read_bounded(out / "audio.wav", WAV_LIMIT, "wav")
+    else:
+        require(not (out / "audio.wav").exists(), "run_record:audio_written")
+    require(stdout == "consumer: ok frames=%d\n" % (run["audio"]["frames"] if profile == 5 else 0),
+            "consumer_stdout")
+    return {"name": name, "dir": out, "image": image, "profile": profile, "run": run, "wav": wav,
+            "video": read_video(out / "video.bin", len(oracle.CHECKPOINTS))}
+
+
+def wav_data(wav: bytes, frames: int) -> bytes:
+    """The data chunk of a WAV that parses strictly (it is the last chunk and has no pad)."""
+    parse_wav(wav, frames)
+    return wav[len(wav) - 4 * frames:]
+
+
+def segment_stats(pcm: bytes) -> dict:
+    samples = struct.unpack("<%dh" % (len(pcm) // 2), pcm)
+    pairs = list(zip(samples[0::2], samples[1::2]))
+    onset = next((index for index, frame in enumerate(pairs) if frame != (0, 0)), None)
+    return {"onset": onset, "peak": max((abs(value) for value in samples), default=0),
+            "nonzero_frames": sum(1 for frame in pairs if frame != (0, 0))}
+
+
+def checkpoint_rows(run: dict, video: bytes, pcm: bytes | None, names: list[str]) -> list[dict]:
+    """Per checkpoint: semantic digest (8 record words + 3 cue words), the copied frame's digest, frame id,
+    work totals and, on profile 5, the audio drained since the previous checkpoint (frames
+    [previous_tick // cadence, tick // cadence)) with its digest, onset, peak and nonzero frames."""
+    rows, previous = [], 0
+    for index, (name, item) in enumerate(zip(names, run["checkpoints"])):
+        row = {"name": name, "tick": item["tick"], "frame_id": item["frame_id"], "work": item["work"],
+               "words": item["words"],
+               "semantic_sha256": hashlib.sha256(struct.pack(">8I3I", *item["words"], *item["cue"])).hexdigest(),
+               "video_sha256": hashlib.sha256(video[index * FRAME_BYTES:(index + 1) * FRAME_BYTES]).hexdigest()}
+        if pcm is not None:
+            stop = item["tick"] // CADENCE
+            segment = pcm[4 * previous:4 * stop]
+            row.update(segment_first_frame=previous, segment_frames=stop - previous,
+                       audio_sha256=hashlib.sha256(segment).hexdigest(), **segment_stats(segment))
+            previous = stop
+        rows.append(row)
+    return rows
+
+
+DIGEST_ROW_FIELDS = ("name", "tick", "frame_id", "segment_first_frame", "segment_frames", "onset", "peak",
+                     "nonzero_frames", "audio_sha256", "video_sha256", "semantic_sha256")
+
+
+def digest_document(wav: bytes, video: bytes, run: dict, image: bytes, oracle) -> dict:
+    """audio-digest.json, recomputed from the WAV and video bytes (and run.json words), never from the
+    consumer's own counts: frames come from the data chunk, the rate from the fmt chunk."""
+    frames = oracle.SCHEDULE["end"] // CADENCE
+    pcm = wav_data(wav, frames)
+    rows = checkpoint_rows(run, video, pcm, [row[0] for row in oracle.CHECKPOINTS])
+    stats = segment_stats(pcm)
+    return {
+        "schema_version": 1,
+        "image_sha256": hashlib.sha256(image).hexdigest(),
+        "profile": 5,
+        "cadence": {"ticks_per_frame": CADENCE, "label": CADENCE_LABEL},
+        "wav_bytes": len(wav),
+        "header_rate": {"value": u32(wav, 24), "label": HEADER_RATE_LABEL},
+        "frames": len(pcm) // 4,
+        "pcm_sha256": hashlib.sha256(pcm).hexdigest(),
+        "nonzero_frames": stats["nonzero_frames"],
+        "peak": stats["peak"],
+        "checkpoints": [{field: row[field] for field in DIGEST_ROW_FIELDS} for row in rows],
+    }
+
+
+def canonical_json(value) -> bytes:
+    return (json.dumps(value, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+def write_digest(directory: Path, document: dict) -> Path:
+    """Write audio-digest.json only into the runner-created directory, never through a symlink."""
+    require(not directory.is_symlink() and directory.is_dir(), "evidence_directory:" + directory.name)
+    path = directory / DIGEST_NAME
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    except OSError as error:
+        raise Rejected("digest_write") from error
+    with os.fdopen(descriptor, "wb") as stream:
+        stream.write(canonical_json(document))
+    return path
+
+
+def verify_digest(path: Path, directory: Path, image: Path, oracle) -> dict:
+    """Re-read audio-digest.json strictly and require every field to equal its recomputation from the
+    audio.wav, video.bin and run.json bytes on disk; the consumer's counts must equal the runner's."""
+    record = load_json_record(path, "digest")
+    require(read_bounded(path, VECTORS_LIMIT, "digest") == canonical_json(record), "digest_mismatch:canonical")
+    run = load_json_record(directory / "run.json", "run")
+    check_run_record(run, oracle, 5, "regular")
+    expected = digest_document(read_bounded(directory / "audio.wav", WAV_LIMIT, "wav"),
+                               read_video(directory / "video.bin", len(oracle.CHECKPOINTS)), run,
+                               read_bounded(image, IMAGE_LIMIT, "fixture"), oracle)
+    for field in sorted((set(record) | set(expected)) - {"checkpoints"}):
+        require(record.get(field) == expected.get(field), "digest_mismatch:" + field)
+    rows = record.get("checkpoints")
+    require(isinstance(rows, list) and len(rows) == len(expected["checkpoints"]) and
+            all(isinstance(row, dict) for row in rows), "digest_mismatch:checkpoints")
+    for got, want in zip(rows, expected["checkpoints"]):
+        for key in sorted(set(got) | set(want)):
+            require(got.get(key) == want.get(key), "digest_mismatch:%s:%s" % (want["name"], key))
+    for field in ("frames", "nonzero_frames", "peak"):
+        require(run["audio"][field] == expected[field], "digest_mismatch:" + field)
+    require(expected["header_rate"]["value"] == WAV_RATE and expected["frames"] == run["ticks"] // CADENCE,
+            "digest_mismatch:policy")
+    return record
+
+
+def check_digest_onsets(record: dict, onsets: dict[int, int], vectors: dict) -> None:
+    """The window starting at step k is the segment drained by checkpoint k + 1: its onset is the cue onset."""
+    rows = record["checkpoints"]
+    for window in vectors["windows"]:
+        step = window["step"]
+        require(rows[step + 1]["onset"] == onsets.get(step), "digest_mismatch:%s:onset" % rows[step + 1]["name"])
+
+
+def digest_controls(directory: Path, image: Path, oracle) -> int:
+    """Copies of the four evidence files: a changed digest field and a changed consumer count are refused."""
+    with tempfile.TemporaryDirectory() as scratch:
+        copy = Path(scratch)
+        for name in ("audio.wav", "video.bin", "run.json", DIGEST_NAME):
+            (copy / name).write_bytes(read_bounded(directory / name, WAV_LIMIT, "evidence"))
+        verify_digest(copy / DIGEST_NAME, copy, image, oracle)  # the unchanged copy verifies
+        original = (copy / DIGEST_NAME).read_bytes()
+        record = load_json_record(copy / DIGEST_NAME, "digest")
+        record["pcm_sha256"] = "0" * 64
+        (copy / DIGEST_NAME).write_bytes(canonical_json(record))
+        expect_rejected(lambda: verify_digest(copy / DIGEST_NAME, copy, image, oracle), "digest_mismatch:pcm_sha256")
+        (copy / DIGEST_NAME).write_bytes(original)
+        run = load_json_record(copy / "run.json", "run")
+        run["audio"]["peak"] += 1
+        (copy / "run.json").write_bytes(canonical_json(run))
+        expect_rejected(lambda: verify_digest(copy / DIGEST_NAME, copy, image, oracle), "digest_mismatch:peak")
+    return 2
+
+
+def compare_partitions(regular: list[dict], irregular: list[dict]) -> None:
+    for a, b in zip(regular, irregular):
+        for field, label in (("semantic_sha256", "semantic"), ("frame_id", "frame_id"), ("video_sha256", "video"),
+                             ("audio_sha256", "audio"), ("work", "work")):
+            require(a.get(field) == b.get(field), "partition_mismatch:%s:%s" % (a["name"], label))
+
+
+def partition_evidence(run_result: dict, oracle) -> tuple[list[dict], bytes]:
+    pcm = wav_data(run_result["wav"], oracle.SCHEDULE["end"] // CADENCE)
+    return checkpoint_rows(run_result["run"], run_result["video"], pcm, [row[0] for row in oracle.CHECKPOINTS]), pcm
+
+
+def check_partitions(regular: dict, irregular: dict, oracle) -> None:
+    """Fresh regular and irregular runs: equal per-checkpoint evidence and byte-identical WAV data."""
+    rows_a, pcm_a = partition_evidence(regular, oracle)
+    rows_b, pcm_b = partition_evidence(irregular, oracle)
+    compare_partitions(rows_a, rows_b)
+    require(pcm_a == pcm_b, "partition_mismatch:end:wav_data")
+    # The irregular schedule really partitioned differently (more, smaller advances).
+    require(irregular["run"]["advance_calls"] > regular["run"]["advance_calls"], "partition_not_irregular")
+
+
+def partition_controls(regular: dict, irregular: dict, oracle) -> int:
+    """Temp copies of the irregular run.json and video.bin with one changed word or byte are refused with the
+    exact checkpoint and field; in-memory count, continuity and digest mutations hit their own codes."""
+    rows_a, _ = partition_evidence(regular, oracle)
+    names = [row[0] for row in oracle.CHECKPOINTS]
+    word_at, byte_at = names.index("step-07"), names.index("step-10")
+    with tempfile.TemporaryDirectory() as scratch:
+        run = json.loads(json.dumps(irregular["run"]))
+        run["checkpoints"][word_at]["words"][3] ^= 1
+        changed_run = Path(scratch) / "run.json"
+        changed_run.write_bytes(canonical_json(run))
+        video = bytearray(irregular["video"])
+        video[byte_at * FRAME_BYTES + 5000] ^= 1
+        changed_video = Path(scratch) / "video.bin"
+        changed_video.write_bytes(bytes(video))
+        pcm = wav_data(irregular["wav"], oracle.SCHEDULE["end"] // CADENCE)
+
+        def compare_copy(run_path: Path, video_path: Path) -> None:
+            copy = load_json_record(run_path, "run")
+            check_run_record(copy, oracle, 5, "irregular")
+            compare_partitions(rows_a, checkpoint_rows(copy, read_video(video_path, len(names)), pcm, names))
+
+        original_run = Path(scratch) / "original.json"
+        original_run.write_bytes(canonical_json(irregular["run"]))
+        original_video = Path(scratch) / "original.bin"
+        original_video.write_bytes(irregular["video"])
+        compare_copy(original_run, original_video)  # the unchanged copies still compare equal
+        expect_rejected(lambda: compare_copy(changed_run, original_video), "partition_mismatch:step-07:semantic")
+        expect_rejected(lambda: compare_copy(original_run, changed_video), "partition_mismatch:step-10:video")
+    for field, value, code in (("frames", regular["run"]["audio"]["frames"] - 1, "frame_count_mismatch"),
+                               ("first_frame_continuous", False, "first_frame_discontinuity")):
+        run = json.loads(json.dumps(regular["run"]))
+        run["audio"][field] = value
+        expect_rejected(lambda: check_audio_counts(run), code)
+    return 4
 
 
 def match_window(stream: list[tuple[int, int]], step: int, start: int, cue) -> int | None:
@@ -329,14 +586,26 @@ def main() -> int:
         manifest = load_json_record(args.manifest, "manifest")
         check_provenance(args, oracle, manifest)
         vectors = load_vectors(args.vectors, oracle)
-        run, stream = run_consumer(args, oracle, "main")
-        onsets = match_windows(stream, vectors)
-        match_checkpoints(run, vectors)
-        match_onsets(onsets, manifest)
+        evidence_directory(args.out_dir)
+        regular = run_consumer(args, oracle, "main", args.fixture)
+        irregular = run_consumer(args, oracle, "irregular", args.fixture, partition="irregular")
+        for result in (irregular, regular):  # literal vectors, words and pinned onsets hold on both partitions
+            stream = parse_wav(result["wav"], result["run"]["ticks"] // CADENCE)
+            onsets = match_windows(stream, vectors)
+            match_checkpoints(result["run"], vectors)
+            match_onsets(onsets, manifest)
+        run = regular["run"]
+        check_partitions(regular, irregular, oracle)
+        digest = verify_digest(write_digest(regular["dir"], digest_document(
+            regular["wav"], regular["video"], run, read_bounded(args.fixture, IMAGE_LIMIT, "fixture"), oracle)),
+            regular["dir"], args.fixture, oracle)
+        check_digest_onsets(digest, onsets, vectors)
         controls = vector_controls(args, oracle, stream, vectors, onsets)
+        partition_control_count = partition_controls(regular, irregular, oracle)
+        digest_control_count = digest_controls(regular["dir"], args.fixture, oracle)
         admission_controls_control(args.admission)
         # Exact-predicate controls on the parser: a raw cut and a whole-frame rewrite both truncate.
-        wav = read_bounded(args.out_dir / "main" / "audio.wav", WAV_LIMIT, "wav")
+        wav = regular["wav"]
         frames = run["ticks"] // CADENCE
         expect_rejected(lambda: parse_wav(wav[:-3], frames), "wav_truncated")
         dropped = bytearray(wav[:-4])
@@ -348,10 +617,12 @@ def main() -> int:
         print("original audio game contract failed: " + str(error))
         return 1
     print("original audio game contract passed; frames=%d; windows=%d; checkpoints=%d; onsets=%s; "
-          "vector controls=%d; admission controls=%d (+1 runner control)" % (
+          "partitions=regular(%d calls),irregular(%d calls) equal; digest=%s pcm_sha256=%s; "
+          "vector controls=%d; partition controls=%d; digest controls=%d; admission controls=%d (+1 runner control)" % (
               len(stream), len(vectors["windows"]), len(vectors["checkpoints"]),
-              ",".join("%d:%d" % item for item in sorted(onsets.items())), controls + 3,
-              len(REQUIRED_ADMISSION_CONTROLS)))
+              ",".join("%d:%d" % item for item in sorted(onsets.items())), run["advance_calls"],
+              irregular["run"]["advance_calls"], DIGEST_NAME, digest["pcm_sha256"][:12], controls + 3,
+              partition_control_count, digest_control_count, len(REQUIRED_ADMISSION_CONTROLS)))
     return 0
 
 
