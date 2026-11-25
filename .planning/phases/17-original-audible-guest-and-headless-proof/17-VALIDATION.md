@@ -20,7 +20,7 @@ created: "2026-11-25"
 | **Configure** | `cmake -S . -B build/audio-headless -DVS_ENABLE_APPKIT=OFF -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug && cmake --build build/audio-headless` |
 | **Quick run command** | `python3 -I tests/fixtures/audio-four-cell-game/oracle.py --self-check`, then `ctest --test-dir build/audio-headless --fixture-exclude-any '.*' -R '^(original_audio_game_contract\|audio_oracle_self_check)$' --output-on-failure --no-tests=error` (inspect with `-N` first) |
 | **Full suite command** | `ctest --test-dir build/audio-headless --fixture-exclude-any '.*' -E '^(installed_.*\|original_game_contract\|appkit_.*)$' --output-on-failure --no-tests=error` (inspect with `-N` first; 29 tests at 6a970eb, 30 after 17-01, 31 from 17-02) |
-| **Estimated runtime** | quick under 15 s native; full headless about 9-12 s native (Phase 16: 8.20 s for 29 tests); one sanitizer pass at phase end, ctest run stage threshold 45 s wall (Phase 16: 34.42 s; research estimate +4.9 s) |
+| **Estimated runtime** | quick under 15 s native; full headless about 9-12 s native (Phase 16: 8.20 s for 29 tests); one sanitizer pass at phase end, ctest run stage threshold 45 s wall (Phase 16: 34.42 s; research estimate +4.9 s for three lifecycle cases, updated to about +5.2 s for the four planned cases) |
 
 ## Sampling Rate
 
@@ -35,8 +35,9 @@ created: "2026-11-25"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command (abridged) | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|------------------------------|-------------|--------|
-| 17-01-01 | 01 | 1 | AUD-09, AUD-11 | T-17-01..07 | bounded image read; O_NOFOLLOW outputs; strict WAV parse; oracle lint then exec | tracer: builder + consumer + runner | configure + build `B`; builder bytes `<= 63088`; ctest `-R '^(OAG\|audio_profile_contract\|sh2_tracer_fixture_contract\|headless_tracer_record\|original_graphics_game_contract)$'` | ❌ W0 (fixture, admission, consumer, runner created here) | ⬜ pending |
-| 17-01-02 | 01 | 1 | AUD-09 | T-17-05 | load_json_record bounds; vectors byte-equal to oracle | oracle + runner | oracle `--check-vectors`; build `B`; ctest `-R '^OAG$'` | ✅ after 17-01-01 | ⬜ pending |
+| 17-01-01 | 01 | 1 | AUD-09 | T-17-01, T-17-06, T-17-07 | anchored AUDIO marker grammar; oracle file-I/O idiom passes the unchanged lint; net-zero builder gate stops and reports | tracer part 1: fork + oracle + admission + builder | configure + build `B`; builder bytes `<= 63088`; oracle lint; oracle `--check-program`; direct builder `--fixture audio-four-cell-game --verify --self-test` into `B/tracer-build-check`; ctest `-R '^(audio_profile_contract\|sh2_tracer_fixture_contract\|headless_tracer_record\|original_graphics_game_contract)$'` | ❌ W0 (fixture, oracle, admission created here) | ⬜ pending |
+| 17-01-02 | 01 | 1 | AUD-09, AUD-11 | T-17-02..05 | bounded image read; O_NOFOLLOW outputs; parse_wav sole owner of wav_truncated | tracer part 2: consumer + runner + CMake (tracer gate) | configure + build `B`; ctest `-R '^(OAG\|audio_profile_contract\|sh2_tracer_fixture_contract\|headless_tracer_record\|original_graphics_game_contract)$'` | ❌ W0 (consumer, runner, fixture target, CTest created here) | ⬜ pending |
+| 17-01-03 | 01 | 1 | AUD-09 | T-17-05 | load_json_record bounds; vectors byte-equal to oracle | oracle + runner | oracle `--check-vectors`; build `B`; ctest `-R '^OAG$'` | ✅ after 17-01-02 | ⬜ pending |
 | 17-02-01 | 02 | 2 | AUD-09 | T-17-08 | marker grammar, hunk pins, register lint | builder self-test + runner | `cmake --build B --target audio_game_fixture`; ctest `-R '^OAG$'` | ✅ | ⬜ pending |
 | 17-02-02 | 02 | 2 | AUD-09 | T-17-09..11 | hand literals in CTest; bounded children; record classes | Python | oracle `--self-check`; configure `B`; ctest `-R '^(OSC\|OAG\|audio_slot_contract)$'` | ❌ W0 (audio_oracle_self_check.py created here) | ⬜ pending |
 | 17-03-01 | 03 | 3 | AUD-10, AUD-11 | T-17-12..15 | bounded loops and sizes; digest recomputed independently | consumer + runner | build `B`; ctest `-R '^OAG$'` | ✅ | ⬜ pending |

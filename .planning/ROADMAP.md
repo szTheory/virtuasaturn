@@ -87,7 +87,7 @@ Plans:
 - [ ] 17-01-PLAN.md — Tracer: forked guest with five AUDIO hunks, cue oracle and literal vectors, admission module via the builder hook (net-zero bytes), public-API consumer and runner matching every cue window (wave 1)
 - [ ] 17-02-PLAN.md — Hunk digests and register lint, named admission controls, game oracle self-check and the audio_oracle_self_check CTest closing Phase 16 IN-04 (wave 2)
 - [ ] 17-03-PLAN.md — Irregular partition, video/work capture, independent WAV/digest recompute, v1.2 preservation on profiles 4 and 5, four exact-code controls (wave 3)
-- [ ] 17-04-PLAN.md — Reset/reload during and after a cue; diagnostic absence, patched-table and other-guest recognition, scripted preempt, src lint (wave 4)
+- [ ] 17-04-PLAN.md — Reset/reload during and after a cue; diagnostic absence, patched-table recognition run and host-scripted register replay, scripted preempt, src lint (wave 4)
 - [ ] 17-05-PLAN.md — Docs, check.py REQUIRED/identities, headless, registry-sync, timed sanitizer and protected-path gates, VALIDATION sign-off (wave 5)
 
 The in-guest preempt pair is replaced by retrigger-after-ENDED plus a scripted preempt control (17-RESEARCH.md C1); vectors are onset-relative with a pinned, bounded onset.
