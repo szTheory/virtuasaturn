@@ -172,7 +172,7 @@ adds no rights, hardware, publication, paid-service or budget authority.
 
 During `$gsd-autonomous` for v1.3 the owner answered the Phase 18 scope question with
 "Authorize background-only native". Phase 18 may run the installed/relocated consumer,
-one automated AppKit offline-render host test and the native canonical check, all
+one automated AppKit offline-render host test and the native canonical check (the question put to the owner named scripts/check.sh including its 58 s sanitizer path, so the sanitizer canonical run is covered; each canonical stage runs once), all
 background-only: Prohibited/windowless activation policy verified by its actual
 postcondition before any observation, no speaker output, no focus change, bounded
 time and one bounded diagnosis per failure. A timeout or failure never authorizes
