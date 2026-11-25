@@ -1,0 +1,34 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-11-25T22:01:26.136Z",
+  "phase": null,
+  "phase_name": null,
+  "phase_dir": null,
+  "plan": null,
+  "task": null,
+  "total_tasks": null,
+  "status": "paused",
+  "completed_tasks": [
+    {"id": 1, "name": "v1.3 Phase 15: audio profile, stream seam and oracle provenance", "status": "done", "commit": "1834d3d"},
+    {"id": 2, "name": "v1.3 Phase 16: SCSP PCM slot engine", "status": "done", "commit": "95425c4"},
+    {"id": 3, "name": "v1.3 Phase 17: original audible guest and headless proof", "status": "done", "commit": null},
+    {"id": 4, "name": "v1.3 Phase 18: installed and host playback qualification", "status": "done", "commit": null},
+    {"id": 5, "name": "v1.3 milestone audit (tech_debt)", "status": "done", "commit": "7c3b0a2"},
+    {"id": 6, "name": "v1.3 milestone completion and archive", "status": "done", "commit": "c48772c"}
+  ],
+  "remaining_tasks": [],
+  "blockers": [],
+  "async_jobs": [],
+  "human_actions_pending": [
+    {"action": "Approve scope and roadmap when the next milestone is scoped", "context": "The scoping protocol requires owner approval before a milestone start is committed", "blocking": false}
+  ],
+  "decisions": [
+    {"decision": "Close v1.3 with recorded tech debt", "rationale": "Owner chose 'Close with debt'", "phase": "milestone v1.3"},
+    {"decision": "Accept Phase 15-17 verification reports as superseded by the milestone audit", "rationale": "Owner chose 'Accept'; later phases edited covered files", "phase": "milestone v1.3"},
+    {"decision": "Defer Phase 18 review warnings WR-01..WR-05", "rationale": "Owner chose 'Defer'; fixing them would leave retained native records describing untested sources", "phase": "18"},
+    {"decision": "Sanitizer canonical run determined covered by the native approval", "rationale": "Delegated determination; basis and limits recorded in AUTONOMY.md", "phase": "18"}
+  ],
+  "uncommitted_files": [],
+  "next_action": "Run /gsd-new-milestone, scoping per .planning/wiki/milestone-scoping-protocol.md and carrying the v1.3 audit tech debt into scoping.",
+  "context_notes": "Clean boundary: no milestone active, no phase directory open, no background jobs from this work. Local commits on main only; no upstream, tag or push. Phase 18 native allowances are spent."
+}
