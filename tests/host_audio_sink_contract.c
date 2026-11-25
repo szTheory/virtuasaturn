@@ -15,6 +15,7 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "audio_sink.h"
+#include "audio_reference.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
@@ -694,6 +695,51 @@ static int case_reference_equality(void)
     return ok;
 }
 
+/* ---- reference_helper: the appkit_audio_smoke oracle (tests/audio_reference.h) headless ---- */
+/* Full Phase 17 schedule, tests/fixtures/audio-four-cell-game/expected-vectors.json `schedule`
+ * (start 1,048,576, step 262,144, end 5,242,880, 16 buttons); the expected totals are that
+ * schedule's audio-digest.json frames, nonzero_frames and peak. */
+#define FULL_START UINT64_C(1048576)
+#define FULL_STEP UINT64_C(262144)
+#define FULL_END UINT64_C(5242880)
+#define FULL_FRAMES (FULL_END / TPF)
+static const uint32_t full_buttons[VS_AUDIO_REFERENCE_EVENTS] = {32, 4, 32, 0, 32, 8, 0, 40,
+                                                                 0, 8, 32, 0, 32, 16, 4, 32};
+
+static int reference_helper_body(int16_t *pcm)
+{
+    vs_audio_reference_stats stats = {0, 0, 0};
+    uint32_t max_error = 1;
+    uint64_t mismatches = 1;
+    CHECK_EQ(vs_audio_reference_run(image, image_size, FULL_START, FULL_STEP, FULL_END, full_buttons, pcm,
+                                    FULL_FRAMES, &stats), VS_OK);
+    CHECK_EQ(stats.frames, FULL_FRAMES);
+    CHECK_EQ(stats.frames, 10240);
+    CHECK_EQ(stats.nonzero_frames, 544);
+    CHECK_EQ(stats.peak, 16256);
+    vs_audio_compare_offset(pcm, pcm, FULL_FRAMES, 0, &max_error, &mismatches);
+    CHECK_EQ(max_error, 0);
+    CHECK_EQ(mismatches, 0);
+    /* Control: a one-frame shift of the same stream must be seen. */
+    vs_audio_compare_offset(pcm, pcm, FULL_FRAMES, 1, &max_error, &mismatches);
+    CHECK(mismatches > 0);
+    CHECK(max_error > 0);
+    /* Control: a capacity one frame short is refused, never overwritten. */
+    CHECK_EQ(vs_audio_reference_run(image, image_size, FULL_START, FULL_STEP, FULL_END, full_buttons, pcm,
+                                    FULL_FRAMES - 1u, &stats), VS_LIMIT_EXCEEDED);
+    printf("# reference_helper: %" PRIu64 " frames, %" PRIu64 " nonzero, peak %u (short capacity refused)\n",
+           stats.frames, stats.nonzero_frames, (unsigned)stats.peak);
+    return 1;
+}
+
+static int case_reference_helper(void)
+{
+    int16_t *pcm = alloc_frames(FULL_FRAMES);
+    int ok = pcm != NULL && reference_helper_body(pcm);
+    free(pcm);
+    return ok;
+}
+
 /* ---- f32_round_trip: every int16 through v / 32768 and back ---- */
 static int case_f32_round_trip(void)
 {
@@ -813,6 +859,7 @@ int main(int argc, char **argv)
         {"partitions", case_partitions},
         {"reset_pending", case_reset_pending},
         {"reference_equality", case_reference_equality},
+        {"reference_helper", case_reference_helper},
         {"f32_round_trip", case_f32_round_trip},
         {"scope_text", case_scope_text},
     };

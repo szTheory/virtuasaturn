@@ -85,6 +85,11 @@ if(APPLE AND VS_ENABLE_APPKIT)
         add_executable(appkit_host_integration tests/appkit_host_integration.m)
         target_compile_options(appkit_host_integration PRIVATE -fobjc-arc)
         target_link_libraries(appkit_host_integration PRIVATE virtuasaturn-appkit-host)
+        # Background-only offline-render host test (Phase 18 D-07); its runner is
+        # tests/appkit_audio_runner.py and its reference path tests/audio_reference.h.
+        add_executable(appkit_audio_smoke tests/appkit_audio_smoke.m)
+        target_compile_options(appkit_audio_smoke PRIVATE -fobjc-arc)
+        target_link_libraries(appkit_audio_smoke PRIVATE virtuasaturn-appkit-host)
     endif()
 endif()
 if(BUILD_TESTING)
@@ -480,7 +485,8 @@ if(BUILD_TESTING)
     # instances, no AppKit or AVFAudio; it writes no file, so it has no fixture or lock.
     add_executable(host_audio_sink_contract tests/host_audio_sink_contract.c)
     target_link_libraries(host_audio_sink_contract PRIVATE virtuasaturn)
-    target_include_directories(host_audio_sink_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/host/macos)
+    target_include_directories(host_audio_sink_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/host/macos
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     add_dependencies(host_audio_sink_contract audio_game_fixture)
     add_test(NAME host_audio_sink_contract COMMAND host_audio_sink_contract --fixture "${AUDIO_GAME_FIXTURE}")
     set_tests_properties(host_audio_sink_contract PROPERTIES TIMEOUT 10
@@ -519,6 +525,7 @@ if(BUILD_TESTING)
         RESOURCE_LOCK vs_build_tree)
     if(APPLE AND VS_ENABLE_APPKIT)
         add_dependencies(appkit_host_integration original_game_fixture)
+        add_dependencies(appkit_audio_smoke audio_game_fixture)
         add_test(NAME appkit_background_smoke COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer.py"
             --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --validate appkit_background ${VS_INSTALLED_MODE_ARGUMENT})
