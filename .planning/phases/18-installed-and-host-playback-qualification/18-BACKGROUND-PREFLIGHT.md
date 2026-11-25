@@ -25,7 +25,13 @@ ctest --test-dir build/native -R '^appkit_audio_smoke$' --output-on-failure --no
 
 N-a was consumed and failed. The owner then approved exactly one renewed N-a run of this same command; see "Renewed N-a" below.
 
-- **N-b** (18-06, installed stage). 18-06 writes the exact command here before its run.
+- **N-b** (18-06, installed stage, run at most once). Written before the run:
+
+  ```sh
+  ctest --test-dir build/native -j1 -R '^(original_audio_game_contract|installed_consumer|installed_audio_contract|installed_copy_contract|installed_graphics_contract|original_game_contract|appkit_background_smoke)$' --output-on-failure --no-tests=error
+  ```
+
+  See "N-b (18-06)" below for what it launches and its deadline headroom.
 - **N-c** (18-07, native canonical `./scripts/check.sh`). 18-07 writes the exact command here before its run.
 - **N-d** (18-07, sanitizer canonical `./scripts/check.sh --sanitize`). 18-07 writes the exact command here before its run.
 
@@ -103,11 +109,11 @@ The JSON block is authoritative for `preflight_fresh.py --check`. A change to an
   "tests/appkit_background_smoke.m": "3f475809eb4757115ea622a3247d3de69e5a59f68b874927efa0a59819276ead",
   "tests/appkit_host_runner.py": "45c4211e637ae047b59a30fe8cbcc0966e30f86668b817a09afb8af2589314ae",
   "tests/interaction_record.py": "02d8e5948528d4d530e38d512a62f4eb278296cb97f9b17686d7d4977a31e142",
-  "tests/installed/CMakeLists.txt": "b8577a3af5025eaf824d9073b015abac1ab3acb0c7f0a2f3f034cfbae2636142",
-  "tests/installed_consumer.py": "b43e76cede416e9f0ba279f3d0a71add0edfd8b8323c2aa7a90d0b0f68497013",
+  "tests/installed/CMakeLists.txt": "bf0b739c285da2e2da1aff7d3d235d718f8d06ac12c7448d42e29c6a1fde9733",
+  "tests/installed_consumer.py": "9aebd8c106c6edf8cd20dcc882cb4d0e3d8a27d39a8adcafeb5ccc126339db14",
   "scripts/check.py": "e7b7aae5bfea4d2ce5426555f995551b45db32926e3a87f10b6e57570f34cb95",
   "scripts/check.sh": "7ff4b30c9b702bc22696aa77faf6f49880c0366fd5db3a36c9a3a4e41a62f848",
-  "CMakeLists.txt": "9b982b28289f463ee91248ad34e8f9a6292129d9f113faa61e3bc2a921d38d4b",
+  "CMakeLists.txt": "ed4e417c89792ce64da06ef07d7aac5fc59a9cf2cff8cc1f73ca4d1126cc465a",
   "include/virtuasaturn/core.h": "b9757a4f09b606a9b5387be6efb70cf68822a9b1af48fa633abc575916099416"
 }
 ```
@@ -242,3 +248,25 @@ Not observed: the production launch, the refusal children and the synthetic chil
 | synthetic | 0.05, 0.50, 0.09 |
 
 **Disposition.** AUD-13's native background observation exists from this run. The claim stays "documented contract + ordering proof + zero realtime starts". coreaudiod or device contact below the framework remains unobserved. N-c and N-d keep their original once-only terms.
+
+## N-b (18-06)
+
+**Approval basis.** The installed/relocated consumer in the Phase 18 owner approval above, run once (D-14). Counted unit: one invocation of the N-b command, whatever its outcome.
+
+**Serial by design** (corrections_2). `-j1` keeps one AppKit process group at a time and gives an installed wall with no overlapping test. The 18-07 canonical runs keep the parallel level N = 4 from `evidence/headless-parallel.json`.
+
+**What it launches natively.** Only `installed_consumer` launches native AppKit code: inside its relocated work tree it runs the copied Phase 14 background wrapper (`appkit_host_runner.py`, the copied `appkit_background_smoke` binary and the copied `virtuasaturn-appkit` app), exactly as before this plan. `original_audio_game_contract` runs the headless Phase 17 consumer and writes `evidence/audio-four-cell-game/main/audio-digest.json` in the build tree. The five other tests are validators that only read retained records: `installed_audio_contract` (with its digest tie), `installed_copy_contract`, `installed_graphics_contract`, `original_game_contract` and the `appkit_background_smoke` validator. `appkit_audio_smoke` is not selected.
+
+**Reviewed delta since the N-a binding** (commits c4021ea, c6da895, 02a883a):
+
+- `tests/installed_consumer.py`: the audio consumer source and the 9,024 B audio image join `COPY_MANIFEST`; the hidden-copy control covers both; the compile and target sets add `audio_consumer.c` and `installed_audio_consumer`; `audio_public` runs its five headless children through the shared `run()` (10 s child deadline within the unchanged 40 s internal deadline); `validate_evidence` requires the audio component; `--validate audio` adds the digest tie; audio identities and admission join the source and admission records.
+- `tests/installed/CMakeLists.txt`: one more `-Werror` C target linked to the relocated package.
+- `CMakeLists.txt`: the validator-only `installed_audio_contract` registration.
+- No native source, wrapper argument, policy or bound changes: `appkit_host.m`, `main.m`, `audio_sink.h`, `appkit_background_smoke.m`, `appkit_host_runner.py` and `interaction_record.py` keep their bound hashes, and the 40 s internal deadline, 45 s `installed_consumer` TIMEOUT and wrapper deadlines are unchanged.
+
+**Contention headroom for the 40 s internal deadline** (inference, from `evidence/headless-parallel.json` `installed_deadline_headroom`):
+
+- Sanitizer `installed_consumer`: quiet 24.64 s, contended 31.72 s (ratio 1.2873), leaving 8.28 s.
+- Under the canonical `ctest -j N` runs, CTest acquires the `vs_build_tree` and `vs_appkit_process` locks before it starts a process. Lock waits therefore consume neither the 40 s internal deadline nor the 45 s TIMEOUT. CPU contention from up to N-1 concurrent tests does.
+- Stop rule: sanitizer inference = N-b native `installed_consumer` wall x (20.84 / 15.60) x (41.63 / 32.34). If it exceeds 36 s (90 % of 40 s), 18-06 stops for an owner decision before 18-07 and no bound is edited.
+- The N-b observed wall is recorded in "N-b result" below after the run.
