@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "fixture_name": "audio-four-cell-game",
+  "scope": "Audible fork of the original four-cell graphics game: guest-owned collect, win and replay cues on SCSP slots 8-10 (profile 5); direct-load software evidence only, not hardware timing or console audio fidelity",
+  "source_identity": {
+    "program": "tests/fixtures/audio-four-cell-game/program.s",
+    "program_sha256": "630da38ed198f0d1d9bf7dd4ea235b909843d920b4ce2e28c0519880e2ebafaf",
+    "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
+    "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
+    "baseline_program": "tests/fixtures/original-four-cell-graphics/program.s",
+    "baseline_manifest": "tests/fixtures/original-four-cell-graphics/manifest.json",
+    "stripped_sha256": "4187836b44683ec221e3933d021e176a28c6e98051d43e000c531ae2682f5251",
+    "hunks": [
+      "boot",
+      "hook-replay",
+      "hook-collect",
+      "cues",
+      "tables"
+    ],
+    "strip_rule": "Removing every line from each whole-line /* AUDIO BEGIN <name> */ marker through its same-name /* AUDIO END <name> */ marker inclusive leaves bytes whose SHA-256 equals stripped_sha256, the unchanged v1.2 program digest. This proves the original lines are intact and ordered, not that the inserted hunks leave game state alone.",
+    "authorship": "Original assembly, cue formulas and generated cue tables authored for this project; no SDK, firmware, retail disc, save, sound driver, sample or third-party fixture content is included.",
+    "local_use_authority": "Project owner authorized local development and verification use in this repository.",
+    "rights_status": "This statement is not legal clearance or proof of ownership. The project license and public redistribution status for this source and its assembled output remain undecided; no public license grant is made here.",
+    "redistribution": "This provenance record does not make a public license grant for the fixture or its assembled output.",
+    "reuse": "Every line of tests/fixtures/original-four-cell-graphics/program.s at 4187836b44683ec221e3933d021e176a28c6e98051d43e000c531ae2682f5251 is reused unchanged; only the five AUDIO hunks are new. The v1.2 fixture remains unchanged."
+  },
+  "toolchain_provenance": {
+    "name": "GNU Binutils sh-elf",
+    "version": "2.47.20260726",
+    "source_archive": "binutils-2.47.tar.xz",
+    "archive_url": "https://sourceware.org/pub/binutils/releases/binutils-2.47.tar.xz",
+    "archive_sha256": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+    "signature_trust": {
+      "detached_signature": "Verified locally against the GNU keyring used by the recorded tool research.",
+      "signer_fingerprint": "3A24BC1E8FB409FA9F14371813FCEF89DD9E3C4F",
+      "local_key_trust": "unknown"
+    },
+    "local_use": "Reuses the already-built repository-local tools. The builder performs no network access, download, install, or fallback assembler selection.",
+    "local_executable_identity_scope": "Historical observed local executable bytes, not universal portability pins. Rebuilt executables can differ with host, compiler and build paths. Build evidence measures each selected regular file before invocation and records its size, SHA-256 and comparison with this set; a different hash is a different selected identity, even with the same version.",
+    "admission_policy": "Expected tool version and declared source/recipe, plus verified emitted image/ELF identities, opcodes, maps and repeat-build reproducibility. Historical executable hashes are compared and reported, not enforced as portable admission gates.",
+    "identity_trust_limits": "An exact local-profile match establishes equality with these observed bytes only. Selected-file hashes do not authenticate source/archive correspondence, invoked libraries or delegated tools, prevent concurrent replacement, establish security isolation or change the unknown local key trust recorded above.",
+    "local_executable_sha256": {
+      "gas/as-new": "2f88584bb41ed4912935835042bacd94d48e24c7003dc37e3a358179881293e9",
+      "ld/ld-new": "d5859f8bbef420127f54af0f79ab647284023ae757f1d1d2087a2ae112793e06",
+      "binutils/objcopy": "08fcbfcfb36f4568ee2848df541ee5bb41922f753bdccf5f09fd0b8a129fcd22",
+      "binutils/objdump": "1ee49a9424e01de6ef92f58539109383bc9bb931ba616ba8a1f2dc8083505bbb",
+      "binutils/readelf": "87c644b02e7ab1d5ac81b4e77a8aa262f149e3cec652a7dcb7a6aa64aae66d90"
+    }
+  },
+  "recipe": {
+    "assembler": [
+      "as-new",
+      "--big",
+      "--isa=sh2",
+      "-o",
+      "program.o",
+      "program.s"
+    ],
+    "linker": [
+      "ld-new",
+      "-EB",
+      "--build-id=none",
+      "-T",
+      "tests/fixtures/sh2-tracer/workram-h.ld",
+      "-Map=program.map",
+      "-o",
+      "program.elf",
+      "program.o"
+    ],
+    "raw_image": [
+      "objcopy",
+      "-O",
+      "binary",
+      "-S",
+      "program.elf",
+      "program.bin"
+    ],
+    "inspection": [
+      "objdump -h -d",
+      "readelf -h -l -r -s"
+    ],
+    "offline_reproducibility": "The builder assembles and links twice in separate output subdirectories and requires identical ELF and raw-image digests."
+  },
+  "memory_contract": {
+    "elf_entry": "0x06004000",
+    "image_region_start": "0x06004000",
+    "image_capacity_bytes": 65536,
+    "stack_range": [
+      "0x060f0000",
+      "0x06100000"
+    ],
+    "semantic_record": "0x06020400",
+    "cue_record": "0x06020420",
+    "sound_ram_window": [
+      "0x25a00000",
+      "0x25a80000"
+    ],
+    "scsp_register_window": [
+      "0x25b00000",
+      "0x25b00ee4"
+    ],
+    "image_identity": {
+      "program_bin_bytes": 9024,
+      "program_bin_sha256": "96def6358babe5b4aa8d2be2b3f4f44044325b01253985a82d22901004a13a3d",
+      "program_elf_sha256": "e9b0f057a2b7996482ff7e8c0f322adbc63f6f6b4a84c6dc177db8ebbf943f6c"
+    }
+  },
+  "cue_tables": {
+    "generator": "tests/fixtures/audio-four-cell-game/oracle.py",
+    "symbols": [
+      "audio_cue_tables",
+      "audio_cue_tables_end"
+    ],
+    "order": [
+      "collect",
+      "win",
+      "replay"
+    ],
+    "words": 352,
+    "bytes": 704,
+    "sound_ram_offset": "0x1000",
+    "packing": "big-endian words; PCM16 one sample per word, PCM8 two samples per word (even index high)",
+    "sha256": "3ca8b90142d3e1c7fcc12caa963bff8b71a8aa82dabb3df004200e425c88ba5b"
+  },
+  "oracle": {
+    "script": "tests/fixtures/audio-four-cell-game/oracle.py",
+    "vectors": "tests/fixtures/audio-four-cell-game/expected-vectors.json",
+    "cadence": 512,
+    "label": "synthetic policy"
+  }
+}
