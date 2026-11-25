@@ -81,7 +81,7 @@ TL bits 0-3 are explicit typed faults, not weighted, and bits 4-7 are exact shif
   3. Equal logical input schedules produce equal audio, video and semantic results under regular and irregular advance partitions; reset/reload during or after a cue leaves no stale sound state.
   4. A headless runner/consumer writes WAV and digest output, and the wrong-sample, truncation, FIFO-full and silent-guest controls each fail.
 
-**Plans**: 5/5 plans executed
+**Plans**: 5/6 plans executed
 
 Plans:
 - [x] 17-01-PLAN.md — Tracer: forked guest with five AUDIO hunks, cue oracle and literal vectors, admission module via the builder hook (net-zero bytes), public-API consumer and runner matching every cue window (wave 1)
@@ -89,6 +89,7 @@ Plans:
 - [x] 17-03-PLAN.md — Irregular partition, video/work capture, independent WAV/digest recompute, v1.2 preservation on profiles 4 and 5, four exact-code controls (wave 3)
 - [x] 17-04-PLAN.md — Reset/reload during and after a cue; diagnostic absence, patched-table recognition run and host-scripted register replay, scripted preempt, src lint (wave 4)
 - [x] 17-05-PLAN.md — Docs, check.py REQUIRED/identities, headless, registry-sync, timed sanitizer and protected-path gates, VALIDATION sign-off (wave 5)
+- [ ] 17-06-PLAN.md — Gap closure: audio_fault_contract `slot_state_cleared` (reset and load clear ENDED and PLAYING slot-internal state, with skip-clear controls and scratch mutations); corrected stale_state cover and generated-SH-2-program replay wording in the docs and runner (wave 6)
 
 The in-guest preempt pair is replaced by retrigger-after-ENDED plus a scripted preempt control (17-RESEARCH.md C1); vectors are onset-relative with a pinned, bounded onset.
 
