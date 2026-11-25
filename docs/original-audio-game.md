@@ -214,12 +214,16 @@ and 5:
 
 A separate schedule presses Left at 600,000 and A at 800,000 and ends at 900,000.
 On the fresh reference run, the collect cue sounds frames 1567-1662, which is
-onset 5. There are four cases:
+onset 5. There are three cases:
 
 - `reset_during@810000`
 - `reset_ended@880000`
 - `reload_during@810000`
-- `reload_ended@880000`
+
+A fourth case, `reload_ended@880000`, ran through 17-04. Plan 17-05 dropped it
+under the D-11 consolidation rule after the first sanitizer ctest stage measured
+above 45 s. It was the most redundant case: reload shares reset's clearing
+helper (below), and `reset_ended` keeps the ENDED state.
 
 Each case does the same thing:
 
@@ -246,7 +250,7 @@ These cases have two limits:
   RAM or register bytes are still caught by `sound_ram_zero` and `registers_zero`.
   The Phase 16 `audio_access_contract` `stale_state` case covers the ENDED slot.
 - **Reload is not independent of reset.** `vs_instance_load_direct` calls the same
-  `clear_execution_state` helper as `vs_instance_reset`. The reload cases exercise
+  `clear_execution_state` helper as `vs_instance_reset`. The reload case exercises
   the load entry point, not a second clearing mechanism.
 
 ## Diagnostic absence and no recognition (D-09)
@@ -257,7 +261,7 @@ These cases have two limits:
   words (`diagnostic_table_present`).
 - Slots 8-10 and SA bytes 0x1000-0x12BF are disjoint from the diagnostic's slots
   and sample addresses (`diagnostic_slot_overlap`).
-- The slot 0/1 words read zero at all 52 checkpoints of the 8 fork runs
+- The slot 0/1 words read zero at all 49 checkpoints of the 7 fork runs
   (`diagnostic_slot_touched:<run>:<checkpoint>`).
 
 **No recognition.** Two behavioral controls show that the engine follows the

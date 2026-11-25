@@ -13,9 +13,9 @@ writes audio-digest.json beside the regular run's audio.wav and recomputes every
 field from the written WAV, video and run bytes; both partitions must give equal
 per-checkpoint audio, video and semantic digests, frame ids and work totals.
 
-Lifecycle (D-08): reset and load-without-reset, during the collect cue and after its slot
-ENDED with KYONB=1, leave all sound RAM and register bytes zero and an empty FIFO from frame
-id 0, and a rerun equals a fresh run. These cases cannot see a surviving ENDED slot (the
+Lifecycle (D-08): reset during the collect cue and after its slot ENDED with KYONB=1, and
+load-without-reset during the cue, leave all sound RAM and register bytes zero and an empty FIFO
+from frame id 0, and a rerun equals a fresh run. These cases cannot see a surviving ENDED slot (the
 guest's own key-off clears it); Phase 16's stale_state case covers that. Absence and
 recognition (D-09): no diagnostic table run, slot or SA byte in the game; slot 0/1 words
 zero in every fork run; a patched collect table plays its own render; a host-scripted
@@ -91,8 +91,10 @@ RUN_KEYS = ("schema_version", "origin", "profile", "partition", "ticks", "advanc
 # interrupts that schedule at `tick` with vs_instance_reset (then a load) or with vs_instance_load_direct alone,
 # and reruns the whole schedule on the same instance; `phase` names the collect slot's state at the operation.
 LIFECYCLE_SCHEDULE = {"start": 600000, "step": 200000, "buttons": [4, 32], "end": 900000}
+# D-11 consolidation (17-05): the reload case at 880,000 was dropped after the sanitizer ctest stage measured
+# above 45 s. Reload shares reset's clear_execution_state helper, and reset_ended keeps the ENDED-state case.
 LIFECYCLE_CASES = (("reset_during", "reset", 810000, "during"), ("reset_ended", "reset", 880000, "ended"),
-                   ("reload_during", "reload", 810000, "during"), ("reload_ended", "reload", 880000, "ended"))
+                   ("reload_during", "reload", 810000, "during"))
 LIFECYCLE_ONSET = 5  # observed frames after the A frame (17-RESEARCH section 5: frames 1567-1662)
 LIFECYCLE_FIELDS = ("operation", "tick", "before", "sound_ram_zero", "registers_zero", "drain_frames",
                     "drain_first_frame_id")
@@ -892,7 +894,7 @@ def check_lifecycle_case(result: dict, reference: dict, cue_frames: int) -> None
 
 
 def run_lifecycle(args, oracle) -> tuple[dict, int, list[dict]]:
-    """The fresh reference (shared with the patched-table run), then the four reset/reload cases."""
+    """The fresh reference (shared with the patched-table run), then the three reset/reload cases."""
     reference = run_consumer(args, oracle, "lifecycle-reference", args.fixture, schedule=LIFECYCLE_SCHEDULE)
     onset = check_lifecycle_reference(reference, oracle)
     cue_frames = len(oracle.render_cue("collect"))
