@@ -18,7 +18,7 @@ The 15 [requirements](REQUIREMENTS.md) (AUD-01..15) map to Phases 15–18. The s
 
 - [x] **Phase 15: Audio profile, stream seam and oracle provenance** - Discoverable profile 5 audio contract, partition-invariant consuming drain, source-vs-policy record and a core-independent reference oracle for an original diagnostic. (completed 2026-11-23)
 - [x] **Phase 16: SCSP PCM slot engine** - Guest-programmed sound RAM and slot registers produce bounded PCM playback, pitch, level and saturating mix, with typed faults for unsupported features. (completed 2026-11-25)
-- [ ] **Phase 17: Original audible guest and headless proof** - Guest-owned game sound cues with chunk-invariant audio/video/semantic results and sensitive headless WAV/digest evidence.
+- [x] **Phase 17: Original audible guest and headless proof** - Guest-owned game sound cues with chunk-invariant audio/video/semantic results and sensitive headless WAV/digest evidence. (completed 2026-11-25)
 - [ ] **Phase 18: Installed and host playback qualification** - Packaged-consumer audio proof, background-safe offline host rendering and native/sanitizer acceptance.
 
 ## Phase Details
@@ -81,7 +81,7 @@ TL bits 0-3 are explicit typed faults, not weighted, and bits 4-7 are exact shif
   3. Equal logical input schedules produce equal audio, video and semantic results under regular and irregular advance partitions; reset/reload during or after a cue leaves no stale sound state.
   4. A headless runner/consumer writes WAV and digest output, and the wrong-sample, truncation, FIFO-full and silent-guest controls each fail.
 
-**Plans**: 6/6 plans executed
+**Plans**: 6/6 plans complete
 
 Plans:
 - [x] 17-01-PLAN.md — Tracer: forked guest with five AUDIO hunks, cue oracle and literal vectors, admission module via the builder hook (net-zero bytes), public-API consumer and runner matching every cue window (wave 1)
@@ -134,7 +134,7 @@ Execution order: 15 → 16 → 17 → 18.
 |-------|----------------|--------|-----------|
 | 15. Audio profile, stream seam and oracle provenance | 5/5 | Complete    | 2026-11-23 |
 | 16. SCSP PCM slot engine | 7/7 | Complete    | 2026-11-25 |
-| 17. Original audible guest and headless proof | 6/6 | In Progress | - |
+| 17. Original audible guest and headless proof | 6/6 | Complete    | 2026-11-25 |
 | 18. Installed and host playback qualification | 0/TBD | Not started | - |
 
 **Coverage:** 15/15 requirements mapped exactly once; no orphaned or duplicate mappings.

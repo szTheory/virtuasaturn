@@ -25,9 +25,9 @@ IDs are distinct from completed milestones. Each maps to one phase. A digest or 
 
 ### Original audible guest
 
-- [ ] **AUD-09**: An original guest-owned sound-cue path (collect, win, replay) is driven by guest code with no host synthesis; named-checkpoint raw-audio vectors are literal; diagnostic cues are absent from gameplay and work without fixture recognition.
-- [ ] **AUD-10**: Equal logical input schedules give equal audio, video and semantic results under regular and irregular advance partitions; reset/reload leaves no stale sound state.
-- [ ] **AUD-11**: A headless runner/consumer writes WAV and digest output; wrong-sample, truncation, FIFO-full and silent-guest controls fail sensitively.
+- [x] **AUD-09**: An original guest-owned sound-cue path (collect, win, replay) is driven by guest code with no host synthesis; named-checkpoint raw-audio vectors are literal; diagnostic cues are absent from gameplay and work without fixture recognition.
+- [x] **AUD-10**: Equal logical input schedules give equal audio, video and semantic results under regular and irregular advance partitions; reset/reload leaves no stale sound state.
+- [x] **AUD-11**: A headless runner/consumer writes WAV and digest output; wrong-sample, truncation, FIFO-full and silent-guest controls fail sensitively.
 
 ### Qualification
 
@@ -64,9 +64,9 @@ IDs are distinct from completed milestones. Each maps to one phase. A digest or 
 | AUD-06 | Phase 16 | Complete |
 | AUD-07 | Phase 16 | Complete |
 | AUD-08 | Phase 16 | Complete |
-| AUD-09 | Phase 17 | Pending |
-| AUD-10 | Phase 17 | Pending |
-| AUD-11 | Phase 17 | Pending |
+| AUD-09 | Phase 17 | Complete |
+| AUD-10 | Phase 17 | Complete |
+| AUD-11 | Phase 17 | Complete |
 | AUD-12 | Phase 18 | Pending |
 | AUD-13 | Phase 18 | Pending |
 | AUD-14 | Phase 18 | Pending |
