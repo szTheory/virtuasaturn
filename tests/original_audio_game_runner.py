@@ -481,6 +481,66 @@ def partition_controls(regular: dict, irregular: dict, oracle) -> int:
     return 4
 
 
+def check_baseline_identity(args) -> None:
+    """The --baseline-fixture image is the unmodified v1.2 product named by the v1.2 manifest."""
+    manifest = load_json_record(args.baseline_manifest, "baseline_manifest")
+    memory = manifest.get("memory_contract")
+    identity = memory.get("image_identity") if isinstance(memory, dict) else None
+    image = read_bounded(args.baseline_fixture, IMAGE_LIMIT, "baseline_fixture")
+    require(isinstance(identity, dict) and identity.get("program_bin_bytes") == len(image) and
+            identity.get("program_bin_sha256") == hashlib.sha256(image).hexdigest(), "baseline_identity_mismatch")
+
+
+PRESERVED_FIELDS = (("frame_id", "frame_id"), ("video_sha256", "video"), ("work", "work"))
+
+
+def check_preservation(fork: dict, p4: dict, p5: dict, oracle) -> None:
+    """D-03: v1.2 on profile 4 equals v1.2 on profile 5 (all 8 words), the fork on profile 5 equals v1.2 on
+    profile 4 in words 0-6 (word 7, the sample counter, differs by the boot upload), and v1.2's profile-5
+    audio is floor(ticks / cadence) counted frames, every one zero."""
+    names = [row[0] for row in oracle.CHECKPOINTS]
+    rows4, rows5, rows_fork = (checkpoint_rows(result["run"], result["video"], None, names) for result in (p4, p5, fork))
+    for a, b in zip(rows4, rows5):
+        require(a["words"] == b["words"], "preservation_mismatch:p4_p5:%s:words" % a["name"])
+        for field, label in PRESERVED_FIELDS:
+            require(a[field] == b[field], "preservation_mismatch:p4_p5:%s:%s" % (a["name"], label))
+    for a, b in zip(rows_fork, rows4):
+        require(a["words"][:7] == b["words"][:7], "preservation_mismatch:fork:%s:words" % a["name"])
+        for field, label in PRESERVED_FIELDS:
+            require(a[field] == b[field], "preservation_mismatch:fork:%s:%s" % (a["name"], label))
+    frames = p5["run"]["ticks"] // CADENCE
+    try:
+        stream = parse_wav(p5["wav"], frames)
+    except Rejected as error:
+        raise Rejected("preservation_mismatch:audio") from error
+    audio = p5["run"]["audio"]
+    require(len(stream) == frames and audio["frames"] == frames and audio["nonzero_frames"] == 0 and
+            audio["peak"] == 0 and all(frame == (0, 0) for frame in stream), "preservation_mismatch:audio")
+
+
+def preservation_controls(fork: dict, p4: dict, p5: dict, oracle) -> int:
+    """In-memory copies: a changed v1.2 profile-4 word 7, a changed fork word 6 and one nonzero v1.2 profile-5
+    sample are refused; a changed fork word 7 is accepted because word 7 is not compared across images."""
+    names = [row[0] for row in oracle.CHECKPOINTS]
+    at = names.index("step-07")
+
+    def changed(result: dict, word: int) -> dict:
+        run = json.loads(json.dumps(result["run"]))
+        run["checkpoints"][at]["words"][word] ^= 1
+        return dict(result, run=run)
+
+    exact_control(lambda: check_preservation(fork, changed(p4, 7), p5, oracle),
+                  "preservation_mismatch:p4_p5:step-07:words")
+    exact_control(lambda: check_preservation(changed(fork, 6), p4, p5, oracle),
+                  "preservation_mismatch:fork:step-07:words")
+    check_preservation(changed(fork, 7), p4, p5, oracle)
+    wav = bytearray(p5["wav"])
+    wav[len(wav) - 4 * 100] ^= 1  # the left sample of the 100th frame from the end
+    exact_control(lambda: check_preservation(fork, p4, dict(p5, wav=bytes(wav)), oracle),
+                  "preservation_mismatch:audio")
+    return 4
+
+
 def match_window(stream: list[tuple[int, int]], step: int, start: int, cue) -> int | None:
     """Onset of the window's cue (None when silent) or audio_vector_mismatch:<step>:<frame>:<channel>."""
     window = stream[start:start + WINDOW_FRAMES]
@@ -568,8 +628,120 @@ def vector_controls(args, oracle, stream: list[tuple[int, int]], vectors: dict, 
     flipped = list(stream)
     flipped[frame] = (flipped[frame][0], -flipped[frame][1])
     require(flipped[frame] != stream[frame], "invalid_control:flip")
-    expect_rejected(lambda: match_windows(flipped, vectors), "audio_vector_mismatch:2:%d:1" % frame)
+    expect_rejected(lambda: match_windows(flipped, vectors), "audio_vector_mismatch:2:%d:R" % frame)
     return 3
+
+
+def classify(wav: bytes, run: dict, vectors: dict) -> str | None:
+    """None for a good stream, else in precedence order: parse_wav's code unchanged (wav_truncated is
+    produced only there; the other parse codes stay distinct), silent_guest (the WAV parses but every
+    cue window is all zero), then audio_vector_mismatch:<step>:<frame>:<channel> (first differing frame)."""
+    try:
+        stream = parse_wav(wav, run["ticks"] // CADENCE)
+    except Rejected as error:
+        return str(error)
+    cue_windows = [window for window in vectors["windows"] if window["cue"] is not None]
+    if all(frame == (0, 0) for window in cue_windows
+           for frame in stream[window["window_start_frame"]:window["window_start_frame"] + WINDOW_FRAMES]):
+        return "silent_guest"
+    try:
+        match_windows(stream, vectors)
+    except Rejected as error:
+        return str(error)
+    return None
+
+
+def raise_code(code: str | None) -> None:
+    if code is not None:
+        raise Rejected(code)
+
+
+def exact_control(action, predicate: str) -> None:
+    """The control fails with exactly `predicate`, and expecting any other code is itself refused."""
+    expect_rejected(action, predicate)
+    wrong = "silent_guest" if predicate != "silent_guest" else "wav_truncated"
+    expect_rejected(lambda: expect_rejected(action, wrong), "wrong_control_predicate:" + predicate)
+
+
+def resize_wav(wav: bytes, frames: int, delta: int) -> bytes:
+    """Header-consistent copy whose data chunk is `delta` bytes longer (shorter when negative): the RIFF and
+    data size fields change by exactly delta."""
+    start = len(wav) - 4 * frames
+    data = wav[start:] + b"\0" * delta if delta > 0 else wav[start:len(wav) + delta]
+    copy = bytearray(wav[:start] + data)
+    copy[4:8] = (u32(wav, 4) + delta).to_bytes(4, "little")
+    copy[start - 4:start] = (u32(wav, start - 4) + delta).to_bytes(4, "little")
+    require(u32(copy, 4) + 8 == len(copy) and copy[start - 8:start - 4] == b"data", "invalid_control:resize")
+    return bytes(copy)
+
+
+def audio_controls(regular: dict, baseline_p5: dict, vectors: dict, onsets: dict[int, int]) -> list[str]:
+    """D-07 controls on temp WAV copies (no rerun): wrong sample, truncation by both parse rules, the
+    parse-ownership codes, and the v1.2 profile-5 run (shared with preservation) as the silent guest."""
+    run, wav = regular["run"], regular["wav"]
+    frames = run["ticks"] // CADENCE
+    start = len(wav) - 4 * frames
+    require(classify(wav, run, vectors) is None, "classify_positive")
+    window = next(item for item in vectors["windows"] if item["step"] == 2)
+    sample = window["window_start_frame"] + onsets[2] + 17  # collect frame 17, left channel
+    flipped = bytearray(wav)
+    flipped[start + 4 * sample] ^= 1
+    icmt = wav.replace(ICMT_TEXT, b"S" + ICMT_TEXT[1:], 1)
+    cases = (
+        ("wrong_sample", bytes(flipped), run, "audio_vector_mismatch:2:%d:L" % sample),
+        ("drop_3_frames", resize_wav(wav, frames, -12), run, "wav_truncated"),  # parse rule 4
+        ("cut_6_bytes", wav[:-6], run, "wav_truncated"),  # parse rule 1
+        ("cut_3_bytes", wav[:-3], run, "wav_truncated"),
+        ("drop_1_frame", resize_wav(wav, frames, -4), run, "wav_truncated"),
+        ("trailing_4_bytes", wav + b"\0" * 4, run, "wav_trailing_bytes"),
+        ("data_excess_4_bytes", resize_wav(wav, frames, 4), run, "wav_data_excess"),
+        ("icmt_changed", icmt, run, "wav_icmt_text"),
+        ("silent_guest", baseline_p5["wav"], baseline_p5["run"], "silent_guest"),
+    )
+    with tempfile.TemporaryDirectory() as scratch:
+        for name, data, record, code in cases:
+            require(data != wav, "invalid_control:" + name)
+            path = Path(scratch) / (name + ".wav")
+            path.write_bytes(data)
+            copy = read_bounded(path, WAV_LIMIT, "wav")
+            exact_control(lambda: raise_code(classify(copy, record, vectors)), code)
+    return [case[0] for case in cases]
+
+
+FIFO_EXPECTED = {"advance_call": 33, "consumed_ticks": 131072, "pending_frames": 256,
+                 "after_drain_first_frame_id": 0, "next_advance_ok": True}
+
+
+def parse_fifo_stdout(stdout: bytes) -> dict:
+    """Exactly one JSON object line, strict (duplicate keys and non-finite numbers refused)."""
+    require(stdout.endswith(b"\n") and stdout.count(b"\n") == 1, "fifo_control_mismatch:stdout")
+    with tempfile.TemporaryDirectory() as scratch:
+        path = Path(scratch) / "stdout.json"
+        path.write_bytes(stdout)
+        return load_json_record(path, "fifo_stdout")
+
+
+def fifo_control(args, oracle) -> dict:
+    """The only extra child: --control no-drain must be refused at advance call 33 after 131,072 consumed
+    ticks with 256 pending frames; a drain then returns first_frame_id 0 and the next advance succeeds."""
+    out = evidence_directory(args.out_dir / "fifo-control")
+    for product in ("audio.wav", "video.bin", "run.json"):
+        (out / product).unlink(missing_ok=True)
+    process = collect(consumer_command(args, args.fixture, out, 5, "regular", oracle.SCHEDULE) +
+                      ["--control", "no-drain"], deadline=CONSUMER_DEADLINE)
+    validate_process(process)
+    require(process["return_code"] == 1, "fifo_control_mismatch:return_code")
+    record = parse_fifo_stdout(process["stdout"])
+    require(sorted(record) == sorted(["failure", *FIFO_EXPECTED]) and type(record["failure"]) is str,
+            "fifo_control_mismatch:fields")
+    for field, value in FIFO_EXPECTED.items():
+        require(type(record[field]) is type(value) and record[field] == value, "fifo_control_mismatch:" + field)
+    require(not any((out / product).exists() for product in ("audio.wav", "video.bin", "run.json")),
+            "fifo_control_mismatch:outputs")
+    expect_rejected(lambda: parse_fifo_stdout(b'{"failure":"fifo_full","failure":"fifo_full"}\n'),
+                    "fifo_stdout_duplicate_json_key")
+    exact_control(lambda: raise_code(record["failure"]), "fifo_full")
+    return record
 
 
 def main() -> int:
@@ -586,9 +758,13 @@ def main() -> int:
         manifest = load_json_record(args.manifest, "manifest")
         check_provenance(args, oracle, manifest)
         vectors = load_vectors(args.vectors, oracle)
+        check_baseline_identity(args)
         evidence_directory(args.out_dir)
+        # Consumer children: fork regular and irregular, v1.2 on profiles 4 and 5, and the no-drain control.
         regular = run_consumer(args, oracle, "main", args.fixture)
         irregular = run_consumer(args, oracle, "irregular", args.fixture, partition="irregular")
+        baseline_p4 = run_consumer(args, oracle, "baseline-p4", args.baseline_fixture, profile=4)
+        baseline_p5 = run_consumer(args, oracle, "baseline-p5", args.baseline_fixture)
         for result in (irregular, regular):  # literal vectors, words and pinned onsets hold on both partitions
             stream = parse_wav(result["wav"], result["run"]["ticks"] // CADENCE)
             onsets = match_windows(stream, vectors)
@@ -596,6 +772,8 @@ def main() -> int:
             match_onsets(onsets, manifest)
         run = regular["run"]
         check_partitions(regular, irregular, oracle)
+        check_preservation(regular, baseline_p4, baseline_p5, oracle)
+        preservation_control_count = preservation_controls(regular, baseline_p4, baseline_p5, oracle)
         digest = verify_digest(write_digest(regular["dir"], digest_document(
             regular["wav"], regular["video"], run, read_bounded(args.fixture, IMAGE_LIMIT, "fixture"), oracle)),
             regular["dir"], args.fixture, oracle)
@@ -604,25 +782,24 @@ def main() -> int:
         partition_control_count = partition_controls(regular, irregular, oracle)
         digest_control_count = digest_controls(regular["dir"], args.fixture, oracle)
         admission_controls_control(args.admission)
-        # Exact-predicate controls on the parser: a raw cut and a whole-frame rewrite both truncate.
-        wav = regular["wav"]
-        frames = run["ticks"] // CADENCE
-        expect_rejected(lambda: parse_wav(wav[:-3], frames), "wav_truncated")
-        dropped = bytearray(wav[:-4])
-        dropped[4:8] = (len(dropped) - 8).to_bytes(4, "little")
-        dropped[-(4 * frames - 4) - 4:-(4 * frames - 4)] = (4 * frames - 4).to_bytes(4, "little")
-        expect_rejected(lambda: parse_wav(bytes(dropped), frames), "wav_truncated")
-        expect_rejected(lambda: parse_wav(wav + b"\0\0\0\0", frames), "wav_trailing_bytes")
+        wav_controls = audio_controls(regular, baseline_p5, vectors, onsets)
+        fifo = fifo_control(args, oracle)
     except Rejected as error:
         print("original audio game contract failed: " + str(error))
         return 1
     print("original audio game contract passed; frames=%d; windows=%d; checkpoints=%d; onsets=%s; "
-          "partitions=regular(%d calls),irregular(%d calls) equal; digest=%s pcm_sha256=%s; "
-          "vector controls=%d; partition controls=%d; digest controls=%d; admission controls=%d (+1 runner control)" % (
+          "partitions=regular(%d calls),irregular(%d calls) equal; v1.2 preserved on profiles 4 and 5; "
+          "digest=%s pcm_sha256=%s; classify=none for the fork; D-07 controls: audio_vector_mismatch (wrong_sample), "
+          "wav_truncated (drop_3_frames, cut_6_bytes), fifo_full (call %d, %d ticks, %d pending), silent_guest "
+          "(v1.2 profile 5); wav controls=%d (%s); vector controls=%d; partition controls=%d; "
+          "preservation controls=%d; digest controls=%d; admission controls=%d (+1 runner control); "
+          "consumer children=5" % (
               len(stream), len(vectors["windows"]), len(vectors["checkpoints"]),
               ",".join("%d:%d" % item for item in sorted(onsets.items())), run["advance_calls"],
-              irregular["run"]["advance_calls"], DIGEST_NAME, digest["pcm_sha256"][:12], controls + 3,
-              partition_control_count, digest_control_count, len(REQUIRED_ADMISSION_CONTROLS)))
+              irregular["run"]["advance_calls"], DIGEST_NAME, digest["pcm_sha256"][:12], fifo["advance_call"],
+              fifo["consumed_ticks"], fifo["pending_frames"], len(wav_controls), ",".join(wav_controls), controls,
+              partition_control_count, preservation_control_count, digest_control_count,
+              len(REQUIRED_ADMISSION_CONTROLS)))
     return 0
 
 
