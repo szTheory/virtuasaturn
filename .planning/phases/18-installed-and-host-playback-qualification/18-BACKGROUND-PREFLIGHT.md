@@ -181,3 +181,64 @@ Not observed: the production launch, the refusal children and the synthetic chil
 **If it fails.** One bounded diagnosis from the retained record, then stop. There is no rerun. AUD-13's native observation is recorded as partly unmet. `appkit_audio_smoke` is not run natively again, including inside N-c or N-d, without a new owner decision. 18-07 must exclude it from, or stop before, those canonical runs.
 
 **If it passes.** N-c and N-d keep their original once-only terms, including the `appkit_audio_smoke` run inside each.
+
+## Renewed N-a result (2026-11-25)
+
+**The renewed N-a is consumed and passed.** It was one invocation of the N-a command, at 20:21:05Z to 20:21:08Z. ctest exited 0 with `Passed 3.02 sec`, and the runner reported pass in 2.88 s. The shared machine's load average was about 48 at the time.
+
+**Preflight.** Each step ran once, and all passed:
+
+- `cmake --build build/native` built with 0 warnings.
+- `preflight_fresh.py --check` reported fresh (16 files).
+- `-N` listed exactly `Test #32: appkit_audio_smoke`.
+- The process check was clean before and after.
+- The read-only access checks matched the first run's conditions:
+  - `sandbox_check` 0
+  - session graphic access, not remote
+  - `launchctl managername` `Background`
+
+**Record.** `evidence/N-a/appkit-audio-evidence.json` (no absolute paths).
+
+**Safety.**
+
+- Policy was 2 before, after and at the end in both children.
+- All nine unsafe counters were 0, and all 12 main safety samples were safe.
+- The main child had 3 engine inits and 3 offline enables, with 0 realtime starts, 0 getter touches before enable, 0 input-node touches and 0 live engines.
+
+**Probe.** It was exact, as in the first run:
+
+- 343 renders, all Success with exact frameLength.
+- Frames, sample time and block frames were all 32,768.
+- Offset 0 and max error 0 LSB.
+- All block calls ran on the main thread.
+- The 513-frame render was refused (-10874) and the never-started render was refused (-80802).
+- Wall time was 42.2 ms.
+
+**Main child.**
+
+- **Input order.** The host's own `{tick 0, buttons 0}` was the only event it admitted. The 16 events were then admitted at tick 1,048,576 with status 0.
+- **Run.** 80 host callbacks reached 5,242,880 ticks, and the status read "Guest frame ready".
+- **Frame counts.** produced = enqueued = pulled = source = engine_frames = engine_sample_time = 10,240. Overrun, underrun, NOT_READY and pending were all 0.
+- **Streams.** The pulled bytes equal the reference, and both sha256 values equal the pinned Phase 17 `pcm_sha256`. Engine against pulled: offset 0, max error 0 LSB, 0 mismatched frames. `engine_frames_equal_pulled` was `true`.
+
+**Controls.**
+
+- Underrun: 16 frames, 1 event.
+- Overrun: 128 frames, with produced 256 = enqueued 128 + overrun 128.
+- Profiles 3 and 4 showed the byte-identical Silent text in mode none, with 0 engines.
+- The wrong-digest control failed `audio_digest_mismatch`, and the wrong-peak control failed `audio_counter_identity`.
+- The production launch exited 0 in 0.33 s.
+- The three refusals each exited 1 with the marker, empty stdout and no usage text.
+- The synthetic children classified as malformed, timeout and crash.
+
+**Child times (s).**
+
+| Child | Time |
+| --- | --- |
+| probe | 0.25 |
+| main | 1.55 |
+| production | 0.33 |
+| refusals | 0.07, 0.02, 0.01 |
+| synthetic | 0.05, 0.50, 0.09 |
+
+**Disposition.** AUD-13's native background observation exists from this run. The claim stays "documented contract + ordering proof + zero realtime starts". coreaudiod or device contact below the framework remains unobserved. N-c and N-d keep their original once-only terms.

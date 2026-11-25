@@ -1,0 +1,843 @@
+{
+  "budget": {
+    "child_deadline_sum": 16.5,
+    "child_deadlines": {
+      "main": 6.0,
+      "probe": 3.0,
+      "production": 3.0,
+      "refusal_background": 1.0,
+      "refusal_close_after": 1.0,
+      "refusal_graphics": 1.0,
+      "synthetic_crash": 0.5,
+      "synthetic_malformed": 0.5,
+      "synthetic_timeout": 0.5
+    },
+    "ctest_timeout": 20,
+    "overall": 18
+  },
+  "children": {
+    "main": {
+      "address_sanitizer": false,
+      "classification": "pass",
+      "collector_error": null,
+      "deadline_seconds": 6.0,
+      "elapsed_seconds": 1.547116,
+      "reaped": true,
+      "return_code": 0,
+      "stderr": "[empty stream]",
+      "stderr_bytes": 0,
+      "stdout": "[raw stream omitted]",
+      "timed_out": false,
+      "ubsan_runtime_error": false
+    },
+    "probe": {
+      "address_sanitizer": false,
+      "classification": "pass",
+      "collector_error": null,
+      "deadline_seconds": 3.0,
+      "elapsed_seconds": 0.254332,
+      "reaped": true,
+      "return_code": 0,
+      "stderr": "[empty stream]",
+      "stderr_bytes": 0,
+      "stdout": "[raw stream omitted]",
+      "timed_out": false,
+      "ubsan_runtime_error": false
+    },
+    "production": {
+      "address_sanitizer": false,
+      "classification": "pass",
+      "collector_error": null,
+      "deadline_seconds": 3.0,
+      "elapsed_seconds": 0.325283,
+      "reaped": true,
+      "return_code": 0,
+      "stderr": "[empty stream]",
+      "stderr_bytes": 0,
+      "stdout": "[empty stream]",
+      "timed_out": false,
+      "ubsan_runtime_error": false
+    },
+    "refusal_background": {
+      "address_sanitizer": false,
+      "classification": "refused",
+      "collector_error": null,
+      "deadline_seconds": 1.0,
+      "elapsed_seconds": 0.07112,
+      "reaped": true,
+      "return_code": 1,
+      "stderr": "[raw stream omitted]",
+      "stderr_bytes": 40,
+      "stdout": "[empty stream]",
+      "timed_out": false,
+      "ubsan_runtime_error": false
+    },
+    "refusal_close_after": {
+      "address_sanitizer": false,
+      "classification": "refused",
+      "collector_error": null,
+      "deadline_seconds": 1.0,
+      "elapsed_seconds": 0.01983,
+      "reaped": true,
+      "return_code": 1,
+      "stderr": "[raw stream omitted]",
+      "stderr_bytes": 40,
+      "stdout": "[empty stream]",
+      "timed_out": false,
+      "ubsan_runtime_error": false
+    },
+    "refusal_graphics": {
+      "address_sanitizer": false,
+      "classification": "refused",
+      "collector_error": null,
+      "deadline_seconds": 1.0,
+      "elapsed_seconds": 0.01074,
+      "reaped": true,
+      "return_code": 1,
+      "stderr": "[raw stream omitted]",
+      "stderr_bytes": 40,
+      "stdout": "[empty stream]",
+      "timed_out": false,
+      "ubsan_runtime_error": false
+    },
+    "synthetic_crash": {
+      "address_sanitizer": false,
+      "classification": "crash",
+      "collector_error": null,
+      "deadline_seconds": 0.5,
+      "elapsed_seconds": 0.092144,
+      "reaped": true,
+      "return_code": -9,
+      "stderr": "[empty stream]",
+      "stderr_bytes": 0,
+      "stdout": "[empty stream]",
+      "timed_out": false,
+      "ubsan_runtime_error": false
+    },
+    "synthetic_malformed": {
+      "address_sanitizer": false,
+      "classification": "malformed",
+      "collector_error": null,
+      "deadline_seconds": 0.5,
+      "elapsed_seconds": 0.045497,
+      "reaped": true,
+      "return_code": 0,
+      "stderr": "[empty stream]",
+      "stderr_bytes": 0,
+      "stdout": "[raw stream omitted]",
+      "timed_out": false,
+      "ubsan_runtime_error": false
+    },
+    "synthetic_timeout": {
+      "address_sanitizer": false,
+      "classification": "timeout",
+      "collector_error": null,
+      "deadline_seconds": 0.5,
+      "elapsed_seconds": 0.502418,
+      "reaped": true,
+      "return_code": -15,
+      "stderr": "[empty stream]",
+      "stderr_bytes": 0,
+      "stdout": "[empty stream]",
+      "timed_out": true,
+      "ubsan_runtime_error": false
+    }
+  },
+  "component": "appkit-audio-evidence",
+  "controls": {
+    "expectation": {
+      "wrong_pcm_sha256": {
+        "expected": "audio_digest_mismatch",
+        "observed": "audio_digest_mismatch"
+      },
+      "wrong_peak": {
+        "expected": "audio_counter_identity",
+        "observed": "audio_counter_identity"
+      }
+    },
+    "production": {
+      "background": true,
+      "close_after": 0.2,
+      "passed": true,
+      "profile": 5
+    },
+    "refusals": {
+      "refusal_background": {
+        "arguments": [
+          "--audio-live",
+          "--automation-background",
+          "--profile",
+          "audio"
+        ],
+        "image_argument": true,
+        "reason": null,
+        "refused": true
+      },
+      "refusal_close_after": {
+        "arguments": [
+          "--audio-live",
+          "--profile",
+          "audio",
+          "--close-after",
+          "1"
+        ],
+        "image_argument": true,
+        "reason": null,
+        "refused": true
+      },
+      "refusal_graphics": {
+        "arguments": [
+          "--audio-live",
+          "--profile",
+          "graphics",
+          "--automation-background"
+        ],
+        "image_argument": true,
+        "reason": null,
+        "refused": true
+      }
+    },
+    "synthetic": {
+      "synthetic_crash": {
+        "address_sanitizer": false,
+        "classification": "crash",
+        "collector_error": null,
+        "deadline_seconds": 0.5,
+        "elapsed_seconds": 0.092144,
+        "expected": "crash",
+        "reaped": true,
+        "return_code": -9,
+        "stderr": "[empty stream]",
+        "stderr_bytes": 0,
+        "stdout": "[empty stream]",
+        "timed_out": false,
+        "ubsan_runtime_error": false
+      },
+      "synthetic_malformed": {
+        "address_sanitizer": false,
+        "classification": "malformed",
+        "collector_error": null,
+        "deadline_seconds": 0.5,
+        "elapsed_seconds": 0.045497,
+        "expected": "malformed",
+        "reaped": true,
+        "return_code": 0,
+        "stderr": "[empty stream]",
+        "stderr_bytes": 0,
+        "stdout": "[raw stream omitted]",
+        "timed_out": false,
+        "ubsan_runtime_error": false
+      },
+      "synthetic_timeout": {
+        "address_sanitizer": false,
+        "classification": "timeout",
+        "collector_error": null,
+        "deadline_seconds": 0.5,
+        "elapsed_seconds": 0.502418,
+        "expected": "timeout",
+        "reaped": true,
+        "return_code": -15,
+        "stderr": "[empty stream]",
+        "stderr_bytes": 0,
+        "stdout": "[empty stream]",
+        "timed_out": true,
+        "ubsan_runtime_error": false
+      }
+    }
+  },
+  "elapsed_seconds": 2.879683,
+  "failure": null,
+  "identities": {
+    "app_binary": {
+      "name": "virtuasaturn-appkit",
+      "sha256": "7ba3121c4d0d1a543f1130ce09d3ee0aec4c77b9173adfe4aae15728c7e08451"
+    },
+    "fixture": {
+      "name": "program.bin",
+      "sha256": "0fad450bc8dd9e90bd0aa6d5286a3db01edf69e2e4c2b76e58a460c36d05fa42"
+    },
+    "host_source": {
+      "name": "appkit_host.m",
+      "sha256": "6a6ef75bfdad24357b21ec8e46d100d2bf642b351294ae51a1f55e4fde1ac2d5"
+    },
+    "runner_script": {
+      "name": "appkit_audio_runner.py",
+      "sha256": "2c8a6bce976503fc18a9a612654a29756b524d1cdf8be5de0be8e18e3c831f86"
+    },
+    "smoke_binary": {
+      "name": "appkit_audio_smoke",
+      "sha256": "e2e21e81f193f6560793daf85379d758d9ba242046eddc1d9c00cf694af8aac6"
+    },
+    "vectors": {
+      "name": "expected-vectors.json",
+      "sha256": "3876a1a525aeb76db2c2f7f29197a89303a1ebb2438dca33f3f2deecace5f76c"
+    }
+  },
+  "invocation": null,
+  "lint": {
+    "after_enable": [
+      "attachNode:",
+      "connect:",
+      "mainMixerNode",
+      "startAndReturnError:"
+    ],
+    "enable_index": 332,
+    "input_node_refs": 0,
+    "pass_": true,
+    "region_bytes": 1339
+  },
+  "main_validation": {
+    "engine_bound_lsb": 1,
+    "engine_max_error_lsb": 0,
+    "engine_mismatch_frames": 0,
+    "engine_offset": 0,
+    "pass_": true
+  },
+  "mode": "native",
+  "observation": {
+    "audio": {
+      "core_next_frame_id": 10240,
+      "core_not_ready": 0,
+      "engine_frames": 10240,
+      "engine_sample_time": 10240,
+      "enqueued": 10240,
+      "overrun_frames": 0,
+      "pending": 0,
+      "produced": 10240,
+      "pulled": 10240,
+      "render_calls": 80,
+      "source_frames": 10240,
+      "underrun_events": 0,
+      "underrun_frames": 0
+    },
+    "audio_counters_profile_3": 0,
+    "audio_counters_profile_4": 0,
+    "audio_failure": null,
+    "audio_mode": "offline",
+    "audio_modes": {
+      "3": "none",
+      "4": "none",
+      "5": "offline"
+    },
+    "boundaries": [
+      {
+        "ms": 128.603,
+        "produced": 2048,
+        "tick": 1048576
+      },
+      {
+        "ms": 46.953,
+        "produced": 2560,
+        "tick": 1310720
+      },
+      {
+        "ms": 52.007,
+        "produced": 3072,
+        "tick": 1572864
+      },
+      {
+        "ms": 55.8,
+        "produced": 3584,
+        "tick": 1835008
+      },
+      {
+        "ms": 45.91,
+        "produced": 4096,
+        "tick": 2097152
+      },
+      {
+        "ms": 55.397,
+        "produced": 4608,
+        "tick": 2359296
+      },
+      {
+        "ms": 63.011,
+        "produced": 5120,
+        "tick": 2621440
+      },
+      {
+        "ms": 44.19,
+        "produced": 5632,
+        "tick": 2883584
+      },
+      {
+        "ms": 46.194,
+        "produced": 6144,
+        "tick": 3145728
+      },
+      {
+        "ms": 42.476,
+        "produced": 6656,
+        "tick": 3407872
+      },
+      {
+        "ms": 47.733,
+        "produced": 7168,
+        "tick": 3670016
+      },
+      {
+        "ms": 58.653,
+        "produced": 7680,
+        "tick": 3932160
+      },
+      {
+        "ms": 62.216,
+        "produced": 8192,
+        "tick": 4194304
+      },
+      {
+        "ms": 45.406,
+        "produced": 8704,
+        "tick": 4456448
+      },
+      {
+        "ms": 45.285,
+        "produced": 9216,
+        "tick": 4718592
+      },
+      {
+        "ms": 46.369,
+        "produced": 9728,
+        "tick": 4980736
+      },
+      {
+        "ms": 46.777,
+        "produced": 10240,
+        "tick": 5242880
+      }
+    ],
+    "capture": {
+      "engine_bytes": 40960,
+      "engine_frames_equal_pulled": true,
+      "engine_max_error_lsb": 0,
+      "engine_mismatch_frames": 0,
+      "engine_offset": 0,
+      "first_mismatch_frame": -1,
+      "pulled_bytes": 40960,
+      "pulled_equals_reference": true,
+      "pulled_sha256": "12e55fe492e8a78ce177ffbfb066e1b236d984f7e1703a77a8760199348c997b"
+    },
+    "component": "appkit-audio",
+    "control": "main",
+    "controls": {
+      "overrun": {
+        "audio": {
+          "core_next_frame_id": 256,
+          "core_not_ready": 0,
+          "engine_frames": 128,
+          "engine_sample_time": 128,
+          "enqueued": 128,
+          "overrun_frames": 128,
+          "pending": 0,
+          "produced": 256,
+          "pulled": 128,
+          "render_calls": 2,
+          "source_frames": 128,
+          "underrun_events": 0,
+          "underrun_frames": 0
+        },
+        "audio_mode": "offline",
+        "closed": true,
+        "extra_pull": 0,
+        "opened": true,
+        "reached": true,
+        "ring_frames": 64,
+        "ticks": 131072,
+        "timer_callbacks": 2
+      },
+      "overrun_moved": true,
+      "underrun": {
+        "audio": {
+          "core_next_frame_id": 128,
+          "core_not_ready": 0,
+          "engine_frames": 144,
+          "engine_sample_time": 144,
+          "enqueued": 128,
+          "overrun_frames": 0,
+          "pending": 0,
+          "produced": 128,
+          "pulled": 128,
+          "render_calls": 1,
+          "source_frames": 144,
+          "underrun_events": 1,
+          "underrun_frames": 16
+        },
+        "audio_mode": "offline",
+        "closed": true,
+        "extra_pull": 16,
+        "opened": true,
+        "reached": true,
+        "ring_frames": 512,
+        "ticks": 65536,
+        "timer_callbacks": 1
+      },
+      "underrun_moved": true
+    },
+    "counters": {
+      "activation_requests": 0,
+      "active_notifications": 0,
+      "key_notifications": 0,
+      "key_requests": 0,
+      "main_notifications": 0,
+      "order_requests": 0,
+      "policy_requests": 0,
+      "responder_requests": 0,
+      "window_requests": 0
+    },
+    "detail": "none",
+    "elapsed_seconds": 1.4770679166540504,
+    "engine": {
+      "config_changes": 0,
+      "enable_calls": 3,
+      "engine_inits": 3,
+      "events": [
+        "init",
+        "enable_offline",
+        "mainMixerNode",
+        "start_offline",
+        "init",
+        "enable_offline",
+        "mainMixerNode",
+        "start_offline",
+        "init",
+        "enable_offline",
+        "mainMixerNode",
+        "start_offline"
+      ],
+      "input_touches": 0,
+      "live_engine_constructed": 0,
+      "manual_enables": 3,
+      "off_main_touches": 0,
+      "realtime_starts": 0,
+      "touched_before_enable": 0,
+      "touched_inside_setup": 0
+    },
+    "engine_inits_profile34": {
+      "after": 3,
+      "before": 3
+    },
+    "host_events": [
+      {
+        "buttons": 0,
+        "tick": 0
+      }
+    ],
+    "host_timer_callbacks": 80,
+    "input_admission": {
+      "events": 16,
+      "host_events_before": [
+        {
+          "buttons": 0,
+          "tick": 0
+        }
+      ],
+      "status": 0,
+      "tick": 1048576
+    },
+    "policy": {
+      "after": 2,
+      "before": 2,
+      "end": 2,
+      "request_returned": false
+    },
+    "reference": {
+      "bytes": 40960,
+      "frames": 10240,
+      "ms": 339.068,
+      "nonzero_frames": 544,
+      "peak": 16256,
+      "sha256": "12e55fe492e8a78ce177ffbfb066e1b236d984f7e1703a77a8760199348c997b",
+      "status": 0
+    },
+    "safety": [
+      {
+        "active": false,
+        "has_responder": false,
+        "policy": 2,
+        "safe": true,
+        "seconds": 0.1259029583306983,
+        "stage": "before_engine",
+        "windows": 0
+      },
+      {
+        "active": false,
+        "has_responder": false,
+        "policy": 2,
+        "safe": true,
+        "seconds": 0.15027408325113356,
+        "stage": "open",
+        "windows": 0
+      },
+      {
+        "active": false,
+        "has_responder": false,
+        "policy": 2,
+        "safe": true,
+        "seconds": 1.1051167499972507,
+        "stage": "close",
+        "windows": 0
+      },
+      {
+        "active": false,
+        "has_responder": false,
+        "policy": 2,
+        "safe": true,
+        "seconds": 1.4500976665876806,
+        "stage": "open",
+        "windows": 0
+      },
+      {
+        "active": false,
+        "has_responder": false,
+        "policy": 2,
+        "safe": true,
+        "seconds": 1.4600042916135862,
+        "stage": "close",
+        "windows": 0
+      },
+      {
+        "active": false,
+        "has_responder": false,
+        "policy": 2,
+        "safe": true,
+        "seconds": 1.4634743332862854,
+        "stage": "open",
+        "windows": 0
+      },
+      {
+        "active": false,
+        "has_responder": false,
+        "policy": 2,
+        "safe": true,
+        "seconds": 1.4729280832689255,
+        "stage": "close",
+        "windows": 0
+      },
+      {
+        "active": false,
+        "has_responder": false,
+        "policy": 2,
+        "safe": true,
+        "seconds": 1.4745675416197628,
+        "stage": "open",
+        "windows": 0
+      },
+      {
+        "active": false,
+        "has_responder": false,
+        "policy": 2,
+        "safe": true,
+        "seconds": 1.4749507500091568,
+        "stage": "close",
+        "windows": 0
+      },
+      {
+        "active": false,
+        "has_responder": false,
+        "policy": 2,
+        "safe": true,
+        "seconds": 1.4757621666649356,
+        "stage": "open",
+        "windows": 0
+      },
+      {
+        "active": false,
+        "has_responder": false,
+        "policy": 2,
+        "safe": true,
+        "seconds": 1.4763026665896177,
+        "stage": "close",
+        "windows": 0
+      },
+      {
+        "active": false,
+        "has_responder": false,
+        "policy": 2,
+        "safe": true,
+        "seconds": 1.4765775416744873,
+        "stage": "end",
+        "windows": 0
+      }
+    ],
+    "schedule": {
+      "end": 5242880,
+      "start": 1048576,
+      "step": 262144
+    },
+    "schema_version": 1,
+    "scope_texts": {
+      "3": "Silent, direct-loaded guest; firmware and CD boot are outside this route.",
+      "4": "Silent, direct-loaded guest; firmware and CD boot are outside this route.",
+      "5": "Direct-loaded guest with synthetic-timing audio, rendered offline; no speaker output. Firmware and CD boot are outside this route."
+    },
+    "status": "pass",
+    "status_text": "Guest frame ready",
+    "ticks": 5242880,
+    "timer_callbacks": 83
+  },
+  "owner_pid": 83350,
+  "probe": {
+    "component": "appkit-audio",
+    "control": "probe",
+    "counters": {
+      "activation_requests": 0,
+      "active_notifications": 0,
+      "key_notifications": 0,
+      "key_requests": 0,
+      "main_notifications": 0,
+      "order_requests": 0,
+      "policy_requests": 0,
+      "responder_requests": 0,
+      "window_requests": 0
+    },
+    "detail": "none",
+    "elapsed_seconds": 0.18402970826718956,
+    "engine": {
+      "config_changes": 0,
+      "enable_calls": 2,
+      "engine_inits": 2,
+      "events": [
+        "source_node",
+        "init",
+        "enable_offline",
+        "attach",
+        "mainMixerNode",
+        "connect",
+        "start_offline",
+        "init",
+        "enable_offline",
+        "attach",
+        "mainMixerNode",
+        "connect"
+      ],
+      "input_touches": 0,
+      "live_engine_constructed": 0,
+      "manual_enables": 2,
+      "off_main_touches": 0,
+      "realtime_starts": 0,
+      "touched_before_enable": 0,
+      "touched_inside_setup": 0
+    },
+    "policy": {
+      "after": 2,
+      "before": 2,
+      "end": 2,
+      "request_returned": false
+    },
+    "probe": {
+      "errors": {
+        "enable": null,
+        "start": null,
+        "unstarted_enable": null
+      },
+      "manual_format": {
+        "channels": 2,
+        "common_format": 1,
+        "interleaved": false,
+        "manual": true,
+        "maximum_frames": 512,
+        "mode": 0,
+        "sample_rate": 44100
+      },
+      "oversize": {
+        "error": -10874,
+        "exception": null,
+        "frame_length": 0,
+        "frames": 513,
+        "refused": true,
+        "status": -1
+      },
+      "renders": {
+        "block_bad_buffers": 0,
+        "block_calls": 343,
+        "block_frames": 32768,
+        "block_main_thread_calls": 343,
+        "block_other_thread_calls": 0,
+        "block_overflow_frames": 0,
+        "calls": 343,
+        "expected_frames": 32768,
+        "first_error": null,
+        "frames": 32768,
+        "length_mismatches": 0,
+        "sample_time": 32768,
+        "sample_time_start": 0,
+        "sizes": [
+          1,
+          2,
+          7,
+          8,
+          17,
+          128,
+          512
+        ],
+        "status_failures": 0
+      },
+      "round_trip": {
+        "first_equal_index": 0,
+        "leading_offset": 0,
+        "max_error_lsb": 0,
+        "mismatch_frames": 0,
+        "values": 65536
+      },
+      "step_ms": {
+        "attach": 0.008,
+        "connect": 3.025,
+        "enable": 0.191,
+        "init": 4.429,
+        "oversize": 0.017,
+        "render": 1.036,
+        "source_node": 29.969,
+        "start": 0.205,
+        "unstarted": 0.014,
+        "unstarted_attach": 0.008,
+        "unstarted_connect": 0.467,
+        "unstarted_enable": 0.135,
+        "unstarted_init": 0.004
+      },
+      "unstarted": {
+        "block_calls": 0,
+        "error": -80802,
+        "exception": null,
+        "refused": true,
+        "status": -1
+      },
+      "wall_ms": 42.237
+    },
+    "safety": [
+      {
+        "active": false,
+        "has_responder": false,
+        "policy": 2,
+        "safe": true,
+        "seconds": 0.13874570827465504,
+        "stage": "before_engine",
+        "windows": 0
+      },
+      {
+        "active": false,
+        "has_responder": false,
+        "policy": 2,
+        "safe": true,
+        "seconds": 0.1831806666450575,
+        "stage": "end",
+        "windows": 0
+      }
+    ],
+    "schema_version": 1,
+    "status": "pass",
+    "timer_callbacks": 0
+  },
+  "probe_observation": {
+    "block_main_thread_calls": 343,
+    "block_other_thread_calls": 0,
+    "exact": true,
+    "first_equal_index": 0,
+    "leading_offset": 0,
+    "max_error_lsb": 0,
+    "mismatch_frames": 0,
+    "wall_ms": 42.237
+  },
+  "run_id": "2533a464c4554deb947416edc18e83d9",
+  "schema_version": 1,
+  "status": "pass"
+}
