@@ -5,16 +5,16 @@ milestone_name: Guest-driven SCSP audio
 current_phase: 17
 current_phase_name: Original audible guest and headless proof
 status: executing
-stopped_at: Completed 17-01-PLAN.md
-last_updated: "2026-11-25T14:37:06.158Z"
+stopped_at: Completed 17-02-PLAN.md
+last_updated: "2026-11-25T14:53:24.212Z"
 last_activity: 2026-11-25
 last_activity_desc: Phase 17 execution started
-state_head: e0723efb094118f701b89219cb69f8f8eb69d103
+state_head: 56175b5734bc4d67fb71b5cc4b77fdeefb0bd0cc
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 17
-  completed_plans: 13
+  completed_plans: 14
   percent: 50
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS
 ## Current Position
 
 Phase: 17 (Original audible guest and headless proof) — EXECUTING
-Plan: 2 of 5
+Plan: 3 of 5
 Status: Ready to execute
 Last activity: 2026-11-25 — Phase 17 execution started
 
@@ -51,8 +51,8 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Session Continuity
 
-**Last session:** 2026-11-25T14:37:06.001Z
-**Stopped at:** Completed 17-01-PLAN.md
+**Last session:** 2026-11-25T14:53:24.060Z
+**Stopped at:** Completed 17-02-PLAN.md
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
@@ -74,6 +74,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 | Phase 16 P06 | 9min | 2 tasks | 5 files |
 | Phase 16 P07 | 9min | 2 tasks | 5 files |
 | Phase 17 P01 | 35min | 3 tasks | 9 files |
+| Phase 17 P02 | 10min | 2 tasks | 7 files |
 
 ## Decisions
 
@@ -104,3 +105,5 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 17]: 17-01: AUDIO hunks are pinned in file order boot, hook-replay, hook-collect, cues, tables
 - [Phase 17]: 17-01: sh2_audio_game_admission.py keeps its own recipe/archive constants so builder_sources names every admission source
 - [Phase 17]: 17-01: observed cue onsets 2:4 7:4 10:0 13:5 15:2 pinned in the fork manifest as core observations (bound 16)
+- [Phase 17]: 17-02: AUDIO hunk register lint has no positional exception; boot copy loop uses r4 (fork image re-pinned 0fad450b, same 9,024 bytes, vectors unchanged)
+- [Phase 17]: 17-02: runner pins negative_admission_tests as an exact 41-name list; v1.2 manifest bytes pinned for audio_game_baseline_drift
