@@ -168,6 +168,20 @@ long suites and look for bottlenecks. Full procedure:
 [wiki/milestone-scoping-protocol.md](wiki/milestone-scoping-protocol.md). This
 adds no rights, hardware, publication, paid-service or budget authority.
 
+## Owner approval — v1.3 Phase 18 background-only native, 2026-11-25
+
+During `$gsd-autonomous` for v1.3 the owner answered the Phase 18 scope question with
+"Authorize background-only native". Phase 18 may run the installed/relocated consumer,
+one automated AppKit offline-render host test and the native canonical check, all
+background-only: Prohibited/windowless activation policy verified by its actual
+postcondition before any observation, no speaker output, no focus change, bounded
+time and one bounded diagnosis per failure. A timeout or failure never authorizes
+taking focus, a foreground launch or further native retries. Preflight and diagnostic
+evidence come first (see the Phase 10/12/14 lessons below). Scope is Phase 18 only;
+it renews no historical allowance, adds no rights, hardware, publication, hosted-CI
+or paid-service authority, and the AGENTS.md headless boundary still applies to
+every other phase and to any native work outside Phase 18.
+
 ## Efficiency correction — 2026-11-10
 
 After the owner questioned elapsed time beyond four hours, inspection found
