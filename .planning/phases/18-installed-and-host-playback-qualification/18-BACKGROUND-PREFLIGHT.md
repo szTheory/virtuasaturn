@@ -342,3 +342,35 @@ They share `RESOURCE_LOCK vs_appkit_process`, so the two AppKit process groups n
 After the run, the process check runs again.
 
 **Failure rule.** As above: one bounded diagnosis from `check-evidence.json` (failure code, stage table, failing test), then stop for the owner. No rerun. An `overall_deadline` failure or a sanitizer wall above 58 s is recorded as AUD-14 unmet with the stage table. No bound is edited and no REQUIRED name or registration is dropped.
+
+## N-c and N-d results (2026-11-25)
+
+**Both are consumed and passed, once each, sequentially.** Each preflight passed every step:
+
+- `preflight_fresh.py --check` reported fresh (16 files).
+- The configure-only call exited 0.
+- `-N` listed exactly the 40 REQUIRED names, the same listing for both trees.
+- The access checks gave `sandbox_check` 0, graphic access, not remote and `Background`.
+- The exact-name process check was clean before and after each run.
+
+| | N-c `./scripts/check.sh` | N-d `./scripts/check.sh --sanitize` |
+|---|---|---|
+| Interval (UTC) | 20:54:23Z to 20:54:45Z | 20:56:02Z to 20:56:45Z |
+| Result | pass, exit 0, 40/40 | pass, exit 0, 40/40 |
+| Total wall (s, deadline 58) | 21.31 | 43.38 |
+| configure / build (s) | 0.36 / 1.10 | 0.32 / 7.22 |
+| ctest wall at `-j 4` (s) | 19.80 | 35.79 |
+| Per-test sum (s) | 37.41 | 94.91 |
+| Critical path | installed_consumer 17.88 (internal 17.83 of 40) | installed_consumer 32.34 (internal 32.26 of 40) |
+| appkit_audio_smoke (s) | 1.74 | 3.43 |
+| Load average before / after | 11.80 / 11.05 | 9.42 / 10.97 |
+
+**Records.** `evidence/N-c/check-summary.json` and `evidence/N-d/check-summary.json` are normalized extracts of `build/<mode>/check-evidence.json`. They hold no run ids or absolute paths.
+
+**Background safety.** In both runs, policy was 2 before, after and at the end in `appkit_audio_smoke`. It had 0 realtime starts and 0 live engines. The copied wrapper inside `installed_consumer` passed its background record.
+
+**Disposition.**
+
+- **AUD-14.** Both canonical checks are observed passing under the unchanged 58 s deadline.
+- **ASan/UBSan.** The installed audio consumer and the AppKit/AVFAudio smoke under ASan/UBSan are first observed here, in N-d.
+- **Headroom (observation).** The sanitizer `installed_consumer` used 32.26 s of its 40 s internal deadline under `-j 4`. That leaves 7.74 s, above the 18-06 inference of 25.33 s.
