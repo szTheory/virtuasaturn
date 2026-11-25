@@ -460,6 +460,14 @@ if(BUILD_TESTING)
         --out-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/audio-four-cell-game")
     set_tests_properties(original_audio_game_contract PROPERTIES TIMEOUT 20
         PASS_REGULAR_EXPRESSION "original audio game contract passed")
+    # Both oracle self-checks, record-row classes and the game-vs-slot render cross-check (IN-04).
+    add_test(NAME audio_oracle_self_check COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/audio_oracle_self_check.py"
+        --game-oracle "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-four-cell-game/oracle.py"
+        --slot-oracle "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-slot-cases/oracle.py"
+        --record "${CMAKE_CURRENT_SOURCE_DIR}/docs/audio-profile.md")
+    set_tests_properties(audio_oracle_self_check PROPERTIES TIMEOUT 10
+        PASS_REGULAR_EXPRESSION "audio oracle self-check passed")
     target_link_libraries(original_game_contract PRIVATE virtuasaturn)
     target_compile_definitions(original_game_contract PRIVATE
         VS_BUILD_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
