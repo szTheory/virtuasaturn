@@ -5,16 +5,16 @@ milestone_name: Guest-driven SCSP audio
 current_phase: 17
 current_phase_name: Original audible guest and headless proof
 status: executing
-stopped_at: Completed 17-03-PLAN.md
-last_updated: "2026-11-25T15:07:38.487Z"
+stopped_at: Completed 17-04-PLAN.md
+last_updated: "2026-11-25T15:23:28.659Z"
 last_activity: 2026-11-25
 last_activity_desc: Phase 17 execution started
-state_head: 7be89ff20e4d0bbc3363dfd0af566e2524b131a8
+state_head: f1cc9bbfe5cc93908cb4f17368f5aed8db79bd73
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 17
-  completed_plans: 15
+  completed_plans: 16
   percent: 50
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS
 ## Current Position
 
 Phase: 17 (Original audible guest and headless proof) — EXECUTING
-Plan: 4 of 5
+Plan: 5 of 5
 Status: Ready to execute
 Last activity: 2026-11-25 — Phase 17 execution started
 
@@ -51,8 +51,8 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Session Continuity
 
-**Last session:** 2026-11-25T15:07:38.244Z
-**Stopped at:** Completed 17-03-PLAN.md
+**Last session:** 2026-11-25T15:23:28.500Z
+**Stopped at:** Completed 17-04-PLAN.md
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
@@ -76,6 +76,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 | Phase 17 P01 | 35min | 3 tasks | 9 files |
 | Phase 17 P02 | 10min | 2 tasks | 7 files |
 | Phase 17 P03 | 8 min | 2 tasks | 2 files |
+| Phase 17 P04 | 11 min | 2 tasks | 2 files |
 
 ## Decisions
 
@@ -110,3 +111,6 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 17]: 17-02: runner pins negative_admission_tests as an exact 41-name list; v1.2 manifest bytes pinned for audio_game_baseline_drift
 - [Phase 17]: 17-03: a checkpoint's audio is the segment drained since the previous checkpoint; the window starting at step k is checkpoint k+1's segment and its onset must equal the pinned onset
 - [Phase 17]: 17-03: audio_vector_mismatch names the channel L or R; work totals are job, total_cpu_attempts and total_device_units
+- [Phase 17]: 17-04: each lifecycle case records the state it interrupted (frames, nonzero frames, last frame, slot +00 words, live zero checks) so during/ENDED is verified, not asserted
+- [Phase 17]: 17-04: the scripted preempt places the key-off triple and replay key-on from the first tick of sounding frame 20; both KYONEX stores are asserted in that frame
+- [Phase 17]: 17-04: the src scan (src/*.c,*.h, lowercased) is a lint, not proof; no-recognition rests on the patched-table run and the host-scripted register replay
