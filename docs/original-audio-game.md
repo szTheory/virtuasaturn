@@ -182,8 +182,9 @@ three checks in order: the parse code, then `silent_guest`, then
 
 ### The four controls
 
-Each control must fail with its exact code. Expecting a different code is itself
-refused, as `wrong_control_predicate:<code>`.
+Each control runs once and must fail with its exact code. A different code is
+refused as `wrong_control_predicate:<code>`, and an accepted mutation as
+`mutation_accepted:<code>`. One harness self-test at startup shows both refusals.
 
 | Control | Input | Exact code |
 |---|---|---|

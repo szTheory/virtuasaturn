@@ -600,15 +600,15 @@ def preservation_controls(fork: dict, p4: dict, p5: dict, oracle) -> int:
         run["checkpoints"][at]["words"][word] ^= 1
         return dict(result, run=run)
 
-    exact_control(lambda: check_preservation(fork, changed(p4, 7), p5, oracle),
-                  "preservation_mismatch:p4_p5:step-07:words")
-    exact_control(lambda: check_preservation(changed(fork, 6), p4, p5, oracle),
-                  "preservation_mismatch:fork:step-07:words")
+    expect_rejected(lambda: check_preservation(fork, changed(p4, 7), p5, oracle),
+                    "preservation_mismatch:p4_p5:step-07:words")
+    expect_rejected(lambda: check_preservation(changed(fork, 6), p4, p5, oracle),
+                    "preservation_mismatch:fork:step-07:words")
     check_preservation(changed(fork, 7), p4, p5, oracle)
     wav = bytearray(p5["wav"])
     wav[len(wav) - 4 * 100] ^= 1  # the left sample of the 100th frame from the end
-    exact_control(lambda: check_preservation(fork, p4, dict(p5, wav=bytes(wav)), oracle),
-                  "preservation_mismatch:audio")
+    expect_rejected(lambda: check_preservation(fork, p4, dict(p5, wav=bytes(wav)), oracle),
+                    "preservation_mismatch:audio")
     return 4
 
 
@@ -743,11 +743,13 @@ def raise_code(code: str | None) -> None:
         raise Rejected(code)
 
 
-def exact_control(action, predicate: str) -> None:
-    """The control fails with exactly `predicate`, and expecting any other code is itself refused."""
-    expect_rejected(action, predicate)
-    wrong = "silent_guest" if predicate != "silent_guest" else "wav_truncated"
-    expect_rejected(lambda: expect_rejected(action, wrong), "wrong_control_predicate:" + predicate)
+def harness_self_test() -> None:
+    """Every control runs once through expect_rejected, which requires its exact code. Shown once here: a control
+    that fails with another code is refused as wrong_control_predicate:<actual>, and an accepted mutation as
+    mutation_accepted:<expected>."""
+    expect_rejected(lambda: expect_rejected(lambda: raise_code("silent_guest"), "wav_truncated"),
+                    "wrong_control_predicate:silent_guest")
+    expect_rejected(lambda: expect_rejected(lambda: raise_code(None), "silent_guest"), "mutation_accepted:silent_guest")
 
 
 def resize_wav(wav: bytes, frames: int, delta: int) -> bytes:
@@ -802,7 +804,7 @@ def audio_controls(regular: dict, baseline_p5: dict, vectors: dict, onsets: dict
             path = Path(scratch) / (name + ".wav")
             path.write_bytes(data)
             copy = read_bounded(path, WAV_LIMIT, "wav")
-            exact_control(lambda: raise_code(classify(copy, record, vectors)), code)
+            expect_rejected(lambda: raise_code(classify(copy, record, vectors)), code)
     return [case[0] for case in cases]
 
 
@@ -840,7 +842,7 @@ def fifo_control(args, oracle) -> dict:
             "fifo_control_mismatch:outputs")
     expect_rejected(lambda: parse_fifo_stdout(b'{"failure":"fifo_full","failure":"fifo_full"}\n'),
                     "fifo_stdout_duplicate_json_key")
-    exact_control(lambda: raise_code(record["failure"]), "fifo_full")
+    expect_rejected(lambda: raise_code(record["failure"]), "fifo_full")
     return record
 
 
@@ -964,14 +966,14 @@ def lifecycle_controls(case: dict, reference: dict, cue_frames: int) -> int:
             run = json.loads(json.dumps(case["run"]))
             mutate(run["lifecycle"])
             run_path.write_bytes(canonical_json(run))
-            exact_control(lambda: check_lifecycle_case(from_copies(), reference, cue_frames), code)
+            expect_rejected(lambda: check_lifecycle_case(from_copies(), reference, cue_frames), code)
         run_path.write_bytes(canonical_json(case["run"]))
         wav = bytearray(case["wav"])
         at = len(wav) - 4 * (LIFECYCLE_SCHEDULE["end"] // CADENCE - 1580)  # left sample of frame 1580 (in the cue)
         wav[at] ^= 1
         wav_path.write_bytes(bytes(wav))
-        exact_control(lambda: check_lifecycle_case(from_copies(), reference, cue_frames),
-                      "lifecycle_mismatch:%s:audio" % name)
+        expect_rejected(lambda: check_lifecycle_case(from_copies(), reference, cue_frames),
+                        "lifecycle_mismatch:%s:audio" % name)
     return 3
 
 
@@ -1052,18 +1054,18 @@ def absence_controls(image: bytes, offset: int, diagnostic, oracle, regular: dic
         copy = Path(scratch) / "program.bin"
         copy.write_bytes(spliced)
         game_words = table_words_at(read_bounded(copy, IMAGE_LIMIT, "fixture"), offset, count)
-        exact_control(lambda: check_table_absence(diagnostic.table_words(), game_words), "diagnostic_table_present")
+        expect_rejected(lambda: check_table_absence(diagnostic.table_words(), game_words), "diagnostic_table_present")
         run_json = json.loads(json.dumps(regular["run"]))
         at = regular["names"].index("step-07")
         run_json["checkpoints"][at]["slot_words"][0] = 0x0820  # the diagnostic's slot 0 +00 word
         path = Path(scratch) / "run.json"
         path.write_bytes(canonical_json(run_json))
         copied = dict(regular, run=load_json_record(path, "run"))
-        exact_control(lambda: check_slot_words(copied), "diagnostic_slot_touched:%s:step-07" % regular["name"])
+        expect_rejected(lambda: check_slot_words(copied), "diagnostic_slot_touched:%s:step-07" % regular["name"])
     game = game_slot_layout(oracle)
     slots, ranges = diagnostic_slot_layout(diagnostic)
-    exact_control(lambda: check_slot_disjoint(game, (slots | {COLLECT_SLOT}, ranges)), "diagnostic_slot_overlap")
-    exact_control(lambda: check_slot_disjoint(game, (slots, ranges + [(0x12BF, 0x12C1)])), "diagnostic_slot_overlap")
+    expect_rejected(lambda: check_slot_disjoint(game, (slots | {COLLECT_SLOT}, ranges)), "diagnostic_slot_overlap")
+    expect_rejected(lambda: check_slot_disjoint(game, (slots, ranges + [(0x12BF, 0x12C1)])), "diagnostic_slot_overlap")
     return 4
 
 
@@ -1111,9 +1113,9 @@ def run_patched(args, oracle, image: bytes, offset: int, manifest: dict, referen
                              ("work", "work")):
             require(got[field] == want[field], "recognition_patched_mismatch:" + label)
     # Controls: the patched stream against the unpatched render, and the reference against the patched render.
-    exact_control(lambda: check_patched(stream, original_render, onset), "recognition_patched_mismatch")
-    exact_control(lambda: check_patched(lifecycle_stream(reference), patched_render, onset),
-                  "recognition_patched_mismatch")
+    expect_rejected(lambda: check_patched(stream, original_render, onset), "recognition_patched_mismatch")
+    expect_rejected(lambda: check_patched(lifecycle_stream(reference), patched_render, onset),
+                    "recognition_patched_mismatch")
     return result
 
 
@@ -1218,8 +1220,8 @@ def scripted_preempt(args, oracle, slot, directory: Path) -> tuple[int, int]:
                                     "preempt_control_mismatch:%d" % total)
     check_preempt(frames, simulated, preempt_expected(onset, total, collect, replay))
     shifted = preempt_expected(onset, total, collect, replay, PREEMPT_SWITCH + 1)
-    exact_control(lambda: check_preempt(frames, simulated, shifted),
-                  "preempt_control_mismatch:%d" % (onset + PREEMPT_SWITCH))
+    expect_rejected(lambda: check_preempt(frames, simulated, shifted),
+                    "preempt_control_mismatch:%d" % (onset + PREEMPT_SWITCH))
     return onset, len(script.ops)
 
 
@@ -1245,7 +1247,7 @@ def src_scan_control(root: Path) -> None:
         copy = Path(scratch) / "src" / "scsp.h"
         copy.parent.mkdir()
         copy.write_bytes(read_bounded(original, SRC_LIMIT, "src") + b"/* audio-four-cell-game */\n")
-        exact_control(lambda: scan_sources(Path(scratch)), "src_fixture_reference:src/scsp.h:audio-four-cell-game")
+        expect_rejected(lambda: scan_sources(Path(scratch)), "src_fixture_reference:src/scsp.h:audio-four-cell-game")
 
 
 def main() -> int:
@@ -1258,6 +1260,7 @@ def main() -> int:
         for name in ("consumer", "fixture", "manifest", "admission", "oracle", "program", "vectors", "baseline_fixture",
                      "baseline_manifest", "slot_oracle", "diagnostic_oracle", "player"):
             require(getattr(args, name).is_file(), "missing_input:" + name)
+        harness_self_test()
         oracle = load_game_oracle(args.oracle)
         require(schedule_rows(oracle.SCHEDULE) == [(row[0], row[1]) for row in oracle.CHECKPOINTS],
                 "oracle_interface:schedule")
