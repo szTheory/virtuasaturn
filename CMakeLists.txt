@@ -243,6 +243,28 @@ if(BUILD_TESTING)
         VERBATIM)
     add_custom_target(audio_diagnostic_fixture DEPENDS "${AUDIO_DIAGNOSTIC_FIXTURE}")
 
+    set(AUDIO_GAME_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/audio-four-cell-game")
+    set(AUDIO_GAME_FIXTURE "${AUDIO_GAME_DIR}/program.bin")
+    set(AUDIO_GAME_BYPRODUCTS)
+    foreach(PRODUCT program.o program.elf program.map program.lst sections.txt readelf.txt build-evidence.json)
+        list(APPEND AUDIO_GAME_BYPRODUCTS "${AUDIO_GAME_DIR}/${PRODUCT}")
+    endforeach()
+    foreach(PRODUCT program.o program.elf program.bin program.map program.lst sections.txt readelf.txt)
+        list(APPEND AUDIO_GAME_BYPRODUCTS "${AUDIO_GAME_DIR}/repeat/${PRODUCT}")
+    endforeach()
+    add_custom_command(OUTPUT "${AUDIO_GAME_FIXTURE}"
+        BYPRODUCTS ${AUDIO_GAME_BYPRODUCTS}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
+            --fixture audio-four-cell-game --output-dir "${AUDIO_GAME_DIR}" --verify --self-test
+        DEPENDS scripts/build_sh2_tracer.py scripts/sh2_admission.py scripts/sh2_audio_admission.py
+            scripts/sh2_audio_game_admission.py
+            tests/fixtures/audio-four-cell-game/program.s tests/fixtures/audio-four-cell-game/manifest.json
+            tests/fixtures/original-four-cell-graphics/program.s
+            tests/fixtures/original-four-cell-graphics/manifest.json
+            tests/fixtures/sh2-tracer/workram-h.ld ${SH2_TRACER_TOOL_DEPENDENCIES}
+        VERBATIM)
+    add_custom_target(audio_game_fixture DEPENDS "${AUDIO_GAME_FIXTURE}")
+
     set(SHARED_INTERACTION_FIXTURE "${CMAKE_CURRENT_BINARY_DIR}/fixtures/shared-interaction/program.bin")
     add_custom_command(
         OUTPUT "${SHARED_INTERACTION_FIXTURE}"
@@ -417,6 +439,27 @@ if(BUILD_TESTING)
         --admission "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/build-evidence.json"
         --capture-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/original-four-cell-graphics")
     set_tests_properties(original_graphics_game_contract PROPERTIES TIMEOUT 30)
+    # Test-only public-API consumer of the audible fork (profile 5): schedule, advance, drain, WAV.
+    add_executable(original_audio_game_consumer tests/original_audio_game_consumer.c)
+    target_link_libraries(original_audio_game_consumer PRIVATE virtuasaturn)
+    add_dependencies(original_audio_game_consumer audio_game_fixture original_graphics_game_fixture)
+    add_test(NAME original_audio_game_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/original_audio_game_runner.py"
+        --consumer $<TARGET_FILE:original_audio_game_consumer>
+        --fixture "${AUDIO_GAME_FIXTURE}"
+        --manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-four-cell-game/manifest.json"
+        --admission "${AUDIO_GAME_DIR}/build-evidence.json"
+        --oracle "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-four-cell-game/oracle.py"
+        --program "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-four-cell-game/program.s"
+        --vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-four-cell-game/expected-vectors.json"
+        --baseline-fixture "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/program.bin"
+        --baseline-manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-four-cell-graphics/manifest.json"
+        --slot-oracle "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-slot-cases/oracle.py"
+        --diagnostic-oracle "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-diagnostic/oracle.py"
+        --player $<TARGET_FILE:audio_slot_player>
+        --out-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/audio-four-cell-game")
+    set_tests_properties(original_audio_game_contract PROPERTIES TIMEOUT 20
+        PASS_REGULAR_EXPRESSION "original audio game contract passed")
     target_link_libraries(original_game_contract PRIVATE virtuasaturn)
     target_compile_definitions(original_game_contract PRIVATE
         VS_BUILD_COMPILER_ID="${CMAKE_C_COMPILER_ID}"

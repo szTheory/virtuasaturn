@@ -27,7 +27,6 @@ from scripts.sh2_admission import (
     AdmissionError, EXPECTED_VERSION, bounded_read, bounded_text, observed_tool_hashes,
     parse_manifest, require, sha256_bytes,
 )
-from scripts.sh2_audio_admission import AUDIO_ARCHIVE_SHA256, AUDIO_RECIPE
 
 IMAGE_BASE = builder.IMAGE_BASE
 IMAGE_CAPACITY = builder.IMAGE_CAPACITY
@@ -38,6 +37,17 @@ BASELINE_PROGRAM = "tests/fixtures/original-four-cell-graphics/program.s"
 BASELINE_MANIFEST = "tests/fixtures/original-four-cell-graphics/manifest.json"
 # v1.2 program.s digest (original-four-cell-graphics manifest source_identity.program_sha256).
 BASELINE_SHA256 = "4187836b44683ec221e3933d021e176a28c6e98051d43e000c531ae2682f5251"
+ARCHIVE_SHA256 = "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff"
+# The v1.2 recipe; build evidence names this module, so it keeps its own copy (no sibling import).
+RECIPE = {
+    "assembler": ["as-new", "--big", "--isa=sh2", "-o", "program.o", "program.s"],
+    "linker": ["ld-new", "-EB", "--build-id=none", "-T", LINKER,
+               "-Map=program.map", "-o", "program.elf", "program.o"],
+    "raw_image": ["objcopy", "-O", "binary", "-S", "program.elf", "program.bin"],
+    "inspection": ["objdump -h -d", "readelf -h -l -r -s"],
+    "offline_reproducibility": ("The builder assembles and links twice in separate output subdirectories "
+                                "and requires identical ELF and raw-image digests."),
+}
 # AUDIO hunk names in file order.
 HUNK_ORDER = ("boot", "hook-replay", "hook-collect", "cues", "tables")
 # A marker is a whole line that, without its terminator, matches this pattern exactly. Only AUDIO
@@ -119,10 +129,10 @@ def validate_audio_manifest(manifest: dict[str, object], source: bytes, linker: 
             baseline_identity.get("program") == BASELINE_PROGRAM and
             baseline_identity.get("program_sha256") == BASELINE_SHA256, "audio_game_baseline_identity")
     provenance = manifest["toolchain_provenance"]
-    require(provenance.get("version") == EXPECTED_VERSION and provenance.get("archive_sha256") == AUDIO_ARCHIVE_SHA256
+    require(provenance.get("version") == EXPECTED_VERSION and provenance.get("archive_sha256") == ARCHIVE_SHA256
             and provenance["signature_trust"].get("local_key_trust") == "unknown", "audio_game_tool_provenance")
     observed_tool_hashes(manifest, required=True)
-    require(manifest.get("recipe") == AUDIO_RECIPE, "audio_game_recipe")
+    require(manifest.get("recipe") == RECIPE, "audio_game_recipe")
     memory = manifest["memory_contract"]
     product = memory["image_identity"]
     require({key: value for key, value in memory.items() if key != "image_identity"} == MEMORY_CONTRACT and
