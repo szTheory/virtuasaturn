@@ -1,11 +1,14 @@
-/* Headless contract for the host audio sink (src/host/macos/audio_sink.h, Phase 18 D-01/D-03).
+/* Headless contract for the host audio sink (src/host/macos/audio_sink.h, Phase 18 D-01/D-03/D-05).
  *
  * C17, public core API plus the host header; no AppKit, AVFAudio or installed
  * consumer. It drives real profile-5 instances loaded with the audible fork
  * image (--fixture, the audio_game_fixture output) and checks the sink's
- * counters and identities after every operation. One TAP line per case, then
- * "host_audio_sink_contract: PASS"; a failure prints the case, the failing
- * expression and its operands, and the program exits 1.
+ * counters and identities after every operation, plus monotonic counters
+ * between calls. The reference stream is a test-owned profile-5 instance on a
+ * 4096-tick regular partition drained straight through vs_instance_audio_read,
+ * never through the sink (D-03 non-tautological equality). One TAP line per
+ * case, then "host_audio_sink_contract: PASS"; a failure prints the case, the
+ * failing expression and its operands, and the program exits 1.
  */
 #define _POSIX_C_SOURCE 200809L
 #if defined(__APPLE__)
@@ -24,32 +27,70 @@
 #define CALLBACK_TICKS UINT64_C(65536)
 #define ADVANCE_TICKS UINT64_C(4096)
 #define SCRATCH_FRAMES 256u
+#define TPF VS_AUDIO_TICKS_PER_FRAME
+/* The Phase 17 schedule, tests/fixtures/audio-four-cell-game/expected-vectors.json `schedule`:
+ * start 1,048,576, step 262,144, buttons 32,4,32,0,32,... Only the first five events fall at or
+ * before the reference end, 2,097,152 ticks (4096 frames); step 2 (A on a token cell) plays the
+ * 96-frame collect cue (docs/original-audio-game.md, cue window 2, onset 4). */
+#define SCHEDULE_START UINT64_C(1048576)
+#define SCHEDULE_STEP UINT64_C(262144)
+#define SCHEDULE_EVENTS 5u
+static const uint32_t schedule_buttons[SCHEDULE_EVENTS] = {32, 4, 32, 0, 32};
+#define REF_END_TICKS UINT64_C(2097152)
+#define REF_FRAMES (REF_END_TICKS / TPF)
+/* Frames drained outside the sink before the wrap case starts, so the collect cue (frames
+ * 3076-3171) passes ring slot 511 -> 0; five feed/pull cycles of 516 frames cover it. */
+#define WRAP_PREROLL UINT64_C(558)
+#define WRAP_CYCLES 5u
 
 static const char *current = "setup";
 static uint8_t *image;
 static size_t image_size;
 static size_t scratch_frames; /* read_frames_per_call from vs_audio_profile_get */
+static const uint64_t regular_chunks[] = {4096};
+static const uint64_t uneven_chunks[] = {997, 4096, 211, 17};
 
-#define FAIL_U64(expr, a, b)                                                                          \
-    do {                                                                                              \
-        printf("# %s: line %d: %s: %" PRIu64 " vs %" PRIu64 "\n", current, __LINE__, expr, (uint64_t)(a), \
-               (uint64_t)(b));                                                                        \
-        return 0;                                                                                     \
+#define FAIL_U64(expr, a, b)                                                                     \
+    do {                                                                                         \
+        printf("# %s: line %d: %s: %" PRIu64 " vs %" PRIu64 "\n", current, __LINE__, expr, (a), (b)); \
+        return 0;                                                                                \
     } while (0)
-#define CHECK_EQ(a, b)                                       \
-    do {                                                     \
-        uint64_t ca_ = (uint64_t)(a), cb_ = (uint64_t)(b);   \
-        if (ca_ != cb_) FAIL_U64(#a " == " #b, ca_, cb_);    \
+#define CHECK_EQ(a, b)                                     \
+    do {                                                   \
+        uint64_t ca_ = (uint64_t)(a), cb_ = (uint64_t)(b); \
+        if (ca_ != cb_) FAIL_U64(#a " == " #b, ca_, cb_);  \
     } while (0)
-#define CHECK(c)                                                              \
-    do {                                                                      \
-        if (!(c)) {                                                           \
-            printf("# %s: line %d: %s\n", current, __LINE__, #c);             \
-            return 0;                                                         \
-        }                                                                     \
+#define CHECK(c)                                                  \
+    do {                                                          \
+        if (!(c)) {                                               \
+            printf("# %s: line %d: %s\n", current, __LINE__, #c); \
+            return 0;                                             \
+        }                                                         \
     } while (0)
 
-/* Identities and monotonicity after every sink operation. */
+static size_t first_diff(const int16_t *a, const int16_t *b, size_t frames)
+{
+    for (size_t k = 0; k < frames; ++k)
+        if (a[2u * k] != b[2u * k] || a[2u * k + 1u] != b[2u * k + 1u]) return k;
+    return frames;
+}
+#define CHECK_SAME(a, b, frames)                                                                         \
+    do {                                                                                                 \
+        size_t n_ = (size_t)(frames), d_ = first_diff((a), (b), n_);                                     \
+        if (d_ != n_) {                                                                                  \
+            printf("# %s: line %d: %s vs %s differ at frame %zu of %zu: (%d,%d) vs (%d,%d)\n", current, \
+                   __LINE__, #a, #b, d_, n_, (a)[2u * d_], (a)[2u * d_ + 1u], (b)[2u * d_],             \
+                   (b)[2u * d_ + 1u]);                                                                   \
+            return 0;                                                                                    \
+        }                                                                                                \
+    } while (0)
+
+static int16_t *alloc_frames(uint64_t frames)
+{
+    return calloc((size_t)frames * 2u, sizeof(int16_t));
+}
+
+/* Identities after every sink operation and, with prev, no counter decrease since prev. */
 static int check_sink(vs_host_audio_sink *sink, vs_host_audio_counters *prev)
 {
     vs_host_audio_counters now;
@@ -71,60 +112,659 @@ static int check_sink(vs_host_audio_sink *sink, vs_host_audio_counters *prev)
     return 1;
 }
 
-/* A fresh profile-5 instance with the fixture loaded at the default address. */
+static int counters_equal(const vs_host_audio_counters *a, const vs_host_audio_counters *b)
+{
+    CHECK_EQ(a->produced, b->produced);
+    CHECK_EQ(a->enqueued, b->enqueued);
+    CHECK_EQ(a->overrun_frames, b->overrun_frames);
+    CHECK_EQ(a->core_not_ready, b->core_not_ready);
+    CHECK_EQ(a->core_next_frame_id, b->core_next_frame_id);
+    CHECK_EQ(a->pulled, b->pulled);
+    CHECK_EQ(a->underrun_frames, b->underrun_frames);
+    CHECK_EQ(a->underrun_events, b->underrun_events);
+    CHECK_EQ(a->source_frames, b->source_frames);
+    CHECK_EQ(a->captured_frames, b->captured_frames);
+    CHECK_EQ(a->pending, b->pending);
+    return 1;
+}
+
+static int load_image(vs_instance *m)
+{
+    CHECK_EQ(vs_instance_load_direct(m, image, image_size, VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                     VS_DIRECT_LOAD_DEFAULT_ADDRESS), VS_OK);
+    return 1;
+}
+
+static int schedule(vs_instance *m)
+{
+    vs_input_event events[SCHEDULE_EVENTS];
+    for (unsigned k = 0; k < SCHEDULE_EVENTS; ++k) {
+        events[k].timestamp = SCHEDULE_START + (uint64_t)k * SCHEDULE_STEP;
+        events[k].buttons = schedule_buttons[k];
+    }
+    CHECK_EQ(vs_instance_schedule_input(m, events, SCHEDULE_EVENTS), VS_OK);
+    return 1;
+}
+
+/* A fresh profile-5 instance with the fixture loaded at the default address and the schedule queued. */
 static vs_instance *new_instance(void)
 {
     vs_instance *m = NULL;
     if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_AUDIO, &m) != VS_OK) return NULL;
-    if (vs_instance_load_direct(m, image, image_size, VS_DIRECT_LOAD_DEFAULT_ADDRESS,
-                                VS_DIRECT_LOAD_DEFAULT_ADDRESS) != VS_OK) {
-        vs_instance_destroy(&m);
-        return NULL;
-    }
+    if (!load_image(m) || !schedule(m)) vs_instance_destroy(&m);
     return m;
 }
 
-/* One host advance with the operands checked: OK, full budget consumed, no fault. */
-static int host_advance(vs_instance *m, vs_host_audio_sink *sink, uint64_t ticks, int16_t *scratch)
+/* Test-owned path, no sink: one consuming core read appended to pcm with frame-id continuity. */
+static int core_drain(vs_instance *m, int16_t *pcm, uint64_t cap_frames, uint64_t *frames)
+{
+    int16_t buffer[2u * SCRATCH_FRAMES];
+    vs_audio_read_info info = {0, 0};
+    CHECK_EQ(vs_instance_audio_read(m, buffer, scratch_frames, &info), VS_OK);
+    if (info.frames == 0) return 1;
+    CHECK_EQ(info.first_frame_id, *frames);
+    CHECK(*frames + info.frames <= cap_frames);
+    memcpy(pcm + 2u * (size_t)*frames, buffer, (size_t)info.frames * VS_AUDIO_BYTES_PER_FRAME);
+    *frames += info.frames;
+    return 1;
+}
+
+/* Raw 4096-tick advances (the last clipped) from *now to until, each checked; with pcm, a core drain
+ * after every advance, otherwise none (frames accumulate in the core FIFO). */
+static int core_run(vs_instance *m, uint64_t *now, uint64_t until, int16_t *pcm, uint64_t cap_frames,
+                    uint64_t *frames)
+{
+    while (*now < until) {
+        vs_advance_result r;
+        uint64_t budget = until - *now < ADVANCE_TICKS ? until - *now : ADVANCE_TICKS;
+        memset(&r, 0, sizeof r);
+        CHECK_EQ(vs_instance_advance(m, budget, &r), VS_OK);
+        CHECK_EQ(r.consumed_ticks, budget);
+        CHECK_EQ(r.total_ticks, *now + budget);
+        CHECK_EQ(r.fault_kind, VS_GUEST_FAULT_NONE);
+        *now += budget;
+        if (pcm != NULL && !core_drain(m, pcm, cap_frames, frames)) return 0;
+    }
+    return 1;
+}
+
+static int16_t *ref_pcm;
+static uint64_t ref_nonzero;
+static int ref_state; /* 0 not computed, 1 ready, -1 failed */
+
+static int reference_run(void)
+{
+    vs_instance *m = new_instance();
+    uint64_t now = 0, frames = 0;
+    int ok;
+    CHECK(m != NULL);
+    ok = core_run(m, &now, REF_END_TICKS, ref_pcm, REF_FRAMES, &frames);
+    vs_instance_destroy(&m);
+    if (!ok) return 0;
+    CHECK_EQ(frames, REF_FRAMES);
+    for (uint64_t k = 0; k < frames; ++k)
+        if (ref_pcm[2u * k] != 0 || ref_pcm[2u * k + 1u] != 0) ref_nonzero++;
+    return 1;
+}
+
+/* The reference stream through REF_END_TICKS, computed once. */
+static const int16_t *reference_pcm(void)
+{
+    if (ref_state == 0) {
+        ref_pcm = alloc_frames(REF_FRAMES);
+        ref_state = ref_pcm != NULL && reference_run() ? 1 : -1;
+    }
+    return ref_state == 1 ? ref_pcm : NULL;
+}
+
+typedef struct {
+    vs_instance *m;
+    int16_t *ring;
+    vs_host_audio_sink sink;
+    vs_host_audio_counters prev;
+    int16_t scratch[2u * SCRATCH_FRAMES];
+    uint64_t ticks, frame_base, zero_17;
+    uint64_t backlog; /* frames a test left in the core FIFO on purpose (raw advances, no drain) */
+    size_t chunk;
+} host_run;
+
+static int host_open(host_run *h, uint32_t ring_frames)
+{
+    memset(h, 0, sizeof *h);
+    h->ring = alloc_frames(ring_frames);
+    CHECK(h->ring != NULL);
+    h->m = new_instance();
+    CHECK(h->m != NULL);
+    CHECK_EQ(vs_host_audio_sink_init(&h->sink, h->ring, ring_frames), VS_OK);
+    vs_host_audio_get_counters(&h->sink, &h->prev);
+    return 1;
+}
+
+static void host_close(host_run *h)
+{
+    vs_instance_destroy(&h->m);
+    free(h->ring);
+    h->ring = NULL;
+}
+
+/* One host advance with its operands checked: OK, full budget, no fault. */
+static int host_advance(host_run *h, uint64_t budget)
 {
     vs_advance_result r;
     memset(&r, 0, sizeof r);
-    vs_status st = vs_host_audio_advance(m, sink, ticks, &r, scratch, scratch_frames);
-    CHECK_EQ(st, VS_OK);
-    CHECK_EQ(r.consumed_ticks, ticks);
+    CHECK_EQ(vs_host_audio_advance(h->m, &h->sink, budget, &r, h->scratch, scratch_frames), VS_OK);
+    CHECK_EQ(r.consumed_ticks, budget);
     CHECK_EQ(r.fault_kind, VS_GUEST_FAULT_NONE);
     return 1;
 }
 
-/* Tracer: 65,536 ticks in 4096-tick host advances, then pull every pending frame. */
+/* `ticks` ticks of host advances in the cycling chunk sizes (clipped). After every advance: the
+ * identities, at most VS_AUDIO_FRAMES_PER_ADVANCE new frames, and frames == floor(ticks / 512). */
+static int host_ticks(host_run *h, uint64_t ticks, const uint64_t *chunks, size_t n)
+{
+    for (uint64_t done = 0; done < ticks;) {
+        uint64_t want = chunks[h->chunk++ % n], budget = ticks - done < want ? ticks - done : want;
+        uint64_t before = h->sink.produced;
+        if (!host_advance(h, budget)) return 0;
+        done += budget;
+        h->ticks += budget;
+        if (!check_sink(&h->sink, &h->prev)) return 0;
+        CHECK(h->sink.produced - before <= VS_AUDIO_FRAMES_PER_ADVANCE + h->backlog);
+        h->backlog = 0;
+        CHECK_EQ(h->frame_base + h->sink.produced, h->ticks / TPF);
+        if (budget == 17 && h->sink.produced == before) h->zero_17++;
+    }
+    return 1;
+}
+
+static int host_pull(host_run *h, int16_t *dst, size_t frames, size_t expect_real)
+{
+    CHECK_EQ(vs_host_audio_pull(&h->sink, dst, frames), expect_real);
+    return check_sink(&h->sink, &h->prev);
+}
+
+static int frame_nonzero(const int16_t *pcm, uint64_t k)
+{
+    return pcm[2u * k] != 0 || pcm[2u * k + 1u] != 0;
+}
+
+/* ---- drain_identity (tracer) ---- */
+static int drain_identity_body(host_run *h, int16_t *out)
+{
+    vs_host_audio_counters now;
+    for (uint64_t t = 0; t < CALLBACK_TICKS; t += ADVANCE_TICKS)
+        if (!host_ticks(h, ADVANCE_TICKS, regular_chunks, 1)) return 0;
+    size_t pending = (size_t)vs_host_audio_pending(&h->sink);
+    if (!host_pull(h, out, pending, pending)) return 0;
+    vs_host_audio_get_counters(&h->sink, &now);
+    CHECK_EQ(now.pending, 0);
+    CHECK_EQ(now.produced, 128);
+    CHECK_EQ(now.produced, now.core_next_frame_id);
+    CHECK_EQ(now.pulled, 128);
+    CHECK_EQ(now.overrun_frames, 0);
+    CHECK_EQ(now.underrun_frames, 0);
+    CHECK_EQ(now.underrun_events, 0);
+    CHECK_EQ(now.core_not_ready, 0);
+    return 1;
+}
+
 static int case_drain_identity(void)
 {
-    int16_t ring[2u * VS_HOST_AUDIO_RING_FRAMES], scratch[2u * SCRATCH_FRAMES], out[2u * VS_HOST_AUDIO_RING_FRAMES];
-    vs_host_audio_sink sink;
-    vs_host_audio_counters prev, now;
-    size_t pending;
-    int ok = 0;
-    vs_instance *m = new_instance();
-    CHECK(m != NULL);
-    if (vs_host_audio_sink_init(&sink, ring, VS_HOST_AUDIO_RING_FRAMES) != VS_OK) goto done;
-    vs_host_audio_get_counters(&sink, &prev);
-    for (uint64_t t = 0; t < CALLBACK_TICKS; t += ADVANCE_TICKS) {
-        if (!host_advance(m, &sink, ADVANCE_TICKS, scratch) || !check_sink(&sink, &prev)) goto done;
-    }
-    pending = (size_t)vs_host_audio_pending(&sink);
-    if (vs_host_audio_pull(&sink, out, pending) != pending || !check_sink(&sink, &prev)) goto done;
-    vs_host_audio_get_counters(&sink, &now);
-    ok = now.pending == 0 && now.produced == 128 && now.produced == now.core_next_frame_id &&
-         now.pulled == 128 && now.overrun_frames == 0 && now.underrun_frames == 0 &&
-         now.underrun_events == 0 && now.core_not_ready == 0;
-    if (!ok)
-        printf("# %s: pending %" PRIu64 " produced %" PRIu64 " next_id %" PRIu64 " pulled %" PRIu64
-               " overrun %" PRIu64 " underrun %" PRIu64 " not_ready %" PRIu64 "\n",
-               current, now.pending, now.produced, now.core_next_frame_id, now.pulled, now.overrun_frames,
-               now.underrun_frames, now.core_not_ready);
-done:
-    vs_instance_destroy(&m);
+    host_run h;
+    memset(&h, 0, sizeof h);
+    int16_t *out = alloc_frames(VS_HOST_AUDIO_RING_FRAMES);
+    int ok = out != NULL && host_open(&h, VS_HOST_AUDIO_RING_FRAMES) && drain_identity_body(&h, out);
+    host_close(&h);
+    free(out);
     return ok;
+}
+
+/* ---- wrap: 512-frame ring, feed 509 / pull 7 / feed 7 / pull 509 per cycle ---- */
+static int wrap_body(host_run *h, int16_t *pre, int16_t *out)
+{
+    static const uint64_t feed[2] = {509, 7}, take[2] = {7, 509};
+    const int16_t *ref = reference_pcm();
+    vs_host_audio_counters now;
+    uint64_t pre_frames = 0, pulled = 0, crossing = 0;
+    CHECK(ref != NULL);
+    if (!core_run(h->m, &h->ticks, WRAP_PREROLL * TPF, pre, WRAP_PREROLL, &pre_frames)) return 0;
+    CHECK_EQ(pre_frames, WRAP_PREROLL);
+    CHECK_SAME(pre, ref, WRAP_PREROLL);
+    h->frame_base = WRAP_PREROLL;
+    for (unsigned c = 0; c < WRAP_CYCLES; ++c) {
+        for (unsigned s = 0; s < 2; ++s) {
+            if (!host_ticks(h, feed[s] * TPF, regular_chunks, 1)) return 0;
+            CHECK_EQ(vs_host_audio_pending(&h->sink), 509);
+            if (!host_pull(h, out, (size_t)take[s], (size_t)take[s])) return 0;
+            CHECK_SAME(out, ref + 2u * (WRAP_PREROLL + pulled), take[s]);
+            pulled += take[s];
+        }
+    }
+    vs_host_audio_get_counters(&h->sink, &now);
+    CHECK_EQ(pulled, WRAP_CYCLES * 516u);
+    CHECK(pulled >= 3u * VS_HOST_AUDIO_RING_FRAMES);
+    CHECK_EQ(now.pulled, pulled);
+    CHECK_EQ(now.produced, pulled);
+    CHECK_EQ(now.pending, 0);
+    CHECK_EQ(now.overrun_frames, 0);
+    CHECK_EQ(now.underrun_frames, 0);
+    CHECK_EQ(now.core_next_frame_id, WRAP_PREROLL + now.produced);
+    /* The premise: nonzero frames sat in ring slots 511 and 0 back to back. */
+    for (uint64_t k = VS_HOST_AUDIO_RING_FRAMES - 1u; k + 1u < pulled; k += VS_HOST_AUDIO_RING_FRAMES)
+        if (frame_nonzero(ref, WRAP_PREROLL + k) && frame_nonzero(ref, WRAP_PREROLL + k + 1u)) crossing++;
+    CHECK(crossing >= 1);
+    return 1;
+}
+
+static int case_wrap(void)
+{
+    host_run h;
+    memset(&h, 0, sizeof h);
+    int16_t *pre = alloc_frames(WRAP_PREROLL), *out = alloc_frames(VS_HOST_AUDIO_RING_FRAMES);
+    int ok = pre != NULL && out != NULL && host_open(&h, VS_HOST_AUDIO_RING_FRAMES) && wrap_body(&h, pre, out);
+    host_close(&h);
+    free(pre);
+    free(out);
+    return ok;
+}
+
+/* ---- overrun_control: 64-frame ring, one 65,536-tick callback before any pull ---- */
+static int overrun_body(host_run *h, int16_t *out)
+{
+    const int16_t *ref = reference_pcm();
+    vs_host_audio_counters now;
+    CHECK(ref != NULL);
+    if (!host_ticks(h, CALLBACK_TICKS, regular_chunks, 1)) return 0;
+    vs_host_audio_get_counters(&h->sink, &now);
+    CHECK_EQ(now.produced, 128);
+    CHECK_EQ(now.enqueued, 64);
+    CHECK_EQ(now.overrun_frames, 64);
+    CHECK_EQ(now.pending, 64);
+    CHECK_EQ(now.core_next_frame_id, 128);
+    if (!host_pull(h, out, 64, 64)) return 0;
+    CHECK_SAME(out, ref, 64); /* the oldest 64 frames were kept: newest dropped */
+    vs_host_audio_get_counters(&h->sink, &now);
+    CHECK_EQ(now.pending, 0);
+    CHECK_EQ(now.underrun_frames, 0);
+    return 1;
+}
+
+static int case_overrun_control(void)
+{
+    host_run h;
+    memset(&h, 0, sizeof h);
+    int16_t *out = alloc_frames(64);
+    int ok = out != NULL && host_open(&h, 64) && overrun_body(&h, out);
+    host_close(&h);
+    free(out);
+    return ok;
+}
+
+/* ---- underrun_control: pull 16 frames more than pending; then an empty float pull ---- */
+#define SENTINEL INT16_C(0x5a5a)
+static int underrun_body(host_run *h, int16_t *out)
+{
+    const int16_t *ref = reference_pcm();
+    vs_host_audio_counters before, now;
+    float left[5], right[5];
+    CHECK(ref != NULL);
+    if (!host_ticks(h, CALLBACK_TICKS, regular_chunks, 1)) return 0;
+    CHECK_EQ(vs_host_audio_pending(&h->sink), 128);
+    for (size_t k = 0; k < 2u * 148u; ++k) out[k] = SENTINEL;
+    if (!host_pull(h, out, 144, 128)) return 0;
+    CHECK_SAME(out, ref, 128);
+    for (size_t k = 2u * 128u; k < 2u * 144u; ++k) CHECK_EQ(out[k], 0);
+    for (size_t k = 2u * 144u; k < 2u * 148u; ++k) CHECK_EQ(out[k], SENTINEL); /* nothing past the request */
+    vs_host_audio_get_counters(&h->sink, &now);
+    CHECK_EQ(now.underrun_frames, 16);
+    CHECK_EQ(now.underrun_events, 1);
+    CHECK_EQ(now.pulled, 128);
+    CHECK_EQ(now.source_frames, now.pulled + 16u);
+    for (size_t k = 0; k < 5; ++k) left[k] = right[k] = 9.0f;
+    CHECK_EQ(vs_host_audio_pull_f32(&h->sink, left, right, 4), 0);
+    if (!check_sink(&h->sink, &h->prev)) return 0;
+    for (size_t k = 0; k < 4; ++k) CHECK(left[k] == 0.0f && right[k] == 0.0f);
+    CHECK(left[4] == 9.0f && right[4] == 9.0f);
+    vs_host_audio_get_counters(&h->sink, &now);
+    CHECK_EQ(now.underrun_frames, 20);
+    CHECK_EQ(now.underrun_events, 2);
+    CHECK_EQ(now.source_frames, 148);
+    /* A refused pull (NULL destination) writes and counts nothing. */
+    before = now;
+    CHECK_EQ(vs_host_audio_pull(&h->sink, NULL, 4), 0);
+    CHECK_EQ(vs_host_audio_pull_f32(&h->sink, left, NULL, 4), 0);
+    vs_host_audio_get_counters(&h->sink, &now);
+    return counters_equal(&before, &now);
+}
+
+static int case_underrun_control(void)
+{
+    host_run h;
+    memset(&h, 0, sizeof h);
+    int16_t *out = alloc_frames(148);
+    int ok = out != NULL && host_open(&h, VS_HOST_AUDIO_RING_FRAMES) && underrun_body(&h, out);
+    host_close(&h);
+    free(out);
+    return ok;
+}
+
+/* ---- not_ready_retry: a full core FIFO, the host retry, and a stub drain that never drains ---- */
+static unsigned stub_calls;
+static vs_status stub_drain(vs_instance *instance, vs_host_audio_sink *sink, int16_t *scratch, size_t frames,
+                            uint64_t *out_frames)
+{
+    (void)instance;
+    (void)sink;
+    (void)scratch;
+    (void)frames;
+    stub_calls++;
+    *out_frames = 0;
+    return VS_OK;
+}
+
+static int retry_body(host_run *h, int16_t *out)
+{
+    const int16_t *ref = reference_pcm();
+    vs_host_audio_counters now;
+    vs_advance_result r;
+    uint64_t frames = 0;
+    CHECK(ref != NULL);
+    /* Scratch below read_frames_per_call is refused before the core is touched. */
+    CHECK_EQ(vs_host_audio_advance(h->m, &h->sink, ADVANCE_TICKS, &r, h->scratch, scratch_frames - 1u),
+             VS_LIMIT_EXCEEDED);
+    CHECK_EQ(vs_host_audio_drain(h->m, &h->sink, h->scratch, scratch_frames - 1u, &frames), VS_LIMIT_EXCEEDED);
+    /* 32 raw advances without draining fill the FIFO (256 frames); core_run checks total_ticks from 0. */
+    if (!core_run(h->m, &h->ticks, 32u * ADVANCE_TICKS, NULL, 0, NULL)) return 0;
+    h->backlog = 32u * ADVANCE_TICKS / TPF;
+    if (!host_ticks(h, ADVANCE_TICKS, regular_chunks, 1)) return 0;
+    vs_host_audio_get_counters(&h->sink, &now);
+    CHECK_EQ(now.core_not_ready, 1);
+    CHECK_EQ(now.produced, 264);
+    CHECK_EQ(now.pending, 264);
+    CHECK_EQ(now.core_next_frame_id, 264);
+    CHECK_EQ(now.overrun_frames, 0);
+    if (!host_pull(h, out, 264, 264)) return 0;
+    CHECK_SAME(out, ref, 264);
+    return 1;
+}
+
+static int stub_body(host_run *h)
+{
+    vs_host_audio_counters now;
+    vs_advance_result r, r0;
+    uint64_t frames = 0;
+    if (!core_run(h->m, &h->ticks, 32u * ADVANCE_TICKS, NULL, 0, NULL)) return 0;
+    h->backlog = 32u * ADVANCE_TICKS / TPF;
+    memset(&r, 0xa5, sizeof r);
+    memcpy(&r0, &r, sizeof r);
+    stub_calls = 0;
+    CHECK_EQ(vs_host_audio_advance_with_drain(h->m, &h->sink, ADVANCE_TICKS, &r, h->scratch, scratch_frames,
+                                              stub_drain), VS_NOT_READY);
+    CHECK_EQ(stub_calls, 1);
+    CHECK(memcmp(&r, &r0, sizeof r) == 0); /* both refusals preserved the result */
+    if (!check_sink(&h->sink, &h->prev)) return 0;
+    vs_host_audio_get_counters(&h->sink, &now);
+    CHECK_EQ(now.core_not_ready, 2); /* the refusal and the refused retry */
+    CHECK_EQ(now.produced, 0);
+    /* The refusals preserved the core FIFO: one real drain returns all 256 frames from id 0. */
+    CHECK_EQ(vs_host_audio_drain(h->m, &h->sink, h->scratch, scratch_frames, &frames), VS_OK);
+    CHECK_EQ(frames, 256);
+    if (!check_sink(&h->sink, &h->prev)) return 0;
+    CHECK_EQ(h->sink.core_next_frame_id, 256);
+    if (!host_ticks(h, ADVANCE_TICKS, regular_chunks, 1)) return 0;
+    vs_host_audio_get_counters(&h->sink, &now);
+    CHECK_EQ(now.core_not_ready, 2);
+    CHECK_EQ(now.produced, 264);
+    return 1;
+}
+
+static int case_not_ready_retry(void)
+{
+    host_run a, b;
+    memset(&a, 0, sizeof a);
+    memset(&b, 0, sizeof b);
+    int16_t *out = alloc_frames(264);
+    int ok = out != NULL && host_open(&a, VS_HOST_AUDIO_RING_FRAMES) && retry_body(&a, out);
+    host_close(&a);
+    ok = ok && host_open(&b, VS_HOST_AUDIO_RING_FRAMES) && stub_body(&b);
+    host_close(&b);
+    free(out);
+    return ok;
+}
+
+/* ---- partitions: regular 4096 vs the uneven {997,4096,211,17} cycle in 65,536-tick callbacks ---- */
+#define PARTITION_CALLBACKS 4u
+static int partition_run(host_run *h, const uint64_t *chunks, size_t n, int16_t *pcm)
+{
+    for (unsigned c = 0; c < PARTITION_CALLBACKS; ++c) {
+        if (!host_ticks(h, CALLBACK_TICKS, chunks, n)) return 0;
+        CHECK_EQ(vs_host_audio_pending(&h->sink), CALLBACK_TICKS / TPF);
+        if (!host_pull(h, pcm + 2u * c * (CALLBACK_TICKS / TPF), (size_t)(CALLBACK_TICKS / TPF),
+                       (size_t)(CALLBACK_TICKS / TPF)))
+            return 0;
+    }
+    return 1;
+}
+
+static int partitions_body(host_run *a, host_run *b, int16_t *pa, int16_t *pb, uint64_t frames)
+{
+    const int16_t *ref = reference_pcm();
+    CHECK(ref != NULL);
+    if (!partition_run(a, regular_chunks, 1, pa) || !partition_run(b, uneven_chunks, 4, pb)) return 0;
+    CHECK_SAME(pa, pb, frames);
+    CHECK_SAME(pa, ref, frames);
+    CHECK_EQ(a->sink.produced, frames);
+    CHECK_EQ(b->sink.produced, frames);
+    CHECK(b->zero_17 >= 1); /* a 17-tick advance that drained 0 frames was OK */
+    return 1;
+}
+
+static int case_partitions(void)
+{
+    const uint64_t frames = PARTITION_CALLBACKS * (CALLBACK_TICKS / TPF);
+    host_run a, b;
+    memset(&a, 0, sizeof a);
+    memset(&b, 0, sizeof b);
+    int16_t *pa = alloc_frames(frames), *pb = alloc_frames(frames);
+    int ok = pa != NULL && pb != NULL && host_open(&a, VS_HOST_AUDIO_RING_FRAMES) &&
+             host_open(&b, VS_HOST_AUDIO_RING_FRAMES) && partitions_body(&a, &b, pa, pb, frames);
+    host_close(&a);
+    host_close(&b);
+    free(pa);
+    free(pb);
+    return ok;
+}
+
+/* ---- reset_pending: reset with 6 frames pending; a rerun equals a fresh run ---- */
+static int reset_sequence(host_run *h, int16_t *out)
+{
+    if (!host_ticks(h, CALLBACK_TICKS, uneven_chunks, 4)) return 0;
+    if (!host_pull(h, out, 100, 100)) return 0;
+    return host_pull(h, out + 200, 40, 28);
+}
+
+static int reset_body(host_run *a, host_run *b, int16_t *cap_a, int16_t *cap_b, int16_t *out_a, int16_t *out_b)
+{
+    vs_host_audio_counters now, ca, cb;
+    CHECK_EQ(vs_host_audio_sink_set_capture(&a->sink, cap_a, 64), VS_OK);
+    if (!host_pull(a, out_a, 3, 0)) return 0;
+    if (!host_ticks(a, 3u * ADVANCE_TICKS, regular_chunks, 1)) return 0;
+    if (!host_pull(a, out_a, 18, 18)) return 0;
+    vs_host_audio_get_counters(&a->sink, &now);
+    CHECK_EQ(now.pending, 6);
+    CHECK(now.produced == 24 && now.pulled == 18 && now.underrun_frames == 3 && now.captured_frames == 18);
+    vs_host_audio_sink_reset(&a->sink);
+    vs_host_audio_get_counters(&a->sink, &now);
+    CHECK_EQ(now.produced, 0);
+    CHECK_EQ(now.enqueued, 0);
+    CHECK_EQ(now.overrun_frames, 0);
+    CHECK_EQ(now.core_not_ready, 0);
+    CHECK_EQ(now.core_next_frame_id, 0);
+    CHECK_EQ(now.pulled, 0);
+    CHECK_EQ(now.underrun_frames, 0);
+    CHECK_EQ(now.underrun_events, 0);
+    CHECK_EQ(now.source_frames, 0);
+    CHECK_EQ(now.captured_frames, 0);
+    CHECK_EQ(now.pending, 0);
+    CHECK_EQ(atomic_load(&a->sink.head), 0);
+    CHECK_EQ(atomic_load(&a->sink.tail), 0);
+    /* Rerun: machine reset and reload, same schedule, same sequence as a fresh sink and instance. */
+    CHECK_EQ(vs_instance_reset(a->m), VS_OK);
+    if (!load_image(a->m) || !schedule(a->m)) return 0;
+    a->ticks = a->frame_base = 0;
+    a->chunk = 0;
+    a->prev = now;
+    if (!reset_sequence(a, out_a)) return 0;
+    CHECK_EQ(vs_host_audio_sink_set_capture(&b->sink, cap_b, 64), VS_OK);
+    if (!reset_sequence(b, out_b)) return 0;
+    vs_host_audio_get_counters(&a->sink, &ca);
+    vs_host_audio_get_counters(&b->sink, &cb);
+    if (!counters_equal(&ca, &cb)) return 0;
+    CHECK_EQ(ca.captured_frames, 64);
+    CHECK_EQ(ca.underrun_frames, 12);
+    CHECK_SAME(out_a, out_b, 140);
+    CHECK_SAME(cap_a, cap_b, 64);
+    return 1;
+}
+
+static int case_reset_pending(void)
+{
+    host_run a, b;
+    memset(&a, 0, sizeof a);
+    memset(&b, 0, sizeof b);
+    int16_t *cap_a = alloc_frames(64), *cap_b = alloc_frames(64), *out_a = alloc_frames(140),
+            *out_b = alloc_frames(140);
+    int ok = cap_a != NULL && cap_b != NULL && out_a != NULL && out_b != NULL &&
+             host_open(&a, VS_HOST_AUDIO_RING_FRAMES) && host_open(&b, VS_HOST_AUDIO_RING_FRAMES) &&
+             reset_body(&a, &b, cap_a, cap_b, out_a, out_b);
+    host_close(&a);
+    host_close(&b);
+    free(cap_a);
+    free(cap_b);
+    free(out_a);
+    free(out_b);
+    return ok;
+}
+
+/* ---- reference_equality: host path (65,536-tick callbacks, uneven chunks, float pull) vs reference ---- */
+static int reference_body(host_run *h, int16_t *host_pcm, int16_t *capture)
+{
+    const int16_t *ref = reference_pcm();
+    const uint64_t per_callback = CALLBACK_TICKS / TPF;
+    vs_host_audio_counters now;
+    float left[CALLBACK_TICKS / TPF], right[CALLBACK_TICKS / TPF];
+    CHECK(ref != NULL);
+    CHECK(ref_nonzero >= 1);
+    CHECK_EQ(ref_nonzero, 96); /* exactly the step-2 collect cue */
+    CHECK_EQ(vs_host_audio_sink_set_capture(&h->sink, capture, REF_FRAMES), VS_OK);
+    for (uint64_t c = 0; c < REF_END_TICKS / CALLBACK_TICKS; ++c) {
+        if (!host_ticks(h, CALLBACK_TICKS, uneven_chunks, 4)) return 0;
+        CHECK_EQ(vs_host_audio_pending(&h->sink), per_callback);
+        CHECK_EQ(vs_host_audio_pull_f32(&h->sink, left, right, (size_t)per_callback), per_callback);
+        if (!check_sink(&h->sink, &h->prev)) return 0;
+        for (uint64_t k = 0; k < per_callback; ++k) {
+            host_pcm[2u * (c * per_callback + k)] = vs_host_audio_s16_from_f32(left[k]);
+            host_pcm[2u * (c * per_callback + k) + 1u] = vs_host_audio_s16_from_f32(right[k]);
+        }
+    }
+    CHECK_SAME(host_pcm, ref, REF_FRAMES);
+    CHECK_SAME(capture, ref, REF_FRAMES);
+    vs_host_audio_get_counters(&h->sink, &now);
+    CHECK_EQ(now.produced, REF_FRAMES);
+    CHECK_EQ(now.core_next_frame_id, REF_FRAMES);
+    CHECK_EQ(now.pulled, REF_FRAMES);
+    CHECK_EQ(now.captured_frames, REF_FRAMES);
+    CHECK_EQ(now.overrun_frames, 0);
+    CHECK_EQ(now.underrun_frames, 0);
+    CHECK_EQ(now.core_not_ready, 0);
+    printf("# reference_equality: %" PRIu64 " frames, %" PRIu64 " nonzero, byte-equal\n", REF_FRAMES, ref_nonzero);
+    return 1;
+}
+
+static int case_reference_equality(void)
+{
+    host_run h;
+    memset(&h, 0, sizeof h);
+    int16_t *host_pcm = alloc_frames(REF_FRAMES), *capture = alloc_frames(REF_FRAMES);
+    int ok = host_pcm != NULL && capture != NULL && host_open(&h, VS_HOST_AUDIO_RING_FRAMES) &&
+             reference_body(&h, host_pcm, capture);
+    host_close(&h);
+    free(host_pcm);
+    free(capture);
+    return ok;
+}
+
+/* ---- f32_round_trip: every int16 through v / 32768 and back ---- */
+static int case_f32_round_trip(void)
+{
+    uint64_t mismatches = 0;
+    for (int32_t v = INT16_MIN; v <= INT16_MAX; ++v) {
+        float f = (float)v / VS_HOST_AUDIO_SCALE;
+        if (vs_host_audio_s16_from_f32(f) != v) mismatches++;
+    }
+    CHECK_EQ(mismatches, 0);
+    CHECK_EQ(vs_host_audio_s16_from_f32(1.0f), INT16_MAX);
+    CHECK_EQ(vs_host_audio_s16_from_f32(2.0f), INT16_MAX);
+    CHECK_EQ((uint16_t)vs_host_audio_s16_from_f32(-1.0f), (uint16_t)INT16_MIN);
+    CHECK_EQ((uint16_t)vs_host_audio_s16_from_f32(-2.0f), (uint16_t)INT16_MIN);
+    CHECK_EQ(vs_host_audio_s16_from_f32(0.4f / VS_HOST_AUDIO_SCALE), 0);
+    CHECK_EQ(vs_host_audio_s16_from_f32(0.6f / VS_HOST_AUDIO_SCALE), 1);
+    CHECK_EQ((uint16_t)vs_host_audio_s16_from_f32(-0.6f / VS_HOST_AUDIO_SCALE), (uint16_t)-1);
+    return 1;
+}
+
+/* ---- scope_text: per-profile status bytes (D-05) ---- */
+static int contains_silent(const char *s)
+{
+    static const char word[] = "silent";
+    for (size_t i = 0; s[i] != '\0'; ++i) {
+        size_t k = 0;
+        while (word[k] != '\0') {
+            char c = s[i + k];
+            if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+            if (c != word[k]) break;
+            k++;
+        }
+        if (word[k] == '\0') return 1;
+    }
+    return 0;
+}
+
+static int case_scope_text(void)
+{
+    /* Profiles 3/4: appkit_host.m prepareView label index 5, byte for byte. */
+    static const char p34[] = "Silent, direct-loaded guest; firmware and CD boot are outside this route.";
+    /* Profile 5: 18-RESEARCH.md B2. */
+    static const char offline[] = "Direct-loaded guest with synthetic-timing audio, rendered offline; no speaker "
+                                  "output. Firmware and CD boot are outside this route.";
+    static const char live[] = "Direct-loaded guest with synthetic-timing audio, played unpaced and best effort "
+                               "through the default output device (unqualified); underruns are expected. "
+                               "Firmware and CD boot are outside this route.";
+    static const char failed[] = "Audio output unavailable; rendering offline with no speaker output. Firmware and "
+                                 "CD boot are outside this route.";
+    static const vs_host_audio_mode modes[] = {VS_HOST_AUDIO_NONE, VS_HOST_AUDIO_OFFLINE, VS_HOST_AUDIO_LIVE,
+                                               VS_HOST_AUDIO_LIVE_FAILED};
+    static const vs_profile_id others[] = {(vs_profile_id)0, VS_PROFILE_DIRECT_DIAGNOSTIC,
+                                           VS_PROFILE_SHARED_DIAGNOSTIC, (vs_profile_id)6};
+    const char *p5[3];
+    for (size_t m = 0; m < sizeof modes / sizeof modes[0]; ++m) {
+        const char *s3 = vs_host_scope_text(VS_PROFILE_DIRECT_LOAD, modes[m]);
+        const char *s4 = vs_host_scope_text(VS_PROFILE_DIRECT_LOAD_GRAPHICS, modes[m]);
+        CHECK(s3 != NULL && strcmp(s3, p34) == 0);
+        CHECK(s4 != NULL && strcmp(s4, p34) == 0);
+        for (size_t o = 0; o < sizeof others / sizeof others[0]; ++o)
+            CHECK(vs_host_scope_text(others[o], modes[m]) == NULL);
+    }
+    CHECK(vs_host_scope_text(VS_PROFILE_DIRECT_LOAD_AUDIO, VS_HOST_AUDIO_NONE) == NULL);
+    p5[0] = vs_host_scope_text(VS_PROFILE_DIRECT_LOAD_AUDIO, VS_HOST_AUDIO_OFFLINE);
+    p5[1] = vs_host_scope_text(VS_PROFILE_DIRECT_LOAD_AUDIO, VS_HOST_AUDIO_LIVE);
+    p5[2] = vs_host_scope_text(VS_PROFILE_DIRECT_LOAD_AUDIO, VS_HOST_AUDIO_LIVE_FAILED);
+    CHECK(p5[0] != NULL && strcmp(p5[0], offline) == 0);
+    CHECK(p5[1] != NULL && strcmp(p5[1], live) == 0);
+    CHECK(p5[2] != NULL && strcmp(p5[2], failed) == 0);
+    CHECK(contains_silent(p34)); /* the search finds the word where it is */
+    for (size_t k = 0; k < 3; ++k) CHECK(!contains_silent(p5[k]));
+    return 1;
 }
 
 /* Bounded regular-file read of an even, nonempty image of at most 65,536 bytes. */
@@ -166,6 +806,15 @@ int main(int argc, char **argv)
 {
     static const sink_case cases[] = {
         {"drain_identity", case_drain_identity},
+        {"wrap", case_wrap},
+        {"overrun_control", case_overrun_control},
+        {"underrun_control", case_underrun_control},
+        {"not_ready_retry", case_not_ready_retry},
+        {"partitions", case_partitions},
+        {"reset_pending", case_reset_pending},
+        {"reference_equality", case_reference_equality},
+        {"f32_round_trip", case_f32_round_trip},
+        {"scope_text", case_scope_text},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     vs_audio_profile_info info;
@@ -194,6 +843,7 @@ int main(int argc, char **argv)
         passed = passed && ok;
     }
     free(image);
+    free(ref_pcm);
     if (passed) puts("host_audio_sink_contract: PASS");
     return passed ? 0 : 1;
 }
