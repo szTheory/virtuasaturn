@@ -17,11 +17,11 @@ IDs are distinct from completed milestones. Each maps to one phase. A digest or 
 
 ### SCSP PCM slot engine
 
-- [ ] **AUD-04**: Guest word accesses reach 512 KiB sound RAM and admitted SCSP registers; byte/long/odd/unadmitted accesses give typed guest faults per a literal table; write-only reads return zero; reset/reload clears RAM, registers and the FIFO.
-- [ ] **AUD-05**: Key on/off, start address, loop start/end in samples, 8/16-bit PCM and loop-off/normal-loop behave per hand-written output index sequences, including wrap and stop at loop end.
-- [ ] **AUD-06**: Pitch advances one source sample per frame at octave/fraction zero, exact integer steps for non-negative octaves, and fractional or negative-octave rates are either within a stated tolerance of an ideal linear reference or typed unsupported; measured against the manual's pitch examples.
-- [ ] **AUD-07**: Total level bit weights, master volume endpoints and saturating 32-slot mixing behave per ratio and clip vectors; idle slots yield counted zero frames distinct from unavailable output.
-- [ ] **AUD-08**: Active unsupported features (FM, LFO, noise, alternate/reverse loops, DSP, DMA, timers, interrupt enables, SNDON/sound CPU release) give typed faults and publish no partial frame, with mutation controls.
+- [x] **AUD-04**: Guest word accesses reach 512 KiB sound RAM and admitted SCSP registers; byte/long/odd/unadmitted accesses give typed guest faults per a literal table; write-only reads return zero; reset/reload clears RAM, registers and the FIFO.
+- [x] **AUD-05**: Key on/off, start address, loop start/end in samples, 8/16-bit PCM and loop-off/normal-loop behave per hand-written output index sequences, including wrap and stop at loop end.
+- [x] **AUD-06**: Pitch advances one source sample per frame at octave/fraction zero, exact integer steps for non-negative octaves, and fractional or negative-octave rates are either within a stated tolerance of an ideal linear reference or typed unsupported; measured against the manual's pitch examples.
+- [x] **AUD-07**: Total level bit weights, master volume endpoints and saturating 32-slot mixing behave per ratio and clip vectors; idle slots yield counted zero frames distinct from unavailable output.
+- [x] **AUD-08**: Active unsupported features (FM, LFO, noise, alternate/reverse loops, DSP, DMA, timers, interrupt enables, SNDON/sound CPU release) give typed faults and publish no partial frame, with mutation controls.
 
 ### Original audible guest
 
@@ -59,11 +59,11 @@ IDs are distinct from completed milestones. Each maps to one phase. A digest or 
 | AUD-02 | Phase 15 | Complete |
 | AUD-03 | Phase 15 | Complete |
 | AUD-15 | Phase 15 | Complete |
-| AUD-04 | Phase 16 | Pending |
-| AUD-05 | Phase 16 | Pending |
-| AUD-06 | Phase 16 | Pending |
-| AUD-07 | Phase 16 | Pending |
-| AUD-08 | Phase 16 | Pending |
+| AUD-04 | Phase 16 | Complete |
+| AUD-05 | Phase 16 | Complete |
+| AUD-06 | Phase 16 | Complete |
+| AUD-07 | Phase 16 | Complete |
+| AUD-08 | Phase 16 | Complete |
 | AUD-09 | Phase 17 | Pending |
 | AUD-10 | Phase 17 | Pending |
 | AUD-11 | Phase 17 | Pending |

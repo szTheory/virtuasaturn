@@ -17,7 +17,7 @@ The 15 [requirements](REQUIREMENTS.md) (AUD-01..15) map to Phases 15–18. The s
 ## Phases
 
 - [x] **Phase 15: Audio profile, stream seam and oracle provenance** - Discoverable profile 5 audio contract, partition-invariant consuming drain, source-vs-policy record and a core-independent reference oracle for an original diagnostic. (completed 2026-11-23)
-- [ ] **Phase 16: SCSP PCM slot engine** - Guest-programmed sound RAM and slot registers produce bounded PCM playback, pitch, level and saturating mix, with typed faults for unsupported features.
+- [x] **Phase 16: SCSP PCM slot engine** - Guest-programmed sound RAM and slot registers produce bounded PCM playback, pitch, level and saturating mix, with typed faults for unsupported features. (completed 2026-11-25)
 - [ ] **Phase 17: Original audible guest and headless proof** - Guest-owned game sound cues with chunk-invariant audio/video/semantic results and sensitive headless WAV/digest evidence.
 - [ ] **Phase 18: Installed and host playback qualification** - Packaged-consumer audio proof, background-safe offline host rendering and native/sanitizer acceptance.
 
@@ -57,7 +57,7 @@ Phase 15 research resolves the source questions the engine depends on: the main-
   4. Total-level bit weights and master-volume endpoints match ratio vectors, 32-slot mixing saturates rather than wrapping per clip vectors, and idle slots yield counted zero frames that consumers can tell apart from unavailable output.
   5. Active FM, LFO, noise, alternate/reverse loops, DSP, DMA, timers, interrupt enables and SNDON/sound-CPU release each give a typed fault and publish no partial frame; mutation controls show that each fault check detects its target.
 
-**Plans**: 7/7 plans executed
+**Plans**: 7/7 plans complete
 
 Plans:
 - [x] 16-01-PLAN.md — Tracer: guest SCSP init, sample stores and one KYONEX drain exact frames; four appended fault kinds, literal fault table, read-back, host read, SNDON, gated reset and stale-state control (wave 1)
@@ -123,7 +123,7 @@ Execution order: 15 → 16 → 17 → 18.
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 15. Audio profile, stream seam and oracle provenance | 5/5 | Complete    | 2026-11-23 |
-| 16. SCSP PCM slot engine | 7/7 | In Progress | - |
+| 16. SCSP PCM slot engine | 7/7 | Complete    | 2026-11-25 |
 | 17. Original audible guest and headless proof | 0/TBD | Not started | - |
 | 18. Installed and host playback qualification | 0/TBD | Not started | - |
 
