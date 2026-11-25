@@ -3,8 +3,9 @@
  * all-or-nothing refusal, the narrowed KYONEX state machine, the latched slot
  * fields and the test-only skip mask. The AUD-08 cases then drive every
  * unsupported feature through guest programs with exact attribution, assert
- * that no refusal publishes a partial frame or partial state, and pair each
- * check and store-time row with a control one field away. Every helper is
+ * that no refusal publishes a partial frame or partial state, pair each check
+ * and store-time row with a control one field away, and require reset and load
+ * to clear every slot-internal field (slot_state_cleared). Every helper is
  * fc_-prefixed so it cannot collide with a core.c or scsp.c static. */
 #include "../src/core.c"
 #include "../src/scsp.c"
@@ -1066,6 +1067,123 @@ static int fc_check_paired_programs(void)
     return 1;
 }
 
+/* ---- Phase 17 gap closure: no stale slot-internal state after reset or load ---- */
+
+/* The first field the reset/load postcondition finds uncleared, or NULL: every
+ * slot struct byte-zero and IDLE, every slot register word zero, then the init
+ * gate, MVOL, FIFO count, frame carry and produced counter. Sound RAM and the
+ * guest-view registers belong to audio_access_contract stale_state; the FIFO
+ * contract here is count, carry and produced, so the sample buffer is not read. */
+static const char *fc_uncleared(const vs_scsp *s)
+{
+    static const vs_scsp_slot zero;
+    for (unsigned i = 0; i < VS_SCSP_SLOTS; ++i)
+        if (memcmp(&s->slot[i], &zero, sizeof zero) != 0 || s->slot[i].state != VS_SCSP_IDLE) return "slot";
+    for (unsigned i = 0; i < VS_SCSP_SLOTS; ++i)
+        for (unsigned j = 0; j < VS_SCSP_SLOT_WORDS; ++j)
+            if (s->slot_reg[i][j] != 0U) return "slot_reg";
+    if (s->initialized != 0U) return "initialized";
+    if (s->mvol != 0U) return "mvol";
+    if (s->count != 0U) return "count";
+    if (s->carry != 0U) return "carry";
+    if (s->produced != 0U) return "produced";
+    return NULL;
+}
+
+/* A pre-state: the admitted twin of the fc_mutations row selected by its check
+ * field, played on slot until the slot reads state. */
+typedef struct {
+    const char *name;
+    unsigned slot;
+    uint32_t state, check;
+} fc_prestate;
+
+/* One full direct-load call and then a partial frame, so the carry is nonzero. */
+#define FC_CARRY_TICKS 37U
+#define FC_SKIP_CLEARS 8U
+
+/* Skip-clear control k copies one cleared field back from the pre-operation
+ * snapshot; the predicate must then name exactly that field. */
+static const char *const fc_skip_names[FC_SKIP_CLEARS] = {
+    "slot", "slot", "slot_reg", "initialized", "mvol", "count", "carry", "produced",
+};
+
+static void fc_skip_clear(unsigned k, unsigned slot)
+{
+    switch (k) {
+    case 0: memcpy(fc_expect->slot, fc_before->slot, sizeof fc_expect->slot); break;
+    case 1: fc_expect->slot[slot] = fc_before->slot[slot]; break; /* only the pre-state's slot survives */
+    case 2: memcpy(fc_expect->slot_reg, fc_before->slot_reg, sizeof fc_expect->slot_reg); break;
+    case 3: fc_expect->initialized = fc_before->initialized; break;
+    case 4: fc_expect->mvol = fc_before->mvol; break;
+    case 5: fc_expect->count = fc_before->count; break;
+    case 6: fc_expect->carry = fc_before->carry; break;
+    default: fc_expect->produced = fc_before->produced; break;
+    }
+}
+
+/* Builds the pre-state, requires every field the controls restore to be set,
+ * snapshots, resets or reloads the same image (fc_put, not fc_load, which would
+ * store the init gate and MVOL again), and requires the cleared predicate on the
+ * live state and its rejection of every skip-clear copy. Returns the failing
+ * field: precondition, operation, a predicate field name or control. */
+static const char *fc_slot_cell(const fc_prestate *p, int load, unsigned *rejected)
+{
+    static const vs_scsp_slot zero;
+    const vs_scsp *s = &fc_m->scsp;
+    const fc_mutation *row = NULL;
+    const char *field;
+    size_t size = 0;
+    for (size_t i = 0; i < sizeof fc_mutations / sizeof fc_mutations[0]; ++i)
+        if (fc_mutations[i].check == p->check) row = &fc_mutations[i];
+    if (row != NULL) size = fc_mutation_program(row, p->slot, 0);
+    if (row == NULL || !fc_put(fc_m, fc_image, size) || !fc_go(fc_m, VS_DIRECT_LOAD_TICKS_PER_CALL) ||
+        !fc_go(fc_m, FC_CARRY_TICKS))
+        return "precondition";
+    if (s->slot[p->slot].state != p->state || (s->slot_reg[p->slot][0] & 0x0800U) == 0U ||
+        memcmp(&s->slot[p->slot], &zero, sizeof zero) == 0 || s->initialized != 1U || s->mvol != 15U ||
+        s->count != 8U || s->produced != 8U || s->carry != FC_CARRY_TICKS)
+        return "precondition";
+    memcpy(fc_before, s, sizeof *fc_before);
+    if (load ? !fc_put(fc_m, fc_image, size) : vs_instance_reset(fc_m) != VS_OK) return "operation";
+    field = fc_uncleared(s);
+    if (field != NULL) return field;
+    for (unsigned k = 0; k < FC_SKIP_CLEARS; ++k) {
+        const char *got;
+        memcpy(fc_expect, s, sizeof *fc_expect);
+        fc_skip_clear(k, p->slot);
+        got = fc_uncleared(fc_expect);
+        if (got == NULL || strcmp(got, fc_skip_names[k]) != 0) return "control";
+        ++*rejected;
+    }
+    return NULL;
+}
+
+/* An ENDED slot (loop-off, LEA 4, KYONB still 1) and a PLAYING one, each cleared
+ * by vs_instance_reset and by vs_instance_load_direct; every cell runs, so the
+ * log names each failing one. */
+static int fc_check_slot_state_cleared(void)
+{
+    static const fc_prestate pre[] = {
+        {"ended", 6, VS_SCSP_ENDED, VS_SCSP_CHECK_LEA_ZERO},
+        {"playing", 17, VS_SCSP_PLAYING, VS_SCSP_CHECK_RESERVED_00},
+    };
+    unsigned cells = 0, rejected = 0;
+    int ok = 1;
+    for (size_t i = 0; i < sizeof pre / sizeof pre[0]; ++i) {
+        for (int load = 0; load < 2; ++load) {
+            const char *field = fc_slot_cell(&pre[i], load, &rejected);
+            ++cells;
+            if (field == NULL) continue;
+            fprintf(stderr, "audio_fault_contract: slot_state_cleared %s %s %s\n", pre[i].name,
+                    load ? "load" : "reset", field);
+            ok = 0;
+        }
+    }
+    printf("# slot_state_cleared: %u cells, %u skip-clear controls rejected\n", cells, rejected);
+    return ok;
+}
+
 typedef struct { const char *name; int (*run)(void); } fc_case;
 
 int main(void)
@@ -1084,6 +1202,7 @@ int main(void)
         {"no_partial_frame_boundary", fc_check_no_partial_frame_boundary},
         {"mutation_controls", fc_check_mutation_controls},
         {"paired_programs", fc_check_paired_programs},
+        {"slot_state_cleared", fc_check_slot_state_cleared},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
