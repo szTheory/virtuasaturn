@@ -846,7 +846,8 @@ stage costs in 16-07-SUMMARY.md as its baseline.
 ## Phase 17 original audible guest delta
 
 Observed, as headless software predicates, by two CTests that are in the
-canonical `scripts/check.py` REQUIRED set from Phase 17. The contract and its
+canonical `scripts/check.py` REQUIRED set from Phase 17, and by one gap-closure
+case in a Phase 16 CTest. The contract and its
 limits are in [Original audible four-cell game](original-audio-game.md), and the
 owner rows are in the [audio profile record](audio-profile.md)'s executable
 preservation map.
@@ -868,6 +869,11 @@ preservation map.
 - `audio_oracle_self_check`: both oracle self-checks and the record-row
   classes. The game render of each cue equals the slot oracle's simulation of
   the same register writes, which closes Phase 16 IN-04.
+- `audio_fault_contract` (the Phase 16 CTest) gains a 14th TAP case,
+  `slot_state_cleared`, in the Phase 17 gap closure. From an ENDED and from a
+  PLAYING slot, it requires `vs_instance_reset` and `vs_instance_load_direct` to
+  clear every slot-internal field, the init gate, MVOL, the FIFO count, the
+  carry and the produced counter, and 32 skip-clear controls must be rejected.
 
 Requirement readings, surfaced for owner acceptance at phase verification
 (REQUIREMENTS.md is unchanged):
@@ -886,17 +892,29 @@ Requirement readings, surfaced for owner acceptance at phase verification
 5. The lifecycle cases cannot see a surviving ENDED slot, because the guest's
    key-off clears it. They also cannot see a surviving init gate or MVOL: +400
    reads 0 in the guest view, and with the gate still set the boot's 0x0200
-   store sets MVOL to 0 anyway. Phase 16 `stale_state` covers the ENDED slot,
-   and its AUDIO_UNINITIALIZED probe covers the init gate. Surviving sound RAM,
-   slot register words and pending frames are caught by `sound_ram_zero`,
-   `registers_zero` and the drain, which runs with 6 frames pending. Reload
-   shares reset's `clear_execution_state` helper, so it is not an independent
-   check.
+   store sets MVOL to 0 anyway. Phase 16 `stale_state` covers the init gate
+   (its AUDIO_UNINITIALIZED probe), sound RAM, the guest-view registers and the
+   FIFO. It does not cover slot-internal state: its slot is PLAYING, and its
+   probe faults at tick 2, before any frame renders. `audio_fault_contract`
+   `slot_state_cleared` covers slot-internal state. It starts from slot 6 ENDED
+   with KYONB 1 and from slot 17 PLAYING, each with the init gate set, MVOL 15,
+   8 pending frames, produced 8 and carry 37. After `vs_instance_reset` and
+   after `vs_instance_load_direct`, every `vs_scsp_slot` must be zero and IDLE,
+   and the init gate, MVOL, FIFO count, carry and produced counter cleared; 32
+   skip-clear controls must be rejected. It restores, at the engine level, the
+   reload-after-ENDED cell that the D-11 consolidation dropped from the runner.
+   Surviving sound RAM, slot register words and pending frames are caught by
+   `sound_ram_zero`, `registers_zero` and the drain, which runs with 6 frames
+   pending. Reload shares reset's `clear_execution_state` helper, so it is not
+   an independent check.
 6. Comparison with v1.2 uses semantic words 0-6. Word 7, the sample counter,
    differs by the 2,389 boot ticks, which are recorded only.
 7. The src scan is a lint, not proof. No-recognition rests on the patched-table
-   run and on the host-scripted register replay through
-   `audio_slot_player --script`, which runs no SH-2 guest image.
+   run and on the host-scripted register replay. In the replay,
+   `audio_slot_player --script` compiles a host-authored script of each cue's
+   register writes into a generated SH-2 store program, and
+   `vs_instance_load_direct` loads it: a different guest program making the same
+   register writes. It is not a second hand-written game.
 8. The headless runner and consumer are a test-only public-API consumer plus a
    Python runner. `src/headless.c` is not extended (Phase 18 scope).
 9. The silent-guest control is the unmodified v1.2 image on profile 5 (counted

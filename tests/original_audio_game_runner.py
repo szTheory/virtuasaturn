@@ -20,12 +20,17 @@ load-without-reset during the cue, each taken with the last advance's frames sti
 all sound RAM and guest-view register bytes zero and an empty FIFO from frame id 0, and a rerun
 equals a fresh run. These cases cannot see a surviving ENDED slot (the guest's own key-off clears
 it), or a surviving init gate or MVOL (+400 reads 0 in the guest view, and with the gate left set
-the boot's 0x0200 store sets MVOL 0 anyway). Phase 16's stale_state case covers the ENDED slot and
-the init gate (its probe after the reset or load must fault AUDIO_UNINITIALIZED). Absence and
-recognition (D-09): no diagnostic table run, slot or SA byte in the game; slot 0/1 words
-zero in every fork run; a patched collect table plays its own render; a host-scripted
-register replay through audio_slot_player (no SH-2 guest image) equals both oracles; a
-scripted preempt equals the slot oracle. The src scan is a lint, not proof.
+the boot's 0x0200 store sets MVOL 0 anyway). Phase 16's stale_state case covers the init gate (its
+probe after the reset or load must fault AUDIO_UNINITIALIZED), sound RAM, registers and the FIFO, not
+slot-internal state (its slot is PLAYING and its probe faults at tick 2, before any frame renders).
+audio_fault_contract slot_state_cleared covers slot-internal state: from an ENDED and a PLAYING slot,
+reset and load must clear every slot, the init gate, MVOL, FIFO count, carry and produced counter,
+with 32 skip-clear controls. Absence and recognition (D-09): no diagnostic table run, slot or SA byte
+in the game; slot 0/1 words zero in every fork run; a patched collect table plays its own render; a
+host-scripted register replay equals both oracles (audio_slot_player --script compiles a host-authored
+script of each cue's register writes into a generated SH-2 store program: a different guest program
+making the same register writes, not a second hand-written game); a scripted preempt equals the slot
+oracle. The src scan is a lint, not proof.
 """
 from __future__ import annotations
 
@@ -1145,8 +1150,10 @@ def play_script(args, slot, directory: Path, name: str, script, count: int, code
 
 
 def host_register_replay(args, oracle, slot, directory: Path) -> dict[str, int]:
-    """Engine independence: for each cue, the host-scripted register replay of the cue's register writes (no SH-2
-    guest image runs) gives the slot oracle's frames and, from the first nonzero frame, the game oracle's render."""
+    """Engine independence from the fork's image identity: for each cue, audio_slot_player --script compiles a
+    host-authored script of the cue's register writes into a generated SH-2 store program (a different guest
+    program making the same register writes, not a second hand-written game). Its frames equal the slot
+    oracle's simulation and, from the first nonzero frame, the game oracle's render."""
     onsets = {}
     for name in oracle.CUE_ORDER:
         code = "cue_cross_check_mismatch:player:" + name

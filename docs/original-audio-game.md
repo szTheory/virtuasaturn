@@ -276,8 +276,20 @@ These cases have two limits:
   path and sets MVOL to 0, which has the same effect as initialization.
   Surviving sound RAM, slot register words or pending frames are still caught by
   `sound_ram_zero`, `registers_zero` and the drain. The Phase 16
-  `audio_access_contract` `stale_state` case covers the ENDED slot and the init
-  gate: after its reset or load, its probe must fault AUDIO_UNINITIALIZED.
+  `audio_access_contract` `stale_state` case covers the init gate, sound RAM, the
+  guest-view registers and the FIFO: after its reset or load, sound RAM and the
+  registers read zero, a drain returns 0 frames from id 0, and its probe must
+  fault AUDIO_UNINITIALIZED. It does not cover slot-internal state. Its slot is
+  PLAYING, and its probe faults at tick 2, before any frame renders.
+  Slot-internal state has a designed check, `audio_fault_contract`
+  `slot_state_cleared`. It starts from slot 6 ENDED with KYONB 1, and from slot
+  17 PLAYING. In both, the init gate is set, MVOL is 15, 8 frames are pending,
+  produced is 8 and the carry is 37. After `vs_instance_reset` and after
+  `vs_instance_load_direct`, every `vs_scsp_slot` must be zero and IDLE, every
+  slot register word zero, and the init gate, MVOL, FIFO count, carry and
+  produced counter cleared. 32 skip-clear controls, each restoring one field,
+  must be rejected. The case restores, at the engine level, the
+  reload-after-ENDED cell that the D-11 consolidation dropped from the runner.
 - **Reload is not independent of reset.** `vs_instance_load_direct` calls the same
   `clear_execution_state` helper as `vs_instance_reset`. The reload case exercises
   the load entry point, not a second clearing mechanism.
@@ -302,10 +314,14 @@ guest's bytes and registers, not the fixture's identity:
   video and work equal the reference; only the audio differs
   (`recognition_patched_mismatch`).
 - **The host-scripted register replay through `audio_slot_player --script`.**
-  Each cue's register writes are replayed from the host, with no SH-2 guest image
-  loaded. Each replay must equal both the slot oracle's simulation and the game
-  oracle's render; the key-on frames are collect 0, win 1 and replay 0. This shows
-  engine independence from the guest image.
+  A host-authored script of each cue's register writes is compiled by
+  `audio_slot_player --script` into a generated SH-2 store program, and
+  `vs_instance_load_direct` loads it. It is a different guest program making the
+  same register writes. Each replay must equal both the slot oracle's simulation
+  and the game oracle's render; the key-on frames are collect 0, win 1 and
+  replay 0. This shows engine independence from the fork's image identity. The
+  generated program is not a second hand-written game: it has no game logic,
+  input or video, only the stores, tick-count waits and a final idle loop.
 
 The src scan is a lint, not proof. It lowercases `src/*.c` and `src/*.h` and
 refuses the fixture name, "four-cell", the cue-record address, the cue-table
