@@ -111,7 +111,12 @@ literal table. That table is derived from the game rules, not from a run.
 
 The vectors in `expected-vectors.json` are onset-relative. A cue window must hold
 zeros, then exactly the oracle's literal frames from the first nonzero frame, then
-zeros. Every other window must be all zero. The onset must be at most 16 frames
+zeros. Every other window must be all zero. Every frame outside the windows, which
+is frames 0-2047, must be zero too (`audio_vector_mismatch:outside:<frame>:<L|R>`).
+A control that adds a 100-frame burst at frames 1800-1899 fails as
+`audio_vector_mismatch:outside:1800:L`. On both partitions, the consumer's
+nonzero-frame count must equal the cues' 544 nonzero frames
+(`audio_nonzero_frames_mismatch:<run>`). The onset must be at most 16 frames
 after the window start (`cue_onset_bound`); the oracle has no SH-2 or VDP timing
 model and does not predict the onset. The observed onsets are pinned in the
 manifest's `observations.onset_frames` as core observations: 4, 4, 0, 5 and 2

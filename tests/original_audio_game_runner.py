@@ -8,7 +8,9 @@ schedule under the regular (4096) and irregular (1/17/997/4096/211) partitions,
 parses each WAV strictly and matches cue windows frame for frame against the
 oracle's literal render. Vectors are onset-relative: a cue window holds zeros,
 then exactly the oracle's frames from the first nonzero frame, then zeros, with the
-first nonzero frame at most ONSET_BOUND frames after the window start. The runner
+first nonzero frame at most ONSET_BOUND frames after the window start. Every frame
+outside the windows is zero, and the consumer's nonzero-frame count equals the
+cues' total. The runner
 writes audio-digest.json beside the regular run's audio.wav and recomputes every
 field from the written WAV, video and run bytes; both partitions must give equal
 per-checkpoint audio, video and semantic digests, frame ids and work totals.
@@ -640,7 +642,16 @@ def frames_digest(frames) -> str:
 
 
 def match_windows(stream: list[tuple[int, int]], vectors: dict) -> dict[int, int]:
-    """Every window: cue windows onset-relative and exact, the others all zero. Returns cue onsets."""
+    """Every frame outside the windows (frames [0, 2048) of the literal schedule) is zero
+    (audio_vector_mismatch:outside:<frame>:<channel>); then every window: cue windows onset-relative and exact,
+    the others all zero. Returns cue onsets."""
+    covered = set()
+    for window in vectors["windows"]:
+        covered.update(range(window["window_start_frame"], window["window_start_frame"] + WINDOW_FRAMES))
+    for index, frame in enumerate(stream):
+        if index not in covered:
+            for channel, label in ((0, "L"), (1, "R")):
+                require(frame[channel] == 0, "audio_vector_mismatch:outside:%d:%s" % (index, label))
     cues = vectors["cues"]
     onsets = {}
     for window in vectors["windows"]:
@@ -653,6 +664,12 @@ def match_windows(stream: list[tuple[int, int]], vectors: dict) -> dict[int, int
         if name is not None:
             onsets[window["step"]] = onset
     return onsets
+
+
+def expected_nonzero_frames(vectors: dict) -> int:
+    """Every nonzero frame lies in a cue window, so the stream's total is the cues' nonzero frames (544)."""
+    return sum(sum(1 for frame in vectors["cues"][window["cue"]]["frames"] if frame != [0, 0])
+               for window in vectors["windows"] if window["cue"] is not None)
 
 
 def match_checkpoints(run: dict, vectors: dict) -> None:
@@ -704,7 +721,8 @@ def vector_controls(args, oracle, stream: list[tuple[int, int]], vectors: dict, 
 def classify(wav: bytes, run: dict, vectors: dict) -> str | None:
     """None for a good stream, else in precedence order: parse_wav's code unchanged (wav_truncated is
     produced only there; the other parse codes stay distinct), silent_guest (the WAV parses but every
-    cue window is all zero), then audio_vector_mismatch:<step>:<frame>:<channel> (first differing frame)."""
+    cue window is all zero), then audio_vector_mismatch:<outside|step>:<frame>:<channel> (a nonzero frame
+    outside the windows first, else the first differing frame of a window)."""
     try:
         stream = parse_wav(wav, run["ticks"] // CADENCE)
     except Rejected as error:
@@ -745,8 +763,9 @@ def resize_wav(wav: bytes, frames: int, delta: int) -> bytes:
 
 
 def audio_controls(regular: dict, baseline_p5: dict, vectors: dict, onsets: dict[int, int]) -> list[str]:
-    """D-07 controls on temp WAV copies (no rerun): wrong sample, truncation by both parse rules, the
-    parse-ownership codes, and the v1.2 profile-5 run (shared with preservation) as the silent guest."""
+    """D-07 controls on temp WAV copies (no rerun): wrong sample, audio before the first window, truncation by
+    both parse rules, the parse-ownership codes, and the v1.2 profile-5 run (shared with preservation) as the
+    silent guest."""
     run, wav = regular["run"], regular["wav"]
     frames = run["ticks"] // CADENCE
     start = len(wav) - 4 * frames
@@ -755,6 +774,11 @@ def audio_controls(regular: dict, baseline_p5: dict, vectors: dict, onsets: dict
     sample = window["window_start_frame"] + onsets[2] + 17  # collect frame 17, left channel
     flipped = bytearray(wav)
     flipped[start + 4 * sample] ^= 1
+    # A 100-frame burst (left sample 0x0010) in frames 1800-1899, before step-00's window at frame 2048.
+    require(1900 <= min(item["window_start_frame"] for item in vectors["windows"]), "invalid_control:burst")
+    burst = bytearray(wav)
+    for frame in range(1800, 1900):
+        burst[start + 4 * frame] = 0x10
     icmt = wav.replace(ICMT_TEXT, b"S" + ICMT_TEXT[1:], 1)
     # Rule guards: the 3-frame copy is header-consistent (it parses as a 3-frame-shorter stream, so only rule 4
     # can refuse it), and the 6-byte cut leaves the RIFF size past the file end (rule 1).
@@ -762,6 +786,7 @@ def audio_controls(regular: dict, baseline_p5: dict, vectors: dict, onsets: dict
     require(u32(wav, 4) + 8 > len(wav[:-6]), "invalid_control:rule1")
     cases = (
         ("wrong_sample", bytes(flipped), run, "audio_vector_mismatch:2:%d:L" % sample),
+        ("pre_window_burst", bytes(burst), run, "audio_vector_mismatch:outside:1800:L"),
         ("drop_3_frames", resize_wav(wav, frames, -12), run, "wav_truncated"),  # parse rule 4
         ("cut_6_bytes", wav[:-6], run, "wav_truncated"),  # parse rule 1
         ("cut_3_bytes", wav[:-3], run, "wav_truncated"),
@@ -1246,11 +1271,14 @@ def main() -> int:
         irregular = run_consumer(args, oracle, "irregular", args.fixture, partition="irregular")
         baseline_p4 = run_consumer(args, oracle, "baseline-p4", args.baseline_fixture, profile=4)
         baseline_p5 = run_consumer(args, oracle, "baseline-p5", args.baseline_fixture)
+        nonzero_frames = expected_nonzero_frames(vectors)
         for result in (irregular, regular):  # literal vectors, words and pinned onsets hold on both partitions
             stream = parse_wav(result["wav"], result["run"]["ticks"] // CADENCE)
             onsets = match_windows(stream, vectors)
             match_checkpoints(result["run"], vectors)
             match_onsets(onsets, manifest)
+            require(result["run"]["audio"]["nonzero_frames"] == nonzero_frames,
+                    "audio_nonzero_frames_mismatch:" + result["name"])
         run = regular["run"]
         check_partitions(regular, irregular, oracle)
         check_preservation(regular, baseline_p4, baseline_p5, oracle)
