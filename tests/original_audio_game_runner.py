@@ -19,6 +19,7 @@ import argparse
 import hashlib
 from pathlib import Path
 import struct
+import tempfile
 import types
 
 from audio_profile_contract_runner import check_oracle_source
@@ -28,12 +29,12 @@ from vdp1_diagnostic_contract_runner import (
 )
 
 GAME_INTERFACE = ("frames_for_ticks", "cue_samples", "cue_registers", "render_cue", "table_words",
-                  "table_sha256", "program_block")
+                  "table_sha256", "program_block", "build_vectors", "vectors_text")
 ADMISSION_MODULE = "scripts/sh2_audio_game_admission.py"
 CADENCE = 512  # synthetic policy ticks per frame (VS_AUDIO_TICKS_PER_FRAME), not hardware timing
 WINDOW_FRAMES = 512
 ONSET_BOUND = 16
-TRACER_STEPS = (2,)  # Task 2 tracer: the first collect cue
+VECTORS_LIMIT = 65536  # load_json_record's bound
 PROGRAM_LIMIT = 64 * 1024
 IMAGE_LIMIT = 65536
 WAV_LIMIT = 16 * 1024 * 1024
@@ -201,6 +202,80 @@ def match_window(stream: list[tuple[int, int]], step: int, start: int, cue) -> i
     return onset if cue is not None else None
 
 
+def load_vectors(path: Path, oracle) -> dict:
+    """Committed vectors: strict JSON first, then byte equality with the oracle's regeneration."""
+    record = load_json_record(path, "vectors")
+    require(read_bounded(path, VECTORS_LIMIT, "vectors") == oracle.vectors_text().encode("utf-8"),
+            "vectors_not_regenerated")
+    return record
+
+
+def frames_digest(frames) -> str:
+    return hashlib.sha256("".join("%d %d\n" % (left, right) for left, right in frames).encode("ascii")).hexdigest()
+
+
+def match_windows(stream: list[tuple[int, int]], vectors: dict) -> dict[int, int]:
+    """Every window: cue windows onset-relative and exact, the others all zero. Returns cue onsets."""
+    cues = vectors["cues"]
+    onsets = {}
+    for window in vectors["windows"]:
+        name = window["cue"]
+        frames = None
+        if name is not None:
+            frames = [tuple(frame) for frame in cues[name]["frames"]]
+            require(frames_digest(frames) == cues[name]["sha256"], "vectors_cue_digest:" + name)
+        onset = match_window(stream, window["step"], window["window_start_frame"], frames)
+        if name is not None:
+            onsets[window["step"]] = onset
+    return onsets
+
+
+def match_checkpoints(run: dict, vectors: dict) -> None:
+    """Semantic words 0-6 and the three cue-record words at every checkpoint (word 7 is not compared)."""
+    for observed, expected in zip(run["checkpoints"], vectors["checkpoints"]):
+        require(observed.get("tick") == expected["tick"], "semantic_mismatch:%s:tick" % expected["name"])
+        words, cue = observed.get("words"), observed.get("cue")
+        require(isinstance(words, list) and len(words) == 8 and isinstance(cue, list) and len(cue) == 3,
+                "run_record")
+        for index, value in enumerate(expected["words"]):
+            require(words[index] == value, "semantic_mismatch:%s:%d" % (expected["name"], index))
+        for index, value in enumerate(expected["cue_words"]):
+            require(cue[index] == value, "semantic_mismatch:%s:cue%d" % (expected["name"], index))
+
+
+def match_onsets(onsets: dict[int, int], manifest: dict) -> None:
+    """Observed onsets equal the manifest's pinned observations (core observations, not oracle output)."""
+    pinned = (manifest.get("observations") or {}).get("onset_frames")
+    require(isinstance(pinned, dict) and sorted(pinned) == sorted(str(step) for step in onsets),
+            "onset_observation_mismatch:steps")
+    for step, onset in sorted(onsets.items()):
+        require(type(pinned[str(step)]) is int and pinned[str(step)] == onset and 0 <= onset <= ONSET_BOUND,
+                "onset_observation_mismatch:%d" % step)
+
+
+def vector_controls(args, oracle, stream: list[tuple[int, int]], vectors: dict, onsets: dict[int, int]) -> int:
+    """Exact-predicate controls on temp copies and in-memory data; tracked files are never written."""
+    committed = read_bounded(args.vectors, VECTORS_LIMIT, "vectors")
+    first = vectors["cues"]["collect"]["frames"][0]
+    token = ("[%d, %d]" % tuple(first)).encode("ascii")
+    require(committed.count(token) >= 1, "invalid_control:vectors_token")
+    with tempfile.TemporaryDirectory() as scratch:
+        changed = Path(scratch) / "changed.json"
+        changed.write_bytes(committed.replace(token, ("[%d, %d]" % (first[0] + 1, first[1])).encode("ascii"), 1))
+        expect_rejected(lambda: load_vectors(changed, oracle), "vectors_not_regenerated")
+        duplicate = Path(scratch) / "duplicate.json"
+        duplicate.write_bytes(committed.replace(b'{\n  "schema_version": 1,', b'{\n  "schema_version": 1, "schema_version": 1,', 1))
+        require(duplicate.read_bytes() != committed, "invalid_control:duplicate")
+        expect_rejected(lambda: load_vectors(duplicate, oracle), "vectors_duplicate_json_key")
+    window = next(item for item in vectors["windows"] if item["step"] == 2)
+    frame = window["window_start_frame"] + onsets[2] + 10
+    flipped = list(stream)
+    flipped[frame] = (flipped[frame][0], -flipped[frame][1])
+    require(flipped[frame] != stream[frame], "invalid_control:flip")
+    expect_rejected(lambda: match_windows(flipped, vectors), "audio_vector_mismatch:2:%d:1" % frame)
+    return 3
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     for name in ("consumer", "fixture", "manifest", "admission", "oracle", "program", "vectors", "baseline-fixture",
@@ -208,20 +283,18 @@ def main() -> int:
         parser.add_argument("--" + name, type=Path, required=True)
     args = parser.parse_args()
     try:
-        # The vectors file is generated in Task 3 of 17-01; every other input must exist now.
-        for name in ("consumer", "fixture", "manifest", "admission", "oracle", "program", "baseline_fixture",
+        for name in ("consumer", "fixture", "manifest", "admission", "oracle", "program", "vectors", "baseline_fixture",
                      "baseline_manifest", "slot_oracle", "diagnostic_oracle", "player"):
             require(getattr(args, name).is_file(), "missing_input:" + name)
         oracle = load_game_oracle(args.oracle)
         manifest = load_json_record(args.manifest, "manifest")
         check_provenance(args, oracle, manifest)
+        vectors = load_vectors(args.vectors, oracle)
         run, stream = run_consumer(args, oracle, "main")
-        onsets = {}
-        for step, row in enumerate(oracle.CHECKPOINTS[:-1]):
-            if step in TRACER_STEPS:
-                cue = row[3]
-                require(cue is not None, "oracle_schedule:%d" % step)
-                onsets[step] = match_window(stream, step, row[4], oracle.render_cue(cue))
+        onsets = match_windows(stream, vectors)
+        match_checkpoints(run, vectors)
+        match_onsets(onsets, manifest)
+        controls = vector_controls(args, oracle, stream, vectors, onsets)
         # Exact-predicate controls on the parser: a raw cut and a whole-frame rewrite both truncate.
         wav = read_bounded(args.out_dir / "main" / "audio.wav", WAV_LIMIT, "wav")
         frames = run["ticks"] // CADENCE
@@ -234,8 +307,9 @@ def main() -> int:
     except Rejected as error:
         print("original audio game contract failed: " + str(error))
         return 1
-    print("original audio game contract passed; frames=%d; onsets=%s" %
-          (len(stream), ",".join("%d:%d" % item for item in sorted(onsets.items()))))
+    print("original audio game contract passed; frames=%d; windows=%d; checkpoints=%d; onsets=%s; "
+          "vector controls=%d" % (len(stream), len(vectors["windows"]), len(vectors["checkpoints"]),
+                                  ",".join("%d:%d" % item for item in sorted(onsets.items())), controls + 3))
     return 0
 
 
