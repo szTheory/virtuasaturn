@@ -7,10 +7,14 @@ source bound. The fork is the v1.2 four-cell graphics game plus five inserted AU
 hunks. The strip rule removes each hunk, markers included, and requires the remaining
 bytes to hash to the v1.2 program digest, which proves every original line is present,
 unchanged and in order; it does not prove the inserted code leaves game state alone.
-That is covered by the hunk pins (SHA-256 of each hunk body, markers excluded, in the
-manifest's audio_hunks) and the hunk lint: code hunks hold only the admitted direct-load
-mnemonics and the v1.2 immediate/write_word macros, none writing r2 or r8-r15; the
-tables hunk holds only labels, alignment, data directives and comments.
+The hunk pins (SHA-256 of each hunk body, markers excluded, in the manifest's
+audio_hunks) and the hunk lint bound only the inserted code's form and register
+destinations: code hunks hold only the admitted direct-load mnemonics and the v1.2
+immediate/write_word macros, none writing r2 or r8-r15; the tables hunk holds only
+labels, alignment, data directives and comments. The lint does not check memory
+stores, branch targets, PR or T, or which of r0-r7 are live at the hook points. That
+the game state is unchanged is shown at runtime by the contract runner, which compares
+the fork with v1.2 (semantic words 0-6, frame ids, video and work totals).
 The cue-table digest recorded in the manifest is bound to the assembled product bytes;
 this module never imports the oracle.
 """
