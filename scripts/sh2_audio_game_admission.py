@@ -7,6 +7,10 @@ source bound. The fork is the v1.2 four-cell graphics game plus five inserted AU
 hunks. The strip rule removes each hunk, markers included, and requires the remaining
 bytes to hash to the v1.2 program digest, which proves every original line is present,
 unchanged and in order; it does not prove the inserted code leaves game state alone.
+That is covered by the hunk pins (SHA-256 of each hunk body, markers excluded, in the
+manifest's audio_hunks) and the hunk lint: code hunks hold only the admitted direct-load
+mnemonics and the v1.2 immediate/write_word macros, none writing r2 or r8-r15; the
+tables hunk holds only labels, alignment, data directives and comments.
 The cue-table digest recorded in the manifest is bound to the assembled product bytes;
 this module never imports the oracle.
 """
@@ -37,6 +41,8 @@ BASELINE_PROGRAM = "tests/fixtures/original-four-cell-graphics/program.s"
 BASELINE_MANIFEST = "tests/fixtures/original-four-cell-graphics/manifest.json"
 # v1.2 program.s digest (original-four-cell-graphics manifest source_identity.program_sha256).
 BASELINE_SHA256 = "4187836b44683ec221e3933d021e176a28c6e98051d43e000c531ae2682f5251"
+# v1.2 manifest.json bytes; the v1.2 fixture stays byte-identical, so any change is drift.
+BASELINE_MANIFEST_SHA256 = "cd92243837d90e71204fdbde2f96b7d4991bd61c96aec1f0eb6c922e3c900c05"
 ARCHIVE_SHA256 = "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff"
 # The v1.2 recipe; build evidence names this module, so it keeps its own copy (no sibling import).
 RECIPE = {
@@ -70,16 +76,45 @@ MEMORY_CONTRACT = {
     "stack_range": ["0x060f0000", "0x06100000"], "semantic_record": "0x06020400", "cue_record": "0x06020420",
     "sound_ram_window": ["0x25a00000", "0x25a80000"], "scsp_register_window": ["0x25b00000", "0x25b00ee4"],
 }
-MANIFEST_OBJECTS = (("source_identity",), ("toolchain_provenance",), ("toolchain_provenance", "signature_trust"),
-                    ("memory_contract",), ("memory_contract", "image_identity"), ("cue_tables",), ("oracle",))
+MANIFEST_OBJECTS = (("source_identity",), ("audio_hunks",), ("audio_hunks", "sha256"), ("toolchain_provenance",),
+                    ("toolchain_provenance", "signature_trust"), ("memory_contract",),
+                    ("memory_contract", "image_identity"), ("cue_tables",), ("oracle",))
+
+# Hunk lint grammar. Operands are compared with all whitespace removed; anything that does not
+# fully match an admitted form is refused (fail closed), so ';' statement separators, '!' or
+# trailing comments and unadmitted addressing modes never pass. Lowercase only.
+REFUSED_DESTINATIONS = frozenset(["r2"] + ["r%d" % number for number in range(8, 16)])
+_REG = r"r(?:1[0-5]|[0-9])"
+_NUM = r"-?(?:0x[0-9a-f]+|[0-9]+)"
+_LABEL = r"(?:\.L_[A-Za-z0-9_]+|[0-9]+[bf])"
+_VALUE = r"(?:0x[0-9a-f]+|[0-9]+|[A-Za-z_][A-Za-z0-9_]*)"
+_DEST = "(?P<d>" + _REG + ")"
+_MOVE = ("#" + _NUM + "," + _DEST, _REG + "," + _DEST)
+_COMPARE = (_REG + "," + _REG,)
+_ACCESS = (_REG + ",@" + _REG, "@" + _REG + "," + _DEST)
+_PC_LOAD = (_LABEL + "," + _DEST, r"@\(" + _NUM + r",pc\)," + _DEST)
+HUNK_FORMS = {name: tuple(re.compile(form) for form in forms) for name, forms in {
+    "mov": _MOVE, "add": _MOVE, "cmp/eq": _COMPARE, "cmp/ge": _COMPARE, "tst": ("#" + _NUM + ",r0",),
+    "bt": (_LABEL,), "bf": (_LABEL,), "bra": (_LABEL,), "bsr": (_LABEL,), "jsr": ("@" + _REG,),
+    "rts": ("",), "sleep": ("",), "nop": ("",),
+    "mov.b": _ACCESS, "mov.w": _ACCESS + _PC_LOAD, "mov.l": _ACCESS + _PC_LOAD,
+    # v1.2 macros: immediate writes its first operand; write_word writes r1 and r0 only.
+    "immediate": (_DEST + "," + _VALUE,), "write_word": (_VALUE + "," + _VALUE,),
+}.items()}
+DATA_DIRECTIVES = frozenset((".word", ".short", ".long"))
+DATA_OPERANDS = re.compile(r"(?:0x[0-9a-f]+|[0-9]+)(?:,(?:0x[0-9a-f]+|[0-9]+))*")
+ALIGNMENT = re.compile(r"[0-9]+")
+COMMENT = re.compile(r"/\*(?:(?!\*/).)*\*/")
+LABEL_DEFINITION = re.compile(r"\.?[A-Za-z_][A-Za-z0-9_]*:")
 
 
-def strip_hunks(source: bytes) -> tuple[bytes, list[str]]:
-    """(source without AUDIO hunks, hunk names in file order); refuses any marker grammar breach."""
+def parse_hunks(source: bytes) -> tuple[bytes, list[str], dict[str, list[tuple[int, bytes]]]]:
+    """(source without AUDIO hunks, hunk names in file order, {name: [(line number, body line)]})."""
     kept: list[bytes] = []
     names: list[str] = []
+    bodies: dict[str, list[tuple[int, bytes]]] = {}
     current: str | None = None
-    for line in source.splitlines(keepends=True):
+    for number, line in enumerate(source.splitlines(keepends=True), 1):
         text = line.rstrip(b"\r\n")
         match = MARKER.fullmatch(text)
         if match is None:
@@ -88,6 +123,8 @@ def strip_hunks(source: bytes) -> tuple[bytes, list[str]]:
                     "audio_game_marker_grammar:malformed_marker")
             if current is None:
                 kept.append(line)
+            else:
+                bodies[current].append((number, line))
             continue
         name = match.group(2).decode("ascii")
         if match.group(1) == b"BEGIN":
@@ -96,12 +133,68 @@ def strip_hunks(source: bytes) -> tuple[bytes, list[str]]:
             require(name not in names, "audio_game_marker_grammar:duplicate_name")
             current = name
             names.append(name)
+            bodies[name] = []
         else:
             require(current is not None and name == current, "audio_game_marker_grammar:stray_end")
             current = None
     require(current is None, "audio_game_marker_grammar:unclosed")
     require(tuple(names) == HUNK_ORDER, "audio_game_marker_grammar:order")
-    return b"".join(kept), names
+    return b"".join(kept), names, bodies
+
+
+def hunk_digests(bodies: dict[str, list[tuple[int, bytes]]]) -> dict[str, str]:
+    return {name: sha256_bytes(b"".join(line for _, line in bodies[name])) for name in HUNK_ORDER}
+
+
+def lint_hunk(name: str, body: list[tuple[int, bytes]]) -> None:
+    """Refuse any body line outside the admitted grammar or writing a game-state register."""
+    for number, raw in body:
+        where = "%s:%d" % (name, number)
+        try:
+            line = raw.rstrip(b"\r\n").decode("ascii").strip()
+        except UnicodeDecodeError as error:
+            raise AdmissionError("audio_game_hunk_mnemonic:" + where) from error
+        if not line or COMMENT.fullmatch(line) or LABEL_DEFINITION.fullmatch(line):
+            continue
+        parts = line.split(None, 1)
+        operation, operands = parts[0], "".join(parts[1].split()) if len(parts) > 1 else ""
+        if operation == ".balign":
+            require(ALIGNMENT.fullmatch(operands) is not None, "audio_game_hunk_mnemonic:" + where)
+        elif name == "tables":
+            require(operation in DATA_DIRECTIVES and DATA_OPERANDS.fullmatch(operands) is not None,
+                    "audio_game_hunk_mnemonic:" + where)
+        else:
+            match = next((found for found in (form.fullmatch(operands) for form in HUNK_FORMS.get(operation, ()))
+                          if found is not None), None)
+            require(match is not None, "audio_game_hunk_mnemonic:" + where)
+            require(match.groupdict().get("d") not in REFUSED_DESTINATIONS, "audio_game_hunk_register:" + where)
+
+
+def check_hunks(manifest: dict[str, object], source: bytes) -> None:
+    """Strip rule, then the manifest hunk pins, then the hunk lint."""
+    stripped, _, bodies = parse_hunks(source)
+    identity = manifest["source_identity"]
+    require(sha256_bytes(stripped) == BASELINE_SHA256 and identity.get("stripped_sha256") == BASELINE_SHA256 and
+            identity.get("hunks") == list(HUNK_ORDER), "audio_game_strip_digest")
+    record = manifest["audio_hunks"]
+    pins = record["sha256"]
+    require(set(record) == {"rule", "sha256"} and isinstance(record["rule"], str) and list(pins) == list(HUNK_ORDER),
+            "audio_game_hunk_digest:record")
+    for name, digest in hunk_digests(bodies).items():
+        require(pins[name] == digest, "audio_game_hunk_digest:" + name)
+    for name in HUNK_ORDER:
+        lint_hunk(name, bodies[name])
+
+
+def check_baseline(identity: dict[str, object], baseline: bytes, baseline_manifest: bytes) -> None:
+    """The v1.2 program.s and manifest are byte-identical to the pinned digests."""
+    require(sha256_bytes(baseline) == BASELINE_SHA256 and sha256_bytes(baseline_manifest) == BASELINE_MANIFEST_SHA256,
+            "audio_game_baseline_drift")
+    baseline_identity = parse_manifest(baseline_manifest).get("source_identity")
+    require(identity.get("baseline_program") == BASELINE_PROGRAM and
+            identity.get("baseline_manifest") == BASELINE_MANIFEST and isinstance(baseline_identity, dict) and
+            baseline_identity.get("program") == BASELINE_PROGRAM and
+            baseline_identity.get("program_sha256") == BASELINE_SHA256, "audio_game_baseline_drift")
 
 
 def validate_audio_manifest(manifest: dict[str, object], source: bytes, linker: bytes) -> None:
@@ -117,17 +210,9 @@ def validate_audio_manifest(manifest: dict[str, object], source: bytes, linker: 
             "audio_game_source_digest")
     require(identity.get("linker_script") == LINKER and identity.get("linker_script_sha256") == sha256_bytes(linker),
             "audio_game_linker_digest")
-    stripped, _ = strip_hunks(source)
-    require(sha256_bytes(stripped) == BASELINE_SHA256 and identity.get("stripped_sha256") == BASELINE_SHA256 and
-            identity.get("hunks") == list(HUNK_ORDER), "audio_game_strip_digest")
-    baseline = bounded_read(ROOT / BASELINE_PROGRAM, builder.INPUT_LIMIT)
-    baseline_identity = parse_manifest(bounded_read(ROOT / BASELINE_MANIFEST, builder.INPUT_LIMIT)).get(
-        "source_identity")
-    require(identity.get("baseline_program") == BASELINE_PROGRAM and
-            identity.get("baseline_manifest") == BASELINE_MANIFEST and
-            sha256_bytes(baseline) == BASELINE_SHA256 and isinstance(baseline_identity, dict) and
-            baseline_identity.get("program") == BASELINE_PROGRAM and
-            baseline_identity.get("program_sha256") == BASELINE_SHA256, "audio_game_baseline_identity")
+    check_hunks(manifest, source)
+    check_baseline(identity, bounded_read(ROOT / BASELINE_PROGRAM, builder.INPUT_LIMIT),
+                   bounded_read(ROOT / BASELINE_MANIFEST, builder.INPUT_LIMIT))
     provenance = manifest["toolchain_provenance"]
     require(provenance.get("version") == EXPECTED_VERSION and provenance.get("archive_sha256") == ARCHIVE_SHA256
             and provenance["signature_trust"].get("local_key_trust") == "unknown", "audio_game_tool_provenance")
@@ -191,9 +276,13 @@ def verify_audio_product(directory: Path, manifest: dict[str, object],
 
 def run_audio_self_tests(manifest: dict[str, object], source: bytes, linker: bytes, output: Path,
                          versions: dict[str, str], observations: dict[str, object]) -> list[str]:
+    """One named in-memory rejection control per admission check, in a fixed order; each must
+    raise exactly its AdmissionError code. No tracked file is written."""
     # Actual product observations supply endian/map/range controls, never fabricated fixtures.
     tests = builder.run_self_tests(observations)
     products = read_audio_products(output)
+    baseline = bounded_read(ROOT / BASELINE_PROGRAM, builder.INPUT_LIMIT)
+    baseline_manifest = bounded_read(ROOT / BASELINE_MANIFEST, builder.INPUT_LIMIT)
 
     def expect(label: str, code: str, action) -> None:
         try:
@@ -205,28 +294,130 @@ def run_audio_self_tests(manifest: dict[str, object], source: bytes, linker: byt
                     "audio_game_wrong_admission_predicate:" + label + ":" + str(rejected))
         else:
             raise AdmissionError("audio_game_mutation_accepted:" + label)
-        tests.append("reject_audio_game_" + label)
+        tests.append(label)
 
-    def changed(path: tuple[str, ...], value: object) -> dict[str, object]:
+    def changed(path: tuple[str, ...], value: object, remove: bool = False) -> dict[str, object]:
         copy = json.loads(json.dumps(manifest))
         target: object = copy
         for name in path[:-1]:
             target = target[name]
-        target[path[-1]] = value
+        if remove:
+            del target[path[-1]]
+        else:
+            target[path[-1]] = value
         return copy
 
-    original = b" mov #0,r2\n"
-    require(source.count(original) == 1, "audio_game_invalid_control_source")
-    expect("strip_digest", "audio_game_strip_digest",
-           lambda: strip_and_check(source.replace(original, b" mov #1,r2\n")))
-    expect("malformed_marker", "audio_game_marker_grammar:malformed_marker",
-           lambda: strip_hunks(source.replace(b"/* AUDIO END boot */\n", b" /* AUDIO END boot */\n", 1)))
-    expect("product_identity", "audio_game_product_identity",
+    def validate(copy: dict[str, object]):
+        return lambda: validate_audio_manifest(copy, source, linker)
+
+    def edit(old: bytes, new: bytes) -> bytes:
+        # Every source control edits one exact, unique span of the real fork.
+        require(source.count(old) == 1, "audio_game_invalid_control_source")
+        return source.replace(old, new)
+
+    def validate_source(mutated: bytes, repin: bool = False):
+        """The mutated source with its program digest (and, for lint controls, its hunk pins) updated."""
+        copy = changed(("source_identity", "program_sha256"), sha256_bytes(mutated))
+        if repin:
+            copy["audio_hunks"]["sha256"] = hunk_digests(parse_hunks(mutated)[2])
+        return lambda: validate_audio_manifest(copy, mutated, linker)
+
+    def marker(kind: bytes, name: bytes) -> bytes:
+        return b"/* AUDIO " + kind + b" " + name + b" */\n"
+
+    def renamed(mutated: bytes, old: bytes, new: bytes) -> bytes:
+        for kind in (b"BEGIN", b"END"):
+            require(mutated.count(marker(kind, old)) == 1, "audio_game_invalid_control_source")
+            mutated = mutated.replace(marker(kind, old), marker(kind, new))
+        return mutated
+
+    # Manifest identity, object shape and the two input digests.
+    expect("reject_audio_game_manifest_identity", "audio_game_manifest_identity",
+           validate(changed(("fixture_name",), "original-four-cell-graphics")))
+    expect("reject_audio_game_manifest_not_object", "audio_game_manifest_not_object:cue_tables",
+           validate(changed(("cue_tables",), None)))
+    expect("reject_audio_game_source_digest", "audio_game_source_digest",
+           lambda: validate_audio_manifest(manifest, source + b"\n", linker))
+    expect("reject_audio_game_linker_digest", "audio_game_linker_digest",
+           lambda: validate_audio_manifest(manifest, source, linker + b"\n"))
+    # Strip rule and marker grammar (only whole anchored AUDIO marker lines open or close a hunk).
+    expect("reject_audio_game_strip_digest", "audio_game_strip_digest",
+           validate_source(edit(b"\n mov #0,r2\n", b"\n mov #1,r2\n")))
+    generated = b"/* BEGIN GENERATED audio cue tables: tests/fixtures/audio-four-cell-game/oracle.py */\n"
+    tables_begin = marker(b"BEGIN", b"tables")
+    moved = edit(generated, b"")
+    require(moved.count(tables_begin) == 1, "audio_game_invalid_control_source")
+    expect("reject_audio_game_generated_outside_hunk", "audio_game_strip_digest",
+           validate_source(moved.replace(tables_begin, generated + tables_begin)))
+    expect("reject_audio_game_marker_unclosed", "audio_game_marker_grammar:unclosed",
+           validate_source(edit(marker(b"END", b"tables"), b"")))
+    expect("reject_audio_game_marker_nested", "audio_game_marker_grammar:nested",
+           validate_source(edit(marker(b"BEGIN", b"boot"), marker(b"BEGIN", b"boot") + marker(b"BEGIN", b"cues"))))
+    expect("reject_audio_game_marker_stray_end", "audio_game_marker_grammar:stray_end",
+           validate_source(edit(marker(b"END", b"boot"), marker(b"END", b"boot") * 2)))
+    expect("reject_audio_game_marker_unknown_name", "audio_game_marker_grammar:unknown_name",
+           validate_source(renamed(source, b"cues", b"music")))
+    expect("reject_audio_game_marker_duplicate_name", "audio_game_marker_grammar:duplicate_name",
+           validate_source(renamed(source, b"hook-collect", b"hook-replay")))
+    expect("reject_audio_game_marker_order", "audio_game_marker_grammar:order", validate_source(
+        renamed(renamed(renamed(source, b"hook-replay", b"swap"), b"hook-collect", b"hook-replay"),
+                b"swap", b"hook-collect")))
+    expect("reject_audio_game_malformed_marker", "audio_game_marker_grammar:malformed_marker",
+           validate_source(edit(marker(b"END", b"boot"), b" " + marker(b"END", b"boot"))))
+    expect("reject_audio_game_malformed_marker_trailing", "audio_game_marker_grammar:malformed_marker",
+           validate_source(edit(marker(b"END", b"boot"), b"/* AUDIO END boot */ /* x */\n")))
+    # Hunk pins: a changed body is caught even though the strip rule removes it.
+    cues_end = marker(b"END", b"cues")
+    expect("reject_audio_game_hunk_digest", "audio_game_hunk_digest:cues",
+           validate_source(edit(cues_end, b" nop\n" + cues_end)))
+    pins = dict(manifest["audio_hunks"]["sha256"], extra="0" * 64)
+    expect("reject_audio_game_hunk_digest_record", "audio_game_hunk_digest:record",
+           validate(changed(("audio_hunks", "sha256"), pins)))
+    # Hunk lint, with pins updated so the lint alone refuses (code hunks: admitted forms only, no
+    # data words; tables: data only; destinations r2 and r8-r15 refused).
+    for label, end, line, kind in (
+            ("reject_audio_game_hunk_mnemonic", cues_end, b" shll r0", "mnemonic:cues"),
+            ("reject_audio_game_hunk_mnemonic_data_word", cues_end, b" .word 0xe800", "mnemonic:cues"),
+            ("reject_audio_game_hunk_mnemonic_tables", marker(b"END", b"tables"), b" nop", "mnemonic:tables"),
+            ("reject_audio_game_hunk_mnemonic_comment", cues_end, b"/* a */ mov #0,r8 /* b */", "mnemonic:cues"),
+            ("reject_audio_game_hunk_register", marker(b"END", b"hook-collect"), b" mov #0,r8",
+             "register:hook-collect"),
+            ("reject_audio_game_hunk_register_macro", marker(b"END", b"boot"), b" immediate r2,0", "register:boot"),
+            ("reject_audio_game_hunk_register_load", cues_end, b" mov.w @r1,r15", "register:cues")):
+        mutated = edit(end, line + b"\n" + end)
+        # The inserted line takes the END marker's 1-based line number.
+        number = source.count(b"\n", 0, source.index(end)) + 1
+        expect(label, "audio_game_hunk_%s:%d" % (kind, number), validate_source(mutated, repin=True))
+    # The v1.2 baseline program and manifest bytes.
+    identity = manifest["source_identity"]
+    expect("reject_audio_game_baseline_program_drift", "audio_game_baseline_drift",
+           lambda: check_baseline(identity, baseline + b"\n", baseline_manifest))
+    expect("reject_audio_game_baseline_manifest_drift", "audio_game_baseline_drift",
+           lambda: check_baseline(identity, baseline, baseline_manifest + b"\n"))
+    # Toolchain provenance, required tool hashes, recipe, memory contract and records.
+    expect("reject_audio_game_tool_provenance", "audio_game_tool_provenance",
+           validate(changed(("toolchain_provenance", "signature_trust", "local_key_trust"), "trusted")))
+    expect("reject_audio_game_tool_hash_missing", "manifest_local_tool_hashes_invalid",
+           validate(changed(("toolchain_provenance", "local_executable_sha256", "gas/as-new"), None, remove=True)))
+    expect("reject_audio_game_recipe", "audio_game_recipe",
+           validate(changed(("recipe", "assembler"), ["as-new", "--isa=sh2"])))
+    expect("reject_audio_game_memory_contract", "audio_game_memory_contract",
+           validate(changed(("memory_contract", "cue_record"), "0x06020424")))
+    expect("reject_audio_game_cue_table_record", "audio_game_cue_table_record",
+           validate(changed(("cue_tables", "words"), 353)))
+    expect("reject_audio_game_oracle_record", "audio_game_oracle_record", validate(changed(("oracle", "cadence"), 513)))
+    # Assembled products: cue-table bounds and digest, image identity.
+    # The audio_cue_tables_end symbol line alone moves 2 bytes; the layout symbols are untouched.
+    end_symbol = re.compile(r"(?m)^(\s*[0-9]+: )([0-9a-fA-F]{8})( .* audio_cue_tables_end)$")
+    readelf = str(products["readelf"])
+    require(len(end_symbol.findall(readelf)) == 1, "audio_game_invalid_control_source")
+    shifted = end_symbol.sub(lambda found: found.group(1) + "%08x" % (int(found.group(2), 16) + 2) + found.group(3),
+                             readelf)
+    expect("reject_audio_game_cue_table_bounds", "audio_game_cue_table_bounds",
+           lambda: check_audio_products({**products, "readelf": shifted}, manifest, versions))
+    expect("reject_audio_game_cue_table_digest", "audio_game_cue_table_digest",
+           lambda: check_audio_products(products, changed(("cue_tables", "sha256"), "0" * 64), versions))
+    expect("reject_audio_game_product_identity", "audio_game_product_identity",
            lambda: check_audio_products(products, changed(
                ("memory_contract", "image_identity", "program_bin_sha256"), "0" * 64), versions))
     return tests
-
-
-def strip_and_check(source: bytes) -> None:
-    stripped, _ = strip_hunks(source)
-    require(sha256_bytes(stripped) == BASELINE_SHA256, "audio_game_strip_digest")

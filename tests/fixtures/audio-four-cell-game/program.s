@@ -35,14 +35,14 @@ _start:
 /* AUDIO BEGIN boot */
  write_word 0x25b00400,0x0200
  immediate r1,0x25a01000
- immediate r2,audio_cue_tables
+ immediate r4,audio_cue_tables
  immediate r3,audio_cue_tables_end
 .L_A_COPY:
- mov.w @r2,r0
+ mov.w @r4,r0
  mov.w r0,@r1
  add #2,r1
- add #2,r2
- cmp/eq r2,r3
+ add #2,r4
+ cmp/eq r4,r3
  bf .L_A_COPY
  write_word 0x25b00102,0x1000
  write_word 0x25b00104,0x0000

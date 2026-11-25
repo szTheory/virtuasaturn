@@ -4,7 +4,7 @@
   "scope": "Audible fork of the original four-cell graphics game: guest-owned collect, win and replay cues on SCSP slots 8-10 (profile 5); direct-load software evidence only, not hardware timing or console audio fidelity",
   "source_identity": {
     "program": "tests/fixtures/audio-four-cell-game/program.s",
-    "program_sha256": "630da38ed198f0d1d9bf7dd4ea235b909843d920b4ce2e28c0519880e2ebafaf",
+    "program_sha256": "bc2620de09d6d27b80ff8e13f314fccb668eee5165714ec616a70dc026d8ad0e",
     "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
     "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
     "baseline_program": "tests/fixtures/original-four-cell-graphics/program.s",
@@ -23,6 +23,16 @@
     "rights_status": "This statement is not legal clearance or proof of ownership. The project license and public redistribution status for this source and its assembled output remain undecided; no public license grant is made here.",
     "redistribution": "This provenance record does not make a public license grant for the fixture or its assembled output.",
     "reuse": "Every line of tests/fixtures/original-four-cell-graphics/program.s at 4187836b44683ec221e3933d021e176a28c6e98051d43e000c531ae2682f5251 is reused unchanged; only the five AUDIO hunks are new. The v1.2 fixture remains unchanged."
+  },
+  "audio_hunks": {
+    "rule": "SHA-256 of each hunk body: the lines between its AUDIO BEGIN and AUDIO END marker lines, markers excluded, line terminators included (the GENERATED comment lines are tables-hunk body text). Admission also lints every body line: code hunks hold only labels, .balign, the admitted direct-load mnemonics and the v1.2 immediate/write_word macros, and no instruction writes r2 or r8-r15; the tables hunk holds only labels, .balign, .word/.short/.long data and comments. The pins and lint bound what the inserted code may be; the strip rule proves the original lines intact.",
+    "sha256": {
+      "boot": "45bea235da7fa0dc893adb8266fa504107523f5a716ae7d0f73a33d44a4c4ae6",
+      "hook-replay": "129e1d430e1f9b89f56837274cfa2e8c4d330f9e002e6163b2a357c796529c67",
+      "hook-collect": "4f2640290ace52e7cb9002e78e617fa8e8b10d1af6aeef95525d3624f1f39ed0",
+      "cues": "267b7a8c2c112afe5d785d3102391aff46af933781693fd051c9aca2022f82f7",
+      "tables": "2b28a18d9080b17325807b9a1a6e207edede1b6240030c1dca8772d449d4d498"
+    }
   },
   "toolchain_provenance": {
     "name": "GNU Binutils sh-elf",
@@ -101,8 +111,8 @@
     ],
     "image_identity": {
       "program_bin_bytes": 9024,
-      "program_bin_sha256": "96def6358babe5b4aa8d2be2b3f4f44044325b01253985a82d22901004a13a3d",
-      "program_elf_sha256": "e9b0f057a2b7996482ff7e8c0f322adbc63f6f6b4a84c6dc177db8ebbf943f6c"
+      "program_bin_sha256": "0fad450bc8dd9e90bd0aa6d5286a3db01edf69e2e4c2b76e58a460c36d05fa42",
+      "program_elf_sha256": "c17b777acc7b54cb28a020d20ce9873bbffcadeca5560ac199ae77b8feef98e5"
     }
   },
   "cue_tables": {
