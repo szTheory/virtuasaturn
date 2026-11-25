@@ -1,0 +1,156 @@
+# Phase 18 background source and invocation preflight
+
+Status: **source/invocation prerequisite only.** The 18-05 executor wrote this after compile-only Tasks 1-2 and before the N-a launch. It records what the reviewed sources do and which commands may run. It does not accept any runtime result. 18-06 and 18-07 reuse it and re-bind it before N-b, N-c and N-d.
+
+## Reviewed paths
+
+- **Policy before observation.** `tests/appkit_audio_smoke.m` installs the Phase 14 refusals before `NSApplication` exists: the copied `VSBackgroundApplication` subclass, the NSWindow swizzles and the nine counters. It requests Prohibited, records before / request-return / after, and requires an actual Prohibited, inactive, windowless postcondition before any host or engine exists. If that fails, the detail is `background_policy_unavailable` and nothing is created.
+- **Offline order.** The smoke counts `-[AVAudioEngine init]`, offline manual enables, starts outside offline manual mode (refused before the framework sees them) and mixer/output/input getter use before enable.
+  - The host's `startOfflineEngine` order is init, enable offline manual mode, attach, connect to the main mixer, start.
+  - The runner lint checks that order on the comment-stripped host source and requires that the source contains no input-node getter.
+  - The probe child uses the same order with its own source node. It has no host, run loop, window or timer.
+- **Refusals before NSApplication.** `main.m` refuses `--audio-live` with any background flag or with a non-audio profile. The refusal runs after the argument loop and before the usage check, the image read and `NSApplication`. The refusal children always carry a valid `--image` and a background flag.
+- **Live never launched.** No command here starts the live adapter. `openBackground` refuses `audioLive`.
+- **Phase 14 smoke unchanged.** `tests/appkit_background_smoke.m`, `tests/appkit_host_runner.py` and `tests/appkit_host_integration.m` are byte-identical to 60c80f8.
+- **Bounds.** Child deadlines sum to 16.5 s: probe 3, main 6, production 3, three refusals at 1 each, three synthetic children at 0.5 each. That is below the runner's 18 s overall deadline, which is below the new test's own CTest TIMEOUT 20. The smoke's own alarms are probe 2 s and main 5 s. No existing bound changes.
+- **Lock.** `appkit_audio_smoke` holds only `RESOURCE_LOCK vs_appkit_process`, shared with `installed_consumer`.
+
+## Exact permitted runtime commands
+
+N-a (18-05, run at most once):
+
+```sh
+ctest --test-dir build/native -R '^appkit_audio_smoke$' --output-on-failure --no-tests=error
+```
+
+- **N-b** (18-06, installed stage). 18-06 writes the exact command here before its run.
+- **N-c** (18-07, native canonical `./scripts/check.sh`). 18-07 writes the exact command here before its run.
+- **N-d** (18-07, sanitizer canonical `./scripts/check.sh --sanitize`). 18-07 writes the exact command here before its run.
+
+Validation-only commands may read the resulting records. No foreground, interactive, live-audio or other native command is permitted by this preflight.
+
+## Counted unit
+
+One N stage is one invocation of its named command, whatever its outcome. A `background_policy_unavailable` exit, a timeout or a failure each count. The unit is defined here, before the run, and is never narrowed afterwards (Phase 10 lesson).
+
+## Desktop-service prerequisite
+
+- Native runs need normal desktop-service access. In Phase 14 the tool sandbox made `setActivationPolicy` fail, with the actual policy at -1.
+- Before N-a, read-only checks found:
+  - The executing shell is not seatbelt-sandboxed (`sandbox_check` 0).
+  - Its security session has graphic access and is not remote.
+  - `launchctl managername` prints `Background`.
+- If access is unavailable, the stage is not attempted, or its policy-unavailable exit is recorded. Either way the observation is **unobserved** with that reason. It is never worked around by foreground activation, an activatable policy or a retry.
+
+## Process check
+
+Exact names only, because a bare substring match also catches system XPC services. Run it before and after each N stage; it must exit 0 both times:
+
+```sh
+for n in virtuasaturn-appkit appkit_background_smoke appkit_audio_smoke; do pgrep -x "$n" >/dev/null && echo "live $n" && exit 1; done; exit 0
+```
+
+## Evidence rules
+
+- Before each N stage:
+  - Run `preflight_fresh.py --check`. It must report fresh; any bound source change re-opens review.
+  - Inspect and save the `ctest -N` listing of the exact selection.
+  - Run the process check.
+- The runner unlinks its record at start and writes it atomically. The record holds a run id, owner pid, invocation and name-only sha256 identities, and no absolute paths.
+- The retained copy goes under `evidence/<stage>/`.
+- Failed predicate operands stay in the record. The smoke emits a partial record on abort, alarm or trap.
+
+## Failure rule
+
+A failed stage gets one bounded diagnosis, taken from the retained record's failing operands, and then the plan stops for an owner decision. There is no rerun, no source change before the owner answers, no foreground launch and no focus change. A timeout or failure never authorizes further native work.
+
+## Approval basis
+
+AUTONOMY.md `## Owner approval — v1.3 Phase 18 background-only native` (2026-11-25):
+
+> Phase 18 may run the installed/relocated consumer, one automated AppKit offline-render host test and the native canonical check (the question put to the owner named scripts/check.sh including its 58 s sanitizer path, so the sanitizer canonical run is covered; each canonical stage runs once), all background-only: Prohibited/windowless activation policy verified by its actual postcondition before any observation, no speaker output, no focus change, bounded time and one bounded diagnosis per failure. A timeout or failure never authorizes taking focus, a foreground launch or further native retries.
+
+The question the owner answered named the native canonical scripts/check.sh including its 58 s sanitizer path. That is the basis for N-d (`./scripts/check.sh --sanitize`) as well as N-c (W9, corrections_2). N-a is the one automated AppKit offline-render host test. Its `--control probe` child is the first, narrower observation of that test (correction 1), not a separate probe process.
+
+## Observation coverage
+
+- **Native runs.** `appkit_audio_smoke` runs once natively in N-a and again inside N-c (native canonical). It is first observed under ASan/UBSan inside N-d.
+- **Covered headless under sanitizers before N-d.** These are its non-AppKit parts:
+  - `audio_sink.h` through `host_audio_sink_contract`
+  - the reference/comparison path `tests/audio_reference.h` through its `reference_helper` case
+  - the runner's self-test
+
+  Its AppKit-ON sanitizer build (`build/sanitize`) compiled with `-Werror`.
+- **Unobserved under sanitizers until N-d.** The AppKit/AVFAudio part remains unobserved: the VSAudioOutput engine setup, the source-node block on the render thread, the host pace/render/close lifecycle with an engine, the swizzles and the production app launch.
+- **Sanitizer-only faults.** A fault there would consume the one canonical sanitizer run. It is then recorded with its one diagnosis and never retried.
+- **Not observable in process.** No in-process evidence shows the absence of coreaudiod contact or hardware I/O below the framework. The claim stays "documented contract + ordering proof + zero realtime starts".
+
+## Current-source binding
+
+The JSON block is authoritative for `preflight_fresh.py --check`. A change to any listed file invalidates this preflight until the change is reviewed and re-bound with `--write`. Documentation-only changes elsewhere do not invalidate it.
+
+```json
+{
+  "src/host/macos/appkit_host.h": "a2762391e23a4935d066133f049ba3923d51b42773f5cf5841945055c739c24f",
+  "src/host/macos/appkit_host.m": "6a6ef75bfdad24357b21ec8e46d100d2bf642b351294ae51a1f55e4fde1ac2d5",
+  "src/host/macos/main.m": "478b8b0afa80b45c59f3399fa9e325428b45800d9638690abafe7c3775bceba9",
+  "src/host/macos/audio_sink.h": "1b39e11f6f118b21b3cd6dbd016c56bdc8997156f661acbf881b141812806910",
+  "tests/appkit_audio_smoke.m": "e4a79dfc1874400a50d5aeecd803842fb3430c07d7632ef33b3af22fbd1b6a59",
+  "tests/appkit_audio_runner.py": "623759b663b9d0bddcbec7e182ab6698f47806e12c5555bd87bc47663cea9369",
+  "tests/audio_reference.h": "a1511708064db3995510170cd987b5ef18238810cce261cc7d272b7a9f9ee6d9",
+  "tests/appkit_background_smoke.m": "3f475809eb4757115ea622a3247d3de69e5a59f68b874927efa0a59819276ead",
+  "tests/appkit_host_runner.py": "45c4211e637ae047b59a30fe8cbcc0966e30f86668b817a09afb8af2589314ae",
+  "tests/interaction_record.py": "02d8e5948528d4d530e38d512a62f4eb278296cb97f9b17686d7d4977a31e142",
+  "tests/installed/CMakeLists.txt": "b8577a3af5025eaf824d9073b015abac1ab3acb0c7f0a2f3f034cfbae2636142",
+  "tests/installed_consumer.py": "b43e76cede416e9f0ba279f3d0a71add0edfd8b8323c2aa7a90d0b0f68497013",
+  "scripts/check.py": "e7b7aae5bfea4d2ce5426555f995551b45db32926e3a87f10b6e57570f34cb95",
+  "scripts/check.sh": "7ff4b30c9b702bc22696aa77faf6f49880c0366fd5db3a36c9a3a4e41a62f848",
+  "CMakeLists.txt": "9b982b28289f463ee91248ad34e8f9a6292129d9f113faa61e3bc2a921d38d4b",
+  "include/virtuasaturn/core.h": "b9757a4f09b606a9b5387be6efb70cf68822a9b1af48fa633abc575916099416"
+}
+```
+
+## N-a result and diagnosis (2026-11-25)
+
+**N-a is consumed.** It was one invocation of the exact command above, at 20:02:04Z to 20:02:12Z. ctest exited 8 after 0.53 s, with runner failure `audio_main_child:fail:guest_time_or_fault`.
+
+**Preflight.** The steps before the run passed:
+
+- `cmake --build build/native` built with 0 warnings.
+- `preflight_fresh.py --check` reported fresh (16 files).
+- `-N` listed exactly `Test #32: appkit_audio_smoke`.
+- The process check was clean before and after.
+
+**Record.** The retained record is `evidence/N-a/appkit-audio-evidence.json`.
+
+**Observed.** Safety held throughout, the probe passed, and the main child failed on its first callback:
+
+- **Safety.** Policy was 2 before, after and at the end, with request_returned false. All nine unsafe counters were 0. All 12 safety samples were safe. There were 0 realtime starts, 0 getter touches before enable, 0 input-node touches and 0 live engines (3 inits, 3 offline enables).
+- **Probe.** It passed every hard gate.
+  - Call order: source_node, init, enable_offline, attach, mainMixerNode, connect, start_offline.
+  - Renders: 343 calls, all Success with exact frameLength. Frames, sample time and block frames were all 32,768, with sample time starting at 0.
+  - Round trip: leading offset 0, max error 0 LSB over all 65,536 values. All 343 block calls ran on the main thread.
+  - Refusals: the 513-frame render was refused (status -1, error -10874) and the never-started render was refused (-80802).
+  - Wall: 61.6 ms against the 1 s expectation, of which source-node creation took 54.1 ms.
+- **Main child.** The first timer callback faulted at tick 0 with `Guest stopped: Input admission failed.` No advance happened, all audio counters were 0 and audio_failure was null.
+
+**Diagnosis.** The smoke has two defects; the host and engine path are not at fault.
+
+1. **Input capacity.** `VS_SHARED_INPUT_CAPACITY` is 16, and `vs_instance_schedule_input` refuses `count > 16 - input_count` with VS_LIMIT_EXCEEDED.
+   - The smoke pre-scheduled all 16 Phase 17 events on `host.instance` before any callback.
+   - The host's `reloadImage` (run by init) calls `clearInput`, which sets `inputDirty`. Its first `pace:` therefore schedules `{tick 0, buttons 0}` as a 17th pending event. The core refuses it, and the host fails with "Input admission failed".
+   - The headless `reference_helper` never saw this, because it has no host and its 16 events exactly fill the queue.
+2. **Latent type mismatch.** `capture.engine_frames_equal_pulled` is boxed from a C comparison, `@(engineFrames==pulledFrames)`. It is therefore serialized as integer `1`, while `validate_main` requires `is True`. A run that was otherwise passing would have failed `audio_counter_identity`.
+   - The self-test's synthetic record used a boolean, so it did not catch this.
+   - The only other int-boxed field, `has_responder`, is gated with `not` and is unaffected.
+
+**Already observed in the same run.** The main child's later stages ran against the same image and schedule:
+
+- The test-owned reference had 10,240 frames, 544 nonzero frames and peak 16,256, and its sha256 equals the pinned Phase 17 `pcm_sha256`.
+- The underrun control (extra pull 16) moved: underrun 16 frames, 1 event, source 144 = pulled 128 + 16.
+- The overrun control (64-frame ring, 2 callbacks) moved: produced 256 = enqueued 128 + overrun 128, and enqueued = pulled 128.
+- Profiles 3 and 4 showed the byte-identical Silent literal in mode none, with 0 engines (inits 3 before and 3 after). Profile 5 showed the offline literal.
+
+Not observed: the production launch, the refusal children and the synthetic children (the runner fails fast), and the main host's stream identities and engine-vs-pulled comparison.
+
+**Disposition.** The plan stopped for an owner decision. There was no rerun and no source change. A renewed N-a needs explicit owner approval after a reviewed smoke fix and a re-bound preflight.
