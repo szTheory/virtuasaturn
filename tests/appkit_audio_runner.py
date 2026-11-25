@@ -57,6 +57,15 @@ SYNTHETIC = (("synthetic_malformed", "print('not a json record')", "malformed"),
              ("synthetic_crash", "import os, signal\nos.kill(os.getpid(), signal.SIGKILL)", "crash"))
 
 
+# Every record field the smoke emits as a JSON boolean (its flag() helper or @YES/@NO). The first
+# N-a run serialized a boxed C comparison as integer 1, which an `is True` gate refuses; the
+# self-test lints the smoke source and the synthetic records against this set.
+SMOKE_BOOLEAN_KEYS = frozenset(("active", "closed", "engine_frames_equal_pulled", "has_responder", "interleaved",
+                                "manual", "opened", "overrun_moved", "pulled_equals_reference", "reached",
+                                "refused", "request_returned", "safe", "underrun_moved"))
+SMOKE_FLAG_HELPER = "static NSNumber *flag(BOOL value) { return value?@YES:@NO; }"
+
+
 def require(condition, code):
     if not condition:
         raise ValueError(code)
@@ -114,6 +123,53 @@ def lint(source):
     require(order["attachNode:"] < order["connect:"] < order["startAndReturnError:"], "audio_setup_order")
     return dict(pass_=True, region_bytes=len(region), enable_index=enable, after_enable=sorted(
         t for t, p in order.items() if p > enable), input_node_refs=0)
+
+
+# ---- smoke serialization lint (JSON types of the smoke's record fields) ----
+def boxed_expressions(code):
+    """The balanced contents of every @( ... ) boxed expression."""
+    found, i = [], code.find("@(")
+    while i >= 0:
+        depth, j = 1, i + 2
+        while j < len(code) and depth:
+            depth += {"(": 1, ")": -1}.get(code[j], 0)
+            j += 1
+        require(depth == 0, "smoke_serialization:unbalanced")
+        found.append(code[i + 2:j - 1])
+        i = code.find("@(", j)
+    return found
+
+
+def smoke_serialization_lint(source):
+    """No boxed comparison or logical expression (it would serialize as an integer); every
+    SMOKE_BOOLEAN_KEYS field is flag(...), @YES or @NO; no other field is."""
+    code = strip_comments(source.decode("utf-8"))
+    require(code.count(SMOKE_FLAG_HELPER) == 1, "smoke_serialization:flag_helper")
+    for expression in boxed_expressions(code):
+        bare = expression.replace("->", ".")
+        require(not re.search(r"==|!=|<=|>=|&&|\|\||<|>|!", bare), "smoke_serialization:boxed:" + expression)
+    seen = set()
+    for match in re.finditer(r'@"(\w+)"\s*:\s*', code):
+        key, rest = match.group(1), code[match.end():]
+        boolean = rest.startswith(("flag(", "@YES", "@NO"))
+        if key in SMOKE_BOOLEAN_KEYS:
+            require(boolean, "smoke_serialization:not_boolean:" + key)
+            seen.add(key)
+        else:
+            require(not boolean, "smoke_serialization:unlisted_boolean:" + key)
+    require(seen == SMOKE_BOOLEAN_KEYS, "smoke_serialization:missing:" + ",".join(sorted(SMOKE_BOOLEAN_KEYS - seen)))
+    return dict(pass_=True, boolean_keys=len(seen))
+
+
+def record_types(record, path=""):
+    """The smoke's JSON types: SMOKE_BOOLEAN_KEYS fields are bool and no other field is."""
+    if isinstance(record, dict):
+        for key, value in record.items():
+            require((type(value) is bool) == (key in SMOKE_BOOLEAN_KEYS), "smoke_types:" + path + key)
+            record_types(value, path + key + ".")
+    elif isinstance(record, list):
+        for item in record:
+            record_types(item, path)
 
 
 # ---- child launch and classification ----
@@ -350,7 +406,7 @@ def synthetic_probe():
                                         block_bad_buffers=0, block_main_thread_calls=1000,
                                         block_other_thread_calls=0),
                            oversize=dict(refused=True), unstarted=dict(refused=True),
-                           manual_format=dict(channels=2, interleaved=False, sample_rate=44100.0, manual=True),
+                           manual_format=dict(channels=2, interleaved=False, sample_rate=44100, manual=True),
                            round_trip=dict(leading_offset=0, first_equal_index=0, max_error_lsb=0,
                                            mismatch_frames=0),
                            wall_ms=50.0))
@@ -371,10 +427,16 @@ def synthetic_main():
                   capture=dict(pulled_bytes=4 * frames, pulled_sha256=PCM_SHA256, pulled_equals_reference=True,
                                first_mismatch_frame=-1, engine_bytes=4 * frames, engine_offset=0,
                                engine_max_error_lsb=0, engine_mismatch_frames=0, engine_frames_equal_pulled=True),
-                  controls=dict(underrun=dict(reached=True, audio=dict(underrun_frames=16, underrun_events=1,
-                                                                       source_frames=144, pulled=128)),
-                                overrun=dict(reached=True, audio=dict(overrun_frames=128, produced=256,
-                                                                      enqueued=128, pulled=128, pending=0))),
+                  controls=dict(underrun=dict(opened=True, reached=True, closed=True,
+                                              audio=dict(underrun_frames=16, underrun_events=1,
+                                                         source_frames=144, pulled=128)),
+                                overrun=dict(opened=True, reached=True, closed=True,
+                                             audio=dict(overrun_frames=128, produced=256,
+                                                        enqueued=128, pulled=128, pending=0)),
+                                underrun_moved=True, overrun_moved=True),
+                  input_admission=dict(tick=1048576, status=0, events=16,
+                                       host_events_before=[dict(tick=0, buttons=0)]),
+                  host_events=[dict(tick=0, buttons=0)],
                   scope_texts={"3": SILENT_TEXT, "4": SILENT_TEXT, "5": OFFLINE_TEXT},
                   audio_modes={"3": "none", "4": "none", "5": "offline"},
                   engine_inits_profile34=dict(before=3, after=3), audio_counters_profile_3=0,
@@ -431,9 +493,34 @@ def self_test(args):
         rejects(lint, "audio_setup_order", mutated.encode("utf-8"))
     lint(code.replace("- (BOOL)startOfflineEngine {", "- (BOOL)startOfflineEngine { /* inputNode */", 1).encode())
     checks["lint_mutations_rejected"] = 3
+    # The smoke's own serialization: boolean fields are JSON booleans (first N-a run defect).
+    smoke = bounded_read(Path(__file__).resolve().with_name("appkit_audio_smoke.m"), SOURCE_LIMIT)
+    checks["smoke_serialization"] = smoke_serialization_lint(smoke)["boolean_keys"]
+    text = smoke.decode("utf-8")
+    flagged = '@"engine_frames_equal_pulled":flag(engineFrames==pulledFrames)'
+    require(text.count(flagged) == 1, "self_test:serialization_anchor")
+    for mutated in (text.replace(flagged, '@"engine_frames_equal_pulled":@(engineFrames==pulledFrames)', 1),
+                    text.replace('@"reached":flag(reached)', '@"reached":@(reached)', 1),
+                    text.replace('@"opened":@YES', '@"opened":@1', 1),
+                    text.replace('@"ticks":@(ticks)', '@"ticks":flag(ticks)', 1),
+                    text.replace(SMOKE_FLAG_HELPER, SMOKE_FLAG_HELPER.replace("@YES:@NO", "@1:@0"), 1)):
+        require(mutated != text, "self_test:serialization_mutation")
+        rejects(smoke_serialization_lint, "smoke_serialization", mutated.encode("utf-8"))
+    checks["serialization_mutations_rejected"] = 5
     vectors = strict_json(bounded_read(args.vectors, 1 << 20))
     expected_from_vectors(vectors)
     probe_record = synthetic_probe()
+    record_types(probe_record)
+    record_types(synthetic_main())
+    for path, value in ((("capture", "engine_frames_equal_pulled"), 1), (("safety", 0, "has_responder"), 0),
+                        (("audio", "produced"), True)):
+        mutated = synthetic_main()
+        target = mutated
+        for key in path[:-1]:
+            target = target[key]
+        target[path[-1]] = value
+        rejects(record_types, "smoke_types", mutated)
+    checks["type_mutations_rejected"] = 3
     observed = validate_probe(probe_record)
     require(observed["exact"], "self_test:probe_exact")
     # Recorded observations, not gates: a leading offset and a 2-LSB round trip still pass.

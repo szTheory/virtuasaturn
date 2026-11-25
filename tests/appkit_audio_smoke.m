@@ -127,6 +127,9 @@ static void touched(AVAudioEngine *engine, NSString *name) {
 - (AVAudioInputNode *)vs_inputNode { inputTouches++; touched(self,@"inputNode"); return [self vs_inputNode]; }
 @end
 
+/* Every boolean record field is a JSON boolean: a boxed C comparison would be
+   an integer, which the runner's `is True` gates refuse (first N-a run). */
+static NSNumber *flag(BOOL value) { return value?@YES:@NO; }
 static BOOL check(BOOL value, NSString *detail) { if (!value && [failure isEqual:@"none"]) failure=detail; return value; }
 static NSTimeInterval uptime(void) { return NSProcessInfo.processInfo.systemUptime; }
 static double ms(NSTimeInterval since) { return round((uptime()-since)*1e6)/1e3; }
@@ -149,8 +152,8 @@ static BOOL safe(VSAppKitHost *host, NSString *stage) {
     /* Bounded evidence: transitions plus the first unsafe observation. */
     if (![stage isEqual:@"pump"] || !ok) {
         if (safety.count<32) [safety addObject:@{@"stage":stage,@"seconds":@(uptime()-started),
-            @"policy":@(NSApp.activationPolicy),@"active":@(NSApp.active),@"windows":@(NSApp.windows.count),
-            @"has_responder":@(host.window.firstResponder!=nil),@"safe":@(ok)}];
+            @"policy":@(NSApp.activationPolicy),@"active":flag(NSApp.active),@"windows":@(NSApp.windows.count),
+            @"has_responder":flag(host.window.firstResponder!=nil),@"safe":flag(ok)}];
     }
     return check(ok,@"background_safety");
 }
@@ -169,7 +172,7 @@ static NSDictionary *engineRecord(void) {
         @"events":[engineEvents copy]};
 }
 static NSDictionary *policyRecord(void) {
-    return @{@"before":@(policyBefore),@"request_returned":@(policyRequestReturned),@"after":@(policyAfter),
+    return @{@"before":@(policyBefore),@"request_returned":flag(policyRequestReturned),@"after":@(policyAfter),
         @"end":@(NSApp?NSApp.activationPolicy:-1)};
 }
 
@@ -280,8 +283,8 @@ static BOOL probe(NSMutableDictionary *facts) {
     if (!engine) return NO;
     AVAudioFormat *rendered=engine.manualRenderingFormat;
     facts[@"manual_format"]=@{@"common_format":@(rendered.commonFormat),@"channels":@(rendered.channelCount),
-        @"interleaved":@(rendered.isInterleaved),@"sample_rate":@(rendered.sampleRate),
-        @"maximum_frames":@(engine.manualRenderingMaximumFrameCount),@"manual":@(engine.isInManualRenderingMode),
+        @"interleaved":flag(rendered.isInterleaved),@"sample_rate":@(rendered.sampleRate),
+        @"maximum_frames":@(engine.manualRenderingMaximumFrameCount),@"manual":flag(engine.isInManualRenderingMode),
         @"mode":@(engine.manualRenderingMode)};
     AVAudioPCMBuffer *buffer=[[AVAudioPCMBuffer alloc] initWithPCMFormat:rendered frameCapacity:1024];
     int16_t *captured=calloc(2u*PROBE_FRAMES,sizeof *captured), *expected=calloc(2u*PROBE_FRAMES,sizeof *expected);
@@ -339,7 +342,7 @@ static BOOL probe(NSMutableDictionary *facts) {
       @catch (NSException *thrown) { exception=thrown.name?thrown.name:@"exception"; }
       steps[@"oversize"]=@(ms(t));
       BOOL refused=exception!=nil || status!=AVAudioEngineManualRenderingStatusSuccess;
-      facts[@"oversize"]=@{@"frames":@(VS_HOST_AUDIO_RENDER_MAX_FRAMES+1),@"refused":@(refused),@"status":@(status),
+      facts[@"oversize"]=@{@"frames":@(VS_HOST_AUDIO_RENDER_MAX_FRAMES+1),@"refused":flag(refused),@"status":@(status),
           @"error":errorCode(error),@"exception":exception?exception:(id)NSNull.null,@"frame_length":@(big.frameLength)};
       check(refused,@"audio_control"); }
     [engine stop]; [engine detachNode:source]; engine=nil;
@@ -355,7 +358,7 @@ static BOOL probe(NSMutableDictionary *facts) {
       }
       steps[@"unstarted"]=@(ms(t));
       BOOL refused=second && (exception!=nil || status!=AVAudioEngineManualRenderingStatusSuccess);
-      facts[@"unstarted"]=@{@"refused":@(refused),@"status":@(status),@"error":errorCode(error),
+      facts[@"unstarted"]=@{@"refused":flag(refused),@"status":@(status),@"error":errorCode(error),
           @"exception":exception?exception:(id)NSNull.null,@"block_calls":@(unstartedState.calls)};
       check(refused,@"audio_control"); }
     facts[@"wall_ms"]=@(ms(wall));
@@ -414,7 +417,7 @@ static NSDictionary *controlRun(NSData *image, NSUInteger ring, NSUInteger extra
     BOOL reached=stepTo(host,ticks,1.0);
     NSDictionary *c=host.audioCounters; NSUInteger cb=host.timerCallbacks; NSString *mode=host.audioMode;
     BOOL closed=closeHost(host);
-    return @{@"opened":@YES,@"reached":@(reached),@"closed":@(closed),@"ring_frames":@(ring?ring:VS_HOST_AUDIO_RING_FRAMES),
+    return @{@"opened":@YES,@"reached":flag(reached),@"closed":flag(closed),@"ring_frames":@(ring?ring:VS_HOST_AUDIO_RING_FRAMES),
         @"extra_pull":@(extra),@"ticks":@(ticks),@"timer_callbacks":@(cb),@"audio_mode":mode,@"audio":c};
 }
 static BOOL runMain(NSData *image, uint64_t start, uint64_t step, uint64_t end, const uint32_t buttons[16]) {
@@ -422,9 +425,17 @@ static BOOL runMain(NSData *image, uint64_t start, uint64_t step, uint64_t end, 
     VSAppKitHost *host=openHost(image,VS_PROFILE_DIRECT_LOAD_AUDIO,0,0,SMOKE_CAPTURE_BYTES);
     if (!host) return NO;
     record[@"audio_mode"]=host.audioMode;
+    /* Input order (first N-a run): the core holds VS_SHARED_INPUT_CAPACITY (16)
+       pending events and the host's first pace: admits its own {tick 0, buttons 0}
+       (reloadImage clears input), so pre-scheduling all 16 here made that 17th
+       admission fail. The host's event equals the reset state and is consumed at
+       tick 0; the host therefore runs to boundary 0 (the schedule start, > 0, with
+       no schedule event before it) and only then are the 16 events admitted, at
+       their exact Phase 17 timestamps, the first at the current tick. Headless
+       replica: host_audio_sink_contract case host_input_order. */
     vs_input_event events[16];
     for (unsigned k=0;k<16;k++) { events[k].timestamp=start+(uint64_t)k*step; events[k].buttons=buttons[k]; }
-    BOOL ok=check(vs_instance_schedule_input(host.instance,events,16)==VS_OK,@"guest_time_or_fault");
+    BOOL ok=YES;
     NSMutableArray *boundaries=[NSMutableArray array];
     for (unsigned k=0;ok && k<=16;k++) {
         uint64_t boundary=k<16?start+(uint64_t)k*step:end;
@@ -432,7 +443,15 @@ static BOOL runMain(NSData *image, uint64_t start, uint64_t step, uint64_t end, 
         NSTimeInterval t=uptime();
         ok=stepTo(host,boundary,k==0?2.0:1.0);
         [boundaries addObject:@{@"tick":@(host.tick),@"ms":@(ms(t)),@"produced":host.audioCounters[@"produced"]?host.audioCounters[@"produced"]:@0}];
+        if (ok && k==0) {
+            NSArray *before=host.admittedEvents;
+            vs_status admitted=vs_instance_schedule_input(host.instance,events,16);
+            record[@"input_admission"]=@{@"tick":@(host.tick),@"status":@(admitted),@"events":@16,
+                @"host_events_before":before?before:@[]};
+            ok=check(admitted==VS_OK,@"guest_time_or_fault");
+        }
     }
+    record[@"host_events"]=host.admittedEvents?host.admittedEvents:@[];
     NSDictionary *audio=host.audioCounters;
     record[@"audio"]=audio; record[@"boundaries"]=boundaries; record[@"ticks"]=@(host.tick);
     record[@"status_text"]=host.statusText; record[@"audio_failure"]=host.audioFailure?host.audioFailure:(id)NSNull.null;
@@ -474,9 +493,9 @@ static BOOL runMain(NSData *image, uint64_t start, uint64_t step, uint64_t end, 
     if (engineFrames==pulledFrames && pulledFrames>0)
         bestOffset(enginePCM.bytes,pulled.bytes,pulledFrames,16,&offset,&maxError,&mismatches);
     record[@"capture"]=@{@"pulled_bytes":@(pulled.length),@"pulled_sha256":sha256(pulled.bytes,pulled.length),
-        @"pulled_equals_reference":@(same),@"first_mismatch_frame":@(firstMismatch),@"engine_bytes":@(enginePCM.length),
+        @"pulled_equals_reference":flag(same),@"first_mismatch_frame":@(firstMismatch),@"engine_bytes":@(enginePCM.length),
         @"engine_offset":@(offset),@"engine_max_error_lsb":@(maxError),@"engine_mismatch_frames":@(mismatches),
-        @"engine_frames_equal_pulled":@(engineFrames==pulledFrames)};
+        @"engine_frames_equal_pulled":flag(engineFrames==pulledFrames)};
     check(engineFrames==pulledFrames && engineFrames==produced,@"audio_counter_identity");
     /* Counter controls on fresh hosts (D-03): the counters must move. */
     NSDictionary *under=controlRun(image,0,16,65536,@"control_underrun");
@@ -489,7 +508,7 @@ static BOOL runMain(NSData *image, uint64_t start, uint64_t step, uint64_t end, 
     BOOL overMoved=[over[@"reached"] boolValue] && u64(o,@"overrun_frames")>0 &&
         u64(o,@"produced")==u64(o,@"enqueued")+u64(o,@"overrun_frames") &&
         u64(o,@"enqueued")==u64(o,@"pulled")+u64(o,@"pending");
-    record[@"controls"]=@{@"underrun":under,@"overrun":over,@"underrun_moved":@(underMoved),@"overrun_moved":@(overMoved)};
+    record[@"controls"]=@{@"underrun":under,@"overrun":over,@"underrun_moved":flag(underMoved),@"overrun_moved":flag(overMoved)};
     check(underMoved && overMoved,@"audio_counter_identity");
     /* Profile 3/4 scope text at runtime (correction 3): byte-identical, no engine. */
     stage(@"control_scope");
@@ -579,7 +598,8 @@ int main(int argc, char **argv) {
             ok=probe(facts);
         } else {
             uint32_t buttons[16];
-            if (!check(haveSchedule && haveButtons && imagePath && schedule[1]>0 && schedule[2]%VS_AUDIO_TICKS_PER_FRAME==0 &&
+            /* start > 0: the host's own tick-0 input is consumed before the schedule is admitted. */
+            if (!check(haveSchedule && haveButtons && imagePath && schedule[0]>0 && schedule[1]>0 && schedule[2]%VS_AUDIO_TICKS_PER_FRAME==0 &&
                        schedule[2]>=schedule[0]+15*schedule[1] && schedule[2]/VS_AUDIO_TICKS_PER_FRAME<=SMOKE_CAPTURE_BYTES/4u,
                        @"arguments")) goto done;
             for (unsigned k=0;k<16;k++) {

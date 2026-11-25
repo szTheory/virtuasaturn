@@ -706,6 +706,9 @@ static int case_reference_equality(void)
 static const uint32_t full_buttons[VS_AUDIO_REFERENCE_EVENTS] = {32, 4, 32, 0, 32, 8, 0, 40,
                                                                  0, 8, 32, 0, 32, 16, 4, 32};
 
+/* The full-schedule reference stream, kept by reference_helper for host_input_order. */
+static int16_t *full_ref;
+
 static int reference_helper_body(int16_t *pcm)
 {
     vs_audio_reference_stats stats = {0, 0, 0};
@@ -717,6 +720,8 @@ static int reference_helper_body(int16_t *pcm)
     CHECK_EQ(stats.frames, 10240);
     CHECK_EQ(stats.nonzero_frames, 544);
     CHECK_EQ(stats.peak, 16256);
+    full_ref = alloc_frames(FULL_FRAMES);
+    if (full_ref != NULL) memcpy(full_ref, pcm, (size_t)FULL_FRAMES * VS_AUDIO_BYTES_PER_FRAME);
     vs_audio_compare_offset(pcm, pcm, FULL_FRAMES, 0, &max_error, &mismatches);
     CHECK_EQ(max_error, 0);
     CHECK_EQ(mismatches, 0);
@@ -737,6 +742,203 @@ static int case_reference_helper(void)
     int16_t *pcm = alloc_frames(FULL_FRAMES);
     int ok = pcm != NULL && reference_helper_body(pcm);
     free(pcm);
+    return ok;
+}
+
+/* ---- host_input_order: appkit_host.m's input order against the core's 16-slot input queue ---- */
+/* A replica of VSAppKitHost as appkit_audio_smoke drives it (profile 5, policy {1 ms, 1, uneven}):
+ * initWithImage creates the instance and reloadImage resets it, loads the image and clearInput sets
+ * inputDirty; each pace: callback (skipped once tick >= stopAtTick) first admits a dirty input as
+ * {tick, held buttons}, then advances min(65,536, stopAtTick - tick) ticks in chunks 997, 4096, 211,
+ * 17 (restarting every callback) with a drain after every advance, then renders every pending frame
+ * in requests of at most 512 (the source block's float pull). The first N-a run pre-scheduled the 16
+ * Phase 17 events before any callback, so the host's own tick-0 admission was a 17th event
+ * (VS_SHARED_INPUT_CAPACITY 16) and failed; the corrected order runs to the schedule start first. */
+#define PACE_CALLBACK_TICKS UINT64_C(65536)
+#define PACE_CAPTURE_FRAMES UINT64_C(16384) /* the smoke's audioCaptureLimit, 65,536 bytes */
+typedef struct {
+    vs_instance *m;
+    vs_host_audio_sink sink;
+    int16_t *ring, *capture, *engine;
+    int16_t scratch[2u * SCRATCH_FRAMES];
+    uint64_t tick, stop_at, engine_frames, callbacks, frames_ready, frames_not_ready;
+    uint32_t held;
+    int input_dirty;
+} pace_host;
+static uint8_t pace_frame[143360]; /* refreshFrame's raw buffer, 320 x 224 RGB555 */
+
+static int pace_open(pace_host *h)
+{
+    memset(h, 0, sizeof *h);
+    h->ring = alloc_frames(VS_HOST_AUDIO_RING_FRAMES);
+    h->capture = alloc_frames(PACE_CAPTURE_FRAMES);
+    h->engine = alloc_frames(PACE_CAPTURE_FRAMES);
+    CHECK(h->ring != NULL && h->capture != NULL && h->engine != NULL);
+    vs_video_capability_info cap;
+    CHECK_EQ(vs_video_capability(VS_PROFILE_DIRECT_LOAD_AUDIO, &cap), VS_OK);
+    CHECK(cap.available && cap.format == VS_VIDEO_FORMAT_RGB555_BE && cap.width == 320 && cap.height == 224);
+    CHECK_EQ(vs_instance_create(VS_PROFILE_DIRECT_LOAD_AUDIO, &h->m), VS_OK);
+    CHECK_EQ(vs_instance_reset(h->m), VS_OK);
+    if (!load_image(h->m)) return 0;
+    CHECK_EQ(vs_host_audio_sink_init(&h->sink, h->ring, VS_HOST_AUDIO_RING_FRAMES), VS_OK);
+    CHECK_EQ(vs_host_audio_sink_set_capture(&h->sink, h->capture, PACE_CAPTURE_FRAMES), VS_OK);
+    h->held = 0;
+    h->input_dirty = 1; /* clearInput */
+    return 1;
+}
+
+static void pace_close(pace_host *h)
+{
+    vs_instance_destroy(&h->m);
+    free(h->ring);
+    free(h->capture);
+    free(h->engine);
+    h->ring = h->capture = h->engine = NULL;
+}
+
+/* One pace: callback; *admission receives the host's input admission status (VS_OK when none). */
+static int pace_callback(pace_host *h, vs_status *admission)
+{
+    static const uint64_t chunks[] = {997, 4096, 211, 17};
+    float left[VS_HOST_AUDIO_RENDER_MAX_FRAMES], right[VS_HOST_AUDIO_RENDER_MAX_FRAMES];
+    size_t index = 0;
+    *admission = VS_OK;
+    if (h->tick >= h->stop_at) return 1;
+    h->callbacks++;
+    if (h->input_dirty) {
+        vs_input_event event = {h->tick, h->held};
+        *admission = vs_instance_schedule_input(h->m, &event, 1);
+        if (*admission != VS_OK) return 1; /* the host fails "Input admission failed" */
+        h->input_dirty = 0;
+    }
+    for (uint64_t remaining = h->stop_at - h->tick < PACE_CALLBACK_TICKS ? h->stop_at - h->tick : PACE_CALLBACK_TICKS;
+         remaining;) {
+        uint64_t limit = chunks[index++ % 4u], n = remaining < limit ? remaining : limit;
+        vs_advance_result r;
+        memset(&r, 0, sizeof r);
+        CHECK_EQ(vs_host_audio_advance(h->m, &h->sink, n, &r, h->scratch, scratch_frames), VS_OK);
+        CHECK_EQ(r.consumed_ticks, n);
+        CHECK_EQ(r.stop_reason, VS_ADVANCE_STOP_BUDGET_EXHAUSTED);
+        CHECK_EQ(r.fault_kind, VS_GUEST_FAULT_NONE);
+        h->tick = r.total_ticks;
+        remaining -= n;
+    }
+    for (uint64_t pending = vs_host_audio_pending(&h->sink); pending;) {
+        size_t n = (size_t)(pending < VS_HOST_AUDIO_RENDER_MAX_FRAMES ? pending : VS_HOST_AUDIO_RENDER_MAX_FRAMES);
+        CHECK_EQ(vs_host_audio_pull_f32(&h->sink, left, right, n), n);
+        CHECK(h->engine_frames + n <= PACE_CAPTURE_FRAMES);
+        for (size_t k = 0; k < n; ++k) {
+            h->engine[2u * (h->engine_frames + k)] = vs_host_audio_s16_from_f32(left[k]);
+            h->engine[2u * (h->engine_frames + k) + 1u] = vs_host_audio_s16_from_f32(right[k]);
+        }
+        h->engine_frames += n;
+        pending -= n;
+    }
+    /* refreshFrame (renderEvery 1): no frame yet, or 320 x 224, stride 640, nonzero id (else the host fails). */
+    {
+        vs_video_frame_info frame;
+        vs_status copied = vs_instance_copy_video_frame(h->m, pace_frame, sizeof pace_frame, &frame);
+        if (copied == VS_NOT_READY) {
+            h->frames_not_ready++;
+        } else {
+            CHECK_EQ(copied, VS_OK);
+            CHECK(frame.width == 320 && frame.height == 224 && frame.row_stride_bytes == 640 && frame.frame_id != 0);
+            h->frames_ready++;
+        }
+    }
+    return 1;
+}
+
+/* The smoke's stepTo: stopAtTick = boundary, callbacks until the tick reaches it. */
+static int pace_step_to(pace_host *h, uint64_t boundary, vs_status *admission)
+{
+    h->stop_at = boundary;
+    *admission = VS_OK;
+    while (h->tick < boundary) {
+        uint64_t before = h->tick;
+        if (!pace_callback(h, admission)) return 0;
+        if (*admission != VS_OK) return 1;
+        CHECK(h->tick > before);
+    }
+    CHECK_EQ(h->tick, boundary);
+    return 1;
+}
+
+static int host_input_order_body(pace_host *old_order, pace_host *fixed, int16_t *ref)
+{
+    vs_input_event events[VS_AUDIO_REFERENCE_EVENTS];
+    vs_audio_reference_stats stats = {0, 0, 0};
+    vs_host_audio_counters c;
+    vs_status admission;
+    for (unsigned k = 0; k < VS_AUDIO_REFERENCE_EVENTS; ++k) {
+        events[k].timestamp = FULL_START + (uint64_t)k * FULL_STEP;
+        events[k].buttons = full_buttons[k];
+    }
+    /* Old order (first N-a run): 16 events before the first callback fill the queue, so the host's
+     * own {tick 0, buttons 0} is refused at its first callback, before any advance. */
+    if (!pace_open(old_order)) return 0;
+    CHECK_EQ(vs_instance_schedule_input(old_order->m, events, VS_AUDIO_REFERENCE_EVENTS), VS_OK);
+    if (!pace_step_to(old_order, FULL_START, &admission)) return 0;
+    CHECK_EQ(admission, VS_LIMIT_EXCEEDED);
+    CHECK_EQ(old_order->tick, 0);
+    CHECK_EQ(old_order->callbacks, 1);
+    /* Corrected order: the host's tick-0 event is admitted and consumed on the way to boundary 0,
+     * then the 16 events are admitted at their exact timestamps (the first at the current tick). */
+    if (!pace_open(fixed)) return 0;
+    if (!pace_step_to(fixed, FULL_START, &admission)) return 0;
+    CHECK_EQ(admission, VS_OK);
+    CHECK_EQ(fixed->input_dirty, 0);
+    CHECK_EQ(vs_instance_schedule_input(fixed->m, events, VS_AUDIO_REFERENCE_EVENTS), VS_OK);
+    for (unsigned k = 1; k <= VS_AUDIO_REFERENCE_EVENTS; ++k) {
+        uint64_t boundary = k < VS_AUDIO_REFERENCE_EVENTS ? FULL_START + (uint64_t)k * FULL_STEP : FULL_END;
+        if (!pace_step_to(fixed, boundary, &admission)) return 0;
+        CHECK_EQ(admission, VS_OK);
+    }
+    CHECK_EQ(fixed->callbacks, FULL_END / PACE_CALLBACK_TICKS);
+    CHECK_EQ(fixed->frames_ready + fixed->frames_not_ready, fixed->callbacks);
+    CHECK(fixed->frames_ready > 0);
+    /* The extra tick-0 event equals the reset state: the stream is the reference's, byte for byte
+     * (reference_helper's stream when it ran first, else computed here). */
+    if (full_ref != NULL) {
+        memcpy(ref, full_ref, (size_t)FULL_FRAMES * VS_AUDIO_BYTES_PER_FRAME);
+        stats.frames = FULL_FRAMES;
+    } else {
+        CHECK_EQ(vs_audio_reference_run(image, image_size, FULL_START, FULL_STEP, FULL_END, full_buttons, ref,
+                                        PACE_CAPTURE_FRAMES, &stats), VS_OK);
+        CHECK_EQ(stats.nonzero_frames, 544);
+        CHECK_EQ(stats.peak, 16256);
+    }
+    CHECK_EQ(stats.frames, 10240);
+    vs_host_audio_get_counters(&fixed->sink, &c);
+    CHECK_EQ(c.produced, stats.frames);
+    CHECK_EQ(c.enqueued, c.produced);
+    CHECK_EQ(c.pulled, c.produced);
+    CHECK_EQ(c.source_frames, c.produced);
+    CHECK_EQ(c.captured_frames, c.produced);
+    CHECK_EQ(c.core_next_frame_id, c.produced);
+    CHECK_EQ(c.overrun_frames, 0);
+    CHECK_EQ(c.underrun_frames, 0);
+    CHECK_EQ(c.core_not_ready, 0);
+    CHECK_EQ(c.pending, 0);
+    CHECK_EQ(fixed->engine_frames, stats.frames);
+    CHECK_SAME(fixed->capture, ref, stats.frames);
+    CHECK_SAME(fixed->engine, ref, stats.frames);
+    printf("# host_input_order: old order refused at tick 0 (VS_LIMIT_EXCEEDED); corrected order %" PRIu64
+           " callbacks (%" PRIu64 " with a guest frame), %" PRIu64 " frames byte-equal to the reference\n",
+           fixed->callbacks, fixed->frames_ready, stats.frames);
+    return 1;
+}
+
+static int case_host_input_order(void)
+{
+    pace_host old_order, fixed;
+    int16_t *ref = alloc_frames(PACE_CAPTURE_FRAMES);
+    memset(&old_order, 0, sizeof old_order);
+    memset(&fixed, 0, sizeof fixed);
+    int ok = ref != NULL && host_input_order_body(&old_order, &fixed, ref);
+    pace_close(&old_order);
+    pace_close(&fixed);
+    free(ref);
     return ok;
 }
 
@@ -860,6 +1062,7 @@ int main(int argc, char **argv)
         {"reset_pending", case_reset_pending},
         {"reference_equality", case_reference_equality},
         {"reference_helper", case_reference_helper},
+        {"host_input_order", case_host_input_order},
         {"f32_round_trip", case_f32_round_trip},
         {"scope_text", case_scope_text},
     };
@@ -891,6 +1094,7 @@ int main(int argc, char **argv)
     }
     free(image);
     free(ref_pcm);
+    free(full_ref);
     if (passed) puts("host_audio_sink_contract: PASS");
     return passed ? 0 : 1;
 }
