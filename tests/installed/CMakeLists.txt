@@ -36,10 +36,11 @@ target_compile_definitions(original_game_contract PRIVATE
 if(APPLE)
     enable_language(OBJC)
     find_library(VS_APPKIT_FRAMEWORK AppKit REQUIRED)
+    find_library(VS_AVFAUDIO_FRAMEWORK AVFAudio REQUIRED)
     add_library(virtuasaturn-appkit-host STATIC src/host/macos/appkit_host.m)
     target_include_directories(virtuasaturn-appkit-host PUBLIC src/host/macos)
     target_link_libraries(virtuasaturn-appkit-host PUBLIC
-        VirtuaSaturn::virtuasaturn "${VS_APPKIT_FRAMEWORK}")
+        VirtuaSaturn::virtuasaturn "${VS_APPKIT_FRAMEWORK}" "${VS_AVFAUDIO_FRAMEWORK}")
     add_executable(virtuasaturn-appkit src/host/macos/main.m)
     add_executable(appkit_background_smoke tests/appkit_background_smoke.m)
     foreach(target virtuasaturn-appkit-host virtuasaturn-appkit appkit_background_smoke)

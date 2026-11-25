@@ -242,7 +242,7 @@ class QualificationEvidence(unittest.TestCase):
             isolation={key:True for key in ("outside_roots","old_prefix_absent","installed_archive","installed_header",
                 "build_inputs_checked","runtime_cwd_outside_roots","sanitizer_interface_checked")},identities={},artifacts={})
         r=self.report
-        r["copy_bounds"]=dict(per_file=65536,aggregate=196608,actual=sum(i["bytes"] for i in r["copied_inputs"].values()))
+        r["copy_bounds"]=dict(per_file=65536,aggregate=installed.TOTAL_CAP,actual=sum(i["bytes"] for i in r["copied_inputs"].values()))
         targets=["installed-consumer","installed_graphics_consumer","original_game_contract"]
         sources=["consumer.c","graphics_consumer.c","tests/original_game_contract.c"]
         if sys.platform=="darwin":
@@ -464,7 +464,7 @@ class QualificationEvidence(unittest.TestCase):
         with patch.object(installed,"collect",side_effect=AssertionError("inventory launched child")):
             inventory=installed.inventory(self.build)
         self.assertEqual(set(inventory),set(installed.COPY_MANIFEST.values()))
-        self.assertLessEqual(sum(i["bytes"] for i in inventory.values()),196608)
+        self.assertLessEqual(sum(i["bytes"] for i in inventory.values()),installed.TOTAL_CAP)
 
     def test_other_instrumentation_mode_is_sensitive(self):
         # Controlled flag bytes test mode validation; no instrumented execution claim.

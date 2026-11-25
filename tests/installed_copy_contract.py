@@ -58,7 +58,9 @@ class Admission(unittest.TestCase):
             root = Path(directory).resolve()
             source = root/"input"
             source.write_bytes(b"x"*installed.FILE_CAP)
-            names = list(installed.COPY_MANIFEST.values())[:3]
+            # Whole files of FILE_CAP bytes land exactly on the aggregate cap.
+            self.assertEqual(installed.TOTAL_CAP % installed.FILE_CAP, 0)
+            names = list(installed.COPY_MANIFEST.values())[:installed.TOTAL_CAP//installed.FILE_CAP]
             destination = root/"destination"
             destination.mkdir()
             identities = installed.admit_copy([(n,source) for n in names],destination)

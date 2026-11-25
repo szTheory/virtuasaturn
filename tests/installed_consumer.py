@@ -23,7 +23,7 @@ from interaction_record import bounded_read, collect, excerpt
 
 ROOT = Path(__file__).resolve().parents[1]
 FILE_CAP = 65536
-TOTAL_CAP = 196608
+TOTAL_CAP = 262144
 PACKAGE_METADATA = {"package_config", "package_targets", "package_targets_configuration"}
 COPY_MANIFEST = {
     "tests/installed/CMakeLists.txt": "CMakeLists.txt",
@@ -33,7 +33,7 @@ COPY_MANIFEST = {
         "tests/original_game_contract.c", "tests/original_game_record.py",
         "tests/interaction_record.py", "tests/appkit_background_smoke.m",
         "tests/appkit_host_runner.py", "src/host/macos/appkit_host.h",
-        "src/host/macos/appkit_host.m", "src/host/macos/main.m",
+        "src/host/macos/appkit_host.m", "src/host/macos/audio_sink.h", "src/host/macos/main.m",
         "tests/fixtures/original-game/manifest.json",
         "tests/fixtures/original-four-cell-graphics/manifest.json")},
     "original_image": "resources/original-game.bin",
@@ -68,12 +68,27 @@ def copy_origins(build):
     return {name: build/GENERATED[name] if name in GENERATED else ROOT/name for name in COPY_MANIFEST}
 
 
-def inventory(build):
+def inventory_items(build):
     # Read-only: admit every byte through the same no-follow reader, no child or install.
-    items = {COPY_MANIFEST[name]: dict(bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
-             for name, path in copy_origins(build).items() for data in (read_regular(path),)}
+    return {COPY_MANIFEST[name]: dict(bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+            for name, path in copy_origins(build).items() for data in (read_regular(path),)}
+
+
+def inventory(build):
+    items = inventory_items(build)
     require(sum(item["bytes"] for item in items.values()) <= TOTAL_CAP, "copy_total_size")
     return items
+
+
+def inventory_report(build):
+    # The --inventory-only record, still reader-only. Unlike inventory(), a payload above
+    # TOTAL_CAP (read at call time) is reported with its measured sum instead of raised,
+    # so a cap change can cite the measurement; the per-file identities come along.
+    items = inventory_items(build)
+    actual = sum(item["bytes"] for item in items.values())
+    if actual > TOTAL_CAP:
+        return dict(status="fail", failure="copy_total_size", actual=actual, aggregate=TOTAL_CAP, inputs=items)
+    return dict(status="pass", per_file=FILE_CAP, aggregate=TOTAL_CAP, inputs=items, actual=actual)
 
 
 def graphics_public(runner, diagnostic, game, run=None):
@@ -616,8 +631,9 @@ def main():
     if args.inventory_only or args.graphics_public_only or args.audio_public_only:
         try:
             if args.inventory_only:
-                result = dict(status="pass", per_file=FILE_CAP, aggregate=TOTAL_CAP, inputs=inventory(build))
-                result["actual"] = sum(item["bytes"] for item in result["inputs"].values())
+                result = inventory_report(build)
+                print(json.dumps(result,sort_keys=True))
+                return 0 if result["status"]=="pass" else 1
             elif args.graphics_public_only:
                 result = graphics_public(build/"installed_graphics_consumer",
                     build/GENERATED["diagnostic_image"],build/GENERATED["graphics_image"])
@@ -784,7 +800,8 @@ def main():
                 require(str(archive) in actual and
                         ("-fsanitize=address,undefined" in actual)==args.sanitize,"target_link_inputs")
                 if name in ("virtuasaturn-appkit","appkit_background_smoke"):
-                    require("AppKit.framework" in actual or "-framework AppKit" in actual,
+                    require(("AppKit.framework" in actual or "-framework AppKit" in actual) and
+                            ("AVFAudio.framework" in actual or "-framework AVFAudio" in actual),
                             "target_framework")
             core_flags=(build/"CMakeFiles/virtuasaturn.dir/flags.make").read_text()
             require(("-fsanitize=address,undefined" in core_flags)==args.sanitize,"core_instrumentation")
