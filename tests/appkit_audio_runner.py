@@ -11,9 +11,12 @@ import argparse
 import copy
 import hashlib
 import json
+import os
 import re
+import stat
 import sys
 import time
+import uuid
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -33,8 +36,25 @@ SAFETY_COUNTERS = ("activation_requests", "window_requests", "key_requests", "or
                    "responder_requests", "policy_requests", "active_notifications", "key_notifications",
                    "main_notifications")
 SOURCE_LIMIT = 262144
+BINARY_LIMIT = 32 * 1024 * 1024
 CODES = ("audio_counter_identity", "audio_digest_mismatch", "audio_engine_inexact", "background_safety",
          "audio_scope_text")
+# Budget (W3): every child deadline, their sum (16.5 s) below the overall deadline, below this
+# test's own CTest TIMEOUT (a new test; 15 s could not hold the 16.5 s sum; no existing bound changes).
+CHILD_DEADLINES = dict(probe=3.0, main=6.0, production=3.0, refusal_background=1.0, refusal_close_after=1.0,
+                       refusal_graphics=1.0, synthetic_malformed=0.5, synthetic_timeout=0.5, synthetic_crash=0.5)
+OVERALL_DEADLINE = 18
+CTEST_TIMEOUT = 20
+# Live output is owner-only (D-06): each refusal child carries a valid --image and a background
+# flag, so a broken refusal can still only start a Prohibited, self-closing process.
+REFUSALS = (("refusal_background", ["--audio-live", "--automation-background", "--profile", "audio"]),
+            ("refusal_close_after", ["--audio-live", "--profile", "audio", "--close-after", "1"]),
+            ("refusal_graphics", ["--audio-live", "--profile", "graphics", "--automation-background"]))
+REFUSAL_MARKER = b"virtuasaturn-appkit: audio_live_refused"
+USAGE_MARKER = b"Usage:"
+SYNTHETIC = (("synthetic_malformed", "print('not a json record')", "malformed"),
+             ("synthetic_timeout", "import time\ntime.sleep(30)", "timeout"),
+             ("synthetic_crash", "import os, signal\nos.kill(os.getpid(), signal.SIGKILL)", "crash"))
 
 
 def require(condition, code):
@@ -129,6 +149,20 @@ def stream_summary(process):
                 address_sanitizer=b"AddressSanitizer" in err, ubsan_runtime_error=b"runtime error:" in err)
 
 
+class Budget:
+    """Each child gets min(its deadline, what remains of OVERALL_DEADLINE); every child is reaped by collect."""
+    def __init__(self):
+        self.start = time.monotonic()
+        self.children = {}
+
+    def child(self, name, argv):
+        remaining = OVERALL_DEADLINE - (time.monotonic() - self.start)
+        require(remaining > 0, "overall_deadline:" + name)
+        process, item = launch(argv, min(CHILD_DEADLINES[name], remaining))
+        self.children[name] = item
+        return process, item
+
+
 def launch(argv, deadline):
     then = time.monotonic()
     process = collect(argv, deadline)
@@ -219,6 +253,84 @@ def expected_from_vectors(vectors):
             all(is_int(v) and 0 <= v < 2**32 for v in schedule["buttons"]) and
             schedule["end"] // 512 == EXPECTED["frames"] and schedule["end"] % 512 == 0, "vectors")
     return schedule
+
+
+def refusal_failure(process):
+    """None when the child refused live output the refusal-specific way, else the reason."""
+    err = process["stderr"]
+    if process["error"] or not process["reaped"] or process["timed_out"]:
+        return "process"
+    if process["return_code"] != 1:
+        return "return_code"
+    if process["stdout"]:
+        return "stdout"
+    if USAGE_MARKER in err:
+        return "usage_text"
+    if REFUSAL_MARKER not in err.split(b"\n"):
+        return "marker"
+    return None
+
+
+def refusal_argv(app, fixture, rest):
+    return [str(app), "--image", str(fixture)] + list(rest)
+
+
+def synthetic_children(budget):
+    """(d) Fail-closed classification of Python-only children: malformed, timeout, crash."""
+    results = {}
+    for name, body, expected in SYNTHETIC:
+        process, item = budget.child(name, [sys.executable, "-I", "-B", "-c", body])
+        classification, _ = classify(process, "synthetic")
+        results[name] = dict(item, classification=classification, expected=expected)
+        require(classification == expected and process["reaped"], "synthetic_control:" + name)
+    return results
+
+
+def no_follow_read(path, limit):
+    """Bounded regular-file read through an O_NOFOLLOW descriptor."""
+    fd = os.open(str(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= limit, "file_admission:" + Path(path).name)
+        chunks, size = [], 0
+        while size <= limit:
+            chunk = os.read(fd, min(65536, limit + 1 - size))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            size += len(chunk)
+        require(size <= limit, "file_limit:" + Path(path).name)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+
+def identity(path, limit):
+    return dict(name=Path(path).name, sha256=hashlib.sha256(no_follow_read(path, limit)).hexdigest())
+
+
+def write_atomic(output, payload):
+    temporary = output.with_name(output.name + ".tmp-%d" % os.getpid())
+    temporary.unlink(missing_ok=True)
+    fd = os.open(str(temporary), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    with os.fdopen(fd, "w") as stream:
+        stream.write(payload)
+    os.replace(temporary, output)
+
+
+def expectation_controls(record, probe):
+    """(a) The real record against wrong expectations: distinct codes."""
+    results = {}
+    for name, change, code in (("wrong_pcm_sha256", dict(pcm_sha256="0" * 64), "audio_digest_mismatch"),
+                               ("wrong_peak", dict(peak=EXPECTED["peak"] - 1), "audio_counter_identity")):
+        try:
+            validate_main(record, dict(EXPECTED, **change), probe)
+            observed = "accepted"
+        except ValueError as error:
+            observed = str(error)
+        results[name] = dict(expected=code, observed=observed)
+        require(observed == code, "expectation_control:" + name)
+    return results
 
 
 # ---- synthetic records for the self-test (no AppKit child) ----
@@ -351,41 +463,101 @@ def self_test(args):
         rejects(validate_main, code_name, mutated, EXPECTED, observed)
     checks["main_mutations_rejected"] = len(main_mutations())
     require({name for name, _ in main_mutations()} == set(CODES), "self_test:code_coverage")
+    checks["expectation_controls"] = sorted(expectation_controls(good, observed))
+    # Every refusal child carries a valid --image and a background flag.
+    for name, rest in REFUSALS:
+        argv = refusal_argv("app", "fixture.bin", rest)
+        require(argv[1:3] == ["--image", "fixture.bin"] and "--audio-live" in argv and
+                ("--automation-background" in argv or "--close-after" in argv), "self_test:refusal_argv:" + name)
+    def outcome(code, out=b"", err=REFUSAL_MARKER + b"\n"):
+        return dict(error=None, reaped=True, timed_out=False, return_code=code, stdout=out, stderr=err)
+    require(refusal_failure(outcome(1)) is None, "self_test:refusal_pass")
+    for name, case in (("usage_text", outcome(1, err=REFUSAL_MARKER + b"\nUsage: virtuasaturn-appkit --image FILE\n")),
+                       ("marker", outcome(1, err=b"VirtuaSaturn: Host launch failed.\n")),
+                       ("stdout", outcome(1, out=b"{}\n")),
+                       ("return_code", outcome(0)),
+                       ("process", dict(outcome(1), timed_out=True))):
+        require(refusal_failure(case) == name, "self_test:refusal_classifier:" + name)
+    checks["refusal_classifier_rejections"] = 5
+    total = sum(CHILD_DEADLINES.values())
+    require(total == 16.5 and total < OVERALL_DEADLINE < CTEST_TIMEOUT and
+            set(CHILD_DEADLINES) == {"probe", "main", "production"} | {n for n, _ in REFUSALS} |
+            {n for n, _, _ in SYNTHETIC}, "self_test:budget")
+    checks["budget"] = dict(child_deadline_sum=total, overall=OVERALL_DEADLINE, ctest_timeout=CTEST_TIMEOUT)
+    budget = Budget()
+    checks["synthetic_children"] = {name: item["classification"] for name, item in synthetic_children(budget).items()}
     print(json.dumps(checks, sort_keys=True))
     print("appkit audio runner self-test passed")
     return 0
 
 
 def run(args):
-    start = time.monotonic()
-    report = dict(schema_version=1, component="appkit-audio-evidence", status="fail", failure=None)
+    budget = Budget()
+    args.output.unlink(missing_ok=True)
+    report = dict(schema_version=1, component="appkit-audio-evidence", status="fail", failure=None,
+                  run_id=uuid.uuid4().hex, owner_pid=os.getpid(), invocation=os.environ.get("VS_CHECK_RUN_ID"),
+                  mode="sanitize" if args.sanitized else "native",
+                  budget=dict(child_deadlines=CHILD_DEADLINES, child_deadline_sum=sum(CHILD_DEADLINES.values()),
+                              overall=OVERALL_DEADLINE, ctest_timeout=CTEST_TIMEOUT),
+                  children=budget.children, controls={})
     try:
-        report["lint"] = lint(bounded_read(args.host_source, SOURCE_LIMIT))
-        vectors = strict_json(bounded_read(args.vectors, 1 << 20))
-        schedule = expected_from_vectors(vectors)
-        process, item = launch([args.runner, "--control", "probe"], 3)
+        report["identities"] = dict(runner_script=identity(Path(__file__), SOURCE_LIMIT),
+                                    smoke_binary=identity(args.runner, BINARY_LIMIT),
+                                    app_binary=identity(args.app, BINARY_LIMIT),
+                                    fixture=identity(args.fixture, 65536),
+                                    host_source=identity(args.host_source, SOURCE_LIMIT),
+                                    vectors=identity(args.vectors, 1 << 20))
+        report["lint"] = lint(no_follow_read(args.host_source, SOURCE_LIMIT))
+        schedule = expected_from_vectors(strict_json(no_follow_read(args.vectors, 1 << 20)))
+        process, item = budget.child("probe", [str(args.runner), "--control", "probe"])
         classification, record = classify(process, "probe")
-        report["children"] = dict(probe=dict(item, classification=classification))
+        item["classification"] = classification
         report["probe"] = record
         require(classification == "pass", "audio_probe_gate:" + classification)
         probe = validate_probe(record)
         report["probe_observation"] = probe
-        argv = [args.runner, "--control", "main", "--image", str(args.fixture), "--schedule",
+        argv = [str(args.runner), "--control", "main", "--image", str(args.fixture), "--schedule",
                 "%d,%d,%d" % (schedule["start"], schedule["step"], schedule["end"]),
                 "--buttons", ",".join(str(b) for b in schedule["buttons"])]
-        process, item = launch(argv, 6)
+        process, item = budget.child("main", argv)
         classification, record = classify(process, "main")
-        report["children"]["main"] = dict(item, classification=classification)
+        item["classification"] = classification
         report["observation"] = record
         require(classification == "pass", classification[5:] if classification[5:] in CODES and
                 classification.startswith("fail:") else "audio_main_child:" + classification)
         report["main_validation"] = validate_main(record, EXPECTED, probe)
+        report["controls"]["expectation"] = expectation_controls(record, probe)
+        process, item = budget.child("production", [str(args.app), "--image", str(args.fixture), "--profile", "audio",
+                                                    "--automation-background", "--close-after", ".2"])
+        item["classification"] = "pass" if (process["return_code"] == 0 and process["reaped"] and
+                                             not process["timed_out"] and not process["error"]) else "fail"
+        report["controls"]["production"] = dict(profile=5, close_after=0.2, background=True,
+                                                passed=item["classification"] == "pass")
+        require(item["classification"] == "pass", "production_launch_close")
+        refusals = {}
+        for name, rest in REFUSALS:
+            process, item = budget.child(name, refusal_argv(args.app, args.fixture, rest))
+            reason = refusal_failure(process)
+            item["classification"] = "refused" if reason is None else "fail:" + reason
+            refusals[name] = dict(arguments=rest, image_argument=True, refused=reason is None, reason=reason)
+            report["controls"]["refusals"] = refusals
+            require(reason is None, "audio_live_refusal:" + name)
+        report["controls"]["synthetic"] = synthetic_children(budget)
         report["status"] = "pass"
     except (ValueError, OSError, KeyError, TypeError) as error:
-        report["failure"] = str(error) if isinstance(error, ValueError) else "harness_failure"
-    report["elapsed_seconds"] = round(time.monotonic() - start, 6)
-    print(json.dumps(report, indent=2, allow_nan=False))
-    return 0 if report["status"] == "pass" else 1
+        report["failure"] = str(error) if isinstance(error, ValueError) else "harness_failure:" + type(error).__name__
+    report["elapsed_seconds"] = round(time.monotonic() - budget.start, 6)
+    payload = json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n"
+    write_atomic(args.output, payload)
+    summary = dict(status=report["status"], failure=report["failure"], elapsed_seconds=report["elapsed_seconds"],
+                   children={name: dict(classification=item.get("classification"),
+                                        elapsed_seconds=item["elapsed_seconds"], return_code=item["return_code"])
+                             for name, item in budget.children.items()})
+    print(json.dumps(summary, sort_keys=True))
+    if report["status"] == "pass":
+        print("appkit audio smoke passed")
+        return 0
+    return 1
 
 
 def main():

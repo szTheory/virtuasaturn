@@ -531,6 +531,28 @@ if(BUILD_TESTING)
             --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --validate appkit_background ${VS_INSTALLED_MODE_ARGUMENT})
         set_tests_properties(appkit_background_smoke PROPERTIES TIMEOUT 15 FIXTURES_REQUIRED installed_route
             RESOURCE_LOCK vs_build_tree)
+        # Background-only offline-render host test (Phase 18 D-07, D-14): the smoke's probe and
+        # main children, the production app and three --audio-live refusals, all background.
+        # No FIXTURES_REQUIRED: no installed fixture can be inserted ahead of it. No vs_build_tree
+        # lock: it writes only inside its configure-time appkit-audio/ directory and reads the
+        # fixture with a plain no-follow open. vs_appkit_process (shared with installed_consumer,
+        # whose route runs the copied AppKit wrapper): the two AppKit process groups never overlap.
+        # TIMEOUT 20 holds the runner's 18 s overall deadline over 16.5 s of child deadlines.
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/appkit-audio")
+        set(VS_APPKIT_AUDIO_MODE_ARGUMENT)
+        if(VS_ENABLE_SANITIZERS)
+            set(VS_APPKIT_AUDIO_MODE_ARGUMENT --sanitized)
+        endif()
+        add_test(NAME appkit_audio_smoke COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/appkit_audio_runner.py"
+            --runner $<TARGET_FILE:appkit_audio_smoke> --app $<TARGET_FILE:virtuasaturn-appkit>
+            --fixture "${AUDIO_GAME_FIXTURE}"
+            --vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-four-cell-game/expected-vectors.json"
+            --host-source "${CMAKE_CURRENT_SOURCE_DIR}/src/host/macos/appkit_host.m"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/appkit-audio/appkit-audio-evidence.json"
+            ${VS_APPKIT_AUDIO_MODE_ARGUMENT})
+        set_tests_properties(appkit_audio_smoke PROPERTIES TIMEOUT 20
+            PASS_REGULAR_EXPRESSION "appkit audio smoke passed" RESOURCE_LOCK vs_appkit_process)
     endif()
     add_executable(smpc_contract tests/smpc_contract.c)
     target_include_directories(smpc_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
