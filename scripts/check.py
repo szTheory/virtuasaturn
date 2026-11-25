@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import platform
 import re
@@ -29,11 +30,58 @@ REQUIRED.update({"vdp1_diagnostic_baseline","vdp1_diagnostic_drawing","vdp1_diag
     "installed_graphics_contract","qualification_evidence_contract",
     "audio_profile_contract","audio_access_contract","audio_fault_contract","audio_slot_contract",
     "original_audio_game_contract","audio_oracle_self_check"})
+REQUIRED.update({"host_audio_sink_contract","installed_audio_contract"})
 if platform.system()=="Darwin":
     REQUIRED.add("appkit_background_smoke")
+    REQUIRED.add("appkit_audio_smoke")
+# CTest parallel level, the measured `ctest_parallel` in
+# .planning/phases/18-installed-and-host-playback-qualification/evidence/headless-parallel.json
+# (RESOURCE_LOCK groups keep build-tree walkers, the SH-2 tracer fixture and AppKit processes apart).
+CTEST_PARALLEL=4
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def load_average():
+    try:
+        return [round(value,2) for value in os.getloadavg()]
+    except OSError:
+        return None
+
+def appkit_audio_summary(record,digest):
+    """Probe and counter summary of a passing appkit-audio record (tests/appkit_audio_runner.py)."""
+    observed=record["observation"]
+    return dict(artifact="appkit-audio/appkit-audio-evidence.json",sha256=digest,
+        elapsed_seconds=record["elapsed_seconds"],identities=record["identities"],
+        probe=dict(status=record["probe"]["status"],detail=record["probe"]["detail"],
+                   observation=record["probe_observation"]),
+        audio_mode=observed["audio_mode"],policy=observed["policy"],audio_counters=observed["audio"],
+        engine={k:observed["engine"][k] for k in ("engine_inits","manual_enables","realtime_starts",
+            "live_engine_constructed","touched_before_enable","input_touches")},
+        pulled_sha256=observed["capture"]["pulled_sha256"],
+        engine_frames_equal_pulled=observed["capture"]["engine_frames_equal_pulled"])
+
+def cost_record(report,parallel,cpu_count,load_before,load_after):
+    """Stage costs. Under ctest -j tests overlap, so the ctest stage's own wall is the cost and the
+    per-test sum is reported separately; it may exceed the wall."""
+    tests=report.get("tests",[])
+    ctest=report.get("stages",{}).get("ctest")
+    longest=max(tests,key=lambda t:t["elapsed_seconds"]) if tests else None
+    return dict(total_wall_seconds=report.get("elapsed_seconds"),
+        top_level_stages_seconds={k:v["elapsed_seconds"] for k,v in report.get("stages",{}).items()},
+        validation_seconds=report.get("validation_seconds",0),
+        nested_installed=report.get("installed",{}).get("costs",{}),
+        ctest_wall_seconds=ctest["elapsed_seconds"] if ctest else None,
+        ctest_test_seconds_sum=round(sum(t["elapsed_seconds"] for t in tests),6),
+        ctest_parallel=parallel,cpu_count=cpu_count,
+        load_average=dict(before=None if load_before is None else list(load_before),
+                          after=None if load_after is None else list(load_after)),
+        critical_path_test=None if longest is None else dict(name=longest["name"],seconds=longest["elapsed_seconds"]),
+        counts=dict(configures=int("configure" in report.get("stages",{})),
+            core_builds=int("build" in report.get("stages",{})),
+            ctest_invocations=int(ctest is not None),tests=len(tests)),
+        nesting="installed and test durations are nested under ctest; do not add them to top-level wall time. "
+                "Tests overlap under ctest -j, so ctest_test_seconds_sum can exceed ctest_wall_seconds")
 
 def validate_required_tests(tests,required=REQUIRED):
     if len(tests)!=len(required) or {t.get("name") for t in tests}!=required:
@@ -49,6 +97,9 @@ def main():
     mode="sanitize" if args.sanitize else "native"
     build=ROOT/"build"/mode
     build.mkdir(parents=True,exist_ok=True)
+    cpu_count=os.cpu_count() or 1
+    parallel=min(CTEST_PARALLEL,cpu_count)
+    load_before=load_after=None
     start=time.monotonic()
     report=dict(schema_version=2,mode=mode,status="fail",stages={},tests=[],
                 host=dict(system=platform.system(),release=platform.release(),architecture=platform.machine()),
@@ -105,11 +156,16 @@ def main():
         (build/"installed-run.json").unlink(missing_ok=True)
         (build/"original-game-evidence.json").unlink(missing_ok=True)
         (build/"appkit-evidence.json").unlink(missing_ok=True)
+        (build/"appkit-audio"/"appkit-audio-evidence.json").unlink(missing_ok=True)
         invocation=uuid.uuid4().hex
         report["invocation_id"]=invocation
-        result=run("ctest",["cmake","-E","env","VS_CHECK_RUN_ID="+invocation,
-                     "ctest","--test-dir",str(build),"--output-on-failure","--no-tests=error",
-                     "--output-junit",str(junit)],success=False)
+        load_before=load_average()
+        try:
+            result=run("ctest",["cmake","-E","env","VS_CHECK_RUN_ID="+invocation,
+                         "ctest","--test-dir",str(build),"-j",str(parallel),"--output-on-failure","--no-tests=error",
+                         "--output-junit",str(junit)],success=False)
+        finally:
+            load_after=load_average()
         require(junit.is_file(),"ctest_report_absent")
         suite=ET.fromstring(bounded_read(junit,1024*1024))
         tests=suite.findall(".//testcase")
@@ -137,6 +193,10 @@ def main():
         report["graphics_fixture_identities"]={name:{product:dict(bytes=(build/"fixtures"/name/product).stat().st_size,
             sha256=sha(build/"fixtures"/name/product)) for product in ("program.bin","program.elf","build-evidence.json")}
             for name in ("vdp1-diagnostic","original-four-cell-graphics")}
+        report["audio_public"]=installed["audio_public"]
+        audio_game=build/"fixtures"/"audio-four-cell-game"
+        report["audio_fixture_identities"]={product:dict(bytes=(audio_game/product).stat().st_size,
+            sha256=sha(audio_game/product)) for product in ("program.bin","program.elf","build-evidence.json")}
         tracer=build/"fixtures"/"sh2-tracer"
         generated=("program.bin","program.elf","program.map","program.lst","build-evidence.json")
         report["tracer_fixture_identities"]={name:dict(
@@ -161,11 +221,17 @@ def main():
             require(native_record["status"]=="pass","appkit_evidence")
             report["appkit_background"]=dict(artifact="appkit-evidence.json",sha256=sha(build/"appkit-evidence.json"),
                 elapsed_seconds=native_record["elapsed_seconds"],identities=native_record["identities"])
+            audio_path=build/"appkit-audio"/"appkit-audio-evidence.json"
+            audio_record=json.loads(bounded_read(audio_path,512*1024))
+            require(audio_record["status"]=="pass","appkit_audio_evidence")
+            require(audio_record["invocation"]==invocation,"appkit_audio_invocation")
+            report["appkit_audio"]=appkit_audio_summary(audio_record,sha(audio_path))
         files=["CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","src/core.c","src/scsp.c",
                "src/scsp.h","src/headless.c",
                "include/virtuasaturn/core.h","scripts/check.sh","scripts/check.py",
                "scripts/build_sh2_tracer.py","scripts/sh2_admission.py","scripts/sh2_audio_admission.py",
                "scripts/sh2_audio_game_admission.py",
+               "src/host/macos/audio_sink.h","tests/audio_reference.h","tests/installed/audio_consumer.c",
                "tests/installed/CMakeLists.txt","tests/installed/consumer.c",
                "tests/installed_consumer.py","tests/installed/graphics_consumer.c","tests/qualification_evidence_contract.py",
                "tests/installed_copy_contract.py","tests/interaction_record.py","tests/headless_record.py",
@@ -176,7 +242,8 @@ def main():
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.c"))
         if platform.system()=="Darwin":
             files+=["src/host/macos/appkit_host.h","src/host/macos/appkit_host.m",
-                    "src/host/macos/main.m","tests/appkit_background_smoke.m","tests/appkit_host_runner.py"]
+                    "src/host/macos/main.m","tests/appkit_background_smoke.m","tests/appkit_host_runner.py",
+                    "tests/appkit_audio_smoke.m","tests/appkit_audio_runner.py"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests/fixtures").glob("*/*") if p.is_file())
         report["identities"]={name:sha(ROOT/name) for name in files}
         report["artifacts"]={"core_archive":sha(build/"libvirtuasaturn.a"),
@@ -195,14 +262,7 @@ def main():
     except Exception as error:
         report["failure"]=str(error) if type(error) is ValueError and str(error).replace("_","").isalnum() else "check_exception"
     report["elapsed_seconds"]=round(time.monotonic()-start,6)
-    report["costs"]=dict(total_wall_seconds=report["elapsed_seconds"],
-        top_level_stages_seconds={k:v["elapsed_seconds"] for k,v in report["stages"].items()},
-        validation_seconds=report.get("validation_seconds",0),
-        nested_installed=report.get("installed",{}).get("costs",{}),
-        ctest_seconds=sum(t["elapsed_seconds"] for t in report["tests"]),
-        counts=dict(configures=int("configure" in report["stages"]),core_builds=int("build" in report["stages"]),
-            ctest_invocations=int("ctest" in report["stages"]),tests=len(report["tests"])),
-        nesting="installed and test durations are nested under ctest; do not add them to top-level wall time")
+    report["costs"]=cost_record(report,parallel,cpu_count,load_before,load_after)
     (build/"check-evidence.json").write_text(json.dumps(report,indent=2)+"\n")
     print("VirtuaSaturn "+mode+": "+report["status"]+"; evidence build/"+mode+"/check-evidence.json")
     for name,stage in report["stages"].items():

@@ -387,3 +387,19 @@ sound-CPU behavior. The onsets are observations of this core, not predictions.
 
 Phase 18 also owns the canonical native `scripts/check.py` run and its 58 s
 deadline. The two Phase 17 CTests are in its REQUIRED set.
+
+## Phase 18 status
+
+The deferral list above is kept as history. In Phase 18:
+
+- the installed/relocated consumer is `tests/installed/audio_consumer.c`, run by
+  the `installed_consumer` route and accepted by `installed_audio_contract`,
+  which ties its PCM digest to this game's `audio-digest.json`;
+- AppKit host playback is observed offline and in the background by
+  `appkit_audio_smoke`; the live path is owner-optional and unobserved;
+- there is still no `src/headless.c` audio flag (still deferred);
+- TL bits 0-3 stay typed faults (`tl_low_bits`).
+
+`host_audio_sink_contract`, `appkit_audio_smoke` and `installed_audio_contract`
+join the canonical `scripts/check.py` REQUIRED set, under the unchanged 58 s
+deadline.
