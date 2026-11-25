@@ -104,16 +104,17 @@ The in-guest preempt pair is replaced by retrigger-after-ENDED plus a scripted p
   3. Native and sanitizer canonical checks pass under unchanged time limits, consolidating duplicate work where needed and never raising a bound without a measured reason; stage costs and coverage dispositions are retained.
   4. Qualification records state that speaker audibility, hardware accuracy and sound-CPU behavior remain unobserved.
 
-**Plans**: 7 plans
+**Plans**: 8 plans
 
 Plans:
 - [ ] 18-01-PLAN.md — Tracer: header-only host audio sink, counters/controls/text table, headless sink contract (wave 1)
-- [ ] 18-02-PLAN.md — CTest lock groups, lock drift control, headless serial vs parallel measurement and chosen N (wave 2)
+- [ ] 18-02-PLAN.md — CTest lock groups (incl. shared AppKit-process lock), lock drift control and probe, AppKit-OFF headless serial vs parallel measurement and chosen N (wave 2)
 - [ ] 18-03-PLAN.md — Compact installed audio consumer with literals and controls, dev target, literal drift control (wave 3)
 - [ ] 18-04-PLAN.md — AppKit host profile-5 wiring: drain per advance, offline AVAudioEngine render, scope text, refused live switch, copy closure and measured cap (wave 4)
 - [ ] 18-05-PLAN.md — AppKit offline-render host test and runner, source-bound preflight, native N-a (wave 5)
-- [ ] 18-06-PLAN.md — Audio consumer in the installed route, digest tie validator, offline evidence contracts, native N-b (wave 6)
-- [ ] 18-07-PLAN.md — check.py REQUIRED/-j/cost record, docs, native N-c and N-d canonical checks, qualification delta and sign-off (wave 7)
+- [ ] 18-06-PLAN.md — Audio consumer in the installed route, digest tie validator, offline evidence contracts, serial native N-b (wave 6)
+- [ ] 18-07-PLAN.md — check.py REQUIRED/-j/cost record, docs record rows, native N-c and N-d canonical checks with retained records (wave 7)
+- [ ] 18-08-PLAN.md — Retained v1.3 evidence copy, qualification delta with the unobserved list, VALIDATION sign-off (wave 8)
 **UI hint**: yes
 
 Host status text must stay accurate per profile. The current "silent" host label must not appear for profile 5, and must not change for profiles 1–4.
