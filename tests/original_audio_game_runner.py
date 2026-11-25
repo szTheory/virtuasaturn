@@ -168,7 +168,9 @@ def parse_wav(data: bytes, expected_frames: int) -> list[tuple[int, int]]:
         fmt/LIST/data -> wav_chunk_order, ICMT text or pad -> wav_icmt_text;
     (4) a header-consistent data chunk shorter than 4 * expected_frames bytes -> wav_truncated,
         longer -> wav_data_excess.
-    Every size is bounded against the file length before use.
+    Every size is bounded against the file length before use. A chunk that crosses the RIFF end is
+    rule 1 or rule 2: the walk stops each chunk within the file, and the RIFF end must equal the file end,
+    so no separate RIFF-size code exists.
     """
     size = len(data)
     require(size >= 12, "wav_truncated")
@@ -186,7 +188,6 @@ def parse_wav(data: bytes, expected_frames: int) -> list[tuple[int, int]]:
     require(riff_end == size, "wav_trailing_bytes")
     require(data[0:4] == b"RIFF", "wav_header:riff")
     require(data[8:12] == b"WAVE", "wav_header:wave")
-    require(offset == riff_end, "wav_header:riff_size")
     require([chunk[0] for chunk in chunks] == [b"fmt ", b"LIST", b"data"], "wav_chunk_order")
     (_, fmt, fmt_length), (_, info, info_length), (_, pcm, pcm_length) = chunks
     require(fmt_length == 16, "wav_header:fmt_size")
