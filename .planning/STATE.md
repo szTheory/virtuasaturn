@@ -21,7 +21,7 @@ current_phase: 18
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS.md) and [milestone records](MILESTONES.md).
+See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [archived v1.3 requirements](milestones/v1.3-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
 **Current focus:** Planning the next milestone (v1.3 complete with recorded tech debt).

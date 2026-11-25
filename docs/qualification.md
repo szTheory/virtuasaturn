@@ -940,7 +940,7 @@ background-only: Prohibited, windowless policy verified by its actual
 postcondition before any observation, no speaker output, no focus change,
 bounded time and one bounded diagnosis per failure. The native commands, their
 preflight and the N-a diagnosis are in the
-[background preflight](../.planning/phases/18-installed-and-host-playback-qualification/18-BACKGROUND-PREFLIGHT.md).
+[background preflight](../.planning/milestones/v1.3-phases/18-installed-and-host-playback-qualification/18-BACKGROUND-PREFLIGHT.md).
 The two canonical records are retained in
 [`.planning/milestones/v1.3-evidence/`](../.planning/milestones/v1.3-evidence/README.md).
 
