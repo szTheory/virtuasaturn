@@ -197,8 +197,19 @@ def check_baseline(identity: dict[str, object], baseline: bytes, baseline_manife
             baseline_identity.get("program_sha256") == BASELINE_SHA256, "audio_game_baseline_drift")
 
 
+def same(value: object, expected: object) -> bool:
+    """Equality that also requires equal types at every level, so true or 1.0 never stands in for 1."""
+    if type(value) is not type(expected):
+        return False
+    if isinstance(expected, dict):
+        return value.keys() == expected.keys() and all(same(value[key], expected[key]) for key in expected)
+    if isinstance(expected, list):
+        return len(value) == len(expected) and all(same(item, want) for item, want in zip(value, expected))
+    return value == expected
+
+
 def validate_audio_manifest(manifest: dict[str, object], source: bytes, linker: bytes) -> None:
-    require(manifest.get("schema_version") == 1 and manifest.get("fixture_name") == FIXTURE_NAME,
+    require(same(manifest.get("schema_version"), 1) and manifest.get("fixture_name") == FIXTURE_NAME,
             "audio_game_manifest_identity")
     for fields in MANIFEST_OBJECTS:
         target: object = manifest
@@ -220,17 +231,16 @@ def validate_audio_manifest(manifest: dict[str, object], source: bytes, linker: 
     require(manifest.get("recipe") == RECIPE, "audio_game_recipe")
     memory = manifest["memory_contract"]
     product = memory["image_identity"]
-    require({key: value for key, value in memory.items() if key != "image_identity"} == MEMORY_CONTRACT and
+    require(same({key: value for key, value in memory.items() if key != "image_identity"}, MEMORY_CONTRACT) and
             set(product) == {"program_bin_bytes", "program_bin_sha256", "program_elf_sha256"} and
             type(product["program_bin_bytes"]) is int and 0 < product["program_bin_bytes"] <= IMAGE_CAPACITY and
             all(isinstance(product[key], str) and re.fullmatch(r"[0-9a-f]{64}", product[key]) is not None
                 for key in ("program_bin_sha256", "program_elf_sha256")), "audio_game_memory_contract")
     tables = manifest["cue_tables"]
     require(isinstance(tables.get("sha256"), str) and re.fullmatch(r"[0-9a-f]{64}", tables["sha256"]) is not None and
-            {key: value for key, value in tables.items() if key != "sha256"} == CUE_TABLE_RECORD,
+            same({key: value for key, value in tables.items() if key != "sha256"}, CUE_TABLE_RECORD),
             "audio_game_cue_table_record")
-    require(manifest["oracle"] == ORACLE_RECORD and type(manifest["oracle"].get("cadence")) is int,
-            "audio_game_oracle_record")
+    require(same(manifest["oracle"], ORACLE_RECORD), "audio_game_oracle_record")
 
 
 def read_audio_products(directory: Path) -> dict[str, object]:
@@ -334,6 +344,9 @@ def run_audio_self_tests(manifest: dict[str, object], source: bytes, linker: byt
     # Manifest identity, object shape and the two input digests.
     expect("reject_audio_game_manifest_identity", "audio_game_manifest_identity",
            validate(changed(("fixture_name",), "original-four-cell-graphics")))
+    # Equal value, wrong type: JSON true or 352.0 never stands in for an integer field.
+    expect("reject_audio_game_manifest_identity_bool", "audio_game_manifest_identity",
+           validate(changed(("schema_version",), True)))
     expect("reject_audio_game_manifest_not_object", "audio_game_manifest_not_object:cue_tables",
            validate(changed(("cue_tables",), None)))
     expect("reject_audio_game_source_digest", "audio_game_source_digest",
@@ -403,8 +416,12 @@ def run_audio_self_tests(manifest: dict[str, object], source: bytes, linker: byt
            validate(changed(("recipe", "assembler"), ["as-new", "--isa=sh2"])))
     expect("reject_audio_game_memory_contract", "audio_game_memory_contract",
            validate(changed(("memory_contract", "cue_record"), "0x06020424")))
+    expect("reject_audio_game_memory_contract_float", "audio_game_memory_contract",
+           validate(changed(("memory_contract", "image_capacity_bytes"), 65536.0)))
     expect("reject_audio_game_cue_table_record", "audio_game_cue_table_record",
            validate(changed(("cue_tables", "words"), 353)))
+    expect("reject_audio_game_cue_table_record_float", "audio_game_cue_table_record",
+           validate(changed(("cue_tables", "words"), 352.0)))
     expect("reject_audio_game_oracle_record", "audio_game_oracle_record", validate(changed(("oracle", "cadence"), 513)))
     # Assembled products: cue-table bounds and digest, image identity.
     # The audio_cue_tables_end symbol line alone moves 2 bytes; the layout symbols are untouched.

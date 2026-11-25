@@ -39,9 +39,12 @@ cover the inserted code:
 Admission lives in `scripts/sh2_audio_game_admission.py`, which the builder reaches
 through its `audio_admission()` hook. The builder change is one registry entry and
 an `audio-` prefix dispatch, and the builder shrank from 63,088 to 63,003 bytes.
-The build evidence lists 41 negative admission controls: 4 builder, 34
-`reject_audio_game_*` (one per admission check) and 3 tool-identity. The runner
-requires that exact list. The image is 9,024 bytes (`program.bin` `0fad450b...`).
+The build evidence lists 44 negative admission controls: 4 builder, 37
+`reject_audio_game_*` and 3 tool-identity. Every admission check has at least one
+`reject_audio_game_*` control. Three of them give an integer field an equal value
+of the wrong type (`schema_version` true, `image_capacity_bytes` 65536.0, cue
+table `words` 352.0), because admission compares the manifest records by type as
+well as value. The runner requires that exact list. The image is 9,024 bytes (`program.bin` `0fad450b...`).
 
 ## Cues and triggers (D-04, D-05)
 

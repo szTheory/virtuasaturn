@@ -55,19 +55,20 @@ GAME_INTERFACE = ("frames_for_ticks", "cue_samples", "cue_registers", "render_cu
                   "table_sha256", "program_block", "build_vectors", "vectors_text")
 ADMISSION_MODULE = "scripts/sh2_audio_game_admission.py"
 # Build-evidence negative_admission_tests must equal this list exactly (names, order, count): the
-# builder's generic controls, one reject_audio_game_* control per admission check, then the
-# tool-identity controls.
+# builder's generic controls, at least one reject_audio_game_* control per admission check (the *_bool
+# and *_float controls give an integer field an equal value of the wrong type), then the tool-identity controls.
 REQUIRED_ADMISSION_CONTROLS = (
     "test_rejects_wrong_tool_identity", "test_rejects_mutated_elf_header", "test_rejects_mutated_linker_map",
     "test_rejects_mutated_image_bounds",
 ) + tuple("reject_audio_game_" + name for name in (
-    "manifest_identity", "manifest_not_object", "source_digest", "linker_digest",
+    "manifest_identity", "manifest_identity_bool", "manifest_not_object", "source_digest", "linker_digest",
     "strip_digest", "generated_outside_hunk", "marker_unclosed", "marker_nested", "marker_stray_end",
     "marker_unknown_name", "marker_duplicate_name", "marker_order", "malformed_marker", "malformed_marker_trailing",
     "hunk_digest", "hunk_digest_record", "hunk_mnemonic", "hunk_mnemonic_data_word", "hunk_mnemonic_tables",
     "hunk_mnemonic_comment", "hunk_register", "hunk_register_macro", "hunk_register_load",
     "baseline_program_drift", "baseline_manifest_drift", "tool_provenance", "tool_hash_missing", "recipe",
-    "memory_contract", "cue_table_record", "oracle_record", "cue_table_bounds", "cue_table_digest",
+    "memory_contract", "memory_contract_float", "cue_table_record", "cue_table_record_float", "oracle_record",
+    "cue_table_bounds", "cue_table_digest",
     "product_identity",
 )) + ("test_detects_same_version_substitute", "test_rejects_malformed_observation_set",
       "test_rejects_nonregular_and_oversized_tool")
