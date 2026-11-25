@@ -281,7 +281,8 @@ def synthetic_children(budget):
     for name, body, expected in SYNTHETIC:
         process, item = budget.child(name, [sys.executable, "-I", "-B", "-c", body])
         classification, _ = classify(process, "synthetic")
-        results[name] = dict(item, classification=classification, expected=expected)
+        item["classification"] = classification
+        results[name] = dict(item, expected=expected)
         require(classification == expected and process["reaped"], "synthetic_control:" + name)
     return results
 
