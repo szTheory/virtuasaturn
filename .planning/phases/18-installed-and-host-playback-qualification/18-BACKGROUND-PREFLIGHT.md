@@ -32,8 +32,19 @@ N-a was consumed and failed. The owner then approved exactly one renewed N-a run
   ```
 
   See "N-b (18-06)" below for what it launches and its deadline headroom.
-- **N-c** (18-07, native canonical `./scripts/check.sh`). 18-07 writes the exact command here before its run.
-- **N-d** (18-07, sanitizer canonical `./scripts/check.sh --sanitize`). 18-07 writes the exact command here before its run.
+- **N-c** (18-07, native canonical, run at most once). Written before the run:
+
+  ```sh
+  ./scripts/check.sh
+  ```
+
+- **N-d** (18-07, sanitizer canonical, run at most once and only after N-c passed). Written before the run:
+
+  ```sh
+  ./scripts/check.sh --sanitize
+  ```
+
+  N-c and N-d run sequentially, never concurrently. See "N-c and N-d (18-07)" below.
 
 Validation-only commands may read the resulting records. No foreground, interactive, live-audio or other native command is permitted by this preflight.
 
@@ -111,7 +122,7 @@ The JSON block is authoritative for `preflight_fresh.py --check`. A change to an
   "tests/interaction_record.py": "02d8e5948528d4d530e38d512a62f4eb278296cb97f9b17686d7d4977a31e142",
   "tests/installed/CMakeLists.txt": "bf0b739c285da2e2da1aff7d3d235d718f8d06ac12c7448d42e29c6a1fde9733",
   "tests/installed_consumer.py": "9aebd8c106c6edf8cd20dcc882cb4d0e3d8a27d39a8adcafeb5ccc126339db14",
-  "scripts/check.py": "e7b7aae5bfea4d2ce5426555f995551b45db32926e3a87f10b6e57570f34cb95",
+  "scripts/check.py": "269c65cb5ee4e9d518ab1fa9a1cb01cbf59834164ef04dcd86359b36ba799fc2",
   "scripts/check.sh": "7ff4b30c9b702bc22696aa77faf6f49880c0366fd5db3a36c9a3a4e41a62f848",
   "CMakeLists.txt": "ed4e417c89792ce64da06ef07d7aac5fc59a9cf2cff8cc1f73ca4d1126cc465a",
   "include/virtuasaturn/core.h": "b9757a4f09b606a9b5387be6efb70cf68822a9b1af48fa633abc575916099416"
@@ -295,3 +306,39 @@ Not observed: the production launch, the refusal children and the synthetic chil
 **Headroom (inference).** 14.73 s x (20.84 / 15.60) x (41.63 / 32.34) = 25.33 s for a contended sanitizer `installed_consumer`, below the 36 s stop threshold, so 18-07 may proceed. The 18-02 inference was 31.72 s.
 
 **Disposition.** AUD-12's native installed/relocated observation exists from this run. The installed audio consumer under ASan/UBSan is first observed inside N-d; its dev twin already passed headless under the sanitizers.
+
+## N-c and N-d (18-07)
+
+**Approval basis.** N-c is the native canonical check in the Phase 18 owner approval. N-d is covered by the same approval: the question the owner answered named the native canonical scripts/check.sh including its 58 s sanitizer path (see "Approval basis" above, W9, corrections_2). Each runs once. Counted unit: one invocation of its command, whatever its outcome.
+
+**Order.** N-c first. N-d runs only if N-c passed, and only after the headless sanitizer gates on final code: `host_audio_sink_contract` with its `reference_helper` case passed in `build/audio-headless-san` at `-j 4` (32 of 32 tests). Never concurrently.
+
+**What each launches natively.** `check.py` configures and builds its tree (`build/native` or `build/sanitize`, AppKit ON, Debug), then runs one `ctest -j 4` over all 40 REQUIRED tests. Two tests launch native AppKit code:
+
+- `installed_consumer` runs the copied Phase 14 background wrapper (`appkit_host_runner.py`, the copied `appkit_background_smoke` and the copied `virtuasaturn-appkit`), as in N-b.
+- `appkit_audio_smoke` runs the N-a children: probe, main, the production launch with `--automation-background`, the three refusals and the synthetic children.
+
+They share `RESOURCE_LOCK vs_appkit_process`, so the two AppKit process groups never overlap. CTest takes locks before it starts a process, so lock waits consume neither child deadlines nor CTest TIMEOUTs. Every other test is headless or a validator that only reads retained records.
+
+**Reviewed delta since the N-b binding** (commit dd5e3e3, `scripts/check.py` only):
+
+- REQUIRED adds `host_audio_sink_contract`, `installed_audio_contract` and, on Darwin, `appkit_audio_smoke` (40 names on Darwin). No name is removed.
+- The ctest argv gains `-j min(4, cpu count)`; `VS_CHECK_RUN_ID` and every other argument are unchanged.
+- The stale `appkit-audio/appkit-audio-evidence.json` is unlinked with the other stale records. After ctest it is read (512 KiB bound) and must have status pass and this invocation.
+- Identities add `audio_sink.h`, `tests/audio_reference.h`, `tests/installed/audio_consumer.c`, `tests/appkit_audio_smoke.m` and `tests/appkit_audio_runner.py`. `audio_public` and the audio fixture identities are recorded.
+- `cost_record` keeps the ctest stage wall apart from the per-test sum, with N, CPU count, load averages and the critical-path test.
+- No native source, wrapper argument, policy or bound changes. `remaining=58-(time.monotonic()-start)` and `time.monotonic()-start<=58` are byte-unchanged. So are the 40 s internal and 45 s CTest bounds of `installed_consumer`, the smoke's 18 s and TIMEOUT 20, and every child deadline.
+
+**Temporary-directory churn under `-j` (inference, headless probe).** `installed_consumer` strict-reads a few files in its system-temp home, and other tests create entries in the same `$TMPDIR` (18-02 risk note). A throwaway probe called `read_regular` in a loop on a file under `$TMPDIR` during the 32-test headless selection at `-j 4`. It saw `copy_changed` in 5 of 31,876 calls (AppKit-OFF native tree) and 7 of 130,804 calls (sanitizer tree). With about ten such home reads per `installed_consumer` run, the inferred chance of a spurious `copy_changed` is about 0.2 % per canonical run. That is accepted. If it happens, it is the first diagnosis.
+
+**Preflight for each run.** Before each run, in order:
+
+1. `preflight_fresh.py --check`.
+2. A configure-only call with `check.py`'s arguments for that tree.
+3. Inspect `ctest --test-dir <tree> -N`. It must list exactly the 40 REQUIRED names.
+4. The read-only access checks.
+5. The exact-name process check.
+
+After the run, the process check runs again.
+
+**Failure rule.** As above: one bounded diagnosis from `check-evidence.json` (failure code, stage table, failing test), then stop for the owner. No rerun. An `overall_deadline` failure or a sanitizer wall above 58 s is recorded as AUD-14 unmet with the stage table. No bound is edited and no REQUIRED name or registration is dropped.
