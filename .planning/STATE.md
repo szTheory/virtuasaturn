@@ -4,17 +4,17 @@ milestone: v1.3
 milestone_name: Guest-driven SCSP audio
 current_phase: 17
 current_phase_name: Original audible guest and headless proof
-status: planning
-stopped_at: Phase 16 complete, ready to plan Phase 17
-last_updated: "2026-11-25T13:16:32.497Z"
+status: executing
+stopped_at: Completed 17-01-PLAN.md
+last_updated: "2026-11-25T14:37:06.158Z"
 last_activity: 2026-11-25
-last_activity_desc: Phase 16 complete, transitioned to Phase 17
-state_head: 8da269a9aa88d9a12f6e027f2858a2d8d4b3f524
+last_activity_desc: Phase 17 execution started
+state_head: e0723efb094118f701b89219cb69f8f8eb69d103
 progress:
   total_phases: 4
   completed_phases: 2
-  total_plans: 12
-  completed_plans: 12
+  total_plans: 17
+  completed_plans: 13
   percent: 50
 ---
 
@@ -25,14 +25,14 @@ progress:
 See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 16 — SCSP PCM slot engine
+**Current focus:** Phase 17 — Original audible guest and headless proof
 
 ## Current Position
 
-Phase: 17 — Original audible guest and headless proof
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-11-25 — Phase 16 complete, transitioned to Phase 17
+Phase: 17 (Original audible guest and headless proof) — EXECUTING
+Plan: 2 of 5
+Status: Ready to execute
+Last activity: 2026-11-25 — Phase 17 execution started
 
 Progress: [█████░░░░░] 50%
 
@@ -51,8 +51,8 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Session Continuity
 
-**Last session:** 2026-11-24T04:22:03.838Z
-**Stopped at:** Phase 16 complete, ready to plan Phase 17
+**Last session:** 2026-11-25T14:37:06.001Z
+**Stopped at:** Completed 17-01-PLAN.md
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
@@ -73,6 +73,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 | Phase 16 P05 | 14 min | 2 tasks | 1 files |
 | Phase 16 P06 | 9min | 2 tasks | 5 files |
 | Phase 16 P07 | 9min | 2 tasks | 5 files |
+| Phase 17 P01 | 35min | 3 tasks | 9 files |
 
 ## Decisions
 
@@ -100,3 +101,6 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 16]: 16-06: slot-case expected end omits pc; the runner requires pc=none without a fault and an even in-image pc on a fault
 - [Phase 16]: 16-06: KYONEX is written into a slot's already-stored +00 word so key-on/off never depend on same-store KYONB
 - [Phase 16]: 16-07: AUD-04..08 owner map stays in docs/audio-profile.md (other docs link it); sanitizer HX ctest 34.42 s (<=45 s), projected canonical sanitizer wall about 55 s of 58 s is a Phase 18 risk (inference)
+- [Phase 17]: 17-01: AUDIO hunks are pinned in file order boot, hook-replay, hook-collect, cues, tables
+- [Phase 17]: 17-01: sh2_audio_game_admission.py keeps its own recipe/archive constants so builder_sources names every admission source
+- [Phase 17]: 17-01: observed cue onsets 2:4 7:4 10:0 13:5 15:2 pinned in the fork manifest as core observations (bound 16)

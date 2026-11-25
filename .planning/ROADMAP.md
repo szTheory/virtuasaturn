@@ -81,10 +81,10 @@ TL bits 0-3 are explicit typed faults, not weighted, and bits 4-7 are exact shif
   3. Equal logical input schedules produce equal audio, video and semantic results under regular and irregular advance partitions; reset/reload during or after a cue leaves no stale sound state.
   4. A headless runner/consumer writes WAV and digest output, and the wrong-sample, truncation, FIFO-full and silent-guest controls each fail.
 
-**Plans**: 5 plans
+**Plans**: 1/5 plans executed
 
 Plans:
-- [ ] 17-01-PLAN.md — Tracer: forked guest with five AUDIO hunks, cue oracle and literal vectors, admission module via the builder hook (net-zero bytes), public-API consumer and runner matching every cue window (wave 1)
+- [x] 17-01-PLAN.md — Tracer: forked guest with five AUDIO hunks, cue oracle and literal vectors, admission module via the builder hook (net-zero bytes), public-API consumer and runner matching every cue window (wave 1)
 - [ ] 17-02-PLAN.md — Hunk digests and register lint, named admission controls, game oracle self-check and the audio_oracle_self_check CTest closing Phase 16 IN-04 (wave 2)
 - [ ] 17-03-PLAN.md — Irregular partition, video/work capture, independent WAV/digest recompute, v1.2 preservation on profiles 4 and 5, four exact-code controls (wave 3)
 - [ ] 17-04-PLAN.md — Reset/reload during and after a cue; diagnostic absence, patched-table recognition run and host-scripted register replay, scripted preempt, src lint (wave 4)
@@ -133,7 +133,7 @@ Execution order: 15 → 16 → 17 → 18.
 |-------|----------------|--------|-----------|
 | 15. Audio profile, stream seam and oracle provenance | 5/5 | Complete    | 2026-11-23 |
 | 16. SCSP PCM slot engine | 7/7 | Complete    | 2026-11-25 |
-| 17. Original audible guest and headless proof | 0/5 | Planned | - |
+| 17. Original audible guest and headless proof | 1/5 | In Progress | - |
 | 18. Installed and host playback qualification | 0/TBD | Not started | - |
 
 **Coverage:** 15/15 requirements mapped exactly once; no orphaned or duplicate mappings.
