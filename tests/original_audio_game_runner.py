@@ -17,6 +17,7 @@ sys.dont_write_bytecode = True
 
 import argparse
 import hashlib
+import json
 from pathlib import Path
 import struct
 import tempfile
@@ -31,6 +32,23 @@ from vdp1_diagnostic_contract_runner import (
 GAME_INTERFACE = ("frames_for_ticks", "cue_samples", "cue_registers", "render_cue", "table_words",
                   "table_sha256", "program_block", "build_vectors", "vectors_text")
 ADMISSION_MODULE = "scripts/sh2_audio_game_admission.py"
+# Build-evidence negative_admission_tests must equal this list exactly (names, order, count): the
+# builder's generic controls, one reject_audio_game_* control per admission check, then the
+# tool-identity controls.
+REQUIRED_ADMISSION_CONTROLS = (
+    "test_rejects_wrong_tool_identity", "test_rejects_mutated_elf_header", "test_rejects_mutated_linker_map",
+    "test_rejects_mutated_image_bounds",
+) + tuple("reject_audio_game_" + name for name in (
+    "manifest_identity", "manifest_not_object", "source_digest", "linker_digest",
+    "strip_digest", "generated_outside_hunk", "marker_unclosed", "marker_nested", "marker_stray_end",
+    "marker_unknown_name", "marker_duplicate_name", "marker_order", "malformed_marker", "malformed_marker_trailing",
+    "hunk_digest", "hunk_digest_record", "hunk_mnemonic", "hunk_mnemonic_data_word", "hunk_mnemonic_tables",
+    "hunk_mnemonic_comment", "hunk_register", "hunk_register_macro", "hunk_register_load",
+    "baseline_program_drift", "baseline_manifest_drift", "tool_provenance", "tool_hash_missing", "recipe",
+    "memory_contract", "cue_table_record", "oracle_record", "cue_table_bounds", "cue_table_digest",
+    "product_identity",
+)) + ("test_detects_same_version_substitute", "test_rejects_malformed_observation_set",
+      "test_rejects_nonregular_and_oversized_tool")
 CADENCE = 512  # synthetic policy ticks per frame (VS_AUDIO_TICKS_PER_FRAME), not hardware timing
 WINDOW_FRAMES = 512
 ONSET_BOUND = 16
@@ -156,6 +174,27 @@ def check_provenance(args, oracle, manifest: dict) -> None:
             isinstance(sources, dict) and ADMISSION_MODULE in sources and
             (evidence.get("primary") or {}).get("binary_sha256") == identity["program_bin_sha256"],
             "admission_evidence")
+    check_admission_controls(evidence)
+
+
+def check_admission_controls(evidence: dict) -> None:
+    """Every admission check ran its named rejection control in the builder's --self-test."""
+    require(evidence.get("negative_admission_tests") == list(REQUIRED_ADMISSION_CONTROLS),
+            "admission_controls_mismatch")
+
+
+def admission_controls_control(path: Path) -> None:
+    """A temp evidence copy with one control name removed is refused (tracked files are never written)."""
+    evidence = load_json_record(path, "admission")
+    controls = evidence.get("negative_admission_tests")
+    removed = "reject_audio_game_hunk_register"
+    require(isinstance(controls, list) and controls.count(removed) == 1, "invalid_control:admission_controls")
+    evidence["negative_admission_tests"] = [name for name in controls if name != removed]
+    with tempfile.TemporaryDirectory() as scratch:
+        copy = Path(scratch) / "build-evidence.json"
+        copy.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
+        expect_rejected(lambda: check_admission_controls(load_json_record(copy, "admission")),
+                        "admission_controls_mismatch")
 
 
 def run_consumer(args, oracle, name: str) -> tuple[dict, list[tuple[int, int]]]:
@@ -295,6 +334,7 @@ def main() -> int:
         match_checkpoints(run, vectors)
         match_onsets(onsets, manifest)
         controls = vector_controls(args, oracle, stream, vectors, onsets)
+        admission_controls_control(args.admission)
         # Exact-predicate controls on the parser: a raw cut and a whole-frame rewrite both truncate.
         wav = read_bounded(args.out_dir / "main" / "audio.wav", WAV_LIMIT, "wav")
         frames = run["ticks"] // CADENCE
@@ -308,8 +348,10 @@ def main() -> int:
         print("original audio game contract failed: " + str(error))
         return 1
     print("original audio game contract passed; frames=%d; windows=%d; checkpoints=%d; onsets=%s; "
-          "vector controls=%d" % (len(stream), len(vectors["windows"]), len(vectors["checkpoints"]),
-                                  ",".join("%d:%d" % item for item in sorted(onsets.items())), controls + 3))
+          "vector controls=%d; admission controls=%d (+1 runner control)" % (
+              len(stream), len(vectors["windows"]), len(vectors["checkpoints"]),
+              ",".join("%d:%d" % item for item in sorted(onsets.items())), controls + 3,
+              len(REQUIRED_ADMISSION_CONTROLS)))
     return 0
 
 
