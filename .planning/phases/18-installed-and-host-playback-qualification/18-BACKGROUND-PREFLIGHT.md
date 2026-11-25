@@ -269,4 +269,29 @@ Not observed: the production launch, the refusal children and the synthetic chil
 - Sanitizer `installed_consumer`: quiet 24.64 s, contended 31.72 s (ratio 1.2873), leaving 8.28 s.
 - Under the canonical `ctest -j N` runs, CTest acquires the `vs_build_tree` and `vs_appkit_process` locks before it starts a process. Lock waits therefore consume neither the 40 s internal deadline nor the 45 s TIMEOUT. CPU contention from up to N-1 concurrent tests does.
 - Stop rule: sanitizer inference = N-b native `installed_consumer` wall x (20.84 / 15.60) x (41.63 / 32.34). If it exceeds 36 s (90 % of 40 s), 18-06 stops for an owner decision before 18-07 and no bound is edited.
-- The N-b observed wall is recorded in "N-b result" below after the run.
+- The N-b observed wall is recorded in "N-b result" below.
+
+## N-b result (2026-11-25)
+
+**N-b is consumed and passed.** It was one invocation of the N-b command above, at 20:41:20Z to 20:41:36Z. ctest exited 0, 7 of 7 tests passed, and the total test time was 16.38 s. Load average was 9.02 before and 8.47 after.
+
+**Preflight.** Each step ran once, and all passed:
+
+- `cmake --build build/native` (AppKit ON, Debug, no sanitizers) built with 0 warnings.
+- `preflight_fresh.py --check` reported fresh (16 files).
+- `-N` listed exactly the seven selected tests (#1, #2, #24, #26, #27, #31, #32).
+- The exact-name process check was clean before and after.
+- The read-only access checks matched N-a: `sandbox_check` 0, session graphic access, not remote, `launchctl managername` `Background`.
+
+**Record.** `evidence/N-b/installed-summary.json` is a normalized extract of `build/native/installed-consumer.json` (no absolute paths).
+
+**Observed.**
+
+- `installed_consumer` passed in 14.73 s (internal 14.66 s against its 40 s deadline), against 15.53 s for v1.2 native. One install, one relocation, one primary configure and one primary build; the copy actual is 260,278 of 262,144 bytes.
+- The five audio children passed with their exact records (positive `none`, then `audio_metadata`, `audio_sample`, `audio_cue_window`, `fifo_full`), and the positive PCM sha256 equals the pinned Phase 17 digest (40,960 bytes). Audio stages took 0.60 s in total.
+- The copied background wrapper kept policy 2 in all safety samples with 0 activation, window, key and policy requests; graphics, legacy game and AppKit observations passed.
+- `installed_audio_contract` passed its digest tie against the `audio-digest.json` that `original_audio_game_contract` wrote in the same invocation.
+
+**Headroom (inference).** 14.73 s x (20.84 / 15.60) x (41.63 / 32.34) = 25.33 s for a contended sanitizer `installed_consumer`, below the 36 s stop threshold, so 18-07 may proceed. The 18-02 inference was 31.72 s.
+
+**Disposition.** AUD-12's native installed/relocated observation exists from this run. The installed audio consumer under ASan/UBSan is first observed inside N-d; its dev twin already passed headless under the sanitizers.

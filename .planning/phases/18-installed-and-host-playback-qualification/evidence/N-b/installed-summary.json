@@ -1,0 +1,273 @@
+{
+ "appkit_background_safety": {
+  "activation_requests": 0,
+  "active_notifications": 0,
+  "all_safe": true,
+  "key_notifications": 0,
+  "key_requests": 0,
+  "main_notifications": 0,
+  "order_requests": 0,
+  "policies": [
+   2
+  ],
+  "policy_requests": 0,
+  "responder_requests": 0,
+  "samples": 18,
+  "window_requests": 0
+ },
+ "appkit_background_status": "pass",
+ "audio_public": {
+  "identities": {
+   "image_sha256": "0fad450bc8dd9e90bd0aa6d5286a3db01edf69e2e4c2b76e58a460c36d05fa42",
+   "runner_sha256": "3fe1a2fd8cf4c63563d5435e0030b55d223b3821fa1619e286227ca27543b986"
+  },
+  "pcm_bytes": 40960,
+  "pcm_sha256": "12e55fe492e8a78ce177ffbfb066e1b236d984f7e1703a77a8760199348c997b",
+  "runs": {
+   "no-drain": {
+    "checkpoints": 0,
+    "component": "installed-audio-public",
+    "detail": "fifo_full",
+    "frames": 0,
+    "nonzero_frames": 0,
+    "pcm_bytes": 0,
+    "peak": 0,
+    "prefix_frames": 0,
+    "refusals": 4,
+    "schema_version": 1,
+    "status": "fail"
+   },
+   "positive": {
+    "checkpoints": 17,
+    "component": "installed-audio-public",
+    "detail": "none",
+    "frames": 10240,
+    "nonzero_frames": 544,
+    "pcm_bytes": 40960,
+    "peak": 16256,
+    "prefix_frames": 3584,
+    "refusals": 4,
+    "schema_version": 1,
+    "status": "pass"
+   },
+   "withheld-input": {
+    "checkpoints": 0,
+    "component": "installed-audio-public",
+    "detail": "audio_cue_window",
+    "frames": 10240,
+    "nonzero_frames": 0,
+    "pcm_bytes": 0,
+    "peak": 0,
+    "prefix_frames": 3584,
+    "refusals": 4,
+    "schema_version": 1,
+    "status": "fail"
+   },
+   "wrong-metadata": {
+    "checkpoints": 0,
+    "component": "installed-audio-public",
+    "detail": "audio_metadata",
+    "frames": 0,
+    "nonzero_frames": 0,
+    "pcm_bytes": 0,
+    "peak": 0,
+    "prefix_frames": 0,
+    "refusals": 0,
+    "schema_version": 1,
+    "status": "fail"
+   },
+   "wrong-sample": {
+    "checkpoints": 0,
+    "component": "installed-audio-public",
+    "detail": "audio_sample",
+    "frames": 10240,
+    "nonzero_frames": 544,
+    "pcm_bytes": 0,
+    "peak": 16256,
+    "prefix_frames": 3584,
+    "refusals": 4,
+    "schema_version": 1,
+    "status": "fail"
+   }
+  },
+  "status": "pass"
+ },
+ "copy_bounds": {
+  "actual": 260278,
+  "aggregate": 262144,
+  "per_file": 65536
+ },
+ "costs": {
+  "counts": {
+   "all_build_probes": 3,
+   "all_configure_probes": 8,
+   "audio_consumers": 5,
+   "graphics_consumers": 6,
+   "installs": 1,
+   "legacy_wrappers": 1,
+   "native_wrappers": 1,
+   "primary_external_builds": 1,
+   "primary_external_configures": 1,
+   "relocations": 1
+  },
+  "graphics_nested_seconds": {
+   "positive": {
+    "diagnostic": 0.011609,
+    "game": 0.286237
+   },
+   "withheld-input": {
+    "diagnostic": 0.012015,
+    "game": 0.100879
+   },
+   "wrong-diagnostic-marker": {
+    "diagnostic": 0.000236,
+    "game": 0.0
+   },
+   "wrong-diagnostic-pixel": {
+    "diagnostic": 0.011623,
+    "game": 0.0
+   },
+   "wrong-pixel": {
+    "diagnostic": 0.011573,
+    "game": 0.081245
+   },
+   "wrong-semantic": {
+    "diagnostic": 0.011528,
+    "game": 0.081373
+   }
+  },
+  "nesting": "wrapper child times are contained in wrapper stages; stages are contained in total wall time",
+  "relocation_seconds": 0.000136,
+  "total_wall_seconds": 14.664181
+ },
+ "counted_unit": "one invocation of the N-b command in 18-BACKGROUND-PREFLIGHT.md",
+ "ctest_timeout_seconds": 45,
+ "graphics_public_status": "pass",
+ "headroom": {
+  "formula": "N-b installed_consumer wall x (20.84 / 15.60, v1.2 sanitizer/native) x (41.63 / 32.34, Phase 17 loaded/quiet)",
+  "label": "inference",
+  "native_installed_consumer_seconds": 14.73,
+  "phase14_native_installed_consumer_seconds": 15.53,
+  "proceed": true,
+  "sanitizer_contended_installed_consumer_seconds": 25.33,
+  "stop_threshold_seconds": 36
+ },
+ "installed_consumer_internal_seconds": 14.664181,
+ "installed_report_sha256": "47213f86125f0a40b8f8d4bb5d5885bce50fe2b4c6e71b6979913bf23cad4406",
+ "internal_deadline_seconds": 40,
+ "invocation": {
+  "ctest_exit": 0,
+  "ctest_wall_seconds": 16.38,
+  "end": "2026-11-25T20:41:36Z",
+  "listed_tests": 7,
+  "load_average_after": [
+   8.47,
+   14.59,
+   22.6
+  ],
+  "load_average_before": [
+   9.02,
+   15.0,
+   22.89
+  ],
+  "parallel": 1,
+  "preflight_binding": "fresh: 16 files",
+  "process_check_after": "clean",
+  "process_check_before": "clean",
+  "start": "2026-11-25T20:41:20Z"
+ },
+ "mode": "native",
+ "original_game_status": "pass",
+ "plan": "18-06",
+ "run_id": "850b0456b9254c358f6d1ffbe3a535af",
+ "schema_version": 1,
+ "stage": "N-b",
+ "stages_seconds": {
+  "appkit_background": 2.329692,
+  "archive_symbols": 0.023931,
+  "audio_no_drain": 0.012318,
+  "audio_positive": 0.219124,
+  "audio_withheld_input": 0.152499,
+  "audio_wrong_metadata": 0.002528,
+  "audio_wrong_sample": 0.217935,
+  "build": 2.038837,
+  "configure": 0.481146,
+  "execute": 0.042606,
+  "failed_child": 0.018,
+  "fixture_malformed": 0.008765,
+  "fixture_missing": 0.008415,
+  "fixture_oversized": 0.0082,
+  "fixture_truncated": 0.008446,
+  "graphics_positive": 0.300904,
+  "graphics_withheld_input": 0.115836,
+  "graphics_wrong_diagnostic_marker": 0.002948,
+  "graphics_wrong_diagnostic_pixel": 0.0147,
+  "graphics_wrong_pixel": 0.095729,
+  "graphics_wrong_semantic": 0.095849,
+  "install": 0.033975,
+  "missing_archive_configure": 0.270364,
+  "missing_child": 0.002037,
+  "missing_config_configure": 0.263437,
+  "missing_copy_appkit_background_smoke_m_configure": 0.437696,
+  "missing_copy_appkit_host_h_build": 0.406092,
+  "missing_copy_appkit_host_h_configure": 0.483491,
+  "missing_copy_appkit_host_m_configure": 0.433865,
+  "missing_header_appkit_background_smoke": 0.418296,
+  "missing_header_configure": 0.75279,
+  "missing_header_installed-consumer": 0.12147,
+  "missing_header_installed_audio_consumer": 0.119086,
+  "missing_header_installed_graphics_consumer": 0.113736,
+  "missing_header_original_game_contract": 0.123874,
+  "missing_header_virtuasaturn-appkit": 0.747244,
+  "no_smpc_input": 0.008769,
+  "original_game": 1.118546,
+  "private_output": 0.018564,
+  "restored_archive": 0.038345,
+  "restored_config": 0.03753,
+  "restored_header": 0.043528,
+  "restored_package_build": 2.213375,
+  "restored_package_configure": 0.071161,
+  "wrong_diagnostic_expectation": 0.010675,
+  "wrong_expectation": 0.089377,
+  "wrong_smpc_pixel": 0.009181,
+  "wrong_smpc_report": 0.008844
+ },
+ "status": "pass",
+ "tests": [
+  {
+   "name": "installed_consumer",
+   "passed": true,
+   "seconds": 14.73
+  },
+  {
+   "name": "installed_copy_contract",
+   "passed": true,
+   "seconds": 0.32
+  },
+  {
+   "name": "installed_graphics_contract",
+   "passed": true,
+   "seconds": 0.06
+  },
+  {
+   "name": "original_audio_game_contract",
+   "passed": true,
+   "seconds": 1.07
+  },
+  {
+   "name": "installed_audio_contract",
+   "passed": true,
+   "seconds": 0.06
+  },
+  {
+   "name": "original_game_contract",
+   "passed": true,
+   "seconds": 0.06
+  },
+  {
+   "name": "appkit_background_smoke",
+   "passed": true,
+   "seconds": 0.06
+  }
+ ]
+}
