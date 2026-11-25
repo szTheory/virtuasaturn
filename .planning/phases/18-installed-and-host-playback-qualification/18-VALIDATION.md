@@ -1,9 +1,9 @@
 ---
 phase: "18"
 slug: "installed-and-host-playback-qualification"
-status: draft
+status: validated
 nyquist_compliant: true
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-11-25"
 ---
 
@@ -36,25 +36,25 @@ created: "2026-11-25"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command (abridged) | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|------------------------------|-------------|--------|
-| 18-01-01 | 01 | 1 | AUD-13 | T-18-01, T-18-03, T-18-04 | ring/index bounds; scratch sized from profile info; headless only | tracer: header + C contract + CTest | configure + build `B` target; ctest `-R '^host_audio_sink_contract$'` | ❌ W0 (audio_sink.h, contract created here) | ⬜ pending |
-| 18-01-02 | 01 | 1 | AUD-13 | T-18-01..03 | overrun/underrun controls; NOT_READY retry; float round trip; text pins | C contract (TDD) + sanitizer binary | ctest `-R '^host_audio_sink_contract$'` in `B`; `S` binary under `/usr/bin/time -p` without sanitizer lines | ✅ after 18-01-01 | ⬜ pending |
-| 18-02-01 | 02 | 2 | AUD-14 | T-18-05, T-18-06, T-18-07 | three lock groups (vs_build_tree, vs_sh2_tracer, vs_appkit_process); strict registry decode | CTest registry + Python | json-v1 lock-set check in `B`; ctest `-R '^qualification_evidence_contract$'` | ✅ (existing test, new method) | ⬜ pending |
-| 18-02-02 | 02 | 2 | AUD-14 | T-18-05, T-18-08 | lock probe proves serialization; random-order runs detect missing locks; AppKit-OFF trees only; no canonical run | measurement record | scratch CTest lock probe (`-j2`); HX serial, `-j2`, `-j3`, `-j4`, 2x `-j4 --schedule-random` in `S`; serial, `-j2`, `-j3` in `B`; projection from measured `-j(N-1)` walls plus read-only v1.2 evidence; record check of evidence/headless-parallel.json | ❌ W0 (record created here) | ⬜ pending |
-| 18-03-01 | 03 | 3 | AUD-12 | T-18-09..11 | bounded image read; O_EXCL output; strict child decode | tracer: dev consumer + harness | build `B` target installed_audio_consumer; `installed_consumer.py --audio-public-only` pcm sha256 == Phase 17 literal | ❌ W0 (audio_consumer.c created here) | ⬜ pending |
-| 18-03-02 | 03 | 3 | AUD-12 | T-18-11, T-18-12 | exact control codes; literal drift control with mutations | consumer + harness + Python | `--audio-public-only` five codes in `B`; ctest `-R '^qualification_evidence_contract$'`; same harness in `S` | ✅ after 18-03-01 | ⬜ pending |
-| 18-04-01 | 04 | 4 | AUD-13 | T-18-13, T-18-14 | fixed manual-mode order; no microphone-side node | compile-only AppKit-ON + source order check | configure `NB` (check.py args); build 3 AppKit targets; order check; input-node count 0 over comment-stripped code | ✅ | ⬜ pending |
-| 18-04-02 | 04 | 4 | AUD-13 | T-18-15, T-18-16 | live refused before image read and NSApplication with a unique stderr marker; bounded render/capture | compile-only + source order check | build `NB` and `SB` AppKit targets; main.m refusal-order and `audio_live_refused` marker check | ✅ | ⬜ pending |
-| 18-04-03 | 04 | 4 | AUD-12, AUD-13 | T-18-17 | closed copy list; over-cap payload reportable; cap raised only by measured need; above 262,144 stops for the owner | reader-only inventory + HX | in-process over-cap control (`inventory_report` with TOTAL_CAP 1); `--inventory-only` cap rule; py_compile; full HX in `B` | ✅ | ⬜ pending |
-| 18-05-01 | 05 | 5 | AUD-13 | T-18-18..21 | policy postcondition before observation; swizzles refuse; probe offset/error recorded, not gated | headless sanitizer + compile-only + runner self-test | `host_audio_sink_contract` (with `reference_helper`) in `B` via ctest and `S` binary direct; build smoke in `NB`/`SB`; `appkit_audio_runner.py --self-test` (no AppKit child) | ❌ W0 (smoke, runner, audio_reference.h created here) | ⬜ pending |
-| 18-05-02 | 05 | 5 | AUD-13 | T-18-20..22 | refusals carry `--image` and a background flag and need the refusal marker; child deadlines 16.5 s < overall 18 s < TIMEOUT 20; atomic record | registry + self-test | `ctest -N -R '^appkit_audio_smoke$'` in `NB`; json-v1 shows no fixture, TIMEOUT 20, lock exactly vs_appkit_process and installed_consumer holding vs_build_tree + vs_appkit_process; self-test | ✅ after 18-05-01 | ⬜ pending |
-| 18-05-03 | 05 | 5 | AUD-13 | T-18-18, T-18-19, T-18-23 | **native N-a**, once, background-only; approval basis and observation coverage documented | AppKit offline-render host test | freshness `--check`; `-N`; `pgrep -x` checks; `ctest --test-dir NB -R '^appkit_audio_smoke$'` once; retained-record check | ❌ W0 (preflight, freshness script created here) | ⬜ pending |
-| 18-06-01 | 06 | 6 | AUD-12 | T-18-24..26 | closed copy; digest tie fails closed | reader-only + registry | py_compile; `--inventory-only`; json-v1 shows DEPENDS containing original_audio_game_contract, FIXTURES_REQUIRED containing installed_route, lock vs_build_tree on installed_audio_contract | ✅ | ⬜ pending |
-| 18-06-02 | 06 | 6 | AUD-12 | T-18-24, T-18-25 | synthetic audio evidence mutations; digest-tie unit | Python offline + HX | `python3 -B tests/installed_copy_contract.py`; full HX in `B` (32) | ✅ | ⬜ pending |
-| 18-06-03 | 06 | 6 | AUD-12 | T-18-27 | **native N-b**, once, serial, background-only; 40 s deadline headroom recorded | installed/relocated route | freshness `--check`; `-N` (7 tests); `pgrep -x`; `ctest --test-dir NB -j1 -R <7 names>` once; normalized summary check | ✅ | ⬜ pending |
-| 18-07-01 | 07 | 7 | AUD-12..AUD-14 | T-18-28, T-18-29 | REQUIRED equals registry (40 on Darwin, additions only); deadline unchanged | Python + record re-parse | registry sync `[]` for `B` and `NB`; cost_record unit; installed_graphics_public guard; ctest `-R '^(audio_profile_contract\|audio_oracle_self_check)$'` | ✅ | ⬜ pending |
-| 18-07-02 | 07 | 7 | AUD-14 | T-18-30..32 | **native N-c then N-d**, once each, sequential; over 58 s = AUD-14 unmet, stop for owner | canonical checks | HX `-j N` in `B` and `S` (timed); protected-path diff; freshness; `-N`; `pgrep -x`; `./scripts/check.sh`; `./scripts/check.sh --sanitize`; evidence/N-c and evidence/N-d record check | ✅ | ⬜ pending |
-| 18-08-01 | 08 | 8 | AUD-14 | T-18-34, T-18-35 | retained copies byte-identical; no private paths | records gate | sha256 equality vs evidence/N-c, N-d; README present; path gate | ❌ W0 (v1.3-evidence created here) | ⬜ pending |
-| 18-08-02 | 08 | 8 | AUD-12..AUD-14 | T-18-33 | additions-only qualification; unobserved list stated | docs gate | heading present; numstat additions-only; `## For verification` present; record re-parse | ✅ | ⬜ pending |
+| 18-01-01 | 01 | 1 | AUD-13 | T-18-01, T-18-03, T-18-04 | ring/index bounds; scratch sized from profile info; headless only | tracer: header + C contract + CTest | configure + build `B` target; ctest `-R '^host_audio_sink_contract$'` | ❌ W0 (audio_sink.h, contract created here) | ✅ green |
+| 18-01-02 | 01 | 1 | AUD-13 | T-18-01..03 | overrun/underrun controls; NOT_READY retry; float round trip; text pins | C contract (TDD) + sanitizer binary | ctest `-R '^host_audio_sink_contract$'` in `B`; `S` binary under `/usr/bin/time -p` without sanitizer lines | ✅ after 18-01-01 | ✅ green |
+| 18-02-01 | 02 | 2 | AUD-14 | T-18-05, T-18-06, T-18-07 | three lock groups (vs_build_tree, vs_sh2_tracer, vs_appkit_process); strict registry decode | CTest registry + Python | json-v1 lock-set check in `B`; ctest `-R '^qualification_evidence_contract$'` | ✅ (existing test, new method) | ✅ green |
+| 18-02-02 | 02 | 2 | AUD-14 | T-18-05, T-18-08 | lock probe proves serialization; random-order runs detect missing locks; AppKit-OFF trees only; no canonical run | measurement record | scratch CTest lock probe (`-j2`); HX serial, `-j2`, `-j3`, `-j4`, 2x `-j4 --schedule-random` in `S`; serial, `-j2`, `-j3` in `B`; projection from measured `-j(N-1)` walls plus read-only v1.2 evidence; record check of evidence/headless-parallel.json | ❌ W0 (record created here) | ✅ green |
+| 18-03-01 | 03 | 3 | AUD-12 | T-18-09..11 | bounded image read; O_EXCL output; strict child decode | tracer: dev consumer + harness | build `B` target installed_audio_consumer; `installed_consumer.py --audio-public-only` pcm sha256 == Phase 17 literal | ❌ W0 (audio_consumer.c created here) | ✅ green |
+| 18-03-02 | 03 | 3 | AUD-12 | T-18-11, T-18-12 | exact control codes; literal drift control with mutations | consumer + harness + Python | `--audio-public-only` five codes in `B`; ctest `-R '^qualification_evidence_contract$'`; same harness in `S` | ✅ after 18-03-01 | ✅ green |
+| 18-04-01 | 04 | 4 | AUD-13 | T-18-13, T-18-14 | fixed manual-mode order; no microphone-side node | compile-only AppKit-ON + source order check | configure `NB` (check.py args); build 3 AppKit targets; order check; input-node count 0 over comment-stripped code | ✅ | ✅ green |
+| 18-04-02 | 04 | 4 | AUD-13 | T-18-15, T-18-16 | live refused before image read and NSApplication with a unique stderr marker; bounded render/capture | compile-only + source order check | build `NB` and `SB` AppKit targets; main.m refusal-order and `audio_live_refused` marker check | ✅ | ✅ green |
+| 18-04-03 | 04 | 4 | AUD-12, AUD-13 | T-18-17 | closed copy list; over-cap payload reportable; cap raised only by measured need; above 262,144 stops for the owner | reader-only inventory + HX | in-process over-cap control (`inventory_report` with TOTAL_CAP 1); `--inventory-only` cap rule; py_compile; full HX in `B` | ✅ | ✅ green |
+| 18-05-01 | 05 | 5 | AUD-13 | T-18-18..21 | policy postcondition before observation; swizzles refuse; probe offset/error recorded, not gated | headless sanitizer + compile-only + runner self-test | `host_audio_sink_contract` (with `reference_helper`) in `B` via ctest and `S` binary direct; build smoke in `NB`/`SB`; `appkit_audio_runner.py --self-test` (no AppKit child) | ❌ W0 (smoke, runner, audio_reference.h created here) | ✅ green |
+| 18-05-02 | 05 | 5 | AUD-13 | T-18-20..22 | refusals carry `--image` and a background flag and need the refusal marker; child deadlines 16.5 s < overall 18 s < TIMEOUT 20; atomic record | registry + self-test | `ctest -N -R '^appkit_audio_smoke$'` in `NB`; json-v1 shows no fixture, TIMEOUT 20, lock exactly vs_appkit_process and installed_consumer holding vs_build_tree + vs_appkit_process; self-test | ✅ after 18-05-01 | ✅ green |
+| 18-05-03 | 05 | 5 | AUD-13 | T-18-18, T-18-19, T-18-23 | **native N-a**, once, background-only; approval basis and observation coverage documented | AppKit offline-render host test | freshness `--check`; `-N`; `pgrep -x` checks; `ctest --test-dir NB -R '^appkit_audio_smoke$'` once, then once more on the owner-approved renewal after the first run failed on a test defect (18-08: row amended); retained-record check | ❌ W0 (preflight, freshness script created here) | ✅ green (renewed run; first run ❌ red, retained in evidence/N-a/run-1-failed/) |
+| 18-06-01 | 06 | 6 | AUD-12 | T-18-24..26 | closed copy; digest tie fails closed | reader-only + registry | py_compile; `--inventory-only`; json-v1 shows DEPENDS containing original_audio_game_contract, FIXTURES_REQUIRED containing installed_route, lock vs_build_tree on installed_audio_contract | ✅ | ✅ green |
+| 18-06-02 | 06 | 6 | AUD-12 | T-18-24, T-18-25 | synthetic audio evidence mutations; digest-tie unit | Python offline + HX | `python3 -B tests/installed_copy_contract.py`; full HX in `B` (32) | ✅ | ✅ green |
+| 18-06-03 | 06 | 6 | AUD-12 | T-18-27 | **native N-b**, once, serial, background-only; 40 s deadline headroom recorded | installed/relocated route | freshness `--check`; `-N` (7 tests); `pgrep -x`; `ctest --test-dir NB -j1 -R <7 names>` once; normalized summary check | ✅ | ✅ green |
+| 18-07-01 | 07 | 7 | AUD-12..AUD-14 | T-18-28, T-18-29 | REQUIRED equals registry (40 on Darwin, additions only); deadline unchanged | Python + record re-parse | registry sync `[]` for `B` and `NB`; cost_record unit; installed_graphics_public guard; ctest `-R '^(audio_profile_contract\|audio_oracle_self_check)$'` | ✅ | ✅ green |
+| 18-07-02 | 07 | 7 | AUD-14 | T-18-30..32 | **native N-c then N-d**, once each, sequential; over 58 s = AUD-14 unmet, stop for owner | canonical checks | HX `-j N` in `B` and `S` (timed); protected-path diff; freshness; `-N`; `pgrep -x`; `./scripts/check.sh`; `./scripts/check.sh --sanitize`; evidence/N-c and evidence/N-d record check | ✅ | ✅ green |
+| 18-08-01 | 08 | 8 | AUD-14 | T-18-34, T-18-35 | retained copies byte-identical; no private paths | records gate | sha256 equality vs evidence/N-c, N-d; README present; path gate | ❌ W0 (v1.3-evidence created here) | ✅ green |
+| 18-08-02 | 08 | 8 | AUD-12..AUD-14 | T-18-33 | additions-only qualification; unobserved list stated | docs gate | heading present; numstat additions-only; `## For verification` present; record re-parse | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -67,13 +67,13 @@ Sampling continuity: every task has an automated command; no three consecutive t
 
 ## Wave 0 Requirements
 
-- [ ] `src/host/macos/audio_sink.h`, `tests/host_audio_sink_contract.c` and the `host_audio_sink_contract` CTest — AUD-13 (18-01)
-- [ ] RESOURCE_LOCK groups, `test_resource_lock_groups`, `evidence/headless-parallel.json` — AUD-14 (18-02)
-- [ ] `tests/installed/audio_consumer.c`, dev target, `audio_public`/`validate_audio`, `test_audio_consumer_literal_drift` — AUD-12 (18-03)
-- [ ] `tests/appkit_audio_smoke.m`, `tests/appkit_audio_runner.py`, `tests/audio_reference.h` (+ `reference_helper` case), the `appkit_audio_smoke` CTest, `18-BACKGROUND-PREFLIGHT.md`, `preflight_fresh.py` — AUD-13 (18-05)
-- [ ] `installed_audio_contract` CTest and `--validate audio` digest tie — AUD-12 (18-06)
-- [ ] `scripts/check.py` REQUIRED (40 on Darwin), identities, `-j N` and cost-record updates (18-07 only)
-- [ ] `.planning/milestones/v1.3-evidence/` and the qualification delta (18-08)
+- [x] `src/host/macos/audio_sink.h`, `tests/host_audio_sink_contract.c` and the `host_audio_sink_contract` CTest — AUD-13 (18-01)
+- [x] RESOURCE_LOCK groups, `test_resource_lock_groups`, `evidence/headless-parallel.json` — AUD-14 (18-02)
+- [x] `tests/installed/audio_consumer.c`, dev target, `audio_public`/`validate_audio`, `test_audio_consumer_literal_drift` — AUD-12 (18-03)
+- [x] `tests/appkit_audio_smoke.m`, `tests/appkit_audio_runner.py`, `tests/audio_reference.h` (+ `reference_helper` case), the `appkit_audio_smoke` CTest, `18-BACKGROUND-PREFLIGHT.md`, `preflight_fresh.py` — AUD-13 (18-05)
+- [x] `installed_audio_contract` CTest and `--validate audio` digest tie — AUD-12 (18-06)
+- [x] `scripts/check.py` REQUIRED (40 on Darwin), identities, `-j N` and cost-record updates (18-07 only)
+- [x] `.planning/milestones/v1.3-evidence/` and the qualification delta (18-08)
 
 No framework install: CTest, Python 3 stdlib, the system AppKit/AVFAudio frameworks and the existing SH-2 binutils tree are present.
 
@@ -91,7 +91,9 @@ For verification (surfaced in 18-08-SUMMARY.md `## For verification`): the nativ
 - [x] No watch-mode flags
 - [x] Feedback latency < 60s (per-task commands are quick subsets; one-time gates and native stages are labeled)
 - [x] `nyquist_compliant: true` set in frontmatter
-- [ ] Per-task map rows match the commands run (18-08 Task 2)
-- [ ] Phase gates green and native stages N-a..N-d passed or dispositioned (18-07 Task 2)
+- [x] Per-task map rows match the commands run (18-08 Task 2; one row amended, 18-05-03)
+- [x] Phase gates green and native stages N-a..N-d passed or dispositioned (18-07 Task 2)
 
-**Approval:** pending
+**Approval:** validated 2026-11-25 (18-08).
+
+Basis: every gate passed and every native stage N-a..N-d passed. N-a passed on the one owner-approved renewed run: its first run failed on two defects in the test itself, got its one bounded diagnosis and stopped for the owner decision "Fix test, one more run" (AUTONOMY.md, 2026-11-25). Both N-a records are retained, and the failed run does not count as passing. N-b passed 7/7 serially in 16.38 s. N-c passed 40/40 in 21.31 s and N-d passed 40/40 in 43.38 s, once each under the unchanged 58 s deadline, so AUD-14 is observed met. No stage was recorded unobserved for desktop-service access. Every Phase 18 native allowance is consumed. Speaker audibility, hardware accuracy and sound-CPU behavior remain unobserved (docs/qualification.md, Phase 18 delta).

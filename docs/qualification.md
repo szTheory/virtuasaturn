@@ -930,3 +930,382 @@ Not run: the canonical native `./scripts/check.sh` and `scripts/check.py`,
 installed_* and AppKit checks (AGENTS.md headless boundary). Phase 18 owns
 them, with the 58 s canonical deadline as its stop condition and the Phase 17
 stage costs in 17-05-SUMMARY.md as its baseline.
+
+## Phase 18 installed and host playback delta
+
+Phase 18 closes v1.3 (AUD-12, AUD-13 and AUD-14). Every observation below is a
+software predicate. Native execution stayed inside the owner's 2026-11-25
+approval in [AUTONOMY.md](../.planning/AUTONOMY.md). That approval is
+background-only: Prohibited, windowless policy verified by its actual
+postcondition before any observation, no speaker output, no focus change,
+bounded time and one bounded diagnosis per failure. The native commands, their
+preflight and the N-a diagnosis are in the
+[background preflight](../.planning/phases/18-installed-and-host-playback-qualification/18-BACKGROUND-PREFLIGHT.md).
+The two canonical records are retained in
+[`.planning/milestones/v1.3-evidence/`](../.planning/milestones/v1.3-evidence/README.md).
+
+### New owners
+
+The three new tests are in the canonical `scripts/check.py` REQUIRED set from
+Phase 18. The set now has 40 names on Darwin and 38 elsewhere, and no name was
+removed. Their owner rows are in the [audio profile record](audio-profile.md)'s
+preservation map.
+
+- `host_audio_sink_contract` (headless C17, TIMEOUT 10). It runs 12 TAP cases
+  on real profile-5 instances against the header-only sink
+  `src/host/macos/audio_sink.h`. The cases cover:
+  - the 512-frame SPSC ring, ten counters and their identities
+    (produced = enqueued + overrun);
+  - a drain after every advance, with one VS_NOT_READY retry (both the
+    recovered and the refused branch);
+  - zero-filling int16 and planar float32 pulls, and an exact
+    int16-float32-int16 round trip for all 65,536 values;
+  - overrun and underrun controls that move, and reset with frames pending;
+  - byte equality with a reference instance advanced in regular 4,096-tick
+    steps;
+  - the per-profile status text, pinned in bytes. Profiles 3 and 4 are
+    unchanged, and profile 5 has its own strings with no "silent".
+
+  The `reference_helper` case covers the shared reference path
+  `tests/audio_reference.h`. The `host_input_order` case is a headless replica
+  of the host pace loop against the core's 16-slot input queue. It refuses the
+  pre-fix input order and passes the corrected one.
+- `appkit_audio_smoke` (native AppKit, TIMEOUT 20, `RESOURCE_LOCK
+  vs_appkit_process`, no fixture). `tests/appkit_audio_runner.py` launches the
+  `tests/appkit_audio_smoke.m` children and writes a schema-1 `appkit-audio`
+  record.
+  - **Probe child.** It drives AVAudioEngine manual offline rendering with its
+    own source node and no host. It records the call order: source node, init,
+    enable offline, attach, main mixer, connect, start. There are 343 renders
+    over request sizes 1 to 512, each Success with exact frameLength. The sum
+    of frameLength, the sample time and the source-block frames are each
+    32,768. The int16 round trip has a leading offset of 0 and a max error of
+    0 LSB, and every block runs on the main thread. A 513-frame render and a
+    render before start are refused.
+  - **Main child.** `VSAppKitHost` on profile 5 runs the Phase 17 fork image
+    and schedule for 80 callbacks, to 5,242,880 ticks. produced, enqueued,
+    pulled, source frames, engine frames, engine sample time and the core's
+    frame id all equal 10,240. Overrun, underrun, NOT_READY and pending are 0.
+    The pulled bytes equal a test-owned reference instance on a different
+    partition and the pinned Phase 17 sha256. The engine output equals the
+    pulled stream after a leading offset of 0, with a max error of 0 LSB.
+    The underrun and overrun controls move. Profiles 3 and 4 show the
+    byte-identical text with no engine, and profile 5 shows the offline text.
+    A wrong digest fails `audio_digest_mismatch`, and a wrong peak fails
+    `audio_counter_identity`.
+  - **Other children.** The production launch (`--profile audio
+    --automation-background --close-after .2`) exits 0. Three `--audio-live`
+    refusals, each with a valid image and a background flag, exit 1 with the
+    `audio_live_refused` stderr marker. The synthetic children classify as
+    malformed, timeout and crash.
+  - **Safety, in every native run of the smoke.** Policy is 2 (Prohibited)
+    before, after and at the end, with request_returned false. The nine unsafe
+    counters are 0. There are 3 engine inits and 3 manual-mode enables, with
+    0 realtime starts, 0 live engines, 0 getter touches before enable and
+    0 input-node touches.
+- `installed_audio_contract` (validator only, TIMEOUT 15, `FIXTURES_REQUIRED
+  installed_route`, `DEPENDS original_audio_game_contract`, `RESOURCE_LOCK
+  vs_build_tree`). It validates the installed report's audio component. It ties
+  the PCM sha256 to the `audio-digest.json` that `original_audio_game_contract`
+  writes in the same invocation, with the pinned literal and the image identity
+  as cross-checks. An absent, oversized, malformed or duplicate-key digest file
+  fails closed as `audio_digest_tie`.
+
+  The installed route it reads (`installed_consumer`) copies
+  `tests/installed/audio_consumer.c` and the 9,024-byte audio image. It builds
+  `installed_audio_consumer` against the relocated package and shares the one
+  install, relocation, primary configure and build with the graphics route.
+  Its five children give exact records. The positive gives `none`, with 10,240
+  frames, 544 nonzero, peak 16,256, 17 checkpoints, 4 refusals, a 3,584-frame
+  irregular prefix and 40,960 PCM bytes with sha256 `12e55fe4…8c997b`. The
+  controls give `audio_metadata`, `audio_sample`, `audio_cue_window` and
+  `fifo_full`.
+
+### Native stages
+
+The counted unit is one invocation of a command written in the preflight before
+it ran, whatever its outcome. Before each stage these checks ran:
+
+- a fresh source binding (`preflight_fresh.py --check`, 16 files);
+- the exact `ctest -N` listing;
+- the exact-name process check, before and after;
+- read-only access checks: `sandbox_check` 0, graphic session access, not
+  remote, and `launchctl managername` `Background`.
+
+Desktop-service access was available for every stage, so none was recorded
+unobserved.
+
+| Stage | Command | Result |
+|---|---|---|
+| N-a, first run | `ctest --test-dir build/native -R '^appkit_audio_smoke$' --output-on-failure --no-tests=error` | fail: ctest exit 8 after 0.53 s, `audio_main_child:fail:guest_time_or_fault`; safety held and the probe passed |
+| N-a, the one owner-approved renewed run | the same command | pass in 3.02 s (runner 2.88 s), at a load average of about 48 |
+| N-b | `ctest --test-dir build/native -j1` over the seven installed-route tests | pass 7/7 in 16.38 s; installed_consumer 14.73 s (internal 14.66 of 40), against 15.53 for v1.2 native |
+| N-c | `./scripts/check.sh` | pass 40/40 in 21.31 s |
+| N-d | `./scripts/check.sh --sanitize`, only after N-c passed | pass 40/40 in 43.38 s |
+
+N-b's seven tests are original_audio_game_contract, installed_consumer,
+installed_audio_contract, installed_copy_contract, installed_graphics_contract,
+original_game_contract and the appkit_background_smoke validator.
+
+**N-a first run and its one diagnosis.** The host and engine path were not at
+fault. The smoke had two defects:
+
+1. It pre-scheduled all 16 Phase 17 events, which fills
+   `VS_SHARED_INPUT_CAPACITY` (16). The host's own `{tick 0, buttons 0}` then
+   became a 17th event, and admission failed at tick 0.
+2. `engine_frames_equal_pulled` was boxed from a C comparison and serialized as
+   integer `1`, which the runner's `is True` gate refuses.
+
+The plan stopped. The owner chose "Fix test, one more run" (AUTONOMY.md,
+2026-11-25). The test-only fix (835a535) has three parts:
+
+- the host now runs to the schedule start before the 16 events are admitted at
+  their exact timestamps;
+- every boolean record field goes through `flag()`, and a runner self-test lint
+  checks this;
+- the input order is reproduced headlessly in `host_input_order`, including
+  under ASan/UBSan.
+
+The preflight was then re-bound, and the renewed run passed every gate. Both
+records are kept in the phase directory, under `evidence/N-a/run-1-failed/` and
+`evidence/N-a/`. The failed run does not count as passing.
+
+### Canonical stage costs
+
+The records are `native.json` and `sanitize.json` in
+`.planning/milestones/v1.3-evidence/`. The v1.2 columns are the final schema-3
+acceptance above. Nested times are included in their parents and must not be
+added to the wall time. These check durations are not emulator performance
+claims.
+
+| Native seconds | v1.3 (N-c) | v1.2 final |
+|---|---:|---:|
+| Canonical wall (deadline 58) | 21.313860 | 37.726056 |
+| Configure | 0.355566 | 0.475974 |
+| Build | 1.103703 | 5.354023 |
+| CTest wall | 19.803666 | 31.851275 |
+| Per-test sum | 37.414188 | serial |
+| Final validation | 0.015904 | 0.012703 |
+| CTest N / CPU count | 4 / 18 | serial |
+| Load average (1 min) before / after CTest | 11.80 / 11.05 | not recorded |
+| Critical-path test | installed_consumer 17.8831 | not recorded |
+| Installed harness, internal of 40 (nested) | 17.825920 | 15.532012 |
+| Install / relocation (nested) | 0.037276 / 0.000224 | 0.038269 / 0.000183 |
+| External configure / build (nested) | 0.777725 / 3.587012 | 0.647665 / 2.275761 |
+| Graphics / audio positive (nested) | 0.491998 / 0.823927 | 0.581899 / none |
+| Legacy / background wrapper (nested) | 1.450387 / 2.289153 | 1.536458 / 2.903493 |
+| appkit_audio_smoke | 1.74 | none |
+| Required tests | 40 | 31 |
+
+| ASan/UBSan seconds | v1.3 (N-d) | v1.2 final |
+|---|---:|---:|
+| Canonical wall (deadline 58) | 43.383475 | 50.373188 |
+| Configure | 0.324986 | 0.279031 |
+| Build | 7.217065 | 0.694031 |
+| CTest wall | 35.793134 | 49.329055 |
+| Per-test sum | 94.912219 | serial |
+| Final validation | 0.014200 | 0.019685 |
+| CTest N / CPU count | 4 / 18 | serial |
+| Load average (1 min) before / after CTest | 9.42 / 10.97 | not recorded |
+| Critical-path test | installed_consumer 32.3413 | not recorded |
+| Installed harness, internal of 40 (nested) | 32.264688 | 20.782804 |
+| Install / relocation (nested) | 0.052271 / 0.000217 | 0.043271 / 0.000163 |
+| External configure / build (nested) | 0.830501 / 4.544987 | 0.459786 / 1.963952 |
+| Graphics / audio positive (nested) | 1.818948 / 1.687882 | 1.432551 / none |
+| Legacy / background wrapper (nested) | 5.066595 / 3.786328 | 4.360423 / 4.006349 |
+| appkit_audio_smoke | 3.43 | none |
+| Required tests | 40 | 31 |
+
+**Setup per mode.** Each mode keeps one install, one relocation, one primary
+external configure and one primary external build. There are 8 configure and
+3 build probes, six graphics and five audio children, one legacy wrapper and
+one native wrapper. The copy actual is 260,278 of 262,144 aggregate bytes, with
+65,536 per file.
+
+**Critical path.** The ctest wall is the `vs_appkit_process` chain:
+installed_consumer, then appkit_audio_smoke.
+
+- Native: 17.88 + 1.74 = 19.62 s, against a 19.80 s wall.
+- Sanitizer: 32.34 + 3.43 = 35.77 s, against 35.79 s.
+
+**Headroom (observation).** Under `-j 4` the sanitizer installed_consumer used
+32.26 s of its 40 s internal deadline (81 %), leaving 7.74 s. That is above the
+18-06 inference of 25.33 s and the 18-02 contended inference of 31.72 s. No
+bound changed. The change trigger: an internal time above 36 s in a later
+canonical run goes to the owner.
+
+**Projection against observation.** The 18-02 projection was inference from
+AppKit-OFF headless walls plus read-only v1.2 costs. It gave 31.18 s for the
+sanitizer and 28.37 s for native, against the observed 43.38 s and 21.31 s.
+Most of the 12.2 s sanitizer gap is two inputs:
+
+- the build stage: 7.22 s observed, against the 0.69 s input;
+- the contended installed_consumer: 32.34 s observed, against the 20.84 s plus
+  3.8 s input.
+
+**Temporary-directory churn (inference).** A spurious `copy_changed` from
+`$TMPDIR` churn under `-j` has an estimated residual risk of about 0.2 % per
+canonical run. That figure comes from a throwaway headless probe: 5 of 31,876
+calls on the native tree and 7 of 130,804 on the sanitizer tree. The risk was
+accepted, and it did not occur.
+
+### Lever and coverage dispositions
+
+These come from `evidence/headless-parallel.json` (18-02, AppKit-OFF trees
+only) and from 18-07.
+
+- **`ctest -j N`: applied.** N = min(4, CPU count) = 4. The rule passed: the
+  sanitizer -j4/-j3 ratio was 8.84/11.25 = 0.786, within 0.85, and the
+  contended installed inference was 31.72 s, within 34 s. Serial remains the
+  documented fallback.
+- **Graphics Debug twin: rejected.** Dropping it would reduce coverage, and it
+  was never taken on a projection (corrections_2). `installed_graphics_public`
+  stays registered and REQUIRED.
+- **Sanitizer `-O1`: held.** It would change the canonical Debug meaning and
+  the core flags identity.
+- **Installed partition: prefix only,** by design (D-08).
+- **Shared v1.2 runs: rejected,** because the graphics and audio schedules
+  differ. **Python launch merges: rejected,** because they save under 0.2 s.
+- **CMake build parallelism: deferred.** The trigger is a canonical build stage
+  above 8 s; N-d's was 7.22 s.
+
+**Lock groups.** There are three:
+
+- `vs_build_tree`: installed_consumer, qualification_evidence_contract,
+  installed_copy_contract, installed_graphics_contract, original_game_contract,
+  appkit_background_smoke and installed_audio_contract;
+- `vs_sh2_tracer`: sh2_tracer_fixture_contract, headless_tracer_record and
+  direct_load_assembled;
+- `vs_appkit_process`: installed_consumer and appkit_audio_smoke.
+
+`test_resource_lock_groups` pins them against the json-v1 registry, with four
+mutation controls. A headless CTest 4.4.3 lock probe showed a shared lock
+serializes: 2.02 s locked against 1.02 s unlocked at `-j2`. CTest takes locks
+before it starts a process, so lock waits consume neither child deadlines nor
+TIMEOUTs. N-b ran serially (`-j1`).
+
+### Bounds
+
+**Copy cap.** The aggregate cap rose from 196,608 to 262,144 (4 × the per-file
+65,536) in 18-04. That was based on a measured payload of 229,097 bytes, over
+the old cap. The copied host now includes `audio_sink.h` (17,265 B), and
+`appkit_host.m`, `appkit_host.h`, `main.m` and the copied CMake grew
+(+15,097, +1,555, +624 and +85 B). In 18-06 the audio consumer and image
+would have taken the payload to 264,436 bytes. The cap was not raised again.
+Instead, `audio_consumer.c` was compacted: comments and whitespace only, with
+an identical comment-stripped token stream. The measured actual is 260,278
+bytes, leaving 1,866 B of headroom. The per-file cap of 65,536 is unchanged.
+
+**Unchanged bounds.**
+
+- the separate 58 s canonical deadline per mode (both deadline expressions in
+  `check.py` are byte-unchanged);
+- the installed harness's 40 s internal deadline and 45 s CTest TIMEOUT;
+- the background wrapper's 14 s overall deadline, inside the 15 s child
+  deadline the installed harness gives it;
+- every other Phase 14 child and output limit.
+
+**The new tests' own bounds.**
+
+- `host_audio_sink_contract`: TIMEOUT 10.
+- `appkit_audio_smoke`: TIMEOUT 20. Its child deadlines sum to 16.5 s (probe 3,
+  main 6, production 3, three refusals at 1 each, three synthetic children at
+  0.5 each), under the runner's 18 s overall deadline. The smoke's own alarms
+  are probe 2 s and main 5 s.
+- `installed_audio_contract`: TIMEOUT 15.
+- The five installed audio children: a 10 s deadline each, inside the unchanged
+  40 s internal deadline.
+
+### Requirement dispositions
+
+- **AUD-14 is met (observed).** Both canonical checks passed once each under
+  the unchanged 58 s deadline: native 21.31 s and ASan/UBSan 43.38 s. Stage
+  costs and dispositions are retained above and in
+  `.planning/milestones/v1.3-evidence/`, and the unobserved list is stated
+  below. Under D-11, AUD-14 would be unmet if the sanitizer wall exceeded
+  58 s. That did not happen, so no owner decision was needed.
+- **AUD-12** is observed natively through the installed/relocated route in N-b
+  and again inside N-c. It is observed under ASan/UBSan inside N-d.
+- **AUD-13** is observed natively in the renewed N-a and again inside N-c. It
+  is first observed under ASan/UBSan inside N-d.
+
+REQUIREMENTS.md is unchanged by this delta. The readings below are surfaced
+for owner acceptance at phase verification.
+
+### Requirement readings
+
+1. The offline claim is "documented manual-rendering contract + ordering proof
+   + zero realtime starts". Contact with system audio services or hardware
+   below the framework is not observable in process, and it stays unobserved.
+2. "Rendered frames equal produced frames" is shown with three independent
+   counters: the sum of frameLength, manualRenderingSampleTime and
+   source-block frames. Each equals produced and the core's frame id. They are
+   checked against a test-owned reference instance on a different partition,
+   with underrun and overrun controls that move. Lock-step rendering makes the
+   equality expected, which is why the reference and the controls exist.
+3. 44100 Hz is a nominal playback label, with no resampling. At the default
+   pace the core produces about 7,680 frames/s, so live playback would underrun
+   by design. The live path is owner-optional, refused in automation and
+   unobserved.
+4. Installed partition invariance is a prefix only, through 1,835,008 ticks
+   (3,584 frames). Full-schedule invariance stays with
+   `original_audio_game_contract`. This is an owner-visible tradeoff.
+5. `installed_audio_contract` DEPENDS on `original_audio_game_contract` for
+   the digest tie. The pinned literal and the image identity are cross-checks.
+6. The aggregate copy cap was raised to 262,144 on a measured payload of
+   229,097 bytes. The Phase 18 actual is 260,278. The per-file cap is
+   unchanged.
+7. The profile 3/4 text is pinned headless (`host_audio_sink_contract`) and at
+   runtime (`appkit_audio_smoke`), because the pin in
+   `appkit_host_integration.m` never runs.
+8. The `--audio-live` refusal is launched only with a valid image and a
+   background flag, and it is identified by its own stderr marker. The
+   profile-only branch is a source-order check and is never launched.
+9. The sanitized AppKit audio smoke was first observed in N-d (pass, 3.43 s).
+   Its non-AppKit parts, `audio_sink.h` and `tests/audio_reference.h`, ran
+   headless under ASan/UBSan first. N-a observed the native build: its first
+   run failed on two test defects, and the one owner-approved renewed run
+   passed. The smoke ran again inside N-c (pass, 1.74 s).
+10. Concurrency is capacity, not consolidation. N = 4 on 18 CPUs is recorded,
+    serial remains the documented fallback, and no coverage was removed to fit
+    the deadline.
+11. No native stage was recorded unobserved for desktop-service access. The one
+    failed stage was N-a's first run. Its one diagnosis: the smoke pre-filled
+    the 16-slot input queue, so the host's own tick-0 event overflowed it, and
+    a boxed comparison serialized as an integer. Both were test defects, and
+    the renewed run passed.
+12. N-b ran serially (`-j1`). Under `ctest -j N`, `RESOURCE_LOCK
+    vs_appkit_process` keeps the installed route's AppKit wrapper and
+    `appkit_audio_smoke` apart. This is proven by a headless CTest lock probe
+    and read-only registry checks. In N-c and N-d the two ran back to back as
+    the critical path.
+13. The coverage-reducing graphics-twin lever was rejected, and
+    `installed_graphics_public` remains. The projection was inference, from
+    measured AppKit-OFF headless walls plus read-only v1.2 costs. No
+    pre-consolidation canonical run happened, and no AppKit-ON tree was
+    measured or tested outside N-a to N-d.
+14. The probe's leading offset and int16 round-trip error are recorded
+    observations: offset 0 and 0 LSB in every native run. The engine-vs-pulled
+    comparison is bounded equality after the offset, with a bound of 1 LSB.
+    Every frame-count identity stays an exact gate.
+
+### Unobserved
+
+These remain unobserved, and no claim is made for them:
+
+- speaker audibility;
+- hardware accuracy, including 44.1 kHz output timing and the DAC;
+- sound-CPU behavior;
+- device or audio-service contact below AVFAudio;
+- the live `--audio-live` playback path;
+- the profile-only `--audio-live` refusal branch, which is checked by source
+  order and never launched;
+- foreground and interactive host behavior.
+
+No native stage was recorded unobserved. Other platforms, normal firmware, CD
+or retail boot, protected-content rights and publication remain unqualified,
+and they keep their existing authority stops.
+
+**Not run.** No foreground diagnostic ran. Beyond the one owner-approved N-a
+renewal, nothing was rerun. Every Phase 18 native allowance is now consumed,
+so further native work needs a new owner decision.
