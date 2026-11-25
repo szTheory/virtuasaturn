@@ -182,6 +182,17 @@ it renews no historical allowance, adds no rights, hardware, publication, hosted
 or paid-service authority, and the AGENTS.md headless boundary still applies to
 every other phase and to any native work outside Phase 18.
 
+## Owner approval — one renewed N-a run, 2026-11-25
+
+After N-a (the first appkit_audio_smoke run) failed once on a defect in the test itself,
+the owner chose "Fix test, one more run": fix only the test file (input ordering, boolean
+type, matching self-test record), reproduce the input order headlessly, redo preflight,
+then run the AppKit host test exactly once more under the same background-only rules. A
+second failure stops with AUD-13 partly unmet; it authorizes no further native retry of
+this test. The other Phase 18 runs (installed route, native and sanitizer canonical
+checks) keep their original once-only terms, including any appkit_audio_smoke execution
+inside the canonical checks.
+
 ## Efficiency correction — 2026-11-10
 
 After the owner questioned elapsed time beyond four hours, inspection found
