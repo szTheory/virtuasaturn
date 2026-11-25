@@ -288,18 +288,21 @@ def source_identities(build):
               "tests/fixtures/vdp1-diagnostic/manifest.json",
               "tests/fixtures/vdp1-diagnostic/program.s",
               "tests/fixtures/original-four-cell-graphics/program.s",
+              *("tests/fixtures/audio-four-cell-game/"+name for name in
+                ("manifest.json","program.s","expected-vectors.json")),
               "tests/fixtures/sh2-tracer/workram-h.ld"]
     result = {name:sha(ROOT/name) for name in names}
     result.update({"build/"+name:sha(build/name) for name in (
         *GENERATED.values(), "libvirtuasaturn.a",
         "fixtures/vdp1-diagnostic/build-evidence.json",
-        "fixtures/original-four-cell-graphics/build-evidence.json")})
+        "fixtures/original-four-cell-graphics/build-evidence.json",
+        "fixtures/audio-four-cell-game/build-evidence.json")})
     return result
 
 
 def fixture_admissions(build):
     result = {}
-    for name in ("vdp1-diagnostic","original-four-cell-graphics"):
+    for name in ("vdp1-diagnostic","original-four-cell-graphics","audio-four-cell-game"):
         manifest_path = ROOT/"tests/fixtures"/name/"manifest.json"
         manifest = json.loads(read_regular(manifest_path))
         admission_path = build/"fixtures"/name/"build-evidence.json"

@@ -167,6 +167,7 @@ if BUILD:
                         lambda p:p["build_contract"].update(consumer_instrumented=not (marker["mode"]=="sanitize")),
                         lambda p:p["original_game"].update(sha256="0"*64),
                         lambda p:p["sources"].update({"src/core.c":"0"*64}),
+                        lambda p:p.pop("audio_public"),
                         *(([lambda p:p.pop("appkit_background")]) if sys.platform=="darwin" else [])):
                     report=json.loads(baseline)
                     mutation(report)

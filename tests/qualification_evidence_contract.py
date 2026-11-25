@@ -223,7 +223,8 @@ class QualificationEvidence(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.build=Path(self.tmp.name).resolve()
         for name in (*installed.GENERATED.values(),"fixtures/vdp1-diagnostic/build-evidence.json",
-                     "fixtures/original-four-cell-graphics/build-evidence.json"):
+                     "fixtures/original-four-cell-graphics/build-evidence.json",
+                     "fixtures/audio-four-cell-game/build-evidence.json"):
             dest=self.build/name;dest.parent.mkdir(parents=True,exist_ok=True)
             shutil.copyfile(ARGS.build_dir/name,dest)
         for source in (ARGS.build_dir/"CMakeFiles").glob("*/CMakeCCompiler.cmake"):
@@ -243,8 +244,8 @@ class QualificationEvidence(unittest.TestCase):
                 "build_inputs_checked","runtime_cwd_outside_roots","sanitizer_interface_checked")},identities={},artifacts={})
         r=self.report
         r["copy_bounds"]=dict(per_file=65536,aggregate=installed.TOTAL_CAP,actual=sum(i["bytes"] for i in r["copied_inputs"].values()))
-        targets=["installed-consumer","installed_graphics_consumer","original_game_contract"]
-        sources=["consumer.c","graphics_consumer.c","tests/original_game_contract.c"]
+        targets=["installed-consumer","installed_graphics_consumer","installed_audio_consumer","original_game_contract"]
+        sources=["consumer.c","graphics_consumer.c","audio_consumer.c","tests/original_game_contract.c"]
         if sys.platform=="darwin":
             targets += ["virtuasaturn-appkit","appkit_background_smoke"]
             sources += ["src/host/macos/appkit_host.m","src/host/macos/main.m","tests/appkit_background_smoke.m"]
@@ -272,6 +273,13 @@ class QualificationEvidence(unittest.TestCase):
             r["graphics_public"]["runs"][name]=dict(schema_version=1,component="installed-graphics-public",
                 status="pass" if name=="positive" else "fail",detail=detail,checkpoints=11 if name=="positive" else 0,
                 full_frame_bytes=143360,timing_seconds=dict(diagnostic=.01,game=.01))
+        # Shaped like audio_public(): five exact child records, the copied runner/image identities and the
+        # Phase 17 PCM digest literal. Explicitly synthetic; no consumer ran.
+        r["audio_public"]=dict(schema_version=1,component="audio-public-evidence",status="pass",
+            runs={name:installed.audio_record(name) for name in installed.AUDIO_RUNS},stages={},
+            identities=dict(runner_sha256=r["identities"]["installed_audio_consumer"],
+                image_sha256=r["copied_inputs"]["resources/audio-four-cell-game.bin"]["sha256"]),
+            pcm_sha256=installed.PHASE17_PCM_SHA256,pcm_bytes=installed.AUDIO_PCM_BYTES)
         legacy=dict(schema_version=1,component="original-game-evidence",status="pass",controls={},runs=[item("pass",
             dict(schema_version=1,component="original-game",profile=3,status="pass",split_invariance=True,completed_checkpoints=49,
                 observations=[dict(semantic_pass=True,pixel_pass=True,split_pass=True,tick=393216+k*32768,
@@ -353,7 +361,20 @@ class QualificationEvidence(unittest.TestCase):
             ("evidence_graphics_result",lambda r:r["graphics_public"]["runs"]["wrong-semantic"].update(status="pass")),
             ("evidence_graphics_result",lambda r:r["graphics_public"]["runs"]["wrong-pixel"].update(status="pass")),
             ("evidence_graphics_result",lambda r:r["graphics_public"]["runs"]["withheld-input"].update(status="pass")),
-            ("evidence_graphics_result",lambda r:r["graphics_public"]["runs"]["positive"].update(full_frame_bytes=1))]
+            ("evidence_graphics_result",lambda r:r["graphics_public"]["runs"]["positive"].update(full_frame_bytes=1)),
+            ("evidence_audio_result",lambda r:r["audio_public"]["runs"]["wrong-sample"].update(status="pass")),
+            ("evidence_audio_result",lambda r:r["audio_public"]["runs"]["no-drain"].update(status="pass")),
+            ("evidence_audio_result",lambda r:r["audio_public"]["runs"]["positive"].update(detail="audio_sample")),
+            ("evidence_audio_result",lambda r:r["audio_public"]["runs"]["withheld-input"].update(nonzero_frames=544)),
+            ("evidence_audio_pcm",lambda r:r["audio_public"].update(pcm_sha256="0"*64)),
+            ("evidence_audio_pcm",lambda r:r["audio_public"].update(pcm_bytes=40956)),
+            ("evidence_audio_identity",lambda r:r["audio_public"]["identities"].update(image_sha256="0"*64)),
+            ("evidence_targets",lambda r:r["build_contract"]["executable_targets"].remove("installed_audio_consumer")),
+            ("evidence_compile_sources",lambda r:r["build_contract"]["compile_sources"].remove("audio_consumer.c")),
+            ("evidence_copy_closure",lambda r:r["copied_inputs"].pop("resources/audio-four-cell-game.bin")),
+            ("evidence_admissions",lambda r:r["fixture_admissions"]["audio-four-cell-game"].update(admission_sha256="0"*64)),
+            ("evidence_sources",lambda r:r["sources"].update(
+                {"tests/fixtures/audio-four-cell-game/expected-vectors.json":"0"*64}))]
         for reason,mutation in mutations:
             self.report=copy.deepcopy(baseline);mutation(self.report);self.write()
             with self.subTest(reason=reason),self.assertRaisesRegex(ValueError,reason):self.validate()
@@ -383,6 +404,8 @@ class QualificationEvidence(unittest.TestCase):
         for mutation,reason in ((lambda r:r["original_game"].update(run_id="0"*32),"evidence_reference"),
                 (lambda r:r["original_game"].update(mode="stale"),"evidence_reference"),
                 (lambda r:r.pop("graphics_public"),None),
+                (lambda r:r.pop("audio_public"),None),
+                (lambda r:r["audio_public"]["runs"].pop("no-drain"),"evidence_audio_runs"),
                 (lambda r:r.pop("original_game"),None),
                 (lambda r:r["graphics_public"]["runs"].pop("positive"),"evidence_graphics_runs")):
             report=json.loads(baseline);mutation(report);path.write_text(json.dumps(report))
@@ -391,6 +414,34 @@ class QualificationEvidence(unittest.TestCase):
             else:
                 with self.assertRaises(KeyError):self.validate()
         path.write_bytes(baseline);self.validate()
+
+    def test_audio_digest_tie(self):
+        """--validate audio: the record's PCM digest equals Phase 17's audio-digest.json and the literal."""
+        report=self.validate()
+        path=self.build/"evidence/audio-four-cell-game/main/audio-digest.json"
+        path.parent.mkdir(parents=True)
+        pcm=installed.PHASE17_PCM_SHA256;image=report["copied_inputs"]["resources/audio-four-cell-game.bin"]["sha256"]
+        good='{"schema_version":1,"pcm_sha256":"%s","image_sha256":"%s"}' % (pcm,image)
+        path.write_text(good)
+        self.assertEqual(installed.validate_audio_digest(self.build,report)["pcm_sha256"],pcm)
+        argv=["installed_consumer.py","--build-dir",str(self.build),"--validate","audio"]+(
+            ["--sanitize"] if self.mode=="sanitize" else [])
+        def cli():
+            with patch.object(sys,"argv",argv),patch("builtins.print"):return installed.main()
+        self.assertEqual(cli(),0)
+        for name,data in (("changed pcm",good.replace(pcm,"0"*64)),("changed image",good.replace(image,"0"*64)),
+                ("duplicated key",good[:-1]+',"pcm_sha256":"%s"}' % pcm),("missing key",'{"image_sha256":"%s"}' % image),
+                ("malformed",good[:-1]),("oversized",good+" "*65536)):
+            path.write_text(data)
+            with self.subTest(name),self.assertRaisesRegex(ValueError,"^audio_digest_tie$"):
+                installed.validate_audio_digest(self.build,report)
+        # A digest file that agrees with a record off the pinned literal still fails.
+        off=copy.deepcopy(report);off["audio_public"]["pcm_sha256"]="0"*64
+        path.write_text(good.replace(pcm,"0"*64))
+        with self.assertRaisesRegex(ValueError,"^audio_digest_tie$"):installed.validate_audio_digest(self.build,off)
+        path.unlink()
+        with self.assertRaisesRegex(ValueError,"^audio_digest_tie$"):installed.validate_audio_digest(self.build,report)
+        self.assertEqual(cli(),1)
 
     def test_png_structure_and_bounded_decode(self):
         valid=png_image()
