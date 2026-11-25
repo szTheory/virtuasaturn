@@ -6,10 +6,10 @@ current_phase: 18
 current_phase_name: Installed and host playback qualification
 status: executing
 stopped_at: Completed 18-04-PLAN.md
-last_updated: "2026-11-25T19:37:06.930Z"
+last_updated: "2026-11-25T20:04:20.928Z"
 last_activity: 2026-11-25
 last_activity_desc: Phase 18 execution started
-state_head: f6e65013f1fd1ae88d758d79b586eb04d94ea2c5
+state_head: 7d64fcb5652eaca945a236535a5866451852aa07
 progress:
   total_phases: 4
   completed_phases: 3
@@ -134,3 +134,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 18]: 18-03: build-owned temp parent for strict reads not applied; dev path never runs under ctest -j and the installed home must stay outside ROOT/build; 18-06 owns the change
 - [Phase 18]: 18-04: TOTAL_CAP = 262144 on a measured 229,097 B copy payload (audio_sink.h and host growth); 18-06 projects 264,205 B with the audio consumer and image, 2,061 B over, so an owner decision is expected there
 - [Phase 18]: 18-04: VSAppKitHost exposes audioFailure with fixed details for the 18-05 smoke; out-of-range audio hooks refuse open/reload rather than clamp
+
+### Blockers
+
+- 18-05 N-a consumed and failed (main child guest_time_or_fault: 16 pre-scheduled events fill VS_SHARED_INPUT_CAPACITY so the host's tick-0 dirty input is refused; latent int-boxed engine_frames_equal_pulled vs is True). Probe passed; safety clean. Owner decision needed: reviewed smoke fix + renewed N-a, pure-C fallback, or AUD-13 native observation unmet. See 18-BACKGROUND-PREFLIGHT.md N-a result.
