@@ -104,10 +104,10 @@ The in-guest preempt pair is replaced by retrigger-after-ENDED plus a scripted p
   3. Native and sanitizer canonical checks pass under unchanged time limits, consolidating duplicate work where needed and never raising a bound without a measured reason; stage costs and coverage dispositions are retained.
   4. Qualification records state that speaker audibility, hardware accuracy and sound-CPU behavior remain unobserved.
 
-**Plans**: 8 plans
+**Plans**: 1/8 plans executed
 
 Plans:
-- [ ] 18-01-PLAN.md — Tracer: header-only host audio sink, counters/controls/text table, headless sink contract (wave 1)
+- [x] 18-01-PLAN.md — Tracer: header-only host audio sink, counters/controls/text table, headless sink contract (wave 1)
 - [ ] 18-02-PLAN.md — CTest lock groups (incl. shared AppKit-process lock), lock drift control and probe, AppKit-OFF headless serial vs parallel measurement and chosen N (wave 2)
 - [ ] 18-03-PLAN.md — Compact installed audio consumer with literals and controls, dev target, literal drift control (wave 3)
 - [ ] 18-04-PLAN.md — AppKit host profile-5 wiring: drain per advance, offline AVAudioEngine render, scope text, refused live switch, copy closure and measured cap (wave 4)
@@ -145,6 +145,6 @@ Execution order: 15 → 16 → 17 → 18.
 | 15. Audio profile, stream seam and oracle provenance | 5/5 | Complete    | 2026-11-23 |
 | 16. SCSP PCM slot engine | 7/7 | Complete    | 2026-11-25 |
 | 17. Original audible guest and headless proof | 6/6 | Complete    | 2026-11-25 |
-| 18. Installed and host playback qualification | 0/7 | Planned | - |
+| 18. Installed and host playback qualification | 1/8 | In Progress | - |
 
 **Coverage:** 15/15 requirements mapped exactly once; no orphaned or duplicate mappings.

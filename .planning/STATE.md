@@ -4,18 +4,18 @@ milestone: v1.3
 milestone_name: Guest-driven SCSP audio
 current_phase: 18
 current_phase_name: Installed and host playback qualification
-status: planning
-stopped_at: Phase 17 complete, ready to plan Phase 18
-last_updated: "2026-11-25T16:46:51.262Z"
+status: executing
+stopped_at: Completed 18-01-PLAN.md
+last_updated: "2026-11-25T18:49:22.265Z"
 last_activity: 2026-11-25
-last_activity_desc: Phase 17 complete, transitioned to Phase 18
-state_head: 00fc61a14b41bc243ca8b54d43fe40ad0794945b
+last_activity_desc: Phase 18 execution started
+state_head: 1a0104fbd51ab05e69e9e4af7f50f25b8809b98d
 progress:
   total_phases: 4
   completed_phases: 3
-  total_plans: 18
-  completed_plans: 18
-  percent: 75
+  total_plans: 26
+  completed_plans: 19
+  percent: 73
 ---
 
 # Project State
@@ -25,16 +25,16 @@ progress:
 See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 17 — Original audible guest and headless proof
+**Current focus:** Phase 18 — Installed and host playback qualification
 
 ## Current Position
 
-Phase: 18 — Installed and host playback qualification
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-11-25 — Phase 17 complete, transitioned to Phase 18
+Phase: 18 (Installed and host playback qualification) — EXECUTING
+Plan: 2 of 8
+Status: Ready to execute
+Last activity: 2026-11-25 — Phase 18 execution started
 
-Progress: [████████░░] 75%
+Progress: [███████░░░] 73%
 
 ## Boundaries
 
@@ -51,8 +51,8 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Session Continuity
 
-**Last session:** 2026-11-25T16:36:11.017Z
-**Stopped at:** Phase 17 complete, ready to plan Phase 18
+**Last session:** 2026-11-25T18:49:21.778Z
+**Stopped at:** Completed 18-01-PLAN.md
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
@@ -79,6 +79,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 | Phase 17 P04 | 11 min | 2 tasks | 2 files |
 | Phase 17 P05 | 10 min | 2 tasks | 8 files |
 | Phase 17 P06 | 7 min | 2 tasks | 6 files |
+| Phase 18 P01 | 10 min | 2 tasks | 3 files |
 
 ## Decisions
 
@@ -120,3 +121,6 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 17]: 17-05: Phase 18 risk (inference): canonical sanitizer wall projects to about 61 s against the 58 s deadline (Phase 14 50.37 s + about 4.7 s Phases 15-16 + about 5.9 s Phase 17)
 - [Phase 17]: 17-06: slot_state_cleared (audio_fault_contract case 14) is the designed AUD-10 cover for slot-internal state after reset and load; stale_state covers the init gate, sound RAM, guest-view registers and FIFO only
 - [Phase 17]: 17-06: the host-scripted register replay is a generated SH-2 store program (a different guest program, not a second hand-written game); 17-05-SUMMARY readings 5 and 7 superseded
+- [Phase 18]: 18-01: vs_host_audio_advance delegates to vs_host_audio_advance_with_drain(..., vs_host_audio_drain); the drain hook exists only so the contract can prove the refused-retry branch
+- [Phase 18]: 18-01: core_not_ready counts every VS_NOT_READY from vs_instance_advance (a recovered retry adds 1, a refused retry adds 2)
+- [Phase 18]: 18-01: audio_sink.h measures 17,265 bytes (research estimate about 8 KB); 18-04 must use the measured size in the copy-cap inventory
