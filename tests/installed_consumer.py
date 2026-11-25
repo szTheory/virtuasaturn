@@ -29,6 +29,7 @@ COPY_MANIFEST = {
     "tests/installed/CMakeLists.txt": "CMakeLists.txt",
     "tests/installed/consumer.c": "consumer.c",
     "tests/installed/graphics_consumer.c": "graphics_consumer.c",
+    "tests/installed/audio_consumer.c": "audio_consumer.c",
     **{name: name for name in (
         "tests/original_game_contract.c", "tests/original_game_record.py",
         "tests/interaction_record.py", "tests/appkit_background_smoke.m",
@@ -40,16 +41,18 @@ COPY_MANIFEST = {
     "video_image": "resources/vdp2-frame.bin",
     "diagnostic_image": "resources/vdp1-diagnostic.bin",
     "graphics_image": "resources/original-four-cell-graphics.bin",
+    "audio_image": "resources/audio-four-cell-game.bin",
 }
+AUDIO_IMAGE = "fixtures/audio-four-cell-game/program.bin"
 GENERATED = {
     "original_image": "fixtures/original-game/program.bin",
     "video_image": "fixtures/vdp2-frame/program.bin",
     "diagnostic_image": "fixtures/vdp1-diagnostic/program.bin",
     "graphics_image": "fixtures/original-four-cell-graphics/program.bin",
+    "audio_image": AUDIO_IMAGE,
 }
 
 
-AUDIO_IMAGE = "fixtures/audio-four-cell-game/program.bin"
 # Phase 17 audio-digest.json pcm_sha256 (the WAV data chunk of the regular profile-5 run).
 PHASE17_PCM_SHA256 = "12e55fe492e8a78ce177ffbfb066e1b236d984f7e1703a77a8760199348c997b"
 AUDIO_PCM_BYTES = 40960
@@ -478,11 +481,11 @@ def validate_evidence(build, mode, component, owner=None, invocation=None):
     require(report["fixture_admissions"]==fixture_admissions(build),"evidence_admissions")
     require(report["copy_bounds"]==dict(per_file=FILE_CAP,aggregate=TOTAL_CAP,
         actual=sum(i["bytes"] for i in report["copied_inputs"].values())),"evidence_copy_limits")
-    expected_targets = {"installed-consumer","installed_graphics_consumer","original_game_contract"}
+    expected_targets = {"installed-consumer","installed_graphics_consumer","installed_audio_consumer","original_game_contract"}
     if sys.platform == "darwin":
         expected_targets.update(("virtuasaturn-appkit","appkit_background_smoke"))
     require(set(contract["executable_targets"]) == expected_targets, "evidence_targets")
-    expected_sources={"consumer.c","graphics_consumer.c","tests/original_game_contract.c"}
+    expected_sources={"consumer.c","graphics_consumer.c","audio_consumer.c","tests/original_game_contract.c"}
     if sys.platform=="darwin":
         expected_sources.update(("src/host/macos/appkit_host.m","src/host/macos/main.m","tests/appkit_background_smoke.m"))
     require(len(contract["executable_targets"])==len(expected_targets) and
@@ -518,10 +521,12 @@ def validate_evidence(build, mode, component, owner=None, invocation=None):
     components = {"original_game":"original-game-evidence.json"}
     if sys.platform == "darwin":
         components["appkit_background"] = "appkit-evidence.json"
-    require(component in components or component in ("graphics_public","all"), "evidence_component")
+    require(component in components or component in ("graphics_public","audio","all"), "evidence_component")
     validate_graphics(report["graphics_public"],dict(runner_sha256=report["identities"]["installed_graphics_consumer"],
         diagnostic_sha256=report["copied_inputs"]["resources/vdp1-diagnostic.bin"]["sha256"],
         game_sha256=report["copied_inputs"]["resources/original-four-cell-graphics.bin"]["sha256"]))
+    validate_audio(report["audio_public"],dict(runner_sha256=report["identities"]["installed_audio_consumer"],
+        image_sha256=report["copied_inputs"]["resources/audio-four-cell-game.bin"]["sha256"]))
     for name, artifact in components.items():
         reference = report[name]
         require(reference["artifact"] == artifact and reference["run_id"] == marker["run_id"] and
@@ -578,6 +583,21 @@ def validate_evidence(build, mode, component, owner=None, invocation=None):
                     for item in observation["controls"].values()), "evidence_controls")
     return report
 
+
+def validate_audio_digest(build, report):
+    """The installed PCM digest equals Phase 17's audio-digest.json and the pinned literal (correction 6).
+    The digest file comes from original_audio_game_contract (CTest DEPENDS); absent or unreadable fails closed."""
+    try:
+        digest = decode(bounded_read(build/"evidence/audio-four-cell-game/main/audio-digest.json",65536))
+    except (OSError, ValueError):
+        raise ValueError("audio_digest_tie") from None
+    pcm = report["audio_public"]["pcm_sha256"]
+    require(digest.get("pcm_sha256")==pcm==PHASE17_PCM_SHA256 and
+            digest.get("image_sha256")==report["copied_inputs"]["resources/audio-four-cell-game.bin"]["sha256"],
+            "audio_digest_tie")
+    return digest
+
+
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -624,7 +644,7 @@ def main():
     parser.add_argument("--inventory-only",action="store_true")
     parser.add_argument("--graphics-public-only",action="store_true")
     parser.add_argument("--audio-public-only",action="store_true")
-    parser.add_argument("--validate",choices=("original_game","graphics_public","appkit_background","all"))
+    parser.add_argument("--validate",choices=("original_game","graphics_public","appkit_background","audio","all"))
     args=parser.parse_args()
     build=args.build_dir.resolve()
     mode="sanitize" if args.sanitize else "native"
@@ -647,7 +667,9 @@ def main():
             return 1
     if args.validate:
         try:
-            validate_evidence(build,mode,args.validate)
+            report = validate_evidence(build,mode,args.validate)
+            if args.validate == "audio":
+                validate_audio_digest(build,report)
             print("installed "+args.validate+": pass")
             return 0
         except Exception:
@@ -736,7 +758,7 @@ def main():
                         copy_controls[name]=True
                     finally:
                         hidden.rename(artifact)
-            for name in ("graphics_consumer.c",*(name for name in COPY_MANIFEST.values()
+            for name in ("graphics_consumer.c","audio_consumer.c",*(name for name in COPY_MANIFEST.values()
                          if name.startswith(("resources/","tests/fixtures/")))):
                 artifact=source/name
                 hidden=artifact.with_suffix(artifact.suffix+".hidden")
@@ -764,8 +786,9 @@ def main():
             require(within(archive,prefix) and archive.is_file(),"archive_path")
             require(within(header,prefix) and header.is_file(),"header_path")
             commands=json.loads((target/"compile_commands.json").read_text())
-            expected={"consumer.c","graphics_consumer.c","tests/original_game_contract.c"}
-            executables=["installed-consumer","installed_graphics_consumer","original_game_contract"]
+            expected={"consumer.c","graphics_consumer.c","audio_consumer.c","tests/original_game_contract.c"}
+            executables=["installed-consumer","installed_graphics_consumer","installed_audio_consumer",
+                         "original_game_contract"]
             if sys.platform=="darwin":
                 expected.update(("src/host/macos/appkit_host.m","src/host/macos/main.m",
                                  "tests/appkit_background_smoke.m"))
@@ -848,6 +871,11 @@ def main():
             manifest=source/"tests/fixtures/original-game/manifest.json"
             report["graphics_public"] = graphics_public(target/"installed_graphics_consumer",
                 source/"resources/vdp1-diagnostic.bin",source/"resources/original-four-cell-graphics.bin",run)
+            # The same five audio children through the shared run(); outputs in an owned home directory.
+            audio_scratch=home/"audio-out"
+            audio_scratch.mkdir()
+            report["audio_public"] = audio_public(target/"installed_audio_consumer",
+                source/"resources/audio-four-cell-game.bin",run,scratch=audio_scratch)
             for label, wrapper, executable, output in (
                     ("original_game","original_game_record.py","original_game_contract","original-game-evidence.json"),
                     *(([("appkit_background","appkit_host_runner.py","appkit_background_smoke","appkit-evidence.json")])
@@ -968,6 +996,7 @@ def main():
             all_configure_probes=sum(k.endswith("configure") or k=="configure" for k in report["stages"]),
             all_build_probes=sum(k.endswith("build") or k=="build" for k in report["stages"]),
             graphics_consumers=sum(k.startswith("graphics_") for k in report["stages"]),
+            audio_consumers=sum(k.startswith("audio_") for k in report["stages"]),
             legacy_wrappers=int("original_game" in report["stages"]),
             native_wrappers=int("appkit_background" in report["stages"])),
         graphics_nested_seconds={k:v["timing_seconds"] for k,v in report.get("graphics_public",{}).get("runs",{}).items()},

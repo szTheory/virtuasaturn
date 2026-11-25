@@ -481,6 +481,13 @@ if(BUILD_TESTING)
         --out-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/audio-four-cell-game")
     set_tests_properties(original_audio_game_contract PROPERTIES TIMEOUT 20
         PASS_REGULAR_EXPRESSION "original audio game contract passed")
+    # Validator only (Phase 18 D-09, correction 6): the installed route's audio_public record plus the
+    # tie of its PCM digest to Phase 17's audio-digest.json, which original_audio_game_contract writes.
+    add_test(NAME installed_audio_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer.py"
+        --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --validate audio ${VS_INSTALLED_MODE_ARGUMENT})
+    set_tests_properties(installed_audio_contract PROPERTIES TIMEOUT 15 FIXTURES_REQUIRED installed_route
+        DEPENDS original_audio_game_contract RESOURCE_LOCK vs_build_tree)
     # Headless contract for the host audio sink header (Phase 18 D-01/D-03): real profile-5
     # instances, no AppKit or AVFAudio; it writes no file, so it has no fixture or lock.
     add_executable(host_audio_sink_contract tests/host_audio_sink_contract.c)
