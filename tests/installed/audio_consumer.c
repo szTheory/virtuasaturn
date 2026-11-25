@@ -2,8 +2,12 @@
 #if defined(__APPLE__)
 #define _DARWIN_C_SOURCE
 #endif
-/* Compact public-only audio qualification (Phase 18 D-08): profile-5 stream metadata and the
- * audible four-cell fork run once on the Phase 17 schedule. The literal tables below were
+/* Compact public-only audio qualification (Phase 18 D-08): profile-5 stream metadata, the four
+ * drain/advance refusals, frames == floor(ticks/512) on regular and irregular partitions, and the
+ * audible four-cell fork run once on the Phase 17 schedule. Partition byte equality is a prefix
+ * through the step-03 checkpoint (first cue window); full-schedule invariance stays with
+ * original_audio_game_contract. Controls: --wrong-metadata, --wrong-sample, --withheld-input,
+ * --no-drain, each a distinct detail and no PCM. The literal tables below were
  * generated once from tests/fixtures/audio-four-cell-game/expected-vectors.json and the manifest's
  * observed onsets; qualification_evidence_contract.py (test_audio_consumer_literal_drift) keeps
  * them equal. Fixture rights and provenance stay in the manifest. libc and POSIX only. */
@@ -27,6 +31,10 @@
 #define TICKS_PER_FRAME UINT64_C(512)
 #define WINDOW_FRAMES (SCHEDULE_STEP / TICKS_PER_FRAME)
 #define TOTAL_FRAMES (SCHEDULE_END / TICKS_PER_FRAME)
+#define PREFIX_STEP 3U /* the step-03 checkpoint tick 1835008 closes the first cue window (step 2) */
+#define PREFIX_END (SCHEDULE_START + PREFIX_STEP * SCHEDULE_STEP)
+#define PREFIX_FRAMES (PREFIX_END / TICKS_PER_FRAME)
+#define FIFO_ADVANCES 32U /* undrained 4096-tick advances that fill the 256-frame FIFO */
 #define NONZERO_FRAMES 544U
 #define PEAK 16256U
 #define CALL_TICKS UINT64_C(4096)
@@ -132,14 +140,21 @@ typedef struct {
 } cue_literal;
 static const cue_literal cues[4] = {[1] = {collect_frames, 96}, [2] = {win_frames, 192}, [3] = {replay_frames, 64}};
 
+typedef union {
+    int16_t samples[2U * DRAIN_FRAMES + 32U];
+    vs_audio_read_info infos[68];
+    unsigned char bytes[1088];
+} drain_area;
+
 static const char *failure = "none";
-static vs_instance *game_regular;
+static int wrong_metadata, wrong_sample, withheld_input, no_drain;
+static vs_instance *refusal_audio, *refusal_other, *game_regular, *game_split;
 static uint8_t image[IMAGE_CAP];
 static size_t image_size;
-static int16_t pcm[TOTAL_FRAMES][2];
+static int16_t pcm[TOTAL_FRAMES][2], prefix_pcm[PREFIX_FRAMES][2];
 static uint64_t frames, nonzero_frames;
 static uint32_t peak, observed_words[CHECKPOINTS][7], observed_cue[CHECKPOINTS][3];
-static unsigned checkpoints_ok;
+static unsigned checkpoints_ok, refusals_ok, prefix_ok;
 static size_t pcm_bytes;
 
 static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
@@ -195,17 +210,19 @@ static int write_pcm(const char *path) {
     return ok;
 }
 
+/* --wrong-metadata expects three channels and fails here, before any instance advances. */
 static int metadata(void) {
+    const uint32_t channels = wrong_metadata ? 3U : 2U;
     vs_profile_info p;
     vs_audio_capability_info cap;
     vs_audio_profile_info info, sentinel;
     CHECK(vs_profile_get(VS_PROFILE_DIRECT_LOAD_AUDIO, &p) == VS_OK && same(p.name, "direct-load-scsp-audio") &&
           !p.retail_ipl_available && !p.firmware_boot_available && !p.disc_boot_available, "audio_metadata");
     CHECK(vs_audio_capability(VS_PROFILE_DIRECT_LOAD_AUDIO, &cap) == VS_OK && cap.available == 1 &&
-          cap.format == VS_AUDIO_FORMAT_S16 && cap.channels == 2 && cap.cadence_numerator == 512 &&
+          cap.format == VS_AUDIO_FORMAT_S16 && cap.channels == channels && cap.cadence_numerator == 512 &&
           cap.cadence_denominator == 1, "audio_metadata");
     CHECK(vs_audio_profile_get(VS_PROFILE_DIRECT_LOAD_AUDIO, &info) == VS_OK && info.format == VS_AUDIO_FORMAT_S16 &&
-          info.channels == 2 && info.time_policy == VS_AUDIO_TIME_SYNTHETIC &&
+          info.channels == channels && info.time_policy == VS_AUDIO_TIME_SYNTHETIC &&
           info.unavailable_features == UINT32_C(0x3ffe) && info.ticks_per_frame == 512 &&
           info.fifo_capacity_frames == 256 && info.read_frames_per_call == 256 && info.frames_per_advance == 8,
           "audio_metadata");
@@ -249,12 +266,67 @@ static int drain(vs_instance *m, int16_t (*dest)[2], uint64_t cap, uint64_t *cou
     return 1;
 }
 
-static int run_to(vs_instance *m, uint64_t *ticks, uint64_t target, int16_t (*dest)[2], uint64_t cap,
-                  uint64_t *count) {
+static int pending(vs_instance *m, uint64_t *drained, uint64_t want) {
+    uint64_t before = *drained;
+    return drain(m, NULL, UINT64_MAX, drained) && *drained - before == want;
+}
+
+/* Advance to target in 4096-tick calls, or in the repeating irregular cycle when chunk is non-null
+ * (clipped at target, the cycle continuing across targets), draining after every advance unless
+ * --no-drain applies to this instance. */
+static int run_to(vs_instance *m, uint64_t *ticks, uint64_t target, unsigned *chunk, int drains,
+                  int16_t (*dest)[2], uint64_t cap, uint64_t *count) {
+    static const uint64_t cycle[] = {1, 17, 997, 4096, 211};
     while (*ticks < target) {
-        uint64_t budget = target - *ticks < CALL_TICKS ? target - *ticks : CALL_TICKS;
-        if (!advance_one(m, budget, ticks) || !drain(m, dest, cap, count)) return 0;
+        uint64_t want = chunk ? cycle[(*chunk)++ % 5U] : CALL_TICKS;
+        uint64_t budget = target - *ticks < want ? target - *ticks : want;
+        if (!advance_one(m, budget, ticks) || (drains && !drain(m, dest, cap, count))) return 0;
     }
+    return 1;
+}
+
+/* Each refusal leaves the destination bytes and out_info unchanged, and the next valid drain of the
+ * profile-5 instance returns the frames that were pending before it. */
+static int refusals(void) {
+    static drain_area area, before;
+    vs_audio_read_info info, info_before;
+    vs_advance_result result, result_before;
+    uint64_t ticks = 0, drained = 0;
+    CHECK(load(&refusal_audio) && vs_instance_create(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &refusal_other) == VS_OK,
+          "audio_setup");
+    memset(&area, 0xa5, sizeof area);
+    memcpy(&before, &area, sizeof area);
+    memset(&info, 0x5a, sizeof info);
+    memcpy(&info_before, &info, sizeof info);
+#define UNCHANGED (!memcmp(&area, &before, sizeof area) && !memcmp(&info, &info_before, sizeof info))
+    /* NULL destination, and out_info inside the destination's first 1024 bytes. */
+    if (!advance_one(refusal_audio, CALL_TICKS, &ticks)) return 0;
+    CHECK(vs_instance_audio_read(refusal_audio, NULL, DRAIN_FRAMES, &info) == VS_INVALID_ARGUMENT && UNCHANGED &&
+          vs_instance_audio_read(refusal_audio, area.samples, DRAIN_FRAMES, &area.infos[4]) == VS_INVALID_ARGUMENT &&
+          UNCHANGED && pending(refusal_audio, &drained, 8), "audio_refusal");
+    refusals_ok++;
+    /* Another profile (4) has no audio route. */
+    if (!advance_one(refusal_audio, CALL_TICKS, &ticks)) return 0;
+    CHECK(vs_instance_audio_read(refusal_other, area.samples, DRAIN_FRAMES, &info) == VS_UNSUPPORTED && UNCHANGED &&
+          pending(refusal_audio, &drained, 8), "audio_refusal");
+    refusals_ok++;
+    /* Capacity below the pending count. */
+    if (!advance_one(refusal_audio, CALL_TICKS, &ticks)) return 0;
+    CHECK(vs_instance_audio_read(refusal_audio, area.samples, 7, &info) == VS_LIMIT_EXCEEDED && UNCHANGED &&
+          pending(refusal_audio, &drained, 8), "audio_refusal");
+    refusals_ok++;
+    /* 32 undrained advances fill the FIFO; the 33rd is refused before any mutation, and the next
+     * accepted advance continues from the unchanged total. */
+    for (unsigned k = 0; k < FIFO_ADVANCES; k++)
+        if (!advance_one(refusal_audio, CALL_TICKS, &ticks)) return 0;
+    memset(&result, 0x3c, sizeof result);
+    memcpy(&result_before, &result, sizeof result);
+    CHECK(vs_instance_advance(refusal_audio, CALL_TICKS, &result) == VS_NOT_READY &&
+          !memcmp(&result, &result_before, sizeof result) && pending(refusal_audio, &drained, DRAIN_FRAMES) &&
+          advance_one(refusal_audio, CALL_TICKS, &ticks) && pending(refusal_audio, &drained, 8) &&
+          drained == ticks / TICKS_PER_FRAME, "audio_refusal");
+#undef UNCHANGED
+    refusals_ok++;
     return 1;
 }
 
@@ -268,22 +340,38 @@ static int read_state(const vs_instance *m, uint32_t words[7], uint32_t cue[3]) 
 }
 
 /* The Phase 17 schedule: 16 inputs at start + k * step, 4096-tick advances, a drain after every
- * advance, semantic and cue records read at every checkpoint (each input tick, then the end). */
+ * advance, semantic and cue records read at every checkpoint (each input tick, then the end). A
+ * lock-step second instance on the irregular cycle matches the state at every checkpoint through
+ * PREFIX_END and its drained bytes equal the regular prefix. --withheld-input schedules nothing;
+ * --no-drain never drains the regular instance (VS_NOT_READY at its 33rd advance). */
 static int game(void) {
     vs_input_event events[STEPS];
-    uint64_t ticks = 0;
-    CHECK(load(&game_regular), "audio_setup");
+    uint64_t ticks = 0, split_ticks = 0, split_frames = 0;
+    unsigned chunk = 0;
+    CHECK(load(&game_regular) && load(&game_split), "audio_setup");
     for (unsigned k = 0; k < STEPS; k++) {
         events[k].timestamp = SCHEDULE_START + (uint64_t)k * SCHEDULE_STEP;
         events[k].buttons = schedule_buttons[k];
     }
-    CHECK(vs_instance_schedule_input(game_regular, events, STEPS) == VS_OK, "audio_setup");
+    CHECK(withheld_input || (vs_instance_schedule_input(game_regular, events, STEPS) == VS_OK &&
+                             vs_instance_schedule_input(game_split, events, STEPS) == VS_OK), "audio_setup");
     for (unsigned k = 0; k < CHECKPOINTS; k++) {
         uint64_t target = k < STEPS ? SCHEDULE_START + (uint64_t)k * SCHEDULE_STEP : SCHEDULE_END;
-        if (!run_to(game_regular, &ticks, target, pcm, TOTAL_FRAMES, &frames)) return 0;
+        if (!run_to(game_regular, &ticks, target, NULL, !no_drain, pcm, TOTAL_FRAMES, &frames)) return 0;
         CHECK(read_state(game_regular, observed_words[k], observed_cue[k]), "audio_read");
+        if (target > PREFIX_END) continue;
+        uint32_t words[7], cue[3];
+        if (!run_to(game_split, &split_ticks, target, &chunk, 1, prefix_pcm, PREFIX_FRAMES, &split_frames)) return 0;
+        CHECK(read_state(game_split, words, cue) && !memcmp(words, observed_words[k], sizeof words) &&
+              !memcmp(cue, observed_cue[k], sizeof cue), "audio_partition");
+        if (target == PREFIX_END) {
+            CHECK(split_ticks == PREFIX_END && split_frames == split_ticks / TICKS_PER_FRAME &&
+                  frames == split_frames && !memcmp(prefix_pcm, pcm, sizeof prefix_pcm), "audio_partition");
+            prefix_ok = 1;
+            vs_instance_destroy(&game_split);
+        }
     }
-    CHECK(ticks == SCHEDULE_END && frames == ticks / TICKS_PER_FRAME, "audio_partition");
+    CHECK(ticks == SCHEDULE_END && frames == ticks / TICKS_PER_FRAME && prefix_ok, "audio_partition");
     return 1;
 }
 
@@ -308,7 +396,11 @@ static int windows(void) {
               row[2] + cues[row[1]].count <= WINDOW_FRAMES, "audio_cue_window");
         const cue_literal *cue = &cues[row[1]];
         for (uint32_t f = 0; f < cue->count; f++)
-            for (unsigned c = 0; c < 2; c++) CHECK(window[onset + f][c] == cue->frames[f][c], "audio_sample");
+            for (unsigned c = 0; c < 2; c++) {
+                int32_t want = cue->frames[f][c];
+                if (wrong_sample && cue->frames == collect_frames && f == 17 && c == 0) want ^= 1;
+                CHECK(window[onset + f][c] == want, "audio_sample");
+            }
         for (uint64_t f = onset + cue->count; f < WINDOW_FRAMES; f++)
             CHECK(!window[f][0] && !window[f][1], "audio_cue_window");
     }
@@ -347,12 +439,16 @@ int main(int argc, char **argv) {
     for (int k = 1; k < argc; k++) {
         if (!strcmp(argv[k], "--game") && k + 1 < argc && !game_path) game_path = argv[++k];
         else if (!strcmp(argv[k], "--out") && k + 1 < argc && !out_path) out_path = argv[++k];
+        else if (!strcmp(argv[k], "--wrong-metadata")) wrong_metadata = 1;
+        else if (!strcmp(argv[k], "--wrong-sample")) wrong_sample = 1;
+        else if (!strcmp(argv[k], "--withheld-input")) withheld_input = 1;
+        else if (!strcmp(argv[k], "--no-drain")) no_drain = 1;
         else usage = 1;
     }
     if (usage || !game_path || !out_path) failure = "audio_usage";
     else if (!read_image(game_path)) failure = "audio_image";
     else {
-        int ok = metadata() && game();
+        int ok = metadata() && refusals() && game();
         tally();
         ok = ok && windows() && totals() && checkpoints();
         if (ok && !write_pcm(out_path)) {
@@ -361,10 +457,14 @@ int main(int argc, char **argv) {
         }
         code = ok ? 0 : 1;
     }
+    vs_instance_destroy(&refusal_audio);
+    vs_instance_destroy(&refusal_other);
     vs_instance_destroy(&game_regular);
+    vs_instance_destroy(&game_split);
     printf("{\"schema_version\":1,\"component\":\"installed-audio-public\",\"status\":\"%s\",\"detail\":\"%s\","
            "\"frames\":%" PRIu64 ",\"nonzero_frames\":%" PRIu64 ",\"peak\":%" PRIu32 ",\"pcm_bytes\":%zu,"
            "\"checkpoints\":%u,\"refusals\":%u,\"prefix_frames\":%u}\n",
-           code ? "fail" : "pass", failure, frames, nonzero_frames, peak, pcm_bytes, checkpoints_ok, 0U, 0U);
+           code ? "fail" : "pass", failure, frames, nonzero_frames, peak, pcm_bytes, checkpoints_ok, refusals_ok,
+           prefix_ok ? (unsigned)PREFIX_FRAMES : 0U);
     return fflush(stdout) ? 1 : code;
 }

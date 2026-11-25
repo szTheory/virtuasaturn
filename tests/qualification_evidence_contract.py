@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import sys
@@ -74,6 +75,82 @@ def check_lock_groups(registry):
         installed.require(not expected-holders,"lock_group_missing:"+group+":"+",".join(sorted(expected-holders)))
         installed.require(not holders-expected,"lock_group_extra:"+group+":"+",".join(sorted(holders-expected)))
     return locks
+
+
+AUDIO_CONSUMER="tests/installed/audio_consumer.c"
+AUDIO_FIXTURE="tests/fixtures/audio-four-cell-game/"
+
+
+def audio_consumer_literals(source):
+    """The consumer's schedule macros and literal tables, parsed by their anchored declarations."""
+    values={}
+    for name in ("SCHEDULE_START","SCHEDULE_STEP","SCHEDULE_END"):
+        found=re.findall(r"^#define "+name+r" UINT64_C\(([0-9]+)\)$",source,re.M)
+        installed.require(len(found)==1,"audio_literal_parse:"+name)
+        values[name]=int(found[0])
+    for name in ("STEPS","CHECKPOINTS","CUE_WINDOWS","ONSET_BOUND","NONZERO_FRAMES","PEAK","PREFIX_STEP"):
+        found=re.findall(r"^#define "+name+r" ([0-9]+)U(?: /\*.*\*/)?$",source,re.M)
+        installed.require(len(found)==1,"audio_literal_parse:"+name)
+        values[name]=int(found[0])
+    for kind,name,dims in (("uint32_t","schedule_buttons",(16,)),("uint32_t","cue_windows",(5,3)),
+            ("uint32_t","checkpoint_words",(17,7)),("uint32_t","checkpoint_cue_words",(17,3)),
+            ("int16_t","collect_frames",(96,2)),("int16_t","win_frames",(192,2)),("int16_t","replay_frames",(64,2))):
+        found=re.findall(r"^static const "+kind+" "+name+"".join(r"\[([0-9]+)\]" for _ in dims)+r" = \{(.*?)\};$",
+            source,re.M|re.S)
+        installed.require(len(found)==1,"audio_literal_parse:"+name)
+        *declared,body=found[0]
+        installed.require(tuple(int(d) for d in declared)==dims,"audio_literal_parse:"+name)
+        number=r"-?[0-9]+"
+        if len(dims)==1:
+            installed.require(re.fullmatch(r"\s*"+number+r"(\s*,\s*"+number+r")*\s*",body),"audio_literal_parse:"+name)
+            rows=[int(v) for v in body.split(",")]
+        else:
+            row=r"\{\s*"+number+r"(?:\s*,\s*"+number+r")*\s*\}"
+            installed.require(re.fullmatch(r"\s*"+row+r"(\s*,\s*"+row+r")*\s*",body),"audio_literal_parse:"+name)
+            rows=[[int(v) for v in r.split(",")] for r in re.findall(r"\{([^{}]*)\}",body)]
+            installed.require(all(len(r)==dims[1] for r in rows),"audio_literal_parse:"+name)
+        installed.require(len(rows)==dims[0],"audio_literal_parse:"+name)
+        values[name]=rows
+    table=re.findall(r"^static const cue_literal cues\[4\] = \{(.*)\};$",source,re.M)
+    installed.require(len(table)==1,"audio_literal_parse:cues")
+    values["cues"]={int(i):(n,int(c)) for i,n,c in re.findall(r"\[([0-9])\] = \{([a-z]+)_frames, ([0-9]+)\}",table[0])}
+    return values
+
+
+def check_audio_literals(source, vectors, manifest):
+    """The C literals equal expected-vectors.json and the manifest's observed onsets (Phase 18 D-09)."""
+    c=audio_consumer_literals(source)
+    s=vectors["schedule"]
+    installed.require(c["SCHEDULE_START"]==s["start"] and c["SCHEDULE_STEP"]==s["step"] and
+        c["SCHEDULE_END"]==s["end"] and c["STEPS"]==s["steps"]==len(s["buttons"]) and
+        c["schedule_buttons"]==s["buttons"],"audio_literal_schedule")
+    cadence=vectors["cadence"]["ticks_per_frame"]
+    installed.require(cadence==512 and len(vectors["windows"])==s["steps"] and all(
+        w["step"]==k and w["window_start_frame"]==(s["start"]+k*s["step"])//cadence and w["frames"]==s["step"]//cadence
+        for k,w in enumerate(vectors["windows"])),"audio_literal_windows")
+    cues=vectors["cues"]
+    installed.require(c["cues"]=={cue["cue_id"]:(name,cue["frame_count"]) for name,cue in cues.items()},"audio_literal_cue_table")
+    for name,cue in cues.items():
+        frames=c[name+"_frames"]
+        digest=sha("".join("%d %d\n" % (left,right) for left,right in frames).encode("ascii"))
+        installed.require(frames==cue["frames"] and len(frames)==cue["frame_count"] and digest==cue["sha256"] and
+            all(f!=[0,0] for f in frames),"audio_literal_frames:"+name)
+    cue_steps={w["step"]:w["cue"] for w in vectors["windows"] if w["cue"] is not None}
+    rows=c["cue_windows"]
+    installed.require(c["CUE_WINDOWS"]==len(rows)==len(cue_steps) and [r[0] for r in rows]==sorted(cue_steps) and
+        all(r[1]==cues[cue_steps[r[0]]]["cue_id"] for r in rows),"audio_literal_cue_ids")
+    onsets=manifest["observations"]["onset_frames"]
+    installed.require(c["ONSET_BOUND"]==vectors["onset_bound_frames"] and sorted(onsets)==sorted(str(r[0]) for r in rows) and
+        all(type(onsets[str(r[0])]) is int and r[2]==onsets[str(r[0])]<=c["ONSET_BOUND"] for r in rows),"audio_literal_onsets")
+    checkpoints=vectors["checkpoints"]
+    installed.require(c["CHECKPOINTS"]==len(checkpoints)==s["steps"]+1 and
+        [k["tick"] for k in checkpoints]==[s["start"]+k*s["step"] for k in range(s["steps"])]+[s["end"]] and
+        c["checkpoint_words"]==[k["words"] for k in checkpoints] and
+        c["checkpoint_cue_words"]==[k["cue_words"] for k in checkpoints],"audio_literal_checkpoints")
+    used=[f for r in rows for f in cues[cue_steps[r[0]]]["frames"]]
+    installed.require(c["NONZERO_FRAMES"]==len(used) and c["PEAK"]==max(abs(v) for f in used for v in f) and
+        min(cue_steps)<c["PREFIX_STEP"]<s["steps"],"audio_literal_totals")
+    return c
 
 
 def ctest_command(build):
@@ -402,6 +479,42 @@ class QualificationEvidence(unittest.TestCase):
         self.write();self.validate()
         flags.write_text("mismatched flags")
         with self.assertRaisesRegex(ValueError,"evidence_core_flags"):self.validate()
+
+
+class AudioConsumerLiterals(unittest.TestCase):
+    """Repository files only, no build tree or launch: the installed audio consumer's literal tables
+    cannot drift from the Phase 17 vectors and the manifest's observed onsets unnoticed (D-09)."""
+    def test_audio_consumer_literal_drift(self):
+        source=installed.read_regular(installed.ROOT/AUDIO_CONSUMER).decode("utf-8")
+        vectors=installed.decode(installed.read_regular(installed.ROOT/AUDIO_FIXTURE/"expected-vectors.json"))
+        manifest=installed.decode(installed.read_regular(installed.ROOT/AUDIO_FIXTURE/"manifest.json"))
+        literals=check_audio_literals(source,vectors,manifest)
+        self.assertEqual(literals["cue_windows"],[[2,1,4],[7,1,4],[10,2,0],[13,3,5],[15,1,2]])
+        def edit(old,new):
+            self.assertEqual(source.count(old),1,old)
+            return source.replace(old,new)
+        def bump(pattern):
+            changed,count=re.subn(pattern,lambda m:m.group(1)+str(int(m.group(2))+1),source,count=1)
+            self.assertEqual(count,1,pattern)
+            return changed
+        moved=copy.deepcopy(manifest);moved["observations"]["onset_frames"]["7"]+=1
+        controls=[(bump(r"(collect_frames\[96\]\[2\] = \{\s*\{)(-?[0-9]+)"),manifest,"^audio_literal_frames:collect$"),
+            (bump(r"(replay_frames\[64\]\[2\] = \{(?:\s*\{[^}]*\},){40}\s*\{-?[0-9]+, )(-?[0-9]+)"),manifest,
+                "^audio_literal_frames:replay$"),
+            (edit("{13, 3, 5}","{13, 3, 6}"),manifest,"^audio_literal_onsets$"),
+            (source,moved,"^audio_literal_onsets$"),
+            (edit("{10, 2, 0}, {13, 3, 5}","{10, 3, 0}, {13, 2, 5}"),manifest,"^audio_literal_cue_ids$"),
+            (edit("{1448298311, 1, 2, 5, 2, 0, 40}","{1448298311, 1, 2, 5, 2, 0, 41}"),manifest,"^audio_literal_checkpoints$"),
+            (bump(r"(checkpoint_cue_words\[17\]\[3\] = \{(?:\s*\{[^}]*\},){16}\s*\{[0-9]+, )([0-9]+)"),manifest,
+                "^audio_literal_checkpoints$"),
+            (edit("schedule_buttons[16] = {32, 4,","schedule_buttons[16] = {32, 5,"),manifest,"^audio_literal_schedule$"),
+            (edit("#define PEAK 16256U","#define PEAK 16257U"),manifest,"^audio_literal_totals$")]
+        for changed,pins,reason in controls:
+            with self.subTest(reason=reason),self.assertRaisesRegex(ValueError,reason):
+                check_audio_literals(changed,vectors,pins)
+        # Frames (two cues), onsets, cue ids, checkpoints, schedule and totals: seven distinct messages.
+        self.assertEqual(len({reason for _,_,reason in controls}),7)
+        self.assertEqual(check_audio_literals(source,vectors,manifest),literals)
 
 
 class ResourceLockGroups(unittest.TestCase):

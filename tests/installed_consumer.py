@@ -53,6 +53,15 @@ AUDIO_IMAGE = "fixtures/audio-four-cell-game/program.bin"
 # Phase 17 audio-digest.json pcm_sha256 (the WAV data chunk of the regular profile-5 run).
 PHASE17_PCM_SHA256 = "12e55fe492e8a78ce177ffbfb066e1b236d984f7e1703a77a8760199348c997b"
 AUDIO_PCM_BYTES = 40960
+# Exit code and record values per child. A control reports what it observed before its stop
+# (wrong-sample and withheld-input complete the run; no PCM is written on any failure).
+AUDIO_COUNTS = ("frames","nonzero_frames","peak","pcm_bytes","checkpoints","refusals","prefix_frames")
+AUDIO_RUNS = {name:dict(exit=code,detail=detail,**dict(zip(AUDIO_COUNTS,counts))) for name,code,detail,counts in (
+    ("positive",0,"none",(10240,544,16256,AUDIO_PCM_BYTES,17,4,3584)),
+    ("wrong-metadata",1,"audio_metadata",(0,0,0,0,0,0,0)),
+    ("wrong-sample",1,"audio_sample",(10240,544,16256,0,0,4,3584)),
+    ("withheld-input",1,"audio_cue_window",(10240,0,0,0,0,4,3584)),
+    ("no-drain",1,"fifo_full",(0,0,0,0,0,4,0)))}
 
 
 def copy_origins(build):
@@ -99,8 +108,15 @@ def graphics_public(runner, diagnostic, game, run=None):
     return result
 
 
+def audio_record(name):
+    """The exact record each audio child prints: what a positive or control observed before its stop."""
+    expected = AUDIO_RUNS[name]
+    return dict(schema_version=1,component="installed-audio-public",status="pass" if name=="positive" else "fail",
+                **{key:value for key,value in expected.items() if key!="exit"})
+
+
 def audio_public(runner, image, run=None, scratch=None):
-    """Run the compact audio consumer; its PCM must equal the Phase 17 digest literal."""
+    """Run the compact audio consumer and its controls; the positive PCM equals the Phase 17 digest literal."""
     stages = {}
     def child(label, command):
         if run is not None:
@@ -109,28 +125,35 @@ def audio_public(runner, image, run=None, scratch=None):
         p = collect(command, deadline=10)
         stages[label] = process_record(p,time.monotonic()-then)
         return p
+    observations = {}
     owned = (tempfile.TemporaryDirectory(prefix="vs-audio-public-") if scratch is None else
              contextlib.nullcontext(scratch))
     with owned as directory:
         # A harness-owned output directory outside the repository and build roots.
         scratch = Path(directory).resolve()
         require(not within(scratch,ROOT),"audio_scratch_root")
-        out = scratch/"audio.pcm"
-        require(not os.path.lexists(out),"audio_output_exists")
-        p = child("audio_positive",[str(runner),"--game",str(image),"--out",str(out)])
-        require(healthy(p) and not p["stdout_truncated"] and not p["stderr_truncated"],"audio_collection")
-        require(p["stdout"].count(b"\n")==1 and p["stdout"].endswith(b"\n"),"audio_record_line")
-        record = decode(p["stdout"])
-        require(p["return_code"]==0 and record["schema_version"]==1 and
-                record["component"]=="installed-audio-public" and record["status"]=="pass" and
-                record["detail"]=="none" and record["frames"]==10240,"audio_control_positive")
-        pcm = read_regular(out,FILE_CAP)
-        pcm_sha256 = hashlib.sha256(pcm).hexdigest()
+        for name, expected in AUDIO_RUNS.items():
+            label = "audio_"+name.replace("-","_")
+            out = scratch/("audio.pcm" if name=="positive" else label+".pcm")
+            require(not os.path.lexists(out),"audio_output_exists")
+            p = child(label,[str(runner),"--game",str(image),"--out",str(out)]+([] if name=="positive" else ["--"+name]))
+            # The consumer writes nothing to stderr; sanitizer reports would land there.
+            require(healthy(p) and not p["stdout_truncated"] and not p["stderr_truncated"] and
+                    p["stderr"]==b"","audio_collection")
+            require(p["stdout"].count(b"\n")==1 and p["stdout"].endswith(b"\n"),"audio_record_line")
+            record = decode(p["stdout"])
+            require(p["return_code"]==expected["exit"] and record==audio_record(name),"audio_control_"+label[6:])
+            if name=="positive":
+                pcm = read_regular(out,FILE_CAP)
+                pcm_sha256 = hashlib.sha256(pcm).hexdigest()
+            else:
+                require(not os.path.lexists(out),"audio_control_output")
+            observations[name] = record
     result = dict(schema_version=1,component="audio-public-evidence",status="pass",
-                  runs=dict(positive=record),stages=stages,
+                  runs=observations,stages=stages,
                   identities=dict(runner_sha256=sha(runner),image_sha256=sha(image)),
                   pcm_sha256=pcm_sha256,pcm_bytes=len(pcm))
-    require(pcm_sha256==PHASE17_PCM_SHA256 and len(pcm)==AUDIO_PCM_BYTES,"audio_pcm")
+    validate_audio(result,result["identities"])
     return result
 
 
@@ -296,6 +319,16 @@ def validate_graphics(observation, identities):
             checkpoints=11 if name=="positive" else 0,full_frame_bytes=143360),"evidence_graphics_result")
         require(set(record["timing_seconds"])=={"diagnostic","game"} and all(
             type(v) in (int,float) and math.isfinite(v) and v>=0 for v in record["timing_seconds"].values()),"evidence_graphics_timings")
+
+
+def validate_audio(observation, identities):
+    require(observation["schema_version"]==1 and observation["component"]=="audio-public-evidence" and
+            observation["status"]=="pass" and observation["identities"]==identities,"evidence_audio_identity")
+    require(set(observation["runs"])==set(AUDIO_RUNS),"evidence_audio_runs")
+    for name, record in observation["runs"].items():
+        require(record==audio_record(name),"evidence_audio_result")
+    require(observation["pcm_sha256"]==PHASE17_PCM_SHA256 and
+            observation["pcm_bytes"]==AUDIO_PCM_BYTES==observation["runs"]["positive"]["pcm_bytes"],"evidence_audio_pcm")
 
 
 def validate_native(observation):
