@@ -12,7 +12,9 @@ No SDK, firmware, sound driver, sample or protected content is included. Public
 license, publication and redistribution remain undecided.
 
 D-numbers are the Phase 17 context decisions (17-CONTEXT.md, in document order).
-Every check below is a headless software predicate through the public C API.
+Every check below is a headless software predicate. Machine observations go
+through the public C API; the admission lint, the WAV parse, the src scan and the
+oracle self-check run in Python only.
 
 ## Fork and admission (D-01, D-02)
 
@@ -50,8 +52,8 @@ well as value. The runner requires that exact list. The image is 9,024 bytes (`p
 
 The boot hunk writes 0x0200 to +400, then copies the 352 cue-table words
 (`audio_cue_tables`, 704 bytes, SHA-256 `3ca8b901...`) to sound RAM offset 0x1000.
-It then sets each cue slot's words with +00 keyed off, writes the cue record,
-and finally writes 0x020F (MVOL Fh). After boot, no cue register except +00 is
+It then sets each cue slot's words with +00 keyed off, writes 0x020F (MVOL Fh),
+and finally writes the cue record. After boot, no cue register except +00 is
 written, as `kyonex_latch` requires. Slots 0 and 1, which the Phase 16
 diagnostic uses, are never written.
 
@@ -341,9 +343,9 @@ ctest --test-dir build/audio-headless --output-on-failure --no-tests=error --fix
 ```
 
 Neither test has a CTest fixture property. Evidence is written under
-`build/audio-headless/evidence/audio-four-cell-game/`, with one directory per run
-(`main`, `irregular`, `baseline-p4`, `baseline-p5`, `fifo-control` and the
-lifecycle runs).
+`build/audio-headless/evidence/audio-four-cell-game/`, with one directory per run:
+`main`, `irregular`, `baseline-p4`, `baseline-p5`, `fifo-control`,
+`lifecycle-reference`, the three `lifecycle-<case>` runs and `patched-table`.
 
 ## Claim limit
 
