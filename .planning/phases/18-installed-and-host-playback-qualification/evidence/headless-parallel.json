@@ -1,0 +1,439 @@
+{
+ "schema_version": 1,
+ "head": "2648dd0c00b33017a1c66268829d9fa2235710e8",
+ "cpu_count": 18,
+ "ctest_version": "4.4.3",
+ "selection": {
+  "trees": [
+   "build/audio-headless-san",
+   "build/audio-headless"
+  ],
+  "appkit": "OFF",
+  "arguments": "--fixture-exclude-any '.*' -E '^(installed_.*|original_game_contract|appkit_.*)$'",
+  "tests": 32,
+  "inspected_with": "ctest -N before every run"
+ },
+ "lock_probe": {
+  "ctest_version": "4.4.3",
+  "project": "build/audio-headless/phase18-measure/lock-probe",
+  "tests": {
+   "locked_a": "cmake -E sleep 1, RESOURCE_LOCK probe_lock",
+   "locked_b": "cmake -E sleep 1, RESOURCE_LOCK probe_lock",
+   "free_c": "cmake -E sleep 1",
+   "free_d": "cmake -E sleep 1"
+  },
+  "commands": [
+   "ctest -j2 -R ^locked_",
+   "ctest -j2 -R ^free_"
+  ],
+  "timer": "/usr/bin/time -p real",
+  "load_average_before": [
+   6.19,
+   8.86,
+   10.14
+  ],
+  "locked_wall_seconds": 2.02,
+  "free_wall_seconds": 1.02,
+  "criterion": "serializes when locked_wall >= 1.95 s and free_wall < 1.8 s",
+  "serializes": true
+ },
+ "runs": [
+  {
+   "tree": "build/audio-headless-san",
+   "mode": "serial",
+   "parallel": 1,
+   "schedule_random": false,
+   "wall_seconds": 31.99,
+   "test_sum_seconds": 31.97,
+   "longest_test": "original_graphics_game_contract",
+   "longest_seconds": 7.72,
+   "load_average_before": [
+    5.68,
+    8.38,
+    9.9
+   ],
+   "cpu_count": 18,
+   "tests": 32,
+   "failures": 0,
+   "failed_tests": [],
+   "ctest_exit": 0,
+   "junit": "build/audio-headless-san/phase18-measure/serial.xml",
+   "per_test_seconds": {
+    "audio_access_contract": 0.1,
+    "audio_fault_contract": 0.13,
+    "audio_oracle_self_check": 0.28,
+    "audio_profile_contract": 0.93,
+    "audio_slot_contract": 2.52,
+    "direct_load_assembled": 0.06,
+    "direct_load_contract": 0.06,
+    "execution_contract": 0.06,
+    "execution_overflow": 0.07,
+    "graphics_legacy_game": 2.61,
+    "graphics_profile_contract": 0.63,
+    "graphics_work_overflow": 0.06,
+    "headless_diagnostic_record": 0.79,
+    "headless_interaction_record": 3.25,
+    "headless_tracer_record": 2.66,
+    "host_audio_sink_contract": 0.83,
+    "lifecycle_contract": 0.06,
+    "lifecycle_headless": 0.05,
+    "media_contract": 0.11,
+    "original_audio_game_contract": 4.88,
+    "original_graphics_game_contract": 7.72,
+    "output_capabilities": 0.05,
+    "persistence_contract": 0.09,
+    "profile_contract": 0.06,
+    "qualification_evidence_contract": 0.74,
+    "sh2_tracer_fixture_contract": 0.13,
+    "shared_machine_contract": 0.06,
+    "smpc_contract": 0.39,
+    "vdp1_diagnostic_baseline": 0.06,
+    "vdp1_diagnostic_contract": 1.88,
+    "vdp1_diagnostic_drawing": 0.29,
+    "vdp2_frame_contract": 0.33
+   }
+  },
+  {
+   "tree": "build/audio-headless-san",
+   "mode": "j2",
+   "parallel": 2,
+   "schedule_random": false,
+   "wall_seconds": 16.54,
+   "test_sum_seconds": 33.02,
+   "longest_test": "original_graphics_game_contract",
+   "longest_seconds": 7.78,
+   "load_average_before": [
+    5.14,
+    7.96,
+    9.68
+   ],
+   "cpu_count": 18,
+   "tests": 32,
+   "failures": 0,
+   "failed_tests": [],
+   "ctest_exit": 0,
+   "junit": "build/audio-headless-san/phase18-measure/j2.xml"
+  },
+  {
+   "tree": "build/audio-headless-san",
+   "mode": "j3",
+   "parallel": 3,
+   "schedule_random": false,
+   "wall_seconds": 11.25,
+   "test_sum_seconds": 33.7,
+   "longest_test": "original_graphics_game_contract",
+   "longest_seconds": 7.8,
+   "load_average_before": [
+    5.49,
+    7.89,
+    9.63
+   ],
+   "cpu_count": 18,
+   "tests": 32,
+   "failures": 0,
+   "failed_tests": [],
+   "ctest_exit": 0,
+   "junit": "build/audio-headless-san/phase18-measure/j3.xml"
+  },
+  {
+   "tree": "build/audio-headless-san",
+   "mode": "j4",
+   "parallel": 4,
+   "schedule_random": false,
+   "wall_seconds": 8.84,
+   "test_sum_seconds": 35.22,
+   "longest_test": "original_graphics_game_contract",
+   "longest_seconds": 8.02,
+   "load_average_before": [
+    5.88,
+    7.9,
+    9.61
+   ],
+   "cpu_count": 18,
+   "tests": 32,
+   "failures": 0,
+   "failed_tests": [],
+   "ctest_exit": 0,
+   "junit": "build/audio-headless-san/phase18-measure/j4.xml"
+  },
+  {
+   "tree": "build/audio-headless-san",
+   "mode": "j4-random-1",
+   "parallel": 4,
+   "schedule_random": true,
+   "wall_seconds": 11.54,
+   "test_sum_seconds": 36.62,
+   "longest_test": "original_graphics_game_contract",
+   "longest_seconds": 8.23,
+   "load_average_before": [
+    6.21,
+    7.9,
+    9.59
+   ],
+   "cpu_count": 18,
+   "tests": 32,
+   "failures": 0,
+   "failed_tests": [],
+   "ctest_exit": 0,
+   "junit": "build/audio-headless-san/phase18-measure/j4-random-1.xml"
+  },
+  {
+   "tree": "build/audio-headless-san",
+   "mode": "j4-random-2",
+   "parallel": 4,
+   "schedule_random": true,
+   "wall_seconds": 10.55,
+   "test_sum_seconds": 37.42,
+   "longest_test": "original_graphics_game_contract",
+   "longest_seconds": 8.25,
+   "load_average_before": [
+    7.41,
+    8.1,
+    9.64
+   ],
+   "cpu_count": 18,
+   "tests": 32,
+   "failures": 0,
+   "failed_tests": [],
+   "ctest_exit": 0,
+   "junit": "build/audio-headless-san/phase18-measure/j4-random-2.xml"
+  },
+  {
+   "tree": "build/audio-headless",
+   "mode": "serial",
+   "parallel": 1,
+   "schedule_random": false,
+   "wall_seconds": 9.82,
+   "test_sum_seconds": 9.81,
+   "longest_test": "original_graphics_game_contract",
+   "longest_seconds": 2.2,
+   "load_average_before": [
+    7.27,
+    8.05,
+    9.6
+   ],
+   "cpu_count": 18,
+   "tests": 32,
+   "failures": 0,
+   "failed_tests": [],
+   "ctest_exit": 0,
+   "junit": "build/audio-headless/phase18-measure/serial.xml",
+   "per_test_seconds": {
+    "audio_access_contract": 0.01,
+    "audio_fault_contract": 0.04,
+    "audio_oracle_self_check": 0.29,
+    "audio_profile_contract": 0.46,
+    "audio_slot_contract": 0.25,
+    "direct_load_assembled": 0.0,
+    "direct_load_contract": 0.0,
+    "execution_contract": 0.0,
+    "execution_overflow": 0.01,
+    "graphics_legacy_game": 0.55,
+    "graphics_profile_contract": 0.12,
+    "graphics_work_overflow": 0.01,
+    "headless_diagnostic_record": 0.55,
+    "headless_interaction_record": 1.81,
+    "headless_tracer_record": 0.42,
+    "host_audio_sink_contract": 0.19,
+    "lifecycle_contract": 0.0,
+    "lifecycle_headless": 0.0,
+    "media_contract": 0.01,
+    "original_audio_game_contract": 1.11,
+    "original_graphics_game_contract": 2.2,
+    "output_capabilities": 0.0,
+    "persistence_contract": 0.01,
+    "profile_contract": 0.0,
+    "qualification_evidence_contract": 0.68,
+    "sh2_tracer_fixture_contract": 0.13,
+    "shared_machine_contract": 0.0,
+    "smpc_contract": 0.09,
+    "vdp1_diagnostic_baseline": 0.0,
+    "vdp1_diagnostic_contract": 0.71,
+    "vdp1_diagnostic_drawing": 0.05,
+    "vdp2_frame_contract": 0.09
+   }
+  },
+  {
+   "tree": "build/audio-headless",
+   "mode": "j2",
+   "parallel": 2,
+   "schedule_random": false,
+   "wall_seconds": 5.11,
+   "test_sum_seconds": 10.2,
+   "longest_test": "original_graphics_game_contract",
+   "longest_seconds": 2.23,
+   "load_average_before": [
+    6.84,
+    7.93,
+    9.54
+   ],
+   "cpu_count": 18,
+   "tests": 32,
+   "failures": 0,
+   "failed_tests": [],
+   "ctest_exit": 0,
+   "junit": "build/audio-headless/phase18-measure/j2.xml"
+  },
+  {
+   "tree": "build/audio-headless",
+   "mode": "j3",
+   "parallel": 3,
+   "schedule_random": false,
+   "wall_seconds": 3.41,
+   "test_sum_seconds": 10.22,
+   "longest_test": "original_graphics_game_contract",
+   "longest_seconds": 2.28,
+   "load_average_before": [
+    7.65,
+    8.08,
+    9.59
+   ],
+   "cpu_count": 18,
+   "tests": 32,
+   "failures": 0,
+   "failed_tests": [],
+   "ctest_exit": 0,
+   "junit": "build/audio-headless/phase18-measure/j3.xml"
+  }
+ ],
+ "ctest_parallel": 4,
+ "ctest_parallel_rule": {
+  "text": "4 only if the sanitizer -j4 wall <= 0.85 x the -j3 wall and the contended sanitizer installed_consumer inference <= 34 s; else 3; never above cpu_count",
+  "sanitizer_j4_wall_seconds": 8.84,
+  "sanitizer_j3_wall_seconds": 11.25,
+  "ratio": 0.786,
+  "contended_sanitizer_installed_consumer_seconds": 31.72,
+  "cpu_count": 18,
+  "chosen": 4,
+  "observation": "Both random-order -j4 walls (11.54, 10.55 s) were 1.03-0.94 x the default-order -j3 wall; the projection is installed-chain-bound at N=3 and N=4 alike, so N=4 buys non-chain headroom only."
+ },
+ "projection": {
+  "label": "inference",
+  "formula": "wall_m = configure_m + build_m + smoke + max(chain_m, W_m(N-1) + installed_graphics_public_m) + 1.0; chain_m = v1.2 installed_consumer_m + D11 audio addition_m + v1.2 installed validators_m + 0.3 (installed_audio_contract) + qualification_evidence_contract_m (measured serial, same lock)",
+  "n": 4,
+  "inputs": {
+   "v12_native": ".planning/milestones/v1.2-evidence/native.json (canonical.costs.top_level_stages_seconds, canonical.tests)",
+   "v12_sanitize": ".planning/milestones/v1.2-evidence/sanitize.json (canonical.costs.top_level_stages_seconds, canonical.tests)",
+   "d11_audio_addition_seconds": {
+    "native": 1.2,
+    "sanitize": 3.8,
+    "source": ".planning/phases/18-installed-and-host-playback-qualification/18-DISCUSS-installed.md D11 (upper estimate; sanitizer range 3.5-3.8)"
+   },
+   "smoke_seconds": {
+    "value": 3.0,
+    "source": "D-07 target for appkit_audio_smoke (inference); added once because vs_appkit_process keeps it apart from installed_consumer"
+   },
+   "w_sanitize": {
+    "tree": "build/audio-headless-san",
+    "mode": "j3",
+    "seconds": 11.25
+   },
+   "w_native": {
+    "tree": "build/audio-headless",
+    "mode": "j3",
+    "seconds": 3.41,
+    "note": "headless AppKit-OFF non-sanitizer stand-in for the native path"
+   },
+   "loaded_ratio": {
+    "value": 1.2873,
+    "source": "41.63 / 32.34 (17-05-SUMMARY.md, 17-VERIFICATION.md)"
+   }
+  },
+  "sanitizer": {
+   "wall": 31.18,
+   "chain": 26.21,
+   "other": 13.98,
+   "critical": "installed chain",
+   "configure": 0.28,
+   "build": 0.69,
+   "consumer": 20.84,
+   "validators": 0.52,
+   "qec": 0.74,
+   "graphics_public": 2.73
+  },
+  "native": {
+   "wall": 28.37,
+   "chain": 18.54,
+   "other": 4.46,
+   "critical": "installed chain",
+   "configure": 0.48,
+   "build": 5.35,
+   "consumer": 15.6,
+   "validators": 0.75,
+   "qec": 0.68,
+   "graphics_public": 1.05
+  },
+  "sanitizer_seconds": 31.18,
+  "native_seconds": 28.37,
+  "alternatives": {
+   "n3_sanitizer_seconds": 31.18,
+   "n3_native_seconds": 28.37
+  },
+  "sensitivity": {
+   "sanitizer_build_3_24_seconds": 33.73,
+   "sanitizer_build_8_seconds": 38.49,
+   "sanitizer_contended_chain_seconds": 38.25,
+   "note": "3.24 s is the Phase 17 measured sanitizer build after core changes; 8 s is the cmake_build_parallel trigger; the contended figure multiplies the inferred installed_consumer wall by the loaded ratio"
+  },
+  "unknowns": [
+   "AVFAudio linking and audio growth of the copied AppKit wrapper inside installed_consumer",
+   "appkit_audio_smoke actual cost (3.0 s is a target)",
+   "true canonical walls until N-c and N-d run"
+  ]
+ },
+ "installed_deadline_headroom": {
+  "native": {
+   "internal_deadline_seconds": 40,
+   "ctest_timeout_seconds": 45,
+   "installed_consumer_quiet_seconds": 16.8,
+   "quiet_headroom_seconds": 23.2,
+   "contended_ratio": 1.2873,
+   "installed_consumer_contended_seconds": 21.63,
+   "contended_headroom_seconds": 18.37
+  },
+  "sanitize": {
+   "internal_deadline_seconds": 40,
+   "ctest_timeout_seconds": 45,
+   "installed_consumer_quiet_seconds": 24.64,
+   "quiet_headroom_seconds": 15.36,
+   "contended_ratio": 1.2873,
+   "installed_consumer_contended_seconds": 31.72,
+   "contended_headroom_seconds": 8.28
+  },
+  "label": "inference",
+  "note": "CTest acquires RESOURCE_LOCKs before starting a process, so lock waits consume neither the 40 s internal deadline nor the 45 s TIMEOUT; CPU contention from concurrent tests does. Measured per-test-sum inflation under -j4 in build/audio-headless-san was 1.10 (default order) and 1.15/1.17 (random order), below the 1.29 contended ratio used here."
+ },
+ "levers": {
+  "ctest_parallel": {
+   "disposition": "applied",
+   "plan": "18-07",
+   "reason": "check.py -j 4 and the wall-time cost record land in 18-07 (check.py edits in the last plan only); serial stays the documented fallback"
+  },
+  "sanitizer_O1": {
+   "disposition": "held",
+   "reason": "not applied: changes the canonical Debug meaning and core_flags_sha256; reserve only"
+  },
+  "graphics_debug_twin": {
+   "disposition": "rejected",
+   "reason": "installed_graphics_public is a distinct Debug observation; coverage-reducing, never taken on a projection. If the sanitizer canonical wall exceeds 58 s after consolidation, AUD-14 is recorded unmet and the owner decides (corrections_2)"
+  },
+  "installed_partition_prefix": {
+   "disposition": "applied",
+   "plan": "18-03",
+   "reason": "by design (D-08): installed partition invariance is a prefix only"
+  },
+  "shared_v12_runs": {
+   "disposition": "rejected",
+   "reason": "graphics and audio schedules differ; no run can be shared without changing one schedule"
+  },
+  "python_launch_merges": {
+   "disposition": "rejected",
+   "reason": "saves under 0.2 s"
+  },
+  "cmake_build_parallel": {
+   "disposition": "deferred",
+   "reason": "build stage 0.69-5.35 s in the v1.2 evidence and 3.24 s in Phase 17",
+   "trigger": "a canonical build stage above 8 s"
+  }
+ }
+}
