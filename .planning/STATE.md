@@ -5,16 +5,16 @@ milestone_name: Guest-driven SCSP audio
 current_phase: 18
 current_phase_name: Installed and host playback qualification
 status: executing
-stopped_at: Completed 18-06-PLAN.md
-last_updated: "2026-11-25T20:43:59.616Z"
+stopped_at: Completed 18-07-PLAN.md
+last_updated: "2026-11-25T20:59:09.975Z"
 last_activity: 2026-11-25
 last_activity_desc: Phase 18 execution started
-state_head: af5f48607dae00cb369506404c85a504f03d43ff
+state_head: 3acdc30328118cdefb54102df3247975198a9316
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 26
-  completed_plans: 24
+  completed_plans: 25
   percent: 75
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS
 ## Current Position
 
 Phase: 18 (Installed and host playback qualification) — EXECUTING
-Plan: 7 of 8
+Plan: 8 of 8
 Status: Ready to execute
 Last activity: 2026-11-25 — Phase 18 execution started
 
@@ -51,8 +51,8 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Session Continuity
 
-**Last session:** 2026-11-25T20:43:59.329Z
-**Stopped at:** Completed 18-06-PLAN.md
+**Last session:** 2026-11-25T20:59:09.673Z
+**Stopped at:** Completed 18-07-PLAN.md
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
@@ -85,6 +85,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 | Phase 18 P04 | 10 min | 3 tasks | 8 files |
 | Phase 18 P05 | 45 min | 3 tasks | 9 files |
 | Phase 18 P06 | 8 min | 3 tasks | 8 files |
+| Phase 18 P07 | 13 min | 2 tasks | 7 files |
 
 ## Decisions
 
@@ -140,6 +141,8 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 18]: 18-05: N-a passed on the one owner-approved renewed run (run 1 failed on the test's input order); N-c and N-d keep their original once-only terms including appkit_audio_smoke
 - [Phase 18]: 18-06: TOTAL_CAP stays 262,144; copied bytes cut by 4,158 B (audio_consumer.c compacted 26,084 to 22,045 B with an identical comment-stripped token stream, CMake foreach), measured actual 260,278 B, headroom 1,866 B
 - [Phase 18]: 18-06: N-b passed once serially (7/7, 16.38 s; installed_consumer 14.73 s); contended sanitizer installed_consumer inference 25.33 s <= 36 s, so 18-07 proceeds
+- [Phase 18]: 18-07: check.py REQUIRED +3 (40 on Darwin), ctest -j 4 from headless-parallel.json, cost_record keeps ctest wall apart from the per-test sum; 58 s deadline unchanged; installed_graphics_public kept (graphics twin lever rejected)
+- [Phase 18]: 18-07: N-c 21.31 s and N-d 43.38 s passed once each under 58 s (AUD-14 observed met); critical path is the vs_appkit_process chain; sanitizer installed_consumer used 32.26 of 40 s internal under -j 4 (recorded, no bound change; trigger: above 36 s goes to the owner)
 
 ### Blockers
 None
