@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.3
 milestone_name: Guest-driven SCSP audio
-current_phase: 18
-status: completed
-stopped_at: Phase 18 complete — all phases complete
-last_updated: "2026-11-25T21:38:25.128Z"
+status: Awaiting next milestone
+stopped_at: context exhaustion at 76% (2026-11-25)
+last_updated: "2026-11-25T21:52:03.490Z"
 last_activity: 2026-11-25
-last_activity_desc: Phase 18 complete
-state_head: 400027840bdf5b751e2b66120c29476197197442
+last_activity_desc: Milestone v1.3 completed and archived
+state_head: 7c3b0a24679277ea2960867c90e42de49e83699a
 progress:
   total_phases: 4
   completed_phases: 4
   total_plans: 26
   completed_plans: 26
   percent: 100
+current_phase: 18
 ---
 
 # Project State
@@ -24,16 +24,14 @@ progress:
 See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 18 — Installed and host playback qualification
+**Current focus:** Planning the next milestone (v1.3 complete with recorded tech debt).
 
 ## Current Position
 
-Phase: 18
-Plan: Not started
-Status: All phases complete
-Last activity: 2026-11-25 — Phase 18 complete
-
-Progress: [██████████] 100%
+Phase: Milestone v1.3 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-11-25 — Milestone v1.3 completed and archived
 
 ## Boundaries
 
@@ -46,15 +44,11 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Next Action
 
-`/gsd-discuss-phase 15` (or `/gsd-autonomous` once the owner approves the roadmap). Scope: [ROADMAP.md](ROADMAP.md); candidate research in [AUDIO.md](research/v1.3-scope/AUDIO.md).
+Scope the next milestone with `/gsd-new-milestone` (scoping protocol; owner approval required). Carry the v1.3 [audit](milestones/v1.3-MILESTONE-AUDIT.md) tech debt into scoping.
 
 ## Session Continuity
 
-**Last session:** 2026-11-25T21:08:39.029Z
-**Stopped at:** Phase 18 complete — all phases complete
-**Resume file:** None
-
-Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
+v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
 
 ## Performance Metrics
 
@@ -148,3 +142,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 
 ### Blockers
 None
+
+## Operator Next Steps
+
+- Start the next milestone with /gsd-new-milestone

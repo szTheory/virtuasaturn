@@ -1,5 +1,20 @@
 # Milestones: VirtuaSaturn
 
+## v1.3 Guest-driven SCSP audio (Shipped: 2026-11-25)
+
+**Phases completed:** 4 phases, 26 plans, 27 tasks
+
+**Key accomplishments:**
+- Profile 5: SH-2-driven SCSP PCM with no 68000, S16 stereo at a synthetic 512-tick cadence, a 256-frame consuming drain with advance preflight; profiles 1-4 preserved.
+- Bounded slot engine: admitted sound-RAM/register subset, typed faults for everything else with no partial frame, 36 core-independent slot vectors and per-check mutation controls.
+- The original graphics game plays guest-owned collect, win and replay cues; literal onset-relative vectors, partition invariance, WAV/digest output and four sensitive controls.
+- Installed/relocated consumer reproduces the game audio byte for byte; the AppKit host drains to offline AVAudioEngine rendering under the Prohibited policy with zero realtime starts.
+- Native canonical check 21.31 s and sanitizer 43.38 s against the unchanged 58 s deadline (ctest -j 4 with lock groups).
+
+**Closeout:** override closeout with recorded tech debt. Owner-accepted overrides: AUD-15 scanned-figure clause, TL bits 0-3 as typed faults, Phase 18 requirement readings, one renewed native host run, sanitizer-run coverage determined under delegation. Phase 15-17 verification reports are stale by later edits and accepted as superseded by the audit. Deferred review items and the missing per-phase security audit stay open. Speaker audibility, hardware accuracy and sound-CPU behavior are unobserved. See [audit](milestones/v1.3-MILESTONE-AUDIT.md). No tag or push.
+
+---
+
 ## v1.2 Guest-driven VDP1 graphics and play (Shipped: 2026-11-11)
 
 **Delivered:** Bounded guest-controlled VDP1 graphics, atomic NBG0 composition and original graphics play through independently qualified public, installed and background-native consumers.

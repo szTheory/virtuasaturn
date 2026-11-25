@@ -58,6 +58,30 @@ Delegated report materialization, serial handoffs and evidence/fingerprint bookk
 
 Final correctness commands took 37.726056/50.373188 seconds; installed 15.532012/20.782804 is nested, not additive. A post-header rebuild attempt hit the unchanged 58-second sanitizer bound; the diagnosed same-source sanitizer-only retest passed. These are named-host test durations, not emulator benchmarks or controlled model-speed comparisons. Model/session/billing percentages and consistent total orchestration wall time were not measured. Sol/high handled consequential execution/fixes/goal verification; Luna/xhigh handled bounded research/review/integration. No hosted CI ran.
 
+## Milestone: v1.3 — Guest-driven SCSP audio
+
+**Shipped:** 2026-11-25
+**Phases:** 4 | **Plans:** 26
+
+### What Was Built
+Profile 5 SCSP PCM (stream seam, slot engine, typed faults), guest-owned game cues, installed and background host playback proof.
+
+### What Worked
+- Oracles and the source/policy record before the engine: vectors matched on first run.
+- Independent review and verification found real problems: unfalsifiable checks, a false coverage claim, two native test defects.
+- Measured ctest -j consolidation kept the sanitizer check well inside 58 s.
+
+### What Was Inefficient
+- Long planner/checker/reviewer passes dominated elapsed time.
+- A one-shot native run was spent on a test defect that a headless replica of the host input order would have caught.
+- The sanitizer headroom was consumed phase by phase before concurrency was addressed.
+
+### Key Lessons
+- Reproduce a native test's host interaction order headlessly before spending a native allowance.
+- Record the exact wording of an owner authorization when it is given.
+- A test that cannot fail is worse than none: demand a falsifying control.
+- Later phases edit shared files and stale earlier verification fingerprints; plan for it at closeout.
+
 ## Cross-Milestone Trends
 
 Three local engineering milestones now establish increasingly rich software routes, without establishing broader platform or hardware accuracy. Repeated evidence favors independent literal oracles, actual relocated consumers and bounded failure controls. Orchestration/evidence churn repeatedly costs more than local runtime; batch settled source changes and reuse fresh results through documentation-only work. Different workloads and model mixes do not establish a controlled performance trend.
