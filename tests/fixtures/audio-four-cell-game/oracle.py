@@ -18,8 +18,8 @@ core, not as output of this file.
 
 The module is not imported by the runner: the runner lints this source and
 executes the checked tree, then calls frames_for_ticks, cue_samples,
-cue_registers, render_cue, table_words, table_sha256, program_block and the
-literal SCHEDULE and CHECKPOINTS tables.
+cue_registers, render_cue, table_words, table_sha256, program_block, build_vectors,
+vectors_text and the literal SCHEDULE and CHECKPOINTS tables.
 """
 
 import argparse
@@ -254,6 +254,118 @@ CHECKPOINTS = [
 ]
 
 
+BUTTON_LEFT, BUTTON_RIGHT, BUTTON_START, BUTTON_A = 4, 8, 16, 32
+TARGETS = {0: 1, 2: 4, 3: 8}  # cell: collected-mask bit
+
+
+def rules_checkpoints():
+    """(cue or None per step, semantic tuple per checkpoint) from the four-cell rules, not from a run.
+
+    Edges are presses against the prior input. A Start edge takes priority: it restarts (cell 1,
+    nothing collected) and replays. Otherwise, until won, opposing direction edges cancel, movement
+    clamps to cells 0-3 and happens before A, and an A edge on an uncollected target collects it;
+    the third collection wins and locks play.
+    """
+    cell, mask, count, won, prior, cue_count, last = 1, 0, 0, 0, 0, 0, 0
+    cues, tuples = [], []
+    for buttons in SCHEDULE["buttons"]:
+        tuples.append((cell, mask, count, won, prior, cue_count, last))
+        edges = buttons & ~prior
+        cue = None
+        if edges & BUTTON_START:
+            cell, mask, count, won, cue = 1, 0, 0, 0, "replay"
+        elif not won:
+            move = (1 if edges & BUTTON_RIGHT else 0) - (1 if edges & BUTTON_LEFT else 0)
+            cell = max(0, min(3, cell + move))
+            bit = TARGETS.get(cell, 0)
+            if edges & BUTTON_A and bit and not mask & bit:
+                mask |= bit
+                count += 1
+                won = 1 if count == 3 else 0
+                cue = "win" if won else "collect"
+        if cue is not None:
+            cue_count += 1
+            last = CUE_IDS[cue]
+        prior = buttons
+        cues.append(cue)
+    tuples.append((cell, mask, count, won, prior, cue_count, last))
+    return cues, tuples
+
+
+def frames_sha256(frames):
+    """SHA-256 of the frames serialized one `L R` line per frame."""
+    return hashlib.sha256("".join("%d %d\n" % (left, right) for left, right in frames).encode("ascii")).hexdigest()
+
+
+def build_vectors():
+    """Literal expectations: schedule, 16 step windows, the three cue renders and 17 checkpoints."""
+    cues, tuples = rules_checkpoints()
+    steps = CHECKPOINTS[:-1]
+    require(len(steps) == SCHEDULE["steps"] == len(SCHEDULE["buttons"]) and CHECKPOINTS[-1][1] == SCHEDULE["end"] and
+            all(row[1] == SCHEDULE["start"] + index * SCHEDULE["step"] and row[2] == SCHEDULE["buttons"][index] and
+                row[4] == frames_for_ticks(row[1], CADENCE) for index, row in enumerate(steps)), "checkpoint_schedule")
+    require([row[3] for row in steps] == cues and [row[5] for row in CHECKPOINTS] == tuples, "checkpoint_rules")
+    window_frames = frames_for_ticks(SCHEDULE["step"], CADENCE)
+    windows = [{"name": row[0], "step": index, "window_start_frame": row[4], "frames": window_frames, "cue": row[3]}
+               for index, row in enumerate(steps)]
+    cue_records = {}
+    for name in CUE_ORDER:
+        frames = render_cue(name)
+        require(len(frames) + ONSET_BOUND_FRAMES <= window_frames, "cue_longer_than_window:" + name)
+        cue_records[name] = {"cue_id": CUE_IDS[name], "slot": cue_registers(name)["slot"],
+                             "frame_count": len(frames), "sha256": frames_sha256(frames),
+                             "frames": [[left, right] for left, right in frames]}
+    checkpoints = []
+    for row in CHECKPOINTS:
+        cell, mask, count, won, prior, cue_count, last = row[5]
+        checkpoints.append({
+            "name": row[0], "tick": row[1],
+            "semantic": {"cell": cell, "mask": mask, "count": count, "won": won, "prior_input": prior,
+                         "cue_count": cue_count, "last_cue": last},
+            "words": [RECORD_MAGIC, 1, cell, mask, count, won, prior],
+            "cue_words": [CUE_RECORD_MAGIC, cue_count, last],
+        })
+    return {
+        "schema_version": 1,
+        "fixture": "audio-four-cell-game",
+        "generator": SCRIPT,
+        "cadence": {"ticks_per_frame": CADENCE, "label": "synthetic policy"},
+        "onset_bound_frames": ONSET_BOUND_FRAMES,
+        "vector_rule": ("onset-relative: a cue window holds zeros, then exactly the cue frames from its first "
+                        "nonzero frame, then zeros; the first nonzero frame is at most onset_bound_frames after "
+                        "the window start; every other window is all zero"),
+        "compared_words": ("semantic record words 0-6 and cue record words 0-2 at each checkpoint; word 7, "
+                           "the sample counter, is not compared"),
+        "schedule": dict(SCHEDULE),
+        "windows": windows,
+        "cues": cue_records,
+        "checkpoints": checkpoints,
+    }
+
+
+def dump_json(value, depth=0):
+    """Deterministic JSON text: two-space indent, integer lists on one line."""
+    pad = "  " * (depth + 1)
+    end = "  " * depth
+    if isinstance(value, dict):
+        if not value:
+            return "{}"
+        items = [pad + json.dumps(key) + ": " + dump_json(item, depth + 1) for key, item in value.items()]
+        return "{\n" + ",\n".join(items) + "\n" + end + "}"
+    if isinstance(value, list):
+        if not value:
+            return "[]"
+        if all(is_int(item) for item in value):
+            return json.dumps(value)
+        items = [pad + dump_json(item, depth + 1) for item in value]
+        return "[\n" + ",\n".join(items) + "\n" + end + "]"
+    return json.dumps(value)
+
+
+def vectors_text():
+    return dump_json(build_vectors()) + "\n"
+
+
 def read_bounded(path):
     with pathlib.Path(path).open("rb") as stream:
         data = stream.read(FILE_LIMIT + 1)
@@ -266,15 +378,70 @@ def check_program_file(path):
     return extract_block(text) == program_block()
 
 
+def parse_json(data):
+    def pairs(items):
+        result = {}
+        for key, item in items:
+            require(key not in result, "duplicate_json_key")
+            result[key] = item
+        return result
+
+    def constant(name):
+        raise OracleError("non_finite_json_number:" + name)
+
+    return json.loads(data.decode("utf-8", errors="strict"), object_pairs_hook=pairs, parse_constant=constant)
+
+
+def first_difference(committed, expected, path):
+    """None when equal (types included), else the dotted path of the first difference."""
+    if type(committed) is not type(expected):
+        return path
+    if isinstance(expected, dict):
+        for key in list(expected) + [key for key in committed if key not in expected]:
+            if key not in committed or key not in expected:
+                return path + "." + key
+            differing = first_difference(committed[key], expected[key], path + "." + key)
+            if differing is not None:
+                return differing
+        return None
+    if isinstance(expected, list):
+        if len(committed) != len(expected):
+            return path
+        for index, (left, right) in enumerate(zip(committed, expected)):
+            differing = first_difference(left, right, path + "." + str(index))
+            if differing is not None:
+                return differing
+        return None
+    return None if committed == expected else path
+
+
+def check_vectors_file(path):
+    """None when the file equals the regenerated vectors byte for byte, else the first differing path."""
+    data = read_bounded(path)
+    differing = first_difference(parse_json(data), build_vectors(), "document")
+    if differing is None and data != vectors_text().encode("utf-8"):
+        differing = "serialization"
+    return differing
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--emit-program-block", action="store_true", help="print the GENERATED block")
     action.add_argument("--check-program", metavar="PATH", help="compare the GENERATED block in PATH")
+    action.add_argument("--emit-vectors", metavar="PATH", help="write the expected vectors")
+    action.add_argument("--check-vectors", metavar="PATH", help="regenerate and compare the vectors")
     args = parser.parse_args(argv)
     try:
         if args.emit_program_block:
             sys.stdout.write(program_block())
+        elif args.emit_vectors:
+            pathlib.Path(args.emit_vectors).write_text(vectors_text(), encoding="utf-8")
+        elif args.check_vectors:
+            differing = check_vectors_file(args.check_vectors)
+            if differing is not None:
+                print("vectors_mismatch:" + differing, file=sys.stderr)
+                return 1
         elif not check_program_file(args.check_program):
             print("program_table_mismatch", file=sys.stderr)
             return 1

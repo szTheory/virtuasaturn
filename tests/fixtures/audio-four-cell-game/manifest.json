@@ -127,5 +127,20 @@
     "vectors": "tests/fixtures/audio-four-cell-game/expected-vectors.json",
     "cadence": 512,
     "label": "synthetic policy"
+  },
+  "observations": {
+    "label": "Observed from the core through the public API (profile 5, regular partition, literal schedule); these are observations of the core, not oracle output.",
+    "onset_frames": {
+      "2": 4,
+      "7": 4,
+      "10": 0,
+      "13": 5,
+      "15": 2
+    },
+    "onset_frames_rule": "Frames from the window start to the first nonzero frame of each cue window; the oracle bound is 16 frames and the runner requires the observed onsets to equal these pins.",
+    "boot_ticks": {
+      "value": 2389,
+      "label": "recorded-only: measured in the Phase 17 research scratchpad; no test checks it because the public API exposes no boot-ready tick. Its only executable consequence is the word-7 sample-counter offset against v1.2, which is why every cross-image comparison uses semantic words 0-6."
+    }
   }
 }
