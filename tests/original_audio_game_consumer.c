@@ -16,8 +16,12 @@
  * --control no-drain (profile 5) never drains; on the first VS_NOT_READY it drains
  * once, retries the refused budget and prints one JSON line, then exits 1.
  * --lifecycle reset|reload --at T (profile 5, 0 < T < end) runs the schedule to tick T
- * draining after every advance (no checkpoints), snapshots sound RAM (512 KiB) and the
- * 0xEE4 register bytes into heap buffers, then calls vs_instance_reset (reset) or
+ * draining after every advance except the last (no checkpoints), so the last advance's
+ * frames are still pending at T. It records that pending count (frames produced at 512
+ * ticks per frame minus frames drained) and whether a read with capacity one below it is
+ * refused with VS_LIMIT_EXCEEDED (a refusal preserves the FIFO, so this observes that at
+ * least that many frames are pending), snapshots sound RAM (512 KiB) and the 0xEE4
+ * register bytes into heap buffers, then calls vs_instance_reset (reset) or
  * vs_instance_load_direct with no reset (reload), snapshots again and drains once. A
  * reset case then loads the same image; both reschedule the input and rerun the whole
  * schedule from tick 0 with fresh counters, writing the rerun's outputs and a lifecycle
@@ -89,8 +93,8 @@ typedef struct {
 
 typedef struct {
     const char *operation; /* "reset" or "reload" */
-    uint64_t tick, frames, nonzero_frames, drain_frames, drain_first_frame_id;
-    int last_frame_nonzero;
+    uint64_t tick, frames, nonzero_frames, pending_frames, drain_frames, drain_first_frame_id;
+    int last_frame_nonzero, pending_refused;
     sound_view before, after;
 } lifecycle_record;
 
@@ -261,8 +265,10 @@ static uint64_t checkpoint_tick(const run_plan *p, size_t k) {
 }
 
 /* Advance from the current tick to `stop`, draining after every advance; with `record`, read a checkpoint at every
- * checkpoint tick on the way. Bounded: every advance consumes at least one tick toward stop (<= 2^24), and
- * no-drain stops at 64 calls. Returns 0 with `failure` set (or `reported` after a printed report). */
+ * checkpoint tick on the way. Without `record` (the lifecycle run to --at) the advance that reaches `stop` is left
+ * undrained, so its frames are pending at the lifecycle operation. Bounded: every advance consumes at least one tick
+ * toward stop (<= 2^24), and no-drain stops at 64 calls. Returns 0 with `failure` set (or `reported` after a printed
+ * report). */
 static int run_to(vs_instance *m, const run_plan *p, uint64_t stop, int record, int dir) {
     size_t next = 0, chunk = 0;
     for (;;) {
@@ -292,7 +298,7 @@ static int run_to(vs_instance *m, const run_plan *p, uint64_t stop, int record, 
             return 0;
         ticks += budget;
         failure = "audio_drain";
-        if (p->profile == 5 && !p->no_drain && !drain(m)) return 0;
+        if (p->profile == 5 && !p->no_drain && (record || ticks != stop) && !drain(m)) return 0;
     }
 }
 
@@ -315,8 +321,9 @@ static int read_sound(const vs_instance *m, sound_view *view) {
     return 1;
 }
 
-/* At tick T: record the interrupted state, reset or reload, record what survives (sound RAM, registers, one drain),
- * load again after a reset, and restart the schedule at tick 0 with fresh counters. */
+/* At tick T: record the interrupted state (including the undrained frames of the last advance), reset or reload,
+ * record what survives (sound RAM, registers, one drain), load again after a reset, and restart the schedule at
+ * tick 0 with fresh counters. */
 static int lifecycle_operation(vs_instance *m, const run_plan *p, int reload) {
     int16_t buffer[DRAIN_FRAMES * 2U];
     vs_audio_read_info info = {0};
@@ -325,6 +332,11 @@ static int lifecycle_operation(vs_instance *m, const run_plan *p, int reload) {
     life.frames = frames;
     life.nonzero_frames = nonzero_frames;
     life.last_frame_nonzero = last_frame_nonzero;
+    life.pending_frames = ticks / VS_AUDIO_TICKS_PER_FRAME - frames;
+    /* A read below the pending count is refused and preserves the FIFO, machine state and both outputs. */
+    if (life.pending_frames > 0 && life.pending_frames <= DRAIN_FRAMES)
+        life.pending_refused = vs_instance_audio_read(m, buffer, (size_t)life.pending_frames - 1U, &info) ==
+                               VS_LIMIT_EXCEEDED;
     if (!read_sound(m, &life.before)) return 0;
     status = reload ? vs_instance_load_direct(m, image, image_size, VS_DIRECT_LOAD_DEFAULT_ADDRESS,
                                               VS_DIRECT_LOAD_DEFAULT_ADDRESS)
@@ -384,8 +396,9 @@ static void write_view(FILE *f, const sound_view *view) {
 
 static void write_lifecycle(FILE *f) {
     fprintf(f, ",\"lifecycle\":{\"operation\":\"%s\",\"tick\":%" PRIu64 ",\"before\":{\"frames\":%" PRIu64
-            ",\"nonzero_frames\":%" PRIu64 ",\"last_frame_nonzero\":%s,", life.operation, life.tick, life.frames,
-            life.nonzero_frames, life.last_frame_nonzero ? "true" : "false");
+            ",\"nonzero_frames\":%" PRIu64 ",\"last_frame_nonzero\":%s,\"pending_frames\":%" PRIu64
+            ",\"pending_refused\":%s,", life.operation, life.tick, life.frames, life.nonzero_frames,
+            life.last_frame_nonzero ? "true" : "false", life.pending_frames, life.pending_refused ? "true" : "false");
     write_view(f, &life.before);
     fputs(",\"key_words\":[", f);
     for (unsigned k = 0; k < SCSP_SLOTS; k++) fprintf(f, "%s%u", k ? "," : "", (unsigned)life.before.key_words[k]);

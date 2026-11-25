@@ -859,8 +859,10 @@ preservation map.
   profiles 4 and 5. A test-only consumer writes audio.wav, video.bin and
   run.json, and the runner recomputes audio-digest.json from the bytes on disk.
   The four controls fail with their exact codes (`audio_vector_mismatch`,
-  `wav_truncated`, `fifo_full`, `silent_guest`). Reset and reload cases clear
-  sound RAM, registers and the FIFO, and their reruns equal a fresh run. The
+  `wav_truncated`, `fifo_full`, `silent_guest`). The reset and reload cases
+  run with frames pending. Afterwards sound RAM and the guest-view register
+  bytes read zero and the pending frames are gone, and the reruns equal a fresh
+  run. The
   diagnostic cues are absent. The patched-table run, the host-scripted register
   replay and the scripted preempt each equal their oracle.
 - `audio_oracle_self_check`: both oracle self-checks and the record-row
@@ -882,10 +884,14 @@ Requirement readings, surfaced for owner acceptance at phase verification
    retrigger after ENDED on slot 8 (steps 2 and 7), and preemption is shown by
    a scripted control on the same register sets.
 5. The lifecycle cases cannot see a surviving ENDED slot, because the guest's
-   key-off clears it; Phase 16 `stale_state` covers that state. The limit is
-   slot-internal only: surviving sound RAM or register bytes are caught by
-   `sound_ram_zero` and `registers_zero`. Reload shares reset's
-   `clear_execution_state` helper, so it is not an independent check.
+   key-off clears it. They also cannot see a surviving init gate or MVOL: +400
+   reads 0 in the guest view, and with the gate still set the boot's 0x0200
+   store sets MVOL to 0 anyway. Phase 16 `stale_state` covers the ENDED slot,
+   and its AUDIO_UNINITIALIZED probe covers the init gate. Surviving sound RAM,
+   slot register words and pending frames are caught by `sound_ram_zero`,
+   `registers_zero` and the drain, which runs with 6 frames pending. Reload
+   shares reset's `clear_execution_state` helper, so it is not an independent
+   check.
 6. Comparison with v1.2 uses semantic words 0-6. Word 7, the sample counter,
    differs by the 2,389 boot ticks, which are recorded only.
 7. The src scan is a lint, not proof. No-recognition rests on the patched-table

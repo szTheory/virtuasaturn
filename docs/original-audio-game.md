@@ -228,15 +228,20 @@ helper (below), and `reset_ended` keeps the ENDED state.
 Each case does the same thing:
 
 1. **Before the operation:** the consumer records the interrupted state. That
-   state must match the case's name. At 810,000 the run has drained 1,582
-   frames, 15 of them nonzero and the last one nonzero. At 880,000 it has drained
-   1,718 frames, all 96 cue frames have played and the last frame is zero. Both
-   times slot 8 +00 reads 0x0800 (KYONB=1).
+   state must match the case's name. The consumer drains after every advance
+   except the last one before the operation, so that advance's 6 frames are
+   still pending. The pending count is the frames produced at 512 ticks per
+   frame minus the frames drained. The core refuses a read of 5 frames with
+   `VS_LIMIT_EXCEEDED`, and a refused read keeps the FIFO, so at least 6 frames
+   are pending. At 810,000 the run has drained 1,576 frames, 9 of them nonzero
+   and the last one nonzero. At 880,000 it has drained 1,712 frames, all 96 cue
+   frames have played and the last frame is zero. Both times slot 8 +00 reads
+   0x0800 (KYONB=1).
 2. **The operation:** `vs_instance_reset` then a load, or `vs_instance_load_direct`
    alone.
-3. **After the operation:** all 512 KiB of sound RAM and the 0xEE4 register bytes
-   read zero (`sound_ram_zero`, `registers_zero`), and a drain returns 0 frames
-   from frame id 0.
+3. **After the operation:** all 512 KiB of sound RAM and the 0xEE4 guest-view
+   register bytes read zero (`sound_ram_zero`, `registers_zero`), and a drain
+   returns 0 frames from frame id 0, so the pending frames were dropped.
 4. **The rerun** equals the fresh reference byte for byte.
 
 Failure codes are `stale_state:<case>:<field>`, `lifecycle_mismatch:<case>:<kind>`
@@ -245,10 +250,16 @@ and `lifecycle_precondition:<case>:<field>`.
 These cases have two limits:
 
 - **Sensitivity.** They cannot detect a surviving ENDED slot, because the guest's
-  own key-off KYONEX clears it before every key-on. The limit covers slot-internal
-  state only: play position, the ended flag and the latched KYONB. Surviving sound
-  RAM or register bytes are still caught by `sound_ram_zero` and `registers_zero`.
-  The Phase 16 `audio_access_contract` `stale_state` case covers the ENDED slot.
+  own key-off KYONEX clears it before every key-on. That covers slot-internal
+  state: play position, the ended flag and the latched KYONB. They also cannot
+  detect a surviving init gate or MVOL. `registers_zero` reads the guest view, in
+  which +400 and the common words always read 0. The reruns cannot show them
+  either: with the init gate still set, the boot's 0x0200 store takes the MVOL
+  path and sets MVOL to 0, which has the same effect as initialization.
+  Surviving sound RAM, slot register words or pending frames are still caught by
+  `sound_ram_zero`, `registers_zero` and the drain. The Phase 16
+  `audio_access_contract` `stale_state` case covers the ENDED slot and the init
+  gate: after its reset or load, its probe must fault AUDIO_UNINITIALIZED.
 - **Reload is not independent of reset.** `vs_instance_load_direct` calls the same
   `clear_execution_state` helper as `vs_instance_reset`. The reload case exercises
   the load entry point, not a second clearing mechanism.

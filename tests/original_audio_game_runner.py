@@ -14,9 +14,12 @@ field from the written WAV, video and run bytes; both partitions must give equal
 per-checkpoint audio, video and semantic digests, frame ids and work totals.
 
 Lifecycle (D-08): reset during the collect cue and after its slot ENDED with KYONB=1, and
-load-without-reset during the cue, leave all sound RAM and register bytes zero and an empty FIFO
-from frame id 0, and a rerun equals a fresh run. These cases cannot see a surviving ENDED slot (the
-guest's own key-off clears it); Phase 16's stale_state case covers that. Absence and
+load-without-reset during the cue, each taken with the last advance's frames still pending, leave
+all sound RAM and guest-view register bytes zero and an empty FIFO from frame id 0, and a rerun
+equals a fresh run. These cases cannot see a surviving ENDED slot (the guest's own key-off clears
+it), or a surviving init gate or MVOL (+400 reads 0 in the guest view, and with the gate left set
+the boot's 0x0200 store sets MVOL 0 anyway). Phase 16's stale_state case covers the ENDED slot and
+the init gate (its probe after the reset or load must fault AUDIO_UNINITIALIZED). Absence and
 recognition (D-09): no diagnostic table run, slot or SA byte in the game; slot 0/1 words
 zero in every fork run; a patched collect table plays its own render; a host-scripted
 register replay through audio_slot_player (no SH-2 guest image) equals both oracles; a
@@ -98,7 +101,8 @@ LIFECYCLE_CASES = (("reset_during", "reset", 810000, "during"), ("reset_ended", 
 LIFECYCLE_ONSET = 5  # observed frames after the A frame (17-RESEARCH section 5: frames 1567-1662)
 LIFECYCLE_FIELDS = ("operation", "tick", "before", "sound_ram_zero", "registers_zero", "drain_frames",
                     "drain_first_frame_id")
-BEFORE_FIELDS = ("frames", "nonzero_frames", "last_frame_nonzero", "sound_ram_zero", "registers_zero", "key_words")
+BEFORE_FIELDS = ("frames", "nonzero_frames", "last_frame_nonzero", "pending_frames", "pending_refused",
+                 "sound_ram_zero", "registers_zero", "key_words")
 COLLECT_SLOT = 8
 KYONB = 0x0800  # +00 key-on bit as the host reads it (KYONEX reads 0)
 KYONEX = 0x1000
@@ -852,8 +856,9 @@ RERUN_FIELDS = (("audio_sha256", "audio"), ("semantic_sha256", "words"), ("words
 
 def check_lifecycle_case(result: dict, reference: dict, cue_frames: int) -> None:
     """One lifecycle case: the run.json lifecycle record is strict; after the operation all sound RAM and
-    register bytes read zero and a drain returns 0 frames from frame id 0 (stale_state:<case>:<field>); the
-    operation really met the named state; and the rerun equals the fresh reference (lifecycle_mismatch)."""
+    guest-view register bytes read zero and a drain returns 0 frames from frame id 0
+    (stale_state:<case>:<field>); the operation really met the named state, with the last advance's frames
+    still pending in the FIFO; and the rerun equals the fresh reference (lifecycle_mismatch)."""
     case = result["case"]
     life = result["run"].get("lifecycle")
     require(isinstance(life, dict) and sorted(life) == sorted(LIFECYCLE_FIELDS) and
@@ -861,16 +866,21 @@ def check_lifecycle_case(result: dict, reference: dict, cue_frames: int) -> None
             life["tick"] == result["tick"], "lifecycle_record:" + case)
     before = life["before"]
     require(isinstance(before, dict) and sorted(before) == sorted(BEFORE_FIELDS) and
-            all(is_int(before[field]) for field in ("frames", "nonzero_frames")) and
-            all(type(before[field]) is bool for field in ("last_frame_nonzero", "sound_ram_zero", "registers_zero")) and
+            all(is_int(before[field]) for field in ("frames", "nonzero_frames", "pending_frames")) and
+            all(type(before[field]) is bool
+                for field in ("last_frame_nonzero", "pending_refused", "sound_ram_zero", "registers_zero")) and
             int_list(before["key_words"], 32, 0xFFFF), "lifecycle_record:" + case)
     for field, want in (("sound_ram_zero", True), ("registers_zero", True), ("drain_frames", 0),
                         ("drain_first_frame_id", 0)):
         require(type(life[field]) is type(want) and life[field] == want, "stale_state:%s:%s" % (case, field))
-    # The operation met the intended state, and the same zero checks saw the live sound RAM and registers.
+    # The operation met the intended state, and the same zero checks saw the live sound RAM and registers. The
+    # last advance before the operation was not drained: its frames (produced minus drained) were pending, and the
+    # core refused a read one frame short of them, so the drain checks above see a FIFO that held frames.
     during = result["phase"] == "during"
     for field, holds in (
-            ("frames", before["frames"] == result["tick"] // CADENCE),
+            ("frames", before["frames"] + before["pending_frames"] == result["tick"] // CADENCE),
+            ("pending_frames", 0 < before["pending_frames"] <= ADVANCE_TICKS // CADENCE and
+             before["pending_refused"] is True),
             ("sound_ram_zero", before["sound_ram_zero"] is False),
             ("registers_zero", before["registers_zero"] is False),
             ("key_words", before["key_words"][COLLECT_SLOT] == KYONB),
@@ -910,8 +920,9 @@ def run_lifecycle(args, oracle) -> tuple[dict, int, list[dict]]:
 
 
 def lifecycle_controls(case: dict, reference: dict, cue_frames: int) -> int:
-    """Temp copies: a lifecycle run.json with sound_ram_zero false and a rerun WAV with one changed sample are
-    refused with their exact codes; the unchanged copies are accepted."""
+    """Temp copies: a lifecycle run.json with sound_ram_zero false, one whose pending-frame read was not refused
+    and a rerun WAV with one changed sample are refused with their exact codes; the unchanged copies are
+    accepted."""
     name = case["case"]
     with tempfile.TemporaryDirectory() as scratch:
         run_path, wav_path = Path(scratch) / "run.json", Path(scratch) / "audio.wav"
@@ -922,11 +933,13 @@ def lifecycle_controls(case: dict, reference: dict, cue_frames: int) -> int:
             return dict(case, run=load_json_record(run_path, "run"), wav=read_bounded(wav_path, WAV_LIMIT, "wav"))
 
         check_lifecycle_case(from_copies(), reference, cue_frames)
-        run = json.loads(json.dumps(case["run"]))
-        run["lifecycle"]["sound_ram_zero"] = False
-        run_path.write_bytes(canonical_json(run))
-        exact_control(lambda: check_lifecycle_case(from_copies(), reference, cue_frames),
-                      "stale_state:%s:sound_ram_zero" % name)
+        for mutate, code in ((lambda life: life.update(sound_ram_zero=False), "stale_state:%s:sound_ram_zero" % name),
+                             (lambda life: life["before"].update(pending_refused=False),
+                              "lifecycle_precondition:%s:pending_frames" % name)):
+            run = json.loads(json.dumps(case["run"]))
+            mutate(run["lifecycle"])
+            run_path.write_bytes(canonical_json(run))
+            exact_control(lambda: check_lifecycle_case(from_copies(), reference, cue_frames), code)
         run_path.write_bytes(canonical_json(case["run"]))
         wav = bytearray(case["wav"])
         at = len(wav) - 4 * (LIFECYCLE_SCHEDULE["end"] // CADENCE - 1580)  # left sample of frame 1580 (in the cue)
@@ -934,7 +947,7 @@ def lifecycle_controls(case: dict, reference: dict, cue_frames: int) -> int:
         wav_path.write_bytes(bytes(wav))
         exact_control(lambda: check_lifecycle_case(from_copies(), reference, cue_frames),
                       "lifecycle_mismatch:%s:audio" % name)
-    return 2
+    return 3
 
 
 def table_words_at(image: bytes, offset: int, count: int) -> list[int]:
@@ -1280,7 +1293,8 @@ def main() -> int:
           "wav_truncated (drop_3_frames, cut_6_bytes), fifo_full (call %d, %d ticks, %d pending), silent_guest "
           "(v1.2 profile 5); wav controls=%d (%s); vector controls=%d; partition controls=%d; "
           "preservation controls=%d; digest controls=%d; admission controls=%d (+1 runner control); "
-          "lifecycle: %s each leave sound RAM, registers and FIFO zeroed and rerun equal to the fresh run "
+          "lifecycle: %s each leave sound RAM and guest-view registers zero, drop the pending FIFO frames and "
+          "rerun equal to the fresh run "
           "(reference collect onset %d); lifecycle controls=%d; absence: no 16-word run of the diagnostic tables "
           "(%d runs) in the cue tables, slots 8-10 and SA 0x1000-0x12BF disjoint from the diagnostic's, slot 0/1 "
           "words zero at %d checkpoints of %d fork runs, absence controls=%d; recognition: the patched collect table "
