@@ -193,22 +193,31 @@ static inline vs_status vs_host_audio_drain(vs_instance *instance, vs_host_audio
     return VS_OK;
 }
 
+/* The drain an advance uses; vs_host_audio_drain in every host. The hook
+ * exists so the contract can prove the refused-retry branch with a drain that
+ * frees nothing (a real drain always empties the core FIFO). */
+typedef vs_status (*vs_host_audio_drain_fn)(vs_instance *instance, vs_host_audio_sink *sink, int16_t *scratch,
+                                            size_t scratch_frames, uint64_t *out_frames);
+
 /* vs_instance_advance followed by one drain. On VS_NOT_READY (the core FIFO
- * could overflow; nothing was mutated) it counts core_not_ready, drains once,
- * retries the same budget once and returns VS_NOT_READY if the core still
- * refuses; the host turns that into a stall failure. Any other refusal is
- * returned without a drain. Producer side only. */
-static inline vs_status vs_host_audio_advance(vs_instance *instance, vs_host_audio_sink *sink, uint64_t ticks,
-                                              vs_advance_result *result, int16_t *scratch, size_t scratch_frames)
+ * could overflow; nothing was mutated) it drains once, retries the same budget
+ * once and returns VS_NOT_READY if the core still refuses; the host turns that
+ * into a stall failure. core_not_ready counts every refusal, so a refused retry
+ * adds two. Any other refusal is returned without a drain. Producer side only. */
+static inline vs_status vs_host_audio_advance_with_drain(vs_instance *instance, vs_host_audio_sink *sink,
+                                                         uint64_t ticks, vs_advance_result *result,
+                                                         int16_t *scratch, size_t scratch_frames,
+                                                         vs_host_audio_drain_fn drain)
 {
     uint64_t frames = 0;
     vs_status status;
-    if (instance == NULL || sink == NULL || result == NULL || scratch == NULL) return VS_INVALID_ARGUMENT;
+    if (instance == NULL || sink == NULL || result == NULL || scratch == NULL || drain == NULL)
+        return VS_INVALID_ARGUMENT;
     if ((uint64_t)scratch_frames < sink->read_frames_per_call) return VS_LIMIT_EXCEEDED;
     status = vs_instance_advance(instance, ticks, result);
     if (status == VS_NOT_READY) {
         sink->core_not_ready++;
-        status = vs_host_audio_drain(instance, sink, scratch, scratch_frames, &frames);
+        status = drain(instance, sink, scratch, scratch_frames, &frames);
         if (status != VS_OK) return status;
         status = vs_instance_advance(instance, ticks, result);
         if (status == VS_NOT_READY) {
@@ -217,7 +226,14 @@ static inline vs_status vs_host_audio_advance(vs_instance *instance, vs_host_aud
         }
     }
     if (status != VS_OK) return status;
-    return vs_host_audio_drain(instance, sink, scratch, scratch_frames, &frames);
+    return drain(instance, sink, scratch, scratch_frames, &frames);
+}
+
+static inline vs_status vs_host_audio_advance(vs_instance *instance, vs_host_audio_sink *sink, uint64_t ticks,
+                                              vs_advance_result *result, int16_t *scratch, size_t scratch_frames)
+{
+    return vs_host_audio_advance_with_drain(instance, sink, ticks, result, scratch, scratch_frames,
+                                            vs_host_audio_drain);
 }
 
 /* Consumer body shared by pull and pull_f32: copies up to `frames` real frames
@@ -295,6 +311,36 @@ static inline int16_t vs_host_audio_s16_from_f32(float x)
     if (d >= 32767.0) return INT16_MAX;
     if (d <= -32768.0) return INT16_MIN;
     return (int16_t)(d >= 0.0 ? (long)(d + 0.5) : -(long)(-d + 0.5));
+}
+
+/* What the host's audio path is doing, for the status text. */
+typedef enum {
+    VS_HOST_AUDIO_NONE = 0,   /* no audio path (profiles 3 and 4) */
+    VS_HOST_AUDIO_OFFLINE,    /* offline render, no speaker output (default and all automation) */
+    VS_HOST_AUDIO_LIVE,       /* owner-requested live output is running */
+    VS_HOST_AUDIO_LIVE_FAILED /* live output was requested but did not start */
+} vs_host_audio_mode;
+
+/* The host's scope line (label index 5) per profile and mode (D-05). Profiles
+ * 3 and 4 get their existing bytes in any mode; profile 5 gets one string per
+ * audio mode, none with the word for no audio; anything else is NULL. The
+ * strings are pinned headless by host_audio_sink_contract. */
+static inline const char *vs_host_scope_text(vs_profile_id profile, vs_host_audio_mode mode)
+{
+    if (profile == VS_PROFILE_DIRECT_LOAD || profile == VS_PROFILE_DIRECT_LOAD_GRAPHICS)
+        return "Silent, direct-loaded guest; firmware and CD boot are outside this route.";
+    if (profile != VS_PROFILE_DIRECT_LOAD_AUDIO) return NULL;
+    switch (mode) {
+    case VS_HOST_AUDIO_OFFLINE:
+        return "Direct-loaded guest with synthetic-timing audio, rendered offline; no speaker output. Firmware and CD boot are outside this route.";
+    case VS_HOST_AUDIO_LIVE:
+        return "Direct-loaded guest with synthetic-timing audio, played unpaced and best effort through the default output device (unqualified); underruns are expected. Firmware and CD boot are outside this route.";
+    case VS_HOST_AUDIO_LIVE_FAILED:
+        return "Audio output unavailable; rendering offline with no speaker output. Firmware and CD boot are outside this route.";
+    case VS_HOST_AUDIO_NONE:
+    default:
+        return NULL;
+    }
 }
 
 #endif
