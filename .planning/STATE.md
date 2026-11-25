@@ -5,16 +5,16 @@ milestone_name: Guest-driven SCSP audio
 current_phase: 18
 current_phase_name: Installed and host playback qualification
 status: executing
-stopped_at: Completed 18-04-PLAN.md
-last_updated: "2026-11-25T20:04:20.928Z"
+stopped_at: Completed 18-05-PLAN.md
+last_updated: "2026-11-25T20:24:16.161Z"
 last_activity: 2026-11-25
 last_activity_desc: Phase 18 execution started
-state_head: 7d64fcb5652eaca945a236535a5866451852aa07
+state_head: 0c23e027f82bc84ea416167314ede28d61ab8d77
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 26
-  completed_plans: 22
+  completed_plans: 23
   percent: 75
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [requirements](REQUIREMENTS
 ## Current Position
 
 Phase: 18 (Installed and host playback qualification) — EXECUTING
-Plan: 5 of 8
+Plan: 6 of 8
 Status: Ready to execute
 Last activity: 2026-11-25 — Phase 18 execution started
 
@@ -51,8 +51,8 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Session Continuity
 
-**Last session:** 2026-11-25T19:37:06.645Z
-**Stopped at:** Completed 18-04-PLAN.md
+**Last session:** 2026-11-25T20:24:09.108Z
+**Stopped at:** Completed 18-05-PLAN.md
 **Resume file:** None
 
 Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`eb560fc`), owner selected the Audio route from four researched candidates, requirements defined (`1706e83`), roadmap created (uncommitted, awaiting owner approval). See [retrospective](RETROSPECTIVE.md) for lessons.
@@ -83,6 +83,7 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 | Phase 18 P02 | 12 min | 2 tasks | 3 files |
 | Phase 18 P03 | 12 min | 2 tasks | 4 files |
 | Phase 18 P04 | 10 min | 3 tasks | 8 files |
+| Phase 18 P05 | 45 min | 3 tasks | 9 files |
 
 ## Decisions
 
@@ -134,7 +135,8 @@ Resumed 2026-11-23: pause handoff consumed, runtime switched codex to claude (`e
 - [Phase 18]: 18-03: build-owned temp parent for strict reads not applied; dev path never runs under ctest -j and the installed home must stay outside ROOT/build; 18-06 owns the change
 - [Phase 18]: 18-04: TOTAL_CAP = 262144 on a measured 229,097 B copy payload (audio_sink.h and host growth); 18-06 projects 264,205 B with the audio consumer and image, 2,061 B over, so an owner decision is expected there
 - [Phase 18]: 18-04: VSAppKitHost exposes audioFailure with fixed details for the 18-05 smoke; out-of-range audio hooks refuse open/reload rather than clamp
+- [Phase 18]: 18-05: the smoke runs the host to the schedule start (its own tick-0 input consumed) before admitting the 16 Phase 17 events at exact timestamps; every boolean record field is flag() and the runner self-test lints the smoke serialization
+- [Phase 18]: 18-05: N-a passed on the one owner-approved renewed run (run 1 failed on the test's input order); N-c and N-d keep their original once-only terms including appkit_audio_smoke
 
 ### Blockers
-
-- 18-05 N-a consumed and failed (main child guest_time_or_fault: 16 pre-scheduled events fill VS_SHARED_INPUT_CAPACITY so the host's tick-0 dirty input is refused; latent int-boxed engine_frames_equal_pulled vs is True). Probe passed; safety clean. Owner decision needed: reviewed smoke fix + renewed N-a, pure-C fallback, or AUD-13 native observation unmet. See 18-BACKGROUND-PREFLIGHT.md N-a result.
+None
