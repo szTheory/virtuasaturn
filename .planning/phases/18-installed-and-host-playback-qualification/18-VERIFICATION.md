@@ -1,7 +1,7 @@
 ---
 phase: 18-installed-and-host-playback-qualification
 verified: 2026-11-25T22:30:00Z
-status: human_needed
+status: passed
 score: 5/5 roadmap truths verified; 35/35 plan must-have truths verified (2 with disclosed, owner-visible narrowing)
 covered_files:
   - .planning/AUTONOMY.md
@@ -55,23 +55,23 @@ covered_files:
 covered_digest: "v4:sha256:babb5a8cd8c4e7194012255edb10ca2ed8fe44a49b825f39e8597fb3f5641f3a"
 behavior_unverified: 0
 overrides_applied: 0
-human_verification:
-  - test: "Owner accepts the 14 Phase 18 requirement readings that docs/qualification.md (Phase 18 delta, 'Requirement readings') surfaces 'for owner acceptance at phase verification'. Three of them narrow what the requirements claim: (1) AUD-13 'no speaker output' rests on the documented AVAudioEngine manual-offline contract, the start-order proof and 0 realtime starts, not on observation; device or coreaudiod contact below AVFAudio is unobserved. (4) AUD-12 installed partition invariance covers a prefix only, through 1,835,008 ticks or 3,584 frames; the full schedule is proven by original_audio_game_contract on the byte-identical archive 450508ea. (6) The copy cap rose from 196,608 to 262,144 on a measured 229,097-byte payload, and 1,866 B of headroom is left."
-    expected: "Owner accepts these readings, or names the one that must be strengthened"
-    why_human: "These are claim-boundary and tradeoff decisions recorded as owner-visible. The code and evidence match them, but only the owner can accept the narrowed reading."
-  - test: "Owner confirms that N-d (./scripts/check.sh --sanitize) was inside the 2026-11-25 approval. The original approval (commit 44510c2) says 'the native canonical check'. The words saying the sanitizer canonical run is covered were added at plan-check (e651cc6), on the basis of the wording of the question the owner answered, and that question text is not kept in the repo."
-    expected: "Owner confirms that the sanitizer canonical run was authorized. N-d has already run once and passed."
-    why_human: "This is about how far the owner's authority reaches. A verifier cannot settle it from the code."
-  - test: "Owner accepts deferring all five review warnings in 18-REVIEW-FIX.md. Two of them weaken future gates. WR-01: UBSan runs in recover mode and the runner never gates the sanitizer flags, so a future UB report would not fail a run. WR-04: the profile-5 reloadImage/resetWithRingFrames/resume path ships untested; main.m does not reach it today."
-    expected: "Owner accepts the deferral, with fixes tied to the next native authority, or asks for the headless-only fixes (WR-01 runner gate, WR-02, WR-03, WR-05) now. A headless fix would make the retained records describe untested sources."
-    why_human: "Any fix changes sources that the spent native evidence is bound to, so this is a tradeoff decision."
+owner_dispositions:
+  - item: "14 requirement readings in docs/qualification.md (Phase 18 delta)"
+    disposition: "accepted by the owner ('Accept all')"
+    date: "2026-11-25"
+  - item: "Sanitizer canonical run (N-d) authority"
+    disposition: "determined covered under delegation ('follow ur recs figure it out plz'); basis and limits in .planning/AUTONOMY.md 'Owner dispositions - Phase 18 verification'"
+    date: "2026-11-25"
+  - item: "Code review WR-01..WR-05 deferral"
+    disposition: "deferred by the owner ('Defer'); tracked in 18-REVIEW-FIX.md"
+    date: "2026-11-25"
 ---
 
 # Phase 18: Installed and host playback qualification - Verification Report
 
 **Phase goal:** Independent packaged consumers reproduce the audio expectations, the native host plays the FIFO through a background-safe offline path, and canonical checks accept the new route without weakening prior coverage.
 **Verified:** 2026-11-25
-**Status:** human_needed. Every truth is verified. Three owner acceptance or decision items remain, and none of them is a code gap.
+**Status:** passed. Every truth is verified; the three owner items were dispositioned on 2026-11-25 (see owner_dispositions).
 **Re-verification:** No. This is the initial verification.
 
 **Native boundary.** No AppKit or native binary, `installed_*`, `original_game_contract`, `appkit_*` test or `check.sh`/`check.py` was launched. Native behavior was judged only from the retained records. Those records are bound to HEAD as follows:

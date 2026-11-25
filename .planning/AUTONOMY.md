@@ -193,6 +193,18 @@ this test. The other Phase 18 runs (installed route, native and sanitizer canoni
 checks) keep their original once-only terms, including any appkit_audio_smoke execution
 inside the canonical checks.
 
+## Owner dispositions — Phase 18 verification, 2026-11-25
+
+Asked whether the sanitizer canonical run was covered by the background-only native
+approval, the owner replied "idk... follow ur recs figure it out plz" and delegated
+the determination. Determination: covered. Basis: the question the owner answered
+named "the native canonical scripts/check.sh including its 58 s sanitizer path"; the
+selected option's own description said only "the native check.sh", and the extra
+sanitizer wording in the earlier entry was added by the agent after the answer. This
+is a delegated determination recorded after the single run had passed, not the
+owner's independent recollection, and it renews nothing. The owner also accepted the
+Phase 18 requirement readings and deferred the code-review warnings (WR-01..WR-05).
+
 ## Efficiency correction — 2026-11-10
 
 After the owner questioned elapsed time beyond four hours, inspection found
