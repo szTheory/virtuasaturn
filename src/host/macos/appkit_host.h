@@ -36,6 +36,23 @@ NSData *VSReadImage(NSString *path, NSString **error);
 @property(nonatomic, readonly) NSDictionary *audioCounters;
 /* none (profiles 3/4), offline, live or live_failed. */
 @property(nonatomic, readonly) NSString *audioMode;
+/* Label index 5's current text (D-05); nil before a view exists. */
+@property(nonatomic, readonly) NSString *scopeText;
+/* nil, audio_setup_refused, audio_engine_unavailable, audio_render_failed or audio_drain_stalled. */
+@property(nonatomic, readonly) NSString *audioFailure;
+/* Automation hooks. Ring size (default 512, 8..4096) and capture limit (bytes,
+   default 0, at most 65536) apply at the next open or reload; out of range
+   refuses it. audioExtraPull (default 0) adds frames once per render pass, so
+   the underrun counter can be driven. Captures: the sink's pulled frames and
+   the engine output re-quantized to int16, interleaved stereo. */
+@property(nonatomic) NSUInteger audioRingFrames;
+@property(nonatomic) NSUInteger audioExtraPull;
+@property(nonatomic) NSUInteger audioCaptureLimit;
+@property(nonatomic, readonly) NSData *audioPulledPCM;
+@property(nonatomic, readonly) NSData *audioEnginePCM;
+/* Owner-only live output (D-06): default NO, set before open; openBackground
+   refuses it and automation never sets it. */
+@property(nonatomic) BOOL audioLive;
 - (instancetype)initWithImage:(NSData *)image policy:(VSHostPolicy)policy;
 - (instancetype)initWithImage:(NSData *)image policy:(VSHostPolicy)policy profile:(vs_profile_id)profile background:(BOOL)background;
 - (BOOL)open;

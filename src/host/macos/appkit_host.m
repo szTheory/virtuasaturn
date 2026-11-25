@@ -64,18 +64,27 @@ static OSStatus VSAudioSourceRender(vs_host_audio_sink *sink, AVAudioFrameCount 
 @property(nonatomic, readonly) size_t scratchFrames;
 @end
 
+/* Host audio captures are bounded (T-18-16). */
+#define VS_HOST_AUDIO_CAPTURE_MAX_BYTES 65536u
+
 @implementation VSAudioOutput {
     AVAudioEngine *_engine;
     AVAudioSourceNode *_source;
     AVAudioPCMBuffer *_buffer;
     uint64_t _engineFrames, _renderCalls;
+    AVAudioFramePosition _sampleBase;
+    BOOL _live;
+    int16_t *_pulledCapture;
+    NSUInteger _captureBytes;
+    NSMutableData *_enginePCM;
     NSDictionary *_final;
+    NSData *_finalPulled;
 }
-- (instancetype)initWithRingFrames:(NSUInteger)ringFrames {
+- (instancetype)initWithRingFrames:(NSUInteger)ringFrames captureBytes:(NSUInteger)captureBytes {
     self = [super init];
     if (!self) return nil;
     vs_audio_profile_info info;
-    if (ringFrames < 8 || ringFrames > VS_HOST_AUDIO_RING_MAX_FRAMES ||
+    if (ringFrames < 8 || ringFrames > VS_HOST_AUDIO_RING_MAX_FRAMES || captureBytes > VS_HOST_AUDIO_CAPTURE_MAX_BYTES ||
         vs_audio_profile_get(VS_PROFILE_DIRECT_LOAD_AUDIO,&info) != VS_OK ||
         info.read_frames_per_call == 0 || info.read_frames_per_call > 4096) return nil;
     _sink = calloc(1,sizeof *_sink);
@@ -85,7 +94,20 @@ static OSStatus VSAudioSourceRender(vs_host_audio_sink *sink, AVAudioFrameCount 
     if (!_sink || !ring || !_scratch || vs_host_audio_sink_init(_sink,ring,(uint32_t)ringFrames) != VS_OK) {
         free(ring); free(_scratch); free(_sink); _sink = NULL; _scratch = NULL; return nil;
     }
+    if (![self bindCaptureBytes:captureBytes]) { [self invalidate]; return nil; }
     return self;
+}
+/* Pulled frames are captured by the sink, engine output after each render on
+   the main thread; both stop at captureBytes (4 bytes per stereo frame). */
+- (BOOL)bindCaptureBytes:(NSUInteger)captureBytes {
+    size_t frames = captureBytes/4u;
+    int16_t *capture = frames ? calloc(frames*2u,sizeof *capture) : NULL;
+    if (frames && !capture) return NO;
+    if (vs_host_audio_sink_set_capture(_sink,capture,frames) != VS_OK) { free(capture); return NO; }
+    free(_pulledCapture); _pulledCapture = capture;
+    _captureBytes = frames*4u;
+    _enginePCM = [NSMutableData dataWithCapacity:_captureBytes];
+    return _enginePCM != nil;
 }
 - (void)dealloc { [self invalidate]; }
 - (AVAudioSourceNode *)sourceNodeWithFormat:(AVAudioFormat *)format {
@@ -122,6 +144,46 @@ static OSStatus VSAudioSourceRender(vs_host_audio_sink *sink, AVAudioFrameCount 
     _engine = engine; _source = source; _buffer = buffer;
     return YES;
 }
+/* Owner-only live output (D-06): a separate engine NOT in manual mode with the
+   same source block and sink, pulled by the default output device. Never used
+   by automation; the host skips its render pass in this mode. */
+- (BOOL)startLiveEngine {
+    if (!_sink || _engine) return NO;
+    AVAudioFormat *format = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:VS_HOST_AUDIO_RATE_LABEL_HZ channels:2];
+    if (!format) return NO;
+    NSError *error = nil;
+    AVAudioEngine *engine = [[AVAudioEngine alloc] init];
+    AVAudioSourceNode *source = [self sourceNodeWithFormat:format];
+    if (!engine || !source) return NO;
+    [engine attachNode:source];
+    [engine connect:source to:engine.mainMixerNode format:format];
+    if (![engine startAndReturnError:&error]) { [engine stop]; [engine detachNode:source]; return NO; }
+    _engine = engine; _source = source; _live = YES;
+    return YES;
+}
+/* Reload (D-02): the engine stops first, so no consumer runs while the sink is
+   reset (or rebuilt for a new ring size) and the captures and engine counters
+   are cleared; resume restarts the same engine. */
+- (BOOL)resetWithRingFrames:(NSUInteger)ringFrames captureBytes:(NSUInteger)captureBytes {
+    if (!_sink || ringFrames < 8 || ringFrames > VS_HOST_AUDIO_RING_MAX_FRAMES ||
+        captureBytes > VS_HOST_AUDIO_CAPTURE_MAX_BYTES) return NO;
+    [_engine stop];
+    if (ringFrames != _sink->cap_frames) {
+        int16_t *ring = calloc(ringFrames*2u,sizeof *ring);
+        if (!ring) return NO;
+        free(_sink->ring); _sink->ring = NULL;
+        if (vs_host_audio_sink_init(_sink,ring,(uint32_t)ringFrames) != VS_OK) { free(ring); return NO; }
+    } else vs_host_audio_sink_reset(_sink);
+    _engineFrames = _renderCalls = 0;
+    return [self bindCaptureBytes:captureBytes];
+}
+- (BOOL)resume {
+    NSError *error = nil;
+    if (!_sink || !_engine || ![_engine startAndReturnError:&error]) return NO;
+    /* A restarted offline timeline is measured from here. */
+    _sampleBase = _engine.isInManualRenderingMode ? _engine.manualRenderingSampleTime : 0;
+    return YES;
+}
 /* Renders every pending frame plus `extra` (once) in requests of at most 512
    frames; each must report Success with frameLength equal to the request. */
 - (BOOL)renderPending:(NSUInteger)extra {
@@ -135,15 +197,35 @@ static OSStatus VSAudioSourceRender(vs_host_audio_sink *sink, AVAudioFrameCount 
         _renderCalls++;
         if (status != AVAudioEngineManualRenderingStatusSuccess || _buffer.frameLength != n) return NO;
         _engineFrames += n;
+        [self captureEngineFrames:n];
         remaining -= n;
     }
     return YES;
 }
+/* Engine output re-quantized exactly (v * 32768, D-02 / A9) on the main thread. */
+- (void)captureEngineFrames:(AVAudioFrameCount)frames {
+    float *const *channels = _buffer.floatChannelData;
+    NSUInteger room = (_captureBytes - MIN(_captureBytes,_enginePCM.length))/4u;
+    NSUInteger take = MIN((NSUInteger)frames,room);
+    for (NSUInteger k=0; channels && k<take; k++) {
+        int16_t frame[2] = {vs_host_audio_s16_from_f32(channels[0][k]),vs_host_audio_s16_from_f32(channels[1][k])};
+        [_enginePCM appendBytes:frame length:sizeof frame];
+    }
+}
+/* Offline captures only: a live device thread may still be writing the capture. */
+- (NSData *)pulledPCM {
+    if (!_sink) return _finalPulled ? _finalPulled : [NSData data];
+    if (_live && _engine.running) return [NSData data];
+    vs_host_audio_counters c;
+    vs_host_audio_get_counters(_sink,&c);
+    return [NSData dataWithBytes:_pulledCapture length:(NSUInteger)c.captured_frames*4u];
+}
+- (NSData *)enginePCM { return _enginePCM ? [_enginePCM copy] : [NSData data]; }
 - (NSDictionary *)counters {
     if (!_sink) return _final ? _final : @{};
     vs_host_audio_counters c;
     vs_host_audio_get_counters(_sink,&c);
-    AVAudioFramePosition sampleTime = _engine.isInManualRenderingMode ? _engine.manualRenderingSampleTime : 0;
+    AVAudioFramePosition sampleTime = _engine.isInManualRenderingMode ? _engine.manualRenderingSampleTime-_sampleBase : 0;
     return @{@"produced":@(c.produced), @"enqueued":@(c.enqueued), @"overrun_frames":@(c.overrun_frames),
         @"core_not_ready":@(c.core_not_ready), @"pulled":@(c.pulled), @"underrun_frames":@(c.underrun_frames),
         @"underrun_events":@(c.underrun_events), @"source_frames":@(c.source_frames), @"pending":@(c.pending),
@@ -155,10 +237,12 @@ static OSStatus VSAudioSourceRender(vs_host_audio_sink *sink, AVAudioFrameCount 
    the last counters stay readable. */
 - (void)invalidate {
     if (!_sink) return;
-    _final = [self counters];
+    _final = [self counters]; _finalPulled = [self pulledPCM];
     [_engine stop];
     if (_source) [_engine detachNode:_source];
     _buffer = nil; _source = nil; _engine = nil;
+    vs_host_audio_sink_set_capture(_sink,NULL,0);
+    free(_pulledCapture); _pulledCapture = NULL;
     free(_sink->ring); _sink->ring = NULL;
     free(_scratch); _scratch = NULL;
     free(_sink); _sink = NULL;
@@ -184,6 +268,7 @@ static OSStatus VSAudioSourceRender(vs_host_audio_sink *sink, AVAudioFrameCount 
 @property(nonatomic, readwrite) vs_status frameStatus;
 @property(nonatomic) VSAudioOutput *audio;
 @property(nonatomic) vs_host_audio_mode audioState;
+@property(nonatomic, readwrite) NSString *audioFailure;
 - (void)prepareView;
 - (void)key:(NSEvent *)event down:(BOOL)down;
 - (void)fail:(NSString *)detail;
@@ -271,6 +356,7 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
     if (self) {
         _policy = policy; _profile = profile; _background = background;
         _frameStatus = VS_NOT_READY; _stopAtTick = UINT64_MAX; _events = [NSMutableArray array];
+        _audioRingFrames = VS_HOST_AUDIO_RING_FRAMES;
         if (policy.interval <= 0 || !isfinite(policy.interval) || policy.renderEvery == 0 ||
             (profile!=VS_PROFILE_DIRECT_LOAD && profile!=VS_PROFILE_DIRECT_LOAD_GRAPHICS &&
              profile!=VS_PROFILE_DIRECT_LOAD_AUDIO) ||
@@ -285,6 +371,9 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
 - (NSString *)statusText { NSString *text=self.view.labels.lastObject.stringValue; return text?text:@"Starting VirtuaSaturn…"; }
 - (NSRect)rasterRect { [self.view layoutSubtreeIfNeeded]; return self.view.raster; }
 - (NSDictionary *)audioCounters { return self.audio ? self.audio.counters : @{}; }
+- (NSData *)audioPulledPCM { return self.audio ? self.audio.pulledPCM : [NSData data]; }
+- (NSData *)audioEnginePCM { return self.audio ? self.audio.enginePCM : [NSData data]; }
+- (NSString *)scopeText { return self.view.labels.count>5 ? self.view.labels[5].stringValue : nil; }
 - (NSString *)audioMode {
     switch (self.audioState) {
     case VS_HOST_AUDIO_OFFLINE: return @"offline";
@@ -293,14 +382,23 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
     case VS_HOST_AUDIO_NONE: default: return @"none";
     }
 }
-/* Profile 5 only (D-01): one output whose offline engine is running before the
-   view or timer exists. Profiles 3 and 4 create no output and no engine. */
+/* Profile 5 only (D-01): one output whose engine is running before the view or
+   timer exists. Profiles 3 and 4 create no output and no engine, and refuse
+   live output. Live output (owner-only, D-06) falls back to the offline engine
+   with the live-failed text when it does not start; nothing falls back to a
+   silent or engine-less path (correction 2). */
 - (BOOL)startAudio {
-    if (self.profile!=VS_PROFILE_DIRECT_LOAD_AUDIO) return YES;
+    if (self.profile!=VS_PROFILE_DIRECT_LOAD_AUDIO) return !self.audioLive;
     if (self.audio) return NO;
-    VSAudioOutput *audio = [[VSAudioOutput alloc] initWithRingFrames:VS_HOST_AUDIO_RING_FRAMES];
-    if (!audio || ![audio startOfflineEngine]) { [audio invalidate]; return NO; }
-    self.audio = audio; self.audioState = VS_HOST_AUDIO_OFFLINE;
+    self.audioFailure = nil;
+    VSAudioOutput *audio = [[VSAudioOutput alloc] initWithRingFrames:self.audioRingFrames captureBytes:self.audioCaptureLimit];
+    if (!audio) { self.audioFailure = @"audio_setup_refused"; return NO; }
+    vs_host_audio_mode mode = VS_HOST_AUDIO_OFFLINE;
+    if (self.audioLive) mode = [audio startLiveEngine] ? VS_HOST_AUDIO_LIVE : VS_HOST_AUDIO_LIVE_FAILED;
+    if (mode!=VS_HOST_AUDIO_LIVE && ![audio startOfflineEngine]) {
+        [audio invalidate]; self.audioFailure = @"audio_engine_unavailable"; return NO;
+    }
+    self.audio = audio; self.audioState = mode;
     return YES;
 }
 - (BOOL)open {
@@ -325,7 +423,7 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
 }
 - (BOOL)openBackground {
     NSAssert(NSThread.isMainThread, @"Main thread required");
-    if (!self.background || self.closed || self.view || !self.instance ||
+    if (!self.background || self.audioLive || self.closed || self.view || !self.instance ||
         NSApp.activationPolicy!=NSApplicationActivationPolicyProhibited) return NO;
     if (![self startAudio]) return NO;
     [self prepareView];
@@ -335,10 +433,12 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
 }
 - (void)prepareView {
     self.view = [[VSGameView alloc] initWithFrame:NSMakeRect(0,0,800,560)]; self.view.host = self;
+    /* Label 5 (D-05): profiles 3/4 keep their bytes from the shared table; profile 5 names its audio mode. */
+    const char *scope = vs_host_scope_text(self.profile,self.audioState);
     NSArray *strings = @[@"VirtuaSaturn", @"Collect all three tokens: move to each token, then press Space (A).",
         @"Controls", @"Left / Right: move · Space (A): collect · Return (Start): restart.",
         @"Start or restart: press Return (Start).",
-        @"Silent, direct-loaded guest; firmware and CD boot are outside this route.", @"Starting VirtuaSaturn…"];
+        scope ? @(scope) : @"", @"Starting VirtuaSaturn…"];
     NSMutableArray *labels = [NSMutableArray array];
     for (NSUInteger i=0;i<strings.count;i++) {
         NSTextField *label = [NSTextField wrappingLabelWithString:strings[i]];
@@ -391,6 +491,7 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
 - (void)fail:(NSString *)detail {
     [self clearInput]; self.faulted = YES;
     [self.timer invalidate]; self.timer = nil;
+    [self.audio stop];
     [self setStatus:[NSString stringWithFormat:
         @"Guest stopped: %@. Close and relaunch VirtuaSaturn to start a fresh run.",detail] color:NSColor.systemRedColor];
     self.view.needsLayout = YES; self.view.needsDisplay = YES;
@@ -400,8 +501,18 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
     if (self.closed || !self.instance || image.length==0 || image.length>VS_DIRECT_LOAD_IMAGE_CAPACITY) return NO;
     [self clearInput]; [self.events removeAllObjects]; self.tick = 0;
     self.faulted = NO; self.view.image = nil; self.frameStatus = VS_NOT_READY;
+    /* Audio stops rendering and its sink is reset before the instance is (D-02). */
+    if (self.audio) {
+        self.audioFailure = nil;
+        if (![self.audio resetWithRingFrames:self.audioRingFrames captureBytes:self.audioCaptureLimit]) {
+            self.audioFailure = @"audio_setup_refused"; [self fail:@"Audio engine unavailable"]; return NO;
+        }
+    }
     if (vs_instance_reset(self.instance)!=VS_OK || vs_instance_load_direct(self.instance,image.bytes,image.length,
         VS_DIRECT_LOAD_DEFAULT_ADDRESS,VS_DIRECT_LOAD_DEFAULT_ADDRESS)!=VS_OK) { [self fail:@"Image loading failed"]; return NO; }
+    if (self.audio && ![self.audio resume]) {
+        self.audioFailure = @"audio_engine_unavailable"; [self fail:@"Audio engine unavailable"]; return NO;
+    }
     if (self.view) {
         [self setStatus:self.background?@"Waiting for guest frame":@"Keyboard ready." color:NSColor.labelColor];
         self.view.needsLayout = YES; self.view.needsDisplay = YES;
@@ -436,7 +547,7 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
         /* Profile 5 drains after every advance (correction 7); profiles 3/4 keep the bare advance. */
         vs_status status = audio ? vs_host_audio_advance(self.instance,audio.sink,n,&r,audio.scratch,audio.scratchFrames)
                                  : vs_instance_advance(self.instance,n,&r);
-        if (audio && status==VS_NOT_READY) { [self fail:@"Audio drain stalled"]; return; }
+        if (audio && status==VS_NOT_READY) { self.audioFailure = @"audio_drain_stalled"; [self fail:@"Audio drain stalled"]; return; }
         if (status!=VS_OK) { [self fail:@"Guest advance refused"]; return; }
         self.tick = r.total_ticks;
         if (r.consumed_ticks!=n || r.stop_reason!=VS_ADVANCE_STOP_BUDGET_EXHAUSTED || r.fault_kind!=VS_GUEST_FAULT_NONE) {
@@ -446,8 +557,8 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
         remaining -= n;
     }
     /* One offline render pass per callback, before the frame refresh. */
-    if (audio && self.audioState!=VS_HOST_AUDIO_LIVE && ![audio renderPending:0]) {
-        [self fail:@"Audio render failed"]; return;
+    if (audio && self.audioState!=VS_HOST_AUDIO_LIVE && ![audio renderPending:self.audioExtraPull]) {
+        self.audioFailure = @"audio_render_failed"; [self fail:@"Audio render failed"]; return;
     }
     if (self.timerCallbacks%self.policy.renderEvery==0) [self refreshFrame];
 }
@@ -463,7 +574,7 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
     if (self.frameStatus!=VS_OK) return NO;
     if (frame.width!=320 || frame.height!=224 || frame.row_stride_bytes!=640 ||
         (self.profile==VS_PROFILE_DIRECT_LOAD && frame.frame_id!=self.tick/1024) ||
-        (self.profile==VS_PROFILE_DIRECT_LOAD_GRAPHICS && frame.frame_id==0)) {
+        ((self.profile==VS_PROFILE_DIRECT_LOAD_GRAPHICS || self.profile==VS_PROFILE_DIRECT_LOAD_AUDIO) && frame.frame_id==0)) {
         self.frameStatus = VS_INVALID_ARGUMENT; return NO;
     }
     *info = frame; return YES;
@@ -497,6 +608,8 @@ static NSDictionary *VSTextAttributes(CGFloat size, BOOL heading, NSColor *color
     if (self.closed) return;
     self.closed = YES; [self clearInput];
     [self.timer invalidate]; self.timer=nil;
+    /* The engine and its node stop and are released before the ring is freed, then the instance goes. */
+    [self.audio invalidate];
     vs_instance *owned=self.instance; self.instance=NULL; vs_instance_destroy(&owned);
     self.window.delegate=nil; [self.window close]; self.view.host=nil;
 }
