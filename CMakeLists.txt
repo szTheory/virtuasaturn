@@ -460,6 +460,15 @@ if(BUILD_TESTING)
         --out-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/audio-four-cell-game")
     set_tests_properties(original_audio_game_contract PROPERTIES TIMEOUT 20
         PASS_REGULAR_EXPRESSION "original audio game contract passed")
+    # Headless contract for the host audio sink header (Phase 18 D-01/D-03): real profile-5
+    # instances, no AppKit or AVFAudio; it writes no file, so it has no fixture or lock.
+    add_executable(host_audio_sink_contract tests/host_audio_sink_contract.c)
+    target_link_libraries(host_audio_sink_contract PRIVATE virtuasaturn)
+    target_include_directories(host_audio_sink_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/host/macos)
+    add_dependencies(host_audio_sink_contract audio_game_fixture)
+    add_test(NAME host_audio_sink_contract COMMAND host_audio_sink_contract --fixture "${AUDIO_GAME_FIXTURE}")
+    set_tests_properties(host_audio_sink_contract PROPERTIES TIMEOUT 10
+        PASS_REGULAR_EXPRESSION "host_audio_sink_contract: PASS")
     # Both oracle self-checks, record-row classes and the game-vs-slot render cross-check (IN-04).
     add_test(NAME audio_oracle_self_check COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/audio_oracle_self_check.py"
