@@ -236,6 +236,11 @@ active implementation, remove reviews, or predict a speedup; assess subsequent
 latency and observed quality before treating it as a general policy. No paid
 service authority changes.
 
+**Superseded for Claude — owner direction 2026-12-01:** GSD work now runs on
+Claude with the adaptive profile: light Haiku 5.5 at xhigh effort, standard
+Sonnet 5.5 at medium, heavy Sonnet 5.5 at high. The pilot's per-agent model and
+effort overrides are removed. `.planning/config.json` holds the live routing.
+
 Automate useful component, seam, integration, end-to-end and smoke checks as early
 as practical. Aim to require no human UAT for behavior that automation can observe
 reliably. Exercise real public/native/package/installed-consumer paths as they

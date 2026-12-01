@@ -92,21 +92,16 @@
   "effort": {
     "routing_tier_defaults": {
       "light": "xhigh",
-      "standard": "xhigh",
+      "standard": "medium",
       "heavy": "high"
-    },
-    "agent_overrides": {
-      "gsd-executor": "high",
-      "gsd-verifier": "high",
-      "gsd-code-fixer": "high"
     }
   },
   "resolve_model_ids": false,
   "model_profile_overrides": {
     "claude": {
-      "opus": "claude-opus-5-5",
-      "sonnet": "claude-sonnet-5-5",
-      "haiku": "claude-haiku-5-5"
+      "opus": "sonnet",
+      "sonnet": "sonnet",
+      "haiku": "haiku"
     },
     "codex": {
       "opus": "gpt-6.2-sol",
@@ -115,10 +110,5 @@
     }
   },
   "runtime": "claude",
-  "granularity": "standard",
-  "model_overrides": {
-    "gsd-executor": "claude-opus-5-5",
-    "gsd-verifier": "claude-opus-5-5",
-    "gsd-code-fixer": "claude-opus-5-5"
-  }
+  "granularity": "standard"
 }
