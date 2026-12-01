@@ -37,6 +37,7 @@ Item detail, measured sizes and proposed sizes of work are in `.planning/researc
 - [Installed route] Q: "Is an additive no-native mode enough? (research)" → Selected: "No. On macOS installed_consumer.py requires --native or --no-native, the copied consumer CMake builds AppKit targets only when an option that defaults to OFF is set, and CTest passes --native only for AppKit-ON" — stricter than 'additive mode' wording; local flags.
 - [Headless check] Q: "Which overall deadline does headless use? (research)" → Selected: "Its own, recommended 300 s, a new bound under the 600 s GSD gate; the canonical 58 s and every per-test timeout stay unchanged" — one constant.
 - [Headless check] Q: "Which Python do CTest scripts use? (research)" → Selected: "check.py passes its own interpreter to CMake so recorded tool identity matches" — one configure argument.
+- [Native opt-in] Q: "A plain macOS configure and ctest still registers native tests because VS_ENABLE_APPKIT defaults ON (plan check W-3). How is that closed?" → Selected: "Keep the app building by default; register AppKit tests, and pass --native to the installed route, only when a separate native-tests CMake option that defaults OFF is set; check.py --native sets it" — one option; closes the phase goal without changing how the app is built, and undoing it is one default flip.
 
 ### Claude's Discretion
 None: no question was delegated by the owner in this phase.
