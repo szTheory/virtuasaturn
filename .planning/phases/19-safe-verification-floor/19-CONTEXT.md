@@ -42,6 +42,11 @@ Item detail, measured sizes and proposed sizes of work are in `.planning/researc
 ### Owner answers (plan check, 2026-12-01)
 - [Load test] Asked: "The Phase 19 plans test the headless check under real heavy load: 36 busy processes (twice your Mac's 18 CPUs) for a few minutes, in two steps. Your standing rule is that automated tests keep the Mac usable. What should the plans do?" Selected "Simulate load (Recommended)": "Test the one-at-a-time fallback with a fake load value. The Mac stays usable; timing under real load stays unproven." So no plan or verify command generates real host load.
 - [Plan revision] Asked how to proceed after the second plan check (1 blocker, 8 warnings); selected "Fix them (Recommended)": "One more revision and recheck, the last round allowed."
+- [Plan revision] Asked what next after the third plan check (2 blockers, 3 warnings); selected "Fix and recheck (Recommended)": "I give the planner exact guidance for all 5 issues, then one more recheck. About 25 minutes."
+
+### Clarifications (orchestrator, reversible, 2026-12-01)
+- [VDP2 wording] The 'correct any wrong source-backed wording' decision means: replace the wrong current-claim sentence in docs (docs/qualification.md around line 302, and any live doc claiming the admitted tuple is manual-supported) in place with the corrected statement, quote the superseded sentence in a dated delta, and leave archived milestone records, other historical rows and fixtures untouched.
+- [VER-03 control] The must-fail control must include an output-matched test (PASS_REGULAR_EXPRESSION) whose output carries a sanitizer report and which must fail; the recorded failing observation may come from a reviewed recover-mode run (scratch project or the control), never WILL_FAIL and never a permanently red registered test.
 
 ### Claude's Discretion
 None: no question was delegated by the owner in this phase.
