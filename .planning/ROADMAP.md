@@ -35,7 +35,7 @@ The 30 [requirements](REQUIREMENTS.md) map to Phases 19–23. A safe verificatio
   2. Any address or undefined-behavior sanitizer report fails its run, including output-matched tests (a must-fail control shows it); the audio host record fails under input-touch and configuration-change mutations; the runner self-test runs as a headless test.
   3. Installed-copy and builder-script headroom is restored by splitting helpers with no bound raised, and the installed, relocated consumer runs without launching any native target, with its evidence marked non-canonical.
   4. Each of Phases 15–18 has an independent security audit with file-and-line evidence and no open high-severity threat remains; the record states the result and limits of the VDP2 cycle-pattern recheck, with profiles 3–5 behavior unchanged.
-**Plans**: 5/7 plans executed
+**Plans**: 6/7 plans executed
 Plans:
 **Wave 1**
 - [x] 19-01-PLAN.md — Headless gate, literal allowlist, bare macOS refusal and installed-route --native requirement (VER-01, VER-02, VER-08)
@@ -53,7 +53,7 @@ Plans:
 - [x] 19-05-PLAN.md — Must-fail control, environment scrub, host-record counters and headless self-test behind one independent review (VER-03, VER-05)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 19-06-PLAN.md — No-native installed consumer, independent review, first measured runs (VER-08)
+- [x] 19-06-PLAN.md — No-native installed consumer, independent review, first measured runs (VER-08)
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 19-07-PLAN.md — Independent audits of Phases 15–18, phase-end headless evidence and the VDP2 recheck record; Phase 19's own audit at the verify step (VER-06, VER-07)
@@ -170,7 +170,7 @@ Execution order: 19 → 20 → 21 → 22 → 23.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 19. Safe verification floor | 5/7 | In Progress | - |
+| 19. Safe verification floor | 6/7 | In Progress | - |
 | 20. CPU seam and oracles | 0/TBD | Not started | - |
 | 21. Non-control instructions | 0/TBD | Not started | - |
 | 22. Branches and exceptions | 0/TBD | Not started | - |
