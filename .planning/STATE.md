@@ -1,19 +1,18 @@
 ---
 gsd_state_version: "1.0"
 milestone: v1.3
-milestone_name: Guest-driven SCSP audio
 status: Awaiting next milestone
-stopped_at: context exhaustion at 76% (2026-11-25)
-last_updated: "2026-11-25T21:52:03.490Z"
+stopped_at: Session resumed, proceeding to resume
+last_updated: "2026-12-01T16:45:28.025Z"
 last_activity: 2026-11-25
 last_activity_desc: Milestone v1.3 completed and archived
-state_head: 7c3b0a24679277ea2960867c90e42de49e83699a
+state_head: 344825f0215856c8ba5e32328df76ad15ef31657
 progress:
-  total_phases: 4
+  total_phases: 0
   completed_phases: 4
   total_plans: 26
   completed_plans: 26
-  percent: 100
+milestone_name: Guest-driven SCSP audio
 current_phase: 18
 ---
 
@@ -47,6 +46,9 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 Scope the next milestone with `/gsd-new-milestone` (scoping protocol; owner approval required). Carry the v1.3 [audit](milestones/v1.3-MILESTONE-AUDIT.md) tech debt into scoping.
 
 ## Session Continuity
+
+**Last session:** 2026-12-01T16:45:28.012Z
+**Stopped at:** Session resumed, proceeding to resume
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
 
