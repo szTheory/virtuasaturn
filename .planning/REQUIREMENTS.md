@@ -10,8 +10,8 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 
 ### Safe verification floor
 
-- [ ] **VER-01**: A developer runs one headless check, with a sanitizer variant, that executes an explicit allowlist, proves allowlist and native set are disjoint and together equal the required set (so a new test must be classified), verifies the selection before running, reports native tests as not run, produces a record that is rejected as canonical evidence, and runs serially under high load.
-- [ ] **VER-02**: On macOS the full native check runs only with an explicit `--native` flag; a command with neither flag exits non-zero before configuring or running anything and never downgrades silently; README, AGENTS.md and the automatic workflow test command describe and use the same boundary.
+- [x] **VER-01**: A developer runs one headless check, with a sanitizer variant, that executes an explicit allowlist, proves allowlist and native set are disjoint and together equal the required set (so a new test must be classified), verifies the selection before running, reports native tests as not run, produces a record that is rejected as canonical evidence, and runs serially under high load.
+- [x] **VER-02**: On macOS the full native check runs only with an explicit `--native` flag; a command with neither flag exits non-zero before configuring or running anything and never downgrades silently; README, AGENTS.md and the automatic workflow test command describe and use the same boundary.
 - [ ] **VER-03**: Any address or undefined-behavior sanitizer report fails its run, including tests that pass on output matching, shown by a control that must fail.
 - [ ] **VER-04**: Installed-copy and builder-script size headroom is restored by splitting helpers, with no bound raised.
 - [ ] **VER-05**: The audio host record asserts its input-touch and configuration-change counters with failing mutations, and the runner self-test is registered as a headless test.
@@ -77,8 +77,8 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| VER-01 | Phase 19 | Pending |
-| VER-02 | Phase 19 | Pending |
+| VER-01 | Phase 19 | Complete |
+| VER-02 | Phase 19 | Complete |
 | VER-03 | Phase 19 | Pending |
 | VER-04 | Phase 19 | Pending |
 | VER-05 | Phase 19 | Pending |
