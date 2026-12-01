@@ -12,9 +12,9 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 
 - [x] **VER-01**: A developer runs one headless check, with a sanitizer variant, that executes an explicit allowlist, proves allowlist and native set are disjoint and together equal the required set (so a new test must be classified), verifies the selection before running, reports native tests as not run, produces a record that is rejected as canonical evidence, and runs serially under high load.
 - [x] **VER-02**: On macOS the full native check runs only with an explicit `--native` flag; a command with neither flag exits non-zero before configuring or running anything and never downgrades silently; README, AGENTS.md and the automatic workflow test command describe and use the same boundary.
-- [ ] **VER-03**: Any address or undefined-behavior sanitizer report fails its run, including tests that pass on output matching, shown by a control that must fail.
+- [x] **VER-03**: Any address or undefined-behavior sanitizer report fails its run, including tests that pass on output matching, shown by a control that must fail.
 - [x] **VER-04**: Installed-copy and builder-script size headroom is restored by splitting helpers, with no bound raised.
-- [ ] **VER-05**: The audio host record asserts its input-touch and configuration-change counters with failing mutations, and the runner self-test is registered as a headless test.
+- [x] **VER-05**: The audio host record asserts its input-touch and configuration-change counters with failing mutations, and the runner self-test is registered as a headless test.
 - [ ] **VER-06**: Phases 15–18 each have a retroactive security audit by an independent auditor with file-and-line evidence; any open high-severity threat is fixed before CPU work starts.
 - [ ] **VER-07**: The disputed VDP2 cycle-pattern claim is rechecked against the best primary source reachable and the record states the result and its limits; profiles 3–5 behavior is unchanged.
 - [ ] **VER-08**: The installed and relocated consumer can be exercised without launching any native target, with evidence marked non-canonical; the new path is reviewed for native launches before its first execution.
@@ -79,9 +79,9 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 |-------------|-------|--------|
 | VER-01 | Phase 19 | Complete |
 | VER-02 | Phase 19 | Complete |
-| VER-03 | Phase 19 | Pending |
+| VER-03 | Phase 19 | Complete |
 | VER-04 | Phase 19 | Complete |
-| VER-05 | Phase 19 | Pending |
+| VER-05 | Phase 19 | Complete |
 | VER-06 | Phase 19 | Pending |
 | VER-07 | Phase 19 | Pending |
 | VER-08 | Phase 19 | Pending |

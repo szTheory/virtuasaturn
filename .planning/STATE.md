@@ -5,16 +5,16 @@ milestone_name: SH-2 instruction set
 current_phase: 19
 current_phase_name: Safe verification floor
 status: executing
-stopped_at: Completed 19-04-PLAN.md
-last_updated: "2026-12-01T20:32:04.964Z"
+stopped_at: Completed 19-05-PLAN.md
+last_updated: "2026-12-01T20:42:41.999Z"
 last_activity: 2026-12-01
 last_activity_desc: Phase 19 execution started
-state_head: d8f7c72b90c6eece0f40e1712dd5508ddce33d31
+state_head: 86167aed5dc3d8d226b6565c2f3e46a566aac00e
 progress:
   total_phases: 5
   completed_phases: 0
   total_plans: 7
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [archived v1.3 requirements
 ## Current Position
 
 Phase: 19 (Safe verification floor) — EXECUTING
-Plan: 5 of 7
+Plan: 6 of 7
 Status: Ready to execute
 Last activity: 2026-12-01 — Phase 19 execution started
 
@@ -57,8 +57,8 @@ Run v1.4 with `/gsd-autonomous` (or `/gsd-discuss-phase 19` for Phase 19 alone).
 
 ## Session Continuity
 
-**Last session:** 2026-12-01T20:32:04.920Z
-**Stopped at:** Completed 19-04-PLAN.md
+**Last session:** 2026-12-01T20:42:41.969Z
+**Stopped at:** Completed 19-05-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -97,6 +97,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 | Phase 19 P02 | 10min | 3 tasks | 7 files |
 | Phase 19 P03 | 11min | 2 tasks | 10 files |
 | Phase 19 P04 | 30min | 3 tasks | 9 files |
+| Phase 19 P05 | 45min | 3 tasks | 7 files |
 
 ## Decisions
 
@@ -160,6 +161,8 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 19]: 19-02: automatic gate is ./scripts/check.sh --headless after an independent review of cc7c018 and two passing first runs
 - [Phase 19]: 19-03: builder admission dispatch is data-keyed (FIXTURE_SPECS admission entry plus function prefix); copied wrappers import only bounded_process; no bound raised
 - [Phase 19]: 19-04: sanitizer detector regex requires real report shapes so the FAIL_REGULAR_EXPRESSION text in the json-v1 listing never matches
+- [Phase 19]: 19-05: must-fail sanitizer evidence is one recover-mode control build plus a scratch CTest project under ignored build/, never a registered red test or WILL_FAIL
+- [Phase 19]: 19-05: the 3.0 s deadline applies only to the self-test's two completing synthetic children; native deadlines and CTest TIMEOUTs unchanged
 
 ### Blockers
 None
