@@ -54,7 +54,7 @@
     "ui_review": true,
     "_auto_chain_active": false,
     "use_worktrees": false,
-    "test_command": "./scripts/check.sh"
+    "test_command": "cmake -S . -B build/gate-headless -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Debug -DVS_ENABLE_APPKIT=OFF && cmake --build build/gate-headless && ctest --test-dir build/gate-headless --fixture-exclude-any '.*' -E '^(installed_.*|original_game_contract|appkit_.*)$' -j 4 --no-tests=error --output-on-failure"
   },
   "ship": {
     "pr_body_sections": []

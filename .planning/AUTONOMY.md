@@ -205,6 +205,33 @@ is a delegated determination recorded after the single run had passed, not the
 owner's independent recollection, and it renews nothing. The owner also accepted the
 Phase 18 requirement readings and deferred the code-review warnings (WR-01..WR-05).
 
+## Owner approval — v1.4 scope, compiler trial and headless default, 2026-12-01
+
+After the [v1.4 scope synthesis](research/v1.4-scope/SUMMARY.md), the owner answered
+three questions. Wording below is the question and the selected option as shown.
+
+1. "What should the next milestone (v1.4) be? The emulator currently runs only 23
+   of the 142 SH-2 CPU instructions." Selected **"CPU instructions
+   (Recommended)"**: "All SH-2 instructions, checked against compiled C. Nothing
+   new to see or play. Interrupts planned next, approved separately. About 5
+   phases."
+2. "For the CPU route: may I download GNU GCC source and build a local SH-2 C
+   compiler as a test-only tool?" Selected **"Yes, trial first (Recommended)"**:
+   "Signature-checked GNU source, built in ignored folders, never committed or
+   shipped. If the trial build fails, I come back to you before starting."
+3. "The standard check script on your Mac always runs native app tests, which are
+   not currently authorized. How should this be fixed?" Selected **"Headless
+   default (Recommended)"**: "The check runs without native app tests; the full
+   Mac check needs an explicit --native flag. The safety wording in AGENTS.md is
+   updated."
+
+Scope approval is not roadmap approval: the roadmap is approved separately before
+the milestone start is committed. No native authority was requested or granted;
+ask in the final phase on frozen sources with full terms, and treat a delegated or
+unclear answer as headless-only. Interrupts (planned v1.5) are not started or
+authorized by this approval. This adds no rights, hardware, publication,
+hosted-CI or paid-service authority.
+
 ## Efficiency correction — 2026-11-10
 
 After the owner questioned elapsed time beyond four hours, inspection found
