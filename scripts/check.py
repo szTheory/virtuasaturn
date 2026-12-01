@@ -31,6 +31,7 @@ REQUIRED.update({"vdp1_diagnostic_baseline","vdp1_diagnostic_drawing","vdp1_diag
     "audio_profile_contract","audio_access_contract","audio_fault_contract","audio_slot_contract",
     "original_audio_game_contract","audio_oracle_self_check"})
 REQUIRED.update({"host_audio_sink_contract","installed_audio_contract"})
+REQUIRED.update({"sanitizer_halt_contract","appkit_audio_runner_self_test"})
 APPKIT_TESTS=frozenset(("appkit_background_smoke","appkit_audio_smoke"))
 if platform.system()=="Darwin":
     REQUIRED.update(APPKIT_TESTS)
@@ -50,7 +51,8 @@ HEADLESS={"headless_interaction_record","lifecycle_headless","headless_diagnosti
     "graphics_work_overflow","graphics_legacy_game","original_graphics_game_contract",
     "installed_graphics_public","qualification_evidence_contract","audio_profile_contract",
     "audio_access_contract","audio_fault_contract","audio_slot_contract",
-    "original_audio_game_contract","audio_oracle_self_check","host_audio_sink_contract"}
+    "original_audio_game_contract","audio_oracle_self_check","host_audio_sink_contract",
+    "sanitizer_halt_contract","appkit_audio_runner_self_test"}
 # Overall bounds in seconds. The canonical bound is unchanged; the headless bound is new and sits under
 # the 600 s GSD gate (D-18). Per-test CTest timeouts are unchanged.
 CANONICAL_DEADLINE=58
@@ -59,6 +61,26 @@ HEADLESS_DEADLINE=300
 # .planning/phases/18-installed-and-host-playback-qualification/evidence/headless-parallel.json
 # (RESOURCE_LOCK groups keep build-tree walkers, the SH-2 tracer fixture and AppKit processes apart).
 CTEST_PARALLEL=4
+
+# Sanitizer option variables of the inherited environment: any of them can silence or soften a report, so
+# no child may see them (D-09). The control runner proves a halting build still halts.
+SANITIZER_OPTION_VARIABLES=("ASAN_OPTIONS","UBSAN_OPTIONS","LSAN_OPTIONS")
+
+def scrub_sanitizer_environment(environment):
+    """Remove exactly the sanitizer option variables from a mapping in place; returns the names removed."""
+    removed=[name for name in SANITIZER_OPTION_VARIABLES if name in environment]
+    for name in removed:
+        del environment[name]
+    return removed
+
+def stage_failure_code(name,process):
+    """Failure code of a collected stage, or None. A sanitizer report is classified before the generic
+    collection failure, so a report is never reported as a mere collector fault."""
+    if process["error"]=="sanitizer_report":
+        return name+"_sanitizer_report"
+    if not process["reaped"] or process["timed_out"] or process["error"]:
+        return name+"_collection"
+    return None
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -256,6 +278,9 @@ def main():
         print("native_load_refused: the 1-minute load average exceeds the CPU count; run --headless or retry when idle",
               file=sys.stderr)
         return 2
+    # No child inherits a sanitizer option variable, in any mode (D-09, T-19-13). After mode selection and the
+    # refusals above, before the first directory or child.
+    scrubbed=scrub_sanitizer_environment(os.environ)
     headless=mode.startswith("headless")
     deadline=HEADLESS_DEADLINE if headless else CANONICAL_DEADLINE
     evidence_name="headless-evidence.json" if headless else "check-evidence.json"
@@ -272,7 +297,7 @@ def main():
     start=time.monotonic()
     report=dict(schema_version=2,mode=mode,status="fail",stages={},tests=[],
                 host=dict(system=platform.system(),release=platform.release(),architecture=platform.machine()),
-                tools=dict(python=platform.python_version()),identities={})
+                tools=dict(python=platform.python_version()),identities={},scrubbed_environment=scrubbed)
     if headless:
         report.update(canonical=False,not_run=sorted(NATIVE))
     def require(ok,code):
@@ -289,7 +314,8 @@ def main():
             stage[s]=dict(excerpt=excerpt(p[s]),bytes=len(p[s]),
                           sha256=hashlib.sha256(p[s]).hexdigest(),truncated=p[s+"_truncated"])
         report["stages"][name]=stage
-        require(p["reaped"] and not p["timed_out"] and not p["error"],name+"_collection")
+        failure=stage_failure_code(name,p)
+        require(failure is None,failure)
         if success:
             require(p["return_code"]==0,name+"_failed")
         return p
@@ -415,7 +441,7 @@ def main():
                "tests/original_game_record.py",
                "src/host/macos/appkit_host.h","src/host/macos/appkit_host.m",
                "src/host/macos/main.m","tests/appkit_background_smoke.m","tests/appkit_host_runner.py",
-               "tests/appkit_audio_smoke.m","tests/appkit_audio_runner.py"]
+               "tests/appkit_audio_smoke.m","tests/appkit_audio_runner.py","tests/sanitizer_halt_contract.py"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.c"))
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests/fixtures").glob("*/*") if p.is_file())
         report["identities"]={name:sha(ROOT/name) for name in files}

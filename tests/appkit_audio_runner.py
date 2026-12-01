@@ -45,6 +45,12 @@ CHILD_DEADLINES = dict(probe=3.0, main=6.0, production=3.0, refusal_background=1
                        refusal_graphics=1.0, synthetic_malformed=0.5, synthetic_timeout=0.5, synthetic_crash=0.5)
 OVERALL_DEADLINE = 18
 CTEST_TIMEOUT = 20
+# The headless self-test (CTest appkit_audio_runner_self_test, TIMEOUT 10) gives only its two completing
+# synthetic children (malformed, crash) a longer deadline: each must start Python and finish, which a busy
+# host may not allow in 0.5 s. The timeout child keeps its deadline; run() and CHILD_DEADLINES are unchanged.
+# Behavior under real host load is unobserved.
+SELF_TEST_COMPLETING_DEADLINE = 3.0
+SELF_TEST_CTEST_TIMEOUT = 10
 # Live output is owner-only (D-06): each refusal child carries a valid --image and a background
 # flag, so a broken refusal can still only start a Prohibited, self-closing process.
 REFUSALS = (("refusal_background", ["--audio-live", "--automation-background", "--profile", "audio"]),
@@ -211,10 +217,10 @@ class Budget:
         self.start = time.monotonic()
         self.children = {}
 
-    def child(self, name, argv):
+    def child(self, name, argv, deadline=None):
         remaining = OVERALL_DEADLINE - (time.monotonic() - self.start)
         require(remaining > 0, "overall_deadline:" + name)
-        process, item = launch(argv, min(CHILD_DEADLINES[name], remaining))
+        process, item = launch(argv, min(CHILD_DEADLINES[name] if deadline is None else deadline, remaining))
         self.children[name] = item
         return process, item
 
@@ -235,7 +241,8 @@ def safety_ok(record):
                 not item["has_responder"] for item in record["safety"]) and
             record["policy"]["after"] == PROHIBITED and record["policy"]["end"] == PROHIBITED and
             record["engine"]["realtime_starts"] == 0 and record["engine"]["touched_before_enable"] == 0 and
-            record["engine"]["live_engine_constructed"] == 0)
+            record["engine"]["live_engine_constructed"] == 0 and record["engine"]["input_touches"] == 0 and
+            record["engine"]["config_changes"] == 0)
 
 
 def validate_probe(record):
@@ -291,7 +298,7 @@ def validate_main(record, expected, probe):
             "audio_counter_identity")
     require(ref["sha256"] == expected["pcm_sha256"] and cap["pulled_sha256"] == expected["pcm_sha256"] and
             cap["pulled_equals_reference"] is True, "audio_digest_mismatch")
-    bound = max(1, probe["max_error_lsb"])
+    bound = probe["max_error_lsb"]
     require(0 <= cap["engine_offset"] <= OFFSET_LIMIT and cap["engine_max_error_lsb"] <= bound,
             "audio_engine_inexact")
     s, m = record["scope_texts"], record["audio_modes"]
@@ -331,11 +338,13 @@ def refusal_argv(app, fixture, rest):
     return [str(app), "--image", str(fixture)] + list(rest)
 
 
-def synthetic_children(budget):
-    """(d) Fail-closed classification of Python-only children: malformed, timeout, crash."""
+def synthetic_children(budget, completing_deadline=None):
+    """(d) Fail-closed classification of Python-only children: malformed, timeout, crash. A completing
+    deadline, when given, replaces the deadline of the two children that must finish (never the timeout one)."""
     results = {}
     for name, body, expected in SYNTHETIC:
-        process, item = budget.child(name, [sys.executable, "-I", "-B", "-c", body])
+        process, item = budget.child(name, [sys.executable, "-I", "-B", "-c", body],
+                                     completing_deadline if expected != "timeout" else None)
         classification, _ = classify(process, "synthetic")
         item["classification"] = classification
         results[name] = dict(item, expected=expected)
@@ -470,10 +479,13 @@ def main_mutations():
         ("audio_digest_mismatch", edit(("capture", "pulled_sha256"), "0" * 64)),
         ("audio_digest_mismatch", edit(("capture", "pulled_equals_reference"), False)),
         ("audio_engine_inexact", edit(("capture", "engine_max_error_lsb"), 2)),
+        ("audio_engine_inexact", edit(("capture", "engine_max_error_lsb"), 1)),
         ("audio_engine_inexact", edit(("capture", "engine_offset"), OFFSET_LIMIT + 1)),
         ("background_safety", edit(("counters", "window_requests"), 1)),
         ("background_safety", edit(("engine", "realtime_starts"), 1)),
         ("background_safety", edit(("engine", "live_engine_constructed"), 1)),
+        ("background_safety", edit(("engine", "input_touches"), 1)),
+        ("background_safety", edit(("engine", "config_changes"), 1)),
         ("background_safety", edit(("policy", "end"), 0)),
         ("audio_scope_text", edit(("scope_texts", "4"), SILENT_TEXT + " ")),
         ("audio_scope_text", edit(("scope_texts", "5"), SILENT_TEXT)),
@@ -540,6 +552,10 @@ def self_test(args):
     mutated = copy.deepcopy(probe_record)
     mutated["engine"]["touched_before_enable"] = 1
     rejects(validate_probe, "audio_probe_gate:background_safety", mutated)
+    for counter in ("input_touches", "config_changes"):
+        mutated = copy.deepcopy(probe_record)
+        mutated["engine"][counter] = 1
+        rejects(validate_probe, "audio_probe_gate:background_safety", mutated)
     good = synthetic_main()
     validate_main(good, EXPECTED, observed)
     inexact = copy.deepcopy(good)
@@ -573,7 +589,12 @@ def self_test(args):
             {n for n, _, _ in SYNTHETIC}, "self_test:budget")
     checks["budget"] = dict(child_deadline_sum=total, overall=OVERALL_DEADLINE, ctest_timeout=CTEST_TIMEOUT)
     budget = Budget()
-    checks["synthetic_children"] = {name: item["classification"] for name, item in synthetic_children(budget).items()}
+    require(2 * SELF_TEST_COMPLETING_DEADLINE + CHILD_DEADLINES["synthetic_timeout"] < SELF_TEST_CTEST_TIMEOUT,
+            "self_test:synthetic_budget")
+    checks["synthetic_children"] = {
+        name: dict(classification=item["classification"], elapsed_seconds=item["elapsed_seconds"],
+                   deadline_seconds=item["deadline_seconds"])
+        for name, item in synthetic_children(budget, SELF_TEST_COMPLETING_DEADLINE).items()}
     print(json.dumps(checks, sort_keys=True))
     print("appkit audio runner self-test passed")
     return 0

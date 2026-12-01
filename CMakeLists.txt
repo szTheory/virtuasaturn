@@ -623,6 +623,23 @@ if(BUILD_TESTING)
     add_test(NAME persistence_contract COMMAND persistence_contract)
     set_tests_properties(persistence_contract PROPERTIES TIMEOUT 10)
 
+    # Must-fail control for halting sanitizer builds (Phase 19 D-09): the runner passes only when a sanitized
+    # build halts at a signed overflow; plain mode runs the clean path only. No fixture, lock or inverted result.
+    add_executable(sanitizer_halt_control tests/sanitizer_halt_control.c)
+    add_test(NAME sanitizer_halt_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/sanitizer_halt_contract.py"
+        --runner $<TARGET_FILE:sanitizer_halt_control> ${VS_INSTALLED_MODE_ARGUMENT})
+    set_tests_properties(sanitizer_halt_contract PROPERTIES TIMEOUT 10)
+
+    # Headless runner self-test (Phase 19 D-11): --self-test returns before the run path and starts only
+    # isolated Python children; it needs no AppKit target, so it is registered on every platform.
+    add_test(NAME appkit_audio_runner_self_test COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/appkit_audio_runner.py" --self-test
+        --vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-four-cell-game/expected-vectors.json"
+        --host-source "${CMAKE_CURRENT_SOURCE_DIR}/src/host/macos/appkit_host.m")
+    set_tests_properties(appkit_audio_runner_self_test PROPERTIES TIMEOUT 10
+        PASS_REGULAR_EXPRESSION "appkit audio runner self-test passed")
+
     # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report
     # in a test's output fails the test whatever its exit code. Patterns match report lines only, never this text.
     get_directory_property(VS_ALL_TESTS TESTS)

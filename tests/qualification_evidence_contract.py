@@ -33,7 +33,8 @@ sys.path.insert(0,str(installed.ROOT/"scripts"))
 import check
 from check import (APPKIT_TESTS, CTEST_PARALLEL, HEADLESS, NATIVE, REQUIRED, appkit_configure_arguments,
     check_headless_selection, check_registry, check_selection_sets, headless_ctest_argv, headless_run_argv,
-    native_load_refused, parallel_level, parse_listing, require_canonical, select_mode, validate_required_tests)
+    native_load_refused, parallel_level, parse_listing, require_canonical, scrub_sanitizer_environment, select_mode,
+    stage_failure_code, validate_required_tests)
 
 parser=argparse.ArgumentParser()
 parser.add_argument("--build-dir",required=True,type=Path)
@@ -834,7 +835,8 @@ class HeadlessGate(unittest.TestCase):
         return str(caught.exception)
 
     def test_invariants_on_the_real_sets(self):
-        self.assertEqual(len(HEADLESS),33)
+        self.assertEqual(len(HEADLESS),35)
+        self.assertTrue({"sanitizer_halt_contract","appkit_audio_runner_self_test"}<=HEADLESS)
         self.assertTrue(HEADLESS.isdisjoint(NATIVE))
         self.assertEqual(set(HEADLESS)|set(NATIVE),set(REQUIRED))
         check_selection_sets(REQUIRED,HEADLESS,NATIVE)
@@ -1092,6 +1094,50 @@ class NativeOptIn(unittest.TestCase):
                 (synthetic(["appkit_audio_smoke"],True),True),(dict(kind="ctestInfo",tests=[]),False)):
             with self.subTest(expected=expected),self.assertRaisesRegex(ValueError,"^native_registry$"):
                 check_native_registry(registry_,expected)
+
+
+class SanitizerEnvironmentAndStageCodes(unittest.TestCase):
+    """Pure functions on synthetic data (D-09, T-19-13): the scrub and the stage failure classification.
+    No child starts and the process environment is never touched."""
+    def test_scrub_removes_exactly_the_three_option_variables(self):
+        names=("ASAN_OPTIONS","UBSAN_OPTIONS","LSAN_OPTIONS")
+        self.assertEqual(check.SANITIZER_OPTION_VARIABLES,names)
+        environment=dict(PATH="/usr/bin",HOME="/h",ASAN_OPTIONS="halt_on_error=0",UBSAN_OPTIONS="a=b",
+                         LSAN_OPTIONS="c=d",ASAN_SYMBOLIZER_PATH="/x",MALLOC_NANO="1")
+        self.assertEqual(scrub_sanitizer_environment(environment),list(names))
+        self.assertEqual(environment,dict(PATH="/usr/bin",HOME="/h",ASAN_SYMBOLIZER_PATH="/x",MALLOC_NANO="1"))
+        self.assertEqual(scrub_sanitizer_environment(environment),[])
+        only=dict(UBSAN_OPTIONS="print_stacktrace=1")
+        self.assertEqual(scrub_sanitizer_environment(only),["UBSAN_OPTIONS"])
+        self.assertEqual(only,{})
+        self.assertEqual(scrub_sanitizer_environment({}),[])
+
+    def test_scrub_runs_after_mode_selection_and_before_the_first_child(self):
+        source=inspect.getsource(check.main)
+        self.assertLess(source.index("select_mode"),source.index("scrub_sanitizer_environment(os.environ)"))
+        self.assertLess(source.index("scrub_sanitizer_environment(os.environ)"),source.index("build.mkdir"))
+        self.assertLess(source.index("scrub_sanitizer_environment(os.environ)"),source.index("collect(argv"))
+
+    def test_stage_failure_code_classifies_a_report_first(self):
+        def process(**changes):
+            return dict(dict(return_code=0,timed_out=False,error=None,reaped=True),**changes)
+        self.assertIsNone(stage_failure_code("build",process()))
+        self.assertIsNone(stage_failure_code("ctest",process(return_code=1)))
+        for changes in (dict(error="sanitizer_report"),dict(error="sanitizer_report",timed_out=True),
+                        dict(error="sanitizer_report",reaped=False)):
+            with self.subTest(changes=changes):
+                self.assertEqual(stage_failure_code("build",process(**changes)),"build_sanitizer_report")
+        for changes in (dict(error="collector_or_launch"),dict(error="output_limit"),dict(error="cleanup_failure"),
+                        dict(timed_out=True),dict(reaped=False),dict(error="timeout",timed_out=True)):
+            with self.subTest(changes=changes):
+                self.assertEqual(stage_failure_code("configure",process(**changes)),"configure_collection")
+        for name in ("cmake_version","registry","selection","ctest"):
+            self.assertTrue(stage_failure_code(name,process(error="sanitizer_report")).replace("_","").isalnum())
+
+    def test_run_uses_the_stage_classification(self):
+        source=inspect.getsource(check.main)
+        self.assertIn("stage_failure_code(name,p)",source)
+        self.assertNotIn('+"_collection")',source)
 
 
 class SanitizerReportDetector(unittest.TestCase):
