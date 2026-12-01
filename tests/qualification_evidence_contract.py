@@ -5,11 +5,16 @@ Only source-built images/admissions are reused. Executable artifacts and observa
 below are explicit validator inputs; no app, guest, compiler, install or child launches.
 """
 import argparse
+import ast
+import contextlib
 import copy
 import hashlib
+import inspect
+import io
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import shutil
 import struct
@@ -24,7 +29,10 @@ sys.dont_write_bytecode=True
 import installed_consumer as installed
 import interaction_record
 sys.path.insert(0,str(installed.ROOT/"scripts"))
-from check import REQUIRED, validate_required_tests
+import check
+from check import (APPKIT_TESTS, CTEST_PARALLEL, HEADLESS, NATIVE, REQUIRED, appkit_configure_arguments,
+    check_headless_selection, check_registry, check_selection_sets, headless_ctest_argv, headless_run_argv,
+    native_load_refused, parallel_level, parse_listing, require_canonical, select_mode, validate_required_tests)
 
 parser=argparse.ArgumentParser()
 parser.add_argument("--build-dir",required=True,type=Path)
@@ -166,6 +174,47 @@ def ctest_command(build):
     found=shutil.which("ctest")
     installed.require(found,"lock_registry_ctest")
     return found
+
+
+# Read-only ctest listings, each collected at most once per contract process (D-02): the contract's
+# CTest TIMEOUT is 10 s and its margin under real host load is unobserved, so the registry tests share these.
+_LISTINGS={}
+
+
+def listing(kind):
+    """Raw stdout of one listing-only ctest form on this tree: names (-N), headless (filtered json-v1)
+    or registry (unfiltered json-v1). No test runs; each form is a nested ctest call made once."""
+    if kind not in _LISTINGS:
+        ctest=ctest_command(ARGS.build_dir)
+        argv={"names":[ctest,"--test-dir",str(ARGS.build_dir),"-N"],
+              "headless":headless_ctest_argv(ctest,ARGS.build_dir)+["--show-only=json-v1"],
+              "registry":[ctest,"--test-dir",str(ARGS.build_dir),"--show-only=json-v1"]}[kind]
+        p=interaction_record.collect(argv,deadline=10)
+        status={key:p[key] for key in ("return_code","timed_out","error","reaped","stdout_truncated","stderr_truncated")}
+        if not (p["reaped"] and not p["timed_out"] and not p["error"] and p["return_code"]==0 and
+                not p["stdout_truncated"] and not p["stderr_truncated"]):
+            raise AssertionError("listing "+kind+": "+repr(status))
+        _LISTINGS[kind]=p["stdout"]
+    return _LISTINGS[kind]
+
+
+def tree_cache(name):
+    """One BOOL cache entry of this tree, or None."""
+    try:
+        data=(Path(ARGS.build_dir)/"CMakeCache.txt").read_bytes()
+    except OSError:
+        return None
+    found=re.findall(r"^"+re.escape(name)+r":BOOL=(\w+)$",data.decode("utf-8","replace"),re.M)
+    return found[-1] if found else None
+
+
+def native_expected():
+    """AppKit tests and --native are registered only on a macOS tree with both switches ON (D-20)."""
+    return platform.system()=="Darwin" and tree_cache("VS_ENABLE_APPKIT")=="ON" and tree_cache("VS_ENABLE_NATIVE_TESTS")=="ON"
+
+
+def expected_names():
+    return set(REQUIRED) if native_expected() else set(REQUIRED)-APPKIT_TESTS
 
 
 def sha(data):
@@ -571,12 +620,7 @@ class AudioConsumerLiterals(unittest.TestCase):
 class ResourceLockGroups(unittest.TestCase):
     """Registry-only drift control: lists the CTest registry and never runs a test."""
     def test_resource_lock_groups(self):
-        p=interaction_record.collect([ctest_command(ARGS.build_dir),"--test-dir",str(ARGS.build_dir),
-            "--show-only=json-v1"],deadline=10)
-        self.assertTrue(p["reaped"] and not p["timed_out"] and not p["error"] and p["return_code"]==0 and
-            not p["stdout_truncated"] and not p["stderr_truncated"],
-            {key:p[key] for key in ("return_code","timed_out","error","reaped","stdout_truncated","stderr_truncated")})
-        registry=installed.decode(p["stdout"])
+        registry=installed.decode(listing("registry"))
         locks=check_lock_groups(registry)
         self.assertIn("vs_build_tree",locks["qualification_evidence_contract"])
         member=sorted(LOCK_GROUPS["vs_build_tree"]&set(locks))[0]
@@ -604,6 +648,206 @@ class ResourceLockGroups(unittest.TestCase):
         for changed,reason in controls:
             with self.subTest(reason=reason),self.assertRaisesRegex(ValueError,reason):check_lock_groups(changed)
         self.assertEqual(check_lock_groups(registry),locks)
+
+
+def headless_registry(commands=None):
+    """A synthetic json-v1 registry of exactly the HEADLESS tests (explicit controlled input, nothing runs)."""
+    commands=commands or {}
+    return dict(kind="ctestInfo",tests=[dict(name=name,command=commands.get(name,[sys.executable,"tests/"+name+".py"]),
+        properties=[]) for name in sorted(HEADLESS)])
+
+
+class HeadlessGate(unittest.TestCase):
+    """Classification, selection verdicts, mode logic and record rules (D-04..D-08, D-21). Pure functions
+    on synthetic data, plus read-only listings of the configured tree; no test or check is run."""
+    def code(self,function,*args,**kwargs):
+        with self.assertRaises(ValueError) as caught:
+            function(*args,**kwargs)
+        return str(caught.exception)
+
+    def test_invariants_on_the_real_sets(self):
+        self.assertEqual(len(HEADLESS),33)
+        self.assertTrue(HEADLESS.isdisjoint(NATIVE))
+        self.assertEqual(set(HEADLESS)|set(NATIVE),set(REQUIRED))
+        check_selection_sets(REQUIRED,HEADLESS,NATIVE)
+        source=ast.parse(inspect.getsource(check))
+        values=[n.value for n in source.body if isinstance(n,ast.Assign) and
+                any(isinstance(t,ast.Name) and t.id=="HEADLESS" for t in n.targets)]
+        self.assertEqual(len(values),1)
+        self.assertIsInstance(values[0],ast.Set,"HEADLESS must be a literal, never derived from REQUIRED")
+
+    def test_set_mutations(self):
+        controls=[(set(),NATIVE,"selection_empty"),
+            (set(HEADLESS)|{"installed_consumer"},NATIVE,"selection_overlap"),
+            (set(HEADLESS)-{"media_contract"},NATIVE,"selection_incomplete"),
+            (set(HEADLESS)|{"not_a_required_test"},NATIVE,"selection_incomplete"),
+            (HEADLESS,set(NATIVE)-{"installed_consumer"},"selection_incomplete")]
+        for headless,native,reason in controls:
+            with self.subTest(reason=reason):
+                self.assertEqual(self.code(check_selection_sets,REQUIRED,headless,native),reason)
+        self.assertEqual(self.code(check_selection_sets,REQUIRED,list(HEADLESS)+["media_contract"],NATIVE),"selection_overlap")
+        self.assertEqual(self.code(check_selection_sets,REQUIRED,HEADLESS,list(NATIVE)+["installed_consumer"]),"selection_overlap")
+
+    def test_listing_and_registry_mutations(self):
+        names=sorted(REQUIRED-APPKIT_TESTS)
+        text="Test project x\n"+"".join("  Test #%d: %s\n" % (k+1,n) for k,n in enumerate(names))+"\nTotal Tests: %d\n" % len(names)
+        self.assertEqual(parse_listing(text.encode()),names)
+        for label,data in (("empty",b""),("no total",text.replace("Total Tests","Total Test").encode()),
+                ("count",text.replace("Total Tests: %d" % len(names),"Total Tests: %d" % (len(names)+1)).encode()),
+                ("two totals",(text+"Total Tests: %d\n" % len(names)).encode()),
+                ("non ascii",text.encode()+b"\xff"),("unparsable",b"garbage\n")):
+            with self.subTest(label=label):
+                self.assertEqual(self.code(parse_listing,data),"registry_listing")
+        self.assertEqual(parse_listing(b"Total Tests: 0\n"),[])
+        expected=set(names)
+        check_registry(names,expected);check_registry(list(reversed(names)),expected)
+        controls=[([],"selection_empty"),(names+[names[0]],"registry_duplicate"),
+            (names+["new_native_test"],"registry_unclassified"),(names[1:],"registry_missing"),
+            (names[1:]+["new_native_test"],"registry_unclassified")]
+        for changed,reason in controls:
+            for order in (changed,list(reversed(changed))):
+                with self.subTest(reason=reason):
+                    self.assertEqual(self.code(check_registry,order,expected),reason)
+
+    def test_selection_mutations(self):
+        check_headless_selection(headless_registry(),HEADLESS)
+        good={"installed_graphics_public":[sys.executable,"tests/installed_consumer.py","--build-dir","b","--graphics-public-only"],
+              "audio_oracle_self_check":[sys.executable,"tests/appkit_audio_runner.py","--self-test"]}
+        check_headless_selection(headless_registry(good),HEADLESS)
+        def mutate(change):
+            registry=headless_registry(good);change(registry["tests"]);return registry
+        def command(name,value):
+            def change(tests):
+                for test in tests:
+                    if test["name"]==name:test["command"]=value
+            return change
+        def prop(name,value):
+            def change(tests):
+                for test in tests:
+                    if test["name"]==name:test["properties"]=[dict(name=value,value=["x"])]
+            return change
+        installed_script="tests/installed_consumer.py"
+        controls=[("selection_mismatch",lambda t:t.pop()),("selection_mismatch",lambda t:t.append(dict(t[0]))),
+            ("selection_mismatch",lambda t:t.append(dict(name="appkit_audio_smoke",command=["x"],properties=[]))),
+            ("selection_mismatch",lambda t:t[0].update(name="renamed")),
+            ("selection_empty",lambda t:t.clear()),
+            ("selection_fixture",prop("media_contract","FIXTURES_REQUIRED")),
+            ("selection_fixture",prop("media_contract","FIXTURES_SETUP")),
+            ("selection_command",command("media_contract",[])),
+            ("selection_command",command("media_contract",["/x/virtuasaturn-appkit"])),
+            ("selection_command",command("media_contract",["/x/appkit_background_smoke"])),
+            ("selection_command",command("media_contract",[sys.executable,"tests/appkit_host_runner.py"])),
+            ("selection_command",command("media_contract",[sys.executable,installed_script,"--build-dir","b"])),
+            ("selection_command",command("media_contract",[sys.executable,installed_script,"--graphics-public-only","--native"])),
+            ("selection_command",command("media_contract",[sys.executable,"tests/appkit_audio_runner.py","--runner","r"]))]
+        for reason,change in controls:
+            registry=mutate(change)
+            for order in (registry,dict(registry,tests=list(reversed(registry["tests"])))):
+                with self.subTest(reason=reason):
+                    self.assertEqual(self.code(check_headless_selection,order,HEADLESS),reason)
+        self.assertEqual(self.code(check_headless_selection,dict(headless_registry(),kind="other"),HEADLESS),"selection_kind")
+
+    def test_mode_selection_and_load(self):
+        for system,flags,mode in (("Darwin",(True,False,False),"headless"),("Darwin",(True,False,True),"headless-sanitize"),
+                ("Darwin",(False,True,False),"native"),("Darwin",(False,True,True),"sanitize"),
+                ("Linux",(False,False,False),"native"),("Linux",(False,False,True),"sanitize"),
+                ("Linux",(True,False,False),"headless"),("Linux",(False,True,False),"native")):
+            self.assertEqual(select_mode(system,*flags),mode,(system,flags))
+        for flags in ((False,False,False),(False,False,True)):
+            self.assertEqual(self.code(select_mode,"Darwin",*flags),"native_flag_required")
+        for system in ("Darwin","Linux"):
+            self.assertEqual(self.code(select_mode,system,True,True,False),"mode_flags_conflict")
+        cpus=18
+        self.assertEqual(parallel_level(True,[18.0,1,1],cpus),min(CTEST_PARALLEL,cpus))
+        self.assertEqual(parallel_level(True,[18.01,1,1],cpus),1)
+        self.assertEqual(parallel_level(True,None,cpus),1)
+        self.assertEqual(parallel_level(False,None,cpus),min(CTEST_PARALLEL,cpus))
+        self.assertEqual(parallel_level(False,[99.0,1,1],cpus),min(CTEST_PARALLEL,cpus))
+        self.assertEqual(parallel_level(True,[2.0,1,1],2),min(CTEST_PARALLEL,2))
+        # D-21: argv composed from simulated load values; nothing runs and no host load is generated.
+        base=headless_ctest_argv("ctest","build/headless")
+        def flag(argv):return argv[argv.index("-j")+1]
+        busy=headless_run_argv("ctest","build/headless",[cpus+1.5,0,0],cpus,"j.xml")
+        level=headless_run_argv("ctest","build/headless",[float(cpus),0,0],cpus,"j.xml")
+        unknown=headless_run_argv("ctest","build/headless",None,cpus,"j.xml")
+        self.assertEqual((flag(busy),flag(level),flag(unknown)),("1",str(min(CTEST_PARALLEL,cpus)),"1"))
+        for argv in (busy,level,unknown):
+            self.assertEqual(argv[:len(base)],base)
+            self.assertIn("--no-tests=error",argv);self.assertIn("--output-on-failure",argv)
+            self.assertEqual(argv[argv.index("--output-junit")+1],"j.xml")
+        self.assertEqual(base[base.index("-R")+1],"^("+"|".join(sorted(HEADLESS))+")$")
+        self.assertIn("--fixture-exclude-any",base);self.assertEqual(base[base.index("--fixture-exclude-any")+1],".*")
+        self.assertTrue(native_load_refused("Darwin",[cpus+0.01,0,0],cpus))
+        self.assertFalse(native_load_refused("Darwin",[float(cpus),0,0],cpus))
+        self.assertFalse(native_load_refused("Darwin",None,cpus))
+        self.assertFalse(native_load_refused("Linux",[999.0,0,0],cpus))
+
+    def test_record_and_configure_rules(self):
+        for mode in ("native","sanitize"):
+            require_canonical(dict(mode=mode,status="pass"))
+        record=dict(schema_version=2,mode="headless",canonical=False,not_run=sorted(NATIVE))
+        for changed in (record,dict(record,mode="headless-sanitize"),dict(record,mode="native"),
+                dict(mode="native",not_run=[]),dict(mode="native",canonical=False),dict(mode="other"),dict(),[],None):
+            with self.subTest(record=changed):
+                self.assertEqual(self.code(require_canonical,changed),"noncanonical_evidence")
+        for system,mode,expected in (("Darwin","headless",["-DVS_ENABLE_APPKIT=OFF","-DVS_ENABLE_NATIVE_TESTS=OFF"]),
+                ("Darwin","headless-sanitize",["-DVS_ENABLE_APPKIT=OFF","-DVS_ENABLE_NATIVE_TESTS=OFF"]),
+                ("Linux","headless",["-DVS_ENABLE_APPKIT=OFF","-DVS_ENABLE_NATIVE_TESTS=OFF"]),
+                ("Linux","headless-sanitize",["-DVS_ENABLE_APPKIT=OFF","-DVS_ENABLE_NATIVE_TESTS=OFF"]),
+                ("Darwin","native",["-DVS_ENABLE_APPKIT=ON","-DVS_ENABLE_NATIVE_TESTS=ON"]),
+                ("Darwin","sanitize",["-DVS_ENABLE_APPKIT=ON","-DVS_ENABLE_NATIVE_TESTS=ON"]),
+                ("Linux","native",[]),("Linux","sanitize",[])):
+            self.assertEqual(appkit_configure_arguments(system,mode),expected,(system,mode))
+        self.assertEqual(self.code(appkit_configure_arguments,"Darwin","bare"),"mode_unknown")
+
+    def test_real_registry_listings(self):
+        """Read-only: the configured tree's unfiltered names and the filtered json-v1 selection."""
+        names=parse_listing(listing("names"))
+        check_registry(names,expected_names());check_registry(list(reversed(names)),expected_names())
+        self.assertEqual(self.code(check_registry,names[1:],expected_names()),"registry_missing")
+        self.assertEqual(self.code(check_registry,names+["new_native_test"],expected_names()),"registry_unclassified")
+        registry=installed.decode(listing("headless"))
+        check_headless_selection(registry,HEADLESS)
+        self.assertEqual({t["name"] for t in registry["tests"]},set(HEADLESS))
+        self.assertEqual(set(names)&APPKIT_TESTS,APPKIT_TESTS if native_expected() else set())
+
+
+class LaunchRefusals(unittest.TestCase):
+    """check.main() with no mode flag cannot start anything or create a directory (T-19-01, T-19-05). The
+    collector, process start and mkdir are patched to raise; no test passes --headless or --native."""
+    def run_main(self,*argv):
+        stderr=io.StringIO()
+        with patch.object(check,"collect",side_effect=AssertionError("collect called")), \
+                patch("subprocess.Popen",side_effect=AssertionError("Popen called")), \
+                patch("pathlib.Path.mkdir",side_effect=AssertionError("mkdir called")), \
+                patch.object(check.platform,"system",return_value="Darwin"), \
+                patch.object(sys,"argv",["check.py",*argv]), contextlib.redirect_stderr(stderr):
+            try:
+                return check.main(),stderr.getvalue()
+            except SystemExit as error:
+                return error.code,stderr.getvalue()
+
+    def test_missing_flag_refuses_before_any_side_effect(self):
+        for argv in ((),("--sanitize",)):
+            with self.subTest(argv=argv):
+                code,text=self.run_main(*argv)
+                self.assertEqual(code,2)
+                for needle in ("native_flag_required","--headless (no native tests)",
+                               "--native (full check; needs current native authority)"):
+                    self.assertIn(needle,text)
+
+    def test_shortened_and_conflicting_flags_exit_two(self):
+        for argv in (("--nat",),("--head",),("--headless","--native"),("--hea","--sanitize"),("--nati",)):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.run_main(*argv)[0],2)
+
+    def test_refusal_precedes_the_first_mkdir(self):
+        source=inspect.getsource(check.main)
+        self.assertLess(source.index("select_mode"),source.index("build.mkdir"))
+        self.assertLess(source.rindex("return 2"),source.index("build.mkdir"))
+        self.assertGreater(source.index("build.mkdir"),source.index("native_load_refused"))
+        # mkdir stays outside the guarded body so a broken refusal fails loudly instead of being recorded.
+        self.assertLess(source.index("build.mkdir"),source.index("    try:\n        check_selection_sets"))
 
 
 if __name__=="__main__":

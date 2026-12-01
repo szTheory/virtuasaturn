@@ -16,7 +16,7 @@ sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tests"))
 from interaction_record import bounded_read, collect, excerpt
-from installed_consumer import validate_evidence
+from installed_consumer import decode, validate_evidence
 
 REQUIRED={"headless_interaction_record","lifecycle_headless","headless_diagnostic_record",
           "lifecycle_contract","profile_contract","output_capabilities","execution_contract",
@@ -31,9 +31,30 @@ REQUIRED.update({"vdp1_diagnostic_baseline","vdp1_diagnostic_drawing","vdp1_diag
     "audio_profile_contract","audio_access_contract","audio_fault_contract","audio_slot_contract",
     "original_audio_game_contract","audio_oracle_self_check"})
 REQUIRED.update({"host_audio_sink_contract","installed_audio_contract"})
+APPKIT_TESTS=frozenset(("appkit_background_smoke","appkit_audio_smoke"))
 if platform.system()=="Darwin":
-    REQUIRED.add("appkit_background_smoke")
-    REQUIRED.add("appkit_audio_smoke")
+    REQUIRED.update(APPKIT_TESTS)
+# Native (canonical-only) tests: anything that starts or depends on a native app, the installed route or a
+# native observation. Literal, never derived from REQUIRED (D-06).
+NATIVE={"installed_consumer","installed_copy_contract","installed_graphics_contract",
+        "installed_audio_contract","original_game_contract"}
+if platform.system()=="Darwin":
+    NATIVE.update(APPKIT_TESTS)
+# Headless selection (D-06): a literal set, disjoint from NATIVE and together with it equal to REQUIRED.
+HEADLESS={"headless_interaction_record","lifecycle_headless","headless_diagnostic_record",
+    "lifecycle_contract","profile_contract","output_capabilities","execution_contract",
+    "execution_overflow","shared_machine_contract","media_contract","persistence_contract",
+    "direct_load_contract","direct_load_assembled","sh2_tracer_fixture_contract",
+    "headless_tracer_record","vdp2_frame_contract","smpc_contract","vdp1_diagnostic_baseline",
+    "vdp1_diagnostic_drawing","vdp1_diagnostic_contract","graphics_profile_contract",
+    "graphics_work_overflow","graphics_legacy_game","original_graphics_game_contract",
+    "installed_graphics_public","qualification_evidence_contract","audio_profile_contract",
+    "audio_access_contract","audio_fault_contract","audio_slot_contract",
+    "original_audio_game_contract","audio_oracle_self_check","host_audio_sink_contract"}
+# Overall bounds in seconds. The canonical bound is unchanged; the headless bound is new and sits under
+# the 600 s GSD gate (D-18). Per-test CTest timeouts are unchanged.
+CANONICAL_DEADLINE=58
+HEADLESS_DEADLINE=300
 # CTest parallel level, the measured `ctest_parallel` in
 # .planning/phases/18-installed-and-host-playback-qualification/evidence/headless-parallel.json
 # (RESOURCE_LOCK groups keep build-tree walkers, the SH-2 tracer fixture and AppKit processes apart).
@@ -90,25 +111,175 @@ def validate_required_tests(tests,required=REQUIRED):
                t.find("skipped") is None for t in tests):
         raise ValueError("required_tests_not_passed")
 
+def _fail(ok,code):
+    if not ok:
+        raise ValueError(code)
+
+def select_mode(system,headless,native,sanitize):
+    """Run mode from the flags. A bare macOS command refuses (D-05); elsewhere it stays canonical."""
+    _fail(not (headless and native),"mode_flags_conflict")
+    if headless:
+        return "headless-sanitize" if sanitize else "headless"
+    if native or system!="Darwin":
+        return "sanitize" if sanitize else "native"
+    raise ValueError("native_flag_required")
+
+def parallel_level(headless,load,cpu_count):
+    """Serial when headless and the 1-minute load is unknown or above the CPU count (D-08)."""
+    if headless and (load is None or load[0]>cpu_count):
+        return 1
+    return min(CTEST_PARALLEL,cpu_count)
+
+def native_load_refused(system,load,cpu_count):
+    """The macOS --native mode refuses to configure under a known load above the CPU count (D-08)."""
+    return system=="Darwin" and load is not None and load[0]>cpu_count
+
+def check_selection_sets(required,headless,native):
+    """The two sets never merge silently: nonempty headless, disjoint, together exactly the required set."""
+    headless=list(headless);native=list(native);required=set(required)
+    _fail(headless,"selection_empty")
+    _fail(len(headless)==len(set(headless)) and len(native)==len(set(native)) and
+          not set(headless)&set(native),"selection_overlap")
+    _fail(set(headless)|set(native)==required,"selection_incomplete")
+
+def parse_listing(data):
+    """Test names from `ctest -N` output; the Total Tests line must exist once and equal the count."""
+    try:
+        text=data.decode("ascii") if isinstance(data,(bytes,bytearray)) else str(data)
+    except UnicodeDecodeError:
+        raise ValueError("registry_listing") from None
+    names=[];totals=[]
+    for line in text.splitlines():
+        match=re.fullmatch(r"\s*Test\s+#[0-9]+:\s+(\S+)\s*",line)
+        if match:
+            names.append(match.group(1))
+        total=re.fullmatch(r"Total Tests: ([0-9]+)\s*",line)
+        if total:
+            totals.append(int(total.group(1)))
+    _fail(len(totals)==1 and totals[0]==len(names),"registry_listing")
+    return names
+
+def check_registry(names,expected):
+    """Unfiltered registry names equal the expected set, with no duplicate; order never matters."""
+    names=list(names)
+    _fail(names,"selection_empty")
+    _fail(len(names)==len(set(names)),"registry_duplicate")
+    _fail(not set(names)-set(expected),"registry_unclassified")
+    _fail(not set(expected)-set(names),"registry_missing")
+
+def headless_ctest_argv(ctest,build,names=None):
+    """One -R argument from the sorted HEADLESS names; listing and running share it (D-06)."""
+    names=sorted(HEADLESS if names is None else names)
+    return [ctest,"--test-dir",str(build),"-R","^("+"|".join(names)+")$","--fixture-exclude-any",".*"]
+
+def headless_run_argv(ctest,build,load,cpu_count,junit):
+    return headless_ctest_argv(ctest,build)+["-j",str(parallel_level(True,load,cpu_count)),
+        "--output-on-failure","--no-tests=error","--output-junit",str(junit)]
+
+def check_headless_selection(registry,headless=None):
+    """The filtered `ctest --show-only=json-v1` registry holds exactly the HEADLESS tests, with no fixture
+    property and no command that could start a native target."""
+    headless=HEADLESS if headless is None else headless
+    _fail(isinstance(registry,dict) and registry.get("kind")=="ctestInfo" and
+          isinstance(registry.get("tests"),list),"selection_kind")
+    tests=registry["tests"]
+    _fail(tests,"selection_empty")
+    names=[t.get("name") if isinstance(t,dict) else None for t in tests]
+    _fail(all(isinstance(n,str) for n in names) and len(names)==len(set(names)) and
+          set(names)==set(headless) and len(names)==len(set(headless)),"selection_mismatch")
+    for test in tests:
+        properties=test.get("properties",[])
+        _fail(isinstance(properties,list) and all(isinstance(p,dict) for p in properties),"selection_mismatch")
+        _fail(not any(str(p.get("name","")).startswith("FIXTURES_") for p in properties),"selection_fixture")
+        command=test.get("command")
+        _fail(isinstance(command,list) and command and all(isinstance(a,str) for a in command),"selection_command")
+        first=os.path.basename(command[0])
+        bases=[os.path.basename(a) for a in command]
+        _fail(first!="virtuasaturn-appkit" and not first.startswith("appkit_"),"selection_command")
+        _fail("appkit_host_runner.py" not in bases,"selection_command")
+        if "installed_consumer.py" in bases:
+            _fail(("--graphics-public-only" in command or "--no-native" in command) and
+                  "--native" not in command,"selection_command")
+        if "appkit_audio_runner.py" in bases:
+            _fail("--self-test" in command,"selection_command")
+
+def require_canonical(record):
+    """A record qualifies as canonical only from a native or sanitize run, with nothing recorded as not run."""
+    _fail(isinstance(record,dict) and record.get("mode") in ("native","sanitize") and
+          "not_run" not in record and record.get("canonical") is not False,"noncanonical_evidence")
+
+def appkit_configure_arguments(system,mode):
+    """AppKit and native-test configure switches: off for headless, on for the macOS canonical modes (D-20)."""
+    _fail(mode in ("headless","headless-sanitize","native","sanitize"),"mode_unknown")
+    if mode.startswith("headless"):
+        return ["-DVS_ENABLE_APPKIT=OFF","-DVS_ENABLE_NATIVE_TESTS=OFF"]
+    if system=="Darwin":
+        # Canonical macOS qualification always observes the real native host,
+        # including when a prior raw CMake build cached the C-only option.
+        return ["-DVS_ENABLE_APPKIT=ON","-DVS_ENABLE_NATIVE_TESTS=ON"]
+    return []
+
+def fixture_identities(build,mode):
+    """Hashes of the built fixture products shared by every mode."""
+    result={}
+    result["graphics_fixture_identities"]={name:{product:dict(bytes=(build/"fixtures"/name/product).stat().st_size,
+        sha256=sha(build/"fixtures"/name/product)) for product in ("program.bin","program.elf","build-evidence.json")}
+        for name in ("vdp1-diagnostic","original-four-cell-graphics")}
+    audio_game=build/"fixtures"/"audio-four-cell-game"
+    result["audio_fixture_identities"]={product:dict(bytes=(audio_game/product).stat().st_size,
+        sha256=sha(audio_game/product)) for product in ("program.bin","program.elf","build-evidence.json")}
+    generated=("program.bin","program.elf","program.map","program.lst","build-evidence.json")
+    for key,fixture in (("tracer_fixture_identities","sh2-tracer"),("vdp2_frame_fixture_identities","vdp2-frame"),
+                        ("original_game_fixture_identities","original-game")):
+        directory=build/"fixtures"/fixture
+        result[key]={name:dict(path=f"build/{mode}/fixtures/{fixture}/{name}",
+            byte_length=(directory/name).stat().st_size,sha256=sha(directory/name)) for name in generated}
+    return result
+
 def main():
-    parser=argparse.ArgumentParser()
+    parser=argparse.ArgumentParser(allow_abbrev=False)
+    modes=parser.add_mutually_exclusive_group()
+    modes.add_argument("--headless",action="store_true")
+    modes.add_argument("--native",action="store_true")
     parser.add_argument("--sanitize",action="store_true")
     args=parser.parse_args()
-    mode="sanitize" if args.sanitize else "native"
+    system=platform.system()
+    cpu_count=os.cpu_count() or 1
+    try:
+        mode=select_mode(system,args.headless,args.native,args.sanitize)
+    except ValueError as error:
+        # Refusal precedes every directory, record and child process (D-05, T-19-01).
+        print(str(error)+": pass --headless (no native tests) or --native (full check; needs current native authority)",
+              file=sys.stderr)
+        return 2
+    if args.native and native_load_refused(system,load_average(),cpu_count):
+        print("native_load_refused: the 1-minute load average exceeds the CPU count; run --headless or retry when idle",
+              file=sys.stderr)
+        return 2
+    headless=mode.startswith("headless")
+    deadline=HEADLESS_DEADLINE if headless else CANONICAL_DEADLINE
+    evidence_name="headless-evidence.json" if headless else "check-evidence.json"
     build=ROOT/"build"/mode
     build.mkdir(parents=True,exist_ok=True)
-    cpu_count=os.cpu_count() or 1
-    parallel=min(CTEST_PARALLEL,cpu_count)
+    junit=build/("headless-ctest.xml" if headless else "check-ctest.xml")
+    if headless:
+        # No stale headless record or report may count as this invocation.
+        (build/evidence_name).unlink(missing_ok=True)
+        junit.unlink(missing_ok=True)
+    selected=HEADLESS if headless else REQUIRED
+    parallel=parallel_level(headless,None,cpu_count) if headless else min(CTEST_PARALLEL,cpu_count)
     load_before=load_after=None
     start=time.monotonic()
     report=dict(schema_version=2,mode=mode,status="fail",stages={},tests=[],
                 host=dict(system=platform.system(),release=platform.release(),architecture=platform.machine()),
                 tools=dict(python=platform.python_version()),identities={})
+    if headless:
+        report.update(canonical=False,not_run=sorted(NATIVE))
     def require(ok,code):
         if not ok:
             raise ValueError(code)
     def run(name,argv,success=True):
-        remaining=58-(time.monotonic()-start)
+        remaining=deadline-(time.monotonic()-start)
         require(remaining>0,"overall_deadline")
         then=time.monotonic()
         p=collect(argv,deadline=remaining)
@@ -123,6 +294,7 @@ def main():
             require(p["return_code"]==0,name+"_failed")
         return p
     try:
+        check_selection_sets(REQUIRED,HEADLESS,NATIVE)
         cache=build/"CMakeCache.txt"
         if cache.exists():
             generator=re.search(r"^CMAKE_GENERATOR:INTERNAL=(.+)$",cache.read_text(),re.MULTILINE)
@@ -133,14 +305,15 @@ def main():
             require(match is not None,"tool_identity")
             report["tools"][tool]=match.group(1).decode("ascii")
         configure=["cmake","-G","Unix Makefiles","-S",str(ROOT),"-B",str(build),"-DCMAKE_BUILD_TYPE=Debug",
-                   "-DBUILD_TESTING=ON","-DVS_ENABLE_SANITIZERS="+("ON" if args.sanitize else "OFF")]
-        if platform.system()=="Darwin":
-            # Canonical macOS qualification always observes the real native host,
-            # including when a prior raw CMake build cached the C-only option.
-            configure.append("-DVS_ENABLE_APPKIT=ON")
+                   "-DBUILD_TESTING=ON","-DVS_ENABLE_SANITIZERS="+("ON" if mode.endswith("sanitize") else "OFF"),
+                   "-DPython3_EXECUTABLE="+sys.executable]
+        configure+=appkit_configure_arguments(system,mode)
         run("configure",configure)
-        generator=re.search(r"^CMAKE_GENERATOR:INTERNAL=(.+)$",cache.read_text(),re.MULTILINE)
+        cache_text=cache.read_text()
+        generator=re.search(r"^CMAKE_GENERATOR:INTERNAL=(.+)$",cache_text,re.MULTILINE)
         require(generator is not None and generator.group(1)=="Unix Makefiles","generator_identity")
+        if headless:
+            require(re.search(r"^VS_ENABLE_APPKIT:BOOL=OFF$",cache_text,re.MULTILINE) is not None,"headless_appkit_cache")
         report["generator"]=generator.group(1)
         compiler_files=list((build/"CMakeFiles").glob("*/CMakeCCompiler.cmake"))
         require(len(compiler_files)==1,"compiler_metadata")
@@ -150,82 +323,83 @@ def main():
             require(match is not None,"compiler_identity")
             report["tools"][label]=match.group(1)
         run("build",["cmake","--build",str(build)])
-        junit=build/"check-ctest.xml"
         junit.unlink(missing_ok=True) # No stale report may count as this invocation.
-        (build/"installed-consumer.json").unlink(missing_ok=True)
-        (build/"installed-run.json").unlink(missing_ok=True)
-        (build/"original-game-evidence.json").unlink(missing_ok=True)
-        (build/"appkit-evidence.json").unlink(missing_ok=True)
-        (build/"appkit-audio"/"appkit-audio-evidence.json").unlink(missing_ok=True)
         invocation=uuid.uuid4().hex
         report["invocation_id"]=invocation
-        load_before=load_average()
-        try:
-            result=run("ctest",["cmake","-E","env","VS_CHECK_RUN_ID="+invocation,
-                         "ctest","--test-dir",str(build),"-j",str(parallel),"--output-on-failure","--no-tests=error",
-                         "--output-junit",str(junit)],success=False)
-        finally:
-            load_after=load_average()
+        if headless:
+            # The registry must hold exactly the classified tests, and the one -R argument that lists
+            # the selection is the one that runs it (D-06).
+            listing=run("registry",["ctest","--test-dir",str(build),"-N"])
+            require(not listing["stdout_truncated"],"registry_listing")
+            check_registry(parse_listing(listing["stdout"]),REQUIRED-APPKIT_TESTS)
+            chosen=run("selection",headless_ctest_argv("ctest",build)+["--show-only=json-v1"])
+            require(not chosen["stdout_truncated"],"selection_listing")
+            check_headless_selection(decode(chosen["stdout"]),HEADLESS)
+            load_before=load_average()
+            parallel=parallel_level(True,load_before,cpu_count)
+            try:
+                result=run("ctest",headless_run_argv("ctest",build,load_before,cpu_count,junit),success=False)
+            finally:
+                load_after=load_average()
+        else:
+            (build/"installed-consumer.json").unlink(missing_ok=True)
+            (build/"installed-run.json").unlink(missing_ok=True)
+            (build/"original-game-evidence.json").unlink(missing_ok=True)
+            (build/"appkit-evidence.json").unlink(missing_ok=True)
+            (build/"appkit-audio"/"appkit-audio-evidence.json").unlink(missing_ok=True)
+            load_before=load_average()
+            try:
+                result=run("ctest",["cmake","-E","env","VS_CHECK_RUN_ID="+invocation,
+                             "ctest","--test-dir",str(build),"-j",str(parallel),"--output-on-failure","--no-tests=error",
+                             "--output-junit",str(junit)],success=False)
+            finally:
+                load_after=load_average()
         require(junit.is_file(),"ctest_report_absent")
         suite=ET.fromstring(bounded_read(junit,1024*1024))
         tests=suite.findall(".//testcase")
-        report["tests"]=[dict(name=t.get("name") if t.get("name") in REQUIRED else "unexpected_test",
+        report["tests"]=[dict(name=t.get("name") if t.get("name") in selected else "unexpected_test",
                               status=t.get("status") if t.get("status") in ("run","notrun","disabled") else "unknown",
                               elapsed_seconds=float(t.get("time","0")),
                               failed=t.find("failure") is not None,
                               skipped=t.find("skipped") is not None) for t in tests]
-        validate_required_tests(tests)
+        validate_required_tests(tests,selected)
         require(result["return_code"]==0,"ctest_failed")
-        marker=json.loads(bounded_read(build/"installed-run.json",4096))
-        then=time.monotonic()
-        installed=validate_evidence(build,mode,"all",owner=marker["owner_pid"],invocation=invocation)
-        report["validation_seconds"]=round(time.monotonic()-then,6)
-        require(installed["status"]=="pass" and installed["mode"]==mode,"installed_evidence")
-        report["installed"]=dict(artifact="installed-consumer.json",sha256=sha(build/"installed-consumer.json"),
-                                 elapsed_seconds=installed["elapsed_seconds"],
-                                 stages_seconds={k:v["elapsed_seconds"] for k,v in installed["stages"].items()},
-                                 identities=installed["identities"])
-        report["installed"].update(run_id=installed["run_id"], copied_inputs=installed["copied_inputs"],
-            build_contract=installed["build_contract"],copy_bounds=installed["copy_bounds"],
-            tools=installed["tools"],fixture_admissions=installed["fixture_admissions"],costs=installed["costs"],
-            observation_boundary="copied relocated Release public/native consumers")
-        report["graphics_public"]=installed["graphics_public"]
-        report["graphics_fixture_identities"]={name:{product:dict(bytes=(build/"fixtures"/name/product).stat().st_size,
-            sha256=sha(build/"fixtures"/name/product)) for product in ("program.bin","program.elf","build-evidence.json")}
-            for name in ("vdp1-diagnostic","original-four-cell-graphics")}
-        report["audio_public"]=installed["audio_public"]
-        audio_game=build/"fixtures"/"audio-four-cell-game"
-        report["audio_fixture_identities"]={product:dict(bytes=(audio_game/product).stat().st_size,
-            sha256=sha(audio_game/product)) for product in ("program.bin","program.elf","build-evidence.json")}
+        if not headless:
+            marker=json.loads(bounded_read(build/"installed-run.json",4096))
+            then=time.monotonic()
+            installed=validate_evidence(build,mode,"all",owner=marker["owner_pid"],invocation=invocation)
+            report["validation_seconds"]=round(time.monotonic()-then,6)
+            require(installed["status"]=="pass" and installed["mode"]==mode,"installed_evidence")
+            report["installed"]=dict(artifact="installed-consumer.json",sha256=sha(build/"installed-consumer.json"),
+                                     elapsed_seconds=installed["elapsed_seconds"],
+                                     stages_seconds={k:v["elapsed_seconds"] for k,v in installed["stages"].items()},
+                                     identities=installed["identities"])
+            report["installed"].update(run_id=installed["run_id"], copied_inputs=installed["copied_inputs"],
+                build_contract=installed["build_contract"],copy_bounds=installed["copy_bounds"],
+                tools=installed["tools"],fixture_admissions=installed["fixture_admissions"],costs=installed["costs"],
+                observation_boundary="copied relocated Release public/native consumers")
+            report["graphics_public"]=installed["graphics_public"]
+            report["audio_public"]=installed["audio_public"]
+        report.update(fixture_identities(build,mode))
         tracer=build/"fixtures"/"sh2-tracer"
-        generated=("program.bin","program.elf","program.map","program.lst","build-evidence.json")
-        report["tracer_fixture_identities"]={name:dict(
-            path=f"build/{mode}/fixtures/sh2-tracer/{name}",byte_length=(tracer/name).stat().st_size,
-            sha256=sha(tracer/name)) for name in generated}
         vdp2=build/"fixtures"/"vdp2-frame"
-        vdp2_generated=("program.bin","program.elf","program.map","program.lst","build-evidence.json")
-        report["vdp2_frame_fixture_identities"]={name:dict(
-            path=f"build/{mode}/fixtures/vdp2-frame/{name}",byte_length=(vdp2/name).stat().st_size,
-            sha256=sha(vdp2/name)) for name in vdp2_generated}
         game=build/"fixtures"/"original-game"
-        report["original_game_fixture_identities"]={name:dict(
-            path=f"build/{mode}/fixtures/original-game/{name}",byte_length=(game/name).stat().st_size,
-            sha256=sha(game/name)) for name in generated}
-        game_record=json.loads(bounded_read(build/"original-game-evidence.json",512*1024))
-        require(game_record["status"]=="pass","original_game_evidence")
-        report["original_game"]=dict(artifact="original-game-evidence.json",
-            sha256=sha(build/"original-game-evidence.json"),elapsed_seconds=game_record["elapsed_seconds"],
-            identities=game_record["identities"])
-        if platform.system()=="Darwin":
-            native_record=json.loads(bounded_read(build/"appkit-evidence.json",512*1024))
-            require(native_record["status"]=="pass","appkit_evidence")
-            report["appkit_background"]=dict(artifact="appkit-evidence.json",sha256=sha(build/"appkit-evidence.json"),
-                elapsed_seconds=native_record["elapsed_seconds"],identities=native_record["identities"])
-            audio_path=build/"appkit-audio"/"appkit-audio-evidence.json"
-            audio_record=json.loads(bounded_read(audio_path,512*1024))
-            require(audio_record["status"]=="pass","appkit_audio_evidence")
-            require(audio_record["invocation"]==invocation,"appkit_audio_invocation")
-            report["appkit_audio"]=appkit_audio_summary(audio_record,sha(audio_path))
+        if not headless:
+            game_record=json.loads(bounded_read(build/"original-game-evidence.json",512*1024))
+            require(game_record["status"]=="pass","original_game_evidence")
+            report["original_game"]=dict(artifact="original-game-evidence.json",
+                sha256=sha(build/"original-game-evidence.json"),elapsed_seconds=game_record["elapsed_seconds"],
+                identities=game_record["identities"])
+            if system=="Darwin":
+                native_record=json.loads(bounded_read(build/"appkit-evidence.json",512*1024))
+                require(native_record["status"]=="pass","appkit_evidence")
+                report["appkit_background"]=dict(artifact="appkit-evidence.json",sha256=sha(build/"appkit-evidence.json"),
+                    elapsed_seconds=native_record["elapsed_seconds"],identities=native_record["identities"])
+                audio_path=build/"appkit-audio"/"appkit-audio-evidence.json"
+                audio_record=json.loads(bounded_read(audio_path,512*1024))
+                require(audio_record["status"]=="pass","appkit_audio_evidence")
+                require(audio_record["invocation"]==invocation,"appkit_audio_invocation")
+                report["appkit_audio"]=appkit_audio_summary(audio_record,sha(audio_path))
         files=["CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","src/core.c","src/scsp.c",
                "src/scsp.h","src/headless.c",
                "include/virtuasaturn/core.h","scripts/check.sh","scripts/check.py",
@@ -238,12 +412,11 @@ def main():
                "tests/tracer_record.py","tests/vdp2_frame_contract_runner.py",
                "tests/audio_profile_contract_runner.py","tests/audio_slot_contract_runner.py",
                "tests/original_audio_game_runner.py","tests/audio_oracle_self_check.py",
-               "tests/original_game_record.py"]
+               "tests/original_game_record.py",
+               "src/host/macos/appkit_host.h","src/host/macos/appkit_host.m",
+               "src/host/macos/main.m","tests/appkit_background_smoke.m","tests/appkit_host_runner.py",
+               "tests/appkit_audio_smoke.m","tests/appkit_audio_runner.py"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.c"))
-        if platform.system()=="Darwin":
-            files+=["src/host/macos/appkit_host.h","src/host/macos/appkit_host.m",
-                    "src/host/macos/main.m","tests/appkit_background_smoke.m","tests/appkit_host_runner.py",
-                    "tests/appkit_audio_smoke.m","tests/appkit_audio_runner.py"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests/fixtures").glob("*/*") if p.is_file())
         report["identities"]={name:sha(ROOT/name) for name in files}
         report["artifacts"]={"core_archive":sha(build/"libvirtuasaturn.a"),
@@ -257,14 +430,20 @@ def main():
                              "vdp2_frame_build_evidence":sha(vdp2/"build-evidence.json")}
         report["artifacts"].update(original_game_runner=sha(build/"original_game_contract"),
             original_game_raw_image=sha(game/"program.bin"),original_game_elf=sha(game/"program.elf"))
-        require(time.monotonic()-start<=58,"overall_deadline")
+        require(time.monotonic()-start<=deadline,"overall_deadline")
+        if not headless:
+            require_canonical(report)
         report["status"]="pass"
     except Exception as error:
         report["failure"]=str(error) if type(error) is ValueError and str(error).replace("_","").isalnum() else "check_exception"
     report["elapsed_seconds"]=round(time.monotonic()-start,6)
     report["costs"]=cost_record(report,parallel,cpu_count,load_before,load_after)
-    (build/"check-evidence.json").write_text(json.dumps(report,indent=2)+"\n")
-    print("VirtuaSaturn "+mode+": "+report["status"]+"; evidence build/"+mode+"/check-evidence.json")
+    (build/evidence_name).write_text(json.dumps(report,indent=2)+"\n")
+    summary="VirtuaSaturn "+mode+": "+report["status"]
+    if headless:
+        print(summary+"; non-canonical record build/"+mode+"/"+evidence_name+"; not run: "+", ".join(report["not_run"]))
+    else:
+        print(summary+"; evidence build/"+mode+"/"+evidence_name)
     for name,stage in report["stages"].items():
         print(name+": "+str(stage["return_code"])+" ("+str(stage["elapsed_seconds"])+"s)")
     if report["status"]!="pass":
