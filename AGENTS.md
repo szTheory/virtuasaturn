@@ -68,15 +68,23 @@ omit installed validators such as `original_game_contract` from headless-only
 selections. Inspect `ctest -N` for the exact selection before running it.
 `graphics_legacy_game` is the direct headless old-game observation. AppKit OFF
 alone does not prevent CTest from inserting an installed fixture whose copied
-consumer can launch native tests. A fixture-selection mistake is not permission
-to retry native work or renew a historical allowance.
+consumer can launch native tests; on macOS the installed route now refuses
+without `--native`, which CMake passes only with native tests enabled, and the
+exclusion rule still applies. Native tests register, and `--native` is passed,
+only when AppKit is ON and `VS_ENABLE_NATIVE_TESTS` (default OFF, cached per
+build tree) is ON; `check.py --native` sets it, and nobody enables it without
+current native authority. A fixture-selection mistake is not permission to
+retry native work or renew a historical allowance.
 
-On macOS `scripts/check.sh` forces AppKit ON and runs native tests. No native
-authority is current. Until `check.sh` has an explicit headless mode and requires
-`--native` for the full check (v1.4 Phase 19), do not run `scripts/check.sh` or
-`scripts/check.py` in any form, or `ctest` on an AppKit-ON build tree, even where
-README.md describes them. Use the `workflow.test_command` value in
-`.planning/config.json`.
+The developer and automatic check is `scripts/check.sh --headless`, with
+`--sanitize` for the sanitizer variant. Its record is non-canonical and lists
+native tests as not run. On macOS a command with neither mode flag is refused.
+The full check is `scripts/check.sh --native` (with `--sanitize`); it launches
+native tests and requires current native authority, of which there is none. Do
+not pass `--native` to the check or to `tests/installed_consumer.py`, do not run
+an appkit runner outside its `--self-test` form, and do not run `ctest` on an
+AppKit-ON tree. A selection mistake is not permission to retry. The
+`workflow.test_command` value in `.planning/config.json` is the headless check.
 
 ## Privacy and public-project boundary
 

@@ -14,21 +14,30 @@ and limits are in the [qualification report](docs/qualification.md).
 
 ## Build and check
 
-On the observed development host, run:
+On the observed development host, run the headless check, which builds with
+AppKit OFF and runs the 33 tests that launch no native program:
 
 ```sh
-./scripts/check.sh
+./scripts/check.sh --headless
+./scripts/check.sh --headless --sanitize
 ```
 
-This configures a strict C17 CMake build, builds the static library, original
-guests, headless and AppKit consumers, and runs CTest using the qualified `Unix Makefiles`
-generator. A conflicting existing build cache is refused without deletion;
-other generators remain untested. To run the same checks with
-AddressSanitizer and UndefinedBehaviorSanitizer on a supported Clang toolchain:
+The second command is the AddressSanitizer and UndefinedBehaviorSanitizer
+variant on a supported Clang toolchain. A headless result is a non-canonical
+developer record: it lists the native tests as not run and is not qualification
+evidence. On macOS a command with neither `--headless` nor `--native` is
+refused. The full check, `./scripts/check.sh --native` (and `--native
+--sanitize`), configures AppKit ON, launches native tests and requires current
+native authority; do not run it without that authority. On Linux a bare
+`./scripts/check.sh` is the canonical check on an unqualified host.
 
-```sh
-./scripts/check.sh --sanitize
-```
+The check configures a strict C17 CMake build, builds the static library,
+original guests, headless and AppKit consumers, and runs CTest using the
+qualified `Unix Makefiles` generator. A plain CMake build still builds the
+macOS app. AppKit tests register only with `VS_ENABLE_NATIVE_TESTS` ON (default
+OFF; `--native` sets it), and on a default macOS tree the installed-route test
+refuses with `native_flag_required`. A conflicting existing build cache is
+refused without deletion; other generators remain untested.
 
 Observed locally on Darwin 25.6.0 arm64 with Apple Clang 21.0.0.1, CMake 4.4.3,
 CTest 4.4.3, and Python 3.14.4 for host-only fixture tooling. The C library
@@ -52,7 +61,7 @@ records current-source uncertainty as an adoption-only blocker.
 
 ## Play the original game
 
-After the native check, launch:
+After a full check (`--native`), launch:
 
 ```sh
 build/native/virtuasaturn-appkit --image build/native/fixtures/original-game/program.bin
@@ -66,7 +75,7 @@ direct RAM loading on the observed macOS arm64 host.
 
 ## Local installed package
 
-After the native check, install the static core and public header locally:
+After a full check (`--native`), install the static core and public header locally:
 
 ```sh
 cmake --install build/native --prefix /tmp/virtuasaturn-local
@@ -85,7 +94,7 @@ version file or stable binary ABI promise. A sanitizer-built archive exports
 the compiler sanitizer runtime link requirement. This is local integration,
 not a release or permission to redistribute protected or unlicensed content.
 
-Both canonical commands automatically install into an owned temporary prefix,
+Both canonical commands (the full check and its sanitizer variant) automatically install into an owned temporary prefix,
 move it, and build/run the [independent consumer](tests/installed/consumer.c)
 plus copied public game and production AppKit consumers outside the checkout and
 core build. They retain real missing-artifact, wrong-expectation and native
@@ -102,7 +111,7 @@ durable saves, audio and LibFuturo fit remain unqualified.
 
 ## Shared interaction evidence
 
-The canonical checks also rebuild and execute the original
+The canonical checks (the full check) also rebuild and execute the original
 [shared interaction fixture](tests/fixtures/shared-interaction/README.md).
 Run its public path directly:
 

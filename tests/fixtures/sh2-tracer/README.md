@@ -7,11 +7,11 @@ It is not firmware, an SDK sample, retail software, or a Saturn boot image.
 
 ## Offline build and evidence
 
-The canonical local commands are:
+The local developer commands are:
 
 ```sh
-./scripts/check.sh
-./scripts/check.sh --sanitize
+./scripts/check.sh --headless
+./scripts/check.sh --headless --sanitize
 ```
 
 Both commands build the `sh2_tracer_fixture` target through the repository's
@@ -21,7 +21,7 @@ not fetch, install, or select a fallback assembler. The builder assembles and
 links twice in separate output directories and requires matching ELF and raw
 image digests. Generated ELF, raw image, linker map, disassembly, section and
 build-evidence files stay under the ignored
-`build/{native,sanitize}/fixtures/sh2-tracer/` directories. The
+`build/{headless,headless-sanitize}/fixtures/sh2-tracer/` directories. The
 [manifest](manifest.json) records exact source,
 linker, tool source archive, image identity and recipe facts.
 

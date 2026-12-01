@@ -97,6 +97,10 @@ check requires each original named test plus the installed test once, and
 rejects failed, skipped, absent or unexpected tests. Collection/launch/timeout
 failures return nonzero and retain partial normalized evidence.
 
+Invocation note (v1.4): on macOS a command without a mode flag is now refused.
+`--headless` is the non-canonical developer check and `--native` is the
+canonical check; it needs current native authority.
+
 The build-local `check-evidence.json` binds each individual CTest outcome and
 stage duration to source/fixture hashes, actual core/headless hashes, the CTest
 result hash and `installed-consumer.json` hash. The latter binds the actual

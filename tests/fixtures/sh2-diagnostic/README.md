@@ -15,20 +15,20 @@ rights or instruction correctness.
 
 ## Reproduce
 
-From the repository root, the canonical checks build the generated image under
-the selected build directory, execute the public runner, validate the complete
-JSON record, and reject an incorrect expectation and a budget that ends before
-SLEEP:
+From the repository root, the headless checks build the generated image under
+build/headless or build/headless-sanitize, execute the public runner, validate
+the complete JSON record, and reject an incorrect expectation and a budget that
+ends before SLEEP:
 
-    ./scripts/check.sh
-    ./scripts/check.sh --sanitize
+    ./scripts/check.sh --headless
+    ./scripts/check.sh --headless --sanitize
 
-For direct native reproduction:
+For direct reproduction on the headless tree:
 
-    python3 tests/fixtures/sh2-diagnostic/encode.py --output build/native/fixtures/sh2-diagnostic/program.bin
-    python3 tests/headless_record.py --runner build/native/virtuasaturn-headless
+    python3 tests/fixtures/sh2-diagnostic/encode.py --output build/headless/fixtures/sh2-diagnostic/program.bin
+    python3 tests/headless_record.py --runner build/headless/virtuasaturn-headless
 
-For the sanitizer executable, use build/sanitize/virtuasaturn-headless; the
+For the sanitizer executable, use build/headless-sanitize/virtuasaturn-headless; the
 harness selects the matching build-tree fixture from the runner location.
 The encoder's --check PATH mode verifies existing output without rewriting it.
 
