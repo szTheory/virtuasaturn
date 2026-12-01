@@ -39,6 +39,10 @@ Item detail, measured sizes and proposed sizes of work are in `.planning/researc
 - [Headless check] Q: "Which Python do CTest scripts use? (research)" → Selected: "check.py passes its own interpreter to CMake so recorded tool identity matches" — one configure argument.
 - [Native opt-in] Q: "A plain macOS configure and ctest still registers native tests because VS_ENABLE_APPKIT defaults ON (plan check W-3). How is that closed?" → Selected: "Keep the app building by default; register AppKit tests, and pass --native to the installed route, only when a separate native-tests CMake option that defaults OFF is set; check.py --native sets it" — one option; closes the phase goal without changing how the app is built, and undoing it is one default flip.
 
+### Owner answers (plan check, 2026-12-01)
+- [Load test] Asked: "The Phase 19 plans test the headless check under real heavy load: 36 busy processes (twice your Mac's 18 CPUs) for a few minutes, in two steps. Your standing rule is that automated tests keep the Mac usable. What should the plans do?" Selected "Simulate load (Recommended)": "Test the one-at-a-time fallback with a fake load value. The Mac stays usable; timing under real load stays unproven." So no plan or verify command generates real host load.
+- [Plan revision] Asked how to proceed after the second plan check (1 blocker, 8 warnings); selected "Fix them (Recommended)": "One more revision and recheck, the last round allowed."
+
 ### Claude's Discretion
 None: no question was delegated by the owner in this phase.
 

@@ -47,16 +47,16 @@ Plans:
 - [ ] 19-03-PLAN.md — Installed-copy and builder-script headroom by splitting helpers (VER-04)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 19-04-PLAN.md — Sanitizer reports fail every headless path, with a must-fail control (VER-03)
+- [ ] 19-04-PLAN.md — Sanitizer reports fail existing headless paths, halting builds and comparisons that can fail (VER-03, VER-05)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 19-05-PLAN.md — Audio host record counters, headless self-test and the VDP2 recheck record (VER-05, VER-07)
+- [ ] 19-05-PLAN.md — Must-fail control, environment scrub, host-record counters and headless self-test behind one independent review (VER-03, VER-05)
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 19-06-PLAN.md — No-native installed consumer, independent review, first measured runs (VER-08)
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 19-07-PLAN.md — Independent audits of Phases 15–18 and phase-end headless evidence (VER-06)
+- [ ] 19-07-PLAN.md — Independent audits of Phases 15–18, phase-end headless evidence and the VDP2 recheck record; Phase 19's own audit at the verify step (VER-06, VER-07)
 
 **UI hint**: no
 
