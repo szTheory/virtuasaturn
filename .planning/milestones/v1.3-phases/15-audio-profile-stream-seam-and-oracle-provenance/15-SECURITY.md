@@ -1,0 +1,71 @@
+---
+phase: "15"
+slug: "audio-profile-stream-seam-and-oracle-provenance"
+status: verified
+threats_open: 0
+asvs_level: 1
+created: "2026-12-01"
+---
+
+# Phase 15 — Security
+
+Retroactive audit written in v1.4 Phase 19 (requirement VER-06). An independent gsd-security-auditor agent, which did not write any Phase 15 code or plan, verified every register row against the source at commit `c25f87d358be07d595ec85de95bdbffb9a5bded4`, read-only: no build, test, check script, installed route or app was run. The ASVS level 1 workflow would have skipped the auditor because the planned register showed nothing open; this audit deliberately did not skip it. Line numbers are at the audited commit, after later phases moved some symbols (`collect`, `bounded_read` and `STREAM_LIMIT` now live in `tests/bounded_process.py`). Native and sanitizer observations are judged from retained v1.3 records and labelled so. Archived PLAN, SUMMARY and VERIFICATION files were not edited.
+
+## Trust Boundaries
+
+| Boundary | Description | Data Crossing |
+|----------|-------------|---------------|
+| Caller storage to core | `vs_instance_audio_read` writes copied frames into caller memory | destination pointer, capacity, frames |
+| Guest to FIFO | Guest-driven ticks produce stereo frames in a bounded FIFO | frames, refusals |
+| Authored fixture and oracle to runner | Original guest, vectors and oracle code are admitted by a bounded runner | manifests, vectors, program bytes |
+| Provenance record to reader | docs/audio-profile.md states source use and limits | paraphrased source keys, labels |
+
+## Threat Register
+
+| Threat ID | Category | Component | Severity | Disposition | Mitigation (evidence) | Status |
+|-----------|----------|-----------|----------|-------------|-----------------------|--------|
+| T-15-01 | Tampering | vs_instance_audio_read destination write | high | mitigate | src/core.c:776 refuses NULL instance, destination or out_info with VS_INVALID_ARGUMENT; :777 refuses a non-audio profile with VS_UNSUPPORTED; :785-788 overlap check; :789 capacity check; the only write is vs_scsp_drain at :792 after every check, writing count*4 bytes, with count capped by the FIFO and capacity_frames. tests/audio_profile_contract.c:215-250 (check_drain_refusals) compares a 0xa5 sentinel buffer and out_info byte for byte after every refusal. Retained record: sanitizer run green in .planning/milestones/v1.3-evidence/sanitize.json; 15-VERIFICATION.md line 129 records the ASan/UBSan random-refusal probe | closed |
+| T-15-02 | Tampering | capacity_frames*4 overlap length | high | mitigate | src/core.c:783-784 clamps capacity_frames to VS_AUDIO_FIFO_FRAMES (256, include/virtuasaturn/core.h:39) before the multiply at :785; output_ranges_overlap (src/core.c:414-428) also refuses pointer-range wraparound. tests/audio_profile_contract.c:240-242 drains with SIZE_MAX capacity and checks the untouched sentinel regions | closed |
+| T-15-03 | Denial of Service | FIFO growth via tick bursts | high | mitigate | vs_scsp_would_overflow (src/scsp.c:221-225) is called at src/core.c:1649-1650 and returns VS_NOT_READY before any mutation, after the tick budget cap (:1634-1635); scsp_render refuses a push at count >= SCSP_FIFO_FRAMES (src/scsp.c about :194). tests/audio_profile_contract.c:369-400 (check_preflight) fills the FIFO to 256 and expects NOT_READY at carry 0 and 511 | closed |
+| T-15-04 | Tampering | refused advance partially mutating state | medium | mitigate | The preflight at src/core.c:1649-1650 runs before result.requested_ticks (:1651) and before the last_device_units write (:1653-1654). tests/audio_profile_contract.c:369-400 runs twin instances and compares result sentinels, scheduled input, memory and drains after refused calls | closed |
+| T-15-05 | Tampering | static name collision in textual-include tests | low | mitigate | Every static in src/scsp.c is scsp_-prefixed (src/scsp.c:17-295); tests/audio_fault_contract.c:9-11 prefixes helpers fc_ and includes scsp.c; CMakeLists.txt:16 applies -Wall -Wextra -Wpedantic -Werror. Retained record: native and sanitize records in .planning/milestones/v1.3-evidence/ show the textual-include tests passing | closed |
+| T-15-06 | Repudiation | AUD-15 provenance claims | high | mitigate | docs/audio-profile.md:130-152 lists pages by key and access date, says carried rows were not re-read in Phase 15 and that the scanned ST-077 manual was not consulted (:152). validate_record (tests/audio_profile_contract_runner.py:498-552) requires a class, source and note per row, pinned policy classes (:134-139), restricted provenance labels (:538-540), a not-consulted source line, the open item, and rejects scan claims outside Unknowns; record_controls (:792-855) runs 40+ in-memory mutations. That only pages actually opened are listed rests on the record's labelling and 15-VERIFICATION.md (retained record) | closed |
+| T-15-07 | Information Disclosure | reproduction of SEGA manual text | medium | mitigate | docs/audio-profile.md:17 and :133 declare every Note a paraphrase with no passage, table or figure reproduced; rows cite page keys only (for example M p02_10); a scan found no long quoted passages. Paraphrase quality is not machine-checkable | closed |
+| T-15-08 | Spoofing | 512 cadence read as hardware timing | medium | mitigate | docs/audio-profile.md:11 says the equality is a coincidence, not a derivation; :24 and :26 type cadence and fifo_capacity as model policy, pinned at tests/audio_profile_contract_runner.py:134; validate_vectors_schema requires the label synthetic policy (:84, :222); include/virtuasaturn/core.h about :248 and src/core.c about :740 mark the time policy synthetic and list hardware timing unavailable | closed |
+| T-15-09 | Tampering | oracle subverted to read core output | high | mitigate | ORACLE_IMPORTS is exactly argparse, hashlib, json, pathlib and sys (runner:42); check_oracle_source (runner:283-361) rejects other imports, aliases, dynamic code, reflection, builtin open, build/src/include path literals and path navigation; oracle_controls (runner:607-668) include a mutated import ctypes control (:610) and about 40 siblings. All three oracles import only the five allowed modules (tests/fixtures/audio-diagnostic/oracle.py:18-22, audio-slot-cases/oracle.py:23-27, audio-four-cell-game/oracle.py:25-29) | closed |
+| T-15-10 | Spoofing | provenance manifest spoof | high | mitigate | validate_audio_manifest (scripts/sh2_audio_admission.py:88-135) binds source digest, linker digest, toolchain version, archive sha256 (:36), recipe, memory contract and table digest; check_audio_products (about :179-231) recomputes table, binary and ELF hashes; the double build must be identical (scripts/build_sh2_tracer.py:864-871); run_audio_self_tests (sh2_audio_admission.py:248-359) hold exact-predicate mutation controls; the runner re-checks admission (tests/audio_profile_contract_runner.py:422-447) | closed |
+| T-15-11 | Denial of Service | unbounded manifest, JSON or listing reads | medium | mitigate | scripts/sh2_admission.py:44-62 bounded_read and bounded_text with a 1 MiB text limit (:20); :65-74 parse_manifest rejects duplicate keys; tests/vdp1_diagnostic_contract_runner.py:115-145 load_json_record has a 64 KiB cap and rejects duplicate keys and non-finite numbers; runner read_bounded at tests/audio_profile_contract_runner.py:169; duplicate-key controls at sh2_audio_admission.py:346-359; the vectors file is 22,641 bytes | closed |
+| T-15-12 | Information Disclosure | protected audio content in fixtures | high | mitigate | tests/fixtures/audio-diagnostic/manifest.json:10 states original assembly with waveform tables from stated integer formulas and no SDK, driver, firmware, retail, save or sample content; :12 rights_status states no legal clearance and no public license grant; formulas at oracle.py:54-69 and :170-180 are pinned by sh2_audio_admission.py:51-70; check_program (runner:402-409) requires the table block to equal oracle output | closed |
+| T-15-13 | Denial of Service | unbounded child output, JSON or doc reads in the runner | medium | mitigate | tests/bounded_process.py:33-98 collect has a deadline (runner passes 10 s at runner:46), a 64 KiB per-stream cap (:13, :59-63) and process-group SIGTERM/SIGKILL with reaping; the runner uses collect for every child (:1068-1073) and bounds oracle, program and record reads at 64 KiB (:77-81, :586); record_controls include an oversize-record control (:852-854) | closed |
+| T-15-14 | Elevation of Privilege | headless selection launching installed or AppKit consumers | high | mitigate | scripts/check.py:192-195 builds the run as an anchored -R allow-list of HEADLESS names with --fixture-exclude-any '.*' (stricter than the planned -E exclusion); HEADLESS (:45-55) contains no installed_consumer or appkit_*; :237-238 configure with -DVS_ENABLE_APPKIT=OFF -DVS_ENABLE_NATIVE_TESTS=OFF and :341-342 require the cached OFF; :358-363 list the registry and json-v1 selection; check_headless_selection (:201-226) rejects any FIXTURES_* property, any appkit_* command and installed_consumer.py without --no-native; CMakeLists.txt:105 and :546 gate AppKit and native test registration on VS_ENABLE_NATIVE_TESTS; tests/qualification_evidence_contract.py:919 holds a selection_fixture mutation control. Retained record: 15-04-SUMMARY.md lines 54 and 122-125 | closed |
+| T-15-15 | Tampering | self-fulfilling expectations (vectors fitted to core output) | high | mitigate | The oracle imports nothing from the core (T-15-09); check_vectors (runner:397-399) requires committed vectors to equal oracle.build_vectors(cadence); runner:572-576 requires byte equality with oracle.vectors_text; validate_contract (runner:885-907) requires C partition frame counts to equal oracle.frames_for_ticks; contract_controls (runner:922-945) mutate counts upward and expect rejection; --wrong-cadence and --wrong-total controls at runner:910-919 | closed |
+| T-15-16 | Repudiation | AUD-15 record drift or scan overclaim | medium | mitigate | validate_record (runner:498-552) enforces structure, pinned classes, labels, open-item and scan-claim rules; check_keyon_policy (runner:555-568) agrees across oracle, vectors and manifest; record_controls (runner:792-855) include provenance-label (:817-822), open-item (:849) and scan-claim (:846-848) controls; keyon_controls at runner:857-868 | closed |
+| T-15-17 | Tampering | a missed profile-4 equality site leaves profile 5 on the profile-3 path | medium | mitigate | A single predicate replaced the per-site list: is_graphics_profile (src/core.c:117-121) is true for profile 4 and audio, and the only raw == VS_PROFILE_DIRECT_LOAD_GRAPHICS in core code is inside it; used at src/core.c:632, 665, 701, 917, 1249, 1313, 1435, 1621, 1645, 1653, 1694, 1722. tests/audio_profile_contract.c:520-580 (check_profile4_inheritance) compares advance results, graphics work, VDP1 and readback memory and the published frame byte for byte between profiles 4 and 5 | closed |
+| T-15-18 | Denial of Service | graphics overflow preflight skipped for profile 5 | low | mitigate | The graphics overflow preflight at src/core.c:1645-1648 is guarded by is_graphics_profile; tests/graphics_work_overflow.c:26 and :129 run overflow_states(VS_PROFILE_DIRECT_LOAD_AUDIO) and expect VS_OVERFLOW. Retained record: graphics_work_overflow passes in native.json and sanitize.json (.planning/milestones/v1.3-evidence/) | closed |
+| T-15-SC | Tampering | package-manager installs (reserved row, repeated in all five plans) | low | accept | No dependency manifests are tracked (git ls-files finds no package.json, requirements, Cargo, pyproject, Pipfile, go.mod or lockfile); Phase 15 Python files import only the standard library and in-repo modules; CMakeLists.txt, scripts and tests have no pip, npm or cargo install and no FetchContent or ExternalProject | closed |
+
+*Status: closed. Severity ranks critical > high > medium > low; only open threats at or above the block threshold (high) count toward threats_open.*
+
+## Accepted Risks Log
+
+| Risk ID | Threat Ref | Rationale | Accepted By | Date |
+|---------|------------|-----------|-------------|------|
+| AR-15-01 | T-15-SC | No dependency installs exist in this phase's code or build; the reserved supply-chain row is accepted as a standing no-install statement | plan disposition (accept), confirmed by the audit | 2026-12-01 |
+
+## Security Audit
+
+| Audit Date | Threats Total | Closed | Open | Run By |
+|------------|---------------|--------|------|--------|
+| 2026-12-01 | 19 | 19 | 0 | independent gsd-security-auditor agent, orchestrated in v1.4 Phase 19 |
+
+Warnings (unregistered surface, informational, not new rows):
+
+1. The oracle lint is static, not a sandbox: the runner executes the oracle in process (tests/audio_profile_contract_runner.py:364-377) and a runtime-assembled path could evade the lint. docs/audio-profile.md:221 and the runner docstring state this limit. Residual risk under T-15-09 and T-15-15.
+2. vs_instance_audio_read does not check destination alignment for int16_t (src/core.c:772-795); vs_scsp_drain indexes destination[] directly (src/scsp.c about :245). Alignment is a caller contract matter.
+3. T-15-14's mechanism changed form after plan time, from an explicit -E exclusion to an anchored -R allow-list, which also covers the Phase 19 --native and --no-native split. Treat the plan text as superseded by current source.
+4. docs/audio-profile.md is 47,178 bytes against the 64 KiB record limit (runner:80); growth fails closed (record_size_limit).
+5. The audio read surface is also called by src/host/macos/audio_sink.h:175 (added after Phase 15) through the checked public API; that caller is outside this register.
+
+Not verifiable here: native and sanitizer observation for T-15-01, T-15-05 and T-15-18 relies on retained records, because nothing was run; T-15-06 and T-15-07 content judgements (pages actually opened, paraphrase quality) rest on the record's labelling and 15-VERIFICATION.md, with structural enforcement verified; plan-time acceptance greps no longer exist as scripts and the equivalent current structure was verified instead; build-time digest matching of generated fixture products is not re-observable read-only.
+
+**Approval:** verified 2026-12-01 (threats_open: 0)
