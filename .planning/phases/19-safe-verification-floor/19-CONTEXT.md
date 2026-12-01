@@ -34,6 +34,9 @@ Item detail, measured sizes and proposed sizes of work are in `.planning/researc
 - [Installed route] Q: "How does the installed consumer run without native targets?" → Selected: "A no-native mode of installed_consumer.py taking the existing non-Darwin branches, evidence marked non-canonical; register it in the headless set only if measured time fits" — an additive script mode.
 - [Audits] Q: "How are the Phase 15–18 audits done?" → Selected: "Run /gsd-secure-phase 15..18 from the orchestrator so an independent gsd-security-auditor reads HEAD even when the register shows nothing open; confirm the resolved archive directory first; write SECURITY.md only, no edits to archived PLAN, SUMMARY or VERIFICATION; an open high threat is fixed before Phase 20" — additive records.
 - [VDP2 recheck] Q: "What does the cycle-pattern recheck change?" → Selected: "Re-read the best reachable primary source, record result and limits, correct any wrong 'source-backed' wording, and keep profiles 3–5 behavior; a compliant tuple is applied only to profile 6 in Phase 20" — documentation and a recorded finding.
+- [Installed route] Q: "Is an additive no-native mode enough? (research)" → Selected: "No. On macOS installed_consumer.py requires --native or --no-native, the copied consumer CMake builds AppKit targets only when an option that defaults to OFF is set, and CTest passes --native only for AppKit-ON" — stricter than 'additive mode' wording; local flags.
+- [Headless check] Q: "Which overall deadline does headless use? (research)" → Selected: "Its own, recommended 300 s, a new bound under the 600 s GSD gate; the canonical 58 s and every per-test timeout stay unchanged" — one constant.
+- [Headless check] Q: "Which Python do CTest scripts use? (research)" → Selected: "check.py passes its own interpreter to CMake so recorded tool identity matches" — one configure argument.
 
 ### Claude's Discretion
 None: no question was delegated by the owner in this phase.
