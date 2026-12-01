@@ -94,8 +94,16 @@ def inventory_report(build):
     return dict(status="pass", per_file=FILE_CAP, aggregate=TOTAL_CAP, inputs=items, actual=actual)
 
 
+def file_digest(path):
+    """SHA-256 of a bounded file read, independent of sha() so an identity check cannot compare a value with itself."""
+    return hashlib.sha256(bounded_read(Path(path), 32 << 20)).hexdigest()
+
+
 def graphics_public(runner, diagnostic, game, run=None):
     """Run the same compact consumer and real controls in Debug or copied Release."""
+    # Expected identities are computed before the first child runs (D-11).
+    expected_identities = dict(runner_sha256=file_digest(runner), diagnostic_sha256=file_digest(diagnostic),
+                               game_sha256=file_digest(game))
     stages = {}
     def child(label, command):
         if run is not None:
@@ -122,7 +130,7 @@ def graphics_public(runner, diagnostic, game, run=None):
     result = dict(schema_version=1,component="graphics-public-evidence",status="pass",
                 runs=observations,stages=stages,
                 identities=dict(runner_sha256=sha(runner),diagnostic_sha256=sha(diagnostic),game_sha256=sha(game)))
-    validate_graphics(result,result["identities"])
+    validate_graphics(result,expected_identities)
     return result
 
 
@@ -135,6 +143,8 @@ def audio_record(name):
 
 def audio_public(runner, image, run=None, scratch=None):
     """Run the compact audio consumer and its controls; the positive PCM equals the Phase 17 digest literal."""
+    # Expected identities are computed before the first child runs (D-11).
+    expected_identities = dict(runner_sha256=file_digest(runner), image_sha256=file_digest(image))
     stages = {}
     def child(label, command):
         if run is not None:
@@ -171,7 +181,7 @@ def audio_public(runner, image, run=None, scratch=None):
                   runs=observations,stages=stages,
                   identities=dict(runner_sha256=sha(runner),image_sha256=sha(image)),
                   pcm_sha256=pcm_sha256,pcm_bytes=len(pcm))
-    validate_audio(result,result["identities"])
+    validate_audio(result,expected_identities)
     return result
 
 

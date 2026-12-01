@@ -722,16 +722,22 @@ static int reference_helper_body(int16_t *pcm)
     CHECK_EQ(stats.peak, 16256);
     full_ref = alloc_frames(FULL_FRAMES);
     if (full_ref != NULL) memcpy(full_ref, pcm, (size_t)FULL_FRAMES * VS_AUDIO_BYTES_PER_FRAME);
-    vs_audio_compare_offset(pcm, pcm, FULL_FRAMES, 0, &max_error, &mismatches);
-    CHECK_EQ(max_error, 0);
-    CHECK_EQ(mismatches, 0);
     /* Control: a one-frame shift of the same stream must be seen. */
     vs_audio_compare_offset(pcm, pcm, FULL_FRAMES, 1, &max_error, &mismatches);
     CHECK(mismatches > 0);
     CHECK(max_error > 0);
-    /* Control: a capacity one frame short is refused, never overwritten. */
-    CHECK_EQ(vs_audio_reference_run(image, image_size, FULL_START, FULL_STEP, FULL_END, full_buttons, pcm,
-                                    FULL_FRAMES - 1u, &stats), VS_LIMIT_EXCEEDED);
+    /* Control: a capacity one frame short is refused, never overwritten. Both samples of the final frame
+     * hold a sentinel above the stream peak (16256), so a write past the short capacity would show. */
+    {
+        const int16_t sentinel = 0x5A5A;
+        int16_t *last = pcm + (size_t)(FULL_FRAMES - 1u) * 2u;
+        last[0] = sentinel;
+        last[1] = sentinel;
+        CHECK_EQ(vs_audio_reference_run(image, image_size, FULL_START, FULL_STEP, FULL_END, full_buttons, pcm,
+                                        FULL_FRAMES - 1u, &stats), VS_LIMIT_EXCEEDED);
+        CHECK_EQ(last[0], sentinel);
+        CHECK_EQ(last[1], sentinel);
+    }
     printf("# reference_helper: %" PRIu64 " frames, %" PRIu64 " nonzero, peak %u (short capacity refused)\n",
            stats.frames, stats.nonzero_frames, (unsigned)stats.peak);
     return 1;

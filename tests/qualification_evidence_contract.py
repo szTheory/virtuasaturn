@@ -718,6 +718,33 @@ class ResourceLockGroups(unittest.TestCase):
         self.assertEqual(check_lock_groups(registry),locks)
 
 
+class PublicIdentityControls(unittest.TestCase):
+    """graphics_public with a stub runner (no process launch): identities are fixed before the children run."""
+    @staticmethod
+    def stub(label, command, success=False):
+        flag=command[-1] if command[-1].startswith("--wrong") or command[-1]=="--withheld-input" else None
+        name=flag[2:] if flag else "positive"
+        code,detail={"positive":(0,"none"),"wrong-diagnostic-marker":(1,"diagnostic_marker"),
+            "wrong-diagnostic-pixel":(1,"diagnostic_composition"),"wrong-semantic":(1,"game_semantic"),
+            "wrong-pixel":(1,"game_pixel"),"withheld-input":(1,"game_semantic")}[name]
+        record=dict(schema_version=1,component="installed-graphics-public",detail=detail,
+            status="pass" if code==0 else "fail",checkpoints=11 if code==0 else 0,full_frame_bytes=143360,
+            timing_seconds=dict(diagnostic=0.25,game=0.5))
+        return dict(return_code=code,timed_out=False,error=None,reaped=True,
+            stdout=(json.dumps(record)+"\n").encode(),stderr=b"",stdout_truncated=False,stderr_truncated=False)
+
+    def test_graphics_identity_is_independent_of_the_result_builder(self):
+        with tempfile.TemporaryDirectory(prefix="vs-identity-") as directory:
+            root=Path(directory)
+            files=[root/name for name in ("runner","diagnostic","game")]
+            for number,path in enumerate(files):path.write_bytes(bytes([number+1])*32)
+            result=installed.graphics_public(*files,run=self.stub)
+            self.assertEqual(result["identities"],dict(runner_sha256=sha(files[0].read_bytes()),
+                diagnostic_sha256=sha(files[1].read_bytes()),game_sha256=sha(files[2].read_bytes())))
+            with patch.object(installed,"sha",lambda path:"0"*64),self.assertRaisesRegex(ValueError,"^evidence_graphics_identity$"):
+                installed.graphics_public(*files,run=self.stub)
+
+
 class SanitizerRegexRegistry(unittest.TestCase):
     """Registry-only: every test fails on report text, a removed property is rejected, and the listing stays small."""
     def test_every_registration_carries_the_patterns(self):
