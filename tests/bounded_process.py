@@ -4,12 +4,30 @@
 Split out of interaction_record.py so the copied installed wrappers need only this small file.
 """
 import os
+import re
 import selectors
 import signal
 import subprocess
 import time
 
 STREAM_LIMIT = 65536
+# Real AddressSanitizer/UndefinedBehaviorSanitizer report lines only: a looser literal would match the
+# FAIL_REGULAR_EXPRESSION text that appears in the ctest json-v1 listing.
+SANITIZER_REPORT = re.compile(
+    rb":[0-9]+:[0-9]+: runtime error: |==[0-9]+==ERROR: [A-Za-z]*Sanitizer|SUMMARY: [A-Za-z]*Sanitizer:")
+
+
+def sanitizer_report_present(*streams):
+    """True when any stream (bytes or str) carries a sanitizer report line."""
+    return any(SANITIZER_REPORT.search(s.encode("utf-8", "replace") if isinstance(s, str) else s)
+               for s in streams)
+
+
+def report_error(error, stdout, stderr):
+    """A report fails the run unless cleanup already failed; otherwise keep the given error."""
+    if error != "cleanup_failure" and sanitizer_report_present(stdout, stderr):
+        return "sanitizer_report"
+    return error
 
 
 def collect(argv, deadline=3):
@@ -76,6 +94,7 @@ def collect(argv, deadline=3):
         streams.close()
         for name in buffers:
             result[name] = bytes(buffers[name])
+        result["error"] = report_error(result["error"], result["stdout"], result["stderr"])
     return result
 
 

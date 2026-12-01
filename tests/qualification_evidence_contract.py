@@ -27,6 +27,7 @@ import zlib
 
 sys.dont_write_bytecode=True
 import installed_consumer as installed
+import bounded_process
 import interaction_record
 sys.path.insert(0,str(installed.ROOT/"scripts"))
 import check
@@ -1030,6 +1031,52 @@ class NativeOptIn(unittest.TestCase):
                 (synthetic(["appkit_audio_smoke"],True),True),(dict(kind="ctestInfo",tests=[]),False)):
             with self.subTest(expected=expected),self.assertRaisesRegex(ValueError,"^native_registry$"):
                 check_native_registry(registry_,expected)
+
+
+class SanitizerReportDetector(unittest.TestCase):
+    """Pure-function controls on synthetic bytes (D-09); no child starts and no sample text is printed."""
+    REPORTS=(b"vdp1.c:12:7: runtime error: signed integer overflow\n",
+             b"==4242==ERROR: AddressSanitizer: heap-buffer-overflow on address\n",
+             b"SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior vdp1.c:12:7 in\n")
+    CLEAN=(b"",b"all checks passed\n",b'{"status":"pass","runtime":"error"}\n')
+    PATTERNS=(":[0-9]+:[0-9]+: runtime error: ","==[0-9]+==ERROR: [A-Za-z]*Sanitizer","SUMMARY: [A-Za-z]*Sanitizer:")
+
+    def test_detector_shapes_on_both_streams(self):
+        for report in self.REPORTS:
+            for streams in ((report,b""),(b"",report),(b"ok\n",b"x"+report),(report.decode(),b"")):
+                with self.subTest(report=len(report),kind=type(streams[0]).__name__):
+                    self.assertTrue(bounded_process.sanitizer_report_present(*streams))
+                    self.assertEqual(bounded_process.report_error(None,*streams),"sanitizer_report")
+                    self.assertEqual(bounded_process.report_error("timeout",*streams),"sanitizer_report")
+        for clean in self.CLEAN:
+            self.assertFalse(bounded_process.sanitizer_report_present(clean,clean))
+            self.assertIsNone(bounded_process.report_error(None,clean,clean))
+            self.assertEqual(bounded_process.report_error("output_limit",clean,clean),"output_limit")
+
+    def test_cleanup_failure_is_kept(self):
+        self.assertEqual(bounded_process.report_error("cleanup_failure",self.REPORTS[0],b""),"cleanup_failure")
+
+    def test_pattern_text_is_not_a_report(self):
+        text="\n".join(self.PATTERNS).encode()
+        self.assertFalse(bounded_process.sanitizer_report_present(text,text))
+        self.assertFalse(bounded_process.sanitizer_report_present(json.dumps(dict(value=list(self.PATTERNS))),b""))
+
+    def test_classification(self):
+        def process(error,stderr=b""):
+            return dict(return_code=1,timed_out=False,error=error,stdout=b"",stderr=stderr,
+                        stdout_truncated=False,stderr_truncated=False,reaped=True)
+        attempt=interaction_record.classify_attempt(process("sanitizer_report",self.REPORTS[1]))
+        self.assertEqual((attempt["classification"],attempt["detail"]["code"]),("sanitizer_report","sanitizer_report"))
+        other=interaction_record.classify_attempt(process("collector_or_launch"))
+        self.assertEqual(other["classification"],"harness_failure")
+        self.assertEqual(interaction_record.REQUIRED_CONTROLS["validator_exception"],"harness_failure")
+        self.assertNotIn("sanitizer_report",interaction_record.REQUIRED_CONTROLS.values())
+
+    def test_runners_reject_a_report_before_the_exit_code(self):
+        source=(installed.ROOT/"tests/smpc_contract_runner.py").read_text()
+        self.assertLess(source.index("sanitizer_report_present"),source.index("returncode != expected"))
+        record=(installed.ROOT/"tests/headless_record.py").read_text()
+        self.assertGreaterEqual(record.count("reject_report("),4)
 
 
 if __name__=="__main__":

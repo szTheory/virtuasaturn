@@ -229,6 +229,8 @@ def classify_attempt(process, success_validator=validate_success, skip_reason=No
     if skip_reason is not None:
         attempt["skip_reason"] = skip_reason
         return finish("skipped", "required_attempt_skipped")
+    if process["error"] == "sanitizer_report":
+        return finish("sanitizer_report", "sanitizer_report")
     if process["error"]:
         return finish("harness_failure", process["error"])
     if process["timed_out"]:

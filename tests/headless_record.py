@@ -15,6 +15,9 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # runpy.run_path (the -O validator child) has no script dir
+from bounded_process import sanitizer_report_present  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_DIR = ROOT / "tests" / "fixtures" / "sh2-diagnostic"
 ENCODER = FIXTURE_DIR / "encode.py"
@@ -57,8 +60,16 @@ def read_bounded_bytes(path: Path, byte_limit: int, label: str) -> bytes:
     return data
 
 
+def reject_report(completed: subprocess.CompletedProcess[Any]) -> None:
+    """A sanitizer report fails the run before any exit-code assertion, even where non-zero is expected."""
+    if sanitizer_report_present(completed.stdout or b"", completed.stderr or b""):
+        raise AssertionError("sanitizer_report")
+
+
 def run(command: list[str], timeout: float = 10.0) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+    completed = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+    reject_report(completed)
+    return completed
 
 
 def parse_one_json(text: str, context: str) -> dict[str, Any]:
@@ -316,6 +327,7 @@ class HeadlessRecordTests(unittest.TestCase):
         except OSError as error:
             self.skipTest(f"host could not launch with stdout closed: {error}")
 
+        reject_report(completed)
         self.assertNotEqual(
             completed.returncode,
             0,
@@ -343,6 +355,7 @@ class HeadlessRecordTests(unittest.TestCase):
             timeout=10.0,
             check=False,
         )
+        reject_report(optimized)
         self.assertNotEqual(optimized.returncode, 0, "optimized validator accepted a false pass")
         self.assertIn("semantic check did not pass", optimized.stderr)
 
