@@ -86,6 +86,15 @@ an appkit runner outside its `--self-test` form, and do not run `ctest` on an
 AppKit-ON tree. A selection mistake is not permission to retry. The
 `workflow.test_command` value in `.planning/config.json` is the headless check.
 
+The separate headless installed command is `python3 -B tests/installed_consumer.py
+... --no-native` (add `--sanitize` for the sanitizer tree), run against an
+AppKit-OFF headless build tree. It installs, relocates and exercises only the
+headless consumers, builds no AppKit or AVFAudio target, and writes
+`installed-headless.json` (mode headless or headless-sanitize, canonical false).
+Its evidence is non-canonical and never substitutes for `installed-consumer.json`.
+It is not registered in CTest because the sanitize run does not fit the
+canonical deadline, and `--native` remains unauthorized.
+
 ## Privacy and public-project boundary
 
 Keep this project self-contained. Do not copy private-workspace paths, private

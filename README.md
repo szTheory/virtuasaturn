@@ -101,6 +101,13 @@ core build. They retain real missing-artifact, wrong-expectation and native
 event/capture controls. Normalized result identities,
 individual test outcomes and timings are in
 `build/{native,sanitize}/check-evidence.json` and `installed-consumer.json`.
+
+For a headless-only developer check of the installed, relocated consumer, run
+`tests/installed_consumer.py` with `--no-native` (and `--sanitize` for the
+sanitizer tree) against an AppKit-OFF build tree. It builds and launches no
+AppKit or AVFAudio target and writes `installed-headless.json`, which is
+non-canonical evidence (canonical false) and does not replace
+`installed-consumer.json`. The `--native` form stays unauthorized.
 Raw child text is omitted from those JSON reports. CTest logs and XML are local
 diagnostic files and can contain paths; review them before sharing.
 [The qualification report](docs/qualification.md) maps every milestone

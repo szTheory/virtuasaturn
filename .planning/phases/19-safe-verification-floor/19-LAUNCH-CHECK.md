@@ -82,3 +82,36 @@ Reviewer operational notes: run every command from the repository root; a haltin
 Sanitize record: `build/headless-sanitize/headless-evidence.json`, SHA-256 `ff2380972ee0a0abaad08978fd8ec43762621d4891c9927030996c30557b3716`. Elapsed 17.30 s (configure 0.25, build 5.33, ctest 11.62; summed test time 44.85 s at parallel level 4, CPU count 18; critical path `original_graphics_game_contract` 8.56 s). Load before 10.34 10.85 10.86, after 10.86 10.92 10.88. Selection stayed below the 300 s bound. The sanitizer run exposed no undefined behavior, so no fix and no diagnosis were needed. The plain headless mode was not run here; the wave gate runs it. `build/native` and `build/sanitize` were not written.
 
 Unobserved: behavior and timing margins under real host load (the self-test's 3.0 s completing-child deadline, the serial fallback, the 300 s bound) and any native-device behavior of the new input_touches and config_changes assertions (D-21). The counters validate records only.
+
+## No-native installed route
+
+Plan 19-06. Reviewed commit `addc747ef165b9a704492519f457e6b2979f6f09`. Reviewer role: a separate read-only reviewer, not the author, using `git` read commands and `ctest -N` listings only. Verdict: `approved`. The orchestrator confirmed `git diff --exit-code addc747 -- scripts tests src include CMakeLists.txt` exits 0, and the executor re-checked it before the first run.
+
+### Review findings (9 items, all confirmed)
+
+1. One predicate `native = route_selection(...)` (`tests/installed_consumer.py:760`; returns darwin and `--native` at :656) gates every native-only branch: missing-copy controls :827, configure helper :825, compile sources and executables :876-879, appkit wrapper entry :969-970. With `--no-native` it is always False. Processes the route can start, in order: :812 `cmake --install` (installs only target `virtuasaturn` plus an APPLE ranlib -D), :825/:860 configure, :866 `cmake --build` (C targets only), :919 `nm -u` on the archive, :1039-1057 configure/build of destination copies, :960 `installed_graphics_consumer` x6, :965 `installed_audio_consumer` x5, :979 `original_game_record.py` wrapper, :997-1053 installed-consumer, :1058/:1061 `python -c`, :1064 a nonexistent path. The consumer CMake defines AppKit executables only inside `if(APPLE AND VS_CONSUMER_APPKIT)` (`tests/installed/CMakeLists.txt:40-55`); the export holds only `virtuasaturn`; the copied CMakeLists bytes must equal the repo's (:805) before install.
+2. `option(VS_CONSUMER_APPKIT ... OFF)` (CMakeLists:10); `configure_arguments` (:701-711) passes ON only if native; all four configure sites use it; destination directories are fresh, no stale cache.
+3. Cache assertion :761-762 precedes the first write (unlink :772-773, marker :774); product assertion :914-916 precedes the first built-binary execution (`graphics_public` :960); the build compiles and links but runs no product; both fail closed on empty inputs.
+4. Only `original_game_record.py` runs in the wrapper loop; its children are the `--runner` binary, `python -c` children and a nonexistent path; C sources include libc and `virtuasaturn/core.h` only.
+5. `route_outputs` (:667-671) names `installed-headless.json`, `installed-headless-run.json`, `original-game-headless-evidence.json`, `installed-headless-artifacts`; canonical names are written or removed only on the native branch. `cmake --install` also writes `install_manifest.txt` into the build tree (existing behavior, not a canonical name).
+6. `scripts/check.py:217-219` admits `installed_consumer.py` in a headless selection only with `--graphics-public-only` or `--no-native`, never with `--native`.
+7. A bare macOS invocation and `--native` with `--no-native` refuse before any write or child (:654-655, :653, :763-765).
+8. `--validate` with `--no-native` is read-only and fails `evidence_schema`.
+9. The sanitize variant changes only `-DVS_CONSUMER_SANITIZERS` (:706); the AppKit argument depends only on native. Task 3 commands use `build/headless` and `build/headless-sanitize`, both cached AppKit OFF.
+
+Reviewer operational notes: the `--inventory-only`, `--graphics-public-only` and `--audio-public-only` branches run before route selection and launch only headless C consumers; the root `cmake -S . -B build/headless ... -DVS_ENABLE_APPKIT=OFF` step is a root build, not the installed route; a halting sanitizer run may invoke the macOS symbolizer or crash reporter (command-line tools, not apps).
+
+### First runs (executed once each at addc747, sanitizer option variables unset)
+
+| Command | Result | Wall (configure + build + route) | Route elapsed (report) |
+|---|---|---|---|
+| Plain: `build/headless`, `--no-native` | exit 0, status pass, mode headless, canonical false | 6 s | 5.463 s |
+| Sanitize: `build/headless-sanitize`, `--sanitize --no-native` | exit 0, status pass, mode headless-sanitize, canonical false | 16 s | 15.539 s |
+
+Report digests (SHA-256): `build/headless/installed-headless.json` `6c0efe263c3e3fb860add22eb8f88471ba4c4b0fe1a85e5a9aadde632db6f394`; `build/headless-sanitize/installed-headless.json` `a52127e0cd771080cd13376b07f81d444f267e1398bc124dbd68a5b393894397`. The record assertion passed: neither tree holds `installed-consumer.json`; both route reports, markers, observations and artifact directories carry the headless names. Both runs are below 36 s of the 40 s internal limit; no deadline failure; no sanitizer report.
+
+### Registration decision (D-14)
+
+Not registered. The fit rule needs the sanitize elapsed time at most 14.6 s (58 s canonical deadline minus the retained 43.38 s sanitizer wall) and both runs at most 36 s. Plain 5.463 s passes; sanitize 15.539 s exceeds 14.6 s by 0.94 s. So `installed_no_native` is not added to CTest, REQUIRED, HEADLESS or LOCK_GROUPS, and no selection change needs a further review.
+
+Unobserved: behavior under real host load or with a different CPU count; the canonical native route (never run here); repeated-run variance (each run was executed once, and the sanitize time sits close to the fit bound).
