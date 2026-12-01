@@ -17,7 +17,7 @@ The 30 [requirements](REQUIREMENTS.md) map to Phases 19–23. A safe verificatio
 
 ## Phases
 
-- [ ] **Phase 19: Safe verification floor** - Headless-by-default checks, failing sanitizer reports, restored size headroom, the missing security audits and a headless installed-consumer path.
+- [x] **Phase 19: Safe verification floor** - Headless-by-default checks, failing sanitizer reports, restored size headroom, the missing security audits and a headless installed-consumer path. (completed 2026-12-01)
 - [ ] **Phase 20: CPU seam and oracles** - Provisional profile 6, a separate CPU translation unit with a swept decoder, and compiled-C kernels with recorded first failures.
 - [ ] **Phase 21: Non-control instructions** - Data transfer, arithmetic, logic, shift, system register, multiply, divide and read-modify-write forms.
 - [ ] **Phase 22: Branches and exceptions** - Delayed branches, instruction exceptions, return, the internal interrupt seam, and closure of the semantic and compiled-C oracles.
@@ -35,7 +35,7 @@ The 30 [requirements](REQUIREMENTS.md) map to Phases 19–23. A safe verificatio
   2. Any address or undefined-behavior sanitizer report fails its run, including output-matched tests (a must-fail control shows it); the audio host record fails under input-touch and configuration-change mutations; the runner self-test runs as a headless test.
   3. Installed-copy and builder-script headroom is restored by splitting helpers with no bound raised, and the installed, relocated consumer runs without launching any native target, with its evidence marked non-canonical.
   4. Each of Phases 15–18 has an independent security audit with file-and-line evidence and no open high-severity threat remains; the record states the result and limits of the VDP2 cycle-pattern recheck, with profiles 3–5 behavior unchanged.
-**Plans**: 7/7 plans executed
+**Plans**: 7/7 plans complete
 Plans:
 **Wave 1**
 - [x] 19-01-PLAN.md — Headless gate, literal allowlist, bare macOS refusal and installed-route --native requirement (VER-01, VER-02, VER-08)
@@ -170,7 +170,7 @@ Execution order: 19 → 20 → 21 → 22 → 23.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 19. Safe verification floor | 7/7 | In Progress | - |
+| 19. Safe verification floor | 7/7 | Complete    | 2026-12-01 |
 | 20. CPU seam and oracles | 0/TBD | Not started | - |
 | 21. Non-control instructions | 0/TBD | Not started | - |
 | 22. Branches and exceptions | 0/TBD | Not started | - |

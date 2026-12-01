@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.4
 milestone_name: SH-2 instruction set
-current_phase: 19
-current_phase_name: Safe verification floor
-status: verifying
-stopped_at: Completed 19-07-PLAN.md
-last_updated: "2026-12-01T21:05:44.258Z"
+current_phase: 20
+current_phase_name: CPU seam and oracles
+status: planning
+stopped_at: Phase 19 complete, ready to plan Phase 20
+last_updated: "2026-12-01T21:20:58.121Z"
 last_activity: 2026-12-01
-last_activity_desc: Phase 19 execution started
-state_head: a39319fb248b974b9e23b7151d5854a7387476c0
+last_activity_desc: Phase 19 complete, transitioned to Phase 20
+state_head: 6dffbd873bafaa4e7f0192227eb056bf26837865
 progress:
   total_phases: 5
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 7
   completed_plans: 7
-  percent: 0
+  percent: 20
 ---
 
 # Project State
@@ -29,12 +29,12 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [archived v1.3 requirements
 
 ## Current Position
 
-Phase: 19 (Safe verification floor) — EXECUTING
-Plan: 7 of 7
-Status: Phase complete — ready for verification
-Last activity: 2026-12-01 — Phase 19 execution started
+Phase: 20 — CPU seam and oracles
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-01 — Phase 19 complete, transitioned to Phase 20
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██░░░░░░░░] 20%
 
 ## Boundaries
 
@@ -51,14 +51,17 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 - Every phase needs an explicit security audit step. Carried debt is fixed in Phase 19, folded into a later change or accepted with triggers ([DEBT-VERIFICATION.md](research/v1.4-scope/DEBT-VERIFICATION.md)).
 - Native authority is not granted; ask only in Phase 23 on frozen sources with full terms. Delegated or unclear means headless-only.
 
+- Phase 19 complete 2026-12-01 (7/7 plans, verified, all 8 VER requirements met). The automatic test gate is now `./scripts/check.sh --headless`; a bare macOS check refuses; native tests register only with `VS_ENABLE_NATIVE_TESTS=ON` (default OFF). No native authority used or granted.
+- Carry into Phase 20: (1) code-review WR-01 (check_headless_selection inspects only argv[0]) is deferred to the first plan, needs a new independent launch review before its first run ([disposition](phases/19-safe-verification-floor/19-REVIEW-DISPOSITION.md)); (2) the VDP2 recheck confirmed the admitted NBG0 tuple 44EF FFFF selects two reads where the manual lists four, so profile 6 admits only a compliant tuple and the GRAPHICS.md candidate 04EF was for cell format, not bitmap; (3) shell python3 (3.15) and CMake's Python (3.14) differ, now handled by passing check.py's interpreter to CMake; (4) review gate rule: any change to launch or selection logic is not run before a recorded independent review ([record](phases/19-safe-verification-floor/19-LAUNCH-CHECK.md)).
+
 ## Next Action
 
-Run v1.4 with `/gsd-autonomous` (or `/gsd-discuss-phase 19` for Phase 19 alone).
+Run `/gsd-autonomous --from 20` to continue v1.4 at Phase 20 (CPU seam and oracles).
 
 ## Session Continuity
 
-**Last session:** 2026-12-01T21:05:44.239Z
-**Stopped at:** Completed 19-07-PLAN.md
+**Last session:** 2026-12-01T21:13:34.597Z
+**Stopped at:** Phase 19 complete, ready to plan Phase 20
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
