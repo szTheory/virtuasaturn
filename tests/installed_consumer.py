@@ -32,7 +32,7 @@ COPY_MANIFEST = {
     "tests/installed/audio_consumer.c": "audio_consumer.c",
     **{name: name for name in (
         "tests/original_game_contract.c", "tests/original_game_record.py",
-        "tests/interaction_record.py", "tests/appkit_background_smoke.m",
+        "tests/bounded_process.py", "tests/appkit_background_smoke.m",
         "tests/appkit_host_runner.py", "src/host/macos/appkit_host.h",
         "src/host/macos/appkit_host.m", "src/host/macos/audio_sink.h", "src/host/macos/main.m",
         "tests/fixtures/original-game/manifest.json",
@@ -282,7 +282,7 @@ def source_identities(build):
     names = [name for name in COPY_MANIFEST if name not in GENERATED]
     names += ["CMakeLists.txt", "cmake/VirtuaSaturnConfig.cmake.in",
               "tests/installed_consumer.py", "tests/installed_copy_contract.py",
-              "tests/qualification_evidence_contract.py",
+              "tests/interaction_record.py", "tests/qualification_evidence_contract.py",
               "scripts/check.py", "include/virtuasaturn/core.h", "src/core.c",
               "src/scsp.c", "src/scsp.h",
               "tests/fixtures/vdp1-diagnostic/manifest.json",

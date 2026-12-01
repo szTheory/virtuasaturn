@@ -11,7 +11,7 @@ import tempfile
 import time
 
 sys.dont_write_bytecode = True
-from interaction_record import bounded_read, collect
+from bounded_process import bounded_read, collect
 
 
 def require(condition, code):

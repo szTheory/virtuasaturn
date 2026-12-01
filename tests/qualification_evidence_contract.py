@@ -566,6 +566,34 @@ class QualificationEvidence(unittest.TestCase):
         self.assertEqual(set(inventory),set(installed.COPY_MANIFEST.values()))
         self.assertLessEqual(sum(i["bytes"] for i in inventory.values()),installed.TOTAL_CAP)
 
+    def test_copy_payload_cap_boundaries(self):
+        # No child process: the real no-follow reader and the real manifest, caps patched only here.
+        self.assertEqual((installed.TOTAL_CAP,installed.FILE_CAP),(262144,65536))
+        total=sum(i["bytes"] for i in installed.inventory_items(self.build).values())
+        with patch.object(installed,"TOTAL_CAP",total):
+            self.assertEqual(sum(i["bytes"] for i in installed.inventory(self.build).values()),total)
+        with patch.object(installed,"TOTAL_CAP",total-1),self.assertRaisesRegex(ValueError,"copy_total_size"):
+            installed.inventory(self.build)
+        for size,reason in ((installed.FILE_CAP,None),(installed.FILE_CAP+1,"copy_file_size")):
+            path=self.build/("cap-%d.bin"%size);path.write_bytes(b"x"*size)
+            if reason is None:self.assertEqual(len(installed.read_regular(path)),size)
+            else:
+                with self.assertRaisesRegex(ValueError,reason):installed.read_regular(path)
+        # Headroom is recorded as exact integers, never rounded: at least 40000 bytes free.
+        self.assertLessEqual(total,installed.TOTAL_CAP-40000,"copy_headroom:%d_free"%(installed.TOTAL_CAP-total))
+
+    def test_builder_input_limit_boundary(self):
+        import sh2_admission
+        tree=ast.parse((installed.ROOT/"scripts/build_sh2_tracer.py").read_bytes())
+        limit=[eval(compile(ast.Expression(n.value),"limit","eval")) for n in tree.body
+               if isinstance(n,ast.Assign) and any(getattr(t,"id","")=="INPUT_LIMIT" for t in n.targets)]
+        self.assertEqual(limit,[65536])
+        for size,reason in ((65536,None),(65537,"file_size_limit")):
+            path=self.build/("input-%d.bin"%size);path.write_bytes(b"y"*size)
+            if reason is None:self.assertEqual(len(sh2_admission.bounded_read(path,65536)),size)
+            else:
+                with self.assertRaisesRegex(Exception,reason):sh2_admission.bounded_read(path,65536)
+
     def test_other_instrumentation_mode_is_sensitive(self):
         # Controlled flag bytes test mode validation; no instrumented execution claim.
         flags=self.build/"CMakeFiles/virtuasaturn.dir/flags.make"
@@ -579,6 +607,31 @@ class QualificationEvidence(unittest.TestCase):
         self.write();self.validate()
         flags.write_text("mismatched flags")
         with self.assertRaisesRegex(ValueError,"evidence_core_flags"):self.validate()
+
+
+class CopyImportClosure(unittest.TestCase):
+    """Repository files only, no build tree or launch (D-12)."""
+    def test_copied_python_imports_resolve_to_the_manifest(self):
+        destinations=set(installed.COPY_MANIFEST.values())
+        seen=0
+        for name in sorted(installed.COPY_MANIFEST):
+            if not name.endswith(".py"):continue
+            seen+=1
+            tree=ast.parse((installed.ROOT/name).read_bytes())
+            roots={a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n,ast.Import) for a in n.names}
+            roots|={n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n,ast.ImportFrom) and n.level==0 and n.module}
+            for root in sorted(roots):
+                with self.subTest(file=name,module=root):
+                    self.assertTrue(root in sys.stdlib_module_names or "tests/"+root+".py" in destinations,
+                                    "import_closure:"+name+":"+root)
+        self.assertGreaterEqual(seen,3)
+        for wrapper in ("tests/original_game_record.py","tests/appkit_host_runner.py"):
+            tree=ast.parse((installed.ROOT/wrapper).read_bytes())
+            local={n.module for n in ast.walk(tree) if isinstance(n,ast.ImportFrom) and n.module and
+                   n.module.split(".")[0] not in sys.stdlib_module_names}
+            self.assertEqual(local,{"bounded_process"},wrapper)
+        self.assertNotIn("tests/interaction_record.py",installed.COPY_MANIFEST)
+        self.assertIn("tests/bounded_process.py",installed.COPY_MANIFEST)
 
 
 class AudioConsumerLiterals(unittest.TestCase):

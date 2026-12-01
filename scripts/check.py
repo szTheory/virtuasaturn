@@ -408,7 +408,7 @@ def main():
                "src/host/macos/audio_sink.h","tests/audio_reference.h","tests/installed/audio_consumer.c",
                "tests/installed/CMakeLists.txt","tests/installed/consumer.c",
                "tests/installed_consumer.py","tests/installed/graphics_consumer.c","tests/qualification_evidence_contract.py",
-               "tests/installed_copy_contract.py","tests/interaction_record.py","tests/headless_record.py",
+               "tests/installed_copy_contract.py","tests/interaction_record.py","tests/bounded_process.py","tests/headless_record.py",
                "tests/tracer_record.py","tests/vdp2_frame_contract_runner.py",
                "tests/audio_profile_contract_runner.py","tests/audio_slot_contract_runner.py",
                "tests/original_audio_game_runner.py","tests/audio_oracle_self_check.py",
