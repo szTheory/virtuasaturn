@@ -646,11 +646,69 @@ def build_tools(build):
     result["cmake"]=".".join(parts)
     return result
 
-def route_selection(platform_name, native):
+def route_selection(platform_name, native, no_native=False):
     """The run path builds and launches the copied AppKit wrapper on macOS, so it needs an explicit
-    request (D-17): without --native it refuses before it writes or starts anything."""
-    if platform_name == "darwin" and not native:
+    request (D-17): without --native or --no-native it refuses before it writes or starts anything.
+    Returns the single native predicate for the run path: macOS and --native."""
+    require(not (native and no_native), "route_flags_conflict")
+    if platform_name == "darwin" and not native and not no_native:
         raise ValueError("native_flag_required")
+    return platform_name == "darwin" and native
+
+
+# What the no-native record lists as not run (D-14); canonical is always false for it.
+NO_NATIVE_NOT_RUN = ("appkit_copy_controls", "virtuasaturn-appkit", "appkit_background_smoke",
+                     "appkit_background_observation")
+
+
+def route_outputs(no_native, sanitize):
+    """The mode and the output names of one route. The no-native names share nothing with the canonical
+    route, so a headless run can neither overwrite nor remove canonical evidence (D-14)."""
+    if no_native:
+        return dict(mode="headless-sanitize" if sanitize else "headless", canonical=False,
+                    report="installed-headless.json", marker="installed-headless-run.json",
+                    observation="original-game-headless-evidence.json", artifacts="installed-headless-artifacts",
+                    unlink=("installed-headless.json", "original-game-headless-evidence.json"))
+    return dict(mode="sanitize" if sanitize else "native", canonical=True,
+                report="installed-consumer.json", marker="installed-run.json",
+                observation="original-game-evidence.json", artifacts="installed-artifacts",
+                unlink=("installed-consumer.json", "original-game-evidence.json", "appkit-evidence.json"))
+
+
+def require_appkit_off(cache_text, platform_name):
+    """A macOS build tree whose cache is not exactly AppKit OFF is refused before the first write."""
+    if platform_name != "darwin":
+        return
+    require(isinstance(cache_text, str) and
+            re.findall(r"^VS_ENABLE_APPKIT:[A-Z]+=.*$", cache_text, re.M) == ["VS_ENABLE_APPKIT:BOOL=OFF"],
+            "no_native_requires_appkit_off")
+
+
+def require_no_native_products(compile_commands, link_texts):
+    """Fail closed when any compile entry is Objective-C or any link line names AppKit or AVFAudio.
+    An empty set observed nothing and fails too."""
+    require(isinstance(compile_commands, list) and compile_commands and
+            isinstance(link_texts, list) and link_texts, "no_native_product")
+    for entry in compile_commands:
+        require(isinstance(entry, dict) and isinstance(entry.get("file"), str) and
+                isinstance(entry.get("command"), str), "no_native_product")
+        require(Path(entry["file"]).suffix.lower() not in (".m", ".mm") and
+                re.search(r"(^|\s)-x\s*objective-c|-fobjc-", entry["command"]) is None, "no_native_product")
+    for text in link_texts:
+        require(isinstance(text, str) and re.search(r"appkit|avfaudio", text, re.I) is None, "no_native_product")
+
+
+def configure_arguments(source, dest, prefix, sanitize, native):
+    """The one configure command line of the copied project. Only the native route passes the AppKit
+    option ON, so every probe and the restored-package build inherit the choice (D-17)."""
+    return ["cmake","-G","Unix Makefiles","-S",str(source),"-B",str(dest),
+            "-DCMAKE_BUILD_TYPE=Release","-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+            "-DVS_CONSUMER_SANITIZERS="+("ON" if sanitize else "OFF"),
+            "-DVS_CONSUMER_APPKIT="+("ON" if native else "OFF"),
+            "-DVS_RELOCATED_PREFIX="+str(prefix),
+            "-DVirtuaSaturn_DIR="+str(prefix/"lib/cmake/VirtuaSaturn"),
+            "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF",
+            "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF"]
 
 
 def main():
@@ -662,13 +720,15 @@ def main():
     parser.add_argument("--original-manifest",type=Path)
     parser.add_argument("--sanitize",action="store_true")
     parser.add_argument("--native",action="store_true")
+    parser.add_argument("--no-native",action="store_true")
     parser.add_argument("--inventory-only",action="store_true")
     parser.add_argument("--graphics-public-only",action="store_true")
     parser.add_argument("--audio-public-only",action="store_true")
     parser.add_argument("--validate",choices=("original_game","graphics_public","appkit_background","audio","all"))
     args=parser.parse_args()
     build=args.build_dir.resolve()
-    mode="sanitize" if args.sanitize else "native"
+    outputs=route_outputs(args.no_native,args.sanitize)
+    mode=outputs["mode"]
     if args.inventory_only or args.graphics_public_only or args.audio_public_only:
         try:
             if args.inventory_only:
@@ -697,17 +757,21 @@ def main():
             print("installed evidence validation: fail")
             return 1
     try:
-        route_selection(sys.platform,args.native)
+        native=route_selection(sys.platform,args.native,args.no_native)
+        if args.no_native:
+            require_appkit_off(read_regular(build/"CMakeCache.txt",1<<20).decode(),sys.platform)
     except ValueError as error:
-        print(json.dumps(dict(status="fail",failure=str(error))))
+        print(json.dumps(dict(status="fail",failure=str(error) if str(error).replace("_","").isalnum() else "harness_exception")))
         return 2
     start=time.monotonic()
     report=dict(schema_version=2, component="installed-route-evidence", mode=mode, run_id=uuid.uuid4().hex,owner_pid=os.getppid(),
                 invocation_id=os.environ.get("VS_CHECK_RUN_ID"),
                 status="fail", stages={}, identities={}, isolation={})
-    for name in ("installed-consumer.json","original-game-evidence.json","appkit-evidence.json"):
+    if args.no_native:
+        report.update(canonical=False,not_run=list(NO_NATIVE_NOT_RUN))
+    for name in outputs["unlink"]:
         (build/name).unlink(missing_ok=True)
-    (build/"installed-run.json").write_text(json.dumps({k:report[k] for k in ("mode","run_id","owner_pid","invocation_id")}))
+    (build/outputs["marker"]).write_text(json.dumps({k:report[k] for k in ("mode","run_id","owner_pid","invocation_id")}))
     def require(ok, code):
         if not ok:
             raise ValueError(code)
@@ -758,15 +822,9 @@ def main():
                       "package_targets_configuration":configurations[0]}
             metadata_bytes={name:read_regular(path) for name,path in metadata.items()}
             def configure(label, dest):
-                return run(label,["cmake","-G","Unix Makefiles","-S",str(source),"-B",str(dest),
-                    "-DCMAKE_BUILD_TYPE=Release","-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
-                    "-DVS_CONSUMER_SANITIZERS="+("ON" if args.sanitize else "OFF"),
-                    "-DVS_RELOCATED_PREFIX="+str(prefix),
-                    "-DVirtuaSaturn_DIR="+str(prefix/"lib/cmake/VirtuaSaturn"),
-                    "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF",
-                    "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF"],success=False)
+                return run(label,configure_arguments(source,dest,prefix,args.sanitize,native),success=False)
             copy_controls={}
-            if sys.platform=="darwin":
+            if native:
                 for name in ("src/host/macos/appkit_host.h","src/host/macos/appkit_host.m",
                              "tests/appkit_background_smoke.m"):
                     artifact=source/name
@@ -815,7 +873,7 @@ def main():
             expected={"consumer.c","graphics_consumer.c","audio_consumer.c","tests/original_game_contract.c"}
             executables=["installed-consumer","installed_graphics_consumer","installed_audio_consumer",
                          "original_game_contract"]
-            if sys.platform=="darwin":
+            if native:
                 expected.update(("src/host/macos/appkit_host.m","src/host/macos/main.m",
                                  "tests/appkit_background_smoke.m"))
                 executables.extend(("virtuasaturn-appkit","appkit_background_smoke"))
@@ -853,6 +911,9 @@ def main():
                     require(("AppKit.framework" in actual or "-framework AppKit" in actual) and
                             ("AVFAudio.framework" in actual or "-framework AVFAudio" in actual),
                             "target_framework")
+            if args.no_native:
+                require_no_native_products(commands,
+                    [path.read_text() for path in sorted(target.glob("CMakeFiles/*.dir/link.txt"))])
             core_flags=(build/"CMakeFiles/virtuasaturn.dir/flags.make").read_text()
             require(("-fsanitize=address,undefined" in core_flags)==args.sanitize,"core_instrumentation")
             symbols=run("archive_symbols",["nm","-u",str(archive)])
@@ -874,7 +935,7 @@ def main():
             report["identities"].update({name:sha(target/name) for name in executables})
             report["identities"].update({name:hashlib.sha256(data).hexdigest()
                                          for name,data in metadata_bytes.items()})
-            artifacts=build/"installed-artifacts"
+            artifacts=build/outputs["artifacts"]
             artifacts.mkdir(exist_ok=True)
             # This owned output directory is closed. Remove only known outputs,
             # including the retired focus-only executable, before publishing anew.
@@ -886,12 +947,12 @@ def main():
             report["artifacts"]={}
             for name, origin in [(name,target/name) for name in executables]+[("archive",archive),("header",header)]:
                 shutil.copyfile(origin,artifacts/name)
-                report["artifacts"][name]=dict(artifact="installed-artifacts/"+name,
+                report["artifacts"][name]=dict(artifact=outputs["artifacts"]+"/"+name,
                     bytes=(artifacts/name).stat().st_size,sha256=sha(artifacts/name))
             for name,data in metadata_bytes.items():
                 (artifacts/name).unlink(missing_ok=True)
                 publish_regular(artifacts,name,data)
-                report["artifacts"][name]=dict(artifact="installed-artifacts/"+name,
+                report["artifacts"][name]=dict(artifact=outputs["artifacts"]+"/"+name,
                     installed_name=metadata[name].name,
                     bytes=len(data),sha256=hashlib.sha256(data).hexdigest())
             image=source/"resources/original-game.bin"
@@ -904,9 +965,9 @@ def main():
             report["audio_public"] = audio_public(target/"installed_audio_consumer",
                 source/"resources/audio-four-cell-game.bin",run,scratch=audio_scratch)
             for label, wrapper, executable, output in (
-                    ("original_game","original_game_record.py","original_game_contract","original-game-evidence.json"),
+                    ("original_game","original_game_record.py","original_game_contract",outputs["observation"]),
                     *(([("appkit_background","appkit_host_runner.py","appkit_background_smoke","appkit-evidence.json")])
-                      if sys.platform=="darwin" else [])):
+                      if native else [])):
                 argv=[sys.executable,str(source/"tests"/wrapper),"--runner",str(target/executable),
                       "--fixture",str(image),"--manifest",str(manifest),"--output",str(source/output)]
                 if label=="appkit_background":
@@ -1031,8 +1092,8 @@ def main():
     marker={k:report[k] for k in ("mode","run_id","owner_pid","invocation_id")}
     if "build_contract" in report:
         marker["build_contract_sha256"]=hashlib.sha256(json.dumps(report["build_contract"],sort_keys=True).encode()).hexdigest()
-    (build/"installed-run.json").write_text(json.dumps(marker))
-    (build/"installed-consumer.json").write_text(json.dumps(report,indent=2)+"\n")
+    (build/outputs["marker"]).write_text(json.dumps(marker))
+    (build/outputs["report"]).write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps(report))
     return 0 if report["status"]=="pass" else 1
 

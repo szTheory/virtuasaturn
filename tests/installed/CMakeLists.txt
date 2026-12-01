@@ -7,6 +7,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_FIND_USE_PACKAGE_REGISTRY OFF)
 set(CMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY OFF)
 set(CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH OFF)
+option(VS_CONSUMER_APPKIT "Build the copied AppKit and AVFAudio targets (native route only)" OFF)
 if(VS_CONSUMER_SANITIZERS)
     add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address,undefined)
@@ -36,7 +37,7 @@ target_compile_definitions(original_game_contract PRIVATE
     VS_BUILD_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
     VS_BUILD_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
     VS_BUILD_CONFIGURATION="$<CONFIG>")
-if(APPLE)
+if(APPLE AND VS_CONSUMER_APPKIT)
     enable_language(OBJC)
     find_library(VS_APPKIT_FRAMEWORK AppKit REQUIRED)
     find_library(VS_AVFAUDIO_FRAMEWORK AVFAudio REQUIRED)
