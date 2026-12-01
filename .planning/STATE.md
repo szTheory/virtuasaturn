@@ -5,16 +5,16 @@ milestone_name: SH-2 instruction set
 current_phase: 19
 current_phase_name: Safe verification floor
 status: executing
-stopped_at: Completed 19-02-PLAN.md
-last_updated: "2026-12-01T20:20:36.701Z"
+stopped_at: Completed 19-03-PLAN.md
+last_updated: "2026-12-01T20:26:43.073Z"
 last_activity: 2026-12-01
 last_activity_desc: Phase 19 execution started
-state_head: 5218086a721905a706f122a819a62f7158b6582e
+state_head: 1d3d4a52dee5ed75c68baf2422d7e0dee41a7b19
 progress:
   total_phases: 5
   completed_phases: 0
   total_plans: 7
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [archived v1.3 requirements
 ## Current Position
 
 Phase: 19 (Safe verification floor) — EXECUTING
-Plan: 3 of 7
+Plan: 4 of 7
 Status: Ready to execute
 Last activity: 2026-12-01 — Phase 19 execution started
 
@@ -57,8 +57,8 @@ Run v1.4 with `/gsd-autonomous` (or `/gsd-discuss-phase 19` for Phase 19 alone).
 
 ## Session Continuity
 
-**Last session:** 2026-12-01T20:20:36.682Z
-**Stopped at:** Completed 19-02-PLAN.md
+**Last session:** 2026-12-01T20:26:43.047Z
+**Stopped at:** Completed 19-03-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -95,6 +95,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 | Phase 18 P08 | 7 min | 2 tasks | 5 files |
 | Phase 19 P01 | 25min | 2 tasks | 5 files |
 | Phase 19 P02 | 10min | 3 tasks | 7 files |
+| Phase 19 P03 | 11min | 2 tasks | 10 files |
 
 ## Decisions
 
@@ -156,6 +157,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 18]: 18-08: v1.3 canonical records retained byte-identical in .planning/milestones/v1.3-evidence/; docs/qualification.md Phase 18 delta states speaker audibility, hardware accuracy and sound-CPU behavior unobserved
 - [Phase 19]: 19-01: refusal precedes build.mkdir and mkdir stays outside the guarded body; HEADLESS is a literal set; VS_ENABLE_NATIVE_TESTS defaults OFF and gates AppKit registration and --native
 - [Phase 19]: 19-02: automatic gate is ./scripts/check.sh --headless after an independent review of cc7c018 and two passing first runs
+- [Phase 19]: 19-03: builder admission dispatch is data-keyed (FIXTURE_SPECS admission entry plus function prefix); copied wrappers import only bounded_process; no bound raised
 
 ### Blockers
 None
