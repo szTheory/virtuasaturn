@@ -35,7 +35,29 @@ The 30 [requirements](REQUIREMENTS.md) map to Phases 19–23. A safe verificatio
   2. Any address or undefined-behavior sanitizer report fails its run, including output-matched tests (a must-fail control shows it); the audio host record fails under input-touch and configuration-change mutations; the runner self-test runs as a headless test.
   3. Installed-copy and builder-script headroom is restored by splitting helpers with no bound raised, and the installed, relocated consumer runs without launching any native target, with its evidence marked non-canonical.
   4. Each of Phases 15–18 has an independent security audit with file-and-line evidence and no open high-severity threat remains; the record states the result and limits of the VDP2 cycle-pattern recheck, with profiles 3–5 behavior unchanged.
-**Plans**: TBD
+**Plans**: 7 plans
+Plans:
+**Wave 1**
+- [ ] 19-01-PLAN.md — Headless gate, literal allowlist, bare macOS refusal and installed-route --native requirement (VER-01, VER-02, VER-08)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 19-02-PLAN.md — Independent launch review, first headless runs, automatic test command and documents (VER-01, VER-02)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 19-03-PLAN.md — Installed-copy and builder-script headroom by splitting helpers (VER-04)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 19-04-PLAN.md — Sanitizer reports fail every headless path, with a must-fail control (VER-03)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 19-05-PLAN.md — Audio host record counters, headless self-test and the VDP2 recheck record (VER-05, VER-07)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 19-06-PLAN.md — No-native installed consumer, independent review, first measured runs (VER-08)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 19-07-PLAN.md — Independent audits of Phases 15–18 and phase-end headless evidence (VER-06)
+
 **UI hint**: no
 
 Notes:
@@ -148,7 +170,7 @@ Execution order: 19 → 20 → 21 → 22 → 23.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 19. Safe verification floor | 0/TBD | Not started | - |
+| 19. Safe verification floor | 0/7 | Planned | - |
 | 20. CPU seam and oracles | 0/TBD | Not started | - |
 | 21. Non-control instructions | 0/TBD | Not started | - |
 | 22. Branches and exceptions | 0/TBD | Not started | - |
