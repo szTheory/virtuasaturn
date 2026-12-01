@@ -86,6 +86,18 @@ def check_lock_groups(registry):
     return locks
 
 
+SANITIZER_PATTERNS=[":[0-9]+:[0-9]+: runtime error: ","==[0-9]+==ERROR: [A-Za-z]*Sanitizer","SUMMARY: [A-Za-z]*Sanitizer:"]
+
+
+def check_sanitizer_regex(registry):
+    """Every registered test carries exactly the three sanitizer FAIL_REGULAR_EXPRESSION patterns (D-09)."""
+    installed.require(registry.get("kind")=="ctestInfo" and isinstance(registry.get("tests"),list) and
+        registry["tests"],"sanitizer_regex_registry")
+    for test in registry["tests"]:
+        values=[p.get("value") for p in test.get("properties",[]) if p.get("name")=="FAIL_REGULAR_EXPRESSION"]
+        installed.require(values==[SANITIZER_PATTERNS],"sanitizer_regex_missing:"+str(test.get("name")))
+
+
 AUDIO_CONSUMER="tests/installed/audio_consumer.c"
 AUDIO_FIXTURE="tests/fixtures/audio-four-cell-game/"
 
@@ -704,6 +716,28 @@ class ResourceLockGroups(unittest.TestCase):
         for changed,reason in controls:
             with self.subTest(reason=reason),self.assertRaisesRegex(ValueError,reason):check_lock_groups(changed)
         self.assertEqual(check_lock_groups(registry),locks)
+
+
+class SanitizerRegexRegistry(unittest.TestCase):
+    """Registry-only: every test fails on report text, a removed property is rejected, and the listing stays small."""
+    def test_every_registration_carries_the_patterns(self):
+        raw=listing("registry")
+        self.assertLessEqual(len(raw),60000)
+        registry=installed.decode(raw)
+        check_sanitizer_regex(registry)
+        name=registry["tests"][0]["name"]
+        def without(change):
+            copied=copy.deepcopy(registry)
+            change(copied["tests"][0])
+            return copied
+        def drop(test):test["properties"]=[p for p in test["properties"] if p["name"]!="FAIL_REGULAR_EXPRESSION"]
+        def narrow(test):
+            for p in test["properties"]:
+                if p["name"]=="FAIL_REGULAR_EXPRESSION":p["value"]=p["value"][:2]
+        for change in (drop,narrow):
+            with self.subTest(change=change.__name__),self.assertRaisesRegex(ValueError,"^sanitizer_regex_missing:"+re.escape(name)+"$"):
+                check_sanitizer_regex(without(change))
+        self.assertFalse(bounded_process.sanitizer_report_present(raw))
 
 
 NATIVE_GATE="APPLE AND VS_ENABLE_APPKIT AND VS_ENABLE_NATIVE_TESTS"

@@ -22,7 +22,7 @@ if(VS_ENABLE_SANITIZERS)
     if(NOT CMAKE_C_COMPILER_ID MATCHES "^(Clang|AppleClang)$")
         message(FATAL_ERROR "VS_ENABLE_SANITIZERS requires a Clang C compiler with ASan and UBSan support")
     endif()
-    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+    add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
@@ -622,4 +622,10 @@ if(BUILD_TESTING)
     target_link_libraries(persistence_contract PRIVATE virtuasaturn)
     add_test(NAME persistence_contract COMMAND persistence_contract)
     set_tests_properties(persistence_contract PROPERTIES TIMEOUT 10)
+
+    # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report
+    # in a test's output fails the test whatever its exit code. Patterns match report lines only, never this text.
+    get_directory_property(VS_ALL_TESTS TESTS)
+    set_tests_properties(${VS_ALL_TESTS} PROPERTIES FAIL_REGULAR_EXPRESSION
+        ":[0-9]+:[0-9]+: runtime error: ;==[0-9]+==ERROR: [A-Za-z]*Sanitizer;SUMMARY: [A-Za-z]*Sanitizer:")
 endif()

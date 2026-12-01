@@ -814,7 +814,8 @@ def main():
             for c in commands:
                 require("-DNDEBUG" in c["command"] and
                         ("-fsanitize=address,undefined" in c["command"])==args.sanitize and
-                        (not args.sanitize or "-fno-omit-frame-pointer" in c["command"]),
+                        (not args.sanitize or ("-fno-omit-frame-pointer" in c["command"] and
+                                               "-fno-sanitize-recover=all" in c["command"])),
                         "consumer_compile_mode")
                 arguments=shlex.split(c["command"])
                 include_dirs=[]
