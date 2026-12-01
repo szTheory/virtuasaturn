@@ -404,7 +404,7 @@ def main():
                "src/scsp.h","src/headless.c",
                "include/virtuasaturn/core.h","scripts/check.sh","scripts/check.py",
                "scripts/build_sh2_tracer.py","scripts/sh2_admission.py","scripts/sh2_audio_admission.py",
-               "scripts/sh2_audio_game_admission.py",
+               "scripts/sh2_audio_game_admission.py","scripts/sh2_vdp1_admission.py",
                "src/host/macos/audio_sink.h","tests/audio_reference.h","tests/installed/audio_consumer.c",
                "tests/installed/CMakeLists.txt","tests/installed/consumer.c",
                "tests/installed_consumer.py","tests/installed/graphics_consumer.c","tests/qualification_evidence_contract.py",

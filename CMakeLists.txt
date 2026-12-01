@@ -239,7 +239,8 @@ if(BUILD_TESTING)
         BYPRODUCTS ${VDP1_DIAGNOSTIC_BYPRODUCTS}
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_tracer.py"
             --fixture vdp1-diagnostic --output-dir "${VDP1_DIAGNOSTIC_DIR}" --verify --self-test
-        DEPENDS scripts/build_sh2_tracer.py scripts/sh2_admission.py tests/fixtures/vdp1-diagnostic/program.s
+        DEPENDS scripts/build_sh2_tracer.py scripts/sh2_admission.py scripts/sh2_vdp1_admission.py
+            tests/fixtures/vdp1-diagnostic/program.s
             tests/fixtures/vdp1-diagnostic/manifest.json tests/fixtures/sh2-tracer/workram-h.ld
             ${SH2_TRACER_TOOL_DEPENDENCIES}
         VERBATIM)

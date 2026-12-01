@@ -593,6 +593,8 @@ class QualificationEvidence(unittest.TestCase):
             if reason is None:self.assertEqual(len(sh2_admission.bounded_read(path,65536)),size)
             else:
                 with self.assertRaisesRegex(Exception,reason):sh2_admission.bounded_read(path,65536)
+        source=(installed.ROOT/"scripts/build_sh2_tracer.py").stat().st_size
+        self.assertLessEqual(source,55000,"builder_headroom:%d_free"%(65536-source))
 
     def test_other_instrumentation_mode_is_sensitive(self):
         # Controlled flag bytes test mode validation; no instrumented execution claim.
