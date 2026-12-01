@@ -15,8 +15,8 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 - [x] **VER-03**: Any address or undefined-behavior sanitizer report fails its run, including tests that pass on output matching, shown by a control that must fail.
 - [x] **VER-04**: Installed-copy and builder-script size headroom is restored by splitting helpers, with no bound raised.
 - [x] **VER-05**: The audio host record asserts its input-touch and configuration-change counters with failing mutations, and the runner self-test is registered as a headless test.
-- [ ] **VER-06**: Phases 15–18 each have a retroactive security audit by an independent auditor with file-and-line evidence; any open high-severity threat is fixed before CPU work starts.
-- [ ] **VER-07**: The disputed VDP2 cycle-pattern claim is rechecked against the best primary source reachable and the record states the result and its limits; profiles 3–5 behavior is unchanged.
+- [x] **VER-06**: Phases 15–18 each have a retroactive security audit by an independent auditor with file-and-line evidence; any open high-severity threat is fixed before CPU work starts.
+- [x] **VER-07**: The disputed VDP2 cycle-pattern claim is rechecked against the best primary source reachable and the record states the result and its limits; profiles 3–5 behavior is unchanged.
 - [x] **VER-08**: The installed and relocated consumer can be exercised without launching any native target, with evidence marked non-canonical; the new path is reviewed for native launches before its first execution.
 
 ### Profile and CPU seam
@@ -82,8 +82,8 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 | VER-03 | Phase 19 | Complete |
 | VER-04 | Phase 19 | Complete |
 | VER-05 | Phase 19 | Complete |
-| VER-06 | Phase 19 | Pending |
-| VER-07 | Phase 19 | Pending |
+| VER-06 | Phase 19 | Complete |
+| VER-07 | Phase 19 | Complete |
 | VER-08 | Phase 19 | Complete |
 | CPU-01 | Phase 20 | Pending |
 | CPU-02 | Phase 20 | Pending |
