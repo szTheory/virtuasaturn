@@ -1,19 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: v1.3
-status: Awaiting next milestone
-stopped_at: Session resumed, proceeding to resume
-last_updated: "2026-12-01T16:45:28.025Z"
-last_activity: 2026-11-25
-last_activity_desc: Milestone v1.3 completed and archived
-state_head: 344825f0215856c8ba5e32328df76ad15ef31657
+milestone: v1.4
+milestone_name: SH-2 instruction set
+status: planning
+last_updated: "2026-12-01T17:19:10.627Z"
+last_activity: 2026-12-01
 progress:
-  total_phases: 0
-  completed_phases: 4
-  total_plans: 26
-  completed_plans: 26
-milestone_name: Guest-driven SCSP audio
-current_phase: 18
+  total_phases: 5
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -23,14 +20,16 @@ current_phase: 18
 See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [archived v1.3 requirements](milestones/v1.3-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Planning the next milestone (v1.3 complete with recorded tech debt).
+**Current focus:** v1.4 SH-2 instruction set: Phase 19 (safe verification floor).
 
 ## Current Position
 
-Phase: Milestone v1.3 complete
+Phase: 19 (Safe verification floor), 1 of 5 in v1.4, not started
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-11-25 — Milestone v1.3 completed and archived
+Status: Ready to plan (roadmap approved)
+Last activity: 2026-12-01 — v1.4 roadmap created (30/30 requirements mapped)
+
+Progress: [░░░░░░░░░░] 0%
 
 ## Boundaries
 
@@ -38,17 +37,23 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Accumulated Context
 
-- Phase order puts the stream seam, reference oracle and source/policy record (AUD-15) in Phase 15, before the engine, so wrong-expectation controls exist first.
-- Phase 15 research must resolve the SH-2 access-width conflict (p03_10 vs p01_10), behavior before the 0x0200 init write, whether slots run with the 68000 held in reset, the admitted registers and the cadence value.
+- Owner approved the v1.4 scope and roadmap on 2026-12-01: CPU route, test-only SH-2 compiler (trial passed) and headless-default check ([AUTONOMY.md](AUTONOMY.md)). Interrupts are intended next but not approved.
+- The trial compiler and the binutils tree live in ignored `build/` directories; a cleanup removes them. Rebuild steps: [COMPILER-TRIAL.md](research/v1.4-scope/COMPILER-TRIAL.md).
+- Order: floor (19), seam and oracles (20), non-control forms (21), branches and exceptions (22), proof and qualification (23). Kernels and native results come before the instructions; ORC-03/04 close in Phase 22.
+- Until Phase 19 replaces it, `workflow.test_command` is a name-based headless exclusion list. Never run `scripts/check.sh` without its headless mode (not yet added) or `ctest` on AppKit-ON trees; review new check or consumer paths for native launches before first execution.
+- Phase 20 captures the pre-change classification table and throughput baseline before the CPU moves, and ends with a measured check-time and size go/no-go.
+- Last measured budgets: sanitizer 43.38 of 58 s, installed consumer 32.26 of 40 s (above 36 s goes to the owner), copy headroom 1,866 B, builder 63,003 of 65,536 B.
+- Every phase needs an explicit security audit step. Carried debt is fixed in Phase 19, folded into a later change or accepted with triggers ([DEBT-VERIFICATION.md](research/v1.4-scope/DEBT-VERIFICATION.md)).
+- Native authority is not granted; ask only in Phase 23 on frozen sources with full terms. Delegated or unclear means headless-only.
 
 ## Next Action
 
-Scope the next milestone with `/gsd-new-milestone` (scoping protocol; owner approval required). Carry the v1.3 [audit](milestones/v1.3-MILESTONE-AUDIT.md) tech debt into scoping.
+Run v1.4 with `/gsd-autonomous` (or `/gsd-discuss-phase 19` for Phase 19 alone).
 
 ## Session Continuity
 
-**Last session:** 2026-12-01T16:45:28.012Z
-**Stopped at:** Session resumed, proceeding to resume
+**Last session:** 2026-12-01
+**Stopped at:** v1.4 milestone started and roadmap approved; Phase 19 not begun
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
 
@@ -147,4 +152,4 @@ None
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone
+- Review and approve the v1.4 roadmap, then run /gsd-discuss-phase 19

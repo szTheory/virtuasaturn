@@ -4,9 +4,17 @@
 
 VirtuaSaturn is a Sega Saturn emulator project with a portable C17 deterministic machine, explicit host boundary and evidence-backed named software profiles. The graphics profile executes bounded guest-driven normal RGB sprites, erase/draw/display ownership and atomic VDP1/NBG0 composition. Separate original diagnostic and playable guests establish public memory/state/full-frame behavior and input-driven ending/replay. Installed/relocated Release consumers and Prohibited/windowless production AppKit timer/view observations pass native and sanitizer qualification on the named macOS arm64 environment. Synthetic time and software capture do not establish Saturn hardware timing, retail boot, audio, physical input/scanout or broad compatibility. Market differentiation and LibFuturo fit remain candidates for future evidence, not established product claims.
 
-## Current Milestone
+## Current Milestone: v1.4 SH-2 instruction set
 
-None active. The next milestone is scoped under the [scoping protocol](wiki/milestone-scoping-protocol.md) and needs owner approval.
+**Goal:** Run every SH-2 integer instruction form, delayed branch and instruction exception in a new profile 6, checked against independent decode, manual-derived and compiled-C oracles.
+
+**Target features:**
+- A safe verification floor: headless checks by default, sanitizer reports that fail runs, restored size headroom and the missing security audits.
+- Profile 6, provisional until the planned interrupt milestone closes, with the CPU in its own translation unit; profiles 1–5 unchanged.
+- A local, uncommitted SH-2 C compiler used only for tests; the same C kernels must give identical results natively and on the core.
+- A headless runner and copied CPU-state query so a developer can run their own small freestanding program.
+
+**Not in this milestone:** interrupts, timing, new graphics or audio behavior, anything new in the app, retail or firmware boot. [Approved synthesis](research/v1.4-scope/SUMMARY.md) (owner, 2026-12-01).
 
 ## Completed Engineering Milestone: v1.0 Diagnostic Proof
 
@@ -98,7 +106,7 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 ### Active
 
-No active requirements; v1.3 AUD-01..15 are validated and [archived](milestones/v1.3-REQUIREMENTS.md). Next-milestone requirements are defined at scoping.
+v1.4 requirements are in [REQUIREMENTS.md](REQUIREMENTS.md). v1.3 AUD-01..15 are validated and [archived](milestones/v1.3-REQUIREMENTS.md).
 
 ### Future Direction
 
@@ -167,4 +175,4 @@ The canonical C17 machine remains separate from host clocks/files/input mapping/
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-11-25 after v1.3 milestone*
+*Last updated: 2026-12-01 at v1.4 milestone start*
