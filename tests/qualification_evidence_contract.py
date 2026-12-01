@@ -443,6 +443,21 @@ class QualificationEvidence(unittest.TestCase):
             with self.subTest(reason=reason),self.assertRaisesRegex(ValueError,reason):self.validate()
         self.report=baseline;self.write();self.validate()
 
+    def test_headless_modes_are_never_canonical_evidence(self):
+        # D-14: a headless installed report must not be accepted, or read, as canonical installed evidence.
+        self.validate()
+        for mode in ("headless","headless-sanitize"):
+            self.report["mode"]=self.marker["mode"]=mode;self.write()
+            with self.subTest(mode=mode,asked=mode),self.assertRaisesRegex(ValueError,"^evidence_schema$"):
+                installed.validate_evidence(self.build,mode,"all",invocation="b"*32)
+            with self.subTest(mode=mode,asked=self.mode),self.assertRaisesRegex(ValueError,"^evidence_invocation$"):
+                installed.validate_evidence(self.build,self.mode,"all",invocation="b"*32)
+        self.report["mode"]=self.marker["mode"]=self.mode;self.write();self.validate()
+        # The headless file names are never read: a record under them leaves the canonical names missing.
+        (self.build/"installed-consumer.json").rename(self.build/"installed-headless.json")
+        (self.build/"installed-run.json").rename(self.build/"installed-headless-run.json")
+        with self.assertRaises((ValueError,OSError)):self.validate()
+
     def test_component_and_capture_mutations(self):
         baseline=copy.deepcopy(self.components)
         changes=[("original_game",lambda c:c.update(schema_version=0),"evidence_public_pass"),
@@ -1094,6 +1109,195 @@ class NativeOptIn(unittest.TestCase):
                 (synthetic(["appkit_audio_smoke"],True),True),(dict(kind="ctestInfo",tests=[]),False)):
             with self.subTest(expected=expected),self.assertRaisesRegex(ValueError,"^native_registry$"):
                 check_native_registry(registry_,expected)
+
+
+NO_NATIVE_NAMES=("installed-headless.json","installed-headless-run.json","original-game-headless-evidence.json",
+    "installed-headless-artifacts")
+CANONICAL_NAMES=("installed-consumer.json","installed-run.json","original-game-evidence.json","installed-artifacts")
+CANONICAL_ONLY_NAMES=CANONICAL_NAMES+("appkit-evidence.json","appkit-captures")
+
+
+def check_consumer_appkit_gating(text):
+    """The copied CMake file declares VS_CONSUMER_APPKIT once, default OFF, and mentions AppKit, AVFAudio or
+    Objective-C only inside its single `if(APPLE AND VS_CONSUMER_APPKIT)` block (D-17)."""
+    declarations=re.findall(r"^option\(VS_CONSUMER_APPKIT\b[^\n]*$",text,re.M)
+    installed.require(len(declarations)==1 and declarations[0].rstrip().endswith(" OFF)") and
+        text.count("option(VS_CONSUMER_APPKIT")==1,"consumer_option_default")
+    gate="if(APPLE AND VS_CONSUMER_APPKIT)"
+    installed.require(text.count(gate)==1 and len(re.findall(r"^\s*if\(APPLE\b",text,re.M))==1,"consumer_gate_missing")
+    start=text.index(gate);end=text.index("\nendif()",start)
+    outside=(text[:start]+text[end:]).replace(declarations[0],"")
+    installed.require(re.search(r"appkit|avfaudio|objc|fobjc|\.mm?\b",outside,re.I) is None,"consumer_gate_missing")
+
+
+class NoNativeRoute(unittest.TestCase):
+    """Pure functions, static source checks and mutations for the no-native installed route (VER-08, D-14, D-17).
+    Nothing is configured, built or run, and main() is never called with --no-native."""
+    def code(self,function,*args,**kwargs):
+        with self.assertRaises(ValueError) as caught:
+            function(*args,**kwargs)
+        return str(caught.exception)
+
+    def absent(self,needle,text):
+        # A failing check names the needle only; the searched source text is never echoed.
+        self.assertTrue(needle not in text,"unexpected text: "+needle)
+
+    def present(self,needle,text):
+        self.assertTrue(needle in text,"missing text: "+needle)
+
+    def test_route_selection_flags(self):
+        for platform_name in ("darwin","linux","win32"):
+            with self.subTest(platform=platform_name):
+                self.assertEqual(self.code(installed.route_selection,platform_name,True,True),"route_flags_conflict")
+                self.assertFalse(installed.route_selection(platform_name,False,True))
+        self.assertTrue(installed.route_selection("darwin",True,False))
+        self.assertTrue(installed.route_selection("darwin",True))
+        self.assertEqual(self.code(installed.route_selection,"darwin",False,False),"native_flag_required")
+        self.assertEqual(self.code(installed.route_selection,"darwin",False),"native_flag_required")
+        for platform_name in ("linux","win32"):
+            self.assertFalse(installed.route_selection(platform_name,False,False))
+            self.assertFalse(installed.route_selection(platform_name,True,False))
+
+    def test_route_outputs_share_no_name_with_the_canonical_route(self):
+        headless=[installed.route_outputs(True,sanitize) for sanitize in (False,True)]
+        canonical=[installed.route_outputs(False,sanitize) for sanitize in (False,True)]
+        self.assertEqual([o["mode"] for o in headless],["headless","headless-sanitize"])
+        self.assertEqual([o["mode"] for o in canonical],["native","sanitize"])
+        keys=("report","marker","observation","artifacts")
+        for output in headless:
+            self.assertEqual(tuple(output[k] for k in keys),NO_NATIVE_NAMES)
+            self.assertEqual(output["unlink"],("installed-headless.json","original-game-headless-evidence.json"))
+            self.assertFalse(output["canonical"])
+        for output in canonical:
+            self.assertEqual(tuple(output[k] for k in keys),CANONICAL_NAMES)
+            self.assertEqual(set(output["unlink"]),{"installed-consumer.json","original-game-evidence.json","appkit-evidence.json"})
+            self.assertTrue(output["canonical"])
+        self.assertTrue(set(NO_NATIVE_NAMES).isdisjoint(CANONICAL_ONLY_NAMES))
+        names=lambda o:{o[k] for k in keys}|set(o["unlink"])
+        for output in headless:
+            self.assertTrue(names(output).isdisjoint(CANONICAL_ONLY_NAMES))
+        for output in canonical:
+            self.assertTrue(names(output).isdisjoint(NO_NATIVE_NAMES))
+
+    def test_cache_assertion(self):
+        installed.require_appkit_off("//note\nVS_ENABLE_APPKIT:BOOL=OFF\nOTHER:BOOL=ON\n","darwin")
+        for text in ("VS_ENABLE_APPKIT:BOOL=ON\n","","VS_ENABLE_NATIVE_TESTS:BOOL=OFF\n","//VS_ENABLE_APPKIT:BOOL=OFF\n",
+                "VS_ENABLE_APPKIT:BOOL=OFF\nVS_ENABLE_APPKIT:BOOL=ON\n","VS_ENABLE_APPKIT:BOOL=ON\nVS_ENABLE_APPKIT:BOOL=OFF\n",
+                "VS_ENABLE_APPKIT:BOOL=OFFX\n","XVS_ENABLE_APPKIT:BOOL=OFF\n","VS_ENABLE_APPKIT:STRING=OFF\n",
+                "VS_ENABLE_APPKIT:BOOL=OFF\r\n",None,b"VS_ENABLE_APPKIT:BOOL=OFF\n"):
+            with self.subTest(text=text):
+                self.assertEqual(self.code(installed.require_appkit_off,text,"darwin"),"no_native_requires_appkit_off")
+        for platform_name in ("linux","win32"):
+            installed.require_appkit_off("VS_ENABLE_APPKIT:BOOL=ON\n",platform_name)
+            installed.require_appkit_off("",platform_name)
+
+    def test_product_assertion(self):
+        compile_commands=[dict(file="/t/src/consumer.c",command="cc -DNDEBUG -c consumer.c"),
+            dict(file="/t/src/tests/original_game_contract.c",command="cc -DNDEBUG -c original_game_contract.c")]
+        links=["cc consumer.o -o installed-consumer /p/lib/libvirtuasaturn.a\n",
+            "cc game.o -o original_game_contract /p/lib/libvirtuasaturn.a -fsanitize=address,undefined\n"]
+        installed.require_no_native_products(compile_commands,links)
+        objective=dict(file="/t/src/src/host/macos/main.m",command="cc -fobjc-arc -c main.m")
+        controls=[("objective-c source",compile_commands+[objective],links),
+            ("objective-c++ source",compile_commands+[dict(file="/t/src/x.mm",command="c++ -c x.mm")],links),
+            ("objective-c language flag",compile_commands+[dict(file="/t/src/x.c",command="cc -x objective-c -c x.c")],links),
+            ("arc flag",compile_commands+[dict(file="/t/src/x.c",command="cc -fobjc-arc -c x.c")],links),
+            ("AppKit framework link",compile_commands,links+["cc a.o -framework AppKit -o a\n"]),
+            ("AVFAudio framework link",compile_commands,links+["cc a.o /System/AVFAudio.framework/AVFAudio -o a\n"]),
+            ("AppKit host library link",compile_commands,links+["cc a.o libvirtuasaturn-appkit-host.a -o a\n"]),
+            ("no compile commands",[],links),("no links",compile_commands,[]),
+            ("malformed compile entry",compile_commands+["main.m"],links),
+            ("compile entry without a file",[dict(command="cc -c x.c")],links),
+            ("compile entry without a command",[dict(file="/t/src/x.c")],links),
+            ("binary link text",compile_commands,[b"AppKit"])]
+        for label,compiled,linked in controls:
+            with self.subTest(label=label):
+                self.assertEqual(self.code(installed.require_no_native_products,compiled,linked),"no_native_product")
+
+    def test_configure_arguments_carry_the_option(self):
+        source,dest,prefix=Path("/s"),Path("/d"),Path("/p")
+        def expected(sanitize,native):
+            return ["cmake","-G","Unix Makefiles","-S","/s","-B","/d","-DCMAKE_BUILD_TYPE=Release",
+                "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON","-DVS_CONSUMER_SANITIZERS="+("ON" if sanitize else "OFF"),
+                "-DVS_CONSUMER_APPKIT="+("ON" if native else "OFF"),"-DVS_RELOCATED_PREFIX=/p",
+                "-DVirtuaSaturn_DIR=/p/lib/cmake/VirtuaSaturn","-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF",
+                "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF"]
+        for sanitize in (False,True):
+            for native in (False,True):
+                with self.subTest(sanitize=sanitize,native=native):
+                    self.assertEqual(installed.configure_arguments(source,dest,prefix,sanitize,native),expected(sanitize,native))
+        self.assertEqual(sum(a.startswith("-DVS_CONSUMER_APPKIT=") for a in
+            installed.configure_arguments(source,dest,prefix,True,False)),1)
+        main=inspect.getsource(installed.main)
+        # Every probe and the restored-package build go through the one helper, which is the only configure.
+        self.assertEqual(main.count("configure_arguments("),1)
+        self.assertIsNotNone(re.search(r"configure_arguments\([^)]*\bnative\)",main))
+        self.absent('"-S"',main)
+        self.absent("VS_CONSUMER_APPKIT",main)
+
+    def test_run_path_uses_one_native_predicate(self):
+        source=inspect.getsource(installed.main)
+        run_path=source[source.index("start=time.monotonic()"):]
+        self.absent("sys.platform",run_path)
+        self.assertGreaterEqual(len(re.findall(r"\bnative\b",run_path)),3)
+        self.assertIsNotNone(re.search(r"native\s*=\s*route_selection\(",source))
+        self.absent('"darwin"',run_path)
+
+    def test_assertions_precede_the_first_write_and_the_first_built_binary(self):
+        source=inspect.getsource(installed.main)
+        self.assertEqual((source.count("require_appkit_off("),source.count("require_no_native_products(")),(1,1))
+        cache=source.index("require_appkit_off(")
+        self.assertLess(source.index("route_selection("),cache)
+        self.present("args.no_native",source[source.index("route_selection("):cache])
+        for write in (".write_text(",".unlink(",".mkdir(","publish_regular(","admit_copy(","shutil."):
+            with self.subTest(write=write):
+                self.assertGreater(source.index(write),cache)
+        products=source.index("require_no_native_products(")
+        self.present("args.no_native",source[products-120:products])
+        self.assertGreater(products,source.index('run("build"'))
+        self.assertGreater(products,source.index('"target_link_inputs"'))
+        first_binary=source.index('report["graphics_public"] = graphics_public(')
+        self.assertLess(products,first_binary)
+        for later in ('report["audio_public"] = audio_public(',"original_game_record.py",'run("execute"'):
+            with self.subTest(later=later):
+                self.assertGreater(source.index(later),products)
+
+    def test_main_never_names_an_output_file_it_must_not_write(self):
+        source=inspect.getsource(installed.main)
+        for name in CANONICAL_NAMES+NO_NATIVE_NAMES:
+            with self.subTest(name=name):
+                self.absent(name,source)
+        for name in CANONICAL_NAMES+NO_NATIVE_NAMES:
+            with self.subTest(route_outputs=name):
+                self.present(name,inspect.getsource(installed.route_outputs))
+
+    def test_no_native_record_is_marked_non_canonical(self):
+        self.assertEqual(tuple(installed.NO_NATIVE_NOT_RUN),("appkit_copy_controls","virtuasaturn-appkit",
+            "appkit_background_smoke","appkit_background_observation"))
+        source=inspect.getsource(installed.main)
+        self.assertIsNotNone(re.search(r"if args\.no_native:\s*\n\s*report\.update\(canonical=False,not_run=",source))
+
+    def test_copied_cmake_gating_and_mutations(self):
+        text=(installed.ROOT/"tests/installed/CMakeLists.txt").read_text()
+        check_consumer_appkit_gating(text)
+        gate="if(APPLE AND VS_CONSUMER_APPKIT)"
+        declaration=re.search(r"^option\(VS_CONSUMER_APPKIT[^\n]*\n",text,re.M)
+        self.assertIsNotNone(declaration)
+        moved=text.replace(gate+"\n    enable_language(OBJC)\n","enable_language(OBJC)\n"+gate+"\n")
+        controls=[("consumer_option_default",text.replace(declaration.group(0),declaration.group(0).replace(" OFF)"," ON)"))),
+            ("consumer_option_default",text.replace(declaration.group(0),"")),
+            ("consumer_option_default",text+declaration.group(0)),
+            ("consumer_gate_missing",text.replace(gate,"if(APPLE)")),
+            ("consumer_gate_missing",text.replace(gate,"if(APPLE OR VS_CONSUMER_APPKIT)")),
+            ("consumer_gate_missing",text.replace(gate,"if(VS_CONSUMER_APPKIT)")),
+            ("consumer_gate_missing",moved),
+            ("consumer_gate_missing",text+"\nif(APPLE)\n    add_executable(extra tests/appkit_background_smoke.m)\nendif()\n"),
+            ("consumer_gate_missing",text+"\nadd_executable(virtuasaturn-appkit src/host/macos/main.m)\n")]
+        self.assertNotEqual(moved,text)
+        for reason,mutated in controls:
+            with self.subTest(reason=reason):
+                self.assertNotEqual(mutated,text)
+                self.assertEqual(self.code(check_consumer_appkit_gating,mutated),reason)
 
 
 class SanitizerEnvironmentAndStageCodes(unittest.TestCase):
