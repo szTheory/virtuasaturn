@@ -650,6 +650,57 @@ class ResourceLockGroups(unittest.TestCase):
         self.assertEqual(check_lock_groups(registry),locks)
 
 
+NATIVE_GATE="APPLE AND VS_ENABLE_APPKIT AND VS_ENABLE_NATIVE_TESTS"
+GATE_EXEMPT=frozenset(("appkit_audio_runner_self_test",))
+
+
+def cmake_lines(text):
+    """Non-comment CMake lines (no comment in this file's strings contains a hash)."""
+    return [line.split("#",1)[0] for line in text.splitlines()]
+
+
+def check_native_gating(cmake_text):
+    """Source-structure check of CMakeLists.txt (D-20): the option defaults OFF and is declared once; both
+    AppKit smoke registrations and every --native token sit directly inside the exact three-part condition."""
+    lines=cmake_lines(cmake_text)
+    declared=[m.group(1) for line in lines for m in [re.match(r"\s*option\(\s*VS_ENABLE_NATIVE_TESTS\s+\"[^\"]*\"\s+(\w+)\s*\)",line)] if m]
+    installed.require(declared==["OFF"] and not any(re.match(r"\s*set\(\s*VS_ENABLE_NATIVE_TESTS\b",l) for l in lines),
+        "native_option_default")
+    stack=[];registered=set();tokens=0
+    for line in lines:
+        match=re.match(r"\s*(if|elseif|else|endif)\s*\((.*)\)\s*$",line,re.I)
+        if match:
+            word,condition=match.group(1).lower()," ".join(match.group(2).split())
+            if word=="if":stack.append(condition)
+            elif word=="elseif" and stack:stack[-1]=condition
+            elif word=="else" and stack:stack[-1]="else:"+stack[-1]
+            elif word=="endif" and stack:stack.pop()
+            continue
+        innermost=stack[-1] if stack else ""
+        test=re.match(r"\s*add_test\(\s*NAME\s+(\S+)",line)
+        if test and test.group(1).startswith("appkit_") and test.group(1) not in GATE_EXEMPT:
+            registered.add(test.group(1))
+            installed.require(innermost==NATIVE_GATE,"native_gate_missing")
+        for _ in re.finditer(r"(?<![\w-])--native(?![\w-])",line):
+            tokens+=1
+            installed.require(innermost==NATIVE_GATE,"native_gate_missing")
+    installed.require(registered>=APPKIT_TESTS and tokens>=1,"native_gate_missing")
+
+
+def check_native_registry(registry,native_expected):
+    """Unfiltered json-v1 registry: AppKit tests and the installed route's --native appear together, and only
+    when expected (macOS, AppKit ON and the native-tests option ON)."""
+    installed.require(registry.get("kind")=="ctestInfo" and isinstance(registry.get("tests"),list),"native_registry")
+    commands={t.get("name"):t.get("command") for t in registry["tests"]}
+    route=commands.get("installed_consumer")
+    installed.require(isinstance(route,list) and route,"native_registry")
+    present=APPKIT_TESTS&set(commands)
+    if native_expected:
+        installed.require(present==APPKIT_TESTS and "--native" in route,"native_registry")
+    else:
+        installed.require(not present and "--native" not in route,"native_registry")
+
+
 def headless_registry(commands=None):
     """A synthetic json-v1 registry of exactly the HEADLESS tests (explicit controlled input, nothing runs)."""
     commands=commands or {}
@@ -848,6 +899,82 @@ class LaunchRefusals(unittest.TestCase):
         self.assertGreater(source.index("build.mkdir"),source.index("native_load_refused"))
         # mkdir stays outside the guarded body so a broken refusal fails loudly instead of being recorded.
         self.assertLess(source.index("build.mkdir"),source.index("    try:\n        check_selection_sets"))
+
+
+class NativeOptIn(unittest.TestCase):
+    """The installed route refuses on macOS without --native, and CMake registers native work only on request.
+    Hermetic or read-only: nothing is built, configured with AppKit ON or run."""
+    def test_route_selection_matrix(self):
+        for platform_name in ("darwin","linux","win32"):
+            for native in (False,True):
+                if platform_name=="darwin" and not native:
+                    with self.assertRaisesRegex(ValueError,"^native_flag_required$"):
+                        installed.route_selection(platform_name,native)
+                else:
+                    installed.route_selection(platform_name,native)
+
+    def run_main(self,*argv):
+        stdout=io.StringIO();stderr=io.StringIO()
+        with patch.object(installed,"collect",side_effect=AssertionError("collect called")), \
+                patch("subprocess.Popen",side_effect=AssertionError("Popen called")), \
+                patch.object(installed.tempfile,"TemporaryDirectory",side_effect=AssertionError("temporary directory made")), \
+                patch.object(sys,"platform","darwin"), patch.object(sys,"argv",["installed_consumer.py",*argv]), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            try:
+                return installed.main(),stdout.getvalue()
+            except SystemExit as error:
+                return error.code,stdout.getvalue()
+
+    def test_macos_run_path_refuses_without_the_flag(self):
+        # Only --build-dir (a new empty directory): no consumer source or images, so even a broken
+        # refusal stops at input_arguments and writes only inside this directory.
+        with tempfile.TemporaryDirectory(dir=ARGS.build_dir) as empty:
+            code,out=self.run_main("--build-dir",empty)
+            self.assertEqual(code,2)
+            self.assertEqual(json.loads(out),dict(status="fail",failure="native_flag_required"))
+            self.assertEqual(os.listdir(empty),[])
+            self.assertEqual(self.run_main("--build-dir",empty,"--nat")[0],2)
+            self.assertEqual(os.listdir(empty),[])
+
+    def test_native_gating_source_and_mutations(self):
+        text=(installed.ROOT/"CMakeLists.txt").read_text()
+        check_native_gating(text)
+        def edit(old,new,count=1):
+            self.assertGreaterEqual(text.count(old),count,old)
+            return text.replace(old,new,1)
+        three="if(APPLE AND VS_ENABLE_APPKIT AND VS_ENABLE_NATIVE_TESTS)"
+        self.assertEqual(text.count(three),2)
+        both=text.replace(three,"if(APPLE AND VS_ENABLE_APPKIT)")
+        controls=[("native_option_default",edit('"Register native AppKit tests and run the installed route natively" OFF)',
+                '"Register native AppKit tests and run the installed route natively" ON)')),
+            ("native_option_default",text+"\noption(VS_ENABLE_NATIVE_TESTS \"again\" OFF)\n"),
+            ("native_gate_missing",edit(three,"if(APPLE AND VS_ENABLE_APPKIT)")),
+            ("native_gate_missing",both),
+            ("native_gate_missing",text[:text.rindex(three)]+"if(APPLE AND VS_ENABLE_APPKIT)"+text[text.rindex(three)+len(three):]),
+            ("native_gate_missing",edit("    # The AppKit tests start native programs: registered only when asked for (VS_ENABLE_NATIVE_TESTS).\n"
+                "    "+three+"\n        add_test(NAME appkit_background_smoke",
+                "    # moved\n    add_test(NAME appkit_background_smoke")),
+            ("native_gate_missing",text.replace("add_test(NAME installed_consumer","if(BUILD_TESTING)\n    set(X --native)\n    endif()\n    add_test(NAME installed_consumer",1))]
+        for number,(reason,mutated) in enumerate(controls):
+            with self.subTest(reason=reason,mutation=number),self.assertRaisesRegex(ValueError,"^"+reason+"$"):
+                check_native_gating(mutated)
+
+    def test_native_registry_expectation(self):
+        registry=installed.decode(listing("registry"))
+        check_native_registry(registry,native_expected())
+        route=[t for t in registry["tests"] if t["name"]=="installed_consumer"][0]
+        self.assertEqual("--native" in route["command"],native_expected())
+        def synthetic(appkit=(),flag=False):
+            tests=[dict(name="installed_consumer",command=["py","installed_consumer.py"]+(["--native"] if flag else []))]
+            tests+=[dict(name=name,command=["py"]) for name in appkit]
+            return dict(kind="ctestInfo",tests=tests)
+        check_native_registry(synthetic(),False)
+        check_native_registry(synthetic(sorted(APPKIT_TESTS),True),True)
+        for registry_,expected in ((synthetic(["appkit_audio_smoke"]),False),(synthetic(flag=True),False),
+                (synthetic(sorted(APPKIT_TESTS),True),False),(synthetic(),True),(synthetic(sorted(APPKIT_TESTS)),True),
+                (synthetic(["appkit_audio_smoke"],True),True),(dict(kind="ctestInfo",tests=[]),False)):
+            with self.subTest(expected=expected),self.assertRaisesRegex(ValueError,"^native_registry$"):
+                check_native_registry(registry_,expected)
 
 
 if __name__=="__main__":

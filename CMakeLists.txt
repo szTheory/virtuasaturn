@@ -8,6 +8,9 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 option(VS_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(VS_ENABLE_APPKIT "Build the native macOS public consumer" ON)
+# Native tests start AppKit programs: registered, and the installed route given --native, only on request
+# (scripts/check.py --native passes ON on macOS); the app and test executables still build by default.
+option(VS_ENABLE_NATIVE_TESTS "Register native AppKit tests and run the installed route natively" OFF)
 
 if(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
     add_compile_options(-Wall -Wextra -Wpedantic -Werror)
@@ -98,6 +101,10 @@ if(BUILD_TESTING)
     if(VS_ENABLE_SANITIZERS)
         set(VS_INSTALLED_MODE_ARGUMENT --sanitize)
     endif()
+    set(VS_INSTALLED_NATIVE_ARGUMENT)
+    if(APPLE AND VS_ENABLE_APPKIT AND VS_ENABLE_NATIVE_TESTS)
+        set(VS_INSTALLED_NATIVE_ARGUMENT --native)
+    endif()
     add_test(NAME installed_consumer COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer.py"
         --build-dir "${CMAKE_CURRENT_BINARY_DIR}"
@@ -105,7 +112,7 @@ if(BUILD_TESTING)
         --fixture "${CMAKE_CURRENT_BINARY_DIR}/fixtures/vdp2-frame/program.bin"
         --original-image "${CMAKE_CURRENT_BINARY_DIR}/fixtures/original-game/program.bin"
         --original-manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-game/manifest.json"
-        ${VS_INSTALLED_MODE_ARGUMENT})
+        ${VS_INSTALLED_MODE_ARGUMENT} ${VS_INSTALLED_NATIVE_ARGUMENT})
     # ctest -j lock groups (Phase 18 D-11); tests/qualification_evidence_contract.py LOCK_GROUPS
     # pins the membership. vs_build_tree: strict no-follow ancestor walks of build-tree reports
     # must not overlap the installed route or build-root temporary directories. vs_sh2_tracer:
@@ -533,6 +540,9 @@ if(BUILD_TESTING)
     if(APPLE AND VS_ENABLE_APPKIT)
         add_dependencies(appkit_host_integration original_game_fixture)
         add_dependencies(appkit_audio_smoke audio_game_fixture)
+    endif()
+    # The AppKit tests start native programs: registered only when asked for (VS_ENABLE_NATIVE_TESTS).
+    if(APPLE AND VS_ENABLE_APPKIT AND VS_ENABLE_NATIVE_TESTS)
         add_test(NAME appkit_background_smoke COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer.py"
             --build-dir "${CMAKE_CURRENT_BINARY_DIR}" --validate appkit_background ${VS_INSTALLED_MODE_ARGUMENT})

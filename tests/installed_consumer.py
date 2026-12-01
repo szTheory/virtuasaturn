@@ -636,14 +636,22 @@ def build_tools(build):
     result["cmake"]=".".join(parts)
     return result
 
+def route_selection(platform_name, native):
+    """The run path builds and launches the copied AppKit wrapper on macOS, so it needs an explicit
+    request (D-17): without --native it refuses before it writes or starts anything."""
+    if platform_name == "darwin" and not native:
+        raise ValueError("native_flag_required")
+
+
 def main():
-    parser=argparse.ArgumentParser()
+    parser=argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--build-dir",type=Path,required=True)
     parser.add_argument("--consumer-source",type=Path)
     parser.add_argument("--fixture",type=Path)
     parser.add_argument("--original-image",type=Path)
     parser.add_argument("--original-manifest",type=Path)
     parser.add_argument("--sanitize",action="store_true")
+    parser.add_argument("--native",action="store_true")
     parser.add_argument("--inventory-only",action="store_true")
     parser.add_argument("--graphics-public-only",action="store_true")
     parser.add_argument("--audio-public-only",action="store_true")
@@ -678,6 +686,11 @@ def main():
         except Exception:
             print("installed evidence validation: fail")
             return 1
+    try:
+        route_selection(sys.platform,args.native)
+    except ValueError as error:
+        print(json.dumps(dict(status="fail",failure=str(error))))
+        return 2
     start=time.monotonic()
     report=dict(schema_version=2, component="installed-route-evidence", mode=mode, run_id=uuid.uuid4().hex,owner_pid=os.getppid(),
                 invocation_id=os.environ.get("VS_CHECK_RUN_ID"),
