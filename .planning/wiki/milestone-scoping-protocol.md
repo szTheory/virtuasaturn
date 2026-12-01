@@ -18,4 +18,7 @@
 ## How v1.3 used it
 Four parallel route researchers (audio, graphics breadth, machine fidelity, boot/media), each with ratings and a strongest-case-against; synthesis recommended Audio; owner approved 2026-11-23. A dedicated cross-route adversarial reviewer and per-lens specialist agents were not used in that run; add them when the routes are closer in rating.
 
+## How v1.4 used it
+Five parallel researchers (CPU, interrupts, graphics, carried debt, product routes), then a dedicated adversarial reviewer on the draft synthesis, plus short independent checks of two load-bearing claims. The owner approved scope, a time-boxed tool trial and the safety default in one three-question gate, then the roadmap in a second; both gates marked a recommendation. Scope research stood in for the workflow's generic four-researcher step.
+
 Provenance: owner message 2026-11-23 (pasted boilerplate "general for each fan out prompt"); v1.2 precedent in [AUTONOMY.md](../AUTONOMY.md) and [research/v1.2-scope/SUMMARY.md](../research/v1.2-scope/SUMMARY.md). Confidence: high for intent; steps 1 and 11 are this agent's operationalization.

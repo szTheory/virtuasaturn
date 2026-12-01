@@ -7,5 +7,6 @@ High-signal, provenance-tagged distillations that outlive a session. Not a spec 
 | [milestone-scoping-protocol.md](milestone-scoping-protocol.md) | Standing owner-directed procedure for scoping every new milestone |
 | [rolling-priorities.md](rolling-priorities.md) | Near/mid/long-term route candidates, ordering rationale and change triggers |
 | [route-takeaways-2026-11.md](route-takeaways-2026-11.md) | Facts, gaps and unknowns found while researching the v1.3 candidate routes |
+| [route-takeaways-2026-12.md](route-takeaways-2026-12.md) | Facts, gaps and tooling lessons found while scoping v1.4 |
 
 Conventions: label each claim `[S]` source fact, `[O]` project observation, `[I]` inference/recommendation, `[U]` unknown, `[D]` owner decision. Every page ends with a Provenance line (inputs, date, confidence). Update a page in place when evidence changes and note the date; do not append duplicates. Never record protected content, private paths or credentials.

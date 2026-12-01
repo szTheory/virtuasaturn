@@ -71,6 +71,13 @@ alone does not prevent CTest from inserting an installed fixture whose copied
 consumer can launch native tests. A fixture-selection mistake is not permission
 to retry native work or renew a historical allowance.
 
+On macOS `scripts/check.sh` forces AppKit ON and runs native tests. No native
+authority is current. Until `check.sh` has an explicit headless mode and requires
+`--native` for the full check (v1.4 Phase 19), do not run `scripts/check.sh` or
+`scripts/check.py` in any form, or `ctest` on an AppKit-ON build tree, even where
+README.md describes them. Use the `workflow.test_command` value in
+`.planning/config.json`.
+
 ## Privacy and public-project boundary
 
 Keep this project self-contained. Do not copy private-workspace paths, private

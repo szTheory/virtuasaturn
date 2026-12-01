@@ -232,6 +232,14 @@ unclear answer as headless-only. Interrupts (planned v1.5) are not started or
 authorized by this approval. This adds no rights, hardware, publication,
 hosted-CI or paid-service authority.
 
+Roadmap approval, same day: asked "Approve the v1.4 roadmap? Phases: 19 safe
+checks and security audits, 20 CPU seam and comparison programs, 21 most
+instructions, 22 branches and exceptions, 23 proof and a headless runner (30
+requirements).", the owner selected **"Approve (Recommended)"**: "I commit the
+milestone start and give you the command to run it. No phase work starts yet, and
+no native app tests are authorized." The compiler trial had passed
+([record](research/v1.4-scope/COMPILER-TRIAL.md)).
+
 ## Efficiency correction — 2026-11-10
 
 After the owner questioned elapsed time beyond four hours, inspection found
