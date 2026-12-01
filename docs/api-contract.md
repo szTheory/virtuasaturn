@@ -246,6 +246,12 @@ is authoritative for source/tool/image identities, local-use provenance and
 independent pixel literals. Recognizing a register word does not imply that
 every configuration expressible by that word is renderable.
 
+Phase 19 recheck: a reread of the manual's cycle-pattern section found that the
+admitted NBG0 tuple selects two character reads where the manual lists four for
+this format, so manual review does not support it. Behavior is unchanged; see
+the [Phase 19 recheck](qualification.md#vdp2-cycle-pattern-recheck) for what
+was read, what was not and what stays unknown.
+
 The private 256 KiB VRAM window `[0x05e00000,0x05e40000)` aliases
 `[0x25e00000,0x25e40000)`; the 256-byte register window starts at
 `0x05f80000` and aliases `0x25f80000`. Guest data transfers support aligned

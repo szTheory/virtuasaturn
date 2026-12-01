@@ -303,8 +303,9 @@ format, admission and synthetic publication; the [fixture manifest](../tests/fix
 holds the original 308-byte guest's local-use provenance, offline recipe,
 identities and independent literals. The [source disposition](../.planning/milestones/v1.1-phases/07-guest-configured-vdp2-frames/07-ADVERSARIAL.md)
 records exact register facts and corrections from primary manual sections.
-Manual semantic source review supports the chosen tuple; it does not qualify
-the implementation against console hardware.
+Manual review of the cycle-pattern section does not support the chosen tuple
+for this format; the [Phase 19 recheck](#vdp2-cycle-pattern-recheck) records
+why, and the tuple does not qualify the implementation against console hardware.
 
 Fresh `./scripts/check.sh` and `./scripts/check.sh --sanitize` passed after the
 installed consumer changes. Native configure/build/CTest took
@@ -1313,3 +1314,120 @@ and they keep their existing authority stops.
 **Not run.** No foreground diagnostic ran. Beyond the one owner-approved N-a
 renewal, nothing was rerun. Every Phase 18 native allowance is now consumed,
 so further native work needs a new owner decision.
+
+## Phase 19 safe verification floor delta
+
+This additive delta closes Phase 19. It records the phase-end headless runs,
+the four retroactive audits of Phases 15-18 and a recheck of one source claim
+about the admitted VDP2 tuple. It claims nothing native, nothing canonical and
+nothing about hardware.
+
+### VDP2 cycle-pattern recheck
+
+Provenance and limits. The reading was made during Phase 19 research on
+2026-12-01; this section attributes it to that reading and does not claim a
+new one. Read: the Sega VDP2 User's Manual ST-58-R2-060194 scan on a
+third-party mirror (https://antime.kapsi.fi/sega/files/ST-058-R2-060194.pdf),
+section 3.3, selected printed pages 31-38, page 39 and Table 3.5 on page 40,
+viewed as page images, with the converted HTML pages p03_31 and p03_35 as a
+cross-check. Not read: other chapters, other editions, errata or bulletins.
+No hardware or emulator observation was made. No manual text is reproduced
+here beyond references and register values.
+
+Result. Table 3.3 gives four character or bitmap data reads per cycle for a
+32,768-colour normal screen at 1x, and page 33 requires the selected count to
+equal it. The admitted CYCA0L value 44EF with CYCA0U value FFFF (the NBG0
+tuple in `src/core.c`) selects two. The Phase 7 statement that two reads are
+required is therefore wrong. The sentence in the Phase 7 raw-frame section
+(section "Phase 7 guest-configured raw-frame evidence") that read "Manual
+semantic source review supports the chosen tuple; it does not qualify the
+implementation against console hardware." was wrong as a current claim. It was
+replaced in place on 2026-12-01 with a corrected statement: manual review of
+the cycle-pattern section does not support the chosen tuple for this format,
+this recheck records why, and the tuple does not qualify the implementation
+against console hardware. That is the only sentence replaced; archived
+milestone records, fixtures and every other row are unchanged.
+
+Two further points. Page 32 asks for "no access" in unneeded timings, and the
+core admits no write to the bank B cycle registers, which reset to zero.
+Whether either matters for an unused bank, and what hardware would do for the
+admitted tuple or for either point, is unknown.
+
+Unchanged. Profile 3-5 behavior, fixtures, source and archived records are
+unchanged by this recheck, which is documentation only. A compliant tuple is
+decided only for profile 6, in Phase 20.
+
+### Headless verification floor
+
+Final code. The phase-end runs below used the working tree at commit df8daaa.
+No source, test, script or CMake file changed after the reviewed launch
+commit addc747 (an empty `git diff addc747` over `scripts`, `tests`,
+`CMakeLists.txt`, `src` and `include` was checked before the runs), so the
+no-native installed observations of plan 19-06 are cited, not repeated.
+
+| Mode | Result | Selected tests | Total elapsed | CTest stage | Host load (before, after) | CTest parallel level |
+| ---- | ------ | -------------- | ------------- | ----------- | ------------------------- | -------------------- |
+| `./scripts/check.sh --headless` | pass, non-canonical | 35 | 21.54 s | 19.35 s | 24.33, 23.70 | 1 |
+| `./scripts/check.sh --headless --sanitize` | pass, non-canonical | 35 | 53.18 s | 51.10 s | 25.65, 25.18 | 1 |
+
+Each mode ran once, in the foreground, on 18 CPUs. Not run, by name, in both
+records: appkit_audio_smoke, appkit_background_smoke, installed_audio_contract,
+installed_consumer, installed_copy_contract, installed_graphics_contract and
+original_game_contract. Both elapsed times sit far inside the new 300 s
+headless-only bound. The 58 s canonical deadline per mode, the installed
+harness's 40 s internal deadline with its 45 s CTest timeout and the per-test
+bounds are unchanged. The slowest test was original_graphics_game_contract at
+3.96 s plain and 7.73 s sanitized.
+
+Headroom after the plan 19-03 and 19-04 changes: the copied installed payload
+is 215,271 bytes against its 262,144-byte aggregate cap (46,873 free), and the
+fixture builder is 51,459 bytes against its 65,536-byte cap (14,077 free).
+Neither cap was changed.
+
+Sanitizer halting. Sanitized builds now compile with `-fno-sanitize-recover=all`,
+and the plan 19-05 control built in recover mode failed with
+`halt_not_observed`, the required failure, while an output-matched CTest
+carrying the project's three failure patterns failed on a report. The control
+is a scratch project under the ignored build directory, never a registered red
+test.
+
+No-native installed route (plan 19-06). On an AppKit-OFF tree, plain mode took
+5.463 s and sanitize mode 15.539 s, both with non-canonical evidence. The route
+is not registered in CTest: the sanitize time is 0.94 s above the 14.6 s fit
+bound, so the headless set still holds 35 tests.
+
+Audits. Four independent gsd-security-auditor runs, none by an author or
+executor, read commit c25f87d (identical to the final code), and the records
+sit beside the archived plans. Every row has file:line evidence, native and
+focus rows carry retained-record labels, and every result is secured with
+`threats_open: 0` and no open high threat:
+
+| Phase | Register rows | Closed | Record |
+| ----- | ------------- | ------ | ------ |
+| 15 | 19 | 19 | [15-SECURITY.md](../.planning/milestones/v1.3-phases/15-audio-profile-stream-seam-and-oracle-provenance/15-SECURITY.md) |
+| 16 | 28 | 28 | [16-SECURITY.md](../.planning/milestones/v1.3-phases/16-scsp-pcm-slot-engine/16-SECURITY.md) |
+| 17 | 28 | 28 | [17-SECURITY.md](../.planning/milestones/v1.3-phases/17-original-audible-guest-and-headless-proof/17-SECURITY.md) |
+| 18 | 36 | 36 | [18-SECURITY.md](../.planning/milestones/v1.3-phases/18-installed-and-host-playback-qualification/18-SECURITY.md) |
+
+Phase 19's own security audit follows at the verify-time step and is not
+claimed here.
+
+Observed host load. Both runs started with the host load above the CPU count,
+and the recorded CTest parallel level was 1, so the serial argv was selected
+by incidental load. No real host load was generated for this plan. Whether the
+serial fallback holds its timing margins under heavier or varying load was not
+measured.
+
+Unobserved. These remain unobserved, and no claim is made for them:
+
+- every native and AppKit path, including the `VS_ENABLE_NATIVE_TESTS`
+  registration with AppKit ON and the tightened host-record checks;
+- behavior and timing margins under real host load (the serial fallback is
+  otherwise proven only with a simulated load value in the pure tests);
+- the installed validators, including installed_copy_contract, whose controls
+  run only in the native set;
+- Linux and LeakSanitizer;
+- canonical evidence, which remains bound to the v1.3 sources.
+
+Headless results are non-canonical: they replace no canonical record and close
+no native claim.
