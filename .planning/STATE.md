@@ -4,17 +4,17 @@ milestone: v1.4
 milestone_name: SH-2 instruction set
 current_phase: 19
 current_phase_name: Safe verification floor
-status: planning
-stopped_at: v1.4 milestone started and roadmap approved; Phase 19 not begun
-last_updated: "2026-12-01T20:04:02.551Z"
+status: executing
+stopped_at: Completed 19-01-PLAN.md
+last_updated: "2026-12-01T20:12:04.734Z"
 last_activity: 2026-12-01
-last_activity_desc: v1.4 roadmap created (30/30 requirements mapped)
-state_head: 5ce8188375f9232f243c6b3985aabe9ec6fc391f
+last_activity_desc: Phase 19 execution started
+state_head: 10e458329f7aa75abe3bed42ec1c7dec0200069f
 progress:
   total_phases: 5
   completed_phases: 0
   total_plans: 7
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -25,14 +25,14 @@ progress:
 See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [archived v1.3 requirements](milestones/v1.3-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** v1.4 SH-2 instruction set: Phase 19 (safe verification floor).
+**Current focus:** Phase 19 — Safe verification floor
 
 ## Current Position
 
-Phase: 19 (Safe verification floor) — READY TO EXECUTE
-Plan: —
-Status: Ready to plan (roadmap approved)
-Last activity: 2026-12-01 — v1.4 roadmap created (30/30 requirements mapped)
+Phase: 19 (Safe verification floor) — EXECUTING
+Plan: 2 of 7
+Status: Ready to execute
+Last activity: 2026-12-01 — Phase 19 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -57,8 +57,9 @@ Run v1.4 with `/gsd-autonomous` (or `/gsd-discuss-phase 19` for Phase 19 alone).
 
 ## Session Continuity
 
-**Last session:** 2026-12-01
-**Stopped at:** v1.4 milestone started and roadmap approved; Phase 19 not begun
+**Last session:** 2026-12-01T20:12:04.705Z
+**Stopped at:** Completed 19-01-PLAN.md
+**Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
 
@@ -92,6 +93,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 | Phase 18 P06 | 8 min | 3 tasks | 8 files |
 | Phase 18 P07 | 13 min | 2 tasks | 7 files |
 | Phase 18 P08 | 7 min | 2 tasks | 5 files |
+| Phase 19 P01 | 25min | 2 tasks | 5 files |
 
 ## Decisions
 
@@ -151,6 +153,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 18]: 18-07: N-c 21.31 s and N-d 43.38 s passed once each under 58 s (AUD-14 observed met); critical path is the vs_appkit_process chain; sanitizer installed_consumer used 32.26 of 40 s internal under -j 4 (recorded, no bound change; trigger: above 36 s goes to the owner)
 - [Phase 18]: 18-08: 18-VALIDATION.md validated; N-a passed on its one owner-approved renewal (first run failed on a test defect, retained), N-b/N-c/N-d passed once each; AUD-14 observed met (21.31 s / 43.38 s of 58 s)
 - [Phase 18]: 18-08: v1.3 canonical records retained byte-identical in .planning/milestones/v1.3-evidence/; docs/qualification.md Phase 18 delta states speaker audibility, hardware accuracy and sound-CPU behavior unobserved
+- [Phase 19]: 19-01: refusal precedes build.mkdir and mkdir stays outside the guarded body; HEADLESS is a literal set; VS_ENABLE_NATIVE_TESTS defaults OFF and gates AppKit registration and --native
 
 ### Blockers
 None
