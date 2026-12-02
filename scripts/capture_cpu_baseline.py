@@ -243,6 +243,7 @@ def classify(args, flavor):
     capture_dir = PRE_CHANGE if (not compare and not args.probe and flavor == "public") else CURRENT
     ensure_dir(capture_dir)
     status = 0
+    equal_results = {}
     for profile in profiles:
         if args.probe:
             text_path = safe_output(os.path.join(WORK, "probe-%d.txt" % profile))
@@ -261,7 +262,13 @@ def classify(args, flavor):
                                           elapsed * WORDS / count, load1, cpus))
             continue
         verdict = "recorded"
-        if record is not None:
+        if getattr(args, "equal_to_public", False):
+            reference = os.path.join(PRE_CHANGE, "public-p%d.txt" % profile)
+            if not os.path.isfile(reference) or count != WORDS:
+                raise Failure("equality_needs_full_public_capture profile=%d" % profile)
+            verdict = "match" if sha256_file(reference) == digest else "mismatch"
+            equal_results[profile] = (verdict == "match", digest, sha256_file(reference))
+        elif record is not None:
             entry = record["profiles"][str(profile)]
             expected = entry["sha256"] if count == WORDS else entry["prefix_1024_sha256"]
             actual = digest if count == WORDS else prefix_digest(text_path)
@@ -279,8 +286,82 @@ def classify(args, flavor):
             elif compare and record is None:
                 for number, got, want in first_differences(text_path, compare):
                     print("  word_line=%d got=%s want=%s" % (number, got, want))
+            if getattr(args, "equal_to_public", False):
+                reference = os.path.join(PRE_CHANGE, "public-p%d.txt" % profile)
+                for number, got, want in first_differences(text_path, reference):
+                    print("  word_line=%d whitebox=%s public=%s" % (number, got, want))
         _ = hist
+    if getattr(args, "equal_to_public", False) and status == 0 and not sanitize \
+            and sorted(equal_results) == list(PROFILES):
+        write_equality_stamp(equal_results)
     return status
+
+
+def source_hashes():
+    return {"src/core.c": sha256_file(os.path.join(ROOT, "src", "core.c")),
+            "src/scsp.c": sha256_file(os.path.join(ROOT, "src", "scsp.c"))}
+
+
+def write_equality_stamp(results):
+    code, commit = git_output("rev-parse", "HEAD")
+    stamp = {"source_commit": commit, "source_sha256": source_hashes(),
+             "profiles": {str(p): {"equal": r[0], "whitebox_sha256": r[1], "public_sha256": r[2]}
+                          for p, r in sorted(results.items())}}
+    with open(safe_output(EQUALITY_STAMP), "w", encoding="utf-8") as handle:
+        json.dump(stamp, handle, indent=1, sort_keys=True)
+        handle.write("\n")
+    print("equality_stamp written profiles=5")
+
+
+def record_classification():
+    """The only mode that writes the committed classification record."""
+    require_unmoved_tree()
+    if os.path.exists(CLASSIFICATION_JSON):
+        raise Failure("record_exists classification.json already committed")
+    if not os.path.isfile(EQUALITY_STAMP):
+        raise Failure("equality_stamp_missing run classify-whitebox --all-profiles --equal-to-public")
+    stamp = read_json(EQUALITY_STAMP)
+    code, commit = git_output("rev-parse", "HEAD")
+    if stamp["source_commit"] != commit or stamp["source_sha256"] != source_hashes():
+        raise Failure("equality_stamp_stale")
+    profiles = {}
+    for profile in PROFILES:
+        entry = stamp["profiles"].get(str(profile))
+        text_path = os.path.join(PRE_CHANGE, "public-p%d.txt" % profile)
+        if not entry or not entry["equal"] or entry["public_sha256"] != entry["whitebox_sha256"]:
+            raise Failure("equality_not_proven profile=%d" % profile)
+        if sha256_file(text_path) != entry["public_sha256"]:
+            raise Failure("pre_change_text_changed profile=%d" % profile)
+        lines, hist = histogram(text_path)
+        if lines != WORDS:
+            raise Failure("line_count profile=%d" % profile)
+        profiles[str(profile)] = {"loader": LOADERS[profile], "line_count": lines,
+                                  "sha256": entry["public_sha256"], "classes": hist,
+                                  "prefix_1024_sha256": prefix_digest(text_path)}
+    record = {
+        "schema_version": 1,
+        "scope": "per-profile classification of all 65536 instruction words on the unmoved "
+                 "tree; digests of canonical text only, no firmware or game data",
+        "source_commit": commit,
+        "source_sha256": source_hashes(),
+        "image": {"words": ["w", "0x0009", "0x0009", "0x001b"], "advance_budget_ticks": 4,
+                  "profile_2": "image padded with 0x0009 to 128 bytes, master entry 0, slave "
+                               "entry 64 parked on the NOP padding, master word only varied",
+                  "profiles_3_to_5": "vs_instance_load_direct at 0x06004000",
+                  "profile_1": "vs_instance_load at address 0 entry 0"},
+        "line_format": "profile word load advance stop ticks instructions fault_kind pc opcode "
+                       "address pc_valid opcode_valid address_valid cpu cpu_valid",
+        "public_and_whitebox_digests_equal": True,
+        "statement": "The public-API and white-box sweeps produced byte-identical text for "
+                     "every profile on this tree.",
+        "profiles": profiles,
+    }
+    ensure_dir(FIXTURES)
+    with open(safe_output(CLASSIFICATION_JSON), "w", encoding="utf-8") as handle:
+        json.dump(record, handle, indent=1, sort_keys=True)
+        handle.write("\n")
+    print("record written %s bytes=%d" % ("classification.json", os.path.getsize(CLASSIFICATION_JSON)))
+    return 0
 
 
 def build_parser():
@@ -297,6 +378,8 @@ def build_parser():
             item.add_argument("--probe", action="store_true")
         else:
             item.add_argument("--sanitize", action="store_true")
+            item.add_argument("--equal-to-public", action="store_true")
+    sub.add_parser("record-classification")
     return parser
 
 
@@ -307,6 +390,8 @@ def main(argv):
     if args.command == "classify-whitebox":
         args.probe = False
         return classify(args, "whitebox")
+    if args.command == "record-classification":
+        return record_classification()
     raise Failure("usage unknown command")
 
 

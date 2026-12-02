@@ -1,0 +1,88 @@
+{
+ "image": {
+  "advance_budget_ticks": 4,
+  "profile_1": "vs_instance_load at address 0 entry 0",
+  "profile_2": "image padded with 0x0009 to 128 bytes, master entry 0, slave entry 64 parked on the NOP padding, master word only varied",
+  "profiles_3_to_5": "vs_instance_load_direct at 0x06004000",
+  "words": [
+   "w",
+   "0x0009",
+   "0x0009",
+   "0x001b"
+  ]
+ },
+ "line_format": "profile word load advance stop ticks instructions fault_kind pc opcode address pc_valid opcode_valid address_valid cpu cpu_valid",
+ "profiles": {
+  "1": {
+   "classes": {
+    "load0_adv0_stop2_fault0": 8706,
+    "load0_adv0_stop3_fault5": 56830
+   },
+   "line_count": 65536,
+   "loader": "vs_instance_load",
+   "prefix_1024_sha256": "1131e7bddeaf78dd967487fd974e08a146c4c1ff106b4747b0d95eed624bb47b",
+   "sha256": "0d58ee2004dce1a3d172faeeacb8114107f87afa8c20ab7351e104352604395c"
+  },
+  "2": {
+   "classes": {
+    "load0_adv0_stop0_fault0": 13058,
+    "load0_adv0_stop3_fault5": 52478
+   },
+   "line_count": 65536,
+   "loader": "vs_instance_load_shared",
+   "prefix_1024_sha256": "fb9fe8f30c636fb8282bd04d7663bc235e8f8f822f19af39d3b13e35050c53e3",
+   "sha256": "be03c4236a6f4bd5f98269dd4131af4463f1fffed3392565d7a5def2e80e47e8"
+  },
+  "3": {
+   "classes": {
+    "load0_adv0_stop0_fault0": 5,
+    "load0_adv0_stop2_fault0": 17929,
+    "load0_adv0_stop3_fault2": 17,
+    "load0_adv0_stop3_fault4": 1536,
+    "load0_adv0_stop3_fault5": 45488,
+    "load0_adv0_stop3_fault7": 561
+   },
+   "line_count": 65536,
+   "loader": "vs_instance_load_direct",
+   "prefix_1024_sha256": "3ccf9140f14172a22cb0b9fda0d7151aa5f8ef74d811ce72651042125ed8d963",
+   "sha256": "220ac6406cf0e690bae1ff6fbbf346cd2957b7ef49fa1c02f5fc503bf74cf76d"
+  },
+  "4": {
+   "classes": {
+    "load0_adv0_stop0_fault0": 5,
+    "load0_adv0_stop2_fault0": 17929,
+    "load0_adv0_stop3_fault2": 17,
+    "load0_adv0_stop3_fault4": 1536,
+    "load0_adv0_stop3_fault5": 45488,
+    "load0_adv0_stop3_fault7": 561
+   },
+   "line_count": 65536,
+   "loader": "vs_instance_load_direct",
+   "prefix_1024_sha256": "92a6bca4d6c5dc08372e5efe994b0d8462e9433847fb65fe291bcb62ec9cbbc3",
+   "sha256": "a721588e846f5c6abbd4fca66cd8838acf383136ab5dc762a67fe6ab44b5f0ff"
+  },
+  "5": {
+   "classes": {
+    "load0_adv0_stop0_fault0": 5,
+    "load0_adv0_stop2_fault0": 17929,
+    "load0_adv0_stop3_fault2": 17,
+    "load0_adv0_stop3_fault4": 1536,
+    "load0_adv0_stop3_fault5": 45488,
+    "load0_adv0_stop3_fault7": 561
+   },
+   "line_count": 65536,
+   "loader": "vs_instance_load_direct",
+   "prefix_1024_sha256": "bf247489b0836d9f4da04834da17f620ca8e36697f47c418742c28ca860e0ff3",
+   "sha256": "0352a542217f2abb6569f713c4f730abd841dd0205c4a7e2a88415527ee8060e"
+  }
+ },
+ "public_and_whitebox_digests_equal": true,
+ "schema_version": 1,
+ "scope": "per-profile classification of all 65536 instruction words on the unmoved tree; digests of canonical text only, no firmware or game data",
+ "source_commit": "91a5c726920e86f5def4e20fd23e84c1f721898a",
+ "source_sha256": {
+  "src/core.c": "684b9d6d5f11799879c113a8cec7aaf2de361feb1c8dd71939c9d709a93f624f",
+  "src/scsp.c": "619b9b828d42e918c3962a24c852ead895ccaa0b617413dbdeef25cafd4c10ba"
+ },
+ "statement": "The public-API and white-box sweeps produced byte-identical text for every profile on this tree."
+}
