@@ -105,10 +105,17 @@ static int is_audio_profile(vs_profile_id profile_id)
     return profile_id == VS_PROFILE_DIRECT_LOAD_AUDIO;
 }
 
+/* Profile 6 is provisional and built on profile 4: every graphics path, no audio. */
+static int is_sh2_profile(vs_profile_id profile_id)
+{
+    return profile_id == VS_PROFILE_DIRECT_LOAD_SH2;
+}
+
 /* Profile 5 is profile 4 plus the SCSP stream seam, so it shares every graphics path. */
 static int is_graphics_profile(vs_profile_id profile_id)
 {
-    return profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS || is_audio_profile(profile_id);
+    return profile_id == VS_PROFILE_DIRECT_LOAD_GRAPHICS || is_audio_profile(profile_id) ||
+           is_sh2_profile(profile_id);
 }
 
 static int is_direct_load_profile(vs_profile_id profile_id)
@@ -320,6 +327,15 @@ static uint16_t vdp2_register_word(const vs_instance *instance, size_t offset)
     return read_u16_be(instance->vdp2_registers + offset);
 }
 
+/* Profile 6 cycle tuple: derived from the primary VDP2 manual tables, recorded in
+ * docs/qualification.md "Profile 6 cycle tuple decision" (Result A). Four NBG0 bitmap
+ * reads in T0-T3, no access in T4-T7, and bank B set to no access (offsets 018 and 01A,
+ * writable for profile 6 only). Profiles 3-5 keep 44EF/FFFF. */
+#define VDP2_P6_CYCA0L UINT16_C(0x4444)
+#define VDP2_P6_CYCA0U UINT16_C(0xffff)
+#define VDP2_P6_CYCB0L UINT16_C(0xffff)
+#define VDP2_P6_CYCB0U UINT16_C(0xffff)
+
 static int vdp2_configuration_admitted(const vs_instance *instance)
 {
     static const struct {
@@ -344,10 +360,19 @@ static int vdp2_configuration_admitted(const vs_instance *instance)
         {0x0f8U, UINT16_C(0x0001)}  /* PRINA: NBG0 priority */
     };
 
+    const int profile6 = is_sh2_profile(instance->profile_id);
+
     for (size_t index = 0U; index < sizeof(expected) / sizeof(expected[0]); ++index) {
-        if (vdp2_register_word(instance, expected[index].offset) != expected[index].value) {
+        uint16_t want = expected[index].value;
+        if (profile6 && expected[index].offset == 0x010U) want = VDP2_P6_CYCA0L;
+        if (profile6 && expected[index].offset == 0x012U) want = VDP2_P6_CYCA0U;
+        if (vdp2_register_word(instance, expected[index].offset) != want) {
             return 0;
         }
+    }
+    if (profile6 && (vdp2_register_word(instance, 0x018U) != VDP2_P6_CYCB0L ||
+                     vdp2_register_word(instance, 0x01aU) != VDP2_P6_CYCB0U)) {
+        return 0;
     }
     return 1;
 }
@@ -525,8 +550,12 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
         out_info->media = "bounded copied authored blocks through native API; no guest CD device or disc boot";
     } else if (is_direct_load_profile(profile_id)) {
         out_info->name = profile_id == VS_PROFILE_DIRECT_LOAD ? "direct-load-sh2-tracer" :
+            is_sh2_profile(profile_id) ? "direct-load-sh2-provisional" :
             is_audio_profile(profile_id) ? "direct-load-scsp-audio" : "direct-load-vdp1-graphics";
-        out_info->machine = is_audio_profile(profile_id) ?
+        out_info->machine = is_sh2_profile(profile_id) ?
+            "Sega Saturn target; provisional master SH-2 profile built on profile 4; graphics, no audio; "
+            "interrupts and timing unavailable; hardware unqualified" :
+            is_audio_profile(profile_id) ?
             "Sega Saturn target; master SH-2 instruction subset; main-side SCSP PCM seam with the "
             "68000 held in reset (documented-capability-only); hardware unqualified" :
             "Sega Saturn target; master SH-2 instruction subset; hardware unqualified";
@@ -865,6 +894,10 @@ static int vdp2_register_write_mask(const vs_instance *m, size_t offset, uint16_
     switch (offset) {
     case 0x000U: *out_mask = UINT16_C(0x81f7); return 1; /* TVMD */
     case 0x00eU: *out_mask = UINT16_C(0xb3ff); return 1; /* RAMCTL */
+    case 0x018U: /* fall through */
+    case 0x01aU: /* CYCB0L/U: writable for profile 6 only (see VDP2_P6_CYCB0L) */
+        if (!is_sh2_profile(m->profile_id)) return 0;
+        *out_mask = UINT16_C(0xffff); return 1;
     case 0x010U: /* fall through */
     case 0x012U: *out_mask = UINT16_C(0xffff); return 1; /* CYCA0L/U */
     case 0x020U: *out_mask = UINT16_C(0x1f3f); return 1; /* BGON */

@@ -140,7 +140,10 @@ typedef enum {
     VS_PROFILE_SHARED_DIAGNOSTIC = 2,
     VS_PROFILE_DIRECT_LOAD = 3,
     VS_PROFILE_DIRECT_LOAD_GRAPHICS = 4,
-    VS_PROFILE_DIRECT_LOAD_AUDIO = 5
+    VS_PROFILE_DIRECT_LOAD_AUDIO = 5,
+    /* Provisional: built on profile 4 (graphics, no audio); interrupts and
+     * timing are unavailable and the hardware is unqualified. */
+    VS_PROFILE_DIRECT_LOAD_SH2 = 6
 } vs_profile_id;
 
 typedef enum { VS_GRAPHICS_STAGE_BASELINE = 0, VS_GRAPHICS_STAGE_DRAWING = 1,

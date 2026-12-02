@@ -1,0 +1,284 @@
+/* Public-consumer contract for provisional profile 6 (direct-load-sh2-provisional).
+ * Profile 6 is profile 4 minus nothing for graphics and no audio; its VDP2 cycle
+ * tuple is the one recorded in docs/qualification.md "Profile 6 cycle tuple
+ * decision" (CYCA0L 4444, CYCA0U FFFF, CYCB0L/U FFFF). Public API only. */
+#include "virtuasaturn/core.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define CHECK(c) do { if (!(c)) { fprintf(stderr, "profile6_contract:%d: %s\n", __LINE__, #c); return 0; } } while (0)
+#define P6_BASE UINT32_C(0x06004000)
+#define P6_FRAME_BYTES (320U * 224U * 2U)
+
+typedef struct {
+    int stop;
+    int fault;
+    vs_status frame;
+} p6_outcome;
+
+static int p6_same(const char *actual, const char *expected)
+{
+    return actual != NULL && strcmp(actual, expected) == 0;
+}
+
+static int p6_metadata(void)
+{
+    vs_profile_info p6, p4;
+    vs_graphics_profile_info g6, g4;
+    vs_video_capability_info v6, v4;
+    vs_audio_capability_info a6, a4;
+
+    CHECK(VS_PROFILE_DIRECT_LOAD_SH2 == 6);
+    CHECK(vs_profile_get(VS_PROFILE_DIRECT_LOAD_SH2, &p6) == VS_OK);
+    CHECK(vs_profile_get(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &p4) == VS_OK);
+    CHECK(p6_same(p6.name, "direct-load-sh2-provisional"));
+    CHECK(p6_same(p6.machine,
+                  "Sega Saturn target; provisional master SH-2 profile built on profile 4; graphics, "
+                  "no audio; interrupts and timing unavailable; hardware unqualified"));
+    CHECK(p6_same(p6.revision, p4.revision) && p6_same(p6.area, p4.area) &&
+          p6_same(p6.video_timing, p4.video_timing) && p6_same(p6.boot_route, p4.boot_route) &&
+          p6_same(p6.media, p4.media) && p6_same(p6.peripherals, p4.peripherals));
+    CHECK(!p6.retail_ipl_available && !p6.firmware_boot_available && !p6.disc_boot_available);
+
+    CHECK(vs_graphics_profile_get(VS_PROFILE_DIRECT_LOAD_SH2, &g6) == VS_OK);
+    CHECK(vs_graphics_profile_get(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &g4) == VS_OK);
+    CHECK(g6.audio_available == 0 && g6.interrupts_available == 0 && g6.hardware_timing_qualified == 0);
+    CHECK(g6.retail_ipl_available == 0 && g6.firmware_boot_available == 0 && g6.disc_boot_available == 0);
+    CHECK(g6.stage == g4.stage && g6.time_policy == g4.time_policy && g6.order_policy == g4.order_policy &&
+          g6.memory_policy == g4.memory_policy && g6.register_policy == g4.register_policy);
+    CHECK(g6.drawing_implemented == g4.drawing_implemented &&
+          g6.composition_implemented == g4.composition_implemented &&
+          g6.eventual_video_format == g4.eventual_video_format);
+    CHECK(g6.surface_width == g4.surface_width && g6.surface_height == g4.surface_height &&
+          g6.visible_width == g4.visible_width && g6.visible_height == g4.visible_height);
+    CHECK(g6.ticks_per_call == g4.ticks_per_call && g6.cpu_attempts_per_tick == g4.cpu_attempts_per_tick &&
+          g6.device_units_per_tick == g4.device_units_per_tick &&
+          g6.device_units_per_call == g4.device_units_per_call &&
+          g6.units_per_transaction == g4.units_per_transaction);
+
+    CHECK(vs_video_capability(VS_PROFILE_DIRECT_LOAD_SH2, &v6) == VS_OK);
+    CHECK(vs_video_capability(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &v4) == VS_OK);
+    CHECK(v6.available == v4.available && v6.format == v4.format && v6.width == v4.width &&
+          v6.height == v4.height && v6.available == 1);
+    CHECK(vs_audio_capability(VS_PROFILE_DIRECT_LOAD_SH2, &a6) == VS_OK);
+    CHECK(vs_audio_capability(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &a4) == VS_OK);
+    CHECK(a6.available == 0 && a6.format == VS_AUDIO_FORMAT_NONE && a6.channels == a4.channels &&
+          a6.cadence_numerator == a4.cadence_numerator && a6.cadence_denominator == a4.cadence_denominator);
+    return 1;
+}
+
+static int p6_unknown_ids(void)
+{
+    const vs_profile_id ids[] = {(vs_profile_id)7, (vs_profile_id)99};
+    for (size_t i = 0; i < sizeof ids / sizeof ids[0]; ++i) {
+        vs_profile_info info, info_sentinel;
+        vs_graphics_profile_info graphics, graphics_sentinel;
+        vs_video_capability_info video, video_sentinel;
+        vs_audio_capability_info audio, audio_sentinel;
+        vs_instance *slot = (vs_instance *)(void *)&info;
+        memset(&info, 0xa5, sizeof info); memcpy(&info_sentinel, &info, sizeof info);
+        memset(&graphics, 0xa5, sizeof graphics); memcpy(&graphics_sentinel, &graphics, sizeof graphics);
+        memset(&video, 0xa5, sizeof video); memcpy(&video_sentinel, &video, sizeof video);
+        memset(&audio, 0xa5, sizeof audio); memcpy(&audio_sentinel, &audio, sizeof audio);
+        CHECK(vs_profile_get(ids[i], &info) == VS_UNSUPPORTED && memcmp(&info, &info_sentinel, sizeof info) == 0);
+        CHECK(vs_graphics_profile_get(ids[i], &graphics) == VS_UNSUPPORTED &&
+              memcmp(&graphics, &graphics_sentinel, sizeof graphics) == 0);
+        CHECK(vs_video_capability(ids[i], &video) == VS_UNSUPPORTED &&
+              memcmp(&video, &video_sentinel, sizeof video) == 0);
+        CHECK(vs_audio_capability(ids[i], &audio) == VS_UNSUPPORTED &&
+              memcmp(&audio, &audio_sentinel, sizeof audio) == 0);
+        slot = NULL;
+        CHECK(vs_instance_create(ids[i], &slot) == VS_UNSUPPORTED && slot == NULL);
+    }
+    return 1;
+}
+
+/* Run one word followed by SLEEP and capture the observable result. */
+static int p6_run_word(vs_profile_id profile, uint16_t word, vs_advance_result *out)
+{
+    const uint8_t image[] = {(uint8_t)(word >> 8), (uint8_t)word, 0x00, 0x1b};
+    vs_instance *m = NULL;
+    CHECK(vs_instance_create(profile, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, sizeof image, P6_BASE, P6_BASE) == VS_OK);
+    CHECK(vs_instance_advance(m, 256, out) == VS_OK);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+static int p6_lifecycle(void)
+{
+    /* Literal MOV.L destination; MOV #42; MOV.B; SLEEP; destination literal. */
+    const uint8_t image[] = {0xd1, 1, 0xe0, 0x2a, 0x21, 0, 0, 0x1b, 6, 2, 0, 0};
+    const uint16_t words[] = {0x0009, 0x0008, 0x0018, 0x6013, 0xe105, 0x7101, 0x4000, 0x0000, 0xffff};
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info work;
+    vs_audio_read_info audio_info, audio_sentinel;
+    int16_t samples[8];
+    uint8_t marker = 0;
+
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, sizeof image, P6_BASE, P6_BASE) == VS_OK);
+    CHECK(vs_instance_advance(m, 4096, &r) == VS_OK && r.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(vs_instance_read_memory(m, UINT32_C(0x06020000), &marker, 1) == VS_OK && marker == 42);
+    CHECK(vs_instance_graphics_work_get(m, &work) == VS_OK && work.job == VS_GRAPHICS_JOB_IDLE);
+    CHECK(vs_instance_graphics_work_get(m, NULL) == VS_INVALID_ARGUMENT);
+
+    memset(&audio_info, 0xa5, sizeof audio_info); memcpy(&audio_sentinel, &audio_info, sizeof audio_info);
+    memset(samples, 0x5a, sizeof samples);
+    CHECK(vs_instance_audio_read(m, samples, 2, &audio_info) == VS_UNSUPPORTED &&
+          memcmp(&audio_info, &audio_sentinel, sizeof audio_info) == 0 && samples[0] == 0x5a5a);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &m) == VS_OK);
+    memset(&audio_info, 0xa5, sizeof audio_info);
+    CHECK(vs_instance_audio_read(m, samples, 2, &audio_info) == VS_UNSUPPORTED &&
+          memcmp(&audio_info, &audio_sentinel, sizeof audio_info) == 0);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    CHECK(vs_audio_profile_get(VS_PROFILE_DIRECT_LOAD_SH2, NULL) == VS_INVALID_ARGUMENT);
+    {
+        vs_audio_profile_info ai;
+        memset(&ai, 0xa5, sizeof ai);
+        CHECK(vs_audio_profile_get(VS_PROFILE_DIRECT_LOAD_SH2, &ai) == VS_UNSUPPORTED);
+        CHECK(vs_audio_profile_get(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &ai) == VS_UNSUPPORTED);
+    }
+
+    /* Profile 6 executes exactly what profile 4 executes. */
+    for (size_t i = 0; i < sizeof words / sizeof words[0]; ++i) {
+        vs_advance_result a, b;
+        CHECK(p6_run_word(VS_PROFILE_DIRECT_LOAD_GRAPHICS, words[i], &a));
+        CHECK(p6_run_word(VS_PROFILE_DIRECT_LOAD_SH2, words[i], &b));
+        CHECK(a.stop_reason == b.stop_reason && a.fault_kind == b.fault_kind &&
+              a.consumed_instructions == b.consumed_instructions && a.total_instructions == b.total_instructions &&
+              a.total_ticks == b.total_ticks && a.consumed_ticks == b.consumed_ticks);
+    }
+    return 1;
+}
+
+/* Guest builder (own copy of the helper in graphics_profile_contract.c). */
+static uint8_t p6_guest[65536];
+static size_t p6_gp;
+static void p6_op(uint16_t value) { p6_guest[p6_gp++] = (uint8_t)(value >> 8); p6_guest[p6_gp++] = (uint8_t)value; }
+static void p6_imm(unsigned reg, uint32_t value)
+{
+    if (p6_gp & 3U) p6_op(9);
+    p6_op((uint16_t)(0xd000U | (reg << 8) | 1));
+    p6_op(0xa003); p6_op(9); p6_op(9);
+    p6_op((uint16_t)(value >> 16)); p6_op((uint16_t)value);
+}
+static void p6_put(uint32_t address, uint32_t value, unsigned width)
+{
+    p6_imm(1, address); p6_imm(0, value); p6_op((uint16_t)(0x2100U | width));
+}
+static void p6_delay(unsigned ticks) { for (unsigned i = 0; i < ticks; ++i) p6_op(9); }
+
+/* Admitted NBG0 register set with the cycle words under test. bank_b_write: 0 none, 1 write. */
+static void p6_config(int graphics, uint16_t cyca0l, uint16_t cyca0u, int bank_b_write,
+                      uint16_t cycb0l, uint16_t cycb0u)
+{
+    /* Offsets 0xe0 and 0xf0 are sprite-control words writable on graphics profiles only. */
+    const uint16_t offsets[] = {0, 0x10, 0x12, 0x20, 0x28, 0x78, 0x7c, 0xf8, 0xe0, 0xf0};
+    const uint16_t values[] = {0x8000, cyca0l, cyca0u, 0x0101, 0x32, 1, 1, 1, 0x20, 2};
+    for (unsigned i = 0; i < (graphics ? 10U : 8U); ++i) p6_put(UINT32_C(0x05f80000) + offsets[i], values[i], 1);
+    if (bank_b_write) {
+        p6_put(UINT32_C(0x05f80018), cycb0l, 1);
+        p6_put(UINT32_C(0x05f8001a), cycb0u, 1);
+    }
+}
+
+static int p6_compose(vs_profile_id profile, uint16_t cyca0l, uint16_t cyca0u, int bank_b_write,
+                      uint16_t cycb0l, uint16_t cycb0u, p6_outcome *out)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_video_frame_info info;
+    unsigned calls = 0;
+    uint8_t copy[P6_FRAME_BYTES];
+
+    p6_gp = 0;
+    p6_config(profile != VS_PROFILE_DIRECT_LOAD, cyca0l, cyca0u, bank_b_write, cycb0l, cycb0u);
+    if (profile == VS_PROFILE_DIRECT_LOAD) {
+        p6_delay(1100); /* the profile 3 frame is published at a 1024-tick quantum */
+    } else {
+        p6_put(UINT32_C(0x05d00000), 0, 1); p6_put(UINT32_C(0x05d00006), 0x83e0, 1);
+        p6_put(UINT32_C(0x05d00008), 0, 1); p6_put(UINT32_C(0x05d0000a), 0x0200, 1);
+        p6_put(UINT32_C(0x05c00000), 0x8000, 1);
+        p6_put(UINT32_C(0x05d00004), 1, 1); p6_delay(128);
+        p6_put(UINT32_C(0x05d00002), 2, 1); p6_delay(128);
+        p6_put(UINT32_C(0x05d00002), 3, 1);
+    }
+    p6_op(0x001b);
+    CHECK(p6_gp <= sizeof p6_guest);
+    CHECK(vs_instance_create(profile, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, p6_guest, p6_gp, P6_BASE, P6_BASE) == VS_OK);
+    do {
+        CHECK(vs_instance_advance(m, 4096, &r) == VS_OK && ++calls < 100);
+    } while (r.stop_reason == VS_ADVANCE_STOP_BUDGET_EXHAUSTED);
+    memset(&info, 0, sizeof info);
+    out->stop = (int)r.stop_reason;
+    out->fault = (int)r.fault_kind;
+    out->frame = vs_instance_copy_video_frame(m, copy, sizeof copy, &info);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+static int p6_composed(const p6_outcome *o)
+{
+    return o->stop == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT && o->fault == VS_GUEST_FAULT_NONE &&
+           o->frame == VS_OK;
+}
+
+static int p6_refused_by_configuration(vs_profile_id profile, const p6_outcome *o)
+{
+    if (profile == VS_PROFILE_DIRECT_LOAD) {
+        return o->stop == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT && o->frame == VS_UNSUPPORTED;
+    }
+    return o->stop == VS_ADVANCE_STOP_GUEST_FAULT && o->fault == VS_GUEST_FAULT_GRAPHICS_CONFIGURATION;
+}
+
+static int p6_tuple_rules(void)
+{
+    const vs_profile_id legacy[] = {VS_PROFILE_DIRECT_LOAD, VS_PROFILE_DIRECT_LOAD_GRAPHICS,
+                                    VS_PROFILE_DIRECT_LOAD_AUDIO};
+    p6_outcome o;
+
+    /* Profiles 3-5 keep 44EF/FFFF and refuse the profile 6 tuple. */
+    for (size_t i = 0; i < sizeof legacy / sizeof legacy[0]; ++i) {
+        CHECK(p6_compose(legacy[i], 0x44ef, 0xffff, 0, 0, 0, &o));
+        CHECK(p6_composed(&o));
+        CHECK(p6_compose(legacy[i], 0x4444, 0xffff, 0, 0, 0, &o));
+        CHECK(p6_refused_by_configuration(legacy[i], &o));
+    }
+    /* Profile 6 refuses 44EF/FFFF, with and without the bank B words. */
+    CHECK(p6_compose(VS_PROFILE_DIRECT_LOAD_SH2, 0x44ef, 0xffff, 0, 0, 0, &o));
+    CHECK(p6_refused_by_configuration(VS_PROFILE_DIRECT_LOAD_SH2, &o));
+    CHECK(p6_compose(VS_PROFILE_DIRECT_LOAD_SH2, 0x44ef, 0xffff, 1, 0xffff, 0xffff, &o));
+    CHECK(p6_refused_by_configuration(VS_PROFILE_DIRECT_LOAD_SH2, &o));
+    /* The recorded tuple composes on profile 6. */
+    CHECK(p6_compose(VS_PROFILE_DIRECT_LOAD_SH2, 0x4444, 0xffff, 1, 0xffff, 0xffff, &o));
+    CHECK(p6_composed(&o));
+    /* Each recorded word is needed: bank B left at reset, a wrong bank B word, a wrong CYCA0U. */
+    CHECK(p6_compose(VS_PROFILE_DIRECT_LOAD_SH2, 0x4444, 0xffff, 0, 0, 0, &o));
+    CHECK(p6_refused_by_configuration(VS_PROFILE_DIRECT_LOAD_SH2, &o));
+    CHECK(p6_compose(VS_PROFILE_DIRECT_LOAD_SH2, 0x4444, 0xffff, 1, 0x0000, 0xffff, &o));
+    CHECK(p6_refused_by_configuration(VS_PROFILE_DIRECT_LOAD_SH2, &o));
+    CHECK(p6_compose(VS_PROFILE_DIRECT_LOAD_SH2, 0x4444, 0xffff, 1, 0xffff, 0xfffe, &o));
+    CHECK(p6_refused_by_configuration(VS_PROFILE_DIRECT_LOAD_SH2, &o));
+    CHECK(p6_compose(VS_PROFILE_DIRECT_LOAD_SH2, 0x4444, 0x0fff, 1, 0xffff, 0xffff, &o));
+    CHECK(p6_refused_by_configuration(VS_PROFILE_DIRECT_LOAD_SH2, &o));
+    /* The bank B write list belongs to profile 6 only: profiles 4 and 5 fault on the write. */
+    CHECK(p6_compose(VS_PROFILE_DIRECT_LOAD_GRAPHICS, 0x44ef, 0xffff, 1, 0xffff, 0xffff, &o));
+    CHECK(o.stop == VS_ADVANCE_STOP_GUEST_FAULT && o.fault != VS_GUEST_FAULT_NONE);
+    CHECK(p6_compose(VS_PROFILE_DIRECT_LOAD_AUDIO, 0x44ef, 0xffff, 1, 0xffff, 0xffff, &o));
+    CHECK(o.stop == VS_ADVANCE_STOP_GUEST_FAULT && o.fault != VS_GUEST_FAULT_NONE);
+    return 1;
+}
+
+int main(void)
+{
+    if (!p6_metadata() || !p6_unknown_ids() || !p6_lifecycle() || !p6_tuple_rules()) return 1;
+    puts("profile6_contract: ok");
+    return 0;
+}
