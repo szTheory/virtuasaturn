@@ -70,3 +70,28 @@ Exception (g): `scripts/capture_cpu_baseline.py` starts `git -C ROOT diff --quie
 
 - `host_audio_sink_contract` timeout under heavy load (see above): rerun on a quieter host.
 - The `sh2_kernel_oracle` 10 s TIMEOUT is tight under heavy host load, and the runner form is unmeasured until plan 20-08.
+
+## Phase 20 first runs (plan 20-08, authoritative record of gate first runs)
+
+Reviewed commit `5987498e663afa1cd190bb6c45a2e5d7d72d7e40`; `git diff --exit-code` over `scripts tests src include CMakeLists.txt` was empty before every run. All headless, non-canonical proxies. No window, dock icon or focus change appeared.
+
+| Run | Command | Result | Tests run | Not run | Elapsed total / ctest | Configure / build | Parallel | Load before -> after (1m) |
+|---|---|---|---|---|---|---|---|---|
+| Direct ctest | five new tests, `--fixture-exclude-any '.*'` | pass 5/5, 5.19 s | 5 | n/a | n/a | n/a | n/a | 13.7 -> 14.0 |
+| Plain 1 | `./scripts/check.sh --headless` | FAIL `required_tests_not_passed` | 40 | seven native names | 17.77 s / 14.26 s | 0.76 s / 2.63 s | 4 | 16.33 -> 14.2 |
+| Plain 2 (user-authorized rerun) | `./scripts/check.sh --headless` | pass | 40 | seven native names | 11.38 s / 6.84 s | 0.73 s / 2.57 s | 4 | 12.36 -> 13.0 |
+| Sanitize 1 | `./scripts/check.sh --headless --sanitize` | FAIL `required_tests_not_passed` | 40 | seven native names | 23.20 s / 16.66 s | 0.34 s / 6.16 s | 4 | 12.46 -> 12.05 |
+
+Failures, all timeouts or deadlines under load, none a test assertion:
+- Plain 1: `qualification_evidence_contract` 10.44 s (TIMEOUT 10 s), `sh2_kernel_oracle` 10.44 s (TIMEOUT 10 s), `headless_interaction_record` 8.40 s (`harness_error` stage `admission_controls`, `host_stage_failed`). Isolated ctest rerun of the three: pass at 9.56 s, 2.28 s, 3.67 s. `qualification_evidence_contract` has about 0.44 s margin even alone.
+- Sanitize 1: `original_graphics_game_contract` 10.13 s with empty output (existing test, 7.73 s at the Phase 19 baseline). Not rerun: the authorization covered one plain rerun and one sanitize run, and a repeat failure needs a reviewed change, not a bound change.
+
+Five new tests' elapsed times: plain 1 (0.01, 0.63, 0.67, 2.04, 10.44 s timeout), plain 2 (0.01, 0.42, 0.57, 1.72, 2.34 s, sum 5.06 s), sanitize 1 (profile6_contract 0.14, cpu_classification_sweep 1.41, sh2_decode_oracle 0.78, sh2_kernel_incomplete_control 1.46, sh2_kernel_oracle 2.40 s, sum 6.19 s). Projection recorded earlier: 5.33 s.
+
+Record: `20-FIRST-FAILING-RUNS.json` SHA-256 `3dd3e1940f6eb8d9885c769237926cf9814650e0056326e87500e059cad57ede`.
+
+SKIP observation (scratch project, absolute interpreter and script paths, SKIP_RETURN_CODE 77): `ctest -N` listed one test; the junit testcase is `notrun` with a `skipped` child, suite `skipped=1`; ctest's exit status was 0. Matches the gate's skipped-row handling (A2 settled).
+
+Second `--record-first-failure` was not run; the refusal is covered by the plan 20-07 self-test control.
+
+Unobserved: behavior on a quiet host, native timing, canonical sanitizer wall. Status: the sanitize gate did not pass; no go/no-go has been recorded.
