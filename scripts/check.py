@@ -57,6 +57,8 @@ HEADLESS={"headless_interaction_record","lifecycle_headless","headless_diagnosti
 # the 600 s GSD gate (D-18). Per-test CTest timeouts are unchanged.
 CANONICAL_DEADLINE=58
 HEADLESS_DEADLINE=300
+# D-15/WR-01: a literal set, derived from nothing. A built native executable is also any extensionless appkit_ name.
+NATIVE_COMMAND_NAMES=frozenset(("virtuasaturn-appkit","appkit_background_smoke","appkit_audio_smoke","appkit_host_runner.py"))
 # CTest parallel level, the measured `ctest_parallel` in
 # .planning/phases/18-installed-and-host-playback-qualification/evidence/headless-parallel.json
 # (RESOURCE_LOCK groups keep build-tree walkers, the SH-2 tracer fixture and AppKit processes apart).
@@ -215,13 +217,12 @@ def check_headless_selection(registry,headless=None):
         _fail(not any(str(p.get("name","")).startswith("FIXTURES_") for p in properties),"selection_fixture")
         command=test.get("command")
         _fail(isinstance(command,list) and command and all(isinstance(a,str) for a in command),"selection_command")
-        first=os.path.basename(command[0])
         bases=[os.path.basename(a) for a in command]
-        _fail(first!="virtuasaturn-appkit" and not first.startswith("appkit_"),"selection_command")
-        _fail("appkit_host_runner.py" not in bases,"selection_command")
+        _fail(not any(b in NATIVE_COMMAND_NAMES or (b.startswith("appkit_") and "." not in b) for b in bases),
+              "selection_command")
+        _fail("--native" not in command,"selection_command")
         if "installed_consumer.py" in bases:
-            _fail(("--graphics-public-only" in command or "--no-native" in command) and
-                  "--native" not in command,"selection_command")
+            _fail("--graphics-public-only" in command or "--no-native" in command,"selection_command")
         if "appkit_audio_runner.py" in bases:
             _fail("--self-test" in command,"selection_command")
 
@@ -340,6 +341,7 @@ def main():
         require(generator is not None and generator.group(1)=="Unix Makefiles","generator_identity")
         if headless:
             require(re.search(r"^VS_ENABLE_APPKIT:BOOL=OFF$",cache_text,re.MULTILINE) is not None,"headless_appkit_cache")
+            require(re.search(r"^VS_ENABLE_NATIVE_TESTS:BOOL=OFF$",cache_text,re.MULTILINE) is not None,"headless_native_tests_cache")
         report["generator"]=generator.group(1)
         compiler_files=list((build/"CMakeFiles").glob("*/CMakeCCompiler.cmake"))
         require(len(compiler_files)==1,"compiler_metadata")

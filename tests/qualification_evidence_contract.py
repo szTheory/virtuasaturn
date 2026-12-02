@@ -921,9 +921,13 @@ class HeadlessGate(unittest.TestCase):
             ("selection_command",command("media_contract",[])),
             ("selection_command",command("media_contract",["/x/virtuasaturn-appkit"])),
             ("selection_command",command("media_contract",["/x/appkit_background_smoke"])),
+            ("selection_command",command("media_contract",[sys.executable,"/x/appkit_background_smoke"])),
             ("selection_command",command("media_contract",[sys.executable,"tests/appkit_host_runner.py"])),
             ("selection_command",command("media_contract",[sys.executable,installed_script,"--build-dir","b"])),
             ("selection_command",command("media_contract",[sys.executable,installed_script,"--graphics-public-only","--native"])),
+            ("selection_command",command("media_contract",[sys.executable,installed_script,"--graphics-public-only","/x/appkit_audio_smoke"])),
+            ("selection_command",command("media_contract",[sys.executable,"tests/media_contract.py","--native"])),
+            ("selection_command",command("media_contract",[sys.executable,"tests/media_contract.py","/x/virtuasaturn-appkit"])),
             ("selection_command",command("media_contract",[sys.executable,"tests/appkit_audio_runner.py","--runner","r"]))]
         for reason,change in controls:
             registry=mutate(change)
@@ -931,6 +935,26 @@ class HeadlessGate(unittest.TestCase):
                 with self.subTest(reason=reason):
                     self.assertEqual(self.code(check_headless_selection,order,HEADLESS),reason)
         self.assertEqual(self.code(check_headless_selection,dict(headless_registry(),kind="other"),HEADLESS),"selection_kind")
+
+    def test_native_cache_assertion(self):
+        """WR-01/D-15: main asserts VS_ENABLE_NATIVE_TESTS:BOOL=OFF after the AppKit assertion, before the registry stage."""
+        source=inspect.getsource(check.main)
+        self.assertEqual(source.count("headless_native_tests_cache"),1)
+        pattern=re.search(r're\.search\(r"(\^VS_ENABLE_NATIVE_TESTS:BOOL=OFF\$)",cache_text,re\.MULTILINE\) is not None,"headless_native_tests_cache"',source)
+        self.assertIsNotNone(pattern)
+        appkit=source.index("headless_appkit_cache")
+        native=source.index("headless_native_tests_cache")
+        self.assertLess(appkit,native)
+        self.assertLess(native,source.index('run("registry"'))
+        self.assertLess(native,source.index('"selection"'))
+        self.assertLess(native,source.index('"ctest",headless_run_argv'))
+        rule=re.compile(pattern.group(1),re.MULTILINE)
+        for text in ("VS_ENABLE_NATIVE_TESTS:BOOL=OFF\n","//n\nVS_ENABLE_APPKIT:BOOL=OFF\nVS_ENABLE_NATIVE_TESTS:BOOL=OFF\n"):
+            self.assertIsNotNone(rule.search(text),text)
+        for text in ("VS_ENABLE_NATIVE_TESTS:BOOL=ON\n","","//VS_ENABLE_NATIVE_TESTS:BOOL=OFF\n","VS_ENABLE_NATIVE_TESTS:BOOL=OFFX\n",
+                "VS_ENABLE_NATIVE_TESTS:STRING=OFF\n"):
+            with self.subTest(text=text):
+                self.assertIsNone(rule.search(text))
 
     def test_mode_selection_and_load(self):
         for system,flags,mode in (("Darwin",(True,False,False),"headless"),("Darwin",(True,False,True),"headless-sanitize"),
