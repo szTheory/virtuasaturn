@@ -5,16 +5,16 @@ milestone_name: SH-2 instruction set
 current_phase: 20
 current_phase_name: CPU seam and oracles
 status: executing
-stopped_at: Completed 20-09-PLAN.md
-last_updated: "2026-12-02T01:58:04.910Z"
+stopped_at: Completed 20-06-PLAN.md
+last_updated: "2026-12-02T02:12:06.223Z"
 last_activity: 2026-12-01
 last_activity_desc: Phase 20 execution started
-state_head: fcb491b9150c3046c32db92eef075115ee5fa3e3
+state_head: 49af7214751f01c0f3c2a3d199be3bdeac9b7a5b
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 17
-  completed_plans: 14
+  completed_plans: 15
   percent: 20
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [archived v1.3 requirements
 ## Current Position
 
 Phase: 20 (CPU seam and oracles) — EXECUTING
-Plan: 8 of 10
+Plan: 9 of 10
 Status: Ready to execute
 Last activity: 2026-12-01 — Phase 20 execution started
 
@@ -60,8 +60,8 @@ Run `/gsd-autonomous --from 20` to continue v1.4 at Phase 20 (CPU seam and oracl
 
 ## Session Continuity
 
-**Last session:** 2026-12-02T01:58:04.800Z
-**Stopped at:** Completed 20-09-PLAN.md
+**Last session:** 2026-12-02T02:12:06.094Z
+**Stopped at:** Completed 20-06-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -110,6 +110,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 | Phase 20 P05 | 40min | 2 tasks | 9 files |
 | Phase 20 P10 | 35min | 2 tasks | 10 files |
 | Phase 20 P09 | 25min | 3 tasks | 10 files |
+| Phase 20 P06 | 40min | 4 tasks | 11 files |
 
 ## Decisions
 
@@ -186,6 +187,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 20]: 20-05: vs_core_read returns zero-extended bytes and keeps the SCSP window special case in the core; sh2.c sign-extends
 - [Phase 20]: 20-10: arithmetic right shift built from logical shift plus sign-fill mask; UB probe must halt with report before vectors are trusted
 - [Phase 20]: 20-09: gating kept as sh2_form_enabled switch (23 forms) separate from dispatch; illegal-slot rule is outside what the NOP-slot classification sweep can detect
+- [Phase 20]: 20-06: profile 6 admits CYCA0L 4444, CYCA0U FFFF, CYCB0L/U FFFF (Result A, primary VDP2 manual re-read); bank B cycle registers writable for profile 6 only; profiles 3-5 keep 44EF/FFFF
 
 ### Blockers
 None
