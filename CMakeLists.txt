@@ -640,6 +640,35 @@ if(BUILD_TESTING)
     set_tests_properties(appkit_audio_runner_self_test PROPERTIES TIMEOUT 10
         PASS_REGULAR_EXPRESSION "appkit audio runner self-test passed")
 
+    # Decoder oracle dumper and its generated one-row mutant (Phase 20 D-06, D-08). Build targets only:
+    # the comparison runner tests/sh2_decode_oracle.py is registered in a later plan. The mutant is written
+    # into the build tree at configure time by replacing one literal that must occur exactly once in the
+    # decoder; the shipped decoder carries no hook for it.
+    add_executable(sh2_decode_dump tests/sh2_decode_dump.c)
+    target_include_directories(sh2_decode_dump PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/sh2_decode.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/sh2_decode.h")
+    set(VS_SH2_MUTANT_ORIGINAL "case 0x300cu:")
+    set(VS_SH2_MUTANT_REPLACEMENT "case 0x3001u:")
+    set(VS_SH2_MUTANT_DIR "${CMAKE_CURRENT_BINARY_DIR}/sh2-decode-mutant")
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/sh2_decode.c" VS_SH2_DECODER_SOURCE)
+    string(LENGTH "${VS_SH2_MUTANT_ORIGINAL}" VS_SH2_MUTANT_LITERAL_LENGTH)
+    string(LENGTH "${VS_SH2_DECODER_SOURCE}" VS_SH2_DECODER_LENGTH)
+    string(REPLACE "${VS_SH2_MUTANT_ORIGINAL}" "" VS_SH2_DECODER_STRIPPED "${VS_SH2_DECODER_SOURCE}")
+    string(LENGTH "${VS_SH2_DECODER_STRIPPED}" VS_SH2_STRIPPED_LENGTH)
+    math(EXPR VS_SH2_MUTANT_OCCURRENCES
+        "(${VS_SH2_DECODER_LENGTH} - ${VS_SH2_STRIPPED_LENGTH}) / ${VS_SH2_MUTANT_LITERAL_LENGTH}")
+    if(NOT VS_SH2_MUTANT_OCCURRENCES EQUAL 1)
+        message(FATAL_ERROR "sh2 decode mutant: expected exactly one occurrence of the mutated literal, found ${VS_SH2_MUTANT_OCCURRENCES}")
+    endif()
+    string(REPLACE "${VS_SH2_MUTANT_ORIGINAL}" "${VS_SH2_MUTANT_REPLACEMENT}" VS_SH2_MUTANT_SOURCE
+        "${VS_SH2_DECODER_SOURCE}")
+    file(MAKE_DIRECTORY "${VS_SH2_MUTANT_DIR}")
+    file(WRITE "${VS_SH2_MUTANT_DIR}/sh2_decode.c" "${VS_SH2_MUTANT_SOURCE}")
+    file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/src/sh2_decode.h" DESTINATION "${VS_SH2_MUTANT_DIR}")
+    add_executable(sh2_decode_dump_mutant tests/sh2_decode_dump.c)
+    target_include_directories(sh2_decode_dump_mutant PRIVATE "${VS_SH2_MUTANT_DIR}")
+
     # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report
     # in a test's output fails the test whatever its exit code. Patterns match report lines only, never this text.
     get_directory_property(VS_ALL_TESTS TESTS)
