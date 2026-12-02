@@ -70,7 +70,8 @@ ORACLE_GUARD = "__name__ == '__main__'"  # ast.unparse form of the only test who
 ORACLE_OPEN_MODE = "rb"  # Path.open is accepted only as .open('rb')
 ORACLE_PARENT = "pathlib.Path(__file__).resolve().parent"  # the one upward step: the oracle's own directory
 ORACLE_REFERENCES = ("libvirtuasaturn", "virtuasaturn-headless", "build/", "include/", "src/", "core.h",
-                     "core.c", "scsp.c", "scsp.h", "headless.c", "audio_slot_player")
+                     "core.c", "scsp.c", "scsp.h", "sh2.c", "sh2.h", "sh2_decode", "headless.c",
+                     "audio_slot_player")
 ORACLE_SEGMENTS = frozenset({"build", "src", "include", ".."})
 ORACLE_INTERFACE = ("frames_for_ticks", "first_sounding_frame", "keyon_ordinal", "build_vectors",
                     "vectors_text", "program_block", "table_sha256", "waveform_record")

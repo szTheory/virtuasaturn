@@ -429,7 +429,7 @@ def main():
                 require(audio_record["invocation"]==invocation,"appkit_audio_invocation")
                 report["appkit_audio"]=appkit_audio_summary(audio_record,sha(audio_path))
         files=["CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","src/core.c","src/scsp.c",
-               "src/scsp.h","src/headless.c",
+               "src/scsp.h","src/sh2.c","src/sh2.h","src/sh2_decode.c","src/sh2_decode.h","src/headless.c",
                "include/virtuasaturn/core.h","scripts/check.sh","scripts/check.py",
                "scripts/build_sh2_tracer.py","scripts/sh2_admission.py","scripts/sh2_audio_admission.py",
                "scripts/sh2_audio_game_admission.py","scripts/sh2_vdp1_admission.py",

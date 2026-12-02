@@ -295,6 +295,7 @@ def source_identities(build):
               "tests/interaction_record.py", "tests/qualification_evidence_contract.py",
               "scripts/check.py", "include/virtuasaturn/core.h", "src/core.c",
               "src/scsp.c", "src/scsp.h",
+              "src/sh2.c", "src/sh2.h", "src/sh2_decode.c", "src/sh2_decode.h",
               "tests/fixtures/vdp1-diagnostic/manifest.json",
               "tests/fixtures/vdp1-diagnostic/program.s",
               "tests/fixtures/original-four-cell-graphics/program.s",
