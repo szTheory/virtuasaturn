@@ -1,0 +1,145 @@
+{
+  "classification": {
+    "profile_4_baseline_sha256": "a721588e846f5c6abbd4fca66cd8838acf383136ab5dc762a67fe6ab44b5f0ff",
+    "profile_6_whitebox_sha256": "a721588e846f5c6abbd4fca66cd8838acf383136ab5dc762a67fe6ab44b5f0ff",
+    "statement": "the profile 6 white-box classification digest equals the recorded profile 4 digest"
+  },
+  "commit": "5987498e663afa1cd190bb6c45a2e5d7d72d7e40",
+  "kernels": {
+    "arith_logic": {
+      "fault": {
+        "address": null,
+        "address_valid": 0,
+        "kind": 5,
+        "opcode": 12166,
+        "opcode_valid": 1,
+        "pc": 100679704,
+        "pc_valid": 1
+      },
+      "image_sha256": "3e42b77fca6c89b23eb0076f17a6e24d90b18cf2aad1092a9f3a34a72a51b73e",
+      "instructions": 5,
+      "load_status": 0,
+      "name": "arith_logic",
+      "runner_exit_status": 0,
+      "source_sha256": "f04ce8cf8e34fd77e6094f9f98fa2304c614c542ef8b3c8c7de1f909bfaf2fbc",
+      "stop_reason": 3,
+      "ticks": 5
+    },
+    "call_chain": {
+      "fault": {
+        "address": null,
+        "address_valid": 0,
+        "kind": 5,
+        "opcode": 12166,
+        "opcode_valid": 1,
+        "pc": 100680036,
+        "pc_valid": 1
+      },
+      "image_sha256": "b8a3cf04f27ef2cc6eb72adb48d055b27b0d1056fad40735489cc6f47297772b",
+      "instructions": 5,
+      "load_status": 0,
+      "name": "call_chain",
+      "runner_exit_status": 0,
+      "source_sha256": "17aa03456b1717a7823c6bea4721125c870dabba64b686564d313750482bd478",
+      "stop_reason": 3,
+      "ticks": 5
+    },
+    "compare_test": {
+      "fault": {
+        "address": null,
+        "address_valid": 0,
+        "kind": 5,
+        "opcode": 12166,
+        "opcode_valid": 1,
+        "pc": 100679704,
+        "pc_valid": 1
+      },
+      "image_sha256": "34d39e56bf5c09aab4af37ed386ca29fee5e0986fb874a5760454ad24bb99f64",
+      "instructions": 5,
+      "load_status": 0,
+      "name": "compare_test",
+      "runner_exit_status": 0,
+      "source_sha256": "8a9558744bc5b0d71bac16081b40aa3a46efa489d0166157a376ce866f4c7a23",
+      "stop_reason": 3,
+      "ticks": 5
+    },
+    "dense_switch": {
+      "fault": {
+        "address": null,
+        "address_valid": 0,
+        "kind": 5,
+        "opcode": 12166,
+        "opcode_valid": 1,
+        "pc": 100679956,
+        "pc_valid": 1
+      },
+      "image_sha256": "3b783404bb5da889fce7ba8fd61198836ca38b2537f1ad6407db335052020905",
+      "instructions": 5,
+      "load_status": 0,
+      "name": "dense_switch",
+      "runner_exit_status": 0,
+      "source_sha256": "988829d173e2a2d408f4f21e87eed265850076c348b448024104a8670d48968c",
+      "stop_reason": 3,
+      "ticks": 5
+    },
+    "multiply_divide": {
+      "fault": {
+        "address": null,
+        "address_valid": 0,
+        "kind": 5,
+        "opcode": 12166,
+        "opcode_valid": 1,
+        "pc": 100679704,
+        "pc_valid": 1
+      },
+      "image_sha256": "8a023e4f9a4e8792c48f37db371ec65bca2e3aa36b169ceb03f23793e620b812",
+      "instructions": 5,
+      "load_status": 0,
+      "name": "multiply_divide",
+      "runner_exit_status": 0,
+      "source_sha256": "94e9a937553a58b5cff3d11b5314308c9fd7877b64eba684a70cd8b969288470",
+      "stop_reason": 3,
+      "ticks": 5
+    },
+    "narrow_memory": {
+      "fault": {
+        "address": null,
+        "address_valid": 0,
+        "kind": 5,
+        "opcode": 12166,
+        "opcode_valid": 1,
+        "pc": 100679704,
+        "pc_valid": 1
+      },
+      "image_sha256": "f6d14426fd9013288a0cf03f4a66fca90ed31e8d4110ccbb947ef6c7fbcdcf05",
+      "instructions": 5,
+      "load_status": 0,
+      "name": "narrow_memory",
+      "runner_exit_status": 0,
+      "source_sha256": "53cbf797ddae789823021505bbe2553d75eeba1681386c03f78b57a8fe13d9bb",
+      "stop_reason": 3,
+      "ticks": 5
+    },
+    "shifts_rotates": {
+      "fault": {
+        "address": null,
+        "address_valid": 0,
+        "kind": 5,
+        "opcode": 12166,
+        "opcode_valid": 1,
+        "pc": 100679704,
+        "pc_valid": 1
+      },
+      "image_sha256": "9bdea12c1c0bb6e329ed301f1247ce152a54945fd579152c57844ff87bf2ca16",
+      "instructions": 5,
+      "load_status": 0,
+      "name": "shifts_rotates",
+      "runner_exit_status": 0,
+      "source_sha256": "82ffd790a24d4e9d9294057ed3af25c80546ef622b70c2b6ef8707634a8e0712",
+      "stop_reason": 3,
+      "ticks": 5
+    }
+  },
+  "outcome_pinned": true,
+  "schema_version": 1
+}
