@@ -1431,3 +1431,76 @@ Unobserved. These remain unobserved, and no claim is made for them:
 
 Headless results are non-canonical: they replace no canonical record and close
 no native claim.
+
+## Phase 20 CPU seam and oracles delta
+
+### Profile 6 cycle tuple decision
+
+Access decision: one HTTPS request to the single host antime.kapsi.fi (the one
+mirror already recorded in the Phase 19 recheck) for the VDP2 User's Manual scan
+ST-58-R2-060194, to re-read Table 3.3 and the neighbouring pages and derive the
+profile 6 cycle tuple per D-03; bounds are at most 67,108,864 bytes, at most
+300 s and no redirect followed; the file is not redistributed, and nothing
+fetched is committed (page numbers and register values only).
+
+Fetch record. The scan was fetched once on 2026-12-01 (5,183,615 bytes,
+SHA-256 3de07da7cad665a07ab3671b31e6751a9dd5f407b05d75211b560ef886835d79,
+440 PDF pages, kept outside the repository and read as untrusted data). The
+facts retained from the Phase 19 recheck held no cycle-pattern code table, no
+legal timing positions for the bitmap case and no per-nibble register layout,
+so the primary tables were read again.
+
+Read scope: printed pages 31-40 of ST-58-R2-060194, section 3.3 and the VRAM
+cycle pattern register page 39 and Table 3.5 on page 40, viewed as page images
+from the fetched scan. In this scan Table 3.3 and Table 3.4 sit on printed page
+34 (the Phase 19 text cited page 31 for Table 3.3; page 33 holds the rule text
+and Table 3.2). The converted HTML page set was not consulted again.
+
+Not read: other chapters, other editions, errata or bulletins, and the RGB and
+rotation-screen sections.
+
+No hardware or emulator observation was made. No manual text is reproduced here
+beyond references and register values.
+
+Readings.
+
+- Access command (page 40, Table 3.5): the 4-bit code 0100 selects the NBG0
+  character or bit map pattern data read, and 1111 is the no-access code. The
+  CYCnxx registers hold eight 4-bit commands for timings T0 to T7, in nibble
+  order T0 at the top (page 39); all eight timings are effective in normal TV
+  mode (page 32).
+- Required reads (page 34, Table 3.3; page 33 rule): a 32,768-colour screen at
+  reduction 1x needs four reads per cycle, and the selected count must equal
+  it. The admitted 44EF/FFFF selects two (T0 and T1; T2 is the CPU command and
+  T3 onward no access), so it is not compliant, as the Phase 19 recheck found.
+- Timing positions (page 33, Table 3.4): the limits in Table 3.4 are keyed to
+  the timing of the pattern name read. A bitmap screen has no pattern name read,
+  so the manual states no further limit for it; this is an inference, not a
+  stated rule. T0 to T3 lie inside the selectable range of every pattern name
+  column from T0 to T4 and inside the high-resolution row, so the choice below
+  does not depend on that inference being wide.
+- Remaining timings (page 32): the remaining access time must be set to no
+  access, and an address not in the selected bank is not accessed. With RAM not
+  divided (RAMCTL 0000), the A0 register serves VRAM-A and the B0 register
+  serves VRAM-B. The B0 registers reset to zero, a code that selects a pattern
+  name read at every timing, which is not the no-access state, so the
+  compliant configuration writes bank B no-access. The A1 and B1 registers are
+  not used while RAM is undivided (page 32) and are left alone.
+
+Tuple. CYCA0L 4444 (T0 to T3: four NBG0 bitmap reads), CYCA0U FFFF (T4 to T7: no
+access), CYCB0L FFFF and CYCB0U FFFF (bank B: no access). The other words of
+the admitted configuration are unchanged (TVMD 8000, RAMCTL 0000, BGON 0101,
+CHCTLA 0032, MPOFN 0000, scroll and zoom words, PRINA 0001). This needs a
+write-list extension for profile 6 only: CYCB0L at offset 018 and CYCB0U at
+offset 01A become writable (full-word mask) for profile 6. Profiles 3-5 keep
+CYCA0L 44EF, CYCA0U FFFF, an unchanged write list and their corrected claim.
+
+Result: A
+
+Class and limits. Profile 6 admitting only this tuple is a provisional model
+policy in the vocabulary docs/audio-profile.md uses, not an owner decision and
+not hardware evidence. Unknown: what hardware does for 4444/FFFF, for the
+timing-limit inference above, and for the admitted 44EF/FFFF tuple; whether the
+bank B no-access write matters on hardware; and whether the A1 and B1 registers
+matter for an undivided RAM. Nothing here qualifies the implementation against
+console hardware.
