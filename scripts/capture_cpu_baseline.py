@@ -364,6 +364,145 @@ def record_classification():
     return 0
 
 
+GUESTS = (("sh2-tracer", 3), ("vdp2-frame", 3), ("original-game", 3),
+          ("original-four-cell-graphics", 4), ("audio-four-cell-game", 5))
+DEFAULT_TREE = os.path.join(BUILD, "phase20-baseline-tree")
+CALIBRATION_START = 1000000
+CALIBRATION_MAX_STEPS = 8
+TICKS_CEILING = 4000000000
+RUNS_WRITE = 5
+
+
+def run_throughput(binary, profile, image, ticks, outdir, deadline_s):
+    ensure_dir(outdir)
+    stdout_path = safe_output(os.path.join(outdir, "stdout.json"))
+    code, err = start_child([binary, "--profile", str(profile), "--image", image, "--ticks",
+                             str(ticks), "--outdir", outdir], deadline_s, out_path=stdout_path)
+    if code != 0:
+        raise Failure("throughput_failed profile=%d rc=%d %s" % (profile, code, err))
+    with open(stdout_path, "r", encoding="utf-8") as handle:
+        info = json.loads(handle.readline())
+    info["video_sha256"] = sha256_file(os.path.join(outdir, "video.bin"))
+    info["pcm_sha256"] = sha256_file(os.path.join(outdir, "pcm.bin"))
+    info["wram_sha256"] = sha256_file(os.path.join(outdir, "wram.bin"))
+    return info
+
+
+def calibrate(binary, profile, image, outdir, deadline_s):
+    """Pick the tick budget by measurement: x4 under 0.5 s, /4 over 5 s, stop when the guest ends."""
+    ticks = CALIBRATION_START
+    steps = []
+    for _ in range(CALIBRATION_MAX_STEPS):
+        info = run_throughput(binary, profile, image, ticks, outdir, deadline_s)
+        seconds = info["advance_ns"] / 1e9
+        steps.append({"ticks": ticks, "advance_s": round(seconds, 4),
+                      "stop_reason": info["stop_reason"]})
+        if info["stop_reason"] != "budget_exhausted":
+            return ticks, steps
+        if seconds < 0.5 and ticks * 4 <= TICKS_CEILING:
+            ticks *= 4
+        elif seconds > 5.0 and ticks >= 4:
+            ticks //= 4
+        else:
+            return ticks, steps
+    return ticks, steps
+
+
+def guest_image(tree, name):
+    path = os.path.realpath(os.path.join(tree, "fixtures", name, "program.bin"))
+    if not inside(path, os.path.realpath(BUILD)) or not os.path.isfile(path):
+        raise Failure("guest_image_missing %s" % name)
+    return path
+
+
+def median(values):
+    ordered = sorted(values)
+    return ordered[len(ordered) // 2]
+
+
+def qual01(args):
+    if bool(args.write) == bool(args.compare):
+        raise Failure("usage qual01 needs exactly one of --write or --compare")
+    if args.write:
+        require_unmoved_tree()
+        if os.path.exists(args.write):
+            raise Failure("record_exists %s" % args.write)
+        safe_output(args.write)
+    record = read_json(args.compare) if args.compare else None
+    tree = os.path.realpath(args.tree)
+    binary = compile_driver("cpu_throughput_public.c", "cpu_throughput_public")
+    runs = RUNS_WRITE if args.write else args.runs
+    guests = {}
+    status = 0
+    for name, profile in GUESTS:
+        image = guest_image(tree, name)
+        outdir = os.path.join(WORK, "qual01", name)
+        entry_old = record["guests"][name] if record else None
+        if entry_old:
+            ticks, steps = entry_old["ticks_budget"], []
+        else:
+            ticks, steps = calibrate(binary, profile, image, outdir, args.deadline_s)
+        batches = []
+        for _ in range(2):
+            load1, cpus = load_pair()
+            infos = [run_throughput(binary, profile, image, ticks, outdir, args.deadline_s)
+                     for _ in range(runs)]
+            walls = [info["advance_ns"] for info in infos]
+            loaded = load1 > cpus
+            print("timing qual01 guest=%s runs=%d wall_ns_median=%d load1=%.2f cpus=%d%s"
+                  % (name, runs, median(walls), load1, cpus, " loaded" if loaded else ""))
+            batches.append((median(walls), walls, load1, cpus, infos))
+            if not loaded:
+                break
+        best = max(batches, key=lambda item: item[0])
+        infos = best[4]
+        digest_keys = ("video_sha256", "pcm_sha256", "wram_sha256", "total_ticks",
+                       "total_instructions", "stop_reason", "fault_kind", "pcm_frames")
+        for info in infos:
+            if any(info[key] != infos[0][key] for key in digest_keys):
+                raise Failure("digests_differ_across_runs guest=%s" % name)
+        first = infos[0]
+        entry = {"profile": profile, "image_sha256": sha256_file(image), "ticks_budget": ticks,
+                 "stop_reason": first["stop_reason"], "fault_kind": first["fault_kind"],
+                 "total_ticks": first["total_ticks"],
+                 "total_instructions": first["total_instructions"],
+                 "frame_available": first["frame_available"], "pcm_frames": first["pcm_frames"],
+                 "video_sha256": first["video_sha256"], "pcm_sha256": first["pcm_sha256"],
+                 "wram_sha256": first["wram_sha256"], "wall_ns_all": best[1],
+                 "wall_ns_median": best[0], "host_cpus": best[3], "load1": round(best[2], 2),
+                 "load_repeated": len(batches) > 1}
+        if steps:
+            entry["calibration"] = steps
+        guests[name] = entry
+        verdict = "recorded"
+        if entry_old:
+            same = all(entry[key] == entry_old[key] for key in
+                       ("image_sha256", "stop_reason", "fault_kind", "total_ticks",
+                        "total_instructions", "video_sha256", "pcm_sha256", "wram_sha256"))
+            verdict = "match" if same else "digest mismatch"
+            status = status if same else 1
+        print("guest=%s profile=%d ticks=%d stop=%s total_ticks=%d instructions=%d video=%s pcm=%s "
+              "wram=%s wall_ns_median=%d load1=%.2f cpus=%d %s"
+              % (name, profile, ticks, first["stop_reason"], first["total_ticks"],
+                 first["total_instructions"], first["video_sha256"][:16], first["pcm_sha256"][:16],
+                 first["wram_sha256"][:16], best[0], best[2], best[3], verdict))
+    if args.write:
+        code, commit = git_output("rev-parse", "HEAD")
+        document = {"schema_version": 1,
+                    "statement": "measurement only, no speed claim",
+                    "limits": "idle runs: no input is scheduled and the scripted inputs of the "
+                              "existing contracts are not replayed; fixed tick budget per guest; "
+                              "wall time is the sum of time inside vs_instance_advance on a shared "
+                              "development host, not canonical or native timing",
+                    "source_commit": commit, "source_sha256": source_hashes(),
+                    "work_ram_region": "0x06020000 length 0x1000", "guests": guests}
+        with open(safe_output(args.write), "w", encoding="utf-8") as handle:
+            json.dump(document, handle, indent=1, sort_keys=True)
+            handle.write("\n")
+        print("record written bytes=%d" % os.path.getsize(args.write))
+    return status
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description="Phase 20 CPU baseline capture and compare")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -380,6 +519,12 @@ def build_parser():
             item.add_argument("--sanitize", action="store_true")
             item.add_argument("--equal-to-public", action="store_true")
     sub.add_parser("record-classification")
+    item = sub.add_parser("qual01")
+    item.add_argument("--write")
+    item.add_argument("--compare")
+    item.add_argument("--deadline-s", type=float, default=120.0)
+    item.add_argument("--runs", type=int, default=1)
+    item.add_argument("--tree", default=DEFAULT_TREE)
     return parser
 
 
@@ -390,6 +535,8 @@ def main(argv):
     if args.command == "classify-whitebox":
         args.probe = False
         return classify(args, "whitebox")
+    if args.command == "qual01":
+        return qual01(args)
     if args.command == "record-classification":
         return record_classification()
     raise Failure("usage unknown command")

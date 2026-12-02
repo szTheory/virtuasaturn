@@ -1,0 +1,243 @@
+{
+ "guests": {
+  "audio-four-cell-game": {
+   "calibration": [
+    {
+     "advance_s": 0.0087,
+     "stop_reason": "budget_exhausted",
+     "ticks": 1000000
+    },
+    {
+     "advance_s": 0.0329,
+     "stop_reason": "budget_exhausted",
+     "ticks": 4000000
+    },
+    {
+     "advance_s": 0.1256,
+     "stop_reason": "budget_exhausted",
+     "ticks": 16000000
+    },
+    {
+     "advance_s": 0.4871,
+     "stop_reason": "budget_exhausted",
+     "ticks": 64000000
+    },
+    {
+     "advance_s": 1.9834,
+     "stop_reason": "budget_exhausted",
+     "ticks": 256000000
+    }
+   ],
+   "fault_kind": 0,
+   "frame_available": 1,
+   "host_cpus": 18,
+   "image_sha256": "0fad450bc8dd9e90bd0aa6d5286a3db01edf69e2e4c2b76e58a460c36d05fa42",
+   "load1": 12.08,
+   "load_repeated": false,
+   "pcm_frames": 500000,
+   "pcm_sha256": "13aea96040f2133033d103008d5d96cfe98b3361f7202d77bea97b2424a7a6cd",
+   "profile": 5,
+   "stop_reason": "budget_exhausted",
+   "ticks_budget": 256000000,
+   "total_instructions": 256000000,
+   "total_ticks": 256000000,
+   "video_sha256": "aefd28ed937372b654dc4524eb43167eae02304cb780b6bcb72378b2fa610896",
+   "wall_ns_all": [
+    2095807000,
+    2120850000,
+    2203967000,
+    2189559000,
+    2215250000
+   ],
+   "wall_ns_median": 2189559000,
+   "wram_sha256": "1648109603e9bcc5c6d359911f432f95f0f6ed4cd049cc1a16f3bed6a56e5821"
+  },
+  "original-four-cell-graphics": {
+   "calibration": [
+    {
+     "advance_s": 0.0085,
+     "stop_reason": "budget_exhausted",
+     "ticks": 1000000
+    },
+    {
+     "advance_s": 0.0292,
+     "stop_reason": "budget_exhausted",
+     "ticks": 4000000
+    },
+    {
+     "advance_s": 0.1112,
+     "stop_reason": "budget_exhausted",
+     "ticks": 16000000
+    },
+    {
+     "advance_s": 0.4678,
+     "stop_reason": "budget_exhausted",
+     "ticks": 64000000
+    },
+    {
+     "advance_s": 1.8246,
+     "stop_reason": "budget_exhausted",
+     "ticks": 256000000
+    }
+   ],
+   "fault_kind": 0,
+   "frame_available": 1,
+   "host_cpus": 18,
+   "image_sha256": "e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add",
+   "load1": 12.99,
+   "load_repeated": false,
+   "pcm_frames": 0,
+   "pcm_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "profile": 4,
+   "stop_reason": "budget_exhausted",
+   "ticks_budget": 256000000,
+   "total_instructions": 256000000,
+   "total_ticks": 256000000,
+   "video_sha256": "aefd28ed937372b654dc4524eb43167eae02304cb780b6bcb72378b2fa610896",
+   "wall_ns_all": [
+    2152896000,
+    1767692000,
+    1829730000,
+    1801232000,
+    1818467000
+   ],
+   "wall_ns_median": 1818467000,
+   "wram_sha256": "1d29c4fa3130dd62c9a6212614d02f346b985467b4cc5fdab697729806b64910"
+  },
+  "original-game": {
+   "calibration": [
+    {
+     "advance_s": 0.0091,
+     "stop_reason": "budget_exhausted",
+     "ticks": 1000000
+    },
+    {
+     "advance_s": 0.0368,
+     "stop_reason": "budget_exhausted",
+     "ticks": 4000000
+    },
+    {
+     "advance_s": 0.1523,
+     "stop_reason": "budget_exhausted",
+     "ticks": 16000000
+    },
+    {
+     "advance_s": 0.6089,
+     "stop_reason": "budget_exhausted",
+     "ticks": 64000000
+    }
+   ],
+   "fault_kind": 0,
+   "frame_available": 1,
+   "host_cpus": 18,
+   "image_sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d",
+   "load1": 12.81,
+   "load_repeated": false,
+   "pcm_frames": 0,
+   "pcm_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "profile": 3,
+   "stop_reason": "budget_exhausted",
+   "ticks_budget": 64000000,
+   "total_instructions": 64000000,
+   "total_ticks": 64000000,
+   "video_sha256": "5893203d44122a4203acfd97feda2412b225fe22c014ac3fcbca0a7f0db0018d",
+   "wall_ns_all": [
+    610594000,
+    625341000,
+    637800000,
+    591211000,
+    603907000
+   ],
+   "wall_ns_median": 610594000,
+   "wram_sha256": "33c68a2b345b03672853e8ef317e12bf0c354c74532884e398fb37cb7d92c0e2"
+  },
+  "sh2-tracer": {
+   "calibration": [
+    {
+     "advance_s": 0.0,
+     "stop_reason": "waiting_for_interrupt",
+     "ticks": 1000000
+    }
+   ],
+   "fault_kind": 0,
+   "frame_available": 0,
+   "host_cpus": 18,
+   "image_sha256": "80482798a2680b99d02015267fb699be1138410a5f67f0ea7de148922a61b37c",
+   "load1": 12.8,
+   "load_repeated": false,
+   "pcm_frames": 0,
+   "pcm_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "profile": 3,
+   "stop_reason": "waiting_for_interrupt",
+   "ticks_budget": 1000000,
+   "total_instructions": 94,
+   "total_ticks": 94,
+   "video_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "wall_ns_all": [
+    3000,
+    3000,
+    2000,
+    2000,
+    2000
+   ],
+   "wall_ns_median": 2000,
+   "wram_sha256": "82d233944b954f3ed4e7e8312b6e680463167860c1f8af24514305c63900d01f"
+  },
+  "vdp2-frame": {
+   "calibration": [
+    {
+     "advance_s": 0.0077,
+     "stop_reason": "budget_exhausted",
+     "ticks": 1000000
+    },
+    {
+     "advance_s": 0.0384,
+     "stop_reason": "budget_exhausted",
+     "ticks": 4000000
+    },
+    {
+     "advance_s": 0.1583,
+     "stop_reason": "budget_exhausted",
+     "ticks": 16000000
+    },
+    {
+     "advance_s": 0.6396,
+     "stop_reason": "budget_exhausted",
+     "ticks": 64000000
+    }
+   ],
+   "fault_kind": 0,
+   "frame_available": 1,
+   "host_cpus": 18,
+   "image_sha256": "4be6123e77e1be957a0d383820275c948fe3f74b4f4eb84471a171f7218c7719",
+   "load1": 12.8,
+   "load_repeated": false,
+   "pcm_frames": 0,
+   "pcm_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "profile": 3,
+   "stop_reason": "budget_exhausted",
+   "ticks_budget": 64000000,
+   "total_instructions": 64000000,
+   "total_ticks": 64000000,
+   "video_sha256": "44254e3004b5f55af2e9620b6fe64811a0166da7f2c88b21330b975ea605442c",
+   "wall_ns_all": [
+    638960000,
+    627984000,
+    743981000,
+    748743000,
+    653829000
+   ],
+   "wall_ns_median": 653829000,
+   "wram_sha256": "5a288e2e23799c48296f3ec041324e2e97eba16687ed6fe2588af1fbb0362f00"
+  }
+ },
+ "limits": "idle runs: no input is scheduled and the scripted inputs of the existing contracts are not replayed; fixed tick budget per guest; wall time is the sum of time inside vs_instance_advance on a shared development host, not canonical or native timing",
+ "schema_version": 1,
+ "source_commit": "87a2920350a3d16fe77806253dd3de735c2e39be",
+ "source_sha256": {
+  "src/core.c": "684b9d6d5f11799879c113a8cec7aaf2de361feb1c8dd71939c9d709a93f624f",
+  "src/scsp.c": "619b9b828d42e918c3962a24c852ead895ccaa0b617413dbdeef25cafd4c10ba"
+ },
+ "statement": "measurement only, no speed claim",
+ "work_ram_region": "0x06020000 length 0x1000"
+}
