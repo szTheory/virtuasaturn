@@ -34,11 +34,39 @@ Not covered by the projection: the registered `sh2_kernel_oracle` also runs the 
 - `SKIP_RETURN_CODE 77` is set on `sh2_decode_oracle` and `sh2_kernel_oracle` only, neither with PASS_REGULAR_EXPRESSION. All five TIMEOUTs are 10 s.
 - The record path used by `sh2_kernel_oracle` is built from `${CMAKE_CURRENT_SOURCE_DIR}`; no absolute home path is in any committed file.
 
-## Review record (filled in after the independent review)
+## Review record
 
-- Reviewed commit: pending
-- Reviewer role: pending
-- Verdict: pending
-- Findings (items 1 to 10): pending
-- Approved record-writing command for plan 20-08: pending
-- Approved plan 20-08 scratch SKIP command: pending
+- Reviewed commit: `5987498e663afa1cd190bb6c45a2e5d7d72d7e40`
+- Reviewer role: separate read-only agent that did not write plans 20-01 to 20-10, spawned by the orchestrator. Commands: git read commands and `ctest -N` listings on `build/headless` only.
+- Verdict: `approved`. HEAD matched the reviewed commit.
+- Findings: items 1 to 10 all confirmed. Item 10: no pre-review run's evidence is discarded.
+- Precondition re-checked by the executor after the verdict: `git diff --exit-code 5987498 -- scripts tests src include CMakeLists.txt` shows only the three pre-existing staged `.DS_Store` files (not part of any commit); `20-FIRST-FAILING-RUNS.json` is absent in the tree and at the reviewed commit.
+
+### Approved record-writing command (plan 20-08, run once)
+
+Run after `cmake --build build/headless --target kernel_runner` and after the classification equality run exits 0, with `git diff 5987498e663afa1cd190bb6c45a2e5d7d72d7e40 HEAD -- scripts tests src include CMakeLists.txt` empty:
+
+`python3 -B scripts/build_sh2_kernels.py --output-dir build/phase20-kernels/ffr --record-first-failure --runner build/headless/kernel_runner --profile 6 --classification-sha256 <profile 6 digest from the equality run> --commit 5987498e663afa1cd190bb6c45a2e5d7d72d7e40 --host-cc /usr/bin/cc`
+
+The literal `/usr/bin/cc` and the literal reviewed commit are used, not `command -v cc`.
+
+### Approved plan 20-08 scratch SKIP command
+
+Scratch CMake project under `build/phase20-skip-scratch` with `project(... NONE)`, one test running `python3 scripts/build_sh2_kernels.py --output-dir <scratch>/out --verify --gcc-root <scratch>/missing --host-cc <cc>` with SKIP_RETURN_CODE 77; `ctest -N` first, then `ctest --test-dir <scratch tree> --output-junit <file>`. Required amendment: use absolute paths for both the interpreter and the script (or set WORKING_DIRECTORY to the repository root), otherwise the relative `scripts/` path exits 2 instead of 77. No AppKit target, no fixture.
+
+### Corrections to the exception list
+
+Exception (g): `scripts/capture_cpu_baseline.py` starts `git -C ROOT diff --quiet HEAD -- src include` (read-only), the host `cc` and the drivers it built; it never starts `cmake`. `cc` and `git` are resolved with `shutil.which` on PATH.
+
+### Deferred items (not blockers for plan 20-08, which is headless only)
+
+- A: `sh2_kernel_oracle` and `sh2_kernel_incomplete_control` fail in the canonical `build/native` and `build/sanitize` trees, because `runner_path_allowed` rejects those paths and the self-test scratch paths contain `build/native/`. Fix in a later reviewed change before any canonical native or sanitize run.
+- C: `sh2_decode_oracle.build_path` and `cpu_classification_contract.check_runner` accept wider paths than registered; the registered argv is fixed by CMake.
+- D: guard gaps (`--opt=appkit_x`, uppercase, `os.fork`, `posix_spawn`, `subprocess.getoutput`, `runpy` not banned); manual argv reading is the control.
+- E: the `sh2_decode_oracle` default work directory resolves under the test cwd (still under ROOT/build).
+- F: the record must exist before `sh2_kernel_oracle` runs (plan 20-08 writes it first).
+
+### Flags carried to plan 20-08
+
+- `host_audio_sink_contract` timeout under heavy load (see above): rerun on a quieter host.
+- The `sh2_kernel_oracle` 10 s TIMEOUT is tight under heavy host load, and the runner form is unmeasured until plan 20-08.
