@@ -39,7 +39,10 @@ BINUTILS_ROOT = ROOT / "build/research-sh2-toolchain/work/sh-elf"
 DEFAULT_PROVENANCE = KERNEL_DIR / "provenance.json"
 DEFAULT_VECTORS = KERNEL_DIR / "expected-vectors.json"
 
-KERNELS = ("arith_logic",)
+KERNELS = ("arith_logic", "shifts_rotates", "multiply_divide", "narrow_memory",
+           "compare_test", "call_chain", "dense_switch")
+# Host-only program that must halt under the expectation flags (never built for the target).
+UB_PROBE = "tests/kernels/probe/ub_probe.c"
 RESULT_WORDS = 17
 IMAGE_BASE = 0x06004000
 # Final `objcopy -O binary` size including the libgcc members linked in, measured at
@@ -408,8 +411,11 @@ def mode_host_only(args: argparse.Namespace, output: Path) -> str:
     compared = 0
     for kernel in KERNELS:
         words = host_words(kernel, output / "host", host_cc)
+        print("kernel=%s words=%d" % (kernel, len(words)))
         if check_vectors(kernel, words, vectors):
             compared += 1
+        else:
+            print("no-vector kernel=%s" % kernel)
     return "build_sh2_kernels: pass host kernels=%d compared=%d" % (len(KERNELS), compared)
 
 
