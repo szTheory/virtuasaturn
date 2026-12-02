@@ -95,3 +95,7 @@ SKIP observation (scratch project, absolute interpreter and script paths, SKIP_R
 Second `--record-first-failure` was not run; the refusal is covered by the plan 20-07 self-test control.
 
 Unobserved: behavior on a quiet host, native timing, canonical sanitizer wall. Status: the sanitize gate did not pass; no go/no-go has been recorded.
+
+### Sanitize 2 (user-authorized second sanitize run, unchanged reviewed code)
+
+`./scripts/check.sh --headless --sanitize`: FAIL `required_tests_not_passed`, 40 tests selected, seven native names not run. Load before 15.94 18.30 17.84 (the host was not quiet; load rose to 31.64 21.75 19.09 after, by the end of the run). Configure 0.72 s, build 2.14 s, ctest 23.28 s. Failing tests: `original_graphics_game_contract` 10.13 s and `host_audio_sink_contract` 10.10 s (both existing, both at the 10 s TIMEOUT). The five new tests passed: 0.16, 1.77, 0.99, 1.66 and 3.05 s, sum 7.63 s. No rerun, no timeout or registration change; a reviewed change is required. No go/no-go recorded.
