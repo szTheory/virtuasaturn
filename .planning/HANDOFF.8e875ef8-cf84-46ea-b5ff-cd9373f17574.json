@@ -1,0 +1,49 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-12-02T04:14:43.100Z",
+  "session_id": "8e875ef8-cf84-46ea-b5ff-cd9373f17574",
+  "role": null,
+  "role_id": null,
+  "phase": "20",
+  "phase_name": "CPU seam and oracles",
+  "phase_dir": ".planning/phases/20-cpu-seam-and-oracles",
+  "plan": 8,
+  "task": 1,
+  "total_tasks": 3,
+  "status": "paused",
+  "completed_tasks": [
+    {"id": "20-01", "name": "WR-01 headless selection fix", "status": "done", "commit": "a2a4e26"},
+    {"id": "20-02", "name": "Pre-change baseline capture", "status": "done", "commit": "ab90fda"},
+    {"id": "20-03", "name": "Pure decoder and objdump oracle", "status": "done", "commit": "8fc008d"},
+    {"id": "20-04", "name": "Kernel build skeleton", "status": "done", "commit": "b448e4d"},
+    {"id": "20-05", "name": "Verbatim CPU move to src/sh2.c", "status": "done", "commit": "6223225"},
+    {"id": "20-10", "name": "Six more kernels and UB probe", "status": "done", "commit": "2b13e3e"},
+    {"id": "20-09", "name": "Decode-and-switch dispatch", "status": "done", "commit": "1994f64"},
+    {"id": "20-06", "name": "Provisional profile 6 (VDP2 Result A)", "status": "done", "commit": "3889773"},
+    {"id": "20-07", "name": "Record machinery, 5 registrations, independent launch review APPROVED at 5987498", "status": "done", "commit": "e8787bd"},
+    {"id": "20-08/T1", "name": "First gated runs", "status": "in_progress", "progress": "first-failing-run record written (7cc26d3); 5 new tests pass; SKIP confirmed; plain check passed on rerun; sanitize check failed twice on load timeouts of existing tests"}
+  ],
+  "remaining_tasks": [
+    {"id": "20-08/T1 step 5", "name": "One sanitize run: ./scripts/check.sh --headless --sanitize on a quiet host", "status": "not_started"},
+    {"id": "20-08/T2", "name": "Budget go/no-go (Verdict: GO or Verdict: NO-GO), headless proxies labelled non-canonical", "status": "not_started"},
+    {"id": "20-08/T3", "name": "Independent security audit checkpoint (read-only auditor, T-20-01..T-20-31 + T-20-SC)", "status": "not_started"},
+    {"id": "phase", "name": "Phase 20 verification, code review, then close CPU-01/02, ORC-01/02; then Phases 21-23 and milestone lifecycle", "status": "not_started"}
+  ],
+  "blockers": [
+    {"description": "Sanitize check failed twice: original_graphics_game_contract and host_audio_sink_contract hit their fixed 10 s CTest limit under host load 16-35 caused by other jobs on the machine (not this project). Both pass alone; the 5 new tests pass every time.", "type": "external", "workaround": "Wait until `uptime` load is under about 8, then run the one sanitize check. If it fails again, do not rerun: a reviewed change (lower CTest parallelism or measurement-derived timeouts) plus a new launch review is required. Never raise a bound."}
+  ],
+  "async_jobs": [],
+  "human_actions_pending": [
+    {"action": "Tell Claude when the machine is quiet so the single sanitize rerun can happen", "context": "Owner chose 'Wait for a quiet machine', then said 'go for it now'; that run also failed under load 30+", "blocking": true}
+  ],
+  "decisions": [
+    {"decision": "Skipped the post-merge test gate for waves 1-6", "rationale": "It would run plan 20-01's changed check.py selection before the 20-07 independent review; 20-08 runs the headless check explicitly", "phase": "20"},
+    {"decision": "Reverted tooling-made completion of CPU-01 (and kept CPU-02/ORC-01/ORC-02 Pending)", "rationale": "Requirements close only after phase gates and audit", "phase": "20"},
+    {"decision": "VDP2 Result A: profile 6 admits CYCA0L 4444, CYCA0U FFFF, CYCB0L FFFF, CYCB0U FFFF (provisional model policy, not hardware evidence); profiles 3-5 keep 44EF/FFFF", "rationale": "Plan 20-06 Task 1 primary re-read of Tables 3.3/3.5", "phase": "20"},
+    {"decision": "Owner approved: one headless rerun of the check, then wait for a quiet machine. No native authority, no windows/focus", "rationale": "User asked to stop fullscreen/focus activity after an unrelated RetroArch window opened (not started by this project)", "phase": "20"},
+    {"decision": "Runner allowlist is exactly build/headless/kernel_runner and build/headless-sanitize/kernel_runner; native/sanitize AppKit trees rejected", "rationale": "Reviewer-approved; deferred item A means canonical native/sanitize trees need a reviewed change later", "phase": "20"}
+  ],
+  "uncommitted_files": ["A  .DS_Store", "A  .planning/.DS_Store", "A  tests/.DS_Store"],
+  "next_action": "When the user says the machine is quiet: verify `git diff --exit-code 5987498e663afa1cd190bb6c45a2e5d7d72d7e40 HEAD -- scripts tests src include CMakeLists.txt` is empty, then resume plan 20-08 (agent ab97a09e4212def9f via SendMessage, or re-dispatch gsd-executor with 20-LAUNCH-CHECK.md) for ONE `./scripts/check.sh --headless --sanitize`, then Task 2 go/no-go, then spawn an independent read-only security auditor for Task 3. Resume the autonomous run with `/gsd-autonomous --from 20`.",
+  "context_notes": "Running /gsd-autonomous --from 20 for milestone v1.4 (SH-2 instruction set). Phase 20 has 10 plans; 9 have SUMMARYs. Headless only: never bare check.sh, never --native, never ctest on AppKit-ON trees. Executors run sequentially (use_worktrees=false). Plans touching REQUIREMENTS may be auto-marked complete by tooling; keep CPU-01/CPU-02/ORC-01/ORC-02 Pending until phase gates pass. Staged .DS_Store files are not ours to commit."
+}
