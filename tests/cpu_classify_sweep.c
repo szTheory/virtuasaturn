@@ -11,6 +11,7 @@
  * drift. Its text must equal the public sweep byte for byte; the capture script proves that. */
 #include "../src/core.c"
 #include "../src/scsp.c"
+#include "../src/sh2.c"
 
 #include <errno.h>
 #include <inttypes.h>

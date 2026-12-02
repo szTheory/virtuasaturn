@@ -9,6 +9,7 @@
  * fc_-prefixed so it cannot collide with a core.c or scsp.c static. */
 #include "../src/core.c"
 #include "../src/scsp.c"
+#include "../src/sh2.c"
 #include <stdio.h>
 
 #define FC_CHECK(c) do { if (!(c)) { fprintf(stderr, "audio_fault_contract:%d: %s\n", __LINE__, #c); return 0; } } while (0)
