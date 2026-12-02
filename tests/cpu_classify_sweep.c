@@ -152,7 +152,7 @@ int main(int argc, char **argv)
         strcmp(argv[5], "--count") != 0 || strcmp(argv[7], "--out") != 0) {
         return cs_usage();
     }
-    if (!cs_number(argv[2], 5U, &profile_number) || profile_number < 1U ||
+    if (!cs_number(argv[2], 6U, &profile_number) || profile_number < 1U ||
         !cs_number(argv[4], 65535U, &first) || !cs_number(argv[6], 65536U, &count) ||
         first + count > 65536U || argv[8][0] == '\0') {
         return cs_usage();

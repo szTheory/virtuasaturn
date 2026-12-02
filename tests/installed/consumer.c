@@ -375,6 +375,15 @@ static int smpc(int wrong_report,int wrong_pixel,int no_input)
     CHECK(vs_instance_destroy(&a)==VS_OK);return 1;
 }
 
+static int profile6(void)
+{
+    vs_profile_info p;
+    vs_graphics_profile_info g;
+    CHECK(vs_profile_get(VS_PROFILE_DIRECT_LOAD_SH2,&p)==VS_OK && strcmp(p.name,"direct-load-sh2-provisional")==0);
+    CHECK(vs_graphics_profile_get(VS_PROFILE_DIRECT_LOAD_SH2,&g)==VS_OK && !g.audio_available &&
+          !g.interrupts_available && !g.hardware_timing_qualified);
+    return 1;
+}
 int main(int argc, char **argv)
 {
     uint8_t image[65537];
@@ -395,7 +404,7 @@ int main(int argc, char **argv)
         !(argc==2 || wrong || wrong_direct || wrong_smpc_report || wrong_smpc_pixel || no_smpc_input)) {
         puts("{\"status\":\"fixture_input_failure\"}"); return 2;
     }
-    int ok=smpc(wrong_smpc_report,wrong_smpc_pixel,no_smpc_input) && direct(wrong_direct) && shared() && video(image,size,wrong);
+    int ok=smpc(wrong_smpc_report,wrong_smpc_pixel,no_smpc_input) && direct(wrong_direct) && shared() && profile6() && video(image,size,wrong);
     if (a) (void)vs_instance_destroy(&a);
     if (b) (void)vs_instance_destroy(&b);
     if (!ok) return 1;

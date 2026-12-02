@@ -29,6 +29,8 @@ QUAL01_JSON = os.path.join(FIXTURES, "qual01-baseline.json")
 EQUALITY_STAMP = os.path.join(WORK, "equality-ok.json")
 
 PROFILES = (1, 2, 3, 4, 5)
+# Profile 6 is selectable beside 1 to 5; --all-profiles and the committed record stay 1 to 5.
+SELECTABLE_PROFILES = PROFILES + (6,)
 LOADERS = {1: "vs_instance_load", 2: "vs_instance_load_shared",
            3: "vs_instance_load_direct", 4: "vs_instance_load_direct",
            5: "vs_instance_load_direct"}
@@ -210,6 +212,27 @@ def selected_profiles(args):
     return [args.profile]
 
 
+def rewritten_digest(text_path, profile_number):
+    """Digest of the canonical text with the leading profile-number column set to profile_number."""
+    digest = hashlib.sha256()
+    with open(text_path, "r", encoding="ascii") as handle:
+        for line in handle:
+            _, separator, rest = line.partition(" ")
+            if separator != " ":
+                raise Failure("canonical_line_malformed")
+            digest.update(("%d %s" % (profile_number, rest)).encode("ascii"))
+    return digest.hexdigest()
+
+
+def check_equals_profile(args, record, count):
+    if args.equals_profile is None:
+        if record is not None and not args.all_profiles and args.profile == 6:
+            raise Failure("usage profile 6 has no record entry; use --equals-profile 4")
+        return
+    if args.all_profiles or args.profile is None or record is None or count != WORDS:
+        raise Failure("usage --equals-profile needs --profile N, a json --compare and the full count")
+
+
 def check_count(args):
     if args.count is None:
         return WORDS
@@ -233,6 +256,7 @@ def classify(args, flavor):
     record = read_json(compare) if compare and compare.endswith(".json") else None
     if compare and record is None and not os.path.isfile(compare):
         raise Failure("compare_missing %s" % compare)
+    check_equals_profile(args, record, count)
     if not compare and not args.probe and flavor == "public":
         require_unmoved_tree()
     if args.probe and (count > 4096 or compare or flavor != "public"):
@@ -268,6 +292,11 @@ def classify(args, flavor):
                 raise Failure("equality_needs_full_public_capture profile=%d" % profile)
             verdict = "match" if sha256_file(reference) == digest else "mismatch"
             equal_results[profile] = (verdict == "match", digest, sha256_file(reference))
+        elif record is not None and args.equals_profile is not None:
+            entry = record["profiles"][str(args.equals_profile)]
+            actual = rewritten_digest(text_path, args.equals_profile)
+            digest = actual
+            verdict = "match" if actual == entry["sha256"] else "mismatch"
         elif record is not None:
             entry = record["profiles"][str(profile)]
             expected = entry["sha256"] if count == WORDS else entry["prefix_1024_sha256"]
@@ -508,7 +537,7 @@ def build_parser():
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("classify-public", "classify-whitebox"):
         item = sub.add_parser(name)
-        item.add_argument("--profile", type=int, choices=PROFILES)
+        item.add_argument("--profile", type=int, choices=SELECTABLE_PROFILES)
         item.add_argument("--all-profiles", action="store_true")
         item.add_argument("--count", type=int)
         item.add_argument("--compare")
@@ -518,6 +547,7 @@ def build_parser():
         else:
             item.add_argument("--sanitize", action="store_true")
             item.add_argument("--equal-to-public", action="store_true")
+            item.add_argument("--equals-profile", type=int, choices=PROFILES)
     sub.add_parser("record-classification")
     item = sub.add_parser("qual01")
     item.add_argument("--write")
@@ -531,6 +561,7 @@ def build_parser():
 def main(argv):
     args = build_parser().parse_args(argv)
     if args.command == "classify-public":
+        args.equals_profile = None
         return classify(args, "public")
     if args.command == "classify-whitebox":
         args.probe = False

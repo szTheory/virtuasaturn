@@ -999,7 +999,7 @@ static int case_scope_text(void)
     static const vs_host_audio_mode modes[] = {VS_HOST_AUDIO_NONE, VS_HOST_AUDIO_OFFLINE, VS_HOST_AUDIO_LIVE,
                                                VS_HOST_AUDIO_LIVE_FAILED};
     static const vs_profile_id others[] = {(vs_profile_id)0, VS_PROFILE_DIRECT_DIAGNOSTIC,
-                                           VS_PROFILE_SHARED_DIAGNOSTIC, (vs_profile_id)6};
+                                           VS_PROFILE_SHARED_DIAGNOSTIC, (vs_profile_id)7};
     const char *p5[3];
     for (size_t m = 0; m < sizeof modes / sizeof modes[0]; ++m) {
         const char *s3 = vs_host_scope_text(VS_PROFILE_DIRECT_LOAD, modes[m]);
