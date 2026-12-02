@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+"""Capture and compare the Phase 20 CPU baseline records (standard library only).
+
+Subcommands: classify-public, classify-whitebox, record-classification, qual01.
+Standalone tool, never registered with the project gate. It starts only the host compiler, cmake
+and git (each resolved once to an absolute path) and binaries it just built, always through argv
+lists, never through a shell. Every output path must resolve inside build/ or the committed
+fixture directory.
+"""
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+sys.dont_write_bytecode = True
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+BUILD = os.path.join(ROOT, "build")
+WORK = os.path.join(BUILD, "phase20-baseline")
+PRE_CHANGE = os.path.join(WORK, "pre-change")
+CURRENT = os.path.join(WORK, "current")
+FIXTURES = os.path.join(ROOT, "tests", "fixtures", "cpu-baseline")
+CLASSIFICATION_JSON = os.path.join(FIXTURES, "classification.json")
+QUAL01_JSON = os.path.join(FIXTURES, "qual01-baseline.json")
+EQUALITY_STAMP = os.path.join(WORK, "equality-ok.json")
+
+PROFILES = (1, 2, 3, 4, 5)
+LOADERS = {1: "vs_instance_load", 2: "vs_instance_load_shared",
+           3: "vs_instance_load_direct", 4: "vs_instance_load_direct",
+           5: "vs_instance_load_direct"}
+WORDS = 65536
+PREFIX_WORDS = 1024
+LIBRARY_SOURCES = ("src/core.c", "src/scsp.c", "src/sh2.c", "src/sh2_decode.c")
+CFLAGS = ["-std=c17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-Iinclude"]
+SANITIZE_FLAGS = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+                  "-fno-omit-frame-pointer"]
+
+
+class Failure(Exception):
+    pass
+
+
+def tool_path(name):
+    path = shutil.which(name)
+    if path is None:
+        raise Failure("tool_missing %s" % name)
+    return os.path.realpath(path)
+
+
+def inside(path, base):
+    return os.path.commonpath([base, path]) == base
+
+
+def safe_output(path):
+    """Resolve, then accept only paths inside ROOT/build or the fixture directory."""
+    resolved = os.path.realpath(path)
+    real_build = os.path.realpath(BUILD)
+    real_fixtures = os.path.realpath(FIXTURES)
+    if not (inside(resolved, real_build) or inside(resolved, real_fixtures)):
+        raise Failure("output_path_refused %s" % path)
+    return resolved
+
+
+def ensure_dir(path):
+    safe_output(path)
+    os.makedirs(path, exist_ok=True)
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def git_output(*args):
+    git = tool_path("git")
+    argv = [git, "-C", ROOT]
+    argv.extend(args)
+    result = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False,
+                            check=False)
+    return result.returncode, result.stdout.decode("utf-8", "replace").strip()
+
+
+def require_unmoved_tree():
+    """T-20-05: a baseline comes only from the unmoved, unmodified tree."""
+    for name in ("src/sh2.c", "src/sh2_decode.c"):
+        if os.path.exists(os.path.join(ROOT, name)):
+            raise Failure("tree_moved %s exists" % name)
+    code, _ = git_output("diff", "--quiet", "HEAD", "--", "src", "include")
+    if code != 0:
+        raise Failure("tree_modified src or include differs from HEAD")
+
+
+def library_sources():
+    return [name for name in LIBRARY_SOURCES if os.path.exists(os.path.join(ROOT, name))]
+
+
+def compile_driver(source, output_name, sanitize=False, with_library=True):
+    ensure_dir(WORK)
+    output = safe_output(os.path.join(WORK, output_name))
+    argv = [tool_path("cc")] + CFLAGS + (SANITIZE_FLAGS if sanitize else [])
+    argv += [os.path.join("tests", source)]
+    if with_library:
+        argv += library_sources()
+    argv += ["-o", output]
+    result = subprocess.run(argv, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            shell=False, check=False)
+    if result.returncode != 0:
+        raise Failure("compile_failed %s\n%s" % (source, result.stdout.decode("utf-8", "replace")))
+    return output
+
+
+def load_pair():
+    return os.getloadavg()[0], os.cpu_count() or 1
+
+
+def start_child(argv, deadline_s, out_path=None):
+    """Run argv with a deadline; stdout optionally goes to a file. Returns (rc, stderr_text)."""
+    stderr_path = safe_output(os.path.join(WORK, "child-stderr.txt"))
+    with open(stderr_path, "wb") as err:
+        if out_path is None:
+            child = subprocess.Popen(argv, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=err,
+                                     shell=False)
+        else:
+            with open(safe_output(out_path), "wb") as out:
+                child = subprocess.Popen(argv, cwd=ROOT, stdout=out, stderr=err, shell=False)
+        try:
+            child.wait(timeout=deadline_s)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+            raise Failure("deadline_exceeded %ss for %s" % (deadline_s, os.path.basename(argv[0])))
+    with open(stderr_path, "rb") as err:
+        text = err.read(4096).decode("utf-8", "replace")
+    return child.returncode, text
+
+
+def timed_driver(binary, profile, count, text_path, deadline_s, label):
+    """Time one driver run. A run taken with load1 above cpus is labelled loaded and repeated."""
+    figures = []
+    for attempt in range(2):
+        load1, cpus = load_pair()
+        started = time.monotonic()
+        code, err = start_child([binary, "--profile", str(profile), "--first", "0", "--count",
+                                 str(count), "--out", text_path], deadline_s)
+        elapsed = time.monotonic() - started
+        if code != 0:
+            raise Failure("driver_failed %s profile=%d rc=%d %s" % (label, profile, code, err))
+        loaded = load1 > cpus
+        figures.append((elapsed, load1, cpus, loaded))
+        print("timing %s profile=%d elapsed_s=%.3f load1=%.2f cpus=%d%s"
+              % (label, profile, elapsed, load1, cpus, " loaded" if loaded else ""))
+        if not loaded:
+            break
+    return max(figures), figures
+
+
+def histogram(text_path):
+    counts = {}
+    lines = 0
+    with open(text_path, "r", encoding="ascii") as handle:
+        for line in handle:
+            fields = line.split()
+            lines += 1
+            key = "load%s_adv%s_stop%s_fault%s" % (fields[2], fields[3], fields[4], fields[7])
+            counts[key] = counts.get(key, 0) + 1
+    return lines, dict(sorted(counts.items()))
+
+
+def prefix_digest(text_path, words=PREFIX_WORDS):
+    digest = hashlib.sha256()
+    with open(text_path, "rb") as handle:
+        for index, line in enumerate(handle):
+            if index >= words:
+                break
+            digest.update(line)
+    return digest.hexdigest()
+
+
+def first_differences(path_a, path_b, limit=3):
+    found = []
+    with open(path_a, "r", encoding="ascii") as left, open(path_b, "r", encoding="ascii") as right:
+        number = 0
+        while len(found) < limit:
+            a, b = left.readline(), right.readline()
+            number += 1
+            if a == "" and b == "":
+                break
+            if a != b:
+                found.append((number, a.rstrip("\n"), b.rstrip("\n")))
+    return found
+
+
+def read_json(path):
+    with open(path, "r", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def selected_profiles(args):
+    if args.all_profiles:
+        return list(PROFILES)
+    if args.profile is None:
+        raise Failure("usage choose --profile N or --all-profiles")
+    return [args.profile]
+
+
+def check_count(args):
+    if args.count is None:
+        return WORDS
+    if not 1 <= args.count <= WORDS:
+        raise Failure("usage --count out of range")
+    if args.count != WORDS and args.compare and args.count != PREFIX_WORDS:
+        raise Failure("usage --count with --compare must be 1024 or the full 65536")
+    return args.count
+
+
+def deadline_for(args):
+    return args.deadline_s
+
+
+def classify(args, flavor):
+    """Shared body of classify-public and classify-whitebox."""
+    profiles = selected_profiles(args)
+    count = check_count(args)
+    sweep = "cpu_classify_public.c" if flavor == "public" else "cpu_classify_sweep.c"
+    compare = args.compare
+    record = read_json(compare) if compare and compare.endswith(".json") else None
+    if compare and record is None and not os.path.isfile(compare):
+        raise Failure("compare_missing %s" % compare)
+    if not compare and not args.probe and flavor == "public":
+        require_unmoved_tree()
+    if args.probe and (count > 4096 or compare or flavor != "public"):
+        raise Failure("usage --probe needs --count of at most 4096 and no --compare")
+    sanitize = bool(getattr(args, "sanitize", False))
+    name = "cpu_classify_%s%s" % (flavor, "_san" if sanitize else "")
+    binary = compile_driver(sweep, name, sanitize=sanitize, with_library=(flavor == "public"))
+    capture_dir = PRE_CHANGE if (not compare and not args.probe and flavor == "public") else CURRENT
+    ensure_dir(capture_dir)
+    status = 0
+    for profile in profiles:
+        if args.probe:
+            text_path = safe_output(os.path.join(WORK, "probe-%d.txt" % profile))
+        else:
+            text_path = safe_output(os.path.join(capture_dir, "%s-p%d.txt" % (flavor, profile)))
+        worst, figures = timed_driver(binary, profile, count, text_path, args.deadline_s,
+                                      flavor + ("-san" if sanitize else ""))
+        elapsed, load1, cpus, _ = worst
+        digest = sha256_file(text_path)
+        lines, hist = histogram(text_path)
+        if lines != count:
+            raise Failure("line_count profile=%d expected %d got %d" % (profile, count, lines))
+        if args.probe:
+            print("probe profile=%d words=%d elapsed_s=%.3f sha256=%s full_sweep_estimate_s=%.1f "
+                  "load1=%.2f cpus=%d" % (profile, count, elapsed, digest,
+                                          elapsed * WORDS / count, load1, cpus))
+            continue
+        verdict = "recorded"
+        if record is not None:
+            entry = record["profiles"][str(profile)]
+            expected = entry["sha256"] if count == WORDS else entry["prefix_1024_sha256"]
+            actual = digest if count == WORDS else prefix_digest(text_path)
+            verdict = "match" if actual == expected else "mismatch"
+        elif compare:
+            verdict = "match" if first_differences(text_path, compare, 1) == [] else "mismatch"
+        print("profile=%d words=%d sha256=%s elapsed_s=%.3f load1=%.2f cpus=%d %s"
+              % (profile, count, digest, elapsed, load1, cpus, verdict))
+        if verdict == "mismatch":
+            status = 1
+            reference = os.path.join(PRE_CHANGE, "public-p%d.txt" % profile)
+            if record is not None and os.path.isfile(reference):
+                for number, got, want in first_differences(text_path, reference):
+                    print("  word_line=%d got=%s want=%s" % (number, got, want))
+            elif compare and record is None:
+                for number, got, want in first_differences(text_path, compare):
+                    print("  word_line=%d got=%s want=%s" % (number, got, want))
+        _ = hist
+    return status
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(description="Phase 20 CPU baseline capture and compare")
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("classify-public", "classify-whitebox"):
+        item = sub.add_parser(name)
+        item.add_argument("--profile", type=int, choices=PROFILES)
+        item.add_argument("--all-profiles", action="store_true")
+        item.add_argument("--count", type=int)
+        item.add_argument("--compare")
+        item.add_argument("--deadline-s", type=float, default=1800.0)
+        if name == "classify-public":
+            item.add_argument("--probe", action="store_true")
+        else:
+            item.add_argument("--sanitize", action="store_true")
+    return parser
+
+
+def main(argv):
+    args = build_parser().parse_args(argv)
+    if args.command == "classify-public":
+        return classify(args, "public")
+    if args.command == "classify-whitebox":
+        args.probe = False
+        return classify(args, "whitebox")
+    raise Failure("usage unknown command")
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Failure as failure:
+        print("capture_cpu_baseline: %s" % failure, file=sys.stderr)
+        sys.exit(1)
