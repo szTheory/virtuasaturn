@@ -1,5 +1,6 @@
 #include "virtuasaturn/core.h"
 #include "scsp.h"
+#include "sh2.h"
 
 #include <stddef.h>
 #include <stdlib.h>
@@ -28,16 +29,6 @@ typedef struct {
     uint32_t opcode_valid;
     uint32_t address_valid;
 } vs_guest_fault;
-
-typedef struct {
-    uint32_t registers[16];
-    uint32_t pc;
-    uint32_t pr;
-    uint32_t t;
-    uint32_t delay_pending;
-    uint32_t delay_target;
-    uint32_t waiting_for_interrupt;
-} vs_cpu;
 
 struct vs_instance {
     vs_profile_id profile_id;
@@ -316,35 +307,12 @@ static void write_u16_be(uint8_t *bytes, uint16_t value)
     bytes[1] = (uint8_t)value;
 }
 
-static uint32_t sign_extend_imm8(uint8_t immediate)
-{
-    uint32_t value = (uint32_t)immediate;
-
-    if ((immediate & UINT8_C(0x80)) != 0U) {
-        value |= UINT32_C(0xffffff00);
-    }
-    return value;
-}
-
 static void write_u32_be(uint8_t *bytes, uint32_t value)
 {
     bytes[0] = (uint8_t)(value >> 24);
     bytes[1] = (uint8_t)(value >> 16);
     bytes[2] = (uint8_t)(value >> 8);
     bytes[3] = (uint8_t)value;
-}
-
-static uint32_t sign_extend_disp12(uint16_t opcode)
-{
-    uint32_t displacement = (uint32_t)(opcode & UINT16_C(0x0fff));
-    if (displacement & UINT32_C(0x0800)) displacement |= UINT32_C(0xfffff000);
-    return displacement;
-}
-
-static int signed_ge_u32(uint32_t left, uint32_t right)
-{
-    /* Flipping the sign bit maps two's-complement order onto unsigned order. */
-    return (left ^ UINT32_C(0x80000000)) >= (right ^ UINT32_C(0x80000000));
 }
 
 static uint16_t vdp2_register_word(const vs_instance *instance, size_t offset)
@@ -425,31 +393,6 @@ static int output_ranges_overlap(const void *first, size_t first_size,
     first_end = first_start + first_size;
     second_end = second_start + second_size;
     return first_start < second_end && second_start < first_end;
-}
-
-static int direct_control_instruction(uint16_t opcode)
-{
-    const uint16_t high = (uint16_t)(opcode & UINT16_C(0xff00));
-    return (opcode & UINT16_C(0xf000)) == UINT16_C(0xa000) ||
-           (opcode & UINT16_C(0xf000)) == UINT16_C(0xb000) ||
-           high == UINT16_C(0x8900) || high == UINT16_C(0x8b00) ||
-           high == UINT16_C(0x8d00) || high == UINT16_C(0x8f00) ||
-           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x400b) || /* JSR @Rn */
-           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x402b) || /* JMP @Rn */
-           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x0023) || /* BRAF Rn */
-           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x0003) || /* BSRF Rn */
-           opcode == UINT16_C(0x000b) || /* RTS */
-           opcode == UINT16_C(0x002b);   /* RTE */
-}
-
-static int direct_unsupported_control_instruction(uint16_t opcode)
-{
-    const uint16_t high = (uint16_t)(opcode & UINT16_C(0xff00));
-    return high == UINT16_C(0x8d00) || high == UINT16_C(0x8f00) ||
-           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x402b) ||
-           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x0023) ||
-           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x0003) ||
-           opcode == UINT16_C(0x002b);
 }
 
 static void clear_execution_state(vs_instance *instance)
@@ -1444,175 +1387,69 @@ vs_status vs_instance_read_memory(const vs_instance *instance,
     return VS_OK;
 }
 
-/* One decoder is shared by all profiles and CPU contexts. New forms are gated
- * to the direct-load profile; every faulting operand is checked before commit. */
-static void step_cpu(vs_instance *instance, vs_cpu *cpu)
+/* Internal bus for src/sh2.c (declared in src/sh2.h, not in the installed header). */
+vs_sh2_rules vs_core_rules(const vs_instance *instance)
 {
-    uint32_t pc = cpu->pc;
-    uint32_t n;
-    uint32_t m;
-    uint32_t address = 0;
-    uint32_t value = 0;
-    uint32_t next_pc = pc + UINT32_C(2);
-    uint32_t latched_target = cpu->delay_target;
-    uint16_t opcode;
+    if (instance->profile_id == VS_PROFILE_SHARED_DIAGNOSTIC) return VS_SH2_RULES_SHARED;
+    if (is_direct_load_profile(instance->profile_id)) return VS_SH2_RULES_DIRECT;
+    return VS_SH2_RULES_DIAGNOSTIC;
+}
+
+int vs_core_fetch16(const vs_instance *instance, uint32_t address, uint16_t *out_word)
+{
     const uint8_t *source;
-    size_t width;
-    int shared = instance->profile_id == VS_PROFILE_SHARED_DIAGNOSTIC;
-    int direct_load = is_direct_load_profile(instance->profile_id);
-    int in_delay_slot = direct_load && cpu->delay_pending != 0U;
+    source = is_direct_load_profile(instance->profile_id) ?
+             direct_load_ram_pointer(instance, address, 2U) :
+             (memory_range_valid(address, 2U) ? instance->memory + address : NULL);
+    if (source == NULL) return 0;
+    *out_word = read_u16_be(source);
+    return 1;
+}
 
-    if (pc & UINT32_C(1)) {
-        record_fault(instance, VS_GUEST_FAULT_FETCH_ALIGNMENT, pc, 0, 0, 0, 0);
-        return;
-    }
-    /* Only the direct-load profile fetches through the admitted WorkRAM-H bus.
-     * The diagnostic profiles retain their original low-image fetch window. */
-    source = direct_load ? direct_load_ram_pointer(instance, pc, 2U) :
-             (memory_range_valid(pc, 2U) ? instance->memory + pc : NULL);
-    if (source == NULL) {
-        record_fault(instance, VS_GUEST_FAULT_FETCH_RANGE, pc, 0, 0, pc, 1);
-        return;
-    }
-    opcode = read_u16_be(source);
-    n = (opcode >> 8) & 15U;
-    m = (opcode >> 4) & 15U;
-
-    if (in_delay_slot && direct_control_instruction(opcode)) {
-        record_fault(instance, VS_GUEST_FAULT_ILLEGAL_DELAY_SLOT, pc, opcode, 1, 0, 0);
-        return;
-    }
-    if (direct_load &&
-        ((in_delay_slot && (((opcode & UINT16_C(0xf000)) == UINT16_C(0x9000)) ||
-                            ((opcode & UINT16_C(0xf000)) == UINT16_C(0xd000)) ||
-                            opcode == UINT16_C(0x001b))) ||
-         direct_unsupported_control_instruction(opcode))) {
-        record_fault(instance, VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION, pc, opcode, 1, 0, 0);
-        return;
-    }
-
-    if ((opcode & UINT16_C(0xf000)) == UINT16_C(0xe000)) {
-        cpu->registers[n] = sign_extend_imm8((uint8_t)opcode);
-    } else if ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x6003)) {
-        cpu->registers[n] = cpu->registers[m];
-    } else if ((opcode & UINT16_C(0xf000)) == UINT16_C(0x7000)) {
-        cpu->registers[n] += sign_extend_imm8((uint8_t)opcode);
-    } else if (direct_load && (opcode & UINT16_C(0xf00f)) == UINT16_C(0x300c)) {
-        cpu->registers[n] += cpu->registers[m];
-    } else if (direct_load && (opcode & UINT16_C(0xf00f)) == UINT16_C(0x3000)) {
-        cpu->t = cpu->registers[n] == cpu->registers[m] ? UINT32_C(1) : UINT32_C(0);
-    } else if (direct_load && (opcode & UINT16_C(0xf00f)) == UINT16_C(0x3003)) {
-        cpu->t = signed_ge_u32(cpu->registers[n], cpu->registers[m]) ?
-                 UINT32_C(1) : UINT32_C(0);
-    } else if (direct_load && (opcode & UINT16_C(0xff00)) == UINT16_C(0xc800)) {
-        /* Renesas SH-2 6.1.70: zero-extended imm8; R0 is preserved. */
-        cpu->t = (cpu->registers[0] & (uint32_t)(opcode & UINT16_C(0x00ff))) == 0U ?
-                 UINT32_C(1) : UINT32_C(0);
-    } else if (direct_load &&
-               (((opcode & UINT16_C(0xff00)) == UINT16_C(0x8900)) ||
-                ((opcode & UINT16_C(0xff00)) == UINT16_C(0x8b00)))) {
-        const int take = (opcode & UINT16_C(0x0200)) != 0U ? cpu->t == 0U : cpu->t != 0U;
-        if (take) next_pc = pc + UINT32_C(4) + sign_extend_imm8((uint8_t)opcode) * UINT32_C(2);
-    } else if (direct_load &&
-               (((opcode & UINT16_C(0xf000)) == UINT16_C(0xa000)) ||
-                ((opcode & UINT16_C(0xf000)) == UINT16_C(0xb000)))) {
-        const uint32_t target = pc + UINT32_C(4) + sign_extend_disp12(opcode) * UINT32_C(2);
-        if ((opcode & UINT16_C(0xf000)) == UINT16_C(0xb000)) cpu->pr = pc + UINT32_C(4);
-        cpu->delay_target = target;
-        cpu->delay_pending = UINT32_C(1);
-        cpu->pc = next_pc;
-        return;
-    } else if (direct_load && (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x400b)) {
-        latched_target = cpu->registers[n];
-        cpu->pr = pc + UINT32_C(4);
-        cpu->delay_target = latched_target;
-        cpu->delay_pending = UINT32_C(1);
-        cpu->pc = next_pc;
-        return;
-    } else if (direct_load && opcode == UINT16_C(0x000b)) {
-        cpu->delay_target = cpu->pr;
-        cpu->delay_pending = UINT32_C(1);
-        cpu->pc = next_pc;
-        return;
-    } else if ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x2002) ||
-               (direct_load && ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x2000) ||
-                                (opcode & UINT16_C(0xf00f)) == UINT16_C(0x2001)))) {
-        const uint16_t form = (uint16_t)(opcode & UINT16_C(0x000f));
-        width = form == UINT16_C(0x0000) ? 1U : (form == UINT16_C(0x0001) ? 2U : 4U);
-        address = cpu->registers[n];
-        if (address & (uint32_t)(width - 1U)) goto alignment_fault;
-        if (!write_guest_data(instance, address, width, cpu->registers[m])) goto range_fault;
-    } else if ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x6002) ||
-               ((shared || direct_load) &&
-                (opcode & UINT16_C(0xf00f)) == UINT16_C(0x6001)) ||
-               (direct_load && (opcode & UINT16_C(0xf00f)) == UINT16_C(0x6000)) ||
-               ((shared || direct_load) &&
-                (opcode & UINT16_C(0xf000)) == UINT16_C(0xd000)) ||
-               (direct_load && (opcode & UINT16_C(0xf000)) == UINT16_C(0x9000))) {
-        const int pc_relative_long = (opcode & UINT16_C(0xf000)) == UINT16_C(0xd000);
-        const int pc_relative_word = (opcode & UINT16_C(0xf000)) == UINT16_C(0x9000);
-        uint8_t scsp_word[2];
-        if (pc_relative_long) {
-            width = 4U;
-            address = ((pc + UINT32_C(4)) & ~UINT32_C(3)) +
-                      UINT32_C(4) * (uint32_t)(opcode & UINT16_C(0x00ff));
-        } else if (pc_relative_word) {
-            width = 2U;
-            address = pc + UINT32_C(4) +
-                      UINT32_C(2) * (uint32_t)(opcode & UINT16_C(0x00ff));
-        } else {
-            address = cpu->registers[m];
-            width = (opcode & UINT16_C(0x000f)) == UINT16_C(0x0000) ? 1U :
-                    ((opcode & UINT16_C(0x000f)) == UINT16_C(0x0001) ? 2U : 4U);
+int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t *out_value)
+{
+    const uint8_t *source;
+    uint8_t scsp_word[2];
+    if (is_audio_profile(instance->profile_id) && vs_scsp_in_window(address)) {
+        /* Register reads need write-only masks and the init gate, so the SCSP
+         * returns a value; a refusal leaves the destination register unwritten. */
+        uint16_t word;
+        uint32_t fault_address;
+        const vs_guest_fault_kind kind =
+            vs_scsp_read16(&instance->scsp, address, width, &word, &fault_address);
+        if (kind != VS_GUEST_FAULT_NONE) {
+            set_data_fault(instance, kind, fault_address);
+            return 0;
         }
-        if (address & (uint32_t)(width - 1U)) goto alignment_fault;
-        if (is_audio_profile(instance->profile_id) && vs_scsp_in_window(address)) {
-            /* Register reads need write-only masks and the init gate, so the SCSP
-             * returns a value; a refusal leaves the destination register unwritten. */
-            uint16_t word;
-            uint32_t fault_address;
-            const vs_guest_fault_kind kind =
-                vs_scsp_read16(&instance->scsp, address, width, &word, &fault_address);
-            if (kind != VS_GUEST_FAULT_NONE) {
-                set_data_fault(instance, kind, fault_address);
-                goto range_fault;
-            }
-            write_u16_be(scsp_word, word);
-            source = scsp_word;
-        } else {
-            source = data_pointer(instance, address, width, 0);
-            if (source == NULL) goto range_fault;
-        }
-        if (width == 1U) value = sign_extend_imm8(source[0]);
-        else if (width == 2U) {
-            value = read_u16_be(source);
-            if (value & UINT32_C(0x8000)) value |= UINT32_C(0xffff0000);
-        } else value = read_u32_be(source);
-        cpu->registers[n] = value;
-    } else if (opcode == UINT16_C(0x001b)) {
-        cpu->waiting_for_interrupt = UINT32_C(1);
-    } else if (opcode != UINT16_C(0x0009)) {
-        record_fault(instance, VS_GUEST_FAULT_UNKNOWN_OPCODE, pc, opcode, 1, 0, 0);
-        return;
-    }
-
-    if (in_delay_slot) {
-        cpu->pc = latched_target;
-        cpu->delay_pending = UINT32_C(0);
-        cpu->delay_target = UINT32_C(0);
+        write_u16_be(scsp_word, word);
+        source = scsp_word;
     } else {
-        cpu->pc = next_pc;
+        source = data_pointer(instance, address, width, 0);
+        if (source == NULL) return 0;
     }
-    return;
+    if (width == 1U) *out_value = (uint32_t)source[0];
+    else if (width == 2U) *out_value = (uint32_t)read_u16_be(source);
+    else *out_value = read_u32_be(source);
+    return 1;
+}
 
-alignment_fault:
-    record_fault(instance, VS_GUEST_FAULT_DATA_ALIGNMENT, pc, opcode, 1, address, 1);
-    return;
-range_fault:
+int vs_core_write(vs_instance *instance, uint32_t address, size_t width, uint32_t value)
+{
+    return write_guest_data(instance, address, width, value);
+}
+
+void vs_core_record_fault(vs_instance *instance, vs_guest_fault_kind kind, uint32_t pc,
+                          uint32_t opcode, uint32_t opcode_valid, uint32_t address,
+                          uint32_t address_valid)
+{
+    record_fault(instance, kind, pc, opcode, opcode_valid, address, address_valid);
+}
+
+vs_guest_fault_kind vs_core_data_fault(const vs_instance *instance, uint32_t *out_address)
+{
     if (instance->data_access_fault != VS_GUEST_FAULT_NONE)
-        record_fault(instance, instance->data_access_fault, pc, opcode, 1, instance->data_fault_address, 1);
-    else
-        record_fault(instance, VS_GUEST_FAULT_DATA_RANGE, pc, opcode, 1, address, 1);
+        *out_address = instance->data_fault_address;
+    return instance->data_access_fault;
 }
 
 static int terminal_waiting(const vs_instance *instance)
@@ -1685,7 +1522,7 @@ vs_status vs_instance_advance(vs_instance *instance,
                     ++instance->instructions;
                     ++result.consumed_instructions;
                 }
-                step_cpu(instance,&instance->cpus[i]);
+                vs_sh2_step(instance,&instance->cpus[i]);
                 if (instance->fault.kind!=VS_GUEST_FAULT_NONE) {
                     instance->fault_cpu=i;
                     break;

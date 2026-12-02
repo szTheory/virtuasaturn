@@ -1,0 +1,69 @@
+#ifndef VIRTUASATURN_SH2_H
+#define VIRTUASATURN_SH2_H
+
+/*
+ * Internal SH-2 execution seam (Phase 20, CPU-01/CPU-02).
+ *
+ * INTERNAL: this header is not installed and is not part of include/virtuasaturn/core.h.
+ * Symbols are prefixed vs_core_ (bus services implemented in core.c) and vs_sh2_ (CPU
+ * execution implemented in sh2.c). They are non-static only so the two translation units
+ * can call each other; every function takes an instance pointer that consumers cannot
+ * construct (vs_instance is opaque), and none is a supported interface.
+ *
+ * The CPU calls the core bus directly (no function-pointer table). The core keeps the
+ * memory map, devices, the guest fault record and the tick loop.
+ */
+
+#include "virtuasaturn/core.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct {
+    uint32_t registers[16];
+    uint32_t pc;
+    uint32_t pr;
+    uint32_t t;
+    uint32_t delay_pending;
+    uint32_t delay_target;
+    uint32_t waiting_for_interrupt;
+} vs_cpu;
+
+/* Which instruction-gating rules an instance's profile selects. */
+typedef enum {
+    VS_SH2_RULES_DIAGNOSTIC,
+    VS_SH2_RULES_SHARED,
+    VS_SH2_RULES_DIRECT
+} vs_sh2_rules;
+
+/* Profile rules for an instance. */
+vs_sh2_rules vs_core_rules(const vs_instance *instance);
+
+/* Fetch one 16-bit instruction word. Direct profiles fetch through the admitted
+ * WorkRAM-H bus; diagnostic profiles through the original low-image window.
+ * Returns 1 and stores the word, or returns 0 when the address is not fetchable. */
+int vs_core_fetch16(const vs_instance *instance, uint32_t address, uint16_t *out_word);
+
+/* Guest data read of width 1, 2 or 4. Stores the big-endian bytes zero-extended and
+ * returns 1, or returns 0 on a refusal. A typed SCSP refusal is recorded in the sticky
+ * data fault (see vs_core_data_fault) before the 0 return. */
+int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t *out_value);
+
+/* Guest data write of width 1, 2 or 4; 1 on success, 0 on refusal. */
+int vs_core_write(vs_instance *instance, uint32_t address, size_t width, uint32_t value);
+
+/* Record the guest fault for the current tick. */
+void vs_core_record_fault(vs_instance *instance, vs_guest_fault_kind kind, uint32_t pc,
+                          uint32_t opcode, uint32_t opcode_valid, uint32_t address,
+                          uint32_t address_valid);
+
+/* The sticky typed data-path refusal set by a failed vs_core_read or vs_core_write.
+ * Returns VS_GUEST_FAULT_NONE when none is recorded; otherwise the kind, with its
+ * address stored in *out_address. */
+vs_guest_fault_kind vs_core_data_fault(const vs_instance *instance, uint32_t *out_address);
+
+/* Execute one instruction of one CPU. One decoder is shared by all profiles and CPU
+ * contexts; every faulting operand is checked before commit. */
+void vs_sh2_step(vs_instance *instance, vs_cpu *cpu);
+
+#endif
