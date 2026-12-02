@@ -1,11 +1,32 @@
 #!/usr/bin/env python3
 """Build original SH-2 guest kernels with the pinned local compiler and verify them.
 
-Modes (exactly one): --verify, --host-only, --regenerate, --self-test.
+Modes (exactly one): --verify, --host-only, --regenerate, --self-test, and the
+first-failure record mode.
 Exit status: 0 pass, 1 real failure, 2 usage error, 77 incomplete (a missing,
 wrong-version, relocated or digest-changed compiler or tool; never a pass).
-Only --regenerate writes committed files (tests/kernels expected vectors and
-provenance). Everything else is written under build/ only.
+Only --regenerate and the record mode write committed files (tests/kernels expected
+vectors and provenance; the single record file). Everything else is written under
+build/ only.
+
+First-failing-run record (Phase 20 D-13). One JSON file in the phase directory,
+.planning/phases/20-cpu-seam-and-oracles/20-FIRST-FAILING-RUNS.json, holds per kernel the
+stop reason, the typed fault tuple, the runner process exit status, the image SHA-256 and the
+source SHA-256, plus the commit and the profile 6 = profile 4 classification equality. The
+record mode writes it once by exclusive creation and never overwrites it. The verify mode with
+--runner compares rebuilt digests to it and, while the record's outcome_pinned flag is true,
+fresh runner outcomes too. The first plan of Phase 21 that makes any form executable on
+profile 6 must set outcome_pinned to false in the same commit, editing only that one key of
+the record and leaving the record body unchanged; after that the digests are still compared
+and the outcomes are not.
+
+Runner rule: --runner must resolve exactly to build/headless/kernel_runner or
+build/headless-sanitize/kernel_runner under the project root (the headless-built trees), be a
+regular executable file and sit beside a CMakeCache.txt that does not enable the native
+targets. The only other admitted path is a scratch executable under build/ and only inside the
+internal controls of the hermetic self-test (SELF-TEST ONLY; never a command-line option).
+The script starts only the toolchain by absolute path, host binaries it built, itself as a
+child in the self-test, and in the two runner modes that one executable; never git.
 """
 
 from __future__ import annotations
@@ -18,6 +39,7 @@ import os
 from pathlib import Path
 import re
 import selectors
+import shutil
 import stat
 import subprocess
 import sys
@@ -69,6 +91,31 @@ BUILD_TIMEOUT_SECONDS = 120.0
 RUN_TIMEOUT_SECONDS = 30.0
 CHILD_ENV = {"LC_ALL": "C", "PATH": "/usr/bin:/bin"}
 SANITIZER_OPTION_VARIABLES = ("ASAN_OPTIONS", "UBSAN_OPTIONS", "LSAN_OPTIONS")
+
+# First-failing-run record (D-13): one file in the phase directory, a ROOT-relative constant.
+FIRST_FAILURE_RECORD_RELATIVE = ".planning/phases/20-cpu-seam-and-oracles/20-FIRST-FAILING-RUNS.json"
+FIRST_FAILURE_RECORD = ROOT / FIRST_FAILURE_RECORD_RELATIVE
+CLASSIFICATION_BASELINE = ROOT / "tests/fixtures/cpu-baseline/classification.json"
+RECORD_SCHEMA_VERSION = 1
+RECORD_BYTE_LIMIT = 65536
+RUNNER_LINE_LIMIT = 65536
+CACHE_BYTE_LIMIT = 4 * 1024 * 1024
+RUNNER_DEADLINE_SECONDS = 30.0
+RECORD_PROFILE = 6
+BASELINE_PROFILE = "4"
+# Runner trees admitted in production (relative to the project root).
+RUNNER_PATHS = ("build/headless/kernel_runner", "build/headless-sanitize/kernel_runner")
+REJECTED_TREE_MARKERS = ("build/native/", "build/sanitize/")
+NATIVE_CACHE_ON = re.compile(r"(?m)^VS_ENABLE_(?:APPKIT|NATIVE_TESTS):BOOL=ON\s*$")
+RUNNER_KEYS = ("profile", "load_status", "stop_reason", "fault_kind", "fault_pc", "fault_opcode",
+               "fault_address", "fault_pc_valid", "fault_opcode_valid", "fault_address_valid",
+               "ticks", "instructions", "results")
+FAULT_FIELDS = ("kind", "pc", "opcode", "address", "pc_valid", "opcode_valid", "address_valid")
+OUTCOME_FIELDS = ("stop_reason", "fault", "load_status", "ticks", "instructions", "runner_exit_status")
+ENTRY_KEYS = frozenset(("name",) + OUTCOME_FIELDS + ("image_sha256", "source_sha256"))
+RECORD_KEYS = frozenset(("schema_version", "commit", "classification", "outcome_pinned", "kernels"))
+HEX40 = re.compile(r"[0-9a-f]{40}")
+HEX64 = re.compile(r"[0-9a-f]{64}")
 
 # Admitted compiler-tree files (relative to --gcc-root) and binutils tools.
 GCC_FILES = {"xgcc": "xgcc", "cc1": "cc1", "libgcc.a": "libgcc.a"}
@@ -454,6 +501,258 @@ def check_host_cc(value: str | None) -> str:
     return str(candidate if candidate.is_absolute() else resolved)
 
 
+# ---- First-failing-run record (D-13): pure functions first, launch code after them ----
+
+def _is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _optional_int(value: object) -> bool:
+    return value is None or _is_int(value)
+
+
+def runner_outcome(name: str, outcome: dict[str, object], runner_exit_status: int) -> dict[str, object]:
+    """The comparable facts of one runner line: every key required, types checked. No policy."""
+    if not isinstance(outcome, dict) or any(key not in outcome for key in RUNNER_KEYS):
+        raise ValueError("first_failure_outcome")
+    ints = ("profile", "load_status", "stop_reason", "fault_kind", "ticks", "instructions")
+    flags = ("fault_pc_valid", "fault_opcode_valid", "fault_address_valid")
+    if not all(_is_int(outcome[key]) for key in ints) or not _is_int(runner_exit_status):
+        raise ValueError("first_failure_outcome")
+    if not all(_optional_int(outcome[key]) for key in ("fault_pc", "fault_opcode", "fault_address")):
+        raise ValueError("first_failure_outcome")
+    if not all(outcome[key] in (0, 1) and _is_int(outcome[key]) for key in flags):
+        raise ValueError("first_failure_outcome")
+    return {
+        "name": name,
+        "stop_reason": outcome["stop_reason"],
+        "fault": {"kind": outcome["fault_kind"], "pc": outcome["fault_pc"],
+                  "opcode": outcome["fault_opcode"], "address": outcome["fault_address"],
+                  "pc_valid": outcome["fault_pc_valid"], "opcode_valid": outcome["fault_opcode_valid"],
+                  "address_valid": outcome["fault_address_valid"]},
+        "load_status": outcome["load_status"],
+        "ticks": outcome["ticks"],
+        "instructions": outcome["instructions"],
+        "runner_exit_status": runner_exit_status,
+    }
+
+
+def first_failure_entry(name: str, outcome: dict[str, object], runner_exit_status: int,
+                        image_sha256: str, source_sha256: str) -> dict[str, object]:
+    """One record entry. A kernel that ran clean (fault_kind 0) does not meet D-13, and a runner
+    that did not exit 0 after printing its line (it exits 0 for every guest outcome) is refused."""
+    facts = runner_outcome(name, outcome, runner_exit_status)
+    if outcome["profile"] != RECORD_PROFILE:
+        raise ValueError("first_failure_outcome")
+    if runner_exit_status != 0:
+        raise ValueError("first_failure_runner_exit")
+    if outcome["fault_kind"] == 0:
+        raise ValueError("first_failure_outcome")
+    facts["image_sha256"] = image_sha256
+    facts["source_sha256"] = source_sha256
+    return facts
+
+
+def build_first_failure_record(commit: str, classification_sha256: str, baseline_sha256: str,
+                               entries: list[dict[str, object]]) -> dict[str, object]:
+    """The record body: commit, the equality statement, the per-kernel entries, outcome_pinned true."""
+    if not isinstance(commit, str) or HEX40.fullmatch(commit) is None:
+        raise ValueError("first_failure_record_invalid")
+    names = [entry.get("name") for entry in entries]
+    if len(names) != len(set(names)) or sorted(names, key=str) != sorted(KERNELS):
+        raise ValueError("first_failure_set")
+    if not isinstance(classification_sha256, str) or HEX64.fullmatch(classification_sha256) is None \
+            or classification_sha256 != baseline_sha256:
+        raise ValueError("first_failure_equality")
+    by_name = {entry["name"]: entry for entry in entries}
+    return {
+        "schema_version": RECORD_SCHEMA_VERSION,
+        "commit": commit,
+        "classification": {
+            "profile_6_whitebox_sha256": classification_sha256,
+            "profile_4_baseline_sha256": baseline_sha256,
+            "statement": "the profile 6 white-box classification digest equals the recorded profile 4 digest",
+        },
+        "outcome_pinned": True,
+        "kernels": {name: by_name[name] for name in KERNELS},
+    }
+
+
+def resolve_record_path(value: str | Path | None) -> Path:
+    """The only paths a record may use: the phase-directory file, or a path under ROOT/build
+    (controls only). Resolved before any file operation; anything else is refused."""
+    candidate = FIRST_FAILURE_RECORD if value is None else Path(value)
+    if not candidate.is_absolute():
+        candidate = ROOT / candidate
+    if ".." in candidate.parts:
+        raise ValueError("first_failure_path")
+    resolved = Path(os.path.realpath(candidate))
+    if resolved == Path(os.path.realpath(FIRST_FAILURE_RECORD)):
+        return resolved
+    build = (ROOT / "build").resolve()
+    if build in resolved.parents:
+        return resolved
+    raise ValueError("first_failure_path")
+
+
+def write_first_failure_record(path: str | Path, record: dict[str, object]) -> None:
+    """Exclusive creation: an existing path (a symlink included) is never opened for writing."""
+    resolve_record_path(path)
+    candidate = FIRST_FAILURE_RECORD if path is None else Path(path)
+    if not candidate.is_absolute():
+        candidate = ROOT / candidate
+    # Parent directories are resolved, the final name is not: a link standing at the record path
+    # makes the exclusive open fail instead of being followed.
+    target = Path(os.path.realpath(candidate.parent)) / candidate.name
+    data = (json.dumps(record, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    if len(data) > RECORD_BYTE_LIMIT:
+        raise ValueError("first_failure_record_invalid")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        descriptor = os.open(target, flags, 0o644)
+    except FileExistsError as error:
+        raise ValueError("first_failure_exists") from error
+    except OSError as error:
+        raise ValueError("first_failure_path") from error
+    with os.fdopen(descriptor, "wb") as stream:
+        stream.write(data)
+
+
+def _valid_entry(name: str, entry: object) -> bool:
+    if not isinstance(entry, dict) or set(entry) != ENTRY_KEYS or entry["name"] != name:
+        return False
+    fault = entry["fault"]
+    if not isinstance(fault, dict) or set(fault) != set(FAULT_FIELDS):
+        return False
+    if not all(_is_int(entry[key]) for key in ("stop_reason", "load_status", "ticks", "instructions",
+                                                 "runner_exit_status")):
+        return False
+    if not _is_int(fault["kind"]) or not all(_optional_int(fault[key]) for key in ("pc", "opcode", "address")):
+        return False
+    if not all(fault[key] in (0, 1) and _is_int(fault[key]) for key in ("pc_valid", "opcode_valid", "address_valid")):
+        return False
+    return all(isinstance(entry[key], str) and HEX64.fullmatch(entry[key]) is not None
+               for key in ("image_sha256", "source_sha256"))
+
+
+def read_first_failure_record(path: str | Path) -> dict[str, object]:
+    """Bounded, json-module-only read; a missing record and a malformed record are different codes."""
+    target = resolve_record_path(path)
+    try:
+        with open(target, "rb") as stream:
+            raw = stream.read(RECORD_BYTE_LIMIT + 1)
+    except FileNotFoundError as error:
+        raise ValueError("first_failure_record_missing") from error
+    except OSError as error:
+        raise ValueError("first_failure_record_invalid") from error
+    if len(raw) > RECORD_BYTE_LIMIT:
+        raise ValueError("first_failure_record_invalid")
+    try:
+        record = json.loads(raw.decode("utf-8", errors="strict"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError("first_failure_record_invalid") from error
+    if not isinstance(record, dict) or set(record) != RECORD_KEYS \
+            or record["schema_version"] != RECORD_SCHEMA_VERSION \
+            or not isinstance(record["outcome_pinned"], bool) \
+            or not isinstance(record["commit"], str) or HEX40.fullmatch(record["commit"]) is None:
+        raise ValueError("first_failure_record_invalid")
+    kernels = record["kernels"]
+    if not isinstance(kernels, dict) or set(kernels) != set(KERNELS) \
+            or not all(_valid_entry(name, kernels[name]) for name in KERNELS):
+        raise ValueError("first_failure_record_invalid")
+    return record
+
+
+def check_first_failure(record: dict[str, object], rebuilt: dict[str, dict[str, object]],
+                        fresh: dict[str, dict[str, object]] | None) -> None:
+    """Digests always; fresh runner outcomes only while the record says outcome_pinned."""
+    recorded = record["kernels"]
+    for name in KERNELS:
+        built = rebuilt.get(name)
+        if not isinstance(built, dict) or built.get("image_sha256") != recorded[name]["image_sha256"] \
+                or built.get("source_sha256") != recorded[name]["source_sha256"]:
+            raise ValueError("first_failure_digest")
+    if record["outcome_pinned"] is True:
+        for name in KERNELS:
+            got = (fresh or {}).get(name)
+            if not isinstance(got, dict) or any(got.get(key) != recorded[name][key] for key in OUTCOME_FIELDS):
+                raise ValueError("first_failure_outcome_changed")
+
+
+def runner_path_allowed(path: str | Path, self_test: bool = False, root: Path | None = None) -> bool:
+    """The only place the runner rule lives. Production: the resolved path is exactly
+    build/headless/kernel_runner or build/headless-sanitize/kernel_runner under the root, a regular
+    executable file, beside a CMakeCache.txt that does not enable the native targets; any path
+    through build/native or build/sanitize and any `..` is refused. `self_test` (SELF-TEST ONLY, set
+    by the self-test controls and by no command-line option) also admits a regular executable under
+    root/build/ outside those rejected trees. `root` exists so the controls can use a scratch root."""
+    base = (ROOT if root is None else Path(root)).resolve()
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        candidate = base / candidate
+    if ".." in candidate.parts:
+        return False
+    raw = candidate.as_posix()
+    if any(marker in raw for marker in REJECTED_TREE_MARKERS):
+        return False
+    try:
+        resolved = candidate.resolve(strict=True)
+        info = resolved.stat()
+        relative = resolved.relative_to(base).as_posix()
+    except (OSError, RuntimeError, ValueError):
+        return False
+    if not stat.S_ISREG(info.st_mode) or not os.access(resolved, os.X_OK):
+        return False
+    if any(relative.startswith(marker) for marker in REJECTED_TREE_MARKERS):
+        return False
+    if relative not in RUNNER_PATHS and not (self_test and relative.startswith("build/")):
+        return False
+    cache = resolved.parent / "CMakeCache.txt"
+    try:
+        cache_text = read_bounded(cache, CACHE_BYTE_LIMIT).decode("utf-8", errors="replace")
+    except Failure:
+        return self_test and not cache.exists()
+    return NATIVE_CACHE_ON.search(cache_text) is None
+
+
+def require_runner_path(path: str | Path) -> Path:
+    if not runner_path_allowed(path, False):
+        raise ValueError("first_failure_runner_path")
+    candidate = Path(path)
+    return (candidate if candidate.is_absolute() else ROOT / candidate).resolve(strict=True)
+
+
+def parse_runner_line(stdout: bytes) -> dict[str, object]:
+    """One bounded JSON line from the runner."""
+    if len(stdout) > RUNNER_LINE_LIMIT or not stdout.endswith(b"\n") or stdout.count(b"\n") != 1:
+        raise ValueError("first_failure_outcome")
+    try:
+        line = json.loads(stdout.decode("ascii", errors="strict"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError("first_failure_outcome") from error
+    if not isinstance(line, dict):
+        raise ValueError("first_failure_outcome")
+    return line
+
+
+def start_runner(runner: Path, image: Path) -> tuple[int, dict[str, object]]:
+    """Start the admitted runner once on one image: absolute argv, no shell, own session, deadline."""
+    status, stdout, _ = run_child([str(runner), "--profile", str(RECORD_PROFILE), "--image", str(image)],
+                                  "kernel_runner", timeout=RUNNER_DEADLINE_SECONDS)
+    return status, parse_runner_line(stdout)
+
+
+def fresh_outcomes(runner: Path, built: dict[str, dict[str, object]]) -> dict[str, dict[str, object]]:
+    outcomes: dict[str, dict[str, object]] = {}
+    for kernel in KERNELS:
+        status, line = start_runner(runner, Path(str(built[kernel]["image_path"])))
+        if line.get("profile") != RECORD_PROFILE:
+            raise ValueError("first_failure_outcome")
+        outcomes[kernel] = runner_outcome(kernel, line, status)
+    return outcomes
+
+
+
 def mode_host_only(args: argparse.Namespace, output: Path) -> str:
     host_cc = check_host_cc(args.host_cc)
     vectors = load_json(Path(args.vectors), "vectors_unreadable")
@@ -477,7 +776,8 @@ def build_twice(kernel: str, output: Path, tools: Toolset) -> dict[str, object]:
     return first
 
 
-def mode_verify(args: argparse.Namespace, output: Path) -> str:
+def verify_images(args: argparse.Namespace, output: Path) -> tuple[dict[str, dict[str, object]], float]:
+    """Every existing --verify check; returns the rebuilt facts per kernel and the start time."""
     provenance_path = Path(args.provenance)
     if not provenance_path.is_file():
         raise Incomplete("provenance_missing")
@@ -493,6 +793,7 @@ def mode_verify(args: argparse.Namespace, output: Path) -> str:
     started = time.monotonic()
     check_probe(output, host_cc)
     all_words = parallel_host_words(KERNELS, output, host_cc)
+    built: dict[str, dict[str, object]] = {}
     for kernel in KERNELS:
         facts = build_twice(kernel, output / "sh" / kernel, tools)
         require_unexecuted_form(kernel, str(facts["listing"]))
@@ -502,12 +803,57 @@ def mode_verify(args: argparse.Namespace, output: Path) -> str:
         entry = recorded_kernels.get(kernel)
         if not isinstance(entry, dict):
             raise Failure("provenance_kernel_missing:" + kernel)
-        if entry.get("source_sha256") != source_digest(ROOT / "tests/kernels" / (kernel + ".c")):
+        source_hash = source_digest(ROOT / "tests/kernels" / (kernel + ".c"))
+        if entry.get("source_sha256") != source_hash:
             raise Failure("source_digest_mismatch:" + kernel)
         if entry.get("image_sha256") != facts["image_sha256"] or entry.get("image_bytes") != facts["image_bytes"]:
             raise Failure("image_digest_mismatch:" + kernel)
+        built[kernel] = {"image_sha256": facts["image_sha256"], "image_path": facts["image_path"],
+                         "source_sha256": source_hash}
+    return built, started
+
+
+def mode_verify(args: argparse.Namespace, output: Path) -> str:
+    built, started = verify_images(args, output)
+    if args.runner is not None:
+        # Runner form (after every other check): the record must exist, then digests and, while
+        # the record pins outcomes, a fresh runner outcome per kernel must match it.
+        try:
+            record = read_first_failure_record(args.record_file)
+        except ValueError as error:
+            raise Failure(str(error)) from error
+        fresh = fresh_outcomes(args.runner_path, built) if record["outcome_pinned"] is True else None
+        try:
+            check_first_failure(record, built, fresh)
+        except ValueError as error:
+            raise Failure(str(error)) from error
     return "build_sh2_kernels: pass kernels=%d names=%s elapsed_s=%.2f" % (
         len(KERNELS), ",".join(KERNELS), time.monotonic() - started)
+
+
+def mode_record_first_failure(args: argparse.Namespace, output: Path) -> str:
+    """Build the images as --verify does, run the runner once per kernel, write the one record."""
+    baseline = load_json(CLASSIFICATION_BASELINE, "classification_unreadable")
+    profiles = baseline.get("profiles")
+    entry = profiles.get(BASELINE_PROFILE) if isinstance(profiles, dict) else None
+    baseline_sha256 = entry.get("sha256") if isinstance(entry, dict) else None
+    if not isinstance(baseline_sha256, str):
+        raise Failure("classification_baseline_missing")
+    if Path(args.record_file).exists():
+        raise Failure("first_failure_exists")
+    built, _ = verify_images(args, output)
+    entries = []
+    try:
+        for kernel in KERNELS:
+            status, line = start_runner(args.runner_path, Path(str(built[kernel]["image_path"])))
+            entries.append(first_failure_entry(kernel, line, status, str(built[kernel]["image_sha256"]),
+                                               str(built[kernel]["source_sha256"])))
+        record = build_first_failure_record(args.commit, args.classification_sha256, baseline_sha256, entries)
+        write_first_failure_record(args.record_file, record)
+    except ValueError as error:
+        raise Failure(str(error)) from error
+    return "build_sh2_kernels: first-failure record written kernels=%d path=%s" % (
+        len(KERNELS), FIRST_FAILURE_RECORD_RELATIVE)
 
 
 def write_json(path: Path, data: object) -> None:
@@ -674,11 +1020,192 @@ def mode_self_test(args: argparse.Namespace, output: Path) -> str:
         need(False, "sections_accepted_data")
     check_sections([(".text", 0x3dc), (".rodata", 0x70)])
     controls += 1
+    controls += first_failure_controls(control_dir)
     return "build_sh2_kernels: self-test pass controls=%d" % controls
 
 
+def expect_code(code: str, function, *arguments) -> None:
+    """Self-test helper: the call must raise ValueError carrying exactly this failure code."""
+    try:
+        function(*arguments)
+    except ValueError as error:
+        if str(error) != code:
+            raise Failure("self_test_failed:%s_got_%s" % (code, error)) from error
+        return
+    raise Failure("self_test_failed:%s_not_raised" % code)
+
+
+def synthetic_outcome(**changes: object) -> dict[str, object]:
+    line: dict[str, object] = {
+        "profile": 6, "load_status": 0, "stop_reason": 3, "fault_kind": 5, "fault_pc": 0x06004002,
+        "fault_opcode": 0x4000, "fault_address": None, "fault_pc_valid": 1, "fault_opcode_valid": 1,
+        "fault_address_valid": 0, "ticks": 7, "instructions": 3, "results": None}
+    line.update(changes)
+    return line
+
+
+def synthetic_record(pinned: bool = True) -> dict[str, object]:
+    entries = [first_failure_entry(name, synthetic_outcome(), 0, "a" * 64, "b" * 64) for name in KERNELS]
+    record = build_first_failure_record("c" * 40, "d" * 64, "d" * 64, entries)
+    record["outcome_pinned"] = pinned
+    return record
+
+
+def make_runner_tree(base: Path, tree: str, native_on: bool = False, cache: bool = True) -> Path:
+    """A scratch tree holding an executable placeholder (never run) and, optionally, a cache file."""
+    directory = base / tree
+    directory.mkdir(parents=True, exist_ok=True)
+    runner = directory / "kernel_runner"
+    runner.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    runner.chmod(0o755)
+    if cache:
+        state = "ON" if native_on else "OFF"
+        (directory / "CMakeCache.txt").write_text(
+            "VS_ENABLE_APPKIT:BOOL=%s\nVS_ENABLE_NATIVE_TESTS:BOOL=%s\n" % (state, state), encoding="utf-8")
+    return runner
+
+
+def first_failure_controls(control_dir: Path) -> int:
+    """Pure controls for the record functions and the runner rule. No runner is started."""
+    controls = 0
+
+    def need(condition: bool, code: str) -> None:
+        if not condition:
+            raise Failure("self_test_failed:" + code)
+
+    good = synthetic_outcome()
+    entry = first_failure_entry("arith_logic", good, 0, "a" * 64, "b" * 64)
+    need(entry["fault"]["kind"] == 5 and entry["runner_exit_status"] == 0, "entry_shape")
+    controls += 1
+    expect_code("first_failure_outcome", first_failure_entry, "arith_logic", synthetic_outcome(fault_kind=0),
+                0, "a" * 64, "b" * 64)
+    controls += 1
+    missing = dict(good)
+    del missing["ticks"]
+    expect_code("first_failure_outcome", first_failure_entry, "arith_logic", missing, 0, "a" * 64, "b" * 64)
+    expect_code("first_failure_outcome", first_failure_entry, "arith_logic", synthetic_outcome(profile=4),
+                0, "a" * 64, "b" * 64)
+    controls += 1
+    expect_code("first_failure_runner_exit", first_failure_entry, "arith_logic", good, 1, "a" * 64, "b" * 64)
+    controls += 1
+    entries = [first_failure_entry(name, good, 0, "a" * 64, "b" * 64) for name in KERNELS]
+    expect_code("first_failure_set", build_first_failure_record, "c" * 40, "d" * 64, "d" * 64, entries[:-1])
+    expect_code("first_failure_set", build_first_failure_record, "c" * 40, "d" * 64, "d" * 64,
+                entries[:-1] + [entries[0]])
+    controls += 1
+    expect_code("first_failure_equality", build_first_failure_record, "c" * 40, "d" * 64, "e" * 64, entries)
+    controls += 1
+    expect_code("first_failure_record_invalid", build_first_failure_record, "c" * 39, "d" * 64, "d" * 64, entries)
+    controls += 1
+    record = synthetic_record(True)
+    need(record["outcome_pinned"] is True and list(record["kernels"]) == list(KERNELS), "record_shape")
+    # Write control: first write creates, the second is refused, a symlink is never followed.
+    target = control_dir / "ffr-exclusive.json"
+    link = control_dir / "ffr-link.json"
+    for leftover in (target, link):
+        if leftover.is_symlink() or leftover.exists():
+            leftover.unlink()
+    write_first_failure_record(target, record)
+    expect_code("first_failure_exists", write_first_failure_record, target, record)
+    link.symlink_to(control_dir / "ffr-not-created.json")
+    expect_code("first_failure_exists", write_first_failure_record, link, record)
+    need(not (control_dir / "ffr-not-created.json").exists(), "symlink_followed")
+    link.unlink()
+    controls += 1
+    # Reader: the written record round-trips; damaged and oversized records are invalid; absence is distinct.
+    need(read_first_failure_record(target) == record, "record_round_trip")
+    damaged = control_dir / "ffr-damaged.json"
+    damaged.write_text("{\"schema_version\": 1}", encoding="utf-8")
+    expect_code("first_failure_record_invalid", read_first_failure_record, damaged)
+    damaged.write_text("x" * (RECORD_BYTE_LIMIT + 1), encoding="utf-8")
+    expect_code("first_failure_record_invalid", read_first_failure_record, damaged)
+    broken = json.loads(json.dumps(record))
+    broken["kernels"]["arith_logic"]["image_sha256"] = "zz"
+    damaged.write_text(json.dumps(broken), encoding="utf-8")
+    expect_code("first_failure_record_invalid", read_first_failure_record, damaged)
+    expect_code("first_failure_record_missing", read_first_failure_record, control_dir / "ffr-absent.json")
+    controls += 1
+    # Path rule: only the phase-directory record or a path under ROOT/build.
+    need(resolve_record_path(None) == Path(os.path.realpath(FIRST_FAILURE_RECORD)), "record_path_default")
+    expect_code("first_failure_path", resolve_record_path, ROOT / "tests/kernels/elsewhere.json")
+    expect_code("first_failure_path", resolve_record_path, "/tmp/elsewhere.json")
+    expect_code("first_failure_path", resolve_record_path, str(control_dir) + "/../../../elsewhere.json")
+    expect_code("first_failure_path", write_first_failure_record, ROOT / "tests/kernels/elsewhere.json", record)
+    need(not (ROOT / "tests/kernels/elsewhere.json").exists(), "path_refused_wrote")
+    controls += 1
+    # Digest and outcome comparison.
+    built = {name: {"image_sha256": "a" * 64, "source_sha256": "b" * 64} for name in KERNELS}
+    fresh = {name: runner_outcome(name, good, 0) for name in KERNELS}
+    check_first_failure(record, built, fresh)
+    wrong = json.loads(json.dumps(built))
+    wrong["call_chain"]["image_sha256"] = "0" * 64
+    expect_code("first_failure_digest", check_first_failure, record, wrong, fresh)
+    wrong = json.loads(json.dumps(built))
+    wrong["dense_switch"]["source_sha256"] = "0" * 64
+    expect_code("first_failure_digest", check_first_failure, record, wrong, fresh)
+    changed = {name: dict(value) for name, value in fresh.items()}
+    changed["compare_test"] = runner_outcome("compare_test", synthetic_outcome(instructions=4), 0)
+    expect_code("first_failure_outcome_changed", check_first_failure, record, built, changed)
+    changed["compare_test"] = runner_outcome("compare_test", synthetic_outcome(fault_pc=0x06004004), 0)
+    expect_code("first_failure_outcome_changed", check_first_failure, record, built, changed)
+    expect_code("first_failure_outcome_changed", check_first_failure, record, built, None)
+    check_first_failure(synthetic_record(False), built, changed)
+    check_first_failure(synthetic_record(False), built, None)
+    expect_code("first_failure_digest", check_first_failure, synthetic_record(False), wrong, None)
+    controls += 1
+    # Runner rule on a scratch root (pure: nothing is started). Production admits the two headless trees.
+    scratch = control_dir / "runner-root"
+    if scratch.exists():
+        shutil.rmtree(scratch)
+    headless = make_runner_tree(scratch / "build", "headless")
+    sanitized = make_runner_tree(scratch / "build", "headless-sanitize")
+    native = make_runner_tree(scratch / "build", "native")
+    plain_sanitize = make_runner_tree(scratch / "build", "sanitize")
+    switched = make_runner_tree(scratch / "build", "tree-switched", native_on=True)
+    other = make_runner_tree(scratch / "build", "other", cache=False)
+    need(runner_path_allowed(headless, False, scratch), "runner_headless")
+    need(runner_path_allowed(sanitized, False, scratch), "runner_headless_sanitize")
+    need(runner_path_allowed("build/headless/kernel_runner", False, scratch), "runner_relative")
+    for refused in (native, plain_sanitize, scratch / "build/headless/../headless/kernel_runner",
+                    scratch / "build/headless/missing_runner", scratch / "build/headless"):
+        need(not runner_path_allowed(refused, False, scratch), "runner_refused:" + str(refused.name))
+    need(not runner_path_allowed(other, False, scratch), "runner_other_production")
+    need(not runner_path_allowed(switched, False, scratch), "runner_switched_production")
+    controls += 1
+    # A symlink under build/headless that resolves elsewhere is refused (a second scratch root).
+    scratch_link = control_dir / "runner-root-link"
+    if scratch_link.exists():
+        shutil.rmtree(scratch_link)
+    behind = make_runner_tree(scratch_link / "build", "other")
+    (scratch_link / "build/headless").mkdir(parents=True)
+    (scratch_link / "build/headless/CMakeCache.txt").write_text("VS_ENABLE_APPKIT:BOOL=OFF\n", encoding="utf-8")
+    (scratch_link / "build/headless/kernel_runner").symlink_to(behind)
+    need(not runner_path_allowed(scratch_link / "build/headless/kernel_runner", False, scratch_link), "runner_symlink")
+    controls += 1
+    # A configured tree with the native switch ON is refused, also in the self-test-only form.
+    (scratch / "build/headless/CMakeCache.txt").write_text("VS_ENABLE_NATIVE_TESTS:BOOL=ON\n", encoding="utf-8")
+    need(not runner_path_allowed(headless, False, scratch), "runner_cache_on_production")
+    need(not runner_path_allowed(headless, True, scratch), "runner_cache_on_self_test")
+    need(not runner_path_allowed(switched, True, scratch), "runner_switched_self_test")
+    (scratch / "build/headless/CMakeCache.txt").write_text("VS_ENABLE_NATIVE_TESTS:BOOL=OFF\n", encoding="utf-8")
+    need(runner_path_allowed(headless, False, scratch), "runner_cache_off")
+    (scratch / "build/headless/CMakeCache.txt").unlink()
+    need(not runner_path_allowed(headless, False, scratch), "runner_no_cache_production")
+    controls += 1
+    # Self-test-only path: a scratch executable under build/ passes only with self_test True.
+    need(runner_path_allowed(other, True, scratch), "runner_self_test_only")
+    need(not runner_path_allowed(native, True, scratch), "runner_self_test_native_tree")
+    need(not runner_path_allowed(other, False, scratch), "runner_self_test_only_production")
+    controls += 1
+    expect_code("first_failure_runner_path", require_runner_path, control_dir / "runner-root/build/other/kernel_runner")
+    expect_code("first_failure_runner_path", require_runner_path, ROOT / "build/native/kernel_runner")
+    controls += 1
+    return controls
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                     usage="build_sh2_kernels.py --output-dir DIR MODE [options] (modes and options below)")
     parser.add_argument("--output-dir", required=True,
                         help="directory under build/ for all generated products (no default)")
     modes = parser.add_mutually_exclusive_group(required=True)
@@ -689,6 +1216,10 @@ def build_parser() -> argparse.ArgumentParser:
     modes.add_argument("--regenerate", action="store_true",
                        help="developer mode: the only mode that writes committed files")
     modes.add_argument("--self-test", action="store_true", help="hermetic controls")
+    modes.add_argument("--record-first-failure", action="store_true",
+                       help="build as --verify does, run the runner once per kernel and write the one "
+                            "first-failing-run record (exclusive creation; needs --runner --profile 6 "
+                            "--classification-sha256 --commit)")
     parser.add_argument("--gcc-root", default=str(DEFAULT_GCC_ROOT),
                         help="compiler tree (any value other than the default is only ever incomplete)")
     parser.add_argument("--host-cc", default=None, help="host C compiler (default /usr/bin/cc)")
@@ -696,7 +1227,38 @@ def build_parser() -> argparse.ArgumentParser:
                         help="provenance record to compare (self-test controls pass a copy)")
     parser.add_argument("--vectors", default=str(DEFAULT_VECTORS),
                         help="expected vectors to compare (self-test controls pass a copy)")
+    parser.add_argument("--runner", default=None,
+                        help="kernel runner executable: only build/headless/kernel_runner or "
+                             "build/headless-sanitize/kernel_runner under the project root")
+    parser.add_argument("--profile", type=int, default=None, choices=(RECORD_PROFILE,),
+                        help="profile the runner uses in the runner forms (only 6)")
+    parser.add_argument("--record-path", default=None,
+                        help="record file: the phase-directory record (default) or a path under build/")
+    parser.add_argument("--classification-sha256", default=None,
+                        help="profile 6 white-box classification digest (record mode)")
+    parser.add_argument("--commit", default=None,
+                        help="40-hex commit the executor supplies (record mode; this script never starts git)")
     return parser
+
+
+def check_runner_arguments(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Usage rules for the runner forms, applied before any file operation or launch."""
+    record_mode = args.record_first_failure
+    runner_form = record_mode or (args.verify and args.runner is not None)
+    extras = (args.runner, args.profile, args.record_path, args.classification_sha256, args.commit)
+    if not runner_form and any(value is not None for value in extras):
+        parser.error("the runner options are only for the runner forms of --verify and the record mode")
+    if args.verify and args.runner is None and any(value is not None for value in extras):
+        parser.error("--profile, --record-path and the record options need --runner")
+    if runner_form and (args.runner is None or args.profile != RECORD_PROFILE):
+        parser.error("the runner forms need --runner and --profile 6")
+    if record_mode:
+        if args.classification_sha256 is None or HEX64.fullmatch(args.classification_sha256) is None:
+            parser.error("the record mode needs --classification-sha256 (64 lowercase hex characters)")
+        if args.commit is None or HEX40.fullmatch(args.commit) is None:
+            parser.error("the record mode needs --commit (40 lowercase hex characters)")
+    elif args.classification_sha256 is not None or args.commit is not None:
+        parser.error("--classification-sha256 and --commit are only for the record mode")
 
 
 def resolve_output(parser: argparse.ArgumentParser, value: str) -> Path:
@@ -714,7 +1276,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     output = resolve_output(parser, args.output_dir)
+    check_runner_arguments(parser, args)
     try:
+        if args.runner is not None:
+            # Refused before any file operation or launch.
+            args.runner_path = require_runner_path(args.runner)
+            args.record_file = resolve_record_path(args.record_path)
         output.mkdir(parents=True, exist_ok=True)
         if args.self_test:
             line = mode_self_test(args, output)
@@ -722,12 +1289,19 @@ def main(argv: list[str] | None = None) -> int:
             line = mode_host_only(args, output)
         elif args.regenerate:
             line = mode_regenerate(args, output)
+        elif args.record_first_failure:
+            line = mode_record_first_failure(args, output)
         else:
             line = mode_verify(args, output)
     except Incomplete as error:
         print("INCOMPLETE:" + str(error))
         return 77
     except Failure as error:
+        print("build_sh2_kernels: fail " + str(error), file=sys.stderr)
+        return 1
+    except ValueError as error:
+        if not str(error).startswith("first_failure_"):
+            raise
         print("build_sh2_kernels: fail " + str(error), file=sys.stderr)
         return 1
     except OSError as error:
