@@ -79,31 +79,38 @@ Notes:
   3. With the CPU in its own translation unit, the pure decoder agrees with the pinned `objdump -m sh2` on validity and operand fields for all 65,536 words, and an altered decoder entry fails the check.
   4. A developer rebuilds original freestanding C kernels reproducibly with the pinned local `sh-elf` compiler (provenance recorded, compiler neither committed nor shipped); without the compiler the check reports incomplete, never pass.
   5. Every comparison kernel has native sanitized expected results and a recorded first failing run on profile 6, made before the instructions it exercises exist.
-**Plans**: 0/8 plans executed
+**Plans**: 0/10 plans executed
 Plans:
 **Wave 1**
 - [ ] 20-01-PLAN.md — WR-01 per-argv native-name rule and native-test cache assertion (VER-01 carry; review batched in 20-07)
-- [ ] 20-02-PLAN.md — Pre-change classification table (profiles 1-5) and QUAL-01 baseline, captured before the CPU moves (CPU-01)
-- [ ] 20-03-PLAN.md — Pure decoder, objdump 65,536-word oracle and generated mutant control (CPU-02)
-- [ ] 20-04-PLAN.md — Original kernels, pinned-compiler build, host sanitized expectations, exit-77 incomplete path (ORC-01, ORC-02)
+- [ ] 20-02-PLAN.md — Pre-change classification table (profiles 1-5), QUAL-01 baseline captured before the CPU moves, and the static no-launch guard for the new tools (CPU-01)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 20-05-PLAN.md — CPU seam move to src/sh2.c with decode-and-switch, profiles 1-5 unchanged (CPU-01, CPU-02)
+- [ ] 20-03-PLAN.md — Pure decoder, objdump 65,536-word oracle and generated mutant control (CPU-02)
+- [ ] 20-04-PLAN.md — Kernel build skeleton: pinned-compiler build, host sanitized expectation, exit-77 incomplete path, profile runner (ORC-01, ORC-02)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 20-06-PLAN.md — VDP2 tuple re-read decision, provisional profile 6 and its public contract (CPU-01)
+- [ ] 20-05-PLAN.md — CPU seam move to src/sh2.c behind src/sh2.h, verbatim, profiles 1-5 unchanged (CPU-01)
+- [ ] 20-10-PLAN.md — Six more original kernels, UB probe, parallel host builds and complete provenance (ORC-01, ORC-02)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 20-07-PLAN.md — First failing runs on profile 6, batched registrations, independent launch review (ORC-02, VER-01)
+- [ ] 20-09-PLAN.md — Decode-and-switch execution, source-list sites, full public evidence and mutation control (CPU-01, CPU-02)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 20-08-PLAN.md — First gated runs, measured go/no-go, independent security audit (CPU-01, CPU-02, ORC-01, ORC-02)
+- [ ] 20-06-PLAN.md — VDP2 tuple re-read decision (owner checkpoint on Result B), provisional profile 6 and its public contract (CPU-01)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 20-07-PLAN.md — First-failing-run record machinery (one phase-directory record), batched registrations, independent launch review with retroactive review of pre-review tool runs (ORC-02, VER-01)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 20-08-PLAN.md — First failing runs on profile 6, first gated runs, measured go/no-go, independent security audit (CPU-01, CPU-02, ORC-01, ORC-02)
 **UI hint**: no
 
 Notes:
 - Capture the pre-change classification table and the QUAL-01 "before" throughput and output digests before the CPU moves.
 - Write comparison kernels fresh; the [compiler trial](research/v1.4-scope/COMPILER-TRIAL.md) kernels were only a toolchain probe. Review the libgcc license terms before any guest binary containing it is committed.
 - Exit gate: a measured check-time and size-budget go/no-go against unchanged bounds. No-go stops before Phase 21.
+- CPU-02 is proven at decoder level (65,536 words against the pinned objdump); execution through the decoder stays gated to the 23 existing forms and is shown by classification equality.
 - Includes a security audit step.
 
 ### Phase 21: Non-control instructions
@@ -189,7 +196,7 @@ Execution order: 19 → 20 → 21 → 22 → 23.
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 19. Safe verification floor | 7/7 | Complete    | 2026-12-01 |
-| 20. CPU seam and oracles | 0/8 | Planned     | - |
+| 20. CPU seam and oracles | 0/10 | Planned     | - |
 | 21. Non-control instructions | 0/TBD | Not started | - |
 | 22. Branches and exceptions | 0/TBD | Not started | - |
 | 23. Proof and qualification | 0/TBD | Not started | - |

@@ -165,10 +165,10 @@ The phase needs an explicit security audit task (independent auditor with file-a
 | A5 | Non-static `vs_core_*`/`vs_sh2_*` symbols in the installed static library are acceptable | May need hidden visibility or amalgamated TU if owner objects |
 | A6 | Slot-legal status of PC-relative loads on SH-2 as stated in CPU-FIDELITY.md (not re-read from the manual) | Phase 22 concern only |
 
-## Open Questions
-1. Compliant VDP2 tuple value (C2/A4): decide with a recorded primary re-read before pinning tests.
-2. Should the pre-change public sweep include profile 2's slave CPU image variants? Recommend master only (slave entry parked on NOP) and stated as such.
-3. Which of the 7 kernels get lock groups: none needed if the kernel builds use per-test temp dirs under the build tree.
+## Open Questions (RESOLVED)
+1. Compliant VDP2 tuple value (C2/A4): RESOLVED as a planned decision, not a guess. Plan 20-06 Task 1 re-reads the primary tables and records Result A (compliant tuple) or Result B (fail-safe: profile 6 admits no tuple it cannot justify) before any profile-6 test is pinned; Result B is surfaced to the owner.
+2. Pre-change public sweep and profile 2's slave CPU: RESOLVED. Master only, slave entry parked on NOP, stated as such in plan 20-02.
+3. Lock groups for the 7 kernels: RESOLVED. None needed; kernel builds use per-test temp dirs under the build tree (plan 20-04, registered in 20-07).
 
 ## Sources
 Primary [O]: src/core.c, include/virtuasaturn/core.h, CMakeLists.txt, scripts/check.py, scripts/sh2_admission.py, scripts/build_sh2_tracer.py, tests/installed_consumer.py, tests/qualification_evidence_contract.py, docs/qualification.md, docs/api-contract.md, tests/fixtures/sh2-tracer/workram-h.ld, 19-LAUNCH-CHECK.md, 19-REVIEW-DISPOSITION.md, 19-01-PLAN.md, 19-03/19-06-SUMMARY.md, v1.4-scope/{CPU-FIDELITY,COMPILER-TRIAL,GRAPHICS}.md. Tool runs: objdump sweep, `xgcc -print-*`, one scratchpad cross-build. Not verified this session: the SH-2 and VDP2 manuals themselves; CMake SKIP behavior.
