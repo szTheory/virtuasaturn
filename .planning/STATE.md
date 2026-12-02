@@ -5,16 +5,16 @@ milestone_name: SH-2 instruction set
 current_phase: 20
 current_phase_name: CPU seam and oracles
 status: executing
-stopped_at: Completed 20-04-PLAN.md
-last_updated: "2026-12-02T01:32:24.394Z"
+stopped_at: Completed 20-05-PLAN.md
+last_updated: "2026-12-02T01:37:04.823Z"
 last_activity: 2026-12-01
 last_activity_desc: Phase 20 execution started
-state_head: 333758d5295a5dc49d05358f1c4c55772bf2d5ce
+state_head: f0b570e0281eb2d70ea307ede3461a3417c5fb4a
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 17
-  completed_plans: 11
+  completed_plans: 12
   percent: 20
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [archived v1.3 requirements
 ## Current Position
 
 Phase: 20 (CPU seam and oracles) — EXECUTING
-Plan: 5 of 10
+Plan: 6 of 10
 Status: Ready to execute
 Last activity: 2026-12-01 — Phase 20 execution started
 
@@ -60,8 +60,8 @@ Run `/gsd-autonomous --from 20` to continue v1.4 at Phase 20 (CPU seam and oracl
 
 ## Session Continuity
 
-**Last session:** 2026-12-02T01:32:24.047Z
-**Stopped at:** Completed 20-04-PLAN.md
+**Last session:** 2026-12-02T01:37:04.642Z
+**Stopped at:** Completed 20-05-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -107,6 +107,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 | Phase 20 P02 | 40min | 3 tasks | 9 files |
 | Phase 20 P03 | 40min | 3 tasks | 6 files |
 | Phase 20 P04 | ~1h | 2 tasks | 9 files |
+| Phase 20 P05 | 40min | 2 tasks | 9 files |
 
 ## Decisions
 
@@ -180,6 +181,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 20]: 20-03: forms table spells BT/S and BF/S as bt.s and bf.s (objdump mnemonic spelling only)
 - [Phase 20]: 20-04: crt0 calls kernel with jsr via literal (assembler refuses bsr to undefined symbol); C symbols carry leading underscore on sh-elf
 - [Phase 20]: 20-04: host expectation vectors committed from sanitized host build; script exits 77 when pinned compiler or tool is missing or changed
+- [Phase 20]: 20-05: vs_core_read returns zero-extended bytes and keeps the SCSP window special case in the core; sh2.c sign-extends
 
 ### Blockers
 None
