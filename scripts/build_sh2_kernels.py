@@ -11,6 +11,7 @@ provenance). Everything else is written under build/ only.
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import hashlib
 import json
 import os
@@ -82,6 +83,14 @@ COMPILE_FLAGS = ["-m2", "-mb", "-O2", "-ffreestanding", "-fno-builtin", "-fno-pi
 LINK_FLAGS = ["-nostdlib", "--no-warn-rwx-segments", "--no-undefined"]
 HOST_FLAGS = ["-std=c17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
               "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-DVS_KERNEL_HOST"]
+MAX_WORKERS = 4
+IMAGE_LINKER_MAX_BYTES = 65536
+EXPECTED_SECTIONS = frozenset({".text", ".rodata"})
+
+
+def host_flags(optimization: str) -> list[str]:
+    """HOST_FLAGS with the optimization level replaced (only -O0 differs from the recipe)."""
+    return [optimization if flag == "-O2" else flag for flag in HOST_FLAGS]
 
 
 class Incomplete(Exception):
@@ -300,6 +309,23 @@ def parse_sections(text: str) -> list[tuple[str, int]]:
     return rows
 
 
+def check_image_size(length: int) -> None:
+    """Image bounds: even, nonzero, at most IMAGE_MAX_BYTES (and the linker script's 64 KiB)."""
+    if length <= 0 or length % 2 != 0:
+        raise Failure("image_size_invalid")
+    if length > IMAGE_MAX_BYTES or length > IMAGE_LINKER_MAX_BYTES:
+        raise Failure("kernel_image_size")
+
+
+def check_sections(rows: list[tuple[str, int]]) -> None:
+    """The section list holds only the expected sections (no .data or .bss); .text is present."""
+    names = {name for name, _ in rows}
+    if ".text" not in names or not names <= EXPECTED_SECTIONS:
+        raise Failure("kernel_sections")
+    if any(size > 0 for name, size in rows if name not in EXPECTED_SECTIONS):
+        raise Failure("kernel_sections")
+
+
 def build_kernel(kernel: str, out_dir: Path, tools: Toolset) -> dict[str, object]:
     """Compile, link and convert one kernel; return the image facts and the object listing."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -328,14 +354,9 @@ def build_kernel(kernel: str, out_dir: Path, tools: Toolset) -> dict[str, object
         raise Failure("elf_not_sh2")
     if re.search(r"start address 0x0*" + format(IMAGE_BASE, "x") + r"\b", header) is None:
         raise Failure("elf_entry_mismatch")
-    loaded = {name for name, size in parse_sections(sections) if size > 0}
-    if ".text" not in loaded or not loaded <= {".text", ".rodata"}:
-        raise Failure("elf_unexpected_section")
-    data = read_bounded(image, 65536)
-    if not data or len(data) % 2 != 0:
-        raise Failure("image_size_invalid")
-    if len(data) > IMAGE_MAX_BYTES:
-        raise Failure("image_over_bound")
+    check_sections(parse_sections(sections))
+    data = read_bounded(image, IMAGE_LINKER_MAX_BYTES)
+    check_image_size(len(data))
     return {
         "image_bytes": len(data),
         "image_sha256": sha256_bytes(data),
@@ -344,11 +365,14 @@ def build_kernel(kernel: str, out_dir: Path, tools: Toolset) -> dict[str, object
     }
 
 
-def host_words(kernel: str, out_dir: Path, host_cc: str) -> list[str]:
-    """Build the kernel with the host compiler under halting sanitizers and run it."""
+def host_words(kernel: str, out_dir: Path, host_cc: str, optimization: str = "-O2") -> list[str]:
+    """Build the kernel with the host compiler under halting sanitizers and run it.
+
+    Each call owns `out_dir` (callers pass a per-kernel subdirectory), so parallel
+    workers never share a file."""
     out_dir.mkdir(parents=True, exist_ok=True)
     executable = out_dir / (kernel + ".host")
-    compile_host = [host_cc] + HOST_FLAGS + ["-Itests/kernels", "tests/kernels/host_main.c",
+    compile_host = [host_cc] + host_flags(optimization) + ["-Itests/kernels", "tests/kernels/host_main.c",
                                              "tests/kernels/" + kernel + ".c", "-o", str(executable)]
     status, _, stderr = run_child(compile_host, "host_cc")
     if status != 0:
@@ -367,6 +391,31 @@ def host_words(kernel: str, out_dir: Path, host_cc: str) -> list[str]:
     return words
 
 
+def check_probe(output: Path, host_cc: str) -> None:
+    """The UB probe must halt under the expectation flags: nonzero status, a sanitizer
+    report in captured stderr, and no second marker. The report is read here and never echoed."""
+    out_dir = output / "probe"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    executable = out_dir / "ub_probe.host"
+    compile_probe = [host_cc] + HOST_FLAGS + [UB_PROBE, "-o", str(executable)]
+    status, _, stderr = run_child(compile_probe, "host_cc")
+    if status != 0:
+        raise Failure("probe_compile_failed")
+    status, stdout, stderr = run_child([str(executable)], "probe_run", timeout=RUN_TIMEOUT_SECONDS)
+    report = stderr.decode("utf-8", errors="replace")
+    if status == 0 or "runtime error" not in report or b"after" in stdout:
+        raise Failure("probe_did_not_halt")
+
+
+def parallel_host_words(kernels: tuple[str, ...], output: Path, host_cc: str,
+                        optimization: str = "-O2") -> dict[str, list[str]]:
+    """Host sanitized words for every kernel, at most MAX_WORKERS builds at once."""
+    with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+        futures = {kernel: pool.submit(host_words, kernel, output / "host" / optimization.lstrip("-") / kernel,
+                                       host_cc, optimization) for kernel in kernels}
+        return {kernel: future.result() for kernel, future in futures.items()}
+
+
 def load_json(path: Path, code: str) -> dict[str, object]:
     try:
         data = json.loads(read_bounded(path).decode("utf-8", errors="strict"))
@@ -379,7 +428,7 @@ def load_json(path: Path, code: str) -> dict[str, object]:
 
 def sources_digests() -> dict[str, str]:
     names = ("tests/kernels/crt0.S", "tests/kernels/kernel.h", "tests/kernels/host_main.c",
-             "tests/fixtures/sh2-tracer/workram-h.ld")
+             UB_PROBE, "tests/fixtures/sh2-tracer/workram-h.ld")
     return {name: source_digest(ROOT / name) for name in names}
 
 
@@ -409,8 +458,9 @@ def mode_host_only(args: argparse.Namespace, output: Path) -> str:
     host_cc = check_host_cc(args.host_cc)
     vectors = load_json(Path(args.vectors), "vectors_unreadable")
     compared = 0
+    all_words = parallel_host_words(KERNELS, output, host_cc)
     for kernel in KERNELS:
-        words = host_words(kernel, output / "host", host_cc)
+        words = all_words[kernel]
         print("kernel=%s words=%d" % (kernel, len(words)))
         if check_vectors(kernel, words, vectors):
             compared += 1
@@ -441,10 +491,12 @@ def mode_verify(args: argparse.Namespace, output: Path) -> str:
     if not isinstance(recorded_kernels, dict):
         raise Failure("provenance_kernels_missing")
     started = time.monotonic()
+    check_probe(output, host_cc)
+    all_words = parallel_host_words(KERNELS, output, host_cc)
     for kernel in KERNELS:
-        facts = build_twice(kernel, output, tools)
+        facts = build_twice(kernel, output / "sh" / kernel, tools)
         require_unexecuted_form(kernel, str(facts["listing"]))
-        words = host_words(kernel, output / "host", host_cc)
+        words = all_words[kernel]
         if not check_vectors(kernel, words, vectors):
             raise Failure("vector_missing:" + kernel)
         entry = recorded_kernels.get(kernel)
@@ -454,7 +506,8 @@ def mode_verify(args: argparse.Namespace, output: Path) -> str:
             raise Failure("source_digest_mismatch:" + kernel)
         if entry.get("image_sha256") != facts["image_sha256"] or entry.get("image_bytes") != facts["image_bytes"]:
             raise Failure("image_digest_mismatch:" + kernel)
-    return "build_sh2_kernels: pass kernels=%d elapsed_s=%.2f" % (len(KERNELS), time.monotonic() - started)
+    return "build_sh2_kernels: pass kernels=%d names=%s elapsed_s=%.2f" % (
+        len(KERNELS), ",".join(KERNELS), time.monotonic() - started)
 
 
 def write_json(path: Path, data: object) -> None:
@@ -466,10 +519,17 @@ def mode_regenerate(args: argparse.Namespace, output: Path) -> str:
     host_cc = check_host_cc(args.host_cc)
     vectors: dict[str, object] = {"schema_version": 1, "kernels": {}}
     kernel_records: dict[str, object] = {}
+    check_probe(output, host_cc)
+    all_words = parallel_host_words(KERNELS, output, host_cc)
+    # UB-free evidence: an unoptimized sanitized build must give identical words.
+    unoptimized = parallel_host_words(KERNELS, output, host_cc, "-O0")
     for kernel in KERNELS:
-        facts = build_twice(kernel, output, tools)
+        if unoptimized[kernel] != all_words[kernel]:
+            raise Failure("o0_o2_mismatch:" + kernel)
+    for kernel in KERNELS:
+        facts = build_twice(kernel, output / "sh" / kernel, tools)
         extra = require_unexecuted_form(kernel, str(facts["listing"]))
-        words = host_words(kernel, output / "host", host_cc)
+        words = all_words[kernel]
         source_hash = source_digest(ROOT / "tests/kernels" / (kernel + ".c"))
         vectors["kernels"][kernel] = {  # type: ignore[index]
             "source": "tests/kernels/" + kernel + ".c",
@@ -504,6 +564,8 @@ def mode_regenerate(args: argparse.Namespace, output: Path) -> str:
             for name, measured in sorted(tools.measured.items())
         },
         "libgcc_license": LIBGCC_LICENSE,
+        "ub_probe": {"source": UB_PROBE, "source_sha256": source_digest(ROOT / UB_PROBE),
+                     "requirement": "must exit nonzero with a sanitizer report under the host flags"},
         "image_max_bytes": IMAGE_MAX_BYTES,
         "recipe": {
             "compile": ["xgcc", "-B<gcc-root>/"] + COMPILE_FLAGS + ["-Itests/kernels", "-c", "<kernel>.c"],
@@ -511,6 +573,7 @@ def mode_regenerate(args: argparse.Namespace, output: Path) -> str:
             "link": ["ld-new", "-T", "workram-h.ld"] + LINK_FLAGS + ["crt0.o", "<kernel>.o", "libgcc.a"],
             "image": ["objcopy", "-O", "binary"],
             "host": ["<host-cc>"] + HOST_FLAGS,
+            "host_cross_check": "-O0 replaces -O2; words must be identical",
             "environment": CHILD_ENV,
         },
         "sources": sources_digests(),
@@ -592,6 +655,24 @@ def mode_self_test(args: argparse.Namespace, output: Path) -> str:
         need(False, "tripwire_accepted_executed_only")
     controls += 1
     need(require_unexecuted_form("synthetic", with_shift) == ["shll"], "tripwire_rejected_shll")
+    controls += 1
+    # 7. An oversize image length is rejected with kernel_image_size; a section list holding
+    # .data is rejected with kernel_sections; clean inputs pass.
+    try:
+        check_image_size(IMAGE_MAX_BYTES + 2)
+    except Failure as error:
+        need(str(error) == "kernel_image_size", "image_size_code")
+    else:
+        need(False, "image_size_accepted_oversize")
+    check_image_size(IMAGE_MAX_BYTES)
+    controls += 1
+    try:
+        check_sections([(".text", 0x3dc), (".rodata", 0x70), (".data", 4)])
+    except Failure as error:
+        need(str(error) == "kernel_sections", "sections_code")
+    else:
+        need(False, "sections_accepted_data")
+    check_sections([(".text", 0x3dc), (".rodata", 0x70)])
     controls += 1
     return "build_sh2_kernels: self-test pass controls=%d" % controls
 
