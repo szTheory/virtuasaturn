@@ -21,7 +21,7 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 
 ### Profile and CPU seam
 
-- [x] **CPU-01**: A public consumer identifies profile 6 as provisional, built on profile 4 (graphics, no audio), with interrupts and timing reported unavailable; profiles 1–5 results and fault kinds are unchanged, including an every-instruction-word classification equal to the pre-change table. If VER-07 confirms the finding, profile 6 admits only a compliant cycle tuple.
+- [ ] **CPU-01**: A public consumer identifies profile 6 as provisional, built on profile 4 (graphics, no audio), with interrupts and timing reported unavailable; profiles 1–5 results and fault kinds are unchanged, including an every-instruction-word classification equal to the pre-change table. If VER-07 confirms the finding, profile 6 admits only a compliant cycle tuple.
 - [ ] **CPU-02**: CPU execution has its own translation unit and a pure decoder; for every 16-bit word, profile-6 validity and operand fields agree with the pinned `objdump -m sh2`, and an altered decoder entry fails the check.
 
 ### Independent oracles
@@ -85,7 +85,7 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 | VER-06 | Phase 19 | Complete |
 | VER-07 | Phase 19 | Complete |
 | VER-08 | Phase 19 | Complete |
-| CPU-01 | Phase 20 | Complete |
+| CPU-01 | Phase 20 | Pending |
 | CPU-02 | Phase 20 | Pending |
 | ORC-01 | Phase 20 | Pending |
 | ORC-02 | Phase 20 | Pending |
