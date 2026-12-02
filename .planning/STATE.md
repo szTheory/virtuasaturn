@@ -5,16 +5,16 @@ milestone_name: SH-2 instruction set
 current_phase: 20
 current_phase_name: CPU seam and oracles
 status: executing
-stopped_at: Phase 19 complete, ready to plan Phase 20
-last_updated: "2026-12-02T01:06:51.260Z"
+stopped_at: Completed 20-01-PLAN.md
+last_updated: "2026-12-02T01:09:19.554Z"
 last_activity: 2026-12-01
-last_activity_desc: Phase 19 complete, transitioned to Phase 20
-state_head: 5c0c54b1a5367679ad71568d484888b6d879de04
+last_activity_desc: Phase 20 execution started
+state_head: a2a4e264c1df22a04c8e97fb3e73c3c4e227f3e4
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 17
-  completed_plans: 7
+  completed_plans: 8
   percent: 20
 ---
 
@@ -25,14 +25,14 @@ progress:
 See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [archived v1.3 requirements](milestones/v1.3-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 19 — Safe verification floor
+**Current focus:** Phase 20 — CPU seam and oracles
 
 ## Current Position
 
-Phase: 20 (CPU seam and oracles) — READY TO EXECUTE
-Plan: Not started
+Phase: 20 (CPU seam and oracles) — EXECUTING
+Plan: 2 of 10
 Status: Ready to execute
-Last activity: 2026-12-01 — Phase 19 complete, transitioned to Phase 20
+Last activity: 2026-12-01 — Phase 20 execution started
 
 Progress: [██░░░░░░░░] 20%
 
@@ -60,8 +60,8 @@ Run `/gsd-autonomous --from 20` to continue v1.4 at Phase 20 (CPU seam and oracl
 
 ## Session Continuity
 
-**Last session:** 2026-12-01T21:13:34.597Z
-**Stopped at:** Phase 19 complete, ready to plan Phase 20
+**Last session:** 2026-12-02T01:09:19.434Z
+**Stopped at:** Completed 20-01-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -103,6 +103,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 | Phase 19 P05 | 45min | 3 tasks | 7 files |
 | Phase 19 P06 | 20min | 3 tasks | 6 files |
 | Phase 19 P07 | 25min | 3 tasks | 2 files |
+| Phase 20 P01 | 20min | 2 tasks | 2 files |
 
 ## Decisions
 
@@ -170,6 +171,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 19]: 19-05: the 3.0 s deadline applies only to the self-test's two completing synthetic children; native deadlines and CTest TIMEOUTs unchanged
 - [Phase 19]: 19-06: installed_no_native not registered in CTest; sanitize route 15.539 s exceeds the 14.6 s fit bound (D-14)
 - [Phase 19]: 19-07: four Phase 15-18 audit records accepted unchanged (no open high threat); only the Phase 7 current-claim sentence was replaced in place
+- [Phase 20]: WR-01: native-name rule is a literal frozenset plus extensionless appkit_ shape over every argv basename; --native rejected in all commands; native-test cache asserted OFF
 
 ### Blockers
 None
