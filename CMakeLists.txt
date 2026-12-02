@@ -669,6 +669,46 @@ if(BUILD_TESTING)
     add_executable(sh2_decode_dump_mutant tests/sh2_decode_dump.c)
     target_include_directories(sh2_decode_dump_mutant PRIVATE "${VS_SH2_MUTANT_DIR}")
 
+    # Phase 20 batched registrations (D-11, D-15): one reviewed change. Every TIMEOUT is 3 times the slowest
+    # recorded measurement of that workload, rounded up to a multiple of 5 s, never below 10 s (plan 20-07
+    # rule); the two skip-capable tests are exit-code only, a skip (77) is never a pass. No fixture, lock or
+    # inverted result: each test writes only under its own directory in the build tree.
+    add_executable(profile6_contract tests/profile6_contract.c)
+    target_link_libraries(profile6_contract PRIVATE virtuasaturn)
+    add_test(NAME profile6_contract COMMAND profile6_contract)
+    set_tests_properties(profile6_contract PROPERTIES TIMEOUT 10)
+
+    add_executable(cpu_classification_sweep tests/cpu_classify_sweep.c)
+    target_include_directories(cpu_classification_sweep PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+    add_test(NAME cpu_classification_sweep COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/cpu_classification_contract.py"
+        --runner $<TARGET_FILE:cpu_classification_sweep>
+        --baseline "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/cpu-baseline/classification.json")
+    set_tests_properties(cpu_classification_sweep PROPERTIES TIMEOUT 10)
+
+    add_test(NAME sh2_decode_oracle COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/sh2_decode_oracle.py"
+        --dumper $<TARGET_FILE:sh2_decode_dump>
+        --mutant-dumper $<TARGET_FILE:sh2_decode_dump_mutant>
+        --mode full)
+    set_tests_properties(sh2_decode_oracle PROPERTIES TIMEOUT 10 SKIP_RETURN_CODE 77)
+
+    add_test(NAME sh2_kernel_incomplete_control COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"
+        --output-dir ${CMAKE_CURRENT_BINARY_DIR}/sh2-kernel-incomplete-control
+        --self-test --host-cc ${CMAKE_C_COMPILER})
+    set_tests_properties(sh2_kernel_incomplete_control PROPERTIES TIMEOUT 10)
+
+    add_executable(kernel_runner tests/kernel_runner.c)
+    target_link_libraries(kernel_runner PRIVATE virtuasaturn)
+    add_test(NAME sh2_kernel_oracle COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"
+        --output-dir ${CMAKE_CURRENT_BINARY_DIR}/sh2-kernel-oracle
+        --verify --runner $<TARGET_FILE:kernel_runner> --profile 6
+        --record-path ${CMAKE_CURRENT_SOURCE_DIR}/.planning/phases/20-cpu-seam-and-oracles/20-FIRST-FAILING-RUNS.json
+        --host-cc ${CMAKE_C_COMPILER})
+    set_tests_properties(sh2_kernel_oracle PROPERTIES TIMEOUT 10 SKIP_RETURN_CODE 77)
+
     # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report
     # in a test's output fails the test whatever its exit code. Patterns match report lines only, never this text.
     get_directory_property(VS_ALL_TESTS TESTS)

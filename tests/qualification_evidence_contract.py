@@ -850,7 +850,7 @@ class HeadlessGate(unittest.TestCase):
         return str(caught.exception)
 
     def test_invariants_on_the_real_sets(self):
-        self.assertEqual(len(HEADLESS),35)
+        self.assertEqual(len(HEADLESS),40)
         self.assertTrue({"sanitizer_halt_contract","appkit_audio_runner_self_test"}<=HEADLESS)
         self.assertTrue(HEADLESS.isdisjoint(NATIVE))
         self.assertEqual(set(HEADLESS)|set(NATIVE),set(REQUIRED))
@@ -860,6 +860,18 @@ class HeadlessGate(unittest.TestCase):
                 any(isinstance(t,ast.Name) and t.id=="HEADLESS" for t in n.targets)]
         self.assertEqual(len(values),1)
         self.assertIsInstance(values[0],ast.Set,"HEADLESS must be a literal, never derived from REQUIRED")
+
+    def test_skipped_row_is_never_a_pass(self):
+        """D-11: a skipped row for either skip-capable Phase 20 test makes the gate report required_tests_not_passed."""
+        tests=[ET.fromstring('<testcase name="'+name+'" status="run"/>') for name in sorted(REQUIRED)]
+        validate_required_tests(tests)
+        for name in ("sh2_decode_oracle","sh2_kernel_oracle"):
+            rows=copy.deepcopy(tests)
+            row=[r for r in rows if r.get("name")==name]
+            self.assertEqual(len(row),1)
+            ET.SubElement(row[0],"skipped")
+            with self.subTest(name=name),self.assertRaises(ValueError) as caught:validate_required_tests(rows)
+            self.assertEqual(str(caught.exception),"required_tests_not_passed")
 
     def test_set_mutations(self):
         controls=[(set(),NATIVE,"selection_empty"),

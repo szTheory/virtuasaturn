@@ -32,6 +32,8 @@ REQUIRED.update({"vdp1_diagnostic_baseline","vdp1_diagnostic_drawing","vdp1_diag
     "original_audio_game_contract","audio_oracle_self_check"})
 REQUIRED.update({"host_audio_sink_contract","installed_audio_contract"})
 REQUIRED.update({"sanitizer_halt_contract","appkit_audio_runner_self_test"})
+REQUIRED.update({"profile6_contract","cpu_classification_sweep","sh2_decode_oracle","sh2_kernel_incomplete_control",
+          "sh2_kernel_oracle"})
 APPKIT_TESTS=frozenset(("appkit_background_smoke","appkit_audio_smoke"))
 if platform.system()=="Darwin":
     REQUIRED.update(APPKIT_TESTS)
@@ -52,7 +54,8 @@ HEADLESS={"headless_interaction_record","lifecycle_headless","headless_diagnosti
     "installed_graphics_public","qualification_evidence_contract","audio_profile_contract",
     "audio_access_contract","audio_fault_contract","audio_slot_contract",
     "original_audio_game_contract","audio_oracle_self_check","host_audio_sink_contract",
-    "sanitizer_halt_contract","appkit_audio_runner_self_test"}
+    "sanitizer_halt_contract","appkit_audio_runner_self_test","profile6_contract",
+    "cpu_classification_sweep","sh2_decode_oracle","sh2_kernel_incomplete_control","sh2_kernel_oracle"}
 # Overall bounds in seconds. The canonical bound is unchanged; the headless bound is new and sits under
 # the 600 s GSD gate (D-18). Per-test CTest timeouts are unchanged.
 CANONICAL_DEADLINE=58
@@ -443,7 +446,17 @@ def main():
                "tests/original_game_record.py",
                "src/host/macos/appkit_host.h","src/host/macos/appkit_host.m",
                "src/host/macos/main.m","tests/appkit_background_smoke.m","tests/appkit_host_runner.py",
-               "tests/appkit_audio_smoke.m","tests/appkit_audio_runner.py","tests/sanitizer_halt_contract.py"]
+               "tests/appkit_audio_smoke.m","tests/appkit_audio_runner.py","tests/sanitizer_halt_contract.py",
+               "scripts/build_sh2_kernels.py","scripts/capture_cpu_baseline.py","tests/launch_guard_scan.py",
+               "tests/sh2_decode_oracle.py","tests/sh2_decode_forms.py","tests/cpu_classification_contract.py",
+               "tests/kernel_runner.c","tests/profile6_contract.c","tests/cpu_classify_sweep.c",
+               "tests/sh2_decode_dump.c","tests/fixtures/cpu-baseline/classification.json",
+               "tests/fixtures/cpu-baseline/qual01-baseline.json",
+               "tests/kernels/README.md","tests/kernels/arith_logic.c","tests/kernels/call_chain.c",
+               "tests/kernels/compare_test.c","tests/kernels/crt0.S","tests/kernels/dense_switch.c",
+               "tests/kernels/expected-vectors.json","tests/kernels/host_main.c","tests/kernels/kernel.h",
+               "tests/kernels/multiply_divide.c","tests/kernels/narrow_memory.c","tests/kernels/probe/ub_probe.c",
+               "tests/kernels/provenance.json","tests/kernels/shifts_rotates.c"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.c"))
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests/fixtures").glob("*/*") if p.is_file())
         report["identities"]={name:sha(ROOT/name) for name in files}
