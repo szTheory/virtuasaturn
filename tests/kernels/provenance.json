@@ -1,0 +1,152 @@
+{
+  "binutils": {
+    "version": "2.47.20260726"
+  },
+  "compiler": {
+    "archive": "gcc-16.2.0.tar.xz",
+    "archive_sha256": "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e",
+    "build_record": ".planning/research/v1.4-scope/COMPILER-TRIAL.md",
+    "gmp_mpfr_mpc_provenance": "unknown",
+    "name": "GCC",
+    "signing_key_fingerprint": "7F74F97C103468EE5D750B583AB00996FC26A641",
+    "target": "sh-elf, m2, big endian, C only, local build, never committed or shipped",
+    "version_line": "xgcc (GCC) 16.2.0"
+  },
+  "image_max_bytes": 4096,
+  "kernels": {
+    "arith_logic": {
+      "image_bytes": 1100,
+      "image_sha256": "3e42b77fca6c89b23eb0076f17a6e24d90b18cf2aad1092a9f3a34a72a51b73e",
+      "source": "tests/kernels/arith_logic.c",
+      "source_sha256": "f04ce8cf8e34fd77e6094f9f98fa2304c614c542ef8b3c8c7de1f909bfaf2fbc",
+      "unexecuted_mnemonics": [
+        "addc",
+        "and",
+        "bf.s",
+        "clrmac",
+        "cmp/gt",
+        "cmp/hi",
+        "dt",
+        "extu.b",
+        "extu.w",
+        "lds.l",
+        "neg",
+        "or",
+        "rotl",
+        "sett",
+        "shll2",
+        "shlr2",
+        "stc",
+        "sts.l",
+        "sub",
+        "subc",
+        "swap.b",
+        "swap.w",
+        "xor"
+      ]
+    }
+  },
+  "libgcc_license": "libgcc.a is GPLv3 plus the GCC Runtime Library Exception; no image carrying it is committed until a license review is recorded.",
+  "recipe": {
+    "assemble_crt0": [
+      "xgcc",
+      "-B<gcc-root>/",
+      "-m2",
+      "-mb",
+      "-c",
+      "crt0.S"
+    ],
+    "compile": [
+      "xgcc",
+      "-B<gcc-root>/",
+      "-m2",
+      "-mb",
+      "-O2",
+      "-ffreestanding",
+      "-fno-builtin",
+      "-fno-pic",
+      "-fno-asynchronous-unwind-tables",
+      "-fno-ident",
+      "-Itests/kernels",
+      "-c",
+      "<kernel>.c"
+    ],
+    "environment": {
+      "LC_ALL": "C",
+      "PATH": "/usr/bin:/bin"
+    },
+    "host": [
+      "<host-cc>",
+      "-std=c17",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-Werror",
+      "-fsanitize=address,undefined",
+      "-fno-sanitize-recover=all",
+      "-DVS_KERNEL_HOST"
+    ],
+    "image": [
+      "objcopy",
+      "-O",
+      "binary"
+    ],
+    "link": [
+      "ld-new",
+      "-T",
+      "workram-h.ld",
+      "-nostdlib",
+      "--no-warn-rwx-segments",
+      "--no-undefined",
+      "crt0.o",
+      "<kernel>.o",
+      "libgcc.a"
+    ]
+  },
+  "schema_version": 1,
+  "sources": {
+    "tests/fixtures/sh2-tracer/workram-h.ld": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
+    "tests/kernels/crt0.S": "8e745db09a0bce6c2681df2481828f469762e0fdc30dace12cca2b5466d5189e",
+    "tests/kernels/host_main.c": "2411c037b56ef9f36e052e7ca3d2b1a80940b943528364dbac0acc9df182396f",
+    "tests/kernels/kernel.h": "ca71ce5228e09b18ac651e216f527715ed37629cdd2b69fa7d506978ce9730bb"
+  },
+  "tool_admission_policy": "Expected version and declared source/recipe; verification checks emitted image/ELF identities, opcodes, maps and repeat-build reproducibility. Selected executable hashes are measurements compared with historical local observations, not portable admission gates or authenticated proof of source/archive identity.",
+  "tools": {
+    "as-new": {
+      "relative_path": "gas/as-new",
+      "sha256": "2f88584bb41ed4912935835042bacd94d48e24c7003dc37e3a358179881293e9",
+      "size_bytes": 1403736
+    },
+    "cc1": {
+      "relative_path": "cc1",
+      "sha256": "d9966622175a53b41aa80c938f2738278160e3e2cd7bda19f5c4147461dd46b7",
+      "size_bytes": 26179856
+    },
+    "ld-new": {
+      "relative_path": "ld/ld-new",
+      "sha256": "d5859f8bbef420127f54af0f79ab647284023ae757f1d1d2087a2ae112793e06",
+      "size_bytes": 1763624
+    },
+    "libgcc.a": {
+      "relative_path": "libgcc.a",
+      "sha256": "40497de4c5421b1887195a08ecd54b248bed7067f9a017fecf7be3ff6261ed48",
+      "size_bytes": 833476
+    },
+    "objcopy": {
+      "relative_path": "binutils/objcopy",
+      "sha256": "08fcbfcfb36f4568ee2848df541ee5bb41922f753bdccf5f09fd0b8a129fcd22",
+      "size_bytes": 1148312
+    },
+    "objdump": {
+      "relative_path": "binutils/objdump",
+      "sha256": "1ee49a9424e01de6ef92f58539109383bc9bb931ba616ba8a1f2dc8083505bbb",
+      "size_bytes": 1682424
+    },
+    "xgcc": {
+      "relative_path": "xgcc",
+      "sha256": "b67ab08c985e0407b47399dacba7181ad724ab829309463a64b6882f2d36fba9",
+      "size_bytes": 2226888
+    }
+  }
+}

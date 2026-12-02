@@ -1,0 +1,29 @@
+{
+  "kernels": {
+    "arith_logic": {
+      "origin": "host build under halting address and undefined-behavior sanitizers",
+      "source": "tests/kernels/arith_logic.c",
+      "source_sha256": "f04ce8cf8e34fd77e6094f9f98fa2304c614c542ef8b3c8c7de1f909bfaf2fbc",
+      "words": [
+        "e1c629cc",
+        "ffffffe2",
+        "cc9917e6",
+        "92356af9",
+        "4f90bed3",
+        "42a6811e",
+        "0f1ceb12",
+        "fffffffd",
+        "000003fd",
+        "fffffffd",
+        "0003fffd",
+        "012cfa30",
+        "071befc8",
+        "e9e866f4",
+        "00000004",
+        "00000005",
+        "c8da23b5"
+      ]
+    }
+  },
+  "schema_version": 1
+}
