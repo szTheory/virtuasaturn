@@ -9,6 +9,7 @@
  * fc_-prefixed so it cannot collide with a core.c or scsp.c static. */
 #include "../src/core.c"
 #include "../src/scsp.c"
+#include "../src/sh2_decode.c"
 #include "../src/sh2.c"
 #include <stdio.h>
 

@@ -1,7 +1,9 @@
 #include "sh2.h"
+#include "sh2_decode.h"
 
-/* SH-2 execution (Phase 20, CPU-01). Moved verbatim from core.c: the opcode mask chain,
- * the order of checks, every fault kind and operand are unchanged. Only the bus accesses
+/* SH-2 execution (Phase 20, CPU-01, CPU-02). Moved from core.c, then decoded through
+ * vs_sh2_decode with a switch on the decoded form (D-06): the order of checks, every fault kind
+ * and operand are unchanged. Only the bus accesses
  * differ: each core.c static the old body used is now the matching vs_core_* call, and the
  * profile predicates are the rules value. All statics here are sh2_-prefixed so the tests
  * that include core.c, scsp.c and this file in one translation unit still compile. */
@@ -16,42 +18,89 @@ static uint32_t sh2_sign_extend_imm8(uint8_t immediate)
     return value;
 }
 
-static uint32_t sh2_sign_extend_disp12(uint16_t opcode)
-{
-    uint32_t displacement = (uint32_t)(opcode & UINT16_C(0x0fff));
-    if (displacement & UINT32_C(0x0800)) displacement |= UINT32_C(0xfffff000);
-    return displacement;
-}
-
 static int sh2_signed_ge_u32(uint32_t left, uint32_t right)
 {
     /* Flipping the sign bit maps two's-complement order onto unsigned order. */
     return (left ^ UINT32_C(0x80000000)) >= (right ^ UINT32_C(0x80000000));
 }
 
-static int sh2_direct_control_instruction(uint16_t opcode)
+/* The execution gating (Phase 20, D-06). Exactly the 23 executed forms are enabled; every other
+ * form, valid or invalid, is refused as an unknown opcode on every profile. Seven forms run on
+ * every profile, two more on the shared and direct-load profiles, and fourteen on the direct-load
+ * profiles only. */
+static int sh2_form_enabled(vs_sh2_form form, vs_sh2_rules rules)
 {
-    const uint16_t high = (uint16_t)(opcode & UINT16_C(0xff00));
-    return (opcode & UINT16_C(0xf000)) == UINT16_C(0xa000) ||
-           (opcode & UINT16_C(0xf000)) == UINT16_C(0xb000) ||
-           high == UINT16_C(0x8900) || high == UINT16_C(0x8b00) ||
-           high == UINT16_C(0x8d00) || high == UINT16_C(0x8f00) ||
-           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x400b) || /* JSR @Rn */
-           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x402b) || /* JMP @Rn */
-           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x0023) || /* BRAF Rn */
-           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x0003) || /* BSRF Rn */
-           opcode == UINT16_C(0x000b) || /* RTS */
-           opcode == UINT16_C(0x002b);   /* RTE */
+    const int shared_or_direct = rules == VS_SH2_RULES_SHARED || rules == VS_SH2_RULES_DIRECT;
+    const int direct = rules == VS_SH2_RULES_DIRECT;
+
+    switch (form) {
+    case VS_SH2_FORM_MOV_IMM_RN:
+    case VS_SH2_FORM_MOV_RM_RN:
+    case VS_SH2_FORM_ADD_IMM_RN:
+    case VS_SH2_FORM_MOV_L_RM_AT_RN:
+    case VS_SH2_FORM_MOV_L_AT_RM_RN:
+    case VS_SH2_FORM_NOP:
+    case VS_SH2_FORM_SLEEP:
+        return 1;
+    case VS_SH2_FORM_MOV_W_AT_RM_RN:
+    case VS_SH2_FORM_MOV_L_AT_DISP_PC_RN:
+        return shared_or_direct;
+    case VS_SH2_FORM_ADD_RM_RN:
+    case VS_SH2_FORM_CMP_EQ_RM_RN:
+    case VS_SH2_FORM_CMP_GE_RM_RN:
+    case VS_SH2_FORM_TST_IMM_R0:
+    case VS_SH2_FORM_BT_DISP:
+    case VS_SH2_FORM_BF_DISP:
+    case VS_SH2_FORM_BRA_DISP:
+    case VS_SH2_FORM_BSR_DISP:
+    case VS_SH2_FORM_JSR_AT_RM:
+    case VS_SH2_FORM_RTS:
+    case VS_SH2_FORM_MOV_B_RM_AT_RN:
+    case VS_SH2_FORM_MOV_W_RM_AT_RN:
+    case VS_SH2_FORM_MOV_B_AT_RM_RN:
+    case VS_SH2_FORM_MOV_W_AT_DISP_PC_RN:
+        return direct;
+    default:
+        return 0;
+    }
 }
 
-static int sh2_direct_unsupported_control_instruction(uint16_t opcode)
+/* Forms that change the program counter: illegal in a delay slot on the direct-load profiles. */
+static int sh2_is_direct_control(vs_sh2_form form)
 {
-    const uint16_t high = (uint16_t)(opcode & UINT16_C(0xff00));
-    return high == UINT16_C(0x8d00) || high == UINT16_C(0x8f00) ||
-           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x402b) ||
-           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x0023) ||
-           (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x0003) ||
-           opcode == UINT16_C(0x002b);
+    switch (form) {
+    case VS_SH2_FORM_BRA_DISP:
+    case VS_SH2_FORM_BSR_DISP:
+    case VS_SH2_FORM_BT_DISP:
+    case VS_SH2_FORM_BF_DISP:
+    case VS_SH2_FORM_BT_S_DISP:
+    case VS_SH2_FORM_BF_S_DISP:
+    case VS_SH2_FORM_JSR_AT_RM:
+    case VS_SH2_FORM_JMP_AT_RM:
+    case VS_SH2_FORM_BRAF_RM:
+    case VS_SH2_FORM_BSRF_RM:
+    case VS_SH2_FORM_RTS:
+    case VS_SH2_FORM_RTE:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/* Control forms the direct-load profiles refuse outright (not implemented). */
+static int sh2_is_unsupported_control(vs_sh2_form form)
+{
+    switch (form) {
+    case VS_SH2_FORM_BT_S_DISP:
+    case VS_SH2_FORM_BF_S_DISP:
+    case VS_SH2_FORM_JMP_AT_RM:
+    case VS_SH2_FORM_BRAF_RM:
+    case VS_SH2_FORM_BSRF_RM:
+    case VS_SH2_FORM_RTE:
+        return 1;
+    default:
+        return 0;
+    }
 }
 
 /* One decoder is shared by all profiles and CPU contexts. New forms are gated
@@ -66,9 +115,9 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
     uint32_t next_pc = pc + UINT32_C(2);
     uint32_t latched_target = cpu->delay_target;
     uint16_t opcode;
+    vs_sh2_insn insn;
     size_t width;
     const vs_sh2_rules rules = vs_core_rules(instance);
-    int shared = rules == VS_SH2_RULES_SHARED;
     int direct_load = rules == VS_SH2_RULES_DIRECT;
     int in_delay_slot = direct_load && cpu->delay_pending != 0U;
 
@@ -82,94 +131,102 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
         vs_core_record_fault(instance, VS_GUEST_FAULT_FETCH_RANGE, pc, 0, 0, pc, 1);
         return;
     }
-    n = (opcode >> 8) & 15U;
-    m = (opcode >> 4) & 15U;
+    insn = vs_sh2_decode(opcode);
+    n = insn.n;
+    m = insn.m;
 
-    if (in_delay_slot && sh2_direct_control_instruction(opcode)) {
+    if (in_delay_slot && sh2_is_direct_control(insn.form)) {
         vs_core_record_fault(instance, VS_GUEST_FAULT_ILLEGAL_DELAY_SLOT, pc, opcode, 1, 0, 0);
         return;
     }
     if (direct_load &&
-        ((in_delay_slot && (((opcode & UINT16_C(0xf000)) == UINT16_C(0x9000)) ||
-                            ((opcode & UINT16_C(0xf000)) == UINT16_C(0xd000)) ||
-                            opcode == UINT16_C(0x001b))) ||
-         sh2_direct_unsupported_control_instruction(opcode))) {
+        ((in_delay_slot && (insn.form == VS_SH2_FORM_MOV_W_AT_DISP_PC_RN ||
+                            insn.form == VS_SH2_FORM_MOV_L_AT_DISP_PC_RN ||
+                            insn.form == VS_SH2_FORM_SLEEP)) ||
+         sh2_is_unsupported_control(insn.form))) {
         vs_core_record_fault(instance, VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION, pc, opcode, 1, 0, 0);
         return;
     }
+    if (!sh2_form_enabled(insn.form, rules)) {
+        vs_core_record_fault(instance, VS_GUEST_FAULT_UNKNOWN_OPCODE, pc, opcode, 1, 0, 0);
+        return;
+    }
 
-    if ((opcode & UINT16_C(0xf000)) == UINT16_C(0xe000)) {
-        cpu->registers[n] = sh2_sign_extend_imm8((uint8_t)opcode);
-    } else if ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x6003)) {
+    switch (insn.form) {
+    case VS_SH2_FORM_MOV_IMM_RN:
+        cpu->registers[n] = (uint32_t)insn.imm;
+        break;
+    case VS_SH2_FORM_MOV_RM_RN:
         cpu->registers[n] = cpu->registers[m];
-    } else if ((opcode & UINT16_C(0xf000)) == UINT16_C(0x7000)) {
-        cpu->registers[n] += sh2_sign_extend_imm8((uint8_t)opcode);
-    } else if (direct_load && (opcode & UINT16_C(0xf00f)) == UINT16_C(0x300c)) {
+        break;
+    case VS_SH2_FORM_ADD_IMM_RN:
+        cpu->registers[n] += (uint32_t)insn.imm;
+        break;
+    case VS_SH2_FORM_ADD_RM_RN:
         cpu->registers[n] += cpu->registers[m];
-    } else if (direct_load && (opcode & UINT16_C(0xf00f)) == UINT16_C(0x3000)) {
+        break;
+    case VS_SH2_FORM_CMP_EQ_RM_RN:
         cpu->t = cpu->registers[n] == cpu->registers[m] ? UINT32_C(1) : UINT32_C(0);
-    } else if (direct_load && (opcode & UINT16_C(0xf00f)) == UINT16_C(0x3003)) {
+        break;
+    case VS_SH2_FORM_CMP_GE_RM_RN:
         cpu->t = sh2_signed_ge_u32(cpu->registers[n], cpu->registers[m]) ?
                  UINT32_C(1) : UINT32_C(0);
-    } else if (direct_load && (opcode & UINT16_C(0xff00)) == UINT16_C(0xc800)) {
+        break;
+    case VS_SH2_FORM_TST_IMM_R0:
         /* Renesas SH-2 6.1.70: zero-extended imm8; R0 is preserved. */
-        cpu->t = (cpu->registers[0] & (uint32_t)(opcode & UINT16_C(0x00ff))) == 0U ?
-                 UINT32_C(1) : UINT32_C(0);
-    } else if (direct_load &&
-               (((opcode & UINT16_C(0xff00)) == UINT16_C(0x8900)) ||
-                ((opcode & UINT16_C(0xff00)) == UINT16_C(0x8b00)))) {
-        const int take = (opcode & UINT16_C(0x0200)) != 0U ? cpu->t == 0U : cpu->t != 0U;
-        if (take) next_pc = pc + UINT32_C(4) + sh2_sign_extend_imm8((uint8_t)opcode) * UINT32_C(2);
-    } else if (direct_load &&
-               (((opcode & UINT16_C(0xf000)) == UINT16_C(0xa000)) ||
-                ((opcode & UINT16_C(0xf000)) == UINT16_C(0xb000)))) {
-        const uint32_t target = pc + UINT32_C(4) + sh2_sign_extend_disp12(opcode) * UINT32_C(2);
-        if ((opcode & UINT16_C(0xf000)) == UINT16_C(0xb000)) cpu->pr = pc + UINT32_C(4);
+        cpu->t = (cpu->registers[0] & (uint32_t)insn.imm) == 0U ? UINT32_C(1) : UINT32_C(0);
+        break;
+    case VS_SH2_FORM_BT_DISP:
+    case VS_SH2_FORM_BF_DISP: {
+        const int take = insn.form == VS_SH2_FORM_BF_DISP ? cpu->t == 0U : cpu->t != 0U;
+        if (take) next_pc = pc + UINT32_C(4) + (uint32_t)insn.disp * UINT32_C(2);
+        break;
+    }
+    case VS_SH2_FORM_BRA_DISP:
+    case VS_SH2_FORM_BSR_DISP: {
+        const uint32_t target = pc + UINT32_C(4) + (uint32_t)insn.disp * UINT32_C(2);
+        if (insn.form == VS_SH2_FORM_BSR_DISP) cpu->pr = pc + UINT32_C(4);
         cpu->delay_target = target;
         cpu->delay_pending = UINT32_C(1);
         cpu->pc = next_pc;
         return;
-    } else if (direct_load && (opcode & UINT16_C(0xf0ff)) == UINT16_C(0x400b)) {
+    }
+    case VS_SH2_FORM_JSR_AT_RM:
         latched_target = cpu->registers[n];
         cpu->pr = pc + UINT32_C(4);
         cpu->delay_target = latched_target;
         cpu->delay_pending = UINT32_C(1);
         cpu->pc = next_pc;
         return;
-    } else if (direct_load && opcode == UINT16_C(0x000b)) {
+    case VS_SH2_FORM_RTS:
         cpu->delay_target = cpu->pr;
         cpu->delay_pending = UINT32_C(1);
         cpu->pc = next_pc;
         return;
-    } else if ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x2002) ||
-               (direct_load && ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x2000) ||
-                                (opcode & UINT16_C(0xf00f)) == UINT16_C(0x2001)))) {
-        const uint16_t form = (uint16_t)(opcode & UINT16_C(0x000f));
-        width = form == UINT16_C(0x0000) ? 1U : (form == UINT16_C(0x0001) ? 2U : 4U);
+    case VS_SH2_FORM_MOV_B_RM_AT_RN:
+    case VS_SH2_FORM_MOV_W_RM_AT_RN:
+    case VS_SH2_FORM_MOV_L_RM_AT_RN:
+        width = insn.form == VS_SH2_FORM_MOV_B_RM_AT_RN ? 1U :
+                (insn.form == VS_SH2_FORM_MOV_W_RM_AT_RN ? 2U : 4U);
         address = cpu->registers[n];
         if (address & (uint32_t)(width - 1U)) goto alignment_fault;
         if (!vs_core_write(instance, address, width, cpu->registers[m])) goto range_fault;
-    } else if ((opcode & UINT16_C(0xf00f)) == UINT16_C(0x6002) ||
-               ((shared || direct_load) &&
-                (opcode & UINT16_C(0xf00f)) == UINT16_C(0x6001)) ||
-               (direct_load && (opcode & UINT16_C(0xf00f)) == UINT16_C(0x6000)) ||
-               ((shared || direct_load) &&
-                (opcode & UINT16_C(0xf000)) == UINT16_C(0xd000)) ||
-               (direct_load && (opcode & UINT16_C(0xf000)) == UINT16_C(0x9000))) {
-        const int pc_relative_long = (opcode & UINT16_C(0xf000)) == UINT16_C(0xd000);
-        const int pc_relative_word = (opcode & UINT16_C(0xf000)) == UINT16_C(0x9000);
-        if (pc_relative_long) {
+        break;
+    case VS_SH2_FORM_MOV_B_AT_RM_RN:
+    case VS_SH2_FORM_MOV_W_AT_RM_RN:
+    case VS_SH2_FORM_MOV_L_AT_RM_RN:
+    case VS_SH2_FORM_MOV_W_AT_DISP_PC_RN:
+    case VS_SH2_FORM_MOV_L_AT_DISP_PC_RN:
+        if (insn.form == VS_SH2_FORM_MOV_L_AT_DISP_PC_RN) {
             width = 4U;
-            address = ((pc + UINT32_C(4)) & ~UINT32_C(3)) +
-                      UINT32_C(4) * (uint32_t)(opcode & UINT16_C(0x00ff));
-        } else if (pc_relative_word) {
+            address = ((pc + UINT32_C(4)) & ~UINT32_C(3)) + UINT32_C(4) * (uint32_t)insn.disp;
+        } else if (insn.form == VS_SH2_FORM_MOV_W_AT_DISP_PC_RN) {
             width = 2U;
-            address = pc + UINT32_C(4) +
-                      UINT32_C(2) * (uint32_t)(opcode & UINT16_C(0x00ff));
+            address = pc + UINT32_C(4) + UINT32_C(2) * (uint32_t)insn.disp;
         } else {
             address = cpu->registers[m];
-            width = (opcode & UINT16_C(0x000f)) == UINT16_C(0x0000) ? 1U :
-                    ((opcode & UINT16_C(0x000f)) == UINT16_C(0x0001) ? 2U : 4U);
+            width = insn.form == VS_SH2_FORM_MOV_B_AT_RM_RN ? 1U :
+                    (insn.form == VS_SH2_FORM_MOV_W_AT_RM_RN ? 2U : 4U);
         }
         if (address & (uint32_t)(width - 1U)) goto alignment_fault;
         /* The core covers the SCSP window special case (a refusal leaves the
@@ -180,9 +237,13 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
             if (value & UINT32_C(0x8000)) value |= UINT32_C(0xffff0000);
         }
         cpu->registers[n] = value;
-    } else if (opcode == UINT16_C(0x001b)) {
+        break;
+    case VS_SH2_FORM_SLEEP:
         cpu->waiting_for_interrupt = UINT32_C(1);
-    } else if (opcode != UINT16_C(0x0009)) {
+        break;
+    case VS_SH2_FORM_NOP:
+        break;
+    default:
         vs_core_record_fault(instance, VS_GUEST_FAULT_UNKNOWN_OPCODE, pc, opcode, 1, 0, 0);
         return;
     }
