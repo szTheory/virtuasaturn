@@ -79,7 +79,7 @@ Notes:
   3. With the CPU in its own translation unit, the pure decoder agrees with the pinned `objdump -m sh2` on validity and operand fields for all 65,536 words, and an altered decoder entry fails the check.
   4. A developer rebuilds original freestanding C kernels reproducibly with the pinned local `sh-elf` compiler (provenance recorded, compiler neither committed nor shipped); without the compiler the check reports incomplete, never pass.
   5. Every comparison kernel has native sanitized expected results and a recorded first failing run on profile 6, made before the instructions it exercises exist.
-**Plans**: 3/10 plans executed
+**Plans**: 4/10 plans executed
 Plans:
 **Wave 1**
 - [x] 20-01-PLAN.md — WR-01 per-argv native-name rule and native-test cache assertion (VER-01 carry; review batched in 20-07)
@@ -87,7 +87,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [x] 20-03-PLAN.md — Pure decoder, objdump 65,536-word oracle and generated mutant control (CPU-02)
-- [ ] 20-04-PLAN.md — Kernel build skeleton: pinned-compiler build, host sanitized expectation, exit-77 incomplete path, profile runner (ORC-01, ORC-02)
+- [x] 20-04-PLAN.md — Kernel build skeleton: pinned-compiler build, host sanitized expectation, exit-77 incomplete path, profile runner (ORC-01, ORC-02)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 20-05-PLAN.md — CPU seam move to src/sh2.c behind src/sh2.h, verbatim, profiles 1-5 unchanged (CPU-01)
@@ -196,7 +196,7 @@ Execution order: 19 → 20 → 21 → 22 → 23.
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 19. Safe verification floor | 7/7 | Complete    | 2026-12-01 |
-| 20. CPU seam and oracles | 3/10 | In Progress | - |
+| 20. CPU seam and oracles | 4/10 | In Progress | - |
 | 21. Non-control instructions | 0/TBD | Not started | - |
 | 22. Branches and exceptions | 0/TBD | Not started | - |
 | 23. Proof and qualification | 0/TBD | Not started | - |
