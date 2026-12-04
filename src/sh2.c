@@ -219,6 +219,7 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
     uint32_t pc = cpu->pc;
     uint32_t n;
     uint32_t m;
+    uint32_t base = 0;
     uint32_t address = 0;
     uint32_t value = 0;
     uint32_t next_pc = pc + UINT32_C(2);
@@ -355,11 +356,12 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
     case VS_SH2_FORM_LDS_L_AT_RM_INC_MACH:
     case VS_SH2_FORM_LDS_L_AT_RM_INC_MACL:
     case VS_SH2_FORM_LDS_L_AT_RM_INC_PR:
-        address = cpu->registers[n];
+        base = cpu->registers[n];
+        address = base;
         width = 4U;
         if (address & UINT32_C(3)) goto alignment_fault;
         if (!vs_core_read(instance, address, width, &value)) goto range_fault;
-        cpu->registers[n] = address + UINT32_C(4);
+        cpu->registers[n] = base + UINT32_C(4);
         sh2_write_special(cpu, sh2_special_for_form(insn.form), value);
         break;
     case VS_SH2_FORM_STC_L_SR_AT_DEC_RN:
@@ -368,12 +370,13 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
     case VS_SH2_FORM_STS_L_MACH_AT_DEC_RN:
     case VS_SH2_FORM_STS_L_MACL_AT_DEC_RN:
     case VS_SH2_FORM_STS_L_PR_AT_DEC_RN:
-        address = cpu->registers[n] - UINT32_C(4);
+        base = cpu->registers[n];
+        address = base - UINT32_C(4);
         width = 4U;
         if (address & UINT32_C(3)) goto alignment_fault;
         value = sh2_read_special(cpu, sh2_special_for_form(insn.form));
         if (!vs_core_write(instance, address, width, value)) goto range_fault;
-        cpu->registers[n] = address;
+        cpu->registers[n] = base - UINT32_C(4);
         break;
     case VS_SH2_FORM_MOV_B_AT_RM_RN:
     case VS_SH2_FORM_MOV_W_AT_RM_RN:
