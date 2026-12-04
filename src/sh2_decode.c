@@ -20,10 +20,8 @@ static vs_sh2_insn sh2d_make(vs_sh2_form form, uint16_t w) {
 }
 
 static int32_t sh2d_sext(uint32_t value, uint32_t sign_bit) {
-    if ((value & sign_bit) != 0U) {
-        return -(int32_t)((sign_bit << 1) - value);
-    }
-    return (int32_t)value;
+    /* Callers pass an 8- or 12-bit field, so both casts and the subtraction are representable. */
+    return (int32_t)value - (int32_t)((value & sign_bit) << 1);
 }
 
 static vs_sh2_insn sh2d_imm_s8(vs_sh2_form form, uint16_t w) {
