@@ -5,16 +5,16 @@ milestone_name: SH-2 instruction set
 current_phase: 20
 current_phase_name: CPU seam and oracles
 status: executing
-stopped_at: "Paused at Phase 20 plan 20-08 Task 1 step 5: one sanitize check pending a quiet host"
-last_updated: "2026-12-02T04:15:16.959Z"
-last_activity: 2026-12-01
-last_activity_desc: Phase 20 execution started
+stopped_at: "Plan 20-08 completed; waiting for owner disposition of the stale tracked handoff privacy finding before Phase 20 closeout"
+last_updated: "2026-12-04T19:21:36Z"
+last_activity: 2026-12-04
+last_activity_desc: Phase 20 headless gates passed, budget GO recorded, independent audit completed
 state_head: d2d85e83ae7d12009d2e29e73edfdde5019b70cd
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 17
-  completed_plans: 16
+  completed_plans: 17
   percent: 20
 ---
 
@@ -30,9 +30,9 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [archived v1.3 requirements
 ## Current Position
 
 Phase: 20 (CPU seam and oracles) — EXECUTING
-Plan: 10 of 10
-Status: Ready to execute
-Last activity: 2026-12-01 — Phase 20 execution started
+Plan: 10 of 10 — 20-08 complete
+Status: Phase 20 closeout pending owner disposition of one medium privacy finding
+Last activity: 2026-12-04 — headless gates passed; measured GO and independent security audit recorded
 
 Progress: [██░░░░░░░░] 20%
 
@@ -47,6 +47,7 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 - Order: floor (19), seam and oracles (20), non-control forms (21), branches and exceptions (22), proof and qualification (23). Kernels and native results come before the instructions; ORC-03/04 close in Phase 22.
 - Until Phase 19 replaces it, `workflow.test_command` is a name-based headless exclusion list. Never run `scripts/check.sh` without its headless mode (not yet added) or `ctest` on AppKit-ON trees; review new check or consumer paths for native launches before first execution.
 - Phase 20 captures the pre-change classification table and throughput baseline before the CPU moves, and ends with a measured check-time and size go/no-go.
+- Phase 20 final headless and sanitized gates passed with 40 checks each; the measured budget verdict is GO. The independent audit found no open high-severity threat; T-20-27 remains a medium privacy finding for a superseded tracked session handoff pending owner disposition ([20-SECURITY.md](phases/20-cpu-seam-and-oracles/20-SECURITY.md)).
 - Last measured budgets: sanitizer 43.38 of 58 s, installed consumer 32.26 of 40 s (above 36 s goes to the owner), copy headroom 1,866 B, builder 63,003 of 65,536 B.
 - Every phase needs an explicit security audit step. Carried debt is fixed in Phase 19, folded into a later change or accepted with triggers ([DEBT-VERIFICATION.md](research/v1.4-scope/DEBT-VERIFICATION.md)).
 - Native authority is not granted; ask only in Phase 23 on frozen sources with full terms. Delegated or unclear means headless-only.
@@ -56,12 +57,12 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Next Action
 
-Run `/gsd-autonomous --from 20` to continue v1.4 at Phase 20 (CPU seam and oracles).
+Resolve T-20-27 by approving removal of the superseded tracked handoff or keeping the phase open; then complete Phase 20 verification and continue v1.4 at Phase 21.
 
 ## Session Continuity
 
-**Last session:** 2026-12-02T04:15:16.597Z
-**Stopped at:** Paused at Phase 20 plan 20-08 Task 1 step 5: one sanitize check pending a quiet host
+**Last session:** 2026-12-04T19:21:36Z
+**Stopped at:** Waiting for owner disposition of T-20-27, a medium privacy finding in the superseded tracked GSD handoff
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
