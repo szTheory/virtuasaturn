@@ -105,6 +105,10 @@ CACHE_BYTE_LIMIT = 4 * 1024 * 1024
 RUNNER_DEADLINE_SECONDS = 30.0
 RECORD_PROFILE = 6
 BASELINE_PROFILE = "4"
+CLASSIFICATION_KEYS = frozenset(("profile_6_whitebox_sha256", "profile_4_baseline_sha256", "statement"))
+CLASSIFICATION_STATEMENT = (
+    "the profile 6 white-box classification digest equals the recorded profile 4 digest"
+)
 # Runner trees admitted in production (relative to the project root).
 RUNNER_PATHS = ("build/headless/kernel_runner", "build/headless-sanitize/kernel_runner")
 REJECTED_TREE_MARKERS = ("build/native/", "build/sanitize/")
@@ -568,6 +572,17 @@ def load_json(path: Path, code: str) -> dict[str, object]:
     return data
 
 
+def classification_baseline_sha256() -> str:
+    """Read the pinned profile-4 digest used to support the profile-6 equality claim."""
+    baseline = load_json(CLASSIFICATION_BASELINE, "classification_unreadable")
+    profiles = baseline.get("profiles")
+    entry = profiles.get(BASELINE_PROFILE) if isinstance(profiles, dict) else None
+    digest = entry.get("sha256") if isinstance(entry, dict) else None
+    if not isinstance(digest, str) or HEX64.fullmatch(digest) is None:
+        raise Failure("classification_baseline_missing")
+    return digest
+
+
 def sources_digests() -> dict[str, str]:
     names = ("tests/kernels/crt0.S", "tests/kernels/kernel.h", "tests/kernels/host_main.c",
              UB_PROBE, "tests/fixtures/sh2-tracer/workram-h.ld")
@@ -667,7 +682,7 @@ def build_first_failure_record(commit: str, classification_sha256: str, baseline
         "classification": {
             "profile_6_whitebox_sha256": classification_sha256,
             "profile_4_baseline_sha256": baseline_sha256,
-            "statement": "the profile 6 white-box classification digest equals the recorded profile 4 digest",
+            "statement": CLASSIFICATION_STATEMENT,
         },
         "outcome_pinned": True,
         "kernels": {name: by_name[name] for name in KERNELS},
@@ -739,6 +754,21 @@ def _valid_entry(name: str, entry: object) -> bool:
                for key in ("image_sha256", "source_sha256"))
 
 
+def _valid_classification(classification: object, baseline_sha256: str) -> bool:
+    if not isinstance(classification, dict) or set(classification) != CLASSIFICATION_KEYS:
+        return False
+    profile_6_sha256 = classification["profile_6_whitebox_sha256"]
+    profile_4_sha256 = classification["profile_4_baseline_sha256"]
+    statement = classification["statement"]
+    return (
+        isinstance(profile_6_sha256, str) and HEX64.fullmatch(profile_6_sha256) is not None
+        and isinstance(profile_4_sha256, str) and HEX64.fullmatch(profile_4_sha256) is not None
+        and profile_6_sha256 == baseline_sha256
+        and profile_4_sha256 == baseline_sha256
+        and isinstance(statement, str) and statement == CLASSIFICATION_STATEMENT
+    )
+
+
 def read_first_failure_record(path: str | Path, self_test: bool = False) -> dict[str, object]:
     """Bounded, json-module-only read; a missing record and a malformed record are different codes."""
     target = resolve_record_path(path, self_test)
@@ -759,6 +789,8 @@ def read_first_failure_record(path: str | Path, self_test: bool = False) -> dict
             or record["schema_version"] != RECORD_SCHEMA_VERSION \
             or not isinstance(record["outcome_pinned"], bool) \
             or not isinstance(record["commit"], str) or HEX40.fullmatch(record["commit"]) is None:
+        raise ValueError("first_failure_record_invalid")
+    if not _valid_classification(record["classification"], classification_baseline_sha256()):
         raise ValueError("first_failure_record_invalid")
     kernels = record["kernels"]
     if not isinstance(kernels, dict) or set(kernels) != set(KERNELS) \
@@ -956,12 +988,7 @@ def mode_verify(args: argparse.Namespace, output: Path) -> str:
 
 def mode_record_first_failure(args: argparse.Namespace, output: Path) -> str:
     """Build the images as --verify does, run the runner once per kernel, write the one record."""
-    baseline = load_json(CLASSIFICATION_BASELINE, "classification_unreadable")
-    profiles = baseline.get("profiles")
-    entry = profiles.get(BASELINE_PROFILE) if isinstance(profiles, dict) else None
-    baseline_sha256 = entry.get("sha256") if isinstance(entry, dict) else None
-    if not isinstance(baseline_sha256, str):
-        raise Failure("classification_baseline_missing")
+    baseline_sha256 = classification_baseline_sha256()
     if Path(args.record_file).exists():
         raise Failure("first_failure_exists")
     built, _ = verify_images(args, output)
@@ -1212,7 +1239,8 @@ def synthetic_outcome(**changes: object) -> dict[str, object]:
 
 def synthetic_record(pinned: bool = True) -> dict[str, object]:
     entries = [first_failure_entry(name, synthetic_outcome(), 0, "a" * 64, "b" * 64) for name in KERNELS]
-    record = build_first_failure_record("c" * 40, "d" * 64, "d" * 64, entries)
+    baseline_sha256 = classification_baseline_sha256()
+    record = build_first_failure_record("c" * 40, baseline_sha256, baseline_sha256, entries)
     record["outcome_pinned"] = pinned
     return record
 
@@ -1305,6 +1333,22 @@ def first_failure_controls(control_dir: Path) -> int:
     expect_code("first_failure_record_invalid", read_control_record, damaged)
     broken = json.loads(json.dumps(record))
     broken["kernels"]["arith_logic"]["image_sha256"] = "zz"
+    damaged.write_text(json.dumps(broken), encoding="utf-8")
+    expect_code("first_failure_record_invalid", read_control_record, damaged)
+    broken = json.loads(json.dumps(record))
+    broken["classification"]["profile_6_whitebox_sha256"] = "e" * 64
+    damaged.write_text(json.dumps(broken), encoding="utf-8")
+    expect_code("first_failure_record_invalid", read_control_record, damaged)
+    broken = json.loads(json.dumps(record))
+    broken["classification"]["profile_4_baseline_sha256"] = None
+    damaged.write_text(json.dumps(broken), encoding="utf-8")
+    expect_code("first_failure_record_invalid", read_control_record, damaged)
+    broken = json.loads(json.dumps(record))
+    broken["classification"]["statement"] = "unsupported equality claim"
+    damaged.write_text(json.dumps(broken), encoding="utf-8")
+    expect_code("first_failure_record_invalid", read_control_record, damaged)
+    broken = json.loads(json.dumps(record))
+    broken["classification"]["extra"] = "unexpected"
     damaged.write_text(json.dumps(broken), encoding="utf-8")
     expect_code("first_failure_record_invalid", read_control_record, damaged)
     expect_code("first_failure_record_missing", read_control_record, control_dir / "ffr-absent.json")
