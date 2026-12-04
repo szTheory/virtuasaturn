@@ -342,7 +342,7 @@ def admit(gcc_root: Path, provenance: dict[str, object] | None) -> Toolset:
     expected_wrapper = DEFAULT_AS_WRAPPER_TARGET
     try:
         wrapper_target = expected_wrapper.resolve(strict=True)
-        expected_assembler = (BINUTILS_ROOT / BINUTILS_FILES["as-new"]).resolve(strict=True)
+        expected_assembler = (BINUTILS_ROOT / BINUTILS_FILES["as-new"][1]).resolve(strict=True)
         if not expected_wrapper.is_symlink() or wrapper_target != expected_assembler:
             raise Incomplete("assembler_wrapper_target_changed")
     except OSError as error:
@@ -1033,7 +1033,7 @@ def mode_regenerate(args: argparse.Namespace, output: Path) -> str:
             "assembler_link": {
                 "relative_path": str(DEFAULT_AS_WRAPPER_TARGET.relative_to(ROOT)),
                 "target_relative_path": str(
-                    (BINUTILS_ROOT / BINUTILS_FILES["as-new"]).resolve().relative_to(ROOT)),
+                    (BINUTILS_ROOT / BINUTILS_FILES["as-new"][1]).resolve().relative_to(ROOT)),
             },
             "build_record": ".planning/research/v1.4-scope/COMPILER-TRIAL.md",
         },
@@ -1087,7 +1087,7 @@ def mode_self_test(args: argparse.Namespace, output: Path) -> str:
         return read_first_failure_record(path, True)
 
     common = ["--host-cc", host_cc]
-    expect_code("host_cc_invalid", check_host_cc, "/bin/sh")
+    expect_failure("host_cc_invalid", check_host_cc, "/bin/sh")
     controls += 1
     # 1. Missing --output-dir is a usage error before any child starts.
     status, _, _ = script_child(["--verify"] + common)
@@ -1170,6 +1170,17 @@ def expect_code(code: str, function, *arguments) -> None:
     try:
         function(*arguments)
     except ValueError as error:
+        if str(error) != code:
+            raise Failure("self_test_failed:%s_got_%s" % (code, error)) from error
+        return
+    raise Failure("self_test_failed:%s_not_raised" % code)
+
+
+def expect_failure(code: str, function, *arguments) -> None:
+    """Self-test helper for production checks that report through Failure."""
+    try:
+        function(*arguments)
+    except Failure as error:
         if str(error) != code:
             raise Failure("self_test_failed:%s_got_%s" % (code, error)) from error
         return

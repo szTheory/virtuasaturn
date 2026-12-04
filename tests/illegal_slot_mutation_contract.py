@@ -123,6 +123,7 @@ def main() -> int:
                 flags += ["-fsanitize=address,undefined", "-fno-sanitize-recover=all",
                           "-fno-omit-frame-pointer"]
             command = [str(compiler), *flags, "-I", str(ROOT / "include"),
+                       "-I", str(ROOT / "src"),
                        str(ROOT / "tests/direct_load_contract.c"), str(ROOT / "src/core.c"),
                        str(ROOT / "src/scsp.c"), str(mutant_source), str(ROOT / "src/sh2_decode.c"),
                        "-o", str(executable)]

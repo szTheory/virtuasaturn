@@ -161,7 +161,7 @@ def check_runner(value: str) -> Path:
         current = current / part
         if current.is_symlink():
             raise ContractFailure("runner_symlink")
-    if runner.name != "cpu_classify_sweep":
+    if runner.name != "cpu_classification_sweep":
         raise ContractFailure("runner_name")
     try:
         info = runner.resolve(strict=True).stat()
