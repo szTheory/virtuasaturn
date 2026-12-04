@@ -19,7 +19,6 @@ SUBPROCESS_TIMEOUT_SECONDS = 15.0
 SUBPROCESS_OUTPUT_LIMIT = 1024 * 1024
 TEXT_LIMIT = 1024 * 1024
 TOOL_EXECUTABLE_LIMIT = 64 * 1024 * 1024
-SANITIZER_OPTION_VARIABLES = ("ASAN_OPTIONS", "UBSAN_OPTIONS", "LSAN_OPTIONS")
 TOOLS = {
     "assembler": Path("gas/as-new"),
     "linker": Path("ld/ld-new"),
@@ -93,9 +92,7 @@ def kill_process_group(process: subprocess.Popen[bytes]) -> None:
 
 def run_bounded(argv: list[str], *, timeout: float = SUBPROCESS_TIMEOUT_SECONDS) -> tuple[bytes, bytes]:
     """Run one local tool while bounding wall time, descendants and captured output."""
-    environment = {key: value for key, value in os.environ.items()
-                   if key not in SANITIZER_OPTION_VARIABLES}
-    environment["LC_ALL"] = "C"
+    environment = {"LC_ALL": "C"}
     try:
         process = subprocess.Popen(
             argv,

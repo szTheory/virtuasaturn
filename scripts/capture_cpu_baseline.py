@@ -12,7 +12,6 @@ import hashlib
 import json
 import math
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -41,13 +40,20 @@ LIBRARY_SOURCES = ("src/core.c", "src/scsp.c", "src/sh2.c", "src/sh2_decode.c")
 CFLAGS = ["-std=c17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-Iinclude"]
 SANITIZE_FLAGS = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all",
                   "-fno-omit-frame-pointer"]
-SANITIZER_OPTION_VARIABLES = ("ASAN_OPTIONS", "UBSAN_OPTIONS", "LSAN_OPTIONS")
+APPROVED_TOOLS = {
+    "cc": ("/usr/bin/cc",),
+    "git": ("/usr/bin/git", "/bin/git"),
+    "cmake": ("/usr/bin/cmake", "/bin/cmake", "/opt/homebrew/bin/cmake", "/usr/local/bin/cmake"),
+}
+APPROVED_TOOL_ROOTS = {
+    "cc": ("/usr/bin", "/bin"),
+    "git": ("/usr/bin", "/bin"),
+    "cmake": ("/usr/bin", "/bin", "/opt/homebrew/Cellar/cmake", "/usr/local/Cellar/cmake"),
+}
 
 
 def child_environment():
-    env = {key: value for key, value in os.environ.items() if key not in SANITIZER_OPTION_VARIABLES}
-    env["LC_ALL"] = "C"
-    return env
+    return {"LC_ALL": "C", "PATH": "/usr/bin:/bin"}
 
 
 class Failure(Exception):
@@ -55,10 +61,16 @@ class Failure(Exception):
 
 
 def tool_path(name):
-    path = shutil.which(name)
-    if path is None:
-        raise Failure("tool_missing %s" % name)
-    return os.path.realpath(path)
+    candidates = APPROVED_TOOLS.get(name)
+    if candidates is None:
+        raise Failure("tool_not_approved %s" % name)
+    for candidate in candidates:
+        if not os.path.isfile(candidate) or not os.access(candidate, os.X_OK):
+            continue
+        resolved = os.path.realpath(candidate)
+        if any(inside(resolved, root) for root in APPROVED_TOOL_ROOTS[name]):
+            return resolved
+    raise Failure("tool_missing %s" % name)
 
 
 def inside(path, base):
