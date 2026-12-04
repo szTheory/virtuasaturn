@@ -23,17 +23,28 @@ typedef struct {
     uint32_t registers[16];
     uint32_t pc;
     uint32_t pr;
-    uint32_t t;
+    uint32_t sr;
+    uint32_t gbr;
+    uint32_t vbr;
+    uint32_t mach;
+    uint32_t macl;
     uint32_t delay_pending;
     uint32_t delay_target;
     uint32_t waiting_for_interrupt;
 } vs_cpu;
 
+#define VS_SH2_SR_T UINT32_C(0x00000001)
+#define VS_SH2_SR_S UINT32_C(0x00000002)
+#define VS_SH2_SR_Q UINT32_C(0x00000100)
+#define VS_SH2_SR_M UINT32_C(0x00000200)
+#define VS_SH2_SR_WRITABLE UINT32_C(0x000003f3)
+
 /* Which instruction-gating rules an instance's profile selects. */
 typedef enum {
     VS_SH2_RULES_DIAGNOSTIC,
     VS_SH2_RULES_SHARED,
-    VS_SH2_RULES_DIRECT
+    VS_SH2_RULES_DIRECT,
+    VS_SH2_RULES_PROFILE6
 } vs_sh2_rules;
 
 /* Profile rules for an instance. */

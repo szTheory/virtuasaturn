@@ -145,7 +145,7 @@ static int p6_lifecycle(void)
         CHECK(vs_audio_profile_get(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &ai) == VS_UNSUPPORTED);
     }
 
-    /* Profile 6 executes exactly what profile 4 executes. */
+    /* The Phase 20 admitted baseline remains equivalent on profiles 4 and 6. */
     for (size_t i = 0; i < sizeof words / sizeof words[0]; ++i) {
         vs_advance_result a, b;
         CHECK(p6_run_word(VS_PROFILE_DIRECT_LOAD_GRAPHICS, words[i], &a));
@@ -154,6 +154,42 @@ static int p6_lifecycle(void)
               a.consumed_instructions == b.consumed_instructions && a.total_instructions == b.total_instructions &&
               a.total_ticks == b.total_ticks && a.consumed_ticks == b.consumed_ticks);
     }
+    return 1;
+}
+
+static int p6_movt_contract(void)
+{
+    /* Load R4 with the result address, compare equal and unequal values, and
+     * store each MOVT result to consecutive WorkRAM-H bytes. */
+    const uint8_t image[] = {
+        0xd4, 0x06, 0xe0, 0x05, 0xe1, 0x05, 0x30, 0x10,
+        0x02, 0x29, 0x24, 0x20, 0xe0, 0x06, 0x30, 0x10,
+        0x03, 0x29, 0x74, 0x01, 0x24, 0x30, 0x00, 0x1b,
+        0x00, 0x09, 0x00, 0x09, 0x06, 0x02, 0x00, 0x00
+    };
+    vs_instance *m = NULL;
+    vs_advance_result result;
+    uint8_t observed[2] = {UINT8_C(0xff), UINT8_C(0xff)};
+
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, sizeof image, P6_BASE, P6_BASE) == VS_OK);
+    CHECK(vs_instance_advance(m, 256, &result) == VS_OK);
+    CHECK(result.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT &&
+          result.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_read_memory(m, UINT32_C(0x06020000), observed, sizeof observed) == VS_OK);
+    CHECK(observed[0] == UINT8_C(1) && observed[1] == UINT8_C(0));
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+
+    /* The same guest reaches its first MOVT at P6_BASE+8, which profile 4
+     * continues to refuse as an unknown opcode. */
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, sizeof image, P6_BASE, P6_BASE) == VS_OK);
+    CHECK(vs_instance_advance(m, 256, &result) == VS_OK);
+    CHECK(result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+          result.fault_kind == VS_GUEST_FAULT_UNKNOWN_OPCODE &&
+          result.fault_pc_valid != 0U && result.fault_pc == P6_BASE + UINT32_C(8) &&
+          result.fault_opcode_valid != 0U && result.fault_opcode == UINT32_C(0x0229));
+    CHECK(vs_instance_destroy(&m) == VS_OK);
     return 1;
 }
 
@@ -278,7 +314,8 @@ static int p6_tuple_rules(void)
 
 int main(void)
 {
-    if (!p6_metadata() || !p6_unknown_ids() || !p6_lifecycle() || !p6_tuple_rules()) return 1;
+    if (!p6_metadata() || !p6_unknown_ids() || !p6_lifecycle() || !p6_movt_contract() ||
+        !p6_tuple_rules()) return 1;
     puts("profile6_contract: ok");
     return 0;
 }

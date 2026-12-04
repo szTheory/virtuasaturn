@@ -140,6 +140,6 @@
       "ticks": 5
     }
   },
-  "outcome_pinned": true,
+  "outcome_pinned": false,
   "schema_version": 1
 }

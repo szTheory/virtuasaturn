@@ -24,14 +24,24 @@ static int sh2_signed_ge_u32(uint32_t left, uint32_t right)
     return (left ^ UINT32_C(0x80000000)) >= (right ^ UINT32_C(0x80000000));
 }
 
-/* The execution gating (Phase 20, D-06). Exactly the 23 executed forms are enabled; every other
- * form, valid or invalid, is refused as an unknown opcode on every profile. Seven forms run on
- * every profile, two more on the shared and direct-load profiles, and fourteen on the direct-load
- * profiles only. */
+static uint32_t sh2_t(const vs_cpu *cpu)
+{
+    return (cpu->sr & VS_SH2_SR_T) != 0U ? UINT32_C(1) : UINT32_C(0);
+}
+
+static void sh2_set_t(vs_cpu *cpu, int value)
+{
+    const uint32_t preserved = cpu->sr & VS_SH2_SR_WRITABLE & ~VS_SH2_SR_T;
+    cpu->sr = preserved | (value ? VS_SH2_SR_T : UINT32_C(0));
+}
+
+/* The Phase 20 baseline enabled 23 forms across profiles 1-5. Keep that admission
+ * unchanged; profile 6 adds new forms through its explicit rule below. Every
+ * other form, valid or invalid, remains an unknown opcode. */
 static int sh2_form_enabled(vs_sh2_form form, vs_sh2_rules rules)
 {
-    const int shared_or_direct = rules == VS_SH2_RULES_SHARED || rules == VS_SH2_RULES_DIRECT;
-    const int direct = rules == VS_SH2_RULES_DIRECT;
+    const int direct = rules == VS_SH2_RULES_DIRECT || rules == VS_SH2_RULES_PROFILE6;
+    const int shared_or_direct = rules == VS_SH2_RULES_SHARED || direct;
 
     switch (form) {
     case VS_SH2_FORM_MOV_IMM_RN:
@@ -60,6 +70,9 @@ static int sh2_form_enabled(vs_sh2_form form, vs_sh2_rules rules)
     case VS_SH2_FORM_MOV_B_AT_RM_RN:
     case VS_SH2_FORM_MOV_W_AT_DISP_PC_RN:
         return direct;
+    /* Add later profile-6 instruction forms here; keep the legacy predicates above. */
+    case VS_SH2_FORM_MOVT_RN:
+        return rules == VS_SH2_RULES_PROFILE6;
     default:
         return 0;
     }
@@ -103,8 +116,9 @@ static int sh2_is_unsupported_control(vs_sh2_form form)
     }
 }
 
-/* One decoder is shared by all profiles and CPU contexts. New forms are gated
- * to the direct-load profile; every faulting operand is checked before commit. */
+/* One decoder is shared by all profiles and CPU contexts. New non-control forms
+ * are gated to the explicit profile-6 rule; every faulting operand is checked
+ * before commit. */
 void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
 {
     uint32_t pc = cpu->pc;
@@ -118,7 +132,7 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
     vs_sh2_insn insn;
     size_t width;
     const vs_sh2_rules rules = vs_core_rules(instance);
-    int direct_load = rules == VS_SH2_RULES_DIRECT;
+    int direct_load = rules == VS_SH2_RULES_DIRECT || rules == VS_SH2_RULES_PROFILE6;
     int in_delay_slot = direct_load && cpu->delay_pending != 0U;
 
     if (pc & UINT32_C(1)) {
@@ -165,20 +179,22 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
     case VS_SH2_FORM_ADD_RM_RN:
         cpu->registers[n] += cpu->registers[m];
         break;
+    case VS_SH2_FORM_MOVT_RN:
+        cpu->registers[n] = sh2_t(cpu);
+        break;
     case VS_SH2_FORM_CMP_EQ_RM_RN:
-        cpu->t = cpu->registers[n] == cpu->registers[m] ? UINT32_C(1) : UINT32_C(0);
+        sh2_set_t(cpu, cpu->registers[n] == cpu->registers[m]);
         break;
     case VS_SH2_FORM_CMP_GE_RM_RN:
-        cpu->t = sh2_signed_ge_u32(cpu->registers[n], cpu->registers[m]) ?
-                 UINT32_C(1) : UINT32_C(0);
+        sh2_set_t(cpu, sh2_signed_ge_u32(cpu->registers[n], cpu->registers[m]));
         break;
     case VS_SH2_FORM_TST_IMM_R0:
         /* Renesas SH-2 6.1.70: zero-extended imm8; R0 is preserved. */
-        cpu->t = (cpu->registers[0] & (uint32_t)insn.imm) == 0U ? UINT32_C(1) : UINT32_C(0);
+        sh2_set_t(cpu, (cpu->registers[0] & (uint32_t)insn.imm) == 0U);
         break;
     case VS_SH2_FORM_BT_DISP:
     case VS_SH2_FORM_BF_DISP: {
-        const int take = insn.form == VS_SH2_FORM_BF_DISP ? cpu->t == 0U : cpu->t != 0U;
+        const int take = insn.form == VS_SH2_FORM_BF_DISP ? sh2_t(cpu) == 0U : sh2_t(cpu) != 0U;
         if (take) next_pc = pc + UINT32_C(4) + (uint32_t)insn.disp * UINT32_C(2);
         break;
     }
