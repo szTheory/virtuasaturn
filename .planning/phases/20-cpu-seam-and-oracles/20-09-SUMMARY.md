@@ -104,7 +104,9 @@ The plan asked for a change to the illegal-slot rule to alter a profile 3 digest
 
 ## Security audit correction
 
-The initial substitution did not satisfy the plan's required mutation evidence: the separate direct-load assertions had not been run against a mutated implementation. The gate now wraps the existing `direct_load_contract` test with a control that removes BRA from the scratch copy of `sh2_is_direct_control`, rebuilds that contract against the mutated source, and requires the contract to fail. This changes the evidence from a classification digest to the direct behavioral assertion because the sweep always places NOP in the delay slot. The new launch path is awaiting independent review and has not run yet.
+The initial BRA substitution did not satisfy the plan's required mutation evidence: the direct-load contract uses BRA followed by BT in the delay slot, so removing BRA from the slot-classification switch did not alter the assertion. The Phase 20-08 control now removes BT from a scratch copy of `sh2_is_direct_control`, rebuilds the existing `direct_load_contract`, requires the baseline to pass, and requires the mutant to exit 1 with the exact `branch_in_slot` assertion failure. This uses the direct behavioral check because the classification sweep always places NOP in the delay slot. The independent review and current gate results are recorded in `20-LAUNCH-CHECK.md` and `20-SECURITY.md`.
+
+At source commit `7ef8ba1`, the seven focused contracts passed, and both the full plain and sanitized headless gates passed. Their JUnit rows include `direct_load_contract` and the five Phase 20 CPU/oracle tests. `scripts/check.py` now includes the mutation wrapper in each headless evidence identity list.
 
 **2. [Procedure] Plan commit ledger (0c) not created before the first commit.** Base recorded by hand from the parent of the first plan commit (2b13e3e); `git rev-list --count 2b13e3e..HEAD` was 2 before the docs commit.
 

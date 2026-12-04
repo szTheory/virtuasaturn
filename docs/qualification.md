@@ -1507,46 +1507,50 @@ console hardware.
 
 ### Phase 20 budget and qualification
 
-Plan 20-08's gated runs and installed-route measurements completed on
-2026-12-04 at reviewed code commit
-`5987498e663afa1cd190bb6c45a2e5d7d72d7e40`. Before execution, the reviewed
-source diff was empty, both build trees had AppKit OFF, and the selected CTest
-listing was checked to contain exactly the 40 literal headless tests with
-fixture setup excluded. The successful sanitizer run started at 1-minute host
-load 7.75, below the checkpoint threshold of about 8.
+The Phase 20 recheck completed on 2026-12-04 at reviewed source commit
+`7ef8ba1bd279a0dba9ea2141b984fc6b9862e05c`. Before execution, the reviewed
+source diff was empty, both build trees had AppKit OFF and native tests OFF,
+and the exact CTest selection contained the 40 literal headless tests with
+fixture setup excluded. These rechecks also close the tool-path, provenance,
+environment, output-path and mutation-evidence findings from the independent
+security audit. Earlier failures and their bounded fixes are recorded in the
+[Phase 20 launch record](../.planning/phases/20-cpu-seam-and-oracles/20-LAUNCH-CHECK.md).
 
 | Mode | Result | Selected tests | Total elapsed | CTest stage | Configure / build | Host load before → after (1 minute) | CTest parallel |
 | ---- | ------ | -------------- | ------------- | ----------- | ----------------- | ------------------------------------ | -------------- |
-| `./scripts/check.sh --headless` | Pass, non-canonical | 40 | 11.380 s | 6.835 s | 0.730 / 2.565 s | 12.36 → 13.00 | 4 |
-| `./scripts/check.sh --headless --sanitize` | Pass, non-canonical | 40 | 17.628 s | 12.925 s | 0.251 / 4.407 s | 7.75 → 8.18 | 4 |
+| `./scripts/check.sh --headless` | Pass, non-canonical | 40 | 5.401 s | 4.233 s | 0.245 / 0.884 s | 3.75 → 3.93 | 4 |
+| `./scripts/check.sh --headless --sanitize` | Pass, non-canonical | 40 | 13.584 s | 12.301 s | 0.254 / 0.983 s | 4.58 → 5.55 | 4 |
 
 Both records list these seven names as not run: `appkit_audio_smoke`,
 `appkit_background_smoke`, `installed_audio_contract`, `installed_consumer`,
 `installed_copy_contract`, `installed_graphics_contract` and
-`original_game_contract`. The plain run is the authorized passing rerun after
-one high-load failure. The sanitized run passed after two high-load timeouts
-and one authorized quiet-host run. No native test ran.
+`original_game_contract`. These seven names are native or installed-route
+validators. No native test ran. The installed-route measurements below are
+earlier non-canonical observations and were not repeated in this headless-only
+recheck.
 
 The five new tests fit the unchanged 14.6-second sum limit:
 
 | Test | Plain (s) | Sanitized (s) |
 | ---- | --------- | ------------- |
-| `profile6_contract` | 0.011 | 0.113 |
-| `cpu_classification_sweep` | 0.417 | 1.121 |
-| `sh2_decode_oracle` | 0.567 | 0.589 |
-| `sh2_kernel_incomplete_control` | 1.717 | 1.148 |
-| `sh2_kernel_oracle` | 2.335 | 1.757 |
-| **Sum** | **5.047** | **4.729** |
+| `profile6_contract` | 0.006 | 0.108 |
+| `cpu_classification_sweep` | 0.298 | 1.031 |
+| `sh2_decode_oracle` | 0.397 | 0.530 |
+| `sh2_kernel_incomplete_control` | 1.116 | 1.078 |
+| `sh2_kernel_oracle` | 1.356 | 1.653 |
+| **Five-test sum** | **3.173** | **4.400** |
+| `direct_load_contract` with the BT mutation control | 0.340 | 0.667 |
 
-The sanitized sum is 4.729 s against the 5.33 s pre-run projection and the
-14.6 s fit limit. The retained canonical sanitizer time of 43.38 s plus this
-sum projects to 48.11 s, under the unchanged 58 s canonical deadline. The
-canonical sanitizer time cannot be remeasured under the current headless-only
-authority.
+The five new tests plus the BT mutation control add 5.067 s in the sanitized
+run, below the unchanged 14.6 s fit limit. The retained canonical sanitizer
+time of 43.38 s plus this work projects to 48.447 s against the unchanged 58 s
+canonical deadline. The canonical sanitizer time cannot be remeasured under
+the current headless-only authority.
 
-The reviewed no-native installed routes passed once each with non-canonical
-records: plain 6.142 s and sanitized 18.691 s, both below the unchanged 36 s
-owner trigger and 40 s internal deadline. The current copied payload is
+The reviewed no-native installed routes passed once each at the original
+reviewed source state with non-canonical records: plain 6.142 s and sanitized
+18.691 s, both below the unchanged 36 s owner trigger and 40 s internal
+deadline. The current copied payload is
 215,665 of 262,144 bytes, leaving 46,479 bytes (the prior baseline was 215,271
 bytes). `scripts/build_sh2_tracer.py` is 51,459 of 65,536 bytes and is
 unchanged. The installed-copy manifest contains no `src/sh2*` source and no

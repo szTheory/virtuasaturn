@@ -30,7 +30,7 @@ Not covered by the projection: the registered `sh2_kernel_oracle` also runs the 
 
 - Unfiltered registry: 45 tests (40 plus the five new names). HEADLESS: 40 names. README sentence reads 40.
 - The unfiltered `ctest --show-only=json-v1` listing of `build/headless` is 52,713 bytes against the 60,000-byte bound (margin 7,287). The five new entries add about 3,700 bytes in total (profile6_contract 492, cpu_classification_sweep 748, sh2_decode_oracle 794, sh2_kernel_incomplete_control 701, sh2_kernel_oracle 957, as serialized by `json.dumps(indent=1)`).
-- The registered commands were read with `ctest --test-dir build/headless -N -V -R '<five names>'` (listing only). On this host `${Python3_EXECUTABLE}` resolves to `~/.venvs/internetarchive/bin/python3` (the first `python3` on PATH); `${CMAKE_C_COMPILER}` is `/usr/bin/cc`.
+- The registered commands were read with `ctest --test-dir build/headless -N -V -R '<five names>'` (listing only). On this host `${Python3_EXECUTABLE}` resolves to the PATH-selected `python3`; `${CMAKE_C_COMPILER}` is `/usr/bin/cc`.
 - `SKIP_RETURN_CODE 77` is set on `sh2_decode_oracle` and `sh2_kernel_oracle` only, neither with PASS_REGULAR_EXPRESSION. All five TIMEOUTs are 10 s.
 - The record path used by `sh2_kernel_oracle` is built from `${CMAKE_CURRENT_SOURCE_DIR}`; no absolute home path is in any committed file.
 
@@ -42,13 +42,36 @@ Not covered by the projection: the registered `sh2_kernel_oracle` also runs the 
 - Findings: items 1 to 10 all confirmed. Item 10: no pre-review run's evidence is discarded.
 - Precondition re-checked by the executor after the verdict: `git diff --exit-code 5987498 -- scripts tests src include CMakeLists.txt` shows only the three pre-existing staged `.DS_Store` files (not part of any commit); `20-FIRST-FAILING-RUNS.json` is absent in the tree and at the reviewed commit.
 
-### Approved record-writing command (plan 20-08, run once)
+## Security remediation review
 
-Run after `cmake --build build/headless --target kernel_runner` and after the classification equality run exits 0, with `git diff 5987498e663afa1cd190bb6c45a2e5d7d72d7e40 HEAD -- scripts tests src include CMakeLists.txt` empty:
+- Reviewed commit: `2603bc6e8d251dbaff6f520714fb80595ab1317f`.
+- Reviewer role: independent read-only launch-path reviewer, not an author of the remediation. It reviewed the three-file delta from `e0fd5be4f5d4c786a2792ad88478146a9a46fd0d` and ran no tests, builds, CMake commands, launch scripts or project binaries.
+- Verdict: `APPROVE`. The fixes preserve existing bounded process execution, executable admission and path checks.
+- The reviewed changes add the absolute `src` include directory for the mutation build, accept the actual `cpu_classification_sweep` CMake target name, index the assembler path in its admitted tuple, and make the host-compiler self-test expect the production `Failure` type.
+- Precondition: `git diff --exit-code 2603bc6e8d251dbaff6f520714fb80595ab1317f -- scripts tests src include CMakeLists.txt` is empty. Owner-staged `.DS_Store` files and uncommitted planning settings remain outside the commit.
+
+### Final source review after bounded test fixes
+
+- Reviewed source state: `fccc1fd` (`fccc1fd` is the current code commit for the remediation recheck).
+- The launch reviewer approved the complete source delta from `2603bc6`: the reader-helper scope fix in `87c3090` and the mutation assertion fix in `fccc1fd`. It confirmed there is no change to process launches, executable or path admission, deadlines, cleanup, CTest selection or native reachability. No code was run by the reviewer.
+- The security reviewer independently confirmed that the negative control removes BT handling used by the `BRA` then `BT` delay-slot contract and requires exit 1 plus the specific `branch_in_slot` assertion diagnostic. It ran no code.
+- `git diff --exit-code fccc1fd -- scripts tests src include CMakeLists.txt` is empty. The exact source state for the remaining Phase 20 recheck is approved.
+
+### Final tool-path and evidence review
+
+- Reviewed source commit: `7ef8ba1bd279a0dba9ea2141b984fc6b9862e05c`.
+- The independent launch reviewer approved the complete delta from `fccc1fd`: full path-component symlink checks for the assembler and objdump, refusal of noncanonical provenance/vector inputs in verify and record modes, ancestor symlink checks for baseline outputs, minimal child environments, and the added mutation-wrapper identity hash. No tests, builds, scripts, CMake commands or project binaries were run by the reviewer.
+- The reviewed code keeps the same fixed tools, executable paths, child deadlines and CTest selection. `git diff --exit-code 7ef8ba1 -- scripts tests/cpu_classification_contract.py tests/illegal_slot_mutation_contract.py tests/sh2_decode_oracle.py tests/kernels/README.md src include CMakeLists.txt` is empty. A staged owner `.DS_Store` file remains outside this source comparison and outside the commit.
+
+### Original approved record-writing command (run once at the initial reviewed commit)
+
+This command was run once with the initial reviewed commit. The exclusive phase-directory JSON already exists, so do not run this command again. The current remediation verification rechecks the existing record without replacing its original commit or outcomes.
 
 `python3 -B scripts/build_sh2_kernels.py --output-dir build/phase20-kernels/ffr --record-first-failure --runner build/headless/kernel_runner --profile 6 --classification-sha256 <profile 6 digest from the equality run> --commit 5987498e663afa1cd190bb6c45a2e5d7d72d7e40 --host-cc /usr/bin/cc`
 
 The literal `/usr/bin/cc` and the literal reviewed commit are used, not `command -v cc`.
+
+The plan's source-history precondition is satisfied: the 20-09 decoder-dispatch rewrite (`94819f7`) is an ancestor of the profile 6 implementation commit (`2b8f5a9`), and `git log 2b8f5a9..HEAD -- src/sh2.c` is empty. The independent security reviewer found this does not invalidate D-13. The current equality recheck produced the same profile 6/profile 4 digest; treat current kernel outcomes as a recheck and retain the original record.
 
 ### Approved plan 20-08 scratch SKIP command
 
@@ -107,3 +130,35 @@ The one remaining sanitized check was run after the 1-minute host load was measu
 `./scripts/check.sh --headless --sanitize` passed once: 40 tests selected, seven native/installed names not run, total 17.628 s, configure 0.251 s, build 4.407 s, CTest 12.925 s, parallel level 4. The five new tests took 0.113, 1.121, 0.589, 1.148 and 1.757 s (sum 4.729 s). No timeout or bound changed. This completes the authorized sanitized run; it was not repeated.
 
 The run is recorded in `build/headless-sanitize/headless-evidence.json` and `build/headless-sanitize/headless-ctest.xml`. It remains a headless, non-canonical observation; behavior under varying host load and canonical native timing remain unobserved.
+
+### Security-remediation recheck (source commit 7ef8ba1)
+
+The final reviewed source commit is `7ef8ba1bd279a0dba9ea2141b984fc6b9862e05c`. The launch review approved the complete source delta, and the final headless records hash `tests/illegal_slot_mutation_contract.py` alongside the other launch and evidence files. The owner-staged `.DS_Store` files and local planning settings are outside the source commit.
+
+The original D-13 record remains authoritative and unchanged: it names reviewed commit `5987498e663afa1cd190bb6c45a2e5d7d72d7e40` and has SHA-256 `3dd3e1940f6eb8d9885c769237926cf9814650e0056326e87500e059cad57ede`. At the final source state, the profile 6 white-box equality recheck covered 65,536 words and matched profile 4 with SHA-256 `a721588e846f5c6abbd4fca66cd8838acf383136ab5dc762a67fe6ab44b5f0ff`. The decoder-dispatch commit `94819f7` precedes the profile 6 implementation commit `2b8f5a9`, and no later commit changes `src/sh2.c`. The current `sh2_kernel_oracle` runs passed and matched the original recorded outcomes; the record was not overwritten.
+
+| Final recheck | Result | Test selection | Total / CTest | Configure / build | Parallel | Load before → after (1m) |
+|---|---|---|---|---|---|---|
+| Focused CTest | pass 7/7, 3.91 s | 7 headless contracts, fixtures excluded | n/a / 3.91 s | n/a | default | n/a |
+| Plain | `./scripts/check.sh --headless`: pass | 40; seven names below not run | 5.401 / 4.233 s | 0.245 / 0.884 s | 4 | 3.75 → 3.93 |
+| Sanitized | `./scripts/check.sh --headless --sanitize`: pass | 40; seven names below not run | 13.584 / 12.301 s | 0.254 / 0.983 s | 4 | 4.58 → 5.55 |
+
+The exact not-run names were `appkit_audio_smoke`, `appkit_background_smoke`, `installed_audio_contract`, `installed_consumer`, `installed_copy_contract`, `installed_graphics_contract` and `original_game_contract`. Both runs used the literal 40-name HEADLESS selection, with fixture setup excluded; both build trees were AppKit OFF and native tests OFF. The evidence records are non-canonical.
+
+| Test | Plain (s) | Sanitized (s) |
+|---|---:|---:|
+| `profile6_contract` | 0.006 | 0.108 |
+| `cpu_classification_sweep` | 0.298 | 1.031 |
+| `sh2_decode_oracle` | 0.397 | 0.530 |
+| `sh2_kernel_incomplete_control` | 1.116 | 1.078 |
+| `sh2_kernel_oracle` | 1.356 | 1.653 |
+| **Five-test sum** | **3.173** | **4.400** |
+| `direct_load_contract` with the BT mutation control | 0.340 | 0.667 |
+
+The new sanitized work including the mutation control totals 5.067 s, below the unchanged 14.6 s fit limit. Adding it to the retained 43.38 s canonical sanitizer observation projects 48.447 s against the unchanged 58 s deadline. No bound or CTest timeout changed.
+
+The plain evidence SHA-256 is `a5e8530d4c84dd7aa48212ba311dcfc4bc48733d2059d68d46e4c40ebcef7bfc`; the sanitized evidence SHA-256 is `cfc5acbec528fc5eba9ec96682b35e356f6c737bcd8ee7893892065cf645c1b3`. Both JUnit files contain no failed or skipped tests. The scratch SKIP observation remains the earlier one-time CTest observation recorded above; no second record write was attempted.
+
+Initial post-audit failures were diagnosed and fixed before this recheck: the mutation build lacked the source include path, the sweep runner check used the source filename instead of the CMake target name, the kernel self-test had an out-of-scope helper, the assembler path used a tuple instead of its path member, and the illegal-slot mutation removed BRA although the contract varies BT in the slot. The final mutation now requires the baseline to pass and the mutant to exit 1 on the exact `branch_in_slot` assertion. Tool-path controls now reject intermediate symlinks, verified modes pin their committed inputs, output checks cover repository ancestors, and host-run wrappers pass only `LC_ALL=C`.
+
+Still unobserved: behavior under real host-load variation, native timing, hardware behavior, and canonical sanitizer wall time. These checks establish only the named local headless observations.
