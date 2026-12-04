@@ -92,6 +92,13 @@ Profile 6 now executes MOVT from a canonical SR.T bit, and a registered headless
 - Task 2's first headless check built and selected the expected set, but `qualification_evidence_contract` still asserted that the headless set contained 40 tests. After updating that exact count to 41, the one bounded retest passed all 41 selected tests with no failures or skips. The evidence report contains SHA-256 identities for both `tests/sh2_noncontrol_contract.c` and `tests/fixtures/sh2-noncontrol/vectors.h`.
 - The independent [headless selection review](21-01-LAUNCH-REVIEW.md) found no launch, selection or identity issues. No native or installed-route test was run.
 
+### Wave-level verification
+
+- `./scripts/check.sh --headless` passed after the plan commits. Its non-canonical evidence record is `build/headless/headless-evidence.json`; native and installed-route tests were not run.
+- `./scripts/check.sh --headless --sanitize` passed after the plan commits. Its non-canonical evidence record is `build/headless-sanitize/headless-evidence.json`; native and installed-route tests were not run.
+- Post-wave gates found no schema drift, skipped codebase drift because the project has no `STRUCTURE.md`, and found no UI files requiring a safety review.
+- These are wave-level results and remain separate from the per-task results above.
+
 ## Task Commits
 
 1. **Task 1: Observe MOVT in a profile 6 guest with one canonical SR** — `20cb261` (`feat`)
