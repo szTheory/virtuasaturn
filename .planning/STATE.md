@@ -4,17 +4,17 @@ milestone: v1.4
 milestone_name: SH-2 instruction set
 current_phase: 21
 current_phase_name: Non-control instructions
-status: planning
-stopped_at: Phase 21 context gathered
-last_updated: "2026-12-04T22:31:40.519Z"
+status: executing
+stopped_at: Completed 21-01-PLAN.md
+last_updated: "2026-12-04T23:12:38.357Z"
 last_activity: 2026-12-04
-last_activity_desc: Phase 20 closeout records completed; Phase 21 discussion next
-state_head: d87fbf6c1a479d968de839beb11782976c10641d
+last_activity_desc: Phase 21 execution started
+state_head: 0eb913f33b7238e777758dd36cdc61655deedc9f
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 24
-  completed_plans: 17
+  completed_plans: 18
   percent: 40
 ---
 
@@ -29,10 +29,10 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-04), [roadmap](ROADMAP.md), [archi
 
 ## Current Position
 
-Phase: 21 (Non-control instructions) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to discuss and plan
-Last activity: 2026-12-04 — Phase 20 complete, transitioned to Phase 21
+Phase: 21 (Non-control instructions) — EXECUTING
+Plan: 2 of 7
+Status: Ready to execute
+Last activity: 2026-12-04 — Phase 21 execution started
 
 Progress: [████░░░░░░] 40%
 
@@ -61,9 +61,9 @@ Continue v1.4 at Phase 21 with source-backed discussion and research for the app
 
 ## Session Continuity
 
-**Last session:** 2026-12-04T21:14:23.538Z
-**Stopped at:** Phase 21 context gathered
-**Resume file:** .planning/phases/21-non-control-instructions/21-CONTEXT.md
+**Last session:** 2026-12-04T23:12:38.162Z
+**Stopped at:** Completed 21-01-PLAN.md
+**Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
 
@@ -113,6 +113,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 | Phase 20 P09 | 25min | 3 tasks | 10 files |
 | Phase 20 P06 | 40min | 4 tasks | 11 files |
 | Phase 20 P07 | 75min | 3 tasks | 7 files |
+| Phase 21 P01 | 35min | 2 tasks | 11 files |
 
 ## Decisions
 
@@ -193,6 +194,9 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 20]: 20-07: runner path rule is an exact match of the two headless trees; all five new TIMEOUTs are the 10 s minimum
 - [Phase 20]: decoder sign extension uses branchless bounded subtraction; all three call sites mask 8-bit or 12-bit fields
 - [Phase 20]: first-failure classification claims are checked against both pinned profile 4 hashes and the supported equality statement; verification does not rerun the sweep
+- [Phase 21]: Profile 6 MOVT reads T from canonical SR, with writes constrained by the project's writable SR mask.
+- [Phase 21]: The zero values for SR, GBR, VBR, MACH, MACL and PR are explicit software-model defaults, not hardware reset observations.
+- [Phase 21]: Manual-derived one-step rows run through the registered fixture-free headless harness with explicit field snapshots and source identities.
 
 ### Blockers
 None

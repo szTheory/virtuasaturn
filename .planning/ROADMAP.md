@@ -124,12 +124,12 @@ Notes:
   3. SR (documented writable bits), GBR, VBR, MACH, MACL and PR behave as documented and have defined values after load and reset.
   4. Multiply and multiply-accumulate forms, including saturation, produce documented results, and divide-step sequences equal host quotients over a stated set.
   5. Read-modify-write forms work, and any refused access, including in two-access and auto-increment forms, commits no register, memory or flag change.
-**Plans**: 7 plans
+**Plans**: 1/7 plans executed
 **UI hint**: no
 
 Plans:
 **Wave 1**
-- [ ] 21-01-PLAN.md — Canonical SR, first profile 6 instruction, and headless contract harness
+- [x] 21-01-PLAN.md — Canonical SR, first profile 6 instruction, and headless contract harness
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 21-02-PLAN.md — System and control register transfers
@@ -219,7 +219,7 @@ Execution order: 19 → 20 → 21 → 22 → 23.
 |-------|----------------|--------|-----------|
 | 19. Safe verification floor | 7/7 | Complete    | 2026-12-01 |
 | 20. CPU seam and oracles | 10/10 | Complete    | 2026-12-04 |
-| 21. Non-control instructions | 0/7 | Not started | - |
+| 21. Non-control instructions | 1/7 | In Progress | - |
 | 22. Branches and exceptions | 0/TBD | Not started | - |
 | 23. Proof and qualification | 0/TBD | Not started | - |
 
