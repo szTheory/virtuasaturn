@@ -850,7 +850,7 @@ class HeadlessGate(unittest.TestCase):
         return str(caught.exception)
 
     def test_invariants_on_the_real_sets(self):
-        self.assertEqual(len(HEADLESS),40)
+        self.assertEqual(len(HEADLESS),41)
         self.assertTrue({"sanitizer_halt_contract","appkit_audio_runner_self_test"}<=HEADLESS)
         self.assertTrue(HEADLESS.isdisjoint(NATIVE))
         self.assertEqual(set(HEADLESS)|set(NATIVE),set(REQUIRED))

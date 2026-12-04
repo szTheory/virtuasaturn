@@ -695,6 +695,11 @@ if(BUILD_TESTING)
         --baseline "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/cpu-baseline/classification.json")
     set_tests_properties(cpu_classification_sweep PROPERTIES TIMEOUT 10)
 
+    add_executable(sh2_noncontrol_contract tests/sh2_noncontrol_contract.c)
+    target_include_directories(sh2_noncontrol_contract PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+    add_test(NAME sh2_noncontrol_contract COMMAND sh2_noncontrol_contract)
+    set_tests_properties(sh2_noncontrol_contract PROPERTIES TIMEOUT 10)
+
     add_test(NAME sh2_decode_oracle COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/sh2_decode_oracle.py"
         --dumper $<TARGET_FILE:sh2_decode_dump>
