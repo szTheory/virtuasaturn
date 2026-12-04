@@ -27,14 +27,18 @@ import signal
 import stat
 import subprocess
 import sys
+import re
 
 sys.dont_write_bytecode = True
 
 PROFILES = (1, 2, 3, 4, 5)
 WORDS = 65536
 SWEEP_DEADLINE_SECONDS = 60.0
+SWEEP_OUTPUT_LIMIT = 16 * 1024 * 1024
+CACHE_BYTE_LIMIT = 4 * 1024 * 1024
 BASELINE_BYTE_LIMIT = 256 * 1024
 SANITIZER_OPTION_VARIABLES = ("ASAN_OPTIONS", "UBSAN_OPTIONS", "LSAN_OPTIONS")
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class ContractFailure(Exception):
@@ -131,20 +135,48 @@ def sweep_digest(runner: Path, profile: int, run_dir: Path) -> str:
                 stop_group(child)
     if status != 0:
         raise ContractFailure("sweep_failed profile=%d status=%d" % (profile, status))
-    if not text_path.is_file():
+    try:
+        info = text_path.lstat()
+    except OSError as error:
+        raise ContractFailure("sweep_no_output profile=%d" % profile) from error
+    if not stat.S_ISREG(info.st_mode) or info.st_size > SWEEP_OUTPUT_LIMIT:
         raise ContractFailure("sweep_no_output profile=%d" % profile)
     return sha256_file(text_path)
 
 
 def check_runner(value: str) -> Path:
     runner = Path(value)
+    if not runner.is_absolute():
+        runner = ROOT / runner
+    runner = Path(os.path.abspath(runner))
+    build = ROOT / "build"
+    if build.is_symlink() or not build.is_dir():
+        raise ContractFailure("runner_build_root")
+    try:
+        relative = runner.relative_to(build)
+    except ValueError as error:
+        raise ContractFailure("runner_outside_build") from error
+    current = build
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ContractFailure("runner_symlink")
+    if runner.name != "cpu_classify_sweep":
+        raise ContractFailure("runner_name")
     try:
         info = runner.resolve(strict=True).stat()
     except OSError as error:
         raise ContractFailure("runner_missing") from error
     if not stat.S_ISREG(info.st_mode) or not os.access(runner, os.X_OK):
         raise ContractFailure("runner_not_executable")
-    return runner.resolve()
+    cache = runner.parent / "CMakeCache.txt"
+    if cache.is_symlink() or not cache.is_file() or cache.stat().st_size > CACHE_BYTE_LIMIT:
+        raise ContractFailure("runner_cache_missing")
+    cache_text = cache.read_text(encoding="utf-8", errors="strict")
+    for key in ("VS_ENABLE_APPKIT", "VS_ENABLE_NATIVE_TESTS"):
+        if re.findall(r"(?m)^%s:BOOL=(ON|OFF)$" % key, cache_text) != ["OFF"]:
+            raise ContractFailure("runner_cache_not_headless")
+    return runner.resolve(strict=True)
 
 
 def main(argv: list[str] | None = None) -> int:

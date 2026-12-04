@@ -23,6 +23,7 @@ from pathlib import Path
 import re
 import resource
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -41,18 +42,16 @@ PINNED_MNEMONICS = 90
 PINNED_FORMS = 142
 WORDS = 0x10000
 FILE_SIZE_LIMIT = 16 * 1024 * 1024
+CACHE_SIZE_LIMIT = 4 * 1024 * 1024
+PINNED_OBJDUMP_SHA256 = "1ee49a9424e01de6ef92f58539109383bc9bb931ba616ba8a1f2dc8083505bbb"
+PINNED_OBJDUMP_BYTES = 1682424
 OBJDUMP_DEADLINE = 60.0
 DUMPER_DEADLINE = 60.0
 MASK32 = 0xFFFFFFFF
 MUTANT_CODE = "decode_mismatch"
 
 OBJDUMP_LINE = re.compile(r"^\s*([0-9a-f]+):\t([0-9a-f]{2}) ([0-9a-f]{2})\s*\t(.*)$")
-OBJDUMP_HEADERS = (
-    re.compile(r"^$"),
-    re.compile(r"^\S.*:\s+file format binary$"),
-    re.compile(r"^Disassembly of section \.data:$"),
-    re.compile(r"^[0-9a-f]{8} <\.data>:$"),
-)
+OBJDUMP_FILE_HEADER = re.compile(r"^.+/words\.bin:\s+file format binary$")
 DUMP_LINE = re.compile(r"^([0-9a-f]{4}) ([A-Z][A-Z0-9_]*) ([0-9]+) ([0-9]+) (-?[0-9]+) (-?[0-9]+)$")
 BANNED_FORMS_NAMES = frozenset(("ev" + "al", "ex" + "ec", "com" + "pile", "__imp" + "ort__", "ope" + "n"))
 PLACEHOLDER = re.compile(r"\{([a-z0-9]+)\}")
@@ -99,11 +98,68 @@ def lint_sources() -> None:
 
 
 def build_path(argument: str) -> Path:
-    resolved = Path(argument).resolve()
-    build = (ROOT / "build").resolve()
-    if resolved != build and build not in resolved.parents:
+    build = ROOT / "build"
+    if build.is_symlink() or not build.is_dir():
+        raise SystemExit(usage_error("build_root_not_directory"))
+    build = build.resolve(strict=True)
+    candidate = Path(argument)
+    if not candidate.is_absolute():
+        candidate = Path.cwd() / candidate
+    candidate = Path(os.path.abspath(candidate))
+    try:
+        relative = candidate.relative_to(build)
+    except ValueError:
         raise SystemExit(usage_error("path_outside_build"))
-    return resolved
+    current = build
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            raise SystemExit(usage_error("symlinked_build_path"))
+    return candidate
+
+
+def require_headless_cache(binary: Path) -> None:
+    cache = binary.parent / "CMakeCache.txt"
+    if cache.is_symlink() or not cache.is_file():
+        raise SystemExit(usage_error("headless_cache_missing"))
+    try:
+        if cache.stat().st_size > CACHE_SIZE_LIMIT:
+            raise SystemExit(usage_error("headless_cache_too_large"))
+        text = cache.read_text(encoding="utf-8", errors="strict")
+    except (OSError, UnicodeError) as error:
+        raise SystemExit(usage_error("headless_cache_unreadable")) from error
+    for key in ("VS_ENABLE_APPKIT", "VS_ENABLE_NATIVE_TESTS"):
+        if re.findall(r"(?m)^%s:BOOL=(ON|OFF)$" % key, text) != ["OFF"]:
+            raise SystemExit(usage_error("headless_cache_not_off"))
+
+
+def open_output(path: Path):
+    if not hasattr(os, "O_NOFOLLOW"):
+        raise OracleFail("nofollow_unavailable")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW
+    try:
+        descriptor = os.open(path, flags, 0o600)
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            os.close(descriptor)
+            raise OracleFail("output_not_regular")
+        return os.fdopen(descriptor, "wb")
+    except OSError as error:
+        raise OracleFail("output_open") from error
+
+
+def read_bounded_text(path: Path, limit: int, encoding: str) -> str:
+    if not hasattr(os, "O_NOFOLLOW"):
+        raise OracleFail("nofollow_unavailable")
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0))
+        with os.fdopen(descriptor, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            require(stat.S_ISREG(info.st_mode) and info.st_size <= limit, "output_file_bound")
+            data = stream.read(limit + 1)
+        require(len(data) <= limit and len(data) == info.st_size, "output_file_bound")
+        return data.decode(encoding, errors="strict")
+    except (OSError, UnicodeError) as error:
+        raise OracleFail("output_read") from error
 
 
 def usage_error(code: str) -> int:
@@ -116,7 +172,7 @@ def run_to_files(argv: list[str], out_path: Path, err_path: Path, deadline: floa
     def limits() -> None:
         resource.setrlimit(resource.RLIMIT_FSIZE, (FILE_SIZE_LIMIT, FILE_SIZE_LIMIT))
 
-    with out_path.open("wb") as out, err_path.open("wb") as err:
+    with open_output(out_path) as out, open_output(err_path) as err:
         try:
             process = subprocess.Popen(argv, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
                                        env={"LC_ALL": "C"}, start_new_session=True, preexec_fn=limits)
@@ -135,11 +191,29 @@ def run_to_files(argv: list[str], out_path: Path, err_path: Path, deadline: floa
 
 
 def pinned_objdump() -> Path:
+    root = ROOT
+    tool_root = DEFAULT_TOOL_ROOT
+    if (ROOT / "build").is_symlink() or not tool_root.is_dir():
+        raise Incomplete("objdump_location_changed")
+    try:
+        relative = tool_root.relative_to(root)
+    except ValueError as error:
+        raise Incomplete("objdump_location_changed") from error
+    current = root
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            raise Incomplete("objdump_location_changed")
+    unresolved = tool_root / "binutils/objdump"
+    if unresolved.is_symlink():
+        raise Incomplete("objdump_location_changed")
     path = sh2_admission.tool_paths(DEFAULT_TOOL_ROOT)["objdump"]
     try:
-        if not path.exists():
+        if not path.exists() or path.is_symlink():
             raise Incomplete("missing_objdump")
-        sh2_admission.tool_file_identity(path, "objdump")
+        identity = sh2_admission.tool_file_identity(path, "objdump")
+        if identity["sha256"] != PINNED_OBJDUMP_SHA256 or identity["size_bytes"] != PINNED_OBJDUMP_BYTES:
+            raise Incomplete("changed_objdump_digest")
         stdout, stderr = sh2_admission.run_bounded([str(path), "--version"])
     except sh2_admission.AdmissionError as error:
         raise Incomplete(str(error)) from error
@@ -156,15 +230,21 @@ def normalize(text: str) -> tuple[str, str]:
     return mnemonic + (" " + operands if operands else ""), mnemonic
 
 
-def read_objdump(path: Path) -> list[tuple[str, str, bool]]:
+def read_objdump(path: Path, words_path: Path) -> list[tuple[str, str, bool]]:
     """(normalized text, mnemonic, invalid) per word; every line must be a known header or a word line."""
     entries: list[tuple[str, str, bool]] = []
-    for line in path.read_text(encoding="utf-8", errors="strict").split("\n"):
+    text = read_bounded_text(path, FILE_SIZE_LIMIT, "utf-8")
+    require("\r" not in text, "objdump_newline")
+    lines = text.splitlines()
+    require(len(lines) >= 7 and lines[:1] == [""] and
+            OBJDUMP_FILE_HEADER.fullmatch(lines[1]) is not None and
+            lines[1].startswith(str(words_path) + ":") and lines[2:7] ==
+            ["", "", "Disassembly of section .data:", "", "00000000 <.data>:"]
+            , "objdump_header")
+    for line in lines[7:]:
         match = OBJDUMP_LINE.match(line)
         if match is None:
-            require(not entries or line == "", "objdump_parse", [line[:80]])
-            require(any(header.match(line) for header in OBJDUMP_HEADERS), "objdump_parse", [line[:80]])
-            continue
+            raise OracleFail("objdump_parse", [line[:80]])
         index = len(entries)
         require(index < WORDS and int(match.group(1), 16) == 2 * index, "objdump_parse", [line[:80]])
         require(int(match.group(2) + match.group(3), 16) == index, "objdump_parse", [line[:80]])
@@ -177,7 +257,7 @@ def read_objdump(path: Path) -> list[tuple[str, str, bool]]:
 
 
 def read_dump(path: Path) -> list[tuple[str, int, int, int, int]]:
-    lines = path.read_text(encoding="ascii", errors="strict").split("\n")
+    lines = read_bounded_text(path, FILE_SIZE_LIMIT, "ascii").split("\n")
     require(lines and lines[-1] == "", "dump_format")
     lines.pop()
     require(len(lines) == WORDS, "dump_count", ["lines=%d" % len(lines)])
@@ -284,19 +364,26 @@ def run(args: argparse.Namespace) -> list[str]:
     dumper = build_path(args.dumper)
     mutant = build_path(args.mutant_dumper) if args.mutant_dumper else None
     work = build_path(args.work_dir)
+    allowed_names = {"sh2_decode_dump", "sh2_decode_dump_mutant"}
     for candidate in [dumper] + ([mutant] if mutant else []):
         if not candidate.is_file() or not os.access(candidate, os.X_OK):
             raise SystemExit(usage_error("dumper_not_executable"))
+        if candidate.name not in allowed_names:
+            raise SystemExit(usage_error("dumper_name_refused"))
+        require_headless_cache(candidate)
+    if dumper.name != "sh2_decode_dump" or (mutant is not None and mutant.name != "sh2_decode_dump_mutant"):
+        raise SystemExit(usage_error("dumper_role_refused"))
     objdump_path = pinned_objdump()
     work.mkdir(parents=True, exist_ok=True)
     words_path = work / "words.bin"
-    words_path.write_bytes(bytes(byte for word in range(WORDS) for byte in (word >> 8, word & 255)))
+    with open_output(words_path) as words_file:
+        words_file.write(bytes(byte for word in range(WORDS) for byte in (word >> 8, word & 255)))
     objdump_text = work / "objdump.txt"
     run_to_files([str(objdump_path), "-z", "-D", "-b", "binary", "-m", "sh2", "-EB", str(words_path)],
                  objdump_text, work / "objdump.stderr", OBJDUMP_DEADLINE, "objdump")
-    if (work / "objdump.stderr").stat().st_size != 0:
+    if read_bounded_text(work / "objdump.stderr", FILE_SIZE_LIMIT, "utf-8") != "":
         raise Incomplete("objdump_stderr")
-    objdump = read_objdump(objdump_text)
+    objdump = read_objdump(objdump_text, words_path)
     subset = args.mode == "subset"
     mnemonics = set() if subset else check_objdump_pins(objdump)
     rows = run_dumper(dumper, work, "dumper")

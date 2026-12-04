@@ -147,7 +147,9 @@ int main(int argc, char **argv)
     }
     if (load_status == VS_OK) {
         while (ticks < KR_TOTAL_TICK_CAP) {
-            vs_status advance_status = vs_instance_advance(instance, KR_ADVANCE_BUDGET, &result);
+            uint64_t remaining = KR_TOTAL_TICK_CAP - ticks;
+            uint64_t budget = remaining < KR_ADVANCE_BUDGET ? remaining : KR_ADVANCE_BUDGET;
+            vs_status advance_status = vs_instance_advance(instance, budget, &result);
 
             if (advance_status != VS_OK) {
                 stop_reason = -2;

@@ -412,7 +412,16 @@ if(BUILD_TESTING)
 
     add_executable(direct_load_contract tests/direct_load_contract.c)
     target_link_libraries(direct_load_contract PRIVATE virtuasaturn)
-    add_test(NAME direct_load_contract COMMAND direct_load_contract)
+    set(VS_ILLEGAL_SLOT_SANITIZER_ARGUMENT "")
+    if(VS_ENABLE_SANITIZERS)
+        set(VS_ILLEGAL_SLOT_SANITIZER_ARGUMENT --sanitize)
+    endif()
+    add_test(NAME direct_load_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/illegal_slot_mutation_contract.py"
+        --baseline $<TARGET_FILE:direct_load_contract>
+        --compiler ${CMAKE_C_COMPILER}
+        --work-dir ${CMAKE_CURRENT_BINARY_DIR}
+        ${VS_ILLEGAL_SLOT_SANITIZER_ARGUMENT})
     set_tests_properties(direct_load_contract PROPERTIES TIMEOUT 10)
 
     add_executable(vdp2_frame_contract tests/vdp2_frame_contract.c)
@@ -705,7 +714,6 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"
         --output-dir ${CMAKE_CURRENT_BINARY_DIR}/sh2-kernel-oracle
         --verify --runner $<TARGET_FILE:kernel_runner> --profile 6
-        --record-path ${CMAKE_CURRENT_SOURCE_DIR}/.planning/phases/20-cpu-seam-and-oracles/20-FIRST-FAILING-RUNS.json
         --host-cc ${CMAKE_C_COMPILER})
     set_tests_properties(sh2_kernel_oracle PROPERTIES TIMEOUT 10 SKIP_RETURN_CODE 77)
 

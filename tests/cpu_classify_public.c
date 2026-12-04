@@ -8,14 +8,26 @@
 #include "virtuasaturn/core.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define CP_BUDGET UINT64_C(4)
 #define CP_SHARED_IMAGE_BYTES ((size_t)128)
 #define CP_SLAVE_ENTRY UINT32_C(64)
+
+static FILE *cp_open_output(const char *path)
+{
+    int descriptor = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+    FILE *stream;
+    if (descriptor < 0) return NULL;
+    stream = fdopen(descriptor, "w");
+    if (stream == NULL) (void)close(descriptor);
+    return stream;
+}
 
 static int cp_usage(void)
 {
@@ -89,7 +101,7 @@ int main(int argc, char **argv)
         return cp_usage();
     }
     profile = (int)profile_number;
-    out = fopen(argv[8], "w");
+    out = cp_open_output(argv[8]);
     if (out == NULL) {
         (void)fprintf(stderr, "cpu_classify_public: cannot write output\n");
         return 2;

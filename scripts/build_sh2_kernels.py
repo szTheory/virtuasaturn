@@ -57,6 +57,7 @@ SCRIPT_PATH = Path(__file__).resolve()
 KERNEL_DIR = ROOT / "tests/kernels"
 LINKER = ROOT / "tests/fixtures/sh2-tracer/workram-h.ld"
 DEFAULT_GCC_ROOT = ROOT / "build/research-sh2-gcc/work/gcc"
+DEFAULT_HOST_CC = Path("/usr/bin/cc")
 DEFAULT_AS_WRAPPER_TARGET = ROOT / "build/research-sh2-gcc/tools/sh-elf-as"
 BINUTILS_ROOT = ROOT / "build/research-sh2-toolchain/work/sh-elf"
 DEFAULT_PROVENANCE = KERNEL_DIR / "provenance.json"
@@ -106,7 +107,7 @@ BASELINE_PROFILE = "4"
 # Runner trees admitted in production (relative to the project root).
 RUNNER_PATHS = ("build/headless/kernel_runner", "build/headless-sanitize/kernel_runner")
 REJECTED_TREE_MARKERS = ("build/native/", "build/sanitize/")
-NATIVE_CACHE_ON = re.compile(r"(?m)^VS_ENABLE_(?:APPKIT|NATIVE_TESTS):BOOL=ON\s*$")
+HEADLESS_CACHE_OFF = ("VS_ENABLE_APPKIT:BOOL=OFF", "VS_ENABLE_NATIVE_TESTS:BOOL=OFF")
 RUNNER_KEYS = ("profile", "load_status", "stop_reason", "fault_kind", "fault_pc", "fault_opcode",
                "fault_address", "fault_pc_valid", "fault_opcode_valid", "fault_address_valid",
                "ticks", "instructions", "results")
@@ -163,6 +164,55 @@ def read_bounded(path: Path, limit: int = OUTPUT_BYTE_LIMIT) -> bytes:
 
 def source_digest(path: Path) -> str:
     return sha256_bytes(read_bounded(path))
+
+
+def has_symlink_below(path: Path, base: Path = ROOT) -> bool:
+    try:
+        relative = Path(os.path.abspath(path)).relative_to(Path(os.path.abspath(base)))
+    except ValueError:
+        return True
+    current = Path(os.path.abspath(base))
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            return True
+    return False
+
+
+def confined_data_path(value: str | Path, canonical: Path, *, must_exist: bool) -> Path:
+    candidate = Path(value)
+    if not candidate.is_absolute():
+        candidate = ROOT / candidate
+    candidate = Path(os.path.abspath(candidate))
+    build = ROOT / "build"
+    if candidate != canonical and not (candidate != build and build in candidate.parents):
+        raise Failure("data_path_refused:" + candidate.name)
+    if build.is_symlink() or has_symlink_below(candidate):
+        raise Failure("data_path_refused:" + candidate.name)
+    if candidate.is_symlink() or (must_exist and not candidate.is_file()):
+        raise Failure("data_path_refused:" + candidate.name)
+    return candidate
+
+
+def safe_build_directory(path: Path) -> Path:
+    candidate = Path(os.path.abspath(path))
+    build = ROOT / "build"
+    if build.is_symlink() or build not in candidate.parents or has_symlink_below(candidate):
+        raise Failure("build_output_path_refused")
+    candidate.mkdir(parents=True, exist_ok=True)
+    if has_symlink_below(candidate) or not candidate.is_dir():
+        raise Failure("build_output_path_refused")
+    return candidate
+
+
+def safe_build_leaf(path: Path) -> Path:
+    candidate = Path(os.path.abspath(path))
+    build = ROOT / "build"
+    if build.is_symlink() or build not in candidate.parents or has_symlink_below(candidate):
+        raise Failure("build_output_path_refused")
+    if candidate.exists() and not candidate.is_file():
+        raise Failure("build_output_path_refused")
+    return candidate
 
 
 def measure(path: Path, name: str) -> dict[str, object]:
@@ -265,10 +315,12 @@ def run_tool(argv: list[str], name: str, *, timeout: float = BUILD_TIMEOUT_SECON
 class Toolset:
     """Admitted tool paths plus the measured identities (relative names only)."""
 
-    def __init__(self, gcc_root: Path, paths: dict[str, Path], measured: dict[str, dict[str, object]]):
+    def __init__(self, gcc_root: Path, paths: dict[str, Path], measured: dict[str, dict[str, object]],
+                 wrapper_identity: dict[str, object]):
         self.gcc_root = gcc_root
         self.paths = paths
         self.measured = measured
+        self.wrapper_identity = wrapper_identity
 
 
 def admit(gcc_root: Path, provenance: dict[str, object] | None) -> Toolset:
@@ -276,15 +328,26 @@ def admit(gcc_root: Path, provenance: dict[str, object] | None) -> Toolset:
 
     `provenance` None is the writer mode (--regenerate): everything is still required to
     exist and match the version line, but digests are measured rather than compared."""
-    if gcc_root.resolve() != DEFAULT_GCC_ROOT.resolve():
+    if has_symlink_below(gcc_root) or has_symlink_below(DEFAULT_GCC_ROOT) or \
+            has_symlink_below(BINUTILS_ROOT) or gcc_root.resolve() != DEFAULT_GCC_ROOT.resolve():
         raise Incomplete("gcc_root_not_default")
     wrapper = gcc_root / "as"
+    if wrapper.is_symlink():
+        raise Incomplete("compiler_wrapper_location_changed")
     try:
         wrapper_text = read_bounded(wrapper, 64 * 1024).decode("utf-8", errors="replace")
     except Failure as error:
         raise Incomplete("compiler_as_wrapper_missing") from error
     baked = re.search(r'(?m)^ORIGINAL_AS_FOR_TARGET="([^"]*)"', wrapper_text)
-    if baked is None or Path(baked.group(1)) != DEFAULT_AS_WRAPPER_TARGET:
+    expected_wrapper = DEFAULT_AS_WRAPPER_TARGET
+    try:
+        wrapper_target = expected_wrapper.resolve(strict=True)
+        expected_assembler = (BINUTILS_ROOT / BINUTILS_FILES["as-new"]).resolve(strict=True)
+        if not expected_wrapper.is_symlink() or wrapper_target != expected_assembler:
+            raise Incomplete("assembler_wrapper_target_changed")
+    except OSError as error:
+        raise Incomplete("assembler_wrapper_missing") from error
+    if baked is None or Path(baked.group(1)).resolve() != expected_wrapper.resolve():
         raise Incomplete("compiler_tree_relocated")
     paths: dict[str, Path] = {}
     for name, relative in GCC_FILES.items():
@@ -292,7 +355,24 @@ def admit(gcc_root: Path, provenance: dict[str, object] | None) -> Toolset:
     for name, (_, relative) in BINUTILS_FILES.items():
         paths[name] = BINUTILS_ROOT / relative
     measured = {name: measure(path, name) for name, path in paths.items()}
+    if any(path.is_symlink() for path in paths.values()):
+        raise Incomplete("tool_location_changed")
+    wrapper_measurement = measure(wrapper, "as_wrapper")
+    wrapper_identity = {"relative_path": str(wrapper.relative_to(ROOT)),
+                        "size_bytes": wrapper_measurement["size_bytes"],
+                        "sha256": wrapper_measurement["sha256"]}
     if provenance is not None:
+        compiler_record = provenance.get("compiler")
+        recorded_wrapper = compiler_record.get("as_wrapper") if isinstance(compiler_record, dict) else None
+        if recorded_wrapper != wrapper_identity:
+            raise Incomplete("compiler_wrapper_digest_changed")
+        recorded_link = compiler_record.get("assembler_link") if isinstance(compiler_record, dict) else None
+        expected_link = {
+            "relative_path": str(expected_wrapper.relative_to(ROOT)),
+            "target_relative_path": str(expected_assembler.relative_to(ROOT)),
+        }
+        if recorded_link != expected_link:
+            raise Incomplete("compiler_assembler_link_changed")
         recorded = provenance.get("tools")
         if not isinstance(recorded, dict):
             raise Incomplete("provenance_tools_missing")
@@ -318,7 +398,7 @@ def admit(gcc_root: Path, provenance: dict[str, object] | None) -> Toolset:
         text = (stdout + b"\n" + stderr).decode("utf-8", errors="replace")
         if status != 0 or not validate_tool_version(role, text):
             raise Incomplete("binutils_version_changed:" + name)
-    return Toolset(gcc_root, paths, measured)
+    return Toolset(gcc_root, paths, measured, wrapper_identity)
 
 
 def unexecuted_mnemonics(objdump_text: str) -> list[str]:
@@ -375,12 +455,14 @@ def check_sections(rows: list[tuple[str, int]]) -> None:
 
 def build_kernel(kernel: str, out_dir: Path, tools: Toolset) -> dict[str, object]:
     """Compile, link and convert one kernel; return the image facts and the object listing."""
-    out_dir.mkdir(parents=True, exist_ok=True)
+    safe_build_directory(out_dir)
     driver = [str(tools.paths["xgcc"]), "-B" + str(tools.gcc_root) + "/"]
     kernel_object = out_dir / (kernel + ".o")
     crt0_object = out_dir / "crt0.o"
     elf = out_dir / (kernel + ".elf")
     image = out_dir / (kernel + ".bin")
+    for product in (kernel_object, crt0_object, elf, image):
+        safe_build_leaf(product)
     # Relative source paths from ROOT keep every product independent of the output directory.
     compile_kernel = driver + COMPILE_FLAGS + ["-Itests/kernels", "-c",
                                                 "tests/kernels/" + kernel + ".c", "-o", str(kernel_object)]
@@ -417,8 +499,9 @@ def host_words(kernel: str, out_dir: Path, host_cc: str, optimization: str = "-O
 
     Each call owns `out_dir` (callers pass a per-kernel subdirectory), so parallel
     workers never share a file."""
-    out_dir.mkdir(parents=True, exist_ok=True)
+    safe_build_directory(out_dir)
     executable = out_dir / (kernel + ".host")
+    safe_build_leaf(executable)
     compile_host = [host_cc] + host_flags(optimization) + ["-Itests/kernels", "tests/kernels/host_main.c",
                                              "tests/kernels/" + kernel + ".c", "-o", str(executable)]
     status, _, stderr = run_child(compile_host, "host_cc")
@@ -442,8 +525,9 @@ def check_probe(output: Path, host_cc: str) -> None:
     """The UB probe must halt under the expectation flags: nonzero status, a sanitizer
     report in captured stderr, and no second marker. The report is read here and never echoed."""
     out_dir = output / "probe"
-    out_dir.mkdir(parents=True, exist_ok=True)
+    safe_build_directory(out_dir)
     executable = out_dir / "ub_probe.host"
+    safe_build_leaf(executable)
     compile_probe = [host_cc] + HOST_FLAGS + [UB_PROBE, "-o", str(executable)]
     status, _, stderr = run_child(compile_probe, "host_cc")
     if status != 0:
@@ -491,14 +575,15 @@ def check_vectors(kernel: str, words: list[str], vectors: dict[str, object]) -> 
 
 
 def check_host_cc(value: str | None) -> str:
-    candidate = Path(value) if value else Path("/usr/bin/cc")
+    candidate = Path(value) if value else DEFAULT_HOST_CC
     try:
         resolved = candidate.resolve(strict=True)
     except OSError as error:
         raise Failure("host_cc_invalid") from error
-    if not resolved.is_file() or not os.access(resolved, os.X_OK):
+    if candidate.absolute() != DEFAULT_HOST_CC or resolved != DEFAULT_HOST_CC or \
+            not resolved.is_file() or not os.access(resolved, os.X_OK):
         raise Failure("host_cc_invalid")
-    return str(candidate if candidate.is_absolute() else resolved)
+    return str(resolved)
 
 
 # ---- First-failing-run record (D-13): pure functions first, launch code after them ----
@@ -578,36 +663,44 @@ def build_first_failure_record(commit: str, classification_sha256: str, baseline
     }
 
 
-def resolve_record_path(value: str | Path | None) -> Path:
-    """The only paths a record may use: the phase-directory file, or a path under ROOT/build
-    (controls only). Resolved before any file operation; anything else is refused."""
+def resolve_record_path(value: str | Path | None, self_test: bool = False) -> Path:
+    """Resolve the production record path; build-tree scratch paths exist only in controls."""
     candidate = FIRST_FAILURE_RECORD if value is None else Path(value)
     if not candidate.is_absolute():
         candidate = ROOT / candidate
     if ".." in candidate.parts:
         raise ValueError("first_failure_path")
-    resolved = Path(os.path.realpath(candidate))
-    if resolved == Path(os.path.realpath(FIRST_FAILURE_RECORD)):
-        return resolved
-    build = (ROOT / "build").resolve()
-    if build in resolved.parents:
-        return resolved
-    raise ValueError("first_failure_path")
+    candidate = Path(os.path.abspath(candidate))
+    build = ROOT / "build"
+    if self_test and candidate != FIRST_FAILURE_RECORD:
+        try:
+            relative = candidate.relative_to(build)
+        except ValueError as error:
+            raise ValueError("first_failure_path") from error
+    elif candidate != FIRST_FAILURE_RECORD:
+        raise ValueError("first_failure_path")
+    current = ROOT
+    try:
+        for part in candidate.relative_to(ROOT).parts:
+            current = current / part
+            if current.is_symlink():
+                raise ValueError("first_failure_path")
+    except ValueError as error:
+        if str(error) == "first_failure_path":
+            raise
+        raise ValueError("first_failure_path") from error
+    return candidate
 
 
-def write_first_failure_record(path: str | Path, record: dict[str, object]) -> None:
+def write_first_failure_record(path: str | Path, record: dict[str, object], self_test: bool = False) -> None:
     """Exclusive creation: an existing path (a symlink included) is never opened for writing."""
-    resolve_record_path(path)
-    candidate = FIRST_FAILURE_RECORD if path is None else Path(path)
-    if not candidate.is_absolute():
-        candidate = ROOT / candidate
-    # Parent directories are resolved, the final name is not: a link standing at the record path
-    # makes the exclusive open fail instead of being followed.
-    target = Path(os.path.realpath(candidate.parent)) / candidate.name
+    target = resolve_record_path(path, self_test)
     data = (json.dumps(record, indent=2, sort_keys=True) + "\n").encode("utf-8")
     if len(data) > RECORD_BYTE_LIMIT:
         raise ValueError("first_failure_record_invalid")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    if not hasattr(os, "O_NOFOLLOW"):
+        raise ValueError("first_failure_path")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
     try:
         descriptor = os.open(target, flags, 0o644)
     except FileExistsError as error:
@@ -635,9 +728,9 @@ def _valid_entry(name: str, entry: object) -> bool:
                for key in ("image_sha256", "source_sha256"))
 
 
-def read_first_failure_record(path: str | Path) -> dict[str, object]:
+def read_first_failure_record(path: str | Path, self_test: bool = False) -> dict[str, object]:
     """Bounded, json-module-only read; a missing record and a malformed record are different codes."""
-    target = resolve_record_path(path)
+    target = resolve_record_path(path, self_test)
     try:
         with open(target, "rb") as stream:
             raw = stream.read(RECORD_BYTE_LIMIT + 1)
@@ -686,7 +779,10 @@ def runner_path_allowed(path: str | Path, self_test: bool = False, root: Path | 
     through build/native or build/sanitize and any `..` is refused. `self_test` (SELF-TEST ONLY, set
     by the self-test controls and by no command-line option) also admits a regular executable under
     root/build/ outside those rejected trees. `root` exists so the controls can use a scratch root."""
-    base = (ROOT if root is None else Path(root)).resolve()
+    raw_base = ROOT if root is None else Path(root)
+    if raw_base.is_symlink() or not raw_base.is_dir():
+        return False
+    base = raw_base.resolve()
     candidate = Path(path)
     if not candidate.is_absolute():
         candidate = base / candidate
@@ -696,6 +792,13 @@ def runner_path_allowed(path: str | Path, self_test: bool = False, root: Path | 
     if any(marker in raw for marker in REJECTED_TREE_MARKERS):
         return False
     try:
+        lexical = Path(os.path.abspath(candidate))
+        relative_input = lexical.relative_to(base)
+        current = base
+        for part in relative_input.parts:
+            current = current / part
+            if current.is_symlink():
+                return False
         resolved = candidate.resolve(strict=True)
         info = resolved.stat()
         relative = resolved.relative_to(base).as_posix()
@@ -708,11 +811,18 @@ def runner_path_allowed(path: str | Path, self_test: bool = False, root: Path | 
     if relative not in RUNNER_PATHS and not (self_test and relative.startswith("build/")):
         return False
     cache = resolved.parent / "CMakeCache.txt"
+    if cache.is_symlink():
+        return False
+    if not cache.exists():
+        return self_test
+    if not cache.is_file():
+        return False
     try:
         cache_text = read_bounded(cache, CACHE_BYTE_LIMIT).decode("utf-8", errors="replace")
     except Failure:
-        return self_test and not cache.exists()
-    return NATIVE_CACHE_ON.search(cache_text) is None
+        return False
+    return all(re.findall(r"(?m)^%s:BOOL=(ON|OFF)$" % setting.split(":", 1)[0], cache_text) == ["OFF"]
+               for setting in HEADLESS_CACHE_OFF)
 
 
 def require_runner_path(path: str | Path) -> Path:
@@ -755,7 +865,8 @@ def fresh_outcomes(runner: Path, built: dict[str, dict[str, object]]) -> dict[st
 
 def mode_host_only(args: argparse.Namespace, output: Path) -> str:
     host_cc = check_host_cc(args.host_cc)
-    vectors = load_json(Path(args.vectors), "vectors_unreadable")
+    vectors_path = confined_data_path(args.vectors, DEFAULT_VECTORS, must_exist=True)
+    vectors = load_json(vectors_path, "vectors_unreadable")
     compared = 0
     all_words = parallel_host_words(KERNELS, output, host_cc)
     for kernel in KERNELS:
@@ -778,13 +889,14 @@ def build_twice(kernel: str, output: Path, tools: Toolset) -> dict[str, object]:
 
 def verify_images(args: argparse.Namespace, output: Path) -> tuple[dict[str, dict[str, object]], float]:
     """Every existing --verify check; returns the rebuilt facts per kernel and the start time."""
-    provenance_path = Path(args.provenance)
+    provenance_path = confined_data_path(args.provenance, DEFAULT_PROVENANCE, must_exist=False)
     if not provenance_path.is_file():
         raise Incomplete("provenance_missing")
     provenance = load_json(provenance_path, "provenance_unreadable")
     tools = admit(Path(args.gcc_root), provenance)
     host_cc = check_host_cc(args.host_cc)
-    vectors = load_json(Path(args.vectors), "vectors_unreadable")
+    vectors_path = confined_data_path(args.vectors, DEFAULT_VECTORS, must_exist=True)
+    vectors = load_json(vectors_path, "vectors_unreadable")
     if provenance.get("sources") != sources_digests():
         raise Failure("source_digest_mismatch:support")
     recorded_kernels = provenance.get("kernels")
@@ -857,10 +969,26 @@ def mode_record_first_failure(args: argparse.Namespace, output: Path) -> str:
 
 
 def write_json(path: Path, data: object) -> None:
-    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    canonical = DEFAULT_VECTORS if Path(os.path.abspath(path)) == DEFAULT_VECTORS else DEFAULT_PROVENANCE
+    target = confined_data_path(path, canonical, must_exist=False)
+    if target.parent.is_symlink() or not target.parent.is_dir():
+        raise Failure("data_path_refused:" + target.name)
+    payload = (json.dumps(data, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    if not hasattr(os, "O_NOFOLLOW"):
+        raise Failure("data_path_refused:" + target.name)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW
+    try:
+        descriptor = os.open(target, flags, 0o644)
+    except OSError as error:
+        raise Failure("data_path_refused:" + target.name) from error
+    with os.fdopen(descriptor, "wb") as stream:
+        stream.write(payload)
 
 
 def mode_regenerate(args: argparse.Namespace, output: Path) -> str:
+    if Path(os.path.abspath(args.vectors)) != DEFAULT_VECTORS or \
+            Path(os.path.abspath(args.provenance)) != DEFAULT_PROVENANCE:
+        raise Failure("regenerate_paths_refused")
     tools = admit(Path(args.gcc_root), None)
     host_cc = check_host_cc(args.host_cc)
     vectors: dict[str, object] = {"schema_version": 1, "kernels": {}}
@@ -901,6 +1029,12 @@ def mode_regenerate(args: argparse.Namespace, output: Path) -> str:
             "archive_sha256": GCC_ARCHIVE_SHA256,
             "signing_key_fingerprint": GCC_KEY_FINGERPRINT,
             "gmp_mpfr_mpc_provenance": "unknown",
+            "as_wrapper": tools.wrapper_identity,
+            "assembler_link": {
+                "relative_path": str(DEFAULT_AS_WRAPPER_TARGET.relative_to(ROOT)),
+                "target_relative_path": str(
+                    (BINUTILS_ROOT / BINUTILS_FILES["as-new"]).resolve().relative_to(ROOT)),
+            },
             "build_record": ".planning/research/v1.4-scope/COMPILER-TRIAL.md",
         },
         "binutils": {"version": EXPECTED_VERSION},
@@ -939,15 +1073,22 @@ def script_child(extra: list[str]) -> tuple[int, str, str]:
 
 def mode_self_test(args: argparse.Namespace, output: Path) -> str:
     host_cc = check_host_cc(args.host_cc)
+    provenance_path = confined_data_path(args.provenance, DEFAULT_PROVENANCE, must_exist=True)
+    vectors_path = confined_data_path(args.vectors, DEFAULT_VECTORS, must_exist=True)
     control_dir = output / "controls"
-    control_dir.mkdir(parents=True, exist_ok=True)
+    safe_build_directory(control_dir)
     controls = 0
 
     def need(condition: bool, code: str) -> None:
         if not condition:
             raise Failure("self_test_failed:" + code)
 
+    def read_control_record(path: str | Path) -> dict[str, object]:
+        return read_first_failure_record(path, True)
+
     common = ["--host-cc", host_cc]
+    expect_code("host_cc_invalid", check_host_cc, "/bin/sh")
+    controls += 1
     # 1. Missing --output-dir is a usage error before any child starts.
     status, _, _ = script_child(["--verify"] + common)
     need(status == 2, "usage_without_output_dir")
@@ -962,7 +1103,7 @@ def mode_self_test(args: argparse.Namespace, output: Path) -> str:
     need(status == 77 and "INCOMPLETE:" in out and "build_sh2_kernels: pass" not in out, "missing_compiler")
     controls += 1
     # 4. A provenance copy with an altered xgcc digest is incomplete (77).
-    provenance = load_json(Path(args.provenance), "provenance_unreadable")
+    provenance = load_json(provenance_path, "provenance_unreadable")
     altered = json.loads(json.dumps(provenance))
     altered["tools"]["xgcc"]["sha256"] = "0" * 64
     altered_path = control_dir / "provenance-altered.json"
@@ -972,7 +1113,7 @@ def mode_self_test(args: argparse.Namespace, output: Path) -> str:
     need(status == 77 and "INCOMPLETE:" in out and "build_sh2_kernels: pass" not in out, "changed_digest")
     controls += 1
     # 5. The unaltered vectors pass --host-only; a copy with one word altered fails with exit 1.
-    vectors = load_json(Path(args.vectors), "vectors_unreadable")
+    vectors = load_json(vectors_path, "vectors_unreadable")
     clean_path = control_dir / "vectors-clean.json"
     write_json(clean_path, vectors)
     status, out, _ = script_child(["--host-only", "--output-dir", str(control_dir / "host-clean"),
@@ -1054,7 +1195,7 @@ def synthetic_record(pinned: bool = True) -> dict[str, object]:
 def make_runner_tree(base: Path, tree: str, native_on: bool = False, cache: bool = True) -> Path:
     """A scratch tree holding an executable placeholder (never run) and, optionally, a cache file."""
     directory = base / tree
-    directory.mkdir(parents=True, exist_ok=True)
+    safe_build_directory(directory)
     runner = directory / "kernel_runner"
     runner.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     runner.chmod(0o755)
@@ -1105,31 +1246,47 @@ def first_failure_controls(control_dir: Path) -> int:
     for leftover in (target, link):
         if leftover.is_symlink() or leftover.exists():
             leftover.unlink()
-    write_first_failure_record(target, record)
-    expect_code("first_failure_exists", write_first_failure_record, target, record)
+    write_first_failure_record(target, record, True)
+    try:
+        write_first_failure_record(target, record, True)
+    except ValueError as error:
+        need(str(error) == "first_failure_exists", "record_exists_code")
+    else:
+        need(False, "record_overwritten")
     link.symlink_to(control_dir / "ffr-not-created.json")
-    expect_code("first_failure_exists", write_first_failure_record, link, record)
+    try:
+        write_first_failure_record(link, record, True)
+    except ValueError as error:
+        need(str(error) == "first_failure_path", "record_symlink_code")
+    else:
+        need(False, "record_symlink_followed")
     need(not (control_dir / "ffr-not-created.json").exists(), "symlink_followed")
     link.unlink()
     controls += 1
     # Reader: the written record round-trips; damaged and oversized records are invalid; absence is distinct.
-    need(read_first_failure_record(target) == record, "record_round_trip")
+    need(read_first_failure_record(target, True) == record, "record_round_trip")
     damaged = control_dir / "ffr-damaged.json"
     damaged.write_text("{\"schema_version\": 1}", encoding="utf-8")
-    expect_code("first_failure_record_invalid", read_first_failure_record, damaged)
+    try:
+        read_first_failure_record(damaged, True)
+    except ValueError as error:
+        need(str(error) == "first_failure_record_invalid", "record_damaged_code")
+    else:
+        need(False, "record_damaged_accepted")
     damaged.write_text("x" * (RECORD_BYTE_LIMIT + 1), encoding="utf-8")
-    expect_code("first_failure_record_invalid", read_first_failure_record, damaged)
+    expect_code("first_failure_record_invalid", read_control_record, damaged)
     broken = json.loads(json.dumps(record))
     broken["kernels"]["arith_logic"]["image_sha256"] = "zz"
     damaged.write_text(json.dumps(broken), encoding="utf-8")
-    expect_code("first_failure_record_invalid", read_first_failure_record, damaged)
-    expect_code("first_failure_record_missing", read_first_failure_record, control_dir / "ffr-absent.json")
+    expect_code("first_failure_record_invalid", read_control_record, damaged)
+    expect_code("first_failure_record_missing", read_control_record, control_dir / "ffr-absent.json")
     controls += 1
-    # Path rule: only the phase-directory record or a path under ROOT/build.
-    need(resolve_record_path(None) == Path(os.path.realpath(FIRST_FAILURE_RECORD)), "record_path_default")
+    # Production path rule: only the phase-directory record is admitted.
+    need(resolve_record_path(None) == FIRST_FAILURE_RECORD, "record_path_default")
     expect_code("first_failure_path", resolve_record_path, ROOT / "tests/kernels/elsewhere.json")
     expect_code("first_failure_path", resolve_record_path, "/tmp/elsewhere.json")
     expect_code("first_failure_path", resolve_record_path, str(control_dir) + "/../../../elsewhere.json")
+    expect_code("first_failure_path", resolve_record_path, target)
     expect_code("first_failure_path", write_first_failure_record, ROOT / "tests/kernels/elsewhere.json", record)
     need(not (ROOT / "tests/kernels/elsewhere.json").exists(), "path_refused_wrote")
     controls += 1
@@ -1178,16 +1335,19 @@ def first_failure_controls(control_dir: Path) -> int:
         shutil.rmtree(scratch_link)
     behind = make_runner_tree(scratch_link / "build", "other")
     (scratch_link / "build/headless").mkdir(parents=True)
-    (scratch_link / "build/headless/CMakeCache.txt").write_text("VS_ENABLE_APPKIT:BOOL=OFF\n", encoding="utf-8")
+    (scratch_link / "build/headless/CMakeCache.txt").write_text(
+        "VS_ENABLE_APPKIT:BOOL=OFF\nVS_ENABLE_NATIVE_TESTS:BOOL=OFF\n", encoding="utf-8")
     (scratch_link / "build/headless/kernel_runner").symlink_to(behind)
     need(not runner_path_allowed(scratch_link / "build/headless/kernel_runner", False, scratch_link), "runner_symlink")
     controls += 1
     # A configured tree with the native switch ON is refused, also in the self-test-only form.
-    (scratch / "build/headless/CMakeCache.txt").write_text("VS_ENABLE_NATIVE_TESTS:BOOL=ON\n", encoding="utf-8")
+    (scratch / "build/headless/CMakeCache.txt").write_text(
+        "VS_ENABLE_APPKIT:BOOL=OFF\nVS_ENABLE_NATIVE_TESTS:BOOL=ON\n", encoding="utf-8")
     need(not runner_path_allowed(headless, False, scratch), "runner_cache_on_production")
     need(not runner_path_allowed(headless, True, scratch), "runner_cache_on_self_test")
     need(not runner_path_allowed(switched, True, scratch), "runner_switched_self_test")
-    (scratch / "build/headless/CMakeCache.txt").write_text("VS_ENABLE_NATIVE_TESTS:BOOL=OFF\n", encoding="utf-8")
+    (scratch / "build/headless/CMakeCache.txt").write_text(
+        "VS_ENABLE_APPKIT:BOOL=OFF\nVS_ENABLE_NATIVE_TESTS:BOOL=OFF\n", encoding="utf-8")
     need(runner_path_allowed(headless, False, scratch), "runner_cache_off")
     (scratch / "build/headless/CMakeCache.txt").unlink()
     need(not runner_path_allowed(headless, False, scratch), "runner_no_cache_production")
@@ -1232,8 +1392,6 @@ def build_parser() -> argparse.ArgumentParser:
                              "build/headless-sanitize/kernel_runner under the project root")
     parser.add_argument("--profile", type=int, default=None, choices=(RECORD_PROFILE,),
                         help="profile the runner uses in the runner forms (only 6)")
-    parser.add_argument("--record-path", default=None,
-                        help="record file: the phase-directory record (default) or a path under build/")
     parser.add_argument("--classification-sha256", default=None,
                         help="profile 6 white-box classification digest (record mode)")
     parser.add_argument("--commit", default=None,
@@ -1245,11 +1403,11 @@ def check_runner_arguments(parser: argparse.ArgumentParser, args: argparse.Names
     """Usage rules for the runner forms, applied before any file operation or launch."""
     record_mode = args.record_first_failure
     runner_form = record_mode or (args.verify and args.runner is not None)
-    extras = (args.runner, args.profile, args.record_path, args.classification_sha256, args.commit)
+    extras = (args.runner, args.profile, args.classification_sha256, args.commit)
     if not runner_form and any(value is not None for value in extras):
         parser.error("the runner options are only for the runner forms of --verify and the record mode")
     if args.verify and args.runner is None and any(value is not None for value in extras):
-        parser.error("--profile, --record-path and the record options need --runner")
+        parser.error("--profile and the record options need --runner")
     if runner_form and (args.runner is None or args.profile != RECORD_PROFILE):
         parser.error("the runner forms need --runner and --profile 6")
     if record_mode:
@@ -1265,10 +1423,20 @@ def resolve_output(parser: argparse.ArgumentParser, value: str) -> Path:
     output = Path(value)
     if not output.is_absolute():
         output = ROOT / output
-    output = output.resolve()
-    build = (ROOT / "build").resolve()
+    output = Path(os.path.abspath(output))
+    build = ROOT / "build"
+    if build.is_symlink() or not build.is_dir():
+        parser.error("--output-dir requires a real project build/ directory")
     if output == ROOT or output in ROOT.parents or output == build or build not in output.parents:
         parser.error("--output-dir must resolve under build/ and not be the project root or an ancestor")
+    current = build
+    try:
+        for part in output.relative_to(build).parts:
+            current = current / part
+            if current.is_symlink():
+                parser.error("--output-dir must not contain symlinked path components")
+    except ValueError:
+        parser.error("--output-dir must be under build/")
     return output
 
 
@@ -1281,8 +1449,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.runner is not None:
             # Refused before any file operation or launch.
             args.runner_path = require_runner_path(args.runner)
-            args.record_file = resolve_record_path(args.record_path)
-        output.mkdir(parents=True, exist_ok=True)
+            args.record_file = resolve_record_path(None)
+        safe_build_directory(output)
         if args.self_test:
             line = mode_self_test(args, output)
         elif args.host_only:

@@ -5,6 +5,15 @@
   "compiler": {
     "archive": "gcc-16.2.0.tar.xz",
     "archive_sha256": "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e",
+    "as_wrapper": {
+      "relative_path": "build/research-sh2-gcc/work/gcc/as",
+      "sha256": "d394070a692ee6f9cbb4f9225268674013481f344443e808a3f072fcd78fc3c8",
+      "size_bytes": 3853
+    },
+    "assembler_link": {
+      "relative_path": "build/research-sh2-gcc/tools/sh-elf-as",
+      "target_relative_path": "build/research-sh2-toolchain/work/sh-elf/gas/as-new"
+    },
     "build_record": ".planning/research/v1.4-scope/COMPILER-TRIAL.md",
     "gmp_mpfr_mpc_provenance": "unknown",
     "name": "GCC",

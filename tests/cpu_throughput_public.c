@@ -10,16 +10,29 @@
 #include "virtuasaturn/core.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 #define CT_WRAM_BASE UINT32_C(0x06020000)
 #define CT_WRAM_BYTES ((size_t)0x1000)
 #define CT_DRAIN_FRAMES ((size_t)256)
 #define CT_MAX_TICKS UINT64_C(4000000000)
+
+static FILE *ct_open_output(const char *path)
+{
+    int descriptor = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+    FILE *stream;
+    if (descriptor < 0) return NULL;
+    stream = fdopen(descriptor, "wb");
+    if (stream == NULL) (void)close(descriptor);
+    return stream;
+}
 
 static int ct_usage(void)
 {
@@ -57,7 +70,7 @@ static int ct_write_file(const char *dir, const char *name, const void *bytes, s
 
     written = snprintf(path, sizeof(path), "%s/%s", dir, name);
     if (written < 0 || (size_t)written >= sizeof(path)) return 0;
-    file = fopen(path, "wb");
+    file = ct_open_output(path);
     if (file == NULL) return 0;
     if (size != 0U && fwrite(bytes, 1U, size, file) != size) {
         (void)fclose(file);
@@ -95,6 +108,7 @@ int main(int argc, char **argv)
     uint64_t pcm_frames = 0U;
     int profile;
     int frame_available = 0;
+    struct stat output_info;
 
     if (argc != 9 || strcmp(argv[1], "--profile") != 0 || strcmp(argv[3], "--image") != 0 ||
         strcmp(argv[5], "--ticks") != 0 || strcmp(argv[7], "--outdir") != 0) {
@@ -106,6 +120,7 @@ int main(int argc, char **argv)
         return ct_usage();
     }
     profile = (int)profile_number;
+    if (lstat(argv[8], &output_info) != 0 || !S_ISDIR(output_info.st_mode)) return 2;
     image_file = fopen(argv[4], "rb");
     if (image_file == NULL) return 2;
     image_size = fread(image, 1U, sizeof(image), image_file);
@@ -120,7 +135,7 @@ int main(int argc, char **argv)
         if (snprintf(pcm_path, sizeof(pcm_path), "%s/pcm.bin", argv[8]) >= (int)sizeof(pcm_path)) {
             return 2;
         }
-        pcm_file = fopen(pcm_path, "wb");
+        pcm_file = ct_open_output(pcm_path);
         if (pcm_file == NULL) return 2;
     }
     while (total_ticks < ticks_target) {

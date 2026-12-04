@@ -10,6 +10,7 @@ fixture directory.
 import argparse
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -40,6 +41,13 @@ LIBRARY_SOURCES = ("src/core.c", "src/scsp.c", "src/sh2.c", "src/sh2_decode.c")
 CFLAGS = ["-std=c17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-Iinclude"]
 SANITIZE_FLAGS = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all",
                   "-fno-omit-frame-pointer"]
+SANITIZER_OPTION_VARIABLES = ("ASAN_OPTIONS", "UBSAN_OPTIONS", "LSAN_OPTIONS")
+
+
+def child_environment():
+    env = {key: value for key, value in os.environ.items() if key not in SANITIZER_OPTION_VARIABLES}
+    env["LC_ALL"] = "C"
+    return env
 
 
 class Failure(Exception):
@@ -58,13 +66,20 @@ def inside(path, base):
 
 
 def safe_output(path):
-    """Resolve, then accept only paths inside ROOT/build or the fixture directory."""
-    resolved = os.path.realpath(path)
-    real_build = os.path.realpath(BUILD)
-    real_fixtures = os.path.realpath(FIXTURES)
-    if not (inside(resolved, real_build) or inside(resolved, real_fixtures)):
+    """Accept lexical paths in build or fixture roots, rejecting symlinked components."""
+    candidate = os.path.abspath(path)
+    bases = (os.path.abspath(BUILD), os.path.abspath(FIXTURES))
+    base = next((item for item in bases if inside(candidate, item)), None)
+    if base is None or os.path.islink(base):
         raise Failure("output_path_refused %s" % path)
-    return resolved
+    relative = os.path.relpath(candidate, base)
+    current = base
+    if relative != ".":
+        for part in relative.split(os.sep):
+            current = os.path.join(current, part)
+            if os.path.islink(current):
+                raise Failure("output_path_refused %s" % path)
+    return candidate
 
 
 def ensure_dir(path):
@@ -84,19 +99,19 @@ def git_output(*args):
     git = tool_path("git")
     argv = [git, "-C", ROOT]
     argv.extend(args)
-    result = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False,
-                            check=False)
+    result = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            env=child_environment(), shell=False, check=False)
     return result.returncode, result.stdout.decode("utf-8", "replace").strip()
 
 
 def require_unmoved_tree():
     """T-20-05: a baseline comes only from the unmoved, unmodified tree."""
-    for name in ("src/sh2.c", "src/sh2_decode.c"):
-        if os.path.exists(os.path.join(ROOT, name)):
-            raise Failure("tree_moved %s exists" % name)
-    code, _ = git_output("diff", "--quiet", "HEAD", "--", "src", "include")
-    if code != 0:
-        raise Failure("tree_modified src or include differs from HEAD")
+    source_dir = os.path.join(ROOT, "src")
+    if any(name.startswith("sh2") and name.endswith(".c") for name in os.listdir(source_dir)):
+        raise Failure("tree_moved SH-2 source exists")
+    code, status = git_output("status", "--porcelain", "--untracked-files=all", "--", "src", "include")
+    if code != 0 or status:
+        raise Failure("tree_modified src or include is not clean")
 
 
 def library_sources():
@@ -112,7 +127,7 @@ def compile_driver(source, output_name, sanitize=False, with_library=True):
         argv += library_sources()
     argv += ["-o", output]
     result = subprocess.run(argv, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            shell=False, check=False)
+                            env=child_environment(), shell=False, check=False)
     if result.returncode != 0:
         raise Failure("compile_failed %s\n%s" % (source, result.stdout.decode("utf-8", "replace")))
     return output
@@ -128,10 +143,11 @@ def start_child(argv, deadline_s, out_path=None):
     with open(stderr_path, "wb") as err:
         if out_path is None:
             child = subprocess.Popen(argv, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=err,
-                                     shell=False)
+                                     env=child_environment(), shell=False)
         else:
             with open(safe_output(out_path), "wb") as out:
-                child = subprocess.Popen(argv, cwd=ROOT, stdout=out, stderr=err, shell=False)
+                child = subprocess.Popen(argv, cwd=ROOT, stdout=out, stderr=err,
+                                         env=child_environment(), shell=False)
         try:
             child.wait(timeout=deadline_s)
         except subprocess.TimeoutExpired:
@@ -560,6 +576,9 @@ def build_parser():
 
 def main(argv):
     args = build_parser().parse_args(argv)
+    if hasattr(args, "deadline_s"):
+        if not math.isfinite(args.deadline_s) or args.deadline_s <= 0.0 or args.deadline_s > 1800.0:
+            raise Failure("deadline_out_of_range")
     if args.command == "classify-public":
         args.equals_profile = None
         return classify(args, "public")

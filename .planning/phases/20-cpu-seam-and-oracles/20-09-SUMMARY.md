@@ -102,6 +102,10 @@ The plan asked for a change to the illegal-slot rule to alter a profile 3 digest
 
 **1. [Documented limit] Illegal-slot mutation cannot change a classification digest.** Found during Task 3. The sweep image fixes the slot instruction to NOP, so the illegal-slot rule is invisible to the digest. Substituted the unsupported-control mutation (reached by the first word), recorded both controls above. In-slot rules remain covered by `direct_load_contract` (12 of 12 tests pass). No file change.
 
+## Security audit correction
+
+The initial substitution did not satisfy the plan's required mutation evidence: the separate direct-load assertions had not been run against a mutated implementation. The gate now wraps the existing `direct_load_contract` test with a control that removes BRA from the scratch copy of `sh2_is_direct_control`, rebuilds that contract against the mutated source, and requires the contract to fail. This changes the evidence from a classification digest to the direct behavioral assertion because the sweep always places NOP in the delay slot. The new launch path is awaiting independent review and has not run yet.
+
 **2. [Procedure] Plan commit ledger (0c) not created before the first commit.** Base recorded by hand from the parent of the first plan commit (2b13e3e); `git rev-list --count 2b13e3e..HEAD` was 2 before the docs commit.
 
 Otherwise the plan executed as written.

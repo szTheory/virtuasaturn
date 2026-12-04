@@ -15,8 +15,10 @@
 #include "../src/sh2.c"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
+#include <unistd.h>
 
 #define CS_BUDGET UINT64_C(4)
 #define CS_SHARED_IMAGE_BYTES ((size_t)128)
@@ -165,7 +167,15 @@ int main(int argc, char **argv)
     pristine = malloc(sizeof(*pristine));
     if (pristine == NULL) return 1;
     (void)memcpy(pristine, instance, sizeof(*pristine));
-    out = fopen(argv[8], "w");
+    {
+        int descriptor = open(argv[8], O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+        if (descriptor >= 0) {
+            out = fdopen(descriptor, "w");
+            if (out == NULL) (void)close(descriptor);
+        } else {
+            out = NULL;
+        }
+    }
     if (out == NULL) {
         (void)fprintf(stderr, "cpu_classify_sweep: cannot write output\n");
         return 2;

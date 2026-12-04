@@ -146,7 +146,7 @@ the main checkout on `main`. No worktree was created. Nothing was pushed or tagg
 
 ## Verification
 
-All of it ran in the main checkout (`<project-root>`, `main`); no worktree was used.
+All of it ran in the main checkout (`$PROJECT_ROOT`, `main`); no worktree was used.
 
 **Headless boundary.**
 - Both trees are configured with `VS_ENABLE_APPKIT=OFF`.

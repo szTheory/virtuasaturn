@@ -2,9 +2,20 @@
  * the word as four hex digits, the form name, then n, m, imm and disp in decimal.
  * The decoder source is included textually through an angle-bracket path so that a
  * generated mutant directory can shadow it at build time. Usage: sh2_decode_dump --out PATH */
+#include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 #include <sh2_decode.c>
+
+static FILE *open_output(const char *path) {
+    int descriptor = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+    FILE *stream;
+    if (descriptor < 0) return NULL;
+    stream = fdopen(descriptor, "w");
+    if (stream == NULL) close(descriptor);
+    return stream;
+}
 
 #define DUMP_FORM_NAME(name) #name,
 
@@ -19,7 +30,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: sh2_decode_dump --out PATH\n");
         return 2;
     }
-    out = fopen(argv[2], "w");
+    out = open_output(argv[2]);
     if (out == NULL) {
         return 3;
     }
