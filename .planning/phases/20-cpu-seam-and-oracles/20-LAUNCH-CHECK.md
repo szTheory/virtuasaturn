@@ -94,8 +94,16 @@ SKIP observation (scratch project, absolute interpreter and script paths, SKIP_R
 
 Second `--record-first-failure` was not run; the refusal is covered by the plan 20-07 self-test control.
 
-Unobserved: behavior on a quiet host, native timing, canonical sanitizer wall. Status: the sanitize gate did not pass; no go/no-go has been recorded.
+At this point, behavior on a quiet host, native timing and canonical sanitizer wall were unobserved; the sanitize gate had not passed and no go/no-go had been recorded. The later quiet-host completion is below.
 
 ### Sanitize 2 (user-authorized second sanitize run, unchanged reviewed code)
 
 `./scripts/check.sh --headless --sanitize`: FAIL `required_tests_not_passed`, 40 tests selected, seven native names not run. Load before 15.94 18.30 17.84 (the host was not quiet; load rose to 31.64 21.75 19.09 after, by the end of the run). Configure 0.72 s, build 2.14 s, ctest 23.28 s. Failing tests: `original_graphics_game_contract` 10.13 s and `host_audio_sink_contract` 10.10 s (both existing, both at the 10 s TIMEOUT). The five new tests passed: 0.16, 1.77, 0.99, 1.66 and 3.05 s, sum 7.63 s. No rerun, no timeout or registration change; a reviewed change is required. No go/no-go recorded.
+
+### Quiet-host completion (plan 20-08)
+
+The one remaining sanitized check was run after the 1-minute host load was measured below the checkpoint threshold of about 8 (7.75 before, 8.18 after). The reviewed-code precondition remained true: `git diff --exit-code 5987498e663afa1cd190bb6c45a2e5d7d72d7e40 HEAD -- scripts tests src include CMakeLists.txt` was empty. `build/headless-sanitize` was AppKit OFF and the exact filtered CTest listing contained the 40 literal HEADLESS tests, excluded fixture setup, and omitted the installed validators and native names.
+
+`./scripts/check.sh --headless --sanitize` passed once: 40 tests selected, seven native/installed names not run, total 17.628 s, configure 0.251 s, build 4.407 s, CTest 12.925 s, parallel level 4. The five new tests took 0.113, 1.121, 0.589, 1.148 and 1.757 s (sum 4.729 s). No timeout or bound changed. This completes the authorized sanitized run; it was not repeated.
+
+The run is recorded in `build/headless-sanitize/headless-evidence.json` and `build/headless-sanitize/headless-ctest.xml`. It remains a headless, non-canonical observation; behavior under varying host load and canonical native timing remain unobserved.

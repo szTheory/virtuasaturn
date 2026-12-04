@@ -1504,3 +1504,75 @@ timing-limit inference above, and for the admitted 44EF/FFFF tuple; whether the
 bank B no-access write matters on hardware; and whether the A1 and B1 registers
 matter for an undivided RAM. Nothing here qualifies the implementation against
 console hardware.
+
+### Phase 20 budget and qualification
+
+Plan 20-08's gated runs and installed-route measurements completed on
+2026-12-04 at reviewed code commit
+`5987498e663afa1cd190bb6c45a2e5d7d72d7e40`. Before execution, the reviewed
+source diff was empty, both build trees had AppKit OFF, and the selected CTest
+listing was checked to contain exactly the 40 literal headless tests with
+fixture setup excluded. The successful sanitizer run started at 1-minute host
+load 7.75, below the checkpoint threshold of about 8.
+
+| Mode | Result | Selected tests | Total elapsed | CTest stage | Configure / build | Host load before → after (1 minute) | CTest parallel |
+| ---- | ------ | -------------- | ------------- | ----------- | ----------------- | ------------------------------------ | -------------- |
+| `./scripts/check.sh --headless` | Pass, non-canonical | 40 | 11.380 s | 6.835 s | 0.730 / 2.565 s | 12.36 → 13.00 | 4 |
+| `./scripts/check.sh --headless --sanitize` | Pass, non-canonical | 40 | 17.628 s | 12.925 s | 0.251 / 4.407 s | 7.75 → 8.18 | 4 |
+
+Both records list these seven names as not run: `appkit_audio_smoke`,
+`appkit_background_smoke`, `installed_audio_contract`, `installed_consumer`,
+`installed_copy_contract`, `installed_graphics_contract` and
+`original_game_contract`. The plain run is the authorized passing rerun after
+one high-load failure. The sanitized run passed after two high-load timeouts
+and one authorized quiet-host run. No native test ran.
+
+The five new tests fit the unchanged 14.6-second sum limit:
+
+| Test | Plain (s) | Sanitized (s) |
+| ---- | --------- | ------------- |
+| `profile6_contract` | 0.011 | 0.113 |
+| `cpu_classification_sweep` | 0.417 | 1.121 |
+| `sh2_decode_oracle` | 0.567 | 0.589 |
+| `sh2_kernel_incomplete_control` | 1.717 | 1.148 |
+| `sh2_kernel_oracle` | 2.335 | 1.757 |
+| **Sum** | **5.047** | **4.729** |
+
+The sanitized sum is 4.729 s against the 5.33 s pre-run projection and the
+14.6 s fit limit. The retained canonical sanitizer time of 43.38 s plus this
+sum projects to 48.11 s, under the unchanged 58 s canonical deadline. The
+canonical sanitizer time cannot be remeasured under the current headless-only
+authority.
+
+The reviewed no-native installed routes passed once each with non-canonical
+records: plain 6.142 s and sanitized 18.691 s, both below the unchanged 36 s
+owner trigger and 40 s internal deadline. The current copied payload is
+215,665 of 262,144 bytes, leaving 46,479 bytes (the prior baseline was 215,271
+bytes). `scripts/build_sh2_tracer.py` is 51,459 of 65,536 bytes and is
+unchanged. The installed-copy manifest contains no `src/sh2*` source and no
+`tests/kernels` path, so the new CPU source files do not enter the installed
+copy payload. The installed routes use `--no-native`; no AppKit or AVFAudio
+target was built or launched.
+
+No existing bound changed: the 58 s canonical deadline, 40 s installed-route
+deadline, 36 s owner trigger, installed-copy caps and existing CTest timeouts
+are unchanged. The five new CTest registrations each have a 10 s timeout; the
+separate 300 s headless check deadline is a new non-canonical bound. The
+fixture builder is unchanged, and `tests/installed_consumer.py` changed only to
+record source identities; its copy caps and `COPY_MANIFEST` are unchanged.
+
+Verdict: GO
+
+This verdict applies only to the plan's stated measurements and unchanged
+bounds. CPU-02 is demonstrated at decoder level: all 65,536 instruction words
+were checked against the pinned `objdump` output. Profile 6 execution remains
+gated to the 23 existing forms, shown by classification equality; this does
+not claim all instructions execute. The seven kernels' first failures are
+headless observations of the current core, not an oracle of SH-2 behavior.
+See [the Phase 20 launch and first-run record](../.planning/phases/20-cpu-seam-and-oracles/20-LAUNCH-CHECK.md)
+and [the kernel outcome record](../.planning/phases/20-cpu-seam-and-oracles/20-FIRST-FAILING-RUNS.json).
+
+These measurements do not establish a speed improvement. The checks are
+non-canonical proxies; no native or hardware evidence was collected. Normal
+firmware, retail CD boot, hardware timing, and behavior under varying host load
+remain unqualified.
