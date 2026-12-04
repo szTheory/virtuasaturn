@@ -5,16 +5,16 @@ milestone_name: SH-2 instruction set
 current_phase: 21
 current_phase_name: Non-control instructions
 status: executing
-stopped_at: Completed 21-01-PLAN.md
-last_updated: "2026-12-04T23:12:38.357Z"
+stopped_at: Completed 21-02-PLAN.md
+last_updated: "2026-12-04T23:54:52.264Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 21 execution started
-state_head: 0eb913f33b7238e777758dd36cdc61655deedc9f
+state_head: d864d8ad8c305973752f13d2679593f67dd24bf7
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 24
-  completed_plans: 18
+  completed_plans: 19
   percent: 40
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-04), [roadmap](ROADMAP.md), [archi
 ## Current Position
 
 Phase: 21 (Non-control instructions) — EXECUTING
-Plan: 2 of 7
+Plan: 3 of 7
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 21 execution started
 
@@ -61,8 +61,8 @@ Continue v1.4 at Phase 21 with source-backed discussion and research for the app
 
 ## Session Continuity
 
-**Last session:** 2026-12-04T23:12:38.162Z
-**Stopped at:** Completed 21-01-PLAN.md
+**Last session:** 2026-12-04T23:54:52.068Z
+**Stopped at:** Completed 21-02-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -114,6 +114,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 | Phase 20 P06 | 40min | 4 tasks | 11 files |
 | Phase 20 P07 | 75min | 3 tasks | 7 files |
 | Phase 21 P01 | 35min | 2 tasks | 11 files |
+| Phase 21 P02 | 34min | 2 tasks | 4 files |
 
 ## Decisions
 
@@ -197,6 +198,8 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 21]: Profile 6 MOVT reads T from canonical SR, with writes constrained by the project's writable SR mask.
 - [Phase 21]: The zero values for SR, GBR, VBR, MACH, MACL and PR are explicit software-model defaults, not hardware reset observations.
 - [Phase 21]: Manual-derived one-step rows run through the registered fixture-free headless harness with explicit field snapshots and source identities.
+- [Phase 21]: Profile 6 masks SR loads and STC SR reads with 0x000003f3 while keeping the other special registers full-width.
+- [Phase 21]: Longword special-register forms commit their auto-updated base only after the bounded width-four bus access succeeds.
 
 ### Blockers
 None
