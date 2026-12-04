@@ -1083,9 +1083,6 @@ def mode_self_test(args: argparse.Namespace, output: Path) -> str:
         if not condition:
             raise Failure("self_test_failed:" + code)
 
-    def read_control_record(path: str | Path) -> dict[str, object]:
-        return read_first_failure_record(path, True)
-
     common = ["--host-cc", host_cc]
     expect_failure("host_cc_invalid", check_host_cc, "/bin/sh")
     controls += 1
@@ -1224,6 +1221,9 @@ def first_failure_controls(control_dir: Path) -> int:
     def need(condition: bool, code: str) -> None:
         if not condition:
             raise Failure("self_test_failed:" + code)
+
+    def read_control_record(path: str | Path) -> dict[str, object]:
+        return read_first_failure_record(path, True)
 
     good = synthetic_outcome()
     entry = first_failure_entry("arith_logic", good, 0, "a" * 64, "b" * 64)
