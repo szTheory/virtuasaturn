@@ -449,6 +449,7 @@ def main():
                "tests/appkit_audio_smoke.m","tests/appkit_audio_runner.py","tests/sanitizer_halt_contract.py",
                "scripts/build_sh2_kernels.py","scripts/capture_cpu_baseline.py","tests/launch_guard_scan.py",
                "tests/sh2_decode_oracle.py","tests/sh2_decode_forms.py","tests/cpu_classification_contract.py",
+               "tests/illegal_slot_mutation_contract.py",
                "tests/kernel_runner.c","tests/profile6_contract.c","tests/cpu_classify_sweep.c",
                "tests/sh2_decode_dump.c","tests/fixtures/cpu-baseline/classification.json",
                "tests/fixtures/cpu-baseline/qual01-baseline.json",

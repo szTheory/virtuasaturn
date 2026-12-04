@@ -37,7 +37,6 @@ SWEEP_DEADLINE_SECONDS = 60.0
 SWEEP_OUTPUT_LIMIT = 16 * 1024 * 1024
 CACHE_BYTE_LIMIT = 4 * 1024 * 1024
 BASELINE_BYTE_LIMIT = 256 * 1024
-SANITIZER_OPTION_VARIABLES = ("ASAN_OPTIONS", "UBSAN_OPTIONS", "LSAN_OPTIONS")
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -119,7 +118,7 @@ def sweep_digest(runner: Path, profile: int, run_dir: Path) -> str:
     """One sweep: text to a file, bounded by a deadline, then hashed."""
     text_path = run_dir / ("profile-%d.txt" % profile)
     error_path = run_dir / ("profile-%d.err" % profile)
-    environment = {key: value for key, value in os.environ.items() if key not in SANITIZER_OPTION_VARIABLES}
+    environment = {"LC_ALL": "C"}
     argv = [str(runner), "--profile", str(profile), "--first", "0", "--count", str(WORDS),
             "--out", str(text_path)]
     with open(error_path, "wb") as errors:

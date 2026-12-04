@@ -77,20 +77,31 @@ def inside(path, base):
     return os.path.commonpath([base, path]) == base
 
 
+def has_symlink_component(path, root=ROOT):
+    candidate = os.path.abspath(path)
+    boundary = os.path.abspath(root)
+    if not inside(candidate, boundary):
+        return True
+    relative = os.path.relpath(candidate, boundary)
+    current = boundary
+    if relative == ".":
+        return os.path.islink(current)
+    for part in relative.split(os.sep):
+        if part in ("", "."):
+            continue
+        current = os.path.join(current, part)
+        if os.path.islink(current):
+            return True
+    return False
+
+
 def safe_output(path):
     """Accept lexical paths in build or fixture roots, rejecting symlinked components."""
     candidate = os.path.abspath(path)
     bases = (os.path.abspath(BUILD), os.path.abspath(FIXTURES))
     base = next((item for item in bases if inside(candidate, item)), None)
-    if base is None or os.path.islink(base):
+    if base is None or has_symlink_component(candidate):
         raise Failure("output_path_refused %s" % path)
-    relative = os.path.relpath(candidate, base)
-    current = base
-    if relative != ".":
-        for part in relative.split(os.sep):
-            current = os.path.join(current, part)
-            if os.path.islink(current):
-                raise Failure("output_path_refused %s" % path)
     return candidate
 
 

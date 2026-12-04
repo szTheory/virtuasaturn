@@ -13,7 +13,6 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-SANITIZER_VARIABLES = ("ASAN_OPTIONS", "UBSAN_OPTIONS", "LSAN_OPTIONS")
 MUTATION_FROM = "    case VS_SH2_FORM_BT_DISP:\n"
 MUTATION_TO = ""
 CACHE_BYTE_LIMIT = 4 * 1024 * 1024
@@ -25,9 +24,7 @@ class ContractFailure(Exception):
 
 
 def environment() -> dict[str, str]:
-    result = {key: value for key, value in os.environ.items() if key not in SANITIZER_VARIABLES}
-    result["LC_ALL"] = "C"
-    return result
+    return {"LC_ALL": "C"}
 
 
 def confined_build_path(value: str) -> Path:

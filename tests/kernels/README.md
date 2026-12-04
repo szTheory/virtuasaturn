@@ -51,6 +51,10 @@ a literal (the assembler refuses `bsr` to an undefined symbol).
 - `--self-test`: hermetic controls (usage errors, missing compiler, changed tool
   digest, mutated vector, tripwire).
 
+`--verify` and `--record-first-failure` use the committed vector and provenance
+files; command-line overrides are refused so those modes cannot replace the
+toolchain pins with a file from the build tree.
+
 ## Exit 77 means incomplete, not pass
 
 A missing, wrong-version, relocated or digest-changed compiler or tool prints one

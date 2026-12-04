@@ -43,6 +43,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.dont_write_bytecode = True
@@ -194,6 +195,13 @@ def confined_data_path(value: str | Path, canonical: Path, *, must_exist: bool) 
     return candidate
 
 
+def project_argument_path(value: str | Path) -> Path:
+    candidate = Path(value)
+    if not candidate.is_absolute():
+        candidate = ROOT / candidate
+    return Path(os.path.abspath(candidate))
+
+
 def safe_build_directory(path: Path) -> Path:
     candidate = Path(os.path.abspath(path))
     build = ROOT / "build"
@@ -340,12 +348,15 @@ def admit(gcc_root: Path, provenance: dict[str, object] | None) -> Toolset:
         raise Incomplete("compiler_as_wrapper_missing") from error
     baked = re.search(r'(?m)^ORIGINAL_AS_FOR_TARGET="([^"]*)"', wrapper_text)
     expected_wrapper = DEFAULT_AS_WRAPPER_TARGET
+    expected_assembler_path = BINUTILS_ROOT / BINUTILS_FILES["as-new"][1]
+    if has_symlink_below(expected_wrapper.parent) or has_symlink_below(expected_assembler_path):
+        raise Incomplete("assembler_location_changed")
     try:
         wrapper_target = expected_wrapper.resolve(strict=True)
-        expected_assembler = (BINUTILS_ROOT / BINUTILS_FILES["as-new"][1]).resolve(strict=True)
+        expected_assembler = expected_assembler_path.resolve(strict=True)
         if not expected_wrapper.is_symlink() or wrapper_target != expected_assembler:
             raise Incomplete("assembler_wrapper_target_changed")
-    except OSError as error:
+    except (OSError, RuntimeError) as error:
         raise Incomplete("assembler_wrapper_missing") from error
     if baked is None or Path(baked.group(1)).resolve() != expected_wrapper.resolve():
         raise Incomplete("compiler_tree_relocated")
@@ -354,9 +365,9 @@ def admit(gcc_root: Path, provenance: dict[str, object] | None) -> Toolset:
         paths[name] = gcc_root / relative
     for name, (_, relative) in BINUTILS_FILES.items():
         paths[name] = BINUTILS_ROOT / relative
-    measured = {name: measure(path, name) for name, path in paths.items()}
-    if any(path.is_symlink() for path in paths.values()):
+    if any(has_symlink_below(path) for path in paths.values()):
         raise Incomplete("tool_location_changed")
+    measured = {name: measure(path, name) for name, path in paths.items()}
     wrapper_measurement = measure(wrapper, "as_wrapper")
     wrapper_identity = {"relative_path": str(wrapper.relative_to(ROOT)),
                         "size_bytes": wrapper_measurement["size_bytes"],
@@ -986,8 +997,8 @@ def write_json(path: Path, data: object) -> None:
 
 
 def mode_regenerate(args: argparse.Namespace, output: Path) -> str:
-    if Path(os.path.abspath(args.vectors)) != DEFAULT_VECTORS or \
-            Path(os.path.abspath(args.provenance)) != DEFAULT_PROVENANCE:
+    if project_argument_path(args.vectors) != DEFAULT_VECTORS or \
+            project_argument_path(args.provenance) != DEFAULT_PROVENANCE:
         raise Failure("regenerate_paths_refused")
     tools = admit(Path(args.gcc_root), None)
     host_cc = check_host_cc(args.host_cc)
@@ -1099,16 +1110,22 @@ def mode_self_test(args: argparse.Namespace, output: Path) -> str:
                                    str(control_dir / "nonexistent-gcc")] + common)
     need(status == 77 and "INCOMPLETE:" in out and "build_sh2_kernels: pass" not in out, "missing_compiler")
     controls += 1
-    # 4. A provenance copy with an altered xgcc digest is incomplete (77).
+    # 4. Tool digest changes are incomplete before any tool launch; verify/record modes pin their inputs.
     provenance = load_json(provenance_path, "provenance_unreadable")
     altered = json.loads(json.dumps(provenance))
     altered["tools"]["xgcc"]["sha256"] = "0" * 64
-    altered_path = control_dir / "provenance-altered.json"
-    write_json(altered_path, altered)
-    status, out, _ = script_child(["--verify", "--output-dir", str(control_dir / "digest"),
-                                   "--provenance", str(altered_path)] + common)
-    need(status == 77 and "INCOMPLETE:" in out and "build_sh2_kernels: pass" not in out, "changed_digest")
+    try:
+        admit(DEFAULT_GCC_ROOT, altered)
+    except Incomplete as error:
+        need(str(error) == "tool_digest_changed:xgcc", "changed_digest_code")
+    else:
+        need(False, "changed_digest_accepted")
     controls += 1
+    for option in ("--provenance", "--vectors"):
+        status, _, stderr = script_child(["--verify", "--output-dir", str(control_dir / (option[2:] + "-override")),
+                                          option, str(control_dir / (option[2:] + "-altered.json"))] + common)
+        need(status == 2 and "verified_inputs_pinned" in stderr, "verified_input_override:" + option)
+        controls += 1
     # 5. The unaltered vectors pass --host-only; a copy with one word altered fails with exit 1.
     vectors = load_json(vectors_path, "vectors_unreadable")
     clean_path = control_dir / "vectors-clean.json"
@@ -1292,6 +1309,15 @@ def first_failure_controls(control_dir: Path) -> int:
     expect_code("first_failure_record_invalid", read_control_record, damaged)
     expect_code("first_failure_record_missing", read_control_record, control_dir / "ffr-absent.json")
     controls += 1
+    # A tool path must reject symlinked intermediate directories, not just a linked leaf.
+    with tempfile.TemporaryDirectory(prefix="tool-path-", dir=control_dir) as temporary:
+        scratch_root = Path(temporary)
+        external = scratch_root / "external-binutils"
+        external.mkdir()
+        linked = scratch_root / "binutils"
+        linked.symlink_to(external, target_is_directory=True)
+        need(has_symlink_below(linked / "gas" / "as-new"), "tool_parent_symlink")
+    controls += 1
     # Production path rule: only the phase-directory record is admitted.
     need(resolve_record_path(None) == FIRST_FAILURE_RECORD, "record_path_default")
     expect_code("first_failure_path", resolve_record_path, ROOT / "tests/kernels/elsewhere.json")
@@ -1456,6 +1482,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     output = resolve_output(parser, args.output_dir)
     check_runner_arguments(parser, args)
+    if (args.verify or args.record_first_failure) and (
+            project_argument_path(args.provenance) != DEFAULT_PROVENANCE or
+            project_argument_path(args.vectors) != DEFAULT_VECTORS):
+        parser.error("--verify and --record-first-failure require verified_inputs_pinned")
     try:
         if args.runner is not None:
             # Refused before any file operation or launch.

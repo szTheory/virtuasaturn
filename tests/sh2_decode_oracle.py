@@ -26,6 +26,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.dont_write_bytecode = True
@@ -118,6 +119,38 @@ def build_path(argument: str) -> Path:
     return candidate
 
 
+def has_symlink_component(path: Path, root: Path = ROOT) -> bool:
+    boundary = Path(os.path.abspath(root))
+    candidate = Path(os.path.abspath(path))
+    try:
+        relative = candidate.relative_to(boundary)
+    except ValueError:
+        return True
+    current = boundary
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            return True
+    return False
+
+
+def check_tool_path_guard(build: Path) -> None:
+    """Prove an intermediate tool-directory symlink is rejected without launching a tool."""
+    with tempfile.TemporaryDirectory(prefix="sh2-oracle-path-guard-", dir=build) as temporary:
+        root = Path(temporary)
+        normal = root / "tool-root" / "binutils" / "objdump"
+        normal.parent.mkdir(parents=True)
+        normal.write_bytes(b"pinned bytes")
+        require(not has_symlink_component(normal, root), "objdump_path_guard_false_positive")
+        target = root / "external-binutils"
+        target.mkdir()
+        linked_dir = root / "tool-root" / "binutils"
+        normal.unlink()
+        linked_dir.rmdir()
+        linked_dir.symlink_to(target, target_is_directory=True)
+        require(has_symlink_component(linked_dir / "objdump", root), "objdump_path_guard_missed_parent")
+
+
 def require_headless_cache(binary: Path) -> None:
     cache = binary.parent / "CMakeCache.txt"
     if cache.is_symlink() or not cache.is_file():
@@ -195,21 +228,12 @@ def pinned_objdump() -> Path:
     tool_root = DEFAULT_TOOL_ROOT
     if (ROOT / "build").is_symlink() or not tool_root.is_dir():
         raise Incomplete("objdump_location_changed")
-    try:
-        relative = tool_root.relative_to(root)
-    except ValueError as error:
-        raise Incomplete("objdump_location_changed") from error
-    current = root
-    for part in relative.parts:
-        current = current / part
-        if current.is_symlink():
-            raise Incomplete("objdump_location_changed")
     unresolved = tool_root / "binutils/objdump"
-    if unresolved.is_symlink():
+    if has_symlink_component(tool_root, root) or has_symlink_component(unresolved, root):
         raise Incomplete("objdump_location_changed")
-    path = sh2_admission.tool_paths(DEFAULT_TOOL_ROOT)["objdump"]
     try:
-        if not path.exists() or path.is_symlink():
+        path = sh2_admission.tool_paths(DEFAULT_TOOL_ROOT)["objdump"]
+        if has_symlink_component(path, root) or not path.exists() or path.is_symlink():
             raise Incomplete("missing_objdump")
         identity = sh2_admission.tool_file_identity(path, "objdump")
         if identity["sha256"] != PINNED_OBJDUMP_SHA256 or identity["size_bytes"] != PINNED_OBJDUMP_BYTES:
@@ -217,6 +241,8 @@ def pinned_objdump() -> Path:
         stdout, stderr = sh2_admission.run_bounded([str(path), "--version"])
     except sh2_admission.AdmissionError as error:
         raise Incomplete(str(error)) from error
+    except (OSError, ValueError, RuntimeError) as error:
+        raise Incomplete("objdump_location_changed") from error
     text = (stdout + b"\n" + stderr).decode("utf-8", errors="replace")
     if not sh2_admission.validate_tool_version("objdump", text):
         raise Incomplete("wrong_objdump_version")
@@ -364,6 +390,7 @@ def run(args: argparse.Namespace) -> list[str]:
     dumper = build_path(args.dumper)
     mutant = build_path(args.mutant_dumper) if args.mutant_dumper else None
     work = build_path(args.work_dir)
+    check_tool_path_guard(ROOT / "build")
     allowed_names = {"sh2_decode_dump", "sh2_decode_dump_mutant"}
     for candidate in [dumper] + ([mutant] if mutant else []):
         if not candidate.is_file() or not os.access(candidate, os.X_OK):
