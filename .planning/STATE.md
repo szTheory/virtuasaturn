@@ -5,11 +5,11 @@ milestone_name: SH-2 instruction set
 current_phase: 21
 current_phase_name: Non-control instructions
 status: planning
-stopped_at: Phase 20 complete; Phase 21 discussion and research next
-last_updated: "2026-12-04T20:59:28Z"
+stopped_at: Phase 21 context gathered
+last_updated: "2026-12-04T21:14:23.920Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 20 closeout records completed; Phase 21 discussion next
-state_head: edc86acb2a03123009a0089112ef463793073435
+state_head: 35efaf7789727d9ab8caeda15a1d114fca7a8dfd
 progress:
   total_phases: 5
   completed_phases: 2
@@ -61,9 +61,9 @@ Continue v1.4 at Phase 21 with source-backed discussion and research for the app
 
 ## Session Continuity
 
-**Last session:** 2026-12-04T20:59:28Z
-**Stopped at:** Phase 20 closeout complete; Phase 21 discussion and research next
-**Resume file:** None
+**Last session:** 2026-12-04T21:14:23.538Z
+**Stopped at:** Phase 21 context gathered
+**Resume file:** .planning/phases/21-non-control-instructions/21-CONTEXT.md
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
 
