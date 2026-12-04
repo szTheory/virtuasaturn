@@ -14,7 +14,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SANITIZER_VARIABLES = ("ASAN_OPTIONS", "UBSAN_OPTIONS", "LSAN_OPTIONS")
-MUTATION_FROM = "    case VS_SH2_FORM_BRA_DISP:\n"
+MUTATION_FROM = "    case VS_SH2_FORM_BT_DISP:\n"
 MUTATION_TO = ""
 CACHE_BYTE_LIMIT = 4 * 1024 * 1024
 COMPILE_FLAGS = ["-std=c17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror"]
@@ -132,7 +132,7 @@ def main() -> int:
                 raise ContractFailure("mutant_compile_failed")
             status, mutant_stdout, mutant_stderr = run([str(executable)])
             diagnostic = mutant_stdout + mutant_stderr
-            if status == 0 or b"direct_load_contract:" not in diagnostic:
+            if status != 1 or b"check failed: expect_direct_fault(branch_in_slot," not in diagnostic:
                 raise ContractFailure("mutated_rule_not_detected")
         print("direct_load_contract: PASS baseline and illegal-slot mutation control")
         return 0
