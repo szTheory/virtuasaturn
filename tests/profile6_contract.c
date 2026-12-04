@@ -111,7 +111,8 @@ static int p6_lifecycle(void)
 {
     /* Literal MOV.L destination; MOV #42; MOV.B; SLEEP; destination literal. */
     const uint8_t image[] = {0xd1, 1, 0xe0, 0x2a, 0x21, 0, 0, 0x1b, 6, 2, 0, 0};
-    const uint16_t words[] = {0x0009, 0x0008, 0x0018, 0x6013, 0xe105, 0x7101, 0x4000, 0x0000, 0xffff};
+    /* New profile-6-only CLRT, SETT and STS MACH forms are tested separately. */
+    const uint16_t words[] = {0x0009, 0x6013, 0xe105, 0x7101, 0x0000, 0xffff};
     vs_instance *m = NULL;
     vs_advance_result r;
     vs_graphics_work_info work;
@@ -189,6 +190,23 @@ static int p6_movt_contract(void)
           result.fault_kind == VS_GUEST_FAULT_UNKNOWN_OPCODE &&
           result.fault_pc_valid != 0U && result.fault_pc == P6_BASE + UINT32_C(8) &&
           result.fault_opcode_valid != 0U && result.fault_opcode == UINT32_C(0x0229));
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+static int p6_clrt_profile_gate(void)
+{
+    static const uint8_t image[] = {UINT8_C(0x00), UINT8_C(0x08)};
+    vs_instance *m = NULL;
+    vs_advance_result result;
+
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, sizeof image, P6_BASE, P6_BASE) == VS_OK);
+    CHECK(vs_instance_advance(m, 1U, &result) == VS_OK);
+    CHECK(result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+          result.fault_kind == VS_GUEST_FAULT_UNKNOWN_OPCODE &&
+          result.fault_pc_valid != 0U && result.fault_pc == P6_BASE &&
+          result.fault_opcode_valid != 0U && result.fault_opcode == UINT32_C(0x0008));
     CHECK(vs_instance_destroy(&m) == VS_OK);
     return 1;
 }
@@ -315,6 +333,7 @@ static int p6_tuple_rules(void)
 int main(void)
 {
     if (!p6_metadata() || !p6_unknown_ids() || !p6_lifecycle() || !p6_movt_contract() ||
+        !p6_clrt_profile_gate() ||
         !p6_tuple_rules()) return 1;
     puts("profile6_contract: ok");
     return 0;

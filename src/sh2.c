@@ -35,6 +35,73 @@ static void sh2_set_t(vs_cpu *cpu, int value)
     cpu->sr = preserved | (value ? VS_SH2_SR_T : UINT32_C(0));
 }
 
+typedef enum {
+    SH2_SPECIAL_SR,
+    SH2_SPECIAL_GBR,
+    SH2_SPECIAL_VBR,
+    SH2_SPECIAL_MACH,
+    SH2_SPECIAL_MACL,
+    SH2_SPECIAL_PR
+} sh2_special_id;
+
+static sh2_special_id sh2_special_for_form(vs_sh2_form form)
+{
+    switch (form) {
+    case VS_SH2_FORM_LDC_RM_SR:
+    case VS_SH2_FORM_STC_SR_RN:
+    case VS_SH2_FORM_LDC_L_AT_RM_INC_SR:
+    case VS_SH2_FORM_STC_L_SR_AT_DEC_RN:
+        return SH2_SPECIAL_SR;
+    case VS_SH2_FORM_LDC_RM_GBR:
+    case VS_SH2_FORM_STC_GBR_RN:
+    case VS_SH2_FORM_LDC_L_AT_RM_INC_GBR:
+    case VS_SH2_FORM_STC_L_GBR_AT_DEC_RN:
+        return SH2_SPECIAL_GBR;
+    case VS_SH2_FORM_LDC_RM_VBR:
+    case VS_SH2_FORM_STC_VBR_RN:
+    case VS_SH2_FORM_LDC_L_AT_RM_INC_VBR:
+    case VS_SH2_FORM_STC_L_VBR_AT_DEC_RN:
+        return SH2_SPECIAL_VBR;
+    case VS_SH2_FORM_LDS_RM_MACH:
+    case VS_SH2_FORM_STS_MACH_RN:
+    case VS_SH2_FORM_LDS_L_AT_RM_INC_MACH:
+    case VS_SH2_FORM_STS_L_MACH_AT_DEC_RN:
+        return SH2_SPECIAL_MACH;
+    case VS_SH2_FORM_LDS_RM_MACL:
+    case VS_SH2_FORM_STS_MACL_RN:
+    case VS_SH2_FORM_LDS_L_AT_RM_INC_MACL:
+    case VS_SH2_FORM_STS_L_MACL_AT_DEC_RN:
+        return SH2_SPECIAL_MACL;
+    default:
+        return SH2_SPECIAL_PR;
+    }
+}
+
+static uint32_t sh2_read_special(const vs_cpu *cpu, sh2_special_id id)
+{
+    switch (id) {
+    case SH2_SPECIAL_SR: return cpu->sr & VS_SH2_SR_WRITABLE;
+    case SH2_SPECIAL_GBR: return cpu->gbr;
+    case SH2_SPECIAL_VBR: return cpu->vbr;
+    case SH2_SPECIAL_MACH: return cpu->mach;
+    case SH2_SPECIAL_MACL: return cpu->macl;
+    case SH2_SPECIAL_PR: return cpu->pr;
+    }
+    return UINT32_C(0);
+}
+
+static void sh2_write_special(vs_cpu *cpu, sh2_special_id id, uint32_t value)
+{
+    switch (id) {
+    case SH2_SPECIAL_SR: cpu->sr = value & VS_SH2_SR_WRITABLE; break;
+    case SH2_SPECIAL_GBR: cpu->gbr = value; break;
+    case SH2_SPECIAL_VBR: cpu->vbr = value; break;
+    case SH2_SPECIAL_MACH: cpu->mach = value; break;
+    case SH2_SPECIAL_MACL: cpu->macl = value; break;
+    case SH2_SPECIAL_PR: cpu->pr = value; break;
+    }
+}
+
 /* The Phase 20 baseline enabled 23 forms across profiles 1-5. Keep that admission
  * unchanged; profile 6 adds new forms through its explicit rule below. Every
  * other form, valid or invalid, remains an unknown opcode. */
@@ -72,6 +139,34 @@ static int sh2_form_enabled(vs_sh2_form form, vs_sh2_rules rules)
         return direct;
     /* Add later profile-6 instruction forms here; keep the legacy predicates above. */
     case VS_SH2_FORM_MOVT_RN:
+        return rules == VS_SH2_RULES_PROFILE6;
+    case VS_SH2_FORM_CLRMAC:
+    case VS_SH2_FORM_CLRT:
+    case VS_SH2_FORM_LDC_RM_SR:
+    case VS_SH2_FORM_LDC_RM_GBR:
+    case VS_SH2_FORM_LDC_RM_VBR:
+    case VS_SH2_FORM_LDC_L_AT_RM_INC_SR:
+    case VS_SH2_FORM_LDC_L_AT_RM_INC_GBR:
+    case VS_SH2_FORM_LDC_L_AT_RM_INC_VBR:
+    case VS_SH2_FORM_LDS_RM_MACH:
+    case VS_SH2_FORM_LDS_RM_MACL:
+    case VS_SH2_FORM_LDS_RM_PR:
+    case VS_SH2_FORM_LDS_L_AT_RM_INC_MACH:
+    case VS_SH2_FORM_LDS_L_AT_RM_INC_MACL:
+    case VS_SH2_FORM_LDS_L_AT_RM_INC_PR:
+    case VS_SH2_FORM_SETT:
+    case VS_SH2_FORM_STC_SR_RN:
+    case VS_SH2_FORM_STC_GBR_RN:
+    case VS_SH2_FORM_STC_VBR_RN:
+    case VS_SH2_FORM_STC_L_SR_AT_DEC_RN:
+    case VS_SH2_FORM_STC_L_GBR_AT_DEC_RN:
+    case VS_SH2_FORM_STC_L_VBR_AT_DEC_RN:
+    case VS_SH2_FORM_STS_MACH_RN:
+    case VS_SH2_FORM_STS_MACL_RN:
+    case VS_SH2_FORM_STS_PR_RN:
+    case VS_SH2_FORM_STS_L_MACH_AT_DEC_RN:
+    case VS_SH2_FORM_STS_L_MACL_AT_DEC_RN:
+    case VS_SH2_FORM_STS_L_PR_AT_DEC_RN:
         return rules == VS_SH2_RULES_PROFILE6;
     default:
         return 0;
@@ -182,6 +277,32 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
     case VS_SH2_FORM_MOVT_RN:
         cpu->registers[n] = sh2_t(cpu);
         break;
+    case VS_SH2_FORM_LDC_RM_SR:
+    case VS_SH2_FORM_LDC_RM_GBR:
+    case VS_SH2_FORM_LDC_RM_VBR:
+    case VS_SH2_FORM_LDS_RM_MACH:
+    case VS_SH2_FORM_LDS_RM_MACL:
+    case VS_SH2_FORM_LDS_RM_PR:
+        sh2_write_special(cpu, sh2_special_for_form(insn.form), cpu->registers[n]);
+        break;
+    case VS_SH2_FORM_STC_SR_RN:
+    case VS_SH2_FORM_STC_GBR_RN:
+    case VS_SH2_FORM_STC_VBR_RN:
+    case VS_SH2_FORM_STS_MACH_RN:
+    case VS_SH2_FORM_STS_MACL_RN:
+    case VS_SH2_FORM_STS_PR_RN:
+        cpu->registers[n] = sh2_read_special(cpu, sh2_special_for_form(insn.form));
+        break;
+    case VS_SH2_FORM_CLRT:
+        sh2_set_t(cpu, 0);
+        break;
+    case VS_SH2_FORM_SETT:
+        sh2_set_t(cpu, 1);
+        break;
+    case VS_SH2_FORM_CLRMAC:
+        cpu->mach = UINT32_C(0);
+        cpu->macl = UINT32_C(0);
+        break;
     case VS_SH2_FORM_CMP_EQ_RM_RN:
         sh2_set_t(cpu, cpu->registers[n] == cpu->registers[m]);
         break;
@@ -227,6 +348,32 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
         address = cpu->registers[n];
         if (address & (uint32_t)(width - 1U)) goto alignment_fault;
         if (!vs_core_write(instance, address, width, cpu->registers[m])) goto range_fault;
+        break;
+    case VS_SH2_FORM_LDC_L_AT_RM_INC_SR:
+    case VS_SH2_FORM_LDC_L_AT_RM_INC_GBR:
+    case VS_SH2_FORM_LDC_L_AT_RM_INC_VBR:
+    case VS_SH2_FORM_LDS_L_AT_RM_INC_MACH:
+    case VS_SH2_FORM_LDS_L_AT_RM_INC_MACL:
+    case VS_SH2_FORM_LDS_L_AT_RM_INC_PR:
+        address = cpu->registers[n];
+        width = 4U;
+        if (address & UINT32_C(3)) goto alignment_fault;
+        if (!vs_core_read(instance, address, width, &value)) goto range_fault;
+        cpu->registers[n] = address + UINT32_C(4);
+        sh2_write_special(cpu, sh2_special_for_form(insn.form), value);
+        break;
+    case VS_SH2_FORM_STC_L_SR_AT_DEC_RN:
+    case VS_SH2_FORM_STC_L_GBR_AT_DEC_RN:
+    case VS_SH2_FORM_STC_L_VBR_AT_DEC_RN:
+    case VS_SH2_FORM_STS_L_MACH_AT_DEC_RN:
+    case VS_SH2_FORM_STS_L_MACL_AT_DEC_RN:
+    case VS_SH2_FORM_STS_L_PR_AT_DEC_RN:
+        address = cpu->registers[n] - UINT32_C(4);
+        width = 4U;
+        if (address & UINT32_C(3)) goto alignment_fault;
+        value = sh2_read_special(cpu, sh2_special_for_form(insn.form));
+        if (!vs_core_write(instance, address, width, value)) goto range_fault;
+        cpu->registers[n] = address;
         break;
     case VS_SH2_FORM_MOV_B_AT_RM_RN:
     case VS_SH2_FORM_MOV_W_AT_RM_RN:

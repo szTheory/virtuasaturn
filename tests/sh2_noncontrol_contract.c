@@ -29,6 +29,8 @@ typedef struct {
     uint32_t waiting_for_interrupt;
 } sh2nc_architecture;
 
+static void sh2nc_seed_special_registers(vs_cpu *cpu);
+
 static int sh2nc_equal_u32(const char *case_name, const char *field, uint32_t actual,
                            uint32_t expected)
 {
@@ -146,6 +148,14 @@ static void sh2nc_seed_cpu(vs_cpu *cpu, const sh2nc_vector *vector)
     cpu->mach = UINT32_C(0x13579bdf);
     cpu->macl = UINT32_C(0x2468ace0);
     cpu->pr = UINT32_C(0x06003002);
+    if (vector->special_before != NULL) {
+        cpu->sr = vector->special_before->sr;
+        cpu->gbr = vector->special_before->gbr;
+        cpu->vbr = vector->special_before->vbr;
+        cpu->mach = vector->special_before->mach;
+        cpu->macl = vector->special_before->macl;
+        cpu->pr = vector->special_before->pr;
+    }
     cpu->delay_pending = vector->initial_delay_pending;
     cpu->delay_target = vector->initial_delay_pending != 0U ?
                         SH2NC_BASE + vector->initial_delay_target_offset : UINT32_C(0);
@@ -156,7 +166,8 @@ static int sh2nc_run_vector(const sh2nc_vector *vector)
 {
     static const uint8_t tail[] = {UINT8_C(0x00), UINT8_C(0x09), UINT8_C(0x00), UINT8_C(0x1b),
                                    UINT8_C(0x00), UINT8_C(0x09)};
-    uint8_t image[sizeof tail + 2U];
+    uint8_t image[sizeof tail + 4U];
+    size_t image_size;
     vs_instance *instance = NULL;
     vs_advance_result result = {0};
     sh2nc_architecture before, expected;
@@ -165,12 +176,20 @@ static int sh2nc_run_vector(const sh2nc_vector *vector)
 
     image[0] = (uint8_t)(vector->guest_word >> 8);
     image[1] = (uint8_t)vector->guest_word;
-    (void)memcpy(image + 2U, tail, sizeof tail);
+    if (vector->following_word_valid != 0U) {
+        image[2] = (uint8_t)(vector->following_word >> 8);
+        image[3] = (uint8_t)vector->following_word;
+        (void)memcpy(image + 4U, tail, sizeof tail);
+        image_size = sizeof tail + 4U;
+    } else {
+        (void)memcpy(image + 2U, tail, sizeof tail);
+        image_size = sizeof tail + 2U;
+    }
     if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL) {
         (void)fprintf(stderr, "sh2_noncontrol_contract: %s create failed\n", vector->name);
         goto done;
     }
-    if (vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+    if (vs_instance_load_direct(instance, image, image_size, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
         (void)fprintf(stderr, "sh2_noncontrol_contract: %s load failed\n", vector->name);
         goto done;
     }
@@ -182,15 +201,24 @@ static int sh2nc_run_vector(const sh2nc_vector *vector)
         expected.registers[vector->destination_register] = vector->expected_destination;
     }
     expected.sr = vector->expected_sr;
+    if (vector->special_after != NULL) {
+        expected.sr = vector->special_after->sr;
+        expected.gbr = vector->special_after->gbr;
+        expected.vbr = vector->special_after->vbr;
+        expected.mach = vector->special_after->mach;
+        expected.macl = vector->special_after->macl;
+        expected.pr = vector->special_after->pr;
+    }
     expected.pc = SH2NC_BASE + vector->expected_pc_offset;
     expected.delay_pending = vector->expected_delay_pending;
     expected.delay_target = vector->expected_delay_pending != 0U ?
                             SH2NC_BASE + vector->expected_delay_target_offset : UINT32_C(0);
     expected.waiting_for_interrupt = vector->expected_waiting_for_interrupt;
 
-    status = vs_instance_advance(instance, UINT64_C(1), &result);
+    status = vs_instance_advance(instance, vector->requested_ticks, &result);
     if (status != VS_OK ||
-        !sh2nc_equal_result_u64(vector->name, "requested_ticks", result.requested_ticks, UINT64_C(1)) ||
+        !sh2nc_equal_result_u64(vector->name, "requested_ticks", result.requested_ticks,
+                                vector->requested_ticks) ||
         !sh2nc_equal_result_u64(vector->name, "consumed_ticks", result.consumed_ticks,
                                 vector->expected_consumed_ticks) ||
         !sh2nc_equal_result_u64(vector->name, "consumed_instructions", result.consumed_instructions,
@@ -230,6 +258,75 @@ static int sh2nc_run_vector(const sh2nc_vector *vector)
 done:
     if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
     return passed;
+}
+
+static int sh2nc_run_sr_readback_sequences(void)
+{
+    static const struct {
+        const char *name;
+        uint32_t input;
+    } cases[] = {
+        {"zero input", UINT32_C(0)},
+        {"all-ones input", UINT32_MAX},
+        {"reserved-only input", UINT32_C(0xfffffc0c)}
+    };
+    static const uint8_t image[] = {
+        UINT8_C(0x41), UINT8_C(0x0e), /* LDC R1,SR */
+        UINT8_C(0x02), UINT8_C(0x02), /* STC SR,R2 */
+        UINT8_C(0x03), UINT8_C(0x29), /* MOVT R3 */
+        UINT8_C(0x00), UINT8_C(0x09)  /* NOP */
+    };
+
+    for (size_t index = 0U; index < sizeof cases / sizeof cases[0]; ++index) {
+        vs_instance *instance = NULL;
+        vs_advance_result result = {0};
+        sh2nc_architecture before, expected;
+        const uint32_t masked_sr = cases[index].input & UINT32_C(0x000003f3);
+
+        if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL) {
+            (void)fprintf(stderr, "sh2_noncontrol_contract: SR readback %s create failed\n",
+                          cases[index].name);
+            return 0;
+        }
+        if (vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+            (void)fprintf(stderr, "sh2_noncontrol_contract: SR readback %s load failed\n",
+                          cases[index].name);
+            (void)vs_instance_destroy(&instance);
+            return 0;
+        }
+        sh2nc_seed_special_registers(&instance->cpus[0]);
+        instance->cpus[0].registers[1] = cases[index].input;
+        instance->cpus[0].registers[2] = UINT32_C(0xa5a5a5a5);
+        instance->cpus[0].registers[3] = UINT32_C(0x5a5a5a5a);
+        sh2nc_capture_architecture(&instance->cpus[0], &before);
+        expected = before;
+        expected.sr = masked_sr;
+        expected.registers[2] = masked_sr;
+        expected.registers[3] = masked_sr & UINT32_C(1);
+        expected.pc = SH2NC_BASE + UINT32_C(6);
+
+        if (vs_instance_advance(instance, UINT64_C(3), &result) != VS_OK ||
+            !sh2nc_equal_result_u64(cases[index].name, "requested_ticks", result.requested_ticks,
+                                    UINT64_C(3)) ||
+            !sh2nc_equal_result_u64(cases[index].name, "consumed_ticks", result.consumed_ticks,
+                                    UINT64_C(3)) ||
+            !sh2nc_equal_result_u64(cases[index].name, "consumed_instructions",
+                                    result.consumed_instructions, UINT64_C(3)) ||
+            !sh2nc_equal_result_u64(cases[index].name, "total_ticks", result.total_ticks,
+                                    UINT64_C(3)) ||
+            !sh2nc_equal_result_u64(cases[index].name, "total_instructions",
+                                    result.total_instructions, UINT64_C(3)) ||
+            !sh2nc_equal_u32(cases[index].name, "stop_reason", (uint32_t)result.stop_reason,
+                             (uint32_t)VS_ADVANCE_STOP_BUDGET_EXHAUSTED) ||
+            !sh2nc_equal_u32(cases[index].name, "fault_kind", (uint32_t)result.fault_kind,
+                             (uint32_t)VS_GUEST_FAULT_NONE) ||
+            !sh2nc_check_architecture(cases[index].name, &instance->cpus[0], &expected)) {
+            (void)vs_instance_destroy(&instance);
+            return 0;
+        }
+        if (vs_instance_destroy(&instance) != VS_OK) return 0;
+    }
+    return 1;
 }
 
 static void sh2nc_seed_special_registers(vs_cpu *cpu)
@@ -326,6 +423,7 @@ int main(void)
     for (size_t index = 0U; index < sizeof sh2nc_vectors / sizeof sh2nc_vectors[0]; ++index) {
         if (!sh2nc_run_vector(&sh2nc_vectors[index])) return 1;
     }
+    if (!sh2nc_run_sr_readback_sequences()) return 1;
     if (!sh2nc_lifecycle_defaults()) return 1;
     (void)puts("sh2_noncontrol_contract: PASS");
     return 0;
