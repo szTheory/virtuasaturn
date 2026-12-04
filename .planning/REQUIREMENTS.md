@@ -21,13 +21,13 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 
 ### Profile and CPU seam
 
-- [ ] **CPU-01**: A public consumer identifies profile 6 as provisional, built on profile 4 (graphics, no audio), with interrupts and timing reported unavailable; profiles 1–5 results and fault kinds are unchanged, including an every-instruction-word classification equal to the pre-change table. If VER-07 confirms the finding, profile 6 admits only a compliant cycle tuple.
-- [ ] **CPU-02**: CPU execution has its own translation unit and a pure decoder; for every 16-bit word, profile-6 validity and operand fields agree with the pinned `objdump -m sh2`, and an altered decoder entry fails the check.
+- [x] **CPU-01**: A public consumer identifies profile 6 as provisional, built on profile 4 (graphics, no audio), with interrupts and timing reported unavailable; profiles 1–5 results and fault kinds are unchanged, including an every-instruction-word classification equal to the pre-change table. If VER-07 confirms the finding, profile 6 admits only a compliant cycle tuple.
+- [x] **CPU-02**: CPU execution has its own translation unit and a pure decoder; for every 16-bit word, profile-6 validity and operand fields agree with the pinned `objdump -m sh2`, and an altered decoder entry fails the check.
 
 ### Independent oracles
 
-- [ ] **ORC-01**: A developer builds original freestanding C kernels reproducibly with the pinned local `sh-elf` compiler, whose provenance is recorded and which is neither committed nor shipped; without the compiler the check reports incomplete, never pass.
-- [ ] **ORC-02**: Comparison kernels and their native (sanitized) expected results exist before the instructions they exercise, and each kernel's first failing run on profile 6 is recorded.
+- [x] **ORC-01**: A developer builds original freestanding C kernels reproducibly with the pinned local `sh-elf` compiler, whose provenance is recorded and which is neither committed nor shipped; without the compiler the check reports incomplete, never pass.
+- [x] **ORC-02**: Comparison kernels and their native (sanitized) expected results exist before the instructions they exercise, and each kernel's first failing run on profile 6 is recorded.
 - [ ] **ORC-03**: Forms the compiler does not emit are checked by vectors derived from the manual's operation descriptions, using host arithmetic identities where one applies; a report lists which forms each oracle covers and names any form with no semantic check.
 - [ ] **ORC-04**: Every comparison kernel gives identical results natively and on profile 6, and wrong-expectation and withheld-kernel controls fail.
 
@@ -85,10 +85,10 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 | VER-06 | Phase 19 | Complete |
 | VER-07 | Phase 19 | Complete |
 | VER-08 | Phase 19 | Complete |
-| CPU-01 | Phase 20 | Pending |
-| CPU-02 | Phase 20 | Pending |
-| ORC-01 | Phase 20 | Pending |
-| ORC-02 | Phase 20 | Pending |
+| CPU-01 | Phase 20 | Complete |
+| CPU-02 | Phase 20 | Complete |
+| ORC-01 | Phase 20 | Complete |
+| ORC-02 | Phase 20 | Complete |
 | ORC-03 | Phase 22 | Pending |
 | ORC-04 | Phase 22 | Pending |
 | ISA-01 | Phase 21 | Pending |

@@ -10,48 +10,67 @@ completed: "2026-12-04"
 ## Outcome
 
 Recorded the first gated runs and D-13 kernel failures, completed the measured
-go/no-go, and obtained an independent read-only security audit. The measured
-decision is **GO** against unchanged time and size limits. No source, test,
-registration, selection, or launch code changed after the reviewed source
-commit `7ef8ba1bd279a0dba9ea2141b984fc6b9862e05c`.
+go/no-go, and closed the review findings with independent code and security
+follow-ups. The final source at `edc86ac` retains a **GO** against unchanged
+time and size limits. There were no launch, registration, CTest selection,
+timeout, or native-test changes.
 
-## Evidence
+## Final source recheck
 
-- Plain `scripts/check.sh --headless`: pass, 40 tests, no failures, 5.401462 s.
-- Sanitized `scripts/check.sh --headless --sanitize`: pass, 40 tests, no
-  failures, 13.583952 s.
-- Both records list the same seven native and installed tests as not run. The
-  headless records are non-canonical and do not establish native or hardware
-  behavior.
-- The five Phase 20 tests take 4.400 s in the sanitized run. Adding the full
-  delay-slot mutation contract gives an incremental 5.067 s and a projected
-  canonical sanitizer duration of 48.447 s against the unchanged 58 s limit.
-- The seven focused Phase 20 tests passed in 3.91 s. The mutation contract
-  removes `BT` from the slot rule and requires the precise `branch_in_slot`
-  assertion. The existing first-failure record remains byte-identical and
-  profile 6's 65,536-word classification matches profile 4.
-- The independent security record covers all 31 threat IDs and the supply-chain
-  row. It found no open high-severity threat. One medium privacy finding,
-  T-20-27, remains open for a superseded tracked session handoff; see
-  [20-SECURITY.md](20-SECURITY.md). The installed GSD resume workflow does not
-  allow this session to remove another session's handoff without owner
-  disposition.
+- `scripts/check.sh --headless`: pass, 40/40 tests, no failures or skips;
+  8.465 s total and 5.049 s in CTest.
+- `scripts/check.sh --headless --sanitize`: pass, 40/40 tests, no failures or
+  skips; 20.611 s total and 16.662 s in CTest.
+- Both records are non-canonical and list the same seven native or installed
+  checks as not run. AppKit and native tests remained OFF; CTest excluded all
+  fixture setup.
+- QUAL-01 matched all five guest records at `edc86ac` against the unchanged
+  baseline. The machine-readable comparison is
+  [20-QUAL01-RECHECK.json](20-QUAL01-RECHECK.json).
+- The final five sanitized CPU checks total 6.544 s, or 7.577 s with the
+  wrapped direct-load contract. The unchanged canonical projection is 50.957 s
+  against the 58 s limit.
+- The independent security follow-up found zero open threats across all 32
+  rows. T-20-27 remains closed after the approved handoff deletion and
+  checkpoint redaction; see [20-SECURITY.md](20-SECURITY.md).
+
+## Review fixes and bounded failure
+
+The code review found two warnings. `de73f02` made the first-failure reader
+validate the recorded profile classification against the pinned baseline.
+`8fa9f4b` removed implementation-defined signed conversion from the decoder.
+The first portable decoder form narrowly exceeded the graphics runner's
+internal 10-second child deadline (10.14 s); a pre-fix comparison passed in
+9.92 s. `edc86ac` replaced it with branchless bounded subtraction, without
+changing any timeout. The final full sanitizer gate passed, including the
+graphics contract. The independent review is clean at
+[`20-REVIEW.md`](20-REVIEW.md), and the completed fix record is
+[`20-REVIEW-FIX.md`](20-REVIEW-FIX.md).
+
+## Initial gate evidence
+
+The initial final-source check at `7ef8ba1` also passed both 40-test headless
+gates (plain 5.401 s, sanitized 13.584 s). The later commits changed only
+classification-record validation and SH-2 sign extension; they did not change
+test selection or launch behavior. The final recheck above supersedes those
+records for the current source. The original GO calculation was 48.447 s; the
+updated projection remains below the same 58 s limit.
 
 ## Records
 
 - [First-failure and launch evidence](20-LAUNCH-CHECK.md)
 - [Kernel first-failure record](20-FIRST-FAILING-RUNS.json)
 - [Security audit](20-SECURITY.md)
-- [Qualification go/no-go](../../../docs/qualification.md#cpu-seam-and-oracles-phase-20)
+- [Final qualification recheck](../../../docs/qualification.md#final-post-review-source-recheck-2026-12-04)
 
 ## Limits
 
-The installed-consumer timings are historical and were not repeated in this
-headless-only final recheck. No speed claim is made. Native behavior, canonical
+The installed-consumer timings are historical and were not repeated. Headless
+records are non-canonical. No speed claim is made; native behavior, canonical
 sanitizer timing, Saturn hardware behavior, and performance under other host
 loads remain unobserved. The comparison kernels' first failures are headless
-observations. CPU-02 is established at decoder level against the pinned
-`objdump` for all 65,536 words; execution through the decoder remains gated to
-the 23 existing forms.
+observations. CPU-02 is established at decoder level against pinned `objdump`
+for all 65,536 words; execution through the decoder remains gated to the 23
+existing forms.
 
 **launch or selection change: no**

@@ -1,6 +1,6 @@
 ---
 phase: 20-cpu-seam-and-oracles
-reviewed: 2026-12-04T20:16:14Z
+reviewed: 2026-12-04T20:33:22Z
 depth: standard
 files_reviewed: 49
 files_reviewed_list:
@@ -55,42 +55,30 @@ files_reviewed_list:
   - tests/smpc_contract.c
 findings:
   critical: 0
-  warning: 2
+  warning: 0
   info: 0
-  total: 2
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 20: Code Review Report
 
-**Reviewed:** 2026-12-04T20:16:14Z  
+**Reviewed:** 2026-12-04T20:33:22Z
 **Depth:** standard  
 **Files Reviewed:** 49  
-**Status:** issues_found
+**Status:** clean
 
 ## Summary
 
-Reviewed the Phase 20 source and test scope at standard depth, including the SH-2 execution/decoder seam, profile 6 integration, and the build and oracle scripts. Two warnings remain: the first-failure verifier does not revalidate the classification equality claim, and decoder sign extension depends on an implementation-defined conversion. No builds, tests, check scripts, CTest, or project binaries were run, per the review scope.
+The two warnings from the initial review were re-reviewed against commits `de73f02` and `8fa9f4b`, and the branchless sign-extension follow-up `edc86ac` was checked for C17 defined behavior. The first-failure reader validates the classification fields against the profile 4 baseline. In the decoder, all actual call sites pass masked 8-bit or 12-bit fields: both casts are representable, the shifted sign contribution stays within `uint32_t`, and the signed subtraction remains in the corresponding range [-128, 127] or [-2048, 2047]. The arithmetic has no source-level data-dependent branch and introduces no correctness or evident performance risk. All reviewed files meet quality standards; no issues were found in the fixes. No builds, tests, check scripts, CTest, or project binaries were run, per the review scope.
 
 ## Narrative Findings (AI reviewer)
 
-### WR-01: First-failure verification does not validate the classification claim
-
-**Severity:** WARNING  
-**File:** `scripts/build_sh2_kernels.py:758-766`  
-**Issue:** `read_first_failure_record()` checks the record's top-level keys and kernel entries but never validates the `classification` object. `check_first_failure()` only compares kernel image/source digests and pinned runner outcomes. As a result, after record creation, the profile-6 and profile-4 hashes or the equality statement can be removed or changed and `--verify --runner` still accepts the record. The verifier therefore does not establish the profile 6 = profile 4 classification claim that the record documents.
-**Fix:** Validate the classification object's exact keys and value types when reading it, and compare both recorded hashes against the profile 4 digest in `CLASSIFICATION_BASELINE`; reject unless the two hashes and statement match the supported equality claim.
-
-### WR-02: Signed immediate decoding relies on an implementation-defined conversion
-
-**Severity:** WARNING  
-**File:** `src/sh2_decode.c:22-24`  
-**Issue:** For a negative immediate or displacement, `(value ^ sign_bit) - sign_bit` is computed as `uint32_t`, producing a value outside the `int32_t` range. Converting that value to `int32_t` is implementation-defined in C17, so the decoder's negative fields are not fully portable across conforming C implementations, despite the project targeting a portable C core.
-**Fix:** Convert the signed magnitude only after making it representable, for example: `if ((value & sign_bit) != 0U) return -(int32_t)((sign_bit << 1) - value); return (int32_t)value;`. The call sites sign-extend only 8-bit and 12-bit fields, so the negative magnitude fits in `int32_t`.
+The prior findings WR-01 and WR-02 are resolved. No remaining findings.
 
 ---
 
-_Reviewed: 2026-12-04T20:16:14Z_  
+_Reviewed: 2026-12-04T20:33:22Z_
 _Reviewer: the agent (gsd-code-reviewer)_  
 _Depth: standard_

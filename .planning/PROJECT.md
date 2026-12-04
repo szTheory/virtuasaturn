@@ -104,9 +104,14 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 - ✓ Guest-driven SCSP PCM audio: stream seam, bounded slot engine, original audible game, installed and background host qualification (AUD-01..15, with recorded overrides) — v1.3
 
+- ✓ Provisional profile 6 contract, profile-4 cycle-tuple policy, and unchanged profiles 1–5 classification/results — Phase 20; software evidence only, with interrupts and timing unavailable.
+- ✓ Pure SH-2 decoder and mutation-checked agreement with pinned `objdump` for all 65,536 words — Phase 20; instruction execution remains gated to the existing forms.
+- ✓ Reproducible test-only SH-2 compiler path, host-sanitized kernel vectors, and bounded missing-tool refusal — Phase 20; compiler and guest artifacts are not shipped.
+- ✓ Seven comparison kernels with recorded profile-6 first failures — Phase 20; these are core observations, not correctness or hardware oracles.
+
 ### Active
 
-v1.4 requirements are in [REQUIREMENTS.md](REQUIREMENTS.md). v1.3 AUD-01..15 are validated and [archived](milestones/v1.3-REQUIREMENTS.md).
+Remaining v1.4 requirements are in [REQUIREMENTS.md](REQUIREMENTS.md). v1.3 AUD-01..15 are validated and [archived](milestones/v1.3-REQUIREMENTS.md).
 
 ### Future Direction
 
@@ -163,8 +168,16 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 | Installed evidence ownership | One copied Release project and one fixture-owned observation with fresh digests | v1.1 verified; metadata template and actual Config/Targets bound; no stable ABI claim |
 | Direct-load pad protocol | Documented byte-wide SMPC view, peripheral-only INTBACK and issue snapshot/next-tick completion | Phase 8 verified through public and installed consumers; terminal-time admission independently corrected |
 | Local Phase 1 commits on main | Owner explicitly approved reviewed source and remaining local closeout after automatic review stop | Accepted for this scope; no push/publication authorization |
+| Phase 20 CPU seam and independent oracles | Keep the new CPU profile provisional and verify behavior against pinned decode, compiled-C results and pre-change observations | CPU-01, CPU-02, ORC-01 and ORC-02 validated; headless records are non-canonical and do not establish hardware behavior |
+| Portable SH-2 sign extension | Avoid implementation-defined conversion while keeping the decoder arithmetic bounded to its masked fields | Phase 20 uses branchless signed subtraction for 8-bit and 12-bit fields; code review and sanitizer checks pass |
 
 ## Current State
+
+v1.4 remains an active local engineering milestone. Phase 20 is complete with
+CPU-01, CPU-02, ORC-01 and ORC-02 validated; the independent security record
+has zero open threats. Phase 21 is next. The latest plain and sanitized gates
+are headless, non-canonical checks; normal firmware/CD boot, Saturn hardware
+behavior, interrupts, and canonical native results remain unqualified.
 
 v1.2 is verified local engineering work: four phases, nine plans and 22 task elements satisfy all 18 requirements, all four current goals, three integration links and five end-to-end flows. Current native/sanitizer canonical checks passed 37.726056/50.373188 seconds under unchanged limits. Source, installed public header/archive, original fixtures and software captures have exact current identities; normalized observations survive ignored build replacement. Independent code/visual/integration reviews are clean and planned security mitigations are closed.
 
@@ -175,4 +188,4 @@ The canonical C17 machine remains separate from host clocks/files/input mapping/
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-12-01 at v1.4 milestone start*
+*Last updated: 2026-12-04 after Phase 20*

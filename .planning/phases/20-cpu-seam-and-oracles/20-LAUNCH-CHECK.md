@@ -162,3 +162,43 @@ The plain evidence SHA-256 is `a5e8530d4c84dd7aa48212ba311dcfc4bc48733d2059d68d4
 Initial post-audit failures were diagnosed and fixed before this recheck: the mutation build lacked the source include path, the sweep runner check used the source filename instead of the CMake target name, the kernel self-test had an out-of-scope helper, the assembler path used a tuple instead of its path member, and the illegal-slot mutation removed BRA although the contract varies BT in the slot. The final mutation now requires the baseline to pass and the mutant to exit 1 on the exact `branch_in_slot` assertion. Tool-path controls now reject intermediate symlinks, verified modes pin their committed inputs, output checks cover repository ancestors, and host-run wrappers pass only `LC_ALL=C`.
 
 Still unobserved: behavior under real host-load variation, native timing, hardware behavior, and canonical sanitizer wall time. These checks establish only the named local headless observations.
+
+### Post-review source recheck (`edc86ac`)
+
+The code review fixes were committed as `de73f02` (validate the first-failure
+classification claim), `8fa9f4b` (remove implementation-defined sign
+conversion), and `edc86ac` (use branchless, bounded sign extension). The
+post-fix code review is clean. The focused security recheck at `edc86ac`
+confirmed zero open threats across all 32 rows.
+
+The first portable decoder form used a conditional magnitude conversion. Its
+sanitized `original_graphics_game_contract` crossed the existing 10-second
+child deadline at 10.14 seconds, including one isolated run. To distinguish a
+decoder cost from host variation, the same single headless-sanitized CTest was
+built from pre-fix source `7ef8ba1` and run with the same generated fixture; it
+passed in 9.92 seconds. No fixture, timeout, or budget was changed. Commit
+`edc86ac` replaced the conditional with a defined, branchless subtraction over
+the masked 8-bit and 12-bit fields. The final full sanitizer run passed the
+graphics contract; no CTest timeout was changed.
+
+| Final run | Result | Tests | Total / CTest | Configure / build | Parallel | Load before → after (1m) |
+|---|---|---:|---|---|---:|---|
+| Plain `./scripts/check.sh --headless` | pass, non-canonical | 40 | 8.465 / 5.049 s | 0.294 / 3.070 s | 4 | 12.39 → 13.80 |
+| Sanitized `./scripts/check.sh --headless --sanitize` | pass, non-canonical | 40 | 20.611 / 16.662 s | 0.295 / 3.604 s | 4 | 12.97 → 17.19 |
+
+Both CTest reports contain 40 tests with zero failures and zero skips. Both
+records omit the seven native and installed names listed in the preceding
+recheck; AppKit and native tests were OFF and fixture setup was excluded. The
+final QUAL-01 comparison matched all five guests at `edc86ac` and is retained
+in `20-QUAL01-RECHECK.json`. The final check evidence hashes are:
+
+- Plain evidence `9860954e8947d42fb3cc5691ab96c3201ed8483688020a0ae97bb193710d387f`;
+  JUnit `5d57cc289c01d5167e981be29ab273a21ba166b33cf110995a9b8e88699faa21`.
+- Sanitized evidence `6f520301b6cc567c29697eea3a6380eeeef0b6803f3035e629045c37dc49c1bd`;
+  JUnit `96b7bb16fcd9b55a8aaca3e1310b66418570506f96c3c636794f33bbaa8ed369`.
+- QUAL-01 recheck `9f5a61d214c7b80ed6ee69e849253029dd402e1ef1a9511622334316d84ddd7d`.
+
+The final five sanitized CPU checks total 6.544 seconds, or 7.577 seconds with
+the wrapped direct-load contract. Their projection is 50.957 seconds against
+the unchanged 58-second limit. The headless records are non-canonical; they do
+not establish native, canonical sanitizer, hardware, or performance behavior.

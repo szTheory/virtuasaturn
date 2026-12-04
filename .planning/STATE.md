@@ -2,39 +2,39 @@
 gsd_state_version: "1.0"
 milestone: v1.4
 milestone_name: SH-2 instruction set
-current_phase: 20
-current_phase_name: CPU seam and oracles
-status: executing
-stopped_at: "Plan 20-08 completed; waiting for owner disposition of the stale tracked handoff privacy finding before Phase 20 closeout"
-last_updated: "2026-12-04T19:21:36Z"
+current_phase: 21
+current_phase_name: Non-control instructions
+status: planning
+stopped_at: Phase 20 complete; Phase 21 discussion and research next
+last_updated: "2026-12-04T20:59:28Z"
 last_activity: 2026-12-04
-last_activity_desc: Phase 20 headless gates passed, budget GO recorded, independent audit completed
-state_head: d2d85e83ae7d12009d2e29e73edfdde5019b70cd
+last_activity_desc: Phase 20 closeout records completed; Phase 21 discussion next
+state_head: edc86acb2a03123009a0089112ef463793073435
 progress:
   total_phases: 5
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 17
   completed_plans: 17
-  percent: 20
+  percent: 40
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [archived v1.3 requirements](milestones/v1.3-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
+See [PROJECT.md](PROJECT.md) (updated 2026-12-04), [roadmap](ROADMAP.md), [archived v1.3 requirements](milestones/v1.3-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 20 — CPU seam and oracles
+**Current focus:** Phase 21 — Non-control instructions
 
 ## Current Position
 
-Phase: 20 (CPU seam and oracles) — EXECUTING
-Plan: 10 of 10 — 20-08 complete
-Status: Phase 20 closeout pending owner disposition of one medium privacy finding
-Last activity: 2026-12-04 — headless gates passed; measured GO and independent security audit recorded
+Phase: 21 — Non-control instructions
+Plan: Not started
+Status: Ready to discuss and plan
+Last activity: 2026-12-04 — Phase 20 complete, transitioned to Phase 21
 
-Progress: [██░░░░░░░░] 20%
+Progress: [████░░░░░░] 40%
 
 ## Boundaries
 
@@ -45,9 +45,9 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 - Owner approved the v1.4 scope and roadmap on 2026-12-01: CPU route, test-only SH-2 compiler (trial passed) and headless-default check ([AUTONOMY.md](AUTONOMY.md)). Interrupts are intended next but not approved.
 - The trial compiler and the binutils tree live in ignored `build/` directories; a cleanup removes them. Rebuild steps: [COMPILER-TRIAL.md](research/v1.4-scope/COMPILER-TRIAL.md).
 - Order: floor (19), seam and oracles (20), non-control forms (21), branches and exceptions (22), proof and qualification (23). Kernels and native results come before the instructions; ORC-03/04 close in Phase 22.
-- Until Phase 19 replaces it, `workflow.test_command` is a name-based headless exclusion list. Never run `scripts/check.sh` without its headless mode (not yet added) or `ctest` on AppKit-ON trees; review new check or consumer paths for native launches before first execution.
+- The automatic test gate is `./scripts/check.sh --headless`; a bare macOS check refuses, native tests register only with `VS_ENABLE_NATIVE_TESTS=ON` (default OFF), and new launch/selection paths must be reviewed before first execution.
 - Phase 20 captures the pre-change classification table and throughput baseline before the CPU moves, and ends with a measured check-time and size go/no-go.
-- Phase 20 final headless and sanitized gates passed with 40 checks each; the measured budget verdict is GO. The independent audit found no open high-severity threat; T-20-27 remains a medium privacy finding for a superseded tracked session handoff pending owner disposition ([20-SECURITY.md](phases/20-cpu-seam-and-oracles/20-SECURITY.md)).
+- Phase 20 is complete (10/10 plans). CPU-01, CPU-02, ORC-01 and ORC-02 are validated; final plain and sanitized headless gates passed 40 checks each, all five QUAL-01 guests match the retained baseline, and the independent security audit has zero open threats. T-20-27 is closed after the approved handoff deletion and checkpoint cleanup ([Phase 20 verification](phases/20-cpu-seam-and-oracles/20-VERIFICATION.md), [security](phases/20-cpu-seam-and-oracles/20-SECURITY.md)).
 - Last measured budgets: sanitizer 43.38 of 58 s, installed consumer 32.26 of 40 s (above 36 s goes to the owner), copy headroom 1,866 B, builder 63,003 of 65,536 B.
 - Every phase needs an explicit security audit step. Carried debt is fixed in Phase 19, folded into a later change or accepted with triggers ([DEBT-VERIFICATION.md](research/v1.4-scope/DEBT-VERIFICATION.md)).
 - Native authority is not granted; ask only in Phase 23 on frozen sources with full terms. Delegated or unclear means headless-only.
@@ -57,12 +57,12 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Next Action
 
-Resolve T-20-27 by approving removal of the superseded tracked handoff or keeping the phase open; then complete Phase 20 verification and continue v1.4 at Phase 21.
+Continue v1.4 at Phase 21 with source-backed discussion and research for the approved non-control instruction scope. Keep all checks headless; no native authority has been granted.
 
 ## Session Continuity
 
-**Last session:** 2026-12-04T19:21:36Z
-**Stopped at:** Waiting for owner disposition of T-20-27, a medium privacy finding in the superseded tracked GSD handoff
+**Last session:** 2026-12-04T20:59:28Z
+**Stopped at:** Phase 20 closeout complete; Phase 21 discussion and research next
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -191,10 +191,12 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 20]: 20-09: gating kept as sh2_form_enabled switch (23 forms) separate from dispatch; illegal-slot rule is outside what the NOP-slot classification sweep can detect
 - [Phase 20]: 20-06: profile 6 admits CYCA0L 4444, CYCA0U FFFF, CYCB0L/U FFFF (Result A, primary VDP2 manual re-read); bank B cycle registers writable for profile 6 only; profiles 3-5 keep 44EF/FFFF
 - [Phase 20]: 20-07: runner path rule is an exact match of the two headless trees; all five new TIMEOUTs are the 10 s minimum
+- [Phase 20]: decoder sign extension uses branchless bounded subtraction; all three call sites mask 8-bit or 12-bit fields
+- [Phase 20]: first-failure classification claims are checked against both pinned profile 4 hashes and the supported equality statement; verification does not rerun the sweep
 
 ### Blockers
 None
 
 ## Operator Next Steps
 
-- Review and approve the v1.4 roadmap, then run /gsd-discuss-phase 19
+- Continue the approved v1.4 milestone with Phase 21 discussion and source research.

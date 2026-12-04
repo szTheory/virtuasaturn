@@ -1580,3 +1580,27 @@ These measurements do not establish a speed improvement. The checks are
 non-canonical proxies; no native or hardware evidence was collected. Normal
 firmware, retail CD boot, hardware timing, and behavior under varying host load
 remain unqualified.
+
+### Final post-review source recheck (2026-12-04)
+
+After the source review, the first-failure reader began validating its recorded
+classification claim against the pinned profile 4 baseline, and SH-2 sign
+extension was made portable for the masked 8-bit and 12-bit fields used by the
+decoder. The follow-up source review is clean at `edc86ac`. Both final headless
+checks pass all 40 selected tests with zero failures or skips:
+
+| Mode | Result | Selected tests | Total / CTest | Configure / build | Host load before → after (1 minute) | Parallel |
+| ---- | ------ | -------------- | ------------- | ----------------- | ----------------------------------- | -------- |
+| `./scripts/check.sh --headless` | Pass, non-canonical | 40 | 8.465 / 5.049 s | 0.294 / 3.070 s | 12.39 → 13.80 | 4 |
+| `./scripts/check.sh --headless --sanitize` | Pass, non-canonical | 40 | 20.611 / 16.662 s | 0.295 / 3.604 s | 12.97 → 17.19 | 4 |
+
+Both records omit the same seven native and installed-route checks listed in
+the earlier recheck. The final QUAL-01 run matched all five guests against the
+retained baseline at `edc86ac`; its output digests, counts and source hashes are
+in [the recheck record](../.planning/phases/20-cpu-seam-and-oracles/20-QUAL01-RECHECK.json).
+The five sanitized CPU checks total 6.544 s; including the wrapped direct-load
+contract gives 7.577 s and a projected 50.957 s against the unchanged 58 s
+canonical sanitizer limit. No timeout, launch route, or test selection changed.
+
+These are local headless observations. Native and canonical sanitizer behavior,
+hardware accuracy, and performance under other host loads remain unobserved.

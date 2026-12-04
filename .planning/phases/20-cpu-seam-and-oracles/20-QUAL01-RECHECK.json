@@ -1,0 +1,128 @@
+{
+  "baseline_record": "tests/fixtures/cpu-baseline/qual01-baseline.json",
+  "baseline_record_sha256": "036f481649710e4b09257a61b08978f0a94bf688a06cdd5df5209a3438f5ef53",
+  "build_tree": "build/headless",
+  "capture_script_sha256": "a285ed165467c9fdb2c2c754acbcc785dc2c406aa26f06e13de44f6bb06c05f8",
+  "comparison_fields": [
+    "image_sha256",
+    "stop_reason",
+    "fault_kind",
+    "total_ticks",
+    "total_instructions",
+    "video_sha256",
+    "pcm_sha256",
+    "wram_sha256"
+  ],
+  "guests": {
+    "audio-four-cell-game": {
+      "comparison": "match",
+      "fields": {
+        "fault_kind": 0,
+        "image_sha256": "0fad450bc8dd9e90bd0aa6d5286a3db01edf69e2e4c2b76e58a460c36d05fa42",
+        "pcm_sha256": "13aea96040f2133033d103008d5d96cfe98b3361f7202d77bea97b2424a7a6cd",
+        "stop_reason": "budget_exhausted",
+        "total_instructions": 256000000,
+        "total_ticks": 256000000,
+        "video_sha256": "aefd28ed937372b654dc4524eb43167eae02304cb780b6bcb72378b2fa610896",
+        "wram_sha256": "1648109603e9bcc5c6d359911f432f95f0f6ed4cd049cc1a16f3bed6a56e5821"
+      },
+      "image_sha256": "0fad450bc8dd9e90bd0aa6d5286a3db01edf69e2e4c2b76e58a460c36d05fa42",
+      "profile": 5,
+      "runs_observed": 1
+    },
+    "original-four-cell-graphics": {
+      "comparison": "match",
+      "fields": {
+        "fault_kind": 0,
+        "image_sha256": "e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add",
+        "pcm_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stop_reason": "budget_exhausted",
+        "total_instructions": 256000000,
+        "total_ticks": 256000000,
+        "video_sha256": "aefd28ed937372b654dc4524eb43167eae02304cb780b6bcb72378b2fa610896",
+        "wram_sha256": "1d29c4fa3130dd62c9a6212614d02f346b985467b4cc5fdab697729806b64910"
+      },
+      "image_sha256": "e4a06e5a968a52aacb1048dd8f94d712db0e6c6ceb3d215b4ccda42f204c3add",
+      "profile": 4,
+      "runs_observed": 1
+    },
+    "original-game": {
+      "comparison": "match",
+      "fields": {
+        "fault_kind": 0,
+        "image_sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d",
+        "pcm_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stop_reason": "budget_exhausted",
+        "total_instructions": 64000000,
+        "total_ticks": 64000000,
+        "video_sha256": "5893203d44122a4203acfd97feda2412b225fe22c014ac3fcbca0a7f0db0018d",
+        "wram_sha256": "33c68a2b345b03672853e8ef317e12bf0c354c74532884e398fb37cb7d92c0e2"
+      },
+      "image_sha256": "00c617f02130ce4692f3f57f575ea4e8210cd9d31309b5d46aac1ef9b972c63d",
+      "profile": 3,
+      "runs_observed": 1
+    },
+    "sh2-tracer": {
+      "comparison": "match",
+      "fields": {
+        "fault_kind": 0,
+        "image_sha256": "80482798a2680b99d02015267fb699be1138410a5f67f0ea7de148922a61b37c",
+        "pcm_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stop_reason": "waiting_for_interrupt",
+        "total_instructions": 94,
+        "total_ticks": 94,
+        "video_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "wram_sha256": "82d233944b954f3ed4e7e8312b6e680463167860c1f8af24514305c63900d01f"
+      },
+      "image_sha256": "80482798a2680b99d02015267fb699be1138410a5f67f0ea7de148922a61b37c",
+      "profile": 3,
+      "runs_observed": 1
+    },
+    "vdp2-frame": {
+      "comparison": "match",
+      "fields": {
+        "fault_kind": 0,
+        "image_sha256": "4be6123e77e1be957a0d383820275c948fe3f74b4f4eb84471a171f7218c7719",
+        "pcm_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stop_reason": "budget_exhausted",
+        "total_instructions": 64000000,
+        "total_ticks": 64000000,
+        "video_sha256": "44254e3004b5f55af2e9620b6fe64811a0166da7f2c88b21330b975ea605442c",
+        "wram_sha256": "5a288e2e23799c48296f3ec041324e2e97eba16687ed6fe2588af1fbb0362f00"
+      },
+      "image_sha256": "4be6123e77e1be957a0d383820275c948fe3f74b4f4eb84471a171f7218c7719",
+      "profile": 3,
+      "runs_observed": 1
+    }
+  },
+  "limits": [
+    "Headless host execution only; canonical false.",
+    "Guest-output parity against the committed pre-move record does not establish Saturn hardware truth.",
+    "Elapsed time is not a performance claim."
+  ],
+  "mode": "headless-noncanonical",
+  "post_fix_review_commit": "edc86acb2a03123009a0089112ef463793073435",
+  "recorded_at_utc": "2026-12-04T20:36:52Z",
+  "result": "match",
+  "reviewed_source_commit": "7ef8ba1bd279a0dba9ea2141b984fc6b9862e05c",
+  "run_command": [
+    "qual01",
+    "--compare",
+    "tests/fixtures/cpu-baseline/qual01-baseline.json",
+    "--tree",
+    "build/headless",
+    "--runs",
+    "1",
+    "--deadline-s",
+    "120"
+  ],
+  "run_head": "edc86acb2a03123009a0089112ef463793073435",
+  "schema_version": 1,
+  "source_files_sha256": {
+    "src/core.c": "2235b2fc4ae91a990da5f1a243c915897c35d06de25877c871ae74e06ffc5a0f",
+    "src/headless.c": "66a70739389ff45cec707c7292bf5881216e051f1a9218f526daca840666afdb",
+    "src/scsp.c": "619b9b828d42e918c3962a24c852ead895ccaa0b617413dbdeef25cafd4c10ba",
+    "src/sh2.c": "273c8bad58f2ee1b0f24c17b73cbace4b99a968de0126c3630eb02520e8f8f36",
+    "src/sh2_decode.c": "3f18633d9dd3d544bef8978026cb4d480b2a1140b63636c9579010052fb37c8c"
+  }
+}

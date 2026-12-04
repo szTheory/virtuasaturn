@@ -1,9 +1,9 @@
 ---
 phase: "20"
 slug: "cpu-seam-and-oracles"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-01"
 ---
 
@@ -59,9 +59,9 @@ Filled in by the planner (plans 20-01 to 20-10; waves: 1 = 01, 02; 2 = 03, 04; 3
 
 ## Wave 0 Requirements
 
-- [ ] Pre-change capture scripts and classification driver (before any CPU code moves), and the static no-launch guard for the new tools: plan 20-02
-- [ ] Kernel recipe skeleton and compiler-incomplete exit (77) path: plan 20-04 (completed for all seven kernels in plan 20-10)
-- [ ] Independent launch review of WR-01 and the new CTest registrations before first run: plan 20-07 Task 3 (single batched review, recorded deviation from D-15 timing)
+- [x] Pre-change capture scripts and classification driver (before any CPU code moves), and the static no-launch guard for the new tools: plan 20-02
+- [x] Kernel recipe skeleton and compiler-incomplete exit (77) path: plan 20-04 (completed for all seven kernels in plan 20-10)
+- [x] Independent launch review of WR-01 and the new CTest registrations before first run: plan 20-07 Task 3 (single batched review, recorded deviation from D-15 timing)
 
 ---
 
@@ -73,11 +73,19 @@ All phase behaviors have automated verification. Native evidence is not authoriz
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 60s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have automated verify steps or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references; no requirement-to-test gaps were found
+- [x] No watch-mode flags
+- [x] Feedback latency < 60s for the mapped task checks
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-04; no validation gaps found and no additional test files were needed.
+
+## Validation Audit 2026-12-04
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |

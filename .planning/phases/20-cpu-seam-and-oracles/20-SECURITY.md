@@ -1,11 +1,11 @@
 ---
 phase: "20"
 slug: "cpu-seam-and-oracles"
-status: audited
+status: verified
 threats_open: 0
 asvs_level: 1
 created: "2026-12-04"
-audited_source: "7ef8ba1bd279a0dba9ea2141b984fc6b9862e05c"
+audited_source: "edc86acb2a03123009a0089112ef463793073435"
 audited_docs: "0e187d15c4b009a537b7908893e9d729256a5608"
 ---
 
@@ -13,20 +13,33 @@ audited_docs: "0e187d15c4b009a537b7908893e9d729256a5608"
 
 An independent `gsd-security-auditor` agent reviewed the Phase 20 source at
 `7ef8ba1bd279a0dba9ea2141b984fc6b9862e05c` and the documentation at
-`0e187d15c4b009a537b7908893e9d729256a5608`. The audited scope is
-`2674279..0e187d15`; implementation code is unchanged after `7ef8ba1`. The
-auditor did not write or execute a Phase 20 plan. It inspected source, Git
-history, and retained records only; it ran no build, test, check script, CTest,
-installed route, launch script, CMake command, or binary.
+`0e187d15c4b009a537b7908893e9d729256a5608`. The initial audited scope is
+`2674279..0e187d15`. The auditor did not write or execute a Phase 20 plan. It
+inspected source, Git history, and retained records only; it ran no build, test,
+check script, CTest, installed route, launch script, CMake command, or binary.
 
-The audit found no open high-severity threat. T-20-27 remains open at medium
-severity because a superseded tracked GSD handoff contains a private session
-identifier and runtime agent identifier. It is below the configured block
-threshold, but it conflicts with the workspace privacy rule and needs owner
-disposition before this phase is represented as fully closed. The auditor
+The audit found no open threat at any severity. Its final T-20-27 follow-up
+against `4638129` confirmed the superseded handoff was deleted and the paired
+checkpoint retained only a generic session-scoped note. Neither private
+identifier remains in the tracked Phase 20 planning files. The auditor also
 matched the retained plain and sanitized evidence hashes, mutation-wrapper
 identity, and original first-failure record hash. Each retained gate ran 40
 headless checks with no failures or skips.
+
+## Post-fix security recheck
+
+The same independent auditor performed a focused read-only recheck at
+`edc86acb2a03123009a0089112ef463793073435` after fixes `de73f02`, `8fa9f4b`,
+and `edc86ac`. It confirmed **zero open threats**. The classification reader
+requires exactly the expected fields, validates both hashes against the pinned
+profile 4 baseline, and rejects an altered statement or extra field; it does
+not rerun the profile 6 sweep. The decoder sign extension operates only on
+masked 8-bit or 12-bit fields and uses defined signed arithmetic. No new launch
+site, executable admission rule, CTest selection, or timeout was added. Both
+retained headless gates match the changed source hashes and passed all 40 checks
+with zero failures or skips. The five sanitized CPU checks total 6.544 seconds,
+or 7.577 seconds with the wrapped direct-load contract, projecting 50.957
+seconds against the unchanged 58-second limit.
 
 ## Trust Boundaries
 
@@ -51,7 +64,7 @@ headless checks with no failures or skips.
 | T-20-06 | Medium | mitigate | closed | Output-path checks now walk from the repository root through `tests`, `tests/fixtures`, and descendants. Only admitted build and fixture roots are used; C writers refuse leaf symlinks and launches use argv lists. `scripts/capture_cpu_baseline.py:80–110,155–174,444–455`; `tests/cpu_classify_public.c:22–33,94–104`; `tests/cpu_throughput_public.c:27–38,65–75`. |
 | T-20-07 | Medium | mitigate | closed | The parser checks the exact header, 65,536 sequential rows, and full-mode counts. Reads are bounded, file size is limited, opens refuse symlinks, and child deadlines remain enforced. Tool output is parsed as data. `tests/sh2_decode_oracle.py:38–55,169–223,259–298,359–365,406–429`. |
 | T-20-08 | High | mitigate | closed | `objdump` admission walks every path component, including `binutils`, before checking size, digest, and version. Minimal child environments are used; identity and location failures return 77. A scratch control exercises the intermediate symlink case. `tests/sh2_decode_oracle.py:122–152,203–249,393,461–464`; `scripts/sh2_admission.py:93–104`. |
-| T-20-09 | Medium | mitigate | closed | Decoder behavior uses masked switches, with execution switching on decoded forms; there is no opcode-indexed table. The retained sanitized oracle swept all 65,536 words. `src/sh2_decode.c:12–19,62–455`; `src/sh2.c:150–155`; `build/headless-sanitize/headless-ctest.xml:371–377`. |
+| T-20-09 | Medium | mitigate | closed | Decoder behavior uses masked switches, with execution switching on decoded forms; there is no opcode-indexed table. Sign extension accepts only masked 8-bit or 12-bit fields and avoids out-of-range signed conversion. The retained sanitized oracle swept all 65,536 words. `src/sh2_decode.c:12–19,22–26,59–62,62–455`; `src/sh2.c:150–155`; `build/headless-sanitize/headless-ctest.xml:371–377`. |
 | T-20-10 | Medium | mitigate | closed | CMake requires exactly one decoder mutation anchor. The oracle requires `decode_mismatch` and fails if the mutant passes; a scratch zero-anchor control and retained oracle results corroborate the control. `CMakeLists.txt:660–677`; `tests/sh2_decode_oracle.py:432–444`; `20-03-SUMMARY.md:59–61`; `build/headless/headless-ctest.xml:371–377`. |
 | T-20-11 | High | mitigate | closed | Compiler and assembler path components, size, digest, and version are checked. Production verify and record modes require committed provenance and vector paths; self-tests cover digest drift and overrides. Source archive, local-measurement wording, and unknown GMP/MPFR/MPC provenance are retained. `scripts/build_sh2_kernels.py:170–195,334–412,1113–1128,1311–1320,1480–1507`; `tests/kernels/provenance.json:5–22,309–344`; `tests/kernels/README.md:13–15`. |
 | T-20-12 | Medium | mitigate | closed | No `.bin`, `.elf`, `.a`, or `.o` kernel artifact is tracked. Install and copy rules exclude Phase 20 kernel products; the kernel README records the libgcc restriction and requires review before committing a linked image. `CMakeLists.txt:50–61`; `tests/installed_consumer.py:28–53`; `tests/kernels/README.md:60–77`. |
@@ -64,12 +77,12 @@ headless checks with no failures or skips.
 | T-20-19 | High | mitigate | closed | Profile 6 admits the derived `4444/FFFF/FFFF/FFFF` bitmap tuple. Profiles 3–5 retain `44EF/FFFF`. Public tests check admission and typed refusal. `docs/qualification.md:1490–1506`; `src/core.c:330–377,1093–1096,1113–1115`; `tests/profile6_contract.c:247–274`. |
 | T-20-20 | Medium | mitigate | closed | Profile 6 is provisional and hardware-unqualified; its public contract states audio, interrupts, and hardware timing are unavailable. `src/core.c:103–118,551–557,601–630`; `tests/profile6_contract.c:35–47`. |
 | T-20-21 | Medium | mitigate | closed | The common graphics predicate includes profile 6. Contracts cover graphics work, video, and audio refusal. The final 65,536-word classification matches profile 4 after normalizing the label. `src/core.c:108–124,590–598`; `tests/profile6_contract.c:49–70,124–145`; `scripts/capture_cpu_baseline.py:254–272,334–337`; `20-LAUNCH-CHECK.md:138`. |
-| T-20-22 | Medium | mitigate | closed | The first-failure destination is fixed and exclusively created; clean outcomes, symlink components, and overwrite attempts are refused. The record retains its original commit/hash and pinned outcomes; current runs matched its digests and outcomes. `scripts/build_sh2_kernels.py:636–722,770–783,939–975,1490–1493`; `20-FIRST-FAILING-RUNS.json:2–25,143`; `20-LAUNCH-CHECK.md:66–74,138,160`; `build/headless-sanitize/headless-ctest.xml:383–387`. |
+| T-20-22 | Medium | mitigate | closed | The first-failure destination is fixed and exclusively created; clean outcomes, symlink components, and overwrite attempts are refused. The reader requires exactly the expected classification fields and validates both digests against the pinned profile 4 baseline plus the supported equality statement. Negative controls reject changed digests, wrong types, altered statements, and extra fields. The original record and baseline remain unchanged; verification does not rerun the profile 6 sweep. `scripts/build_sh2_kernels.py:636–722,757–801,939–975,1338–1357,1490–1493`; `20-FIRST-FAILING-RUNS.json:2–25,143`; `20-LAUNCH-CHECK.md:66–74,138,160`; `build/headless-sanitize/headless-ctest.xml:383–387`. |
 | T-20-23 | High | mitigate | closed | Exit 77 is a CTest skip, and the gate rejects skipped JUnit rows. Scratch controls cover both named oracles; retained final JUnit records show execution. `CMakeLists.txt:698–718`; `scripts/check.py:134–139,396`; `tests/qualification_evidence_contract.py:864–874`; `20-LAUNCH-CHECK.md:116,160`. |
 | T-20-24 | High | mitigate | closed | Reviewed CMake commands select fixed headless targets. Wrappers check executable names, real build paths, and OFF cache settings; kernel runners are limited to two headless paths. WR-01, fixture exclusion, compiler admission, and the static guard remain in place. `CMakeLists.txt:413–425,685–718`; `scripts/check.py:44–64,197–230,345–368`; `scripts/build_sh2_kernels.py:588–597,786–843`; `tests/sh2_decode_oracle.py:101–119,154–166,390–401`; `tests/cpu_classification_contract.py:146–178`; `tests/illegal_slot_mutation_contract.py:89–101`; `tests/launch_guard_scan.py:15–18,67–94`; `20-LAUNCH-CHECK.md:60–64`. |
-| T-20-25 | High | mitigate | closed | The five new sanitized tests total 4.400 seconds, or 5.067 seconds including the full wrapped delay-slot contract. Projection is 48.447 seconds against the unchanged 58-second limit. Historical installed-route proxies are labeled as such; deadlines, copy caps, and builder size are unchanged. `docs/qualification.md:1532–1568`; `20-LAUNCH-CHECK.md:140–160`; `scripts/check.py:59–62`; `tests/installed_consumer.py:25–26`. |
+| T-20-25 | High | mitigate | closed | The five sanitized CPU checks total 6.544 seconds, or 7.577 seconds including the wrapped direct-load contract. Projection is 50.957 seconds against the unchanged 58-second limit. Historical installed-route proxies are labeled as such; deadlines, copy caps, and builder size are unchanged. `docs/qualification.md:1532–1568`; `20-LAUNCH-CHECK.md:140–160`; `scripts/check.py:59–62`; `tests/installed_consumer.py:25–26`. |
 | T-20-26 | High | mitigate | closed | The review is independent of implementation, pins source and documentation commits, and states read-only limits. The orchestrator writes this record. `20-08-PLAN.md:83,159–184`. |
-| T-20-27 | Medium | mitigate | open | Prior home-path findings are cleared, and the audited diff has no tracked kernel binary, retail media, or manual text scan. A superseded GSD runtime handoff remains tracked and contains private session and runtime-agent identifiers. Its removal or sanitization is pending owner disposition because the resume workflow prohibits automatically removing another session’s handoff. `20-LAUNCH-CHECK.md:31–35`; `docs/qualification.md:1439–1506`; tracked handoff: `.planning/HANDOFF.<session-id>.json:4,47`. |
+| T-20-27 | Medium | mitigate | closed | Prior home-path findings are cleared; the user-approved cleanup deletes the superseded runtime handoff (`221332a`) and replaces the paired checkpoint's runtime agent ID with a generic session-scoped note (`4638129`). A final independent T-20-27 recheck against committed HEAD found neither identifier in tracked Phase 20 planning files. No tracked kernel binary, retail media, or manual text scan was found. `20-LAUNCH-CHECK.md:31–35`; `docs/qualification.md:1439–1506`; `.planning/phases/20-cpu-seam-and-oracles/.continue-here.md:65`. |
 | T-20-28 | Medium | mitigate | closed | At most four workers run, with distinct output directories per optimization and kernel. Child time and captured output are bounded. `scripts/build_sh2_kernels.py:89–92,135,253–299,508–532,552–558`. |
 | T-20-29 | High | mitigate | closed | The host probe uses halting sanitizer flags and requires a nonzero result, report, and no post-overflow marker. Regeneration compares O0 and O2 before writing vectors. `scripts/build_sh2_kernels.py:133–142,535–550,999–1013,1073–1076`; `tests/kernels/probe/ub_probe.c:14–26`. |
 | T-20-30 | High | mitigate | closed | The full sweep leaves a NOP delay slot. The focused mutation removes `BT` from the slot rule and requires the unmodified contract to pass, then the mutant to fail with the exact `branch_in_slot` assertion. Both retained JUnit files show success. `20-09-SUMMARY.md:72–79,105–107`; `tests/direct_load_contract.c:467–468,492–495`; `tests/illegal_slot_mutation_contract.py:16,100–134`; both `build/headless*/headless-ctest.xml:244–247`. |
@@ -94,8 +107,9 @@ sanitizer timing, console behavior, hardware behavior, and performance under
 other host loads remain unobserved. A comparison with another emulator is not
 independent hardware truth.
 
-| Audit Date | Threat Rows | Closed | Accepted-with-Trigger | Open Below High Threshold | Run By |
-|------------|-------------|--------|----------------------|--------------------------|--------|
-| 2026-12-04 | 32 | 29 | 2 | 1 | Independent `gsd-security-auditor`, read-only verify-time checkpoint |
+| Audit Date | Threat Rows | Closed | Accepted-with-Trigger | Open | Run By |
+|------------|-------------|--------|----------------------|------|--------|
+| 2026-12-04 | 32 | 30 | 2 | 0 | Independent `gsd-security-auditor`, read-only verify-time checkpoint |
+| 2026-12-04 | 32 | 30 | 2 | 0 | Independent `gsd-security-auditor`, focused post-fix recheck at `edc86ac` |
 
-**Approval:** no open high-severity threat. The medium T-20-27 privacy item remains subject to the owner disposition above.
+**Approval:** verified 2026-12-04 (`threats_open: 0`). The original T-20-27 follow-up was read-only against committed HEAD `4638129`; the focused post-fix recheck confirmed that the later source changes leave all 32 threat rows closed or accepted-with-trigger.
