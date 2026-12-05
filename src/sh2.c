@@ -45,6 +45,38 @@ static int64_t sh2_signed_bits48(uint64_t bits)
     return widened;
 }
 
+static uint32_t sh2_div1_step(uint32_t dividend, uint32_t divisor, uint32_t old_t,
+                              uint32_t old_q, uint32_t status_m, uint32_t *new_q_out)
+{
+    uint32_t q = dividend >> 31U;
+    const uint32_t shifted = (dividend << 1U) | old_t;
+    uint32_t result;
+    uint32_t carry_or_borrow;
+
+    if (old_q == 0U) {
+        if (status_m == 0U) {
+            result = shifted - divisor;
+            carry_or_borrow = result > shifted;
+            q = q == 0U ? carry_or_borrow : (carry_or_borrow == 0U);
+        } else {
+            result = shifted + divisor;
+            carry_or_borrow = result < shifted;
+            q = q == 0U ? (carry_or_borrow == 0U) : carry_or_borrow;
+        }
+    } else if (status_m == 0U) {
+        result = shifted + divisor;
+        carry_or_borrow = result < shifted;
+        q = q == 0U ? carry_or_borrow : (carry_or_borrow == 0U);
+    } else {
+        result = shifted - divisor;
+        carry_or_borrow = result > shifted;
+        q = q == 0U ? (carry_or_borrow == 0U) : carry_or_borrow;
+    }
+
+    *new_q_out = q;
+    return result;
+}
+
 static int sh2_signed_ge_u32(uint32_t left, uint32_t right)
 {
     /* Flipping the sign bit maps two's-complement order onto unsigned order. */
@@ -463,6 +495,45 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
         const uint64_t product = (uint64_t)left * (uint64_t)right;
         cpu->mach = (uint32_t)(product >> 32);
         cpu->macl = (uint32_t)product;
+        break;
+    }
+    case VS_SH2_FORM_DIV0U: {
+        const uint32_t preserved = cpu->sr & VS_SH2_SR_WRITABLE &
+                                   ~(VS_SH2_SR_M | VS_SH2_SR_Q | VS_SH2_SR_T);
+        cpu->sr = preserved;
+        break;
+    }
+    case VS_SH2_FORM_DIV0S_RM_RN: {
+        const uint32_t old_rn = cpu->registers[n];
+        const uint32_t old_rm = cpu->registers[m];
+        const uint32_t q = old_rn >> 31U;
+        const uint32_t status_m = old_rm >> 31U;
+        const uint32_t t = q ^ status_m;
+        const uint32_t preserved = cpu->sr & VS_SH2_SR_WRITABLE &
+                                   ~(VS_SH2_SR_M | VS_SH2_SR_Q | VS_SH2_SR_T);
+
+        cpu->sr = preserved | (status_m != 0U ? VS_SH2_SR_M : UINT32_C(0)) |
+                  (q != 0U ? VS_SH2_SR_Q : UINT32_C(0)) |
+                  (t != 0U ? VS_SH2_SR_T : UINT32_C(0));
+        break;
+    }
+    case VS_SH2_FORM_DIV1_RM_RN: {
+        const uint32_t old_rn = cpu->registers[n];
+        const uint32_t old_rm = cpu->registers[m];
+        const uint32_t old_sr = cpu->sr;
+        const uint32_t old_t = (old_sr & VS_SH2_SR_T) != 0U ? UINT32_C(1) : UINT32_C(0);
+        const uint32_t old_q = (old_sr & VS_SH2_SR_Q) != 0U ? UINT32_C(1) : UINT32_C(0);
+        const uint32_t status_m = (old_sr & VS_SH2_SR_M) != 0U ? UINT32_C(1) : UINT32_C(0);
+        uint32_t q;
+        const uint32_t result = sh2_div1_step(old_rn, old_rm, old_t, old_q, status_m, &q);
+        const uint32_t t = q == status_m ? UINT32_C(1) : UINT32_C(0);
+        const uint32_t preserved = old_sr & VS_SH2_SR_WRITABLE &
+                                   ~(VS_SH2_SR_M | VS_SH2_SR_Q | VS_SH2_SR_T);
+
+        cpu->registers[n] = result;
+        cpu->sr = preserved | (status_m != 0U ? VS_SH2_SR_M : UINT32_C(0)) |
+                  (q != 0U ? VS_SH2_SR_Q : UINT32_C(0)) |
+                  (t != 0U ? VS_SH2_SR_T : UINT32_C(0));
         break;
     }
     case VS_SH2_FORM_MAC_W_AT_RM_INC_AT_RN_INC:

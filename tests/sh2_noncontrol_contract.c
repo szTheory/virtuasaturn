@@ -37,6 +37,44 @@ typedef struct {
     int32_t imm;
 } sh2nc_decode_expectation;
 
+typedef struct {
+    const char *name;
+    uint32_t dividend;
+    uint32_t divisor;
+    uint32_t expected_quotient;
+    uint8_t signed_division;
+} sh2nc_division_case;
+
+static const sh2nc_division_case sh2nc_division_cases[] = {
+    {"unsigned zero dividend", UINT32_C(0), UINT32_C(1), UINT32_C(0), UINT8_C(0)},
+    {"unsigned one over maximum", UINT32_C(1), UINT32_MAX, UINT32_C(0), UINT8_C(0)},
+    {"unsigned maximum over one", UINT32_MAX, UINT32_C(1), UINT32_MAX, UINT8_C(0)},
+    {"unsigned maximum over two", UINT32_MAX, UINT32_C(2), UINT32_C(0x7fffffff), UINT8_C(0)},
+    {"unsigned adjacent high words", UINT32_C(0x80000000), UINT32_C(0x80000001),
+     UINT32_C(0), UINT8_C(0)},
+    {"unsigned maximum over high half", UINT32_MAX, UINT32_C(0x80000000), UINT32_C(1),
+     UINT8_C(0)},
+    {"signed 13 over 3", UINT32_C(13), UINT32_C(3), UINT32_C(4), UINT8_C(1)},
+    {"signed 13 over negative 3", UINT32_C(13), UINT32_C(0xfffffffd), UINT32_C(0xfffffffc),
+     UINT8_C(1)},
+    {"signed negative 13 over 3", UINT32_C(0xfffffff3), UINT32_C(3), UINT32_C(0xfffffffc),
+     UINT8_C(1)},
+    {"signed negative 13 over negative 3", UINT32_C(0xfffffff3), UINT32_C(0xfffffffd),
+     UINT32_C(4), UINT8_C(1)},
+    {"signed maximum over one", UINT32_C(0x7fffffff), UINT32_C(1), UINT32_C(0x7fffffff),
+     UINT8_C(1)},
+    {"signed minimum over one", UINT32_C(0x80000000), UINT32_C(1), UINT32_C(0x80000000),
+     UINT8_C(1)},
+    {"signed maximum over negative one", UINT32_C(0x7fffffff), UINT32_MAX,
+     UINT32_C(0x80000001), UINT8_C(1)},
+    {"signed minimum over itself", UINT32_C(0x80000000), UINT32_C(0x80000000),
+     UINT32_C(1), UINT8_C(1)},
+    {"signed negative one over minimum", UINT32_MAX, UINT32_C(0x80000000), UINT32_C(0),
+     UINT8_C(1)},
+    {"signed zero over negative seven", UINT32_C(0), UINT32_C(0xfffffff9), UINT32_C(0),
+     UINT8_C(1)}
+};
+
 static const sh2nc_decode_expectation sh2nc_alu_decode_expectations[] = {
     {UINT16_C(0x0327), VS_SH2_FORM_MUL_L_RM_RN, 3U, 2U, 0},
     {UINT16_C(0x232f), VS_SH2_FORM_MULS_W_RM_RN, 3U, 2U, 0},
@@ -48,6 +86,19 @@ static const sh2nc_decode_expectation sh2nc_alu_decode_expectations[] = {
     {UINT16_C(0x022f), VS_SH2_FORM_MAC_L_AT_RM_INC_AT_RN_INC, 2U, 2U, 0},
     {UINT16_C(0x432f), VS_SH2_FORM_MAC_W_AT_RM_INC_AT_RN_INC, 3U, 2U, 0},
     {UINT16_C(0x422f), VS_SH2_FORM_MAC_W_AT_RM_INC_AT_RN_INC, 2U, 2U, 0},
+    {UINT16_C(0x0019), VS_SH2_FORM_DIV0U, 0U, 1U, 0},
+    {UINT16_C(0x2327), VS_SH2_FORM_DIV0S_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x2107), VS_SH2_FORM_DIV0S_RM_RN, 1U, 0U, 0},
+    {UINT16_C(0x3324), VS_SH2_FORM_DIV1_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x3334), VS_SH2_FORM_DIV1_RM_RN, 3U, 3U, 0},
+    {UINT16_C(0x3104), VS_SH2_FORM_DIV1_RM_RN, 1U, 0U, 0},
+    {UINT16_C(0x6323), VS_SH2_FORM_MOV_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x4224), VS_SH2_FORM_ROTCL_RN, 2U, 2U, 0},
+    {UINT16_C(0x4324), VS_SH2_FORM_ROTCL_RN, 3U, 2U, 0},
+    {UINT16_C(0x311a), VS_SH2_FORM_SUBC_RM_RN, 1U, 1U, 0},
+    {UINT16_C(0x233a), VS_SH2_FORM_XOR_RM_RN, 3U, 3U, 0},
+    {UINT16_C(0x323a), VS_SH2_FORM_SUBC_RM_RN, 2U, 3U, 0},
+    {UINT16_C(0x323e), VS_SH2_FORM_ADDC_RM_RN, 2U, 3U, 0},
     {UINT16_C(0x332e), VS_SH2_FORM_ADDC_RM_RN, 3U, 2U, 0},
     {UINT16_C(0x332f), VS_SH2_FORM_ADDV_RM_RN, 3U, 2U, 0},
     {UINT16_C(0x3328), VS_SH2_FORM_SUB_RM_RN, 3U, 2U, 0},
@@ -351,6 +402,143 @@ done:
     return passed;
 }
 
+static int sh2nc_append_instruction(uint16_t *words, size_t capacity, size_t *count,
+                                   uint16_t word)
+{
+    if (*count >= capacity) return 0;
+    words[*count] = word;
+    *count += 1U;
+    return 1;
+}
+
+static int64_t sh2nc_signed_bits32(uint32_t bits)
+{
+    int64_t value = (int64_t)bits;
+
+    if ((bits & UINT32_C(0x80000000)) != 0U) value -= INT64_C(4294967296);
+    return value;
+}
+
+static int sh2nc_run_division_sequence(const sh2nc_division_case *vector)
+{
+    static const uint16_t signed_prefix[] = {
+        UINT16_C(0x6323), /* MOV R2,R3 */
+        UINT16_C(0x4324), /* ROTCL R3 */
+        UINT16_C(0x311a), /* SUBC R1,R1 */
+        UINT16_C(0x233a), /* XOR R3,R3 */
+        UINT16_C(0x323a), /* SUBC R3,R2 */
+        UINT16_C(0x2107)  /* DIV0S R0,R1 */
+    };
+    const size_t instruction_capacity = 72U;
+    uint16_t words[72];
+    uint8_t image[72U * 2U];
+    size_t word_count = 0U;
+    uint32_t expected_quotient;
+    vs_instance *instance = NULL;
+    vs_advance_result result = {0};
+    int passed = 0;
+
+    if (vector->signed_division != 0U) {
+        const int64_t dividend = sh2nc_signed_bits32(vector->dividend);
+        const int64_t divisor = sh2nc_signed_bits32(vector->divisor);
+
+        if (vector->divisor == UINT32_C(0) ||
+            (vector->dividend == UINT32_C(0x80000000) && vector->divisor == UINT32_MAX)) {
+            (void)fprintf(stderr, "sh2_noncontrol_contract: %s violates the host quotient domain\n",
+                          vector->name);
+            return 0;
+        }
+        expected_quotient = (uint32_t)(dividend / divisor);
+        if (word_count + sizeof signed_prefix / sizeof signed_prefix[0] > instruction_capacity) {
+            return 0;
+        }
+        for (size_t index = 0U; index < sizeof signed_prefix / sizeof signed_prefix[0]; ++index) {
+            if (!sh2nc_append_instruction(words, instruction_capacity, &word_count,
+                                          signed_prefix[index])) return 0;
+        }
+    } else {
+        if (vector->divisor == UINT32_C(0)) {
+            (void)fprintf(stderr, "sh2_noncontrol_contract: %s has a zero unsigned divisor\n",
+                          vector->name);
+            return 0;
+        }
+        expected_quotient = vector->dividend / vector->divisor;
+        if (!sh2nc_append_instruction(words, instruction_capacity, &word_count, UINT16_C(0x0019))) {
+            return 0;
+        }
+    }
+
+    if (expected_quotient != vector->expected_quotient) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s host quotient table mismatch\n",
+                      vector->name);
+        return 0;
+    }
+    for (uint32_t step = 0U; step < UINT32_C(32); ++step) {
+        if (!sh2nc_append_instruction(words, instruction_capacity, &word_count, UINT16_C(0x4224)) ||
+            !sh2nc_append_instruction(words, instruction_capacity, &word_count, UINT16_C(0x3104))) {
+            return 0;
+        }
+    }
+    if (!sh2nc_append_instruction(words, instruction_capacity, &word_count, UINT16_C(0x4224))) {
+        return 0;
+    }
+    if (vector->signed_division != 0U &&
+        !sh2nc_append_instruction(words, instruction_capacity, &word_count, UINT16_C(0x323e))) {
+        return 0;
+    }
+    for (size_t index = 0U; index < word_count; ++index) {
+        image[index * 2U] = (uint8_t)(words[index] >> 8U);
+        image[index * 2U + 1U] = (uint8_t)words[index];
+    }
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s create failed\n", vector->name);
+        goto done;
+    }
+    if (vs_instance_load_direct(instance, image, word_count * 2U, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s load failed\n", vector->name);
+        goto done;
+    }
+    instance->cpus[0].registers[0] = vector->divisor;
+    instance->cpus[0].registers[1] = UINT32_C(0);
+    instance->cpus[0].registers[2] = vector->dividend;
+    instance->cpus[0].registers[3] = UINT32_C(0);
+    instance->cpus[0].sr = UINT32_C(0x000003f2);
+
+    if (vs_instance_advance(instance, (uint64_t)word_count, &result) != VS_OK ||
+        !sh2nc_equal_result_u64(vector->name, "requested_ticks", result.requested_ticks,
+                                (uint64_t)word_count) ||
+        !sh2nc_equal_result_u64(vector->name, "consumed_ticks", result.consumed_ticks,
+                                (uint64_t)word_count) ||
+        !sh2nc_equal_result_u64(vector->name, "consumed_instructions",
+                                result.consumed_instructions, (uint64_t)word_count) ||
+        !sh2nc_equal_u32(vector->name, "stop_reason", (uint32_t)result.stop_reason,
+                         (uint32_t)VS_ADVANCE_STOP_BUDGET_EXHAUSTED) ||
+        !sh2nc_equal_u32(vector->name, "fault_kind", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_equal_u32(vector->name, "PC", instance->cpus[0].pc,
+                         SH2NC_BASE + (uint32_t)(word_count * 2U)) ||
+        !sh2nc_equal_u32(vector->name, "R0 divisor", instance->cpus[0].registers[0],
+                         vector->divisor) ||
+        !sh2nc_equal_u32(vector->name, "R2 quotient", instance->cpus[0].registers[2],
+                         expected_quotient)) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_division_sequences(void)
+{
+    for (size_t index = 0U;
+         index < sizeof sh2nc_division_cases / sizeof sh2nc_division_cases[0]; ++index) {
+        if (!sh2nc_run_division_sequence(&sh2nc_division_cases[index])) return 0;
+    }
+    return 1;
+}
+
 static int sh2nc_run_sr_readback_sequences(void)
 {
     static const struct {
@@ -515,6 +703,7 @@ int main(void)
     for (size_t index = 0U; index < sizeof sh2nc_vectors / sizeof sh2nc_vectors[0]; ++index) {
         if (!sh2nc_run_vector(&sh2nc_vectors[index])) return 1;
     }
+    if (!sh2nc_run_division_sequences()) return 1;
     if (!sh2nc_run_sr_readback_sequences()) return 1;
     if (!sh2nc_lifecycle_defaults()) return 1;
     (void)puts("sh2_noncontrol_contract: PASS");
