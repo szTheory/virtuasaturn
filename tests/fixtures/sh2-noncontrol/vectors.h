@@ -143,6 +143,65 @@ SH2NC_DECLARE_MULTIPLY_STATE(sh2nc_dmuls_sign, UINT32_C(0xffffffff), UINT32_C(0x
 SH2NC_DECLARE_MULTIPLY_STATE(sh2nc_dmulu_max, UINT32_C(0xfffffffe), UINT32_C(0x00000001));
 SH2NC_DECLARE_MULTIPLY_STATE(sh2nc_dmulu_alias, UINT32_C(0x40000001), UINT32_C(0x00000001));
 #undef SH2NC_DECLARE_MULTIPLY_STATE
+#define SH2NC_DECLARE_MAC_STATE(symbol, sr_value, mach_value, macl_value) \
+    SH2NC_DECLARE_SPECIAL_STATE((symbol), (sr_value), UINT32_C(0x11223344), \
+        UINT32_C(0x55667788), (mach_value), (macl_value), UINT32_C(0x01234567))
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_word_carry_before, UINT32_C(0x000003f1), UINT32_C(1),
+    UINT32_C(0xfffffffc));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_word_carry_after, UINT32_C(0x000003f1), UINT32_C(2),
+    UINT32_C(2));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_word_wrap_before, UINT32_C(0x000003f1), UINT32_MAX,
+    UINT32_MAX);
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_word_wrap_after, UINT32_C(0x000003f1), UINT32_C(0),
+    UINT32_C(0));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_zero_before, UINT32_C(0x000003f1), UINT32_C(0), UINT32_C(0));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_word_alias_after, UINT32_C(0x000003f1), UINT32_MAX,
+    UINT32_C(0xfffffff4));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_word_sat_pos_before, UINT32_C(0x000003f3),
+    UINT32_C(0x13579bde), UINT32_C(0x7fffffff));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_word_sat_pos_after, UINT32_C(0x000003f3),
+    UINT32_C(0x13579bde), UINT32_C(0x7fffffff));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_word_sat_neg_before, UINT32_C(0x000003f2),
+    UINT32_C(0x13579bdf), UINT32_C(0x80000000));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_word_sat_neg_after, UINT32_C(0x000003f2),
+    UINT32_C(0x13579bdf), UINT32_C(0x80000000));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_word_endpoint_pos_before, UINT32_C(0x000003f3),
+    UINT32_C(0x2468ace0), UINT32_C(0x4000fffe));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_word_endpoint_pos_after, UINT32_C(0x000003f3),
+    UINT32_C(0x2468ace0), UINT32_C(0x7fffffff));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_word_endpoint_neg_before, UINT32_C(0x000003f2),
+    UINT32_C(0x2468ace1), UINT32_C(0x80000001));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_word_endpoint_neg_after, UINT32_C(0x000003f2),
+    UINT32_C(0x2468ace1), UINT32_C(0x80000000));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_long_carry_before, UINT32_C(0x000003f1), UINT32_C(1),
+    UINT32_C(0xfffffffc));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_long_carry_after, UINT32_C(0x000003f1), UINT32_C(2),
+    UINT32_C(2));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_long_wrap_before, UINT32_C(0x000003f1), UINT32_MAX,
+    UINT32_MAX);
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_long_wrap_after, UINT32_C(0x000003f1), UINT32_C(0),
+    UINT32_C(0));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_long_alias_after, UINT32_C(0x000003f1), UINT32_MAX,
+    UINT32_C(0xfffffff4));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_long_sat_pos_endpoint_before, UINT32_C(0x000003f3),
+    UINT32_C(0x12347fff), UINT32_C(0xfffffff0));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_long_sat_pos_endpoint_after, UINT32_C(0x000003f3),
+    UINT32_C(0x00007fff), UINT32_MAX);
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_long_sat_pos_over_before, UINT32_C(0x000003f2),
+    UINT32_C(0xa5a57fff), UINT32_MAX);
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_long_sat_pos_over_after, UINT32_C(0x000003f2),
+    UINT32_C(0x00007fff), UINT32_MAX);
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_long_sat_neg_endpoint_before, UINT32_C(0x000003f3),
+    UINT32_C(0xabcd8000), UINT32_C(0x00000010));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_long_sat_neg_endpoint_after, UINT32_C(0x000003f3),
+    UINT32_C(0xffff8000), UINT32_C(0));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_long_sat_neg_over_before, UINT32_C(0x000003f2),
+    UINT32_C(0x13578000), UINT32_C(0));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_long_sat_neg_over_after, UINT32_C(0x000003f2),
+    UINT32_C(0xffff8000), UINT32_C(0));
+SH2NC_DECLARE_MAC_STATE(sh2nc_mac_fault_before, UINT32_C(0x000003f3),
+    UINT32_C(0x76543210), UINT32_C(0x89abcdef));
+#undef SH2NC_DECLARE_MAC_STATE
 SH2NC_DECLARE_SPECIAL_STATE(sh2nc_special_mask_sr, UINT32_C(0xdeadbeef), UINT32_C(0x11223344),
     UINT32_C(0x55667788), UINT32_C(0x99aabbcc), UINT32_C(0xddeeff00), UINT32_C(0x01234567));
 SH2NC_DECLARE_SPECIAL_STATE(sh2nc_special_sr_zero, UINT32_C(0), UINT32_C(0x11223344),
@@ -233,6 +292,89 @@ static const sh2nc_memory_span sh2nc_transfer_edge_span[] = {
     { .address = UINT32_C(0x060ffffc), .size = 4U,
       .before = {UINT8_C(0x91), UINT8_C(0x82), UINT8_C(0x73), UINT8_C(0x64)},
       .after = {UINT8_C(0x91), UINT8_C(0x82), UINT8_C(0x73), UINT8_C(0x64)} }
+};
+
+static const sh2nc_memory_span sh2nc_mac_word_2_3_span[] = {
+    { .address = UINT32_C(0x06020020), .size = 8U,
+      .before = {UINT8_C(0x00), UINT8_C(0x02), UINT8_C(0xa1), UINT8_C(0xb2),
+                 UINT8_C(0x00), UINT8_C(0x03), UINT8_C(0xc3), UINT8_C(0xd4)},
+      .after = {UINT8_C(0x00), UINT8_C(0x02), UINT8_C(0xa1), UINT8_C(0xb2),
+                UINT8_C(0x00), UINT8_C(0x03), UINT8_C(0xc3), UINT8_C(0xd4)} }
+};
+static const sh2nc_memory_span sh2nc_mac_word_alias_span[] = {
+    { .address = UINT32_C(0x06020020), .size = 4U,
+      .before = {UINT8_C(0xff), UINT8_C(0xfd), UINT8_C(0x00), UINT8_C(0x04)},
+      .after = {UINT8_C(0xff), UINT8_C(0xfd), UINT8_C(0x00), UINT8_C(0x04)} }
+};
+static const sh2nc_memory_span sh2nc_mac_word_ones_span[] = {
+    { .address = UINT32_C(0x06020020), .size = 8U,
+      .before = {UINT8_C(0x00), UINT8_C(0x01), UINT8_C(0xa1), UINT8_C(0xb2),
+                 UINT8_C(0x00), UINT8_C(0x01), UINT8_C(0xc3), UINT8_C(0xd4)},
+      .after = {UINT8_C(0x00), UINT8_C(0x01), UINT8_C(0xa1), UINT8_C(0xb2),
+                UINT8_C(0x00), UINT8_C(0x01), UINT8_C(0xc3), UINT8_C(0xd4)} }
+};
+static const sh2nc_memory_span sh2nc_mac_word_max_span[] = {
+    { .address = UINT32_C(0x06020020), .size = 8U,
+      .before = {UINT8_C(0x7f), UINT8_C(0xff), UINT8_C(0xa1), UINT8_C(0xb2),
+                 UINT8_C(0x7f), UINT8_C(0xff), UINT8_C(0xc3), UINT8_C(0xd4)},
+      .after = {UINT8_C(0x7f), UINT8_C(0xff), UINT8_C(0xa1), UINT8_C(0xb2),
+                UINT8_C(0x7f), UINT8_C(0xff), UINT8_C(0xc3), UINT8_C(0xd4)} }
+};
+static const sh2nc_memory_span sh2nc_mac_word_min_max_span[] = {
+    { .address = UINT32_C(0x06020020), .size = 8U,
+      .before = {UINT8_C(0x80), UINT8_C(0x00), UINT8_C(0xa1), UINT8_C(0xb2),
+                 UINT8_C(0x7f), UINT8_C(0xff), UINT8_C(0xc3), UINT8_C(0xd4)},
+      .after = {UINT8_C(0x80), UINT8_C(0x00), UINT8_C(0xa1), UINT8_C(0xb2),
+                UINT8_C(0x7f), UINT8_C(0xff), UINT8_C(0xc3), UINT8_C(0xd4)} }
+};
+static const sh2nc_memory_span sh2nc_mac_word_one_neg_one_span[] = {
+    { .address = UINT32_C(0x06020020), .size = 8U,
+      .before = {UINT8_C(0x00), UINT8_C(0x01), UINT8_C(0xa1), UINT8_C(0xb2),
+                 UINT8_C(0xff), UINT8_C(0xff), UINT8_C(0xc3), UINT8_C(0xd4)},
+      .after = {UINT8_C(0x00), UINT8_C(0x01), UINT8_C(0xa1), UINT8_C(0xb2),
+                UINT8_C(0xff), UINT8_C(0xff), UINT8_C(0xc3), UINT8_C(0xd4)} }
+};
+static const sh2nc_memory_span sh2nc_mac_long_2_3_span[] = {
+    { .address = UINT32_C(0x06020020), .size = 8U,
+      .before = {UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(2),
+                 UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(3)},
+      .after = {UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(2),
+                UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(3)} }
+};
+static const sh2nc_memory_span sh2nc_mac_long_alias_span[] = {
+    { .address = UINT32_C(0x06020020), .size = 8U,
+      .before = {UINT8_C(0xff), UINT8_C(0xff), UINT8_C(0xff), UINT8_C(0xfd),
+                 UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(4)},
+      .after = {UINT8_C(0xff), UINT8_C(0xff), UINT8_C(0xff), UINT8_C(0xfd),
+                UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(4)} }
+};
+static const sh2nc_memory_span sh2nc_mac_long_ones_span[] = {
+    { .address = UINT32_C(0x06020020), .size = 8U,
+      .before = {UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(1),
+                 UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(1)},
+      .after = {UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(1),
+                UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(1)} }
+};
+static const sh2nc_memory_span sh2nc_mac_long_four_span[] = {
+    { .address = UINT32_C(0x06020020), .size = 8U,
+      .before = {UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(4),
+                 UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(4)},
+      .after = {UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(4),
+                UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(4)} }
+};
+static const sh2nc_memory_span sh2nc_mac_long_one_neg16_span[] = {
+    { .address = UINT32_C(0x06020020), .size = 8U,
+      .before = {UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(1),
+                 UINT8_C(0xff), UINT8_C(0xff), UINT8_C(0xff), UINT8_C(0xf0)},
+      .after = {UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(1),
+                UINT8_C(0xff), UINT8_C(0xff), UINT8_C(0xff), UINT8_C(0xf0)} }
+};
+static const sh2nc_memory_span sh2nc_mac_long_one_neg1_span[] = {
+    { .address = UINT32_C(0x06020020), .size = 8U,
+      .before = {UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(1),
+                 UINT8_C(0xff), UINT8_C(0xff), UINT8_C(0xff), UINT8_C(0xff)},
+      .after = {UINT8_C(0), UINT8_C(0), UINT8_C(0), UINT8_C(1),
+                UINT8_C(0xff), UINT8_C(0xff), UINT8_C(0xff), UINT8_C(0xff)} }
 };
 
 #undef SH2NC_DECLARE_STORE_SPAN
@@ -397,6 +539,53 @@ static const sh2nc_memory_span sh2nc_transfer_edge_span[] = {
         (dest_before), (dest_before), (src_before), (before_state), (after_state), 2U, \
         sh2nc_sentinel_span, 1U)
 
+#define SH2NC_MAC_SUCCESS_VECTOR(case_name, word, section, rn, rm, rn_before, rm_before, \
+                                 rn_after, rm_after, before_state, after_state, spans, count) \
+    { \
+        .name = (case_name), .guest_word = (word), .manual_section = (section), \
+        .destination_register = (rn), .source_register = (rm), \
+        .destination_before = (rn_before), .source_before = (rm_before), \
+        .auxiliary_register = (rm), .auxiliary_before = (rm_before), \
+        .expected_auxiliary = (rm_after), \
+        .initial_sr = (before_state).sr, .expected_destination = (rn_after), \
+        .expected_sr = (after_state).sr, .expected_pc_offset = UINT32_C(2), \
+        .initial_delay_pending = UINT32_C(0), .initial_delay_target_offset = UINT32_C(0), \
+        .expected_delay_pending = UINT32_C(0), .expected_delay_target_offset = UINT32_C(0), \
+        .expected_waiting_for_interrupt = UINT32_C(0), \
+        .expected_consumed_ticks = UINT64_C(1), .expected_consumed_instructions = UINT64_C(1), \
+        .expected_stop_reason = VS_ADVANCE_STOP_BUDGET_EXHAUSTED, \
+        .expected_fault_kind = VS_GUEST_FAULT_NONE, .expected_fault_pc_valid = UINT32_C(0), \
+        .expected_fault_pc_offset = UINT32_C(0), .expected_fault_opcode_valid = UINT32_C(0), \
+        .expected_fault_opcode = UINT32_C(0), .expected_fault_address_valid = UINT32_C(0), \
+        .expected_fault_address = UINT32_C(0), .memory_spans = (spans), \
+        .memory_span_count = (count), .special_before = &(before_state), \
+        .special_after = &(after_state), .following_word = UINT16_C(0), \
+        .following_word_valid = UINT8_C(0), .requested_ticks = UINT64_C(1) \
+    }
+
+#define SH2NC_MAC_FAULT_VECTOR(case_name, word, section, rn, rm, rn_value, rm_value, state, \
+                               fault_kind_value, fault_address_value, spans, count) \
+    { \
+        .name = (case_name), .guest_word = (word), .manual_section = (section), \
+        .destination_register = (rn), .source_register = (rm), \
+        .destination_before = (rn_value), .source_before = (rm_value), \
+        .auxiliary_register = (rm), .auxiliary_before = (rm_value), \
+        .expected_auxiliary = (rm_value), .initial_sr = (state).sr, \
+        .expected_destination = (rn_value), .expected_sr = (state).sr, \
+        .expected_pc_offset = UINT32_C(0), .initial_delay_pending = UINT32_C(0), \
+        .initial_delay_target_offset = UINT32_C(0), .expected_delay_pending = UINT32_C(0), \
+        .expected_delay_target_offset = UINT32_C(0), .expected_waiting_for_interrupt = UINT32_C(0), \
+        .expected_consumed_ticks = UINT64_C(1), .expected_consumed_instructions = UINT64_C(1), \
+        .expected_stop_reason = VS_ADVANCE_STOP_GUEST_FAULT, \
+        .expected_fault_kind = (fault_kind_value), .expected_fault_pc_valid = UINT32_C(1), \
+        .expected_fault_pc_offset = UINT32_C(0), .expected_fault_opcode_valid = UINT32_C(1), \
+        .expected_fault_opcode = (word), .expected_fault_address_valid = UINT32_C(1), \
+        .expected_fault_address = (fault_address_value), .memory_spans = (spans), \
+        .memory_span_count = (count), .special_before = &(state), .special_after = &(state), \
+        .following_word = UINT16_C(0), .following_word_valid = UINT8_C(0), \
+        .requested_ticks = UINT64_C(1) \
+    }
+
 #define SH2NC_SPECIAL_SEQUENCE_VECTOR(case_name, word, next_word, section, destination, source, \
                                      dest_before, src_before, before_state, after_state, pc_offset) \
     { \
@@ -481,6 +670,109 @@ static const sh2nc_vector sh2nc_vectors[] = {
     SH2NC_MULTIPLY_VECTOR("DMULU.L snapshots equal register operands", UINT16_C(0x3335),
         "Renesas Rev. 5 sec. 6.1.21", 3U, 3U, UINT32_C(0x80000001), UINT32_C(0x80000001),
         sh2nc_special_asymmetric, sh2nc_dmulu_alias),
+    SH2NC_MAC_SUCCESS_VECTOR("MAC.W S=0 carries from MACL into MACH after the first read of Rn",
+        UINT16_C(0x432f), "Renesas Rev. 5 sec. 6.1.32", 3U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06020024), UINT32_C(0x06020022), UINT32_C(0x06020026),
+        sh2nc_mac_word_carry_before, sh2nc_mac_word_carry_after, sh2nc_mac_word_2_3_span, 1U),
+    SH2NC_MAC_SUCCESS_VECTOR("MAC.W S=0 alias reads adjacent words and advances once by four",
+        UINT16_C(0x422f), "Renesas Rev. 5 sec. 6.1.32", 2U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06020020), UINT32_C(0x06020024), UINT32_C(0x06020024),
+        sh2nc_mac_zero_before, sh2nc_mac_word_alias_after, sh2nc_mac_word_alias_span, 1U),
+    SH2NC_MAC_SUCCESS_VECTOR("MAC.W S=0 wraps the full 64-bit accumulator",
+        UINT16_C(0x432f), "Renesas Rev. 5 sec. 6.1.32", 3U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06020024), UINT32_C(0x06020022), UINT32_C(0x06020026),
+        sh2nc_mac_word_wrap_before, sh2nc_mac_word_wrap_after, sh2nc_mac_word_ones_span, 1U),
+    SH2NC_MAC_SUCCESS_VECTOR("MAC.W S=1 clamps positive overflow and preserves MACH bit zero",
+        UINT16_C(0x432f), "Renesas Rev. 5 sec. 6.1.32", 3U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06020024), UINT32_C(0x06020022), UINT32_C(0x06020026),
+        sh2nc_mac_word_sat_pos_before, sh2nc_mac_word_sat_pos_after, sh2nc_mac_word_max_span, 1U),
+    SH2NC_MAC_SUCCESS_VECTOR("MAC.W S=1 clamps negative overflow and preserves MACH bit zero set",
+        UINT16_C(0x432f), "Renesas Rev. 5 sec. 6.1.32", 3U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06020024), UINT32_C(0x06020022), UINT32_C(0x06020026),
+        sh2nc_mac_word_sat_neg_before, sh2nc_mac_word_sat_neg_after,
+        sh2nc_mac_word_min_max_span, 1U),
+    SH2NC_MAC_SUCCESS_VECTOR("MAC.W S=1 reaches the signed positive endpoint exactly",
+        UINT16_C(0x432f), "Renesas Rev. 5 sec. 6.1.32", 3U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06020024), UINT32_C(0x06020022), UINT32_C(0x06020026),
+        sh2nc_mac_word_endpoint_pos_before, sh2nc_mac_word_endpoint_pos_after,
+        sh2nc_mac_word_max_span, 1U),
+    SH2NC_MAC_SUCCESS_VECTOR("MAC.W S=1 reaches the signed negative endpoint exactly",
+        UINT16_C(0x432f), "Renesas Rev. 5 sec. 6.1.32", 3U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06020024), UINT32_C(0x06020022), UINT32_C(0x06020026),
+        sh2nc_mac_word_endpoint_neg_before, sh2nc_mac_word_endpoint_neg_after,
+        sh2nc_mac_word_one_neg_one_span, 1U),
+    SH2NC_MAC_SUCCESS_VECTOR("MAC.L S=0 carries from MACL into MACH",
+        UINT16_C(0x032f), "Renesas Rev. 5 sec. 6.1.31", 3U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06020024), UINT32_C(0x06020024), UINT32_C(0x06020028),
+        sh2nc_mac_long_carry_before, sh2nc_mac_long_carry_after, sh2nc_mac_long_2_3_span, 1U),
+    SH2NC_MAC_SUCCESS_VECTOR("MAC.L S=0 wraps the full 64-bit accumulator",
+        UINT16_C(0x032f), "Renesas Rev. 5 sec. 6.1.31", 3U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06020024), UINT32_C(0x06020024), UINT32_C(0x06020028),
+        sh2nc_mac_long_wrap_before, sh2nc_mac_long_wrap_after, sh2nc_mac_long_ones_span, 1U),
+    SH2NC_MAC_SUCCESS_VECTOR("MAC.L S=0 alias reads adjacent longs and advances once by eight",
+        UINT16_C(0x022f), "Renesas Rev. 5 sec. 6.1.31", 2U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06020020), UINT32_C(0x06020028), UINT32_C(0x06020028),
+        sh2nc_mac_zero_before, sh2nc_mac_long_alias_after, sh2nc_mac_long_alias_span, 1U),
+    SH2NC_MAC_SUCCESS_VECTOR("MAC.L S=1 reaches the signed 48-bit maximum exactly",
+        UINT16_C(0x032f), "Renesas Rev. 5 sec. 6.1.31", 3U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06020024), UINT32_C(0x06020024), UINT32_C(0x06020028),
+        sh2nc_mac_long_sat_pos_endpoint_before, sh2nc_mac_long_sat_pos_endpoint_after,
+        sh2nc_mac_long_four_span, 1U),
+    SH2NC_MAC_SUCCESS_VECTOR("MAC.L S=1 clamps above the signed 48-bit maximum",
+        UINT16_C(0x032f), "Renesas Rev. 5 sec. 6.1.31", 3U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06020024), UINT32_C(0x06020024), UINT32_C(0x06020028),
+        sh2nc_mac_long_sat_pos_over_before, sh2nc_mac_long_sat_pos_over_after,
+        sh2nc_mac_long_ones_span, 1U),
+    SH2NC_MAC_SUCCESS_VECTOR("MAC.L S=1 reaches the signed 48-bit minimum exactly",
+        UINT16_C(0x032f), "Renesas Rev. 5 sec. 6.1.31", 3U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06020024), UINT32_C(0x06020024), UINT32_C(0x06020028),
+        sh2nc_mac_long_sat_neg_endpoint_before, sh2nc_mac_long_sat_neg_endpoint_after,
+        sh2nc_mac_long_one_neg16_span, 1U),
+    SH2NC_MAC_SUCCESS_VECTOR("MAC.L S=1 clamps below the signed 48-bit minimum",
+        UINT16_C(0x032f), "Renesas Rev. 5 sec. 6.1.31", 3U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06020024), UINT32_C(0x06020024), UINT32_C(0x06020028),
+        sh2nc_mac_long_sat_neg_over_before, sh2nc_mac_long_sat_neg_over_after,
+        sh2nc_mac_long_one_neg1_span, 1U),
+    SH2NC_MAC_FAULT_VECTOR("MAC.W reads Rn first when both operands are out of range",
+        UINT16_C(0x432f), "Renesas Rev. 5 sec. 6.1.32", 3U, 2U,
+        UINT32_C(0x06100004), UINT32_C(0x06200008), sh2nc_mac_fault_before,
+        VS_GUEST_FAULT_DATA_RANGE, UINT32_C(0x06100004), sh2nc_sentinel_span, 1U),
+    SH2NC_MAC_FAULT_VECTOR("MAC.W second range refusal discards the first read",
+        UINT16_C(0x432f), "Renesas Rev. 5 sec. 6.1.32", 3U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06100000), sh2nc_mac_fault_before,
+        VS_GUEST_FAULT_DATA_RANGE, UINT32_C(0x06100000), sh2nc_special_read_span, 1U),
+    SH2NC_MAC_FAULT_VECTOR("MAC.W alias at RAM end refuses its second adjacent word",
+        UINT16_C(0x422f), "Renesas Rev. 5 sec. 6.1.32", 2U, 2U,
+        UINT32_C(0x060ffffe), UINT32_C(0x060ffffe), sh2nc_mac_fault_before,
+        VS_GUEST_FAULT_DATA_RANGE, UINT32_C(0x06100000), sh2nc_special_edge_span, 1U),
+    SH2NC_MAC_FAULT_VECTOR("MAC.W first misaligned read preserves both bases",
+        UINT16_C(0x432f), "Renesas Rev. 5 sec. 6.1.32", 3U, 2U,
+        UINT32_C(0x06020021), UINT32_C(0x06020024), sh2nc_mac_fault_before,
+        VS_GUEST_FAULT_DATA_ALIGNMENT, UINT32_C(0x06020021), sh2nc_sentinel_span, 1U),
+    SH2NC_MAC_FAULT_VECTOR("MAC.W second misaligned read preserves the first base",
+        UINT16_C(0x432f), "Renesas Rev. 5 sec. 6.1.32", 3U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06020021), sh2nc_mac_fault_before,
+        VS_GUEST_FAULT_DATA_ALIGNMENT, UINT32_C(0x06020021), sh2nc_special_read_span, 1U),
+    SH2NC_MAC_FAULT_VECTOR("MAC.L reads Rn first when both operands are out of range",
+        UINT16_C(0x032f), "Renesas Rev. 5 sec. 6.1.31", 3U, 2U,
+        UINT32_C(0x06100004), UINT32_C(0x06200008), sh2nc_mac_fault_before,
+        VS_GUEST_FAULT_DATA_RANGE, UINT32_C(0x06100004), sh2nc_sentinel_span, 1U),
+    SH2NC_MAC_FAULT_VECTOR("MAC.L second range refusal discards the first read",
+        UINT16_C(0x032f), "Renesas Rev. 5 sec. 6.1.31", 3U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06100000), sh2nc_mac_fault_before,
+        VS_GUEST_FAULT_DATA_RANGE, UINT32_C(0x06100000), sh2nc_special_read_span, 1U),
+    SH2NC_MAC_FAULT_VECTOR("MAC.L alias at RAM end refuses its second adjacent long",
+        UINT16_C(0x022f), "Renesas Rev. 5 sec. 6.1.31", 2U, 2U,
+        UINT32_C(0x060ffffc), UINT32_C(0x060ffffc), sh2nc_mac_fault_before,
+        VS_GUEST_FAULT_DATA_RANGE, UINT32_C(0x06100000), sh2nc_special_edge_span, 1U),
+    SH2NC_MAC_FAULT_VECTOR("MAC.L first misaligned read preserves both bases",
+        UINT16_C(0x032f), "Renesas Rev. 5 sec. 6.1.31", 3U, 2U,
+        UINT32_C(0x06020021), UINT32_C(0x06020024), sh2nc_mac_fault_before,
+        VS_GUEST_FAULT_DATA_ALIGNMENT, UINT32_C(0x06020021), sh2nc_sentinel_span, 1U),
+    SH2NC_MAC_FAULT_VECTOR("MAC.L second misaligned read preserves the first base",
+        UINT16_C(0x032f), "Renesas Rev. 5 sec. 6.1.31", 3U, 2U,
+        UINT32_C(0x06020020), UINT32_C(0x06020021), sh2nc_mac_fault_before,
+        VS_GUEST_FAULT_DATA_ALIGNMENT, UINT32_C(0x06020021), sh2nc_special_read_span, 1U),
     SH2NC_SUCCESS_VECTOR("MOVT T=0 with other writable SR bits", UINT16_C(0x0229),
         "Renesas Rev. 5 sec. 6.1.38", 2U, SH2NC_NO_REGISTER, UINT32_C(0xdeadbeef), UINT32_C(0),
         UINT32_C(0x000003f2), UINT32_C(0), UINT32_C(0x000003f2), 2U, 0U, 0U, 0U, 0U, 0U,
@@ -1170,6 +1462,8 @@ static const sh2nc_vector sh2nc_vectors[] = {
 #undef SH2NC_SUCCESS_VECTOR
 #undef SH2NC_ALU_VECTOR
 #undef SH2NC_MULTIPLY_VECTOR
+#undef SH2NC_MAC_SUCCESS_VECTOR
+#undef SH2NC_MAC_FAULT_VECTOR
 #undef SH2NC_FAULT_VECTOR
 #undef SH2NC_SPECIAL_SUCCESS_VECTOR
 #undef SH2NC_SPECIAL_SEQUENCE_VECTOR

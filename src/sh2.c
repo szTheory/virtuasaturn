@@ -35,6 +35,16 @@ static int64_t sh2_signed_bits32(uint32_t bits)
     return widened;
 }
 
+static int64_t sh2_signed_bits48(uint64_t bits)
+{
+    const uint64_t value = bits & UINT64_C(0x0000ffffffffffff);
+    int64_t widened = (int64_t)value;
+
+    if ((value & UINT64_C(0x0000800000000000)) != 0U)
+        widened -= INT64_C(281474976710656);
+    return widened;
+}
+
 static int sh2_signed_ge_u32(uint32_t left, uint32_t right)
 {
     /* Flipping the sign bit maps two's-complement order onto unsigned order. */
@@ -234,6 +244,8 @@ static int sh2_form_enabled(vs_sh2_form form, vs_sh2_rules rules)
     case VS_SH2_FORM_MUL_L_RM_RN:
     case VS_SH2_FORM_MULS_W_RM_RN:
     case VS_SH2_FORM_MULU_W_RM_RN:
+    case VS_SH2_FORM_MAC_L_AT_RM_INC_AT_RN_INC:
+    case VS_SH2_FORM_MAC_W_AT_RM_INC_AT_RN_INC:
         return rules == VS_SH2_RULES_PROFILE6;
     case VS_SH2_FORM_CLRMAC:
     case VS_SH2_FORM_CLRT:
@@ -451,6 +463,67 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
         const uint64_t product = (uint64_t)left * (uint64_t)right;
         cpu->mach = (uint32_t)(product >> 32);
         cpu->macl = (uint32_t)product;
+        break;
+    }
+    case VS_SH2_FORM_MAC_W_AT_RM_INC_AT_RN_INC:
+    case VS_SH2_FORM_MAC_L_AT_RM_INC_AT_RN_INC: {
+        const uint32_t old_rn = cpu->registers[n];
+        const uint32_t old_rm = cpu->registers[m];
+        const uint32_t old_sr = cpu->sr;
+        const uint32_t old_mach = cpu->mach;
+        const uint32_t old_macl = cpu->macl;
+        const int is_word = insn.form == VS_SH2_FORM_MAC_W_AT_RM_INC_AT_RN_INC;
+        const uint32_t access_width = is_word ? UINT32_C(2) : UINT32_C(4);
+        const uint32_t first_address = old_rn;
+        const uint32_t second_address = n == m ? old_rn + access_width : old_rm;
+        uint32_t first_value;
+        uint32_t second_value;
+        uint32_t new_mach = old_mach;
+        uint32_t new_macl = old_macl;
+        int64_t product;
+
+        address = first_address;
+        width = (size_t)access_width;
+        if (address & (access_width - UINT32_C(1))) goto alignment_fault;
+        if (!vs_core_read(instance, address, width, &value)) goto range_fault;
+        first_value = value;
+
+        address = second_address;
+        if (address & (access_width - UINT32_C(1))) goto alignment_fault;
+        if (!vs_core_read(instance, address, width, &value)) goto range_fault;
+        second_value = value;
+
+        product = is_word ?
+                  sh2_signed_bits16(first_value) * sh2_signed_bits16(second_value) :
+                  sh2_signed_bits32(first_value) * sh2_signed_bits32(second_value);
+
+        if ((old_sr & VS_SH2_SR_S) == 0U) {
+            const uint64_t accumulator = ((uint64_t)old_mach << 32) | (uint64_t)old_macl;
+            const uint64_t result = accumulator + (uint64_t)product;
+            new_mach = (uint32_t)(result >> 32);
+            new_macl = (uint32_t)result;
+        } else if (is_word) {
+            int64_t result = sh2_signed_bits32(old_macl) + product;
+            if (result > INT64_C(2147483647)) result = INT64_C(2147483647);
+            if (result < -INT64_C(2147483648)) result = -INT64_C(2147483648);
+            new_macl = (uint32_t)result;
+        } else {
+            const uint64_t accumulator_bits = ((uint64_t)old_mach << 32) | (uint64_t)old_macl;
+            int64_t result = sh2_signed_bits48(accumulator_bits) + product;
+            if (result > INT64_C(140737488355327)) result = INT64_C(140737488355327);
+            if (result < -INT64_C(140737488355328)) result = -INT64_C(140737488355328);
+            new_mach = (uint32_t)((uint64_t)result >> 32);
+            new_macl = (uint32_t)result;
+        }
+
+        cpu->mach = new_mach;
+        cpu->macl = new_macl;
+        if (n == m) {
+            cpu->registers[n] = old_rn + access_width * UINT32_C(2);
+        } else {
+            cpu->registers[n] = old_rn + access_width;
+            cpu->registers[m] = old_rm + access_width;
+        }
         break;
     }
     case VS_SH2_FORM_CMP_EQ_RM_RN:
