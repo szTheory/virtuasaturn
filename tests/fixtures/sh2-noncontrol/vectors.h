@@ -63,6 +63,50 @@ typedef struct {
     uint64_t requested_ticks;
 } sh2nc_vector;
 
+typedef struct {
+    const char *name;
+    uint16_t opcode;
+    vs_sh2_form form;
+    uint32_t initial_sr;
+    uint32_t taken;
+    uint16_t following_word;
+    uint32_t first_pc_offset;
+    uint32_t target_offset;
+    uint32_t expected_slot_sr;
+} sh2nc_conditional_branch_fixture;
+
+/* Literal, manual-sourced BT/BF and BT/S/BF/S observations. The taken/false
+ * policy for the delayed forms is the owner-selected Phase 22 profile model. */
+static const sh2nc_conditional_branch_fixture sh2nc_conditional_branch_fixtures[] = {
+    { "BT/S taken latches before CLRT", UINT16_C(0x8d01), VS_SH2_FORM_BT_S_DISP,
+      UINT32_C(0x000003f3), UINT32_C(1), UINT16_C(0x0008), UINT32_C(2), UINT32_C(6),
+      UINT32_C(0x000003f2) },
+    { "BF/S taken latches before SETT", UINT16_C(0x8f01), VS_SH2_FORM_BF_S_DISP,
+      UINT32_C(0x000003f2), UINT32_C(1), UINT16_C(0x0018), UINT32_C(2), UINT32_C(6),
+      UINT32_C(0x000003f3) },
+    { "BT/S false has no slot before TRAPA", UINT16_C(0x8d01), VS_SH2_FORM_BT_S_DISP,
+      UINT32_C(0x000003f2), UINT32_C(0), UINT16_C(0xc305), UINT32_C(2), UINT32_C(6),
+      UINT32_C(0x000003f2) },
+    { "BF/S false has no slot before TRAPA", UINT16_C(0x8f01), VS_SH2_FORM_BF_S_DISP,
+      UINT32_C(0x000003f3), UINT32_C(0), UINT16_C(0xc305), UINT32_C(2), UINT32_C(6),
+      UINT32_C(0x000003f3) }
+};
+
+static const sh2nc_conditional_branch_fixture sh2nc_ordinary_branch_fixtures[] = {
+    { "BT taken branches without a slot", UINT16_C(0x8902), VS_SH2_FORM_BT_DISP,
+      UINT32_C(0x000003f3), UINT32_C(1), UINT16_C(0xe111), UINT32_C(8), UINT32_C(8),
+      UINT32_C(0x000003f3) },
+    { "BT false executes its successor", UINT16_C(0x8902), VS_SH2_FORM_BT_DISP,
+      UINT32_C(0x000003f2), UINT32_C(0), UINT16_C(0xe111), UINT32_C(2), UINT32_C(8),
+      UINT32_C(0x000003f2) },
+    { "BF taken branches without a slot", UINT16_C(0x8b02), VS_SH2_FORM_BF_DISP,
+      UINT32_C(0x000003f2), UINT32_C(1), UINT16_C(0xe111), UINT32_C(8), UINT32_C(8),
+      UINT32_C(0x000003f2) },
+    { "BF false executes its successor", UINT16_C(0x8b02), VS_SH2_FORM_BF_DISP,
+      UINT32_C(0x000003f3), UINT32_C(0), UINT16_C(0xe111), UINT32_C(2), UINT32_C(8),
+      UINT32_C(0x000003f3) }
+};
+
 static const sh2nc_memory_span sh2nc_sentinel_span[] = {
     {
         .address = UINT32_C(0x06020020),

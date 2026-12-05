@@ -169,6 +169,8 @@ static const sh2nc_decode_expectation sh2nc_alu_decode_expectations[] = {
 };
 
 static void sh2nc_seed_special_registers(vs_cpu *cpu);
+static void sh2nc_store_u16(vs_instance *instance, uint32_t address, uint16_t value);
+static void sh2nc_store_u32(vs_instance *instance, uint32_t address, uint32_t value);
 
 static int sh2nc_equal_u32(const char *case_name, const char *field, uint32_t actual,
                            uint32_t expected)
@@ -695,64 +697,187 @@ done:
     return passed;
 }
 
-static int sh2nc_run_unsupported_branch_control(void)
+static int sh2nc_run_delayed_conditional_branch(
+    const sh2nc_conditional_branch_fixture *fixture)
 {
-    static const uint8_t image[] = {UINT8_C(0x8d), UINT8_C(0x00), UINT8_C(0x00), UINT8_C(0x09)};
+    uint8_t image[UINT8_C(0x80)] = {0};
+    const uint32_t handler = SH2NC_BASE + UINT32_C(0x40);
+    const uint32_t vector_base = SH2NC_BASE + UINT32_C(0x100);
+    const uint32_t stack = SH2NC_BASE + UINT32_C(0x300);
     vs_instance *instance = NULL;
     vs_advance_result result = {0};
-    sh2nc_architecture before;
     int passed = 0;
 
     if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
         vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
-        (void)fputs("sh2_noncontrol_contract: unsupported BT/S setup failed\n", stderr);
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s setup failed\n", fixture->name);
         goto done;
     }
-    for (size_t index = 0U; index < 16U; ++index) {
-        instance->cpus[0].registers[index] = UINT32_C(0x22000000) + (uint32_t)index;
+    if ((uint32_t)vs_sh2_decode(fixture->opcode).form != (uint32_t)fixture->form) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s fixture decode mismatch\n", fixture->name);
+        goto done;
+    }
+    sh2nc_store_u16(instance, SH2NC_BASE, fixture->opcode);
+    sh2nc_store_u16(instance, SH2NC_BASE + UINT32_C(2), fixture->following_word);
+    if (fixture->taken != UINT32_C(0)) {
+        sh2nc_store_u16(instance, SH2NC_BASE + fixture->target_offset, UINT16_C(0xe05a));
+    } else {
+        sh2nc_store_u16(instance, handler, UINT16_C(0xe05a));
+        sh2nc_store_u32(instance, vector_base + UINT32_C(0x14), handler);
     }
     instance->cpus[0].pc = SH2NC_BASE;
-    instance->cpus[0].sr = UINT32_C(0x000003f3);
-    instance->cpus[0].gbr = UINT32_C(0x06001000);
-    instance->cpus[0].vbr = UINT32_C(0x06002000);
-    instance->cpus[0].mach = UINT32_C(0x13579bdf);
-    instance->cpus[0].macl = UINT32_C(0x2468ace0);
-    instance->cpus[0].pr = UINT32_C(0x06003002);
-    instance->cpus[0].delay_pending = UINT32_C(0);
-    instance->cpus[0].delay_target = UINT32_C(0);
-    instance->cpus[0].waiting_for_interrupt = UINT32_C(0);
-    sh2nc_capture_architecture(&instance->cpus[0], &before);
+    instance->cpus[0].sr = fixture->initial_sr;
+    instance->cpus[0].vbr = vector_base;
+    instance->cpus[0].registers[15] = stack;
 
     if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
-        !sh2nc_equal_u32("unsupported BT/S", "stop_reason", (uint32_t)result.stop_reason,
-                         (uint32_t)VS_ADVANCE_STOP_GUEST_FAULT) ||
-        !sh2nc_equal_result_u64("unsupported BT/S", "consumed_ticks", result.consumed_ticks,
+        !sh2nc_equal_result_u64(fixture->name, "first consumed tick", result.consumed_ticks,
                                 UINT64_C(1)) ||
-        !sh2nc_equal_result_u64("unsupported BT/S", "consumed_instructions",
+        !sh2nc_equal_result_u64(fixture->name, "first consumed instruction",
                                 result.consumed_instructions, UINT64_C(1)) ||
-        !sh2nc_equal_u32("unsupported BT/S", "fault_kind", (uint32_t)result.fault_kind,
-                         (uint32_t)VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION) ||
-        !sh2nc_equal_u32("unsupported BT/S", "fault_pc_valid", result.fault_pc_valid,
-                         UINT32_C(1)) ||
-        !sh2nc_equal_u32("unsupported BT/S", "fault_pc", result.fault_pc, SH2NC_BASE) ||
-        !sh2nc_equal_u32("unsupported BT/S", "fault_opcode_valid", result.fault_opcode_valid,
-                         UINT32_C(1)) ||
-        !sh2nc_equal_u32("unsupported BT/S", "fault_opcode", result.fault_opcode,
-                         UINT32_C(0x8d00)) ||
-        !sh2nc_equal_u32("unsupported BT/S", "fault_address_valid", result.fault_address_valid,
-                         UINT32_C(0)) ||
-        !sh2nc_check_architecture("unsupported BT/S preserves CPU state", &instance->cpus[0],
-                                  &before) ||
-        memcmp(instance->direct_load_ram + (SH2NC_BASE - SH2NC_MEMORY_BASE), image,
-               sizeof image) != 0) {
-        (void)fputs("sh2_noncontrol_contract: unsupported BT/S changed state or did not refuse\n",
-                    stderr);
+        !sh2nc_equal_u32(fixture->name, "first PC", instance->cpus[0].pc,
+                         SH2NC_BASE + fixture->first_pc_offset) ||
+        !sh2nc_equal_u32(fixture->name, "first pending", instance->cpus[0].delay_pending,
+                         fixture->taken) ||
+        !sh2nc_equal_u32(fixture->name, "first target", instance->cpus[0].delay_target,
+                         fixture->taken != UINT32_C(0) ?
+                             SH2NC_BASE + fixture->target_offset : UINT32_C(0)) ||
+        !sh2nc_equal_u32(fixture->name, "pre-slot SR", instance->cpus[0].sr,
+                         fixture->initial_sr)) {
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(fixture->name, "second fault", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE)) {
+        goto done;
+    }
+    if (fixture->taken != UINT32_C(0)) {
+        if (!sh2nc_equal_u32(fixture->name, "slot PC", instance->cpus[0].pc,
+                             SH2NC_BASE + fixture->target_offset) ||
+            !sh2nc_equal_u32(fixture->name, "slot SR", instance->cpus[0].sr,
+                             fixture->expected_slot_sr) ||
+            !sh2nc_equal_u32(fixture->name, "slot pending", instance->cpus[0].delay_pending,
+                             UINT32_C(0))) {
+            goto done;
+        }
+    } else if (!sh2nc_equal_u32(fixture->name, "ordinary successor vector PC",
+                                instance->cpus[0].pc, handler) ||
+               !sh2nc_equal_u32(fixture->name, "ordinary successor saved PC",
+                                read_u32_be(instance->direct_load_ram +
+                                    (stack - SH2NC_MEMORY_BASE - UINT32_C(8))),
+                                SH2NC_BASE + UINT32_C(4)) ||
+               !sh2nc_equal_u32(fixture->name, "ordinary successor has no slot",
+                                instance->cpus[0].delay_pending, UINT32_C(0))) {
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(fixture->name, "next effect", instance->cpus[0].registers[0],
+                         UINT32_C(0x5a))) {
         goto done;
     }
     passed = 1;
 done:
     if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
     return passed;
+}
+
+static int sh2nc_run_ordinary_conditional_branch(
+    const sh2nc_conditional_branch_fixture *fixture)
+{
+    uint8_t image[UINT8_C(0x20)] = {0};
+    vs_instance *instance = NULL;
+    vs_advance_result result = {0};
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s setup failed\n", fixture->name);
+        goto done;
+    }
+    if ((uint32_t)vs_sh2_decode(fixture->opcode).form != (uint32_t)fixture->form) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s fixture decode mismatch\n", fixture->name);
+        goto done;
+    }
+    sh2nc_store_u16(instance, SH2NC_BASE, fixture->opcode);
+    sh2nc_store_u16(instance, SH2NC_BASE + UINT32_C(2), fixture->following_word);
+    sh2nc_store_u16(instance, SH2NC_BASE + fixture->target_offset, UINT16_C(0xe05a));
+    instance->cpus[0].pc = SH2NC_BASE;
+    instance->cpus[0].sr = fixture->initial_sr;
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(fixture->name, "first PC", instance->cpus[0].pc,
+                         SH2NC_BASE + fixture->first_pc_offset) ||
+        !sh2nc_equal_u32(fixture->name, "no delayed slot", instance->cpus[0].delay_pending,
+                         UINT32_C(0)) ||
+        !sh2nc_equal_u32(fixture->name, "conditional SR", instance->cpus[0].sr,
+                         fixture->expected_slot_sr)) {
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) goto done;
+    if (fixture->taken != UINT32_C(0)) {
+        if (!sh2nc_equal_u32(fixture->name, "target marker", instance->cpus[0].registers[0],
+                             UINT32_C(0x5a))) goto done;
+    } else if (!sh2nc_equal_u32(fixture->name, "sequential marker", instance->cpus[0].registers[1],
+                                UINT32_C(0x11)) ||
+               !sh2nc_equal_u32(fixture->name, "sequential PC",
+                                instance->cpus[0].pc, SH2NC_BASE + UINT32_C(4))) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_legacy_conditional_refusal(void)
+{
+    uint8_t image[4] = {UINT8_C(0x8d), UINT8_C(0x00), UINT8_C(0x00), UINT8_C(0x09)};
+    vs_instance *instance = NULL;
+    vs_advance_result result = {0};
+    sh2nc_architecture before;
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fputs("sh2_noncontrol_contract: legacy BT/S setup failed\n", stderr);
+        goto done;
+    }
+    instance->cpus[0].sr = UINT32_C(0x000003f3);
+    sh2nc_capture_architecture(&instance->cpus[0], &before);
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("legacy BT/S", "fault_pc", result.fault_pc, SH2NC_BASE) ||
+        !sh2nc_equal_u32("legacy BT/S", "fault_opcode", result.fault_opcode, UINT32_C(0x8d00)) ||
+        !sh2nc_equal_u32("legacy BT/S", "stop_reason", (uint32_t)result.stop_reason,
+                         (uint32_t)VS_ADVANCE_STOP_GUEST_FAULT) ||
+        !sh2nc_check_architecture("legacy BT/S preserves CPU", &instance->cpus[0], &before)) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_conditional_branches(void)
+{
+    for (size_t index = 0U;
+         index < sizeof sh2nc_conditional_branch_fixtures /
+                     sizeof sh2nc_conditional_branch_fixtures[0];
+         ++index) {
+        if (!sh2nc_run_delayed_conditional_branch(&sh2nc_conditional_branch_fixtures[index])) {
+            return 0;
+        }
+    }
+    for (size_t index = 0U;
+         index < sizeof sh2nc_ordinary_branch_fixtures / sizeof sh2nc_ordinary_branch_fixtures[0];
+         ++index) {
+        if (!sh2nc_run_ordinary_conditional_branch(&sh2nc_ordinary_branch_fixtures[index])) {
+            return 0;
+        }
+    }
+    return sh2nc_run_legacy_conditional_refusal();
 }
 
 static int sh2nc_append_instruction(uint16_t *words, size_t capacity, size_t *count,
@@ -1053,6 +1178,13 @@ done:
 static void sh2nc_store_u32(vs_instance *instance, uint32_t address, uint32_t value)
 {
     write_u32_be(instance->direct_load_ram + (address - SH2NC_MEMORY_BASE), value);
+}
+
+static void sh2nc_store_u16(vs_instance *instance, uint32_t address, uint16_t value)
+{
+    uint8_t *const bytes = instance->direct_load_ram + (address - SH2NC_MEMORY_BASE);
+    bytes[0] = (uint8_t)(value >> 8U);
+    bytes[1] = (uint8_t)value;
 }
 
 typedef struct {
@@ -1666,7 +1798,7 @@ int main(void)
                                     UINT32_C(0x20100021), UINT8_C(0x01), UINT8_C(0x01),
                                     UINT32_C(0x000003f2), UINT32_C(0x000003f2),
                                     VS_GUEST_FAULT_NONE) ||
-        !sh2nc_run_smpc_sf_rmw() || !sh2nc_run_unsupported_branch_control()) {
+        !sh2nc_run_smpc_sf_rmw() || !sh2nc_run_conditional_branches()) {
         return 1;
     }
     if (!sh2nc_run_division_sequences()) return 1;
