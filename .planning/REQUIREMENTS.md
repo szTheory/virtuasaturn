@@ -33,11 +33,11 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 
 ### Instruction forms
 
-- [ ] **ISA-01**: Data-transfer forms produce documented results, including sign extension, displacement scaling, register-indirect, GBR-relative, auto-increment and decrement and same-register operand cases.
-- [ ] **ISA-02**: Arithmetic, logic, shift and rotate forms produce documented results and flag bits without relying on undefined host behavior.
-- [ ] **ISA-03**: System and control register forms handle SR (documented writable bits), GBR, VBR, MACH, MACL and PR, with defined values after load and reset.
-- [ ] **ISA-04**: Multiply, multiply-accumulate (including saturation) and divide-step forms produce documented results; division sequences equal host quotients over a stated set.
-- [ ] **ISA-05**: Read-modify-write forms work, and any refused access, including in two-access and auto-increment forms, commits no register, memory or flag change.
+- [x] **ISA-01**: Data-transfer forms produce documented results, including sign extension, displacement scaling, register-indirect, GBR-relative, auto-increment and decrement and same-register operand cases.
+- [x] **ISA-02**: Arithmetic, logic, shift and rotate forms produce documented results and flag bits without relying on undefined host behavior.
+- [x] **ISA-03**: System and control register forms handle SR (documented writable bits), GBR, VBR, MACH, MACL and PR, with defined values after load and reset.
+- [x] **ISA-04**: Multiply, multiply-accumulate (including saturation) and divide-step forms produce documented results; division sequences equal host quotients over a stated set.
+- [x] **ISA-05**: Read-modify-write forms work, and any refused access, including in two-access and auto-increment forms, commits no register, memory or flag change.
 - [ ] **ISA-06**: All delayed and conditional branch forms latch their target, apply the documented slot rules including PC-relative operands, and give identical results across advance partitions; the not-taken slot choice is labeled model policy.
 
 ### Instruction exceptions
@@ -91,11 +91,11 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 | ORC-02 | Phase 20 | Complete |
 | ORC-03 | Phase 22 | Pending |
 | ORC-04 | Phase 22 | Pending |
-| ISA-01 | Phase 21 | Pending |
-| ISA-02 | Phase 21 | Pending |
-| ISA-03 | Phase 21 | Pending |
-| ISA-04 | Phase 21 | Pending |
-| ISA-05 | Phase 21 | Pending |
+| ISA-01 | Phase 21 | Complete |
+| ISA-02 | Phase 21 | Complete |
+| ISA-03 | Phase 21 | Complete |
+| ISA-04 | Phase 21 | Complete |
+| ISA-05 | Phase 21 | Complete |
 | ISA-06 | Phase 22 | Pending |
 | EXC-01 | Phase 22 | Pending |
 | EXC-02 | Phase 22 | Pending |

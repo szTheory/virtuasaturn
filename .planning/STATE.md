@@ -5,16 +5,16 @@ milestone_name: SH-2 instruction set
 current_phase: 21
 current_phase_name: Non-control instructions
 status: executing
-stopped_at: Completed 21-05-PLAN.md
-last_updated: "2026-12-05T02:14:30.530Z"
+stopped_at: Completed 21-06-PLAN.md
+last_updated: "2026-12-05T03:08:15.182Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 21 Plan 21-05 completed
-state_head: f08d1d3fa827a3e9ce59ce8b0fcce23ec572afa2
+state_head: f4e84ae6d94af96c4149a94810a4ca8fd33eaaf3
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 24
-  completed_plans: 22
+  completed_plans: 23
   percent: 40
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-04), [roadmap](ROADMAP.md), [archi
 ## Current Position
 
 Phase: 21 (Non-control instructions) — EXECUTING
-Plan: 6 of 7
+Plan: 7 of 7
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 21 execution started
 
@@ -61,8 +61,8 @@ Continue v1.4 with Phase 21 Plan 21-06 (byte read-modify-write and non-control c
 
 ## Session Continuity
 
-**Last session:** 2026-12-05T02:14:30.324Z
-**Stopped at:** Completed 21-05-PLAN.md
+**Last session:** 2026-12-05T03:08:14.980Z
+**Stopped at:** Completed 21-06-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -118,6 +118,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 | Phase 21 P03 | 42min | 2 tasks | 5 files |
 | Phase 21 P04 | 36min | 2 tasks | 3 files |
 | Phase 21 P05 | 40min | 3 tasks | 3 files |
+| Phase 21 P06 | 25 min | 2 tasks | 4 files |
 
 ## Decisions
 
@@ -212,6 +213,8 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 21]: MAC.W S=1 follows the SH-2-specific operation note: clamp MACL and preserve MACH; no hardware observation is claimed.
 - [Phase 21]: Host quotient checks guard nonzero divisors and exclude INT32_MIN/-1 before C division; guest DIV1 follows the documented recurrence.
 - [Phase 21]: ISA-02, ISA-04 and ISA-05 remain pending until all Phase 21 plans complete.
+- [Phase 21]: Byte RMW uses the serialized core read/write boundary and TAS commits T only after write success.
+- [Phase 21]: Coverage counts a form only after its literal case passes expected-result checks; unsupported control forms stay explicit.
 
 ### Blockers
 None
