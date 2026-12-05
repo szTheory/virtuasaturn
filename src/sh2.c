@@ -412,6 +412,19 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
     n = insn.n;
     m = insn.m;
 
+    if (rules == VS_SH2_RULES_PROFILE6 && in_delay_slot &&
+        (insn.form == VS_SH2_FORM_INVALID || sh2_is_direct_control(insn.form) ||
+         insn.form == VS_SH2_FORM_TRAPA_IMM)) {
+        const uint32_t vector = cpu->vbr + UINT32_C(0x18);
+        (void)sh2_enter_exception(instance, cpu, latched_target, pc, opcode, 1U, vector);
+        return;
+    }
+    if (rules == VS_SH2_RULES_PROFILE6 && !in_delay_slot &&
+        insn.form == VS_SH2_FORM_INVALID) {
+        const uint32_t vector = cpu->vbr + UINT32_C(0x10);
+        (void)sh2_enter_exception(instance, cpu, pc, pc, opcode, 1U, vector);
+        return;
+    }
     if (in_delay_slot && sh2_is_direct_control(insn.form)) {
         vs_core_record_fault(instance, VS_GUEST_FAULT_ILLEGAL_DELAY_SLOT, pc, opcode, 1, 0, 0);
         return;

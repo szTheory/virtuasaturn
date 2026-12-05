@@ -1177,8 +1177,7 @@ done:
 
 static int sh2nc_run_general_illegal(void)
 {
-    static const uint8_t image[] = {UINT8_C(0x00), UINT8_C(0x00),
-                                    UINT8_C(0xe0), UINT8_C(0x5a)};
+    uint8_t image[UINT32_C(0x42)] = {0};
     const uint32_t vbr = SH2NC_BASE + UINT32_C(0x100);
     const uint32_t handler = SH2NC_BASE + UINT32_C(0x40);
     const uint32_t stack = SH2NC_BASE + UINT32_C(0x400);
@@ -1188,6 +1187,10 @@ static int sh2nc_run_general_illegal(void)
     vs_cpu *cpu;
     int passed = 0;
 
+    image[0] = UINT8_C(0x00); /* Undefined instruction word. */
+    image[1] = UINT8_C(0x00);
+    image[UINT32_C(0x40)] = UINT8_C(0xe0); /* Handler marker: MOV #0x5a,R0. */
+    image[UINT32_C(0x41)] = UINT8_C(0x5a);
     if (vs_sh2_decode(UINT16_C(0x0000)).form != VS_SH2_FORM_INVALID ||
         vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
         vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
@@ -1343,8 +1346,8 @@ static int sh2nc_run_trapa_exceptions(void)
     cpu->registers[15] = stack;
     cpu->sr = saved_sr;
     cpu->vbr = UINT32_C(0x08000000);
-    cpu->delay_pending = UINT32_C(1);
-    cpu->delay_target = UINT32_C(0x06005000);
+    cpu->delay_pending = UINT32_C(0);
+    cpu->delay_target = UINT32_C(0);
     (void)memset(instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - 8U), 0x6d,
                  sizeof stack_before);
     (void)memcpy(stack_before,

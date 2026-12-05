@@ -112,7 +112,7 @@ static int p6_lifecycle(void)
     /* Literal MOV.L destination; MOV #42; MOV.B; SLEEP; destination literal. */
     const uint8_t image[] = {0xd1, 1, 0xe0, 0x2a, 0x21, 0, 0, 0x1b, 6, 2, 0, 0};
     /* New profile-6-only CLRT, SETT and STS MACH forms are tested separately. */
-    const uint16_t words[] = {0x0009, 0x6013, 0xe105, 0x7101, 0x0000, 0xffff};
+    const uint16_t words[] = {0x0009, 0x6013, 0xe105, 0x7101};
     vs_instance *m = NULL;
     vs_advance_result r;
     vs_graphics_work_info work;
@@ -146,7 +146,8 @@ static int p6_lifecycle(void)
         CHECK(vs_audio_profile_get(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &ai) == VS_UNSUPPORTED);
     }
 
-    /* The Phase 20 admitted baseline remains equivalent on profiles 4 and 6. */
+    /* Admitted non-control instructions remain equivalent on profiles 4 and 6.
+     * INVALID words intentionally diverge now that profile 6 vectors them. */
     for (size_t i = 0; i < sizeof words / sizeof words[0]; ++i) {
         vs_advance_result a, b;
         CHECK(p6_run_word(VS_PROFILE_DIRECT_LOAD_GRAPHICS, words[i], &a));
