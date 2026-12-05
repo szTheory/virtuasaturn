@@ -89,6 +89,13 @@ Profile 6 now executes the six special-register transfer families, flag operatio
 - Native, installed-consumer and original-game validators were not run; the configured headless route excludes them.
 - The first build exposed a missing test-helper forward declaration. Early test runs also exposed a stale profile comparison and two vector oracle/input mistakes. These were corrected before the passing runs; their useful failure evidence was retained in task scratch until this summary was written.
 
+### Wave-level verification
+
+- `./scripts/check.sh --headless` passed after both task commits. Its non-canonical record is `build/headless/headless-evidence.json`; native and installed-route tests were not run.
+- `./scripts/check.sh --headless --sanitize` passed after both task commits. Its non-canonical record is `build/headless-sanitize/headless-evidence.json`; native and installed-route tests were not run.
+- Post-wave gates found no schema drift, skipped codebase drift because the project has no `STRUCTURE.md`, and found no UI files requiring a safety review.
+- These wave-level checks are separate from the per-task results above.
+
 ## Decisions Made
 
 - SR loads and STC SR reads use the existing `0x000003f3` writable mask. STC leaves the stored SR unchanged.
