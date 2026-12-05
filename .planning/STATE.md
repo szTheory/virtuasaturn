@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.4
 milestone_name: SH-2 instruction set
-current_phase: 22
-current_phase_name: Branches and exceptions
-status: verifying
-stopped_at: Completed 22-05-PLAN.md
-last_updated: "2026-12-05T19:57:53.290Z"
+current_phase: 23
+current_phase_name: Proof and qualification
+status: planning
+stopped_at: Phase 22 complete, ready to plan Phase 23
+last_updated: "2026-12-05T21:12:10.473Z"
 last_activity: 2026-12-05
-last_activity_desc: Phase 22 execution started
-state_head: a78eeb5ef9afb0556f76bbc8ee4bc310c0281217
+last_activity_desc: Phase 22 complete, transitioned to Phase 23
+state_head: 7a8ae84d6cbe597c76f7235826abd1dd19cb1f5a
 progress:
   total_phases: 5
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 29
   completed_plans: 29
-  percent: 60
+  percent: 80
 ---
 
 # Project State
@@ -25,16 +25,16 @@ progress:
 See [PROJECT.md](PROJECT.md) (updated 2026-12-05), [roadmap](ROADMAP.md), [archived v1.3 requirements](milestones/v1.3-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 22 — Branches and exceptions
+**Current focus:** Phase 23 — Proof and qualification
 
 ## Current Position
 
-Phase: 22 (Branches and exceptions) — EXECUTING
-Plan: 5 of 5
-Status: Phase complete — ready for verification
-Last activity: 2026-12-05 — Phase 22 execution started
+Phase: 23 — Proof and qualification
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-05 — Phase 22 complete, transitioned to Phase 23
 
-Progress: [██████░░░░] 60%
+Progress: [████████░░] 80%
 
 ## Boundaries
 
@@ -58,12 +58,12 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Next Action
 
-Phase 22 is the next boundary, but it has not been scoped or approved. Its roadmap includes an internal interrupt seam, and interrupts remain an explicit owner stop. Do not begin Phase 22 planning or implementation until the owner approves its scope. Keep checks headless; no native authority has been granted.
+Phase 23 — Proof and qualification — is next. Continue with its discussion and planning when that boundary is opened; no Phase 23 work started in this closeout. Keep checks headless unless current native authority is explicitly granted.
 
 ## Session Continuity
 
-**Last session:** 2026-12-05T19:57:53.138Z
-**Stopped at:** Completed 22-05-PLAN.md
+**Last session:** 2026-12-05T21:12:10.473Z
+**Stopped at:** Phase 22 complete, ready to plan Phase 23
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -225,31 +225,14 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 21]: Keep the seven historical kernels and their digest records byte-identical while verifying the current kernel through a separate combined set.
 - [Phase 21]: Measure current emitted mnemonics through the function return delay slot and exclude literal-pool words.
 - [Phase 21]: Keep the existing image, guest-tick, kernel-oracle, headless, and canonical deadlines unchanged.
-- [Phase 22]: Phase 22 scope and the internal-only interrupt seam were authorized; see 22-CONTEXT.md for exact limits.
-- [Phase 22]: D-02: Failed exception stack or vector access preserves CPU and frame state and records one typed terminal fault.
-- [Phase 22]: D-03: Exception attempts consume one existing synthetic dispatch tick.
-- [Phase 22]: D-07: Vector 4 handles general illegal instructions, vector 6 handles slot-illegal instructions, and slot entry saves the latched target.
-- [Phase 22]: Not-taken BT/S and BF/S create no architectural delay slot; the next instruction is ordinary flow (D-01).
-- [Phase 22]: Slot MOV.W and MOV.L use the fixed branch target plus two, with documented scaling, MOV.L alignment, and sign extension (D-06).
-- [Phase 22]: SLEEP is allowed in a profile-6 delay slot and retains sticky wait after the branch target commits.
-- [Phase 22]: Interrupt no-accept state stays independent from architectural slot state; this plan adds no production interrupt source or wake path.
-- [Phase 22]: D-08: RTE stages ordered PC and SR reads, commits only after both succeed, and preserves state on refusal.
-- [Phase 22]: D-04: Interrupt entry and waiting eligibility remain test-injected only; no production source, wake path, or public availability change.
-- [Phase 22]: D-09: Interrupt no-accept state is independent of delay_pending and covers delayed branches and listed special-register transfers.
-- [Phase 22]: A successful ordinary dispatch releases interrupt inhibit; another inhibit point rearms it and synchronous exception entry clears it.
-- [Phase 22]: Not-taken BT/S and BF/S create no architectural delay slot.
-- [Phase 22]: Failed exception entry and failed RTE reads preserve architectural and frame state and stop with one typed fault.
-- [Phase 22]: PC-relative MOV.W and MOV.L in delay slots use the latched branch target plus two bytes; longword access aligns that base.
-- [Phase 22]: Each attempted instruction or exception entry consumes one synthetic dispatch tick.
-- [Phase 22]: The interrupt seam remains test-injected, with no production interrupt source or wake path.
-- [Phase 22]: Preserve historical seven-kernel records while requiring an exact eight-kernel result set.
-- [Phase 22]: Record a form as guest-dispatched only when one-tick advancement consumes its fetched instruction; join that observation with manual-vector evidence.
-- [Phase 22]: Cap verify-route child lifetimes at seven seconds under the unchanged ten-second CTest timeout.
-- [Phase 22]: Keep Phase 22 coverage reports noncanonical software evidence; they establish no hardware or timing qualification.
+- [Phase 22]: Branch, exception and RTE behavior is verified; model policy gives not-taken BT/S and BF/S no architectural slot, uses target+2 for PC-relative delay-slot loads, and preserves state on failed exception/RTE access. See [context](phases/22-branches-and-exceptions/22-CONTEXT.md) and [verification](phases/22-branches-and-exceptions/22-VERIFICATION.md).
+- [Phase 22]: All 65,536 instruction words and 142 semantic forms are covered; eight compiled-C kernels agree with profile 6. Evidence is software-only and non-canonical; the full sanitizer wrapper still has the separately tracked graphics timeout.
+- [Phase 22]: The interrupt seam remains test-injected, with no production source, guest wake path or change to public interrupt availability.
+- [Phase 22]: Phase security has zero open threats, and the follow-up code review closed both findings. See [security](phases/22-branches-and-exceptions/22-SECURITY.md) and [review](phases/22-branches-and-exceptions/22-REVIEW.md).
 
 ### Blockers
 None
 
 ## Operator Next Steps
 
-- Resolve Phase 22 scope and approval before planning or implementation; the roadmap includes an internal interrupt seam, while interrupts are not approved.
+- Phase 23 — Proof and qualification — is next. Continue with its discussion/planning when that boundary is opened; no Phase 23 work started in this closeout. Keep all checks headless unless current native authority is explicitly granted.
