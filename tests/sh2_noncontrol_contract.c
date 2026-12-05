@@ -1055,6 +1055,190 @@ static void sh2nc_store_u32(vs_instance *instance, uint32_t address, uint32_t va
     write_u32_be(instance->direct_load_ram + (address - SH2NC_MEMORY_BASE), value);
 }
 
+typedef struct {
+    const char *name;
+    uint16_t opcode;
+    vs_sh2_form form;
+} sh2nc_slot_illegal_case;
+
+/* Encodings are literal SH-2 instruction words from the SH-2 software manual
+ * instruction formats; keeping each form here prevents the decoder from
+ * generating the very opcode whose dispatch behavior is under test. */
+static const sh2nc_slot_illegal_case sh2nc_slot_illegal_cases[] = {
+    {"INVALID", UINT16_C(0x0000), VS_SH2_FORM_INVALID},
+    {"BT", UINT16_C(0x8900), VS_SH2_FORM_BT_DISP},
+    {"BF", UINT16_C(0x8b00), VS_SH2_FORM_BF_DISP},
+    {"BT/S", UINT16_C(0x8d00), VS_SH2_FORM_BT_S_DISP},
+    {"BF/S", UINT16_C(0x8f00), VS_SH2_FORM_BF_S_DISP},
+    {"BRA", UINT16_C(0xa000), VS_SH2_FORM_BRA_DISP},
+    {"BRAF", UINT16_C(0x0323), VS_SH2_FORM_BRAF_RM},
+    {"BSR", UINT16_C(0xb000), VS_SH2_FORM_BSR_DISP},
+    {"BSRF", UINT16_C(0x0303), VS_SH2_FORM_BSRF_RM},
+    {"JMP", UINT16_C(0x432b), VS_SH2_FORM_JMP_AT_RM},
+    {"JSR", UINT16_C(0x430b), VS_SH2_FORM_JSR_AT_RM},
+    {"RTS", UINT16_C(0x000b), VS_SH2_FORM_RTS},
+    {"RTE", UINT16_C(0x002b), VS_SH2_FORM_RTE},
+    {"TRAPA", UINT16_C(0xc305), VS_SH2_FORM_TRAPA_IMM}
+};
+
+static int sh2nc_run_slot_illegal_case(const sh2nc_slot_illegal_case *test_case)
+{
+    const uint32_t target = SH2NC_BASE + UINT32_C(0x20);
+    const uint32_t handler = SH2NC_BASE + UINT32_C(0x40);
+    const uint32_t vbr = SH2NC_BASE + UINT32_C(0x100);
+    const uint32_t stack = SH2NC_BASE + UINT32_C(0x400);
+    const uint32_t saved_sr = UINT32_C(0x000003f2); /* BT is false: T=0. */
+    uint8_t image[UINT32_C(0x42)] = {0};
+    vs_instance *instance = NULL;
+    vs_advance_result result = {0};
+    sh2nc_architecture expected;
+    vs_cpu *cpu;
+    int passed = 0;
+
+    if (vs_sh2_decode(test_case->opcode).form != test_case->form) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s literal opcode form differs\n",
+                      test_case->name);
+        return 0;
+    }
+    image[0] = UINT8_C(0xa0); /* BRA to SH2NC_BASE+0x20 establishes a real slot. */
+    image[1] = UINT8_C(0x0e);
+    image[2] = (uint8_t)(test_case->opcode >> 8U);
+    image[3] = (uint8_t)test_case->opcode;
+    image[UINT32_C(0x40)] = UINT8_C(0xe0); /* Handler marker: MOV #0x5a,R0. */
+    image[UINT32_C(0x41)] = UINT8_C(0x5a);
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s setup failed\n", test_case->name);
+        goto done;
+    }
+    cpu = &instance->cpus[0];
+    for (size_t index = 0U; index < 16U; ++index) {
+        cpu->registers[index] = UINT32_C(0x11000000) + (uint32_t)index * UINT32_C(0x101);
+    }
+    cpu->registers[3] = SH2NC_BASE + UINT32_C(0x80);
+    cpu->registers[15] = stack;
+    cpu->pc = SH2NC_BASE;
+    cpu->sr = saved_sr;
+    cpu->gbr = SH2NC_BASE + UINT32_C(0x90);
+    cpu->vbr = vbr;
+    cpu->mach = UINT32_C(0x13579bdf);
+    cpu->macl = UINT32_C(0x2468ace0);
+    cpu->pr = SH2NC_BASE + UINT32_C(0x60);
+    cpu->delay_pending = UINT32_C(0);
+    cpu->delay_target = UINT32_C(0);
+    cpu->waiting_for_interrupt = UINT32_C(0);
+    sh2nc_store_u32(instance, vbr + UINT32_C(0x18), handler);
+
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(test_case->name, "branch setup pending", cpu->delay_pending,
+                         UINT32_C(1)) ||
+        !sh2nc_equal_u32(test_case->name, "branch setup target", cpu->delay_target, target)) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s failed to establish a branch slot\n",
+                      test_case->name);
+        goto done;
+    }
+    (void)memset(instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - 8U), 0x6d, 8U);
+    expected = (sh2nc_architecture){0};
+    sh2nc_capture_architecture(cpu, &expected);
+    expected.pc = handler;
+    expected.registers[15] = stack - UINT32_C(8);
+    expected.delay_pending = UINT32_C(0);
+    expected.delay_target = UINT32_C(0);
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_result_u64(test_case->name, "slot exception ticks", result.consumed_ticks,
+                                UINT64_C(1)) ||
+        !sh2nc_equal_u32(test_case->name, "slot exception fault", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_check_architecture(test_case->name, cpu, &expected) ||
+        !sh2nc_equal_u32(test_case->name, "saved slot target",
+                         read_u32_be(instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - 8U)),
+                         target) ||
+        !sh2nc_equal_u32(test_case->name, "saved slot SR",
+                         read_u32_be(instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - 4U)),
+                         saved_sr)) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s did not enter the slot vector cleanly\n",
+                      test_case->name);
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(test_case->name, "handler marker", cpu->registers[0], UINT32_C(0x5a)) ||
+        !sh2nc_equal_u32(test_case->name, "handler next PC", cpu->pc, handler + UINT32_C(2))) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s handler did not execute\n",
+                      test_case->name);
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_general_illegal(void)
+{
+    static const uint8_t image[] = {UINT8_C(0x00), UINT8_C(0x00),
+                                    UINT8_C(0xe0), UINT8_C(0x5a)};
+    const uint32_t vbr = SH2NC_BASE + UINT32_C(0x100);
+    const uint32_t handler = SH2NC_BASE + UINT32_C(0x40);
+    const uint32_t stack = SH2NC_BASE + UINT32_C(0x400);
+    const uint32_t saved_sr = UINT32_C(0x000003f2);
+    vs_instance *instance = NULL;
+    vs_advance_result result = {0};
+    vs_cpu *cpu;
+    int passed = 0;
+
+    if (vs_sh2_decode(UINT16_C(0x0000)).form != VS_SH2_FORM_INVALID ||
+        vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fputs("sh2_noncontrol_contract: general illegal setup failed\n", stderr);
+        goto done;
+    }
+    cpu = &instance->cpus[0];
+    cpu->registers[15] = stack;
+    cpu->pc = SH2NC_BASE;
+    cpu->sr = saved_sr;
+    cpu->vbr = vbr;
+    sh2nc_store_u32(instance, vbr + UINT32_C(0x10), handler);
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_result_u64("general illegal", "ticks", result.consumed_ticks,
+                                UINT64_C(1)) ||
+        !sh2nc_equal_u32("general illegal", "fault", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_equal_u32("general illegal", "PC", cpu->pc, handler) ||
+        !sh2nc_equal_u32("general illegal", "R15", cpu->registers[15], stack - UINT32_C(8)) ||
+        !sh2nc_equal_u32("general illegal", "saved faulting PC",
+                         read_u32_be(instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - 8U)),
+                         SH2NC_BASE) ||
+        !sh2nc_equal_u32("general illegal", "saved SR",
+                         read_u32_be(instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - 4U)),
+                         saved_sr)) {
+        (void)fputs("sh2_noncontrol_contract: general illegal did not enter vector 4\n", stderr);
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("general illegal handler", "R0", cpu->registers[0], UINT32_C(0x5a))) {
+        (void)fputs("sh2_noncontrol_contract: general illegal handler did not execute\n", stderr);
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_illegal_exceptions(void)
+{
+    if (!sh2nc_run_general_illegal()) return 0;
+    for (size_t index = 0U;
+         index < sizeof sh2nc_slot_illegal_cases / sizeof sh2nc_slot_illegal_cases[0]; ++index) {
+        if (!sh2nc_run_slot_illegal_case(&sh2nc_slot_illegal_cases[index])) return 0;
+    }
+    return 1;
+}
+
 static int sh2nc_run_trapa_exceptions(void)
 {
     static const uint8_t image[] = {
@@ -1252,6 +1436,7 @@ int main(void)
     if (!sh2nc_run_sr_readback_sequences()) return 1;
     if (!sh2nc_lifecycle_defaults()) return 1;
     if (!sh2nc_run_trapa_exceptions()) return 1;
+    if (!sh2nc_run_illegal_exceptions()) return 1;
     (void)puts("sh2_noncontrol_contract: PASS");
     return 0;
 }
