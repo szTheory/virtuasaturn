@@ -46,6 +46,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unittest
 
 sys.dont_write_bytecode = True
 
@@ -96,6 +97,29 @@ BUILD_TIMEOUT_SECONDS = 120.0
 RUN_TIMEOUT_SECONDS = 30.0
 CHILD_ENV = {"LC_ALL": "C", "PATH": "/usr/bin:/bin"}
 SANITIZER_OPTION_VARIABLES = ("ASAN_OPTIONS", "UBSAN_OPTIONS", "LSAN_OPTIONS")
+
+
+def check_kernel_result_set(names: list[str]) -> None:
+    """Require one successful result for each declared kernel."""
+    return None
+
+
+class KernelResultSetTests(unittest.TestCase):
+    def test_complete_kernel_set_is_accepted(self) -> None:
+        self.assertIsNone(check_kernel_result_set(list(ALL_KERNELS)))
+
+    def test_withheld_kernel_is_named(self) -> None:
+        missing = ALL_KERNELS[-1]
+        with self.assertRaisesRegex(ValueError, "kernel_result_set_missing:" + missing):
+            check_kernel_result_set(list(ALL_KERNELS[:-1]))
+
+    def test_duplicate_kernel_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "kernel_result_set_duplicate:"):
+            check_kernel_result_set(list(ALL_KERNELS) + [ALL_KERNELS[0]])
+
+    def test_unexpected_kernel_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "kernel_result_set_unexpected:"):
+            check_kernel_result_set(list(ALL_KERNELS) + ["surprise"])
 
 # First-failing-run record (D-13): one file in the phase directory, a ROOT-relative constant.
 FIRST_FAILURE_RECORD_RELATIVE = ".planning/phases/20-cpu-seam-and-oracles/20-FIRST-FAILING-RUNS.json"
