@@ -113,6 +113,11 @@ def check_kernel_result_set(names: list[str]) -> None:
         raise ValueError("kernel_result_set_missing:" + ",".join(missing))
 
 
+def validate_trace_form_ids(ids: object) -> list[int]:
+    """Validate unique numeric decoder form IDs from a trace receipt."""
+    return list(ids)  # type: ignore[arg-type]
+
+
 class KernelResultSetTests(unittest.TestCase):
     def test_complete_kernel_set_is_accepted(self) -> None:
         self.assertIsNone(check_kernel_result_set(list(ALL_KERNELS)))
@@ -129,6 +134,10 @@ class KernelResultSetTests(unittest.TestCase):
     def test_unexpected_kernel_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "kernel_result_set_unexpected:"):
             check_kernel_result_set(list(ALL_KERNELS) + ["surprise"])
+
+    def test_duplicate_trace_form_ids_are_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "kernel_trace_duplicate_form_id:"):
+            validate_trace_form_ids([1, 1])
 
 # First-failing-run record (D-13): one file in the phase directory, a ROOT-relative constant.
 FIRST_FAILURE_RECORD_RELATIVE = ".planning/phases/20-cpu-seam-and-oracles/20-FIRST-FAILING-RUNS.json"
