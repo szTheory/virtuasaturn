@@ -83,9 +83,15 @@ Profile 6 now executes byte, word and long auto-update, displaced, indexed and G
 
 - Task 1's final `./scripts/check.sh --headless` run passed all 41 selected checks with no failures or skips.
 - Task 2's final `./scripts/check.sh --headless --sanitize` run passed all 41 selected checks with no failures or skips.
-- The wave-level `./scripts/check.sh --headless` run passed all 41 selected checks with no failures or skips. The wrapper verified the headless selection; the sanitizer headless run reported no sanitizer findings.
-- Both evidence reports are non-canonical headless observations. Native, installed-consumer, installed-copy, installed graphics/audio and original-game validators were not run under the project headless policy.
+- Task-level evidence is non-canonical. Native, installed-consumer, installed-copy, installed graphics/audio and original-game validators were not run under the project headless policy.
 - The independent [opcode and vector review](21-03-OPCODE-REVIEW.md) passed after the XTRCT citation correction; it did not run tests.
+
+### Wave-level verification
+
+- `./scripts/check.sh --headless` passed all 41 selected checks with no failures or skips; its non-canonical record is `build/headless/headless-evidence.json`.
+- `./scripts/check.sh --headless --sanitize` passed all 41 selected checks with no failures or skips and no sanitizer findings; its non-canonical record is `build/headless-sanitize/headless-evidence.json`.
+- Both wrappers verified the fixture-free headless selection. Native, installed-consumer and original-game validators were not run.
+- These wave-level results are separate from the per-task results above.
 
 ## Task Commits
 
