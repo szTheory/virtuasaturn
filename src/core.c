@@ -439,15 +439,6 @@ static void clear_execution_state(vs_instance *instance)
     (void)memset(instance->vram, 0, sizeof(instance->vram));
     (void)memset(instance->pad, 0, sizeof(instance->pad));
     (void)memset(instance->cpus, 0, sizeof(instance->cpus));
-    for (size_t cpu_index = 0U;
-         cpu_index < sizeof(instance->cpus) / sizeof(instance->cpus[0]); ++cpu_index) {
-        instance->cpus[cpu_index].sr = UINT32_C(0);
-        instance->cpus[cpu_index].gbr = UINT32_C(0);
-        instance->cpus[cpu_index].vbr = UINT32_C(0);
-        instance->cpus[cpu_index].mach = UINT32_C(0);
-        instance->cpus[cpu_index].macl = UINT32_C(0);
-        instance->cpus[cpu_index].pr = UINT32_C(0);
-    }
     instance->diagnostic_ticks = UINT64_C(0);
     instance->fault = (vs_guest_fault){0};
     instance->image_loaded = UINT32_C(0);
