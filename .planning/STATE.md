@@ -5,16 +5,16 @@ milestone_name: SH-2 instruction set
 current_phase: 21
 current_phase_name: Non-control instructions
 status: executing
-stopped_at: Completed 21-03-PLAN.md
-last_updated: "2026-12-05T00:42:03.195Z"
+stopped_at: Completed 21-04-PLAN.md
+last_updated: "2026-12-05T01:19:57.744Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 21 execution started
-state_head: f39467a05efde27d60123cc98e8348eb5d7d3b58
+state_head: 333e10c236f7ffbc8555190c93691195f268f965
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 24
-  completed_plans: 20
+  completed_plans: 21
   percent: 40
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-04), [roadmap](ROADMAP.md), [archi
 ## Current Position
 
 Phase: 21 (Non-control instructions) — EXECUTING
-Plan: 4 of 7
+Plan: 5 of 7
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 21 execution started
 
@@ -61,8 +61,8 @@ Continue v1.4 at Phase 21 with source-backed discussion and research for the app
 
 ## Session Continuity
 
-**Last session:** 2026-12-05T00:42:02.995Z
-**Stopped at:** Completed 21-03-PLAN.md
+**Last session:** 2026-12-05T01:19:57.550Z
+**Stopped at:** Completed 21-04-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -116,6 +116,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 | Phase 21 P01 | 35min | 2 tasks | 11 files |
 | Phase 21 P02 | 34min | 2 tasks | 4 files |
 | Phase 21 P03 | 42min | 2 tasks | 5 files |
+| Phase 21 P04 | 36min | 2 tasks | 3 files |
 
 ## Decisions
 
@@ -204,6 +205,9 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 21]: Commit predecrement and post-increment updates only after the bounded bus access succeeds, using prior snapshots for aliases.
 - [Phase 21]: Scale displacements by transfer width with unsigned 32-bit arithmetic and use decoded m for byte/word disp4 bases.
 - [Phase 21]: Use the aligned latched target plus two bytes for MOVA in the tested ordinary delay slot while retaining existing MOV.W/L PC-relative slot restrictions.
+- [Phase 21]: Profile-6 arithmetic uses defined unsigned operations and sign-bit ordering for overflow and signed comparisons.
+- [Phase 21]: Audit literal opcode fields and independently calculated ALU/SR expectations before sanitizer checks.
+- [Phase 21]: Leave ISA-02 pending until all Phase 21 instruction coverage is complete.
 
 ### Blockers
 None

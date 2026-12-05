@@ -124,7 +124,7 @@ Notes:
   3. SR (documented writable bits), GBR, VBR, MACH, MACL and PR behave as documented and have defined values after load and reset.
   4. Multiply and multiply-accumulate forms, including saturation, produce documented results, and divide-step sequences equal host quotients over a stated set.
   5. Read-modify-write forms work, and any refused access, including in two-access and auto-increment forms, commits no register, memory or flag change.
-**Plans**: 3/7 plans executed
+**Plans**: 4/7 plans executed
 **UI hint**: no
 
 Plans:
@@ -138,7 +138,7 @@ Plans:
 - [x] 21-03-PLAN.md — Data transfers, addressing modes, and alias cases
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 21-04-PLAN.md — Arithmetic, logic, shifts, and rotations
+- [x] 21-04-PLAN.md — Arithmetic, logic, shifts, and rotations
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 21-05-PLAN.md — Multiply, MAC saturation, and divide-step sequences
@@ -219,7 +219,7 @@ Execution order: 19 → 20 → 21 → 22 → 23.
 |-------|----------------|--------|-----------|
 | 19. Safe verification floor | 7/7 | Complete    | 2026-12-01 |
 | 20. CPU seam and oracles | 10/10 | Complete    | 2026-12-04 |
-| 21. Non-control instructions | 3/7 | In Progress | - |
+| 21. Non-control instructions | 4/7 | In Progress | - |
 | 22. Branches and exceptions | 0/TBD | Not started | - |
 | 23. Proof and qualification | 0/TBD | Not started | - |
 
