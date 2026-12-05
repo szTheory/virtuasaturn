@@ -19,7 +19,7 @@ The 30 [requirements](REQUIREMENTS.md) map to Phases 19–23. A safe verificatio
 
 - [x] **Phase 19: Safe verification floor** - Headless-by-default checks, failing sanitizer reports, restored size headroom, the missing security audits and a headless installed-consumer path. (completed 2026-12-01)
 - [x] **Phase 20: CPU seam and oracles** - Provisional profile 6, a separate CPU translation unit with a swept decoder, and compiled-C kernels with recorded first failures. (completed 2026-12-04)
-- [ ] **Phase 21: Non-control instructions** - Data transfer, arithmetic, logic, shift, system register, multiply, divide and read-modify-write forms.
+- [x] **Phase 21: Non-control instructions** - Data transfer, arithmetic, logic, shift, system register, multiply, divide and read-modify-write forms. (completed 2026-12-05)
 - [ ] **Phase 22: Branches and exceptions** - Delayed branches, instruction exceptions, return, the internal interrupt seam, and closure of the semantic and compiled-C oracles.
 - [ ] **Phase 23: Proof and qualification** - Headless runner, CPU-state query, guest and installed-consumer proof, and a bounded qualification record.
 
@@ -124,7 +124,7 @@ Notes:
   3. SR (documented writable bits), GBR, VBR, MACH, MACL and PR behave as documented and have defined values after load and reset.
   4. Multiply and multiply-accumulate forms, including saturation, produce documented results, and divide-step sequences equal host quotients over a stated set.
   5. Read-modify-write forms work, and any refused access, including in two-access and auto-increment forms, commits no register, memory or flag change.
-**Plans**: 7/7 plans executed
+**Plans**: 7/7 plans complete
 **UI hint**: no
 
 Plans:
@@ -219,7 +219,7 @@ Execution order: 19 → 20 → 21 → 22 → 23.
 |-------|----------------|--------|-----------|
 | 19. Safe verification floor | 7/7 | Complete    | 2026-12-01 |
 | 20. CPU seam and oracles | 10/10 | Complete    | 2026-12-04 |
-| 21. Non-control instructions | 7/7 | In Progress | - |
+| 21. Non-control instructions | 7/7 | Complete    | 2026-12-05 |
 | 22. Branches and exceptions | 0/TBD | Not started | - |
 | 23. Proof and qualification | 0/TBD | Not started | - |
 

@@ -1,17 +1,17 @@
 ---
 phase: "21"
 slug: "non-control-instructions"
-status: pending-audit
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-04"
 ---
 
 # Phase 21 — Validation Strategy and Execution Record
 
-> Execution observations are recorded below. The independent Nyquist audit owns
-> the compliance decision and may update the audit fields after reviewing the
-> completed phase evidence.
+> Execution observations and the completed independent Nyquist audit are
+> recorded below. Compliance is limited to the headless software behavior
+> covered by the mapped tests.
 
 ## Test Infrastructure
 
@@ -108,8 +108,16 @@ they observe.
 - [x] No watch-mode command is used.
 - [x] Feedback latency remains bounded by the existing 300-second headless
   limit.
-- [ ] Independent Nyquist audit determines compliance; `nyquist_compliant`
-  remains false until that audit is complete.
+- [x] Independent Nyquist audit found every mapped ISA requirement covered by
+  existing behavioral tests; `nyquist_compliant: true` is set in frontmatter.
+- [x] Both post-review headless gates pass the exact 41-test selection with no
+  failures or skips; no additional test files were needed.
+
+**Audit decision:** validated 2026-12-05. ISA-01 through ISA-05 each map to
+failing-capable behavioral checks. The contract runner verifies all 129
+non-control forms against explicit state and memory expectations, and the
+plain and sanitizer gates pass. These remain headless software observations;
+they do not establish native or hardware behavior.
 
 **Execution status:** historical task results are recorded in their summaries.
 Plan 21-07's launch review is clean. Its plain and sanitizer reports both pass;
@@ -117,3 +125,111 @@ the current source identity is present and the registered oracle compared all
 17 words while the historical seven digests remained unchanged. The latest
 reports each contain 41 selected tests with no skips or failures. Results are
 headless observations only; native and hardware behavior are not claimed.
+
+### Post-review final gates before policy-contract closure
+
+After review fixes WR-01..WR-03 and the clean incremental re-review, both
+headless gates passed again on 2026-12-05. Each selected 41 tests, with zero
+failures and zero skips. `sh2_noncontrol_contract` and `sh2_kernel_oracle`
+passed in both runs.
+
+| Mode | Overall elapsed | CTest wall | Evidence invocation |
+|------|-----------------|------------|---------------------|
+| Headless | 8.663764 s | 5.084338 s | `522f1677a8fe4987b8485affa7f866ce` |
+| Headless sanitizer | 25.774652 s | 21.037134 s | `a3752b64dcdc4c8d829be3e2521a7c96` |
+| Headless regression gate | 5.391946 s | 4.129879 s | `936e93fe7d5e4e15a52383da753248cb` |
+
+The post-fix evidence pins `tests/kernels/noncontrol_results.c` to
+`87f1468fcd88462596169239f383749960479ec7b5b0b1b60a799a6433da550b`,
+`tests/sh2_noncontrol_contract.c` to
+`7d2fd9afbfdce0b673174631479a8f80774edea9d47917c792e1a29d5c85bf40`, and
+`tests/fixtures/sh2-noncontrol/vectors.h` to
+`efa9cee55a7b72b8fbf4c0ef5d36e6d7f2efd17b53f368077ee3e7856b6af9ca` in both
+modes. These are local, non-canonical headless observations; no native or
+hardware behavior is claimed.
+
+### Policy-contract gates before root-symlink closure
+
+After adding fixture-admission and hardware-claim policy checks, plus a manual
+section assertion for each executed vector, the final plain and sanitizer
+headless gates passed on 2026-12-05. Both check records list 41 selected tests,
+zero failures and zero skips. `sh2_noncontrol_contract` passed all 129 forms;
+the kernel oracle passed for 17 current words and 116 instructions; its pure
+failure self-test passed 39 controls.
+
+| Mode | Overall elapsed | CTest wall | Evidence invocation |
+|------|-----------------|------------|---------------------|
+| Headless | 6.346247 s | 4.805642 s | `ec3bc97d7a884c67a21b943a736b4bb6` |
+| Headless sanitizer | 21.168328 s | 19.489604 s | `953d10f276c64f0a8b5d2e1d36e774cf` |
+
+Both non-canonical records pin `tests/kernels/noncontrol_results.c` to
+`87f1468fcd88462596169239f383749960479ec7b5b0b1b60a799a6433da550b`,
+`tests/sh2_noncontrol_contract.c` to
+`e3ad77a23f1fce2e0b9f381a9e940a3949b048393c689001d85fa36300f2d9a8`,
+`tests/qualification_evidence_contract.py` to
+`f83f3748ccde79f543cd3b6c326b9247249881b6e8a9a52636aee2fdb334e923`, and
+`tests/fixtures/sh2-noncontrol/vectors.h` to
+`efa9cee55a7b72b8fbf4c0ef5d36e6d7f2efd17b53f368077ee3e7856b6af9ca`.
+Native and installed tests were excluded; these records describe headless
+software observations only and make no hardware claim.
+
+### Final gates after root-symlink closure
+
+After adding the root-symlink guard and regression control to fixture
+admission, both authorized headless gates passed on 2026-12-05. Each final
+record lists 41 selected tests, zero failures and zero skips. The
+non-control contract passed all 129 forms in both modes.
+
+| Mode | Overall elapsed | CTest wall | Evidence invocation |
+|------|-----------------|------------|---------------------|
+| Headless | 5.605575 s | 4.264707 s | `949f5bf316ac444ebcb0fb93532ed719` |
+| Headless sanitizer | 17.757943 s | 16.469619 s | `ec885168f0574e46aa4283318b507199` |
+
+Both final reports pin `tests/kernels/noncontrol_results.c` to
+`87f1468fcd88462596169239f383749960479ec7b5b0b1b60a799a6433da550b`,
+`tests/sh2_noncontrol_contract.c` to
+`e3ad77a23f1fce2e0b9f381a9e940a3949b048393c689001d85fa36300f2d9a8`,
+`tests/qualification_evidence_contract.py` to
+`879ba74e587a6ef0eaadb0fc03a9e1189249573a5b4934b7ea96149d49ce740d`, and
+`tests/fixtures/sh2-noncontrol/vectors.h` to
+`efa9cee55a7b72b8fbf4c0ef5d36e6d7f2efd17b53f368077ee3e7856b6af9ca`.
+The kernel oracle passed for 17 current words and 116 instructions, and its
+failure self-test passed 39 controls. Native and installed tests were
+excluded; these are headless software observations, not hardware evidence.
+
+## Validation Audit 2026-12-05
+
+| Metric | Count |
+|---|---|
+| Tasks mapped | 15 |
+| Requirements with behavioral checks | 5 |
+| Plan prohibition gaps found | 2 |
+| Plan prohibition gaps resolved | 2 |
+| Escalated | 0 |
+| Python contract methods added inside the registered test | 4 |
+| New CTest registrations | 0 |
+
+### Final Nyquist re-audit
+
+All five ISA requirements remain covered by the registered Phase 21 contracts.
+The two plan prohibitions that previously lacked automated enforcement now map
+to the already registered fixture-free headless tests:
+
+| Obligation | Registered contract | Observable coverage | Final evidence |
+|---|---|---|---|
+| ISA-01: transfers | `sh2_noncontrol_contract` | Manual-derived vectors assert results, address scaling, aliases, and refusal postconditions. | Both headless modes passed; all 129 forms credited. |
+| ISA-02: arithmetic and logic | `sh2_noncontrol_contract` | Boundary vectors assert results, flags, and shifts/rotates under sanitizers. | Both headless modes passed. |
+| ISA-03: system registers | `sh2_noncontrol_contract`, `profile6_contract` | Vector metadata and state checks exercise SR, GBR, VBR, MACH, MACL, PR, reset, load, and MOVT. | Both headless modes passed. |
+| ISA-04: multiply and divide | `sh2_noncontrol_contract`, `sh2_kernel_oracle`, `sh2_kernel_incomplete_control` | Manual vectors check arithmetic; compiled kernels and pure failure controls check current outputs and refusals. | Oracle compared 17 current words; failure self-test passed 39 controls in each mode. |
+| ISA-05: read-modify-write | `sh2_noncontrol_contract` | Successful and refused byte operations check memory, registers, flags, and fault state. | Both headless modes passed. |
+| Protected fixture admission | `qualification_evidence_contract` | Current Phase 21 vector and kernel trees must stay within bounded UTF-8 source/metadata types; controls reject a symlinked tree root, an unknown image suffix and an extensionless binary. | Test passed in both final headless modes. |
+| Hardware-claim boundary | `qualification_evidence_contract`, `sh2_noncontrol_contract` | Known positive claim forms are rejected, direct negative wording is allowed, unrelated/double negation is controlled, and executed vectors require Renesas Rev. 5 section metadata. | Tests passed in both final headless modes. |
+
+`qualification_evidence_contract` and `sh2_noncontrol_contract` were already
+registered, included in the exact headless selection, and covered by the final
+check records. The fixture check enforces root/entry symlink, file type and
+bounded-text policy; it
+does not establish authorship or rights. The claim scanner covers explicit
+known forms and does not create hardware evidence. The existing native-launch
+prohibition remains enforced by the check wrapper's fixture-free selection and
+the Phase 21 launch review.

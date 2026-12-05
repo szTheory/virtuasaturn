@@ -1,13 +1,11 @@
 ---
 phase: 21-non-control-instructions
-reviewed: 2026-12-05T04:36:03Z
+reviewed: 2026-12-05T06:13:28Z
 depth: standard
-files_reviewed: 4
+files_reviewed: 2
 files_reviewed_list:
-  - src/core.c
-  - scripts/build_sh2_kernels.py
   - tests/sh2_noncontrol_contract.c
-  - tests/fixtures/sh2-noncontrol/vectors.h
+  - tests/qualification_evidence_contract.py
 findings:
   critical: 0
   warning: 0
@@ -19,27 +17,29 @@ status: clean
 
 # Phase 21: Code Review Report
 
-**Reviewed:** 2026-12-05T04:36:03Z
-**Depth:** standard (incremental re-review)
-**Files Reviewed:** 4
+**Reviewed:** 2026-12-05T06:13:28Z
+**Depth:** standard
+**Files Reviewed:** 2
 **Status:** clean
 
 ## Summary
 
-This incremental re-review covered the four files listed in the frontmatter and rechecked prior findings WR-01 through WR-03. All three are resolved, and no new correctness, safety, or maintainability issues were found in these fixes. Tests were not run. A read-only digest calculation confirmed the current historical record matches its pinned canonical body hash.
-
-## Incremental Re-review
-
-- **WR-01 — Resolved:** `src/core.c:441` clears the complete CPU array with `memset`; the redundant per-register reset loop is absent. Nothing in the reset path writes to `instance->cpus` between this clear and completion of reset.
-- **WR-02 — Resolved:** `scripts/build_sh2_kernels.py:126,857-868` pins the complete canonical record after normalizing only `outcome_pinned` to `false`. The verify and regeneration paths call this check (`:1075-1076`, `:1207-1210`); regeneration also requires the flag to be false. The current record's normalized digest matches the constant. Other parsed fields, including the commit, classification and every kernel entry, contribute to the pinned digest. The self-test controls exercise flag normalization and rejection of changed commit and outcome fields (`:1476-1491`).
-- **WR-03 — Resolved:** `tests/fixtures/sh2-noncontrol/vectors.h:26-30` adds `expected_form`, and the vector initializer macros supply it independently from each guest word. In `tests/sh2_noncontrol_contract.c:424-438`, each successful vector must match that expectation before its decoded form is credited to coverage. Fault vectors do not credit successful-form coverage.
+The C assertion requires each executed vector to carry the Renesas Rev. 5 source/revision marker and accepts both `sec.` and `secs.` citations. The updated policy tests handle wrapped labels, reject unrelated-negation and double-negation false negatives, reject unknown-suffix and extensionless binary files, detect reverse-order hardware-equivalence claims, and reject missing or symlinked fixture roots. WR-01 through WR-04 are resolved; no new material issue was found in the reviewed changes.
 
 ## Narrative Findings (AI reviewer)
 
-No open findings. The three warnings from the initial review are resolved as recorded above.
+- **WR-01 — Resolved:** `tests/qualification_evidence_contract.py:1444-1462` scopes claim negation to the text immediately preceding the matched claim. Regression controls at `:1564-1571` prove unrelated `no` elsewhere on the line does not suppress the claim while directly negated language remains permitted.
+
+- **WR-02 — Resolved:** `tests/qualification_evidence_contract.py:1465-1501` rejects missing, non-directory, and symlinked roots before walking, then allowlists bounded UTF-8 text files and rejects nested symlinks, special files, NUL bytes, and invalid UTF-8. Controls at `:1524-1531` and `:1533-1542` cover unknown/extensionless binary files and a symlinked root pointing to valid text.
+
+- **WR-03 — Resolved:** `tests/qualification_evidence_contract.py:1436-1456` rejects a direct local negation if another negator precedes it. Regression controls at `:1570-1571` and `:1575-1576` confirm double-negative claims remain rejected.
+
+- **WR-04 — Resolved:** `tests/qualification_evidence_contract.py:1429-1435` adds reverse-order match/equivalence forms. Controls at `:1572-1576` show that a direct positive relation is rejected, a direct negative relation is permitted, and double negation remains rejected.
+
+No open findings. The review was read-only; tests were not run.
 
 ---
 
-_Reviewed: 2026-12-05T04:36:03Z_
+_Reviewed: 2026-12-05T06:13:28Z_
 _Reviewer: the agent (gsd-code-reviewer)_
-_Depth: standard (incremental re-review)_
+_Depth: standard_

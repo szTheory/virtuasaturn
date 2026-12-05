@@ -26,7 +26,7 @@ status: all_fixed
 
 **Files modified:** `src/core.c`  
 **Commit:** `8d10526`  
-**Status:** fixed: requires human verification  
+**Status:** fixed and verified by the post-fix headless gates
 **Applied fix:** Removed the six writes that repeated the whole-CPU-array zeroing already performed by `memset`.
 
 ### WR-02: Historical record contents are not pinned when outcomes are unpinned
@@ -50,7 +50,11 @@ Verification ran in the main checkout on `main` (`workflow.use_worktrees=false`)
 - WR-01: Re-read the reset section and confirmed the array `memset` remains with no later CPU writes in the reset block.
 - WR-02: Python AST parsing passed; the current historical record matches the normalized digest; the hermetic self-test passed all 39 controls.
 - WR-03: `git diff --check` and the C17 syntax-only compile of `tests/sh2_noncontrol_contract.c` passed.
-- No full headless or native checks were run; native checks were excluded as requested.
+- After the clean incremental re-review, `./scripts/check.sh --headless` and
+  `./scripts/check.sh --headless --sanitize` both passed: 41 selected tests,
+  zero failures and zero skips in each mode. The reset change is exercised by
+  these full headless gates.
+- Native checks were excluded; no native or hardware behavior is claimed.
 
 ---
 

@@ -108,6 +108,7 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 - ✓ Pure SH-2 decoder and mutation-checked agreement with pinned `objdump` for all 65,536 words — Phase 20; instruction execution remains gated to the existing forms.
 - ✓ Reproducible test-only SH-2 compiler path, host-sanitized kernel vectors, and bounded missing-tool refusal — Phase 20; compiler and guest artifacts are not shipped.
 - ✓ Seven comparison kernels with recorded profile-6 first failures — Phase 20; these are core observations, not correctness or hardware oracles.
+- ✓ Profile 6 covers all 129 non-control forms with manual-derived state vectors, compiled-C comparisons and refused-access postconditions — Phase 21; headless software evidence only, no hardware claim.
 
 ### Active
 
@@ -173,11 +174,14 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 
 ## Current State
 
-v1.4 remains an active local engineering milestone. Phase 20 is complete with
-CPU-01, CPU-02, ORC-01 and ORC-02 validated; the independent security record
-has zero open threats. Phase 21 is next. The latest plain and sanitized gates
-are headless, non-canonical checks; normal firmware/CD boot, Saturn hardware
-behavior, interrupts, and canonical native results remain unqualified.
+v1.4 remains an active local engineering milestone. Phases 20 and 21 are
+complete; CPU-01, CPU-02, ORC-01, ORC-02 and ISA-01 through ISA-05 are
+validated, with no open Phase 21 security threats. Phase 22 is next but has
+not been scoped or approved; the current roadmap includes an internal
+interrupt seam while interrupt behavior remains an explicit owner stop. The
+latest plain and sanitized gates are headless, non-canonical checks; normal
+firmware/CD boot, Saturn hardware behavior and canonical native results remain
+unqualified.
 
 v1.2 is verified local engineering work: four phases, nine plans and 22 task elements satisfy all 18 requirements, all four current goals, three integration links and five end-to-end flows. Current native/sanitizer canonical checks passed 37.726056/50.373188 seconds under unchanged limits. Source, installed public header/archive, original fixtures and software captures have exact current identities; normalized observations survive ignored build replacement. Independent code/visual/integration reviews are clean and planned security mitigations are closed.
 
@@ -188,4 +192,4 @@ The canonical C17 machine remains separate from host clocks/files/input mapping/
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-12-04 after Phase 20*
+*Last updated: 2026-12-05 after Phase 21*

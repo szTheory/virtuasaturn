@@ -2,39 +2,39 @@
 gsd_state_version: "1.0"
 milestone: v1.4
 milestone_name: SH-2 instruction set
-current_phase: 21
-current_phase_name: Non-control instructions
-status: verifying
-stopped_at: Completed 21-07-PLAN.md
-last_updated: "2026-12-05T03:54:24.164Z"
-last_activity: 2026-12-04
-last_activity_desc: Phase 21 Plan 21-05 completed
-state_head: 44b13930a6d392c502cbcf530de12734fc1e8b39
+current_phase: 22
+current_phase_name: Branches and exceptions
+status: planning
+stopped_at: Phase 21 complete; Phase 22 scope approval required
+last_updated: "2026-12-05T06:31:31.318Z"
+last_activity: 2026-12-05
+last_activity_desc: Phase 21 complete, transitioned to Phase 22
+state_head: 43e7a7a96f502c0ce662cd4056d289fb4110763f
 progress:
   total_phases: 5
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 24
   completed_plans: 24
-  percent: 40
+  percent: 60
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md) (updated 2026-12-04), [roadmap](ROADMAP.md), [archived v1.3 requirements](milestones/v1.3-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
+See [PROJECT.md](PROJECT.md) (updated 2026-12-05), [roadmap](ROADMAP.md), [archived v1.3 requirements](milestones/v1.3-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 21 — Non-control instructions
+**Current focus:** Phase 22 — Branches and exceptions
 
 ## Current Position
 
-Phase: 21 (Non-control instructions) — EXECUTING
-Plan: 7 of 7
-Status: Phase complete — ready for verification
-Last activity: 2026-12-04 — Phase 21 execution started
+Phase: 22 — Branches and exceptions
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-05 — Phase 21 complete, transitioned to Phase 22
 
-Progress: [████░░░░░░] 40%
+Progress: [██████░░░░] 60%
 
 ## Boundaries
 
@@ -48,6 +48,7 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 - The automatic test gate is `./scripts/check.sh --headless`; a bare macOS check refuses, native tests register only with `VS_ENABLE_NATIVE_TESTS=ON` (default OFF), and new launch/selection paths must be reviewed before first execution.
 - Phase 20 captures the pre-change classification table and throughput baseline before the CPU moves, and ends with a measured check-time and size go/no-go.
 - Phase 20 is complete (10/10 plans). CPU-01, CPU-02, ORC-01 and ORC-02 are validated; final plain and sanitized headless gates passed 40 checks each, all five QUAL-01 guests match the retained baseline, and the independent security audit has zero open threats. T-20-27 is closed after the approved handoff deletion and checkpoint cleanup ([Phase 20 verification](phases/20-cpu-seam-and-oracles/20-VERIFICATION.md), [security](phases/20-cpu-seam-and-oracles/20-SECURITY.md)).
+- Phase 21 is complete (7/7 plans). ISA-01 through ISA-05 passed goal verification; all 129 non-control forms and the compiled-C kernel oracle passed the final plain and sanitizer headless gates. The independent security audit has zero open threats. Evidence remains software-only and non-canonical ([verification](phases/21-non-control-instructions/21-VERIFICATION.md), [validation](phases/21-non-control-instructions/21-VALIDATION.md), [security](phases/21-non-control-instructions/21-SECURITY.md)).
 - Last measured budgets: sanitizer 43.38 of 58 s, installed consumer 32.26 of 40 s (above 36 s goes to the owner), copy headroom 1,866 B, builder 63,003 of 65,536 B.
 - Every phase needs an explicit security audit step. Carried debt is fixed in Phase 19, folded into a later change or accepted with triggers ([DEBT-VERIFICATION.md](research/v1.4-scope/DEBT-VERIFICATION.md)).
 - Native authority is not granted; ask only in Phase 23 on frozen sources with full terms. Delegated or unclear means headless-only.
@@ -57,12 +58,12 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Next Action
 
-Continue v1.4 with Phase 21 Plan 21-06 (byte read-modify-write and non-control coverage). Keep all checks headless; no native authority has been granted.
+Phase 22 is the next boundary, but it has not been scoped or approved. Its roadmap includes an internal interrupt seam, and interrupts remain an explicit owner stop. Do not begin Phase 22 planning or implementation until the owner approves its scope. Keep checks headless; no native authority has been granted.
 
 ## Session Continuity
 
-**Last session:** 2026-12-05T03:54:23.955Z
-**Stopped at:** Completed 21-07-PLAN.md
+**Last session:** 2026-12-05T06:31:31.318Z
+**Stopped at:** Phase 21 complete; Phase 22 scope approval required
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -225,4 +226,4 @@ None
 
 ## Operator Next Steps
 
-- Continue the approved v1.4 milestone with Phase 21 discussion and source research.
+- Resolve Phase 22 scope and approval before planning or implementation; the roadmap includes an internal interrupt seam, while interrupts are not approved.

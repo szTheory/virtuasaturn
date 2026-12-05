@@ -134,7 +134,7 @@ None — plan executed as written.
 ## Issues Encountered
 
 - One full sanitizer run hit the graphics negative-control subprocess's existing 10-second limit. The selected graphics contract passed in isolation, and a full retry passed within the unchanged 300-second check deadline. No deadline or test selection was altered.
-- The managed workspace initially blocked `.git/index.lock` writes. The exact plan files were staged and committed through the authorized elevated path; owner-modified planning files and `.DS_Store` files were left unstaged.
+- The managed workspace initially blocked repository index-lock writes. The exact plan files were staged and committed through the authorized elevated path; owner-modified planning files and `.DS_Store` files were left unstaged.
 
 ## User Setup Required
 
