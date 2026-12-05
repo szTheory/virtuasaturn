@@ -1,6 +1,6 @@
 /* Runs one SH-2 kernel image on one profile and prints exactly one JSON line.
  *
- * Usage: kernel_runner --profile N --image PATH
+ * Usage: kernel_runner --profile N --image PATH [--trace-forms]
  *
  * Exit status (part of the contract, stored by the first-failing-run record):
  *   0  the line was printed, for every guest outcome including a fault and a
@@ -14,11 +14,18 @@
  * ticks, instructions, results (17 eight-digit hex strings, or null when the
  * read is refused). load_status is the vs_status of instance create or load.
  * stop_reason is the vs_advance_stop_reason value, -1 when no advance ran and
- * -2 when an advance was refused as an API error.
+ * -2 when an advance was refused as an API error. With --trace-forms only, the
+ * JSON line adds traced_forms: sorted unique canonical decoder form IDs.
  */
 #define _POSIX_C_SOURCE 200809L
 
-#include "virtuasaturn/core.h"
+/* The optional trace is test-only white-box instrumentation. Keep the same
+ * textual production-source inclusion pattern as sh2_noncontrol_contract so
+ * it can observe the pre-dispatch CPU state without changing the public API. */
+#include "../src/core.c"
+#include "../src/scsp.c"
+#include "../src/sh2_decode.c"
+#include "../src/sh2.c"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -103,6 +110,8 @@ int main(int argc, char **argv)
     unsigned long profile_value = 0UL;
     const char *image_path = NULL;
     int have_profile = 0;
+    int trace_forms = 0;
+    int first_trace_form = 1;
     int index;
     uint8_t *image;
     size_t image_size = 0U;
@@ -114,12 +123,20 @@ int main(int argc, char **argv)
     int stop_reason = -1;
     uint64_t ticks = 0U;
     unsigned int word;
+    uint8_t traced_forms[VS_SH2_FORM_COUNT] = {0};
 
-    if (argc != 5) {
-        (void)fprintf(stderr, "usage: kernel_runner --profile N --image PATH\n");
+    if (argc != 5 && argc != 6) {
+        (void)fprintf(stderr, "usage: kernel_runner --profile N --image PATH [--trace-forms]\n");
         return 2;
     }
-    for (index = 1; index < argc; index += 2) {
+    if (argc == 6) {
+        if (strcmp(argv[5], "--trace-forms") != 0) {
+            (void)fprintf(stderr, "usage: kernel_runner --profile N --image PATH [--trace-forms]\n");
+            return 2;
+        }
+        trace_forms = 1;
+    }
+    for (index = 1; index < 5; index += 2) {
         if (strcmp(argv[index], "--profile") == 0 && !have_profile &&
             kr_parse_profile(argv[index + 1], &profile_value)) {
             have_profile = 1;
@@ -132,7 +149,11 @@ int main(int argc, char **argv)
         }
     }
     if (!have_profile || image_path == NULL) {
-        (void)fprintf(stderr, "usage: kernel_runner --profile N --image PATH\n");
+        (void)fprintf(stderr, "usage: kernel_runner --profile N --image PATH [--trace-forms]\n");
+        return 2;
+    }
+    if (trace_forms && profile_value != 6UL) {
+        (void)fprintf(stderr, "kernel_runner: --trace-forms requires profile 6\n");
         return 2;
     }
     image = kr_read_image(image_path, &image_size);
@@ -146,20 +167,51 @@ int main(int argc, char **argv)
         load_status = vs_instance_load_direct(instance, image, image_size, KR_IMAGE_BASE, KR_IMAGE_BASE);
     }
     if (load_status == VS_OK) {
-        while (ticks < KR_TOTAL_TICK_CAP) {
-            uint64_t remaining = KR_TOTAL_TICK_CAP - ticks;
-            uint64_t budget = remaining < KR_ADVANCE_BUDGET ? remaining : KR_ADVANCE_BUDGET;
-            vs_status advance_status = vs_instance_advance(instance, budget, &result);
+        if (trace_forms) {
+            while (ticks < KR_TOTAL_TICK_CAP) {
+                const uint32_t pre_dispatch_pc = instance->cpus[0].pc;
+                uint16_t pre_dispatch_word = 0U;
+                const int fetched = vs_core_fetch16(instance, pre_dispatch_pc, &pre_dispatch_word);
+                const uint64_t instructions_before = instance->instructions;
+                vs_advance_result slice = {0};
+                const vs_status advance_status = vs_instance_advance(instance, UINT64_C(1), &slice);
 
-            if (advance_status != VS_OK) {
-                stop_reason = -2;
-                break;
+                if (advance_status != VS_OK || slice.consumed_ticks > UINT64_C(1) ||
+                    slice.consumed_instructions > UINT64_C(1) ||
+                    instance->instructions - instructions_before != slice.consumed_instructions) {
+                    stop_reason = -2;
+                    result = slice;
+                    break;
+                }
+                result = slice;
+                stop_reason = (int)result.stop_reason;
+                ticks = result.total_ticks;
+                if (slice.consumed_instructions == UINT64_C(1) && fetched) {
+                    const vs_sh2_insn decoded = vs_sh2_decode(pre_dispatch_word);
+
+                    traced_forms[(size_t)decoded.form] = UINT8_C(1);
+                }
+                if (result.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT ||
+                    result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT) {
+                    break;
+                }
             }
-            stop_reason = (int)result.stop_reason;
-            ticks = result.total_ticks;
-            if (result.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT ||
-                result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT) {
-                break;
+        } else {
+            while (ticks < KR_TOTAL_TICK_CAP) {
+                uint64_t remaining = KR_TOTAL_TICK_CAP - ticks;
+                uint64_t budget = remaining < KR_ADVANCE_BUDGET ? remaining : KR_ADVANCE_BUDGET;
+                vs_status advance_status = vs_instance_advance(instance, budget, &result);
+
+                if (advance_status != VS_OK) {
+                    stop_reason = -2;
+                    break;
+                }
+                stop_reason = (int)result.stop_reason;
+                ticks = result.total_ticks;
+                if (result.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT ||
+                    result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT) {
+                    break;
+                }
             }
         }
         read_status = vs_instance_read_memory(instance, KR_RESULT_BASE, memory, sizeof(memory));
@@ -186,6 +238,16 @@ int main(int argc, char **argv)
         (void)printf("]");
     } else {
         (void)printf("null");
+    }
+    if (trace_forms) {
+        (void)printf(",\"traced_forms\":[");
+        for (size_t form = 0U; form < VS_SH2_FORM_COUNT; ++form) {
+            if (traced_forms[form] != 0U) {
+                (void)printf("%s%zu", first_trace_form ? "" : ",", form);
+                first_trace_form = 0;
+            }
+        }
+        (void)printf("]");
     }
     (void)printf("}\n");
 

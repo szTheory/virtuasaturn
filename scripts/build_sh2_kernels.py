@@ -97,6 +97,10 @@ BUILD_TIMEOUT_SECONDS = 120.0
 RUN_TIMEOUT_SECONDS = 30.0
 CHILD_ENV = {"LC_ALL": "C", "PATH": "/usr/bin:/bin"}
 SANITIZER_OPTION_VARIABLES = ("ASAN_OPTIONS", "UBSAN_OPTIONS", "LSAN_OPTIONS")
+# The registered oracle CTest limit is 10 seconds. Leave three seconds for
+# child-session kill/reap plus Python cleanup before CTest can terminate it.
+ORACLE_CHILD_WALL_SECONDS = 7.0
+CHILD_WALL_DEADLINE: float | None = None
 
 
 def check_kernel_result_set(names: list[str]) -> None:
@@ -115,7 +119,77 @@ def check_kernel_result_set(names: list[str]) -> None:
 
 def validate_trace_form_ids(ids: object) -> list[int]:
     """Validate unique numeric decoder form IDs from a trace receipt."""
-    return list(ids)  # type: ignore[arg-type]
+    if not isinstance(ids, list) or len(ids) > 142 or not all(_is_int(form_id) for form_id in ids):
+        raise ValueError("kernel_trace_malformed")
+    if any(form_id < 1 or form_id > 142 for form_id in ids):
+        raise ValueError("kernel_trace_form_id")
+    if len(ids) != len(set(ids)):
+        duplicates = sorted({form_id for form_id in ids if ids.count(form_id) > 1})
+        raise ValueError("kernel_trace_duplicate_form_id:" + ",".join(str(form_id) for form_id in duplicates))
+    if ids != sorted(ids):
+        raise ValueError("kernel_trace_order")
+    return list(ids)
+
+
+def canonical_form_names() -> list[str]:
+    """Read the canonical enum order from the decoder macro, excluding INVALID."""
+    try:
+        header = (ROOT / "src/sh2_decode.h").read_text(encoding="ascii")
+    except (OSError, UnicodeError) as error:
+        raise Failure("kernel_semantic_domain_unreadable") from error
+    match = re.search(r"(?ms)^#define VS_SH2_FORM_LIST\(X\) \\\n(.*?)(?=^#define VS_SH2_FORM_ENUM_ITEM)", header)
+    if match is None:
+        raise Failure("kernel_semantic_domain_unreadable")
+    names = re.findall(r"X\(([A-Z0-9_]+)\)", match.group(1))
+    if len(names) != 143 or names[0] != "INVALID" or len(set(names)) != len(names):
+        raise Failure("kernel_semantic_domain_changed")
+    return names[1:]
+
+
+def build_oracle_coverage(form_names: list[str], manual_forms: set[str],
+                          traced_by_form: dict[str, list[str]]) -> dict[str, object]:
+    """Combine independent manual vectors with forms observed in actual guest dispatches."""
+    if len(form_names) != len(set(form_names)) or any(not isinstance(name, str) for name in form_names):
+        raise ValueError("kernel_semantic_domain_malformed")
+    known = set(form_names)
+    if not manual_forms <= known or set(traced_by_form) - known:
+        raise ValueError("kernel_semantic_inventory_unexpected")
+    forms = []
+    missing = []
+    for form in form_names:
+        kernels = traced_by_form.get(form, [])
+        if not isinstance(kernels, list) or len(kernels) != len(set(kernels)) or \
+                not set(kernels) <= set(ALL_KERNELS):
+            raise ValueError("kernel_semantic_trace_set:" + form)
+        ordered_kernels = [kernel for kernel in ALL_KERNELS if kernel in kernels]
+        manual_vector = form in manual_forms
+        if not manual_vector:
+            missing.append(form)
+        forms.append({"form": form, "manual_vector": manual_vector, "traced_kernels": ordered_kernels})
+    return {"schema_version": 1, "forms": forms,
+            "forms_without_semantic_check": sorted(missing)}
+
+
+def validate_semantic_inventory(value: object, expected_forms: list[str]) -> set[str]:
+    """Validate the companion's exact 142-form and manual-vector receipt."""
+    if not isinstance(value, dict) or set(value) != {"all_forms", "manual_vector_forms"}:
+        raise ValueError("kernel_semantic_inventory_malformed")
+    all_forms = value["all_forms"]
+    manual = value["manual_vector_forms"]
+    if not isinstance(all_forms, list) or not all(isinstance(name, str) for name in all_forms) or \
+            len(all_forms) != len(set(all_forms)) or all_forms != expected_forms:
+        raise ValueError("kernel_semantic_domain_mismatch")
+    if not isinstance(manual, list) or not all(isinstance(name, str) for name in manual) or \
+            len(manual) != len(set(manual)):
+        raise ValueError("kernel_semantic_manual_malformed")
+    manual_set = set(manual)
+    unexpected = sorted(manual_set - set(expected_forms))
+    missing = sorted(set(expected_forms) - manual_set)
+    if unexpected:
+        raise ValueError("kernel_semantic_manual_unexpected:" + ",".join(unexpected))
+    if missing:
+        raise ValueError("kernel_semantic_manual_missing:" + ",".join(missing))
+    return manual_set
 
 
 class KernelResultSetTests(unittest.TestCase):
@@ -138,6 +212,22 @@ class KernelResultSetTests(unittest.TestCase):
     def test_duplicate_trace_form_ids_are_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "kernel_trace_duplicate_form_id:"):
             validate_trace_form_ids([1, 1])
+
+    def test_malformed_trace_form_ids_are_rejected(self) -> None:
+        for value in (None, [True], [0], [143], "1"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                validate_trace_form_ids(value)
+
+    def test_missing_manual_semantics_are_named(self) -> None:
+        report = build_oracle_coverage(["ADD_RM_RN", "ADD_IMM_RN"], {"ADD_RM_RN"},
+                                       {"ADD_IMM_RN": ["arith_logic"]})
+        self.assertEqual(report["forms_without_semantic_check"], ["ADD_IMM_RN"])
+
+    def test_manual_inventory_names_missing_form(self) -> None:
+        with self.assertRaisesRegex(ValueError, "kernel_semantic_manual_missing:ADD_IMM_RN"):
+            validate_semantic_inventory({"all_forms": ["ADD_RM_RN", "ADD_IMM_RN"],
+                                         "manual_vector_forms": ["ADD_RM_RN"]},
+                                        ["ADD_RM_RN", "ADD_IMM_RN"])
 
 # First-failing-run record (D-13): one file in the phase directory, a ROOT-relative constant.
 FIRST_FAILURE_RECORD_RELATIVE = ".planning/phases/20-cpu-seam-and-oracles/20-FIRST-FAILING-RUNS.json"
@@ -303,6 +393,11 @@ def measure(path: Path, name: str) -> dict[str, object]:
 def run_child(argv: list[str], name: str, *, timeout: float = BUILD_TIMEOUT_SECONDS,
               cwd: Path = ROOT) -> tuple[int, bytes, bytes]:
     """Run one child by argv list: no shell, own session, deadline, reduced environment."""
+    child_deadline = time.monotonic() + timeout
+    if CHILD_WALL_DEADLINE is not None:
+        child_deadline = min(child_deadline, CHILD_WALL_DEADLINE)
+    if child_deadline <= time.monotonic():
+        raise Failure("tool_timeout:" + name)
     try:
         process = subprocess.Popen(
             argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -319,10 +414,9 @@ def run_child(argv: list[str], name: str, *, timeout: float = BUILD_TIMEOUT_SECO
     for stream, label in streams:
         os.set_blocking(stream.fileno(), False)
         selector.register(stream, selectors.EVENT_READ, label)
-    started = time.monotonic()
     try:
         while selector.get_map():
-            remaining = timeout - (time.monotonic() - started)
+            remaining = child_deadline - time.monotonic()
             if remaining <= 0:
                 kill_process_group(process)
                 process.wait(timeout=2.0)
@@ -342,7 +436,7 @@ def run_child(argv: list[str], name: str, *, timeout: float = BUILD_TIMEOUT_SECO
                     process.wait(timeout=2.0)
                     raise Failure("tool_output_limit:" + name)
         try:
-            status = process.wait(timeout=max(0.1, timeout - (time.monotonic() - started)))
+            status = process.wait(timeout=max(0.1, child_deadline - time.monotonic()))
         except subprocess.TimeoutExpired as error:
             kill_process_group(process)
             process.wait(timeout=2.0)
@@ -970,24 +1064,128 @@ def require_runner_path(path: str | Path) -> Path:
     return (candidate if candidate.is_absolute() else ROOT / candidate).resolve(strict=True)
 
 
-def parse_runner_line(stdout: bytes) -> dict[str, object]:
-    """One bounded JSON line from the runner."""
+def semantic_runner_path_allowed(path: str | Path, runner_path: str | Path,
+                                 root: Path | None = None) -> bool:
+    """Admit only the contract executable beside the already-approved kernel runner."""
+    base = ROOT if root is None else Path(root)
+    if not runner_path_allowed(runner_path, False, base):
+        return False
+    runner = Path(runner_path)
+    if not runner.is_absolute():
+        runner = base / runner
+    runner = runner.resolve(strict=True)
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        candidate = base / candidate
+    if ".." in candidate.parts:
+        return False
+    try:
+        lexical = Path(os.path.abspath(candidate))
+        lexical.relative_to(base.resolve())
+        current = base.resolve()
+        for part in lexical.relative_to(base.resolve()).parts:
+            current = current / part
+            if current.is_symlink():
+                return False
+        resolved = candidate.resolve(strict=True)
+        info = resolved.stat()
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return resolved == runner.parent / "sh2_noncontrol_contract" and \
+        stat.S_ISREG(info.st_mode) and os.access(resolved, os.X_OK)
+
+
+def require_semantic_runner_path(path: str | Path, runner_path: str | Path) -> Path:
+    if not semantic_runner_path_allowed(path, runner_path):
+        raise ValueError("kernel_semantic_runner_path")
+    candidate = Path(path)
+    return (candidate if candidate.is_absolute() else ROOT / candidate).resolve(strict=True)
+
+
+def parse_json_line(stdout: bytes, code: str) -> dict[str, object]:
+    """Parse one bounded ASCII JSON line from an admitted child."""
     if len(stdout) > RUNNER_LINE_LIMIT or not stdout.endswith(b"\n") or stdout.count(b"\n") != 1:
-        raise ValueError("first_failure_outcome")
+        raise ValueError(code)
     try:
         line = json.loads(stdout.decode("ascii", errors="strict"))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ValueError("first_failure_outcome") from error
+        raise ValueError(code) from error
     if not isinstance(line, dict):
-        raise ValueError("first_failure_outcome")
+        raise ValueError(code)
     return line
 
 
-def start_runner(runner: Path, image: Path) -> tuple[int, dict[str, object]]:
+def parse_runner_line(stdout: bytes) -> dict[str, object]:
+    """One bounded JSON line from the runner."""
+    return parse_json_line(stdout, "first_failure_outcome")
+
+
+def parse_trace_runner_line(stdout: bytes) -> tuple[dict[str, object], list[int]]:
+    line = parse_json_line(stdout, "kernel_trace_malformed")
+    if set(line) != set(RUNNER_KEYS) | {"traced_forms"}:
+        raise ValueError("kernel_trace_malformed")
+    return line, validate_trace_form_ids(line["traced_forms"])
+
+
+def start_runner(runner: Path, image: Path, trace_forms: bool = False) -> tuple[int, dict[str, object]]:
     """Start the admitted runner once on one image: absolute argv, no shell, own session, deadline."""
-    status, stdout, _ = run_child([str(runner), "--profile", str(RECORD_PROFILE), "--image", str(image)],
+    argv = [str(runner), "--profile", str(RECORD_PROFILE), "--image", str(image)]
+    if trace_forms:
+        argv.append("--trace-forms")
+    status, stdout, _ = run_child(argv,
                                   "kernel_runner", timeout=RUNNER_DEADLINE_SECONDS)
-    return status, parse_runner_line(stdout)
+    return status, parse_trace_runner_line(stdout)[0] if trace_forms else parse_runner_line(stdout)
+
+
+def start_semantic_runner(runner: Path) -> dict[str, object]:
+    status, stdout, _ = run_child([str(runner), "--report-forms"], "sh2_noncontrol_contract",
+                                  timeout=RUNNER_DEADLINE_SECONDS)
+    if status != 0:
+        raise Failure("kernel_semantic_runner_exit")
+    return parse_json_line(stdout, "kernel_semantic_inventory_malformed")
+
+
+def clear_coverage_report(output: Path) -> Path:
+    target = safe_build_leaf(output / "oracle-coverage.json")
+    if target.is_symlink():
+        raise Failure("kernel_coverage_report_path")
+    if target.exists():
+        if not target.is_file():
+            raise Failure("kernel_coverage_report_path")
+        target.unlink()
+    return target
+
+
+def publish_coverage_report(target: Path, report: dict[str, object]) -> None:
+    payload = (json.dumps(report, indent=2, sort_keys=True) + "\n").encode("ascii")
+    if len(payload) > RUNNER_LINE_LIMIT:
+        raise Failure("kernel_coverage_report_size")
+    if target.is_symlink() or target.exists():
+        raise Failure("kernel_coverage_report_path")
+    if not hasattr(os, "O_NOFOLLOW"):
+        raise Failure("kernel_coverage_report_path")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    try:
+        descriptor = os.open(target, flags, 0o600)
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+    except OSError as error:
+        target.unlink(missing_ok=True)
+        raise Failure("kernel_coverage_report_write") from error
+
+
+def compare_batch_and_trace(name: str, batch: dict[str, object], batch_status: int,
+                            traced: dict[str, object], trace_status: int,
+                            expected_words: object) -> list[int]:
+    check_current_result(name, batch, batch_status, expected_words)
+    check_current_result(name, traced, trace_status, expected_words)
+    if runner_outcome(name, batch, batch_status) != runner_outcome(name, traced, trace_status):
+        raise ValueError("kernel_trace_batch_mismatch")
+    form_ids = validate_trace_form_ids(traced.get("traced_forms"))
+    if not form_ids:
+        raise ValueError("kernel_trace_empty")
+    return form_ids
 
 
 def fresh_outcomes(runner: Path, built: dict[str, dict[str, object]]) -> dict[str, dict[str, object]]:
@@ -1109,6 +1307,7 @@ def verify_images(args: argparse.Namespace, output: Path) -> tuple[dict[str, dic
 
 
 def mode_verify(args: argparse.Namespace, output: Path) -> str:
+    coverage_target = clear_coverage_report(output) if args.runner is not None else None
     built, started = verify_images(args, output)
     if args.runner is not None:
         # Runner form (after every other check): the record must exist, then digests and, while
@@ -1128,23 +1327,45 @@ def mode_verify(args: argparse.Namespace, output: Path) -> str:
         vector_kernels = vectors.get("kernels")
         if not isinstance(vector_kernels, dict):
             raise Failure("vectors_unreadable")
+        forms = canonical_form_names()
+        try:
+            manual_forms = validate_semantic_inventory(start_semantic_runner(args.forms_runner_path), forms)
+        except ValueError as error:
+            raise Failure(str(error)) from error
+        traced_by_form: dict[str, list[str]] = {form: [] for form in forms}
         compared: list[str] = []
         for kernel in ALL_KERNELS:
             entry = vector_kernels.get(kernel)
             if not isinstance(entry, dict):
                 raise Failure("vector_missing:" + kernel)
-            status, line = start_runner(args.runner_path, Path(str(built[kernel]["image_path"])))
+            image = Path(str(built[kernel]["image_path"]))
+            status, batch_line = start_runner(args.runner_path, image)
+            trace_status, trace_line = start_runner(args.runner_path, image, trace_forms=True)
             try:
-                check_current_result(kernel, line, status, entry.get("words"))
+                form_ids = compare_batch_and_trace(kernel, batch_line, status, trace_line, trace_status,
+                                                   entry.get("words"))
             except ValueError as error:
                 raise Failure(str(error)) from error
             compared.append(kernel)
             print("kernel_compared=%s words=%d instructions=%d" % (
-                kernel, RESULT_WORDS, line["instructions"]))
+                kernel, RESULT_WORDS, batch_line["instructions"]))
+            for form_id in form_ids:
+                traced_by_form[forms[form_id - 1]].append(kernel)
         try:
             check_kernel_result_set(compared)
         except ValueError as error:
             raise Failure(str(error)) from error
+        coverage = build_oracle_coverage(forms, manual_forms, traced_by_form)
+        uncovered = coverage["forms_without_semantic_check"]
+        if uncovered:
+            raise Failure("kernel_semantic_missing:" + ",".join(uncovered))
+        if coverage_target is None:
+            raise Failure("kernel_coverage_report_path")
+        publish_coverage_report(coverage_target, coverage)
+        observed_count = sum(1 for row in coverage["forms"] if row["traced_kernels"])
+        print("oracle_coverage=forms=%d manual_vectors=%d dispatch_observed=%d without_semantic_check=%d "
+              "kernels=%s report=oracle-coverage.json" % (
+                  len(forms), len(manual_forms), observed_count, len(uncovered), ",".join(compared)))
     current_result = "passed" if args.runner is not None else "not-requested"
     return "build_sh2_kernels: pass historical_kernels=%d verified_kernels=%d names=%s result=%s elapsed_s=%.2f" % (
         len(KERNELS), len(ALL_KERNELS) if args.runner is not None else 0,
@@ -1434,6 +1655,24 @@ def current_result_controls() -> int:
                 list(ALL_KERNELS) + [ALL_KERNELS[0]])
     expect_code("kernel_result_set_unexpected:surprise", check_kernel_result_set,
                 list(ALL_KERNELS) + ["surprise"])
+    expect_code("kernel_trace_duplicate_form_id:1", validate_trace_form_ids, [1, 1])
+    expect_code("kernel_trace_malformed", validate_trace_form_ids, [True])
+    expect_code("kernel_trace_form_id", validate_trace_form_ids, [0])
+    forms = canonical_form_names()
+    need_manual = build_oracle_coverage(["ADD_RM_RN", "ADD_IMM_RN"], {"ADD_RM_RN"},
+                                        {"ADD_IMM_RN": [ALL_KERNELS[0]]})
+    if need_manual["forms_without_semantic_check"] != ["ADD_IMM_RN"]:
+        raise Failure("self_test_failed:kernel_semantic_missing_not_named")
+    if len(forms) != 142:
+        raise Failure("self_test_failed:kernel_semantic_form_count")
+    incomplete_manual = {"all_forms": forms, "manual_vector_forms": forms[:-1]}
+    try:
+        validate_semantic_inventory(incomplete_manual, forms)
+    except ValueError as error:
+        if str(error) != "kernel_semantic_manual_missing:" + forms[-1]:
+            raise Failure("self_test_failed:kernel_semantic_missing_reason") from error
+    else:
+        raise Failure("self_test_failed:kernel_semantic_missing_accepted")
     controls += 1
 
     expected = [format(value, "08x") for value in range(RESULT_WORDS)]
@@ -1650,18 +1889,24 @@ def first_failure_controls(control_dir: Path) -> int:
         shutil.rmtree(scratch)
     headless = make_runner_tree(scratch / "build", "headless")
     sanitized = make_runner_tree(scratch / "build", "headless-sanitize")
+    companion = headless.parent / "sh2_noncontrol_contract"
+    companion.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    companion.chmod(0o755)
     native = make_runner_tree(scratch / "build", "native")
     plain_sanitize = make_runner_tree(scratch / "build", "sanitize")
     switched = make_runner_tree(scratch / "build", "tree-switched", native_on=True)
     other = make_runner_tree(scratch / "build", "other", cache=False)
     need(runner_path_allowed(headless, False, scratch), "runner_headless")
     need(runner_path_allowed(sanitized, False, scratch), "runner_headless_sanitize")
+    need(semantic_runner_path_allowed(companion, headless, scratch), "semantic_runner_sibling")
     need(runner_path_allowed("build/headless/kernel_runner", False, scratch), "runner_relative")
     for refused in (native, plain_sanitize, scratch / "build/headless/../headless/kernel_runner",
                     scratch / "build/headless/missing_runner", scratch / "build/headless"):
         need(not runner_path_allowed(refused, False, scratch), "runner_refused:" + str(refused.name))
     need(not runner_path_allowed(other, False, scratch), "runner_other_production")
     need(not runner_path_allowed(switched, False, scratch), "runner_switched_production")
+    need(not semantic_runner_path_allowed(other, headless, scratch), "semantic_runner_wrong_name")
+    need(not semantic_runner_path_allowed(native, headless, scratch), "semantic_runner_wrong_tree")
     controls += 1
     # A symlink under build/headless that resolves elsewhere is refused (a second scratch root).
     scratch_link = control_dir / "runner-root-link"
@@ -1724,6 +1969,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--runner", default=None,
                         help="kernel runner executable: only build/headless/kernel_runner or "
                              "build/headless-sanitize/kernel_runner under the project root")
+    parser.add_argument("--forms-runner", default=None,
+                        help="semantic form reporter: admitted only beside the selected headless kernel runner")
     parser.add_argument("--profile", type=int, default=None, choices=(RECORD_PROFILE,),
                         help="profile the runner uses in the runner forms (only 6)")
     parser.add_argument("--classification-sha256", default=None,
@@ -1736,14 +1983,19 @@ def build_parser() -> argparse.ArgumentParser:
 def check_runner_arguments(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     """Usage rules for the runner forms, applied before any file operation or launch."""
     record_mode = args.record_first_failure
-    runner_form = record_mode or (args.verify and args.runner is not None)
-    extras = (args.runner, args.profile, args.classification_sha256, args.commit)
+    verify_runner_form = args.verify and args.runner is not None
+    runner_form = record_mode or verify_runner_form
+    extras = (args.runner, args.forms_runner, args.profile, args.classification_sha256, args.commit)
     if not runner_form and any(value is not None for value in extras):
         parser.error("the runner options are only for the runner forms of --verify and the record mode")
     if args.verify and args.runner is None and any(value is not None for value in extras):
         parser.error("--profile and the record options need --runner")
     if runner_form and (args.runner is None or args.profile != RECORD_PROFILE):
         parser.error("the runner forms need --runner and --profile 6")
+    if verify_runner_form and args.forms_runner is None:
+        parser.error("the --verify runner form needs --forms-runner")
+    if record_mode and args.forms_runner is not None:
+        parser.error("--forms-runner is only for the --verify runner form")
     if record_mode:
         if args.classification_sha256 is None or HEX64.fullmatch(args.classification_sha256) is None:
             parser.error("the record mode needs --classification-sha256 (64 lowercase hex characters)")
@@ -1775,6 +2027,7 @@ def resolve_output(parser: argparse.ArgumentParser, value: str) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
+    global CHILD_WALL_DEADLINE
     parser = build_parser()
     args = parser.parse_args(argv)
     output = resolve_output(parser, args.output_dir)
@@ -1784,11 +2037,16 @@ def main(argv: list[str] | None = None) -> int:
             project_argument_path(args.vectors) != DEFAULT_VECTORS):
         parser.error("--verify and --record-first-failure require verified_inputs_pinned")
     try:
+        safe_build_directory(output)
+        if args.verify and args.runner is not None:
+            clear_coverage_report(output)
         if args.runner is not None:
             # Refused before any file operation or launch.
             args.runner_path = require_runner_path(args.runner)
+            if args.verify:
+                args.forms_runner_path = require_semantic_runner_path(args.forms_runner, args.runner_path)
+                CHILD_WALL_DEADLINE = time.monotonic() + ORACLE_CHILD_WALL_SECONDS
             args.record_file = resolve_record_path(None)
-        safe_build_directory(output)
         if args.self_test:
             line = mode_self_test(args, output)
         elif args.host_only:

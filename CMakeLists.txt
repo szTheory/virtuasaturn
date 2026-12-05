@@ -714,11 +714,12 @@ if(BUILD_TESTING)
     set_tests_properties(sh2_kernel_incomplete_control PROPERTIES TIMEOUT 10)
 
     add_executable(kernel_runner tests/kernel_runner.c)
-    target_link_libraries(kernel_runner PRIVATE virtuasaturn)
+    target_include_directories(kernel_runner PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
     add_test(NAME sh2_kernel_oracle COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"
         --output-dir ${CMAKE_CURRENT_BINARY_DIR}/sh2-kernel-oracle
-        --verify --runner $<TARGET_FILE:kernel_runner> --profile 6
+        --verify --runner $<TARGET_FILE:kernel_runner>
+        --forms-runner $<TARGET_FILE:sh2_noncontrol_contract> --profile 6
         --host-cc ${CMAKE_C_COMPILER})
     set_tests_properties(sh2_kernel_oracle PROPERTIES TIMEOUT 10 SKIP_RETURN_CODE 77)
 

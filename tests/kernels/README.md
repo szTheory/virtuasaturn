@@ -4,9 +4,10 @@ Original freestanding C kernels that give the CPU work its two oracles: a host
 expectation and a real instruction stream. A kernel's expected result words come
 only from the host build of the same source under halting sanitizers, never from
 an sh-elf image. The seven historical kernels retain their Phase 20 source/image
-digest checks and historical failure outcomes are no longer pinned. The separate
-`noncontrol_results.c` case is the current profile-6 comparison: its complete
-17-word guest result must match the independently host-sanitized expectation.
+digest checks and historical failure outcomes are no longer pinned. The
+registered profile-6 oracle compares all eight admitted kernels, including the
+seven historical sources, with freshly rebuilt host expectations. Historical
+source/image digests and the first-failure record remain unchanged.
 
 ## Files
 
@@ -21,6 +22,13 @@ digest checks and historical failure outcomes are no longer pinned. The separate
 - `../kernel_runner.c`: runs one image on one profile and prints one JSON line
   (`--profile N --image PATH`; exit 0 for every guest outcome, 1 for an image
   I/O or size error, 2 for a usage error).
+- `oracle-coverage.json`: generated separately in
+  `build/headless/sh2-kernel-oracle/` and
+  `build/headless-sanitize/sh2-kernel-oracle/` after all comparisons and the
+  semantic inventory pass. Each row names one canonical form, whether the
+  manual-derived contract has a semantic vector for it, and which compiled
+  kernels actually dispatched it. `forms_without_semantic_check` explicitly
+  lists any form without a manual vector.
 
 ## Recipe
 
@@ -49,10 +57,19 @@ a literal (the assembler refuses `bsr` to an undefined symbol).
 - `--verify`: admission, two builds with equal digests, the image size bound,
   the historical unexecuted-form tripwire, the host sanitized run against
   `expected-vectors.json`, and source/image digests against `provenance.json`.
-  In the registered runner form, it always checks the historical seven digests
-  and runs the current case through the existing admitted profile-6 runner. The
-  current result must load successfully, stop waiting for an interrupt without
-  a guest fault, and return exactly 17 valid words equal to the host vector.
+  In the registered runner form, it checks the historical seven digests and
+  compares all eight kernel results against independently rebuilt host words.
+  Every run must load, stop waiting for an interrupt without a guest fault, and
+  return exactly 17 valid words.
+- The registered oracle also runs the admitted sibling
+  `sh2_noncontrol_contract --report-forms` and, for each image, compares the
+  batched runner with its opt-in `--trace-forms` run. Trace IDs come from the
+  word fetched at the CPU's pre-dispatch PC only when that one-tick slice really
+  consumed an instruction. Traces show dispatch; the manual-derived vectors
+  provide the semantic checks. Neither is hardware evidence.
+- A new verification attempt removes its prior `oracle-coverage.json` before
+  work starts. The report is written only after all result, trace and semantic
+  checks pass, so a failed run cannot leave an old success receipt.
 - `--host-only`: host sanitized build and vector comparison only; touches no
   sh-elf tool and never exits 77.
 - `--regenerate`: developer mode and the only mode that writes the committed
@@ -60,8 +77,9 @@ a literal (the assembler refuses `bsr` to an undefined symbol).
   source/image digests, shared support digests and Phase 20 digest record still
   match, then adds only the current row.
 - `--self-test`: hermetic controls (usage errors, missing compiler, changed tool
-  digest, historical digest mutation, current result success/failure cases,
-  mutated vector and historical tripwire). These controls do not start a guest.
+  digest, historical digest mutation, full kernel-set and result failure cases,
+  malformed/duplicate form IDs, missing manual evidence and path confinement).
+  These controls do not start a guest.
 
 `--verify` and `--record-first-failure` use the committed vector and provenance
 files; command-line overrides are refused so those modes cannot replace the
@@ -78,8 +96,13 @@ never as success. Real failures print a short code and exit 1.
 - Images are bounded at 4,096 bytes (`IMAGE_MAX_BYTES`, including libgcc members
   linked in) by the script and at 65,536 bytes by the linker script.
 - The registered `sh2_kernel_oracle` keeps its existing 10-second CTest timeout;
-  the runner also retains its 200,000-tick guest cap. A fault, refused load,
-  incomplete/cap stop, malformed result, or vector mismatch is a failure.
+  both runner modes retain the 200,000-tick guest cap. A fault, refused load,
+  incomplete/cap stop, malformed result or trace, batch/trace disagreement,
+  missing kernel/form, or vector mismatch is a failure.
+- `scripts/check.sh --headless` and `scripts/check.sh --headless --sanitize`
+  produce non-canonical software evidence. Their CTest selection excludes
+  automatic fixtures and contains no native or installed-consumer route. Kernel
+  and form agreement makes no Saturn hardware or timing qualification claim.
 - Build products and captured output stay under ignored `build/` directories.
   Only source, expected words, provenance and documentation are committed; no
   linked image, object, ELF file, archive or `libgcc.a` is committed.
