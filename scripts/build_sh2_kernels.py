@@ -66,6 +66,8 @@ DEFAULT_VECTORS = KERNEL_DIR / "expected-vectors.json"
 
 KERNELS = ("arith_logic", "shifts_rotates", "multiply_divide", "narrow_memory",
            "compare_test", "call_chain", "dense_switch")
+CURRENT_KERNELS = ("noncontrol_results",)
+ALL_KERNELS = KERNELS + CURRENT_KERNELS
 # Host-only program that must halt under the expectation flags (never built for the target).
 UB_PROBE = "tests/kernels/probe/ub_probe.c"
 RESULT_WORDS = 17
@@ -431,6 +433,41 @@ def unexecuted_mnemonics(objdump_text: str) -> list[str]:
         if fields:
             found.add(fields[0])
     return sorted(found - EXECUTED_MNEMONICS)
+
+
+def disassembled_mnemonics(objdump_text: str) -> list[str]:
+    """Sorted mnemonics in the current straight-line kernel, including the RTS delay slot.
+
+    `objdump -d` interprets literal-pool words as instructions, so stop after the
+    kernel return and its one delay-slot instruction instead of recording data as
+    emitted instruction families.
+    """
+    found: set[str] = set()
+    in_kernel = False
+    return_seen = False
+    delay_slot_seen = False
+    for line in objdump_text.splitlines():
+        if re.fullmatch(r"[0-9a-f]+ <_kernel_main>:", line.strip()):
+            in_kernel = True
+            continue
+        if not in_kernel:
+            continue
+        parts = line.split("\t")
+        if len(parts) < 3 or not re.fullmatch(r"\s*[0-9a-f]+:", parts[0]):
+            continue
+        if not re.fullmatch(r"(?:[0-9a-f]{2} ?)+\s*", parts[1]):
+            continue
+        fields = parts[2].split()
+        if fields:
+            found.add(fields[0])
+            if return_seen:
+                delay_slot_seen = True
+                break
+            if fields[0] == "rts":
+                return_seen = True
+    if not delay_slot_seen:
+        raise Failure("kernel_disassembly_incomplete")
+    return sorted(found)
 
 
 def require_unexecuted_form(kernel: str, objdump_text: str) -> list[str]:
@@ -905,21 +942,55 @@ def fresh_outcomes(runner: Path, built: dict[str, dict[str, object]]) -> dict[st
     return outcomes
 
 
+def validated_result_words(value: object, code: str) -> list[str]:
+    if not isinstance(value, list) or len(value) != RESULT_WORDS or \
+            not all(isinstance(word, str) and re.fullmatch(r"[0-9a-f]{8}", word) for word in value):
+        raise ValueError(code)
+    return value
+
+
+def check_current_result(name: str, outcome: dict[str, object], runner_exit_status: int,
+                         expected_words: object) -> None:
+    """Require a complete profile-6 guest result and an exact host-derived vector."""
+    expected = validated_result_words(expected_words, "kernel_result_vector_malformed")
+    try:
+        runner_outcome(name, outcome, runner_exit_status)
+    except ValueError as error:
+        raise ValueError("kernel_result_malformed") from error
+    if runner_exit_status != 0:
+        raise ValueError("kernel_runner_exit")
+    if outcome["profile"] != RECORD_PROFILE:
+        raise ValueError("kernel_profile_mismatch")
+    if outcome["load_status"] != 0:
+        raise ValueError("kernel_load_refused")
+    if outcome["stop_reason"] == 3:
+        raise ValueError("kernel_guest_fault")
+    if outcome["stop_reason"] != 2:
+        raise ValueError("kernel_incomplete_or_cap_stop")
+    if outcome["fault_kind"] != 0 or any(
+            outcome[key] != 0 for key in ("fault_pc_valid", "fault_opcode_valid", "fault_address_valid")) or \
+            any(outcome[key] is not None for key in ("fault_pc", "fault_opcode", "fault_address")):
+        raise ValueError("kernel_guest_fault")
+    actual = validated_result_words(outcome["results"], "kernel_result_malformed")
+    if actual != expected:
+        raise ValueError("kernel_result_mismatch")
+
+
 
 def mode_host_only(args: argparse.Namespace, output: Path) -> str:
     host_cc = check_host_cc(args.host_cc)
     vectors_path = confined_data_path(args.vectors, DEFAULT_VECTORS, must_exist=True)
     vectors = load_json(vectors_path, "vectors_unreadable")
     compared = 0
-    all_words = parallel_host_words(KERNELS, output, host_cc)
-    for kernel in KERNELS:
+    all_words = parallel_host_words(ALL_KERNELS, output, host_cc)
+    for kernel in ALL_KERNELS:
         words = all_words[kernel]
         print("kernel=%s words=%d" % (kernel, len(words)))
         if check_vectors(kernel, words, vectors):
             compared += 1
         else:
             print("no-vector kernel=%s" % kernel)
-    return "build_sh2_kernels: pass host kernels=%d compared=%d" % (len(KERNELS), compared)
+    return "build_sh2_kernels: pass host kernels=%d compared=%d" % (len(ALL_KERNELS), compared)
 
 
 def build_twice(kernel: str, output: Path, tools: Toolset) -> dict[str, object]:
@@ -947,18 +1018,29 @@ def verify_images(args: argparse.Namespace, output: Path) -> tuple[dict[str, dic
         raise Failure("provenance_kernels_missing")
     started = time.monotonic()
     check_probe(output, host_cc)
-    all_words = parallel_host_words(KERNELS, output, host_cc)
+    all_words = parallel_host_words(ALL_KERNELS, output, host_cc)
     built: dict[str, dict[str, object]] = {}
-    for kernel in KERNELS:
-        facts = build_twice(kernel, output / "sh" / kernel, tools)
-        require_unexecuted_form(kernel, str(facts["listing"]))
-        words = all_words[kernel]
-        if not check_vectors(kernel, words, vectors):
-            raise Failure("vector_missing:" + kernel)
+    for kernel in ALL_KERNELS:
         entry = recorded_kernels.get(kernel)
         if not isinstance(entry, dict):
             raise Failure("provenance_kernel_missing:" + kernel)
+        facts = build_twice(kernel, output / "sh" / kernel, tools)
+        if kernel in KERNELS:
+            require_unexecuted_form(kernel, str(facts["listing"]))
+        else:
+            emitted = disassembled_mnemonics(str(facts["listing"]))
+            if entry.get("emitted_mnemonics") != emitted:
+                raise Failure("disassembly_mismatch:" + kernel)
+        words = all_words[kernel]
+        if not check_vectors(kernel, words, vectors):
+            raise Failure("vector_missing:" + kernel)
         source_hash = source_digest(ROOT / "tests/kernels" / (kernel + ".c"))
+        if kernel in CURRENT_KERNELS:
+            vector_kernels = vectors.get("kernels")
+            vector_entry = vector_kernels.get(kernel) if isinstance(vector_kernels, dict) else None
+            if not isinstance(vector_entry, dict) or vector_entry.get("source") != \
+                    "tests/kernels/" + kernel + ".c" or vector_entry.get("source_sha256") != source_hash:
+                raise Failure("vector_source_mismatch:" + kernel)
         if entry.get("source_sha256") != source_hash:
             raise Failure("source_digest_mismatch:" + kernel)
         if entry.get("image_sha256") != facts["image_sha256"] or entry.get("image_bytes") != facts["image_bytes"]:
@@ -982,8 +1064,25 @@ def mode_verify(args: argparse.Namespace, output: Path) -> str:
             check_first_failure(record, built, fresh)
         except ValueError as error:
             raise Failure(str(error)) from error
-    return "build_sh2_kernels: pass kernels=%d names=%s elapsed_s=%.2f" % (
-        len(KERNELS), ",".join(KERNELS), time.monotonic() - started)
+        vectors = load_json(confined_data_path(args.vectors, DEFAULT_VECTORS, must_exist=True),
+                            "vectors_unreadable")
+        vector_kernels = vectors.get("kernels")
+        if not isinstance(vector_kernels, dict):
+            raise Failure("vectors_unreadable")
+        for kernel in CURRENT_KERNELS:
+            entry = vector_kernels.get(kernel)
+            if not isinstance(entry, dict):
+                raise Failure("vector_missing:" + kernel)
+            status, line = start_runner(args.runner_path, Path(str(built[kernel]["image_path"])))
+            try:
+                check_current_result(kernel, line, status, entry.get("words"))
+            except ValueError as error:
+                raise Failure(str(error)) from error
+            print("kernel_current=%s words=%d instructions=%d" % (
+                kernel, RESULT_WORDS, line["instructions"]))
+    current_result = "passed" if args.runner is not None else "not-requested"
+    return "build_sh2_kernels: pass historical_kernels=%d current_kernels=%d current_result=%s elapsed_s=%.2f" % (
+        len(KERNELS), len(CURRENT_KERNELS), current_result, time.monotonic() - started)
 
 
 def mode_record_first_failure(args: argparse.Namespace, output: Path) -> str:
@@ -1027,80 +1126,80 @@ def mode_regenerate(args: argparse.Namespace, output: Path) -> str:
     if project_argument_path(args.vectors) != DEFAULT_VECTORS or \
             project_argument_path(args.provenance) != DEFAULT_PROVENANCE:
         raise Failure("regenerate_paths_refused")
-    tools = admit(Path(args.gcc_root), None)
+    old_vectors = load_json(DEFAULT_VECTORS, "vectors_unreadable")
+    old_provenance = load_json(DEFAULT_PROVENANCE, "provenance_unreadable")
+    old_vector_kernels = old_vectors.get("kernels")
+    old_provenance_kernels = old_provenance.get("kernels")
+    if old_vectors.get("schema_version") != 1 or not isinstance(old_vector_kernels, dict) or \
+            not set(KERNELS) <= set(old_vector_kernels) or not set(old_vector_kernels) <= set(ALL_KERNELS) or \
+            not isinstance(old_provenance_kernels, dict) or not set(KERNELS) <= set(old_provenance_kernels) or \
+            not set(old_provenance_kernels) <= set(ALL_KERNELS):
+        raise Failure("historical_artifact_set")
+    original_sources = old_provenance.get("sources")
+    if original_sources != sources_digests():
+        raise Failure("source_digest_mismatch:support")
+    tools = admit(Path(args.gcc_root), old_provenance)
     host_cc = check_host_cc(args.host_cc)
-    vectors: dict[str, object] = {"schema_version": 1, "kernels": {}}
-    kernel_records: dict[str, object] = {}
+    vectors = json.loads(json.dumps(old_vectors))
+    provenance = json.loads(json.dumps(old_provenance))
     check_probe(output, host_cc)
-    all_words = parallel_host_words(KERNELS, output, host_cc)
+    all_words = parallel_host_words(ALL_KERNELS, output, host_cc)
     # UB-free evidence: an unoptimized sanitized build must give identical words.
-    unoptimized = parallel_host_words(KERNELS, output, host_cc, "-O0")
-    for kernel in KERNELS:
+    unoptimized = parallel_host_words(ALL_KERNELS, output, host_cc, "-O0")
+    for kernel in ALL_KERNELS:
         if unoptimized[kernel] != all_words[kernel]:
             raise Failure("o0_o2_mismatch:" + kernel)
-    for kernel in KERNELS:
+    built: dict[str, dict[str, object]] = {}
+    for kernel in ALL_KERNELS:
         facts = build_twice(kernel, output / "sh" / kernel, tools)
-        extra = require_unexecuted_form(kernel, str(facts["listing"]))
+        if kernel in KERNELS:
+            extra = require_unexecuted_form(kernel, str(facts["listing"]))
+        else:
+            extra = None
+            emitted = disassembled_mnemonics(str(facts["listing"]))
         words = all_words[kernel]
         source_hash = source_digest(ROOT / "tests/kernels" / (kernel + ".c"))
-        vectors["kernels"][kernel] = {  # type: ignore[index]
+        vector_entry = {
             "source": "tests/kernels/" + kernel + ".c",
             "source_sha256": source_hash,
             "words": words,
             "origin": "host build under halting address and undefined-behavior sanitizers",
         }
-        kernel_records[kernel] = {
+        if kernel in KERNELS:
+            if old_vector_kernels.get(kernel) != vector_entry:
+                raise Failure("historical_vector_changed:" + kernel)
+        else:
+            vectors["kernels"][kernel] = vector_entry  # type: ignore[index]
+        kernel_record = {
             "source": "tests/kernels/" + kernel + ".c",
             "source_sha256": source_hash,
             "image_bytes": facts["image_bytes"],
             "image_sha256": facts["image_sha256"],
-            "unexecuted_mnemonics": extra,
         }
-    provenance = {
-        "schema_version": 1,
-        "tool_admission_policy": TOOL_ADMISSION_POLICY,
-        "compiler": {
-            "name": "GCC",
-            "target": "sh-elf, m2, big endian, C only, local build, never committed or shipped",
-            "version_line": GCC_VERSION_LINE,
-            "archive": "gcc-16.2.0.tar.xz",
-            "archive_sha256": GCC_ARCHIVE_SHA256,
-            "signing_key_fingerprint": GCC_KEY_FINGERPRINT,
-            "gmp_mpfr_mpc_provenance": "unknown",
-            "as_wrapper": tools.wrapper_identity,
-            "assembler_link": {
-                "relative_path": str(DEFAULT_AS_WRAPPER_TARGET.relative_to(ROOT)),
-                "target_relative_path": str(
-                    (BINUTILS_ROOT / BINUTILS_FILES["as-new"][1]).resolve().relative_to(ROOT)),
-            },
-            "build_record": ".planning/research/v1.4-scope/COMPILER-TRIAL.md",
-        },
-        "binutils": {"version": EXPECTED_VERSION},
-        "tools": {
-            name: {"relative_path": (GCC_FILES.get(name) or BINUTILS_FILES[name][1]),
-                   "size_bytes": measured["size_bytes"], "sha256": measured["sha256"]}
-            for name, measured in sorted(tools.measured.items())
-        },
-        "libgcc_license": LIBGCC_LICENSE,
-        "ub_probe": {"source": UB_PROBE, "source_sha256": source_digest(ROOT / UB_PROBE),
-                     "requirement": "must exit nonzero with a sanitizer report under the host flags"},
-        "image_max_bytes": IMAGE_MAX_BYTES,
-        "recipe": {
-            "compile": ["xgcc", "-B<gcc-root>/"] + COMPILE_FLAGS + ["-Itests/kernels", "-c", "<kernel>.c"],
-            "assemble_crt0": ["xgcc", "-B<gcc-root>/", "-m2", "-mb", "-c", "crt0.S"],
-            "link": ["ld-new", "-T", "workram-h.ld"] + LINK_FLAGS + ["crt0.o", "<kernel>.o", "libgcc.a"],
-            "image": ["objcopy", "-O", "binary"],
-            "host": ["<host-cc>"] + HOST_FLAGS,
-            "host_cross_check": "-O0 replaces -O2; words must be identical",
-            "environment": CHILD_ENV,
-        },
-        "sources": sources_digests(),
-        "kernels": kernel_records,
-    }
+        if kernel in KERNELS:
+            kernel_record["unexecuted_mnemonics"] = extra
+            prior = old_provenance_kernels.get(kernel)
+            if not isinstance(prior, dict) or prior != kernel_record:
+                raise Failure("historical_provenance_changed:" + kernel)
+        else:
+            kernel_record["emitted_mnemonics"] = emitted
+            provenance["kernels"][kernel] = kernel_record  # type: ignore[index]
+        built[kernel] = {"image_sha256": facts["image_sha256"],
+                         "image_path": facts["image_path"], "source_sha256": source_hash}
+    try:
+        historical_record = read_first_failure_record(FIRST_FAILURE_RECORD)
+        if historical_record["outcome_pinned"] is not False:
+            raise ValueError("first_failure_outcome_pin_enabled")
+        check_first_failure(historical_record, built, None)
+    except ValueError as error:
+        raise Failure(str(error)) from error
+    if original_sources != sources_digests():
+        raise Failure("source_digest_mismatch:support")
     # Everything succeeded: only now touch the committed files.
     write_json(Path(args.vectors), vectors)
     write_json(Path(args.provenance), provenance)
-    return "build_sh2_kernels: regenerated kernels=%d" % len(KERNELS)
+    return "build_sh2_kernels: regenerated historical_kernels=%d current_kernels=%d" % (
+        len(KERNELS), len(CURRENT_KERNELS))
 
 
 def script_child(extra: list[str]) -> tuple[int, str, str]:

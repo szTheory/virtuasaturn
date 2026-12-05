@@ -204,6 +204,33 @@
         "xor"
       ]
     },
+    "noncontrol_results": {
+      "emitted_mnemonics": [
+        "add",
+        "and",
+        "dmuls.l",
+        "dmulu.l",
+        "extu.b",
+        "extu.w",
+        "mov",
+        "mov.b",
+        "mov.l",
+        "mov.w",
+        "mul.l",
+        "or",
+        "rts",
+        "shll2",
+        "shlr",
+        "shlr2",
+        "sts",
+        "sub",
+        "xor"
+      ],
+      "image_bytes": 308,
+      "image_sha256": "a9b22ab85aab9a149083bf8297837bb84f07d90e8b2974f0e1ce9de8a1446c22",
+      "source": "tests/kernels/noncontrol_results.c",
+      "source_sha256": "87f1468fcd88462596169239f383749960479ec7b5b0b1b60a799a6433da550b"
+    },
     "shifts_rotates": {
       "image_bytes": 1044,
       "image_sha256": "9bdea12c1c0bb6e329ed301f1247ce152a54945fd579152c57844ff87bf2ca16",

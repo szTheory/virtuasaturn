@@ -144,6 +144,30 @@
         "927aa11e"
       ]
     },
+    "noncontrol_results": {
+      "origin": "host build under halting address and undefined-behavior sanitizers",
+      "source": "tests/kernels/noncontrol_results.c",
+      "source_sha256": "87f1468fcd88462596169239f383749960479ec7b5b0b1b60a799a6433da550b",
+      "words": [
+        "ffffff80",
+        "ffffff80",
+        "00000080",
+        "00008000",
+        "89accdf2",
+        "89aacdec",
+        "89aacdec",
+        "00010003",
+        "89abcdef",
+        "4d5e6f78",
+        "044d5e6f",
+        "6af269cd",
+        "6af269cd",
+        "000089ad",
+        "c61fd147",
+        "fff5b631",
+        "89afcdfb"
+      ]
+    },
     "shifts_rotates": {
       "origin": "host build under halting address and undefined-behavior sanitizers",
       "source": "tests/kernels/shifts_rotates.c",
