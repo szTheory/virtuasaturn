@@ -146,6 +146,29 @@ static int sh2_form_enabled(vs_sh2_form form, vs_sh2_rules rules)
     case VS_SH2_FORM_MOV_L_AT_RM_INC_RN:
     case VS_SH2_FORM_MOVT_RN:
         return rules == VS_SH2_RULES_PROFILE6;
+    case VS_SH2_FORM_MOV_B_R0_AT_DISP_RN:
+    case VS_SH2_FORM_MOV_W_R0_AT_DISP_RN:
+    case VS_SH2_FORM_MOV_L_RM_AT_DISP_RN:
+    case VS_SH2_FORM_MOV_B_AT_DISP_RM_R0:
+    case VS_SH2_FORM_MOV_W_AT_DISP_RM_R0:
+    case VS_SH2_FORM_MOV_L_AT_DISP_RM_RN:
+    case VS_SH2_FORM_MOV_B_RM_AT_R0_RN:
+    case VS_SH2_FORM_MOV_W_RM_AT_R0_RN:
+    case VS_SH2_FORM_MOV_L_RM_AT_R0_RN:
+    case VS_SH2_FORM_MOV_B_AT_R0_RM_RN:
+    case VS_SH2_FORM_MOV_W_AT_R0_RM_RN:
+    case VS_SH2_FORM_MOV_L_AT_R0_RM_RN:
+    case VS_SH2_FORM_MOV_B_R0_AT_DISP_GBR:
+    case VS_SH2_FORM_MOV_W_R0_AT_DISP_GBR:
+    case VS_SH2_FORM_MOV_L_R0_AT_DISP_GBR:
+    case VS_SH2_FORM_MOV_B_AT_DISP_GBR_R0:
+    case VS_SH2_FORM_MOV_W_AT_DISP_GBR_R0:
+    case VS_SH2_FORM_MOV_L_AT_DISP_GBR_R0:
+    case VS_SH2_FORM_MOVA_AT_DISP_PC_R0:
+    case VS_SH2_FORM_SWAP_B_RM_RN:
+    case VS_SH2_FORM_SWAP_W_RM_RN:
+    case VS_SH2_FORM_XTRCT_RM_RN:
+        return rules == VS_SH2_RULES_PROFILE6;
     case VS_SH2_FORM_CLRMAC:
     case VS_SH2_FORM_CLRT:
     case VS_SH2_FORM_LDC_RM_SR:
@@ -284,6 +307,24 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
     case VS_SH2_FORM_MOVT_RN:
         cpu->registers[n] = sh2_t(cpu);
         break;
+    case VS_SH2_FORM_SWAP_B_RM_RN: {
+        const uint32_t source = cpu->registers[m];
+        cpu->registers[n] = (source & UINT32_C(0xffff0000)) |
+                            ((source & UINT32_C(0x000000ff)) << 8) |
+                            ((source & UINT32_C(0x0000ff00)) >> 8);
+        break;
+    }
+    case VS_SH2_FORM_SWAP_W_RM_RN: {
+        const uint32_t source = cpu->registers[m];
+        cpu->registers[n] = (source << 16) | (source >> 16);
+        break;
+    }
+    case VS_SH2_FORM_XTRCT_RM_RN: {
+        const uint32_t source = cpu->registers[m];
+        const uint32_t destination = cpu->registers[n];
+        cpu->registers[n] = (source << 16) | (destination >> 16);
+        break;
+    }
     case VS_SH2_FORM_LDC_RM_SR:
     case VS_SH2_FORM_LDC_RM_GBR:
     case VS_SH2_FORM_LDC_RM_VBR:
@@ -439,6 +480,125 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
         }
         cpu->registers[n] = value;
         break;
+    case VS_SH2_FORM_MOV_B_R0_AT_DISP_RN:
+    case VS_SH2_FORM_MOV_W_R0_AT_DISP_RN:
+    case VS_SH2_FORM_MOV_L_RM_AT_DISP_RN:
+    case VS_SH2_FORM_MOV_B_AT_DISP_RM_R0:
+    case VS_SH2_FORM_MOV_W_AT_DISP_RM_R0:
+    case VS_SH2_FORM_MOV_L_AT_DISP_RM_RN:
+    case VS_SH2_FORM_MOV_B_RM_AT_R0_RN:
+    case VS_SH2_FORM_MOV_W_RM_AT_R0_RN:
+    case VS_SH2_FORM_MOV_L_RM_AT_R0_RN:
+    case VS_SH2_FORM_MOV_B_AT_R0_RM_RN:
+    case VS_SH2_FORM_MOV_W_AT_R0_RM_RN:
+    case VS_SH2_FORM_MOV_L_AT_R0_RM_RN:
+    case VS_SH2_FORM_MOV_B_R0_AT_DISP_GBR:
+    case VS_SH2_FORM_MOV_W_R0_AT_DISP_GBR:
+    case VS_SH2_FORM_MOV_L_R0_AT_DISP_GBR:
+    case VS_SH2_FORM_MOV_B_AT_DISP_GBR_R0:
+    case VS_SH2_FORM_MOV_W_AT_DISP_GBR_R0:
+    case VS_SH2_FORM_MOV_L_AT_DISP_GBR_R0: {
+        uint32_t base_value = 0;
+        uint32_t source_value = 0;
+        uint32_t index_value = 0;
+        int store = 0;
+        int destination = -1;
+        int use_gbr = 0;
+        int use_index = 0;
+
+        switch (insn.form) {
+        case VS_SH2_FORM_MOV_B_R0_AT_DISP_RN:
+        case VS_SH2_FORM_MOV_W_R0_AT_DISP_RN:
+            width = insn.form == VS_SH2_FORM_MOV_B_R0_AT_DISP_RN ? 1U : 2U;
+            base_value = cpu->registers[m];
+            source_value = cpu->registers[0];
+            store = 1;
+            break;
+        case VS_SH2_FORM_MOV_L_RM_AT_DISP_RN:
+            width = 4U;
+            base_value = cpu->registers[n];
+            source_value = cpu->registers[m];
+            store = 1;
+            break;
+        case VS_SH2_FORM_MOV_B_AT_DISP_RM_R0:
+        case VS_SH2_FORM_MOV_W_AT_DISP_RM_R0:
+            width = insn.form == VS_SH2_FORM_MOV_B_AT_DISP_RM_R0 ? 1U : 2U;
+            base_value = cpu->registers[m];
+            destination = 0;
+            break;
+        case VS_SH2_FORM_MOV_L_AT_DISP_RM_RN:
+            width = 4U;
+            base_value = cpu->registers[m];
+            destination = (int)n;
+            break;
+        case VS_SH2_FORM_MOV_B_RM_AT_R0_RN:
+        case VS_SH2_FORM_MOV_W_RM_AT_R0_RN:
+        case VS_SH2_FORM_MOV_L_RM_AT_R0_RN:
+            width = insn.form == VS_SH2_FORM_MOV_B_RM_AT_R0_RN ? 1U :
+                    (insn.form == VS_SH2_FORM_MOV_W_RM_AT_R0_RN ? 2U : 4U);
+            base_value = cpu->registers[n];
+            source_value = cpu->registers[m];
+            index_value = cpu->registers[0];
+            use_index = 1;
+            store = 1;
+            break;
+        case VS_SH2_FORM_MOV_B_AT_R0_RM_RN:
+        case VS_SH2_FORM_MOV_W_AT_R0_RM_RN:
+        case VS_SH2_FORM_MOV_L_AT_R0_RM_RN:
+            width = insn.form == VS_SH2_FORM_MOV_B_AT_R0_RM_RN ? 1U :
+                    (insn.form == VS_SH2_FORM_MOV_W_AT_R0_RM_RN ? 2U : 4U);
+            base_value = cpu->registers[m];
+            index_value = cpu->registers[0];
+            destination = (int)n;
+            use_index = 1;
+            break;
+        case VS_SH2_FORM_MOV_B_R0_AT_DISP_GBR:
+        case VS_SH2_FORM_MOV_W_R0_AT_DISP_GBR:
+        case VS_SH2_FORM_MOV_L_R0_AT_DISP_GBR:
+            width = insn.form == VS_SH2_FORM_MOV_B_R0_AT_DISP_GBR ? 1U :
+                    (insn.form == VS_SH2_FORM_MOV_W_R0_AT_DISP_GBR ? 2U : 4U);
+            base_value = cpu->gbr;
+            source_value = cpu->registers[0];
+            use_gbr = 1;
+            store = 1;
+            break;
+        case VS_SH2_FORM_MOV_B_AT_DISP_GBR_R0:
+        case VS_SH2_FORM_MOV_W_AT_DISP_GBR_R0:
+        case VS_SH2_FORM_MOV_L_AT_DISP_GBR_R0:
+            width = insn.form == VS_SH2_FORM_MOV_B_AT_DISP_GBR_R0 ? 1U :
+                    (insn.form == VS_SH2_FORM_MOV_W_AT_DISP_GBR_R0 ? 2U : 4U);
+            base_value = cpu->gbr;
+            destination = 0;
+            use_gbr = 1;
+            break;
+        default:
+            width = 1U;
+            break;
+        }
+
+        if (use_index) base_value += index_value;
+        if (use_gbr) address = base_value + (uint32_t)insn.disp * (uint32_t)width;
+        else if (use_index) address = base_value;
+        else address = base_value + (uint32_t)insn.disp * (uint32_t)width;
+        if (address & (uint32_t)(width - 1U)) goto alignment_fault;
+        if (store) {
+            if (!vs_core_write(instance, address, width, source_value)) goto range_fault;
+        } else {
+            if (!vs_core_read(instance, address, width, &value)) goto range_fault;
+            if (width == 1U) value = sh2_sign_extend_imm8((uint8_t)value);
+            else if (width == 2U && (value & UINT32_C(0x8000)) != 0U)
+                value |= UINT32_C(0xffff0000);
+            if (destination >= 0) cpu->registers[(uint32_t)destination] = value;
+        }
+        break;
+    }
+    case VS_SH2_FORM_MOVA_AT_DISP_PC_R0: {
+        const uint32_t pc_base = in_delay_slot ?
+                                 ((latched_target + UINT32_C(2)) & ~UINT32_C(3)) :
+                                 ((pc + UINT32_C(4)) & ~UINT32_C(3));
+        cpu->registers[0] = pc_base + (uint32_t)insn.disp * UINT32_C(4);
+        break;
+    }
     case VS_SH2_FORM_SLEEP:
         cpu->waiting_for_interrupt = UINT32_C(1);
         break;

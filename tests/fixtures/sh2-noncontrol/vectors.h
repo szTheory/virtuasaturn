@@ -161,6 +161,12 @@ SH2NC_DECLARE_SPECIAL_STATE(sh2nc_special_loaded_pr, UINT32_C(0x000003f3), UINT3
     UINT32_C(0x55667788), UINT32_C(0x99aabbcc), UINT32_C(0xddeeff00), UINT32_C(0x12345678));
 SH2NC_DECLARE_SPECIAL_STATE(sh2nc_special_loaded_sr, UINT32_C(0x000003f3), UINT32_C(0x11223344),
     UINT32_C(0x55667788), UINT32_C(0x99aabbcc), UINT32_C(0xddeeff00), UINT32_C(0x01234567));
+SH2NC_DECLARE_SPECIAL_STATE(sh2nc_transfer_gbr_byte, UINT32_C(0x000003f2), UINT32_C(0x0601ff21),
+    UINT32_C(0x06002000), UINT32_C(0x13579bdf), UINT32_C(0x2468ace0), UINT32_C(0x06003002));
+SH2NC_DECLARE_SPECIAL_STATE(sh2nc_transfer_gbr_word, UINT32_C(0x000003f2), UINT32_C(0x0601fe22),
+    UINT32_C(0x06002000), UINT32_C(0x13579bdf), UINT32_C(0x2468ace0), UINT32_C(0x06003002));
+SH2NC_DECLARE_SPECIAL_STATE(sh2nc_transfer_gbr_long, UINT32_C(0x000003f2), UINT32_C(0x0601fc24),
+    UINT32_C(0x06002000), UINT32_C(0x13579bdf), UINT32_C(0x2468ace0), UINT32_C(0x06003002));
 
 #define SH2NC_DECLARE_STORE_SPAN(symbol, b0, b1, b2, b3, a0, a1, a2, a3) \
     static const sh2nc_memory_span symbol[] = { \
@@ -199,6 +205,21 @@ SH2NC_DECLARE_STORE_SPAN(sh2nc_transfer_load_word_span, UINT8_C(0x80), UINT8_C(0
     UINT8_C(0x56), UINT8_C(0x80), UINT8_C(0x01), UINT8_C(0x34), UINT8_C(0x56));
 SH2NC_DECLARE_STORE_SPAN(sh2nc_transfer_load_long_span, UINT8_C(0x89), UINT8_C(0xab), UINT8_C(0xcd),
     UINT8_C(0xef), UINT8_C(0x89), UINT8_C(0xab), UINT8_C(0xcd), UINT8_C(0xef));
+SH2NC_DECLARE_STORE_SPAN(sh2nc_disp_store_byte_span, UINT8_C(0xa1), UINT8_C(0xb2), UINT8_C(0xc3),
+    UINT8_C(0xd4), UINT8_C(0xab), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4));
+SH2NC_DECLARE_STORE_SPAN(sh2nc_disp_alias_byte_span, UINT8_C(0xa1), UINT8_C(0xb2), UINT8_C(0xc3),
+    UINT8_C(0xd4), UINT8_C(0x11), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4));
+SH2NC_DECLARE_STORE_SPAN(sh2nc_disp_store_word_span, UINT8_C(0xa1), UINT8_C(0xb2), UINT8_C(0xc3),
+    UINT8_C(0xd4), UINT8_C(0xab), UINT8_C(0xcd), UINT8_C(0xc3), UINT8_C(0xd4));
+SH2NC_DECLARE_STORE_SPAN(sh2nc_disp_store_long_span, UINT8_C(0xa1), UINT8_C(0xb2), UINT8_C(0xc3),
+    UINT8_C(0xd4), UINT8_C(0x89), UINT8_C(0xab), UINT8_C(0xcd), UINT8_C(0xef));
+SH2NC_DECLARE_STORE_SPAN(sh2nc_index_alias_store_long_span, UINT8_C(0xa1), UINT8_C(0xb2), UINT8_C(0xc3),
+    UINT8_C(0xd4), UINT8_C(0x06), UINT8_C(0x02), UINT8_C(0x00), UINT8_C(0x20));
+static const sh2nc_memory_span sh2nc_transfer_edge_span[] = {
+    { .address = UINT32_C(0x060ffffc), .size = 4U,
+      .before = {UINT8_C(0x91), UINT8_C(0x82), UINT8_C(0x73), UINT8_C(0x64)},
+      .after = {UINT8_C(0x91), UINT8_C(0x82), UINT8_C(0x73), UINT8_C(0x64)} }
+};
 
 #undef SH2NC_DECLARE_STORE_SPAN
 
@@ -244,6 +265,29 @@ SH2NC_DECLARE_STORE_SPAN(sh2nc_transfer_load_long_span, UINT8_C(0x89), UINT8_C(0
         .expected_fault_opcode = (word), .expected_fault_address_valid = UINT32_C(1), \
         .expected_fault_address = (fault_address_value), .memory_spans = (spans), \
         .memory_span_count = (count), .special_before = NULL, .special_after = NULL, \
+        .following_word = UINT16_C(0), .following_word_valid = UINT8_C(0), \
+        .requested_ticks = UINT64_C(1) \
+    }
+
+#define SH2NC_TRANSFER_GBR_VECTOR(case_name, word, section, state, destination, source, \
+                                  dest_before, src_before, dest_after, spans, count) \
+    { \
+        .name = (case_name), .guest_word = (word), .manual_section = (section), \
+        .destination_register = (destination), .source_register = (source), \
+        .destination_before = (dest_before), .source_before = (src_before), \
+        .auxiliary_register = SH2NC_NO_REGISTER, .auxiliary_before = UINT32_C(0), \
+        .expected_auxiliary = UINT32_C(0), .initial_sr = (state).sr, \
+        .expected_destination = (dest_after), .expected_sr = (state).sr, \
+        .expected_pc_offset = UINT32_C(2), .initial_delay_pending = UINT32_C(0), \
+        .initial_delay_target_offset = UINT32_C(0), .expected_delay_pending = UINT32_C(0), \
+        .expected_delay_target_offset = UINT32_C(0), .expected_waiting_for_interrupt = UINT32_C(0), \
+        .expected_consumed_ticks = UINT64_C(1), .expected_consumed_instructions = UINT64_C(1), \
+        .expected_stop_reason = VS_ADVANCE_STOP_BUDGET_EXHAUSTED, \
+        .expected_fault_kind = VS_GUEST_FAULT_NONE, .expected_fault_pc_valid = UINT32_C(0), \
+        .expected_fault_pc_offset = UINT32_C(0), .expected_fault_opcode_valid = UINT32_C(0), \
+        .expected_fault_opcode = UINT32_C(0), .expected_fault_address_valid = UINT32_C(0), \
+        .expected_fault_address = UINT32_C(0), .memory_spans = (spans), \
+        .memory_span_count = (count), .special_before = &(state), .special_after = &(state), \
         .following_word = UINT16_C(0), .following_word_valid = UINT8_C(0), \
         .requested_ticks = UINT64_C(1) \
     }
@@ -634,7 +678,185 @@ static const sh2nc_vector sh2nc_vectors[] = {
     SH2NC_TRANSFER_FAULT("MOV.L @-R2 unsigned address wrap faults without host overflow",
         UINT16_C(0x2226), "Renesas Rev. 5 sec. 6.1.33", 2U, 2U,
         UINT32_C(0), UINT32_C(0), SH2NC_NO_REGISTER, UINT32_C(0),
-        VS_GUEST_FAULT_DATA_RANGE, UINT32_C(0xfffffffc), sh2nc_sentinel_span, 1U)
+        VS_GUEST_FAULT_DATA_RANGE, UINT32_C(0xfffffffc), sh2nc_sentinel_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.B R0,@(15,R2) scales displacement and preserves trailing bytes",
+        UINT16_C(0x802f), "Renesas Rev. 5 sec. 6.1.33", 2U, 0U,
+        UINT32_C(0x06020011), UINT32_C(0x123456ab), UINT32_C(0x06020011),
+        SH2NC_NO_REGISTER, UINT32_C(0), UINT32_C(0), sh2nc_disp_store_byte_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.W R0,@(15,R2) scales maximum displacement by two",
+        UINT16_C(0x812f), "Renesas Rev. 5 sec. 6.1.33", 2U, 0U,
+        UINT32_C(0x06020002), UINT32_C(0x1234abcd), UINT32_C(0x06020002),
+        SH2NC_NO_REGISTER, UINT32_C(0), UINT32_C(0), sh2nc_disp_store_word_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.L R3,@(15,R2) scales maximum displacement by four",
+        UINT16_C(0x123f), "Renesas Rev. 5 sec. 6.1.33", 2U, 3U,
+        UINT32_C(0x0601ffe4), UINT32_C(0x89abcdef), UINT32_C(0x0601ffe4),
+        SH2NC_NO_REGISTER, UINT32_C(0), UINT32_C(0), sh2nc_disp_store_long_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.B @(15,R2),R0 scales displacement and sign-extends",
+        UINT16_C(0x842f), "Renesas Rev. 5 sec. 6.1.33", 0U, 2U,
+        UINT32_C(0xdeadbeef), UINT32_C(0x06020011), UINT32_C(0xffffff80),
+        SH2NC_NO_REGISTER, UINT32_C(0), UINT32_C(0), sh2nc_transfer_load_byte_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.W @(15,R2),R0 scales maximum displacement and sign-extends",
+        UINT16_C(0x852f), "Renesas Rev. 5 sec. 6.1.33", 0U, 2U,
+        UINT32_C(0xdeadbeef), UINT32_C(0x06020002), UINT32_C(0xffff8001),
+        SH2NC_NO_REGISTER, UINT32_C(0), UINT32_C(0), sh2nc_transfer_load_word_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.L @(15,R3),R2 uses decoded m as its base",
+        UINT16_C(0x523f), "Renesas Rev. 5 sec. 6.1.33", 2U, 3U,
+        UINT32_C(0xdeadbeef), UINT32_C(0x0601ffe4), UINT32_C(0x89abcdef),
+        SH2NC_NO_REGISTER, UINT32_C(0), UINT32_C(0), sh2nc_transfer_load_long_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.L @(15,R2),R2 alias snapshots displacement base",
+        UINT16_C(0x522f), "Renesas Rev. 5 sec. 6.1.33", 2U, 2U,
+        UINT32_C(0x0601ffe4), UINT32_C(0x0601ffe4), UINT32_C(0x89abcdef),
+        SH2NC_NO_REGISTER, UINT32_C(0), UINT32_C(0), sh2nc_transfer_load_long_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.B R0,@(15,R0) snapshots aliased data and base",
+        UINT16_C(0x800f), "Renesas Rev. 5 sec. 6.1.33", SH2NC_NO_REGISTER, 0U,
+        UINT32_C(0), UINT32_C(0x06020011), UINT32_C(0),
+        SH2NC_NO_REGISTER, UINT32_C(0), UINT32_C(0), sh2nc_disp_alias_byte_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.B R3,@(R0,R2) uses the unscaled R0 index",
+        UINT16_C(0x0234), "Renesas Rev. 5 sec. 6.1.33", 2U, 3U,
+        UINT32_C(0x06020010), UINT32_C(0x123456ab), UINT32_C(0x06020010),
+        0U, UINT32_C(0x10), UINT32_C(0x10), sh2nc_disp_store_byte_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.W R3,@(R0,R2) uses the unscaled R0 index",
+        UINT16_C(0x0235), "Renesas Rev. 5 sec. 6.1.33", 2U, 3U,
+        UINT32_C(0x06020010), UINT32_C(0x1234abcd), UINT32_C(0x06020010),
+        0U, UINT32_C(0x10), UINT32_C(0x10), sh2nc_disp_store_word_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.L R3,@(R0,R2) uses the unscaled R0 index",
+        UINT16_C(0x0236), "Renesas Rev. 5 sec. 6.1.33", 2U, 3U,
+        UINT32_C(0x06020010), UINT32_C(0x89abcdef), UINT32_C(0x06020010),
+        0U, UINT32_C(0x10), UINT32_C(0x10), sh2nc_disp_store_long_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.B @(R0,R3),R2 sign-extends indexed byte",
+        UINT16_C(0x023c), "Renesas Rev. 5 sec. 6.1.33", 2U, 3U,
+        UINT32_C(0xdeadbeef), UINT32_C(0x06020010), UINT32_C(0xffffff80),
+        0U, UINT32_C(0x10), UINT32_C(0x10), sh2nc_transfer_load_byte_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.W @(R0,R3),R2 sign-extends indexed word",
+        UINT16_C(0x023d), "Renesas Rev. 5 sec. 6.1.33", 2U, 3U,
+        UINT32_C(0xdeadbeef), UINT32_C(0x06020010), UINT32_C(0xffff8001),
+        0U, UINT32_C(0x10), UINT32_C(0x10), sh2nc_transfer_load_word_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.L @(R0,R3),R2 reads indexed longword",
+        UINT16_C(0x023e), "Renesas Rev. 5 sec. 6.1.33", 2U, 3U,
+        UINT32_C(0xdeadbeef), UINT32_C(0x06020010), UINT32_C(0x89abcdef),
+        0U, UINT32_C(0x10), UINT32_C(0x10), sh2nc_transfer_load_long_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.L R0,@(R0,R2) snapshots R0 as both source and index",
+        UINT16_C(0x0206), "Renesas Rev. 5 sec. 6.1.33", 2U, 0U,
+        UINT32_C(0), UINT32_C(0x06020020), UINT32_C(0),
+        0U, UINT32_C(0x06020020), UINT32_C(0x06020020), sh2nc_index_alias_store_long_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.L @(R0,R3),R0 snapshots index before destination write",
+        UINT16_C(0x003e), "Renesas Rev. 5 sec. 6.1.33", 0U, 3U,
+        UINT32_C(0x10), UINT32_C(0x06020010), UINT32_C(0x89abcdef),
+        SH2NC_NO_REGISTER, UINT32_C(0), UINT32_C(0), sh2nc_transfer_load_long_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.L @(R0,R2),R2 snapshots aliased indexed base",
+        UINT16_C(0x022e), "Renesas Rev. 5 sec. 6.1.33", 2U, 2U,
+        UINT32_C(0x06020010), UINT32_C(0x06020010), UINT32_C(0x89abcdef),
+        0U, UINT32_C(0x10), UINT32_C(0x10), sh2nc_transfer_load_long_span, 1U),
+    SH2NC_TRANSFER_GBR_VECTOR("MOV.B R0,@(255,GBR) scales maximum byte displacement",
+        UINT16_C(0xc0ff), "Renesas Rev. 5 sec. 6.1.33", sh2nc_transfer_gbr_byte,
+        SH2NC_NO_REGISTER, 0U, UINT32_C(0), UINT32_C(0x123456ab), UINT32_C(0),
+        sh2nc_disp_store_byte_span, 1U),
+    SH2NC_TRANSFER_GBR_VECTOR("MOV.W R0,@(255,GBR) scales maximum word displacement",
+        UINT16_C(0xc1ff), "Renesas Rev. 5 sec. 6.1.33", sh2nc_transfer_gbr_word,
+        SH2NC_NO_REGISTER, 0U, UINT32_C(0), UINT32_C(0x1234abcd), UINT32_C(0),
+        sh2nc_disp_store_word_span, 1U),
+    SH2NC_TRANSFER_GBR_VECTOR("MOV.L R0,@(255,GBR) scales maximum long displacement",
+        UINT16_C(0xc2ff), "Renesas Rev. 5 sec. 6.1.33", sh2nc_transfer_gbr_long,
+        SH2NC_NO_REGISTER, 0U, UINT32_C(0), UINT32_C(0x89abcdef), UINT32_C(0),
+        sh2nc_disp_store_long_span, 1U),
+    SH2NC_TRANSFER_GBR_VECTOR("MOV.B @(255,GBR),R0 sign-extends the maximum-displacement load",
+        UINT16_C(0xc4ff), "Renesas Rev. 5 sec. 6.1.33", sh2nc_transfer_gbr_byte,
+        0U, SH2NC_NO_REGISTER, UINT32_C(0xdeadbeef), UINT32_C(0), UINT32_C(0xffffff80),
+        sh2nc_transfer_load_byte_span, 1U),
+    SH2NC_TRANSFER_GBR_VECTOR("MOV.W @(255,GBR),R0 sign-extends the maximum-displacement load",
+        UINT16_C(0xc5ff), "Renesas Rev. 5 sec. 6.1.33", sh2nc_transfer_gbr_word,
+        0U, SH2NC_NO_REGISTER, UINT32_C(0xdeadbeef), UINT32_C(0), UINT32_C(0xffff8001),
+        sh2nc_transfer_load_word_span, 1U),
+    SH2NC_TRANSFER_GBR_VECTOR("MOV.L @(255,GBR),R0 reads the maximum-displacement word",
+        UINT16_C(0xc6ff), "Renesas Rev. 5 sec. 6.1.33", sh2nc_transfer_gbr_long,
+        0U, SH2NC_NO_REGISTER, UINT32_C(0xdeadbeef), UINT32_C(0), UINT32_C(0x89abcdef),
+        sh2nc_transfer_load_long_span, 1U),
+    SH2NC_TRANSFER_FAULT("MOV.L R3,@(R0,R2) refuses an unmapped boundary atomically",
+        UINT16_C(0x0236), "Renesas Rev. 5 sec. 6.1.33", 2U, 3U,
+        UINT32_C(0x060ffffc), UINT32_C(0x89abcdef), 0U, UINT32_C(4),
+        VS_GUEST_FAULT_DATA_RANGE, UINT32_C(0x06100000), sh2nc_transfer_edge_span, 1U),
+    SH2NC_TRANSFER_FAULT("MOV.W @(R0,R3),R2 rejects misalignment before the read",
+        UINT16_C(0x023d), "Renesas Rev. 5 sec. 6.1.33", 2U, 3U,
+        UINT32_C(0xdeadbeef), UINT32_C(0x06020020), 0U, UINT32_C(1),
+        VS_GUEST_FAULT_DATA_ALIGNMENT, UINT32_C(0x06020021), sh2nc_sentinel_span, 1U),
+    SH2NC_TRANSFER_VECTOR("legacy MOV.B R3,@R2 stores one byte", UINT16_C(0x2230),
+        "Renesas Rev. 5 sec. 6.1.33", 2U, 3U,
+        UINT32_C(0x06020020), UINT32_C(0x123456ab), UINT32_C(0x06020020),
+        SH2NC_NO_REGISTER, UINT32_C(0), UINT32_C(0), sh2nc_disp_store_byte_span, 1U),
+    SH2NC_TRANSFER_VECTOR("legacy MOV.W @R2,R3 sign-extends the loaded word",
+        UINT16_C(0x6321), "Renesas Rev. 5 sec. 6.1.33", 3U, 2U,
+        UINT32_C(0xdeadbeef), UINT32_C(0x06020020), UINT32_C(0xffff8001),
+        SH2NC_NO_REGISTER, UINT32_C(0), UINT32_C(0), sh2nc_transfer_load_word_span, 1U),
+    SH2NC_TRANSFER_VECTOR("legacy MOV.L @R2,R3 reads a full word",
+        UINT16_C(0x6322), "Renesas Rev. 5 sec. 6.1.33", 3U, 2U,
+        UINT32_C(0xdeadbeef), UINT32_C(0x06020020), UINT32_C(0x89abcdef),
+        SH2NC_NO_REGISTER, UINT32_C(0), UINT32_C(0), sh2nc_transfer_load_long_span, 1U),
+    SH2NC_SUCCESS_VECTOR("legacy MOV.W @(0,PC),R2 rechecks software PC-relative load",
+        UINT16_C(0x9200), "Renesas Rev. 5 sec. 6.1.33", 2U, SH2NC_NO_REGISTER,
+        UINT32_C(0xdeadbeef), UINT32_C(0), UINT32_C(0x000003f2), UINT32_C(0x1b),
+        UINT32_C(0x000003f2), 2U, 0U, 0U, 0U, 0U, 0U, VS_ADVANCE_STOP_BUDGET_EXHAUSTED),
+    SH2NC_SUCCESS_VECTOR("legacy MOV.L @(0,PC),R2 rechecks aligned software PC-relative load",
+        UINT16_C(0xd200), "Renesas Rev. 5 sec. 6.1.33", 2U, SH2NC_NO_REGISTER,
+        UINT32_C(0xdeadbeef), UINT32_C(0), UINT32_C(0x000003f2), UINT32_C(0x001b0009),
+        UINT32_C(0x000003f2), 2U, 0U, 0U, 0U, 0U, 0U, VS_ADVANCE_STOP_BUDGET_EXHAUSTED),
+    SH2NC_SUCCESS_VECTOR("MOVA aligns normal software PC with bit 1 clear", UINT16_C(0xc703),
+        "Renesas Rev. 5 sec. 6.1.37", 0U, SH2NC_NO_REGISTER, UINT32_C(0xdeadbeef), UINT32_C(0),
+        UINT32_C(0x000003f2), UINT32_C(0x06004010), UINT32_C(0x000003f2), 2U,
+        0U, 0U, 0U, 0U, 0U, VS_ADVANCE_STOP_BUDGET_EXHAUSTED),
+    { .name = "MOVA aligns normal software PC with bit 1 set",
+      .guest_word = UINT16_C(0x0009), .manual_section = "Renesas Rev. 5 sec. 6.1.37",
+      .destination_register = 0U, .source_register = SH2NC_NO_REGISTER,
+      .destination_before = UINT32_C(0xdeadbeef), .source_before = UINT32_C(0),
+      .auxiliary_register = SH2NC_NO_REGISTER, .auxiliary_before = UINT32_C(0),
+      .expected_auxiliary = UINT32_C(0), .initial_sr = UINT32_C(0x000003f2),
+      .expected_destination = UINT32_C(0x06004018), .expected_sr = UINT32_C(0x000003f2),
+      .expected_pc_offset = UINT32_C(4), .initial_delay_pending = UINT32_C(0),
+      .initial_delay_target_offset = UINT32_C(0), .expected_delay_pending = UINT32_C(0),
+      .expected_delay_target_offset = UINT32_C(0), .expected_waiting_for_interrupt = UINT32_C(0),
+      .expected_consumed_ticks = UINT64_C(2), .expected_consumed_instructions = UINT64_C(2),
+      .expected_stop_reason = VS_ADVANCE_STOP_BUDGET_EXHAUSTED,
+      .expected_fault_kind = VS_GUEST_FAULT_NONE, .expected_fault_pc_valid = UINT32_C(0),
+      .expected_fault_pc_offset = UINT32_C(0), .expected_fault_opcode_valid = UINT32_C(0),
+      .expected_fault_opcode = UINT32_C(0), .expected_fault_address_valid = UINT32_C(0),
+      .expected_fault_address = UINT32_C(0), .memory_spans = sh2nc_sentinel_span,
+      .memory_span_count = 1U, .special_before = NULL, .special_after = NULL,
+      .following_word = UINT16_C(0xc705), .following_word_valid = UINT8_C(1),
+      .requested_ticks = UINT64_C(2) },
+    { .name = "MOVA uses the latched branch target in a delay slot",
+      .guest_word = UINT16_C(0xa001), .manual_section = "Renesas Rev. 5 sec. 6.1.37",
+      .destination_register = 0U, .source_register = SH2NC_NO_REGISTER,
+      .destination_before = UINT32_C(0xdeadbeef), .source_before = UINT32_C(0),
+      .auxiliary_register = SH2NC_NO_REGISTER, .auxiliary_before = UINT32_C(0),
+      .expected_auxiliary = UINT32_C(0), .initial_sr = UINT32_C(0x000003f2),
+      .expected_destination = UINT32_C(0x06004010), .expected_sr = UINT32_C(0x000003f2),
+      .expected_pc_offset = UINT32_C(6), .initial_delay_pending = UINT32_C(0),
+      .initial_delay_target_offset = UINT32_C(0), .expected_delay_pending = UINT32_C(0),
+      .expected_delay_target_offset = UINT32_C(0), .expected_waiting_for_interrupt = UINT32_C(0),
+      .expected_consumed_ticks = UINT64_C(2), .expected_consumed_instructions = UINT64_C(2),
+      .expected_stop_reason = VS_ADVANCE_STOP_BUDGET_EXHAUSTED,
+      .expected_fault_kind = VS_GUEST_FAULT_NONE, .expected_fault_pc_valid = UINT32_C(0),
+      .expected_fault_pc_offset = UINT32_C(0), .expected_fault_opcode_valid = UINT32_C(0),
+      .expected_fault_opcode = UINT32_C(0), .expected_fault_address_valid = UINT32_C(0),
+      .expected_fault_address = UINT32_C(0), .memory_spans = sh2nc_sentinel_span,
+      .memory_span_count = 1U, .special_before = NULL, .special_after = NULL,
+      .following_word = UINT16_C(0xc702), .following_word_valid = UINT8_C(1),
+      .requested_ticks = UINT64_C(2) },
+    SH2NC_SUCCESS_VECTOR("SWAP.B exchanges the low two bytes and preserves the high half",
+        UINT16_C(0x6238), "Renesas Rev. 5 sec. 6.1.67", 2U, 3U,
+        UINT32_C(0xdeadbeef), UINT32_C(0x12345678), UINT32_C(0x000003f2), UINT32_C(0x12347856),
+        UINT32_C(0x000003f2), 2U, 0U, 0U, 0U, 0U, 0U, VS_ADVANCE_STOP_BUDGET_EXHAUSTED),
+    SH2NC_SUCCESS_VECTOR("SWAP.W swaps source halves with aliased operands",
+        UINT16_C(0x6229), "Renesas Rev. 5 sec. 6.1.67", 2U, 2U,
+        UINT32_C(0x89abcdef), UINT32_C(0x89abcdef), UINT32_C(0x000003f2), UINT32_C(0xcdef89ab),
+        UINT32_C(0x000003f2), 2U, 0U, 0U, 0U, 0U, 0U, VS_ADVANCE_STOP_BUDGET_EXHAUSTED),
+    SH2NC_SUCCESS_VECTOR("XTRCT combines source low half and destination high half",
+        UINT16_C(0x223d), "Renesas Rev. 5 sec. 6.1.72", 2U, 3U,
+        UINT32_C(0x12345678), UINT32_C(0x89abcdef), UINT32_C(0x000003f2), UINT32_C(0xcdef1234),
+        UINT32_C(0x000003f2), 2U, 0U, 0U, 0U, 0U, 0U, VS_ADVANCE_STOP_BUDGET_EXHAUSTED),
+    SH2NC_SUCCESS_VECTOR("XTRCT snapshots aliased source and destination",
+        UINT16_C(0x222d), "Renesas Rev. 5 sec. 6.1.72", 2U, 2U,
+        UINT32_C(0x12345678), UINT32_C(0x12345678), UINT32_C(0x000003f2), UINT32_C(0x56781234),
+        UINT32_C(0x000003f2), 2U, 0U, 0U, 0U, 0U, 0U, VS_ADVANCE_STOP_BUDGET_EXHAUSTED)
 };
 
 #undef SH2NC_SUCCESS_VECTOR
