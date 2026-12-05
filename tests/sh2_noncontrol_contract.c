@@ -2576,6 +2576,217 @@ done:
     return passed;
 }
 
+static int sh2nc_expect_interrupt_refused(const char *name, vs_instance *instance, vs_cpu *cpu,
+                                          uint32_t level, uint32_t vector)
+{
+    sh2nc_architecture before;
+    uint8_t frame_before[8];
+    uint8_t *frame = sh2nc_mapped_byte_pointer(instance, cpu->registers[15] - UINT32_C(8));
+    const vs_guest_fault_kind fault_before = instance->fault.kind;
+    const vs_guest_fault_kind data_fault_before = instance->data_access_fault;
+
+    if (frame == NULL) return 0;
+    sh2nc_capture_architecture(cpu, &before);
+    (void)memcpy(frame_before, frame, sizeof frame_before);
+    if (vs_sh2_enter_interrupt(instance, cpu, level, vector) != VS_SH2_INTERRUPT_REFUSED ||
+        !sh2nc_check_architecture(name, cpu, &before) ||
+        memcmp(frame_before, frame, sizeof frame_before) != 0 ||
+        instance->fault.kind != fault_before || instance->data_access_fault != data_fault_before) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s was not a pure refusal\n", name);
+        return 0;
+    }
+    return 1;
+}
+
+static int sh2nc_run_interrupt_refusals(void)
+{
+    static const uint8_t image[] = {UINT8_C(0x00), UINT8_C(0x09)};
+    const uint32_t stack = UINT32_C(0x06001000);
+    vs_instance *instance = NULL;
+    vs_instance *other_profile = NULL;
+    vs_cpu *cpu;
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fputs("sh2_noncontrol_contract: interrupt refusal setup failed\n", stderr);
+        goto done;
+    }
+    cpu = &instance->cpus[0];
+    cpu->registers[15] = stack;
+    cpu->pc = SH2NC_BASE;
+    cpu->sr = UINT32_C(0x00000032);
+    cpu->vbr = SH2NC_BASE + UINT32_C(0x100);
+    (void)memset(instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - UINT32_C(8)),
+                 0x6d, 8U);
+    if (!vs_core_interrupt_request_eligible(instance, cpu, UINT32_C(7)) ||
+        vs_core_interrupt_request_eligible(instance, cpu, UINT32_C(0)) ||
+        vs_core_interrupt_request_eligible(instance, cpu, UINT32_C(16)) ||
+        !sh2nc_expect_interrupt_refused("absent interrupt level", instance, cpu, UINT32_C(0),
+                                        UINT32_C(12)) ||
+        !sh2nc_expect_interrupt_refused("malformed interrupt level", instance, cpu, UINT32_C(16),
+                                        UINT32_C(12)) ||
+        !sh2nc_expect_interrupt_refused("malformed interrupt vector", instance, cpu, UINT32_C(7),
+                                        UINT32_C(256)) ||
+        !sh2nc_expect_interrupt_refused("at-mask interrupt level", instance, cpu, UINT32_C(3),
+                                        UINT32_C(12)) ||
+        !sh2nc_expect_interrupt_refused("below-mask interrupt level", instance, cpu, UINT32_C(2),
+                                        UINT32_C(12))) {
+        goto done;
+    }
+    cpu->interrupt_inhibit_next = UINT32_C(1);
+    if (!sh2nc_expect_interrupt_refused("independent no-accept latch", instance, cpu,
+                                        UINT32_C(7), UINT32_C(12))) {
+        goto done;
+    }
+    cpu->interrupt_inhibit_next = UINT32_C(0);
+    cpu->waiting_for_interrupt = UINT32_C(1);
+    if (!sh2nc_expect_interrupt_refused("waiting CPU cannot accept", instance, cpu,
+                                        UINT32_C(7), UINT32_C(12))) {
+        goto done;
+    }
+    cpu->waiting_for_interrupt = UINT32_C(0);
+    instance->fault.kind = VS_GUEST_FAULT_DATA_RANGE;
+    if (!sh2nc_expect_interrupt_refused("terminal CPU cannot accept", instance, cpu,
+                                        UINT32_C(7), UINT32_C(12))) {
+        goto done;
+    }
+    instance->fault.kind = VS_GUEST_FAULT_NONE;
+    instance->image_loaded = UINT32_C(0);
+    if (!sh2nc_expect_interrupt_refused("unloaded instance cannot accept", instance, cpu,
+                                        UINT32_C(7), UINT32_C(12))) {
+        goto done;
+    }
+    instance->image_loaded = UINT32_C(1);
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &other_profile) != VS_OK ||
+        other_profile == NULL ||
+        vs_instance_load_direct(other_profile, image, sizeof image, SH2NC_BASE, SH2NC_BASE) !=
+            VS_OK) {
+        (void)fputs("sh2_noncontrol_contract: other-profile interrupt setup failed\n", stderr);
+        goto done;
+    }
+    other_profile->cpus[0] = *cpu;
+    if (!sh2nc_expect_interrupt_refused("other profile cannot accept", other_profile,
+                                        &other_profile->cpus[0], UINT32_C(7), UINT32_C(12))) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    if (other_profile != NULL && vs_instance_destroy(&other_profile) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_interrupt_refusal_fault(void)
+{
+    static const uint8_t image[] = {UINT8_C(0x00), UINT8_C(0x09)};
+    const uint32_t stack = UINT32_C(0x06001000);
+    const uint32_t bad_vector = UINT32_C(0x08000030);
+    vs_instance *instance = NULL;
+    vs_cpu *cpu;
+    sh2nc_architecture before;
+    uint8_t frame_before[8];
+    vs_sh2_interrupt_result interrupt_result;
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fputs("sh2_noncontrol_contract: interrupt vector fault setup failed\n", stderr);
+        goto done;
+    }
+    cpu = &instance->cpus[0];
+    cpu->registers[15] = stack;
+    cpu->pc = SH2NC_BASE;
+    cpu->sr = UINT32_C(0x00000032);
+    cpu->vbr = UINT32_C(0x08000000);
+    (void)memset(instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - UINT32_C(8)),
+                 0x6d, 8U);
+    (void)memcpy(frame_before,
+                 instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - UINT32_C(8)),
+                 sizeof frame_before);
+    sh2nc_capture_architecture(cpu, &before);
+    interrupt_result = vs_sh2_enter_interrupt(instance, cpu, UINT32_C(7), UINT32_C(12));
+    if (interrupt_result != VS_SH2_INTERRUPT_FAULT ||
+        !sh2nc_check_architecture("interrupt vector refusal preserves CPU", cpu, &before) ||
+        memcmp(frame_before,
+               instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - UINT32_C(8)),
+               sizeof frame_before) != 0 ||
+        instance->fault.kind != VS_GUEST_FAULT_DATA_RANGE ||
+        instance->fault.address != bad_vector) {
+        (void)fputs("sh2_noncontrol_contract: failed interrupt entry was not transactional\n",
+                    stderr);
+        goto done;
+    }
+    if (!sh2nc_expect_interrupt_refused("terminal fault blocks repeat request", instance, cpu,
+                                        UINT32_C(7), UINT32_C(12))) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_waiting_interrupt_observation(void)
+{
+    static const uint8_t image[] = {UINT8_C(0x00), UINT8_C(0x1b), UINT8_C(0x00), UINT8_C(0x09)};
+    vs_instance *instance = NULL;
+    vs_cpu *cpu;
+    sh2nc_architecture before;
+    vs_advance_result sleep_result = {0}, advance_result = {0};
+    uint64_t ticks_before;
+    uint64_t instructions_before;
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fputs("sh2_noncontrol_contract: waiting observation setup failed\n", stderr);
+        goto done;
+    }
+    cpu = &instance->cpus[0];
+    cpu->sr = UINT32_C(0x000000e2); /* I=14: level 1 is blocked; level 15 is eligible. */
+    if (vs_instance_advance(instance, UINT64_C(1), &sleep_result) != VS_OK ||
+        !sh2nc_equal_u32("waiting observation setup", "wait stop reason",
+                         (uint32_t)sleep_result.stop_reason,
+                         (uint32_t)VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT) ||
+        !sh2nc_equal_u32("waiting observation setup", "waiting flag",
+                         cpu->waiting_for_interrupt, UINT32_C(1))) {
+        goto done;
+    }
+    sh2nc_capture_architecture(cpu, &before);
+    ticks_before = instance->diagnostic_ticks;
+    instructions_before = instance->instructions;
+    if (!vs_core_interrupt_request_eligible(instance, cpu, UINT32_C(15)) ||
+        vs_core_interrupt_request_eligible(instance, cpu, UINT32_C(1)) ||
+        !terminal_waiting(instance, UINT32_C(1)) ||
+        terminal_waiting(instance, UINT32_C(15)) ||
+        !sh2nc_check_architecture("injected waiting observation is pure", cpu, &before) ||
+        !sh2nc_equal_u32("injected waiting observation is pure", "waiting remains set",
+                         cpu->waiting_for_interrupt, UINT32_C(1)) ||
+        !sh2nc_equal_result_u64("injected waiting observation is pure", "ticks unchanged",
+                                instance->diagnostic_ticks, ticks_before) ||
+        !sh2nc_equal_result_u64("injected waiting observation is pure", "instructions unchanged",
+                                instance->instructions, instructions_before)) {
+        goto done;
+    }
+    if (vs_instance_advance(instance, UINT64_C(1), &advance_result) != VS_OK ||
+        !sh2nc_equal_u32("production waiting remains sticky", "stop reason",
+                         (uint32_t)advance_result.stop_reason,
+                         (uint32_t)VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT) ||
+        !sh2nc_equal_result_u64("production waiting remains sticky", "no new tick",
+                                advance_result.consumed_ticks, UINT64_C(0)) ||
+        !sh2nc_check_architecture("production waiting remains sticky", cpu, &before) ||
+        !sh2nc_equal_result_u64("production waiting remains sticky", "tick counter unchanged",
+                                instance->diagnostic_ticks, ticks_before)) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
 int main(void)
 {
     if (!sh2nc_check_alu_decode_expectations()) return 1;
@@ -2629,6 +2840,8 @@ int main(void)
     if (!sh2nc_run_trapa_exceptions()) return 1;
     if (!sh2nc_run_rte_cases()) return 1;
     if (!sh2nc_run_interrupt_entry()) return 1;
+    if (!sh2nc_run_interrupt_refusals() || !sh2nc_run_interrupt_refusal_fault() ||
+        !sh2nc_run_waiting_interrupt_observation()) return 1;
     if (!sh2nc_run_illegal_exceptions()) return 1;
     if (!sh2nc_run_exception_refusals()) return 1;
     if (!sh2nc_run_scsp_tick_cap()) return 1;

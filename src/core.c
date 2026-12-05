@@ -1610,21 +1610,36 @@ vs_guest_fault_kind vs_core_data_fault(const vs_instance *instance, uint32_t *ou
 int vs_core_interrupt_request_eligible(const vs_instance *instance, const vs_cpu *cpu,
                                       uint32_t source_level)
 {
-    (void)instance;
-    (void)cpu;
-    (void)source_level;
-    return 0;
+    uint32_t current_level;
+
+    if (instance == NULL || cpu == NULL || instance->profile_id != VS_PROFILE_DIRECT_LOAD_SH2 ||
+        cpu != &instance->cpus[0] || !instance->image_loaded ||
+        instance->fault.kind != VS_GUEST_FAULT_NONE ||
+        instance->data_access_fault != VS_GUEST_FAULT_NONE || source_level == 0U ||
+        source_level > UINT32_C(15) || cpu->interrupt_inhibit_next != 0U) {
+        return 0;
+    }
+    current_level = (cpu->sr & VS_SH2_SR_I) >> 4U;
+    return source_level > current_level;
 }
 
-static int terminal_waiting(const vs_instance *instance)
+static int terminal_waiting(const vs_instance *instance, uint32_t injected_level)
 {
+    int terminal;
+
     if (!instance->cpus[0].waiting_for_interrupt) return 0;
-    if (is_graphics_profile(instance->profile_id))
-        return instance->input_count == 0 && !instance->smpc_pending && !graphics_pending(instance) &&
-               !(is_audio_profile(instance->profile_id) && vs_scsp_busy(&instance->scsp));
-    if (instance->profile_id!=VS_PROFILE_SHARED_DIAGNOSTIC) return 1;
-    return instance->cpus[1].waiting_for_interrupt &&
-           instance->input_count==0 && !instance->transfer_pending;
+    if (is_graphics_profile(instance->profile_id)) {
+        terminal = instance->input_count == 0 && !instance->smpc_pending &&
+                   !graphics_pending(instance) &&
+                   !(is_audio_profile(instance->profile_id) && vs_scsp_busy(&instance->scsp));
+    } else if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC) {
+        terminal = 1;
+    } else {
+        terminal = instance->cpus[1].waiting_for_interrupt &&
+                   instance->input_count == 0 && !instance->transfer_pending;
+    }
+    return terminal && !vs_core_interrupt_request_eligible(instance, &instance->cpus[0],
+                                                             injected_level);
 }
 
 vs_status vs_instance_advance(vs_instance *instance,
@@ -1657,7 +1672,7 @@ vs_status vs_instance_advance(vs_instance *instance,
         if (!instance->image_loaded) result.stop_reason=VS_ADVANCE_STOP_NO_IMAGE;
         else if (instance->fault.kind!=VS_GUEST_FAULT_NONE)
             result.stop_reason=VS_ADVANCE_STOP_GUEST_FAULT;
-        else if (terminal_waiting(instance))
+        else if (terminal_waiting(instance, UINT32_C(0)))
             result.stop_reason=VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT;
         else while (result.consumed_ticks<tick_budget) {
             if (shared || direct_load) {
@@ -1706,7 +1721,7 @@ vs_status vs_instance_advance(vs_instance *instance,
                 result.stop_reason=VS_ADVANCE_STOP_GUEST_FAULT;
                 break;
             }
-            if (terminal_waiting(instance)) {
+            if (terminal_waiting(instance, UINT32_C(0))) {
                 result.stop_reason=VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT;
                 break;
             }

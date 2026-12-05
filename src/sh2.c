@@ -401,11 +401,22 @@ static int sh2_enter_exception(vs_instance *instance, vs_cpu *cpu,
 vs_sh2_interrupt_result vs_sh2_enter_interrupt(vs_instance *instance, vs_cpu *cpu,
                                                uint32_t source_level, uint32_t vector_number)
 {
-    (void)instance;
-    (void)cpu;
-    (void)source_level;
-    (void)vector_number;
-    return VS_SH2_INTERRUPT_REFUSED;
+    const uint32_t vector_address = cpu == NULL ? UINT32_C(0) :
+        cpu->vbr + vector_number * UINT32_C(4);
+
+    if (instance == NULL || cpu == NULL || vector_number > UINT32_C(255) ||
+        cpu->waiting_for_interrupt != 0U ||
+        !vs_core_interrupt_request_eligible(instance, cpu, source_level)) {
+        return VS_SH2_INTERRUPT_REFUSED;
+    }
+    if (!sh2_enter_exception(instance, cpu, cpu->pc, cpu->pc, UINT16_C(0), UINT32_C(0),
+                             vector_address)) {
+        return VS_SH2_INTERRUPT_FAULT;
+    }
+    cpu->sr = (cpu->sr & VS_SH2_SR_WRITABLE & ~VS_SH2_SR_I) |
+              ((source_level << 4U) & VS_SH2_SR_I);
+    cpu->interrupt_inhibit_next = UINT32_C(0);
+    return VS_SH2_INTERRUPT_ENTERED;
 }
 
 /* One decoder is shared by all profiles and CPU contexts. New non-control forms
