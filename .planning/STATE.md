@@ -5,16 +5,16 @@ milestone_name: SH-2 instruction set
 current_phase: 22
 current_phase_name: Branches and exceptions
 status: executing
-stopped_at: Completed 22-01-PLAN.md
-last_updated: "2026-12-05T16:43:53.011Z"
+stopped_at: Completed 22-02-PLAN.md
+last_updated: "2026-12-05T17:44:22.366Z"
 last_activity: 2026-12-05
 last_activity_desc: Phase 22 execution started
-state_head: 91ce5ffe4e8a574d6be11ee523296f504ae63570
+state_head: 9b7ae270a395f0d70beed37781006b7f398134cf
 progress:
   total_phases: 5
   completed_phases: 3
   total_plans: 29
-  completed_plans: 25
+  completed_plans: 26
   percent: 60
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-05), [roadmap](ROADMAP.md), [archi
 ## Current Position
 
 Phase: 22 (Branches and exceptions) — EXECUTING
-Plan: 2 of 5
+Plan: 3 of 5
 Status: Ready to execute
 Last activity: 2026-12-05 — Phase 22 execution started
 
@@ -62,8 +62,8 @@ Phase 22 is the next boundary, but it has not been scoped or approved. Its roadm
 
 ## Session Continuity
 
-**Last session:** 2026-12-05T16:43:52.886Z
-**Stopped at:** Completed 22-01-PLAN.md
+**Last session:** 2026-12-05T17:44:22.238Z
+**Stopped at:** Completed 22-02-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -122,6 +122,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 | Phase 21 P06 | 25 min | 2 tasks | 4 files |
 | Phase 21 P07 | 30min | 2 tasks | 8 files |
 | Phase 22 P01 | 29 | 3 tasks | 6 files |
+| Phase 22 P02 | 42min | 3 tasks | 3 files |
 
 ## Decisions
 
@@ -225,6 +226,10 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 22]: D-02: Failed exception stack or vector access preserves CPU and frame state and records one typed terminal fault.
 - [Phase 22]: D-03: Exception attempts consume one existing synthetic dispatch tick.
 - [Phase 22]: D-07: Vector 4 handles general illegal instructions, vector 6 handles slot-illegal instructions, and slot entry saves the latched target.
+- [Phase 22]: Not-taken BT/S and BF/S create no architectural delay slot; the next instruction is ordinary flow (D-01).
+- [Phase 22]: Slot MOV.W and MOV.L use the fixed branch target plus two, with documented scaling, MOV.L alignment, and sign extension (D-06).
+- [Phase 22]: SLEEP is allowed in a profile-6 delay slot and retains sticky wait after the branch target commits.
+- [Phase 22]: Interrupt no-accept state stays independent from architectural slot state; this plan adds no production interrupt source or wake path.
 
 ### Blockers
 None

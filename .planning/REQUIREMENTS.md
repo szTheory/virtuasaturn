@@ -38,7 +38,7 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 - [x] **ISA-03**: System and control register forms handle SR (documented writable bits), GBR, VBR, MACH, MACL and PR, with defined values after load and reset.
 - [x] **ISA-04**: Multiply, multiply-accumulate (including saturation) and divide-step forms produce documented results; division sequences equal host quotients over a stated set.
 - [x] **ISA-05**: Read-modify-write forms work, and any refused access, including in two-access and auto-increment forms, commits no register, memory or flag change.
-- [ ] **ISA-06**: All delayed and conditional branch forms latch their target, apply the documented slot rules including PC-relative operands, and give identical results across advance partitions; the not-taken slot choice is labeled model policy.
+- [x] **ISA-06**: All delayed and conditional branch forms latch their target, apply the documented slot rules including PC-relative operands, and give identical results across advance partitions; the not-taken slot choice is labeled model policy.
 
 ### Instruction exceptions
 
@@ -96,7 +96,7 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 | ISA-03 | Phase 21 | Complete |
 | ISA-04 | Phase 21 | Complete |
 | ISA-05 | Phase 21 | Complete |
-| ISA-06 | Phase 22 | Pending |
+| ISA-06 | Phase 22 | Complete |
 | EXC-01 | Phase 22 | Complete |
 | EXC-02 | Phase 22 | Pending |
 | EXC-03 | Phase 22 | Complete |
