@@ -4,17 +4,17 @@ milestone: v1.4
 milestone_name: SH-2 instruction set
 current_phase: 21
 current_phase_name: Non-control instructions
-status: executing
-stopped_at: Completed 21-06-PLAN.md
-last_updated: "2026-12-05T03:08:15.182Z"
+status: verifying
+stopped_at: Completed 21-07-PLAN.md
+last_updated: "2026-12-05T03:54:24.164Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 21 Plan 21-05 completed
-state_head: f4e84ae6d94af96c4149a94810a4ca8fd33eaaf3
+state_head: 44b13930a6d392c502cbcf530de12734fc1e8b39
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 24
-  completed_plans: 23
+  completed_plans: 24
   percent: 40
 ---
 
@@ -31,7 +31,7 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-04), [roadmap](ROADMAP.md), [archi
 
 Phase: 21 (Non-control instructions) — EXECUTING
 Plan: 7 of 7
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-04 — Phase 21 execution started
 
 Progress: [████░░░░░░] 40%
@@ -61,8 +61,8 @@ Continue v1.4 with Phase 21 Plan 21-06 (byte read-modify-write and non-control c
 
 ## Session Continuity
 
-**Last session:** 2026-12-05T03:08:14.980Z
-**Stopped at:** Completed 21-06-PLAN.md
+**Last session:** 2026-12-05T03:54:23.955Z
+**Stopped at:** Completed 21-07-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -119,6 +119,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 | Phase 21 P04 | 36min | 2 tasks | 3 files |
 | Phase 21 P05 | 40min | 3 tasks | 3 files |
 | Phase 21 P06 | 25 min | 2 tasks | 4 files |
+| Phase 21 P07 | 30min | 2 tasks | 8 files |
 
 ## Decisions
 
@@ -215,6 +216,9 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 21]: ISA-02, ISA-04 and ISA-05 remain pending until all Phase 21 plans complete.
 - [Phase 21]: Byte RMW uses the serialized core read/write boundary and TAS commits T only after write success.
 - [Phase 21]: Coverage counts a form only after its literal case passes expected-result checks; unsupported control forms stay explicit.
+- [Phase 21]: Keep the seven historical kernels and their digest records byte-identical while verifying the current kernel through a separate combined set.
+- [Phase 21]: Measure current emitted mnemonics through the function return delay slot and exclude literal-pool words.
+- [Phase 21]: Keep the existing image, guest-tick, kernel-oracle, headless, and canonical deadlines unchanged.
 
 ### Blockers
 None
