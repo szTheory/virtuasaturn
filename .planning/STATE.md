@@ -5,16 +5,16 @@ milestone_name: SH-2 instruction set
 current_phase: 22
 current_phase_name: Branches and exceptions
 status: executing
-stopped_at: Completed 22-03-PLAN.md
-last_updated: "2026-12-05T18:32:09.014Z"
+stopped_at: Completed 22-04-PLAN.md
+last_updated: "2026-12-05T19:12:19.522Z"
 last_activity: 2026-12-05
 last_activity_desc: Phase 22 execution started
-state_head: 694a0241c4a47edc62b8e75d8f4fb4f2b6a98f8a
+state_head: 519c1cc16cbd9eeaeb1a8460da7cc01c0be10ef0
 progress:
   total_phases: 5
   completed_phases: 3
   total_plans: 29
-  completed_plans: 27
+  completed_plans: 28
   percent: 60
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-05), [roadmap](ROADMAP.md), [archi
 ## Current Position
 
 Phase: 22 (Branches and exceptions) — EXECUTING
-Plan: 4 of 5
+Plan: 5 of 5
 Status: Ready to execute
 Last activity: 2026-12-05 — Phase 22 execution started
 
@@ -62,8 +62,8 @@ Phase 22 is the next boundary, but it has not been scoped or approved. Its roadm
 
 ## Session Continuity
 
-**Last session:** 2026-12-05T18:32:08.880Z
-**Stopped at:** Completed 22-03-PLAN.md
+**Last session:** 2026-12-05T19:12:10.823Z
+**Stopped at:** Completed 22-04-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -124,6 +124,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 | Phase 22 P01 | 29 | 3 tasks | 6 files |
 | Phase 22 P02 | 42min | 3 tasks | 3 files |
 | Phase 22 P03 | 27min | 3 tasks | 5 files |
+| Phase 22 P04 | 17min | 2 tasks | 4 files |
 
 ## Decisions
 
@@ -235,6 +236,11 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 22]: D-04: Interrupt entry and waiting eligibility remain test-injected only; no production source, wake path, or public availability change.
 - [Phase 22]: D-09: Interrupt no-accept state is independent of delay_pending and covers delayed branches and listed special-register transfers.
 - [Phase 22]: A successful ordinary dispatch releases interrupt inhibit; another inhibit point rearms it and synchronous exception entry clears it.
+- [Phase 22]: Not-taken BT/S and BF/S create no architectural delay slot.
+- [Phase 22]: Failed exception entry and failed RTE reads preserve architectural and frame state and stop with one typed fault.
+- [Phase 22]: PC-relative MOV.W and MOV.L in delay slots use the latched branch target plus two bytes; longword access aligns that base.
+- [Phase 22]: Each attempted instruction or exception entry consumes one synthetic dispatch tick.
+- [Phase 22]: The interrupt seam remains test-injected, with no production interrupt source or wake path.
 
 ### Blockers
 None
