@@ -1,6 +1,6 @@
 ---
 phase: 21-non-control-instructions
-verified: 2026-12-05T06:22:43Z
+verified: 2026-12-05T06:32:56Z
 status: passed
 score: 11/11 must-have truths verified
 covered_files:
@@ -38,7 +38,7 @@ covered_files:
   - tests/profile6_contract.c
   - tests/qualification_evidence_contract.py
   - tests/sh2_noncontrol_contract.c
-covered_digest: "v4:sha256:9e4136cdc47a411dce4a0a847e10a81dad1ab80db51e1d279c8b550ae6c0b928"
+covered_digest: "v4:sha256:582abeb23a307041b1b65dc5156ae1d72a9e305998049e7cddb4970e211c804f"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -57,7 +57,7 @@ decision_coverage:
 # Phase 21: Non-control instructions Verification Report
 
 **Phase Goal:** Guest code on profile 6 gets documented results from every non-control instruction form, and a refused access changes nothing.
-**Verified:** 2026-12-05T06:22:43Z
+**Verified:** 2026-12-05T06:32:56Z
 **Status:** passed
 **Re-verification:** Yes — after closure of the fixture-root symlink gap
 
@@ -204,6 +204,6 @@ not determine legal provenance or establish Saturn hardware behavior.
 
 ---
 
-_Verified: 2026-12-05T06:22:43Z_  
+_Verified: 2026-12-05T06:32:56Z_
 _Verifier: the agent (gsd-verifier)_
 
