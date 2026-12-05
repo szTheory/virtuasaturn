@@ -199,8 +199,20 @@ Notes:
   3. An original assembly guest exercising exceptions and a compiled C guest reach independently authored results; wrong-vector, wrong-saved-PC and altered-result controls fail.
   4. An installed, relocated consumer exercises profile 6 through public headers only.
   5. The qualification record gives before and after instruction throughput with identical output digests and no speed claim, measured check time and size against unchanged bounds, and observed and unobserved items (hardware, timing, interrupts, native); without an owner grant, claims are headless-only.
-**Plans**: TBD
+**Plans**: 5 plans
 **UI hint**: no
+
+Plans:
+**Wave 1**
+- [ ] 23-01-PLAN.md — Add the copied CPU-state query and bounded developer runner.
+- [ ] 23-04-PLAN.md — Prepare the fixed-workload throughput comparison and report.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 23-02-PLAN.md — Prove exception delivery and compiled-C results through the public runner.
+- [ ] 23-03-PLAN.md — Exercise the relocated CPU-state consumer through installed public headers.
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 23-05-PLAN.md — Audit, freeze, measure and verify the headless qualification.
 
 Notes:
 - Native authority is not granted. Ask only here, on frozen sources, with full terms (see section 6 of [DEBT-VERIFICATION.md](research/v1.4-scope/DEBT-VERIFICATION.md)); a delegated or unclear answer means headless-only.
@@ -237,6 +249,6 @@ Execution order: 19 → 20 → 21 → 22 → 23.
 | 20. CPU seam and oracles | 10/10 | Complete    | 2026-12-04 |
 | 21. Non-control instructions | 7/7 | Complete    | 2026-12-05 |
 | 22. Branches and exceptions | 5/5 | Complete    | 2026-12-05 |
-| 23. Proof and qualification | 0/TBD | Not started | - |
+| 23. Proof and qualification | 0/5 | Planned | - |
 
 **Coverage:** 30/30 requirements mapped exactly once; no orphaned or duplicate mappings.
