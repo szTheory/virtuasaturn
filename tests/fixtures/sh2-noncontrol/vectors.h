@@ -82,16 +82,17 @@ typedef struct {
     uint16_t slot_opcode;
     uint8_t slot_destination;
     uint32_t expected_slot_value;
+    uint32_t expected_slot_inhibit;
 } sh2nc_rte_fixture;
 
 /* RTE returns through the restored-PC delay slot. The second case deliberately
  * puts reserved bits in the saved frame word to check the profile's SR mask. */
 static const sh2nc_rte_fixture sh2nc_rte_fixtures[] = {
     { "TRAPA/RTE restores saved SR through STC in the slot", UINT32_C(0x000003f2),
-      UINT32_C(0x000003f2), UINT16_C(0x0202), 2U, UINT32_C(0x000003f2) },
+      UINT32_C(0x000003f2), UINT16_C(0x0202), 2U, UINT32_C(0x000003f2), UINT32_C(1) },
     { "RTE masks reserved bits in saved SR through MOVT in the slot",
       UINT32_C(0xfffffcf3), UINT32_C(0x000000f3), UINT16_C(0x0329), 3U,
-      UINT32_C(1) }
+      UINT32_C(1), UINT32_C(0) }
 };
 
 /* Literal, manual-sourced BT/BF and BT/S/BF/S observations. The taken/false
@@ -124,6 +125,76 @@ static const sh2nc_conditional_branch_fixture sh2nc_ordinary_branch_fixtures[] =
     { "BF false executes its successor", UINT16_C(0x8b02), VS_SH2_FORM_BF_DISP,
       UINT32_C(0x000003f3), UINT32_C(0), UINT16_C(0xe111), UINT32_C(2), UINT32_C(8),
       UINT32_C(0x000003f3) }
+};
+
+typedef struct {
+    const char *name;
+    uint16_t opcode;
+    vs_sh2_form form;
+    uint32_t initial_sr;
+    uint32_t expected_delay_pending;
+} sh2nc_interrupt_branch_fixture;
+
+/* D-09: the no-accept boundary is independent of whether BT/S or BF/S
+ * creates an architectural delay slot. */
+static const sh2nc_interrupt_branch_fixture sh2nc_interrupt_branch_fixtures[] = {
+    { "JMP @R3 inhibits acceptance", UINT16_C(0x432b), VS_SH2_FORM_JMP_AT_RM,
+      UINT32_C(0x00000032), UINT32_C(1) },
+    { "JSR @R3 inhibits acceptance", UINT16_C(0x430b), VS_SH2_FORM_JSR_AT_RM,
+      UINT32_C(0x00000032), UINT32_C(1) },
+    { "BRA inhibits acceptance", UINT16_C(0xa01e), VS_SH2_FORM_BRA_DISP,
+      UINT32_C(0x00000032), UINT32_C(1) },
+    { "BSR inhibits acceptance", UINT16_C(0xb01e), VS_SH2_FORM_BSR_DISP,
+      UINT32_C(0x00000032), UINT32_C(1) },
+    { "RTS inhibits acceptance", UINT16_C(0x000b), VS_SH2_FORM_RTS,
+      UINT32_C(0x00000032), UINT32_C(1) },
+    { "RTE inhibits acceptance", UINT16_C(0x002b), VS_SH2_FORM_RTE,
+      UINT32_C(0x00000032), UINT32_C(1) },
+    { "BF/S taken inhibits acceptance", UINT16_C(0x8f1e), VS_SH2_FORM_BF_S_DISP,
+      UINT32_C(0x00000032), UINT32_C(1) },
+    { "BT/S taken inhibits acceptance", UINT16_C(0x8d1e), VS_SH2_FORM_BT_S_DISP,
+      UINT32_C(0x00000033), UINT32_C(1) },
+    { "BSRF @R3 inhibits acceptance", UINT16_C(0x0303), VS_SH2_FORM_BSRF_RM,
+      UINT32_C(0x00000032), UINT32_C(1) },
+    { "BRAF @R3 inhibits acceptance", UINT16_C(0x0323), VS_SH2_FORM_BRAF_RM,
+      UINT32_C(0x00000032), UINT32_C(1) },
+    { "BT/S false has no slot but inhibits", UINT16_C(0x8d1e), VS_SH2_FORM_BT_S_DISP,
+      UINT32_C(0x00000032), UINT32_C(0) },
+    { "BF/S false has no slot but inhibits", UINT16_C(0x8f1e), VS_SH2_FORM_BF_S_DISP,
+      UINT32_C(0x00000033), UINT32_C(0) }
+};
+
+typedef struct {
+    const char *name;
+    uint16_t opcode;
+    vs_sh2_form form;
+} sh2nc_interrupt_special_fixture;
+
+static const sh2nc_interrupt_special_fixture sh2nc_interrupt_special_fixtures[] = {
+    { "LDC R1,SR", UINT16_C(0x410e), VS_SH2_FORM_LDC_RM_SR },
+    { "LDC R1,GBR", UINT16_C(0x411e), VS_SH2_FORM_LDC_RM_GBR },
+    { "LDC R1,VBR", UINT16_C(0x412e), VS_SH2_FORM_LDC_RM_VBR },
+    { "LDC.L @R1+,SR", UINT16_C(0x4107), VS_SH2_FORM_LDC_L_AT_RM_INC_SR },
+    { "LDC.L @R1+,GBR", UINT16_C(0x4117), VS_SH2_FORM_LDC_L_AT_RM_INC_GBR },
+    { "LDC.L @R1+,VBR", UINT16_C(0x4127), VS_SH2_FORM_LDC_L_AT_RM_INC_VBR },
+    { "STC SR,R1", UINT16_C(0x0102), VS_SH2_FORM_STC_SR_RN },
+    { "STC GBR,R1", UINT16_C(0x0112), VS_SH2_FORM_STC_GBR_RN },
+    { "STC VBR,R1", UINT16_C(0x0122), VS_SH2_FORM_STC_VBR_RN },
+    { "STC.L SR,@-R1", UINT16_C(0x4103), VS_SH2_FORM_STC_L_SR_AT_DEC_RN },
+    { "STC.L GBR,@-R1", UINT16_C(0x4113), VS_SH2_FORM_STC_L_GBR_AT_DEC_RN },
+    { "STC.L VBR,@-R1", UINT16_C(0x4123), VS_SH2_FORM_STC_L_VBR_AT_DEC_RN },
+    { "LDS R1,MACH", UINT16_C(0x410a), VS_SH2_FORM_LDS_RM_MACH },
+    { "LDS R1,MACL", UINT16_C(0x411a), VS_SH2_FORM_LDS_RM_MACL },
+    { "LDS R1,PR", UINT16_C(0x412a), VS_SH2_FORM_LDS_RM_PR },
+    { "LDS.L @R1+,MACH", UINT16_C(0x4106), VS_SH2_FORM_LDS_L_AT_RM_INC_MACH },
+    { "LDS.L @R1+,MACL", UINT16_C(0x4116), VS_SH2_FORM_LDS_L_AT_RM_INC_MACL },
+    { "LDS.L @R1+,PR", UINT16_C(0x4126), VS_SH2_FORM_LDS_L_AT_RM_INC_PR },
+    { "STS MACH,R1", UINT16_C(0x010a), VS_SH2_FORM_STS_MACH_RN },
+    { "STS MACL,R1", UINT16_C(0x011a), VS_SH2_FORM_STS_MACL_RN },
+    { "STS PR,R1", UINT16_C(0x012a), VS_SH2_FORM_STS_PR_RN },
+    { "STS.L MACH,@-R1", UINT16_C(0x4102), VS_SH2_FORM_STS_L_MACH_AT_DEC_RN },
+    { "STS.L MACL,@-R1", UINT16_C(0x4112), VS_SH2_FORM_STS_L_MACL_AT_DEC_RN },
+    { "STS.L PR,@-R1", UINT16_C(0x4122), VS_SH2_FORM_STS_L_PR_AT_DEC_RN }
 };
 
 typedef struct {

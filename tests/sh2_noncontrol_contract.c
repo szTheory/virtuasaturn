@@ -26,6 +26,7 @@ typedef struct {
     uint32_t pr;
     uint32_t delay_pending;
     uint32_t delay_target;
+    uint32_t interrupt_inhibit_next;
     uint32_t waiting_for_interrupt;
 } sh2nc_architecture;
 
@@ -224,6 +225,7 @@ static void sh2nc_capture_architecture(const vs_cpu *cpu, sh2nc_architecture *ou
     out->pr = cpu->pr;
     out->delay_pending = cpu->delay_pending;
     out->delay_target = cpu->delay_target;
+    out->interrupt_inhibit_next = cpu->interrupt_inhibit_next;
     out->waiting_for_interrupt = cpu->waiting_for_interrupt;
 }
 
@@ -249,6 +251,8 @@ static int sh2nc_check_architecture(const char *case_name, const vs_cpu *cpu,
            sh2nc_equal_u32(case_name, "PR", actual.pr, expected->pr) &&
            sh2nc_equal_u32(case_name, "delay_pending", actual.delay_pending, expected->delay_pending) &&
            sh2nc_equal_u32(case_name, "delay_target", actual.delay_target, expected->delay_target) &&
+           sh2nc_equal_u32(case_name, "interrupt_inhibit_next", actual.interrupt_inhibit_next,
+                           expected->interrupt_inhibit_next) &&
            sh2nc_equal_u32(case_name, "waiting_for_interrupt", actual.waiting_for_interrupt,
                            expected->waiting_for_interrupt);
 }
@@ -1699,6 +1703,7 @@ static int sh2nc_lifecycle_defaults(void)
     }
     cpu = &instance->cpus[0];
     sh2nc_seed_special_registers(cpu);
+    cpu->interrupt_inhibit_next = UINT32_C(1);
     if (!sh2nc_check_special_registers("reset prestate", cpu, 0)) goto done;
     if (vs_instance_reset(instance) != VS_OK) {
         (void)fputs("sh2_noncontrol_contract: reset failed\n", stderr);
@@ -1707,7 +1712,9 @@ static int sh2nc_lifecycle_defaults(void)
     cpu = &instance->cpus[0];
     if (!sh2nc_check_special_registers("reset poststate", cpu, 1) ||
         !sh2nc_equal_u32("reset poststate", "PC", cpu->pc, UINT32_C(0)) ||
-        !sh2nc_equal_u32("reset poststate", "R15", cpu->registers[15], UINT32_C(0))) {
+        !sh2nc_equal_u32("reset poststate", "R15", cpu->registers[15], UINT32_C(0)) ||
+        !sh2nc_equal_u32("reset poststate", "interrupt inhibit", cpu->interrupt_inhibit_next,
+                         UINT32_C(0))) {
         goto done;
     }
     for (size_t index = 0U; index < 15U; ++index) {
@@ -1715,6 +1722,7 @@ static int sh2nc_lifecycle_defaults(void)
     }
 
     sh2nc_seed_special_registers(cpu);
+    cpu->interrupt_inhibit_next = UINT32_C(1);
     if (!sh2nc_check_special_registers("direct-load prestate", cpu, 0)) goto done;
     if (vs_instance_load_direct(instance, reload_image, sizeof reload_image, entry, entry) != VS_OK) {
         (void)fputs("sh2_noncontrol_contract: lifecycle reload failed\n", stderr);
@@ -1731,6 +1739,8 @@ static int sh2nc_lifecycle_defaults(void)
                          cpu->waiting_for_interrupt, UINT32_C(0))) {
         goto done;
     }
+    if (!sh2nc_equal_u32("direct-load poststate", "interrupt inhibit",
+                         cpu->interrupt_inhibit_next, UINT32_C(0))) goto done;
     for (size_t index = 0U; index < 15U; ++index) {
         if (!sh2nc_equal_u32("direct-load poststate", "R0-R14", cpu->registers[index], UINT32_C(0))) {
             goto done;
@@ -1843,6 +1853,7 @@ static int sh2nc_run_slot_illegal_case(const sh2nc_slot_illegal_case *test_case)
     expected.registers[15] = stack - UINT32_C(8);
     expected.delay_pending = UINT32_C(0);
     expected.delay_target = UINT32_C(0);
+    expected.interrupt_inhibit_next = UINT32_C(0);
     result = (vs_advance_result){0};
     if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
         !sh2nc_equal_result_u64(test_case->name, "slot exception ticks", result.consumed_ticks,
@@ -1901,6 +1912,7 @@ static int sh2nc_run_general_illegal(void)
     cpu->pc = SH2NC_BASE;
     cpu->sr = saved_sr;
     cpu->vbr = vbr;
+    cpu->interrupt_inhibit_next = UINT32_C(1);
     sh2nc_store_u32(instance, vbr + UINT32_C(0x10), handler);
     result = (vs_advance_result){0};
     if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
@@ -1909,6 +1921,8 @@ static int sh2nc_run_general_illegal(void)
         !sh2nc_equal_u32("general illegal", "fault", (uint32_t)result.fault_kind,
                          (uint32_t)VS_GUEST_FAULT_NONE) ||
         !sh2nc_equal_u32("general illegal", "PC", cpu->pc, handler) ||
+        !sh2nc_equal_u32("general illegal", "successful exception clears inhibit",
+                         cpu->interrupt_inhibit_next, UINT32_C(0)) ||
         !sh2nc_equal_u32("general illegal", "R15", cpu->registers[15], stack - UINT32_C(8)) ||
         !sh2nc_equal_u32("general illegal", "saved faulting PC",
                          read_u32_be(instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - 8U)),
@@ -2011,6 +2025,7 @@ static int sh2nc_run_exception_refusal_case(const sh2nc_exception_refusal_case *
     cpu->pr = SH2NC_BASE + UINT32_C(0x60);
     cpu->delay_pending = UINT32_C(0);
     cpu->delay_target = UINT32_C(0);
+    cpu->interrupt_inhibit_next = UINT32_C(1);
     cpu->waiting_for_interrupt = UINT32_C(0);
     if (test_case->watch_size != 0U) {
         watch = sh2nc_exception_watch_pointer(instance, test_case->watch_address,
@@ -2207,6 +2222,7 @@ static int sh2nc_run_trapa_exceptions(void)
     cpu->sr = saved_sr;
     cpu->vbr = UINT32_C(0x06002000);
     cpu->pr = UINT32_C(0x06003000);
+    cpu->interrupt_inhibit_next = UINT32_C(1);
     (void)memset(instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - 8U), 0xa5,
                  sizeof stack_before);
     sh2nc_store_u32(instance, cpu->vbr + UINT32_C(0x14), SH2NC_BASE + UINT32_C(4));
@@ -2223,6 +2239,8 @@ static int sh2nc_run_trapa_exceptions(void)
         !sh2nc_equal_u32("TRAPA entry", "PC", cpu->pc, SH2NC_BASE + UINT32_C(4)) ||
         !sh2nc_equal_u32("TRAPA entry", "R15", cpu->registers[15], stack - UINT32_C(8)) ||
         !sh2nc_equal_u32("TRAPA entry", "SR", cpu->sr, saved_sr) ||
+        !sh2nc_equal_u32("TRAPA entry", "successful exception clears inhibit",
+                         cpu->interrupt_inhibit_next, UINT32_C(0)) ||
         !sh2nc_equal_u32("TRAPA entry", "PR", cpu->pr, UINT32_C(0x06003000)) ||
         !sh2nc_equal_u32("TRAPA entry", "saved PC", read_u32_be(instance->direct_load_ram +
                              (stack - SH2NC_MEMORY_BASE - 8U)), SH2NC_BASE + UINT32_C(2)) ||
@@ -2402,6 +2420,8 @@ static int sh2nc_run_rte_fixture(const sh2nc_rte_fixture *fixture)
             (!sh2nc_equal_u32(fixture->name, "RTE restores masked SR", cpu->sr,
                               fixture->expected_sr) ||
              !sh2nc_equal_u32(fixture->name, "RTE restores R15", cpu->registers[15], stack) ||
+             !sh2nc_equal_u32(fixture->name, "RTE sets independent inhibit latch",
+                              cpu->interrupt_inhibit_next, UINT32_C(1)) ||
              !sh2nc_equal_u32(fixture->name, "RTE leaves physical slot PC", cpu->pc,
                               handler + UINT32_C(4)) ||
              !sh2nc_equal_u32(fixture->name, "RTE latches return target", cpu->delay_target,
@@ -2417,14 +2437,19 @@ static int sh2nc_run_rte_fixture(const sh2nc_rte_fixture *fixture)
              !sh2nc_equal_u32(fixture->name, "return target commits after slot", cpu->pc,
                               target) ||
              !sh2nc_equal_u32(fixture->name, "return slot clears pending state",
-                              cpu->delay_pending, UINT32_C(0)))) {
+                              cpu->delay_pending, UINT32_C(0)) ||
+             !sh2nc_equal_u32(fixture->name, "slot sets or releases inhibit",
+                              cpu->interrupt_inhibit_next,
+                              fixture->expected_slot_inhibit))) {
             goto done;
         }
         if (stage == 3U &&
             (!sh2nc_equal_u32(fixture->name, "restored target instruction marker",
                               cpu->registers[4], UINT32_C(0x5a)) ||
              !sh2nc_equal_u32(fixture->name, "restored target successor PC", cpu->pc,
-                              target + UINT32_C(2)))) {
+                              target + UINT32_C(2)) ||
+             !sh2nc_equal_u32(fixture->name, "ordinary target releases inhibit",
+                              cpu->interrupt_inhibit_next, UINT32_C(0)))) {
             goto done;
         }
     }
@@ -2463,6 +2488,7 @@ static int sh2nc_run_rte_refusal(const char *name, uint32_t stack_pointer,
     cpu->pc = SH2NC_BASE;
     cpu->sr = UINT32_C(0x000003f2);
     cpu->delay_target = UINT32_C(0x06001234);
+    cpu->interrupt_inhibit_next = UINT32_C(1);
     if (stack_pointer == UINT32_C(0x060ffffc)) {
         sh2nc_store_u32(instance, stack_pointer, SH2NC_BASE + UINT32_C(0x40));
     }
@@ -2787,6 +2813,377 @@ done:
     return passed;
 }
 
+static void sh2nc_fill_nops(uint8_t *image, size_t size)
+{
+    for (size_t offset = 0U; offset + 1U < size; offset += 2U) {
+        image[offset] = UINT8_C(0x00);
+        image[offset + 1U] = UINT8_C(0x09);
+    }
+}
+
+static int sh2nc_create_inhibit_guest(const uint8_t *image, size_t image_size,
+                                      vs_instance **out_instance)
+{
+    const uint32_t stack = UINT32_C(0x06001000);
+    const uint32_t vector_base = SH2NC_BASE + UINT32_C(0x100);
+
+    *out_instance = NULL;
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, out_instance) != VS_OK ||
+        *out_instance == NULL ||
+        vs_instance_load_direct(*out_instance, image, image_size, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        if (*out_instance != NULL) (void)vs_instance_destroy(out_instance);
+        return 0;
+    }
+    for (size_t index = 0U; index < 16U; ++index) {
+        (*out_instance)->cpus[0].registers[index] = UINT32_C(0x11000000) +
+                                                    (uint32_t)index * UINT32_C(0x101);
+    }
+    (*out_instance)->cpus[0].registers[1] = UINT32_C(0x06000200);
+    (*out_instance)->cpus[0].registers[3] = SH2NC_BASE + UINT32_C(0x40);
+    (*out_instance)->cpus[0].registers[15] = stack;
+    (*out_instance)->cpus[0].pc = SH2NC_BASE;
+    (*out_instance)->cpus[0].sr = UINT32_C(0x00000032);
+    (*out_instance)->cpus[0].gbr = UINT32_C(0x06001000);
+    (*out_instance)->cpus[0].vbr = vector_base;
+    (*out_instance)->cpus[0].mach = UINT32_C(0x13579bdf);
+    (*out_instance)->cpus[0].macl = UINT32_C(0x2468ace0);
+    (*out_instance)->cpus[0].pr = SH2NC_BASE + UINT32_C(0x40);
+    sh2nc_store_u32(*out_instance, vector_base + UINT32_C(48), SH2NC_BASE + UINT32_C(0x80));
+    (void)memset((*out_instance)->direct_load_ram +
+                     (stack - SH2NC_MEMORY_BASE - UINT32_C(8)),
+                 0x6d, 8U);
+    return 1;
+}
+
+static int sh2nc_run_interrupt_branch_fixture(
+    const sh2nc_interrupt_branch_fixture *fixture)
+{
+    uint8_t image[UINT8_C(0x100)];
+    const uint32_t stack = UINT32_C(0x06001000);
+    const uint32_t target = SH2NC_BASE + UINT32_C(0x40);
+    vs_instance *instance = NULL;
+    vs_cpu *cpu;
+    vs_advance_result result = {0};
+    int passed = 0;
+
+    sh2nc_fill_nops(image, sizeof image);
+    image[0] = (uint8_t)(fixture->opcode >> 8U);
+    image[1] = (uint8_t)fixture->opcode;
+    if (vs_sh2_decode(fixture->opcode).form != fixture->form ||
+        !sh2nc_create_inhibit_guest(image, sizeof image, &instance)) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s setup failed\n", fixture->name);
+        goto done;
+    }
+    cpu = &instance->cpus[0];
+    cpu->sr = fixture->initial_sr;
+    if (fixture->form == VS_SH2_FORM_BRAF_RM || fixture->form == VS_SH2_FORM_BSRF_RM) {
+        cpu->registers[3] = UINT32_C(0x3c);
+    } else {
+        cpu->registers[3] = target;
+    }
+    cpu->pr = target;
+    if (fixture->form == VS_SH2_FORM_RTE) {
+        sh2nc_store_u32(instance, stack, target);
+        sh2nc_store_u32(instance, stack + UINT32_C(4), fixture->initial_sr);
+    }
+    if (!vs_core_interrupt_request_eligible(instance, cpu, UINT32_C(7)) ||
+        vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(fixture->name, "issuer fault", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_equal_u32(fixture->name, "issuer delay state", cpu->delay_pending,
+                         fixture->expected_delay_pending) ||
+        !sh2nc_equal_u32(fixture->name, "issuer no-accept latch",
+                         cpu->interrupt_inhibit_next, UINT32_C(1)) ||
+        vs_core_interrupt_request_eligible(instance, cpu, UINT32_C(7)) ||
+        !sh2nc_expect_interrupt_refused(fixture->name, instance, cpu, UINT32_C(7),
+                                        UINT32_C(12))) {
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(fixture->name, "following instruction fault",
+                         (uint32_t)result.fault_kind, (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_equal_u32(fixture->name, "following instruction releases latch",
+                         cpu->interrupt_inhibit_next, UINT32_C(0)) ||
+        !sh2nc_equal_u32(fixture->name, "following instruction slot state", cpu->delay_pending,
+                         UINT32_C(0)) ||
+        !vs_core_interrupt_request_eligible(instance, cpu, UINT32_C(7)) ||
+        vs_sh2_enter_interrupt(instance, cpu, UINT32_C(7), UINT32_C(12)) !=
+            VS_SH2_INTERRUPT_ENTERED) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_interrupt_special_uses_memory(vs_sh2_form form)
+{
+    return form == VS_SH2_FORM_LDC_L_AT_RM_INC_SR ||
+           form == VS_SH2_FORM_LDC_L_AT_RM_INC_GBR ||
+           form == VS_SH2_FORM_LDC_L_AT_RM_INC_VBR ||
+           form == VS_SH2_FORM_LDS_L_AT_RM_INC_MACH ||
+           form == VS_SH2_FORM_LDS_L_AT_RM_INC_MACL ||
+           form == VS_SH2_FORM_LDS_L_AT_RM_INC_PR ||
+           form == VS_SH2_FORM_STC_L_SR_AT_DEC_RN ||
+           form == VS_SH2_FORM_STC_L_GBR_AT_DEC_RN ||
+           form == VS_SH2_FORM_STC_L_VBR_AT_DEC_RN ||
+           form == VS_SH2_FORM_STS_L_MACH_AT_DEC_RN ||
+           form == VS_SH2_FORM_STS_L_MACL_AT_DEC_RN ||
+           form == VS_SH2_FORM_STS_L_PR_AT_DEC_RN;
+}
+
+static int sh2nc_interrupt_special_reads_memory(vs_sh2_form form)
+{
+    return form == VS_SH2_FORM_LDC_L_AT_RM_INC_SR ||
+           form == VS_SH2_FORM_LDC_L_AT_RM_INC_GBR ||
+           form == VS_SH2_FORM_LDC_L_AT_RM_INC_VBR ||
+           form == VS_SH2_FORM_LDS_L_AT_RM_INC_MACH ||
+           form == VS_SH2_FORM_LDS_L_AT_RM_INC_MACL ||
+           form == VS_SH2_FORM_LDS_L_AT_RM_INC_PR;
+}
+
+static int sh2nc_run_interrupt_special_fixture(
+    const sh2nc_interrupt_special_fixture *fixture)
+{
+    uint8_t image[UINT8_C(0x100)];
+    const uint32_t memory = UINT32_C(0x06000200);
+    vs_instance *instance = NULL;
+    vs_cpu *cpu;
+    vs_advance_result result = {0};
+    int passed = 0;
+
+    sh2nc_fill_nops(image, sizeof image);
+    image[0] = (uint8_t)(fixture->opcode >> 8U);
+    image[1] = (uint8_t)fixture->opcode;
+    if (vs_sh2_decode(fixture->opcode).form != fixture->form ||
+        !sh2nc_create_inhibit_guest(image, sizeof image, &instance)) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s setup failed\n", fixture->name);
+        goto done;
+    }
+    cpu = &instance->cpus[0];
+    if (sh2nc_interrupt_special_uses_memory(fixture->form)) {
+        cpu->registers[1] = sh2nc_interrupt_special_reads_memory(fixture->form) ?
+            memory : memory + UINT32_C(4);
+        if (sh2nc_interrupt_special_reads_memory(fixture->form))
+            sh2nc_store_u32(instance, memory, UINT32_C(0x00000032));
+    }
+    if (!vs_core_interrupt_request_eligible(instance, cpu, UINT32_C(7)) ||
+        vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(fixture->name, "transfer fault", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_equal_u32(fixture->name, "transfer no-accept latch",
+                         cpu->interrupt_inhibit_next, UINT32_C(1)) ||
+        vs_core_interrupt_request_eligible(instance, cpu, UINT32_C(7)) ||
+        !sh2nc_expect_interrupt_refused(fixture->name, instance, cpu, UINT32_C(7),
+                                        UINT32_C(12))) {
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(fixture->name, "ordinary successor fault", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_equal_u32(fixture->name, "ordinary successor releases latch",
+                         cpu->interrupt_inhibit_next, UINT32_C(0)) ||
+        !vs_core_interrupt_request_eligible(instance, cpu, UINT32_C(7)) ||
+        vs_sh2_enter_interrupt(instance, cpu, UINT32_C(7), UINT32_C(12)) !=
+            VS_SH2_INTERRUPT_ENTERED) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_interrupt_special_slot(vs_sh2_form form, uint16_t opcode)
+{
+    uint8_t image[UINT8_C(0x100)];
+    const uint32_t target = SH2NC_BASE + UINT32_C(0x40);
+    const uint32_t memory = UINT32_C(0x06000200);
+    vs_instance *instance = NULL;
+    vs_cpu *cpu;
+    vs_advance_result result = {0};
+    const char *name = "special transfer in a branch slot";
+    int passed = 0;
+
+    sh2nc_fill_nops(image, sizeof image);
+    image[0] = UINT8_C(0x43); image[1] = UINT8_C(0x2b); /* JMP @R3 */
+    image[2] = (uint8_t)(opcode >> 8U); image[3] = (uint8_t)opcode;
+    if (!sh2nc_create_inhibit_guest(image, sizeof image, &instance)) goto done;
+    cpu = &instance->cpus[0];
+    cpu->registers[3] = target;
+    if (sh2nc_interrupt_special_uses_memory(form)) {
+        cpu->registers[1] = sh2nc_interrupt_special_reads_memory(form) ?
+            memory : memory + UINT32_C(4);
+        if (sh2nc_interrupt_special_reads_memory(form))
+            sh2nc_store_u32(instance, memory, UINT32_C(0x00000032));
+    }
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(name, "branch issues latch", cpu->interrupt_inhibit_next,
+                         UINT32_C(1)) ||
+        !sh2nc_equal_u32(name, "branch creates slot", cpu->delay_pending, UINT32_C(1))) {
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(name, "slot transfer succeeds", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_equal_u32(name, "slot transfer extends latch", cpu->interrupt_inhibit_next,
+                         UINT32_C(1)) ||
+        !sh2nc_equal_u32(name, "slot commits target", cpu->pc, target) ||
+        !sh2nc_equal_u32(name, "slot clears architectural pending", cpu->delay_pending,
+                         UINT32_C(0)) ||
+        !sh2nc_expect_interrupt_refused(name, instance, cpu, UINT32_C(7), UINT32_C(12))) {
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(name, "ordinary target releases latch", cpu->interrupt_inhibit_next,
+                         UINT32_C(0)) ||
+        vs_sh2_enter_interrupt(instance, cpu, UINT32_C(7), UINT32_C(12)) !=
+            VS_SH2_INTERRUPT_ENTERED) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_ordinary_branch_release(void)
+{
+    for (size_t index = 0U;
+         index < sizeof sh2nc_ordinary_branch_fixtures / sizeof sh2nc_ordinary_branch_fixtures[0];
+         ++index) {
+        uint8_t image[UINT8_C(0x100)];
+        const sh2nc_conditional_branch_fixture *fixture = &sh2nc_ordinary_branch_fixtures[index];
+        vs_instance *instance = NULL;
+        vs_cpu *cpu;
+        vs_advance_result result = {0};
+        int passed = 0;
+
+        sh2nc_fill_nops(image, sizeof image);
+        image[0] = (uint8_t)(fixture->opcode >> 8U);
+        image[1] = (uint8_t)fixture->opcode;
+        if (!sh2nc_create_inhibit_guest(image, sizeof image, &instance)) return 0;
+        cpu = &instance->cpus[0];
+        cpu->sr = fixture->initial_sr;
+        cpu->interrupt_inhibit_next = UINT32_C(1);
+        if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+            !sh2nc_equal_u32(fixture->name, "ordinary BT/BF creates no delay slot",
+                             cpu->delay_pending, UINT32_C(0)) ||
+            !sh2nc_equal_u32(fixture->name, "ordinary BT/BF releases old inhibit",
+                             cpu->interrupt_inhibit_next, UINT32_C(0)) ||
+            !vs_core_interrupt_request_eligible(instance, cpu, UINT32_C(7)) ||
+            vs_sh2_enter_interrupt(instance, cpu, UINT32_C(7), UINT32_C(12)) !=
+                VS_SH2_INTERRUPT_ENTERED) {
+            (void)vs_instance_destroy(&instance);
+            return 0;
+        }
+        passed = 1;
+        if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+        if (!passed) return 0;
+    }
+    return 1;
+}
+
+static int sh2nc_run_chained_interrupt_inhibit(void)
+{
+    static const uint8_t image[] = {
+        UINT8_C(0x41), UINT8_C(0x1e), /* LDC R1,GBR */
+        UINT8_C(0x01), UINT8_C(0x2a), /* STS PR,R2 */
+        UINT8_C(0x00), UINT8_C(0x09)
+    };
+    vs_instance *instance = NULL;
+    vs_cpu *cpu;
+    vs_advance_result result = {0};
+    int passed = 0;
+
+    if (!sh2nc_create_inhibit_guest(image, sizeof image, &instance)) return 0;
+    cpu = &instance->cpus[0];
+    cpu->registers[1] = UINT32_C(0x06002200);
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("chained inhibit first issue", "latch",
+                         cpu->interrupt_inhibit_next, UINT32_C(1)) ||
+        !sh2nc_expect_interrupt_refused("chained inhibit first issue", instance, cpu,
+                                        UINT32_C(7), UINT32_C(12))) {
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("chained inhibit second issue", "latch re-armed",
+                         cpu->interrupt_inhibit_next, UINT32_C(1)) ||
+        !sh2nc_expect_interrupt_refused("chained inhibit second issue", instance, cpu,
+                                        UINT32_C(7), UINT32_C(12))) {
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("chained inhibit release", "latch cleared",
+                         cpu->interrupt_inhibit_next, UINT32_C(0)) ||
+        vs_sh2_enter_interrupt(instance, cpu, UINT32_C(7), UINT32_C(12)) !=
+            VS_SH2_INTERRUPT_ENTERED) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_refused_inhibit_transaction(void)
+{
+    static const uint8_t image[] = {UINT8_C(0x41), UINT8_C(0x07), UINT8_C(0x00), UINT8_C(0x09)};
+    vs_instance *instance = NULL;
+    vs_cpu *cpu;
+    sh2nc_architecture before;
+    vs_advance_result result = {0};
+    int passed = 0;
+
+    if (!sh2nc_create_inhibit_guest(image, sizeof image, &instance)) return 0;
+    cpu = &instance->cpus[0];
+    cpu->registers[1] = UINT32_C(0x06100000);
+    cpu->interrupt_inhibit_next = UINT32_C(1);
+    sh2nc_capture_architecture(cpu, &before);
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("refused compound transfer", "fault",
+                         (uint32_t)result.fault_kind, (uint32_t)VS_GUEST_FAULT_DATA_RANGE) ||
+        !sh2nc_check_architecture("refused compound transfer preserves latch", cpu, &before)) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_interrupt_inhibit_cases(void)
+{
+    static const size_t slot_special_fixture_indexes[] = {0U, 3U, 6U, 9U, 12U, 15U, 18U, 21U};
+
+    for (size_t index = 0U;
+         index < sizeof sh2nc_interrupt_branch_fixtures /
+                     sizeof sh2nc_interrupt_branch_fixtures[0]; ++index) {
+        if (!sh2nc_run_interrupt_branch_fixture(&sh2nc_interrupt_branch_fixtures[index])) return 0;
+    }
+    for (size_t index = 0U;
+         index < sizeof sh2nc_interrupt_special_fixtures /
+                     sizeof sh2nc_interrupt_special_fixtures[0]; ++index) {
+        if (!sh2nc_run_interrupt_special_fixture(&sh2nc_interrupt_special_fixtures[index])) return 0;
+    }
+    for (size_t index = 0U;
+         index < sizeof slot_special_fixture_indexes / sizeof slot_special_fixture_indexes[0];
+         ++index) {
+        const sh2nc_interrupt_special_fixture *fixture =
+            &sh2nc_interrupt_special_fixtures[slot_special_fixture_indexes[index]];
+        if (!sh2nc_run_interrupt_special_slot(fixture->form, fixture->opcode)) return 0;
+    }
+    return sh2nc_run_ordinary_branch_release() && sh2nc_run_chained_interrupt_inhibit() &&
+           sh2nc_run_refused_inhibit_transaction();
+}
+
 int main(void)
 {
     if (!sh2nc_check_alu_decode_expectations()) return 1;
@@ -2837,11 +3234,12 @@ int main(void)
     if (!sh2nc_run_division_sequences()) return 1;
     if (!sh2nc_run_sr_readback_sequences()) return 1;
     if (!sh2nc_lifecycle_defaults()) return 1;
-    if (!sh2nc_run_trapa_exceptions()) return 1;
-    if (!sh2nc_run_rte_cases()) return 1;
     if (!sh2nc_run_interrupt_entry()) return 1;
     if (!sh2nc_run_interrupt_refusals() || !sh2nc_run_interrupt_refusal_fault() ||
         !sh2nc_run_waiting_interrupt_observation()) return 1;
+    if (!sh2nc_run_interrupt_inhibit_cases()) return 1;
+    if (!sh2nc_run_trapa_exceptions()) return 1;
+    if (!sh2nc_run_rte_cases()) return 1;
     if (!sh2nc_run_illegal_exceptions()) return 1;
     if (!sh2nc_run_exception_refusals()) return 1;
     if (!sh2nc_run_scsp_tick_cap()) return 1;
