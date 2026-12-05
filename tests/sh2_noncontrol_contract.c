@@ -82,6 +82,7 @@ static const uint8_t sh2nc_excluded_forms[VS_SH2_FORM_COUNT] = {
 };
 
 static uint8_t sh2nc_covered_forms[VS_SH2_FORM_COUNT];
+static int sh2nc_report_forms_mode;
 
 static const sh2nc_division_case sh2nc_division_cases[] = {
     {"unsigned zero dividend", UINT32_C(0), UINT32_C(1), UINT32_C(0), UINT8_C(0)},
@@ -492,9 +493,133 @@ static int sh2nc_check_noncontrol_form_coverage(void)
         passed = 0;
     }
     if (passed) {
-        (void)printf("sh2_noncontrol_contract: successful non-control forms: %zu/129\n", covered);
+        if (!sh2nc_report_forms_mode) {
+            (void)printf("sh2_noncontrol_contract: successful non-control forms: %zu/129\n",
+                         covered);
+        }
     }
     return passed;
+}
+
+static int sh2nc_record_manual_control_form(vs_sh2_form form, uint16_t executed_opcode,
+                                           const char *case_name)
+{
+    static const char manual_prefix[] = "Renesas Rev. 5 sec.";
+    const sh2nc_manual_control_form *match = NULL;
+
+    if (form <= VS_SH2_FORM_INVALID || form >= VS_SH2_FORM_COUNT) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s attempted invalid form coverage\n",
+                      case_name);
+        return 0;
+    }
+    for (size_t index = 0U;
+         index < sizeof sh2nc_manual_control_forms / sizeof sh2nc_manual_control_forms[0];
+         ++index) {
+        const sh2nc_manual_control_form *candidate = &sh2nc_manual_control_forms[index];
+        if (candidate->expected_form != form) continue;
+        if (match != NULL) {
+            (void)fprintf(stderr,
+                          "sh2_noncontrol_contract: duplicate manual source identity for %s\n",
+                          sh2nc_form_names[form]);
+            return 0;
+        }
+        match = candidate;
+    }
+    if (match == NULL || match->manual_section == NULL ||
+        strncmp(match->manual_section, manual_prefix, sizeof manual_prefix - 1U) != 0 ||
+        vs_sh2_decode(match->literal_opcode).form != form ||
+        vs_sh2_decode(executed_opcode).form != form) {
+        (void)fprintf(stderr,
+                      "sh2_noncontrol_contract: %s lacks a manual-derived literal for %s\n",
+                      case_name, sh2nc_form_names[form]);
+        return 0;
+    }
+    sh2nc_covered_forms[form] = UINT8_C(1);
+    return 1;
+}
+
+static int sh2nc_check_all_manual_form_coverage(void)
+{
+    size_t all_forms = 0U;
+    size_t manual_forms = 0U;
+    uint8_t listed_control_forms[VS_SH2_FORM_COUNT] = {0};
+    int passed = 1;
+
+    for (size_t index = 0U;
+         index < sizeof sh2nc_manual_control_forms / sizeof sh2nc_manual_control_forms[0];
+         ++index) {
+        const sh2nc_manual_control_form *fixture = &sh2nc_manual_control_forms[index];
+        const vs_sh2_form form = fixture->expected_form;
+
+        if (form <= VS_SH2_FORM_INVALID || form >= VS_SH2_FORM_COUNT ||
+            sh2nc_excluded_forms[form] == 0U || listed_control_forms[form] != 0U ||
+            fixture->manual_section == NULL ||
+            strncmp(fixture->manual_section, "Renesas Rev. 5 sec.",
+                    sizeof "Renesas Rev. 5 sec." - 1U) != 0 ||
+            vs_sh2_decode(fixture->literal_opcode).form != form) {
+            (void)fprintf(stderr,
+                          "sh2_noncontrol_contract: malformed or duplicate control form source row %s\n",
+                          fixture->name == NULL ? "(unnamed)" : fixture->name);
+            passed = 0;
+            continue;
+        }
+        listed_control_forms[form] = UINT8_C(1);
+        if (sh2nc_covered_forms[form] == 0U) {
+            (void)fprintf(stderr, "sh2_noncontrol_contract: missing successful manual form %s\n",
+                          sh2nc_form_names[form]);
+            passed = 0;
+        }
+    }
+    if (sizeof sh2nc_manual_control_forms / sizeof sh2nc_manual_control_forms[0] != 13U) {
+        (void)fprintf(stderr,
+                      "sh2_noncontrol_contract: expected 13 manual control/trap identities, observed %zu\n",
+                      sizeof sh2nc_manual_control_forms / sizeof sh2nc_manual_control_forms[0]);
+        passed = 0;
+    }
+    for (size_t form = 1U; form < VS_SH2_FORM_COUNT; ++form) {
+        all_forms += 1U;
+        if (sh2nc_covered_forms[form] == 0U) {
+            (void)fprintf(stderr, "sh2_noncontrol_contract: missing manual semantic form %s\n",
+                          sh2nc_form_names[form]);
+            passed = 0;
+        } else {
+            manual_forms += 1U;
+        }
+    }
+    if (sh2nc_covered_forms[VS_SH2_FORM_INVALID] != 0U || all_forms != 142U ||
+        manual_forms != all_forms) {
+        (void)fprintf(stderr,
+                      "sh2_noncontrol_contract: manual form totals all=%zu covered=%zu (expected 142; INVALID excluded)\n",
+                      all_forms, manual_forms);
+        passed = 0;
+    }
+    if (passed && !sh2nc_report_forms_mode) {
+        (void)printf("sh2_noncontrol_contract: successful manual semantic forms: %zu/142 "
+                     "(129 non-control + 13 control/trap)\n", manual_forms);
+    }
+    return passed;
+}
+
+static int sh2nc_print_form_report(void)
+{
+    size_t all_count = 0U;
+    size_t manual_count = 0U;
+
+    (void)fputs("{\"all_forms\":[", stdout);
+    for (size_t form = 1U; form < VS_SH2_FORM_COUNT; ++form) {
+        if (all_count != 0U) (void)fputc(',', stdout);
+        (void)printf("\"%s\"", sh2nc_form_names[form]);
+        all_count += 1U;
+    }
+    (void)fputs("],\"manual_vector_forms\":[", stdout);
+    for (size_t form = 1U; form < VS_SH2_FORM_COUNT; ++form) {
+        if (sh2nc_covered_forms[form] == 0U) continue;
+        if (manual_count != 0U) (void)fputc(',', stdout);
+        (void)printf("\"%s\"", sh2nc_form_names[form]);
+        manual_count += 1U;
+    }
+    (void)fputs("]}\n", stdout);
+    return all_count == 142U && manual_count == 142U && ferror(stdout) == 0 ? 1 : 0;
 }
 
 static uint8_t *sh2nc_mapped_byte_pointer(vs_instance *instance, uint32_t address)
@@ -891,7 +1016,7 @@ static int sh2nc_run_delayed_conditional_branch(
                                            &result, split_ticks, split_instructions)) {
         goto done;
     }
-    passed = 1;
+    passed = sh2nc_record_manual_control_form(fixture->form, fixture->opcode, fixture->name);
 done:
     if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
     if (combined != NULL && vs_instance_destroy(&combined) != VS_OK) passed = 0;
@@ -959,7 +1084,7 @@ static int sh2nc_run_ordinary_conditional_branch(
                                            &result, split_ticks, split_instructions)) {
         goto done;
     }
-    passed = 1;
+    passed = sh2nc_record_manual_control_form(fixture->form, fixture->opcode, fixture->name);
 done:
     if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
     if (combined != NULL && vs_instance_destroy(&combined) != VS_OK) passed = 0;
@@ -1117,7 +1242,7 @@ static int sh2nc_run_branch_fixture(const sh2nc_branch_fixture *fixture)
                                            &result, split_ticks, split_instructions)) {
         goto done;
     }
-    passed = 1;
+    passed = sh2nc_record_manual_control_form(fixture->form, fixture->opcode, fixture->name);
 done:
     if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
     if (combined != NULL && vs_instance_destroy(&combined) != VS_OK) passed = 0;
@@ -2689,7 +2814,8 @@ static int sh2nc_run_trapa_exceptions(void)
         (void)fputs("sh2_noncontrol_contract: terminal vector refusal was not sticky\n", stderr);
         goto done;
     }
-    passed = 1;
+    passed = sh2nc_record_manual_control_form(VS_SH2_FORM_TRAPA_IMM, UINT16_C(0xc305),
+                                             "TRAPA #5 vector and frame cases");
 done:
     if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
     return passed;
@@ -2885,6 +3011,8 @@ static int sh2nc_run_rte_cases(void)
          ++index) {
         if (!sh2nc_run_rte_fixture(&sh2nc_rte_fixtures[index])) return 0;
     }
+    if (!sh2nc_record_manual_control_form(VS_SH2_FORM_RTE, UINT16_C(0x002b),
+                                          "RTE restore and delay-slot cases")) return 0;
     return sh2nc_run_rte_refusal("RTE first stack read refusal", UINT32_C(0x06100000),
                                  UINT32_C(0x06100000)) &&
            sh2nc_run_rte_refusal("RTE second stack read refusal", UINT32_C(0x060ffffc),
@@ -3567,9 +3695,15 @@ static int sh2nc_run_interrupt_inhibit_cases(void)
     return 1;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
-    if (!sh2nc_run_word_sweep()) return 1;
+    if (argc == 2 && strcmp(argv[1], "--report-forms") == 0) {
+        sh2nc_report_forms_mode = 1;
+    } else if (argc != 1) {
+        (void)fputs("usage: sh2_noncontrol_contract [--report-forms]\n", stderr);
+        return 2;
+    }
+    if (!sh2nc_report_forms_mode && !sh2nc_run_word_sweep()) return 1;
     if (!sh2nc_check_alu_decode_expectations()) return 1;
     for (size_t index = 0U; index < sizeof sh2nc_vectors / sizeof sh2nc_vectors[0]; ++index) {
         if (!sh2nc_run_vector(&sh2nc_vectors[index])) return 1;
@@ -3627,6 +3761,8 @@ int main(void)
     if (!sh2nc_run_illegal_exceptions()) return 1;
     if (!sh2nc_run_exception_refusals()) return 1;
     if (!sh2nc_run_scsp_tick_cap()) return 1;
+    if (!sh2nc_check_all_manual_form_coverage()) return 1;
+    if (sh2nc_report_forms_mode) return sh2nc_print_form_report() ? 0 : 1;
     (void)puts("sh2_noncontrol_contract: PASS");
     return 0;
 }

@@ -1967,4 +1967,30 @@ static const sh2nc_vector sh2nc_vectors[] = {
 #undef SH2NC_TRANSFER_FAULT
 #undef SH2NC_DECLARE_SPECIAL_STATE
 
+typedef struct {
+    const char *name;
+    uint16_t literal_opcode;
+    vs_sh2_form expected_form;
+    const char *manual_section;
+} sh2nc_manual_control_form;
+
+/* D-05's control-form identities and manual sources are literal fixture data.
+ * Semantic coverage is credited only by the checked execution cases in the
+ * contract runner; this table supplies the independent form/source identity. */
+static const sh2nc_manual_control_form sh2nc_manual_control_forms[] = {
+    { "BF", UINT16_C(0x8b02), VS_SH2_FORM_BF_DISP, "Renesas Rev. 5 sec. 6.1.6" },
+    { "BF/S", UINT16_C(0x8f01), VS_SH2_FORM_BF_S_DISP, "Renesas Rev. 5 sec. 6.1.7" },
+    { "BRA", UINT16_C(0xa00e), VS_SH2_FORM_BRA_DISP, "Renesas Rev. 5 sec. 6.1.8" },
+    { "BRAF", UINT16_C(0x0323), VS_SH2_FORM_BRAF_RM, "Renesas Rev. 5 sec. 6.1.9" },
+    { "BSR", UINT16_C(0xbfea), VS_SH2_FORM_BSR_DISP, "Renesas Rev. 5 sec. 6.1.10" },
+    { "BSRF", UINT16_C(0x0303), VS_SH2_FORM_BSRF_RM, "Renesas Rev. 5 sec. 6.1.11" },
+    { "BT", UINT16_C(0x8902), VS_SH2_FORM_BT_DISP, "Renesas Rev. 5 sec. 6.1.12" },
+    { "BT/S", UINT16_C(0x8d01), VS_SH2_FORM_BT_S_DISP, "Renesas Rev. 5 sec. 6.1.13" },
+    { "JMP", UINT16_C(0x432b), VS_SH2_FORM_JMP_AT_RM, "Renesas Rev. 5 sec. 6.1.25" },
+    { "JSR", UINT16_C(0x430b), VS_SH2_FORM_JSR_AT_RM, "Renesas Rev. 5 sec. 6.1.26" },
+    { "RTE", UINT16_C(0x002b), VS_SH2_FORM_RTE, "Renesas Rev. 5 sec. 6.1.51" },
+    { "RTS", UINT16_C(0x000b), VS_SH2_FORM_RTS, "Renesas Rev. 5 sec. 6.1.52" },
+    { "TRAPA", UINT16_C(0xc305), VS_SH2_FORM_TRAPA_IMM, "Renesas Rev. 5 sec. 6.1.69" }
+};
+
 #endif
