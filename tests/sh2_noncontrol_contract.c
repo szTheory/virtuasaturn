@@ -38,6 +38,12 @@ typedef struct {
 } sh2nc_decode_expectation;
 
 static const sh2nc_decode_expectation sh2nc_alu_decode_expectations[] = {
+    {UINT16_C(0x0327), VS_SH2_FORM_MUL_L_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x232f), VS_SH2_FORM_MULS_W_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x232e), VS_SH2_FORM_MULU_W_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x332d), VS_SH2_FORM_DMULS_L_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x3325), VS_SH2_FORM_DMULU_L_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x3335), VS_SH2_FORM_DMULU_L_RM_RN, 3U, 3U, 0},
     {UINT16_C(0x332e), VS_SH2_FORM_ADDC_RM_RN, 3U, 2U, 0},
     {UINT16_C(0x332f), VS_SH2_FORM_ADDV_RM_RN, 3U, 2U, 0},
     {UINT16_C(0x3328), VS_SH2_FORM_SUB_RM_RN, 3U, 2U, 0},

@@ -18,6 +18,23 @@ static uint32_t sh2_sign_extend_imm8(uint8_t immediate)
     return value;
 }
 
+static int64_t sh2_signed_bits16(uint32_t bits)
+{
+    const uint32_t value = bits & UINT32_C(0x0000ffff);
+    int64_t widened = (int64_t)value;
+
+    if ((value & UINT32_C(0x00008000)) != 0U) widened -= INT64_C(65536);
+    return widened;
+}
+
+static int64_t sh2_signed_bits32(uint32_t bits)
+{
+    int64_t widened = (int64_t)bits;
+
+    if ((bits & UINT32_C(0x80000000)) != 0U) widened -= INT64_C(4294967296);
+    return widened;
+}
+
 static int sh2_signed_ge_u32(uint32_t left, uint32_t right)
 {
     /* Flipping the sign bit maps two's-complement order onto unsigned order. */
@@ -209,6 +226,14 @@ static int sh2_form_enabled(vs_sh2_form form, vs_sh2_rules rules)
     case VS_SH2_FORM_SHLR8_RN:
     case VS_SH2_FORM_SHLL16_RN:
     case VS_SH2_FORM_SHLR16_RN:
+    case VS_SH2_FORM_DIV0S_RM_RN:
+    case VS_SH2_FORM_DIV0U:
+    case VS_SH2_FORM_DIV1_RM_RN:
+    case VS_SH2_FORM_DMULS_L_RM_RN:
+    case VS_SH2_FORM_DMULU_L_RM_RN:
+    case VS_SH2_FORM_MUL_L_RM_RN:
+    case VS_SH2_FORM_MULS_W_RM_RN:
+    case VS_SH2_FORM_MULU_W_RM_RN:
         return rules == VS_SH2_RULES_PROFILE6;
     case VS_SH2_FORM_CLRMAC:
     case VS_SH2_FORM_CLRT:
@@ -392,6 +417,42 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
         cpu->mach = UINT32_C(0);
         cpu->macl = UINT32_C(0);
         break;
+    case VS_SH2_FORM_MUL_L_RM_RN: {
+        const uint32_t left = cpu->registers[n];
+        const uint32_t right = cpu->registers[m];
+        cpu->macl = left * right;
+        break;
+    }
+    case VS_SH2_FORM_MULS_W_RM_RN: {
+        const uint32_t left = cpu->registers[n];
+        const uint32_t right = cpu->registers[m];
+        const int64_t product = sh2_signed_bits16(left) * sh2_signed_bits16(right);
+        cpu->macl = (uint32_t)product;
+        break;
+    }
+    case VS_SH2_FORM_MULU_W_RM_RN: {
+        const uint32_t left = cpu->registers[n] & UINT32_C(0x0000ffff);
+        const uint32_t right = cpu->registers[m] & UINT32_C(0x0000ffff);
+        cpu->macl = left * right;
+        break;
+    }
+    case VS_SH2_FORM_DMULS_L_RM_RN: {
+        const uint32_t left = cpu->registers[n];
+        const uint32_t right = cpu->registers[m];
+        const int64_t product = sh2_signed_bits32(left) * sh2_signed_bits32(right);
+        const uint64_t product_bits = (uint64_t)product;
+        cpu->mach = (uint32_t)(product_bits >> 32);
+        cpu->macl = (uint32_t)product_bits;
+        break;
+    }
+    case VS_SH2_FORM_DMULU_L_RM_RN: {
+        const uint32_t left = cpu->registers[n];
+        const uint32_t right = cpu->registers[m];
+        const uint64_t product = (uint64_t)left * (uint64_t)right;
+        cpu->mach = (uint32_t)(product >> 32);
+        cpu->macl = (uint32_t)product;
+        break;
+    }
     case VS_SH2_FORM_CMP_EQ_RM_RN:
         sh2_set_t(cpu, cpu->registers[n] == cpu->registers[m]);
         break;

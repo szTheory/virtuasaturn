@@ -129,6 +129,20 @@ static const sh2nc_special_state sh2nc_special_default = {
 
 SH2NC_DECLARE_SPECIAL_STATE(sh2nc_special_asymmetric, UINT32_C(0x000003f3), UINT32_C(0x11223344),
     UINT32_C(0x55667788), UINT32_C(0x99aabbcc), UINT32_C(0xddeeff00), UINT32_C(0x01234567));
+#define SH2NC_DECLARE_MULTIPLY_STATE(symbol, mach_value, macl_value) \
+    SH2NC_DECLARE_SPECIAL_STATE((symbol), UINT32_C(0x000003f3), UINT32_C(0x11223344), \
+        UINT32_C(0x55667788), (mach_value), (macl_value), UINT32_C(0x01234567))
+SH2NC_DECLARE_MULTIPLY_STATE(sh2nc_mul_l_ones, UINT32_C(0x99aabbcc), UINT32_C(0x00000001));
+SH2NC_DECLARE_MULTIPLY_STATE(sh2nc_mul_l_sign, UINT32_C(0x99aabbcc), UINT32_C(0x80000000));
+SH2NC_DECLARE_MULTIPLY_STATE(sh2nc_muls_positive, UINT32_C(0x99aabbcc), UINT32_C(0x3fff0001));
+SH2NC_DECLARE_MULTIPLY_STATE(sh2nc_muls_negative, UINT32_C(0x99aabbcc), UINT32_C(0x00008000));
+SH2NC_DECLARE_MULTIPLY_STATE(sh2nc_mulu_max, UINT32_C(0x99aabbcc), UINT32_C(0xfffe0001));
+SH2NC_DECLARE_MULTIPLY_STATE(sh2nc_dmuls_negative, UINT32_C(0xffffffff), UINT32_C(0xfffffffa));
+SH2NC_DECLARE_MULTIPLY_STATE(sh2nc_dmuls_minimum, UINT32_C(0x40000000), UINT32_C(0x00000000));
+SH2NC_DECLARE_MULTIPLY_STATE(sh2nc_dmuls_sign, UINT32_C(0xffffffff), UINT32_C(0x80000000));
+SH2NC_DECLARE_MULTIPLY_STATE(sh2nc_dmulu_max, UINT32_C(0xfffffffe), UINT32_C(0x00000001));
+SH2NC_DECLARE_MULTIPLY_STATE(sh2nc_dmulu_alias, UINT32_C(0x40000001), UINT32_C(0x00000001));
+#undef SH2NC_DECLARE_MULTIPLY_STATE
 SH2NC_DECLARE_SPECIAL_STATE(sh2nc_special_mask_sr, UINT32_C(0xdeadbeef), UINT32_C(0x11223344),
     UINT32_C(0x55667788), UINT32_C(0x99aabbcc), UINT32_C(0xddeeff00), UINT32_C(0x01234567));
 SH2NC_DECLARE_SPECIAL_STATE(sh2nc_special_sr_zero, UINT32_C(0), UINT32_C(0x11223344),
@@ -377,6 +391,12 @@ static const sh2nc_memory_span sh2nc_transfer_edge_span[] = {
         .requested_ticks = UINT64_C(1) \
     }
 
+#define SH2NC_MULTIPLY_VECTOR(case_name, word, section, destination, source, dest_before, \
+                              src_before, before_state, after_state) \
+    SH2NC_SPECIAL_SUCCESS_VECTOR((case_name), (word), (section), (destination), (source), \
+        (dest_before), (dest_before), (src_before), (before_state), (after_state), 2U, \
+        sh2nc_sentinel_span, 1U)
+
 #define SH2NC_SPECIAL_SEQUENCE_VECTOR(case_name, word, next_word, section, destination, source, \
                                      dest_before, src_before, before_state, after_state, pc_offset) \
     { \
@@ -431,6 +451,36 @@ static const sh2nc_memory_span sh2nc_transfer_edge_span[] = {
  * measurements. Later instruction-family plans add their vectors beside the
  * implementation that makes each form executable. */
 static const sh2nc_vector sh2nc_vectors[] = {
+    SH2NC_MULTIPLY_VECTOR("MUL.L low product of maximum operands", UINT16_C(0x0327),
+        "Renesas Rev. 5 sec. 6.1.39", 3U, 2U, UINT32_MAX, UINT32_MAX,
+        sh2nc_special_asymmetric, sh2nc_mul_l_ones),
+    SH2NC_MULTIPLY_VECTOR("MUL.L preserves the low sign bit and MACH sentinel", UINT16_C(0x0327),
+        "Renesas Rev. 5 sec. 6.1.39", 3U, 2U, UINT32_C(0x80000000), UINT32_C(3),
+        sh2nc_special_asymmetric, sh2nc_mul_l_sign),
+    SH2NC_MULTIPLY_VECTOR("MULS.W positive maximum product", UINT16_C(0x232f),
+        "Renesas Rev. 5 sec. 6.1.40", 3U, 2U, UINT32_C(0x00007fff), UINT32_C(0x00007fff),
+        sh2nc_special_asymmetric, sh2nc_muls_positive),
+    SH2NC_MULTIPLY_VECTOR("MULS.W widens the signed word minimum", UINT16_C(0x232f),
+        "Renesas Rev. 5 sec. 6.1.40", 3U, 2U, UINT32_C(0xffff8000), UINT32_C(0x1234ffff),
+        sh2nc_special_asymmetric, sh2nc_muls_negative),
+    SH2NC_MULTIPLY_VECTOR("MULU.W multiplies maximum unsigned words", UINT16_C(0x232e),
+        "Renesas Rev. 5 sec. 6.1.41", 3U, 2U, UINT32_C(0xabcdffff), UINT32_C(0x7654ffff),
+        sh2nc_special_asymmetric, sh2nc_mulu_max),
+    SH2NC_MULTIPLY_VECTOR("DMULS.L multiplies negative distinct operands", UINT16_C(0x332d),
+        "Renesas Rev. 5 sec. 6.1.20", 3U, 2U, UINT32_C(0xfffffffe), UINT32_C(3),
+        sh2nc_special_asymmetric, sh2nc_dmuls_negative),
+    SH2NC_MULTIPLY_VECTOR("DMULS.L minimum times minimum sets only the high product", UINT16_C(0x332d),
+        "Renesas Rev. 5 sec. 6.1.20", 3U, 2U, UINT32_C(0x80000000), UINT32_C(0x80000000),
+        sh2nc_special_asymmetric, sh2nc_dmuls_minimum),
+    SH2NC_MULTIPLY_VECTOR("DMULS.L preserves the sign bit through both result words",
+        UINT16_C(0x332d), "Renesas Rev. 5 sec. 6.1.20", 3U, 2U, UINT32_C(0x80000000),
+        UINT32_C(1), sh2nc_special_asymmetric, sh2nc_dmuls_sign),
+    SH2NC_MULTIPLY_VECTOR("DMULU.L maximum product splits high and low words", UINT16_C(0x3325),
+        "Renesas Rev. 5 sec. 6.1.21", 3U, 2U, UINT32_MAX, UINT32_MAX,
+        sh2nc_special_asymmetric, sh2nc_dmulu_max),
+    SH2NC_MULTIPLY_VECTOR("DMULU.L snapshots equal register operands", UINT16_C(0x3335),
+        "Renesas Rev. 5 sec. 6.1.21", 3U, 3U, UINT32_C(0x80000001), UINT32_C(0x80000001),
+        sh2nc_special_asymmetric, sh2nc_dmulu_alias),
     SH2NC_SUCCESS_VECTOR("MOVT T=0 with other writable SR bits", UINT16_C(0x0229),
         "Renesas Rev. 5 sec. 6.1.38", 2U, SH2NC_NO_REGISTER, UINT32_C(0xdeadbeef), UINT32_C(0),
         UINT32_C(0x000003f2), UINT32_C(0), UINT32_C(0x000003f2), 2U, 0U, 0U, 0U, 0U, 0U,
@@ -1119,6 +1169,7 @@ static const sh2nc_vector sh2nc_vectors[] = {
 
 #undef SH2NC_SUCCESS_VECTOR
 #undef SH2NC_ALU_VECTOR
+#undef SH2NC_MULTIPLY_VECTOR
 #undef SH2NC_FAULT_VECTOR
 #undef SH2NC_SPECIAL_SUCCESS_VECTOR
 #undef SH2NC_SPECIAL_SEQUENCE_VECTOR
