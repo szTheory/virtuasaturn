@@ -203,7 +203,7 @@ typedef struct {
 static const sh2nc_pc_slot_fixture sh2nc_pc_slot_fixtures[] = {
     { "slot MOV.W disp 0 reads target-derived slot word", UINT16_C(0x9100),
       VS_SH2_FORM_MOV_W_AT_DISP_PC_RN, UINT32_C(0x20), UINT32_C(0x22), UINT32_C(2),
-      UINT32_C(0x9100), UINT32_C(6), UINT32_C(0x8123), UINT8_C(1), UINT32_C(0x00009100) },
+      UINT32_C(0x9100), UINT32_C(6), UINT32_C(0x8123), UINT8_C(1), UINT32_C(0xffff9100) },
     { "slot MOV.W disp 255 sign extends target data", UINT16_C(0x91ff),
       VS_SH2_FORM_MOV_W_AT_DISP_PC_RN, UINT32_C(0x20), UINT32_C(0x220), UINT32_C(2),
       UINT32_C(0x80ff), UINT32_C(0x204), UINT32_C(0x2468), UINT8_C(1), UINT32_C(0xffff80ff) },

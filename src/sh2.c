@@ -369,6 +369,12 @@ static void sh2_latch_delayed_branch(vs_cpu *cpu, uint32_t next_pc, uint32_t tar
     cpu->pc = next_pc;
 }
 
+static uint32_t sh2_pc_relative_base(uint32_t pc, uint32_t latched_target,
+                                    int in_delay_slot)
+{
+    return in_delay_slot ? latched_target + UINT32_C(2) : pc + UINT32_C(4);
+}
+
 static int sh2_enter_exception(vs_instance *instance, vs_cpu *cpu,
                                uint32_t saved_pc, uint32_t source_pc,
                                uint16_t source_opcode, uint32_t source_opcode_valid,
@@ -442,11 +448,11 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
         vs_core_record_fault(instance, VS_GUEST_FAULT_ILLEGAL_DELAY_SLOT, pc, opcode, 1, 0, 0);
         return;
     }
-    if (direct_load &&
-        ((in_delay_slot && (insn.form == VS_SH2_FORM_MOV_W_AT_DISP_PC_RN ||
-                            insn.form == VS_SH2_FORM_MOV_L_AT_DISP_PC_RN ||
-                            insn.form == VS_SH2_FORM_SLEEP)) ||
-         sh2_is_unsupported_control(insn.form, rules))) {
+    if ((direct_load && sh2_is_unsupported_control(insn.form, rules)) ||
+        (in_delay_slot && rules != VS_SH2_RULES_PROFILE6 &&
+         (insn.form == VS_SH2_FORM_MOV_W_AT_DISP_PC_RN ||
+          insn.form == VS_SH2_FORM_MOV_L_AT_DISP_PC_RN ||
+          insn.form == VS_SH2_FORM_SLEEP))) {
         vs_core_record_fault(instance, VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION, pc, opcode, 1, 0, 0);
         return;
     }
@@ -1031,10 +1037,12 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
     case VS_SH2_FORM_MOV_L_AT_DISP_PC_RN:
         if (insn.form == VS_SH2_FORM_MOV_L_AT_DISP_PC_RN) {
             width = 4U;
-            address = ((pc + UINT32_C(4)) & ~UINT32_C(3)) + UINT32_C(4) * (uint32_t)insn.disp;
+            address = (sh2_pc_relative_base(pc, latched_target, in_delay_slot) &
+                       ~UINT32_C(3)) + UINT32_C(4) * (uint32_t)insn.disp;
         } else if (insn.form == VS_SH2_FORM_MOV_W_AT_DISP_PC_RN) {
             width = 2U;
-            address = pc + UINT32_C(4) + UINT32_C(2) * (uint32_t)insn.disp;
+            address = sh2_pc_relative_base(pc, latched_target, in_delay_slot) +
+                      UINT32_C(2) * (uint32_t)insn.disp;
         } else {
             address = cpu->registers[m];
             width = insn.form == VS_SH2_FORM_MOV_B_AT_RM_RN ? 1U :
@@ -1163,10 +1171,9 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
         break;
     }
     case VS_SH2_FORM_MOVA_AT_DISP_PC_R0: {
-        const uint32_t pc_base = in_delay_slot ?
-                                 ((latched_target + UINT32_C(2)) & ~UINT32_C(3)) :
-                                 ((pc + UINT32_C(4)) & ~UINT32_C(3));
-        cpu->registers[0] = pc_base + (uint32_t)insn.disp * UINT32_C(4);
+        const uint32_t pc_base = sh2_pc_relative_base(pc, latched_target, in_delay_slot);
+        cpu->registers[0] = (pc_base & ~UINT32_C(3)) +
+                            (uint32_t)insn.disp * UINT32_C(4);
         break;
     }
     case VS_SH2_FORM_SLEEP:
