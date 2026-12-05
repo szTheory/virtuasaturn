@@ -43,6 +43,7 @@ typedef struct {
     uint32_t initial_delay_target_offset;
     uint32_t expected_delay_pending;
     uint32_t expected_delay_target_offset;
+    uint32_t expected_interrupt_inhibit_next;
     uint32_t expected_waiting_for_interrupt;
     uint64_t expected_consumed_ticks;
     uint64_t expected_consumed_instructions;
@@ -62,6 +63,25 @@ typedef struct {
     uint8_t following_word_valid;
     uint64_t requested_ticks;
 } sh2nc_vector;
+
+#define SH2NC_EXPECT_INTERRUPT_INHIBIT(form) \
+    (((form) == VS_SH2_FORM_BT_S_DISP || (form) == VS_SH2_FORM_BF_S_DISP || \
+      (form) == VS_SH2_FORM_LDC_RM_SR || (form) == VS_SH2_FORM_LDC_RM_GBR || \
+      (form) == VS_SH2_FORM_LDC_RM_VBR || (form) == VS_SH2_FORM_LDC_L_AT_RM_INC_SR || \
+      (form) == VS_SH2_FORM_LDC_L_AT_RM_INC_GBR || \
+      (form) == VS_SH2_FORM_LDC_L_AT_RM_INC_VBR || (form) == VS_SH2_FORM_STC_SR_RN || \
+      (form) == VS_SH2_FORM_STC_GBR_RN || (form) == VS_SH2_FORM_STC_VBR_RN || \
+      (form) == VS_SH2_FORM_STC_L_SR_AT_DEC_RN || \
+      (form) == VS_SH2_FORM_STC_L_GBR_AT_DEC_RN || \
+      (form) == VS_SH2_FORM_STC_L_VBR_AT_DEC_RN || (form) == VS_SH2_FORM_LDS_RM_MACH || \
+      (form) == VS_SH2_FORM_LDS_RM_MACL || (form) == VS_SH2_FORM_LDS_RM_PR || \
+      (form) == VS_SH2_FORM_LDS_L_AT_RM_INC_MACH || \
+      (form) == VS_SH2_FORM_LDS_L_AT_RM_INC_MACL || \
+      (form) == VS_SH2_FORM_LDS_L_AT_RM_INC_PR || (form) == VS_SH2_FORM_STS_MACH_RN || \
+      (form) == VS_SH2_FORM_STS_MACL_RN || (form) == VS_SH2_FORM_STS_PR_RN || \
+      (form) == VS_SH2_FORM_STS_L_MACH_AT_DEC_RN || \
+      (form) == VS_SH2_FORM_STS_L_MACL_AT_DEC_RN || \
+      (form) == VS_SH2_FORM_STS_L_PR_AT_DEC_RN) ? UINT32_C(1) : UINT32_C(0))
 
 typedef struct {
     const char *name;
@@ -866,6 +886,7 @@ static const sh2nc_memory_span sh2nc_mac_long_one_neg1_span[] = {
         .expected_sr = (after_state).sr, .expected_pc_offset = (pc_offset), \
         .initial_delay_pending = UINT32_C(0), .initial_delay_target_offset = UINT32_C(0), \
         .expected_delay_pending = UINT32_C(0), .expected_delay_target_offset = UINT32_C(0), \
+        .expected_interrupt_inhibit_next = SH2NC_EXPECT_INTERRUPT_INHIBIT(form), \
         .expected_waiting_for_interrupt = UINT32_C(0), \
         .expected_consumed_ticks = UINT64_C(1), .expected_consumed_instructions = UINT64_C(1), \
         .expected_stop_reason = VS_ADVANCE_STOP_BUDGET_EXHAUSTED, \

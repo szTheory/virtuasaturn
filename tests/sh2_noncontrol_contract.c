@@ -393,6 +393,7 @@ static int sh2nc_run_vector(const sh2nc_vector *vector)
     expected.delay_pending = vector->expected_delay_pending;
     expected.delay_target = vector->expected_delay_pending != 0U ?
                             SH2NC_BASE + vector->expected_delay_target_offset : UINT32_C(0);
+    expected.interrupt_inhibit_next = vector->expected_interrupt_inhibit_next;
     expected.waiting_for_interrupt = vector->expected_waiting_for_interrupt;
 
     status = vs_instance_advance(instance, vector->requested_ticks, &result);
@@ -2966,8 +2967,13 @@ static int sh2nc_run_interrupt_special_fixture(
     if (sh2nc_interrupt_special_uses_memory(fixture->form)) {
         cpu->registers[1] = sh2nc_interrupt_special_reads_memory(fixture->form) ?
             memory : memory + UINT32_C(4);
-        if (sh2nc_interrupt_special_reads_memory(fixture->form))
-            sh2nc_store_u32(instance, memory, UINT32_C(0x00000032));
+        if (sh2nc_interrupt_special_reads_memory(fixture->form)) {
+            const uint32_t loaded = fixture->form == VS_SH2_FORM_LDC_L_AT_RM_INC_VBR ?
+                SH2NC_BASE + UINT32_C(0x100) : UINT32_C(0x00000032);
+            sh2nc_store_u32(instance, memory, loaded);
+        }
+    } else if (fixture->form == VS_SH2_FORM_LDC_RM_VBR) {
+        cpu->registers[1] = SH2NC_BASE + UINT32_C(0x100);
     }
     if (!vs_core_interrupt_request_eligible(instance, cpu, UINT32_C(7)) ||
         vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
@@ -3069,7 +3075,7 @@ static int sh2nc_run_ordinary_branch_release(void)
         image[1] = (uint8_t)fixture->opcode;
         if (!sh2nc_create_inhibit_guest(image, sizeof image, &instance)) return 0;
         cpu = &instance->cpus[0];
-        cpu->sr = fixture->initial_sr;
+        cpu->sr = (fixture->initial_sr & ~VS_SH2_SR_I) | UINT32_C(0x00000030);
         cpu->interrupt_inhibit_next = UINT32_C(1);
         if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
             !sh2nc_equal_u32(fixture->name, "ordinary BT/BF creates no delay slot",
@@ -3166,22 +3172,45 @@ static int sh2nc_run_interrupt_inhibit_cases(void)
     for (size_t index = 0U;
          index < sizeof sh2nc_interrupt_branch_fixtures /
                      sizeof sh2nc_interrupt_branch_fixtures[0]; ++index) {
-        if (!sh2nc_run_interrupt_branch_fixture(&sh2nc_interrupt_branch_fixtures[index])) return 0;
+        if (!sh2nc_run_interrupt_branch_fixture(&sh2nc_interrupt_branch_fixtures[index])) {
+            (void)fprintf(stderr, "sh2_noncontrol_contract: interrupt branch fixture failed: %s\n",
+                          sh2nc_interrupt_branch_fixtures[index].name);
+            return 0;
+        }
     }
     for (size_t index = 0U;
          index < sizeof sh2nc_interrupt_special_fixtures /
                      sizeof sh2nc_interrupt_special_fixtures[0]; ++index) {
-        if (!sh2nc_run_interrupt_special_fixture(&sh2nc_interrupt_special_fixtures[index])) return 0;
+        if (!sh2nc_run_interrupt_special_fixture(&sh2nc_interrupt_special_fixtures[index])) {
+            (void)fprintf(stderr, "sh2_noncontrol_contract: interrupt special fixture failed: %s\n",
+                          sh2nc_interrupt_special_fixtures[index].name);
+            return 0;
+        }
     }
     for (size_t index = 0U;
          index < sizeof slot_special_fixture_indexes / sizeof slot_special_fixture_indexes[0];
          ++index) {
         const sh2nc_interrupt_special_fixture *fixture =
             &sh2nc_interrupt_special_fixtures[slot_special_fixture_indexes[index]];
-        if (!sh2nc_run_interrupt_special_slot(fixture->form, fixture->opcode)) return 0;
+        if (!sh2nc_run_interrupt_special_slot(fixture->form, fixture->opcode)) {
+            (void)fprintf(stderr, "sh2_noncontrol_contract: interrupt slot fixture failed: %s\n",
+                          fixture->name);
+            return 0;
+        }
     }
-    return sh2nc_run_ordinary_branch_release() && sh2nc_run_chained_interrupt_inhibit() &&
-           sh2nc_run_refused_inhibit_transaction();
+    if (!sh2nc_run_ordinary_branch_release()) {
+        (void)fputs("sh2_noncontrol_contract: ordinary branch release failed\n", stderr);
+        return 0;
+    }
+    if (!sh2nc_run_chained_interrupt_inhibit()) {
+        (void)fputs("sh2_noncontrol_contract: chained interrupt inhibit failed\n", stderr);
+        return 0;
+    }
+    if (!sh2nc_run_refused_inhibit_transaction()) {
+        (void)fputs("sh2_noncontrol_contract: refused inhibit transaction failed\n", stderr);
+        return 0;
+    }
+    return 1;
 }
 
 int main(void)
