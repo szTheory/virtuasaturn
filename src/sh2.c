@@ -199,6 +199,9 @@ static int sh2_form_enabled(vs_sh2_form form, vs_sh2_rules rules)
     /* Add later profile-6 instruction forms here; keep the legacy predicates above. */
     case VS_SH2_FORM_BT_S_DISP:
     case VS_SH2_FORM_BF_S_DISP:
+    case VS_SH2_FORM_BRAF_RM:
+    case VS_SH2_FORM_BSRF_RM:
+    case VS_SH2_FORM_JMP_AT_RM:
     case VS_SH2_FORM_MOV_B_RM_AT_DEC_RN:
     case VS_SH2_FORM_MOV_W_RM_AT_DEC_RN:
     case VS_SH2_FORM_MOV_L_RM_AT_DEC_RN:
@@ -348,10 +351,10 @@ static int sh2_is_unsupported_control(vs_sh2_form form, vs_sh2_rules rules)
     switch (form) {
     case VS_SH2_FORM_BT_S_DISP:
     case VS_SH2_FORM_BF_S_DISP:
-        return rules != VS_SH2_RULES_PROFILE6;
-    case VS_SH2_FORM_JMP_AT_RM:
     case VS_SH2_FORM_BRAF_RM:
     case VS_SH2_FORM_BSRF_RM:
+    case VS_SH2_FORM_JMP_AT_RM:
+        return rules != VS_SH2_RULES_PROFILE6;
     case VS_SH2_FORM_RTE:
         return 1;
     default:
@@ -941,6 +944,16 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
         latched_target = cpu->registers[n];
         cpu->pr = pc + UINT32_C(4);
         sh2_latch_delayed_branch(cpu, next_pc, latched_target);
+        return;
+    case VS_SH2_FORM_BRAF_RM:
+    case VS_SH2_FORM_BSRF_RM: {
+        const uint32_t target = pc + UINT32_C(4) + cpu->registers[n];
+        if (insn.form == VS_SH2_FORM_BSRF_RM) cpu->pr = pc + UINT32_C(4);
+        sh2_latch_delayed_branch(cpu, next_pc, target);
+        return;
+    }
+    case VS_SH2_FORM_JMP_AT_RM:
+        sh2_latch_delayed_branch(cpu, next_pc, cpu->registers[n]);
         return;
     case VS_SH2_FORM_RTS:
         sh2_latch_delayed_branch(cpu, next_pc, cpu->pr);
