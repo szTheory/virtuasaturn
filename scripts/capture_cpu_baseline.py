@@ -699,6 +699,7 @@ def assemble_measurement_record(baseline, baseline_sha256, recheck, guest_batche
             "ticks_budget": baseline_entry["ticks_budget"],
             "total_ticks": baseline_entry["total_ticks"],
             "total_instructions": after_instructions,
+            "baseline_outputs": expected_observation_fields(baseline_entry),
             "status": "match",
             "timing_status": timing_status,
             "baseline": {
@@ -714,7 +715,7 @@ def assemble_measurement_record(baseline, baseline_sha256, recheck, guest_batche
             "before_instructions_per_second": before_rate,
             "after_instructions_per_second": after_rate,
         }
-    return {
+    record = {
         "schema_version": 1,
         "canonical": False,
         "mode": "final-source-throughput-measurement",
@@ -744,6 +745,136 @@ def assemble_measurement_record(baseline, baseline_sha256, recheck, guest_batche
         "guests": measured,
         "status": "match",
     }
+    validate_measurement_report(record)
+    return record
+
+
+def validate_measurement_report(record):
+    """Reject malformed normalized records before any path can receive a success report."""
+    if not isinstance(record, dict) or record.get("schema_version") != 1 or \
+            record.get("canonical") is not False or \
+            record.get("mode") != "final-source-throughput-measurement" or \
+            record.get("statement") != "measurement only, no speed claim" or \
+            record.get("status") != "match" or record.get("build_tree") != "build/headless":
+        raise Failure("measurement_report_shape_invalid")
+    if not valid_commit(record.get("run_source_commit")):
+        raise Failure("measurement_report_source_commit_invalid")
+    retained_baseline, _recheck = load_measurement_baseline(QUAL01_JSON)
+    baseline = record.get("baseline")
+    if not isinstance(baseline, dict) or \
+            baseline.get("record") != os.path.relpath(QUAL01_JSON, ROOT).replace(os.sep, "/") or \
+            baseline.get("sha256") != QUAL01_BASELINE_SHA256 or \
+            baseline.get("recheck") != os.path.relpath(QUAL01_RECHECK_JSON, ROOT).replace(os.sep, "/") or \
+            baseline.get("recheck_sha256") != QUAL01_RECHECK_SHA256 or \
+            baseline.get("source_commit") != retained_baseline["source_commit"]:
+        raise Failure("measurement_report_baseline_binding_invalid")
+    if baseline.get("source_sha256") != retained_baseline["source_sha256"]:
+        raise Failure("measurement_report_baseline_sources_invalid")
+    identity = record.get("source_identity")
+    if not isinstance(identity, dict):
+        raise Failure("measurement_report_source_identity_invalid")
+    validate_hash_map(identity.get("implementation_sha256"), MEASUREMENT_SOURCE_FILES,
+                      "report_sources")
+    validate_hash_map(identity.get("before_sha256"), MEASUREMENT_SOURCE_FILES,
+                      "report_sources_before")
+    validate_hash_map(identity.get("after_sha256"), MEASUREMENT_SOURCE_FILES,
+                      "report_sources_after")
+    if identity["implementation_sha256"] != identity["before_sha256"] or \
+            identity["before_sha256"] != identity["after_sha256"]:
+        raise Failure("measurement_report_source_identity_changed")
+    expected_names = {name for name, _profile in GUESTS}
+    validate_hash_map(record.get("inputs_sha256"), expected_names, "report_inputs")
+    guests = record.get("guests")
+    if not isinstance(guests, dict) or set(guests) != expected_names:
+        raise Failure("measurement_report_guest_set_invalid")
+    for name, _profile in GUESTS:
+        if record["inputs_sha256"][name] != \
+                retained_baseline["guests"][name]["image_sha256"]:
+            raise Failure("measurement_report_input_image_invalid guest=%s" % name)
+    for name, profile in GUESTS:
+        retained = retained_baseline["guests"][name]
+        entry = guests[name]
+        if not isinstance(entry, dict) or entry.get("status") != "match" or \
+                entry.get("profile") != profile or \
+                entry.get("image_sha256") != record["inputs_sha256"][name] or \
+                not valid_digest(entry.get("image_sha256")):
+            raise Failure("measurement_report_guest_identity_invalid guest=%s" % name)
+        ticks = entry.get("ticks_budget")
+        if type(ticks) is not int or ticks != retained["ticks_budget"] or \
+                type(entry.get("total_ticks")) is not int or \
+                entry["total_ticks"] != retained["total_ticks"] or \
+                type(entry.get("total_instructions")) is not int or \
+                entry["total_instructions"] != retained["total_instructions"]:
+            raise Failure("measurement_report_guest_counts_invalid guest=%s" % name)
+        expected = entry.get("baseline_outputs")
+        if not isinstance(expected, dict) or set(expected) != {
+                "image_sha256", "stop_reason", "fault_kind", "total_ticks",
+                "total_instructions", "frame_available", "pcm_frames", "video_sha256",
+                "pcm_sha256", "wram_sha256"}:
+            raise Failure("measurement_report_baseline_outputs_invalid guest=%s" % name)
+        if expected != expected_observation_fields(retained) or \
+                expected["image_sha256"] != entry["image_sha256"]:
+            raise Failure("measurement_report_baseline_outputs_mismatch guest=%s" % name)
+        before = entry.get("baseline")
+        if not isinstance(before, dict):
+            raise Failure("measurement_report_before_samples_invalid guest=%s" % name)
+        before_samples = before.get("advance_ns_all")
+        if before_samples != retained["wall_ns_all"] or not isinstance(before_samples, list) or \
+                len(before_samples) != RUNS_WRITE or any(
+                    type(value) is not int or value < 0 for value in before_samples):
+            raise Failure("measurement_report_before_samples_invalid guest=%s" % name)
+        before_median = before.get("median_advance_ns")
+        before_count = before.get("total_instructions")
+        if type(before_median) is not int or before_median != retained["wall_ns_median"] or \
+                median(before_samples) != before_median or \
+                type(before_count) is not int or before_count != retained["total_instructions"] or \
+                before.get("instructions_per_second") != before_count * 1_000_000_000 / before_median:
+            raise Failure("measurement_report_before_rate_invalid guest=%s" % name)
+        batches = entry.get("batches")
+        if not isinstance(batches, list) or len(batches) not in (1, 2):
+            raise Failure("measurement_report_batches_invalid guest=%s" % name)
+        rendered_medians = []
+        for batch_index, batch in enumerate(batches):
+            if not isinstance(batch, dict):
+                raise Failure("measurement_report_batch_invalid guest=%s" % name)
+            load1, cpus = batch.get("load1"), batch.get("host_cpus")
+            if not isinstance(load1, (int, float)) or isinstance(load1, bool) or \
+                    not math.isfinite(load1) or load1 < 0 or type(cpus) is not int or cpus <= 0 or \
+                    batch.get("loaded") is not (load1 > cpus):
+                raise Failure("measurement_report_load_context_invalid guest=%s" % name)
+            if batch_index == 0 and len(batches) == 2 and not batch["loaded"]:
+                raise Failure("measurement_report_repeat_policy_invalid guest=%s" % name)
+            if batch_index == 1 and not batches[0]["loaded"]:
+                raise Failure("measurement_report_repeat_policy_invalid guest=%s" % name)
+            observations = batch.get("observations")
+            if not isinstance(observations, list) or len(observations) != RUNS_WRITE:
+                raise Failure("measurement_report_repeat_count_invalid guest=%s" % name)
+            for observation in observations:
+                check_measurement_observation(
+                    name, profile, dict(expected, ticks_budget=ticks), observation)
+            times = [item["advance_ns"] for item in observations]
+            observed_median = batch.get("median_advance_ns")
+            if batch.get("advance_ns_all") != times or type(observed_median) is not int or \
+                    observed_median <= 0 or median(times) != observed_median:
+                raise Failure("measurement_report_batch_timing_invalid guest=%s" % name)
+            rendered_medians.append(observed_median)
+        selected_index = entry.get("selected_batch_index")
+        expected_index = max(range(len(rendered_medians)), key=lambda index: rendered_medians[index])
+        if type(selected_index) is not int or selected_index != expected_index:
+            raise Failure("measurement_report_median_policy_invalid guest=%s" % name)
+        selected = batches[selected_index]
+        after_median = selected["median_advance_ns"]
+        after_samples = selected["advance_ns_all"]
+        if entry.get("after_wall_ns_all") != after_samples or \
+                entry.get("after_wall_ns_median") != after_median or \
+                entry.get("after_instructions_per_second") != \
+                entry["total_instructions"] * 1_000_000_000 / after_median or \
+                entry.get("before_instructions_per_second") != before["instructions_per_second"]:
+            raise Failure("measurement_report_after_rate_invalid guest=%s" % name)
+        expected_timing_status = "clock_resolution_dominated" if name == "sh2-tracer" and \
+            entry["total_ticks"] == 94 else "measured"
+        if entry.get("timing_status") != expected_timing_status:
+            raise Failure("measurement_report_timing_status_invalid guest=%s" % name)
 
 
 def qual01(args):
@@ -939,6 +1070,7 @@ def validate_measurement_request(args):
 
 def write_measurement_report(output_path, document):
     """Create a new report atomically and refuse replacement of any existing path."""
+    validate_measurement_report(document)
     if has_symlink_component(output_path) or os.path.lexists(output_path):
         raise Failure("measurement_output_exists_or_symlinked")
     temporary = None
