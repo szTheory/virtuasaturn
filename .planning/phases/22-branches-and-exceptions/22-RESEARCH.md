@@ -313,19 +313,34 @@ The current direct-load gate contains the explicit delay-slot refusal: [VERIFIED
 
 | # | Claim | Section | Risk if Wrong |
 |---|-------|---------|---------------|
-| A1 | A compact injected pending-source value is enough to exercise the waiting check; it does not model priority, controller state, or source timing. [ASSUMED] | Interrupt seam | Tests could imply broader interrupt behavior than authorized. |
-| A2 | Exhaustive invalid-word checks can use the canonical decoder and a safe deterministic memory map without protected software. [ASSUMED] | EXC-01 | Per-form setup may be required to distinguish invalid words from unrelated data-access faults. |
-| A3 | Narrow exception-frame preflight can preserve all-or-nothing semantics without changing the public bus API. [ASSUMED] | Exception frame | If existing access semantics cannot preflight, a small private integration helper may be needed. |
+| A1 | A private injected maskable level and vector can exercise the eligibility/entry path without adding production interrupt state. [RESOLVED IN 22-03-PLAN] | Interrupt seam | No source identity, controller, timing, wake/resume, or public delivery path is modeled. |
+| A2 | The full 16-bit sweep can use the canonical decoder plus per-form bounded state and memory seeds to distinguish valid execution from operand refusal. [RESOLVED IN 22-04-PLAN] | EXC-01 | Each word is reset and observed independently; coverage remains a software observation, not hardware evidence. |
+| A3 | A private core-side frame operation can preflight bounded accesses and stage the exception frame without changing the public bus API. [RESOLVED IN 22-01-PLAN] | Exception frame | Prepared writes preserve SR-then-PC ordering and leave no partial state on refusal. |
 | A4 | Native outputs and profile-6 execution are useful independent software oracles for comparison kernels. [ASSUMED] | ORC-04 | Compiler and emulator assumptions may correlate; retain manual vectors and report oracle boundaries. |
 | A5 | SH-2 CPU manual semantics are the right source for the provisional profile absent Saturn hardware observation. [ASSUMED] | Behavior mapping | Later hardware qualification could find Saturn integration differences. |
 
-## Open Questions
+## Planning Resolutions
 
-No owner decisions remain open; CONTEXT.md locks the behavior and boundaries.
+The phase plans resolved all three implementation questions without changing the
+locked behavior or authority boundary:
 
-1. **Where should frame preflight live?** The core owns bounded access and typed faults; the CPU owns PC/SR/SP semantics. Inspect existing bus behavior during planning. Prefer CPU-side staging and use the smallest private core helper only if needed to guarantee D-02.
-2. **How broad should the opcode sweep be?** The requirement says every valid word executes and every invalid word raises the documented exception. Plan deterministic state and memory by form; report word coverage separately from form coverage and distinguish data-access refusals from invalid opcodes.
-3. **What does the injected pending source represent?** It is only an internal waiting-check input. Choose the smallest test-only representation; do not add source identity, priority, timing, or public API behavior.
+1. **Frame preflight — 22-01-PLAN:** Keep CPU semantics and commits in
+   `src/sh2.c`; add the narrowly scoped private `vs_core_exception_frame` in
+   `src/core.c`, declared in `src/sh2.h`. It validates both write destinations
+   and the vector read through bounded bus policy, stages alias-aware values,
+   then performs the two writes in SR-before-PC order. No public bus API changes.
+2. **Opcode sweep — 22-04-PLAN:** Dispatch all 65,536 instruction words from
+   controlled profile-6 state. Reset the CPU and bounded touched spans between
+   words, seed operands by decoded form, require valid forms to complete their
+   defined dispatch without unrelated data-access faults, and require invalid
+   words outside a slot to enter general-illegal vector 4. Keep the exact word
+   count distinct from per-form semantic and kernel coverage.
+3. **Injected pending source — 22-03-PLAN:** Represent the internal test input
+   with a maskable level and vector number; level zero means absent, accepted
+   levels are 1–15 and vectors are 0–255. Share the eligibility predicate
+   between the private entry primitive and injected waiting check. Production
+   paths provide no request and create no source, controller, wake behavior,
+   or guest-visible interrupt delivery.
 
 ## Environment Availability
 
