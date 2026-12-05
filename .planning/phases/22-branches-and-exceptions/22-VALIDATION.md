@@ -1,9 +1,9 @@
 ---
 phase: "22"
 slug: "branches-and-exceptions"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-05"
 ---
 
@@ -36,24 +36,53 @@ created: "2026-12-05"
   validators from headless selections.
 - Never use `--native`, an AppKit runner, or CTest on an AppKit-ON tree.
 
-## Per-Requirement Verification Map
+## Per-Task and Requirement Verification Map
 
-| Task | Requirement | Observation surface and failure signal | Automated command |
+| Task | Requirement | Behavioral observation | Recorded result |
 |---|---|---|---|
-| 22-01 T1 | EXC-01, EXC-03 | TRAPA program reaches the handler with the correct frame, vector alias and one tick | `./scripts/check.sh --headless` |
-| 22-01 T2 | EXC-01 | General and slot illegal select distinct literal vectors/saved PC; each PC-writing slot encoding is covered | `./scripts/check.sh --headless` |
-| 22-01 T3 | EXC-03 | Vector and either frame-write refusal preserve full CPU/frame state and repeat the terminal fault; carried tick-cap guard tested | `./scripts/check.sh --headless --sanitize` |
-| 22-02 T1 | ISA-06 | BT, BF, BT/S and BF/S partition observations and obsolete profile-6 refusal replacement | `./scripts/check.sh --headless` |
-| 22-02 T2 | ISA-06 | Relative, register and link latching with slot mutations and wrap/fetch boundaries | `./scripts/check.sh --headless` |
-| 22-02 T3 | ISA-06 | PC-relative load decoys, typed refusal and split versus combined advance | `./scripts/check.sh --headless --sanitize` |
-| 22-03 T1 | ISA-06, EXC-02, EXC-03 | RTE round-trip, restored SR in slot and complete snapshots for both refused reads | `./scripts/check.sh --headless` |
-| 22-03 T2 | EXC-04 | Injected maskable entry/refusal, waiting eligibility and unchanged public availability | `./scripts/check.sh --headless` |
-| 22-03 T3 | ISA-06, EXC-04 | Every no-accept family, false delayed conditional with no architectural slot, and latch lifecycle | `./scripts/check.sh --headless --sanitize` |
-| 22-04 T1 | EXC-01, EXC-03 | Each 16-bit word dispatches under controlled state, and the independent decoder/legacy gates still pass | `./scripts/check.sh --headless` |
-| 22-04 T2 | ORC-03 | Exact manual-vector form set with missing ID diagnostics, consumed by 22-05 T2 | `./scripts/check.sh --headless --sanitize` |
-| 22-05 T1 | ORC-04 | Entire comparison set passes, and wrong/withheld controls reject through production gates | `./scripts/check.sh --headless` |
-| 22-05 T2 | ORC-03, ORC-04 | Dispatch-bound form matrix, exact set and malformed/missing records, reviewed launch route | `./scripts/check.sh --headless --sanitize` |
-| 22-05 T3 | ORC-03, ORC-04 | Settled paired evidence and a separately recorded independent audit disposition for every threat | `./scripts/check.sh --headless`, `./scripts/check.sh --headless --sanitize` |
+| 22-01 T1 | EXC-01, EXC-03 | `sh2nc_run_trapa_exceptions`: literal TRAPA frame/vector, alias case, handler marker, dispatch tick and refusal behavior | PASS in the plain and sanitized `sh2_noncontrol_contract` target |
+| 22-01 T2 | EXC-01 | `sh2nc_run_illegal_exceptions`: vector 4/6, saved PC, branch/control/trap slot cases, no forbidden slot effects | PASS in the plain and sanitized `sh2_noncontrol_contract` target |
+| 22-01 T3 | EXC-03 | `sh2nc_run_exception_refusals` and `sh2nc_run_scsp_tick_cap`: exact typed refusal, unchanged snapshots/bytes, repeated terminal result, max/max+1 and `UINT64_MAX` | PASS in the sanitized `sh2_noncontrol_contract` target |
+| 22-02 T1 | ISA-06 | `sh2nc_run_conditional_branches`: taken/false BT/S and BF/S across instruction boundaries, plus legacy refusal | PASS in the plain and sanitized contract target |
+| 22-02 T2 | ISA-06 | `sh2nc_run_register_branches`: literal branch/call/return targets, link values, source mutation and fetch-boundary behavior | PASS in the plain and sanitized contract target |
+| 22-02 T3 | ISA-06 | `sh2nc_run_pc_relative_slots` and `sh2nc_check_partition_equivalence`: target-relative MOV.W/MOV.L, bounded refusals and split/combined advances | PASS in the sanitized contract target |
+| 22-03 T1 | EXC-02, EXC-03 | `sh2nc_run_rte_cases`: trap/handler/RTE/slot/continuation, restored SR and separate first/second read refusals | PASS in the plain and sanitized contract target |
+| 22-03 T2 | EXC-04 | `sh2nc_run_interrupt_entry`, refusal, fault and waiting observations: injected entry, mask/range/health gates, sticky wait and public unavailability | PASS in the plain and sanitized contract target |
+| 22-03 T3 | ISA-06, EXC-04 | `sh2nc_run_interrupt_inhibit_cases`: delayed branches, false conditionals, transfer families, chaining, refusal, and release | PASS in the sanitized contract target |
+| 22-04 T1 | EXC-01, EXC-03 | `sh2nc_run_word_sweep`: every 16-bit word dispatched once; valid behavior, exact invalid/TRAPA vector and frame, guards, counters; separate decoder and profile 1–5 checks | PASS in plain and sanitized headless records: 53,752 valid + 11,784 invalid = 65,536; decoder and legacy checks passed |
+| 22-04 T2 | ORC-03 | Successful literal/manual assertions produce the exact canonical form list; `--report-forms` is consumed by the oracle builder | PASS: 142/142 forms in both generated reports; no missing semantic form |
+| 22-05 T1 | ORC-04 | `sh2_kernel_oracle` compares every admitted kernel against fresh sanitized host expectations; negative controls check wrong words and withheld results | PASS: all 8 kernels × 17 words; builder self-test reports 40 passing controls |
+| 22-05 T2 | ORC-03, ORC-04 | Trace is tied to consumed guest dispatches; report checks exact form/kernel sets, malformed/duplicate IDs and semantic inventory | PASS: 8 `KernelResultSetTests`, 40 builder controls, both oracle targets and reports |
+| 22-05 T3 | Phase security and final evidence | Independent launch review and threat audit; paired headless checks and report evidence | WARNING: plain suite PASS and sanitizer SH-2 targets PASS; full sanitizer wrapper has one unrelated graphics timeout, detailed below |
+
+The registered CTest target `sh2_noncontrol_contract` runs the above SH-2
+behavior cases from `main`; the separate `--report-forms` invocation runs the
+same literal semantic assertions before emitting JSON. Plan 22-05's
+`sh2_kernel_oracle` runs the comparison, trace, and report gates. The
+implementation and public API were not changed during this audit, and no new
+test file was needed because each planned behavior already has a failing
+behavioral assertion.
+
+### Recorded headless evidence and caveat
+
+- `./scripts/check.sh --headless` passed the 41-test headless allowlist. The
+  actual SH-2 contract and kernel-oracle entries passed in
+  `build/headless/Testing/Temporary/LastTest.log`.
+- Both build caches record `VS_ENABLE_APPKIT=OFF` and
+  `VS_ENABLE_NATIVE_TESTS=OFF`. `scripts/check.py` verifies the filtered CTest
+  registry against its literal allowlist and uses
+  `--fixture-exclude-any '.*'`; installed validators remain excluded.
+- `./scripts/check.sh --headless --sanitize` did **not** pass as an aggregate:
+  `original_graphics_game_contract` hit its existing child timeout at 10.12 s.
+  In that same run, `sh2_noncontrol_contract` passed (0.34 s) and
+  `sh2_kernel_oracle` passed (3.61 s), comparing all eight kernels and emitting
+  the 142-form report. The isolated graphics pass and the timeout are retained
+  in the existing Phase 22 deferred record and security audit. This audit did
+  not rerun the failed full sanitizer suite or change its timeout.
+
+The aggregate sanitizer caveat is outside Phase 22's SH-2 behavior targets;
+the requirement map is Nyquist-complete because each in-scope behavior target
+passed. It is not evidence that the full sanitizer suite is green.
 
 ## Multi-source coverage audit
 
@@ -129,10 +158,23 @@ verification substitutes for a contract or kernel observation.
 
 ## Validation Sign-Off
 
-- [ ] Every plan task maps to an automated check or an explicit Wave 0 dependency.
-- [ ] Sampling continuity has no three consecutive tasks without automated verification.
-- [ ] The exact fixture-free headless selection is inspected before execution.
-- [ ] No native or hardware behavior is claimed.
-- [ ] `nyquist_compliant: true` is set only after the independent audit.
+- [x] Every plan task maps to an automated check or an explicit Wave 0 dependency.
+- [x] Sampling continuity has no three consecutive tasks without automated verification.
+- [x] The check path validates the literal fixture-free headless selection before execution.
+- [x] No native or hardware behavior is claimed.
+- [x] Independent security and launch-safety dispositions are recorded in `22-SECURITY.md`.
 
-**Approval:** pending planning and execution.
+**Audit result:** Nyquist-compliant for Phase 22 requirements. All in-scope SH-2
+contract and kernel-oracle targets passed in the recorded plain and sanitized
+runs. The sanitized aggregate remains warning-only because the unrelated
+`original_graphics_game_contract` child exceeded its existing 10-second limit;
+see “Recorded headless evidence and caveat.” No new tests or implementation
+changes were needed, and no user action is required for this phase validation.
+
+## Validation Audit 2026-12-05
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
