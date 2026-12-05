@@ -2322,6 +2322,194 @@ done:
     return passed;
 }
 
+static int sh2nc_run_rte_fixture(const sh2nc_rte_fixture *fixture)
+{
+    const uint32_t stack = UINT32_C(0x06001000);
+    const uint32_t handler = SH2NC_BASE + UINT32_C(0x40);
+    const uint32_t target = SH2NC_BASE + UINT32_C(2);
+    uint8_t image[UINT8_C(0x60)] = {0};
+    uint8_t frame_before[8];
+    vs_instance *split = NULL;
+    vs_instance *combined = NULL;
+    vs_cpu *cpu;
+    vs_advance_result result = {0}, combined_result = {0};
+    uint64_t split_ticks = 0U;
+    uint64_t split_instructions = 0U;
+    int passed = 0;
+
+    image[0] = UINT8_C(0xc3); image[1] = UINT8_C(0x05); /* TRAPA #5 */
+    image[2] = UINT8_C(0xe4); image[3] = UINT8_C(0x5a); /* restored target marker */
+    image[UINT8_C(0x40)] = UINT8_C(0x41); image[UINT8_C(0x41)] = UINT8_C(0x0e);
+    image[UINT8_C(0x42)] = UINT8_C(0x00); image[UINT8_C(0x43)] = UINT8_C(0x2b);
+    image[UINT8_C(0x44)] = (uint8_t)(fixture->slot_opcode >> 8U);
+    image[UINT8_C(0x45)] = (uint8_t)fixture->slot_opcode;
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &split) != VS_OK || split == NULL ||
+        vs_instance_load_direct(split, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s setup failed\n", fixture->name);
+        goto done;
+    }
+    cpu = &split->cpus[0];
+    cpu->registers[1] = UINT32_C(0x000003f3); /* Handler changes T before RTE. */
+    cpu->registers[fixture->slot_destination] = UINT32_C(0xdeadbeef);
+    cpu->registers[4] = UINT32_C(0xdeadbeef);
+    cpu->registers[15] = stack;
+    cpu->sr = UINT32_C(0x000003f2);
+    cpu->vbr = SH2NC_BASE + UINT32_C(0x100);
+    sh2nc_store_u32(split, cpu->vbr + UINT32_C(0x14), handler);
+
+    if (vs_instance_advance(split, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(fixture->name, "TRAPA handler PC", cpu->pc, handler) ||
+        !sh2nc_equal_u32(fixture->name, "TRAPA frame SP", cpu->registers[15],
+                         stack - UINT32_C(8))) {
+        goto done;
+    }
+    split_ticks += result.consumed_ticks;
+    split_instructions += result.consumed_instructions;
+    if (fixture->frame_sr != UINT32_C(0x000003f2)) {
+        sh2nc_store_u32(split, stack - UINT32_C(4), fixture->frame_sr);
+    }
+    (void)memcpy(frame_before,
+                 split->direct_load_ram + (stack - SH2NC_MEMORY_BASE - UINT32_C(8)),
+                 sizeof frame_before);
+    if (!sh2nc_clone_profile6_guest(split, &combined)) goto done;
+    combined->diagnostic_ticks = split->diagnostic_ticks;
+    combined->instructions = split->instructions;
+
+    if (vs_instance_advance(combined, UINT64_C(4), &combined_result) != VS_OK ||
+        !sh2nc_equal_u32(fixture->name, "combined RTE fault", (uint32_t)combined_result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_equal_result_u64(fixture->name, "combined RTE ticks",
+                                combined_result.consumed_ticks, UINT64_C(4))) {
+        goto done;
+    }
+    for (size_t stage = 0U; stage < 4U; ++stage) {
+        result = (vs_advance_result){0};
+        if (vs_instance_advance(split, UINT64_C(1), &result) != VS_OK ||
+            !sh2nc_equal_u32(fixture->name, "split instruction fault",
+                             (uint32_t)result.fault_kind, (uint32_t)VS_GUEST_FAULT_NONE) ||
+            !sh2nc_equal_result_u64(fixture->name, "split instruction ticks",
+                                    result.consumed_ticks, UINT64_C(1))) {
+            goto done;
+        }
+        split_ticks += result.consumed_ticks;
+        split_instructions += result.consumed_instructions;
+        if (stage == 0U &&
+            !sh2nc_equal_u32(fixture->name, "handler SR changed before RTE", cpu->sr,
+                             UINT32_C(0x000003f3))) {
+            goto done;
+        }
+        if (stage == 1U &&
+            (!sh2nc_equal_u32(fixture->name, "RTE restores masked SR", cpu->sr,
+                              fixture->expected_sr) ||
+             !sh2nc_equal_u32(fixture->name, "RTE restores R15", cpu->registers[15], stack) ||
+             !sh2nc_equal_u32(fixture->name, "RTE leaves physical slot PC", cpu->pc,
+                              handler + UINT32_C(4)) ||
+             !sh2nc_equal_u32(fixture->name, "RTE latches return target", cpu->delay_target,
+                              target) ||
+             !sh2nc_equal_u32(fixture->name, "RTE latches return slot", cpu->delay_pending,
+                              UINT32_C(1)))) {
+            goto done;
+        }
+        if (stage == 2U &&
+            (!sh2nc_equal_u32(fixture->name, "return slot observes restored state",
+                              cpu->registers[fixture->slot_destination],
+                              fixture->expected_slot_value) ||
+             !sh2nc_equal_u32(fixture->name, "return target commits after slot", cpu->pc,
+                              target) ||
+             !sh2nc_equal_u32(fixture->name, "return slot clears pending state",
+                              cpu->delay_pending, UINT32_C(0)))) {
+            goto done;
+        }
+        if (stage == 3U &&
+            (!sh2nc_equal_u32(fixture->name, "restored target instruction marker",
+                              cpu->registers[4], UINT32_C(0x5a)) ||
+             !sh2nc_equal_u32(fixture->name, "restored target successor PC", cpu->pc,
+                              target + UINT32_C(2)))) {
+            goto done;
+        }
+    }
+    if (memcmp(frame_before,
+               split->direct_load_ram + (stack - SH2NC_MEMORY_BASE - UINT32_C(8)),
+               sizeof frame_before) != 0 ||
+        !sh2nc_check_partition_equivalence(fixture->name, combined, &combined_result, split,
+                                           &result, split_ticks - UINT64_C(1),
+                                           split_instructions - UINT64_C(1))) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (split != NULL && vs_instance_destroy(&split) != VS_OK) passed = 0;
+    if (combined != NULL && vs_instance_destroy(&combined) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_rte_refusal(const char *name, uint32_t stack_pointer,
+                                 uint32_t expected_fault_address)
+{
+    const uint8_t image[] = {UINT8_C(0x00), UINT8_C(0x2b), UINT8_C(0x00), UINT8_C(0x09)};
+    vs_instance *instance = NULL;
+    vs_cpu *cpu;
+    vs_advance_result result = {0}, repeated = {0};
+    sh2nc_architecture before;
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s setup failed\n", name);
+        goto done;
+    }
+    cpu = &instance->cpus[0];
+    cpu->registers[15] = stack_pointer;
+    cpu->pc = SH2NC_BASE;
+    cpu->sr = UINT32_C(0x000003f2);
+    cpu->delay_target = UINT32_C(0x06001234);
+    if (stack_pointer == UINT32_C(0x060ffffc)) {
+        sh2nc_store_u32(instance, stack_pointer, SH2NC_BASE + UINT32_C(0x40));
+    }
+    sh2nc_capture_architecture(cpu, &before);
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(name, "RTE refusal stop", (uint32_t)result.stop_reason,
+                         (uint32_t)VS_ADVANCE_STOP_GUEST_FAULT) ||
+        !sh2nc_equal_u32(name, "RTE refusal kind", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_DATA_RANGE) ||
+        !sh2nc_equal_u32(name, "RTE refusal PC", result.fault_pc, SH2NC_BASE) ||
+        !sh2nc_equal_u32(name, "RTE refusal opcode", result.fault_opcode,
+                         UINT32_C(0x002b)) ||
+        !sh2nc_equal_u32(name, "RTE refusal address", result.fault_address,
+                         expected_fault_address) ||
+        !sh2nc_equal_result_u64(name, "RTE refusal dispatch tick", result.consumed_ticks,
+                                UINT64_C(1)) ||
+        !sh2nc_check_architecture(name, cpu, &before)) {
+        goto done;
+    }
+    if (vs_instance_advance(instance, UINT64_C(1), &repeated) != VS_OK ||
+        !sh2nc_equal_u32(name, "RTE refusal remains terminal", (uint32_t)repeated.stop_reason,
+                         (uint32_t)VS_ADVANCE_STOP_GUEST_FAULT) ||
+        !sh2nc_equal_result_u64(name, "RTE refusal repeat tick", repeated.consumed_ticks,
+                                UINT64_C(0)) ||
+        !sh2nc_equal_u32(name, "RTE refusal repeat address", repeated.fault_address,
+                         expected_fault_address) ||
+        !sh2nc_check_architecture(name, cpu, &before)) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_rte_cases(void)
+{
+    for (size_t index = 0U; index < sizeof sh2nc_rte_fixtures / sizeof sh2nc_rte_fixtures[0];
+         ++index) {
+        if (!sh2nc_run_rte_fixture(&sh2nc_rte_fixtures[index])) return 0;
+    }
+    return sh2nc_run_rte_refusal("RTE first stack read refusal", UINT32_C(0x06100000),
+                                 UINT32_C(0x06100000)) &&
+           sh2nc_run_rte_refusal("RTE second stack read refusal", UINT32_C(0x060ffffc),
+                                 UINT32_C(0x06100000));
+}
+
 int main(void)
 {
     if (!sh2nc_check_alu_decode_expectations()) return 1;
@@ -2373,6 +2561,7 @@ int main(void)
     if (!sh2nc_run_sr_readback_sequences()) return 1;
     if (!sh2nc_lifecycle_defaults()) return 1;
     if (!sh2nc_run_trapa_exceptions()) return 1;
+    if (!sh2nc_run_rte_cases()) return 1;
     if (!sh2nc_run_illegal_exceptions()) return 1;
     if (!sh2nc_run_exception_refusals()) return 1;
     if (!sh2nc_run_scsp_tick_cap()) return 1;

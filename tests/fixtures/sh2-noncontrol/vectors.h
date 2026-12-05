@@ -75,6 +75,25 @@ typedef struct {
     uint32_t expected_slot_sr;
 } sh2nc_conditional_branch_fixture;
 
+typedef struct {
+    const char *name;
+    uint32_t frame_sr;
+    uint32_t expected_sr;
+    uint16_t slot_opcode;
+    uint8_t slot_destination;
+    uint32_t expected_slot_value;
+} sh2nc_rte_fixture;
+
+/* RTE returns through the restored-PC delay slot. The second case deliberately
+ * puts reserved bits in the saved frame word to check the profile's SR mask. */
+static const sh2nc_rte_fixture sh2nc_rte_fixtures[] = {
+    { "TRAPA/RTE restores saved SR through STC in the slot", UINT32_C(0x000003f2),
+      UINT32_C(0x000003f2), UINT16_C(0x0202), 2U, UINT32_C(0x000003f2) },
+    { "RTE masks reserved bits in saved SR through MOVT in the slot",
+      UINT32_C(0xfffffcf3), UINT32_C(0x000000f3), UINT16_C(0x0329), 3U,
+      UINT32_C(1) }
+};
+
 /* Literal, manual-sourced BT/BF and BT/S/BF/S observations. The taken/false
  * policy for the delayed forms is the owner-selected Phase 22 profile model. */
 static const sh2nc_conditional_branch_fixture sh2nc_conditional_branch_fixtures[] = {
