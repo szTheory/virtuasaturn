@@ -697,6 +697,77 @@ done:
     return passed;
 }
 
+static int sh2nc_clone_profile6_guest(const vs_instance *source, vs_instance **out)
+{
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, out) != VS_OK || *out == NULL) return 0;
+    (void)memcpy((*out)->direct_load_ram, source->direct_load_ram,
+                 sizeof source->direct_load_ram);
+    (void)memcpy((*out)->cpus, source->cpus, sizeof source->cpus);
+    (*out)->image_loaded = source->image_loaded;
+    return 1;
+}
+
+static int sh2nc_check_partition_equivalence(const char *name, const vs_instance *combined,
+                                             const vs_advance_result *combined_result,
+                                             const vs_instance *split,
+                                             const vs_advance_result *split_result,
+                                             uint64_t split_ticks,
+                                             uint64_t split_instructions)
+{
+    sh2nc_architecture expected;
+
+    sh2nc_capture_architecture(&combined->cpus[0], &expected);
+    if (!sh2nc_check_architecture(name, &split->cpus[0], &expected) ||
+        memcmp(combined->direct_load_ram, split->direct_load_ram,
+               sizeof combined->direct_load_ram) != 0 ||
+        !sh2nc_equal_u32(name, "terminal reason", (uint32_t)split_result->stop_reason,
+                         (uint32_t)combined_result->stop_reason) ||
+        !sh2nc_equal_u32(name, "terminal fault", (uint32_t)split_result->fault_kind,
+                         (uint32_t)combined_result->fault_kind) ||
+        !sh2nc_equal_u32(name, "fault PC valid", split_result->fault_pc_valid,
+                         combined_result->fault_pc_valid) ||
+        !sh2nc_equal_u32(name, "fault PC", split_result->fault_pc,
+                         combined_result->fault_pc) ||
+        !sh2nc_equal_u32(name, "fault opcode valid", split_result->fault_opcode_valid,
+                         combined_result->fault_opcode_valid) ||
+        !sh2nc_equal_u32(name, "fault opcode", split_result->fault_opcode,
+                         combined_result->fault_opcode) ||
+        !sh2nc_equal_u32(name, "fault address valid", split_result->fault_address_valid,
+                         combined_result->fault_address_valid) ||
+        !sh2nc_equal_u32(name, "fault address", split_result->fault_address,
+                         combined_result->fault_address) ||
+        !sh2nc_equal_result_u64(name, "summed consumed ticks", split_ticks,
+                                combined_result->consumed_ticks) ||
+        !sh2nc_equal_result_u64(name, "summed consumed instructions", split_instructions,
+                                combined_result->consumed_instructions) ||
+        !sh2nc_equal_result_u64(name, "total ticks", split_result->total_ticks,
+                                combined_result->total_ticks) ||
+        !sh2nc_equal_result_u64(name, "total instructions", split_result->total_instructions,
+                                combined_result->total_instructions)) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s combined/split semantic state differs\n",
+                      name);
+        return 0;
+    }
+    return 1;
+}
+
+static int sh2nc_run_zero_budget(vs_instance *instance, const char *name)
+{
+    vs_advance_result result = {0};
+    if (vs_instance_advance(instance, UINT64_C(0), &result) != VS_OK ||
+        !sh2nc_equal_result_u64(name, "zero-budget consumed ticks", result.consumed_ticks,
+                                UINT64_C(0)) ||
+        !sh2nc_equal_result_u64(name, "zero-budget consumed instructions",
+                                result.consumed_instructions, UINT64_C(0)) ||
+        !sh2nc_equal_result_u64(name, "zero-budget total ticks", result.total_ticks,
+                                instance->diagnostic_ticks) ||
+        !sh2nc_equal_result_u64(name, "zero-budget total instructions",
+                                result.total_instructions, instance->instructions)) {
+        return 0;
+    }
+    return 1;
+}
+
 static int sh2nc_run_delayed_conditional_branch(
     const sh2nc_conditional_branch_fixture *fixture)
 {
@@ -705,7 +776,11 @@ static int sh2nc_run_delayed_conditional_branch(
     const uint32_t vector_base = SH2NC_BASE + UINT32_C(0x100);
     const uint32_t stack = SH2NC_BASE + UINT32_C(0x300);
     vs_instance *instance = NULL;
+    vs_instance *combined = NULL;
     vs_advance_result result = {0};
+    vs_advance_result combined_result = {0};
+    uint64_t split_ticks = 0U;
+    uint64_t split_instructions = 0U;
     int passed = 0;
 
     if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
@@ -730,7 +805,16 @@ static int sh2nc_run_delayed_conditional_branch(
     instance->cpus[0].vbr = vector_base;
     instance->cpus[0].registers[15] = stack;
 
-    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+    if (!sh2nc_clone_profile6_guest(instance, &combined) ||
+        vs_instance_advance(combined, UINT64_C(3), &combined_result) != VS_OK ||
+        !sh2nc_run_zero_budget(instance, fixture->name)) {
+        goto done;
+    }
+
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) goto done;
+    split_ticks += result.consumed_ticks;
+    split_instructions += result.consumed_instructions;
+    if (
         !sh2nc_equal_result_u64(fixture->name, "first consumed tick", result.consumed_ticks,
                                 UINT64_C(1)) ||
         !sh2nc_equal_result_u64(fixture->name, "first consumed instruction",
@@ -747,7 +831,11 @@ static int sh2nc_run_delayed_conditional_branch(
         goto done;
     }
     result = (vs_advance_result){0};
-    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+    if (!sh2nc_run_zero_budget(instance, fixture->name) ||
+        vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) goto done;
+    split_ticks += result.consumed_ticks;
+    split_instructions += result.consumed_instructions;
+    if (
         !sh2nc_equal_u32(fixture->name, "second fault", (uint32_t)result.fault_kind,
                          (uint32_t)VS_GUEST_FAULT_NONE)) {
         goto done;
@@ -772,14 +860,22 @@ static int sh2nc_run_delayed_conditional_branch(
         goto done;
     }
     result = (vs_advance_result){0};
-    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) goto done;
+    split_ticks += result.consumed_ticks;
+    split_instructions += result.consumed_instructions;
+    if (
         !sh2nc_equal_u32(fixture->name, "next effect", instance->cpus[0].registers[0],
                          UINT32_C(0x5a))) {
+        goto done;
+    }
+    if (!sh2nc_check_partition_equivalence(fixture->name, combined, &combined_result, instance,
+                                           &result, split_ticks, split_instructions)) {
         goto done;
     }
     passed = 1;
 done:
     if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    if (combined != NULL && vs_instance_destroy(&combined) != VS_OK) passed = 0;
     return passed;
 }
 
@@ -788,7 +884,11 @@ static int sh2nc_run_ordinary_conditional_branch(
 {
     uint8_t image[UINT8_C(0x20)] = {0};
     vs_instance *instance = NULL;
+    vs_instance *combined = NULL;
     vs_advance_result result = {0};
+    vs_advance_result combined_result = {0};
+    uint64_t split_ticks = 0U;
+    uint64_t split_instructions = 0U;
     int passed = 0;
 
     if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
@@ -805,7 +905,15 @@ static int sh2nc_run_ordinary_conditional_branch(
     sh2nc_store_u16(instance, SH2NC_BASE + fixture->target_offset, UINT16_C(0xe05a));
     instance->cpus[0].pc = SH2NC_BASE;
     instance->cpus[0].sr = fixture->initial_sr;
-    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+    if (!sh2nc_clone_profile6_guest(instance, &combined) ||
+        vs_instance_advance(combined, UINT64_C(2), &combined_result) != VS_OK ||
+        !sh2nc_run_zero_budget(instance, fixture->name) ||
+        vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) {
+        goto done;
+    }
+    split_ticks += result.consumed_ticks;
+    split_instructions += result.consumed_instructions;
+    if (
         !sh2nc_equal_u32(fixture->name, "first PC", instance->cpus[0].pc,
                          SH2NC_BASE + fixture->first_pc_offset) ||
         !sh2nc_equal_u32(fixture->name, "no delayed slot", instance->cpus[0].delay_pending,
@@ -815,7 +923,10 @@ static int sh2nc_run_ordinary_conditional_branch(
         goto done;
     }
     result = (vs_advance_result){0};
-    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) goto done;
+    if (!sh2nc_run_zero_budget(instance, fixture->name) ||
+        vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) goto done;
+    split_ticks += result.consumed_ticks;
+    split_instructions += result.consumed_instructions;
     if (fixture->taken != UINT32_C(0)) {
         if (!sh2nc_equal_u32(fixture->name, "target marker", instance->cpus[0].registers[0],
                              UINT32_C(0x5a))) goto done;
@@ -825,9 +936,14 @@ static int sh2nc_run_ordinary_conditional_branch(
                                 instance->cpus[0].pc, SH2NC_BASE + UINT32_C(4))) {
         goto done;
     }
+    if (!sh2nc_check_partition_equivalence(fixture->name, combined, &combined_result, instance,
+                                           &result, split_ticks, split_instructions)) {
+        goto done;
+    }
     passed = 1;
 done:
     if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    if (combined != NULL && vs_instance_destroy(&combined) != VS_OK) passed = 0;
     return passed;
 }
 
@@ -885,7 +1001,11 @@ static int sh2nc_run_branch_fixture(const sh2nc_branch_fixture *fixture)
     uint8_t image[UINT8_C(0x80)] = {0};
     const uint32_t issue_pc = SH2NC_BASE + fixture->issue_offset;
     vs_instance *instance = NULL;
+    vs_instance *combined = NULL;
     vs_advance_result result = {0};
+    vs_advance_result combined_result = {0};
+    uint64_t split_ticks = 0U;
+    uint64_t split_instructions = 0U;
     int passed = 0;
 
     if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
@@ -908,7 +1028,15 @@ static int sh2nc_run_branch_fixture(const sh2nc_branch_fixture *fixture)
         instance->cpus[0].registers[fixture->source_register] = fixture->initial_source;
     }
 
-    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+    if (!sh2nc_clone_profile6_guest(instance, &combined) ||
+        vs_instance_advance(combined, UINT64_C(3), &combined_result) != VS_OK ||
+        !sh2nc_run_zero_budget(instance, fixture->name) ||
+        vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) {
+        goto done;
+    }
+    split_ticks += result.consumed_ticks;
+    split_instructions += result.consumed_instructions;
+    if (
         !sh2nc_equal_u32(fixture->name, "first fault", (uint32_t)result.fault_kind,
                          (uint32_t)VS_GUEST_FAULT_NONE) ||
         !sh2nc_equal_result_u64(fixture->name, "first instruction", result.consumed_instructions,
@@ -931,7 +1059,11 @@ static int sh2nc_run_branch_fixture(const sh2nc_branch_fixture *fixture)
     }
 
     result = (vs_advance_result){0};
-    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+    if (!sh2nc_run_zero_budget(instance, fixture->name) ||
+        vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) goto done;
+    split_ticks += result.consumed_ticks;
+    split_instructions += result.consumed_instructions;
+    if (
         !sh2nc_equal_u32(fixture->name, "slot fault", (uint32_t)result.fault_kind,
                          (uint32_t)VS_GUEST_FAULT_NONE) ||
         !sh2nc_equal_u32(fixture->name, "target after slot", instance->cpus[0].pc,
@@ -951,16 +1083,25 @@ static int sh2nc_run_branch_fixture(const sh2nc_branch_fixture *fixture)
         goto done;
     }
     result = (vs_advance_result){0};
-    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+    if (!sh2nc_run_zero_budget(instance, fixture->name) ||
+        vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) goto done;
+    split_ticks += result.consumed_ticks;
+    split_instructions += result.consumed_instructions;
+    if (
         !sh2nc_equal_u32(fixture->name, "target effect R0", instance->cpus[0].registers[0],
                          UINT32_C(0x5a)) ||
         !sh2nc_equal_u32(fixture->name, "target effect PC", instance->cpus[0].pc,
                          SH2NC_BASE + fixture->target_offset + UINT32_C(2))) {
         goto done;
     }
+    if (!sh2nc_check_partition_equivalence(fixture->name, combined, &combined_result, instance,
+                                           &result, split_ticks, split_instructions)) {
+        goto done;
+    }
     passed = 1;
 done:
     if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    if (combined != NULL && vs_instance_destroy(&combined) != VS_OK) passed = 0;
     return passed;
 }
 
@@ -969,7 +1110,11 @@ static int sh2nc_run_branch_latch_fixture(const sh2nc_branch_latch_fixture *fixt
     uint8_t image[UINT8_C(0x40)] = {0};
     const uint32_t issue_pc = SH2NC_BASE + fixture->issue_offset;
     vs_instance *instance = NULL;
+    vs_instance *combined = NULL;
     vs_advance_result result = {0};
+    vs_advance_result combined_result = {0};
+    uint64_t split_ticks = 0U;
+    uint64_t split_instructions = 0U;
     int passed = 0;
 
     if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
@@ -988,7 +1133,15 @@ static int sh2nc_run_branch_latch_fixture(const sh2nc_branch_latch_fixture *fixt
     if (fixture->source_register != SH2NC_NO_REGISTER) {
         instance->cpus[0].registers[fixture->source_register] = fixture->source_value;
     }
-    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+    if (!sh2nc_clone_profile6_guest(instance, &combined) ||
+        vs_instance_advance(combined, UINT64_C(1), &combined_result) != VS_OK ||
+        !sh2nc_run_zero_budget(instance, fixture->name) ||
+        vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) {
+        goto done;
+    }
+    split_ticks += result.consumed_ticks;
+    split_instructions += result.consumed_instructions;
+    if (
         !sh2nc_equal_u32(fixture->name, "fault", (uint32_t)result.fault_kind,
                          (uint32_t)VS_GUEST_FAULT_NONE) ||
         !sh2nc_equal_u32(fixture->name, "slot PC", instance->cpus[0].pc,
@@ -1001,9 +1154,14 @@ static int sh2nc_run_branch_latch_fixture(const sh2nc_branch_latch_fixture *fixt
                          fixture->expected_pr)) {
         goto done;
     }
+    if (!sh2nc_check_partition_equivalence(fixture->name, combined, &combined_result, instance,
+                                           &result, split_ticks, split_instructions)) {
+        goto done;
+    }
     passed = 1;
 done:
     if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    if (combined != NULL && vs_instance_destroy(&combined) != VS_OK) passed = 0;
     return passed;
 }
 
@@ -1064,6 +1222,229 @@ static int sh2nc_run_register_branches(void)
                                           "JMP misaligned target") &&
            sh2nc_run_branch_fetch_refusal(UINT32_C(0x08000000), VS_GUEST_FAULT_FETCH_RANGE,
                                           "JMP unmapped target");
+}
+
+static void sh2nc_store_fixture_value(vs_instance *instance, uint32_t address, uint32_t width,
+                                      uint32_t value)
+{
+    if (width == UINT32_C(2)) sh2nc_store_u16(instance, address, (uint16_t)value);
+    else sh2nc_store_u32(instance, address, value);
+}
+
+static int sh2nc_run_pc_relative_slot_fixture(const sh2nc_pc_slot_fixture *fixture)
+{
+    uint8_t image[UINT8_C(0x80)] = {0};
+    const uint32_t target = SH2NC_BASE + fixture->target_offset;
+    const uint32_t slot_pc = SH2NC_BASE + UINT32_C(2);
+    vs_instance *instance = NULL;
+    vs_instance *combined = NULL;
+    vs_advance_result result = {0};
+    vs_advance_result combined_result = {0};
+    uint64_t split_ticks = 0U;
+    uint64_t split_instructions = 0U;
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s setup failed\n", fixture->name);
+        goto done;
+    }
+    if ((uint32_t)vs_sh2_decode(fixture->opcode).form != (uint32_t)fixture->form) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s fixture decode mismatch\n", fixture->name);
+        goto done;
+    }
+    sh2nc_store_u16(instance, SH2NC_BASE, UINT16_C(0x432b)); /* JMP @R3 */
+    sh2nc_store_fixture_value(instance, SH2NC_BASE + fixture->ordinary_base_decoy_offset,
+                              fixture->data_width, fixture->ordinary_base_decoy_value);
+    sh2nc_store_fixture_value(instance, SH2NC_BASE + fixture->data_address_offset,
+                              fixture->data_width, fixture->data_value);
+    sh2nc_store_u16(instance, slot_pc, fixture->opcode);
+    instance->cpus[0].pc = SH2NC_BASE;
+    instance->cpus[0].sr = UINT32_C(0x000003f2);
+    instance->cpus[0].registers[3] = target;
+    instance->cpus[0].registers[fixture->destination_register] = UINT32_C(0xdeadbeef);
+
+    if (!sh2nc_clone_profile6_guest(instance, &combined) ||
+        vs_instance_advance(combined, UINT64_C(2), &combined_result) != VS_OK ||
+        !sh2nc_run_zero_budget(instance, fixture->name) ||
+        vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) {
+        goto done;
+    }
+    split_ticks += result.consumed_ticks;
+    split_instructions += result.consumed_instructions;
+    if (!sh2nc_equal_u32(fixture->name, "branch PC", instance->cpus[0].pc,
+                         SH2NC_BASE + UINT32_C(2)) ||
+        !sh2nc_equal_u32(fixture->name, "branch target", instance->cpus[0].delay_target, target) ||
+        !sh2nc_equal_u32(fixture->name, "branch pending", instance->cpus[0].delay_pending,
+                         UINT32_C(1))) {
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (!sh2nc_run_zero_budget(instance, fixture->name) ||
+        vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) goto done;
+    split_ticks += result.consumed_ticks;
+    split_instructions += result.consumed_instructions;
+    if (!sh2nc_equal_u32(fixture->name, "slot fault", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_equal_u32(fixture->name, "target-derived value",
+                         instance->cpus[0].registers[fixture->destination_register],
+                         fixture->expected_value) ||
+        !sh2nc_equal_u32(fixture->name, "committed target", instance->cpus[0].pc, target) ||
+        !sh2nc_equal_u32(fixture->name, "cleared pending", instance->cpus[0].delay_pending,
+                         UINT32_C(0))) {
+        goto done;
+    }
+    if (!sh2nc_check_partition_equivalence(fixture->name, combined, &combined_result, instance,
+                                           &result, split_ticks, split_instructions)) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    if (combined != NULL && vs_instance_destroy(&combined) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_pc_relative_slot_refusal(uint32_t target, uint16_t opcode,
+                                              uint32_t destination_register,
+                                              uint32_t fault_address, const char *name)
+{
+    uint8_t image[UINT8_C(0x10)] = {0};
+    const uint32_t slot_pc = SH2NC_BASE + UINT32_C(2);
+    vs_instance *instance = NULL;
+    vs_instance *combined = NULL;
+    vs_advance_result result = {0};
+    vs_advance_result combined_result = {0};
+    sh2nc_architecture before_slot;
+    uint64_t split_ticks = 0U;
+    uint64_t split_instructions = 0U;
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s setup failed\n", name);
+        goto done;
+    }
+    sh2nc_store_u16(instance, SH2NC_BASE, UINT16_C(0x432b)); /* JMP @R3 */
+    sh2nc_store_u16(instance, slot_pc, opcode);
+    instance->cpus[0].registers[3] = target;
+    instance->cpus[0].registers[destination_register] = UINT32_C(0xdeadbeef);
+    if (!sh2nc_clone_profile6_guest(instance, &combined) ||
+        vs_instance_advance(combined, UINT64_C(2), &combined_result) != VS_OK ||
+        !sh2nc_run_zero_budget(instance, name) ||
+        vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) {
+        goto done;
+    }
+    split_ticks += result.consumed_ticks;
+    split_instructions += result.consumed_instructions;
+    if (!sh2nc_equal_u32(name, "branch latches refusal slot", instance->cpus[0].delay_pending,
+                         UINT32_C(1)) ||
+        !sh2nc_equal_u32(name, "slot PC", instance->cpus[0].pc, slot_pc)) {
+        goto done;
+    }
+    sh2nc_capture_architecture(&instance->cpus[0], &before_slot);
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) goto done;
+    split_ticks += result.consumed_ticks;
+    split_instructions += result.consumed_instructions;
+    if (!sh2nc_equal_u32(name, "target-derived refusal", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_DATA_RANGE) ||
+        !sh2nc_equal_u32(name, "fault PC", result.fault_pc, slot_pc) ||
+        !sh2nc_equal_u32(name, "fault address", result.fault_address, fault_address) ||
+        !sh2nc_equal_u32(name, "refused load preserves CPU", instance->cpus[0].pc, before_slot.pc) ||
+        !sh2nc_equal_u32(name, "refused load preserves destination",
+                         instance->cpus[0].registers[destination_register], UINT32_C(0xdeadbeef)) ||
+        !sh2nc_check_architecture(name, &instance->cpus[0], &before_slot)) {
+        goto done;
+    }
+    if (!sh2nc_check_partition_equivalence(name, combined, &combined_result, instance, &result,
+                                           split_ticks, split_instructions)) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    if (combined != NULL && vs_instance_destroy(&combined) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_slot_sleep(void)
+{
+    uint8_t image[UINT8_C(0x60)] = {0};
+    const uint32_t target = SH2NC_BASE + UINT32_C(0x40);
+    vs_instance *instance = NULL;
+    vs_instance *combined = NULL;
+    vs_advance_result result = {0};
+    vs_advance_result combined_result = {0};
+    uint64_t split_ticks = 0U;
+    uint64_t split_instructions = 0U;
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fputs("sh2_noncontrol_contract: SLEEP slot setup failed\n", stderr);
+        goto done;
+    }
+    sh2nc_store_u16(instance, SH2NC_BASE, UINT16_C(0x432b)); /* JMP @R3 */
+    sh2nc_store_u16(instance, SH2NC_BASE + UINT32_C(2), UINT16_C(0x001b)); /* SLEEP */
+    instance->cpus[0].registers[3] = target;
+    if (!sh2nc_clone_profile6_guest(instance, &combined) ||
+        vs_instance_advance(combined, UINT64_C(3), &combined_result) != VS_OK ||
+        !sh2nc_run_zero_budget(instance, "SLEEP in a branch slot") ||
+        vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) {
+        goto done;
+    }
+    split_ticks += result.consumed_ticks;
+    split_instructions += result.consumed_instructions;
+    result = (vs_advance_result){0};
+    if (!sh2nc_run_zero_budget(instance, "SLEEP in a branch slot") ||
+        vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) goto done;
+    split_ticks += result.consumed_ticks;
+    split_instructions += result.consumed_instructions;
+    if (!sh2nc_equal_u32("SLEEP in a branch slot", "committed target PC",
+                         instance->cpus[0].pc, target) ||
+        !sh2nc_equal_u32("SLEEP in a branch slot", "sticky wait",
+                         instance->cpus[0].waiting_for_interrupt, UINT32_C(1)) ||
+        !sh2nc_equal_u32("SLEEP in a branch slot", "cleared branch state",
+                         instance->cpus[0].delay_pending, UINT32_C(0))) {
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("SLEEP remains waiting", "terminal reason",
+                         (uint32_t)result.stop_reason,
+                         (uint32_t)VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT) ||
+        !sh2nc_equal_result_u64("SLEEP remains waiting", "no consumed tick",
+                                result.consumed_ticks, UINT64_C(0)) ||
+        !sh2nc_equal_u32("SLEEP remains waiting", "PC unchanged", instance->cpus[0].pc,
+                         target)) {
+        goto done;
+    }
+    if (!sh2nc_check_partition_equivalence("SLEEP in a branch slot", combined,
+                                           &combined_result, instance, &result, split_ticks,
+                                           split_instructions)) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    if (combined != NULL && vs_instance_destroy(&combined) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_pc_relative_slots(void)
+{
+    for (size_t index = 0U;
+         index < sizeof sh2nc_pc_slot_fixtures / sizeof sh2nc_pc_slot_fixtures[0]; ++index) {
+        if (!sh2nc_run_pc_relative_slot_fixture(&sh2nc_pc_slot_fixtures[index])) return 0;
+    }
+    if (!sh2nc_run_pc_relative_slot_refusal(UINT32_C(0x060ffe04), UINT16_C(0x91ff),
+                                             UINT32_C(1), UINT32_C(0x06100004),
+                                             "slot MOV.W target read range")) return 0;
+    if (!sh2nc_run_pc_relative_slot_refusal(UINT32_C(0x060ffc04), UINT16_C(0xd2ff),
+                                             UINT32_C(2), UINT32_C(0x06100000),
+                                             "slot MOV.L target read range")) return 0;
+    return sh2nc_run_slot_sleep();
 }
 
 static int sh2nc_append_instruction(uint16_t *words, size_t capacity, size_t *count,
@@ -1985,7 +2366,7 @@ int main(void)
                                     UINT32_C(0x000003f2), UINT32_C(0x000003f2),
                                     VS_GUEST_FAULT_NONE) ||
         !sh2nc_run_smpc_sf_rmw() || !sh2nc_run_conditional_branches() ||
-        !sh2nc_run_register_branches()) {
+        !sh2nc_run_register_branches() || !sh2nc_run_pc_relative_slots()) {
         return 1;
     }
     if (!sh2nc_run_division_sequences()) return 1;

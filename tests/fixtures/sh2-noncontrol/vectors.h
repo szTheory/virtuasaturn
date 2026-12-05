@@ -184,6 +184,46 @@ static const sh2nc_branch_latch_fixture sh2nc_branch_latch_fixtures[] = {
       UINT32_C(0x86004000), UINT32_C(0x06004004) }
 };
 
+typedef struct {
+    const char *name;
+    uint16_t opcode;
+    vs_sh2_form form;
+    uint32_t target_offset;
+    uint32_t data_address_offset;
+    uint32_t data_width;
+    uint32_t data_value;
+    uint32_t ordinary_base_decoy_offset;
+    uint32_t ordinary_base_decoy_value;
+    uint8_t destination_register;
+    uint32_t expected_value;
+} sh2nc_pc_slot_fixture;
+
+/* MOV.W/MOV.L slots derive their data address from the pending branch target;
+ * decoys at the ordinary instruction PC base make the two models observable. */
+static const sh2nc_pc_slot_fixture sh2nc_pc_slot_fixtures[] = {
+    { "slot MOV.W disp 0 reads target-derived slot word", UINT16_C(0x9100),
+      VS_SH2_FORM_MOV_W_AT_DISP_PC_RN, UINT32_C(0x20), UINT32_C(0x22), UINT32_C(2),
+      UINT32_C(0x9100), UINT32_C(6), UINT32_C(0x8123), UINT8_C(1), UINT32_C(0x00009100) },
+    { "slot MOV.W disp 255 sign extends target data", UINT16_C(0x91ff),
+      VS_SH2_FORM_MOV_W_AT_DISP_PC_RN, UINT32_C(0x20), UINT32_C(0x220), UINT32_C(2),
+      UINT32_C(0x80ff), UINT32_C(0x204), UINT32_C(0x2468), UINT8_C(1), UINT32_C(0xffff80ff) },
+    { "slot MOV.W half-aligned target keeps T plus 2 base", UINT16_C(0x9101),
+      VS_SH2_FORM_MOV_W_AT_DISP_PC_RN, UINT32_C(0x22), UINT32_C(0x26), UINT32_C(2),
+      UINT32_C(0x8123), UINT32_C(8), UINT32_C(0x1234), UINT8_C(1), UINT32_C(0xffff8123) },
+    { "slot MOV.L aligned target uses aligned T plus 2", UINT16_C(0xd200),
+      VS_SH2_FORM_MOV_L_AT_DISP_PC_RN, UINT32_C(0x20), UINT32_C(0x20), UINT32_C(4),
+      UINT32_C(0x89abd200), UINT32_C(4), UINT32_C(0x01234567), UINT8_C(2),
+      UINT32_C(0x89abd200) },
+    { "slot MOV.L half-aligned target aligns T plus 2 down", UINT16_C(0xd200),
+      VS_SH2_FORM_MOV_L_AT_DISP_PC_RN, UINT32_C(0x22), UINT32_C(0x24), UINT32_C(4),
+      UINT32_C(0xd2005a5a), UINT32_C(4), UINT32_C(0x3456789a), UINT8_C(2),
+      UINT32_C(0xd2005a5a) },
+    { "slot MOV.L disp 255 reads target data", UINT16_C(0xd2ff),
+      VS_SH2_FORM_MOV_L_AT_DISP_PC_RN, UINT32_C(0x22), UINT32_C(0x420), UINT32_C(4),
+      UINT32_C(0xfedcba98), UINT32_C(0x400), UINT32_C(0x12345678), UINT8_C(2),
+      UINT32_C(0xfedcba98) }
+};
+
 static const sh2nc_memory_span sh2nc_sentinel_span[] = {
     {
         .address = UINT32_C(0x06020020),
