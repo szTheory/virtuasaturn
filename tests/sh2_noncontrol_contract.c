@@ -402,6 +402,225 @@ done:
     return passed;
 }
 
+static uint8_t *sh2nc_mapped_byte_pointer(vs_instance *instance, uint32_t address)
+{
+    if (address >= UINT32_C(0x06000000) &&
+        address < UINT32_C(0x06000000) + VS_DIRECT_LOAD_RAM_CAPACITY) {
+        return instance->direct_load_ram + (address - UINT32_C(0x06000000));
+    }
+    if (address >= UINT32_C(0x26000000) &&
+        address < UINT32_C(0x26000000) + VS_DIRECT_LOAD_RAM_CAPACITY) {
+        return instance->direct_load_ram + (address - UINT32_C(0x26000000));
+    }
+    if (address >= UINT32_C(0x05c00000) && address < UINT32_C(0x05c80000)) {
+        return instance->vdp1_vram + (address - UINT32_C(0x05c00000));
+    }
+    if (address >= UINT32_C(0x05c80000) && address < UINT32_C(0x05cc0000)) {
+        const uint32_t surface = instance->graphics_work.drawing_surface;
+        if (surface >= 2U) return NULL;
+        return instance->vdp1_surfaces[surface] + (address - UINT32_C(0x05c80000));
+    }
+    if (address == UINT32_C(0x20100061)) return &instance->smpc_sr;
+    if (address == UINT32_C(0x20100063)) return &instance->smpc_sf;
+    if (address >= UINT32_C(0x20100021) && address <= UINT32_C(0x20100027) &&
+        (address & UINT32_C(1)) != 0U) {
+        return &instance->smpc_oreg[(address - UINT32_C(0x20100021)) / UINT32_C(2)];
+    }
+    return NULL;
+}
+
+static int sh2nc_run_mapped_byte_case(const char *name, uint16_t word, uint32_t address,
+                                     uint8_t before_byte, uint8_t after_byte,
+                                     uint32_t before_sr, uint32_t after_sr,
+                                     vs_guest_fault_kind fault_kind)
+{
+    uint8_t image[] = {(uint8_t)(word >> 8U), (uint8_t)word, UINT8_C(0), UINT8_C(0x09)};
+    vs_instance *instance = NULL;
+    vs_advance_result result = {0};
+    sh2nc_architecture before, expected;
+    uint8_t *mapped;
+    uint8_t *neighbor;
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s create failed\n", name);
+        goto done;
+    }
+    if (vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s load failed\n", name);
+        goto done;
+    }
+    mapped = sh2nc_mapped_byte_pointer(instance, address);
+    if (mapped == NULL) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s has no backing byte\n", name);
+        goto done;
+    }
+    *mapped = before_byte;
+    neighbor = sh2nc_mapped_byte_pointer(instance, address + UINT32_C(1));
+    if (neighbor != NULL) *neighbor = UINT8_C(0x5a);
+    for (size_t index = 0U; index < 16U; ++index) {
+        instance->cpus[0].registers[index] = UINT32_C(0x11000000) +
+                                            (uint32_t)index * UINT32_C(0x101);
+    }
+    instance->cpus[0].registers[0] = UINT32_C(0);
+    instance->cpus[0].registers[1] = address;
+    instance->cpus[0].pc = SH2NC_BASE;
+    instance->cpus[0].sr = before_sr;
+    instance->cpus[0].gbr = address;
+    instance->cpus[0].vbr = UINT32_C(0x06002000);
+    instance->cpus[0].mach = UINT32_C(0x13579bdf);
+    instance->cpus[0].macl = UINT32_C(0x2468ace0);
+    instance->cpus[0].pr = UINT32_C(0x06003002);
+    instance->cpus[0].delay_pending = UINT32_C(0);
+    instance->cpus[0].delay_target = UINT32_C(0);
+    instance->cpus[0].waiting_for_interrupt = UINT32_C(0);
+    sh2nc_capture_architecture(&instance->cpus[0], &before);
+    expected = before;
+    if (fault_kind == VS_GUEST_FAULT_NONE) {
+        expected.sr = after_sr;
+        expected.pc = SH2NC_BASE + UINT32_C(2);
+    }
+
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(name, "stop_reason", (uint32_t)result.stop_reason,
+                         (uint32_t)(fault_kind == VS_GUEST_FAULT_NONE ?
+                             VS_ADVANCE_STOP_BUDGET_EXHAUSTED : VS_ADVANCE_STOP_GUEST_FAULT)) ||
+        !sh2nc_equal_u32(name, "fault_kind", (uint32_t)result.fault_kind,
+                         (uint32_t)fault_kind) ||
+        !sh2nc_equal_u32(name, "fault_pc_valid", result.fault_pc_valid,
+                         (uint32_t)(fault_kind != VS_GUEST_FAULT_NONE)) ||
+        !sh2nc_equal_u32(name, "fault_opcode", result.fault_opcode,
+                         fault_kind == VS_GUEST_FAULT_NONE ? UINT32_C(0) : (uint32_t)word) ||
+        !sh2nc_equal_u32(name, "fault_address_valid", result.fault_address_valid,
+                         (uint32_t)(fault_kind != VS_GUEST_FAULT_NONE)) ||
+        !sh2nc_equal_u32(name, "fault_address", result.fault_address,
+                         fault_kind == VS_GUEST_FAULT_NONE ? UINT32_C(0) : address) ||
+        !sh2nc_check_architecture(name, &instance->cpus[0], &expected)) {
+        goto done;
+    }
+    mapped = sh2nc_mapped_byte_pointer(instance, address);
+    if (mapped == NULL || *mapped != after_byte) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s mapped byte expected=0x%02x actual=%s\n",
+                      name, (unsigned)after_byte, mapped == NULL ? "missing" : "different");
+        goto done;
+    }
+    neighbor = sh2nc_mapped_byte_pointer(instance, address + UINT32_C(1));
+    if (neighbor != NULL && *neighbor != UINT8_C(0x5a)) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s changed the adjacent byte\n", name);
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_smpc_state_unchanged(const char *name, const vs_instance *instance,
+                                      uint8_t sr, uint8_t sf, const uint8_t ireg[3],
+                                      const uint8_t oreg[4], uint32_t pending,
+                                      uint32_t snapshot, uint64_t due)
+{
+    return sh2nc_equal_u32(name, "SMPC SR", instance->smpc_sr, sr) &&
+           sh2nc_equal_u32(name, "SMPC SF", instance->smpc_sf, sf) &&
+           memcmp(instance->smpc_ireg, ireg, sizeof instance->smpc_ireg) == 0 &&
+           memcmp(instance->smpc_oreg, oreg, sizeof instance->smpc_oreg) == 0 &&
+           sh2nc_equal_u32(name, "SMPC pending", instance->smpc_pending, pending) &&
+           sh2nc_equal_u32(name, "SMPC snapshot", instance->smpc_snapshot, snapshot) &&
+           sh2nc_equal_result_u64(name, "SMPC due", instance->smpc_due, due);
+}
+
+static int sh2nc_run_smpc_sf_rmw(void)
+{
+    static const uint8_t image[] = {UINT8_C(0xcf), UINT8_C(0x01), UINT8_C(0x41), UINT8_C(0x1b)};
+    static const uint8_t control_image[] = {UINT8_C(0xcc), UINT8_C(0x01)};
+    vs_instance *instance = NULL;
+    vs_instance *control = NULL;
+    vs_advance_result result = {0};
+    sh2nc_architecture before, expected;
+    uint8_t ireg[3], oreg[4];
+    uint8_t smpc_sr, smpc_sf;
+    uint32_t pending, snapshot;
+    uint64_t due;
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fputs("sh2_noncontrol_contract: SMPC SF setup failed\n", stderr);
+        goto done;
+    }
+    instance->cpus[0].registers[0] = UINT32_C(3);
+    instance->cpus[0].registers[1] = UINT32_C(0x20100063);
+    instance->cpus[0].pc = SH2NC_BASE;
+    instance->cpus[0].sr = UINT32_C(0x000003f2);
+    instance->cpus[0].gbr = UINT32_C(0x20100060);
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("OR.B to clear idle SF", "fault_kind", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_equal_u32("OR.B to clear idle SF", "stop_reason", (uint32_t)result.stop_reason,
+                         (uint32_t)VS_ADVANCE_STOP_BUDGET_EXHAUSTED) ||
+        !sh2nc_equal_u32("OR.B to clear idle SF", "SF", instance->smpc_sf, UINT32_C(1)) ||
+        !sh2nc_equal_u32("OR.B to clear idle SF", "PC", instance->cpus[0].pc,
+                         SH2NC_BASE + UINT32_C(2)) ||
+        !sh2nc_equal_u32("OR.B to clear idle SF", "SR", instance->cpus[0].sr,
+                         UINT32_C(0x000003f2))) {
+        goto done;
+    }
+
+    instance->cpus[0].sr = UINT32_C(0x000003f3);
+    sh2nc_capture_architecture(&instance->cpus[0], &before);
+    (void)memcpy(ireg, instance->smpc_ireg, sizeof ireg);
+    (void)memcpy(oreg, instance->smpc_oreg, sizeof oreg);
+    smpc_sr = instance->smpc_sr;
+    smpc_sf = instance->smpc_sf;
+    pending = instance->smpc_pending;
+    snapshot = instance->smpc_snapshot;
+    due = instance->smpc_due;
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK) goto done;
+    if (!sh2nc_equal_u32("TAS.B refuses 0x81 to an already-set SF", "fault_kind",
+                         (uint32_t)result.fault_kind, (uint32_t)VS_GUEST_FAULT_DATA_RANGE) ||
+        !sh2nc_equal_u32("TAS.B refuses 0x81 to an already-set SF", "fault_pc",
+                         result.fault_pc, SH2NC_BASE + UINT32_C(2)) ||
+        !sh2nc_equal_u32("TAS.B refuses 0x81 to an already-set SF", "fault_address",
+                         result.fault_address, UINT32_C(0x20100063))) {
+        goto done;
+    }
+    expected = before;
+    if (!sh2nc_check_architecture("TAS.B refused SF write preserves CPU state",
+                                  &instance->cpus[0], &expected) ||
+        !sh2nc_smpc_state_unchanged("TAS.B refused SF write preserves SMPC state", instance,
+                                   smpc_sr, smpc_sf, ireg, oreg, pending, snapshot, due)) {
+        goto done;
+    }
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &control) != VS_OK || control == NULL ||
+        vs_instance_load_direct(control, control_image, sizeof control_image,
+                                SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fputs("sh2_noncontrol_contract: SMPC SF TST control setup failed\n", stderr);
+        goto done;
+    }
+    control->smpc_sf = UINT8_C(1);
+    control->cpus[0].registers[0] = UINT32_C(3);
+    control->cpus[0].pc = SH2NC_BASE;
+    control->cpus[0].sr = UINT32_C(0x000003f3);
+    control->cpus[0].gbr = UINT32_C(0x20100060);
+    sh2nc_capture_architecture(&control->cpus[0], &before);
+    expected = before;
+    expected.sr = UINT32_C(0x000003f2);
+    expected.pc = SH2NC_BASE + UINT32_C(2);
+    if (vs_instance_advance(control, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("TST.B reads the SF value before the refused TAS write", "fault_kind",
+                         (uint32_t)result.fault_kind, (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_check_architecture("TST.B SF read control", &control->cpus[0], &expected) ||
+        !sh2nc_equal_u32("TST.B SF read control", "SF", control->smpc_sf, UINT32_C(1))) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    if (control != NULL && vs_instance_destroy(&control) != VS_OK) passed = 0;
+    return passed;
+}
+
 static int sh2nc_append_instruction(uint16_t *words, size_t capacity, size_t *count,
                                    uint16_t word)
 {
@@ -702,6 +921,45 @@ int main(void)
     if (!sh2nc_check_alu_decode_expectations()) return 1;
     for (size_t index = 0U; index < sizeof sh2nc_vectors / sizeof sh2nc_vectors[0]; ++index) {
         if (!sh2nc_run_vector(&sh2nc_vectors[index])) return 1;
+    }
+    if (!sh2nc_run_mapped_byte_case("XOR.B through the cache-through RAM alias", UINT16_C(0xceff),
+                                    UINT32_C(0x26001020), UINT8_C(0x12), UINT8_C(0xed),
+                                    UINT32_C(0x000003f2), UINT32_C(0x000003f2),
+                                    VS_GUEST_FAULT_NONE) ||
+        !sh2nc_run_mapped_byte_case("XOR.B writes one VDP1 VRAM byte", UINT16_C(0xceff),
+                                    UINT32_C(0x05c00000), UINT8_C(0x12), UINT8_C(0xed),
+                                    UINT32_C(0x000003f2), UINT32_C(0x000003f2),
+                                    VS_GUEST_FAULT_NONE) ||
+        !sh2nc_run_mapped_byte_case("TST.B reads a VDP1 drawing-surface byte", UINT16_C(0xcc01),
+                                    UINT32_C(0x05c80000), UINT8_C(0x80), UINT8_C(0x80),
+                                    UINT32_C(0x000003f2), UINT32_C(0x000003f3),
+                                    VS_GUEST_FAULT_NONE) ||
+        !sh2nc_run_mapped_byte_case("AND.B final write refuses on the drawing surface",
+                                    UINT16_C(0xcd00), UINT32_C(0x05c80000), UINT8_C(0x12),
+                                    UINT8_C(0x12), UINT32_C(0x000003f2), UINT32_C(0x000003f2),
+                                    VS_GUEST_FAULT_DATA_RANGE) ||
+        !sh2nc_run_mapped_byte_case("TAS.B refusal preserves the opposite incoming T",
+                                    UINT16_C(0x411b), UINT32_C(0x05c80000), UINT8_C(0), UINT8_C(0),
+                                    UINT32_C(0x000003f2), UINT32_C(0x000003f2),
+                                    VS_GUEST_FAULT_DATA_RANGE) ||
+        !sh2nc_run_mapped_byte_case("AND.B reads read-only SMPC SR before write refusal",
+                                    UINT16_C(0xcd00), UINT32_C(0x20100061), UINT8_C(0x80),
+                                    UINT8_C(0x80), UINT32_C(0x000003f2), UINT32_C(0x000003f2),
+                                    VS_GUEST_FAULT_DATA_RANGE) ||
+        !sh2nc_run_mapped_byte_case("TST.B reads read-only SMPC SR", UINT16_C(0xcc01),
+                                    UINT32_C(0x20100061), UINT8_C(0x80), UINT8_C(0x80),
+                                    UINT32_C(0x000003f2), UINT32_C(0x000003f3),
+                                    VS_GUEST_FAULT_NONE) ||
+        !sh2nc_run_mapped_byte_case("AND.B reads read-only SMPC OREG before write refusal",
+                                    UINT16_C(0xcd00), UINT32_C(0x20100021), UINT8_C(0x35),
+                                    UINT8_C(0x35), UINT32_C(0x000003f2), UINT32_C(0x000003f2),
+                                    VS_GUEST_FAULT_DATA_RANGE) ||
+        !sh2nc_run_mapped_byte_case("TST.B reads read-only SMPC OREG", UINT16_C(0xcc01),
+                                    UINT32_C(0x20100021), UINT8_C(0x01), UINT8_C(0x01),
+                                    UINT32_C(0x000003f2), UINT32_C(0x000003f2),
+                                    VS_GUEST_FAULT_NONE) ||
+        !sh2nc_run_smpc_sf_rmw()) {
+        return 1;
     }
     if (!sh2nc_run_division_sequences()) return 1;
     if (!sh2nc_run_sr_readback_sequences()) return 1;

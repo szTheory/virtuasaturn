@@ -71,6 +71,42 @@ static const sh2nc_memory_span sh2nc_sentinel_span[] = {
     }
 };
 
+static const sh2nc_memory_span sh2nc_gbr_and_byte_span[] = {
+    { .address = UINT32_C(0x06001020), .size = 4U,
+      .before = {UINT8_C(0xa1), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4)},
+      .after = {UINT8_C(0xa1), UINT8_C(0x02), UINT8_C(0xc3), UINT8_C(0xd4)} }
+};
+static const sh2nc_memory_span sh2nc_gbr_or_byte_span[] = {
+    { .address = UINT32_C(0x06001020), .size = 4U,
+      .before = {UINT8_C(0xa1), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4)},
+      .after = {UINT8_C(0xa1), UINT8_C(0xf2), UINT8_C(0xc3), UINT8_C(0xd4)} }
+};
+static const sh2nc_memory_span sh2nc_gbr_xor_byte_span[] = {
+    { .address = UINT32_C(0x06001020), .size = 4U,
+      .before = {UINT8_C(0xa1), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4)},
+      .after = {UINT8_C(0xa1), UINT8_C(0x4d), UINT8_C(0xc3), UINT8_C(0xd4)} }
+};
+static const sh2nc_memory_span sh2nc_gbr_tst_byte_span[] = {
+    { .address = UINT32_C(0x06001020), .size = 4U,
+      .before = {UINT8_C(0xa1), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4)},
+      .after = {UINT8_C(0xa1), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4)} }
+};
+static const sh2nc_memory_span sh2nc_tas_zero_span[] = {
+    { .address = UINT32_C(0x06001020), .size = 4U,
+      .before = {UINT8_C(0), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4)},
+      .after = {UINT8_C(0x80), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4)} }
+};
+static const sh2nc_memory_span sh2nc_tas_nonzero_span[] = {
+    { .address = UINT32_C(0x06001020), .size = 4U,
+      .before = {UINT8_C(0x22), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4)},
+      .after = {UINT8_C(0xa2), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4)} }
+};
+static const sh2nc_memory_span sh2nc_tas_repeat_span[] = {
+    { .address = UINT32_C(0x06001020), .size = 4U,
+      .before = {UINT8_C(0), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4)},
+      .after = {UINT8_C(0x80), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4)} }
+};
+
 static const sh2nc_memory_span sh2nc_special_read_span[] = {
     {
         .address = UINT32_C(0x06020020),
@@ -239,6 +275,10 @@ SH2NC_DECLARE_SPECIAL_STATE(sh2nc_transfer_gbr_byte, UINT32_C(0x000003f2), UINT3
 SH2NC_DECLARE_SPECIAL_STATE(sh2nc_transfer_gbr_word, UINT32_C(0x000003f2), UINT32_C(0x0601fe22),
     UINT32_C(0x06002000), UINT32_C(0x13579bdf), UINT32_C(0x2468ace0), UINT32_C(0x06003002));
 SH2NC_DECLARE_SPECIAL_STATE(sh2nc_transfer_gbr_long, UINT32_C(0x000003f2), UINT32_C(0x0601fc24),
+    UINT32_C(0x06002000), UINT32_C(0x13579bdf), UINT32_C(0x2468ace0), UINT32_C(0x06003002));
+SH2NC_DECLARE_SPECIAL_STATE(sh2nc_special_vdp2_byte, UINT32_C(0x000003f2), UINT32_C(0x05e00000),
+    UINT32_C(0x06002000), UINT32_C(0x13579bdf), UINT32_C(0x2468ace0), UINT32_C(0x06003002));
+SH2NC_DECLARE_SPECIAL_STATE(sh2nc_special_unmapped_byte, UINT32_C(0x000003f2), UINT32_C(0x06100000),
     UINT32_C(0x06002000), UINT32_C(0x13579bdf), UINT32_C(0x2468ace0), UINT32_C(0x06003002));
 
 #define SH2NC_DECLARE_STORE_SPAN(symbol, b0, b1, b2, b3, a0, a1, a2, a3) \
@@ -479,6 +519,50 @@ static const sh2nc_memory_span sh2nc_mac_long_one_neg1_span[] = {
         (src_before), (sr_before), (dest_after), (sr_after), 2U, 0U, 0U, 0U, 0U, 0U, \
         VS_ADVANCE_STOP_BUDGET_EXHAUSTED)
 
+#define SH2NC_GBR_BYTE_VECTOR(case_name, word, section, sr_after, spans) \
+    { \
+        .name = (case_name), .guest_word = (word), .manual_section = (section), \
+        .destination_register = 0U, .source_register = SH2NC_NO_REGISTER, \
+        .destination_before = UINT32_C(0x21), .source_before = UINT32_C(0), \
+        .auxiliary_register = SH2NC_NO_REGISTER, .auxiliary_before = UINT32_C(0), \
+        .expected_auxiliary = UINT32_C(0), .initial_sr = UINT32_C(0x000003f2), \
+        .expected_destination = UINT32_C(0x21), .expected_sr = (sr_after), \
+        .expected_pc_offset = UINT32_C(2), .initial_delay_pending = UINT32_C(0), \
+        .initial_delay_target_offset = UINT32_C(0), .expected_delay_pending = UINT32_C(0), \
+        .expected_delay_target_offset = UINT32_C(0), .expected_waiting_for_interrupt = UINT32_C(0), \
+        .expected_consumed_ticks = UINT64_C(1), .expected_consumed_instructions = UINT64_C(1), \
+        .expected_stop_reason = VS_ADVANCE_STOP_BUDGET_EXHAUSTED, \
+        .expected_fault_kind = VS_GUEST_FAULT_NONE, .expected_fault_pc_valid = UINT32_C(0), \
+        .expected_fault_pc_offset = UINT32_C(0), .expected_fault_opcode_valid = UINT32_C(0), \
+        .expected_fault_opcode = UINT32_C(0), .expected_fault_address_valid = UINT32_C(0), \
+        .expected_fault_address = UINT32_C(0), .memory_spans = (spans), .memory_span_count = 1U, \
+        .special_before = NULL, .special_after = NULL, .following_word = UINT16_C(0), \
+        .following_word_valid = UINT8_C(0), .requested_ticks = UINT64_C(1) \
+    }
+
+#define SH2NC_TAS_VECTOR(case_name, word, dest_before, sr_before, sr_after, pc_offset, ticks, \
+                         following, spans) \
+    { \
+        .name = (case_name), .guest_word = (word), .manual_section = "Renesas Rev. 5 sec. 6.1.68", \
+        .destination_register = 1U, .source_register = SH2NC_NO_REGISTER, \
+        .destination_before = (dest_before), .source_before = UINT32_C(0), \
+        .auxiliary_register = SH2NC_NO_REGISTER, .auxiliary_before = UINT32_C(0), \
+        .expected_auxiliary = UINT32_C(0), .initial_sr = (sr_before), \
+        .expected_destination = (dest_before), .expected_sr = (sr_after), \
+        .expected_pc_offset = (pc_offset), .initial_delay_pending = UINT32_C(0), \
+        .initial_delay_target_offset = UINT32_C(0), .expected_delay_pending = UINT32_C(0), \
+        .expected_delay_target_offset = UINT32_C(0), .expected_waiting_for_interrupt = UINT32_C(0), \
+        .expected_consumed_ticks = (ticks), .expected_consumed_instructions = (ticks), \
+        .expected_stop_reason = VS_ADVANCE_STOP_BUDGET_EXHAUSTED, \
+        .expected_fault_kind = VS_GUEST_FAULT_NONE, .expected_fault_pc_valid = UINT32_C(0), \
+        .expected_fault_pc_offset = UINT32_C(0), .expected_fault_opcode_valid = UINT32_C(0), \
+        .expected_fault_opcode = UINT32_C(0), .expected_fault_address_valid = UINT32_C(0), \
+        .expected_fault_address = UINT32_C(0), .memory_spans = (spans), .memory_span_count = 1U, \
+        .special_before = NULL, .special_after = NULL, .following_word = (following), \
+        .following_word_valid = (ticks) == UINT64_C(2) ? UINT8_C(1) : UINT8_C(0), \
+        .requested_ticks = (ticks) \
+    }
+
 #define SH2NC_FAULT_VECTOR(case_name, word, section, destination, source, dest_before, src_before, \
                            sr_before, pc_offset, delay_pending, delay_target, fault_kind, \
                            fault_pc_offset, fault_opcode, fault_address_valid, fault_address) \
@@ -640,6 +724,33 @@ static const sh2nc_memory_span sh2nc_mac_long_one_neg1_span[] = {
  * measurements. Later instruction-family plans add their vectors beside the
  * implementation that makes each form executable. */
 static const sh2nc_vector sh2nc_vectors[] = {
+    SH2NC_GBR_BYTE_VECTOR("AND.B applies the unsigned immediate to one GBR byte",
+        UINT16_C(0xcd0f), "Renesas Rev. 5 sec. 6.1.5", UINT32_C(0x000003f2),
+        sh2nc_gbr_and_byte_span),
+    SH2NC_GBR_BYTE_VECTOR("OR.B applies the unsigned immediate to one GBR byte",
+        UINT16_C(0xcf40), "Renesas Rev. 5 sec. 6.1.46", UINT32_C(0x000003f2),
+        sh2nc_gbr_or_byte_span),
+    SH2NC_GBR_BYTE_VECTOR("XOR.B applies the unsigned immediate to one GBR byte",
+        UINT16_C(0xceff), "Renesas Rev. 5 sec. 6.1.71", UINT32_C(0x000003f2),
+        sh2nc_gbr_xor_byte_span),
+    SH2NC_GBR_BYTE_VECTOR("TST.B reads one GBR byte and changes only T",
+        UINT16_C(0xcc40), "Renesas Rev. 5 sec. 6.1.70", UINT32_C(0x000003f3),
+        sh2nc_gbr_tst_byte_span),
+    SH2NC_TAS_VECTOR("TAS.B sets the high bit and T for a zero byte", UINT16_C(0x411b),
+        UINT32_C(0x06001020), UINT32_C(0x000003f2), UINT32_C(0x000003f3), 2U, UINT64_C(1),
+        UINT16_C(0), sh2nc_tas_zero_span),
+    SH2NC_TAS_VECTOR("TAS.B sets the high bit and clears T for a nonzero byte", UINT16_C(0x411b),
+        UINT32_C(0x06001020), UINT32_C(0x000003f3), UINT32_C(0x000003f2), 2U, UINT64_C(1),
+        UINT16_C(0), sh2nc_tas_nonzero_span),
+    SH2NC_TAS_VECTOR("repeated TAS.B observes the first high-bit write", UINT16_C(0x411b),
+        UINT32_C(0x06001020), UINT32_C(0x000003f2), UINT32_C(0x000003f2), 4U, UINT64_C(2),
+        UINT16_C(0x411b), sh2nc_tas_repeat_span),
+    SH2NC_SPECIAL_FAULT_VECTOR("TST.B refuses an unmapped byte read", UINT16_C(0xcc01),
+        "Renesas Rev. 5 sec. 6.1.70", 0U, UINT32_C(0), sh2nc_special_unmapped_byte,
+        VS_GUEST_FAULT_DATA_RANGE, UINT32_C(0x06100000), sh2nc_sentinel_span, 1U),
+    SH2NC_SPECIAL_FAULT_VECTOR("TST.B refuses a VDP2 byte read", UINT16_C(0xcc01),
+        "Renesas Rev. 5 sec. 6.1.70", 0U, UINT32_C(0), sh2nc_special_vdp2_byte,
+        VS_GUEST_FAULT_DATA_RANGE, UINT32_C(0x05e00000), sh2nc_sentinel_span, 1U),
     SH2NC_MULTIPLY_VECTOR("MUL.L low product of maximum operands", UINT16_C(0x0327),
         "Renesas Rev. 5 sec. 6.1.39", 3U, 2U, UINT32_MAX, UINT32_MAX,
         sh2nc_special_asymmetric, sh2nc_mul_l_ones),

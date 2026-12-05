@@ -278,6 +278,11 @@ static int sh2_form_enabled(vs_sh2_form form, vs_sh2_rules rules)
     case VS_SH2_FORM_MULU_W_RM_RN:
     case VS_SH2_FORM_MAC_L_AT_RM_INC_AT_RN_INC:
     case VS_SH2_FORM_MAC_W_AT_RM_INC_AT_RN_INC:
+    case VS_SH2_FORM_AND_B_IMM_AT_R0_GBR:
+    case VS_SH2_FORM_OR_B_IMM_AT_R0_GBR:
+    case VS_SH2_FORM_XOR_B_IMM_AT_R0_GBR:
+    case VS_SH2_FORM_TST_B_IMM_AT_R0_GBR:
+    case VS_SH2_FORM_TAS_B_AT_RN:
         return rules == VS_SH2_RULES_PROFILE6;
     case VS_SH2_FORM_CLRMAC:
     case VS_SH2_FORM_CLRT:
@@ -757,6 +762,40 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
         const uint32_t left = cpu->registers[n];
         const uint32_t right = cpu->registers[m];
         sh2_set_t(cpu, (left & right) == 0U);
+        break;
+    }
+    case VS_SH2_FORM_AND_B_IMM_AT_R0_GBR:
+    case VS_SH2_FORM_OR_B_IMM_AT_R0_GBR:
+    case VS_SH2_FORM_XOR_B_IMM_AT_R0_GBR:
+    case VS_SH2_FORM_TST_B_IMM_AT_R0_GBR: {
+        const uint32_t old_gbr = cpu->gbr;
+        const uint32_t old_r0 = cpu->registers[0];
+        const uint32_t immediate = (uint32_t)insn.imm & UINT32_C(0xff);
+        uint32_t updated;
+
+        address = old_gbr + old_r0;
+        width = 1U;
+        if (!vs_core_read(instance, address, width, &value)) goto range_fault;
+        if (insn.form == VS_SH2_FORM_TST_B_IMM_AT_R0_GBR) {
+            sh2_set_t(cpu, (value & immediate) == 0U);
+            break;
+        }
+        if (insn.form == VS_SH2_FORM_AND_B_IMM_AT_R0_GBR) updated = value & immediate;
+        else if (insn.form == VS_SH2_FORM_OR_B_IMM_AT_R0_GBR) updated = value | immediate;
+        else updated = value ^ immediate;
+        if (!vs_core_write(instance, address, width, updated)) goto range_fault;
+        break;
+    }
+    case VS_SH2_FORM_TAS_B_AT_RN: {
+        const uint32_t old_base = cpu->registers[n];
+        uint32_t new_t;
+
+        address = old_base;
+        width = 1U;
+        if (!vs_core_read(instance, address, width, &value)) goto range_fault;
+        new_t = value == 0U ? UINT32_C(1) : UINT32_C(0);
+        if (!vs_core_write(instance, address, width, value | UINT32_C(0x80))) goto range_fault;
+        sh2_set_t(cpu, new_t != 0U);
         break;
     }
     case VS_SH2_FORM_SHAL_RN:
