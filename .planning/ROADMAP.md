@@ -165,8 +165,15 @@ Notes:
   3. A failed stack push or vector fetch ends in one typed terminal fault with defined state; address errors remain typed faults and are listed as not modeled.
   4. Internal tests show one interrupt entry primitive with acceptance refusal, the documented no-accept points and a pending-source input to the waiting check, while no source exists and interrupts stay reported unavailable.
   5. Every comparison kernel gives identical results natively and on profile 6 and the wrong-expectation and withheld-kernel controls fail; manual-derived vectors cover forms the compiler does not emit, and a report lists each oracle's coverage and names any form with no semantic check.
-**Plans**: TBD
+**Plans:** 5 plans
 **UI hint**: no
+
+Plans:
+- [ ] 22-01-PLAN.md — Synchronous exception vectors, atomic frames and bounded dispatch
+- [ ] 22-02-PLAN.md — Delayed and conditional branches, legal slots and partition equivalence
+- [ ] 22-03-PLAN.md — RTE restoration and the internal interrupt acceptance seam
+- [ ] 22-04-PLAN.md — Full-word execution sweep and manual semantic inventory
+- [ ] 22-05-PLAN.md — Complete compiled-C comparisons, combined coverage and independent security audit
 
 Notes:
 - Exception tick cost touches advance accounting: fold in the carried tick-cap guard (P15 IN-01), and P17 IN-05 if advance semantics change ([DEBT-VERIFICATION.md](research/v1.4-scope/DEBT-VERIFICATION.md)).
