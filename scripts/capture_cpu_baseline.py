@@ -14,6 +14,7 @@ import math
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.dont_write_bytecode = True
@@ -27,6 +28,11 @@ FIXTURES = os.path.join(ROOT, "tests", "fixtures", "cpu-baseline")
 CLASSIFICATION_JSON = os.path.join(FIXTURES, "classification.json")
 QUAL01_JSON = os.path.join(FIXTURES, "qual01-baseline.json")
 EQUALITY_STAMP = os.path.join(WORK, "equality-ok.json")
+QUALIFICATION_OUTPUT = os.path.join(BUILD, "phase23-qualification")
+QUAL01_RECHECK_JSON = os.path.join(ROOT, ".planning", "phases", "20-cpu-seam-and-oracles",
+                                   "20-QUAL01-RECHECK.json")
+QUAL01_BASELINE_SHA256 = "036f481649710e4b09257a61b08978f0a94bf688a06cdd5df5209a3438f5ef53"
+QUAL01_RECHECK_SHA256 = "9f5a61d214c7b80ed6ee69e849253029dd402e1ef1a9511622334316d84ddd7d"
 
 PROFILES = (1, 2, 3, 4, 5)
 # Profile 6 is selectable beside 1 to 5; --all-profiles and the committed record stay 1 to 5.
@@ -37,6 +43,10 @@ LOADERS = {1: "vs_instance_load", 2: "vs_instance_load_shared",
 WORDS = 65536
 PREFIX_WORDS = 1024
 LIBRARY_SOURCES = ("src/core.c", "src/scsp.c", "src/sh2.c", "src/sh2_decode.c")
+MEASUREMENT_SOURCE_FILES = (
+    "tests/cpu_throughput_public.c", "include/virtuasaturn/core.h", *LIBRARY_SOURCES,
+    "src/scsp.h", "src/sh2.h", "src/sh2_decode.h", "scripts/capture_cpu_baseline.py",
+)
 CFLAGS = ["-std=c17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-Iinclude"]
 SANITIZE_FLAGS = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all",
                   "-fno-omit-frame-pointer"]
@@ -141,9 +151,10 @@ def library_sources():
     return [name for name in LIBRARY_SOURCES if os.path.exists(os.path.join(ROOT, name))]
 
 
-def compile_driver(source, output_name, sanitize=False, with_library=True):
-    ensure_dir(WORK)
-    output = safe_output(os.path.join(WORK, output_name))
+def compile_driver(source, output_name, sanitize=False, with_library=True, workdir=None):
+    workdir = WORK if workdir is None else workdir
+    ensure_dir(workdir)
+    output = safe_output(os.path.join(workdir, output_name))
     argv = [tool_path("cc")] + CFLAGS + (SANITIZE_FLAGS if sanitize else [])
     argv += [os.path.join("tests", source)]
     if with_library:
@@ -160,9 +171,10 @@ def load_pair():
     return os.getloadavg()[0], os.cpu_count() or 1
 
 
-def start_child(argv, deadline_s, out_path=None):
+def start_child(argv, deadline_s, out_path=None, workdir=None):
     """Run argv with a deadline; stdout optionally goes to a file. Returns (rc, stderr_text)."""
-    stderr_path = safe_output(os.path.join(WORK, "child-stderr.txt"))
+    workdir = WORK if workdir is None else workdir
+    stderr_path = safe_output(os.path.join(workdir, "child-stderr.txt"))
     with open(stderr_path, "wb") as err:
         if out_path is None:
             child = subprocess.Popen(argv, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=err,
@@ -441,11 +453,12 @@ TICKS_CEILING = 4000000000
 RUNS_WRITE = 5
 
 
-def run_throughput(binary, profile, image, ticks, outdir, deadline_s):
+def run_throughput(binary, profile, image, ticks, outdir, deadline_s, workdir=None):
     ensure_dir(outdir)
     stdout_path = safe_output(os.path.join(outdir, "stdout.json"))
     code, err = start_child([binary, "--profile", str(profile), "--image", image, "--ticks",
-                             str(ticks), "--outdir", outdir], deadline_s, out_path=stdout_path)
+                             str(ticks), "--outdir", outdir], deadline_s, out_path=stdout_path,
+                            workdir=workdir)
     if code != 0:
         raise Failure("throughput_failed profile=%d rc=%d %s" % (profile, code, err))
     with open(stdout_path, "r", encoding="utf-8") as handle:
@@ -488,7 +501,254 @@ def median(values):
     return ordered[len(ordered) // 2]
 
 
+def valid_digest(value):
+    return isinstance(value, str) and len(value) == 64 and all(
+        character in "0123456789abcdef" for character in value)
+
+
+def valid_commit(value):
+    return isinstance(value, str) and len(value) == 40 and all(
+        character in "0123456789abcdef" for character in value)
+
+
+def require_measurement_baseline(baseline, baseline_sha256, recheck):
+    """Validate the exact retained Phase 20 input without changing either historical artifact."""
+    if baseline_sha256 != QUAL01_BASELINE_SHA256:
+        raise Failure("measurement_baseline_sha256_mismatch")
+    if not isinstance(recheck, dict) or recheck.get("baseline_record") != \
+            os.path.relpath(QUAL01_JSON, ROOT).replace(os.sep, "/") or \
+            recheck.get("baseline_record_sha256") != QUAL01_BASELINE_SHA256:
+        raise Failure("measurement_recheck_binding_mismatch")
+    if recheck.get("build_tree") != "build/headless" or recheck.get("result") != "match":
+        raise Failure("measurement_recheck_not_matching_headless")
+    if not isinstance(baseline, dict) or baseline.get("schema_version") != 1 or \
+            baseline.get("statement") != "measurement only, no speed claim":
+        raise Failure("measurement_baseline_shape_invalid")
+    guests = baseline.get("guests")
+    expected = {name: profile for name, profile in GUESTS}
+    if not isinstance(guests, dict) or set(guests) != set(expected):
+        raise Failure("measurement_baseline_guest_set_mismatch")
+    for name, profile in GUESTS:
+        entry = guests[name]
+        if not isinstance(entry, dict) or entry.get("profile") != profile:
+            raise Failure("measurement_baseline_profile_mismatch guest=%s" % name)
+        if type(entry.get("ticks_budget")) is not int or entry["ticks_budget"] <= 0 or \
+                type(entry.get("total_ticks")) is not int or entry["total_ticks"] < 0 or \
+                type(entry.get("total_instructions")) is not int or \
+                entry["total_instructions"] < 0:
+            raise Failure("measurement_baseline_counts_invalid guest=%s" % name)
+        samples = entry.get("wall_ns_all")
+        if not isinstance(samples, list) or len(samples) != RUNS_WRITE or any(
+                type(value) is not int or value < 0 for value in samples):
+            raise Failure("measurement_baseline_samples_invalid guest=%s" % name)
+        if type(entry.get("wall_ns_median")) is not int or entry["wall_ns_median"] <= 0 or \
+                median(samples) != entry["wall_ns_median"]:
+            raise Failure("measurement_baseline_median_invalid guest=%s" % name)
+        for field in ("image_sha256", "video_sha256", "pcm_sha256", "wram_sha256"):
+            if not valid_digest(entry.get(field)):
+                raise Failure("measurement_baseline_digest_invalid guest=%s field=%s" %
+                              (name, field))
+        if type(entry.get("fault_kind")) is not int or \
+                type(entry.get("frame_available")) is not int or \
+                entry["frame_available"] not in (0, 1) or \
+                type(entry.get("pcm_frames")) is not int or entry["pcm_frames"] < 0 or \
+                entry.get("stop_reason") not in ("budget_exhausted", "waiting_for_interrupt",
+                                                  "guest_fault", "no_image"):
+            raise Failure("measurement_baseline_output_invalid guest=%s" % name)
+
+
+def load_measurement_baseline(compare_path):
+    if os.path.realpath(compare_path) != os.path.realpath(QUAL01_JSON):
+        raise Failure("measurement_requires_retained_baseline")
+    if os.path.islink(QUAL01_JSON) or os.path.islink(QUAL01_RECHECK_JSON) or \
+            not os.path.isfile(QUAL01_JSON) or not os.path.isfile(QUAL01_RECHECK_JSON):
+        raise Failure("measurement_historical_artifact_missing_or_symlink")
+    if sha256_file(QUAL01_JSON) != QUAL01_BASELINE_SHA256 or \
+            sha256_file(QUAL01_RECHECK_JSON) != QUAL01_RECHECK_SHA256:
+        raise Failure("measurement_historical_artifact_changed")
+    baseline = read_json(QUAL01_JSON)
+    recheck = read_json(QUAL01_RECHECK_JSON)
+    require_measurement_baseline(baseline, QUAL01_BASELINE_SHA256, recheck)
+    return baseline, recheck
+
+
+def measurement_source_hashes():
+    hashes = {}
+    for name in MEASUREMENT_SOURCE_FILES:
+        path = os.path.join(ROOT, name)
+        if not os.path.isfile(path) or os.path.islink(path):
+            raise Failure("measurement_source_missing_or_symlink %s" % name)
+        hashes[name] = sha256_file(path)
+    return hashes
+
+
+def validate_hash_map(hashes, names, label):
+    if not isinstance(hashes, dict) or set(hashes) != set(names) or any(
+            not valid_digest(hashes.get(name)) for name in names):
+        raise Failure("measurement_%s_identity_invalid" % label)
+
+
+def expected_observation_fields(baseline_entry):
+    return {
+        "image_sha256": baseline_entry["image_sha256"],
+        "stop_reason": baseline_entry["stop_reason"],
+        "fault_kind": baseline_entry["fault_kind"],
+        "total_ticks": baseline_entry["total_ticks"],
+        "total_instructions": baseline_entry["total_instructions"],
+        "frame_available": baseline_entry["frame_available"],
+        "pcm_frames": baseline_entry["pcm_frames"],
+        "video_sha256": baseline_entry["video_sha256"],
+        "pcm_sha256": baseline_entry["pcm_sha256"],
+        "wram_sha256": baseline_entry["wram_sha256"],
+    }
+
+
+def check_measurement_observation(name, profile, baseline_entry, observation):
+    if not isinstance(observation, dict):
+        raise Failure("measurement_observation_shape_invalid guest=%s" % name)
+    expected = expected_observation_fields(baseline_entry)
+    for field, value in expected.items():
+        if observation.get(field) != value:
+            raise Failure("measurement_observation_mismatch guest=%s field=%s" % (name, field))
+    if type(observation.get("profile")) is not int or observation["profile"] != profile or \
+            type(observation.get("ticks_requested")) is not int or \
+            observation["ticks_requested"] != baseline_entry["ticks_budget"]:
+        raise Failure("measurement_observation_recipe_mismatch guest=%s" % name)
+    if type(observation.get("image_bytes")) is not int or observation["image_bytes"] <= 0 or \
+            observation["image_bytes"] > 65536 or observation["image_bytes"] % 2 != 0:
+        raise Failure("measurement_observation_image_layout_invalid guest=%s" % name)
+    if type(observation.get("advance_ns")) is not int or observation["advance_ns"] < 0:
+        raise Failure("measurement_observation_time_invalid guest=%s" % name)
+    for field in ("image_sha256", "video_sha256", "pcm_sha256", "wram_sha256"):
+        if not valid_digest(observation.get(field)):
+            raise Failure("measurement_observation_digest_invalid guest=%s field=%s" %
+                          (name, field))
+
+
+def assemble_measurement_record(baseline, baseline_sha256, recheck, guest_batches,
+                                source_before, source_after, image_hashes_before,
+                                image_hashes_after, run_source_commit, build_tree):
+    """Build a comparison only when every repeat preserves historical output and identity."""
+    require_measurement_baseline(baseline, baseline_sha256, recheck)
+    validate_hash_map(source_before, MEASUREMENT_SOURCE_FILES, "source_before")
+    validate_hash_map(source_after, MEASUREMENT_SOURCE_FILES, "source_after")
+    if source_before != source_after:
+        raise Failure("measurement_sources_changed_during_capture")
+    if not valid_commit(run_source_commit):
+        raise Failure("measurement_run_source_commit_invalid")
+    if build_tree != "build/headless":
+        raise Failure("measurement_build_tree_mismatch")
+    expected_names = {name for name, _profile in GUESTS}
+    validate_hash_map(image_hashes_before, expected_names, "images_before")
+    validate_hash_map(image_hashes_after, expected_names, "images_after")
+    if image_hashes_before != image_hashes_after:
+        raise Failure("measurement_images_changed_during_capture")
+    if guest_batches is None or not isinstance(guest_batches, dict) or \
+            set(guest_batches) != expected_names:
+        raise Failure("measurement_guest_set_mismatch")
+    for name, _profile in GUESTS:
+        if image_hashes_before[name] != baseline["guests"][name]["image_sha256"]:
+            raise Failure("measurement_input_image_mismatch guest=%s" % name)
+
+    measured = {}
+    for name, profile in GUESTS:
+        baseline_entry = baseline["guests"][name]
+        batches = guest_batches[name]
+        if not isinstance(batches, list) or len(batches) not in (1, 2):
+            raise Failure("measurement_batch_count_invalid guest=%s" % name)
+        rendered_batches = []
+        for batch_index, batch in enumerate(batches):
+            if not isinstance(batch, dict):
+                raise Failure("measurement_batch_shape_invalid guest=%s" % name)
+            load1, cpus = batch.get("load1"), batch.get("host_cpus")
+            if not isinstance(load1, (int, float)) or isinstance(load1, bool) or \
+                    not math.isfinite(load1) or load1 < 0 or type(cpus) is not int or cpus <= 0:
+                raise Failure("measurement_load_context_invalid guest=%s" % name)
+            loaded = load1 > cpus
+            observations = batch.get("observations")
+            if not isinstance(observations, list) or len(observations) != RUNS_WRITE:
+                raise Failure("measurement_repeat_count_invalid guest=%s" % name)
+            if batch_index == 0 and len(batches) == 2 and not loaded:
+                raise Failure("measurement_unexpected_load_repeat guest=%s" % name)
+            if batch_index == 1 and not batches[0]["load1"] > batches[0]["host_cpus"]:
+                raise Failure("measurement_untriggered_load_repeat guest=%s" % name)
+            for observation in observations:
+                check_measurement_observation(name, profile, baseline_entry, observation)
+            elapsed = [item["advance_ns"] for item in observations]
+            batch_median = median(elapsed)
+            if batch_median <= 0:
+                raise Failure("measurement_median_not_positive guest=%s" % name)
+            rendered_batches.append({
+                "load1": round(float(load1), 2), "host_cpus": cpus, "loaded": loaded,
+                "advance_ns_all": elapsed, "median_advance_ns": batch_median,
+                "observations": observations,
+            })
+        selected_index = max(range(len(rendered_batches)),
+                             key=lambda index: rendered_batches[index]["median_advance_ns"])
+        selected = rendered_batches[selected_index]
+        baseline_instructions = baseline_entry["total_instructions"]
+        baseline_median = baseline_entry["wall_ns_median"]
+        after_instructions = selected["observations"][0]["total_instructions"]
+        before_rate = baseline_instructions * 1_000_000_000 / baseline_median
+        after_rate = after_instructions * 1_000_000_000 / selected["median_advance_ns"]
+        timing_status = "clock_resolution_dominated" if name == "sh2-tracer" and \
+            baseline_entry["total_ticks"] == 94 else "measured"
+        measured[name] = {
+            "profile": profile,
+            "image_sha256": image_hashes_before[name],
+            "ticks_budget": baseline_entry["ticks_budget"],
+            "total_ticks": baseline_entry["total_ticks"],
+            "total_instructions": after_instructions,
+            "status": "match",
+            "timing_status": timing_status,
+            "baseline": {
+                "advance_ns_all": baseline_entry["wall_ns_all"],
+                "median_advance_ns": baseline_median,
+                "total_instructions": baseline_instructions,
+                "instructions_per_second": before_rate,
+            },
+            "batches": rendered_batches,
+            "selected_batch_index": selected_index,
+            "after_wall_ns_all": selected["advance_ns_all"],
+            "after_wall_ns_median": selected["median_advance_ns"],
+            "before_instructions_per_second": before_rate,
+            "after_instructions_per_second": after_rate,
+        }
+    return {
+        "schema_version": 1,
+        "canonical": False,
+        "mode": "final-source-throughput-measurement",
+        "statement": "measurement only, no speed claim",
+        "limits": [
+            "Idle guest runs use the retained fixed tick budgets; no input is scheduled.",
+            "Wall time sums only time inside vs_instance_advance on a shared development host.",
+            "Matching output establishes software behavior, not Saturn hardware truth.",
+            "The 94-tick SH-2 tracer timing is clock-resolution dominated.",
+        ],
+        "build_tree": build_tree,
+        "run_source_commit": run_source_commit,
+        "baseline": {
+            "record": os.path.relpath(QUAL01_JSON, ROOT).replace(os.sep, "/"),
+            "sha256": baseline_sha256,
+            "recheck": os.path.relpath(QUAL01_RECHECK_JSON, ROOT).replace(os.sep, "/"),
+            "recheck_sha256": QUAL01_RECHECK_SHA256,
+            "source_commit": baseline["source_commit"],
+            "source_sha256": baseline["source_sha256"],
+        },
+        "source_identity": {
+            "implementation_sha256": source_before,
+            "before_sha256": source_before,
+            "after_sha256": source_after,
+        },
+        "inputs_sha256": image_hashes_before,
+        "guests": measured,
+        "status": "match",
+    }
+
+
 def qual01(args):
+    if getattr(args, "measurement_output", None) is not None:
+        return qual01_measurement(args)
     if bool(args.write) == bool(args.compare):
         raise Failure("usage qual01 needs exactly one of --write or --compare")
     if args.write:
@@ -571,6 +831,220 @@ def qual01(args):
     return status
 
 
+def measurement_output_path(path):
+    if not isinstance(path, str) or not path:
+        raise Failure("measurement_output_path_refused")
+    candidate = os.path.abspath(path)
+    root = os.path.abspath(QUALIFICATION_OUTPUT)
+    if candidate == root or not inside(candidate, root) or not candidate.endswith(".json"):
+        raise Failure("measurement_output_path_refused %s" % path)
+    if has_symlink_component(candidate) or os.path.lexists(candidate):
+        raise Failure("measurement_output_exists_or_symlinked %s" % path)
+    return candidate
+
+
+def prepare_measurement_output_parent(output_path):
+    root = os.path.abspath(QUALIFICATION_OUTPUT)
+    parent = os.path.dirname(output_path)
+    if not inside(parent, root):
+        raise Failure("measurement_output_path_refused")
+    relative = os.path.relpath(parent, root)
+    created = []
+    current = root
+    try:
+        if has_symlink_component(current):
+            raise Failure("measurement_output_root_refused")
+        if os.path.lexists(current):
+            if os.path.islink(current) or not os.path.isdir(current):
+                raise Failure("measurement_output_root_refused")
+        else:
+            os.mkdir(current)
+            created.append(current)
+        if relative != ".":
+            for part in relative.split(os.sep):
+                current = os.path.join(current, part)
+                if os.path.lexists(current):
+                    if os.path.islink(current) or not os.path.isdir(current):
+                        raise Failure("measurement_output_parent_refused")
+                else:
+                    os.mkdir(current)
+                    created.append(current)
+        if has_symlink_component(output_path) or os.path.lexists(output_path):
+            raise Failure("measurement_output_exists_or_symlinked")
+    except Failure:
+        remove_empty_directories(created)
+        raise
+    except OSError as error:
+        remove_empty_directories(created)
+        raise Failure("measurement_output_parent_create_failed %s" % error)
+    return created
+
+
+def remove_empty_directories(paths):
+    for path in reversed(paths):
+        try:
+            os.rmdir(path)
+        except OSError:
+            pass
+
+
+def validate_headless_tree(tree):
+    expected_tree = os.path.realpath(os.path.join(BUILD, "headless"))
+    if os.path.realpath(tree) != expected_tree or has_symlink_component(tree):
+        raise Failure("measurement_requires_current_headless_tree")
+    cache = os.path.join(expected_tree, "CMakeCache.txt")
+    if has_symlink_component(cache) or not os.path.isfile(cache):
+        raise Failure("measurement_headless_cache_missing")
+    values = {"VS_ENABLE_APPKIT": [], "VS_ENABLE_NATIVE_TESTS": []}
+    with open(cache, "r", encoding="utf-8") as handle:
+        for line in handle:
+            for key in values:
+                prefix = key + ":BOOL="
+                if line.startswith(prefix):
+                    values[key].append(line[len(prefix):].strip())
+    if any(values[key] != ["OFF"] for key in values):
+        raise Failure("measurement_headless_flags_invalid")
+    return expected_tree
+
+
+def measurement_guest_image(tree, name):
+    path = os.path.join(tree, "fixtures", name, "program.bin")
+    if has_symlink_component(path) or not os.path.isfile(path):
+        raise Failure("measurement_guest_image_missing_or_symlink %s" % name)
+    if not inside(path, os.path.join(tree, "fixtures")):
+        raise Failure("measurement_guest_image_outside_fixture %s" % name)
+    return path
+
+
+def require_clean_measurement_sources():
+    code, status = git_output("status", "--porcelain", "--untracked-files=all", "--",
+                              *MEASUREMENT_SOURCE_FILES)
+    if code != 0 or status:
+        raise Failure("measurement_sources_not_committed")
+
+
+def validate_measurement_request(args):
+    if args.write or not args.compare:
+        raise Failure("measurement_requires_compare_not_write")
+    if os.path.realpath(args.compare) != os.path.realpath(QUAL01_JSON):
+        raise Failure("measurement_requires_retained_baseline")
+    if args.runs != RUNS_WRITE:
+        raise Failure("measurement_requires_five_runs")
+    if args.deadline_s != 120.0:
+        raise Failure("measurement_deadline_must_remain_120s")
+    tree = validate_headless_tree(args.tree)
+    output = measurement_output_path(args.measurement_output)
+    return tree, output
+
+
+def write_measurement_report(output_path, document):
+    """Create a new report atomically and refuse replacement of any existing path."""
+    if has_symlink_component(output_path) or os.path.lexists(output_path):
+        raise Failure("measurement_output_exists_or_symlinked")
+    temporary = None
+    linked = False
+    try:
+        descriptor, temporary = tempfile.mkstemp(prefix=".qual01-", suffix=".tmp",
+                                                dir=os.path.dirname(output_path))
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            json.dump(document, handle, indent=1, sort_keys=True)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        if has_symlink_component(output_path) or os.path.lexists(output_path):
+            raise Failure("measurement_output_exists_or_symlinked")
+        os.link(temporary, output_path, follow_symlinks=False)
+        linked = True
+        os.unlink(temporary)
+        temporary = None
+    except Failure:
+        if linked:
+            try:
+                os.unlink(output_path)
+            except OSError:
+                pass
+        raise
+    except OSError as error:
+        if linked:
+            try:
+                os.unlink(output_path)
+            except OSError:
+                pass
+        raise Failure("measurement_report_publish_failed %s" % error)
+    finally:
+        if temporary is not None:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+
+
+def qual01_measurement(args):
+    tree, output_path = validate_measurement_request(args)
+    baseline, recheck = load_measurement_baseline(args.compare)
+    require_clean_measurement_sources()
+    source_before = measurement_source_hashes()
+    code, run_source_commit = git_output("rev-parse", "HEAD")
+    if code != 0 or not valid_commit(run_source_commit):
+        raise Failure("measurement_run_source_commit_unavailable")
+
+    images = {name: measurement_guest_image(tree, name) for name, _profile in GUESTS}
+    image_hashes_before = {name: sha256_file(path) for name, path in images.items()}
+    for name, _profile in GUESTS:
+        if image_hashes_before[name] != baseline["guests"][name]["image_sha256"]:
+            raise Failure("measurement_input_image_mismatch guest=%s" % name)
+
+    created_dirs = prepare_measurement_output_parent(output_path)
+    report_written = False
+    try:
+        with tempfile.TemporaryDirectory(prefix=".qual01-work-",
+                                         dir=os.path.dirname(output_path)) as workdir:
+            binary = compile_driver("cpu_throughput_public.c", "cpu_throughput_public",
+                                   workdir=workdir)
+            guest_batches = {}
+            for name, profile in GUESTS:
+                baseline_entry = baseline["guests"][name]
+                ticks = baseline_entry["ticks_budget"]
+                batches = []
+                for batch_index in range(2):
+                    load1, cpus = load_pair()
+                    observations = []
+                    for run_index in range(RUNS_WRITE):
+                        outdir = os.path.join(workdir, name, "batch-%d" % batch_index,
+                                              "run-%d" % run_index)
+                        info = run_throughput(binary, profile, images[name], ticks, outdir,
+                                              args.deadline_s, workdir=workdir)
+                        check_measurement_observation(name, profile, baseline_entry, info)
+                        observations.append(info)
+                    batch = {"load1": load1, "host_cpus": cpus,
+                             "observations": observations}
+                    batches.append(batch)
+                    if load1 <= cpus:
+                        break
+                guest_batches[name] = batches
+
+            source_after = measurement_source_hashes()
+            code_after, commit_after = git_output("rev-parse", "HEAD")
+            if code_after != 0 or commit_after != run_source_commit:
+                raise Failure("measurement_source_commit_changed_during_capture")
+            require_clean_measurement_sources()
+            image_hashes_after = {name: sha256_file(path) for name, path in images.items()}
+            record = assemble_measurement_record(
+                baseline=baseline, baseline_sha256=QUAL01_BASELINE_SHA256, recheck=recheck,
+                guest_batches=guest_batches, source_before=source_before,
+                source_after=source_after, image_hashes_before=image_hashes_before,
+                image_hashes_after=image_hashes_after, run_source_commit=run_source_commit,
+                build_tree="build/headless")
+        write_measurement_report(output_path, record)
+        report_written = True
+    finally:
+        if not report_written:
+            remove_empty_directories(created_dirs)
+    print("measurement_record written guests=%d baseline_sha256=%s"
+          % (len(GUESTS), QUAL01_BASELINE_SHA256))
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description="Phase 20 CPU baseline capture and compare")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -594,6 +1068,7 @@ def build_parser():
     item.add_argument("--deadline-s", type=float, default=120.0)
     item.add_argument("--runs", type=int, default=1)
     item.add_argument("--tree", default=DEFAULT_TREE)
+    item.add_argument("--measurement-output")
     return parser
 
 

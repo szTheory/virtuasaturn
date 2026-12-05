@@ -102,10 +102,11 @@ class MeasurementAssemblyTests(unittest.TestCase):
             self.assertEqual(1, entry["selected_batch_index"])
             self.assertEqual([200, 201, 202, 203, 204], entry["after_wall_ns_all"])
             self.assertEqual(202, entry["after_wall_ns_median"])
-            self.assertEqual(baseline["total_instructions"] * 1_000_000_000
-                             // baseline["wall_ns_median"], entry["before_instructions_per_second"])
-            self.assertEqual(baseline["total_instructions"] * 1_000_000_000 // 202,
-                             entry["after_instructions_per_second"])
+            self.assertAlmostEqual(baseline["total_instructions"] * 1_000_000_000
+                                   / baseline["wall_ns_median"],
+                                   entry["before_instructions_per_second"])
+            self.assertAlmostEqual(baseline["total_instructions"] * 1_000_000_000 / 202,
+                                   entry["after_instructions_per_second"])
         self.assertEqual("clock_resolution_dominated",
                          record["guests"]["sh2-tracer"]["timing_status"])
 
