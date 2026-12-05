@@ -1,0 +1,151 @@
+"""Pure controls for the Phase 23 final-source measurement record."""
+import copy
+import hashlib
+import importlib.util
+import json
+import os
+import unittest
+
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+SCRIPT = os.path.join(ROOT, "scripts", "capture_cpu_baseline.py")
+SPEC = importlib.util.spec_from_file_location("capture_cpu_baseline", SCRIPT)
+capture = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(capture)
+MEASUREMENT_SOURCE_FILES = (
+    "tests/cpu_throughput_public.c",
+    "include/virtuasaturn/core.h",
+    *capture.LIBRARY_SOURCES,
+    "src/scsp.h",
+    "src/sh2.h",
+    "src/sh2_decode.h",
+    "scripts/capture_cpu_baseline.py",
+)
+
+
+class MeasurementAssemblyTests(unittest.TestCase):
+    def setUp(self):
+        self.baseline = capture.read_json(capture.QUAL01_JSON)
+        self.baseline_sha256 = capture.sha256_file(capture.QUAL01_JSON)
+        self.recheck = capture.read_json(os.path.join(
+            ROOT, ".planning", "phases", "20-cpu-seam-and-oracles",
+            "20-QUAL01-RECHECK.json"))
+        self.source_hashes = {
+            name: hashlib.sha256(("source:" + name).encode("ascii")).hexdigest()
+            for name in MEASUREMENT_SOURCE_FILES
+        }
+        self.image_hashes = {
+            name: self.baseline["guests"][name]["image_sha256"]
+            for name, _profile in capture.GUESTS
+        }
+        self.batches = self.synthetic_batches()
+
+    def synthetic_batches(self):
+        batches = {}
+        for name, _profile in capture.GUESTS:
+            baseline = self.baseline["guests"][name]
+            expected = {
+                "profile": baseline["profile"],
+                "image_bytes": 128,
+                "image_sha256": baseline["image_sha256"],
+                "ticks_requested": baseline["ticks_budget"],
+                "stop_reason": baseline["stop_reason"],
+                "fault_kind": baseline["fault_kind"],
+                "total_ticks": baseline["total_ticks"],
+                "total_instructions": baseline["total_instructions"],
+                "frame_available": baseline["frame_available"],
+                "pcm_frames": baseline["pcm_frames"],
+                "video_sha256": baseline["video_sha256"],
+                "pcm_sha256": baseline["pcm_sha256"],
+                "wram_sha256": baseline["wram_sha256"],
+            }
+            batches[name] = [
+                {"load1": 20.0, "host_cpus": 18,
+                 "observations": [dict(expected, advance_ns=100 + index)
+                                  for index in range(5)]},
+                {"load1": 4.0, "host_cpus": 18,
+                 "observations": [dict(expected, advance_ns=200 + index)
+                                  for index in range(5)]},
+            ]
+        return batches
+
+    def assemble(self, batches=None, source_after=None, image_after=None):
+        assembler = getattr(capture, "assemble_measurement_record", None)
+        self.assertTrue(callable(assembler), "final-source comparison record assembly is available")
+        return assembler(
+            baseline=self.baseline,
+            baseline_sha256=self.baseline_sha256,
+            recheck=self.recheck,
+            guest_batches=self.batches if batches is None else batches,
+            source_before=self.source_hashes,
+            source_after=self.source_hashes if source_after is None else source_after,
+            image_hashes_before=self.image_hashes,
+            image_hashes_after=self.image_hashes if image_after is None else image_after,
+            run_source_commit="a" * 40,
+            build_tree="build/headless",
+        )
+
+    def test_assembles_complete_comparison_with_independently_derived_rates(self):
+        record = self.assemble()
+
+        self.assertFalse(record["canonical"])
+        self.assertEqual("measurement only, no speed claim", record["statement"])
+        self.assertEqual(self.baseline_sha256, record["baseline"]["sha256"])
+        self.assertEqual(self.source_hashes, record["source_identity"]["implementation_sha256"])
+        self.assertEqual(set(self.image_hashes), set(record["guests"]))
+        for name, _profile in capture.GUESTS:
+            entry = record["guests"][name]
+            baseline = self.baseline["guests"][name]
+            self.assertEqual("match", entry["status"])
+            self.assertEqual(2, len(entry["batches"]))
+            self.assertEqual([5, 5], [len(batch["observations"]) for batch in entry["batches"]])
+            self.assertEqual(1, entry["selected_batch_index"])
+            self.assertEqual([200, 201, 202, 203, 204], entry["after_wall_ns_all"])
+            self.assertEqual(202, entry["after_wall_ns_median"])
+            self.assertEqual(baseline["total_instructions"] * 1_000_000_000
+                             // baseline["wall_ns_median"], entry["before_instructions_per_second"])
+            self.assertEqual(baseline["total_instructions"] * 1_000_000_000 // 202,
+                             entry["after_instructions_per_second"])
+        self.assertEqual("clock_resolution_dominated",
+                         record["guests"]["sh2-tracer"]["timing_status"])
+
+    def test_rejects_changed_output_in_any_repeat(self):
+        batches = copy.deepcopy(self.batches)
+        batches["vdp2-frame"][0]["observations"][3]["video_sha256"] = "0" * 64
+
+        with self.assertRaises(capture.Failure):
+            self.assemble(batches=batches)
+
+    def test_rejects_instruction_count_mismatch_in_a_repeat(self):
+        batches = copy.deepcopy(self.batches)
+        batches["audio-four-cell-game"][1]["observations"][4]["total_instructions"] -= 1
+
+        with self.assertRaises(capture.Failure):
+            self.assemble(batches=batches)
+
+    def test_rejects_omitted_guest_and_incomplete_batch(self):
+        omitted = copy.deepcopy(self.batches)
+        del omitted["original-game"]
+        with self.assertRaises(capture.Failure):
+            self.assemble(batches=omitted)
+
+        incomplete = copy.deepcopy(self.batches)
+        incomplete["original-game"][0]["observations"].pop()
+        with self.assertRaises(capture.Failure):
+            self.assemble(batches=incomplete)
+
+    def test_rejects_source_or_image_changes_during_capture(self):
+        changed_source = dict(self.source_hashes)
+        first_source = next(iter(changed_source))
+        changed_source[first_source] = "f" * 64
+        with self.assertRaises(capture.Failure):
+            self.assemble(source_after=changed_source)
+
+        changed_images = dict(self.image_hashes)
+        changed_images["original-game"] = "e" * 64
+        with self.assertRaises(capture.Failure):
+            self.assemble(image_after=changed_images)
+
+
+if __name__ == "__main__":
+    unittest.main()
