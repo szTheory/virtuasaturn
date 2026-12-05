@@ -1050,6 +1050,158 @@ done:
     return passed;
 }
 
+static void sh2nc_store_u32(vs_instance *instance, uint32_t address, uint32_t value)
+{
+    write_u32_be(instance->direct_load_ram + (address - SH2NC_MEMORY_BASE), value);
+}
+
+static int sh2nc_run_trapa_exceptions(void)
+{
+    static const uint8_t image[] = {
+        UINT8_C(0xc3), UINT8_C(0x05), /* TRAPA #5 */
+        UINT8_C(0x00), UINT8_C(0x09), /* NOP */
+        UINT8_C(0xe0), UINT8_C(0x5a), /* MOV #0x5a,R0 handler marker */
+        UINT8_C(0x00), UINT8_C(0x09)
+    };
+    static const uint8_t alias_image[] = {
+        UINT8_C(0xc3), UINT8_C(0x00), /* TRAPA #0 */
+        UINT8_C(0xe0), UINT8_C(0x5a), /* MOV #0x5a,R0 handler marker */
+        UINT8_C(0x00), UINT8_C(0x09)
+    };
+    const uint32_t stack = UINT32_C(0x06001000);
+    const uint32_t saved_sr = UINT32_C(0x000003f2);
+    vs_instance *instance = NULL;
+    vs_cpu *cpu;
+    vs_advance_result result = {0};
+    sh2nc_architecture before;
+    uint8_t stack_before[8];
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fputs("sh2_noncontrol_contract: TRAPA setup failed\n", stderr);
+        goto done;
+    }
+    cpu = &instance->cpus[0];
+    cpu->registers[15] = stack;
+    cpu->sr = saved_sr;
+    cpu->vbr = UINT32_C(0x06002000);
+    cpu->pr = UINT32_C(0x06003000);
+    (void)memset(instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - 8U), 0xa5,
+                 sizeof stack_before);
+    sh2nc_store_u32(instance, cpu->vbr + UINT32_C(0x14), SH2NC_BASE + UINT32_C(4));
+
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_result_u64("TRAPA entry", "consumed_ticks", result.consumed_ticks,
+                                UINT64_C(1)) ||
+        !sh2nc_equal_result_u64("TRAPA entry", "consumed_instructions",
+                                result.consumed_instructions, UINT64_C(1)) ||
+        !sh2nc_equal_u32("TRAPA entry", "fault_kind", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_equal_u32("TRAPA entry", "stop_reason", (uint32_t)result.stop_reason,
+                         (uint32_t)VS_ADVANCE_STOP_BUDGET_EXHAUSTED) ||
+        !sh2nc_equal_u32("TRAPA entry", "PC", cpu->pc, SH2NC_BASE + UINT32_C(4)) ||
+        !sh2nc_equal_u32("TRAPA entry", "R15", cpu->registers[15], stack - UINT32_C(8)) ||
+        !sh2nc_equal_u32("TRAPA entry", "SR", cpu->sr, saved_sr) ||
+        !sh2nc_equal_u32("TRAPA entry", "PR", cpu->pr, UINT32_C(0x06003000)) ||
+        !sh2nc_equal_u32("TRAPA entry", "saved PC", read_u32_be(instance->direct_load_ram +
+                             (stack - SH2NC_MEMORY_BASE - 8U)), SH2NC_BASE + UINT32_C(2)) ||
+        !sh2nc_equal_u32("TRAPA entry", "saved SR", read_u32_be(instance->direct_load_ram +
+                             (stack - SH2NC_MEMORY_BASE - 4U)), saved_sr)) {
+        (void)fputs("sh2_noncontrol_contract: TRAPA did not write its frame and select the vector\n",
+                    stderr);
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("TRAPA handler", "R0", cpu->registers[0], UINT32_C(0x5a)) ||
+        !sh2nc_equal_u32("TRAPA handler", "PC", cpu->pc, SH2NC_BASE + UINT32_C(6))) {
+        (void)fputs("sh2_noncontrol_contract: TRAPA handler did not execute on the next tick\n",
+                    stderr);
+        goto done;
+    }
+    (void)vs_instance_destroy(&instance);
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, alias_image, sizeof alias_image, SH2NC_BASE, SH2NC_BASE) !=
+            VS_OK) {
+        (void)fputs("sh2_noncontrol_contract: TRAPA alias setup failed\n", stderr);
+        goto done;
+    }
+    cpu = &instance->cpus[0];
+    cpu->registers[15] = stack;
+    cpu->sr = saved_sr;
+    cpu->vbr = stack - UINT32_C(8); /* TRAPA #0 vector aliases the staged PC word. */
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("TRAPA frame/vector alias", "PC", cpu->pc,
+                         SH2NC_BASE + UINT32_C(2)) ||
+        !sh2nc_equal_u32("TRAPA frame/vector alias", "saved vector word",
+                         read_u32_be(instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - 8U)),
+                         SH2NC_BASE + UINT32_C(2))) {
+        (void)fputs("sh2_noncontrol_contract: aliased vector did not observe staged frame PC\n", stderr);
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("TRAPA frame/vector alias handler", "R0", cpu->registers[0],
+                         UINT32_C(0x5a))) {
+        (void)fputs("sh2_noncontrol_contract: aliased vector handler did not execute\n", stderr);
+        goto done;
+    }
+    (void)vs_instance_destroy(&instance);
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fputs("sh2_noncontrol_contract: refused vector setup failed\n", stderr);
+        goto done;
+    }
+    cpu = &instance->cpus[0];
+    cpu->registers[15] = stack;
+    cpu->sr = saved_sr;
+    cpu->vbr = UINT32_C(0x08000000);
+    cpu->delay_pending = UINT32_C(1);
+    cpu->delay_target = UINT32_C(0x06005000);
+    (void)memset(instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - 8U), 0x6d,
+                 sizeof stack_before);
+    (void)memcpy(stack_before,
+                 instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - 8U),
+                 sizeof stack_before);
+    sh2nc_capture_architecture(cpu, &before);
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("TRAPA refused vector", "fault_kind", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_DATA_RANGE) ||
+        !sh2nc_equal_u32("TRAPA refused vector", "fault_address", result.fault_address,
+                         cpu->vbr + UINT32_C(0x14)) ||
+        !sh2nc_equal_u32("TRAPA refused vector", "fault_pc", result.fault_pc, SH2NC_BASE) ||
+        !sh2nc_equal_u32("TRAPA refused vector", "fault_opcode", result.fault_opcode,
+                         UINT32_C(0xc305)) ||
+        !sh2nc_equal_u32("TRAPA refused vector", "consumed_ticks",
+                         (uint32_t)result.consumed_ticks, UINT32_C(1)) ||
+        !sh2nc_check_architecture("TRAPA refused vector preserves CPU", cpu, &before) ||
+        memcmp(stack_before,
+               instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - 8U),
+               sizeof stack_before) != 0) {
+        (void)fputs("sh2_noncontrol_contract: refused vector partially changed exception state\n", stderr);
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("TRAPA repeated refusal", "fault_kind", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_DATA_RANGE) ||
+        !sh2nc_equal_u32("TRAPA repeated refusal", "fault_address", result.fault_address,
+                         cpu->vbr + UINT32_C(0x14)) ||
+        !sh2nc_equal_result_u64("TRAPA repeated refusal", "consumed_ticks",
+                                result.consumed_ticks, UINT64_C(0))) {
+        (void)fputs("sh2_noncontrol_contract: terminal vector refusal was not sticky\n", stderr);
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
 int main(void)
 {
     if (!sh2nc_check_alu_decode_expectations()) return 1;
@@ -1099,6 +1251,7 @@ int main(void)
     if (!sh2nc_run_division_sequences()) return 1;
     if (!sh2nc_run_sr_readback_sequences()) return 1;
     if (!sh2nc_lifecycle_defaults()) return 1;
+    if (!sh2nc_run_trapa_exceptions()) return 1;
     (void)puts("sh2_noncontrol_contract: PASS");
     return 0;
 }
