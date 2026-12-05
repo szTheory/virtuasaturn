@@ -138,6 +138,12 @@ static int sh2_form_enabled(vs_sh2_form form, vs_sh2_rules rules)
     case VS_SH2_FORM_MOV_W_AT_DISP_PC_RN:
         return direct;
     /* Add later profile-6 instruction forms here; keep the legacy predicates above. */
+    case VS_SH2_FORM_MOV_B_RM_AT_DEC_RN:
+    case VS_SH2_FORM_MOV_W_RM_AT_DEC_RN:
+    case VS_SH2_FORM_MOV_L_RM_AT_DEC_RN:
+    case VS_SH2_FORM_MOV_B_AT_RM_INC_RN:
+    case VS_SH2_FORM_MOV_W_AT_RM_INC_RN:
+    case VS_SH2_FORM_MOV_L_AT_RM_INC_RN:
     case VS_SH2_FORM_MOVT_RN:
         return rules == VS_SH2_RULES_PROFILE6;
     case VS_SH2_FORM_CLRMAC:
@@ -350,6 +356,35 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
         if (address & (uint32_t)(width - 1U)) goto alignment_fault;
         if (!vs_core_write(instance, address, width, cpu->registers[m])) goto range_fault;
         break;
+    case VS_SH2_FORM_MOV_B_RM_AT_DEC_RN:
+    case VS_SH2_FORM_MOV_W_RM_AT_DEC_RN:
+    case VS_SH2_FORM_MOV_L_RM_AT_DEC_RN: {
+        const uint32_t old_base = cpu->registers[n];
+        const uint32_t old_source = cpu->registers[m];
+        width = insn.form == VS_SH2_FORM_MOV_B_RM_AT_DEC_RN ? 1U :
+                (insn.form == VS_SH2_FORM_MOV_W_RM_AT_DEC_RN ? 2U : 4U);
+        address = old_base - (uint32_t)width;
+        if (address & (uint32_t)(width - 1U)) goto alignment_fault;
+        if (!vs_core_write(instance, address, width, old_source)) goto range_fault;
+        cpu->registers[n] = address;
+        break;
+    }
+    case VS_SH2_FORM_MOV_B_AT_RM_INC_RN:
+    case VS_SH2_FORM_MOV_W_AT_RM_INC_RN:
+    case VS_SH2_FORM_MOV_L_AT_RM_INC_RN: {
+        const uint32_t old_base = cpu->registers[m];
+        address = old_base;
+        width = insn.form == VS_SH2_FORM_MOV_B_AT_RM_INC_RN ? 1U :
+                (insn.form == VS_SH2_FORM_MOV_W_AT_RM_INC_RN ? 2U : 4U);
+        if (address & (uint32_t)(width - 1U)) goto alignment_fault;
+        if (!vs_core_read(instance, address, width, &value)) goto range_fault;
+        if (width == 1U) value = sh2_sign_extend_imm8((uint8_t)value);
+        else if (width == 2U && (value & UINT32_C(0x8000)) != 0U)
+            value |= UINT32_C(0xffff0000);
+        if (n != m) cpu->registers[m] = old_base + (uint32_t)width;
+        cpu->registers[n] = value;
+        break;
+    }
     case VS_SH2_FORM_LDC_L_AT_RM_INC_SR:
     case VS_SH2_FORM_LDC_L_AT_RM_INC_GBR:
     case VS_SH2_FORM_LDC_L_AT_RM_INC_VBR:

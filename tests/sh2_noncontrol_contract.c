@@ -141,6 +141,9 @@ static void sh2nc_seed_cpu(vs_cpu *cpu, const sh2nc_vector *vector)
     if (vector->source_register != SH2NC_NO_REGISTER) {
         cpu->registers[vector->source_register] = vector->source_before;
     }
+    if (vector->auxiliary_register != SH2NC_NO_REGISTER) {
+        cpu->registers[vector->auxiliary_register] = vector->auxiliary_before;
+    }
     cpu->pc = SH2NC_BASE;
     cpu->sr = vector->initial_sr;
     cpu->gbr = UINT32_C(0x06001000);
@@ -199,6 +202,9 @@ static int sh2nc_run_vector(const sh2nc_vector *vector)
     expected = before;
     if (vector->destination_register != SH2NC_NO_REGISTER) {
         expected.registers[vector->destination_register] = vector->expected_destination;
+    }
+    if (vector->auxiliary_register != SH2NC_NO_REGISTER) {
+        expected.registers[vector->auxiliary_register] = vector->expected_auxiliary;
     }
     expected.sr = vector->expected_sr;
     if (vector->special_after != NULL) {
