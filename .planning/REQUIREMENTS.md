@@ -42,9 +42,9 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 
 ### Instruction exceptions
 
-- [ ] **EXC-01**: TRAPA, general illegal and slot-illegal instructions enter the guest vector with documented vector number, stack order, saved PC and status register, at a defined tick cost; in profile 6 every valid integer instruction word executes and every invalid word raises the documented exception.
+- [x] **EXC-01**: TRAPA, general illegal and slot-illegal instructions enter the guest vector with documented vector number, stack order, saved PC and status register, at a defined tick cost; in profile 6 every valid integer instruction word executes and every invalid word raises the documented exception.
 - [ ] **EXC-02**: Return from exception restores PC and status register, with the restored status visible in its delay slot.
-- [ ] **EXC-03**: A failed stack push or vector fetch ends in one typed terminal fault with defined state; address errors remain typed faults and are listed as not modeled.
+- [x] **EXC-03**: A failed stack push or vector fetch ends in one typed terminal fault with defined state; address errors remain typed faults and are listed as not modeled.
 - [ ] **EXC-04**: The interrupt seam is present and tested internally: one entry primitive with acceptance refusal, the documented no-accept points, and a pending-source input to the waiting check. No interrupt source exists and interrupts stay reported unavailable.
 
 ### Developer use and qualification
@@ -97,9 +97,9 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 | ISA-04 | Phase 21 | Complete |
 | ISA-05 | Phase 21 | Complete |
 | ISA-06 | Phase 22 | Pending |
-| EXC-01 | Phase 22 | Pending |
+| EXC-01 | Phase 22 | Complete |
 | EXC-02 | Phase 22 | Pending |
-| EXC-03 | Phase 22 | Pending |
+| EXC-03 | Phase 22 | Complete |
 | EXC-04 | Phase 22 | Pending |
 | RUN-01 | Phase 23 | Pending |
 | RUN-02 | Phase 23 | Pending |
