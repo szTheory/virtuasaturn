@@ -15,7 +15,8 @@ stop reason, the typed fault tuple, the runner process exit status, the image SH
 source SHA-256, plus the commit and the profile 6 = profile 4 classification equality. The
 record mode writes it once by exclusive creation and never overwrites it. The verify mode with
 --runner compares rebuilt digests to it and, while the record's outcome_pinned flag is true,
-fresh runner outcomes too. The first plan of Phase 21 that makes any form executable on
+fresh runner outcomes too. Verification and regeneration pin the canonical record body,
+normalizing only outcome_pinned to false. The first plan of Phase 21 that makes any form executable on
 profile 6 must set outcome_pinned to false in the same commit, editing only that one key of
 the record and leaving the record body unchanged; after that the digests are still compared
 and the outcomes are not.
@@ -122,6 +123,7 @@ FAULT_FIELDS = ("kind", "pc", "opcode", "address", "pc_valid", "opcode_valid", "
 OUTCOME_FIELDS = ("stop_reason", "fault", "load_status", "ticks", "instructions", "runner_exit_status")
 ENTRY_KEYS = frozenset(("name",) + OUTCOME_FIELDS + ("image_sha256", "source_sha256"))
 RECORD_KEYS = frozenset(("schema_version", "commit", "classification", "outcome_pinned", "kernels"))
+FIRST_FAILURE_RECORD_BODY_SHA256 = "387d5415a476d589910232ab7503e82f5d2b9ad07f0b67fbad22cea1dcf1dfbb"
 HEX40 = re.compile(r"[0-9a-f]{40}")
 HEX64 = re.compile(r"[0-9a-f]{64}")
 
@@ -852,6 +854,20 @@ def check_first_failure(record: dict[str, object], rebuilt: dict[str, dict[str, 
                 raise ValueError("first_failure_outcome_changed")
 
 
+def canonical_first_failure_record_sha256(record: dict[str, object]) -> str:
+    """Hash the historical record after normalizing its mutable policy flag."""
+    normalized = dict(record)
+    normalized["outcome_pinned"] = False
+    canonical = json.dumps(normalized, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def check_first_failure_record_body(record: dict[str, object],
+                                    expected_sha256: str = FIRST_FAILURE_RECORD_BODY_SHA256) -> None:
+    if canonical_first_failure_record_sha256(record) != expected_sha256:
+        raise ValueError("first_failure_record_changed")
+
+
 def runner_path_allowed(path: str | Path, self_test: bool = False, root: Path | None = None) -> bool:
     """The only place the runner rule lives. Production: the resolved path is exactly
     build/headless/kernel_runner or build/headless-sanitize/kernel_runner under the root, a regular
@@ -1057,6 +1073,7 @@ def mode_verify(args: argparse.Namespace, output: Path) -> str:
         # the record pins outcomes, a fresh runner outcome per kernel must match it.
         try:
             record = read_first_failure_record(args.record_file)
+            check_first_failure_record_body(record)
         except ValueError as error:
             raise Failure(str(error)) from error
         fresh = fresh_outcomes(args.runner_path, built) if record["outcome_pinned"] is True else None
@@ -1188,6 +1205,7 @@ def mode_regenerate(args: argparse.Namespace, output: Path) -> str:
                          "image_path": facts["image_path"], "source_sha256": source_hash}
     try:
         historical_record = read_first_failure_record(FIRST_FAILURE_RECORD)
+        check_first_failure_record_body(historical_record)
         if historical_record["outcome_pinned"] is not False:
             raise ValueError("first_failure_outcome_pin_enabled")
         check_first_failure(historical_record, built, None)
@@ -1457,6 +1475,21 @@ def first_failure_controls(control_dir: Path) -> int:
     controls += 1
     record = synthetic_record(True)
     need(record["outcome_pinned"] is True and list(record["kernels"]) == list(KERNELS), "record_shape")
+    unpinned_record = synthetic_record(False)
+    unpinned_sha256 = canonical_first_failure_record_sha256(unpinned_record)
+    check_first_failure_record_body(unpinned_record, unpinned_sha256)
+    pinned_record = json.loads(json.dumps(unpinned_record))
+    pinned_record["outcome_pinned"] = True
+    check_first_failure_record_body(pinned_record, unpinned_sha256)
+    changed_record = json.loads(json.dumps(unpinned_record))
+    changed_record["commit"] = "d" * 40
+    expect_code("first_failure_record_changed", check_first_failure_record_body,
+                changed_record, unpinned_sha256)
+    changed_record = json.loads(json.dumps(unpinned_record))
+    changed_record["kernels"]["arith_logic"]["ticks"] += 1
+    expect_code("first_failure_record_changed", check_first_failure_record_body,
+                changed_record, unpinned_sha256)
+    controls += 1
     # Write control: first write creates, the second is refused, a symlink is never followed.
     target = control_dir / "ffr-exclusive.json"
     link = control_dir / "ffr-link.json"
