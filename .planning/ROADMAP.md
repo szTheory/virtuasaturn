@@ -165,7 +165,7 @@ Notes:
   3. A failed stack push or vector fetch ends in one typed terminal fault with defined state; address errors remain typed faults and are listed as not modeled.
   4. Internal tests show one interrupt entry primitive with acceptance refusal, the documented no-accept points and a pending-source input to the waiting check, while no source exists and interrupts stay reported unavailable.
   5. Every comparison kernel gives identical results natively and on profile 6 and the wrong-expectation and withheld-kernel controls fail; manual-derived vectors cover forms the compiler does not emit, and a report lists each oracle's coverage and names any form with no semantic check.
-**Plans:** 4/5 plans executed
+**Plans:** 5/5 plans executed
 **UI hint**: no
 
 Plans:
@@ -182,7 +182,7 @@ Plans:
 - [x] 22-04-PLAN.md — Full-word execution sweep and manual semantic inventory
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 22-05-PLAN.md — Complete compiled-C comparisons, combined coverage and independent security audit
+- [x] 22-05-PLAN.md — Complete compiled-C comparisons, combined coverage and independent security audit
 
 Notes:
 - Exception tick cost touches advance accounting: fold in the carried tick-cap guard (P15 IN-01), and P17 IN-05 if advance semantics change ([DEBT-VERIFICATION.md](research/v1.4-scope/DEBT-VERIFICATION.md)).
@@ -236,7 +236,7 @@ Execution order: 19 → 20 → 21 → 22 → 23.
 | 19. Safe verification floor | 7/7 | Complete    | 2026-12-01 |
 | 20. CPU seam and oracles | 10/10 | Complete    | 2026-12-04 |
 | 21. Non-control instructions | 7/7 | Complete    | 2026-12-05 |
-| 22. Branches and exceptions | 4/5 | In Progress | - |
+| 22. Branches and exceptions | 5/5 | In Progress | - |
 | 23. Proof and qualification | 0/TBD | Not started | - |
 
 **Coverage:** 30/30 requirements mapped exactly once; no orphaned or duplicate mappings.

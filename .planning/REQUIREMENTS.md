@@ -29,7 +29,7 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 - [x] **ORC-01**: A developer builds original freestanding C kernels reproducibly with the pinned local `sh-elf` compiler, whose provenance is recorded and which is neither committed nor shipped; without the compiler the check reports incomplete, never pass.
 - [x] **ORC-02**: Comparison kernels and their native (sanitized) expected results exist before the instructions they exercise, and each kernel's first failing run on profile 6 is recorded.
 - [x] **ORC-03**: Forms the compiler does not emit are checked by vectors derived from the manual's operation descriptions, using host arithmetic identities where one applies; a report lists which forms each oracle covers and names any form with no semantic check.
-- [ ] **ORC-04**: Every comparison kernel gives identical results natively and on profile 6, and wrong-expectation and withheld-kernel controls fail.
+- [x] **ORC-04**: Every comparison kernel gives identical results natively and on profile 6, and wrong-expectation and withheld-kernel controls fail.
 
 ### Instruction forms
 
@@ -90,7 +90,7 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 | ORC-01 | Phase 20 | Complete |
 | ORC-02 | Phase 20 | Complete |
 | ORC-03 | Phase 22 | Complete |
-| ORC-04 | Phase 22 | Pending |
+| ORC-04 | Phase 22 | Complete |
 | ISA-01 | Phase 21 | Complete |
 | ISA-02 | Phase 21 | Complete |
 | ISA-03 | Phase 21 | Complete |
