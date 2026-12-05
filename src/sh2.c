@@ -197,6 +197,8 @@ static int sh2_form_enabled(vs_sh2_form form, vs_sh2_rules rules)
     case VS_SH2_FORM_MOV_W_AT_DISP_PC_RN:
         return direct;
     /* Add later profile-6 instruction forms here; keep the legacy predicates above. */
+    case VS_SH2_FORM_BT_S_DISP:
+    case VS_SH2_FORM_BF_S_DISP:
     case VS_SH2_FORM_MOV_B_RM_AT_DEC_RN:
     case VS_SH2_FORM_MOV_W_RM_AT_DEC_RN:
     case VS_SH2_FORM_MOV_L_RM_AT_DEC_RN:
@@ -341,11 +343,12 @@ static int sh2_is_direct_control(vs_sh2_form form)
 }
 
 /* Control forms the direct-load profiles refuse outright (not implemented). */
-static int sh2_is_unsupported_control(vs_sh2_form form)
+static int sh2_is_unsupported_control(vs_sh2_form form, vs_sh2_rules rules)
 {
     switch (form) {
     case VS_SH2_FORM_BT_S_DISP:
     case VS_SH2_FORM_BF_S_DISP:
+        return rules != VS_SH2_RULES_PROFILE6;
     case VS_SH2_FORM_JMP_AT_RM:
     case VS_SH2_FORM_BRAF_RM:
     case VS_SH2_FORM_BSRF_RM:
@@ -354,6 +357,13 @@ static int sh2_is_unsupported_control(vs_sh2_form form)
     default:
         return 0;
     }
+}
+
+static void sh2_latch_delayed_branch(vs_cpu *cpu, uint32_t next_pc, uint32_t target)
+{
+    cpu->delay_target = target;
+    cpu->delay_pending = UINT32_C(1);
+    cpu->pc = next_pc;
 }
 
 static int sh2_enter_exception(vs_instance *instance, vs_cpu *cpu,
@@ -433,7 +443,7 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
         ((in_delay_slot && (insn.form == VS_SH2_FORM_MOV_W_AT_DISP_PC_RN ||
                             insn.form == VS_SH2_FORM_MOV_L_AT_DISP_PC_RN ||
                             insn.form == VS_SH2_FORM_SLEEP)) ||
-         sh2_is_unsupported_control(insn.form))) {
+         sh2_is_unsupported_control(insn.form, rules))) {
         vs_core_record_fault(instance, VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION, pc, opcode, 1, 0, 0);
         return;
     }
@@ -908,26 +918,32 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
         if (take) next_pc = pc + UINT32_C(4) + (uint32_t)insn.disp * UINT32_C(2);
         break;
     }
+    case VS_SH2_FORM_BT_S_DISP:
+    case VS_SH2_FORM_BF_S_DISP: {
+        const int take = insn.form == VS_SH2_FORM_BF_S_DISP ?
+                             sh2_t(cpu) == 0U : sh2_t(cpu) != 0U;
+        if (take) {
+            const uint32_t target = pc + UINT32_C(4) +
+                                    (uint32_t)insn.disp * UINT32_C(2);
+            sh2_latch_delayed_branch(cpu, next_pc, target);
+            return;
+        }
+        break;
+    }
     case VS_SH2_FORM_BRA_DISP:
     case VS_SH2_FORM_BSR_DISP: {
         const uint32_t target = pc + UINT32_C(4) + (uint32_t)insn.disp * UINT32_C(2);
         if (insn.form == VS_SH2_FORM_BSR_DISP) cpu->pr = pc + UINT32_C(4);
-        cpu->delay_target = target;
-        cpu->delay_pending = UINT32_C(1);
-        cpu->pc = next_pc;
+        sh2_latch_delayed_branch(cpu, next_pc, target);
         return;
     }
     case VS_SH2_FORM_JSR_AT_RM:
         latched_target = cpu->registers[n];
         cpu->pr = pc + UINT32_C(4);
-        cpu->delay_target = latched_target;
-        cpu->delay_pending = UINT32_C(1);
-        cpu->pc = next_pc;
+        sh2_latch_delayed_branch(cpu, next_pc, latched_target);
         return;
     case VS_SH2_FORM_RTS:
-        cpu->delay_target = cpu->pr;
-        cpu->delay_pending = UINT32_C(1);
-        cpu->pc = next_pc;
+        sh2_latch_delayed_branch(cpu, next_pc, cpu->pr);
         return;
     case VS_SH2_FORM_MOV_B_RM_AT_RN:
     case VS_SH2_FORM_MOV_W_RM_AT_RN:
