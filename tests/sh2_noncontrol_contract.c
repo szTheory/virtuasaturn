@@ -45,6 +45,31 @@ typedef struct {
     uint8_t signed_division;
 } sh2nc_division_case;
 
+#define SH2NC_FORM_NAME(name) [VS_SH2_FORM_##name] = #name,
+static const char *const sh2nc_form_names[VS_SH2_FORM_COUNT] = {
+    VS_SH2_FORM_LIST(SH2NC_FORM_NAME)
+};
+#undef SH2NC_FORM_NAME
+
+static const uint8_t sh2nc_excluded_forms[VS_SH2_FORM_COUNT] = {
+    [VS_SH2_FORM_INVALID] = UINT8_C(1),
+    [VS_SH2_FORM_BF_DISP] = UINT8_C(1),
+    [VS_SH2_FORM_BF_S_DISP] = UINT8_C(1),
+    [VS_SH2_FORM_BT_DISP] = UINT8_C(1),
+    [VS_SH2_FORM_BT_S_DISP] = UINT8_C(1),
+    [VS_SH2_FORM_BRA_DISP] = UINT8_C(1),
+    [VS_SH2_FORM_BRAF_RM] = UINT8_C(1),
+    [VS_SH2_FORM_BSR_DISP] = UINT8_C(1),
+    [VS_SH2_FORM_BSRF_RM] = UINT8_C(1),
+    [VS_SH2_FORM_JMP_AT_RM] = UINT8_C(1),
+    [VS_SH2_FORM_JSR_AT_RM] = UINT8_C(1),
+    [VS_SH2_FORM_RTS] = UINT8_C(1),
+    [VS_SH2_FORM_RTE] = UINT8_C(1),
+    [VS_SH2_FORM_TRAPA_IMM] = UINT8_C(1)
+};
+
+static uint8_t sh2nc_covered_forms[VS_SH2_FORM_COUNT];
+
 static const sh2nc_division_case sh2nc_division_cases[] = {
     {"unsigned zero dividend", UINT32_C(0), UINT32_C(1), UINT32_C(0), UINT8_C(0)},
     {"unsigned one over maximum", UINT32_C(1), UINT32_MAX, UINT32_C(0), UINT8_C(0)},
@@ -396,9 +421,44 @@ static int sh2nc_run_vector(const sh2nc_vector *vector)
         !sh2nc_check_memory(instance, vector)) {
         goto done;
     }
+    if (vector->expected_fault_kind == VS_GUEST_FAULT_NONE) {
+        const vs_sh2_insn decoded = vs_sh2_decode(vector->guest_word);
+        if (decoded.form == VS_SH2_FORM_INVALID) {
+            (void)fprintf(stderr, "sh2_noncontrol_contract: %s successful literal decoded as INVALID\n",
+                          vector->name);
+            goto done;
+        }
+        sh2nc_covered_forms[decoded.form] = UINT8_C(1);
+    }
     passed = 1;
 done:
     if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_check_noncontrol_form_coverage(void)
+{
+    size_t covered = 0U;
+    int passed = 1;
+
+    for (size_t form = 0U; form < VS_SH2_FORM_COUNT; ++form) {
+        if (sh2nc_excluded_forms[form] != 0U) continue;
+        if (sh2nc_covered_forms[form] == 0U) {
+            (void)fprintf(stderr, "sh2_noncontrol_contract: missing successful form %s\n",
+                          sh2nc_form_names[form]);
+            passed = 0;
+        } else {
+            covered += 1U;
+        }
+    }
+    if (covered != 129U) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: expected 129 successful non-control forms; "
+                      "observed %zu\n", covered);
+        passed = 0;
+    }
+    if (passed) {
+        (void)printf("sh2_noncontrol_contract: successful non-control forms: %zu/129\n", covered);
+    }
     return passed;
 }
 
@@ -618,6 +678,66 @@ static int sh2nc_run_smpc_sf_rmw(void)
 done:
     if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
     if (control != NULL && vs_instance_destroy(&control) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_unsupported_branch_control(void)
+{
+    static const uint8_t image[] = {UINT8_C(0x8d), UINT8_C(0x00), UINT8_C(0x00), UINT8_C(0x09)};
+    vs_instance *instance = NULL;
+    vs_advance_result result = {0};
+    sh2nc_architecture before;
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fputs("sh2_noncontrol_contract: unsupported BT/S setup failed\n", stderr);
+        goto done;
+    }
+    for (size_t index = 0U; index < 16U; ++index) {
+        instance->cpus[0].registers[index] = UINT32_C(0x22000000) + (uint32_t)index;
+    }
+    instance->cpus[0].pc = SH2NC_BASE;
+    instance->cpus[0].sr = UINT32_C(0x000003f3);
+    instance->cpus[0].gbr = UINT32_C(0x06001000);
+    instance->cpus[0].vbr = UINT32_C(0x06002000);
+    instance->cpus[0].mach = UINT32_C(0x13579bdf);
+    instance->cpus[0].macl = UINT32_C(0x2468ace0);
+    instance->cpus[0].pr = UINT32_C(0x06003002);
+    instance->cpus[0].delay_pending = UINT32_C(0);
+    instance->cpus[0].delay_target = UINT32_C(0);
+    instance->cpus[0].waiting_for_interrupt = UINT32_C(0);
+    sh2nc_capture_architecture(&instance->cpus[0], &before);
+
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("unsupported BT/S", "stop_reason", (uint32_t)result.stop_reason,
+                         (uint32_t)VS_ADVANCE_STOP_GUEST_FAULT) ||
+        !sh2nc_equal_result_u64("unsupported BT/S", "consumed_ticks", result.consumed_ticks,
+                                UINT64_C(1)) ||
+        !sh2nc_equal_result_u64("unsupported BT/S", "consumed_instructions",
+                                result.consumed_instructions, UINT64_C(1)) ||
+        !sh2nc_equal_u32("unsupported BT/S", "fault_kind", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION) ||
+        !sh2nc_equal_u32("unsupported BT/S", "fault_pc_valid", result.fault_pc_valid,
+                         UINT32_C(1)) ||
+        !sh2nc_equal_u32("unsupported BT/S", "fault_pc", result.fault_pc, SH2NC_BASE) ||
+        !sh2nc_equal_u32("unsupported BT/S", "fault_opcode_valid", result.fault_opcode_valid,
+                         UINT32_C(1)) ||
+        !sh2nc_equal_u32("unsupported BT/S", "fault_opcode", result.fault_opcode,
+                         UINT32_C(0x8d00)) ||
+        !sh2nc_equal_u32("unsupported BT/S", "fault_address_valid", result.fault_address_valid,
+                         UINT32_C(0)) ||
+        !sh2nc_check_architecture("unsupported BT/S preserves CPU state", &instance->cpus[0],
+                                  &before) ||
+        memcmp(instance->direct_load_ram + (SH2NC_BASE - SH2NC_MEMORY_BASE), image,
+               sizeof image) != 0) {
+        (void)fputs("sh2_noncontrol_contract: unsupported BT/S changed state or did not refuse\n",
+                    stderr);
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
     return passed;
 }
 
@@ -922,6 +1042,7 @@ int main(void)
     for (size_t index = 0U; index < sizeof sh2nc_vectors / sizeof sh2nc_vectors[0]; ++index) {
         if (!sh2nc_run_vector(&sh2nc_vectors[index])) return 1;
     }
+    if (!sh2nc_check_noncontrol_form_coverage()) return 1;
     if (!sh2nc_run_mapped_byte_case("XOR.B through the cache-through RAM alias", UINT16_C(0xceff),
                                     UINT32_C(0x26001020), UINT8_C(0x12), UINT8_C(0xed),
                                     UINT32_C(0x000003f2), UINT32_C(0x000003f2),
@@ -958,7 +1079,7 @@ int main(void)
                                     UINT32_C(0x20100021), UINT8_C(0x01), UINT8_C(0x01),
                                     UINT32_C(0x000003f2), UINT32_C(0x000003f2),
                                     VS_GUEST_FAULT_NONE) ||
-        !sh2nc_run_smpc_sf_rmw()) {
+        !sh2nc_run_smpc_sf_rmw() || !sh2nc_run_unsupported_branch_control()) {
         return 1;
     }
     if (!sh2nc_run_division_sequences()) return 1;

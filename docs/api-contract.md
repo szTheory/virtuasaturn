@@ -810,6 +810,63 @@ instruction word like profile 4 and matched its then-current 23 executable
 forms. That observation describes the Phase 20 source state, not the current
 instruction scope; see [the Phase 20 qualification](qualification.md#phase-20-budget-and-qualification).
 
+### Profile 6 instruction scope (Phase 21)
+
+The current profile 6 decoder admits all 129 non-control forms in
+`VS_SH2_FORM_LIST`, excluding `INVALID` and the 13 branch/control or trap
+forms: `BF`, `BF/S`, `BT`, `BT/S`, `BRA`, `BRAF`, `BSR`, `BSRF`, `JMP`,
+`JSR`, `RTS`, `RTE` and `TRAPA`. The retained direct-load control subset is
+`BT`, `BF`, `BRA`, `BSR`, `JSR @Rn` and `RTS`. The contract executes literal
+guest words, checks each successful result and reports any missing non-control
+form by name. Its rows include `NOP` and successful `SLEEP`, register and
+immediate moves, byte/word/long transfers, ALU and comparison flags, logic,
+shifts, special-register transfers, multiply, multiply-accumulate and DIV1.
+
+`BT/S`, `BF/S`, `BRAF`, `BSRF`, `JMP @Rn` and `RTE` are currently refused as
+`VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION`; `TRAPA` has no execution path and
+falls through to the profile's unknown-opcode fault. A control instruction in
+a pending delay slot retains the existing illegal-delay-slot fault. The
+profile also retains its PC-relative slot restrictions: `MOV.W`/`MOV.L`
+PC-relative loads and `SLEEP` are unsupported in a pending slot. `MOVA` uses
+the latched target plus two bytes in a pending slot. These are software-model
+rules, not Saturn timing or hardware observations.
+
+### Profile 6 byte read-modify-write boundary
+
+`AND.B`, `OR.B` and `XOR.B` at `@(R0,GBR)` form an unsigned 32-bit address by
+adding R0 to GBR, read one byte, apply the zero-extended immediate and attempt
+one byte write. `TST.B` reads that byte and changes only T. `TAS.B @Rn` reads
+the old byte, sets T when it was zero, and writes the old byte with bit 7 set.
+The instruction commits CPU effects only after every required bus access
+succeeds. The behavior follows the logic and test descriptions in the
+[Renesas SH-1/SH-2/SH-DSP Software Manual, Rev. 5.00, §§6.1.5, 6.1.16,
+6.1.46, 6.1.68, 6.1.70 and 6.1.71](https://www.renesas.com/en/document/mas/sh-1sh-2sh-dsp-software-manual?r=1054706);
+the mapped device set and its write admission are this profile's model policy.
+
+| Byte access class | Profile 6 behavior |
+|---|---|
+| WorkRAM-H canonical and cache-through aliases | Reads and writes use the same bounded 1 MiB backing. |
+| VDP1 VRAM | Reads and writes are admitted within the mapped window. |
+| VDP1 drawing surfaces | Reads are admitted; byte writes are refused. |
+| SMPC SF/SR/OREG values | Reads are admitted for modeled bytes; SF writes still require the existing value/state admission, while SR and OREG are read-only here. |
+| VDP2 byte accesses | Refused; VDP2 remains word/long-only in this profile. |
+| SCSP and other unmapped bytes | Unavailable or refused. |
+
+The vectors distinguish an unreadable address from a successful read followed
+by a refused write. For example, OR.B can set a clear idle SF to `0x01`; a
+subsequent TAS write of `0x81` is refused by the SMPC value policy. The refused
+TAS preserves the incoming opposite T value, CPU state and SMPC fields, while
+a separate `TST.B` control confirms the earlier byte read succeeded. An
+attempted instruction still consumes its synthetic dispatch tick and records
+its typed guest fault. The guarantees are per serialized instruction step;
+they do not model concurrent host calls or Saturn-wide bus timing.
+
+The Phase 21 CPU contract runs in both plain and sanitizer headless modes.
+Those local, non-canonical reports exercise the selected headless test list
+with AppKit and native tests disabled and automatic fixtures excluded. They do
+not establish native behavior, hardware accuracy, timing, retail compatibility
+or a complete Saturn instruction implementation.
+
 ### Profile 6 CPU model defaults
 
 Profile 6's software CPU model initializes SR, GBR, VBR, MACH, MACL and PR to

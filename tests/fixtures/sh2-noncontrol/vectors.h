@@ -91,6 +91,16 @@ static const sh2nc_memory_span sh2nc_gbr_tst_byte_span[] = {
       .before = {UINT8_C(0xa1), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4)},
       .after = {UINT8_C(0xa1), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4)} }
 };
+static const sh2nc_memory_span sh2nc_mov_w_store_span[] = {
+    { .address = UINT32_C(0x06020020), .size = 4U,
+      .before = {UINT8_C(0xa1), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4)},
+      .after = {UINT8_C(0xab), UINT8_C(0xcd), UINT8_C(0xc3), UINT8_C(0xd4)} }
+};
+static const sh2nc_memory_span sh2nc_mov_l_store_span[] = {
+    { .address = UINT32_C(0x06020020), .size = 4U,
+      .before = {UINT8_C(0xa1), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4)},
+      .after = {UINT8_C(0x12), UINT8_C(0x34), UINT8_C(0x56), UINT8_C(0x78)} }
+};
 static const sh2nc_memory_span sh2nc_tas_zero_span[] = {
     { .address = UINT32_C(0x06001020), .size = 4U,
       .before = {UINT8_C(0), UINT8_C(0xb2), UINT8_C(0xc3), UINT8_C(0xd4)},
@@ -724,6 +734,12 @@ static const sh2nc_memory_span sh2nc_mac_long_one_neg1_span[] = {
  * measurements. Later instruction-family plans add their vectors beside the
  * implementation that makes each form executable. */
 static const sh2nc_vector sh2nc_vectors[] = {
+    SH2NC_ALU_VECTOR("CMP/GE compares signed Rn against signed Rm", UINT16_C(0x3323),
+        "Renesas Rev. 5 sec. 6.1.16", 3U, 2U, UINT32_C(0xfffffff0), UINT32_C(0xffffffef),
+        UINT32_C(0x000003f2), UINT32_C(0xfffffff0), UINT32_C(0x000003f3)),
+    SH2NC_ALU_VECTOR("TST immediate clears T for a nonzero R0 intersection", UINT16_C(0xc80f),
+        "Renesas Rev. 5 sec. 6.1.70", 0U, SH2NC_NO_REGISTER, UINT32_C(0xa5), UINT32_C(0),
+        UINT32_C(0x000003f3), UINT32_C(0xa5), UINT32_C(0x000003f2)),
     SH2NC_GBR_BYTE_VECTOR("AND.B applies the unsigned immediate to one GBR byte",
         UINT16_C(0xcd0f), "Renesas Rev. 5 sec. 6.1.5", UINT32_C(0x000003f2),
         sh2nc_gbr_and_byte_span),
@@ -736,6 +752,18 @@ static const sh2nc_vector sh2nc_vectors[] = {
     SH2NC_GBR_BYTE_VECTOR("TST.B reads one GBR byte and changes only T",
         UINT16_C(0xcc40), "Renesas Rev. 5 sec. 6.1.70", UINT32_C(0x000003f3),
         sh2nc_gbr_tst_byte_span),
+    SH2NC_TRANSFER_VECTOR("MOV.B @R3,R2 sign-extends a byte", UINT16_C(0x6230),
+        "Renesas Rev. 5 sec. 6.1.33", 2U, 3U, UINT32_C(0xdeadbeef), UINT32_C(0x06020020),
+        UINT32_C(0xffffff80), SH2NC_NO_REGISTER, UINT32_C(0), UINT32_C(0),
+        sh2nc_transfer_load_byte_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.W R3,@R2 stores one big-endian word", UINT16_C(0x2231),
+        "Renesas Rev. 5 sec. 6.1.33", 2U, 3U, UINT32_C(0x06020020), UINT32_C(0x0000abcd),
+        UINT32_C(0x06020020), SH2NC_NO_REGISTER, UINT32_C(0), UINT32_C(0),
+        sh2nc_mov_w_store_span, 1U),
+    SH2NC_TRANSFER_VECTOR("MOV.L R3,@R2 stores one big-endian longword", UINT16_C(0x2232),
+        "Renesas Rev. 5 sec. 6.1.33", 2U, 3U, UINT32_C(0x06020020), UINT32_C(0x12345678),
+        UINT32_C(0x06020020), SH2NC_NO_REGISTER, UINT32_C(0), UINT32_C(0),
+        sh2nc_mov_l_store_span, 1U),
     SH2NC_TAS_VECTOR("TAS.B sets the high bit and T for a zero byte", UINT16_C(0x411b),
         UINT32_C(0x06001020), UINT32_C(0x000003f2), UINT32_C(0x000003f3), 2U, UINT64_C(1),
         UINT16_C(0), sh2nc_tas_zero_span),
