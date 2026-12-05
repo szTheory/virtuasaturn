@@ -5,11 +5,11 @@ milestone_name: SH-2 instruction set
 current_phase: 22
 current_phase_name: Branches and exceptions
 status: planning
-stopped_at: Phase 21 complete; Phase 22 scope approval required
-last_updated: "2026-12-05T06:31:31.318Z"
+stopped_at: Phase 22 context gathered
+last_updated: "2026-12-05T14:38:31.700Z"
 last_activity: 2026-12-05
 last_activity_desc: Phase 21 complete, transitioned to Phase 22
-state_head: 43e7a7a96f502c0ce662cd4056d289fb4110763f
+state_head: cc2f4be47e884baae458a099dd2d59be3faa397d
 progress:
   total_phases: 5
   completed_phases: 3
@@ -25,7 +25,7 @@ progress:
 See [PROJECT.md](PROJECT.md) (updated 2026-12-05), [roadmap](ROADMAP.md), [archived v1.3 requirements](milestones/v1.3-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 22 — Branches and exceptions
+**Current focus:** Phase 22 — context approved; continue research, planning, and execution within the documented boundary.
 
 ## Current Position
 
@@ -62,9 +62,9 @@ Phase 22 is the next boundary, but it has not been scoped or approved. Its roadm
 
 ## Session Continuity
 
-**Last session:** 2026-12-05T06:31:31.318Z
-**Stopped at:** Phase 21 complete; Phase 22 scope approval required
-**Resume file:** None
+**Last session:** 2026-12-05T14:38:16.351Z
+**Stopped at:** Phase 22 context gathered
+**Resume file:** .planning/phases/22-branches-and-exceptions/22-CONTEXT.md
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
 
@@ -220,6 +220,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 21]: Keep the seven historical kernels and their digest records byte-identical while verifying the current kernel through a separate combined set.
 - [Phase 21]: Measure current emitted mnemonics through the function return delay slot and exclude literal-pool words.
 - [Phase 21]: Keep the existing image, guest-tick, kernel-oracle, headless, and canonical deadlines unchanged.
+- [Phase 22]: Phase 22 scope and the internal-only interrupt seam were authorized; see 22-CONTEXT.md for exact limits.
 
 ### Blockers
 None
