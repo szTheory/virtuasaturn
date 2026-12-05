@@ -107,6 +107,83 @@ static const sh2nc_conditional_branch_fixture sh2nc_ordinary_branch_fixtures[] =
       UINT32_C(0x000003f3) }
 };
 
+typedef struct {
+    const char *name;
+    uint16_t opcode;
+    vs_sh2_form form;
+    uint32_t issue_offset;
+    uint8_t source_register;
+    uint32_t initial_source;
+    uint16_t slot_word;
+    uint32_t slot_r0_value;
+    uint32_t target_offset;
+    uint32_t initial_pr;
+    uint32_t expected_pr_after_branch;
+    uint32_t expected_pr_after_slot;
+    uint32_t expected_source_after_slot;
+} sh2nc_branch_fixture;
+
+/* Literal branch words and operand states exercise the value captured before
+ * each real slot, including link and PR writes in the slot itself. */
+static const sh2nc_branch_fixture sh2nc_branch_fixtures[] = {
+    { "BRA positive displacement", UINT16_C(0xa00e), VS_SH2_FORM_BRA_DISP,
+      UINT32_C(0), SH2NC_NO_REGISTER, UINT32_C(0), UINT16_C(0xe400),
+      UINT32_C(0x13579bdf), UINT32_C(0x20), UINT32_C(0x06003010),
+      UINT32_C(0x06003010), UINT32_C(0x06003010), UINT32_C(0) },
+    { "BSR negative displacement links before LDS PR slot", UINT16_C(0xbfea),
+      VS_SH2_FORM_BSR_DISP, UINT32_C(0x30), SH2NC_NO_REGISTER, UINT32_C(0),
+      UINT16_C(0x402a), UINT32_C(0x0600abcd), UINT32_C(0x08), UINT32_C(0x06003010),
+      UINT32_C(0x06004034), UINT32_C(0x0600abcd), UINT32_C(0) },
+    { "BRAF target survives source register slot write", UINT16_C(0x0323),
+      VS_SH2_FORM_BRAF_RM, UINT32_C(0), UINT8_C(3), UINT32_C(0x1c), UINT16_C(0xe37f),
+      UINT32_C(0x13579bdf), UINT32_C(0x20), UINT32_C(0x06003010),
+      UINT32_C(0x06003010), UINT32_C(0x06003010), UINT32_C(0x7f) },
+    { "BSRF link and target survive source register slot write", UINT16_C(0x0303),
+      VS_SH2_FORM_BSRF_RM, UINT32_C(0), UINT8_C(3), UINT32_C(0x24), UINT16_C(0xe37f),
+      UINT32_C(0x13579bdf), UINT32_C(0x28), UINT32_C(0x06003010),
+      UINT32_C(0x06004004), UINT32_C(0x06004004), UINT32_C(0x7f) },
+    { "JMP absolute target survives source register slot write", UINT16_C(0x432b),
+      VS_SH2_FORM_JMP_AT_RM, UINT32_C(0), UINT8_C(3), UINT32_C(0x06004030),
+      UINT16_C(0xe37f), UINT32_C(0x13579bdf), UINT32_C(0x30), UINT32_C(0x06003010),
+      UINT32_C(0x06003010), UINT32_C(0x06003010), UINT32_C(0x7f) },
+    { "JSR link and target survive source register slot write", UINT16_C(0x430b),
+      VS_SH2_FORM_JSR_AT_RM, UINT32_C(0), UINT8_C(3), UINT32_C(0x06004034),
+      UINT16_C(0xe37f), UINT32_C(0x13579bdf), UINT32_C(0x34), UINT32_C(0x06003010),
+      UINT32_C(0x06004004), UINT32_C(0x06004004), UINT32_C(0x7f) },
+    { "RTS target survives a PR-writing slot", UINT16_C(0x000b), VS_SH2_FORM_RTS,
+      UINT32_C(0), SH2NC_NO_REGISTER, UINT32_C(0), UINT16_C(0x402a),
+      UINT32_C(0x0600abcd), UINT32_C(0x38), UINT32_C(0x06004038),
+      UINT32_C(0x06004038), UINT32_C(0x0600abcd), UINT32_C(0) }
+};
+
+typedef struct {
+    const char *name;
+    uint16_t opcode;
+    vs_sh2_form form;
+    uint32_t issue_offset;
+    uint8_t source_register;
+    uint32_t source_value;
+    uint32_t expected_target;
+    uint32_t expected_pr;
+} sh2nc_branch_latch_fixture;
+
+/* Extremal signed branch displacements and uint32_t register-target wrapping
+ * are observed after issue only, so no host access is derived from the target. */
+static const sh2nc_branch_latch_fixture sh2nc_branch_latch_fixtures[] = {
+    { "BRA signed minimum displacement", UINT16_C(0xa800), VS_SH2_FORM_BRA_DISP,
+      UINT32_C(0x20), SH2NC_NO_REGISTER, UINT32_C(0), UINT32_C(0x06003024),
+      UINT32_C(0x06003010) },
+    { "BRA signed maximum displacement", UINT16_C(0xa7ff), VS_SH2_FORM_BRA_DISP,
+      UINT32_C(0x20), SH2NC_NO_REGISTER, UINT32_C(0), UINT32_C(0x06005022),
+      UINT32_C(0x06003010) },
+    { "BRAF negative register offset wraps to issue PC", UINT16_C(0x0323),
+      VS_SH2_FORM_BRAF_RM, UINT32_C(0), UINT8_C(3), UINT32_C(0xfffffffc),
+      UINT32_C(0x06004000), UINT32_C(0x06003010) },
+    { "BSRF positive register offset wraps modulo 32 bits", UINT16_C(0x0303),
+      VS_SH2_FORM_BSRF_RM, UINT32_C(0), UINT8_C(3), UINT32_C(0x7ffffffc),
+      UINT32_C(0x86004000), UINT32_C(0x06004004) }
+};
+
 static const sh2nc_memory_span sh2nc_sentinel_span[] = {
     {
         .address = UINT32_C(0x06020020),

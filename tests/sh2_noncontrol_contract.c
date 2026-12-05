@@ -880,6 +880,192 @@ static int sh2nc_run_conditional_branches(void)
     return sh2nc_run_legacy_conditional_refusal();
 }
 
+static int sh2nc_run_branch_fixture(const sh2nc_branch_fixture *fixture)
+{
+    uint8_t image[UINT8_C(0x80)] = {0};
+    const uint32_t issue_pc = SH2NC_BASE + fixture->issue_offset;
+    vs_instance *instance = NULL;
+    vs_advance_result result = {0};
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s setup failed\n", fixture->name);
+        goto done;
+    }
+    if ((uint32_t)vs_sh2_decode(fixture->opcode).form != (uint32_t)fixture->form) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s fixture decode mismatch\n", fixture->name);
+        goto done;
+    }
+    sh2nc_store_u16(instance, issue_pc, fixture->opcode);
+    sh2nc_store_u16(instance, issue_pc + UINT32_C(2), fixture->slot_word);
+    sh2nc_store_u16(instance, SH2NC_BASE + fixture->target_offset, UINT16_C(0xe05a));
+    instance->cpus[0].pc = issue_pc;
+    instance->cpus[0].sr = UINT32_C(0x000003f2);
+    instance->cpus[0].pr = fixture->initial_pr;
+    instance->cpus[0].registers[0] = fixture->slot_r0_value;
+    if (fixture->source_register != SH2NC_NO_REGISTER) {
+        instance->cpus[0].registers[fixture->source_register] = fixture->initial_source;
+    }
+
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(fixture->name, "first fault", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_equal_result_u64(fixture->name, "first instruction", result.consumed_instructions,
+                                UINT64_C(1)) ||
+        !sh2nc_equal_u32(fixture->name, "issue PC plus slot", instance->cpus[0].pc,
+                         issue_pc + UINT32_C(2)) ||
+        !sh2nc_equal_u32(fixture->name, "latched pending", instance->cpus[0].delay_pending,
+                         UINT32_C(1)) ||
+        !sh2nc_equal_u32(fixture->name, "latched target", instance->cpus[0].delay_target,
+                         SH2NC_BASE + fixture->target_offset) ||
+        !sh2nc_equal_u32(fixture->name, "PR visible before slot", instance->cpus[0].pr,
+                         fixture->expected_pr_after_branch)) {
+        goto done;
+    }
+    if (fixture->source_register != SH2NC_NO_REGISTER &&
+        !sh2nc_equal_u32(fixture->name, "source remains original before slot",
+                         instance->cpus[0].registers[fixture->source_register],
+                         fixture->initial_source)) {
+        goto done;
+    }
+
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(fixture->name, "slot fault", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_equal_u32(fixture->name, "target after slot", instance->cpus[0].pc,
+                         SH2NC_BASE + fixture->target_offset) ||
+        !sh2nc_equal_u32(fixture->name, "pending after slot", instance->cpus[0].delay_pending,
+                         UINT32_C(0)) ||
+        !sh2nc_equal_u32(fixture->name, "target cleared after slot",
+                         instance->cpus[0].delay_target, UINT32_C(0)) ||
+        !sh2nc_equal_u32(fixture->name, "PR after slot", instance->cpus[0].pr,
+                         fixture->expected_pr_after_slot)) {
+        goto done;
+    }
+    if (fixture->source_register != SH2NC_NO_REGISTER &&
+        !sh2nc_equal_u32(fixture->name, "slot-written source",
+                         instance->cpus[0].registers[fixture->source_register],
+                         fixture->expected_source_after_slot)) {
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(fixture->name, "target effect R0", instance->cpus[0].registers[0],
+                         UINT32_C(0x5a)) ||
+        !sh2nc_equal_u32(fixture->name, "target effect PC", instance->cpus[0].pc,
+                         SH2NC_BASE + fixture->target_offset + UINT32_C(2))) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_branch_latch_fixture(const sh2nc_branch_latch_fixture *fixture)
+{
+    uint8_t image[UINT8_C(0x40)] = {0};
+    const uint32_t issue_pc = SH2NC_BASE + fixture->issue_offset;
+    vs_instance *instance = NULL;
+    vs_advance_result result = {0};
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s setup failed\n", fixture->name);
+        goto done;
+    }
+    if ((uint32_t)vs_sh2_decode(fixture->opcode).form != (uint32_t)fixture->form) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s fixture decode mismatch\n", fixture->name);
+        goto done;
+    }
+    sh2nc_store_u16(instance, issue_pc, fixture->opcode);
+    instance->cpus[0].pc = issue_pc;
+    instance->cpus[0].sr = UINT32_C(0x000003f2);
+    instance->cpus[0].pr = UINT32_C(0x06003010);
+    if (fixture->source_register != SH2NC_NO_REGISTER) {
+        instance->cpus[0].registers[fixture->source_register] = fixture->source_value;
+    }
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(fixture->name, "fault", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_equal_u32(fixture->name, "slot PC", instance->cpus[0].pc,
+                         issue_pc + UINT32_C(2)) ||
+        !sh2nc_equal_u32(fixture->name, "pending", instance->cpus[0].delay_pending,
+                         UINT32_C(1)) ||
+        !sh2nc_equal_u32(fixture->name, "wrapped target", instance->cpus[0].delay_target,
+                         fixture->expected_target) ||
+        !sh2nc_equal_u32(fixture->name, "PR", instance->cpus[0].pr,
+                         fixture->expected_pr)) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_branch_fetch_refusal(uint32_t target, vs_guest_fault_kind expected,
+                                          const char *name)
+{
+    uint8_t image[UINT8_C(0x10)] = {0};
+    vs_instance *instance = NULL;
+    vs_advance_result result = {0};
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s setup failed\n", name);
+        goto done;
+    }
+    sh2nc_store_u16(instance, SH2NC_BASE, UINT16_C(0x432b)); /* JMP @R3 */
+    sh2nc_store_u16(instance, SH2NC_BASE + UINT32_C(2), UINT16_C(0xe400));
+    instance->cpus[0].registers[3] = target;
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(name, "branch fault", (uint32_t)result.fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_equal_u32(name, "first target", instance->cpus[0].delay_target, target)) {
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(name, "slot commit PC", instance->cpus[0].pc, target)) {
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(name, "fetch refusal", (uint32_t)result.fault_kind,
+                         (uint32_t)expected) ||
+        !sh2nc_equal_u32(name, "fault PC", result.fault_pc, target) ||
+        !sh2nc_equal_u32(name, "stopped PC", instance->cpus[0].pc, target)) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_register_branches(void)
+{
+    for (size_t index = 0U; index < sizeof sh2nc_branch_fixtures / sizeof sh2nc_branch_fixtures[0];
+         ++index) {
+        if (!sh2nc_run_branch_fixture(&sh2nc_branch_fixtures[index])) return 0;
+    }
+    for (size_t index = 0U;
+         index < sizeof sh2nc_branch_latch_fixtures / sizeof sh2nc_branch_latch_fixtures[0];
+         ++index) {
+        if (!sh2nc_run_branch_latch_fixture(&sh2nc_branch_latch_fixtures[index])) return 0;
+    }
+    return sh2nc_run_branch_fetch_refusal(UINT32_C(0x06004021),
+                                          VS_GUEST_FAULT_FETCH_ALIGNMENT,
+                                          "JMP misaligned target") &&
+           sh2nc_run_branch_fetch_refusal(UINT32_C(0x08000000), VS_GUEST_FAULT_FETCH_RANGE,
+                                          "JMP unmapped target");
+}
+
 static int sh2nc_append_instruction(uint16_t *words, size_t capacity, size_t *count,
                                    uint16_t word)
 {
@@ -1798,7 +1984,8 @@ int main(void)
                                     UINT32_C(0x20100021), UINT8_C(0x01), UINT8_C(0x01),
                                     UINT32_C(0x000003f2), UINT32_C(0x000003f2),
                                     VS_GUEST_FAULT_NONE) ||
-        !sh2nc_run_smpc_sf_rmw() || !sh2nc_run_conditional_branches()) {
+        !sh2nc_run_smpc_sf_rmw() || !sh2nc_run_conditional_branches() ||
+        !sh2nc_run_register_branches()) {
         return 1;
     }
     if (!sh2nc_run_division_sequences()) return 1;
