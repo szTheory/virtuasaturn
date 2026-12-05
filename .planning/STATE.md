@@ -5,16 +5,16 @@ milestone_name: SH-2 instruction set
 current_phase: 21
 current_phase_name: Non-control instructions
 status: executing
-stopped_at: Completed 21-04-PLAN.md
-last_updated: "2026-12-05T01:19:57.744Z"
+stopped_at: Completed 21-05-PLAN.md
+last_updated: "2026-12-05T02:14:30.530Z"
 last_activity: 2026-12-04
-last_activity_desc: Phase 21 execution started
-state_head: 333e10c236f7ffbc8555190c93691195f268f965
+last_activity_desc: Phase 21 Plan 21-05 completed
+state_head: f08d1d3fa827a3e9ce59ce8b0fcce23ec572afa2
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 24
-  completed_plans: 21
+  completed_plans: 22
   percent: 40
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-04), [roadmap](ROADMAP.md), [archi
 ## Current Position
 
 Phase: 21 (Non-control instructions) — EXECUTING
-Plan: 5 of 7
+Plan: 6 of 7
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 21 execution started
 
@@ -57,12 +57,12 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Next Action
 
-Continue v1.4 at Phase 21 with source-backed discussion and research for the approved non-control instruction scope. Keep all checks headless; no native authority has been granted.
+Continue v1.4 with Phase 21 Plan 21-06 (byte read-modify-write and non-control coverage). Keep all checks headless; no native authority has been granted.
 
 ## Session Continuity
 
-**Last session:** 2026-12-05T01:19:57.550Z
-**Stopped at:** Completed 21-04-PLAN.md
+**Last session:** 2026-12-05T02:14:30.324Z
+**Stopped at:** Completed 21-05-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -117,6 +117,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 | Phase 21 P02 | 34min | 2 tasks | 4 files |
 | Phase 21 P03 | 42min | 2 tasks | 5 files |
 | Phase 21 P04 | 36min | 2 tasks | 3 files |
+| Phase 21 P05 | 40min | 3 tasks | 3 files |
 
 ## Decisions
 
@@ -208,6 +209,9 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 21]: Profile-6 arithmetic uses defined unsigned operations and sign-bit ordering for overflow and signed comparisons.
 - [Phase 21]: Audit literal opcode fields and independently calculated ALU/SR expectations before sanitizer checks.
 - [Phase 21]: Leave ISA-02 pending until all Phase 21 instruction coverage is complete.
+- [Phase 21]: MAC.W S=1 follows the SH-2-specific operation note: clamp MACL and preserve MACH; no hardware observation is claimed.
+- [Phase 21]: Host quotient checks guard nonzero divisors and exclude INT32_MIN/-1 before C division; guest DIV1 follows the documented recurrence.
+- [Phase 21]: ISA-02, ISA-04 and ISA-05 remain pending until all Phase 21 plans complete.
 
 ### Blockers
 None
