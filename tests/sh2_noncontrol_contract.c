@@ -1242,6 +1242,240 @@ static int sh2nc_run_illegal_exceptions(void)
     return 1;
 }
 
+typedef struct {
+    const char *name;
+    uint32_t stack_pointer;
+    uint32_t vbr;
+    uint32_t expected_fault_kind;
+    uint32_t expected_fault_address;
+    uint32_t watch_address;
+    size_t watch_size;
+    uint32_t slot_illegal;
+} sh2nc_exception_refusal_case;
+
+static uint8_t *sh2nc_exception_watch_pointer(vs_instance *instance, uint32_t address, size_t size)
+{
+    if (window_valid(address, size, UINT32_C(0x06000000), VS_DIRECT_LOAD_RAM_CAPACITY))
+        return instance->direct_load_ram + (address - UINT32_C(0x06000000));
+    if (window_valid(address, size, UINT32_C(0x05d00000), sizeof instance->vdp1_registers))
+        return instance->vdp1_registers + (address - UINT32_C(0x05d00000));
+    if (window_valid(address, size, UINT32_C(0x05f80000), VDP2_REGISTER_CAPACITY))
+        return instance->vdp2_registers + (address - UINT32_C(0x05f80000));
+    return NULL;
+}
+
+static int sh2nc_run_exception_refusal_case(const sh2nc_exception_refusal_case *test_case)
+{
+    const uint32_t target = SH2NC_BASE + UINT32_C(0x20);
+    const uint32_t handler = SH2NC_BASE + UINT32_C(0x40);
+    const uint32_t vector_address = test_case->vbr +
+                                   (test_case->slot_illegal != 0U ? UINT32_C(0x18) :
+                                                                      UINT32_C(0x14));
+    const uint16_t opcode = test_case->slot_illegal != 0U ? UINT16_C(0x0000) : UINT16_C(0xc305);
+    uint8_t image[UINT32_C(0x42)] = {0};
+    uint8_t before_bytes[16] = {0};
+    uint8_t *watch = NULL;
+    vs_instance *instance = NULL;
+    vs_advance_result result = {0}, first_fault;
+    sh2nc_architecture before;
+    vs_cpu *cpu;
+    int passed = 0;
+
+    if (test_case->slot_illegal != 0U) {
+        image[0] = UINT8_C(0xa0);
+        image[1] = UINT8_C(0x0e);
+        image[2] = (uint8_t)(opcode >> 8U);
+        image[3] = (uint8_t)opcode;
+    } else {
+        image[0] = UINT8_C(0xc3);
+        image[1] = UINT8_C(0x05);
+    }
+    image[UINT32_C(0x40)] = UINT8_C(0xe0);
+    image[UINT32_C(0x41)] = UINT8_C(0x5a);
+    if (test_case->watch_size > sizeof before_bytes ||
+        vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s setup failed\n", test_case->name);
+        goto done;
+    }
+    cpu = &instance->cpus[0];
+    for (size_t index = 0U; index < 16U; ++index) {
+        cpu->registers[index] = UINT32_C(0x11000000) + (uint32_t)index * UINT32_C(0x101);
+    }
+    cpu->registers[15] = test_case->stack_pointer;
+    cpu->pc = SH2NC_BASE;
+    cpu->sr = UINT32_C(0x000003f2);
+    cpu->gbr = SH2NC_BASE + UINT32_C(0x90);
+    cpu->vbr = test_case->vbr;
+    cpu->mach = UINT32_C(0x13579bdf);
+    cpu->macl = UINT32_C(0x2468ace0);
+    cpu->pr = SH2NC_BASE + UINT32_C(0x60);
+    cpu->delay_pending = UINT32_C(0);
+    cpu->delay_target = UINT32_C(0);
+    cpu->waiting_for_interrupt = UINT32_C(0);
+    if (test_case->watch_size != 0U) {
+        watch = sh2nc_exception_watch_pointer(instance, test_case->watch_address,
+                                              test_case->watch_size);
+        if (watch == NULL) {
+            (void)fprintf(stderr, "sh2_noncontrol_contract: %s watch range is not mapped\n",
+                          test_case->name);
+            goto done;
+        }
+        (void)memset(watch, 0x6d, test_case->watch_size);
+        (void)memcpy(before_bytes, watch, test_case->watch_size);
+    }
+    if (vector_address >= SH2NC_MEMORY_BASE &&
+        (uint64_t)vector_address + UINT64_C(4) <=
+            (uint64_t)SH2NC_MEMORY_BASE + VS_DIRECT_LOAD_RAM_CAPACITY) {
+        sh2nc_store_u32(instance, vector_address, handler);
+    }
+    if (test_case->slot_illegal != 0U) {
+        if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+            !sh2nc_equal_u32(test_case->name, "pending slot before refusal",
+                             cpu->delay_pending, UINT32_C(1)) ||
+            !sh2nc_equal_u32(test_case->name, "latched target before refusal",
+                             cpu->delay_target, target)) {
+            (void)fprintf(stderr, "sh2_noncontrol_contract: %s branch setup failed\n",
+                          test_case->name);
+            goto done;
+        }
+    }
+    sh2nc_capture_architecture(cpu, &before);
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(test_case->name, "stop reason", (uint32_t)result.stop_reason,
+                         (uint32_t)VS_ADVANCE_STOP_GUEST_FAULT) ||
+        !sh2nc_equal_result_u64(test_case->name, "consumed ticks", result.consumed_ticks,
+                                UINT64_C(1)) ||
+        !sh2nc_equal_result_u64(test_case->name, "consumed instructions",
+                                result.consumed_instructions, UINT64_C(1)) ||
+        !sh2nc_equal_u32(test_case->name, "fault kind", (uint32_t)result.fault_kind,
+                         test_case->expected_fault_kind) ||
+        !sh2nc_equal_u32(test_case->name, "fault PC valid", result.fault_pc_valid, UINT32_C(1)) ||
+        !sh2nc_equal_u32(test_case->name, "fault opcode valid", result.fault_opcode_valid,
+                         UINT32_C(1)) ||
+        !sh2nc_equal_u32(test_case->name, "fault address valid", result.fault_address_valid,
+                         UINT32_C(1)) ||
+        !sh2nc_equal_u32(test_case->name, "fault address", result.fault_address,
+                         test_case->expected_fault_address) ||
+        !sh2nc_equal_u32(test_case->name, "fault PC", result.fault_pc,
+                         before.pc) ||
+        !sh2nc_equal_u32(test_case->name, "fault opcode", result.fault_opcode,
+                         (uint32_t)opcode) ||
+        !sh2nc_check_architecture(test_case->name, cpu, &before) ||
+        (watch != NULL && memcmp(watch, before_bytes, test_case->watch_size) != 0)) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s changed state on exception refusal\n",
+                      test_case->name);
+        goto done;
+    }
+    first_fault = result;
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32(test_case->name, "repeat stop reason", (uint32_t)result.stop_reason,
+                         (uint32_t)VS_ADVANCE_STOP_GUEST_FAULT) ||
+        !sh2nc_equal_result_u64(test_case->name, "repeat consumed ticks", result.consumed_ticks,
+                                UINT64_C(0)) ||
+        !sh2nc_equal_u32(test_case->name, "repeat fault kind", (uint32_t)result.fault_kind,
+                         (uint32_t)first_fault.fault_kind) ||
+        !sh2nc_equal_u32(test_case->name, "repeat fault address", result.fault_address,
+                         first_fault.fault_address) ||
+        !sh2nc_equal_u32(test_case->name, "repeat fault PC", result.fault_pc,
+                         first_fault.fault_pc) ||
+        !sh2nc_equal_u32(test_case->name, "repeat fault opcode", result.fault_opcode,
+                         first_fault.fault_opcode) ||
+        !sh2nc_check_architecture(test_case->name, cpu, &before) ||
+        (watch != NULL && memcmp(watch, before_bytes, test_case->watch_size) != 0)) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s terminal fault was not stable\n",
+                      test_case->name);
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
+static int sh2nc_run_exception_refusals(void)
+{
+    static const sh2nc_exception_refusal_case cases[] = {
+        {"exception stack alignment", UINT32_C(0x06001002), SH2NC_BASE + UINT32_C(0x100),
+         VS_GUEST_FAULT_DATA_ALIGNMENT, UINT32_C(0x06000ffe), UINT32_C(0x06000ff8), 8U, 0U},
+        {"exception high RAM edge", UINT32_C(0x06100004), SH2NC_BASE + UINT32_C(0x100),
+         VS_GUEST_FAULT_DATA_RANGE, UINT32_C(0x06100000), UINT32_C(0x060ffffc), 4U, 0U},
+        {"slot exception low RAM PC edge", UINT32_C(0x06000004), SH2NC_BASE + UINT32_C(0x100),
+         VS_GUEST_FAULT_DATA_RANGE, UINT32_C(0x05fffffc), UINT32_C(0x06000000), 4U, 1U},
+        {"VDP1 register longword refusal", UINT32_C(0x05d00004), SH2NC_BASE + UINT32_C(0x100),
+         VS_GUEST_FAULT_GRAPHICS_CONFIGURATION, UINT32_C(0x05d00000), UINT32_C(0x05d00000),
+         8U, 0U},
+        {"CYCB0 preflight then PC refusal", UINT32_C(0x05f8001c), SH2NC_BASE + UINT32_C(0x100),
+         VS_GUEST_FAULT_DATA_RANGE, UINT32_C(0x05f80014), UINT32_C(0x05f80018), 4U, 0U},
+        {"exception vector alignment", UINT32_C(0x06001000), SH2NC_BASE + UINT32_C(0x101),
+         VS_GUEST_FAULT_DATA_ALIGNMENT, SH2NC_BASE + UINT32_C(0x115), UINT32_C(0x06000ff8),
+         8U, 0U},
+        {"exception stack subtraction wraps", UINT32_C(0), SH2NC_BASE + UINT32_C(0x100),
+         VS_GUEST_FAULT_DATA_RANGE, UINT32_C(0xfffffffc), 0U, 0U, 0U},
+        {"TRAPA vector addition wraps", UINT32_C(0x06001000), UINT32_C(0xfffffff0),
+         VS_GUEST_FAULT_DATA_RANGE, UINT32_C(0x00000004), UINT32_C(0x06000ff8), 8U, 0U}
+    };
+
+    for (size_t index = 0U; index < sizeof cases / sizeof cases[0]; ++index) {
+        if (!sh2nc_run_exception_refusal_case(&cases[index])) return 0;
+    }
+    return 1;
+}
+
+static int sh2nc_run_scsp_tick_cap(void)
+{
+    static const uint8_t loop[] = {UINT8_C(0xaf), UINT8_C(0xfe),
+                                   UINT8_C(0x00), UINT8_C(0x09)};
+    vs_instance *instance = NULL;
+    vs_instance *before = NULL;
+    vs_advance_result result, sentinel;
+    int passed = 0;
+
+    before = malloc(sizeof *before);
+    if (before == NULL || vs_instance_create(VS_PROFILE_DIRECT_LOAD_AUDIO, &instance) != VS_OK ||
+        vs_instance_load_direct(instance, loop, sizeof loop, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fputs("sh2_noncontrol_contract: SCSP tick-cap setup failed\n", stderr);
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, VS_DIRECT_LOAD_TICKS_PER_CALL, &result) != VS_OK ||
+        !sh2nc_equal_result_u64("profile-5 tick cap", "maximum requested ticks",
+                                result.requested_ticks, VS_DIRECT_LOAD_TICKS_PER_CALL) ||
+        !sh2nc_equal_result_u64("profile-5 tick cap", "maximum consumed ticks",
+                                result.consumed_ticks, VS_DIRECT_LOAD_TICKS_PER_CALL) ||
+        !sh2nc_equal_result_u64("profile-5 tick cap", "maximum total ticks",
+                                result.total_ticks, VS_DIRECT_LOAD_TICKS_PER_CALL)) {
+        (void)fputs("sh2_noncontrol_contract: profile-5 exact tick cap was not accepted\n", stderr);
+        goto done;
+    }
+    (void)memcpy(before, instance, sizeof *before);
+    (void)memset(&result, 0xa5, sizeof result);
+    (void)memcpy(&sentinel, &result, sizeof sentinel);
+    if (vs_instance_advance(instance, VS_DIRECT_LOAD_TICKS_PER_CALL + UINT64_C(1), &result) !=
+            VS_LIMIT_EXCEEDED ||
+        memcmp(&result, &sentinel, sizeof result) != 0 ||
+        memcmp(before, instance, sizeof *before) != 0) {
+        (void)fputs("sh2_noncontrol_contract: profile-5 over-cap refusal changed state/output\n",
+                    stderr);
+        goto done;
+    }
+    instance->scsp.carry = VS_AUDIO_TICKS_PER_FRAME - UINT32_C(1);
+    (void)memcpy(before, instance, sizeof *before);
+    if (!vs_scsp_would_overflow(&instance->scsp, UINT64_MAX) ||
+        memcmp(before, instance, sizeof *before) != 0) {
+        (void)fputs("sh2_noncontrol_contract: private SCSP over-cap guard missed UINT64_MAX\n",
+                    stderr);
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    free(before);
+    return passed;
+}
+
 static int sh2nc_run_trapa_exceptions(void)
 {
     static const uint8_t image[] = {
@@ -1440,6 +1674,8 @@ int main(void)
     if (!sh2nc_lifecycle_defaults()) return 1;
     if (!sh2nc_run_trapa_exceptions()) return 1;
     if (!sh2nc_run_illegal_exceptions()) return 1;
+    if (!sh2nc_run_exception_refusals()) return 1;
+    if (!sh2nc_run_scsp_tick_cap()) return 1;
     (void)puts("sh2_noncontrol_contract: PASS");
     return 0;
 }

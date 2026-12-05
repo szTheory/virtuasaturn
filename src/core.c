@@ -1514,6 +1514,18 @@ int vs_core_write(vs_instance *instance, uint32_t address, size_t width, uint32_
     return write_guest_data(instance, address, width, value);
 }
 
+static vs_guest_fault_kind exception_frame_write_refusal_kind(const vs_instance *instance,
+                                                              uint32_t address, size_t size)
+{
+    /* An ordinary long store to the VDP1 register window reaches the device
+     * width gate, which reports GRAPHICS_CONFIGURATION before any device work. */
+    if (is_graphics_profile(instance->profile_id) && size != 2U &&
+        address >= UINT32_C(0x05d00000) && address < UINT32_C(0x05d00100)) {
+        return VS_GUEST_FAULT_GRAPHICS_CONFIGURATION;
+    }
+    return VS_GUEST_FAULT_DATA_RANGE;
+}
+
 int vs_core_exception_frame(vs_instance *instance, uint32_t stack_pointer,
                             uint32_t saved_pc, uint32_t saved_sr,
                             uint32_t vector_address, uint32_t *out_handler,
@@ -1544,7 +1556,7 @@ int vs_core_exception_frame(vs_instance *instance, uint32_t stack_pointer,
         return 0;
     }
     if (!prepare_passive_guest_write(instance, sr_address, 4U, saved_sr, &sr_write)) {
-        *out_fault_kind = VS_GUEST_FAULT_DATA_RANGE;
+        *out_fault_kind = exception_frame_write_refusal_kind(instance, sr_address, 4U);
         *out_fault_address = sr_address;
         return 0;
     }
@@ -1554,7 +1566,7 @@ int vs_core_exception_frame(vs_instance *instance, uint32_t stack_pointer,
         return 0;
     }
     if (!prepare_passive_guest_write(instance, pc_address, 4U, saved_pc, &pc_write)) {
-        *out_fault_kind = VS_GUEST_FAULT_DATA_RANGE;
+        *out_fault_kind = exception_frame_write_refusal_kind(instance, pc_address, 4U);
         *out_fault_address = pc_address;
         return 0;
     }

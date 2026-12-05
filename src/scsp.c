@@ -220,7 +220,7 @@ void vs_scsp_tick(vs_scsp *s)
 
 int vs_scsp_would_overflow(const vs_scsp *s, uint64_t tick_budget)
 {
-    /* tick_budget is already validated <= VS_DIRECT_LOAD_TICKS_PER_CALL. */
+    if (tick_budget > VS_DIRECT_LOAD_TICKS_PER_CALL) return 1;
     return (uint64_t)s->count + ((uint64_t)s->carry + tick_budget) / VS_AUDIO_TICKS_PER_FRAME >
            VS_AUDIO_FIFO_FRAMES;
 }
