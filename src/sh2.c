@@ -202,6 +202,7 @@ static int sh2_form_enabled(vs_sh2_form form, vs_sh2_rules rules)
     case VS_SH2_FORM_BRAF_RM:
     case VS_SH2_FORM_BSRF_RM:
     case VS_SH2_FORM_JMP_AT_RM:
+    case VS_SH2_FORM_RTE:
     case VS_SH2_FORM_MOV_B_RM_AT_DEC_RN:
     case VS_SH2_FORM_MOV_W_RM_AT_DEC_RN:
     case VS_SH2_FORM_MOV_L_RM_AT_DEC_RN:
@@ -356,7 +357,7 @@ static int sh2_is_unsupported_control(vs_sh2_form form, vs_sh2_rules rules)
     case VS_SH2_FORM_JMP_AT_RM:
         return rules != VS_SH2_RULES_PROFILE6;
     case VS_SH2_FORM_RTE:
-        return 1;
+        return rules != VS_SH2_RULES_PROFILE6;
     default:
         return 0;
     }
@@ -964,6 +965,23 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
     case VS_SH2_FORM_RTS:
         sh2_latch_delayed_branch(cpu, next_pc, cpu->pr);
         return;
+    case VS_SH2_FORM_RTE: {
+        const uint32_t old_stack = cpu->registers[15];
+        uint32_t restored_pc;
+        uint32_t restored_sr;
+
+        address = old_stack;
+        if (address & UINT32_C(3)) goto alignment_fault;
+        if (!vs_core_read(instance, address, 4U, &restored_pc)) goto range_fault;
+        address = old_stack + UINT32_C(4);
+        if (address & UINT32_C(3)) goto alignment_fault;
+        if (!vs_core_read(instance, address, 4U, &restored_sr)) goto range_fault;
+
+        cpu->registers[15] = old_stack + UINT32_C(8);
+        cpu->sr = restored_sr & VS_SH2_SR_WRITABLE;
+        sh2_latch_delayed_branch(cpu, next_pc, restored_pc);
+        return;
+    }
     case VS_SH2_FORM_MOV_B_RM_AT_RN:
     case VS_SH2_FORM_MOV_W_RM_AT_RN:
     case VS_SH2_FORM_MOV_L_RM_AT_RN:
