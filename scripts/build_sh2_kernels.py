@@ -101,7 +101,16 @@ SANITIZER_OPTION_VARIABLES = ("ASAN_OPTIONS", "UBSAN_OPTIONS", "LSAN_OPTIONS")
 
 def check_kernel_result_set(names: list[str]) -> None:
     """Require one successful result for each declared kernel."""
-    return None
+    observed = list(names)
+    duplicates = sorted({name for name in observed if observed.count(name) > 1})
+    if duplicates:
+        raise ValueError("kernel_result_set_duplicate:" + ",".join(duplicates))
+    unexpected = sorted(set(observed) - set(ALL_KERNELS))
+    if unexpected:
+        raise ValueError("kernel_result_set_unexpected:" + ",".join(unexpected))
+    missing = [name for name in ALL_KERNELS if name not in observed]
+    if missing:
+        raise ValueError("kernel_result_set_missing:" + ",".join(missing))
 
 
 class KernelResultSetTests(unittest.TestCase):
@@ -1110,7 +1119,8 @@ def mode_verify(args: argparse.Namespace, output: Path) -> str:
         vector_kernels = vectors.get("kernels")
         if not isinstance(vector_kernels, dict):
             raise Failure("vectors_unreadable")
-        for kernel in CURRENT_KERNELS:
+        compared: list[str] = []
+        for kernel in ALL_KERNELS:
             entry = vector_kernels.get(kernel)
             if not isinstance(entry, dict):
                 raise Failure("vector_missing:" + kernel)
@@ -1119,11 +1129,18 @@ def mode_verify(args: argparse.Namespace, output: Path) -> str:
                 check_current_result(kernel, line, status, entry.get("words"))
             except ValueError as error:
                 raise Failure(str(error)) from error
-            print("kernel_current=%s words=%d instructions=%d" % (
+            compared.append(kernel)
+            print("kernel_compared=%s words=%d instructions=%d" % (
                 kernel, RESULT_WORDS, line["instructions"]))
+        try:
+            check_kernel_result_set(compared)
+        except ValueError as error:
+            raise Failure(str(error)) from error
     current_result = "passed" if args.runner is not None else "not-requested"
-    return "build_sh2_kernels: pass historical_kernels=%d current_kernels=%d current_result=%s elapsed_s=%.2f" % (
-        len(KERNELS), len(CURRENT_KERNELS), current_result, time.monotonic() - started)
+    return "build_sh2_kernels: pass historical_kernels=%d verified_kernels=%d names=%s result=%s elapsed_s=%.2f" % (
+        len(KERNELS), len(ALL_KERNELS) if args.runner is not None else 0,
+        ",".join(ALL_KERNELS) if args.runner is not None else "none", current_result,
+        time.monotonic() - started)
 
 
 def mode_record_first_failure(args: argparse.Namespace, output: Path) -> str:
@@ -1401,6 +1418,15 @@ def synthetic_current_outcome(words: list[str], **changes: object) -> dict[str, 
 def current_result_controls() -> int:
     """Pure result-policy controls; no guest runner or other subprocess is started."""
     controls = 0
+    check_kernel_result_set(list(ALL_KERNELS))
+    expect_code("kernel_result_set_missing:" + ALL_KERNELS[-1], check_kernel_result_set,
+                list(ALL_KERNELS[:-1]))
+    expect_code("kernel_result_set_duplicate:" + ALL_KERNELS[0], check_kernel_result_set,
+                list(ALL_KERNELS) + [ALL_KERNELS[0]])
+    expect_code("kernel_result_set_unexpected:surprise", check_kernel_result_set,
+                list(ALL_KERNELS) + ["surprise"])
+    controls += 1
+
     expected = [format(value, "08x") for value in range(RESULT_WORDS)]
     good = synthetic_current_outcome(expected)
     check_current_result(CURRENT_KERNELS[0], good, 0, expected)
