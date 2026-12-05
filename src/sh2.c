@@ -398,6 +398,16 @@ static int sh2_enter_exception(vs_instance *instance, vs_cpu *cpu,
     return 1;
 }
 
+vs_sh2_interrupt_result vs_sh2_enter_interrupt(vs_instance *instance, vs_cpu *cpu,
+                                               uint32_t source_level, uint32_t vector_number)
+{
+    (void)instance;
+    (void)cpu;
+    (void)source_level;
+    (void)vector_number;
+    return VS_SH2_INTERRUPT_REFUSED;
+}
+
 /* One decoder is shared by all profiles and CPU contexts. New non-control forms
  * are gated to the explicit profile-6 rule; every faulting operand is checked
  * before commit. */

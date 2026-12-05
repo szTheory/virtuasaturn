@@ -30,6 +30,7 @@ typedef struct {
     uint32_t macl;
     uint32_t delay_pending;
     uint32_t delay_target;
+    uint32_t interrupt_inhibit_next;
     uint32_t waiting_for_interrupt;
 } vs_cpu;
 
@@ -37,7 +38,14 @@ typedef struct {
 #define VS_SH2_SR_S UINT32_C(0x00000002)
 #define VS_SH2_SR_Q UINT32_C(0x00000100)
 #define VS_SH2_SR_M UINT32_C(0x00000200)
+#define VS_SH2_SR_I UINT32_C(0x000000f0)
 #define VS_SH2_SR_WRITABLE UINT32_C(0x000003f3)
+
+typedef enum {
+    VS_SH2_INTERRUPT_REFUSED,
+    VS_SH2_INTERRUPT_ENTERED,
+    VS_SH2_INTERRUPT_FAULT
+} vs_sh2_interrupt_result;
 
 /* Which instruction-gating rules an instance's profile selects. */
 typedef enum {
@@ -49,6 +57,12 @@ typedef enum {
 
 /* Profile rules for an instance. */
 vs_sh2_rules vs_core_rules(const vs_instance *instance);
+
+/* Test-injected private maskable entry and its shared, side-effect-free gate. */
+vs_sh2_interrupt_result vs_sh2_enter_interrupt(vs_instance *instance, vs_cpu *cpu,
+                                               uint32_t source_level, uint32_t vector_number);
+int vs_core_interrupt_request_eligible(const vs_instance *instance, const vs_cpu *cpu,
+                                       uint32_t source_level);
 
 /* Fetch one 16-bit instruction word. Direct profiles fetch through the admitted
  * WorkRAM-H bus; diagnostic profiles through the original low-image window.

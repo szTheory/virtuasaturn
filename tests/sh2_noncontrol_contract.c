@@ -2510,6 +2510,72 @@ static int sh2nc_run_rte_cases(void)
                                  UINT32_C(0x06100000));
 }
 
+static int sh2nc_run_interrupt_entry(void)
+{
+    static const uint8_t image[] = {
+        UINT8_C(0x00), UINT8_C(0x09), /* Interrupted instruction remains unexecuted. */
+        UINT8_C(0x00), UINT8_C(0x09),
+        UINT8_C(0x00), UINT8_C(0x09),
+        UINT8_C(0x00), UINT8_C(0x09),
+        UINT8_C(0xe0), UINT8_C(0x6d)  /* Handler marker: MOV #0x6d,R0. */
+    };
+    const uint32_t stack = UINT32_C(0x06001000);
+    const uint32_t old_sr = UINT32_C(0x00000032); /* I=3, S=1, T=0. */
+    const uint32_t level = UINT32_C(7);
+    const uint32_t vector = UINT32_C(12);
+    const uint32_t handler = SH2NC_BASE + UINT32_C(8);
+    vs_instance *instance = NULL;
+    vs_graphics_profile_info profile;
+    vs_cpu *cpu;
+    vs_advance_result result = {0};
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fputs("sh2_noncontrol_contract: interrupt entry setup failed\n", stderr);
+        goto done;
+    }
+    cpu = &instance->cpus[0];
+    cpu->registers[0] = UINT32_C(0xdeadbeef);
+    cpu->registers[15] = stack;
+    cpu->pc = SH2NC_BASE;
+    cpu->sr = old_sr;
+    cpu->vbr = SH2NC_BASE + UINT32_C(0x100);
+    sh2nc_store_u32(instance, cpu->vbr + vector * UINT32_C(4), handler);
+
+    if (vs_sh2_enter_interrupt(instance, cpu, level, vector) != VS_SH2_INTERRUPT_ENTERED) {
+        (void)fputs("sh2_noncontrol_contract: eligible injected interrupt was refused\n", stderr);
+        goto done;
+    }
+    if (!sh2nc_equal_u32("injected interrupt entry", "handler PC", cpu->pc, handler) ||
+        !sh2nc_equal_u32("injected interrupt entry", "stack pointer", cpu->registers[15],
+                         stack - UINT32_C(8)) ||
+        !sh2nc_equal_u32("injected interrupt entry", "updated mask only", cpu->sr,
+                         UINT32_C(0x00000072)) ||
+        !sh2nc_equal_u32("injected interrupt entry", "saved next PC",
+                         read_u32_be(instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - 8U)),
+                         SH2NC_BASE) ||
+        !sh2nc_equal_u32("injected interrupt entry", "saved original SR",
+                         read_u32_be(instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - 4U)),
+                         old_sr) ||
+        !sh2nc_equal_u32("injected interrupt entry", "no dispatch during entry",
+                         cpu->registers[0], UINT32_C(0xdeadbeef)) ||
+        vs_graphics_profile_get(VS_PROFILE_DIRECT_LOAD_SH2, &profile) != VS_OK ||
+        !sh2nc_equal_u32("injected interrupt entry", "public availability remains zero",
+                         profile.interrupts_available, UINT32_C(0))) {
+        goto done;
+    }
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("injected interrupt handler", "marker", cpu->registers[0],
+                         UINT32_C(0x6d))) {
+        goto done;
+    }
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
 int main(void)
 {
     if (!sh2nc_check_alu_decode_expectations()) return 1;
@@ -2562,6 +2628,7 @@ int main(void)
     if (!sh2nc_lifecycle_defaults()) return 1;
     if (!sh2nc_run_trapa_exceptions()) return 1;
     if (!sh2nc_run_rte_cases()) return 1;
+    if (!sh2nc_run_interrupt_entry()) return 1;
     if (!sh2nc_run_illegal_exceptions()) return 1;
     if (!sh2nc_run_exception_refusals()) return 1;
     if (!sh2nc_run_scsp_tick_cap()) return 1;

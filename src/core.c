@@ -1607,6 +1607,15 @@ vs_guest_fault_kind vs_core_data_fault(const vs_instance *instance, uint32_t *ou
     return instance->data_access_fault;
 }
 
+int vs_core_interrupt_request_eligible(const vs_instance *instance, const vs_cpu *cpu,
+                                      uint32_t source_level)
+{
+    (void)instance;
+    (void)cpu;
+    (void)source_level;
+    return 0;
+}
+
 static int terminal_waiting(const vs_instance *instance)
 {
     if (!instance->cpus[0].waiting_for_interrupt) return 0;
