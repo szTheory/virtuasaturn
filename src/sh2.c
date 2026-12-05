@@ -500,6 +500,121 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
         /* Renesas SH-2 6.1.70: zero-extended imm8; R0 is preserved. */
         sh2_set_t(cpu, (cpu->registers[0] & (uint32_t)insn.imm) == 0U);
         break;
+    case VS_SH2_FORM_EXTS_B_RM_RN: {
+        uint32_t result = cpu->registers[m] & UINT32_C(0xff);
+        if ((result & UINT32_C(0x80)) != 0U) result |= UINT32_C(0xffffff00);
+        cpu->registers[n] = result;
+        break;
+    }
+    case VS_SH2_FORM_EXTS_W_RM_RN: {
+        uint32_t result = cpu->registers[m] & UINT32_C(0xffff);
+        if ((result & UINT32_C(0x8000)) != 0U) result |= UINT32_C(0xffff0000);
+        cpu->registers[n] = result;
+        break;
+    }
+    case VS_SH2_FORM_EXTU_B_RM_RN:
+        cpu->registers[n] = cpu->registers[m] & UINT32_C(0xff);
+        break;
+    case VS_SH2_FORM_EXTU_W_RM_RN:
+        cpu->registers[n] = cpu->registers[m] & UINT32_C(0xffff);
+        break;
+    case VS_SH2_FORM_AND_RM_RN: {
+        const uint32_t left = cpu->registers[n];
+        const uint32_t right = cpu->registers[m];
+        cpu->registers[n] = left & right;
+        break;
+    }
+    case VS_SH2_FORM_AND_IMM_R0:
+        cpu->registers[0] &= (uint32_t)insn.imm;
+        break;
+    case VS_SH2_FORM_OR_RM_RN: {
+        const uint32_t left = cpu->registers[n];
+        const uint32_t right = cpu->registers[m];
+        cpu->registers[n] = left | right;
+        break;
+    }
+    case VS_SH2_FORM_OR_IMM_R0:
+        cpu->registers[0] |= (uint32_t)insn.imm;
+        break;
+    case VS_SH2_FORM_XOR_RM_RN: {
+        const uint32_t left = cpu->registers[n];
+        const uint32_t right = cpu->registers[m];
+        cpu->registers[n] = left ^ right;
+        break;
+    }
+    case VS_SH2_FORM_XOR_IMM_R0:
+        cpu->registers[0] ^= (uint32_t)insn.imm;
+        break;
+    case VS_SH2_FORM_NOT_RM_RN:
+        cpu->registers[n] = ~cpu->registers[m];
+        break;
+    case VS_SH2_FORM_TST_RM_RN: {
+        const uint32_t left = cpu->registers[n];
+        const uint32_t right = cpu->registers[m];
+        sh2_set_t(cpu, (left & right) == 0U);
+        break;
+    }
+    case VS_SH2_FORM_SHAL_RN:
+    case VS_SH2_FORM_SHLL_RN: {
+        const uint32_t value = cpu->registers[n];
+        cpu->registers[n] = value << 1U;
+        sh2_set_t(cpu, (value & UINT32_C(0x80000000)) != 0U);
+        break;
+    }
+    case VS_SH2_FORM_SHAR_RN: {
+        const uint32_t value = cpu->registers[n];
+        cpu->registers[n] = (value >> 1U) | (value & UINT32_C(0x80000000));
+        sh2_set_t(cpu, (value & UINT32_C(1)) != 0U);
+        break;
+    }
+    case VS_SH2_FORM_SHLR_RN: {
+        const uint32_t value = cpu->registers[n];
+        cpu->registers[n] = value >> 1U;
+        sh2_set_t(cpu, (value & UINT32_C(1)) != 0U);
+        break;
+    }
+    case VS_SH2_FORM_ROTL_RN: {
+        const uint32_t value = cpu->registers[n];
+        cpu->registers[n] = (value << 1U) | (value >> 31U);
+        sh2_set_t(cpu, (value & UINT32_C(0x80000000)) != 0U);
+        break;
+    }
+    case VS_SH2_FORM_ROTR_RN: {
+        const uint32_t value = cpu->registers[n];
+        cpu->registers[n] = (value >> 1U) | (value << 31U);
+        sh2_set_t(cpu, (value & UINT32_C(1)) != 0U);
+        break;
+    }
+    case VS_SH2_FORM_ROTCL_RN: {
+        const uint32_t value = cpu->registers[n];
+        const uint32_t carry_in = sh2_t(cpu);
+        cpu->registers[n] = (value << 1U) | carry_in;
+        sh2_set_t(cpu, (value & UINT32_C(0x80000000)) != 0U);
+        break;
+    }
+    case VS_SH2_FORM_ROTCR_RN: {
+        const uint32_t value = cpu->registers[n];
+        const uint32_t carry_in = sh2_t(cpu);
+        cpu->registers[n] = (value >> 1U) | (carry_in << 31U);
+        sh2_set_t(cpu, (value & UINT32_C(1)) != 0U);
+        break;
+    }
+    case VS_SH2_FORM_SHLL2_RN:
+    case VS_SH2_FORM_SHLL8_RN:
+    case VS_SH2_FORM_SHLL16_RN: {
+        const uint32_t shift = insn.form == VS_SH2_FORM_SHLL2_RN ? 2U :
+                               (insn.form == VS_SH2_FORM_SHLL8_RN ? 8U : 16U);
+        cpu->registers[n] <<= shift;
+        break;
+    }
+    case VS_SH2_FORM_SHLR2_RN:
+    case VS_SH2_FORM_SHLR8_RN:
+    case VS_SH2_FORM_SHLR16_RN: {
+        const uint32_t shift = insn.form == VS_SH2_FORM_SHLR2_RN ? 2U :
+                               (insn.form == VS_SH2_FORM_SHLR8_RN ? 8U : 16U);
+        cpu->registers[n] >>= shift;
+        break;
+    }
     case VS_SH2_FORM_BT_DISP:
     case VS_SH2_FORM_BF_DISP: {
         const int take = insn.form == VS_SH2_FORM_BF_DISP ? sh2_t(cpu) == 0U : sh2_t(cpu) != 0U;
