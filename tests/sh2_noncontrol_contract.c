@@ -29,6 +29,33 @@ typedef struct {
     uint32_t waiting_for_interrupt;
 } sh2nc_architecture;
 
+typedef struct {
+    uint16_t word;
+    vs_sh2_form form;
+    uint8_t n;
+    uint8_t m;
+    int32_t imm;
+} sh2nc_decode_expectation;
+
+static const sh2nc_decode_expectation sh2nc_alu_decode_expectations[] = {
+    {UINT16_C(0x332e), VS_SH2_FORM_ADDC_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x332f), VS_SH2_FORM_ADDV_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x3328), VS_SH2_FORM_SUB_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x332a), VS_SH2_FORM_SUBC_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x332b), VS_SH2_FORM_SUBV_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x632b), VS_SH2_FORM_NEG_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x632a), VS_SH2_FORM_NEGC_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x4310), VS_SH2_FORM_DT_RN, 3U, 1U, 0},
+    {UINT16_C(0x88ff), VS_SH2_FORM_CMP_EQ_IMM_R0, 8U, 15U, -1},
+    {UINT16_C(0x8801), VS_SH2_FORM_CMP_EQ_IMM_R0, 8U, 0U, 1},
+    {UINT16_C(0x3322), VS_SH2_FORM_CMP_HS_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x3326), VS_SH2_FORM_CMP_HI_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x3327), VS_SH2_FORM_CMP_GT_RM_RN, 3U, 2U, 0},
+    {UINT16_C(0x4311), VS_SH2_FORM_CMP_PZ_RN, 3U, 1U, 0},
+    {UINT16_C(0x4315), VS_SH2_FORM_CMP_PL_RN, 3U, 1U, 0},
+    {UINT16_C(0x232c), VS_SH2_FORM_CMP_STR_RM_RN, 3U, 2U, 0}
+};
+
 static void sh2nc_seed_special_registers(vs_cpu *cpu);
 
 static int sh2nc_equal_u32(const char *case_name, const char *field, uint32_t actual,
@@ -47,6 +74,28 @@ static int sh2nc_equal_result_u64(const char *case_name, const char *field, uint
     (void)fprintf(stderr, "sh2_noncontrol_contract: %s %s expected=%" PRIu64
                   " actual=%" PRIu64 "\n", case_name, field, expected, actual);
     return 0;
+}
+
+static int sh2nc_check_alu_decode_expectations(void)
+{
+    for (size_t index = 0U;
+         index < sizeof sh2nc_alu_decode_expectations / sizeof sh2nc_alu_decode_expectations[0];
+         ++index) {
+        const sh2nc_decode_expectation *expected = &sh2nc_alu_decode_expectations[index];
+        const vs_sh2_insn actual = vs_sh2_decode(expected->word);
+        char case_name[40];
+
+        (void)snprintf(case_name, sizeof case_name, "opcode 0x%04x", (unsigned)expected->word);
+        if (!sh2nc_equal_u32(case_name, "form", (uint32_t)actual.form,
+                             (uint32_t)expected->form) ||
+            !sh2nc_equal_u32(case_name, "n", (uint32_t)actual.n, (uint32_t)expected->n) ||
+            !sh2nc_equal_u32(case_name, "m", (uint32_t)actual.m, (uint32_t)expected->m) ||
+            !sh2nc_equal_u32(case_name, "imm", (uint32_t)actual.imm,
+                             (uint32_t)expected->imm)) {
+            return 0;
+        }
+    }
+    return 1;
 }
 
 static void sh2nc_capture_architecture(const vs_cpu *cpu, sh2nc_architecture *out)
@@ -426,6 +475,7 @@ done:
 
 int main(void)
 {
+    if (!sh2nc_check_alu_decode_expectations()) return 1;
     for (size_t index = 0U; index < sizeof sh2nc_vectors / sizeof sh2nc_vectors[0]; ++index) {
         if (!sh2nc_run_vector(&sh2nc_vectors[index])) return 1;
     }

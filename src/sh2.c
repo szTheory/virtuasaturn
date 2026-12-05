@@ -168,6 +168,47 @@ static int sh2_form_enabled(vs_sh2_form form, vs_sh2_rules rules)
     case VS_SH2_FORM_SWAP_B_RM_RN:
     case VS_SH2_FORM_SWAP_W_RM_RN:
     case VS_SH2_FORM_XTRCT_RM_RN:
+    case VS_SH2_FORM_ADDC_RM_RN:
+    case VS_SH2_FORM_ADDV_RM_RN:
+    case VS_SH2_FORM_SUB_RM_RN:
+    case VS_SH2_FORM_SUBC_RM_RN:
+    case VS_SH2_FORM_SUBV_RM_RN:
+    case VS_SH2_FORM_NEG_RM_RN:
+    case VS_SH2_FORM_NEGC_RM_RN:
+    case VS_SH2_FORM_DT_RN:
+    case VS_SH2_FORM_CMP_EQ_IMM_R0:
+    case VS_SH2_FORM_CMP_HS_RM_RN:
+    case VS_SH2_FORM_CMP_HI_RM_RN:
+    case VS_SH2_FORM_CMP_GT_RM_RN:
+    case VS_SH2_FORM_CMP_PZ_RN:
+    case VS_SH2_FORM_CMP_PL_RN:
+    case VS_SH2_FORM_CMP_STR_RM_RN:
+    case VS_SH2_FORM_EXTS_B_RM_RN:
+    case VS_SH2_FORM_EXTS_W_RM_RN:
+    case VS_SH2_FORM_EXTU_B_RM_RN:
+    case VS_SH2_FORM_EXTU_W_RM_RN:
+    case VS_SH2_FORM_AND_RM_RN:
+    case VS_SH2_FORM_AND_IMM_R0:
+    case VS_SH2_FORM_NOT_RM_RN:
+    case VS_SH2_FORM_OR_RM_RN:
+    case VS_SH2_FORM_OR_IMM_R0:
+    case VS_SH2_FORM_TST_RM_RN:
+    case VS_SH2_FORM_XOR_RM_RN:
+    case VS_SH2_FORM_XOR_IMM_R0:
+    case VS_SH2_FORM_ROTL_RN:
+    case VS_SH2_FORM_ROTR_RN:
+    case VS_SH2_FORM_ROTCL_RN:
+    case VS_SH2_FORM_ROTCR_RN:
+    case VS_SH2_FORM_SHAL_RN:
+    case VS_SH2_FORM_SHAR_RN:
+    case VS_SH2_FORM_SHLL_RN:
+    case VS_SH2_FORM_SHLR_RN:
+    case VS_SH2_FORM_SHLL2_RN:
+    case VS_SH2_FORM_SHLR2_RN:
+    case VS_SH2_FORM_SHLL8_RN:
+    case VS_SH2_FORM_SHLR8_RN:
+    case VS_SH2_FORM_SHLL16_RN:
+    case VS_SH2_FORM_SHLR16_RN:
         return rules == VS_SH2_RULES_PROFILE6;
     case VS_SH2_FORM_CLRMAC:
     case VS_SH2_FORM_CLRT:
@@ -357,6 +398,104 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
     case VS_SH2_FORM_CMP_GE_RM_RN:
         sh2_set_t(cpu, sh2_signed_ge_u32(cpu->registers[n], cpu->registers[m]));
         break;
+    case VS_SH2_FORM_ADDC_RM_RN: {
+        const uint32_t left = cpu->registers[n];
+        const uint32_t right = cpu->registers[m];
+        const uint32_t carry_in = sh2_t(cpu);
+        const uint64_t sum = (uint64_t)left + (uint64_t)right + (uint64_t)carry_in;
+        cpu->registers[n] = (uint32_t)sum;
+        sh2_set_t(cpu, (sum >> 32) != 0U);
+        break;
+    }
+    case VS_SH2_FORM_ADDV_RM_RN: {
+        const uint32_t left = cpu->registers[n];
+        const uint32_t right = cpu->registers[m];
+        const uint32_t result = left + right;
+        const int overflow = ((left ^ right) & UINT32_C(0x80000000)) == 0U &&
+                             ((left ^ result) & UINT32_C(0x80000000)) != 0U;
+        cpu->registers[n] = result;
+        sh2_set_t(cpu, overflow);
+        break;
+    }
+    case VS_SH2_FORM_SUB_RM_RN: {
+        const uint32_t left = cpu->registers[n];
+        const uint32_t right = cpu->registers[m];
+        cpu->registers[n] = left - right;
+        break;
+    }
+    case VS_SH2_FORM_SUBC_RM_RN: {
+        const uint32_t left = cpu->registers[n];
+        const uint32_t right = cpu->registers[m];
+        const uint32_t borrow_in = sh2_t(cpu);
+        const uint64_t subtrahend = (uint64_t)right + (uint64_t)borrow_in;
+        cpu->registers[n] = left - right - borrow_in;
+        sh2_set_t(cpu, (uint64_t)left < subtrahend);
+        break;
+    }
+    case VS_SH2_FORM_SUBV_RM_RN: {
+        const uint32_t left = cpu->registers[n];
+        const uint32_t right = cpu->registers[m];
+        const uint32_t result = left - right;
+        const int overflow = ((left ^ right) & UINT32_C(0x80000000)) != 0U &&
+                             ((left ^ result) & UINT32_C(0x80000000)) != 0U;
+        cpu->registers[n] = result;
+        sh2_set_t(cpu, overflow);
+        break;
+    }
+    case VS_SH2_FORM_NEG_RM_RN: {
+        const uint32_t source = cpu->registers[m];
+        cpu->registers[n] = UINT32_C(0) - source;
+        break;
+    }
+    case VS_SH2_FORM_NEGC_RM_RN: {
+        const uint32_t source = cpu->registers[m];
+        const uint32_t borrow_in = sh2_t(cpu);
+        const uint64_t subtrahend = (uint64_t)source + (uint64_t)borrow_in;
+        cpu->registers[n] = UINT32_C(0) - source - borrow_in;
+        sh2_set_t(cpu, subtrahend != 0U);
+        break;
+    }
+    case VS_SH2_FORM_DT_RN: {
+        const uint32_t result = cpu->registers[n] - UINT32_C(1);
+        cpu->registers[n] = result;
+        sh2_set_t(cpu, result == 0U);
+        break;
+    }
+    case VS_SH2_FORM_CMP_EQ_IMM_R0:
+        sh2_set_t(cpu, cpu->registers[0] == (uint32_t)insn.imm);
+        break;
+    case VS_SH2_FORM_CMP_HS_RM_RN:
+        sh2_set_t(cpu, cpu->registers[n] >= cpu->registers[m]);
+        break;
+    case VS_SH2_FORM_CMP_HI_RM_RN:
+        sh2_set_t(cpu, cpu->registers[n] > cpu->registers[m]);
+        break;
+    case VS_SH2_FORM_CMP_GT_RM_RN:
+        sh2_set_t(cpu, (cpu->registers[n] ^ UINT32_C(0x80000000)) >
+                       (cpu->registers[m] ^ UINT32_C(0x80000000)));
+        break;
+    case VS_SH2_FORM_CMP_PZ_RN:
+        sh2_set_t(cpu, (cpu->registers[n] & UINT32_C(0x80000000)) == 0U);
+        break;
+    case VS_SH2_FORM_CMP_PL_RN:
+        sh2_set_t(cpu, cpu->registers[n] != 0U &&
+                       (cpu->registers[n] & UINT32_C(0x80000000)) == 0U);
+        break;
+    case VS_SH2_FORM_CMP_STR_RM_RN: {
+        const uint32_t left = cpu->registers[n];
+        const uint32_t right = cpu->registers[m];
+        int matched = 0;
+        for (uint32_t shift = 24U;; shift -= 8U) {
+            if (((left >> shift) & UINT32_C(0xff)) ==
+                ((right >> shift) & UINT32_C(0xff))) {
+                matched = 1;
+                break;
+            }
+            if (shift == 0U) break;
+        }
+        sh2_set_t(cpu, matched);
+        break;
+    }
     case VS_SH2_FORM_TST_IMM_R0:
         /* Renesas SH-2 6.1.70: zero-extended imm8; R0 is preserved. */
         sh2_set_t(cpu, (cpu->registers[0] & (uint32_t)insn.imm) == 0U);
