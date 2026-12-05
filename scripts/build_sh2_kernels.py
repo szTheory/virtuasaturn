@@ -1302,6 +1302,7 @@ def mode_self_test(args: argparse.Namespace, output: Path) -> str:
     check_sections([(".text", 0x3dc), (".rodata", 0x70)])
     controls += 1
     controls += first_failure_controls(control_dir)
+    controls += current_result_controls()
     return "build_sh2_kernels: self-test pass controls=%d" % controls
 
 
@@ -1342,6 +1343,67 @@ def synthetic_record(pinned: bool = True) -> dict[str, object]:
     record = build_first_failure_record("c" * 40, baseline_sha256, baseline_sha256, entries)
     record["outcome_pinned"] = pinned
     return record
+
+
+def synthetic_current_outcome(words: list[str], **changes: object) -> dict[str, object]:
+    line: dict[str, object] = {
+        "profile": RECORD_PROFILE, "load_status": 0, "stop_reason": 2, "fault_kind": 0,
+        "fault_pc": None, "fault_opcode": None, "fault_address": None, "fault_pc_valid": 0,
+        "fault_opcode_valid": 0, "fault_address_valid": 0, "ticks": 9, "instructions": 8,
+        "results": words,
+    }
+    line.update(changes)
+    return line
+
+
+def current_result_controls() -> int:
+    """Pure result-policy controls; no guest runner or other subprocess is started."""
+    controls = 0
+    expected = [format(value, "08x") for value in range(RESULT_WORDS)]
+    good = synthetic_current_outcome(expected)
+    check_current_result(CURRENT_KERNELS[0], good, 0, expected)
+    controls += 1
+
+    changed = list(expected)
+    changed[0] = "ffffffff"
+    expect_code("kernel_result_mismatch", check_current_result, CURRENT_KERNELS[0], good, 0, changed)
+    controls += 1
+
+    expect_code("kernel_result_vector_malformed", check_current_result, CURRENT_KERNELS[0], good, 0,
+                expected[:-1])
+    malformed_vector = list(expected)
+    malformed_vector[0] = "not-hex"
+    expect_code("kernel_result_vector_malformed", check_current_result, CURRENT_KERNELS[0], good, 0,
+                malformed_vector)
+    controls += 1
+
+    expect_code("kernel_result_malformed", check_current_result, CURRENT_KERNELS[0],
+                synthetic_current_outcome(expected[:-1]), 0, expected)
+    malformed_result = list(expected)
+    malformed_result[0] = "bad-value"
+    expect_code("kernel_result_malformed", check_current_result, CURRENT_KERNELS[0],
+                synthetic_current_outcome(malformed_result), 0, expected)
+    controls += 1
+
+    guest_fault = synthetic_current_outcome(
+        expected, stop_reason=3, fault_kind=5, fault_pc=IMAGE_BASE + 2, fault_opcode=0x4000,
+        fault_pc_valid=1, fault_opcode_valid=1)
+    expect_code("kernel_guest_fault", check_current_result, CURRENT_KERNELS[0], guest_fault, 0, expected)
+    controls += 1
+
+    expect_code("kernel_incomplete_or_cap_stop", check_current_result, CURRENT_KERNELS[0],
+                synthetic_current_outcome(expected, stop_reason=0), 0, expected)
+    expect_code("kernel_incomplete_or_cap_stop", check_current_result, CURRENT_KERNELS[0],
+                synthetic_current_outcome(expected, stop_reason=0, ticks=200000), 0, expected)
+    controls += 1
+
+    expect_code("kernel_load_refused", check_current_result, CURRENT_KERNELS[0],
+                synthetic_current_outcome(expected, load_status=2, stop_reason=-1), 0, expected)
+    controls += 1
+
+    expect_code("kernel_runner_exit", check_current_result, CURRENT_KERNELS[0], good, 1, expected)
+    controls += 1
+    return controls
 
 
 def make_runner_tree(base: Path, tree: str, native_on: bool = False, cache: bool = True) -> Path:

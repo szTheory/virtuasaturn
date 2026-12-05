@@ -3,16 +3,21 @@
 Original freestanding C kernels that give the CPU work its two oracles: a host
 expectation and a real instruction stream. A kernel's expected result words come
 only from the host build of the same source under halting sanitizers, never from
-an sh-elf image and never from a run on a profile under test.
+an sh-elf image. The seven historical kernels retain their Phase 20 source/image
+digest checks and historical failure outcomes are no longer pinned. The separate
+`noncontrol_results.c` case is the current profile-6 comparison: its complete
+17-word guest result must match the independently host-sanitized expectation.
 
 ## Files
 
-- `arith_logic.c` (more kernels are added by later plans), `kernel.h`,
+- `arith_logic.c` and the later current `noncontrol_results.c`, `kernel.h`,
   `host_main.c`, `crt0.S`: the sources. Each kernel defines `kernel_main` and
   writes 17 result words through `KERNEL_RESULT(i)`.
-- `expected-vectors.json`: the 17 host result words per kernel.
+- `expected-vectors.json`: the 17 host result words per kernel, with a distinct
+  current row for `noncontrol_results`.
 - `provenance.json`: compiler pins, tool digests (local measurements, not
-  authenticated proof), source digests and image digests.
+  authenticated proof), source digests, image digests, historical tripwire
+  records and the current case's measured disassembly mnemonics.
 - `../kernel_runner.c`: runs one image on one profile and prints one JSON line
   (`--profile N --image PATH`; exit 0 for every guest outcome, 1 for an image
   I/O or size error, 2 for a usage error).
@@ -42,14 +47,21 @@ a literal (the assembler refuses `bsr` to an undefined symbol).
 (`--output-dir` is required and must resolve under `build/`):
 
 - `--verify`: admission, two builds with equal digests, the image size bound,
-  the unexecuted-form tripwire, the host sanitized run against
-  `expected-vectors.json`, and source and image digests against `provenance.json`.
+  the historical unexecuted-form tripwire, the host sanitized run against
+  `expected-vectors.json`, and source/image digests against `provenance.json`.
+  In the registered runner form, it always checks the historical seven digests
+  and runs the current case through the existing admitted profile-6 runner. The
+  current result must load successfully, stop waiting for an interrupt without
+  a guest fault, and return exactly 17 valid words equal to the host vector.
 - `--host-only`: host sanitized build and vector comparison only; touches no
   sh-elf tool and never exits 77.
 - `--regenerate`: developer mode and the only mode that writes the committed
-  vector and provenance files. Run it once before the first `--verify`.
+  vector and provenance files. It first checks that the seven historical vectors,
+  source/image digests, shared support digests and Phase 20 digest record still
+  match, then adds only the current row.
 - `--self-test`: hermetic controls (usage errors, missing compiler, changed tool
-  digest, mutated vector, tripwire).
+  digest, historical digest mutation, current result success/failure cases,
+  mutated vector and historical tripwire). These controls do not start a guest.
 
 `--verify` and `--record-first-failure` use the committed vector and provenance
 files; command-line overrides are refused so those modes cannot replace the
@@ -65,6 +77,12 @@ never as success. Real failures print a short code and exit 1.
 
 - Images are bounded at 4,096 bytes (`IMAGE_MAX_BYTES`, including libgcc members
   linked in) by the script and at 65,536 bytes by the linker script.
+- The registered `sh2_kernel_oracle` keeps its existing 10-second CTest timeout;
+  the runner also retains its 200,000-tick guest cap. A fault, refused load,
+  incomplete/cap stop, malformed result, or vector mismatch is a failure.
+- Build products and captured output stay under ignored `build/` directories.
+  Only source, expected words, provenance and documentation are committed; no
+  linked image, object, ELF file, archive or `libgcc.a` is committed.
 - The tripwire requires each kernel object to hold at least one instruction
   mnemonic outside the set the core executes today. It proves presence of an
   unexecuted form only; whether the core reaches it is seen by the first failing

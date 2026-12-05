@@ -457,7 +457,8 @@ def main():
                "tests/kernels/README.md","tests/kernels/arith_logic.c","tests/kernels/call_chain.c",
                "tests/kernels/compare_test.c","tests/kernels/crt0.S","tests/kernels/dense_switch.c",
                "tests/kernels/expected-vectors.json","tests/kernels/host_main.c","tests/kernels/kernel.h",
-               "tests/kernels/multiply_divide.c","tests/kernels/narrow_memory.c","tests/kernels/probe/ub_probe.c",
+               "tests/kernels/multiply_divide.c","tests/kernels/narrow_memory.c",
+               "tests/kernels/noncontrol_results.c","tests/kernels/probe/ub_probe.c",
                "tests/kernels/provenance.json","tests/kernels/shifts_rotates.c"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.c"))
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests/fixtures").glob("*/*") if p.is_file())
@@ -465,6 +466,8 @@ def main():
         require("tests/sh2_noncontrol_contract.c" in report["identities"],"noncontrol_source_identity")
         require("tests/fixtures/sh2-noncontrol/vectors.h" in report["identities"],
                 "noncontrol_vectors_identity")
+        require("tests/kernels/noncontrol_results.c" in report["identities"],
+                "kernel_source_identity")
         report["artifacts"]={"core_archive":sha(build/"libvirtuasaturn.a"),
                              "headless":sha(build/"virtuasaturn-headless"),
                              "ctest_result":sha(junit),
