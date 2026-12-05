@@ -1,4 +1,4 @@
-/* Headless white-box contract for the Phase 21 instruction families. The
+/* Headless white-box contract for the Phase 22 instruction families. The
  * public profile contract remains separate; this file includes the production
  * translation units once so every checked word exercises the real core path. */
 #include "../src/core.c"
@@ -10,10 +10,22 @@
 
 #include <inttypes.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define SH2NC_BASE UINT32_C(0x06004000)
 #define SH2NC_MEMORY_BASE UINT32_C(0x06000000)
+#define SH2NC_SWEEP_WORDS UINT32_C(65536)
+#define SH2NC_SWEEP_DATA_BASE UINT32_C(0x06008000)
+#define SH2NC_SWEEP_SCRATCH_START (SH2NC_SWEEP_DATA_BASE - UINT32_C(4))
+#define SH2NC_SWEEP_SCRATCH_SIZE ((size_t)1028)
+#define SH2NC_SWEEP_GUARD_BYTES ((size_t)16)
+#define SH2NC_SWEEP_VECTOR_BASE UINT32_C(0x06002000)
+#define SH2NC_SWEEP_EXCEPTION_SP UINT32_C(0x060fffe0)
+#define SH2NC_SWEEP_RTE_SP UINT32_C(0x06009000)
+#define SH2NC_SWEEP_HANDLER (SH2NC_BASE + UINT32_C(0x200))
+#define SH2NC_SWEEP_RTE_PC (SH2NC_BASE + UINT32_C(0x240))
+#define SH2NC_SWEEP_RTE_SR UINT32_C(0xfffffcf3)
 
 typedef struct {
     uint32_t registers[16];
@@ -172,6 +184,8 @@ static const sh2nc_decode_expectation sh2nc_alu_decode_expectations[] = {
 static void sh2nc_seed_special_registers(vs_cpu *cpu);
 static void sh2nc_store_u16(vs_instance *instance, uint32_t address, uint16_t value);
 static void sh2nc_store_u32(vs_instance *instance, uint32_t address, uint32_t value);
+static int sh2nc_equal_u64(const char *case_name, const char *field, uint64_t actual,
+                           uint64_t expected);
 
 static int sh2nc_equal_u32(const char *case_name, const char *field, uint32_t actual,
                            uint32_t expected)
@@ -1758,6 +1772,346 @@ static void sh2nc_store_u32(vs_instance *instance, uint32_t address, uint32_t va
     write_u32_be(instance->direct_load_ram + (address - SH2NC_MEMORY_BASE), value);
 }
 
+static uint8_t *sh2nc_sweep_ram(vs_instance *instance, uint32_t address)
+{
+    if (address < SH2NC_MEMORY_BASE ||
+        (uint64_t)(address - SH2NC_MEMORY_BASE) >= VS_DIRECT_LOAD_RAM_CAPACITY) return NULL;
+    return instance->direct_load_ram + (address - SH2NC_MEMORY_BASE);
+}
+
+static int sh2nc_sweep_guard(const vs_instance *instance, uint32_t address, size_t size,
+                             uint8_t expected, uint32_t word, vs_sh2_form form,
+                             const char *name)
+{
+    const uint8_t *bytes;
+
+    if (address < SH2NC_MEMORY_BASE ||
+        (uint64_t)(address - SH2NC_MEMORY_BASE) + size > VS_DIRECT_LOAD_RAM_CAPACITY) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: sweep word=0x%04x form=%s invalid %s guard\n",
+                      (unsigned)word, sh2nc_form_names[form], name);
+        return 0;
+    }
+    bytes = instance->direct_load_ram + (address - SH2NC_MEMORY_BASE);
+    for (size_t index = 0U; index < size; ++index) {
+        if (bytes[index] != expected) {
+            (void)fprintf(stderr,
+                          "sh2_noncontrol_contract: sweep word=0x%04x form=%s changed %s guard at +%zu\n",
+                          (unsigned)word, sh2nc_form_names[form], name, index);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void sh2nc_sweep_seed_memory(vs_instance *instance, uint16_t word)
+{
+    const uint32_t scratch_end = SH2NC_SWEEP_SCRATCH_START +
+                                 (uint32_t)SH2NC_SWEEP_SCRATCH_SIZE;
+    const uint32_t exception_frame = SH2NC_SWEEP_EXCEPTION_SP - UINT32_C(8);
+    uint8_t *const opcode = sh2nc_sweep_ram(instance, SH2NC_BASE);
+    uint8_t *const scratch = sh2nc_sweep_ram(instance, SH2NC_SWEEP_SCRATCH_START);
+    uint8_t *const exception_bytes = sh2nc_sweep_ram(instance, exception_frame);
+    uint8_t *const rte_bytes = sh2nc_sweep_ram(instance, SH2NC_SWEEP_RTE_SP);
+
+    (void)memset(sh2nc_sweep_ram(instance, SH2NC_SWEEP_SCRATCH_START -
+                                 (uint32_t)SH2NC_SWEEP_GUARD_BYTES), 0xc7,
+                 SH2NC_SWEEP_GUARD_BYTES);
+    (void)memset(scratch, 0xa5, SH2NC_SWEEP_SCRATCH_SIZE);
+    (void)memset(sh2nc_sweep_ram(instance, scratch_end), 0xc7, SH2NC_SWEEP_GUARD_BYTES);
+    (void)memset(sh2nc_sweep_ram(instance, exception_frame -
+                                 (uint32_t)SH2NC_SWEEP_GUARD_BYTES), 0xc7,
+                 SH2NC_SWEEP_GUARD_BYTES);
+    (void)memset(exception_bytes, 0x5a, 8U);
+    (void)memset(sh2nc_sweep_ram(instance, SH2NC_SWEEP_EXCEPTION_SP), 0xc7,
+                 SH2NC_SWEEP_GUARD_BYTES);
+    (void)memset(sh2nc_sweep_ram(instance, SH2NC_SWEEP_RTE_SP -
+                                 (uint32_t)SH2NC_SWEEP_GUARD_BYTES), 0xc7,
+                 SH2NC_SWEEP_GUARD_BYTES);
+    (void)memset(rte_bytes, 0x6b, 8U);
+    (void)memset(sh2nc_sweep_ram(instance, SH2NC_SWEEP_RTE_SP + UINT32_C(8)), 0xc7,
+                 SH2NC_SWEEP_GUARD_BYTES);
+    sh2nc_store_u32(instance, SH2NC_SWEEP_RTE_SP, SH2NC_SWEEP_RTE_PC);
+    sh2nc_store_u32(instance, SH2NC_SWEEP_RTE_SP + UINT32_C(4), SH2NC_SWEEP_RTE_SR);
+    opcode[0] = (uint8_t)(word >> 8U);
+    opcode[1] = (uint8_t)word;
+}
+
+static void sh2nc_sweep_seed_index_pair(vs_cpu *cpu, uint8_t index_register,
+                                        uint8_t base_register)
+{
+    if (index_register == base_register) {
+        /* Both encoded operands name R0: twice a half-address reaches RAM. */
+        cpu->registers[index_register] = SH2NC_SWEEP_DATA_BASE / UINT32_C(2);
+    } else {
+        cpu->registers[index_register] = UINT32_C(0);
+        cpu->registers[base_register] = SH2NC_SWEEP_DATA_BASE;
+    }
+}
+
+static void sh2nc_sweep_seed_cpu(vs_cpu *cpu, uint16_t word, vs_sh2_insn insn)
+{
+    (void)memset(cpu, 0, sizeof *cpu);
+    for (size_t index = 0U; index < 16U; ++index)
+        cpu->registers[index] = SH2NC_SWEEP_DATA_BASE;
+    cpu->pc = SH2NC_BASE;
+    cpu->sr = UINT32_C(0x000003f3);
+    cpu->gbr = SH2NC_SWEEP_DATA_BASE;
+    cpu->vbr = SH2NC_SWEEP_VECTOR_BASE;
+    cpu->mach = UINT32_C(0x13579bdf);
+    cpu->macl = UINT32_C(0x2468ace0);
+    cpu->pr = SH2NC_BASE + UINT32_C(0x280);
+
+    switch (insn.form) {
+    case VS_SH2_FORM_MOV_B_RM_AT_R0_RN:
+    case VS_SH2_FORM_MOV_W_RM_AT_R0_RN:
+    case VS_SH2_FORM_MOV_L_RM_AT_R0_RN:
+        sh2nc_sweep_seed_index_pair(cpu, 0U, insn.n);
+        break;
+    case VS_SH2_FORM_MOV_B_AT_R0_RM_RN:
+    case VS_SH2_FORM_MOV_W_AT_R0_RM_RN:
+    case VS_SH2_FORM_MOV_L_AT_R0_RM_RN:
+        sh2nc_sweep_seed_index_pair(cpu, 0U, insn.m);
+        break;
+    case VS_SH2_FORM_AND_B_IMM_AT_R0_GBR:
+    case VS_SH2_FORM_OR_B_IMM_AT_R0_GBR:
+    case VS_SH2_FORM_XOR_B_IMM_AT_R0_GBR:
+    case VS_SH2_FORM_TST_B_IMM_AT_R0_GBR:
+        cpu->registers[0] = UINT32_C(0);
+        break;
+    case VS_SH2_FORM_MOV_B_R0_AT_DISP_GBR:
+    case VS_SH2_FORM_MOV_W_R0_AT_DISP_GBR:
+    case VS_SH2_FORM_MOV_L_R0_AT_DISP_GBR:
+        cpu->registers[0] = UINT32_C(0x5a);
+        break;
+    default:
+        break;
+    }
+
+    if (insn.form == VS_SH2_FORM_TRAPA_IMM || insn.form == VS_SH2_FORM_INVALID) {
+        cpu->registers[15] = SH2NC_SWEEP_EXCEPTION_SP;
+    } else if (insn.form == VS_SH2_FORM_RTE) {
+        cpu->registers[15] = SH2NC_SWEEP_RTE_SP;
+    }
+    (void)word;
+}
+
+static int sh2nc_sweep_check_word(vs_instance *instance, uint32_t word,
+                                  vs_sh2_insn decoded, const vs_advance_result *result)
+{
+    const int invalid = decoded.form == VS_SH2_FORM_INVALID;
+    const vs_cpu *const cpu = &instance->cpus[0];
+    const uint32_t exception_frame = SH2NC_SWEEP_EXCEPTION_SP - UINT32_C(8);
+    char case_name[64];
+    const vs_advance_stop_reason expected_stop = decoded.form == VS_SH2_FORM_SLEEP ?
+        VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT : VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
+
+    (void)snprintf(case_name, sizeof case_name, "sweep word=0x%04x form=%s",
+                   (unsigned)word, sh2nc_form_names[decoded.form]);
+    if (!sh2nc_equal_result_u64(case_name, "requested ticks", result->requested_ticks,
+                                UINT64_C(1)) ||
+        !sh2nc_equal_result_u64(case_name, "ticks", result->consumed_ticks, UINT64_C(1)) ||
+        !sh2nc_equal_result_u64(case_name, "instructions", result->consumed_instructions,
+                                UINT64_C(1)) ||
+        !sh2nc_equal_result_u64(case_name, "total ticks", result->total_ticks, UINT64_C(1)) ||
+        !sh2nc_equal_result_u64(case_name, "total instructions", result->total_instructions,
+                                UINT64_C(1)) ||
+        !sh2nc_equal_u32(case_name, "stop reason", (uint32_t)result->stop_reason,
+                         (uint32_t)expected_stop) ||
+        !sh2nc_equal_u32(case_name, "result fault", (uint32_t)result->fault_kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_equal_u32(case_name, "instance fault", (uint32_t)instance->fault.kind,
+                         (uint32_t)VS_GUEST_FAULT_NONE) ||
+        !sh2nc_equal_u64(case_name, "diagnostic tick", instance->diagnostic_ticks, UINT64_C(1)) ||
+        !sh2nc_equal_u64(case_name, "instruction counter", instance->instructions, UINT64_C(1))) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: all-word dispatch failed for 0x%04x (%s)\n",
+                      (unsigned)word, sh2nc_form_names[decoded.form]);
+        return 0;
+    }
+
+    if (invalid || decoded.form == VS_SH2_FORM_TRAPA_IMM) {
+        const uint32_t expected_pc = invalid ? SH2NC_BASE : SH2NC_BASE + UINT32_C(2);
+        const uint32_t expected_vector = invalid ? SH2NC_SWEEP_VECTOR_BASE + UINT32_C(0x10) :
+            SH2NC_SWEEP_VECTOR_BASE + (uint32_t)decoded.imm * UINT32_C(4);
+
+        if (!sh2nc_equal_u32(case_name, "exception handler", cpu->pc, SH2NC_SWEEP_HANDLER) ||
+            !sh2nc_equal_u32(case_name, "exception SP", cpu->registers[15], exception_frame) ||
+            !sh2nc_equal_u32(case_name, "exception SR", cpu->sr, UINT32_C(0x000003f3)) ||
+            !sh2nc_equal_u32(case_name, "exception delay state", cpu->delay_pending,
+                             UINT32_C(0)) ||
+            !sh2nc_equal_u32(case_name, "exception interrupt inhibit",
+                             cpu->interrupt_inhibit_next, UINT32_C(0)) ||
+            !sh2nc_equal_u32(case_name, "saved exception PC",
+                             read_u32_be(instance->direct_load_ram +
+                                 (exception_frame - SH2NC_MEMORY_BASE)), expected_pc) ||
+            !sh2nc_equal_u32(case_name, "saved exception SR",
+                             read_u32_be(instance->direct_load_ram +
+                                 (exception_frame + UINT32_C(4) - SH2NC_MEMORY_BASE)),
+                             UINT32_C(0x000003f3)) ||
+            !sh2nc_equal_u32(case_name, "exception vector source", cpu->vbr,
+                             SH2NC_SWEEP_VECTOR_BASE) || expected_vector < SH2NC_MEMORY_BASE ||
+            (uint64_t)(expected_vector - SH2NC_MEMORY_BASE) + UINT64_C(4) >
+                VS_DIRECT_LOAD_RAM_CAPACITY ||
+            read_u32_be(instance->direct_load_ram + (expected_vector - SH2NC_MEMORY_BASE)) !=
+                SH2NC_SWEEP_HANDLER) {
+            (void)fprintf(stderr,
+                          "sh2_noncontrol_contract: all-word exception entry failed for 0x%04x (%s)\n",
+                          (unsigned)word, sh2nc_form_names[decoded.form]);
+            return 0;
+        }
+    }
+    if (!invalid && decoded.form != VS_SH2_FORM_TRAPA_IMM &&
+        (!sh2nc_equal_u32(case_name, "untouched exception frame PC",
+                          read_u32_be(instance->direct_load_ram +
+                              (exception_frame - SH2NC_MEMORY_BASE)), UINT32_C(0x5a5a5a5a)) ||
+         !sh2nc_equal_u32(case_name, "untouched exception frame SR",
+                          read_u32_be(instance->direct_load_ram +
+                              (exception_frame + UINT32_C(4) - SH2NC_MEMORY_BASE)),
+                          UINT32_C(0x5a5a5a5a)))) {
+        return 0;
+    }
+    if (decoded.form == VS_SH2_FORM_RTE) {
+        if (!sh2nc_equal_u32(case_name, "RTE physical PC", cpu->pc, SH2NC_BASE + UINT32_C(2)) ||
+            !sh2nc_equal_u32(case_name, "RTE pending slot", cpu->delay_pending, UINT32_C(1)) ||
+            !sh2nc_equal_u32(case_name, "RTE target", cpu->delay_target, SH2NC_SWEEP_RTE_PC) ||
+            !sh2nc_equal_u32(case_name, "RTE SP", cpu->registers[15],
+                             SH2NC_SWEEP_RTE_SP + UINT32_C(8)) ||
+            !sh2nc_equal_u32(case_name, "RTE restored SR", cpu->sr,
+                             SH2NC_SWEEP_RTE_SR & VS_SH2_SR_WRITABLE) ||
+            !sh2nc_equal_u32(case_name, "RTE interrupt inhibit",
+                             cpu->interrupt_inhibit_next, UINT32_C(1)) ||
+            !sh2nc_equal_u32(case_name, "RTE PC operand",
+                             read_u32_be(instance->direct_load_ram +
+                                 (SH2NC_SWEEP_RTE_SP - SH2NC_MEMORY_BASE)), SH2NC_SWEEP_RTE_PC) ||
+            !sh2nc_equal_u32(case_name, "RTE SR operand",
+                             read_u32_be(instance->direct_load_ram +
+                                 (SH2NC_SWEEP_RTE_SP + UINT32_C(4) - SH2NC_MEMORY_BASE)),
+                             SH2NC_SWEEP_RTE_SR)) {
+            (void)fprintf(stderr, "sh2_noncontrol_contract: all-word RTE state failed for 0x%04x\n",
+                          (unsigned)word);
+            return 0;
+        }
+    }
+    if (!sh2nc_equal_u32(case_name, "RTE PC operand remains distinct",
+                         read_u32_be(instance->direct_load_ram +
+                             (SH2NC_SWEEP_RTE_SP - SH2NC_MEMORY_BASE)), SH2NC_SWEEP_RTE_PC) ||
+        !sh2nc_equal_u32(case_name, "RTE SR operand remains distinct",
+                         read_u32_be(instance->direct_load_ram +
+                             (SH2NC_SWEEP_RTE_SP + UINT32_C(4) - SH2NC_MEMORY_BASE)),
+                         SH2NC_SWEEP_RTE_SR)) {
+        return 0;
+    }
+
+    if (!sh2nc_sweep_guard(instance, SH2NC_SWEEP_SCRATCH_START -
+                           (uint32_t)SH2NC_SWEEP_GUARD_BYTES, SH2NC_SWEEP_GUARD_BYTES,
+                           0xc7U, word, decoded.form, "scratch before") ||
+        !sh2nc_sweep_guard(instance, SH2NC_SWEEP_SCRATCH_START +
+                           (uint32_t)SH2NC_SWEEP_SCRATCH_SIZE, SH2NC_SWEEP_GUARD_BYTES,
+                           0xc7U, word, decoded.form, "scratch after") ||
+        !sh2nc_sweep_guard(instance, exception_frame - (uint32_t)SH2NC_SWEEP_GUARD_BYTES,
+                           SH2NC_SWEEP_GUARD_BYTES, 0xc7U, word, decoded.form,
+                           "exception frame before") ||
+        !sh2nc_sweep_guard(instance, SH2NC_SWEEP_EXCEPTION_SP, SH2NC_SWEEP_GUARD_BYTES,
+                           0xc7U, word, decoded.form, "exception frame after") ||
+        !sh2nc_sweep_guard(instance, SH2NC_SWEEP_RTE_SP - (uint32_t)SH2NC_SWEEP_GUARD_BYTES,
+                           SH2NC_SWEEP_GUARD_BYTES, 0xc7U, word, decoded.form, "RTE before") ||
+        !sh2nc_sweep_guard(instance, SH2NC_SWEEP_RTE_SP + UINT32_C(8),
+                           SH2NC_SWEEP_GUARD_BYTES, 0xc7U, word, decoded.form, "RTE after")) {
+        return 0;
+    }
+    return 1;
+}
+
+static int sh2nc_equal_u64(const char *case_name, const char *field, uint64_t actual,
+                           uint64_t expected)
+{
+    if (actual == expected) return 1;
+    (void)fprintf(stderr, "sh2_noncontrol_contract: %s %s expected=%" PRIu64
+                  " actual=%" PRIu64 "\n", case_name, field, expected, actual);
+    return 0;
+}
+
+static int sh2nc_run_word_sweep(void)
+{
+    static const uint8_t image[] = {UINT8_C(0x00), UINT8_C(0x09)};
+    uint8_t seen[SH2NC_SWEEP_WORDS / UINT32_C(8)] = {0};
+    vs_instance *instance = NULL;
+    size_t valid = 0U;
+    size_t invalid = 0U;
+    int passed = 0;
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
+        (void)fputs("sh2_noncontrol_contract: all-word sweep setup failed\n", stderr);
+        goto done;
+    }
+    if (instance->graphics_work.job != VS_GRAPHICS_JOB_IDLE) {
+        (void)fputs("sh2_noncontrol_contract: all-word sweep requires an idle graphics profile\n",
+                    stderr);
+        goto done;
+    }
+    for (uint32_t vector = 0U; vector < UINT32_C(256); ++vector) {
+        sh2nc_store_u32(instance, SH2NC_SWEEP_VECTOR_BASE + vector * UINT32_C(4),
+                        SH2NC_SWEEP_HANDLER);
+    }
+
+    for (uint32_t word = 0U; word < SH2NC_SWEEP_WORDS; ++word) {
+        const uint8_t mask = (uint8_t)(UINT8_C(1) << (word & UINT32_C(7)));
+        const size_t byte_index = (size_t)(word >> 3U);
+        const vs_sh2_insn decoded = vs_sh2_decode((uint16_t)word);
+        vs_advance_result result = {0};
+
+        if ((seen[byte_index] & mask) != 0U || decoded.form >= VS_SH2_FORM_COUNT) {
+            (void)fprintf(stderr, "sh2_noncontrol_contract: duplicate or unknown word 0x%04x\n",
+                          (unsigned)word);
+            goto done;
+        }
+        seen[byte_index] = (uint8_t)(seen[byte_index] | mask);
+        if (decoded.form == VS_SH2_FORM_INVALID) invalid += 1U;
+        else valid += 1U;
+
+        sh2nc_sweep_seed_memory(instance, (uint16_t)word);
+        sh2nc_sweep_seed_cpu(&instance->cpus[0], (uint16_t)word, decoded);
+        (void)memset(&instance->cpus[1], 0, sizeof instance->cpus[1]);
+        instance->diagnostic_ticks = UINT64_C(0);
+        instance->instructions = UINT64_C(0);
+        instance->fault = (vs_guest_fault){0};
+        instance->fault_cpu = UINT32_C(0);
+        instance->data_access_fault = VS_GUEST_FAULT_NONE;
+        instance->data_fault_address = UINT32_C(0);
+        instance->graphics_work.last_device_units = UINT64_C(0);
+        if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+            !sh2nc_sweep_check_word(instance, word, decoded, &result)) {
+            if (result.fault_kind != VS_GUEST_FAULT_NONE) {
+                (void)fprintf(stderr,
+                              "sh2_noncontrol_contract: all-word sweep refused valid/invalid word=0x%04x form=%s fault=%u address=0x%08x\n",
+                              (unsigned)word, sh2nc_form_names[decoded.form],
+                              (unsigned)result.fault_kind, result.fault_address);
+            }
+            goto done;
+        }
+    }
+
+    for (size_t index = 0U; index < sizeof seen; ++index) {
+        if (seen[index] != UINT8_MAX) {
+            (void)fprintf(stderr, "sh2_noncontrol_contract: sweep word bitmap incomplete at byte %zu\n",
+                          index);
+            goto done;
+        }
+    }
+    if (valid != 53752U || invalid != 11784U || valid + invalid != SH2NC_SWEEP_WORDS) {
+        (void)fprintf(stderr,
+                      "sh2_noncontrol_contract: sweep totals valid=%zu invalid=%zu total=%zu\n",
+                      valid, invalid, valid + invalid);
+        goto done;
+    }
+    (void)printf("sh2_noncontrol_contract: dispatched words valid=%zu invalid=%zu total=%zu\n",
+                  valid, invalid, valid + invalid);
+    passed = 1;
+done:
+    if (instance != NULL && vs_instance_destroy(&instance) != VS_OK) passed = 0;
+    return passed;
+}
+
 static void sh2nc_store_u16(vs_instance *instance, uint32_t address, uint16_t value)
 {
     uint8_t *const bytes = instance->direct_load_ram + (address - SH2NC_MEMORY_BASE);
@@ -3215,6 +3569,7 @@ static int sh2nc_run_interrupt_inhibit_cases(void)
 
 int main(void)
 {
+    if (!sh2nc_run_word_sweep()) return 1;
     if (!sh2nc_check_alu_decode_expectations()) return 1;
     for (size_t index = 0U; index < sizeof sh2nc_vectors / sizeof sh2nc_vectors[0]; ++index) {
         if (!sh2nc_run_vector(&sh2nc_vectors[index])) return 1;

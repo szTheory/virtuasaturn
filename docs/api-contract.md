@@ -810,26 +810,64 @@ instruction word like profile 4 and matched its then-current 23 executable
 forms. That observation describes the Phase 20 source state, not the current
 instruction scope; see [the Phase 20 qualification](qualification.md#phase-20-budget-and-qualification).
 
-### Profile 6 instruction scope (Phase 21)
+### Profile 6 instruction scope (Phase 22)
 
-The current profile 6 decoder admits all 129 non-control forms in
-`VS_SH2_FORM_LIST`, excluding `INVALID` and the 13 branch/control or trap
-forms: `BF`, `BF/S`, `BT`, `BT/S`, `BRA`, `BRAF`, `BSR`, `BSRF`, `JMP`,
-`JSR`, `RTS`, `RTE` and `TRAPA`. The retained direct-load control subset is
-`BT`, `BF`, `BRA`, `BSR`, `JSR @Rn` and `RTS`. The contract executes literal
-guest words, checks each successful result and reports any missing non-control
-form by name. Its rows include `NOP` and successful `SLEEP`, register and
-immediate moves, byte/word/long transfers, ALU and comparison flags, logic,
-shifts, special-register transfers, multiply, multiply-accumulate and DIV1.
+The profile-6 decoder admits all 142 integer forms in `VS_SH2_FORM_LIST`
+except `INVALID`. The headless contract executes every 16-bit word from a
+fresh, bounded state through one `vs_instance_advance` tick: valid words must
+dispatch without a guest fault, and invalid words must enter general-illegal
+vector 4. Separate literal-state cases check each of the 129 non-control forms
+and the 13 branch/control or trap forms. The full classification is also
+compared with the independent pinned `objdump` oracle, while the retained
+profiles 1–5 classification sweep remains part of the headless gate. This is
+bounded software execution evidence; it does not qualify hardware timing,
+retail compatibility, or instruction behavior outside the stated profile.
 
-`BT/S`, `BF/S`, `BRAF`, `BSRF`, `JMP @Rn` and `RTE` are currently refused as
-`VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION`; `TRAPA` has no execution path and
-falls through to the profile's unknown-opcode fault. A control instruction in
-a pending delay slot retains the existing illegal-delay-slot fault. The
-profile also retains its PC-relative slot restrictions: `MOV.W`/`MOV.L`
-PC-relative loads and `SLEEP` are unsupported in a pending slot. `MOVA` uses
-the latched target plus two bytes in a pending slot. These are software-model
-rules, not Saturn timing or hardware observations.
+Profile 6 executes `BT`, `BF`, `BT/S`, `BF/S`, `BRA`, `BRAF`, `BSR`, `BSRF`,
+`JMP @Rn`, `JSR @Rn`, `RTS`, `RTE` and `TRAPA`. Taken delayed branches latch a
+target for the following instruction. The selected profile policy gives a
+not-taken `BT/S` or `BF/S` no architectural delay slot, so the following
+sequential instruction runs as ordinary flow. The documented interrupt
+no-accept window after either delayed conditional branch remains independent
+of that slot state and is observable only through the private test-injected
+seam.
+
+For `MOV.W` and `MOV.L` PC-relative loads in a delay slot, the base is the
+latched branch target plus two bytes. Longword addressing aligns that base
+down to four bytes before adding the scaled displacement. The behavior is
+checked against the SH-2 instruction descriptions in the
+[Hitachi SuperH RISC Engine Assembler User's Manual, Rev. 4.0, §3.2.2–3.2.3,
+Table 3-11](https://antime.kapsi.fi/sega/files/e702090_superh.pdf). The manual
+defines the processor operation; the contract's model state and scope remain
+profile policy.
+
+The instruction manual defines the branch operations, `RTE`, and `TRAPA` in
+[Renesas SH-1/SH-2/SH-DSP Software Manual, Rev. 5.00, §§6.1.6–6.1.13,
+6.1.25–6.1.26, 6.1.51–6.1.52 and 6.1.69](https://www.renesas.com/en/document/mas/sh-1sh-2sh-dsp-software-manual?r=1054706).
+For exception entry, the [Renesas SH-2 SH7047 Group Hardware Manual, Rev.
+2.00, §5.1.3 Table 5.3 and §§5.5–5.6](https://www.renesas.com/en/document/mah/sh-2-sh7047-group-hardware-manual?r=1054726)
+documents general-illegal vector 4, slot-illegal vector 6, and exception
+saved-PC and stack behavior. These are CPU manual facts, not observations of
+Saturn hardware. These are software-model rules, not Saturn timing or hardware
+observations.
+
+The profile maps the general-illegal exception to `VBR + 0x10`, slot-illegal
+to `VBR + 0x18`, and `TRAPA #imm` to `VBR + 4*imm`. General illegal saves the
+faulting instruction address, slot illegal saves the latched branch target,
+and `TRAPA` saves the next sequential address. At the final stack pointer the
+frame stores PC first and SR second; profile entry validates the vector and
+both stack writes before publishing the frame, while performing the modeled
+SR-then-PC write order. Successful `RTE` reads PC then SR and commits the
+restored stack, status, and delay target only after both reads succeed. These
+stopped-state guarantees are the selected profile's refusal policy.
+
+Each attempted instruction or exception entry consumes one synthetic
+dispatch tick. This number is a project accounting unit, not an SH-2 cycle or
+Saturn timing claim. A refused fetch, data access, alignment, exception-stack
+or vector access is reported as one typed terminal guest fault; address-error
+exception delivery is outside this profile. The internal interrupt seam is
+test-injected only: production interrupt sources, guest wake/resume and public
+interrupt availability remain unavailable.
 
 ### Profile 6 byte read-modify-write boundary
 
@@ -861,7 +899,7 @@ attempted instruction still consumes its synthetic dispatch tick and records
 its typed guest fault. The guarantees are per serialized instruction step;
 they do not model concurrent host calls or Saturn-wide bus timing.
 
-The Phase 21 CPU contract runs in both plain and sanitizer headless modes.
+The Phase 22 CPU contract runs in both plain and sanitizer headless modes.
 Those local, non-canonical reports exercise the selected headless test list
 with AppKit and native tests disabled and automatic fixtures excluded. They do
 not establish native behavior, hardware accuracy, timing, retail compatibility
