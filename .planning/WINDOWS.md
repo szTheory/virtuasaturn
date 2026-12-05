@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 2
+open_count: 3
 waived_count: 0
 fixed_count: 11
-total_count: 13
-last_updated: 2026-11-23T23:28:04.950Z
+total_count: 14
+last_updated: 2026-12-05T18:32:23.724Z
 ---
 
 # Broken Windows Ledger
@@ -28,6 +28,7 @@ last_updated: 2026-11-23T23:28:04.950Z
 | 11 | 09 | deviation | tests/appkit_host_runner.py |  | Resolved: repeated AppKit process startup exhausted wrapper deadline; group compatible native failures without removing checks. | fixed |  | 2026-11-10T22:31:17.073Z | 2026-11-10T22:31:26.004Z |
 | 12 | 11 | deviation | .planning/STATE.md |  | Resolved pre-execution STATE plan position parsing by adding numeric plan position before SDK advancement | fixed |  | 2026-11-11T02:03:57.319Z | 2026-11-11T02:04:34.564Z |
 | 13 | 15 | stub | src/scsp.c |  | Planned Phase-15 idle-only render seam: scsp_push_idle emits [0,0] frames and scsp_busy returns 0 until Phase 16 slot playback replaces them | open |  | 2026-11-23T23:28:04.950Z |  |
+| 14 | 22 | deviation | tests/original_graphics_game_runner.py |  | Full headless sanitizer CTest exceeded the existing 10-second child bound under parallel load; its isolated headless rerun passed. | open |  | 2026-12-05T18:32:23.724Z |  |
 
 ````json
 [
@@ -199,6 +200,19 @@ last_updated: 2026-11-23T23:28:04.950Z
     "recorded_at": "2026-11-23T23:28:04.950Z",
     "resolved_at": null,
     "milestone": "v1.3"
+  },
+  {
+    "id": 14,
+    "kind": "deviation",
+    "phase": "22",
+    "file": "tests/original_graphics_game_runner.py",
+    "line": null,
+    "description": "Full headless sanitizer CTest exceeded the existing 10-second child bound under parallel load; its isolated headless rerun passed.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-05T18:32:23.724Z",
+    "resolved_at": null,
+    "milestone": "v1.4"
   }
 ]
 ````

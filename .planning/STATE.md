@@ -5,16 +5,16 @@ milestone_name: SH-2 instruction set
 current_phase: 22
 current_phase_name: Branches and exceptions
 status: executing
-stopped_at: Completed 22-02-PLAN.md
-last_updated: "2026-12-05T17:44:22.366Z"
+stopped_at: Completed 22-03-PLAN.md
+last_updated: "2026-12-05T18:32:09.014Z"
 last_activity: 2026-12-05
 last_activity_desc: Phase 22 execution started
-state_head: 9b7ae270a395f0d70beed37781006b7f398134cf
+state_head: 694a0241c4a47edc62b8e75d8f4fb4f2b6a98f8a
 progress:
   total_phases: 5
   completed_phases: 3
   total_plans: 29
-  completed_plans: 26
+  completed_plans: 27
   percent: 60
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-05), [roadmap](ROADMAP.md), [archi
 ## Current Position
 
 Phase: 22 (Branches and exceptions) — EXECUTING
-Plan: 3 of 5
+Plan: 4 of 5
 Status: Ready to execute
 Last activity: 2026-12-05 — Phase 22 execution started
 
@@ -62,8 +62,8 @@ Phase 22 is the next boundary, but it has not been scoped or approved. Its roadm
 
 ## Session Continuity
 
-**Last session:** 2026-12-05T17:44:22.238Z
-**Stopped at:** Completed 22-02-PLAN.md
+**Last session:** 2026-12-05T18:32:08.880Z
+**Stopped at:** Completed 22-03-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -123,6 +123,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 | Phase 21 P07 | 30min | 2 tasks | 8 files |
 | Phase 22 P01 | 29 | 3 tasks | 6 files |
 | Phase 22 P02 | 42min | 3 tasks | 3 files |
+| Phase 22 P03 | 27min | 3 tasks | 5 files |
 
 ## Decisions
 
@@ -230,6 +231,10 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 22]: Slot MOV.W and MOV.L use the fixed branch target plus two, with documented scaling, MOV.L alignment, and sign extension (D-06).
 - [Phase 22]: SLEEP is allowed in a profile-6 delay slot and retains sticky wait after the branch target commits.
 - [Phase 22]: Interrupt no-accept state stays independent from architectural slot state; this plan adds no production interrupt source or wake path.
+- [Phase 22]: D-08: RTE stages ordered PC and SR reads, commits only after both succeed, and preserves state on refusal.
+- [Phase 22]: D-04: Interrupt entry and waiting eligibility remain test-injected only; no production source, wake path, or public availability change.
+- [Phase 22]: D-09: Interrupt no-accept state is independent of delay_pending and covers delayed branches and listed special-register transfers.
+- [Phase 22]: A successful ordinary dispatch releases interrupt inhibit; another inhibit point rearms it and synchronous exception entry clears it.
 
 ### Blockers
 None
