@@ -4,17 +4,17 @@ milestone: v1.4
 milestone_name: SH-2 instruction set
 current_phase: 22
 current_phase_name: Branches and exceptions
-status: executing
-stopped_at: Completed 22-01-PLAN.md
-last_updated: "2026-12-05T16:43:53.011Z"
+status: planning
+stopped_at: Phase 22 context gathered
+last_updated: "2026-12-05T14:38:31.700Z"
 last_activity: 2026-12-05
-last_activity_desc: Phase 22 execution started
-state_head: 91ce5ffe4e8a574d6be11ee523296f504ae63570
+last_activity_desc: Phase 21 complete, transitioned to Phase 22
+state_head: cc2f4be47e884baae458a099dd2d59be3faa397d
 progress:
   total_phases: 5
   completed_phases: 3
-  total_plans: 29
-  completed_plans: 25
+  total_plans: 24
+  completed_plans: 24
   percent: 60
 ---
 
@@ -25,14 +25,14 @@ progress:
 See [PROJECT.md](PROJECT.md) (updated 2026-12-05), [roadmap](ROADMAP.md), [archived v1.3 requirements](milestones/v1.3-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 22 — Branches and exceptions
+**Current focus:** Phase 22 — context approved; continue research, planning, and execution within the documented boundary.
 
 ## Current Position
 
-Phase: 22 (Branches and exceptions) — EXECUTING
-Plan: 2 of 5
-Status: Ready to execute
-Last activity: 2026-12-05 — Phase 22 execution started
+Phase: 22 — Branches and exceptions
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-05 — Phase 21 complete, transitioned to Phase 22
 
 Progress: [██████░░░░] 60%
 
@@ -62,9 +62,9 @@ Phase 22 is the next boundary, but it has not been scoped or approved. Its roadm
 
 ## Session Continuity
 
-**Last session:** 2026-12-05T16:43:52.886Z
-**Stopped at:** Completed 22-01-PLAN.md
-**Resume file:** None
+**Last session:** 2026-12-05T14:38:16.351Z
+**Stopped at:** Phase 22 context gathered
+**Resume file:** .planning/phases/22-branches-and-exceptions/22-CONTEXT.md
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
 
@@ -121,7 +121,6 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 | Phase 21 P05 | 40min | 3 tasks | 3 files |
 | Phase 21 P06 | 25 min | 2 tasks | 4 files |
 | Phase 21 P07 | 30min | 2 tasks | 8 files |
-| Phase 22 P01 | 29 | 3 tasks | 6 files |
 
 ## Decisions
 
@@ -222,9 +221,6 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 21]: Measure current emitted mnemonics through the function return delay slot and exclude literal-pool words.
 - [Phase 21]: Keep the existing image, guest-tick, kernel-oracle, headless, and canonical deadlines unchanged.
 - [Phase 22]: Phase 22 scope and the internal-only interrupt seam were authorized; see 22-CONTEXT.md for exact limits.
-- [Phase 22]: D-02: Failed exception stack or vector access preserves CPU and frame state and records one typed terminal fault.
-- [Phase 22]: D-03: Exception attempts consume one existing synthetic dispatch tick.
-- [Phase 22]: D-07: Vector 4 handles general illegal instructions, vector 6 handles slot-illegal instructions, and slot entry saves the latched target.
 
 ### Blockers
 None

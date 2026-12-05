@@ -152,6 +152,10 @@ Each task was committed atomically:
 
 - The first full headless run exposed the now-invalid cross-profile comparison; after updating its fixture, the full check passed. A focused exception refusal test also caught the VDP1 fault-class mismatch, which was corrected before sanitizer verification.
 
+## P17 IN-05 Consumer Review
+
+- Reviewed `tests/original_audio_game_consumer.c::run_to` against the actual diff. Its `last_result.consumed_ticks != budget` short-stop check returns before `ticks += budget`; this plan leaves public advance accounting unchanged, so no consumer correction was needed.
+
 ## User Setup Required
 
 None - no external service configuration is required.
