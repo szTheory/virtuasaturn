@@ -423,6 +423,13 @@ static int sh2nc_run_vector(const sh2nc_vector *vector)
     }
     if (vector->expected_fault_kind == VS_GUEST_FAULT_NONE) {
         const vs_sh2_insn decoded = vs_sh2_decode(vector->guest_word);
+        if (decoded.form != vector->expected_form) {
+            (void)fprintf(stderr,
+                          "sh2_noncontrol_contract: %s decoded form mismatch expected=%s actual=%s\n",
+                          vector->name, sh2nc_form_names[vector->expected_form],
+                          sh2nc_form_names[decoded.form]);
+            goto done;
+        }
         if (decoded.form == VS_SH2_FORM_INVALID) {
             (void)fprintf(stderr, "sh2_noncontrol_contract: %s successful literal decoded as INVALID\n",
                           vector->name);
