@@ -1583,8 +1583,8 @@ int vs_core_exception_frame(vs_instance *instance, uint32_t stack_pointer,
     }
 
     handler = read_u32_be(vector_bytes);
-    if (vector_address == pc_address) handler = saved_pc;
-    else if (vector_address == sr_address) handler = saved_sr;
+    if (vector_bytes == pc_write.destination) handler = saved_pc;
+    else if (vector_bytes == sr_write.destination) handler = saved_sr;
 
     /* Every fallible access is prepared above. Commit in architectural order. */
     commit_passive_guest_write(&sr_write, saved_sr);

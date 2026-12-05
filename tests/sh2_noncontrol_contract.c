@@ -2769,6 +2769,35 @@ static int sh2nc_run_trapa_exceptions(void)
     (void)vs_instance_destroy(&instance);
 
     if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
+        vs_instance_load_direct(instance, alias_image, sizeof alias_image, SH2NC_BASE, SH2NC_BASE) !=
+            VS_OK) {
+        (void)fputs("sh2_noncontrol_contract: TRAPA cache-alias setup failed\n", stderr);
+        goto done;
+    }
+    cpu = &instance->cpus[0];
+    cpu->registers[15] = stack;
+    cpu->sr = saved_sr;
+    cpu->vbr = UINT32_C(0x26000ff8); /* Cache-through vector aliases canonical frame PC storage. */
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("TRAPA cache-alias vector", "PC", cpu->pc,
+                         SH2NC_BASE + UINT32_C(2)) ||
+        !sh2nc_equal_u32("TRAPA cache-alias vector", "saved PC word",
+                         read_u32_be(instance->direct_load_ram + (stack - SH2NC_MEMORY_BASE - 8U)),
+                         SH2NC_BASE + UINT32_C(2))) {
+        (void)fputs("sh2_noncontrol_contract: cache-alias vector missed the staged frame PC\n", stderr);
+        goto done;
+    }
+    result = (vs_advance_result){0};
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        !sh2nc_equal_u32("TRAPA cache-alias handler", "R0", cpu->registers[0],
+                         UINT32_C(0x5a))) {
+        (void)fputs("sh2_noncontrol_contract: cache-alias vector handler did not execute\n", stderr);
+        goto done;
+    }
+    (void)vs_instance_destroy(&instance);
+
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK || instance == NULL ||
         vs_instance_load_direct(instance, image, sizeof image, SH2NC_BASE, SH2NC_BASE) != VS_OK) {
         (void)fputs("sh2_noncontrol_contract: refused vector setup failed\n", stderr);
         goto done;

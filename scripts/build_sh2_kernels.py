@@ -34,7 +34,9 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import contextlib
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -1592,6 +1594,21 @@ def mode_self_test(args: argparse.Namespace, output: Path) -> str:
     controls += 1
     controls += first_failure_controls(control_dir)
     controls += current_result_controls()
+    # Refused verify runner paths must preserve the previous coverage receipt.
+    receipt_dir = control_dir / "refused-runner-output"
+    safe_build_directory(receipt_dir)
+    report = receipt_dir / "oracle-coverage.json"
+    sentinel = b'{"previous":"coverage"}\n'
+    report.write_bytes(sentinel)
+    captured_stderr = io.StringIO()
+    refused_runner = control_dir / "runner-root/build/other/kernel_runner"
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(captured_stderr):
+        status = main(["--output-dir", str(receipt_dir), "--verify", "--runner", str(refused_runner),
+                       "--forms-runner", str(refused_runner), "--profile", "6"])
+    need(status == 1 and "first_failure_runner_path" in captured_stderr.getvalue(),
+         "refused_runner_preserves_coverage_refusal")
+    need(report.is_file() and report.read_bytes() == sentinel, "refused_runner_preserves_coverage_receipt")
+    controls += 1
     return "build_sh2_kernels: self-test pass controls=%d" % controls
 
 
@@ -2038,14 +2055,15 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--verify and --record-first-failure require verified_inputs_pinned")
     try:
         safe_build_directory(output)
-        if args.verify and args.runner is not None:
-            clear_coverage_report(output)
         if args.runner is not None:
-            # Refused before any file operation or launch.
-            args.runner_path = require_runner_path(args.runner)
-            if args.verify:
-                args.forms_runner_path = require_semantic_runner_path(args.forms_runner, args.runner_path)
-                CHILD_WALL_DEADLINE = time.monotonic() + ORACLE_CHILD_WALL_SECONDS
+            # Validate every executable before mode_verify invalidates the prior report.
+            try:
+                args.runner_path = require_runner_path(args.runner)
+                if args.verify:
+                    args.forms_runner_path = require_semantic_runner_path(args.forms_runner, args.runner_path)
+                    CHILD_WALL_DEADLINE = time.monotonic() + ORACLE_CHILD_WALL_SECONDS
+            except ValueError as error:
+                raise Failure(str(error)) from error
             args.record_file = resolve_record_path(None)
         if args.self_test:
             line = mode_self_test(args, output)
