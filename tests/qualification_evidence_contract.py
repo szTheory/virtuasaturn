@@ -1426,5 +1426,155 @@ class SanitizerReportDetector(unittest.TestCase):
         self.assertGreaterEqual(record.count("reject_report("),4)
 
 
+PHASE21_FORBIDDEN_CLAIMS = (
+    re.compile(r"\b(?:observed|tested|verified|validated|confirmed|measured)\s+(?:directly\s+)?(?:on|against)\s+(?:real\s+)?hardware\b", re.I),
+    re.compile(r"\bhardware[- ]accurate\b", re.I),
+    re.compile(r"\bhardware\s+(?:behavior|results?)\s+(?:match|matches|matched)\b", re.I),
+    re.compile(r"\bhardware\s+(?:accuracy|fidelity)\s+(?:is|was|has been)\s+(?:confirmed|verified|proven|established)\b", re.I),
+    re.compile(r"\b(?:match(?:es|ed)?|agree(?:s|d)?\s+with|align(?:s|ed)?\s+with|conform(?:s|ed)?\s+to|equivalent\s+to|reproduc(?:e|es|ed)|replicat(?:e|es|ed)|mirror(?:s|ed))\s+(?:the\s+)?(?:real\s+)?hardware\b", re.I),
+)
+PHASE21_DIRECT_CLAIM_NEGATION = re.compile(
+    r"\b(?:not|never|cannot|can't)\s+(?:(?:be|been|directly|actually|yet|ever)\s+){0,2}$", re.I)
+PHASE21_NEGATION_WORD = re.compile(r"\b(?:not|never|cannot|can't)\b", re.I)
+PHASE21_TEXT_SUFFIXES = {".c", ".h", ".s", ".json", ".md"}
+PHASE21_MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024
+PHASE21_MAX_TEXT_TREE_BYTES = 16 * 1024 * 1024
+
+
+def phase21_unsupported_hardware_claims(text):
+    """Known positive claim forms; only negation immediately attached to a claim permits it."""
+    claims = []
+    for line in text.splitlines():
+        line_claim = False
+        for pattern in PHASE21_FORBIDDEN_CLAIMS:
+            for match in pattern.finditer(line):
+                prefix = line[max(0, match.start() - 48):match.start()]
+                negation = PHASE21_DIRECT_CLAIM_NEGATION.search(prefix)
+                prior_negation = (PHASE21_NEGATION_WORD.search(
+                    prefix[max(0, negation.start() - 48):negation.start()]) if negation else None)
+                if negation is None or prior_negation is not None:
+                    line_claim = True
+                    break
+            if line_claim:
+                break
+        if line_claim:
+            claims.append(line.strip())
+    return claims
+
+
+def phase21_text_tree_violations(root):
+    """Reject links, unlisted file types, and non-text inputs in protected fixture trees."""
+    if root.is_symlink():
+        return ["<root>: symlink"]
+    if not root.is_dir():
+        return ["<root>: missing or non-directory"]
+    violations = []
+    total_bytes = 0
+    for path in sorted(root.rglob("*")):
+        if path.name == ".DS_Store":
+            continue
+        relative = path.relative_to(root).as_posix()
+        if path.is_symlink():
+            violations.append(f"{relative}: symlink")
+            continue
+        if path.is_dir():
+            continue
+        if not path.is_file():
+            violations.append(f"{relative}: non-regular file")
+            continue
+        if path.suffix.casefold() not in PHASE21_TEXT_SUFFIXES:
+            violations.append(f"{relative}: unapproved file type")
+            continue
+        size = path.stat().st_size
+        if size > PHASE21_MAX_TEXT_FILE_BYTES or total_bytes + size > PHASE21_MAX_TEXT_TREE_BYTES:
+            violations.append(f"{relative}: text input exceeds policy size limit")
+            continue
+        total_bytes += size
+        raw = path.read_bytes()
+        if b"\0" in raw:
+            violations.append(f"{relative}: NUL byte")
+            continue
+        try:
+            raw.decode("utf-8", errors="strict")
+        except UnicodeDecodeError:
+            violations.append(f"{relative}: invalid UTF-8")
+    return violations
+
+
+class Phase21PolicyBoundaries(unittest.TestCase):
+    """Phase 21 policy contracts; repository reads only, no build or application launches."""
+    def test_phase21_fixture_admission_is_original_text_only(self):
+        fixture_root = installed.ROOT / "tests/fixtures/sh2-noncontrol"
+        paths = sorted(path.relative_to(fixture_root).as_posix()
+                       for path in fixture_root.rglob("*")
+                       if path.name != ".DS_Store" and (path.is_file() or path.is_symlink()))
+        self.assertEqual(paths, ["vectors.h"])
+        vectors = fixture_root / "vectors.h"
+        self.assertFalse(vectors.is_symlink())
+        raw = vectors.read_bytes()
+        self.assertNotIn(b"\0", raw)
+        source = raw.decode("utf-8", errors="strict")
+        self.assertIn("const char *manual_section;", source)
+        self.assertIn("Renesas Rev. 5 sec. 6.1.", source)
+
+        kernels = installed.ROOT / "tests/kernels"
+        self.assertEqual(phase21_text_tree_violations(fixture_root), [])
+        self.assertEqual(phase21_text_tree_violations(kernels), [])
+
+    def test_phase21_fixture_policy_rejects_unknown_and_extensionless_binary_files(self):
+        with tempfile.TemporaryDirectory(prefix="virtuasaturn-phase21-policy-") as temp_dir:
+            root = Path(temp_dir)
+            (root / "boot.img").write_bytes(b"\0\x01\x02")
+            (root / "linked-image").write_bytes(b"\0\x03\x04")
+            violations = phase21_text_tree_violations(root)
+        self.assertTrue(any("boot.img: unapproved file type" == item for item in violations), violations)
+        self.assertTrue(any("linked-image: unapproved file type" == item for item in violations), violations)
+
+    def test_phase21_fixture_policy_rejects_a_symlinked_root(self):
+        with tempfile.TemporaryDirectory(prefix="virtuasaturn-phase21-root-link-") as temp_dir:
+            parent = Path(temp_dir)
+            source_root = parent / "source"
+            source_root.mkdir()
+            (source_root / "vectors.h").write_text("/* bounded text */\n", encoding="utf-8")
+            linked_root = parent / "linked"
+            linked_root.symlink_to(source_root, target_is_directory=True)
+            violations = phase21_text_tree_violations(linked_root)
+        self.assertEqual(violations, ["<root>: symlink"])
+
+    def test_phase21_vectors_and_public_evidence_keep_the_hardware_boundary(self):
+        phase = installed.ROOT / ".planning/phases/21-non-control-instructions"
+        documents = sorted(phase.glob("*.md")) + [installed.ROOT / "docs/api-contract.md"]
+        for path in documents:
+            with self.subTest(path=path.relative_to(installed.ROOT)):
+                self.assertEqual(phase21_unsupported_hardware_claims(path.read_text(encoding="utf-8")), [])
+
+        required_labels = {
+            phase / "21-RESEARCH.md": "The manual specifies instruction semantics, not observed Saturn behavior.",
+            phase / "21-05-SUMMARY.md": "this interpretation has no hardware observation",
+            phase / "21-07-SUMMARY.md": "do not claim native behavior or independent hardware accuracy",
+            phase / "21-VALIDATION.md": "do not establish hardware accuracy or native behavior",
+            installed.ROOT / "docs/api-contract.md": "These are software-model rules, not Saturn timing or hardware observations.",
+        }
+        for path, label in required_labels.items():
+            content = " ".join(path.read_text(encoding="utf-8").casefold().split())
+            with self.subTest(label=path.relative_to(installed.ROOT)):
+                self.assertIn(" ".join(label.casefold().split()), content,
+                              f"{path.relative_to(installed.ROOT)} is missing required policy text")
+
+        self.assertEqual(phase21_unsupported_hardware_claims("The result was verified on hardware."),
+                         ["The result was verified on hardware."])
+        self.assertEqual(phase21_unsupported_hardware_claims(
+            "There is no timing evidence; these results were verified on hardware."),
+            ["There is no timing evidence; these results were verified on hardware."])
+        self.assertEqual(phase21_unsupported_hardware_claims("The result was not verified on hardware."), [])
+        self.assertEqual(phase21_unsupported_hardware_claims("The result was not not verified on hardware."),
+                         ["The result was not not verified on hardware."])
+        self.assertEqual(phase21_unsupported_hardware_claims("Emulator results match hardware."),
+                         ["Emulator results match hardware."])
+        self.assertEqual(phase21_unsupported_hardware_claims("Emulator results do not match hardware."), [])
+        self.assertEqual(phase21_unsupported_hardware_claims("Emulator results did not not match hardware."),
+                         ["Emulator results did not not match hardware."])
+
+
 if __name__=="__main__":
     unittest.main(argv=[sys.argv[0]])

@@ -328,6 +328,7 @@ static void sh2nc_seed_cpu(vs_cpu *cpu, const sh2nc_vector *vector)
 
 static int sh2nc_run_vector(const sh2nc_vector *vector)
 {
+    static const char manual_prefix[] = "Renesas Rev. 5 sec";
     static const uint8_t tail[] = {UINT8_C(0x00), UINT8_C(0x09), UINT8_C(0x00), UINT8_C(0x1b),
                                    UINT8_C(0x00), UINT8_C(0x09)};
     uint8_t image[sizeof tail + 4U];
@@ -337,6 +338,12 @@ static int sh2nc_run_vector(const sh2nc_vector *vector)
     sh2nc_architecture before, expected;
     vs_status status;
     int passed = 0;
+
+    if (vector->manual_section == NULL ||
+        strncmp(vector->manual_section, manual_prefix, sizeof manual_prefix - 1U) != 0) {
+        (void)fprintf(stderr, "sh2_noncontrol_contract: %s missing manual-source metadata\n", vector->name);
+        return 0;
+    }
 
     image[0] = (uint8_t)(vector->guest_word >> 8);
     image[1] = (uint8_t)vector->guest_word;
