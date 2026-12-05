@@ -311,6 +311,7 @@ static int sh2_form_enabled(vs_sh2_form form, vs_sh2_rules rules)
     case VS_SH2_FORM_STS_L_MACH_AT_DEC_RN:
     case VS_SH2_FORM_STS_L_MACL_AT_DEC_RN:
     case VS_SH2_FORM_STS_L_PR_AT_DEC_RN:
+    case VS_SH2_FORM_TRAPA_IMM:
         return rules == VS_SH2_RULES_PROFILE6;
     default:
         return 0;
@@ -353,6 +354,28 @@ static int sh2_is_unsupported_control(vs_sh2_form form)
     default:
         return 0;
     }
+}
+
+static int sh2_enter_exception(vs_instance *instance, vs_cpu *cpu,
+                               uint32_t saved_pc, uint32_t source_pc,
+                               uint16_t source_opcode, uint32_t source_opcode_valid,
+                               uint32_t vector_address)
+{
+    uint32_t handler = 0U;
+    uint32_t fault_address = 0U;
+    vs_guest_fault_kind fault_kind = VS_GUEST_FAULT_NONE;
+
+    if (!vs_core_exception_frame(instance, cpu->registers[15], saved_pc, cpu->sr,
+                                 vector_address, &handler, &fault_kind, &fault_address)) {
+        vs_core_record_fault(instance, fault_kind, source_pc, source_opcode,
+                             source_opcode_valid, fault_address, 1U);
+        return 0;
+    }
+    cpu->registers[15] -= UINT32_C(8);
+    cpu->pc = handler;
+    cpu->delay_pending = UINT32_C(0);
+    cpu->delay_target = UINT32_C(0);
+    return 1;
 }
 
 /* One decoder is shared by all profiles and CPU contexts. New non-control forms
@@ -407,6 +430,13 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
     }
 
     switch (insn.form) {
+    case VS_SH2_FORM_TRAPA_IMM:
+        if (rules == VS_SH2_RULES_PROFILE6) {
+            const uint32_t vector = cpu->vbr + (uint32_t)insn.imm * UINT32_C(4);
+            (void)sh2_enter_exception(instance, cpu, next_pc, pc, opcode, 1U, vector);
+            return;
+        }
+        break;
     case VS_SH2_FORM_MOV_IMM_RN:
         cpu->registers[n] = (uint32_t)insn.imm;
         break;

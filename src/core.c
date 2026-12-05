@@ -1263,12 +1263,92 @@ static uint8_t *write_data_pointer(vs_instance *instance, uint32_t address, size
     return NULL;
 }
 
+typedef enum {
+    CORE_PASSIVE_WRITE_BYTES,
+    CORE_PASSIVE_WRITE_VDP2_REGISTERS
+} core_passive_write_kind;
+
+typedef struct {
+    uint8_t *destination;
+    size_t size;
+    core_passive_write_kind kind;
+} core_passive_write;
+
+/* Prepare a side-effect-free RAM, VRAM, or admitted VDP2-register write. Both
+ * ordinary guest stores and exception-frame preflight use this policy so a
+ * frame cannot pass an address/value check that a normal store would refuse. */
+static int prepare_passive_guest_write(vs_instance *instance, uint32_t address, size_t size,
+                                       uint32_t value, core_passive_write *out_write)
+{
+    const uint8_t *checked_pointer;
+
+    if (out_write == NULL) return 0;
+    out_write->destination = NULL;
+    out_write->size = size;
+    out_write->kind = CORE_PASSIVE_WRITE_BYTES;
+
+    if (is_direct_load_profile(instance->profile_id)) {
+        uint8_t *ram = write_data_pointer(instance, address, size);
+        if (ram != NULL) {
+            out_write->destination = ram;
+            return 1;
+        }
+        if (is_graphics_profile(instance->profile_id) &&
+            window_valid(address, size, UINT32_C(0x05c00000), sizeof instance->vdp1_vram)) {
+            out_write->destination = instance->vdp1_vram +
+                                     (address - UINT32_C(0x05c00000));
+            return 1;
+        }
+        if (!vdp2_access_pointer(instance, address, size, 1, &checked_pointer)) return 0;
+        {
+            size_t offset;
+            if (vdp2_vram_offset(address, size, &offset)) {
+                out_write->destination = instance->vdp2_vram + offset;
+                return 1;
+            }
+            if (!vdp2_register_offset(address, size, &offset)) return 0;
+            for (size_t half = 0U; half < size; half += 2U) {
+                uint16_t mask;
+                const uint16_t word = size == 2U ? (uint16_t)value :
+                                      (half == 0U ? (uint16_t)(value >> 16U) : (uint16_t)value);
+                if (!vdp2_register_write_mask(instance, offset + half, &mask) ||
+                    (word & (uint16_t)~mask) != 0U) {
+                    return 0;
+                }
+            }
+            out_write->destination = instance->vdp2_registers + offset;
+            out_write->kind = CORE_PASSIVE_WRITE_VDP2_REGISTERS;
+            return 1;
+        }
+    }
+
+    checked_pointer = data_pointer(instance, address, size, 1);
+    if (checked_pointer == NULL) return 0;
+    out_write->destination = write_data_pointer(instance, address, size);
+    return out_write->destination != NULL;
+}
+
+static void commit_passive_guest_write(const core_passive_write *write, uint32_t value)
+{
+    if (write->kind == CORE_PASSIVE_WRITE_VDP2_REGISTERS) {
+        for (size_t half = 0U; half < write->size; half += 2U) {
+            const uint16_t word = write->size == 2U ? (uint16_t)value :
+                                  (half == 0U ? (uint16_t)(value >> 16U) : (uint16_t)value);
+            write_u16_be(write->destination + half, word);
+        }
+    } else if (write->size == 1U) {
+        write->destination[0] = (uint8_t)value;
+    } else if (write->size == 2U) {
+        write_u16_be(write->destination, (uint16_t)value);
+    } else {
+        write_u32_be(write->destination, value);
+    }
+}
+
 static int write_guest_data(vs_instance *instance, uint32_t address, size_t size,
                             uint32_t value)
 {
-    const uint8_t *checked_pointer;
-    uint8_t *destination;
-    size_t offset;
+    core_passive_write write;
 
     if (is_direct_load_profile(instance->profile_id)) {
         if (is_audio_profile(instance->profile_id) && vs_scsp_in_window(address)) {
@@ -1285,57 +1365,19 @@ static int write_guest_data(vs_instance *instance, uint32_t address, size_t size
             set_data_fault(instance, VS_GUEST_FAULT_AUDIO_UNSUPPORTED, address);
             return 0;
         }
-        const uint8_t *ram_pointer = direct_load_ram_pointer(instance, address, size);
         if (is_graphics_profile(instance->profile_id)) {
             if (address >= 0x05d00000 && address < 0x05d00100)
                 return graphics_register_write(instance,address,size,value);
-            if (window_valid(address,size,0x05c00000,sizeof instance->vdp1_vram)) {
-                destination=instance->vdp1_vram+(address-0x05c00000);
-                if (size==1) destination[0]=(uint8_t)value;
-                else if (size==2) write_u16_be(destination,(uint16_t)value);
-                else write_u32_be(destination,value);
-                return 1;
-            }
         }
         if (address >= UINT32_C(0x20100000) && address <= UINT32_C(0x201000ff))
             return smpc_write(instance, address, size, value);
-        if (ram_pointer != NULL) {
-            destination = (uint8_t *)ram_pointer;
-            if (size == 1U) destination[0] = (uint8_t)value;
-            else if (size == 2U) write_u16_be(destination, (uint16_t)value);
-            else write_u32_be(destination, value);
-            return 1;
-        }
-        if (!vdp2_access_pointer(instance, address, size, 1, &checked_pointer)) return 0;
-        if (vdp2_vram_offset(address, size, &offset)) {
-            destination = instance->vdp2_vram + offset;
-            if (size == 2U) write_u16_be(destination, (uint16_t)value);
-            else write_u32_be(destination, value);
-            return 1;
-        }
-        if (!vdp2_register_offset(address, size, &offset)) return 0;
-        for (size_t half = 0U; half < size; half += 2U) {
-            uint16_t mask;
-            const uint16_t word = size == 2U ? (uint16_t)value :
-                                  (half == 0U ? (uint16_t)(value >> 16U) : (uint16_t)value);
-            if (!vdp2_register_write_mask(instance, offset + half, &mask) || (word & (uint16_t)~mask) != 0U)
-                return 0;
-        }
-        for (size_t half = 0U; half < size; half += 2U) {
-            const uint16_t word = size == 2U ? (uint16_t)value :
-                                  (half == 0U ? (uint16_t)(value >> 16U) : (uint16_t)value);
-            write_u16_be(instance->vdp2_registers + offset + half, word);
-        }
+        if (!prepare_passive_guest_write(instance, address, size, value, &write)) return 0;
+        commit_passive_guest_write(&write, value);
         return 1;
     }
 
-    checked_pointer = data_pointer(instance, address, size, 1);
-    if (checked_pointer == NULL) return 0;
-    destination = write_data_pointer(instance, address, size);
-    if (destination == NULL) return 0;
-    if (size == 1U) destination[0] = (uint8_t)value;
-    else if (size == 2U) write_u16_be(destination, (uint16_t)value);
-    else write_u32_be(destination, value);
+    if (!prepare_passive_guest_write(instance, address, size, value, &write)) return 0;
+    commit_passive_guest_write(&write, value);
     return 1;
 }
 
@@ -1470,6 +1512,73 @@ int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t
 int vs_core_write(vs_instance *instance, uint32_t address, size_t width, uint32_t value)
 {
     return write_guest_data(instance, address, width, value);
+}
+
+int vs_core_exception_frame(vs_instance *instance, uint32_t stack_pointer,
+                            uint32_t saved_pc, uint32_t saved_sr,
+                            uint32_t vector_address, uint32_t *out_handler,
+                            vs_guest_fault_kind *out_fault_kind,
+                            uint32_t *out_fault_address)
+{
+    const uint32_t sr_address = stack_pointer - UINT32_C(4);
+    const uint32_t pc_address = stack_pointer - UINT32_C(8);
+    core_passive_write sr_write, pc_write;
+    const uint8_t *vector_bytes;
+    uint32_t handler;
+
+    if (out_fault_kind != NULL) *out_fault_kind = VS_GUEST_FAULT_NONE;
+    if (out_fault_address != NULL) *out_fault_address = UINT32_C(0);
+    if (instance == NULL || out_handler == NULL || out_fault_kind == NULL ||
+        out_fault_address == NULL) {
+        return 0;
+    }
+    if (!is_sh2_profile(instance->profile_id)) {
+        *out_fault_kind = VS_GUEST_FAULT_DATA_RANGE;
+        *out_fault_address = vector_address;
+        return 0;
+    }
+
+    if ((sr_address & UINT32_C(3)) != 0U) {
+        *out_fault_kind = VS_GUEST_FAULT_DATA_ALIGNMENT;
+        *out_fault_address = sr_address;
+        return 0;
+    }
+    if (!prepare_passive_guest_write(instance, sr_address, 4U, saved_sr, &sr_write)) {
+        *out_fault_kind = VS_GUEST_FAULT_DATA_RANGE;
+        *out_fault_address = sr_address;
+        return 0;
+    }
+    if ((pc_address & UINT32_C(3)) != 0U) {
+        *out_fault_kind = VS_GUEST_FAULT_DATA_ALIGNMENT;
+        *out_fault_address = pc_address;
+        return 0;
+    }
+    if (!prepare_passive_guest_write(instance, pc_address, 4U, saved_pc, &pc_write)) {
+        *out_fault_kind = VS_GUEST_FAULT_DATA_RANGE;
+        *out_fault_address = pc_address;
+        return 0;
+    }
+    if ((vector_address & UINT32_C(3)) != 0U) {
+        *out_fault_kind = VS_GUEST_FAULT_DATA_ALIGNMENT;
+        *out_fault_address = vector_address;
+        return 0;
+    }
+    vector_bytes = data_pointer(instance, vector_address, 4U, 0);
+    if (vector_bytes == NULL) {
+        *out_fault_kind = VS_GUEST_FAULT_DATA_RANGE;
+        *out_fault_address = vector_address;
+        return 0;
+    }
+
+    handler = read_u32_be(vector_bytes);
+    if (vector_address == pc_address) handler = saved_pc;
+    else if (vector_address == sr_address) handler = saved_sr;
+
+    /* Every fallible access is prepared above. Commit in architectural order. */
+    commit_passive_guest_write(&sr_write, saved_sr);
+    commit_passive_guest_write(&pc_write, saved_pc);
+    *out_handler = handler;
+    return 1;
 }
 
 void vs_core_record_fault(vs_instance *instance, vs_guest_fault_kind kind, uint32_t pc,

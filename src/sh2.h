@@ -63,6 +63,15 @@ int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t
 /* Guest data write of width 1, 2 or 4; 1 on success, 0 on refusal. */
 int vs_core_write(vs_instance *instance, uint32_t address, size_t width, uint32_t value);
 
+/* Profile-6 exception entry: preflight SR write, PC write and vector read, then
+ * commit the prepared frame. Returns 1 with the handler address, or 0 with the
+ * first refused access kind/address; failure changes no memory. */
+int vs_core_exception_frame(vs_instance *instance, uint32_t stack_pointer,
+                            uint32_t saved_pc, uint32_t saved_sr,
+                            uint32_t vector_address, uint32_t *out_handler,
+                            vs_guest_fault_kind *out_fault_kind,
+                            uint32_t *out_fault_address);
+
 /* Record the guest fault for the current tick. */
 void vs_core_record_fault(vs_instance *instance, vs_guest_fault_kind kind, uint32_t pc,
                           uint32_t opcode, uint32_t opcode_valid, uint32_t address,
