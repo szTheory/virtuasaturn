@@ -15,16 +15,17 @@ wave_0_complete: true
 | 1 | 23-01 | Phase 20 public seam and Phase 22 branch/exception model | Copied CPU query and one developer CLI used by both proof lanes |
 | 1 | 23-04 | Phase 20's retained five-guest workload and baseline | Reviewed final-source comparison command |
 | 2 | 23-02 | 23-01 CLI, pinned Phase 20–22 tools and current C oracle | Independent assembly/C proof and negative controls |
-| 2 | 23-03 | 23-01 query and the established installed project | Verified relocated public consumer and size/timing evidence |
+| 2 | 23-03 | 23-01 query, the established installed project and integrated 23-02 qualification test edits | Verified relocated public consumer and size/timing evidence |
 | 3 | 23-05 | All preceding deliverables | Independent review and security audit, frozen checks, qualification and goal verification |
 
-Wave 0 uses the existing CMake, CTest, Python standard library, and approved local compiler setup. A missing pinned tool is incomplete proof. Source edits can be parallel within a wave. Shared build-tree selections, installations and throughput measurements run serially after integration.
+Wave 0 uses the existing CMake, CTest, Python standard library, and approved local compiler setup. A missing pinned tool is incomplete proof. In Wave 2, integrate 23-02 before dispatching 23-03 because both plans edit `tests/qualification_evidence_contract.py`. Shared build-tree selections, installations and throughput measurements run serially after integration.
 
 ## Sample and launch rules
 
 - Run tests in the background with a task-owned workspace and without UI focus or speaker output. Reap task-owned processes and remove disposable outputs after retaining normalized evidence.
 - Obtain independent review of the exact changed process and selection paths before their first execution. Record reviewer, examined source identity, cache and executable/path findings, and verdict in the owning plan summary. Re-review further launch-sensitive edits before execution. The final phase-wide security audit is a separate deliverable.
 - Use only the AppKit-OFF and native-tests-OFF build caches for CTest. For each targeted selection first run the identical anchored regex with `-N --fixture-exclude-any '.*'` and inspect exact names. Inspect the JSON registry for changed commands or fixtures and require the literal command closure. Reject installed-validator fixtures and native executable argv. Repeat with the same selection, `--no-tests=error --output-on-failure`, and require pass, not skip, in each named result.
+- After adding `profile6_guest_proof`, the qualification invariant pins all 43 headless entries by count and requires the new member. The test registry and lock-group invariant place `profile6_guest_proof` and `qualification_evidence_contract` in the same `vs_build_tree` lock group.
 - After an integrated wave use `./scripts/check.sh --headless`. Let the final frozen-source invocation also satisfy its matching wave gate. The existing check uses the explicit fixture-free allowlist and emits non-canonical evidence. Use no bare check, native mode, AppKit-ON CTest, or native app processes.
 - Phase 22 retained an unrelated `original_graphics_game_contract` child timeout at the existing 10 s deadline, with a stop on retrying the full sanitizer aggregate. Preserve the stop. The final focused sanitizer selection and separate installed run are fresh, non-canonical evidence. Keep the aggregate timeout as its own recorded limitation.
 

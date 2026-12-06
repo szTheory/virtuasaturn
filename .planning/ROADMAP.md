@@ -211,6 +211,8 @@ Plans:
 - [ ] 23-02-PLAN.md — Prove exception delivery and compiled-C results through the public runner.
 - [ ] 23-03-PLAN.md — Exercise the relocated CPU-state consumer through installed public headers.
 
+Integrate 23-02 before 23-03 within Wave 2 so the shared qualification test edits are sequential.
+
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 23-05-PLAN.md — Audit, freeze, measure and verify the headless qualification.
 
