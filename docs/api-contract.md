@@ -19,6 +19,7 @@ query and destroy support all profiles.
 | `vs_instance_create` | Implemented | Creates one independent opaque lifecycle handle for `VS_PROFILE_DIRECT_DIAGNOSTIC`, `VS_PROFILE_SHARED_DIAGNOSTIC`, `VS_PROFILE_DIRECT_LOAD`, `VS_PROFILE_DIRECT_LOAD_GRAPHICS`, `VS_PROFILE_DIRECT_LOAD_AUDIO`, or the provisional `VS_PROFILE_DIRECT_LOAD_SH2` (profile 6, see [Profile 6](#profile-6-provisional-phase-20)). `out_instance` must be writable and initially `NULL`. A null output pointer or occupied slot returns `VS_INVALID_ARGUMENT`; an unknown profile returns `VS_UNSUPPORTED`; allocation failure returns `VS_OUT_OF_MEMORY`. Every refusal leaves the output slot unchanged. Success publishes the handle only after initialization. |
 | `vs_instance_reset` | Implemented | A live handle clears the active profile's memory, registers, PC, loaded-image state, wait/fault/delay state and execution counters, then increments `reset_generation`. A null handle returns `VS_INVALID_ARGUMENT` and changes nothing. The unsigned generation counter wraps modulo 2^64; it is lifecycle metadata, not guest time. |
 | `vs_instance_get_state` | Implemented | Copies lifecycle metadata to caller-owned writable storage. A null handle or output pointer returns `VS_INVALID_ARGUMENT`; the output is unchanged on refusal. |
+| `vs_instance_get_cpu_state` | Implemented | Profile 6 only: copies R0–R15, PC, PR, SR, GBR, VBR, MACH, MACL and the modeled pending delay flag/target for the master SH-2. Null arguments return `VS_INVALID_ARGUMENT` before profile admission; profiles 1–5 return `VS_UNSUPPORTED`. Refusal preserves the output; success advances no time and changes no machine state. Interrupt-inhibit and interrupt-wait bookkeeping remain private. |
 | `vs_instance_load` | Implemented | Copies a nonempty, even-sized image of at most 4096 bytes into the 4096-byte diagnostic memory window. The caller keeps `bytes` readable for the call only; the core retains no caller pointer. The load address and entry must be even, and the entry must cover a full instruction inside the image. All bounds are checked before mutation. Success clears memory/registers/time/fault/wait, copies the image and starts at the entry while preserving `reset_generation`. Invalid arguments leave the prior runnable machine unchanged; an image over the named capacity returns `VS_LIMIT_EXCEEDED`. |
 | `vs_instance_load_direct` | Implemented | Available for direct-load profiles 3, 4, 5 and 6. Copies a nonempty, even-sized image of at most 65,536 bytes into canonical WorkRAM-H below the reserved stack. The entry must be even and contain a complete instruction in the image. Pointer checks precede profile admission, then size-cap refusal, image-span validation and entry validation. Refusals preserve the complete current machine, including a pending delay slot. Success clears the profile's 1 MiB RAM and execution state, copies caller bytes, sets PC to the entry and R15 to `0x06100000`; R0–R14, SR, GBR, VBR, MACH, MACL, PR and delay state start at zero while `reset_generation` is preserved. |
 | `vs_instance_read_memory` | Implemented | Copies a valid byte range from private profile memory. A null destination is allowed only for a valid zero-length read. Address/range and pointer errors return `VS_INVALID_ARGUMENT`; invalid requests write no caller bytes and change no machine state. Reads are byte-exact; guest longwords use big-endian layout. Direct-load zero-length reads accept a null destination at any mapped byte or the exact window endpoint. On profile 5 it also serves sound RAM and the guest view of the SCSP registers at any alignment and without the init gate; see [Profile 5 SCSP slot engine](#profile-5-scsp-slot-engine-phase-16). |
@@ -922,3 +923,66 @@ any other cycle words is refused with the graphics-configuration fault kind, and
 the 44EF/FFFF tuple is refused on profile 6. Profile 6 alone accepts guest
 writes to the two bank B cycle registers the tuple needs; profiles 3-5 do not.
 This is a provisional model policy, not hardware evidence.
+
+### Profile 6 copied state and developer runner
+
+`vs_instance_get_cpu_state` publishes a locally staged copy of the profile-6
+master CPU. It is available on fresh, loaded, faulted and reset instances. The
+query accepts caller-owned writable storage, does not advance the machine and
+does not expose the private interrupt-inhibit or interrupt-wait fields. Pass a
+live instance and serialize operations on it as for the rest of this
+source-level API. A null instance or output is `VS_INVALID_ARGUMENT`; another
+profile is `VS_UNSUPPORTED`; both refusals leave the output bytes unchanged.
+The exact struct declaration is in the [public header](../include/virtuasaturn/core.h).
+
+On POSIX hosts, CMake also builds `virtuasaturn-sh2-run`, a developer command
+that uses only the public core API. Configure a headless tree and build the
+target with AppKit and native tests disabled:
+
+```sh
+cmake -S . -B build/headless -DVS_ENABLE_APPKIT=OFF -DVS_ENABLE_NATIVE_TESTS=OFF
+cmake --build build/headless --target virtuasaturn-sh2-run
+```
+
+The runner admits one raw, nonempty, even-sized image of at most 65,536 bytes.
+Its load origin and entry are fixed at `0x06004000`; raw SH-2 words are
+big-endian. The example bytes below execute `MOV #7,R0`, a taken `BRA`, then
+its delay-slot `NOP`:
+
+```text
+e0 07  a0 00  00 09  00 1b
+```
+
+Save those bytes as `branch.bin`, then request two synthetic ticks and two
+bytes from WorkRAM-H:
+
+```sh
+build/headless/virtuasaturn-sh2-run --image branch.bin --ticks 2 --memory 0x06004000:2
+```
+
+The completed request prints one JSON line and exits zero, including for a
+typed guest fault. For this example it reports the stop before the delay slot,
+R0 equal to 7, PC `0x06004004`, pending target `0x06004006`, and copied memory
+bytes `e007`. The result has `schema_version`, `profile`, requested and
+consumed ticks, total instruction attempts, a stable stop string, a typed
+fault object, the copied CPU fields, and either `memory: null` or its address,
+length and lowercase hex bytes. Fault PC, opcode and address are JSON numbers
+only when their validity flags are set; otherwise they are `null`.
+
+`--ticks` is an unsigned decimal integer from 1 through 200,000; the runner
+splits execution into public calls of at most 4,096 ticks. Optional
+`--memory 0xADDRESS:LENGTH` accepts one nonempty WorkRAM-H range of at most
+4,096 bytes, entirely inside `[0x06000000, 0x06100000)`. File, argument and
+memory validation finish before guest execution. The host opens the final path
+component without following symlinks or blocking on special files, verifies a
+regular-file descriptor and bounded extent, reads the complete file and checks
+for extent changes. Recognizable ELF input is refused; unknown raw opcodes are
+reported as guest faults. A refused request exits nonzero, writes one fixed
+`refused:<identifier>` diagnostic to stderr, emits no result on stdout, and
+does not echo the input path. This is a bounded developer route, not normal
+firmware boot or a hardware-accuracy claim.
+
+The automatic local verification route is
+[`./scripts/check.sh --headless`](../scripts/check.sh). It uses the project's
+fixture-free headless selection and reports non-canonical software evidence;
+review the exact new launch and CTest selection before its first execution.

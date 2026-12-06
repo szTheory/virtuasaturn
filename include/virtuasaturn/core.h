@@ -71,6 +71,22 @@
  */
 typedef struct vs_instance vs_instance;
 
+/* Copied architectural view of the profile-6 master SH-2. Interrupt-wait
+ * bookkeeping is intentionally private; delay fields expose the branch state
+ * currently modeled by the CPU. */
+typedef struct {
+    uint32_t registers[16];
+    uint32_t pc;
+    uint32_t pr;
+    uint32_t sr;
+    uint32_t gbr;
+    uint32_t vbr;
+    uint32_t mach;
+    uint32_t macl;
+    uint32_t delay_pending;
+    uint32_t delay_target;
+} vs_cpu_state;
+
 typedef enum {
     VS_OK = 0,
     VS_INVALID_ARGUMENT,
@@ -337,6 +353,11 @@ vs_status vs_instance_snapshot_restore(vs_instance *instance, const uint8_t *byt
 vs_status vs_instance_create(vs_profile_id profile_id, vs_instance **out_instance);
 vs_status vs_instance_reset(vs_instance *instance);
 vs_status vs_instance_get_state(const vs_instance *instance, vs_instance_state *out_state);
+/* Profile 6 only: copies the master CPU's architectural state without
+ * advancing or mutating the machine. Refusal preserves out_state. Caller
+ * storage must be writable and operations on each instance remain serialized.
+ */
+vs_status vs_instance_get_cpu_state(const vs_instance *instance, vs_cpu_state *out_state);
 /* Copies an even-sized diagnostic image after validating its full range and entry.
  * Success clears execution state and preserves reset_generation; refusal is atomic.
  */
@@ -345,7 +366,7 @@ vs_status vs_instance_load(vs_instance *instance,
                            size_t size,
                            uint32_t load_address,
                            uint32_t entry_address);
-/* Direct-load profiles 3, 4 and 5: copies a nonempty even image into canonical
+/* Direct-load profiles 3, 4, 5 and provisional profile 6: copies a nonempty even image into canonical
  * WorkRAM-H, below the reserved stack, then starts at an aligned in-image
  * entry. Success resets guest execution state but preserves reset_generation;
  * refusals leave the instance unchanged. Caller operations remain serialized.

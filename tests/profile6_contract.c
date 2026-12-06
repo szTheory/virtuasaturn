@@ -331,10 +331,100 @@ static int p6_tuple_rules(void)
     return 1;
 }
 
+static int p6_cpu_state_contract(void)
+{
+    const uint8_t branch_guest[] = {0xe0, 0x07, 0xa0, 0x00, 0x00, 0x09, 0x00, 0x1b};
+    const uint8_t control_guest[] = {
+        0xe0, 0x07, 0xe1, 0x01, 0x41, 0x0e, 0xe2, 0x02, 0x42, 0x1e,
+        0xe3, 0x03, 0x43, 0x2e, 0xe4, 0x04, 0x44, 0x0a, 0xe5, 0x05,
+        0x45, 0x1a, 0xe6, 0x06, 0x46, 0x2a
+    };
+    const uint8_t fault_guest[] = {0xf0, 0x00, 0x00, 0x1b};
+    const vs_profile_id profiles[] = {VS_PROFILE_DIRECT_DIAGNOSTIC, VS_PROFILE_SHARED_DIAGNOSTIC,
+        VS_PROFILE_DIRECT_LOAD, VS_PROFILE_DIRECT_LOAD_GRAPHICS, VS_PROFILE_DIRECT_LOAD_AUDIO};
+    vs_instance *instance = NULL;
+    vs_cpu_state initial, loaded, branch, repeated, after_slot, controls, faulted, reset;
+    vs_cpu_state sentinel, sentinel_copy;
+    vs_advance_result result;
+    uint8_t memory[sizeof branch_guest], memory_after[sizeof branch_guest];
+
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) == VS_OK);
+    CHECK(vs_instance_get_cpu_state(instance, &initial) == VS_OK);
+    CHECK(initial.pc == 0 && initial.delay_pending == 0 && initial.delay_target == 0);
+    CHECK(vs_instance_load_direct(instance, branch_guest, sizeof branch_guest,
+                                  P6_BASE, P6_BASE) == VS_OK);
+    CHECK(vs_instance_get_cpu_state(instance, &loaded) == VS_OK);
+    CHECK(loaded.pc == P6_BASE && loaded.registers[15] == VS_DIRECT_LOAD_STACK_TOP);
+    CHECK(loaded.delay_pending == 0 && loaded.delay_target == 0);
+    CHECK(vs_instance_advance(instance, 2, &result) == VS_OK);
+    CHECK(result.consumed_ticks == 2 && result.stop_reason == VS_ADVANCE_STOP_BUDGET_EXHAUSTED);
+    CHECK(vs_instance_get_cpu_state(instance, &branch) == VS_OK);
+    CHECK(branch.registers[0] == 7 && branch.pc == P6_BASE + 4);
+    CHECK(branch.delay_pending == 1 && branch.delay_target == P6_BASE + 6);
+    CHECK(vs_instance_read_memory(instance, P6_BASE, memory, sizeof memory) == VS_OK);
+    CHECK(memcmp(memory, branch_guest, sizeof memory) == 0);
+    CHECK(vs_instance_get_cpu_state(instance, &repeated) == VS_OK);
+    CHECK(memcmp(&branch, &repeated, sizeof branch) == 0);
+    CHECK(vs_instance_advance(instance, 0, &result) == VS_OK && result.consumed_ticks == 0);
+    CHECK(vs_instance_get_cpu_state(instance, &repeated) == VS_OK);
+    CHECK(memcmp(&branch, &repeated, sizeof branch) == 0);
+    CHECK(vs_instance_read_memory(instance, P6_BASE, memory_after, sizeof memory_after) == VS_OK);
+    CHECK(memcmp(memory_after, branch_guest, sizeof memory_after) == 0);
+    CHECK(vs_instance_advance(instance, 1, &result) == VS_OK);
+    CHECK(vs_instance_get_cpu_state(instance, &after_slot) == VS_OK);
+    CHECK(after_slot.pc == branch.delay_target && after_slot.delay_pending == 0);
+    CHECK(memcmp(&branch, &repeated, sizeof branch) == 0);
+
+    CHECK(vs_instance_load_direct(instance, control_guest, sizeof control_guest,
+                                  P6_BASE, P6_BASE) == VS_OK);
+    CHECK(vs_instance_advance(instance, 13, &result) == VS_OK && result.consumed_ticks == 13);
+    CHECK(vs_instance_get_cpu_state(instance, &controls) == VS_OK);
+    CHECK(controls.registers[0] == 7 && controls.registers[1] == 1 &&
+          controls.registers[2] == 2 && controls.registers[3] == 3 &&
+          controls.registers[4] == 4 && controls.registers[5] == 5 &&
+          controls.registers[6] == 6 && controls.registers[15] == VS_DIRECT_LOAD_STACK_TOP);
+    CHECK(controls.pc == P6_BASE + sizeof control_guest && controls.pr == 6 &&
+          controls.sr == 1 && controls.gbr == 2 && controls.vbr == 3 &&
+          controls.mach == 4 && controls.macl == 5 &&
+          controls.delay_pending == 0 && controls.delay_target == 0);
+
+    CHECK(vs_instance_load_direct(instance, fault_guest, sizeof fault_guest,
+                                  P6_BASE, P6_BASE) == VS_OK);
+    CHECK(vs_instance_advance(instance, 1, &result) == VS_OK);
+    CHECK(result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(result.fault_kind != VS_GUEST_FAULT_NONE && result.fault_pc_valid == 1);
+    CHECK(vs_instance_get_cpu_state(instance, &faulted) == VS_OK);
+    CHECK(faulted.pc == P6_BASE);
+    CHECK(vs_instance_reset(instance) == VS_OK);
+    CHECK(vs_instance_get_cpu_state(instance, &reset) == VS_OK);
+    CHECK(reset.pc == 0 && reset.delay_pending == 0 && reset.delay_target == 0);
+    for (size_t index = 0; index < 16; ++index) CHECK(reset.registers[index] == 0);
+    CHECK(memcmp(&branch, &repeated, sizeof branch) == 0);
+
+    memset(&sentinel, 0xa5, sizeof sentinel);
+    memcpy(&sentinel_copy, &sentinel, sizeof sentinel);
+    CHECK(vs_instance_get_cpu_state(NULL, &sentinel) == VS_INVALID_ARGUMENT);
+    CHECK(memcmp(&sentinel, &sentinel_copy, sizeof sentinel) == 0);
+    CHECK(vs_instance_get_cpu_state(instance, NULL) == VS_INVALID_ARGUMENT);
+    CHECK(vs_instance_destroy(&instance) == VS_OK);
+
+    for (size_t index = 0; index < sizeof profiles / sizeof profiles[0]; ++index) {
+        vs_instance *legacy = NULL;
+        CHECK(vs_instance_create(profiles[index], &legacy) == VS_OK);
+        memset(&sentinel, (int)(0x50U + index), sizeof sentinel);
+        memcpy(&sentinel_copy, &sentinel, sizeof sentinel);
+        CHECK(vs_instance_get_cpu_state(legacy, &sentinel) == VS_UNSUPPORTED);
+        CHECK(memcmp(&sentinel, &sentinel_copy, sizeof sentinel) == 0);
+        CHECK(vs_instance_get_cpu_state(legacy, NULL) == VS_INVALID_ARGUMENT);
+        CHECK(vs_instance_destroy(&legacy) == VS_OK);
+    }
+    return 1;
+}
+
 int main(void)
 {
     if (!p6_metadata() || !p6_unknown_ids() || !p6_lifecycle() || !p6_movt_contract() ||
-        !p6_clrt_profile_gate() ||
+        !p6_clrt_profile_gate() || !p6_cpu_state_contract() ||
         !p6_tuple_rules()) return 1;
     puts("profile6_contract: ok");
     return 0;

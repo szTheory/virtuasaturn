@@ -790,6 +790,30 @@ vs_status vs_instance_get_state(const vs_instance *instance, vs_instance_state *
     return VS_OK;
 }
 
+vs_status vs_instance_get_cpu_state(const vs_instance *instance, vs_cpu_state *out_state)
+{
+    vs_cpu_state state = {0};
+    const vs_cpu *cpu;
+
+    if (instance == NULL || out_state == NULL) return VS_INVALID_ARGUMENT;
+    if (instance->profile_id != VS_PROFILE_DIRECT_LOAD_SH2) return VS_UNSUPPORTED;
+
+    cpu = &instance->cpus[0];
+    (void)memcpy(state.registers, cpu->registers, sizeof(state.registers));
+    state.pc = cpu->pc;
+    state.pr = cpu->pr;
+    state.sr = cpu->sr;
+    state.gbr = cpu->gbr;
+    state.vbr = cpu->vbr;
+    state.mach = cpu->mach;
+    state.macl = cpu->macl;
+    state.delay_pending = cpu->delay_pending;
+    state.delay_target = cpu->delay_target;
+
+    *out_state = state;
+    return VS_OK;
+}
+
 vs_status vs_instance_load(vs_instance *instance,
                            const uint8_t *bytes,
                            size_t size,

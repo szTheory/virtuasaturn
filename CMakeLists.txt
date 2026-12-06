@@ -68,6 +68,12 @@ target_compile_definitions(virtuasaturn-headless PRIVATE
     VS_BUILD_CONFIGURATION="$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,unspecified>"
 )
 
+if(UNIX)
+    # Developer-only raw profile-6 execution route; all machine access uses the public API.
+    add_executable(virtuasaturn-sh2-run src/sh2_run.c)
+    target_link_libraries(virtuasaturn-sh2-run PRIVATE virtuasaturn)
+endif()
+
 include(CTest)
 if(APPLE AND VS_ENABLE_APPKIT)
     enable_language(OBJC)
@@ -686,6 +692,14 @@ if(BUILD_TESTING)
     target_link_libraries(profile6_contract PRIVATE virtuasaturn)
     add_test(NAME profile6_contract COMMAND profile6_contract)
     set_tests_properties(profile6_contract PROPERTIES TIMEOUT 10)
+
+    if(TARGET virtuasaturn-sh2-run)
+        add_test(NAME profile6_runner_contract COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/profile6_runner_contract.py"
+            --runner $<TARGET_FILE:virtuasaturn-sh2-run>
+            --binary-dir "${CMAKE_CURRENT_BINARY_DIR}")
+        set_tests_properties(profile6_runner_contract PROPERTIES TIMEOUT 10 RESOURCE_LOCK vs_build_tree)
+    endif()
 
     add_executable(cpu_classification_sweep tests/cpu_classify_sweep.c)
     target_include_directories(cpu_classification_sweep PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
