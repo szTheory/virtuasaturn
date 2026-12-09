@@ -903,12 +903,21 @@ def main():
                                 (target/"CMakeCache.txt").read_text(),re.MULTILINE)
             require(generator is not None and generator.group(1)=="Unix Makefiles","generator_identity")
             report["generator"]=generator.group(1)
-            run("build",["cmake","--build",str(target)])
+            # Resolve the installed package inputs from the configured target, hash them before
+            # the build, then require the same bytes after it and at probe time.
             archive, includes, options=(target/"package-inputs.txt").read_text().splitlines()
             archive=Path(archive)
             header=Path(includes)/"virtuasaturn/core.h"
             require(within(archive,prefix) and archive.is_file(),"archive_path")
             require(within(header,prefix) and header.is_file(),"header_path")
+            package_prebuild=dict(
+                header_sha256=hashlib.sha256(read_regular(header)).hexdigest(),
+                archive_sha256=hashlib.sha256(read_regular(archive,32*1024*1024)).hexdigest())
+            run("build",["cmake","--build",str(target)])
+            require(dict(header_sha256=hashlib.sha256(read_regular(header)).hexdigest(),
+                         archive_sha256=hashlib.sha256(
+                             read_regular(archive,32*1024*1024)).hexdigest())==package_prebuild,
+                    "package_stable")
             commands=json.loads((target/"compile_commands.json").read_text())
             expected={"consumer.c","graphics_consumer.c","audio_consumer.c","tests/original_game_contract.c"}
             executables=["installed-consumer","installed_graphics_consumer","installed_audio_consumer",
@@ -1054,7 +1063,8 @@ def main():
                 # the record is staged.
                 package=dict(header_sha256=report["identities"]["header"],
                              archive_sha256=report["identities"]["archive"])
-                require(package["archive_sha256"]==hashlib.sha256(
+                require(package==package_prebuild and
+                        package["archive_sha256"]==hashlib.sha256(
                             read_regular(build/"libvirtuasaturn.a",32*1024*1024)).hexdigest() and
                         package["header_sha256"]==hashlib.sha256(
                             read_regular(ROOT/"include/virtuasaturn/core.h")).hexdigest(),
@@ -1063,6 +1073,7 @@ def main():
                 require(p["stderr"]==b"" and p["stdout"].count(b"\n")==1 and
                         p["stdout"].endswith(b"\n"),"profile6_public_record_line")
                 profile6_public=validate_profile6_public(decode(p["stdout"]),package)
+                require(profile6_public is not None,"profile6_public_missing")
             p=run("wrong_expectation",command+["--wrong-expectation"],success=False)
             require(p["return_code"]==1 and json.loads(p["stdout"])==
                     dict(status="video_expectation_mismatch"),"wrong_video_expectation_control")
@@ -1124,6 +1135,12 @@ def main():
                                     wrong_diagnostic_expectation=True,fixture_inputs=fixture_controls,
                                     private_output_omitted=True,failed_child=True,missing_child=True)
             report["sources"]=source_identities(build)
+            # The copied inputs and the retained artifacts must still be the bytes this run
+            # measured; re-read them at publication like the canonical validator does.
+            for origin,destination in COPY_MANIFEST.items():
+                source="build/"+GENERATED[origin] if origin in GENERATED else origin
+                require(report["copied_inputs"][destination]["sha256"]==report["sources"][source],
+                        "evidence_copy_identity")
             if profile6_public is not None:
                 # The observation is published only after the same verified package identities the
                 # canonical route compares, so a stale or mispackaged install cannot pass.
@@ -1131,9 +1148,10 @@ def main():
                         report["sources"]["build/libvirtuasaturn.a"] and
                         profile6_public["identities"]["header_sha256"]==
                         report["sources"]["include/virtuasaturn/core.h"] and
-                        report["artifacts"]["archive"]["sha256"]==
+                        hashlib.sha256(read_regular(build/outputs["artifacts"]/"archive",
+                                                    32*1024*1024)).hexdigest()==
                         profile6_public["identities"]["archive_sha256"] and
-                        report["artifacts"]["header"]["sha256"]==
+                        hashlib.sha256(read_regular(build/outputs["artifacts"]/"header")).hexdigest()==
                         profile6_public["identities"]["header_sha256"],
                         "profile6_public_package_identity")
             require(time.monotonic()-start<=40,"overall_deadline")

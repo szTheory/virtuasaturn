@@ -399,7 +399,7 @@ static int profile6_state(void)
     for(size_t i=0;i<sizeof guest/sizeof guest[0];++i) put16(image+2*i,guest[i]);
     CHECK(vs_instance_load_direct(m,image,sizeof image,base,base)==VS_OK);
     memset(&r,0xa5,sizeof r);
-    CHECK(vs_instance_advance(m,3,&r)==VS_OK && r.consumed_ticks==3 &&
+    CHECK(vs_instance_advance(m,3,&r)==VS_OK && r.consumed_ticks==3 && r.total_ticks==3 &&
           r.stop_reason==VS_ADVANCE_STOP_BUDGET_EXHAUSTED && r.fault_kind==VS_GUEST_FAULT_NONE);
     memset(&branch,0xa5,sizeof branch);
     CHECK(vs_instance_get_cpu_state(m,&branch)==VS_OK);

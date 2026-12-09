@@ -1421,6 +1421,9 @@ class Profile6PublicEvidence(unittest.TestCase):
         self.assertEqual(inspect.getsource(installed.main).count('"--profile6-state"'),1)
         argv=calls[0].args[1]
         self.assertIsInstance(argv,ast.BinOp)
+        self.assertIsInstance(argv.left,ast.Subscript)
+        self.assertIsInstance(argv.left.value,ast.Name)
+        self.assertEqual(argv.left.value.id,"command")
         self.assertEqual([e.value for e in argv.right.elts],["--profile6-state"])
         writes=[node for node in ast.walk(tree) if isinstance(node,ast.Subscript) and
                 isinstance(node.value,ast.Name) and node.value.id=="report" and
