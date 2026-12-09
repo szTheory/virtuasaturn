@@ -194,6 +194,11 @@ def ctest_command(build):
 # Read-only ctest listings, each collected at most once per contract process (D-02): the contract's
 # CTest TIMEOUT is 10 s and its margin under real host load is unobserved, so the registry tests share these.
 _LISTINGS={}
+# The unfiltered json-v1 registry is the largest listing. Its raw bytes carry the absolute checkout
+# and build-dir paths in every command; the registry content bound below normalizes both, but the
+# collector must first read the raw stream. A dedicated cap keeps the shared 64 KiB default for every
+# other child while letting this one listing reach its own path-independent 60000-byte content bound.
+REGISTRY_STREAM_LIMIT=128*1024
 
 
 def listing(kind):
@@ -204,7 +209,10 @@ def listing(kind):
         argv={"names":[ctest,"--test-dir",str(ARGS.build_dir),"-N"],
               "headless":headless_ctest_argv(ctest,ARGS.build_dir)+["--show-only=json-v1"],
               "registry":[ctest,"--test-dir",str(ARGS.build_dir),"--show-only=json-v1"]}[kind]
-        p=interaction_record.collect(argv,deadline=10)
+        if kind=="registry":
+            p=interaction_record.collect(argv,deadline=10,limit=REGISTRY_STREAM_LIMIT)
+        else:
+            p=interaction_record.collect(argv,deadline=10)
         status={key:p[key] for key in ("return_code","timed_out","error","reaped","stdout_truncated","stderr_truncated")}
         if not (p["reaped"] and not p["timed_out"] and not p["error"] and p["return_code"]==0 and
                 not p["stdout_truncated"] and not p["stderr_truncated"]):
@@ -767,8 +775,11 @@ class SanitizerRegexRegistry(unittest.TestCase):
     def test_every_registration_carries_the_patterns(self):
         raw=listing("registry")
         # The bound measures registry content (names, commands, properties), not the absolute
-        # checkout/build-dir path length: the sanitize tree's longer path must not count against it.
-        self.assertLessEqual(len(raw.replace(str(installed.ROOT).encode(),b"<root>")),60000)
+        # checkout/build-dir path length: normalize both the checkout root and this tree's build
+        # directory so the sanitize tree's longer path does not count against it.
+        normalized=raw.replace(str(Path(ARGS.build_dir).resolve()).encode(),b"<build>")
+        normalized=normalized.replace(str(installed.ROOT).encode(),b"<root>")
+        self.assertLessEqual(len(normalized),60000)
         registry=installed.decode(raw)
         check_sanitizer_regex(registry)
         name=registry["tests"][0]["name"]
@@ -853,7 +864,7 @@ class HeadlessGate(unittest.TestCase):
         return str(caught.exception)
 
     def test_invariants_on_the_real_sets(self):
-        self.assertEqual(len(HEADLESS),48)
+        self.assertEqual(len(HEADLESS),50)
         self.assertTrue({"sanitizer_halt_contract","appkit_audio_runner_self_test","profile6_runner_contract",
                          "profile6_guest_proof","scu_raster_contract","profile6_interrupt_guest",
                          "profile6_mutant_contract"}<=HEADLESS)

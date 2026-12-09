@@ -30,7 +30,7 @@ def report_error(error, stdout, stderr):
     return error
 
 
-def collect(argv, deadline=3):
+def collect(argv, deadline=3, limit=STREAM_LIMIT):
     """Cap each pipe while draining; kill/reap the isolated group on every exit."""
     result = dict(return_code=None, timed_out=False, error=None,
                   stdout=b"", stderr=b"", stdout_truncated=False,
@@ -56,7 +56,7 @@ def collect(argv, deadline=3):
                     streams.unregister(key.fileobj)
                     continue
                 name = key.data
-                room = STREAM_LIMIT - len(buffers[name])
+                room = limit - len(buffers[name])
                 buffers[name].extend(data[:room])
                 if len(data) > room:
                     result[name + "_truncated"] = True

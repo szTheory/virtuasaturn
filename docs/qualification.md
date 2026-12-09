@@ -2190,18 +2190,35 @@ PROF-01/02.
 
 ### Counts and identities
 
-The headless allowlist now has 48 entries and the native set still has 7. The
+The headless allowlist now has 50 entries and the native set still has 7. The
 Phase 28 addition is `tile_profile_cram_contract`: the `REQUIRED`/`HEADLESS`
 name, the `len(HEADLESS)` invariant and the prose count 46 -> 47 landed
 with the test in Plan 28-01, along with the eight white-box
 `#include "../src/vdp2.c"` additions. The Phase 29 addition is
 `tile_plane_contract`: the `REQUIRED`/`HEADLESS` name, the `len(HEADLESS) == 48`
 invariant and the prose count 47 -> 48 landed with the test in Plan 29-01. The
-identity accounting now names `src/vdp2.c`, `src/vdp2.h` and
-`docs/tile-profile.md` in the `scripts/check.py`
-`files` list and `src/vdp2.c`/`src/vdp2.h` in the installed
-`source_identities`; the copied installed payload (`COPY_MANIFEST`) is
-unchanged. No time, size, tick-cap, timeout or native-set bound was raised.
+Phase 30 additions are `original_tile_game_contract` and
+`tile_oracle_self_check`: both `REQUIRED`/`HEADLESS` names, the
+`len(HEADLESS) == 50` invariant and the prose count 48 -> 50 landed with the
+tests in Plans 30-01 and 30-02. The identity accounting now names
+`src/vdp2.c`, `src/vdp2.h` and `docs/tile-profile.md` in the
+`scripts/check.py` `files` list, the two Phase 30 Python test files, and
+`src/vdp2.c`/`src/vdp2.h` in the installed `source_identities`; the copied
+installed payload (`COPY_MANIFEST`) is unchanged. No time, size, tick-cap,
+timeout or native-set bound was raised.
+
+The Phase 30 evidence is headless and non-canonical. GUEST-01 and GUEST-02:
+`original_tile_game_contract` observes an original SH-2 tile guest reaching the
+literal SCX=0 frame and, after one accepted VBlank-IN, the SCX=1 frame, with
+frame1(x) == frame0(x+1) for x in 0..318 (one dot LEFT). QUAL-01:
+`tile_oracle_self_check` observes an independent Python cell-plane oracle,
+sharing no code with the emulator, recomputing the same 320x224 frames from the
+pinned register/CRAM/cell/PNT record; its self-check mutates one PNT word and
+one cell row and requires disagreement, and it proves the 512-dot plane wrap at
+SCX=511 on the full plane row. These establish only what those checks observe:
+synthetic ticks, software-model frames, no Saturn hardware timing and no native
+or installed qualification. The Phase 30 registration raised no time, size,
+tick-cap or native-set bound.
 
 The Phase 29 evidence is headless and non-canonical. The `tile_plane_contract`
 observations — the PNT H/V flip literals, integer SCX/SCY 512x512 modulo wrap,

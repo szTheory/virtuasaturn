@@ -35,7 +35,8 @@ REQUIRED.update({"sanitizer_halt_contract","appkit_audio_runner_self_test"})
 REQUIRED.update({"profile6_contract","cpu_classification_sweep","sh2_decode_oracle","sh2_kernel_incomplete_control",
           "sh2_kernel_oracle","sh2_noncontrol_contract","profile6_runner_contract","profile6_guest_proof",
           "scu_raster_contract","profile6_interrupt_guest","profile6_mutant_contract",
-          "tile_profile_cram_contract","tile_plane_contract"})
+          "tile_profile_cram_contract","tile_plane_contract","original_tile_game_contract",
+          "tile_oracle_self_check"})
 APPKIT_TESTS=frozenset(("appkit_background_smoke","appkit_audio_smoke"))
 if platform.system()=="Darwin":
     REQUIRED.update(APPKIT_TESTS)
@@ -60,7 +61,7 @@ HEADLESS={"headless_interaction_record","lifecycle_headless","headless_diagnosti
     "cpu_classification_sweep","sh2_decode_oracle","sh2_kernel_incomplete_control","sh2_kernel_oracle",
     "sh2_noncontrol_contract","profile6_runner_contract","profile6_guest_proof","scu_raster_contract",
     "profile6_interrupt_guest","profile6_mutant_contract","tile_profile_cram_contract",
-    "tile_plane_contract"}
+    "tile_plane_contract","original_tile_game_contract","tile_oracle_self_check"}
 # Overall bounds in seconds. The canonical bound is unchanged; the headless bound is new and sits under
 # the 600 s GSD gate (D-18). Per-test CTest timeouts are unchanged.
 CANONICAL_DEADLINE=58
@@ -449,6 +450,7 @@ def main():
                "tests/tracer_record.py","tests/vdp2_frame_contract_runner.py",
                "tests/audio_profile_contract_runner.py","tests/audio_slot_contract_runner.py",
                "tests/original_audio_game_runner.py","tests/audio_oracle_self_check.py",
+               "tests/original_tile_game_runner.py","tests/tile_oracle_self_check.py",
                "tests/original_game_record.py",
                "src/host/macos/appkit_host.h","src/host/macos/appkit_host.m",
                "src/host/macos/main.m","tests/appkit_background_smoke.m","tests/appkit_host_runner.py",

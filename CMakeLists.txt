@@ -821,6 +821,26 @@ if(BUILD_TESTING)
     add_dependencies(original_tile_game_fixture original_tile_game_contract)
     add_dependencies(virtuasaturn-headless original_tile_game_fixture)
 
+    # Phase 30 registered tests (Plan 30-02): the public-API tile contract through
+    # the bounded Python runner and the independent oracle self-check. Both are
+    # registered with no UNIX or TARGET guard (WARNING-1 mitigation carried forward).
+    add_test(NAME original_tile_game_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/original_tile_game_runner.py"
+        --runner $<TARGET_FILE:original_tile_game_contract>
+        --fixture "${ORIGINAL_TILE_GAME_FIXTURE_DIR}/program.bin"
+        --manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-tile-game/manifest.json"
+        --admission "${ORIGINAL_TILE_GAME_FIXTURE_DIR}/build-evidence.json"
+        --capture-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/original-tile-game")
+    set_tests_properties(original_tile_game_contract PROPERTIES TIMEOUT 30)
+    add_test(NAME tile_oracle_self_check COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/tile_oracle_self_check.py"
+        --oracle "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-tile-game/oracle.py"
+        --vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-tile-game/expected-vectors.json"
+        --runner $<TARGET_FILE:original_tile_game_contract>
+        --fixture "${ORIGINAL_TILE_GAME_FIXTURE_DIR}/program.bin"
+        --capture-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/original-tile-game-oracle")
+    set_tests_properties(tile_oracle_self_check PROPERTIES TIMEOUT 30)
+
     # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report
     # in a test's output fails the test whatever its exit code. Patterns match report lines only, never this text.
     get_directory_property(VS_ALL_TESTS TESTS)
