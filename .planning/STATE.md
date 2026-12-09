@@ -1,36 +1,34 @@
 ---
 gsd_state_version: "1.0"
-milestone: v1.5
-status: Awaiting next milestone
-stopped_at: context exhaustion at 75% (2026-12-09)
-last_updated: "2026-12-09T14:59:38.356Z"
+milestone: v1.6
+milestone_name: Colour RAM and tile background plane
+status: planning
+last_updated: "2026-12-09T15:44:10.000Z"
 last_activity: 2026-12-09
-last_activity_desc: Milestone v1.5 completed and archived
-state_head: 14949fcf46895e7134cf1430918a8a3ad9a21912
 progress:
-  total_phases: 0
-  completed_phases: 4
-  total_plans: 13
-  completed_plans: 13
-milestone_name: Interrupts and synthetic raster (in progress)
-current_phase: 27
+  total_phases: 4
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md) (updated 2026-12-08), [roadmap](ROADMAP.md), [archived v1.4 requirements](milestones/v1.4-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
+See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [roadmap](ROADMAP.md), [v1.6 requirements](REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 27 — Proof and closure
+**Current focus:** Phase 28 — Boundary, research gate and CRAM seam
 
 ## Current Position
 
-Phase: Milestone v1.5 complete
-Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-09 — Milestone v1.5 completed and archived
+Phase: 28 of 31 (Boundary, research gate and CRAM seam)
+Plan: — of TBD
+Status: Ready to plan
+Last activity: 2026-12-09 — v1.6 roadmap created; all 19 requirements mapped across Phases 28–31
+
 
 ## Boundaries
 
@@ -38,6 +36,7 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Accumulated Context
 
+- v1.6 scope and roadmap are recorded 2026-12-09: colour RAM and a 16-colour cell-mode NBG0 plane under RGB sprites, headless; new profile 7 built on profile 6; per-dot priority deferred to v1.7; 04EF/FFFF is the labelled cycle-tuple fallback. Phases 28–31 map all 19 requirements (CRAM/PROF/DEBT → 28, TILE/COMP → 29, GUEST/QUAL-01 → 30, QUAL-02..04 → 31). Phase 28 is a research gate and the CRAM seam. See [research/v1.6-scope/SUMMARY.md](research/v1.6-scope/SUMMARY.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 - Owner approved the v1.5 scope on 2026-12-08: interrupts and synthetic raster, Phases 24–27, profile 6 extension with its one-way name unchanged, headless-only. See [research/v1.5-scope/SUMMARY.md](research/v1.5-scope/SUMMARY.md). The v1.4 scope and roadmap were approved 2026-12-01: CPU route, test-only SH-2 compiler (trial passed) and headless-default check ([AUTONOMY.md](AUTONOMY.md)).
 - The trial compiler and the binutils tree live in ignored `build/` directories; a cleanup removes them. Rebuild steps: [COMPILER-TRIAL.md](research/v1.4-scope/COMPILER-TRIAL.md).
 - Order: floor (19), seam and oracles (20), non-control forms (21), branches and exceptions (22), proof and qualification (23). Kernels and native results come before the instructions; ORC-03/04 close in Phase 22.
@@ -55,12 +54,12 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Next Action
 
-Run `/gsd-plan-phase 24` to plan Phase 24 (raster and SCU registers), then execute. The roadmap maps all 16 v1.5 requirements across Phases 24–27 (TIM/SCU → 24, INT acceptance → 25, wake/partition → 26, guest/contract/qualification → 27); profile 6 keeps its one-way name and resolves only the feature condition. All work is headless.
+Run `/gsd-plan-phase 28` to plan Phase 28 (boundary, research gate and CRAM seam), then execute. The roadmap maps all 19 v1.6 requirements across Phases 28–31 (CRAM/PROF/DEBT → 28, TILE/COMP → 29, GUEST/QUAL-01 → 30, QUAL-02..04 → 31); profile 7 is built on profile 6 and profiles 1–6 keep their behavior. All work is headless.
 
 ## Session Continuity
 
-**Last session:** 2026-12-09T14:59:38.341Z
-**Stopped at:** context exhaustion at 75% (2026-12-09)
+**Last session:** 2026-12-09T15:44:10.000Z
+**Stopped at:** v1.6 roadmap created; Phase 28 ready to plan (2026-12-09)
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.

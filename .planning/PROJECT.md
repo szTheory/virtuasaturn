@@ -4,6 +4,19 @@
 
 VirtuaSaturn is a Sega Saturn emulator project with a portable C17 deterministic machine, explicit host boundary and evidence-backed named software profiles. The graphics profile executes bounded guest-driven normal RGB sprites, erase/draw/display ownership and atomic VDP1/NBG0 composition. Separate original diagnostic and playable guests establish public memory/state/full-frame behavior and input-driven ending/replay. Installed/relocated Release consumers and Prohibited/windowless production AppKit timer/view observations pass native and sanitizer qualification on the named macOS arm64 environment. Synthetic time and software capture do not establish Saturn hardware timing, retail boot, audio, physical input/scanout or broad compatibility. Market differentiation and LibFuturo fit remain candidates for future evidence, not established product claims.
 
+## Current Milestone: v1.6 Colour RAM and tile background plane
+
+**Goal:** Add colour RAM and a 16-colour cell-mode NBG0 background plane beneath the existing RGB sprites, headless, with literal-table oracles, and advance scroll once per VBlank-IN through the v1.5 interrupt path.
+
+**Target features:**
+- A profile-7 CRAM window and state (2048 x 16-bit, mode 0 mirror) with typed refusal on profiles 1-6.
+- Cell-mode NBG0 admission and decode: CHCTLA cell/16-colour/1x1, 4bpp cells, palette lookup, transparency, integer scroll and wrap.
+- Composition under sprites at the pinned PRINA=1/PRISA=2 tuple, atomic publication and last-good retention.
+- An original assembly guest, an independent Python oracle, a copy-tree mutant ladder, an installed consumer tile branch and final headless/sanitizer qualification.
+- Profile 7 (built on profile 6) as a new one-way public profile; profiles 1-6 keep their behavior.
+
+**Scope decisions (owner, 2026-12-09):** tile plane; new profile 7 built on profile 6; per-dot priority deferred to v1.7; if the cell cycle tuple cannot be pinned, use 04EF/FFFF as labelled model policy. See [scope synthesis](research/v1.6-scope/SUMMARY.md).
+
 ## Completed Engineering Milestone: v1.4 SH-2 instruction set
 
 **Outcome:** Phases 19–23 delivered the full SH-2 integer instruction set, delayed branches, instruction exceptions, RTE and profile 6, checked against pinned decode, compiled-C kernels and manual-derived vectors. All 30 requirements are verified; the qualification is headless-only because the owner declined native authority on 2026-12-09. See [audit](milestones/v1.4-MILESTONE-AUDIT.md) and [requirements](milestones/v1.4-REQUIREMENTS.md).
@@ -115,7 +128,7 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 ### Active
 
-No v1.5 requirements remain active; all 16 are validated and [archived](milestones/v1.5-REQUIREMENTS.md). The next milestone is not approved.
+v1.6 requirements are defined in [REQUIREMENTS.md](REQUIREMENTS.md) (CRAM, TILE, COMP, PROF, GUEST, QUAL and DEBT categories). v1.5's 16 requirements are validated and [archived](milestones/v1.5-REQUIREMENTS.md).
 
 ### Future Direction
 
@@ -198,4 +211,4 @@ The canonical C17 machine remains separate from host clocks/files/input mapping/
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-12-09 after the v1.5 milestone*
+*Last updated: 2026-12-09 after the v1.6 scope approval*
