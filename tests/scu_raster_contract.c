@@ -401,6 +401,76 @@ static int scu_tvstat_read_case(void)
     return 1;
 }
 
+/* SCU-02: an enabled IMS write clears a pending IST bit at the next tick while
+ * a masked one maintains it; acceptance clears exactly the taken bit and counts
+ * it, leaving a simultaneously pending source pending. */
+static int scu_accept_case(void)
+{
+    vs_instance *instance = NULL;
+    const uint64_t vblank_in_tick = (uint64_t)UINT32_C(224) * (uint64_t)VS_SCU_TICKS_PER_LINE;
+
+    CHECK(scu_make_profile6(&instance));
+
+    /* Raise V-Blank-IN (IST bit 0) by reaching the line-224 boundary. */
+    for (uint64_t tick = 0; tick <= vblank_in_tick; ++tick) {
+        (void)vs_scu_tick(&instance->scu, tick, UINT32_C(1));
+    }
+    CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_VBLANK_IN)) != 0U);
+
+    /* An enabled-source IMS write (bit 0 = 0) clears the pending bit next tick. */
+    CHECK(vs_core_write(instance, UINT32_C(0x25fe00a0), 4U, UINT32_C(0x0000bffe)) == 1);
+    (void)vs_scu_tick(&instance->scu, vblank_in_tick + 1U, UINT32_C(1));
+    CHECK(instance->scu.ims == UINT32_C(0x0000bffe));
+    CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_VBLANK_IN)) == 0U);
+
+    /* Re-raise the source, then write a masked bit (bit 0 = 1): it is maintained. */
+    for (uint64_t tick = vblank_in_tick + 2U; tick <= vblank_in_tick + VS_SCU_TICKS_PER_FRAME;
+         ++tick) {
+        (void)vs_scu_tick(&instance->scu, tick, UINT32_C(1));
+    }
+    CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_VBLANK_IN)) != 0U);
+    CHECK(vs_core_write(instance, UINT32_C(0x25fe00a0), 4U, UINT32_C(0x0000bfff)) == 1);
+    (void)vs_scu_tick(&instance->scu, vblank_in_tick + VS_SCU_TICKS_PER_FRAME + 1U, UINT32_C(1));
+    CHECK(instance->scu.ims == UINT32_C(0x0000bfff));
+    CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_VBLANK_IN)) != 0U);
+
+    /* Acceptance clears exactly the taken bit and counts it; a simultaneously
+     * pending source survives. */
+    instance->scu.ist = (UINT32_C(1) << VS_SCU_SOURCE_VBLANK_IN) |
+                        (UINT32_C(1) << VS_SCU_SOURCE_HBLANK_IN);
+    vs_scu_accept(&instance->scu, VS_SCU_SOURCE_HBLANK_IN);
+    CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_HBLANK_IN)) == 0U);
+    CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_VBLANK_IN)) != 0U);
+    CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(1));
+    CHECK(instance->scu.accepted[VS_SCU_SOURCE_VBLANK_IN] == UINT64_C(0));
+
+    /* A seam-injected entry after lowering SR is accepted, and accepting the
+     * injected source clears only that IST bit. */
+    {
+        vs_cpu *cpu = &instance->cpus[0];
+        const uint32_t vector = UINT32_C(0x42);
+        const uint32_t handler = UINT32_C(0x06005000);
+
+        cpu->registers[15] = UINT32_C(0x06003000);
+        cpu->sr = UINT32_C(0);
+        cpu->vbr = UINT32_C(0x06002000);
+        write_u32_be(instance->direct_load_ram +
+                         (cpu->vbr + vector * UINT32_C(4) - UINT32_C(0x06000000)),
+                     handler);
+        CHECK(vs_sh2_enter_interrupt(instance, cpu, UINT32_C(1), vector) ==
+              VS_SH2_INTERRUPT_ENTERED);
+        instance->scu.ist = (UINT32_C(1) << VS_SCU_SOURCE_HBLANK_IN) |
+                            (UINT32_C(1) << VS_SCU_SOURCE_TIMER0);
+        vs_scu_accept(&instance->scu, VS_SCU_SOURCE_HBLANK_IN);
+        CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_HBLANK_IN)) == 0U);
+        CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_TIMER0)) != 0U);
+        CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(2));
+    }
+
+    CHECK(vs_instance_destroy(&instance) == VS_OK);
+    return 1;
+}
+
 int main(void)
 {
     if (!scu_raster_case()) return EXIT_FAILURE;
@@ -413,6 +483,7 @@ int main(void)
     if (!scu_admission_case()) return EXIT_FAILURE;
     if (!scu_bit14_case()) return EXIT_FAILURE;
     if (!scu_tvstat_read_case()) return EXIT_FAILURE;
+    if (!scu_accept_case()) return EXIT_FAILURE;
     printf("scu_raster_contract: ok\n");
     return EXIT_SUCCESS;
 }

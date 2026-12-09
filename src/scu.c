@@ -133,6 +133,7 @@ vs_guest_fault_kind vs_scu_write(vs_scu *s, uint32_t address, size_t size,
 
 void vs_scu_accept(vs_scu *s, uint32_t source_index)
 {
-    (void)s;
-    (void)source_index;
+    if (s == NULL || source_index >= 4U) return;
+    s->ist &= ~(UINT32_C(1) << source_index);
+    ++s->accepted[source_index];
 }
