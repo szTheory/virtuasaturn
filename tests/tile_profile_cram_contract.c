@@ -101,14 +101,14 @@ static uint32_t pc_of(size_t word_index) { return BASE + (uint32_t)(word_index *
 
 /* Run a loaded program to completion and require the single access at word
  * index access to fault with kind at address, with pc/opcode/address provenance. */
-static int expect_fault(size_t size, size_t access, uint32_t opcode, vs_guest_fault_kind kind,
-                        uint32_t address, const char *what)
+static int expect_fault(vs_profile_id profile, size_t size, size_t access, uint32_t opcode,
+                        vs_guest_fault_kind kind, uint32_t address, const char *what)
 {
     vs_instance *m = NULL;
     vs_advance_result r = {0};
     int ok = 0;
 
-    if (vs_instance_create(TILE, &m) != VS_OK) return 0;
+    if (vs_instance_create(profile, &m) != VS_OK) return 0;
     if (load(m, size) && vs_instance_advance(m, 4096, &r) == VS_OK &&
         r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT && r.fault_kind == kind &&
         r.fault_pc == pc_of(access) && r.fault_opcode == opcode && r.fault_address == address &&
@@ -218,16 +218,17 @@ static int check_cram_faults(void)
 
     begin();
     at = store(CRAM, 0x12, W_BYTE);
-    CHECK(expect_fault(finish(), at, 0x2100U, VS_GUEST_FAULT_CRAM_ACCESS_WIDTH, CRAM, "byte"));
+    CHECK(expect_fault(TILE, finish(), at, 0x2100U, VS_GUEST_FAULT_CRAM_ACCESS_WIDTH, CRAM, "byte"));
 
     begin();
     at = store(CRAM + 1U, 0x1234, W_WORD);
-    CHECK(expect_fault(finish(), at, 0x2101U, VS_GUEST_FAULT_DATA_ALIGNMENT, CRAM + 1U, "misaligned"));
+    CHECK(expect_fault(TILE, finish(), at, 0x2101U, VS_GUEST_FAULT_DATA_ALIGNMENT, CRAM + 1U,
+                       "misaligned"));
 
     begin();
     (void)store(RAMCTL, 0x1000, W_WORD);
     at = store(CRAM, 0x1234, W_WORD);
-    CHECK(expect_fault(finish(), at, 0x2101U, VS_GUEST_FAULT_CRAM_UNSUPPORTED, CRAM, "crmd"));
+    CHECK(expect_fault(TILE, finish(), at, 0x2101U, VS_GUEST_FAULT_CRAM_UNSUPPORTED, CRAM, "crmd"));
     return 1;
 }
 
@@ -330,6 +331,39 @@ static int check_palette(void)
     return 1;
 }
 
+/* Profiles 1-6 and any unknown id are refused with output unchanged; the NULL
+ * pointer is reported before the profile check. */
+static int check_profile_refusals(void)
+{
+    vs_vdp2_tile_profile_info info, before;
+
+    for (int id = 1; id <= 6; ++id) {
+        memset(&info, 0xa5, sizeof info);
+        memcpy(&before, &info, sizeof info);
+        CHECK(vs_vdp2_tile_profile_get((vs_profile_id)id, &info) == VS_UNSUPPORTED);
+        CHECK(memcmp(&info, &before, sizeof info) == 0);
+    }
+    memset(&info, 0xa5, sizeof info);
+    memcpy(&before, &info, sizeof info);
+    CHECK(vs_vdp2_tile_profile_get((vs_profile_id)99, &info) == VS_UNSUPPORTED);
+    CHECK(memcmp(&info, &before, sizeof info) == 0);
+    CHECK(vs_vdp2_tile_profile_get(TILE, NULL) == VS_INVALID_ARGUMENT);
+    return 1;
+}
+
+/* Profiles 1-6 never enter the CRAM window: a guest store there falls through
+ * to the existing DATA_RANGE path, never a CRAM kind. */
+static int check_profiles_1_6_cram(void)
+{
+    size_t at;
+
+    begin();
+    at = store(CRAM, 0x1234, W_WORD);
+    CHECK(expect_fault(VS_PROFILE_DIRECT_LOAD_SH2, finish(), at, 0x2101U,
+                       VS_GUEST_FAULT_DATA_RANGE, CRAM, "profile6_cram"));
+    return 1;
+}
+
 typedef struct { const char *name; int (*run)(void); } check_case;
 
 int main(void)
@@ -345,6 +379,8 @@ int main(void)
         {"cram_longword", check_cram_longword},
         {"decode", check_decode},
         {"palette", check_palette},
+        {"profile_refusals", check_profile_refusals},
+        {"profiles_1_6_cram", check_profiles_1_6_cram},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;

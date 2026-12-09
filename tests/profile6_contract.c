@@ -81,7 +81,7 @@ static int p6_metadata(void)
 
 static int p6_unknown_ids(void)
 {
-    const vs_profile_id ids[] = {(vs_profile_id)7, (vs_profile_id)99};
+    const vs_profile_id ids[] = {(vs_profile_id)8, (vs_profile_id)99};
     for (size_t i = 0; i < sizeof ids / sizeof ids[0]; ++i) {
         vs_profile_info info, info_sentinel;
         vs_graphics_profile_info graphics, graphics_sentinel;
