@@ -471,6 +471,44 @@ static int scu_accept_case(void)
     return 1;
 }
 
+/* SCU-03: within one tick H-Blank-IN is processed before the Timer 0 compare,
+ * and an IMS write is applied only at the next tick boundary. */
+static int scu_ordering_case(void)
+{
+    vs_instance *instance = NULL;
+
+    CHECK(scu_make_profile6(&instance));
+    CHECK(vs_scu_write(&instance->scu, UINT32_C(0x25fe0090), 4U, UINT32_C(1), NULL) ==
+          VS_GUEST_FAULT_NONE);
+    CHECK(vs_scu_write(&instance->scu, UINT32_C(0x25fe0098), 4U, UINT32_C(1), NULL) ==
+          VS_GUEST_FAULT_NONE);
+
+    for (uint64_t tick = 0; tick < UINT64_C(768); ++tick) {
+        (void)vs_scu_tick(&instance->scu, tick, UINT32_C(1));
+    }
+    CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_HBLANK_IN)) == 0U);
+    CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_TIMER0)) == 0U);
+    CHECK(instance->scu.timer0_counter == 0);
+
+    (void)vs_scu_tick(&instance->scu, UINT64_C(768), UINT32_C(1));
+    CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_HBLANK_IN)) != 0U);
+    CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_TIMER0)) != 0U);
+    CHECK(instance->scu.timer0_counter == 1);
+
+    /* An IMS guest write stages; only the next tick boundary commits it. */
+    CHECK(vs_instance_reset(instance) == VS_OK);
+    CHECK(instance->scu.ims == UINT32_C(0x0000bfff));
+    CHECK(vs_core_write(instance, UINT32_C(0x25fe00a0), 4U, UINT32_C(0x0000bffe)) == 1);
+    CHECK(instance->scu.ims == UINT32_C(0x0000bfff));
+    CHECK(instance->scu.ims_pending == 1);
+    (void)vs_scu_tick(&instance->scu, UINT64_C(0), UINT32_C(1));
+    CHECK(instance->scu.ims == UINT32_C(0x0000bffe));
+    CHECK(instance->scu.ims_pending == 0);
+
+    CHECK(vs_instance_destroy(&instance) == VS_OK);
+    return 1;
+}
+
 int main(void)
 {
     if (!scu_raster_case()) return EXIT_FAILURE;
@@ -484,6 +522,7 @@ int main(void)
     if (!scu_bit14_case()) return EXIT_FAILURE;
     if (!scu_tvstat_read_case()) return EXIT_FAILURE;
     if (!scu_accept_case()) return EXIT_FAILURE;
+    if (!scu_ordering_case()) return EXIT_FAILURE;
     printf("scu_raster_contract: ok\n");
     return EXIT_SUCCESS;
 }
