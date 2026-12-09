@@ -1,7 +1,10 @@
 /* Original, rights-cleared profile-6 interrupt guest (Phase 27, plan 27-01).
  * The guest sets SP/VBR, masks V-Blank-IN and enables V-Blank-OUT, H-Blank-IN
- * and Timer 0, then SLEEPs. Each handler counts its modeled source in the
- * result block at 0x06020000. This is a software-model observation, not
+ * and Timer 0, then SLEEPs. Two synthetic frames complete: V-Blank-OUT counts
+ * frames and sets the done word on frame 2; H-Blank-IN counts 526 HBlanks;
+ * Timer 0 (T0C = 101) counts twice and marks line 100. The terminal SLEEP
+ * runs with SR I3-I0 = 15, so the guest stops under the existing
+ * WAITING_FOR_INTERRUPT reason. This is a software-model observation, not
  * Saturn hardware evidence. */
 	.section .text
 	.balign 4
@@ -35,10 +38,25 @@ _start:
 _sleep_loop:
 	sleep
 _after_sleep:
-	bra	.L_check
+	bra	_check
 	nop
-.L_check:
+	.global _check
+_check:
+	mov.l	@(16,r4),r0
+	cmp/eq	#1,r0
+	bt	_done
 	bra	_sleep_loop
+	nop
+	.global _done
+_done:
+	mov.l	.L_completion_marker,r0
+	mov.l	r0,@(12,r4)
+	mov.l	.L_terminal_sr,r0
+	ldc	r0,sr
+	sleep
+	.global _after_terminal
+_after_terminal:
+	bra	_after_terminal
 	nop
 
 	/* VBR = 0x06004100. Vector 0x40..0x43 map to VBR + 4*n. */
@@ -72,11 +90,21 @@ _vblank_out_handler:
 	mov.l	@r1,r0
 	add	#1,r0
 	mov.l	r0,@r1
+	cmp/eq	#2,r0
+	bf	.L_vbout_return
+	mov.l	.L_done_result,r1
+	mov.l	.L_one,r0
+	mov.l	r0,@r1
+.L_vbout_return:
 	rte
 	nop
 	.balign 4
 .L_vbout_result:
 	.long	0x06020004
+.L_done_result:
+	.long	0x06020010
+.L_one:
+	.long	0x00000001
 
 	.global _hblank_handler
 	.type _hblank_handler,@function
@@ -139,3 +167,7 @@ _timer0_handler:
 	.long	0x25fe0098
 .L_t1md_value:
 	.long	0x00000001
+.L_completion_marker:
+	.long	0x434f4d50
+.L_terminal_sr:
+	.long	0x000000f0

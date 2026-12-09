@@ -1,23 +1,28 @@
 {
   "schema_version": 1,
   "guest_source": "tests/fixtures/profile6-interrupt/program.s",
-  "guest_source_sha256": "6e13e167dbd008ec0eba6a0b1916ddad9b6fcaf9e3f8cc79359354ec664f77a9",
+  "guest_source_sha256": "7f33323ae798bc1b640e64c9c538dab70d47a0e8e22c8966aab0cbc25051a9c7",
   "source_references": {
     "guest_origin": "Original, rights-cleared SH-2 assembly authored for Phase 27; no protected asset and no third-party guest program.",
     "raster_model": "Phase 24 synthetic raster: 263 lines of 1024 ticks, HBlank at line tick 768, VBlank-OUT at phase 0, VBlank-IN at line 224.",
     "source_bits": "SCU ST-097 Table 2.1 p.27: VBlank-IN 0x40/15, VBlank-OUT 0x41/14, HBlank-IN 0x42/13, Timer 0 0x43/12.",
     "ims_window": "src/scu.c admits only values with (value & 0xfffffff0) == 0x0000bff0; 0x0000bff1 masks VBlank-IN and enables the other three.",
-    "counter_derivation": "This tracer slice pins only the HBlank marker and at least one accepted HBlank wake; the two-frame counters are pinned by plan 27-01 task 2."
+    "counter_derivation": "Two frames: 263 HBlanks per frame = 526; VBlank-OUT at ticks 269312 and 538624 = 2 accepted; T0C = 101 fires at line 100 (tick 103168) and one frame later (tick 372480) = 2. The tick-0 VBlank-OUT is raised but dropped by the staged IMS write, so raised[VBlank-OUT] = 3 while accepted = 2.",
+    "timer0_fragment": "Timer 0 is raised at tick 103168 together with HBlank; HBlank (level 13) is accepted first, and Timer 0 (level 12) stays pending while the HBlank handler runs at SR level 13. After RTE restores SR 0, Timer 0 is accepted at tick 103178; its marker store is the seventh handler instruction at tick 103185, so the fragment ticks N = 103186.",
+    "evidence_kind": "Counters and ticks are software-model observations through the public API, not Saturn hardware observations."
   },
   "layout": {
     "_start": "0x06004000",
     "_sleep_loop": "0x0600402e",
     "_after_sleep": "0x06004030",
+    "_check": "0x06004034",
+    "_done": "0x0600403e",
+    "_after_terminal": "0x06004048",
     "__vector_base": "0x06004200",
     "_vblank_in_handler": "0x06004300",
     "_vblank_out_handler": "0x06004314",
-    "_hblank_handler": "0x06004324",
-    "_timer0_handler": "0x06004344"
+    "_hblank_handler": "0x06004338",
+    "_timer0_handler": "0x06004358"
   },
   "word_order": [
     "hblank_count",
@@ -39,6 +44,50 @@
     "reserved_16"
   ],
   "words": {
-    "hblank_marker": "0x48424c4b"
+    "hblank_count": "0x0000020e",
+    "vblank_out_count": "0x00000002",
+    "timer0_count": "0x00000002",
+    "completion_marker": "0x434f4d50",
+    "done_word": "0x00000001",
+    "timer_marker": "0x54304d4b",
+    "hblank_marker": "0x48424c4b",
+    "error_marker": "0x00000000",
+    "reserved_8": "0x00000000",
+    "reserved_9": "0x00000000",
+    "reserved_10": "0x00000000",
+    "reserved_11": "0x00000000",
+    "reserved_12": "0x00000000",
+    "reserved_13": "0x00000000",
+    "reserved_14": "0x00000000",
+    "reserved_15": "0x00000000",
+    "reserved_16": "0x00000000"
+  },
+  "final_cpu": {
+    "pc": "0x06004048",
+    "sr": "0x000000f0",
+    "r15": "0x06100000",
+    "vbr": "0x06004100",
+    "delay_pending": 0,
+    "delay_target": 0
+  },
+  "work": {
+    "raised": [2, 3, 526, 2],
+    "accepted": [0, 2, 526, 2],
+    "sleep_ticks": 529031,
+    "last_line": 0,
+    "last_tick_in_line": 21,
+    "ims": 49137,
+    "ist": 1
+  },
+  "contract": {
+    "stop_reason": 2,
+    "total_ticks": 538646,
+    "total_instructions": 9085
+  },
+  "runner": {
+    "ticks": 103186,
+    "memory_address": "0x06020000",
+    "memory_length": 16,
+    "words": ["0x00000065", "0x00000000", "0x00000001", "0x00000000"]
   }
 }
