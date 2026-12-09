@@ -105,6 +105,30 @@ def validate_profile6_public(observation, identities):
     return dict(observation, identities=identities)
 
 
+# The interrupt-path observation: one HBlank wake (tick 768) through the installed header.
+# sleep_ticks is derived, not assumed: the SLEEP instruction is word 13 of the hand-encoded
+# guest, so it executes at tick 13 and the pure waiting ticks are 768 - (13 + 1) = 754.
+def profile6_interrupt_expected():
+    return dict(schema_version=1, component="profile6-interrupt-state", status="pass",
+                accepted_hblank=1, handler_count=1, last_line=0, last_tick_in_line=773,
+                sleep_ticks=754, expected_sleep_ticks=754, wake_tick=768, ticks=774)
+
+
+def validate_profile6_interrupt_state(observation, identities):
+    """The headless-only profile-6 interrupt record: closed raw shape, exact typed values and
+    the harness-measured package identity (never supplied by the child)."""
+    error = "evidence_profile6_interrupt_state"
+    expected = profile6_interrupt_expected()
+    require(isinstance(observation, dict) and isinstance(identities, dict), error+"_shape")
+    require(set(observation) == set(expected), error+"_shape")
+    require(set(identities) == {"header_sha256","archive_sha256"} and all(
+        type(value) is str and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+        for value in identities.values()), error+"_identity")
+    for key, want in expected.items():
+        require(type(observation[key]) is type(want) and observation[key] == want, error+"_"+key)
+    return dict(observation, identities=identities)
+
+
 def copy_origins(build):
     return {name: build/GENERATED[name] if name in GENERATED else ROOT/name for name in COPY_MANIFEST}
 
@@ -829,6 +853,7 @@ def main():
         report["tools"] = build_tools(build)
         report["fixture_admissions"] = fixture_admissions(build)
         profile6_public=None
+        profile6_interrupt=None
         with tempfile.TemporaryDirectory(prefix="vs-installed-") as tmp:
             home=Path(tmp).resolve()
             require(not within(home,ROOT) and not within(home,build),"temporary_root")
@@ -1091,6 +1116,18 @@ def main():
                         hashlib.sha256(read_regular(build/outputs["artifacts"]/"installed-consumer",
                                                     32*1024*1024)).hexdigest()==executable_sha256,
                         "profile6_public_executable")
+                # The interrupt-path observation reuses the same verified package identities;
+                # the header/archive change from API-01 is re-recorded here by the harness.
+                p=run("profile6_interrupt_state",command[:-1]+["--profile6-interrupt-state"])
+                require(p["stderr"]==b"" and p["stdout"].count(b"\n")==1 and
+                        p["stdout"].endswith(b"\n"),"profile6_interrupt_record_line")
+                profile6_interrupt=validate_profile6_interrupt_state(decode(p["stdout"]),package)
+                require(profile6_interrupt is not None and
+                        hashlib.sha256(read_regular(executable,32*1024*1024)).hexdigest()==
+                        executable_sha256 and
+                        hashlib.sha256(read_regular(build/outputs["artifacts"]/"installed-consumer",
+                                                    32*1024*1024)).hexdigest()==executable_sha256,
+                        "profile6_interrupt_executable")
             p=run("wrong_expectation",command+["--wrong-expectation"],success=False)
             require(p["return_code"]==1 and json.loads(p["stdout"])==
                     dict(status="video_expectation_mismatch"),"wrong_video_expectation_control")
@@ -1174,16 +1211,33 @@ def main():
                                                     32*1024*1024)).hexdigest()==
                         report["identities"]["installed-consumer"],
                         "profile6_public_package_identity")
+            if profile6_interrupt is not None:
+                # The interrupt record is published under the same staged-publication identity
+                # checks; its header/archive hashes are the harness-computed package values.
+                require(profile6_interrupt["identities"]["archive_sha256"]==
+                        report["sources"]["build/libvirtuasaturn.a"] and
+                        profile6_interrupt["identities"]["header_sha256"]==
+                        report["sources"]["include/virtuasaturn/core.h"] and
+                        hashlib.sha256(read_regular(build/outputs["artifacts"]/"archive",
+                                                    32*1024*1024)).hexdigest()==
+                        profile6_interrupt["identities"]["archive_sha256"] and
+                        hashlib.sha256(read_regular(build/outputs["artifacts"]/"header")).hexdigest()==
+                        profile6_interrupt["identities"]["header_sha256"],
+                        "profile6_interrupt_package_identity")
             if args.no_native:
                 require(profile6_public is not None,"profile6_public_missing")
+                require(profile6_interrupt is not None,"profile6_interrupt_missing")
             require(time.monotonic()-start<=40,"overall_deadline")
             if profile6_public is not None:
                 report["profile6_public"]=profile6_public
+            if profile6_interrupt is not None:
+                report["profile6_interrupt_state"]=profile6_interrupt
             report["status"]="pass"
     except Exception as error:
         # Only our fixed error labels are publishable; never serialize exception text.
         report["status"]="fail"
         report.pop("profile6_public",None)
+        report.pop("profile6_interrupt_state",None)
         report["failure"]=str(error) if type(error) is ValueError and str(error).replace("_","").isalnum() else "harness_exception"
     report["elapsed_seconds"]=round(time.monotonic()-start,6)
     report["costs"]=dict(total_wall_seconds=report["elapsed_seconds"],

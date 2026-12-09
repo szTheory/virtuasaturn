@@ -320,8 +320,7 @@ static void literal(unsigned reg, uint32_t value) {
 static void store(uint32_t address,uint32_t value,unsigned width) {
     literal(1,address); literal(0,value); emit((uint16_t)(0x2100U|width));
 }
-static size_t literal_guest(uint8_t *image) {
-    cursor=literal_count=0;
+static size_t literal_guest(uint8_t *image) {    cursor=literal_count=0;
     const uint32_t offsets[]={0,0xe,0x10,0x12,0x20,0x28,0x3c,0x70,0x72,0x74,0x76,0x78,0x7c,0xf8};
     const uint32_t values[]={0x8000,0,0x44ef,0xffff,0x101,0x32,0,0,0,0,0,0x10000,0x10000,1};
     for(size_t i=0;i<14;++i) store(0x05f80000U+offsets[i],values[i],(i==11||i==12)?2:1);
@@ -339,6 +338,54 @@ static size_t literal_guest(uint8_t *image) {
     literal(0,0x03e0); emit(0xa001); emit(0x0009); emit(0xe000);
     literal(1,0x05e00000); emit(0x2101);
     emit((uint16_t)(0xa000U|((loop-cursor-2U)&0xfffU))); emit(0x0009);
+    if(cursor&1U) emit(0x0009);
+    for(size_t i=0;i<literal_count;++i) {
+        size_t target=cursor;
+        words[loads[i]]|=(uint16_t)(((BASE+(uint32_t)(target*2))-((BASE+(uint32_t)(loads[i]*2)+4)&~3U))/4);
+        emit((uint16_t)(literals[i]>>16)); emit((uint16_t)literals[i]);
+    }
+    for(size_t i=0;i<cursor;++i) { image[2*i]=(uint8_t)(words[i]>>8); image[2*i+1]=(uint8_t)words[i]; }
+    return cursor*2;
+}
+
+/* Hand-encoded profile-6 interrupt guest for the installed observation. The
+ * image base is BASE; VBR is BASE+0x100 so the four vector entries live at
+ * BASE+0x200 (word 0x100). Vector 0x42 (HBlank-IN, level 13) points at the
+ * counter handler; the other three point at a benign RTE so an accepted
+ * Timer 0 (T0C = 1 fires with the first HBlank) cannot perturb the counter.
+ * IMS = 0x0000BFF1 masks VBlank-IN; the guest SLEEPs until the first HBlank
+ * wake. sleep_word is the index of the SLEEP instruction: every preceding
+ * instruction consumes one tick, so the SLEEP executes at that tick. */
+static size_t interrupt_sleep_word;
+static size_t interrupt_guest(uint8_t *image)
+{
+    const uint32_t vbr=BASE+0x100U, benign=BASE+0x220U, hblank=BASE+0x240U;
+    cursor=literal_count=0;
+    literal(0,vbr);
+    emit(0x402e);                 /* LDC R0,VBR */
+    literal(0,0);
+    emit(0x400e);                 /* LDC R0,SR */
+    store(0x25fe00a0U,0x0000bff1U,2); /* IMS: VBlank-IN masked */
+    store(0x25fe0090U,1,2);           /* T0C = 1: first HBlank line */
+    store(0x25fe0098U,1,2);           /* T1MD = 1: Timer 0 enabled */
+    interrupt_sleep_word=cursor;
+    emit(0x001b);                 /* SLEEP */
+    emit((uint16_t)(0xa000U|((interrupt_sleep_word-(cursor)-2U)&0xfffU))); /* BRA sleep */
+    emit(0x0009);
+    while(cursor<0x100U) emit(0x0009);
+    emit((uint16_t)(benign>>16)); emit((uint16_t)benign);  /* vector 0x40 VBlank-IN */
+    emit((uint16_t)(benign>>16)); emit((uint16_t)benign);  /* vector 0x41 VBlank-OUT */
+    emit((uint16_t)(hblank>>16)); emit((uint16_t)hblank);  /* vector 0x42 HBlank-IN */
+    emit((uint16_t)(benign>>16)); emit((uint16_t)benign);  /* vector 0x43 Timer 0 */
+    while(cursor<0x110U) emit(0x0009);
+    emit(0x002b); emit(0x0009);   /* benign handler: RTE; NOP */
+    while(cursor<0x120U) emit(0x0009);
+    literal(1,RESULT);
+    emit(0x6012);                 /* MOV.L @R1,R0 */
+    emit(0x7001);                 /* ADD #1,R0 */
+    emit(0x2102);                 /* MOV.L R0,@R1 */
+    emit(0x002b);                 /* RTE */
+    emit(0x0009);
     if(cursor&1U) emit(0x0009);
     for(size_t i=0;i<literal_count;++i) {
         size_t target=cursor;
@@ -445,6 +492,54 @@ static int profile6_state(void)
            fflush(stdout)==0);
     return 1;
 }
+static int profile6_interrupt_state(void)
+{
+    uint8_t image[1024];
+    uint8_t counter_bytes[4];
+    const uint32_t wake_tick=768U;
+    uint64_t expected_sleep;
+    size_t size;
+    vs_instance *m=NULL;
+    vs_advance_result r;
+    vs_interrupt_work_info work;
+    vs_cpu_state cpu;
+    uint32_t count=0U, ticks=0U;
+    unsigned step;
+
+    size=interrupt_guest(image);
+    CHECK(size<=sizeof image);
+    expected_sleep=(uint64_t)wake_tick-((uint64_t)interrupt_sleep_word+1U);
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2,&m)==VS_OK);
+    CHECK(vs_instance_load_direct(m,image,size,BASE,BASE)==VS_OK);
+    /* Advance one tick at a time (each call is far below the 4096 cap) until the
+     * first HBlank wake has been accepted and the handler's RTE has restored SR 0. */
+    for(step=0;step<1024U;++step) {
+        CHECK(vs_instance_advance(m,1,&r)==VS_OK && r.fault_kind==VS_GUEST_FAULT_NONE);
+        ticks=(uint32_t)r.total_ticks;
+        CHECK(vs_instance_interrupt_work_get(m,&work)==VS_OK);
+        CHECK(vs_instance_read_memory(m,RESULT,counter_bytes,sizeof counter_bytes)==VS_OK);
+        count=((uint32_t)counter_bytes[0]<<24)|((uint32_t)counter_bytes[1]<<16)|
+              ((uint32_t)counter_bytes[2]<<8)|(uint32_t)counter_bytes[3];
+        CHECK(vs_instance_get_cpu_state(m,&cpu)==VS_OK);
+        if(work.accepted[2]==1U && count==1U && cpu.sr==0U) break;
+    }
+    CHECK(work.accepted[2]==1U);
+    CHECK(count==1U);
+    CHECK(cpu.sr==0U);
+    CHECK(work.last_line==0U);
+    CHECK(work.sleep_ticks==expected_sleep);
+    CHECK(expected_sleep==UINT64_C(754));
+    CHECK(vs_instance_destroy(&m)==VS_OK);
+    CHECK(printf("{\"schema_version\":1,\"component\":\"profile6-interrupt-state\","
+           "\"status\":\"pass\",\"accepted_hblank\":%" PRIu64 ",\"handler_count\":%" PRIu32
+           ",\"last_line\":%" PRIu32 ",\"last_tick_in_line\":%" PRIu32
+           ",\"sleep_ticks\":%" PRIu64 ",\"expected_sleep_ticks\":%" PRIu64
+           ",\"wake_tick\":%" PRIu32 ",\"ticks\":%" PRIu32 "}\n",
+           work.accepted[2],count,work.last_line,work.last_tick_in_line,
+           work.sleep_ticks,expected_sleep,wake_tick,ticks)>=0 && fflush(stdout)==0);
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
     uint8_t image[65537];
@@ -456,6 +551,7 @@ int main(int argc, char **argv)
     int wrong_smpc_pixel=argc==3 && strcmp(argv[2],"--wrong-smpc-pixel")==0;
     int no_smpc_input=argc==3 && strcmp(argv[2],"--no-smpc-input")==0;
     if (argc==2 && strcmp(argv[1],"--profile6-state")==0) return profile6_state()?0:1;
+    if (argc==2 && strcmp(argv[1],"--profile6-interrupt-state")==0) return profile6_interrupt_state()?0:1;
     if (argc>=2) fixture=fopen(argv[1],"rb");
     if (fixture) {
         size=fread(image,1,sizeof(image),fixture);
