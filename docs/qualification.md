@@ -1942,11 +1942,11 @@ full-frame stop tick. Compiled source mutation stays Phase 27 QUAL-02.
 
 | Mode | Result | Selected tests | Total wall | CTest wall | Configure / build | Host load before → after | Parallel |
 | ---- | ------ | -------------- | ---------- | ---------- | ----------------- | ------------------------ | -------- |
-| `./scripts/check.sh --headless` | pass, non-canonical | 44 | 6.062 s | 4.977 s | 0.198 / 0.851 s | 2.48 → 2.76 | 4 |
+| `./scripts/check.sh --headless` | pass, non-canonical | 44 | 5.838 s | 4.812 s | 0.194 / 0.795 s | 2.04 → 2.52 | 4 |
 
 Each mode ran once, in the foreground, on 18 CPUs. The record is
 `build/headless/headless-evidence.json`; the slowest test was
-`original_graphics_game_contract` at 3.487 s. Not run, by name:
+`original_graphics_game_contract` at 3.468 s. Not run, by name:
 `appkit_audio_smoke`, `appkit_background_smoke`, `installed_audio_contract`,
 `installed_consumer`, `installed_copy_contract`, `installed_graphics_contract`
 and `original_game_contract`. The 44-test count holds, and the 300 s headless and
