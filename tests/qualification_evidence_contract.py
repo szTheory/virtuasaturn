@@ -1416,6 +1416,12 @@ class Profile6PublicEvidence(unittest.TestCase):
         self.assertEqual(len(calls),1)
         guards=[a for a in ancestors(calls[0]) if isinstance(a,ast.If) and no_native(a.test)]
         self.assertTrue(guards and all(in_body(calls[0],a) for a in guards))
+        # The one probe call launches the fixed --profile6-state argv, and no other call site
+        # names that flag, so a second unguarded launch cannot hide behind a different label.
+        self.assertEqual(inspect.getsource(installed.main).count('"--profile6-state"'),1)
+        argv=calls[0].args[1]
+        self.assertIsInstance(argv,ast.BinOp)
+        self.assertEqual([e.value for e in argv.right.elts],["--profile6-state"])
         writes=[node for node in ast.walk(tree) if isinstance(node,ast.Subscript) and
                 isinstance(node.value,ast.Name) and node.value.id=="report" and
                 isinstance(node.slice,ast.Constant) and node.slice.value=="profile6_public"]

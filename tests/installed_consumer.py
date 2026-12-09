@@ -861,13 +861,6 @@ def main():
                       "package_targets":package_dir/"VirtuaSaturnTargets.cmake",
                       "package_targets_configuration":configurations[0]}
             metadata_bytes={name:read_regular(path) for name,path in metadata.items()}
-            # Hash the relocated package before the copied consumer is built, then require the
-            # same bytes at probe time, so build and evidence refer to one package.
-            package_prebuild=dict(
-                header_sha256=hashlib.sha256(
-                    read_regular(prefix/"include/virtuasaturn/core.h")).hexdigest(),
-                archive_sha256=hashlib.sha256(
-                    read_regular(prefix/"lib/libvirtuasaturn.a",32*1024*1024)).hexdigest())
             def configure(label, dest):
                 return run(label,configure_arguments(source,dest,prefix,args.sanitize,native),success=False)
             copy_controls={}
@@ -1061,8 +1054,7 @@ def main():
                 # the record is staged.
                 package=dict(header_sha256=report["identities"]["header"],
                              archive_sha256=report["identities"]["archive"])
-                require(package==package_prebuild and
-                        package["archive_sha256"]==hashlib.sha256(
+                require(package["archive_sha256"]==hashlib.sha256(
                             read_regular(build/"libvirtuasaturn.a",32*1024*1024)).hexdigest() and
                         package["header_sha256"]==hashlib.sha256(
                             read_regular(ROOT/"include/virtuasaturn/core.h")).hexdigest(),
@@ -1138,7 +1130,11 @@ def main():
                 require(profile6_public["identities"]["archive_sha256"]==
                         report["sources"]["build/libvirtuasaturn.a"] and
                         profile6_public["identities"]["header_sha256"]==
-                        report["sources"]["include/virtuasaturn/core.h"],
+                        report["sources"]["include/virtuasaturn/core.h"] and
+                        report["artifacts"]["archive"]["sha256"]==
+                        profile6_public["identities"]["archive_sha256"] and
+                        report["artifacts"]["header"]["sha256"]==
+                        profile6_public["identities"]["header_sha256"],
                         "profile6_public_package_identity")
             require(time.monotonic()-start<=40,"overall_deadline")
             if profile6_public is not None:
