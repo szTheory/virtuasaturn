@@ -1,19 +1,18 @@
 ---
 gsd_state_version: "1.0"
 milestone: v1.5
-milestone_name: Interrupts and synthetic raster (in progress)
 status: Awaiting next milestone
-stopped_at: Phase 27 complete — all phases complete
-last_updated: "2026-12-09T14:56:46.106Z"
+stopped_at: context exhaustion at 75% (2026-12-09)
+last_updated: "2026-12-09T14:59:38.356Z"
 last_activity: 2026-12-09
 last_activity_desc: Milestone v1.5 completed and archived
-state_head: cd7a87f41aa331e307faa8d219748972f98f6e77
+state_head: 14949fcf46895e7134cf1430918a8a3ad9a21912
 progress:
-  total_phases: 4
+  total_phases: 0
   completed_phases: 4
   total_plans: 13
   completed_plans: 13
-  percent: 100
+milestone_name: Interrupts and synthetic raster (in progress)
 current_phase: 27
 ---
 
@@ -60,8 +59,8 @@ Run `/gsd-plan-phase 24` to plan Phase 24 (raster and SCU registers), then execu
 
 ## Session Continuity
 
-**Last session:** 2026-12-09T13:50:49.697Z
-**Stopped at:** Phase 27 complete — all phases complete
+**Last session:** 2026-12-09T14:59:38.341Z
+**Stopped at:** context exhaustion at 75% (2026-12-09)
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.

@@ -276,6 +276,12 @@ Claude with the adaptive profile: light Haiku 5.5 at xhigh effort, standard
 Sonnet 5.5 at medium, heavy Sonnet 5.5 at high. The pilot's per-agent model and
 effort overrides are removed. `.planning/config.json` holds the live routing.
 
+**Current direction — owner instruction 2026-12-04:** Use the Codex runtime for
+OpenGSD until the owner switches runtimes again. Keep the adaptive profile and
+route the tiers as follows: light and standard use `gpt-6-luna`; heavy uses
+`gpt-6.2-sol`. Effort is xhigh for light and standard, and high for heavy.
+`.planning/config.json` is the live routing source of truth.
+
 Automate useful component, seam, integration, end-to-end and smoke checks as early
 as practical. Aim to require no human UAT for behavior that automation can observe
 reliably. Exercise real public/native/package/installed-consumer paths as they

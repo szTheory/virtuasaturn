@@ -70,7 +70,7 @@
     "source_grounding": true,
     "source_grounding_authority": "grep"
   },
-  "mode": "yolo",
+  "mode": "interactive",
   "preferences": {
     "vendor_philosophy": "opinionated",
     "research_with_subagents": true,
@@ -91,17 +91,18 @@
   },
   "effort": {
     "routing_tier_defaults": {
-      "light": "xhigh",
+      "light": "low",
       "standard": "medium",
       "heavy": "high"
-    }
+    },
+    "default": "medium"
   },
   "resolve_model_ids": false,
   "model_profile_overrides": {
     "claude": {
-      "opus": "sonnet",
+      "haiku": "haiku",
       "sonnet": "sonnet",
-      "haiku": "haiku"
+      "opus": "opus"
     },
     "codex": {
       "opus": "gpt-6.2-sol",

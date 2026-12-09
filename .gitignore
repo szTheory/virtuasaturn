@@ -5,3 +5,9 @@ build/
 .planning/research/.cache/
 .planning/milestone.lock
 .planning/state.json
+
+# Local tool and OS noise
+.DS_Store
+__pycache__/
+*.pyc
+.playwright-mcp/
