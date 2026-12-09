@@ -24,7 +24,7 @@ All v1.5 evidence is headless and non-canonical. Native/AppKit authority was dec
 
 - [x] **INT-01**: An interrupt is accepted only if its level exceeds SR I3-I0; the frame pushes SR then PC (PC at SP, SR at SP+4, SP -= 8), sets I3-I0 to the accepted level, and jumps to `VBR + 4n` without a delay slot; RTE resumes the exact saved PC.
 - [x] **INT-02**: No interrupt is accepted in the delay slot of a delayed branch, nor immediately after LDC/LDC.L/STC/STC.L/LDS/LDS.L/STS/STS.L; a not-taken BT/S or BF/S has no delay slot in this model but still inhibits the following instruction; the next eligible instruction accepts.
-- [ ] **INT-03**: The wake predicate returns the highest level of a source pending now or able to occur later this frame above the mask; with mask 15 it returns 0 and sleep is terminal; with mask 0 the raster advances and the CPU wakes at the next source; the saved PC is the instruction after SLEEP; a masked source does not wake.
+- [x] **INT-03**: The wake predicate returns the highest level of a source pending now or able to occur later this frame above the mask; with mask 15 it returns 0 and sleep is terminal; with mask 0 the raster advances and the CPU wakes at the next source; the saved PC is the instruction after SLEEP; a masked source does not wake.
 - [x] **INT-04**: Acceptance costs one tick and zero instructions, wake adds zero ticks, and clearing the accepted IST bit prevents handler re-entry on RTE.
 
 ### Invariance and qualification
@@ -69,7 +69,7 @@ All v1.5 evidence is headless and non-canonical. Native/AppKit authority was dec
 | SCU-03 | Phase 24 | Complete |
 | INT-01 | Phase 25 | Complete |
 | INT-02 | Phase 25 | Complete |
-| INT-03 | Phase 26 | Pending |
+| INT-03 | Phase 26 | Complete |
 | INT-04 | Phase 25 | Complete |
 | PART-01 | Phase 26 | Pending |
 | QUAL-01 | Phase 27 | Pending |

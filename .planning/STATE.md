@@ -5,16 +5,16 @@ milestone_name: Interrupts and synthetic raster (in progress)
 current_phase: 26
 current_phase_name: Wake and terminal policy
 status: executing
-stopped_at: Completed 26-01-PLAN.md
-last_updated: "2026-12-09T09:38:52.161Z"
+stopped_at: Completed 26-02-PLAN.md
+last_updated: "2026-12-09T09:45:11.489Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 26 execution started
-state_head: 9db0a786a47df19190446f4d7de8acd9b517fb91
+state_head: 2aa5b885cb9f7537195817d0b6b934f513b97079
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 9
-  completed_plans: 7
+  completed_plans: 8
   percent: 50
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-08), [roadmap](ROADMAP.md), [archi
 ## Current Position
 
 Phase: 26 (Wake and terminal policy) — EXECUTING
-Plan: 2 of 3
+Plan: 3 of 3
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 26 execution started
 
@@ -62,8 +62,8 @@ Run `/gsd-plan-phase 24` to plan Phase 24 (raster and SCU registers), then execu
 
 ## Session Continuity
 
-**Last session:** 2026-12-09T09:38:52.070Z
-**Stopped at:** Completed 26-01-PLAN.md
+**Last session:** 2026-12-09T09:45:11.398Z
+**Stopped at:** Completed 26-02-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -143,6 +143,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 25 P02 | 2min | 2 tasks | 1 files |
 | Phase 25 P03 | 3min | 2 tasks | 3 files |
 | Phase 26 P01 | 8min | 2 tasks | 4 files |
+| Phase 26-wake-and-terminal-policy P02 | 15min | 2 tasks | 6 files |
 
 ## Decisions
 
@@ -274,6 +275,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 - [Phase 26]: 26-01: vs_scu_wakeable_level returns the highest level (12-15) of a source pending now or able to occur later this frame, unmasked and above SR I3-I0; 0 means terminal, so mask 15 never wakes.
 - [Phase 26]: 26-01: reachability is phase-scoped — VBlank-IN before 229376, VBlank-OUT always at the closing boundary, HBlank-IN while remaining > 0 (last at 269056), Timer 0 while TENB and T0C is 0 or counter < T0C <= counter + remaining.
 - [Phase 26]: 26-01: terminal_waiting keeps its signature; profile 6 passes the wakeable level at both call sites, profiles 1-5 and the shared diagnostic keep 0, so no non-profile-6 SCU is read.
+- [Phase 26-wake-and-terminal-policy]: vs_sh2_enter_interrupt keeps its waiting refusal via a shared helper with allow_waiting=0; vs_sh2_wake_interrupt passes 1 and clears waiting_for_interrupt only on VS_SH2_INTERRUPT_ENTERED
+- [Phase 26-wake-and-terminal-policy]: deliver_profile6_interrupt selects a pending source then branches to the wake variant for a waiting CPU; vs_scu_accept runs only on ENTERED
+- [Phase 26-wake-and-terminal-policy]: sleep_ticks increments only when was_waiting && !accepted_tick, so the SLEEP tick and the wake entry tick are excluded and consumed = instruction + accepted entry + sleep
 
 ### Blockers
 None
