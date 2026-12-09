@@ -162,8 +162,9 @@ typedef enum {
     VS_PROFILE_DIRECT_LOAD = 3,
     VS_PROFILE_DIRECT_LOAD_GRAPHICS = 4,
     VS_PROFILE_DIRECT_LOAD_AUDIO = 5,
-    /* Provisional: built on profile 4 (graphics, no audio); interrupts and
-     * timing are unavailable and the hardware is unqualified. */
+    /* Provisional: built on profile 4 (graphics, no audio); modeled synthetic
+     * interrupts are available, hardware timing is unavailable and the hardware
+     * is unqualified. */
     VS_PROFILE_DIRECT_LOAD_SH2 = 6
 } vs_profile_id;
 
@@ -242,7 +243,7 @@ typedef struct {
 
 typedef struct {
     uint64_t raised[4];    /* V-Blank-IN, V-Blank-OUT, H-Blank-IN, Timer 0 */
-    uint64_t accepted[4];  /* zero until Phase 25 */
+    uint64_t accepted[4];  /* accepted per source (Phase 25+) */
     uint64_t sleep_ticks;  /* ticks spent waiting */
     uint32_t last_line;
     uint32_t last_tick_in_line;

@@ -1148,6 +1148,16 @@ static int scu_wakeable_predicate_case(void)
                      UINT32_C(1), UINT32_C(1), UINT32_C(0));
     CHECK(vs_scu_wakeable_level(&s, UINT32_C(0)) == UINT32_C(12));
 
+    /* T0C == 0 fires at the VBlank-OUT boundary: wakeable with TENB on. */
+    scu_wakeable_set(&s, UINT32_C(0), UINT32_C(0x0000BFF7), UINT32_C(0),
+                     UINT32_C(0), UINT32_C(1), UINT32_C(0));
+    CHECK(vs_scu_wakeable_level(&s, UINT32_C(0)) == UINT32_C(12));
+
+    /* The upper reachable bound T0C == counter + remaining (263 at phase 0). */
+    scu_wakeable_set(&s, UINT32_C(0), UINT32_C(0x0000BFF7), UINT32_C(0),
+                     UINT32_C(263), UINT32_C(1), UINT32_C(0));
+    CHECK(vs_scu_wakeable_level(&s, UINT32_C(0)) == UINT32_C(12));
+
     /* T0C 264 is beyond counter + remaining (263) and unreachable. */
     scu_wakeable_set(&s, UINT32_C(0), UINT32_C(0x0000BFF7), UINT32_C(0),
                      UINT32_C(264), UINT32_C(1), UINT32_C(0));
@@ -1615,6 +1625,7 @@ static int scu_partition_case(void)
             CHECK(last.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
             CHECK(last.fault_kind == VS_GUEST_FAULT_NONE);
             CHECK(instance->diagnostic_ticks > UINT64_C(269056)); /* after last HBlank */
+            CHECK(instance->diagnostic_ticks == UINT64_C(269066)); /* exact terminal tick */
             scu_partition_capture(instance, &last, &snapshot);
             /* One wake per HBlank across the frame: 263 lines. */
             CHECK(snapshot.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(263));

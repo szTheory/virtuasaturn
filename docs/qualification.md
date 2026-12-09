@@ -1901,7 +1901,9 @@ unchanged, and profile 6 keeps the one-way name `direct-load-sh2-provisional`,
   costs one synthetic tick and zero instructions, clears
   `waiting_for_interrupt` only on a successful entry, saves the instruction
   after `SLEEP` at SP and SR at SP+4, and enters `VBR + 4n` with no delay slot.
-  A faulted or refused entry preserves the sleep state and the pending IST bit.
+  A faulted or refused entry preserves the sleep state and the pending IST bit
+  (source-verified in the shared entry helper; the contract exercises the seam
+  refusal rather than a forced wake fault).
 - **Sleep accounting (INT-03).** `sleep_ticks` counts only ticks spent waiting:
   the `SLEEP`-executing tick and the accepted wake-entry tick are excluded, so
   consumed ticks equal instruction ticks plus accepted entry ticks plus sleep

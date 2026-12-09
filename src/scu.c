@@ -184,8 +184,9 @@ uint32_t vs_scu_wakeable_level(const vs_scu *s, uint32_t sr_level)
     if (p < VS_SCU_HBLANK_TICK) {
         hblanks_done = 0U;
     } else {
+        /* last_line <= 262 and last_tick_in_line <= 1023, so hblanks_done
+         * is at most 263 and remaining never underflows. */
         hblanks_done = (p - VS_SCU_HBLANK_TICK) / VS_SCU_TICKS_PER_LINE + 1U;
-        if (hblanks_done > VS_SCU_FRAME_LINES) hblanks_done = VS_SCU_FRAME_LINES;
     }
     remaining = VS_SCU_FRAME_LINES - hblanks_done; /* HBlanks strictly after p */
 
