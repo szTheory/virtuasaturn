@@ -1,5 +1,6 @@
 /* Original local diagnostic. Recipe/oracles: docs/qualification.md. */
 #include <virtuasaturn/core.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -384,6 +385,43 @@ static int profile6(void)
           !g.interrupts_available && !g.hardware_timing_qualified);
     return 1;
 }
+static int profile6_state(void)
+{
+    /* Original guest: MOV #0x12,R0; MOV #0x34,R1; BRA slot; ADD #1,R1; NOP; SLEEP. */
+    static const uint16_t guest[]={0xe012,0xe134,0xa000,0x7101,0x0009,0x001b};
+    const uint32_t base=VS_DIRECT_LOAD_DEFAULT_ADDRESS;
+    uint8_t image[sizeof guest*2];
+    vs_instance *m=NULL;
+    vs_cpu_state branch,slot,final;
+    vs_advance_result r;
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2,&m)==VS_OK);
+    for(size_t i=0;i<sizeof guest/sizeof guest[0];++i) put16(image+2*i,guest[i]);
+    CHECK(vs_instance_load_direct(m,image,sizeof image,base,base)==VS_OK);
+    CHECK(vs_instance_advance(m,3,&r)==VS_OK && r.consumed_ticks==3 &&
+          r.stop_reason==VS_ADVANCE_STOP_BUDGET_EXHAUSTED && r.fault_kind==VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_get_cpu_state(m,&branch)==VS_OK);
+    CHECK(branch.registers[0]==0x12 && branch.pc==base+6 &&
+          branch.delay_pending==1 && branch.delay_target==base+8);
+    CHECK(vs_instance_advance(m,1,&r)==VS_OK && r.consumed_ticks==1);
+    CHECK(vs_instance_get_cpu_state(m,&slot)==VS_OK);
+    CHECK(slot.registers[1]==0x35 && slot.pc==base+8 &&
+          slot.delay_pending==0 && slot.delay_target==0);
+    CHECK(vs_instance_advance(m,8,&r)==VS_OK && r.consumed_ticks==2 && r.total_ticks==6 &&
+          r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT && r.fault_kind==VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_get_cpu_state(m,&final)==VS_OK);
+    CHECK(final.registers[1]==0x35 && final.registers[15]==VS_DIRECT_LOAD_STACK_TOP &&
+          final.pc==base+12 && final.delay_pending==0);
+    CHECK(vs_instance_destroy(&m)==VS_OK);
+    printf("{\"status\":\"pass\",\"component\":\"profile6-public-state\",\"pending\":{\"pc\":%" PRIu32
+           ",\"r0\":%" PRIu32 ",\"target\":%" PRIu32 ",\"delay_pending\":%" PRIu32
+           "},\"slot\":{\"r1\":%" PRIu32 ",\"pc\":%" PRIu32 ",\"delay_pending\":%" PRIu32
+           "},\"final\":{\"stop\":\"waiting_for_interrupt\",\"ticks\":%" PRIu64 ",\"r1\":%" PRIu32
+           ",\"stack\":%" PRIu32 "}}\n",
+           branch.pc,branch.registers[0],branch.delay_target,branch.delay_pending,
+           slot.registers[1],slot.pc,slot.delay_pending,
+           r.total_ticks,final.registers[1],final.registers[15]);
+    return 1;
+}
 int main(int argc, char **argv)
 {
     uint8_t image[65537];
@@ -394,6 +432,7 @@ int main(int argc, char **argv)
     int wrong_smpc_report=argc==3 && strcmp(argv[2],"--wrong-smpc-report")==0;
     int wrong_smpc_pixel=argc==3 && strcmp(argv[2],"--wrong-smpc-pixel")==0;
     int no_smpc_input=argc==3 && strcmp(argv[2],"--no-smpc-input")==0;
+    if (argc==2 && strcmp(argv[1],"--profile6-state")==0) return profile6_state()?0:1;
     if (argc>=2) fixture=fopen(argv[1],"rb");
     if (fixture) {
         size=fread(image,1,sizeof(image),fixture);
