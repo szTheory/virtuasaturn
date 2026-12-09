@@ -86,7 +86,7 @@ Plans:
   1. The wake predicate returns the highest level of a source pending now or able to occur later this frame above the mask; with mask 15 it returns 0 and sleep is terminal, with mask 0 the raster advances and the CPU wakes at the next source, the saved PC is the instruction after SLEEP, and a masked source does not wake.
   2. The `terminal_waiting` change lands behind a mid-phase gate: profiles 1-5 digests byte-match v1.4 and the existing profile-6 sleep tests pass before any wake path is enabled.
   3. Schedules of 1, 17, 211, 997 and 4096 ticks with cuts at event ticks, branch/slot, post-LDC, entry, sleep and RTE produce identical CPU, RAM, IST, IMS, T0C, counter, count and stop state.
-**Plans**: 2/3 plans executed
+**Plans**: 3/3 plans executed
 Plans:
 **Wave 1**
 - [x] 26-01-PLAN.md — Frame-scoped wake predicate (`vs_scu_wakeable_level`) and the terminal-policy call-site change behind the mid-phase gate (INT-03)
@@ -95,7 +95,7 @@ Plans:
 - [x] 26-02-PLAN.md — Wake-capable entry (`vs_sh2_wake_interrupt`) and disjoint `sleep_ticks` accounting (INT-03)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 26-03-PLAN.md — Partition-invariance case, API/qualification docs and the preservation invariant (PART-01)
+- [x] 26-03-PLAN.md — Partition-invariance case, API/qualification docs and the preservation invariant (PART-01)
 **Security audit**: ASVS L1 review of the SLEEP/wake predicate and the `terminal_waiting` change (its cross-profile reach into profiles 1-6); no open high finding.
 
 ### Phase 27: Proof and closure
@@ -139,7 +139,7 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 |-------|----------------|--------|-----------|
 | 24. Raster and SCU registers | 3/3 | Complete    | 2026-12-09 |
 | 25. Acceptance and frame | 3/3 | Complete    | 2026-12-09 |
-| 26. Wake and terminal policy | 2/3 | In Progress | - |
+| 26. Wake and terminal policy | 3/3 | In Progress | - |
 | 27. Proof and closure | — | Not started | - |
 
 **Coverage:** 16/16 v1.5 requirements mapped across Phases 24–27.

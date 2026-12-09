@@ -29,7 +29,7 @@ All v1.5 evidence is headless and non-canonical. Native/AppKit authority was dec
 
 ### Invariance and qualification
 
-- [ ] **PART-01**: Schedules of 1, 17, 211, 997 and 4096 ticks with cuts at event ticks, branch/slot, post-LDC, entry, sleep and RTE produce identical CPU, RAM, IST, IMS, T0C, counter, count and stop state.
+- [x] **PART-01**: Schedules of 1, 17, 211, 997 and 4096 ticks with cuts at event ticks, branch/slot, post-LDC, entry, sleep and RTE produce identical CPU, RAM, IST, IMS, T0C, counter, count and stop state.
 - [ ] **QUAL-01**: Profiles 1-5 digests and the profile-6 exception words are byte-identical to v1.4; the installed profile-6 public observation is unchanged; its bound header and archive identities are re-recorded because the public header and archive change.
 - [ ] **QUAL-02**: Each required mutant fails its owning test: wrong vector, inverted mask, accept in slot, missing inhibit, T0C off by one, no wake, no IST clear, wrong HBlank count, clear-all-IST-bits, masked event dropped, same-tick order reversed and clear-only-on-mask-change; a simultaneous-source test shows HBlank accepted while Timer 0 remains pending.
 - [ ] **QUAL-03**: Five-guest throughput is measured before and after on the final source with identical output digests; no speed claim is made.
@@ -71,7 +71,7 @@ All v1.5 evidence is headless and non-canonical. Native/AppKit authority was dec
 | INT-02 | Phase 25 | Complete |
 | INT-03 | Phase 26 | Complete |
 | INT-04 | Phase 25 | Complete |
-| PART-01 | Phase 26 | Pending |
+| PART-01 | Phase 26 | Complete |
 | QUAL-01 | Phase 27 | Pending |
 | QUAL-02 | Phase 27 | Pending |
 | QUAL-03 | Phase 27 | Pending |

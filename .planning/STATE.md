@@ -4,17 +4,17 @@ milestone: v1.5
 milestone_name: Interrupts and synthetic raster (in progress)
 current_phase: 26
 current_phase_name: Wake and terminal policy
-status: executing
-stopped_at: Completed 26-02-PLAN.md
-last_updated: "2026-12-09T09:45:11.489Z"
+status: verifying
+stopped_at: Completed 26-03-PLAN.md
+last_updated: "2026-12-09T09:55:42.059Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 26 execution started
-state_head: 2aa5b885cb9f7537195817d0b6b934f513b97079
+state_head: a42b7f640e74b299a972714bf9c03524d9ba620c
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 9
-  completed_plans: 8
+  completed_plans: 9
   percent: 50
 ---
 
@@ -31,7 +31,7 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-08), [roadmap](ROADMAP.md), [archi
 
 Phase: 26 (Wake and terminal policy) — EXECUTING
 Plan: 3 of 3
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-09 — Phase 26 execution started
 
 
@@ -62,8 +62,8 @@ Run `/gsd-plan-phase 24` to plan Phase 24 (raster and SCU registers), then execu
 
 ## Session Continuity
 
-**Last session:** 2026-12-09T09:45:11.398Z
-**Stopped at:** Completed 26-02-PLAN.md
+**Last session:** 2026-12-09T09:55:41.965Z
+**Stopped at:** Completed 26-03-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -144,6 +144,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 25 P03 | 3min | 2 tasks | 3 files |
 | Phase 26 P01 | 8min | 2 tasks | 4 files |
 | Phase 26-wake-and-terminal-policy P02 | 15min | 2 tasks | 6 files |
+| Phase 26 P03 | 5min | 2 tasks | 3 files |
 
 ## Decisions
 
@@ -278,6 +279,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 - [Phase 26-wake-and-terminal-policy]: vs_sh2_enter_interrupt keeps its waiting refusal via a shared helper with allow_waiting=0; vs_sh2_wake_interrupt passes 1 and clears waiting_for_interrupt only on VS_SH2_INTERRUPT_ENTERED
 - [Phase 26-wake-and-terminal-policy]: deliver_profile6_interrupt selects a pending source then branches to the wake variant for a waiting CPU; vs_scu_accept runs only on ENTERED
 - [Phase 26-wake-and-terminal-policy]: sleep_ticks increments only when was_waiting && !accepted_tick, so the SLEEP tick and the wake entry tick are excluded and consumed = instruction + accepted entry + sleep
+- [Phase 26]: PART-01 is pinned by scu_partition_case comparing cumulative CPU/WorkRAM/SCU/total/stop state across schedules 1/17/211/997/4096 with forced event/entry/RTE/post-LDC/branch/slot cuts, plus a full-frame 997/4096 sub-case that stops WAITING at the same tick.
+- [Phase 26]: The partition case reuses the 26-02 scu_make_sleep_instance helper (VBR 0x06000000) because the plan's VBR 0x06002000 puts vector 0x42's slot at the asserted handler PC 0x06002108.
 
 ### Blockers
 None
