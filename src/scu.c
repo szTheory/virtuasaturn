@@ -166,3 +166,57 @@ int vs_scu_select_source(const vs_scu *s, uint32_t sr_level, uint32_t *out_sourc
     }
     return 0;
 }
+
+/* [I] Frame-scoped wake predicate: the highest level (12-15) of a source that
+ * is pending now or can still occur later this frame, unmasked and above SR
+ * I3-I0; 0 means no such source, so a waiting CPU is terminal. The phase is
+ * that of the last processed tick, so "later" is strictly after it: VBlank-IN
+ * only before line 224, VBlank-OUT always at the closing frame boundary,
+ * HBlank-IN while an HBlank tick remains, and Timer 0 while TENB is set and
+ * T0C is zero or still reachable from the counter within the remaining
+ * HBlanks. Pure read; mutates nothing. */
+uint32_t vs_scu_wakeable_level(const vs_scu *s, uint32_t sr_level)
+{
+    uint32_t p, hblanks_done, remaining;
+
+    if (s == NULL) return 0U;
+    p = s->last_line * VS_SCU_TICKS_PER_LINE + s->last_tick_in_line;
+    if (p < VS_SCU_HBLANK_TICK) {
+        hblanks_done = 0U;
+    } else {
+        hblanks_done = (p - VS_SCU_HBLANK_TICK) / VS_SCU_TICKS_PER_LINE + 1U;
+        if (hblanks_done > VS_SCU_FRAME_LINES) hblanks_done = VS_SCU_FRAME_LINES;
+    }
+    remaining = VS_SCU_FRAME_LINES - hblanks_done; /* HBlanks strictly after p */
+
+    for (uint32_t i = 0; i < 4U; ++i) {
+        const uint32_t level = UINT32_C(15) - i;
+        int pending, later;
+
+        if ((s->ims & (UINT32_C(1) << i)) != 0U) continue; /* 1 = masked */
+        if (level <= sr_level) continue;                    /* not above SR */
+        pending = (s->ist & (UINT32_C(1) << i)) != 0U;
+        switch (i) {
+        case VS_SCU_SOURCE_VBLANK_IN: /* line 224 tick 0 */
+            later = p < VS_SCU_VBLANK_IN_LINE * VS_SCU_TICKS_PER_LINE;
+            break;
+        case VS_SCU_SOURCE_VBLANK_OUT: /* closing frame boundary */
+            later = 1;
+            break;
+        case VS_SCU_SOURCE_HBLANK_IN: /* line tick 768 */
+            later = remaining > 0U;
+            break;
+        case VS_SCU_SOURCE_TIMER0: /* T0C equality; TENB gates */
+            later = (s->t1md & UINT32_C(1)) != 0U &&
+                    (s->t0c == 0U ||
+                     (s->t0c > s->timer0_counter &&
+                      s->t0c <= s->timer0_counter + remaining));
+            break;
+        default:
+            later = 0;
+            break;
+        }
+        if (pending || later) return level; /* i ascending = highest first */
+    }
+    return 0U;
+}

@@ -64,4 +64,9 @@ void vs_scu_accept(vs_scu *s, uint32_t source_index);
  * stores the source index, or returns 0 when no source is eligible. */
 int vs_scu_select_source(const vs_scu *s, uint32_t sr_level, uint32_t *out_source_index);
 
+/* Frame-scoped wake predicate: the highest level (12-15) of a source pending
+ * now or able to occur later this frame, unmasked and above sr_level; 0 means
+ * terminal. Pure read of device state; called only for profile 6. */
+uint32_t vs_scu_wakeable_level(const vs_scu *s, uint32_t sr_level);
+
 #endif

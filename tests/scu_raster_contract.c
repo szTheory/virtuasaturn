@@ -1088,6 +1088,84 @@ static int scu_notaken_conditional_case(void)
     return 1;
 }
 
+/* Frame-scoped wake predicate: mask 15 is terminal at every phase; mask 0
+ * returns the highest source pending now or reachable later this frame; a
+ * masked source, VBlank-IN after line 224, the last HBlank and an unreachable
+ * or disabled Timer 0 all fail to wake. Uses a fresh stack vs_scu, not an
+ * instance, because the predicate is a pure read. */
+static void scu_wakeable_set(vs_scu *s, uint32_t phase, uint32_t ims, uint32_t ist,
+                             uint32_t t0c, uint32_t t1md, uint32_t counter)
+{
+    (void)memset(s, 0, sizeof *s);
+    s->last_line = phase / VS_SCU_TICKS_PER_LINE;
+    s->last_tick_in_line = phase % VS_SCU_TICKS_PER_LINE;
+    s->ims = ims;
+    s->ist = ist;
+    s->t0c = t0c;
+    s->t1md = t1md;
+    s->timer0_counter = counter;
+}
+
+static int scu_wakeable_predicate_case(void)
+{
+    static const uint32_t phases[] = {
+        UINT32_C(0), UINT32_C(768), UINT32_C(229376), UINT32_C(229377),
+        UINT32_C(269056), UINT32_C(269057), UINT32_C(269311)
+    };
+    static const uint32_t mask0_expected[] = {
+        UINT32_C(15), UINT32_C(15), UINT32_C(14), UINT32_C(14),
+        UINT32_C(14), UINT32_C(14), UINT32_C(14)
+    };
+    vs_scu s;
+
+    CHECK(vs_scu_wakeable_level(NULL, UINT32_C(0)) == UINT32_C(0));
+    for (size_t i = 0; i < sizeof phases / sizeof phases[0]; ++i) {
+        /* All sources enabled, nothing pending, Timer 0 disabled. */
+        scu_wakeable_set(&s, phases[i], UINT32_C(0x0000BFF0), UINT32_C(0),
+                         UINT32_C(0), UINT32_C(0), UINT32_C(0));
+        CHECK(vs_scu_wakeable_level(&s, UINT32_C(0)) == mask0_expected[i]);
+        CHECK(vs_scu_wakeable_level(&s, UINT32_C(15)) == UINT32_C(0));
+    }
+
+    /* Masked source: VBlank-IN masked at phase 0 falls through to VBlank-OUT. */
+    scu_wakeable_set(&s, UINT32_C(0), UINT32_C(0x0000BFF1), UINT32_C(0),
+                     UINT32_C(0), UINT32_C(0), UINT32_C(0));
+    CHECK(vs_scu_wakeable_level(&s, UINT32_C(0)) == UINT32_C(14));
+
+    /* Pending now beats future: VBlank-IN pending at its own phase. */
+    scu_wakeable_set(&s, UINT32_C(229376), UINT32_C(0x0000BFF0),
+                     UINT32_C(1) << VS_SCU_SOURCE_VBLANK_IN,
+                     UINT32_C(0), UINT32_C(0), UINT32_C(0));
+    CHECK(vs_scu_wakeable_level(&s, UINT32_C(0)) == UINT32_C(15));
+
+    /* Only Timer 0 enabled, TENB off: never wakeable. */
+    scu_wakeable_set(&s, UINT32_C(0), UINT32_C(0x0000BFF7), UINT32_C(0),
+                     UINT32_C(1), UINT32_C(0), UINT32_C(0));
+    CHECK(vs_scu_wakeable_level(&s, UINT32_C(0)) == UINT32_C(0));
+
+    /* Only Timer 0 enabled, TENB on, T0C 1 reachable from counter 0. */
+    scu_wakeable_set(&s, UINT32_C(0), UINT32_C(0x0000BFF7), UINT32_C(0),
+                     UINT32_C(1), UINT32_C(1), UINT32_C(0));
+    CHECK(vs_scu_wakeable_level(&s, UINT32_C(0)) == UINT32_C(12));
+
+    /* T0C 264 is beyond counter + remaining (263) and unreachable. */
+    scu_wakeable_set(&s, UINT32_C(0), UINT32_C(0x0000BFF7), UINT32_C(0),
+                     UINT32_C(264), UINT32_C(1), UINT32_C(0));
+    CHECK(vs_scu_wakeable_level(&s, UINT32_C(0)) == UINT32_C(0));
+
+    /* Mask 0, late frame, only VBlank-OUT enabled: closing boundary is 14. */
+    scu_wakeable_set(&s, UINT32_C(269311), UINT32_C(0x0000BFFD), UINT32_C(0),
+                     UINT32_C(0), UINT32_C(0), UINT32_C(0));
+    CHECK(vs_scu_wakeable_level(&s, UINT32_C(0)) == UINT32_C(14));
+
+    /* Last HBlank phase with only HBlank enabled: no future HBlank remains. */
+    scu_wakeable_set(&s, UINT32_C(269056), UINT32_C(0x0000BFFB), UINT32_C(0),
+                     UINT32_C(0), UINT32_C(0), UINT32_C(0));
+    CHECK(vs_scu_wakeable_level(&s, UINT32_C(0)) == UINT32_C(0));
+
+    return 1;
+}
+
 int main(void)
 {
     if (!scu_raster_case()) return EXIT_FAILURE;
@@ -1108,6 +1186,7 @@ int main(void)
     if (!scu_accounting_ist_case()) return EXIT_FAILURE;
     if (!scu_inhibit_slot_case()) return EXIT_FAILURE;
     if (!scu_notaken_conditional_case()) return EXIT_FAILURE;
+    if (!scu_wakeable_predicate_case()) return EXIT_FAILURE;
     printf("scu_raster_contract: ok\n");
     return EXIT_SUCCESS;
 }
