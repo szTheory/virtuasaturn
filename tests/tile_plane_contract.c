@@ -18,6 +18,7 @@
 #define REG UINT32_C(0x05f80000)
 #define VRAM UINT32_C(0x05e00000)
 #define CRAM UINT32_C(0x25f00000)
+#define RESULT UINT32_C(0x06008000)
 #define FRAME_BYTES ((size_t)320U * (size_t)224U * 2U)
 
 /* MOV.x width codes: the low nibble of 0x2nm0..2 stores and 0x6nm0..2 loads. */
@@ -53,6 +54,18 @@ static size_t store(uint32_t address, uint32_t value, unsigned width)
     return at;
 }
 static void nops(unsigned count) { while (count-- != 0U) emit(0x0009); }
+/* MOV.x @R1,R0 (sign-extending), then MOV.L R0 to RESULT. Returns the word
+ * index of the load. */
+static size_t fetch(uint32_t address, unsigned width)
+{
+    size_t at;
+    literal(1, address);
+    at = cursor;
+    emit((uint16_t)(0x6010U | width));
+    literal(1, RESULT);
+    emit(0x2102);
+    return at;
+}
 /* BRA self plus its delay slot, then the 4-byte aligned literal pool. */
 static size_t finish(void)
 {
@@ -116,17 +129,71 @@ static void write_tile_tuple(void)
 
 /* Drive the VDP1 graphics pipeline to composition with an empty sprite command
  * list (record 0 word 0 = 0x8000 ends the list before any sprite is drawn). */
-static void drive_composition(void)
+static void configure_composition(void)
 {
     store(UINT32_C(0x05c00000), 0x8000, W_WORD); /* empty command list */
     store(UINT32_C(0x05d00006), 0x83e0, W_WORD); /* erase fill (front surface) */
     store(UINT32_C(0x05d00008), 0x0000, W_WORD); /* erase left/top */
     store(UINT32_C(0x05d0000a), 0x0200, W_WORD); /* erase right */
+}
+/* FETCH needs the full 16-word command record (one word per device tick), then
+ * ERASE is 8 pixels; the trigger requires the ERASED job. */
+static void arm_to_erased(void)
+{
     store(UINT32_C(0x05d00004), 0x0001, W_WORD); /* FETCH */
     nops(20U);
     store(UINT32_C(0x05d00002), 0x0002, W_WORD); /* ERASE */
     nops(10U);
+}
+static void trigger_composition(void)
+{
     store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* COMPOSING */
+}
+static void drive_composition(void)
+{
+    configure_composition();
+    arm_to_erased();
+    trigger_composition();
+}
+/* Busy-wait ~72000 ticks (one 3-instruction loop iteration per tick) so a
+ * completed composition reaches CHANGED before the next guest stage. */
+static void composition_wait(void)
+{
+    literal(2, 24000);
+    literal(3, 0);
+    emit(0x72ff); /* ADD #-1,R2 */
+    emit(0x3230); /* CMP/GE R3,R2 */
+    emit(0x8bfc); /* BF back to the ADD */
+}
+
+/* The tested CRAM entry, character 0x100 cell word and PNT cell 16. */
+static void write_tile_scene(void)
+{
+    store(CRAM + 2U, UINT32_C(0x841f), W_WORD); /* CRAM[1]: CC set, dot 1 colour */
+    store(VRAM + 0x2000U, 0x0100, W_WORD);      /* char 0x100 cell word +00H: dot 1 = 1 */
+    store(VRAM + 0x20U, 0x0100, W_WORD);        /* PNT cell 16: palette 0, char 0x100 */
+}
+
+/* The inherited profile-6 bitmap tuple still admits on profile 7 (CHCTLA 0x0032). */
+static void write_bitmap_tuple(void)
+{
+    store(REG + 0x000, 0x8000, W_WORD); /* TVMD */
+    store(REG + 0x00e, 0x0000, W_WORD); /* RAMCTL */
+    store(REG + 0x010, 0x4444, W_WORD); /* CYCA0L: profile-6 bitmap tuple */
+    store(REG + 0x012, 0xffff, W_WORD); /* CYCA0U */
+    store(REG + 0x018, 0xffff, W_WORD); /* CYCB0L */
+    store(REG + 0x01a, 0xffff, W_WORD); /* CYCB0U */
+    store(REG + 0x020, 0x0101, W_WORD); /* BGON: NBG0 + opaque RGB */
+    store(REG + 0x028, 0x0032, W_WORD); /* CHCTLA: 512x256 RGB555 bitmap */
+    store(REG + 0x03c, 0x0000, W_WORD); /* MPOFN */
+    store(REG + 0x070, 0x0000, W_WORD); /* SCXIN0 */
+    store(REG + 0x074, 0x0000, W_WORD); /* SCYIN0 */
+    store(REG + 0x078, 0x0001, W_WORD); /* ZMXIN0 */
+    store(REG + 0x07c, 0x0001, W_WORD); /* ZMYIN0 */
+    store(REG + 0x0f8, 0x0001, W_WORD); /* PRINA */
+    store(REG + 0x0e0, 0x0020, W_WORD); /* SPCTL */
+    store(REG + 0x0f0, 0x0002, W_WORD); /* PRISA */
+    store(REG + 0x0ec, 0x0000, W_WORD); /* CCCTL */
 }
 
 /* Run the loaded guest in bounded chunks until a published frame exists. */
@@ -164,9 +231,7 @@ static int check_literal_pixel(void)
     CHECK(vs_instance_create(TILE, &m) == VS_OK);
     begin();
     write_tile_tuple();
-    store(CRAM + 2U, cram_stored, W_WORD); /* CRAM[1]: palette 0, dot 1 */
-    store(VRAM + 0x2000U, 0x0100, W_WORD); /* char 0x100 cell word +00H: dot 1 = 1 */
-    store(VRAM + 0x20U, 0x0100, W_WORD);   /* PNT cell 16: palette 0, char 0x100 */
+    write_tile_scene();
     drive_composition();
     CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
     CHECK(run_to_frame(m, pixels, &info));
@@ -182,8 +247,199 @@ static int check_literal_pixel(void)
     return ok;
 }
 
+/* Advance in bounded chunks until the run stops for any reason other than a
+ * full budget; returns 1 when it stopped. */
+static int run_to_stop(vs_instance *m, vs_advance_result *r, unsigned max_calls)
+{
+    for (unsigned call = 0; call < max_calls; ++call) {
+        if (vs_instance_advance(m, 4096, r) != VS_OK) return 0;
+        if (r->stop_reason != VS_ADVANCE_STOP_BUDGET_EXHAUSTED) return 1;
+    }
+    return 0;
+}
+
+/* Capture the deterministic frame A produced by the tile tuple and scene. */
+static int capture_tile_reference(uint8_t *out)
+{
+    vs_instance *m = NULL;
+    vs_video_frame_info info;
+    int ok = 0;
+
+    CHECK(vs_instance_create(TILE, &m) == VS_OK);
+    begin();
+    write_tile_tuple();
+    write_tile_scene();
+    drive_composition();
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, out, &info)) {
+        ok = info.frame_id == 1U && frame_word(out, 1U, 0U, 0x041f) &&
+             frame_word(out, 0U, 0U, 0x0000);
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* CHCTLA 0x0032 keeps the inherited bitmap path; the bitmap tuple still admits
+ * and the published pixel is the raw VRAM word (offset 0 for pixel 0,0). */
+static int check_bitmap_path(void)
+{
+    vs_instance *m = NULL;
+    uint8_t *pixels = malloc(FRAME_BYTES);
+    vs_video_frame_info info;
+    int ok = 0;
+
+    CHECK(pixels != NULL);
+    CHECK(vs_instance_create(TILE, &m) == VS_OK);
+    begin();
+    write_bitmap_tuple();
+    store(VRAM, 0x001f, W_WORD);
+    drive_composition();
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    CHECK(run_to_frame(m, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x001f));
+    CHECK(frame_word(pixels, 1U, 0U, 0x0000));
+    ok = 1;
+    (void)vs_instance_destroy(&m);
+    free(pixels);
+    return ok;
+}
+
+/* Any active CHCTLA other than 0x0000 (tile) or 0x0032 (bitmap) faults
+ * GRAPHICS_CONFIGURATION at the FBCR composition trigger before a pixel is
+ * published; no frame is ever exposed. */
+static int check_chctla_refusals(void)
+{
+    static const uint16_t bad[] = {0x0001U, 0x0002U};
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; ++i) {
+        vs_instance *m = NULL;
+        vs_advance_result r;
+        uint8_t *pixels = malloc(FRAME_BYTES);
+        vs_video_frame_info info;
+        int ok = 0;
+
+        CHECK(pixels != NULL);
+        CHECK(vs_instance_create(TILE, &m) == VS_OK);
+        begin();
+        write_tile_tuple();
+        write_tile_scene();
+        store(REG + 0x028, bad[i], W_WORD); /* CHCTLA overwritten to an unadmitted value */
+        drive_composition();
+        CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+        if (run_to_stop(m, &r, 64U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+            r.fault_kind == VS_GUEST_FAULT_GRAPHICS_CONFIGURATION &&
+            r.fault_address == UINT32_C(0x05d00002)) {
+            ok = vs_instance_copy_video_frame(m, pixels, FRAME_BYTES, &info) == VS_NOT_READY;
+        }
+        (void)vs_instance_destroy(&m);
+        free(pixels);
+        if (!ok) return 0;
+    }
+    return 1;
+}
+
+/* After a good frame A, one off-pinned tuple value is committed (mask 0xffff)
+ * and the next FBCR trigger refuses GRAPHICS_CONFIGURATION: composition never
+ * starts, no register beyond the stored offset changes, and the published frame
+ * is frame A byte-for-byte. */
+static int check_tuple_refusals(void)
+{
+    static const struct {
+        uint16_t offset;
+        uint16_t value;
+        int readable;
+    } cases[] = {
+        {0x030U, 0x0000U, 1}, /* PNCN0: one-word bit clear */
+        {0x03aU, 0x0010U, 1}, /* PLSZ: not 1x1 */
+        {0x03cU, 0x0001U, 0}, /* MPOFN: nonzero map base */
+        {0x040U, 0x0001U, 1}, /* MPABN0 */
+        {0x042U, 0x0001U, 1}, /* MPCDN0 */
+        {0x0e4U, 0x0001U, 1}, /* CRAOFA */
+        {0x0f8U, 0x0000U, 1}, /* PRINA */
+        {0x010U, 0x44efU, 0}  /* CYCA0L: 44EF is never a tile fallback */
+    };
+    uint8_t *reference = malloc(FRAME_BYTES);
+    CHECK(reference != NULL);
+    CHECK(capture_tile_reference(reference));
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        vs_instance *m = NULL;
+        vs_advance_result r;
+        vs_graphics_work_info work;
+        uint8_t *pixels = malloc(FRAME_BYTES);
+        uint8_t observed[4] = {0xa5, 0xa5, 0xa5, 0xa5};
+        vs_video_frame_info info;
+        int ok = 0;
+
+        CHECK(pixels != NULL);
+        CHECK(vs_instance_create(TILE, &m) == VS_OK);
+        begin();
+        write_tile_tuple();
+        write_tile_scene();
+        drive_composition();
+        composition_wait(); /* let frame A publish and the job reach CHANGED */
+        store(REG + cases[i].offset, cases[i].value, W_WORD); /* off-pinned value commits */
+        if (cases[i].readable) fetch(REG + cases[i].offset, W_WORD); /* read back into RESULT */
+        arm_to_erased();
+        trigger_composition(); /* refused at admission */
+        CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+        if (run_to_stop(m, &r, 64U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+            r.fault_kind == VS_GUEST_FAULT_GRAPHICS_CONFIGURATION &&
+            r.fault_address == UINT32_C(0x05d00002) &&
+            vs_instance_graphics_work_get(m, &work) == VS_OK &&
+            work.job == VS_GRAPHICS_JOB_ERASED) {
+            if (vs_instance_copy_video_frame(m, pixels, FRAME_BYTES, &info) == VS_OK &&
+                info.frame_id == 1U && memcmp(pixels, reference, FRAME_BYTES) == 0) {
+                ok = 1;
+                if (cases[i].readable) {
+                    ok = vs_instance_read_memory(m, RESULT, observed, 4U) == VS_OK &&
+                         observed[2] == (uint8_t)(cases[i].value >> 8U) &&
+                         observed[3] == (uint8_t)cases[i].value;
+                }
+            }
+        }
+        (void)vs_instance_destroy(&m);
+        free(pixels);
+        if (!ok) {
+            fprintf(stderr, "tile_plane_contract: tuple case %zu off %03x stop %d kind %d addr %08x job %u obs %02x%02x\n",
+                    i, (unsigned)cases[i].offset, (int)r.stop_reason, (int)r.fault_kind,
+                    (unsigned)r.fault_address, (unsigned)work.job, observed[2], observed[3]);
+            free(reference);
+            return 0;
+        }
+    }
+    free(reference);
+    return 1;
+}
+
+/* Profiles 1-6 refuse the five new offsets exactly as today: a PNCN0 store falls
+ * through to DATA_RANGE, never a tile kind (the register window is unchanged). */
+static int check_profiles_refuse_tile_offsets(void)
+{
+    static const vs_profile_id profiles[] = {VS_PROFILE_DIRECT_LOAD,
+                                             VS_PROFILE_DIRECT_LOAD_GRAPHICS,
+                                             VS_PROFILE_DIRECT_LOAD_AUDIO,
+                                             VS_PROFILE_DIRECT_LOAD_SH2};
+    for (size_t i = 0; i < sizeof profiles / sizeof profiles[0]; ++i) {
+        vs_instance *m = NULL;
+        vs_advance_result r;
+        int ok = 0;
+
+        CHECK(vs_instance_create(profiles[i], &m) == VS_OK);
+        begin();
+        store(REG + 0x030, 0x8000, W_WORD); /* PNCN0 */
+        CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+        ok = run_to_stop(m, &r, 8U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+             r.fault_kind == VS_GUEST_FAULT_DATA_RANGE &&
+             r.fault_address == REG + 0x030;
+        (void)vs_instance_destroy(&m);
+        if (!ok) return 0;
+    }
+    return 1;
+}
+
 /* N0ON clear makes the plane transparent. The public loop skips the pre-render
  * when BGON bit 0 is clear, so exercise the sampler's own branch directly. */
+
 static int check_render_transparent(void)
 {
     static vs_vdp2 state;
@@ -208,6 +464,10 @@ int main(void)
     static const check_case cases[] = {
         {"literal_pixel", check_literal_pixel},
         {"render_transparent", check_render_transparent},
+        {"bitmap_path", check_bitmap_path},
+        {"chctla_refusals", check_chctla_refusals},
+        {"tuple_refusals", check_tuple_refusals},
+        {"profiles_refuse_tile_offsets", check_profiles_refuse_tile_offsets},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
