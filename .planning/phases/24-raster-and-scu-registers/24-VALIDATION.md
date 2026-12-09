@@ -39,14 +39,14 @@ created: "2026-12-08"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 24-01-TBD | 01 | 1 | TIM-01 | T-24-01 | Public query refuses null/other profiles and leaves output unchanged | unit | `ctest --test-dir build/headless -R '^scu_raster_contract$' --output-on-failure --no-tests=error` | ❌ W0 | ⬜ pending |
-| 24-01-TBD | 01 | 1 | TIM-02 | T-24-02 | Raster reads are side-effect-free; TVSTAT DISP=0 forces VBLANK=1 | unit | same | ❌ W0 | ⬜ pending |
-| 24-01-TBD | 01 | 1 | TIM-03 | T-24-03 | Timer 0 register writes validate before commit | unit | same | ❌ W0 | ⬜ pending |
-| 24-02-TBD | 02 | 2 | SCU-01 | T-24-04 | Wrong width/address/IST write faults with no partial commit | unit | same | ❌ W0 | ⬜ pending |
-| 24-02-TBD | 02 | 2 | SCU-02 | T-24-05 | IMS write stages and commits atomically at the next tick | unit | same | ❌ W0 | ⬜ pending |
-| 24-02-TBD | 02 | 2 | SCU-03 | T-24-06 | Same-tick HBlank-before-Timer order is observable | unit | same | ❌ W0 | ⬜ pending |
-| 24-03-TBD | 03 | 3 | Metadata | — | `interrupts_available=1`, `hardware_timing_qualified=0`, name unchanged | unit | `ctest --test-dir build/headless -R '^profile6_contract$' --output-on-failure --no-tests=error` | ✅ edit | ⬜ pending |
-| 24-03-TBD | 03 | 3 | Preservation | — | Profiles 1-5 digests and profile-6 exception words byte-identical | regression | `./scripts/check.sh --headless` | ✅ existing | ⬜ pending |
+| 24-01-T1 | 01 | 1 | TIM-02 | T-24-01 | One frame raises 263 HBlank-IN, 1 VBlank-IN at line 224 and 1 VBlank-OUT at the boundary, at literal ticks; TVSTAT bits 3/2 agree; DISP=0 forces VBLANK=1 | unit | `ctest --test-dir build/headless -R '^scu_raster_contract$' --output-on-failure --no-tests=error` | ❌ W0 | ⬜ pending |
+| 24-01-T2 | 01 | 1 | TIM-03 | T-24-02 | Timer 0 raises only at T0C 0/1/2/224/225/263; 264/1023 and TENB=0 never; counter clears at VBlank-OUT | unit | same | ❌ W0 | ⬜ pending |
+| 24-02-T1 | 02 | 2 | TIM-01 | T-24-06 | Public raster/work query refuses null/other profiles and leaves output unchanged | unit | same | ❌ W0 | ⬜ pending |
+| 24-02-T2 | 02 | 2 | SCU-01 | T-24-04 | Wrong width/address/IST write or an unimplemented-bit IMS write faults with no partial commit | unit | same | ❌ W0 | ⬜ pending |
+| 24-03-T1 | 03 | 3 | SCU-02 | T-24-08 | Mask-change clear (ist &= ims) and clear-one-bit acceptance leave a simultaneous pending source pending | unit | same | ❌ W0 | ⬜ pending |
+| 24-03-T2 | 03 | 3 | SCU-03 | T-24-08 | Same-tick HBlank-before-Timer-0 order is observable; IMS write defers to the next tick | unit | same | ❌ W0 | ⬜ pending |
+| 24-03-T3 | 03 | 3 | Metadata | — | `interrupts_available=1`, `hardware_timing_qualified=0`, name unchanged | unit | `ctest --test-dir build/headless -R '^profile6_contract$' --output-on-failure --no-tests=error` | ✅ edit | ⬜ pending |
+| 24-03-T3 | 03 | 3 | Preservation | — | Profiles 1-5 digests and profile-6 exception words byte-identical | regression | `./scripts/check.sh --headless` | ✅ existing | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
