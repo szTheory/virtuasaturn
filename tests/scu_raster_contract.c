@@ -232,6 +232,7 @@ static int scu_raster_query_case(void)
     CHECK(info.vblank_out_line == UINT32_C(262));
     CHECK(info.ticks_per_frame == UINT64_C(269312));
     CHECK(info.time_policy == VS_RASTER_TIME_SYNTHETIC);
+    CHECK(info.source_policy == VS_INTERRUPT_SOURCE_POLICY_HIGHEST_LEVEL_FIXED_ORDER);
     CHECK(info.not_modelled_mask == UINT32_C(0x1f));
     CHECK(info.hardware_timing_qualified == UINT32_C(0));
 

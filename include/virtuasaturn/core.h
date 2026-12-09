@@ -221,6 +221,10 @@ vs_status vs_instance_graphics_work_get(const vs_instance *instance, vs_graphics
  * counters. The raster is a synthetic model, not hardware timing; the
  * not-modelled mask names the sources outside the modeled raster. */
 typedef enum { VS_RASTER_TIME_SYNTHETIC = 0 } vs_raster_time_policy;
+/* Profile 6 source-selection policy: among eligible sources in one tick the
+ * highest interrupt level wins; equal levels fall back to the fixed vector
+ * order V-Blank-IN, V-Blank-OUT, H-Blank-IN, Timer 0. */
+typedef enum { VS_INTERRUPT_SOURCE_POLICY_HIGHEST_LEVEL_FIXED_ORDER = 0 } vs_interrupt_source_policy;
 
 #define VS_RASTER_NOT_MODELLED_SLAVE_CPU  UINT32_C(0x0001)
 #define VS_RASTER_NOT_MODELLED_NMI        UINT32_C(0x0002)
@@ -237,6 +241,7 @@ typedef struct {
     uint32_t vblank_out_line;       /* 262, the anchor line whose end is tick 0 */
     uint64_t ticks_per_frame;       /* 269312 */
     vs_raster_time_policy time_policy;
+    vs_interrupt_source_policy source_policy;
     uint32_t not_modelled_mask;
     uint32_t hardware_timing_qualified; /* 0 */
 } vs_raster_profile_info;

@@ -665,6 +665,7 @@ vs_status vs_raster_profile_get(vs_profile_id profile_id, vs_raster_profile_info
         .vblank_out_line = VS_SCU_VBLANK_OUT_LINE,
         .ticks_per_frame = VS_SCU_TICKS_PER_FRAME,
         .time_policy = VS_RASTER_TIME_SYNTHETIC,
+        .source_policy = VS_INTERRUPT_SOURCE_POLICY_HIGHEST_LEVEL_FIXED_ORDER,
         .not_modelled_mask = VS_RASTER_NOT_MODELLED_SLAVE_CPU |
                              VS_RASTER_NOT_MODELLED_NMI |
                              VS_RASTER_NOT_MODELLED_SMPC |

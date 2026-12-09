@@ -31,6 +31,7 @@ static int p6_metadata(void)
     vs_graphics_profile_info g6, g4;
     vs_video_capability_info v6, v4;
     vs_audio_capability_info a6, a4;
+    vs_raster_profile_info ri;
 
     CHECK(VS_PROFILE_DIRECT_LOAD_SH2 == 6);
     CHECK(vs_profile_get(VS_PROFILE_DIRECT_LOAD_SH2, &p6) == VS_OK);
@@ -68,6 +69,13 @@ static int p6_metadata(void)
     CHECK(vs_audio_capability(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &a4) == VS_OK);
     CHECK(a6.available == 0 && a6.format == VS_AUDIO_FORMAT_NONE && a6.channels == a4.channels &&
           a6.cadence_numerator == a4.cadence_numerator && a6.cadence_denominator == a4.cadence_denominator);
+
+    /* The named raster/source policy is observable through the public header. */
+    CHECK(vs_raster_profile_get(VS_PROFILE_DIRECT_LOAD_SH2, &ri) == VS_OK);
+    CHECK(ri.time_policy == VS_RASTER_TIME_SYNTHETIC);
+    CHECK(ri.source_policy == VS_INTERRUPT_SOURCE_POLICY_HIGHEST_LEVEL_FIXED_ORDER);
+    CHECK(ri.not_modelled_mask == UINT32_C(0x1f));
+    CHECK(ri.hardware_timing_qualified == UINT32_C(0));
     return 1;
 }
 
