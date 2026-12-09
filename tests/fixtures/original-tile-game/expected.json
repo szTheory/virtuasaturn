@@ -1,13 +1,14 @@
 {
   "schema_version": 1,
   "guest_source": "tests/fixtures/original-tile-game/program.s",
-  "guest_source_sha256": "f261ab29d61347b23c8676a941cda524eb303d613d453ae57498544e5d7d0f8d",
+  "guest_source_sha256": "5f4831008ae82446a025daa53b84f396cfd63481481c6612d74259f38d0f5d05",
   "source_references": {
     "guest_origin": "Original, rights-cleared SH-2 assembly authored for Phase 30; no protected asset and no third-party guest program.",
     "tile_tuple": "docs/tile-profile.md 'Implemented tile tuple' (Phase 29): CHCTLA 0x0000 admits the tuple and the tile gate pins ZMXIN0/ZMXDN0/ZMYIN0/ZMYDN0.",
     "pnt_layout": "One-word PNT at VRAM 0 (MPOFN=0, MPABN0=0); PNT cell 16 is byte 0x20. Cells 0..15 stay zero so the active word does not alias character 0's cell data.",
     "cell_layout": "4bpp cells at character 0x100 (VRAM 0x2000) and 0x101 (VRAM 0x2020); 16 words per cell, row-major with the high nibble leftmost (docs/tile-profile.md 'Cell decode').",
     "composition": "VDP1 empty sprite list (0x8000 end code), FBCR 1->2->3, 320x224 erase, 71680-pixel composition; the tile render latches SCXIN0 at the FBCR=3 store.",
+    "interrupts": "VBR 0x06005f00; __vector_base at 0x06006000 is the vector-0x40 entry. IMS 0x0000bffe unmasks only VBlank-IN. The handler advances SCXIN0 once per accepted VBlank-IN and preserves r0/r1.",
     "evidence_kind": "Counters, frames and ticks are software-model observations through the public API, not Saturn hardware observations."
   },
   "tile_tuple": {
@@ -35,7 +36,11 @@
     "ccctl": "0x0000"
   },
   "layout": {
-    "_start": "0x06004000"
+    "_start": "0x06004000",
+    "__vector_base": "0x06006000",
+    "_vblank_in_handler": "0x06006100"
   },
-  "vectors": {}
+  "vectors": {
+    "0x40": "_vblank_in_handler"
+  }
 }

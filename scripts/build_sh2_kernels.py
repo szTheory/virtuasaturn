@@ -357,9 +357,9 @@ ORIGINAL_TILE_GAME_VDP2_CONFIGURATION = dict(
 # Filled from the public-API observation run in plan 30-01 Task 2; the builder
 # and the Python runner pin the same values.
 ORIGINAL_TILE_GAME_MEASUREMENTS = {
-    "readiness_tick": 402944,
-    "scroll_tick": 403008,
-    "final_tick": 545024,
+    "readiness_tick": 475136,
+    "scroll_tick": 475136,
+    "final_tick": 615318,
 }
 ORIGINAL_TILE_GAME_NEGATIVE_CONTROLS = (
     "reject_changed_source",
@@ -2494,8 +2494,8 @@ def mode_original_tile_game(args: argparse.Namespace, output: Path) -> str:
         CHILD_WALL_DEADLINE = prior_deadline
     try:
         validate_original_tile_game_contract_result(
-            contract_result, 1,
-            {"scx": 0, "next_scx": 0, "shift": "none", "wrap": 512}, 0)
+            contract_result, 2,
+            {"scx": 0, "next_scx": 1, "shift": "left", "wrap": 512}, 1)
     except ValueError as error:
         raise Failure(str(error)) from error
 

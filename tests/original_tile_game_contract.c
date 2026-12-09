@@ -272,10 +272,15 @@ static int capture(const char *name, const uint8_t *frame)
 
 /* ---- Run ---- */
 
-static int run_to_frame(vs_instance *m, uint8_t *frame, vs_video_frame_info *info)
+/* Capture frame 0 and then frame 1, both through the public API.  The guest
+ * composes once at SCXIN0 = 0 and once at SCXIN0 = 1, so the two published
+ * frames differ by one literal dot. */
+static int run_to_two_frames(vs_instance *m, uint8_t *frame0, uint8_t *frame1,
+                             vs_video_frame_info *info0, vs_video_frame_info *info1)
 {
     vs_advance_result result;
     uint64_t tick = 0U;
+    int have_first = 0;
 
     while (tick < TICK_LIMIT) {
         if (vs_instance_advance(m, CHUNK_TICKS, &result) != VS_OK) return 0;
@@ -287,21 +292,52 @@ static int run_to_frame(vs_instance *m, uint8_t *frame, vs_video_frame_info *inf
                     (unsigned)result.fault_address, result.total_ticks);
             return 0;
         }
-        if (vs_instance_copy_video_frame(m, frame, FRAME_BYTES, info) == VS_OK) return 1;
+        if (have_first) {
+            if (vs_instance_copy_video_frame(m, frame1, FRAME_BYTES, info1) == VS_OK &&
+                info1->frame_id == info0->frame_id + 1U) {
+                return 1;
+            }
+        } else if (vs_instance_copy_video_frame(m, frame0, FRAME_BYTES, info0) == VS_OK) {
+            have_first = 1;
+        }
     }
-    fprintf(stderr, "original_tile_game_contract: no frame within %" PRIu64 " ticks\n", TICK_LIMIT);
+    fprintf(stderr, "original_tile_game_contract: no two frames within %" PRIu64 " ticks\n",
+            TICK_LIMIT);
     return 0;
+}
+
+/* SCXIN0 0 -> 1 makes output x sample plane x+1, so within the 320-wide
+ * captured window frame1(x) == frame0(x+1) for x in 0..318 (one-dot LEFT).
+ * The 512 wrap is covered separately at SCX=511, not by this pair. */
+static int check_shift_relation(const uint8_t *frame0, const uint8_t *frame1)
+{
+    static const unsigned rows[] = {0U, 3U, 7U};
+    for (size_t r = 0; r < sizeof rows / sizeof rows[0]; ++r) {
+        const unsigned y = rows[r];
+        for (unsigned x = 0; x < 319U; ++x) {
+            if (frame_word(frame1, x, y) != frame_word(frame0, x + 1U, y)) {
+                fprintf(stderr,
+                        "original_tile_game_contract: shift x=%u y=%u next=%04x current=%04x\n",
+                        x, y, (unsigned)frame_word(frame1, x, y),
+                        (unsigned)frame_word(frame0, x + 1U, y));
+                return 0;
+            }
+        }
+    }
+    return 1;
 }
 
 int main(int argc, char **argv)
 {
     uint8_t image[VS_DIRECT_LOAD_IMAGE_CAPACITY];
-    uint8_t frame[FRAME_BYTES];
-    vs_video_frame_info info;
+    uint8_t frame0[FRAME_BYTES];
+    uint8_t frame1[FRAME_BYTES];
+    vs_video_frame_info info0, info1;
+    vs_interrupt_work_info work;
     vs_instance *m = NULL;
     struct stat st;
     const char *failure = "none";
-    char digest[65];
+    char digest0[65], digest1[65];
     int fd = -1;
     int ok = 0;
     size_t size = 0U;
@@ -348,27 +384,44 @@ int main(int argc, char **argv)
         failure = "load";
         goto done;
     }
-    if (!run_to_frame(m, frame, &info)) {
-        failure = "frame_unavailable";
+    if (!run_to_two_frames(m, frame0, frame1, &info0, &info1)) {
+        failure = "frames_unavailable";
         goto done;
     }
-    if (info.width != 320U || info.height != 224U || info.row_stride_bytes != 640U ||
-        info.frame_id != 1U) {
+    if (info0.width != 320U || info0.height != 224U || info0.row_stride_bytes != 640U ||
+        info0.frame_id != 1U || info1.width != 320U || info1.height != 224U ||
+        info1.row_stride_bytes != 640U || info1.frame_id != 2U) {
         failure = "frame_geometry";
         goto done;
     }
-    if (!check_literal_rows(frame, 0U)) {
+    if (!check_literal_rows(frame0, 0U)) {
         failure = "literal_rows";
         goto done;
     }
-    if (!capture("frame0", frame)) {
+    if (!check_literal_rows(frame1, 1U)) {
+        failure = "literal_rows_next";
+        goto done;
+    }
+    if (!check_shift_relation(frame0, frame1)) {
+        failure = "scroll_relation";
+        goto done;
+    }
+    if (vs_instance_interrupt_work_get(m, &work) != VS_OK || work.accepted[0] == 0U) {
+        failure = "vblank_in";
+        goto done;
+    }
+    if (!capture("frame0", frame0) || !capture("frame1", frame1)) {
         failure = "capture";
         goto done;
     }
-    sha256_hex(frame, FRAME_BYTES, digest);
-    printf("{\"status\":\"pass\",\"frames\":[{\"capture_index\":0,\"rgb555_sha256\":\"%s\"}],"
-           "\"scroll\":{\"scx\":0,\"next_scx\":0,\"shift\":\"none\",\"wrap\":512},"
-           "\"vblank_in\":0}\n", digest);
+    sha256_hex(frame0, FRAME_BYTES, digest0);
+    sha256_hex(frame1, FRAME_BYTES, digest1);
+    printf("{\"status\":\"pass\",\"frames\":["
+           "{\"capture_index\":0,\"rgb555_sha256\":\"%s\"},"
+           "{\"capture_index\":1,\"rgb555_sha256\":\"%s\"}],"
+           "\"scroll\":{\"scx\":0,\"next_scx\":1,\"shift\":\"left\",\"wrap\":512},"
+           "\"vblank_in\":%" PRIu64 "}\n",
+           digest0, digest1, work.accepted[0]);
     ok = 1;
 
 done:

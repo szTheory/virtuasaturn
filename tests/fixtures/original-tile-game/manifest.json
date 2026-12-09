@@ -4,7 +4,7 @@
   "scope": "Original SH-2 assembly tile game; direct-load profile-7 tile-plane software evidence only",
   "source_identity": {
     "program": "tests/fixtures/original-tile-game/program.s",
-    "program_sha256": "f261ab29d61347b23c8676a941cda524eb303d613d453ae57498544e5d7d0f8d",
+    "program_sha256": "5f4831008ae82446a025daa53b84f396cfd63481481c6612d74259f38d0f5d05",
     "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
     "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
     "authorship": "Original assembly, register tuple and literal pixel values authored for this project; no SDK, firmware, retail disc, save, or third-party fixture content is included.",
@@ -107,9 +107,9 @@
     ],
     "stack_bytes": 65536,
     "image_identity": {
-      "program_bin_bytes": 0,
-      "program_bin_sha256": "pending-build",
-      "program_elf_sha256": "pending-build"
+      "program_bin_bytes": 8472,
+      "program_bin_sha256": "1d8e8820320cfdba142f5c3c413897b8511836345629d0beeb8bbd97482f21d7",
+      "program_elf_sha256": "9314e298ec679d26a0c2e008ac5ef899a499e9214af8818586207a85327fb959"
     }
   },
   "vdp2_configuration": {
@@ -138,6 +138,12 @@
     "spctl": "0x0020",
     "ccctl": "0x0000"
   },
+  "observed_measurements": {
+    "readiness_tick": 475136,
+    "scroll_tick": 475136,
+    "final_tick": 615318
+  },
+  "measurement_scope": "Regular 4096-tick observation boundaries: each value is the first chunk boundary at which the public consumer observed the event, so each is quantized by at most 4095 ticks. readiness_tick is the first published frame (SCXIN0=0); scroll_tick is the first accepted VBlank-IN (SCXIN0 0->1); final_tick is the second published frame. Ticks only; image digests live in memory_contract.image_identity. Software-model observations, not hardware timing.",
   "components": [
     {
       "component": "program.s, VDP2 tile tuple, cells and PNT words",

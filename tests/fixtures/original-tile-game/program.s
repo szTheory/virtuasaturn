@@ -40,6 +40,14 @@ _start:
 	immediate r15,0x06100000
 	immediate r0,0x000000f0
 	ldc	r0,sr
+	/* VBR = 0x06005f00, so the vector-0x40 entry (VBR + 0x100) is the
+	 * __vector_base table at 0x06006000.  IMS 0x0000bffe unmasks only
+	 * VBlank-IN; the SCU window admits the low-nibble form. */
+	immediate r0,0x06005f00
+	ldc	r0,vbr
+	immediate r1,0x25fe00a0
+	immediate r0,0x0000bffe
+	mov.l	r0,@r1
 
 	/* Clear all 256 KiB of VDP2 VRAM: 65536 longwords. */
 	immediate r1,0x05e00000
@@ -163,6 +171,42 @@ _start:
 	bf	.L_COMPOSE_WAIT
 	nop
 
+	/* Frame 0 is published.  Unmask; the VBlank-IN raised while masked during
+	 * setup and the first composition is accepted, and the handler advances
+	 * SCXIN0 from 0 to 1.  Mask again as soon as it has advanced so exactly
+	 * one accepted VBlank-IN paces frame 1. */
+	immediate r0,0x00000000
+	ldc	r0,sr
+	immediate r1,0x05f80070
+.L_SCROLL_WAIT:
+	mov.w	@r1,r0
+	tst	r0,r0
+	bt	.L_SCROLL_WAIT
+	immediate r0,0x000000f0
+	ldc	r0,sr
+
+	/* Frame 1: the same empty-sprite composition, now with SCXIN0 = 1. */
+	write_word 0x05d00004,0x0001
+	immediate r1,0x05d00010
+.L_DRAW_WAIT2:
+	mov.w	@r1,r0
+	tst	#2,r0
+	bt	.L_DRAW_WAIT2
+	write_word 0x05d00002,0x0002
+	immediate r3,23894
+.L_ERASE_WAIT2:
+	add	#-1,r3
+	cmp/eq	r2,r3
+	bf	.L_ERASE_WAIT2
+	nop
+	write_word 0x05d00002,0x0003
+	immediate r3,23894
+.L_COMPOSE_WAIT2:
+	add	#-1,r3
+	cmp/eq	r2,r3
+	bf	.L_COMPOSE_WAIT2
+	nop
+
 	/* Terminal masked SLEEP: no interrupt source can wake this guest. */
 	immediate r0,0x000000f0
 	ldc	r0,sr
@@ -170,3 +214,28 @@ _start:
 	sleep
 	bra	.L_HALT
 	nop
+
+	/* Vector table and VBlank-IN handler.  __vector_base is the vector-0x40
+	 * entry; the handler is the sole SCXIN0 driver and preserves r0/r1. */
+	.org 0x2000
+	.global __vector_base
+__vector_base:
+	.long _vblank_in_handler
+
+	.org 0x2100
+	.global _vblank_in_handler
+	.type _vblank_in_handler,@function
+_vblank_in_handler:
+	mov.l	r0,@-r15
+	mov.l	r1,@-r15
+	mov.l	.L_scx_addr,r1
+	mov.w	@r1,r0
+	add	#1,r0
+	mov.w	r0,@r1
+	mov.l	@r15+,r1
+	mov.l	@r15+,r0
+	rte
+	nop
+	.balign 4
+.L_scx_addr:
+	.long 0x05f80070
