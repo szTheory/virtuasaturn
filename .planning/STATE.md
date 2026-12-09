@@ -25,7 +25,7 @@ progress:
 See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [roadmap](ROADMAP.md), [v1.6 requirements](REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 28 — Boundary, research gate and CRAM seam
+**Current focus:** Phase 29 — Cell plane decode and composition
 
 ## Current Position
 
@@ -41,6 +41,7 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Accumulated Context
 
+- Phase 28 is complete (2/2 plans, verified, 6/6 requirements: CRAM-01..03, PROF-01/02, DEBT-01). Profile 7 (`direct-load-sh2-tile-provisional`) and the typed colour-RAM window at `0x05F00000`/`0x25F00000` are in place with the pinned 04EF/FFFF contract recorded in `docs/tile-profile.md`; profiles 1-6 are preserved except the deliberate `profile6_contract` 7 -> 8 update. WARNING-2 closed; WARNING-1 mitigated and deliberately open. Tracked: `28-VALIDATION.md` is still draft (nyquist audit not run) and no `28-SECURITY.md` (the security audit was not run); the code review found no critical issue and its three warnings were fixed ([verification](phases/28-boundary-research-gate-and-cram-seam/28-VERIFICATION.md), [review](phases/28-boundary-research-gate-and-cram-seam/28-REVIEW.md)).
 - v1.6 scope and roadmap are recorded 2026-12-09: colour RAM and a 16-colour cell-mode NBG0 plane under RGB sprites, headless; new profile 7 built on profile 6; per-dot priority deferred to v1.7; 04EF/FFFF is the labelled cycle-tuple fallback. Phases 28–31 map all 19 requirements (CRAM/PROF/DEBT → 28, TILE/COMP → 29, GUEST/QUAL-01 → 30, QUAL-02..04 → 31). Phase 28 is a research gate and the CRAM seam. See [research/v1.6-scope/SUMMARY.md](research/v1.6-scope/SUMMARY.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 - Owner approved the v1.5 scope on 2026-12-08: interrupts and synthetic raster, Phases 24–27, profile 6 extension with its one-way name unchanged, headless-only. See [research/v1.5-scope/SUMMARY.md](research/v1.5-scope/SUMMARY.md). The v1.4 scope and roadmap were approved 2026-12-01: CPU route, test-only SH-2 compiler (trial passed) and headless-default check ([AUTONOMY.md](AUTONOMY.md)).
 - The trial compiler and the binutils tree live in ignored `build/` directories; a cleanup removes them. Rebuild steps: [COMPILER-TRIAL.md](research/v1.4-scope/COMPILER-TRIAL.md).
