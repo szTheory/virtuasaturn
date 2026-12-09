@@ -394,7 +394,7 @@ static int profile6_state(void)
     uint8_t image[sizeof guest];
     vs_instance *m=NULL;
     vs_cpu_state branch,slot,final;
-    vs_advance_result r;
+    vs_advance_result r,idle;
     CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2,&m)==VS_OK);
     for(size_t i=0;i<sizeof guest/sizeof guest[0];++i) put16(image+2*i,guest[i]);
     CHECK(vs_instance_load_direct(m,image,sizeof image,base,base)==VS_OK);
@@ -417,9 +417,11 @@ static int profile6_state(void)
     CHECK(final.registers[1]==0x35 && final.registers[2]==0 &&
           final.registers[15]==VS_DIRECT_LOAD_STACK_TOP &&
           final.pc==base+12 && final.delay_pending==0);
-    /* A waiting guest stays stopped: no ticks, same total, same stop reason. */
-    CHECK(vs_instance_advance(m,4,&r)==VS_OK && r.consumed_ticks==0 && r.total_ticks==5 &&
-          r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT && r.fault_kind==VS_GUEST_FAULT_NONE);
+    /* A waiting guest stays stopped: no ticks, same total, same stop reason. Seed a separate
+       result so an incomplete write cannot inherit the previous call's fields. */
+    memset(&idle,0xa5,sizeof idle);
+    CHECK(vs_instance_advance(m,4,&idle)==VS_OK && idle.consumed_ticks==0 && idle.total_ticks==5 &&
+          idle.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT && idle.fault_kind==VS_GUEST_FAULT_NONE);
     CHECK(vs_instance_destroy(&m)==VS_OK);
     CHECK(printf("{\"schema_version\":1,\"status\":\"pass\",\"component\":\"profile6-public-state\","
            "\"pending\":{\"pc\":%" PRIu32 ",\"r0\":%" PRIu32 ",\"target\":%" PRIu32

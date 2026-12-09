@@ -1337,6 +1337,70 @@ class NoNativeRoute(unittest.TestCase):
                 self.assertEqual(self.code(check_consumer_appkit_gating,mutated),reason)
 
 
+class Profile6PublicEvidence(unittest.TestCase):
+    """Synthetic validator controls for the relocated profile-6 observation (PRF-02, T-23-08).
+    Pure records only: no child, install, configure or native path is invoked."""
+    identities={"header_sha256":"1"*64,"archive_sha256":"2"*64}
+
+    def record(self):
+        return copy.deepcopy(installed.profile6_public_expected())
+
+    def code(self,record,identities=None):
+        with self.assertRaises(ValueError) as caught:
+            installed.validate_profile6_public(record,self.identities if identities is None else identities)
+        return str(caught.exception)
+
+    def test_valid_record_binds_the_harness_identities(self):
+        record=self.record()
+        bound=installed.validate_profile6_public(record,self.identities)
+        self.assertEqual(bound,{**record,"identities":self.identities})
+        self.assertNotIn("identities",record)
+        self.assertEqual(bound["pending"]["target"],installed.PROFILE6_PUBLIC_BASE+10)
+        self.assertEqual(bound["slot"]["pc"],installed.PROFILE6_PUBLIC_BASE+10)
+        self.assertNotEqual(bound["slot"]["pc"],installed.PROFILE6_PUBLIC_BASE+8)
+
+    def test_wrong_target_cleared_flag_and_shape_are_rejected(self):
+        record=self.record()
+        target=copy.deepcopy(record);target["pending"]["target"]+=2
+        cleared=copy.deepcopy(record);cleared["slot"]["delay_pending"]=1
+        missing=copy.deepcopy(record);del missing["final"]["ticks"]
+        extra=copy.deepcopy(record);extra["identities"]=dict(self.identities)
+        boolean=copy.deepcopy(record);boolean["pending"]["delay_pending"]=True
+        floating=copy.deepcopy(record);floating["final"]["ticks"]=5.0
+        for label,control,error in (
+                ("target",target,"evidence_profile6_public_pending_target"),
+                ("cleared",cleared,"evidence_profile6_public_slot_delay_pending"),
+                ("missing",missing,"evidence_profile6_public_final_shape"),
+                ("extra",extra,"evidence_profile6_public_shape"),
+                ("boolean",boolean,"evidence_profile6_public_pending_delay_pending"),
+                ("float",floating,"evidence_profile6_public_final_ticks")):
+            with self.subTest(label=label):
+                self.assertEqual(self.code(control),error)
+
+    def test_identity_shape_is_required(self):
+        for identities in ({"header_sha256":"1"*64},{"header_sha256":"1"*64,"archive_sha256":"2"*63},
+                           {"header_sha256":"1"*64,"archive_sha256":"2"*64,"extra":"3"*64},
+                           {"header_sha256":1,"archive_sha256":"2"*64}):
+            with self.subTest(identities=identities):
+                self.assertEqual(self.code(self.record(),identities),"evidence_profile6_public_identity")
+
+    def test_headless_only_and_canonical_format_unchanged(self):
+        # The observation is produced only on the no-native route; the canonical output names and
+        # the canonical validator's required format are unchanged and never require this key.
+        source=inspect.getsource(installed.main)
+        lines=source.splitlines()
+        run=next(i for i,line in enumerate(lines) if 'run("profile6_state"' in line)
+        guard=max(i for i,line in enumerate(lines[:run]) if line.strip()=="if args.no_native:")
+        self.assertGreater(len(lines[run])-len(lines[run].lstrip()),
+                           len(lines[guard])-len(lines[guard].lstrip()))
+        self.assertNotIn("profile6_public",inspect.getsource(installed.route_outputs))
+        self.assertNotIn("profile6_public",inspect.getsource(installed.validate_evidence))
+        self.assertEqual(tuple(installed.route_outputs(True,False)[k] for k in
+            ("report","marker","observation","artifacts")),NO_NATIVE_NAMES)
+        self.assertEqual(tuple(installed.route_outputs(False,False)[k] for k in
+            ("report","marker","observation","artifacts")),CANONICAL_NAMES)
+
+
 class SanitizerEnvironmentAndStageCodes(unittest.TestCase):
     """Pure functions on synthetic data (D-09, T-19-13): the scrub and the stage failure classification.
     No child starts and the process environment is never touched."""
