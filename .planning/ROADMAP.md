@@ -18,7 +18,7 @@ Broader goals remain in [PROJECT.md](PROJECT.md); existing authority and qualifi
 **Milestone goal:** Add colour RAM and a 16-colour cell-mode NBG0 background plane beneath the existing RGB sprites, headless, with literal-table oracles, and advance scroll once per VBlank-IN through the v1.5 interrupt path. Profiles 1–6 keep their behavior; profile 7 is the new one-way capability profile. Per-dot priority is deferred to v1.7.
 
 - [x] **Phase 28: Boundary, research gate and CRAM seam** - Profile 7, the cited-or-labelled register/cycle contract, the typed colour-RAM window and the v1.5 debt disposition (completed 2026-12-09)
-- [ ] **Phase 29: Cell plane decode and composition** - Admitted cell tuple, 4bpp decode, palette/transparency, scroll/wrap, composition under sprites and atomic last-good publication
+- [x] **Phase 29: Cell plane decode and composition** - Admitted cell tuple, 4bpp decode, palette/transparency, scroll/wrap, composition under sprites and atomic last-good publication (completed 2026-12-09)
 - [ ] **Phase 30: Original guest and literal oracles** - Original assembly guest with VBlank-paced scroll and an independent Python cell-plane oracle with a mutating self-check
 - [ ] **Phase 31: Proof and closure** - Copy-tree mutant ladder, conditional installed tile branch, preservation digests and final headless/sanitizer qualification
 
@@ -76,11 +76,11 @@ Plans:
   3. A 4bpp cell decodes as 32 bytes / 16 words, row-major with the high nibble leftmost, and character number n reads at `n * 0x20`.
   4. The pattern-name-table fetch uses the Phase 28-pinned form with the pinned palette, flip and character fields, and integer SCX/SCY scroll with 1x1 wrap produces the literal scrolled pixels at the tested values.
   5. The tile plane composes beneath sprites at the pinned PRINA=1/PRISA=2 tuple, TVMD=0 is black and BGON bit 0 clear is transparent, and an unsupported tuple or out-of-range access retains the last good frame and reports the typed fault.
-**Plans**: 2 plans
+**Plans**: 2/2 plans complete
 
 Plans:
-- [ ] 29-01-PLAN.md — Tile configuration admission (CHCTLA select + PNCN0/PLSZ/MPABN0/MPCDN0/CRAOFA offsets), pure 4bpp cell/one-word PNT decode and the end-to-end tracer frame with one literal pixel
-- [ ] 29-02-PLAN.md — PNT flip, integer SCX/SCY 512x512 wrap, composition beneath sprites (TVMD=0 black, BGON bit 0 transparent), atomic publication and last-good retention, and the docs/qualification records
+- [x] 29-01-PLAN.md — Tile configuration admission (CHCTLA select + PNCN0/PLSZ/MPABN0/MPCDN0/CRAOFA offsets), pure 4bpp cell/one-word PNT decode and the end-to-end tracer frame with one literal pixel
+- [x] 29-02-PLAN.md — PNT flip, integer SCX/SCY 512x512 wrap, composition beneath sprites (TVMD=0 black, BGON bit 0 transparent), atomic publication and last-good retention, and the docs/qualification records
 
 ### Phase 30: Original guest and literal oracles
 **Goal**: An original assembly guest and an independent Python oracle reach the same literal tile frames through the public contract, including a VBlank-paced scroll step.
@@ -139,7 +139,7 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 28. Boundary, research gate and CRAM seam | 2/2 | Complete    | 2026-12-09 |
-| 29. Cell plane decode and composition | 2/2 | Planned | - |
+| 29. Cell plane decode and composition | 2/2 | Complete    | 2026-12-09 |
 | 30. Original guest and literal oracles | 0/TBD | Not started | - |
 | 31. Proof and closure | 0/TBD | Not started | - |
 

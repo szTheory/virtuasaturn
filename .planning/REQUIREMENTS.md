@@ -14,16 +14,16 @@
 
 ### Tile background plane
 
-- [ ] **TILE-01**: Profile 7 admits only the CHCTLA cell/16-colour/1x1 value; any other active value is a `GRAPHICS_CONFIGURATION` fault before frame publication.
-- [ ] **TILE-02**: Profile 7 admits only the pinned PLSZ, MPOFN, MPABN0, PNCN0 and CRAOFA values; an unsupported value is refused atomically with no partial commit.
-- [ ] **TILE-03**: A 4bpp cell decodes as 32 bytes, 16 words, row-major, with the high nibble leftmost, and the character address is character number x 0x20.
-- [ ] **TILE-04**: The pattern-name-table fetch uses the form pinned in Phase 28 (default one-word, PNCN0 polarity verified) with the pinned palette, flip and character fields; an inconsistent form fails its owning contract.
-- [ ] **TILE-05**: Integer SCX/SCY scroll and 1x1 plane wrap produce the literal scrolled pixels at the tested values.
+- [x] **TILE-01**: Profile 7 admits only the CHCTLA cell/16-colour/1x1 value; any other active value is a `GRAPHICS_CONFIGURATION` fault before frame publication.
+- [x] **TILE-02**: Profile 7 admits only the pinned PLSZ, MPOFN, MPABN0, PNCN0 and CRAOFA values; an unsupported value is refused atomically with no partial commit.
+- [x] **TILE-03**: A 4bpp cell decodes as 32 bytes, 16 words, row-major, with the high nibble leftmost, and the character address is character number x 0x20.
+- [x] **TILE-04**: The pattern-name-table fetch uses the form pinned in Phase 28 (default one-word, PNCN0 polarity verified) with the pinned palette, flip and character fields; an inconsistent form fails its owning contract.
+- [x] **TILE-05**: Integer SCX/SCY scroll and 1x1 plane wrap produce the literal scrolled pixels at the tested values.
 
 ### Composition
 
-- [ ] **COMP-01**: The tile plane composes beneath sprites at the pinned PRINA=1/PRISA=2 tuple; TVMD=0 is black and BGON bit 0 clear is transparent.
-- [ ] **COMP-02**: Frame publication is atomic; an unsupported tuple or out-of-range access retains the last good frame and reports the typed fault.
+- [x] **COMP-01**: The tile plane composes beneath sprites at the pinned PRINA=1/PRISA=2 tuple; TVMD=0 is black and BGON bit 0 clear is transparent.
+- [x] **COMP-02**: Frame publication is atomic; an unsupported tuple or out-of-range access retains the last good frame and reports the typed fault.
 
 ### Profile
 
@@ -72,13 +72,13 @@ Mapped 2026-12-09 during v1.6 roadmap creation.
 | CRAM-01 | Phase 28 | Complete |
 | CRAM-02 | Phase 28 | Complete |
 | CRAM-03 | Phase 28 | Complete |
-| TILE-01 | Phase 29 | Pending |
-| TILE-02 | Phase 29 | Pending |
-| TILE-03 | Phase 29 | Pending |
-| TILE-04 | Phase 29 | Pending |
-| TILE-05 | Phase 29 | Pending |
-| COMP-01 | Phase 29 | Pending |
-| COMP-02 | Phase 29 | Pending |
+| TILE-01 | Phase 29 | Complete |
+| TILE-02 | Phase 29 | Complete |
+| TILE-03 | Phase 29 | Complete |
+| TILE-04 | Phase 29 | Complete |
+| TILE-05 | Phase 29 | Complete |
+| COMP-01 | Phase 29 | Complete |
+| COMP-02 | Phase 29 | Complete |
 | PROF-01 | Phase 28 | Complete |
 | PROF-02 | Phase 28 | Complete |
 | GUEST-01 | Phase 30 | Pending |
