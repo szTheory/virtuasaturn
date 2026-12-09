@@ -1050,7 +1050,8 @@ def main():
                 # The fixed profile-6 state guest, only on the headless route. Exact exit, empty
                 # stderr and the closed typed tuple are checked before the record is published.
                 p=run("profile6_state",command[:-1]+["--profile6-state"])
-                require(p["stderr"]==b"","profile6_public_stderr")
+                require(p["stderr"]==b"" and p["stdout"].count(b"\n")==1 and
+                        p["stdout"].endswith(b"\n"),"profile6_public_record_line")
                 profile6_public=validate_profile6_public(decode(p["stdout"]),
                     dict(header_sha256=report["identities"]["header"],
                          archive_sha256=report["identities"]["archive"]))

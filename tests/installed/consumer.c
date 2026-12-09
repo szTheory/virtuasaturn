@@ -418,14 +418,15 @@ static int profile6_state(void)
           final.registers[15]==VS_DIRECT_LOAD_STACK_TOP &&
           final.pc==base+12 && final.delay_pending==0);
     CHECK(vs_instance_destroy(&m)==VS_OK);
-    printf("{\"schema_version\":1,\"status\":\"pass\",\"component\":\"profile6-public-state\","
+    CHECK(printf("{\"schema_version\":1,\"status\":\"pass\",\"component\":\"profile6-public-state\","
            "\"pending\":{\"pc\":%" PRIu32 ",\"r0\":%" PRIu32 ",\"target\":%" PRIu32
            ",\"delay_pending\":%" PRIu32 "},\"slot\":{\"r1\":%" PRIu32 ",\"pc\":%" PRIu32
            ",\"delay_pending\":%" PRIu32 "},\"final\":{\"stop\":\"waiting_for_interrupt\","
            "\"ticks\":%" PRIu64 ",\"r1\":%" PRIu32 ",\"r2\":%" PRIu32 ",\"stack\":%" PRIu32 "}}\n",
            branch.pc,branch.registers[0],branch.delay_target,branch.delay_pending,
            slot.registers[1],slot.pc,slot.delay_pending,
-           r.total_ticks,final.registers[1],final.registers[2],final.registers[15]);
+           r.total_ticks,final.registers[1],final.registers[2],final.registers[15])>=0 &&
+           fflush(stdout)==0);
     return 1;
 }
 int main(int argc, char **argv)
