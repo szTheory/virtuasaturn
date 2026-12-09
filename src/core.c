@@ -1782,6 +1782,7 @@ vs_status vs_instance_advance(vs_instance *instance,
     vs_advance_result result={0};
     int shared;
     int direct_load;
+    uint32_t wakeable=0U;
     if (instance==NULL || out_result==NULL) return VS_INVALID_ARGUMENT;
     shared=instance->profile_id==VS_PROFILE_SHARED_DIAGNOSTIC;
     direct_load=is_direct_load_profile(instance->profile_id);
@@ -1801,11 +1802,17 @@ vs_status vs_instance_advance(vs_instance *instance,
     result.stop_reason=VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
     if (is_graphics_profile(instance->profile_id))
         instance->graphics_work.last_device_units=0;
+    /* Profile 6 asks the SCU which source could still wake a sleeping CPU;
+     * profiles 1-5 pass the literal 0 and never read their SCU state. */
+    if (is_sh2_profile(instance->profile_id)) {
+        wakeable=vs_scu_wakeable_level(&instance->scu,
+                                       (instance->cpus[0].sr & VS_SH2_SR_I) >> 4U);
+    }
     if (tick_budget!=0) {
         if (!instance->image_loaded) result.stop_reason=VS_ADVANCE_STOP_NO_IMAGE;
         else if (instance->fault.kind!=VS_GUEST_FAULT_NONE)
             result.stop_reason=VS_ADVANCE_STOP_GUEST_FAULT;
-        else if (terminal_waiting(instance, UINT32_C(0)))
+        else if (terminal_waiting(instance, wakeable))
             result.stop_reason=VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT;
         else while (result.consumed_ticks<tick_budget) {
             int accepted_tick = 0;
@@ -1836,6 +1843,10 @@ vs_status vs_instance_advance(vs_instance *instance,
                     (read_u16_be(instance->vdp2_registers) & UINT16_C(0x8000)) != 0U ? 1U : 0U;
                 const uint16_t tvstat = vs_scu_tick(&instance->scu, instance->diagnostic_ticks, disp);
                 write_u16_be(instance->vdp2_registers + 0x004U, tvstat);
+                /* Recompute for the end-of-tick check from the tick just
+                 * processed; delivery is once per tick, before the CPU step. */
+                wakeable=vs_scu_wakeable_level(&instance->scu,
+                                               (instance->cpus[0].sr & VS_SH2_SR_I) >> 4U);
                 /* Delivery is once per tick, after the raster step and before the
                  * CPU step; an accepted (or faulted) tick skips the CPU step. */
                 accepted_tick = deliver_profile6_interrupt(instance);
@@ -1868,7 +1879,7 @@ vs_status vs_instance_advance(vs_instance *instance,
                 result.stop_reason=VS_ADVANCE_STOP_GUEST_FAULT;
                 break;
             }
-            if (terminal_waiting(instance, UINT32_C(0))) {
+            if (terminal_waiting(instance, wakeable)) {
                 result.stop_reason=VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT;
                 break;
             }
