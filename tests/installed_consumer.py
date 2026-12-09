@@ -1114,6 +1114,14 @@ def main():
                                     wrong_diagnostic_expectation=True,fixture_inputs=fixture_controls,
                                     private_output_omitted=True,failed_child=True,missing_child=True)
             report["sources"]=source_identities(build)
+            if "profile6_public" in report:
+                # The recorded observation is bound to the same verified package identities the
+                # canonical route compares, so a stale or mispackaged install cannot pass.
+                require(report["profile6_public"]["identities"]["archive_sha256"]==
+                        report["sources"]["build/libvirtuasaturn.a"] and
+                        report["profile6_public"]["identities"]["header_sha256"]==
+                        report["sources"]["include/virtuasaturn/core.h"],
+                        "profile6_public_package_identity")
             require(time.monotonic()-start<=40,"overall_deadline")
             report["status"]="pass"
     except Exception as error:
