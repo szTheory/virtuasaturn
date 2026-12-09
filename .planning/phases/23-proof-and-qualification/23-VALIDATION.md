@@ -196,3 +196,16 @@ labelled `clock_resolution_dominated`. After samples: audio
 | CONTEXT | Unchanged limits, headless evidence, all unobserved claims and frozen-source native decision | 23-04 T1–T2, 23-05 T1–T3 | Covered |
 
 Production interrupt sources, hardware access, protected assets and publication are outside Phase 23. The native authority decision remains conditional on the final freeze and existing prerequisites. Before that boundary the only execution is headless. Populate actual results and mark validation complete only after running the applicable gates and recording the independent audits.
+
+## Validation sign-off
+
+**Signed:** 2026-12-09 on frozen source `89aca685ff47204ab6dde4e03cf9d772611e8df3`.
+
+All six requirement rows are PASS against the actual CLI, public API,
+independent control results, relocated package and frozen records. The final
+plain and focused sanitizer gates, both installed `--no-native` routes and the
+five-guest QUAL-01 measurement ran once on this source. The independent code
+review (`23-REVIEW.md`) and security audit (`23-SECURITY.md`) are recorded with
+their dispositions. The sanitizer aggregate caveat is explicit. Every bound is
+unchanged, no native or AppKit command ran, and the qualification is
+headless-only. Automated evidence replaces routine human UAT.

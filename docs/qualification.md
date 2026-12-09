@@ -1604,3 +1604,110 @@ canonical sanitizer limit. No timeout, launch route, or test selection changed.
 
 These are local headless observations. Native and canonical sanitizer behavior,
 hardware accuracy, and performance under other host loads remain unobserved.
+
+## Phase 23 proof and qualification delta
+
+This additive delta closes Phase 23. Every observation below is a headless
+software predicate on the frozen source at HEAD
+`89aca685ff47204ab6dde4e03cf9d772611e8df3` (last source change `cc87471`). No
+native or AppKit command ran, and no canonical record is claimed. Canonical
+evidence remains bound to its historical v1.3 source. The records are
+`build/headless/headless-evidence.json`,
+`build/headless/installed-headless.json`,
+`build/headless-sanitize/installed-headless.json`,
+`build/headless/profile6-proof/profile6-proof.json` and the retained
+[`23-QUAL01-FINAL.json`](../.planning/phases/23-proof-and-qualification/23-QUAL01-FINAL.json).
+
+### New owners
+
+The headless allowlist now has 43 entries and the native set has 7. The Phase 23
+additions are `profile6_contract`, `profile6_runner_contract` and
+`profile6_guest_proof`, pinned by the 43-entry qualification invariant and the
+`vs_build_tree` lock group. `profile6_runner_contract` and `profile6_guest_proof`
+remain headless-only by their own cache rules; the accepted review residual
+WR-01 records that the canonical `--native` set cannot pass while those rules
+stand, which is not a headless blocker.
+
+### Observed software behavior
+
+- **Public copied query (RUN-02).** `vs_cpu_state` and
+  `vs_instance_get_cpu_state` stage a local copy and publish only on success.
+  Contract cases cover null and profile precedence and unchanged caller storage
+  and machine state on refusal.
+- **Developer runner (RUN-01).** `virtuasaturn-sh2-run` accepts only bounded raw
+  profile-6 images, validates regular files and nonempty/even size, enforces the
+  image and address caps, and emits stop reason, typed fault, CPU state and
+  requested memory. Oversized, malformed and missing input are refused; the
+  frozen plain gate passed 43/43.
+- **Independent guest proofs (PRF-01).** An original assembly guest enters the
+  TRAPA, general-illegal and slot-illegal vectors and records each stacked
+  PC/SR and continuation. A separately authored compiled-C guest matches all 17
+  freshly built sanitized host words. The proof report rejects wrong-vector,
+  wrong-saved-PC and altered-result controls and fails closed on an unrelated
+  reason.
+- **Relocated consumer (PRF-02).** The copied `tests/installed/consumer.c`
+  builds against the moved public header and archive outside the source and
+  build roots, runs an original `MOV/BRA/slot/SLEEP` guest, and observes
+  `profile6_public` through the public query. Both headless modes pass and bind
+  the moved package identities.
+
+### Throughput measurement
+
+`23-QUAL01-FINAL.json` has `status: match`, run source commit `89aca68`, and
+five after samples per selected median. Load was 4.17–4.48 on 18 CPUs (one
+batch, below CPU count). All five output digests, counters, stop reasons and
+fault kinds match the retained Phase 20 baseline. These are measurements only;
+they make no speed claim and are not hardware evidence.
+
+| Guest | Before ns | After ns | Before instr/s | After instr/s |
+| --- | ---: | ---: | ---: | ---: |
+| `audio-four-cell-game` | 2,189,559,000 | 2,352,709,000 | 116,918,521 | 108,810,737 |
+| `original-four-cell-graphics` | 1,818,467,000 | 2,206,405,000 | 140,777,919 | 116,025,843 |
+| `original-game` | 610,594,000 | 701,653,000 | 104,815,966 | 91,213,178 |
+| `sh2-tracer` (94 ticks) | 2,000 | 4,000 | 47,000,000 | 23,500,000 |
+| `vdp2-frame` | 653,829,000 | 653,806,000 | 97,884,921 | 97,888,364 |
+
+The 94-tick tracer is clock-resolution dominated and is labelled
+`clock_resolution_dominated`; no comparative performance claim is made from it.
+
+### Check time, sizes and installed cost
+
+The frozen plain headless gate passed 43/43 in 6.039 s wall (CTest 4.852 s,
+configure 0.253 s, build 0.895 s) at load 3.17 → 3.39, CTest parallel 4. The
+focused sanitizer selection passed 8/8 in 7.18 s under the OFF/OFF cache with
+halting sanitizers. The installed `--no-native` routes passed in 5.967 s (plain)
+and 16.434 s (sanitize) of the 40 s limit, both below the 36 s owner trigger.
+
+Measured size against unchanged caps: copied installed payload 219,609 of
+262,144 aggregate bytes (65,536 per file, 20 inputs); tracer builder 51,459 of
+65,536 bytes. The 4,096-byte proof image, 200,000-tick cap, 10 s CTest timeout,
+7 s proof child, 58 s canonical and 300 s headless bounds are unchanged.
+
+### Review, security and caveats
+
+The integrated review has 0 critical findings: WR-02, IN-01, IN-03 and IN-05
+were fixed; WR-01 (native-gate inconsistency), IN-02 (measurement controls
+outside the gate) and IN-04 (registry-size headroom) are accepted residuals.
+The post-freeze `image_sha256` fix (`cc87471`) was independently re-reviewed
+clean and recorded as fixed. The independent ASVS L1 security audit closes or
+accepts all 16 threats with `threats_open: 0`.
+
+The full sanitizer aggregate is not claimed. Phase 22 retained an unrelated
+`original_graphics_game_contract` child timeout at the existing 10 s deadline,
+and this phase does not retry that aggregate; the focused selection is fresh,
+non-canonical evidence and neither result implies a passing aggregate.
+
+### Unobserved
+
+These remain unobserved, and no claim is made for them:
+
+- Saturn hardware behavior, accuracy and timing;
+- production interrupt sources and delivery (the seam remains test-injected and
+  interrupts stay reported unavailable);
+- native and AppKit behavior;
+- canonical evidence, which stays bound to its historical v1.3 source;
+- behavior under other host loads and on other hosts.
+
+No owner UAT is needed for the software predicates observed here. Native
+authority is not granted; a delegated or unclear answer would keep the
+qualification headless-only. The phase boundary stays at v1.4.
