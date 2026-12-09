@@ -5,16 +5,16 @@ milestone_name: Interrupts and synthetic raster (in progress)
 current_phase: 26
 current_phase_name: Wake and terminal policy
 status: executing
-stopped_at: Phase 25 complete, ready to plan Phase 26
-last_updated: "2026-12-09T09:35:07.016Z"
+stopped_at: Completed 26-01-PLAN.md
+last_updated: "2026-12-09T09:38:52.161Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 25 complete, transitioned to Phase 26
-state_head: fbb643a821ed08635d0d8f2e88ac9b33dabf87dc
+last_activity_desc: Phase 26 execution started
+state_head: 9db0a786a47df19190446f4d7de8acd9b517fb91
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 9
-  completed_plans: 6
+  completed_plans: 7
   percent: 50
 ---
 
@@ -25,14 +25,14 @@ progress:
 See [PROJECT.md](PROJECT.md) (updated 2026-12-08), [roadmap](ROADMAP.md), [archived v1.4 requirements](milestones/v1.4-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 25 — Acceptance and frame
+**Current focus:** Phase 26 — Wake and terminal policy
 
 ## Current Position
 
-Phase: 26 (Wake and terminal policy) — READY TO EXECUTE
-Plan: Not started
+Phase: 26 (Wake and terminal policy) — EXECUTING
+Plan: 2 of 3
 Status: Ready to execute
-Last activity: 2026-12-09 — Phase 25 complete, transitioned to Phase 26
+Last activity: 2026-12-09 — Phase 26 execution started
 
 
 ## Boundaries
@@ -62,8 +62,8 @@ Run `/gsd-plan-phase 24` to plan Phase 24 (raster and SCU registers), then execu
 
 ## Session Continuity
 
-**Last session:** 2026-12-09T08:32:41.509Z
-**Stopped at:** Phase 25 complete, ready to plan Phase 26
+**Last session:** 2026-12-09T09:38:52.070Z
+**Stopped at:** Completed 26-01-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -142,6 +142,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 25 P01 | 3min | 2 tasks | 4 files |
 | Phase 25 P02 | 2min | 2 tasks | 1 files |
 | Phase 25 P03 | 3min | 2 tasks | 3 files |
+| Phase 26 P01 | 8min | 2 tasks | 4 files |
 
 ## Decisions
 
@@ -270,6 +271,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 - [Phase 25]: The inhibit rows pre-set cpu->interrupt_inhibit_next = 1 before the first advance so the pending HBlank-IN source is refused on the form-execution tick; otherwise it is accepted on tick 0 and the slot/form asserts are unreachable.
 - [Phase 25]: Inhibit rows drive the production vs_instance_advance loop with direct IST setup (no real-event walk) and no production change: the existing eligibility gate refuses when interrupt_inhibit_next is set.
 - [Phase 25]: Acceptance costs one tick and zero instructions; the accepted IST bit alone clears so a simultaneous source survives, and the cleared bit prevents re-entry after RTE restores SR.
+- [Phase 26]: 26-01: vs_scu_wakeable_level returns the highest level (12-15) of a source pending now or able to occur later this frame, unmasked and above SR I3-I0; 0 means terminal, so mask 15 never wakes.
+- [Phase 26]: 26-01: reachability is phase-scoped — VBlank-IN before 229376, VBlank-OUT always at the closing boundary, HBlank-IN while remaining > 0 (last at 269056), Timer 0 while TENB and T0C is 0 or counter < T0C <= counter + remaining.
+- [Phase 26]: 26-01: terminal_waiting keeps its signature; profile 6 passes the wakeable level at both call sites, profiles 1-5 and the shared diagnostic keep 0, so no non-profile-6 SCU is read.
 
 ### Blockers
 None
