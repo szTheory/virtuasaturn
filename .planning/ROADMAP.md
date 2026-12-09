@@ -76,7 +76,11 @@ Plans:
   3. A 4bpp cell decodes as 32 bytes / 16 words, row-major with the high nibble leftmost, and character number n reads at `n * 0x20`.
   4. The pattern-name-table fetch uses the Phase 28-pinned form with the pinned palette, flip and character fields, and integer SCX/SCY scroll with 1x1 wrap produces the literal scrolled pixels at the tested values.
   5. The tile plane composes beneath sprites at the pinned PRINA=1/PRISA=2 tuple, TVMD=0 is black and BGON bit 0 clear is transparent, and an unsupported tuple or out-of-range access retains the last good frame and reports the typed fault.
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 29-01-PLAN.md — Tile configuration admission (CHCTLA select + PNCN0/PLSZ/MPABN0/MPCDN0/CRAOFA offsets), pure 4bpp cell/one-word PNT decode and the end-to-end tracer frame with one literal pixel
+- [ ] 29-02-PLAN.md — PNT flip, integer SCX/SCY 512x512 wrap, composition beneath sprites (TVMD=0 black, BGON bit 0 transparent), atomic publication and last-good retention, and the docs/qualification records
 
 ### Phase 30: Original guest and literal oracles
 **Goal**: An original assembly guest and an independent Python oracle reach the same literal tile frames through the public contract, including a VBlank-paced scroll step.
@@ -135,7 +139,7 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 28. Boundary, research gate and CRAM seam | 2/2 | Complete    | 2026-12-09 |
-| 29. Cell plane decode and composition | 0/TBD | Not started | - |
+| 29. Cell plane decode and composition | 2/2 | Planned | - |
 | 30. Original guest and literal oracles | 0/TBD | Not started | - |
 | 31. Proof and closure | 0/TBD | Not started | - |
 
