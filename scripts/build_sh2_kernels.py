@@ -235,7 +235,7 @@ class KernelResultSetTests(unittest.TestCase):
                                         ["ADD_RM_RN", "ADD_IMM_RN"])
 
 # First-failing-run record (D-13): one file in the phase directory, a ROOT-relative constant.
-FIRST_FAILURE_RECORD_RELATIVE = ".planning/phases/20-cpu-seam-and-oracles/20-FIRST-FAILING-RUNS.json"
+FIRST_FAILURE_RECORD_RELATIVE = ".planning/milestones/v1.4-phases/20-cpu-seam-and-oracles/20-FIRST-FAILING-RUNS.json"
 FIRST_FAILURE_RECORD = ROOT / FIRST_FAILURE_RECORD_RELATIVE
 CLASSIFICATION_BASELINE = ROOT / "tests/fixtures/cpu-baseline/classification.json"
 RECORD_SCHEMA_VERSION = 1

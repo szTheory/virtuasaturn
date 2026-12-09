@@ -146,11 +146,14 @@ Each task was committed atomically:
 
 ## Issues Encountered
 
-The headless gate still fails on three pre-existing, out-of-scope problems, none caused by this plan:
-- `qualification_evidence_contract` reads the pre-archive path `.planning/phases/21-non-control-instructions/21-RESEARCH.md`, which commit `128aa65` moved to `.planning/milestones/v1.4-phases/`.
-- `direct_load_contract` and `sh2_kernel_oracle` need the SH-2 trial toolchain (`sh-elf-gcc`), which is absent from this environment; plan 24-01 forbids a compiler run or new dependency.
+The executor's first full headless gate exposed three failures, all outside 24-01's planned files:
+- `qualification_evidence_contract` read the pre-archive path `.planning/phases/21-non-control-instructions/21-RESEARCH.md`, which commit `128aa65` moved to `.planning/milestones/v1.4-phases/`.
+- `direct_load_contract` compiled `src/core.c` without the new `src/scu.c`, so the mutant build failed with undefined `vs_scu_*` symbols.
+- `sh2_kernel_oracle` read the pre-archive first-failure record path `.planning/phases/20-cpu-seam-and-oracles/...`, which is now under `.planning/milestones/v1.4-phases/`.
 
-All Phase 24-relevant tests (`scu_raster_contract`, `profile6_contract`, `sh2_noncontrol_contract`) pass and the full-tree headless build succeeds. These items are logged in `deferred-items.md`.
+**Post-execution gate repair (orchestrator):** the archive paths now fall back to the `milestones/v1.4-phases/` location, `src/scu.c` is added to the mutant and measurement source lists, and `src/scu.c`/`src/scu.h` are in the `check.py` identity list. `./scripts/check.sh --headless` now passes (43 -> 44 tests). The repair is committed separately from the plan tasks.
+
+All Phase 24-relevant tests (`scu_raster_contract`, `profile6_contract`, `sh2_noncontrol_contract`) pass and the full-tree headless build succeeds.
 
 ## User Setup Required
 
@@ -159,7 +162,7 @@ None - no external service configuration required.
 ## Next Phase Readiness
 
 - The profile-6 raster/Timer-0/TVSTAT device core and tick-loop wiring are in place for plan 24-02 (register window and public query) and plan 24-03 (acceptance and gate counts).
-- The three pre-existing gate failures need an environment/archive follow-up before a full green `./scripts/check.sh --headless` is possible.
+- The full headless gate is green after the post-execution archive/compile repair; plans 24-02 and 24-03 can proceed.
 
 ---
 *Phase: 24-raster-and-scu-registers*

@@ -1665,6 +1665,8 @@ class Phase21PolicyBoundaries(unittest.TestCase):
 
     def test_phase21_vectors_and_public_evidence_keep_the_hardware_boundary(self):
         phase = installed.ROOT / ".planning/phases/21-non-control-instructions"
+        if not phase.is_dir():
+            phase = installed.ROOT / ".planning/milestones/v1.4-phases/21-non-control-instructions"
         documents = sorted(phase.glob("*.md")) + [installed.ROOT / "docs/api-contract.md"]
         for path in documents:
             with self.subTest(path=path.relative_to(installed.ROOT)):
