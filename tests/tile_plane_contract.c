@@ -437,6 +437,87 @@ static int check_profiles_refuse_tile_offsets(void)
     return 1;
 }
 
+/* Pure 4bpp cell nibble order: high nibble leftmost, dot (0,0) at bits 15-12 of
+ * +00H, dot (3,0) at bits 3-0, row 1 at +04H; character n reads at n*0x20. */
+static int check_cell_decode(void)
+{
+    uint8_t cell[32];
+    const uint16_t pattern[8] = {0x1234U, 0x5678U, 0x9abcU, 0xdef0U, 0U, 0U, 0U, 0U};
+
+    memset(cell, 0, sizeof cell);
+    for (size_t i = 0; i < 8U; ++i) {
+        cell[i * 2U] = (uint8_t)(pattern[i] >> 8U);
+        cell[i * 2U + 1U] = (uint8_t)pattern[i];
+    }
+    /* word 15 (row 7, columns 4-7) has only its low nibble set. */
+    cell[30] = 0x00; cell[31] = 0x07;
+    CHECK(vs_vdp2_cell_nibble(cell, 0U, 0U) == 0x1U);
+    CHECK(vs_vdp2_cell_nibble(cell, 1U, 0U) == 0x2U);
+    CHECK(vs_vdp2_cell_nibble(cell, 2U, 0U) == 0x3U);
+    CHECK(vs_vdp2_cell_nibble(cell, 3U, 0U) == 0x4U); /* dot (3,0) bits 3-0 */
+    CHECK(vs_vdp2_cell_nibble(cell, 4U, 0U) == 0x5U);
+    CHECK(vs_vdp2_cell_nibble(cell, 7U, 0U) == 0x8U);
+    CHECK(vs_vdp2_cell_nibble(cell, 0U, 1U) == 0x9U); /* row 1 at +04H */
+    CHECK(vs_vdp2_cell_nibble(cell, 6U, 1U) == 0xfU);
+    CHECK(vs_vdp2_cell_nibble(cell, 7U, 1U) == 0x0U);
+    CHECK(vs_vdp2_cell_nibble(cell, 7U, 7U) == 0x7U);
+    CHECK(vs_vdp2_cell_nibble(cell, 6U, 7U) == 0x0U);
+    return 1;
+}
+
+/* Pure one-word PNT decode: P[3:0] from the word plus P[6:4] from PNCN0, H flip
+ * bit 10, V flip bit 11, C[9:0] plus C[14:10] from PNCN0. */
+static int check_pnt_decode(void)
+{
+    uint32_t palette, hflip, vflip, character;
+
+    vs_vdp2_pnt_decode((uint16_t)(0xfc00U | 0x0800U | 0x0400U | 0x0201U), 0x55U,
+                       &palette, &hflip, &vflip, &character);
+    CHECK(palette == (0xfU | ((0x40U >> 5U) << 4U)) && palette == 0x2fU);
+    CHECK(hflip == 1U && vflip == 1U);
+    CHECK(character == (0x201U | (0x15U << 10U)) && character == 0x5601U);
+
+    vs_vdp2_pnt_decode(0x0100U, 0x0000U, &palette, &hflip, &vflip, &character);
+    CHECK(palette == 0U && hflip == 0U && vflip == 0U && character == 0x100U);
+    return 1;
+}
+
+/* Character n reads at n*0x20 on the non-aliasing layout: the PNT word at cell
+ * 16 selects character 0x102 (not 0x100, whose dot 1 is a different colour) and
+ * cell 17 selects character 0x103, whose dot (0,0) is a second non-zero colour.
+ * The PNT-zero cells still decode to character 0 (the all-zero table) and are
+ * transparent, and dot 0 stays transparent. */
+static int check_character_base(void)
+{
+    vs_instance *m = NULL;
+    uint8_t *pixels = malloc(FRAME_BYTES);
+    vs_video_frame_info info;
+    int ok = 0;
+
+    CHECK(pixels != NULL);
+    CHECK(vs_instance_create(TILE, &m) == VS_OK);
+    begin();
+    write_tile_tuple();
+    store(CRAM + 2U, UINT32_C(0x841f), W_WORD); /* index 1 -> 0x041f */
+    store(CRAM + 4U, UINT32_C(0x8420), W_WORD); /* index 2 -> 0x0420 */
+    store(VRAM + 0x2000U, 0x2000, W_WORD);      /* char 0x100 dot 1 = 2 (must not be read) */
+    store(VRAM + 0x2040U, 0x0100, W_WORD);      /* char 0x102 dot 1 = 1 */
+    store(VRAM + 0x2060U, 0x2000, W_WORD);      /* char 0x103 dot (0,0) = 2 */
+    store(VRAM + 0x20U, 0x0102, W_WORD);        /* PNT cell 16: char 0x102 */
+    store(VRAM + 0x22U, 0x0103, W_WORD);        /* PNT cell 17: char 0x103 */
+    drive_composition();
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    CHECK(run_to_frame(m, pixels, &info));
+    CHECK(frame_word(pixels, 1U, 0U, 0x041f)); /* char 0x102, not char 0x100 */
+    CHECK(frame_word(pixels, 8U, 0U, 0x0420)); /* char 0x103 dot (0,0) = 2 */
+    CHECK(frame_word(pixels, 0U, 0U, 0x0000)); /* dot 0 transparent */
+    CHECK(frame_word(pixels, 9U, 0U, 0x0000));
+    ok = 1;
+    (void)vs_instance_destroy(&m);
+    free(pixels);
+    return ok;
+}
+
 /* N0ON clear makes the plane transparent. The public loop skips the pre-render
  * when BGON bit 0 is clear, so exercise the sampler's own branch directly. */
 
@@ -468,6 +549,9 @@ int main(void)
         {"chctla_refusals", check_chctla_refusals},
         {"tuple_refusals", check_tuple_refusals},
         {"profiles_refuse_tile_offsets", check_profiles_refuse_tile_offsets},
+        {"cell_decode", check_cell_decode},
+        {"pnt_decode", check_pnt_decode},
+        {"character_base", check_character_base},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
