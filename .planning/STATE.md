@@ -5,16 +5,16 @@ milestone_name: Interrupts and synthetic raster (in progress)
 current_phase: 27
 current_phase_name: Proof and closure
 status: executing
-stopped_at: Completed 27-02-PLAN.md
-last_updated: "2026-12-09T13:15:04.859Z"
+stopped_at: Completed 27-03-PLAN.md
+last_updated: "2026-12-09T13:26:31.772Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 27 execution started
-state_head: 65e79d819dbc7219349f51b2fb2ba523f3034a47
+state_head: e58d0df3fe949868e8f3726a703640564b4a3223
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 13
-  completed_plans: 11
+  completed_plans: 12
   percent: 75
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-08), [roadmap](ROADMAP.md), [archi
 ## Current Position
 
 Phase: 27 (Proof and closure) — EXECUTING
-Plan: 3 of 4
+Plan: 4 of 4
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 27 execution started
 
@@ -62,8 +62,8 @@ Run `/gsd-plan-phase 24` to plan Phase 24 (raster and SCU registers), then execu
 
 ## Session Continuity
 
-**Last session:** 2026-12-09T13:15:04.725Z
-**Stopped at:** Completed 27-02-PLAN.md
+**Last session:** 2026-12-09T13:26:31.638Z
+**Stopped at:** Completed 27-03-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -147,6 +147,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 26 P03 | 5min | 2 tasks | 3 files |
 | Phase 27 P01 | 18min | 3 tasks | 6 files |
 | Phase 27 P02 | 10min | 3 tasks | 8 files |
+| Phase 27 P03 | 10min | 2 tasks | 2 files |
 
 ## Decisions
 
@@ -289,6 +290,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 - [Phase 27]: Named source policy is the single enum value VS_INTERRUPT_SOURCE_POLICY_HIGHEST_LEVEL_FIXED_ORDER = 0, set for profile 6 only; no new stop reason or status.
 - [Phase 27]: The additive compiled-C guest is bounded by the 65536 B direct-load cap; a build/run failure records skipped-additive while a counter mismatch fails, so the assembly proof stays required.
 - [Phase 27]: The installed interrupt guest uses benign RTE vectors for Timer 0 and derives sleep_ticks as 768 - (13 + 1) = 754; profile6_state and its expected function stay untouched.
+- [Phase 27]: QUAL-02: the twelve-mutant ladder is a copy-tree harness; the scratch tree mirrors tests/src/include so the contract's textual includes resolve to the copy and the real src/*.c is never compiled in place.
+- [Phase 27]: Row 6 reads the frame-scoped later term through a never-true comparison because the literal deletion trips -Wunused-but-set-variable under -Werror; row 4 keeps sh2_is_interrupt_inhibit_form called and forces both branches to 0.
+- [Phase 27]: profile6_mutant_contract TIMEOUT is 30 s: 3x the slowest recorded full serial harness run (9.9 s sanitized, 4.4 s plain), rounded up to 5 s; no existing bound raised.
 
 ### Blockers
 None
