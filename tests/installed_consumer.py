@@ -913,7 +913,14 @@ def main():
             package_prebuild=dict(
                 header_sha256=hashlib.sha256(read_regular(header)).hexdigest(),
                 archive_sha256=hashlib.sha256(read_regular(archive,32*1024*1024)).hexdigest())
+            def staged_identity():
+                return (hashlib.sha256(read_regular(source/"consumer.c")).hexdigest()==
+                        report["copied_inputs"]["consumer.c"]["sha256"] and
+                        hashlib.sha256(read_regular(source/"CMakeLists.txt")).hexdigest()==
+                        report["copied_inputs"]["CMakeLists.txt"]["sha256"])
+            require(staged_identity(),"staged_input_identity")
             run("build",["cmake","--build",str(target)])
+            require(staged_identity(),"staged_input_identity")
             require(dict(header_sha256=hashlib.sha256(read_regular(header)).hexdigest(),
                          archive_sha256=hashlib.sha256(
                              read_regular(archive,32*1024*1024)).hexdigest())==package_prebuild,
@@ -1162,8 +1169,13 @@ def main():
                                                     32*1024*1024)).hexdigest()==
                         profile6_public["identities"]["archive_sha256"] and
                         hashlib.sha256(read_regular(build/outputs["artifacts"]/"header")).hexdigest()==
-                        profile6_public["identities"]["header_sha256"],
+                        profile6_public["identities"]["header_sha256"] and
+                        hashlib.sha256(read_regular(build/outputs["artifacts"]/"installed-consumer",
+                                                    32*1024*1024)).hexdigest()==
+                        report["identities"]["installed-consumer"],
                         "profile6_public_package_identity")
+            if args.no_native:
+                require(profile6_public is not None,"profile6_public_missing")
             require(time.monotonic()-start<=40,"overall_deadline")
             if profile6_public is not None:
                 report["profile6_public"]=profile6_public
