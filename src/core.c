@@ -2,6 +2,7 @@
 #include "scsp.h"
 #include "scu.h"
 #include "sh2.h"
+#include "vdp2.h"
 
 #include <stddef.h>
 #include <stdlib.h>
@@ -86,6 +87,7 @@ struct vs_instance {
     uint8_t media_bytes[VS_MEDIA_SECTOR_BYTES * VS_MEDIA_REQUEST_SECTORS];
     vs_scsp scsp;
     vs_scu scu;
+    vs_vdp2 vdp2;
 };
 
 static const vs_profile_info direct_diagnostic_profile = {
@@ -107,10 +109,19 @@ static int is_audio_profile(vs_profile_id profile_id)
     return profile_id == VS_PROFILE_DIRECT_LOAD_AUDIO;
 }
 
-/* Profile 6 is provisional and built on profile 4: every graphics path, no audio. */
+/* Profile 6 is provisional and built on profile 4: every graphics path, no audio.
+ * Profile 7 is built on profile 6, so it inherits every profile-6 path. */
 static int is_sh2_profile(vs_profile_id profile_id)
 {
-    return profile_id == VS_PROFILE_DIRECT_LOAD_SH2;
+    return profile_id == VS_PROFILE_DIRECT_LOAD_SH2 ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_TILE;
+}
+
+/* Profile 7 alone owns the colour-RAM window; this is the tile gate, not the
+ * profile-6 inheritance predicate. */
+static int is_tile_profile(vs_profile_id profile_id)
+{
+    return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_TILE;
 }
 
 /* Profile 5 is profile 4 plus the SCSP stream seam, so it shares every graphics path. */
@@ -332,7 +343,9 @@ static uint16_t vdp2_register_word(const vs_instance *instance, size_t offset)
 /* Profile 6 cycle tuple: derived from the primary VDP2 manual tables, recorded in
  * docs/qualification.md "Profile 6 cycle tuple decision" (Result A). Four NBG0 bitmap
  * reads in T0-T3, no access in T4-T7, and bank B set to no access (offsets 018 and 01A,
- * writable for profile 6 only). Profiles 3-5 keep 44EF/FFFF. */
+ * writable for profile 6 only). Profiles 3-5 keep 44EF/FFFF.
+ * Phase 28: profile 7 inherits this profile-6 bitmap tuple because is_sh2_profile
+ * now includes 7; Phase 29 adds the CHCTLA==0x0000 tile tuple branch. */
 #define VDP2_P6_CYCA0L UINT16_C(0x4444)
 #define VDP2_P6_CYCA0U UINT16_C(0xffff)
 #define VDP2_P6_CYCB0L UINT16_C(0xffff)
@@ -473,12 +486,15 @@ static void clear_execution_state(vs_instance *instance)
     instance->transfer_pending = 0;
     /* Profiles 1-4 never touch the SCSP state and the instance is calloc'd. */
     if (is_audio_profile(instance->profile_id)) vs_scsp_reset(&instance->scsp);
-    /* Profiles 1-5 never touch the SCU state; only profile 6 resets it. */
+    /* Profiles 1-5 never touch the SCU state; only profiles 6 and 7 reset it. */
     if (is_sh2_profile(instance->profile_id)) {
         vs_scu_reset(&instance->scu);
         /* Profile 6 resets with the interrupt mask fully set (SR I=15). */
         instance->cpus[0].sr = UINT32_C(0x000000f0);
     }
+    /* Only profile 7 owns colour RAM; the instance is calloc'd and this keeps
+     * reset/load zeroing explicit. */
+    if (is_tile_profile(instance->profile_id)) vs_vdp2_reset(&instance->vdp2);
 }
 
 static void record_fault(vs_instance *instance,
@@ -558,9 +574,14 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
         out_info->media = "bounded copied authored blocks through native API; no guest CD device or disc boot";
     } else if (is_direct_load_profile(profile_id)) {
         out_info->name = profile_id == VS_PROFILE_DIRECT_LOAD ? "direct-load-sh2-tracer" :
+            is_tile_profile(profile_id) ? "direct-load-sh2-tile-provisional" :
             is_sh2_profile(profile_id) ? "direct-load-sh2-provisional" :
             is_audio_profile(profile_id) ? "direct-load-scsp-audio" : "direct-load-vdp1-graphics";
-        out_info->machine = is_sh2_profile(profile_id) ?
+        out_info->machine = is_tile_profile(profile_id) ?
+            "Sega Saturn target; provisional master SH-2 profile built on profile 6; graphics, no audio; "
+            "interrupts available; colour RAM and tile capability approachable, plane render unavailable "
+            "until the next phase; hardware timing unavailable; hardware unqualified" :
+            is_sh2_profile(profile_id) ?
             "Sega Saturn target; provisional master SH-2 profile built on profile 4; graphics, no audio; "
             "interrupts available; hardware timing unavailable; hardware unqualified" :
             is_audio_profile(profile_id) ?
@@ -790,6 +811,34 @@ vs_status vs_audio_profile_get(vs_profile_id profile_id, vs_audio_profile_info *
     return VS_OK;
 }
 
+/* Profile 7 tile capability: the pinned research contract recorded in
+ * docs/tile-profile.md. The plane render is unavailable this phase; the colour
+ * RAM window is available. Not hardware timing. */
+vs_status vs_vdp2_tile_profile_get(vs_profile_id profile_id, vs_vdp2_tile_profile_info *out_info)
+{
+    if (out_info == NULL) return VS_INVALID_ARGUMENT;
+    if (!is_tile_profile(profile_id)) return VS_UNSUPPORTED;
+    *out_info = (vs_vdp2_tile_profile_info){
+        .tile_plane_available = 1,
+        .color_ram_available = 1,
+        .cell_width = 8,
+        .cell_height = 8,
+        .bits_per_dot = 4,
+        .colors = 16,
+        .cram_entries = 2048,
+        .palette_bits = 7,
+        .dot_bits = 4,
+        .plane_width_cells = 64,
+        .plane_height_cells = 64,
+        .integer_scroll_available = 1,
+        .priority_under_sprites = 1,
+        .unavailable_features = VS_VDP2_TILE_UNAVAILABLE_RENDER |
+                                VS_VDP2_TILE_UNAVAILABLE_HARDWARE_TIMING,
+        .hardware_timing_qualified = 0
+    };
+    return VS_OK;
+}
+
 /* The all-or-nothing drain writes every pending frame, so a full FIFO must fit
  * one read call; the overlap check below is sized by that FIFO bound. */
 _Static_assert(VS_AUDIO_FIFO_FRAMES <= VS_AUDIO_READ_FRAMES_PER_CALL,
@@ -850,7 +899,7 @@ vs_status vs_instance_get_cpu_state(const vs_instance *instance, vs_cpu_state *o
     const vs_cpu *cpu;
 
     if (instance == NULL || out_state == NULL) return VS_INVALID_ARGUMENT;
-    if (instance->profile_id != VS_PROFILE_DIRECT_LOAD_SH2) return VS_UNSUPPORTED;
+    if (!is_sh2_profile(instance->profile_id)) return VS_UNSUPPORTED;
 
     cpu = &instance->cpus[0];
     (void)memcpy(state.registers, cpu->registers, sizeof(state.registers));
@@ -1350,13 +1399,19 @@ static uint8_t *write_data_pointer(vs_instance *instance, uint32_t address, size
 
 typedef enum {
     CORE_PASSIVE_WRITE_BYTES,
-    CORE_PASSIVE_WRITE_VDP2_REGISTERS
+    CORE_PASSIVE_WRITE_VDP2_REGISTERS,
+    CORE_PASSIVE_WRITE_CRAM
 } core_passive_write_kind;
 
 typedef struct {
     uint8_t *destination;
     size_t size;
     core_passive_write_kind kind;
+    /* CORE_PASSIVE_WRITE_CRAM only: enough state for commit to apply the mode-0
+     * mirror through the same seam an ordinary store uses. */
+    vs_vdp2 *cram_state;
+    uint32_t cram_address;
+    uint32_t cram_mode;
 } core_passive_write;
 
 /* Prepare a side-effect-free RAM, VRAM, or admitted VDP2-register write. Both
@@ -1371,8 +1426,24 @@ static int prepare_passive_guest_write(vs_instance *instance, uint32_t address, 
     out_write->destination = NULL;
     out_write->size = size;
     out_write->kind = CORE_PASSIVE_WRITE_BYTES;
+    out_write->cram_state = NULL;
+    out_write->cram_address = 0;
+    out_write->cram_mode = 0;
 
     if (is_direct_load_profile(instance->profile_id)) {
+        /* Colour RAM is committed through the typed seam (mode-0 mirror), so a
+         * CRAM-destined exception-frame stack write validates here and commits
+         * through vs_vdp2_cram_write. The SR/PC writes are aligned longs. */
+        if (is_tile_profile(instance->profile_id) && vs_vdp2_cram_in_window(address, size)) {
+            const uint32_t cram_mode =
+                (uint32_t)((vdp2_register_word(instance, 0x00eU) >> 12U) & 3U);
+            if ((size != 2U && size != 4U) || cram_mode != 0U) return 0;
+            out_write->kind = CORE_PASSIVE_WRITE_CRAM;
+            out_write->cram_state = &instance->vdp2;
+            out_write->cram_address = address;
+            out_write->cram_mode = cram_mode;
+            return 1;
+        }
         uint8_t *ram = write_data_pointer(instance, address, size);
         if (ram != NULL) {
             out_write->destination = ram;
@@ -1415,7 +1486,12 @@ static int prepare_passive_guest_write(vs_instance *instance, uint32_t address, 
 
 static void commit_passive_guest_write(const core_passive_write *write, uint32_t value)
 {
-    if (write->kind == CORE_PASSIVE_WRITE_VDP2_REGISTERS) {
+    if (write->kind == CORE_PASSIVE_WRITE_CRAM) {
+        uint32_t fault_address;
+        /* Prepared above, so this cannot refuse; the mode-0 mirror still applies. */
+        (void)vs_vdp2_cram_write(write->cram_state, write->cram_address, write->size, value,
+                                 write->cram_mode, &fault_address);
+    } else if (write->kind == CORE_PASSIVE_WRITE_VDP2_REGISTERS) {
         for (size_t half = 0U; half < write->size; half += 2U) {
             const uint16_t word = write->size == 2U ? (uint16_t)value :
                                   (half == 0U ? (uint16_t)(value >> 16U) : (uint16_t)value);
@@ -1440,6 +1516,18 @@ static int write_guest_data(vs_instance *instance, uint32_t address, size_t size
             uint32_t fault_address;
             const vs_guest_fault_kind kind =
                 vs_scu_write(&instance->scu, address, size, value, &fault_address);
+            if (kind == VS_GUEST_FAULT_NONE) return 1;
+            set_data_fault(instance, kind, fault_address);
+            return 0;
+        }
+        if (is_tile_profile(instance->profile_id) && vs_vdp2_cram_in_window(address, size)) {
+            /* CRMD is the RAMCTL bits 13:12 of the 16-bit register word; the
+             * byte view vdp2_registers[0x00eU] would always read 0. */
+            uint32_t fault_address;
+            const uint32_t cram_mode =
+                (uint32_t)((vdp2_register_word(instance, 0x00eU) >> 12U) & 3U);
+            const vs_guest_fault_kind kind =
+                vs_vdp2_cram_write(&instance->vdp2, address, size, value, cram_mode, &fault_address);
             if (kind == VS_GUEST_FAULT_NONE) return 1;
             set_data_fault(instance, kind, fault_address);
             return 0;
@@ -1579,6 +1667,22 @@ int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t
 {
     const uint8_t *source;
     uint8_t scsp_word[2];
+    if (is_tile_profile(instance->profile_id) && vs_vdp2_cram_in_window(address, width)) {
+        /* CRAM returns a value so a refusal leaves the destination register
+         * unwritten; width/alignment/mode faults are typed. */
+        uint32_t value;
+        uint32_t fault_address;
+        const uint32_t cram_mode =
+            (uint32_t)((vdp2_register_word(instance, 0x00eU) >> 12U) & 3U);
+        const vs_guest_fault_kind kind =
+            vs_vdp2_cram_read(&instance->vdp2, address, width, cram_mode, &value, &fault_address);
+        if (kind != VS_GUEST_FAULT_NONE) {
+            set_data_fault(instance, kind, fault_address);
+            return 0;
+        }
+        *out_value = value;
+        return 1;
+    }
     if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {
         /* The SCU window returns a value so a refusal leaves the destination
          * register unwritten; width/alignment/address faults are typed. */
@@ -1719,7 +1823,7 @@ int vs_core_interrupt_request_eligible(const vs_instance *instance, const vs_cpu
 {
     uint32_t current_level;
 
-    if (instance == NULL || cpu == NULL || instance->profile_id != VS_PROFILE_DIRECT_LOAD_SH2 ||
+    if (instance == NULL || cpu == NULL || !is_sh2_profile(instance->profile_id) ||
         cpu != &instance->cpus[0] || !instance->image_loaded ||
         instance->fault.kind != VS_GUEST_FAULT_NONE ||
         instance->data_access_fault != VS_GUEST_FAULT_NONE || source_level == 0U ||

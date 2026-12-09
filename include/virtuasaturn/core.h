@@ -60,6 +60,12 @@
 /* LPCTL reverse and alternating loop modes; only loop off or normal loop are modeled. */
 #define VS_AUDIO_UNAVAILABLE_ALTERNATE_LOOP UINT32_C(0x2000)
 
+/* Profile-7 tile features the model does not provide (unavailable_features bits).
+ * Low bits name missing features; hardware timing sits on the high bit, matching
+ * the audio mask convention. */
+#define VS_VDP2_TILE_UNAVAILABLE_RENDER UINT32_C(0x0001)
+#define VS_VDP2_TILE_UNAVAILABLE_HARDWARE_TIMING UINT32_C(0x1000)
+
 /* These diagnostic limits are model bounds, not Saturn memory or timing specs. */
 
 /*
@@ -131,7 +137,10 @@ typedef enum {
     VS_GUEST_FAULT_SCU_ACCESS_WIDTH,
     VS_GUEST_FAULT_SCU_UNADMITTED,
     VS_GUEST_FAULT_SCU_WRITE_PROTECTED,
-    VS_GUEST_FAULT_SCU_UNIMPLEMENTED
+    VS_GUEST_FAULT_SCU_UNIMPLEMENTED,
+    /* Profile-7 colour-RAM window faults, values 21-22. */
+    VS_GUEST_FAULT_CRAM_ACCESS_WIDTH,
+    VS_GUEST_FAULT_CRAM_UNSUPPORTED
 } vs_guest_fault_kind;
 
 typedef struct {
@@ -165,7 +174,11 @@ typedef enum {
     /* Provisional: built on profile 4 (graphics, no audio); modeled synthetic
      * interrupts are available, hardware timing is unavailable and the hardware
      * is unqualified. */
-    VS_PROFILE_DIRECT_LOAD_SH2 = 6
+    VS_PROFILE_DIRECT_LOAD_SH2 = 6,
+    /* Provisional: built on profile 6 (graphics, no audio, modeled interrupts);
+     * adds the colour-RAM and tile capability seam; hardware timing unavailable
+     * and the hardware unqualified. */
+    VS_PROFILE_DIRECT_LOAD_SH2_TILE = 7
 } vs_profile_id;
 
 typedef enum { VS_GRAPHICS_STAGE_BASELINE = 0, VS_GRAPHICS_STAGE_DRAWING = 1,
@@ -341,6 +354,32 @@ typedef struct {
  * unchanged on refusal. One frame per 512 synthetic ticks and the 256-frame FIFO
  * are synthetic model policy, not 44.1 kHz hardware timing or SCSP capacities. */
 vs_status vs_audio_profile_get(vs_profile_id profile_id, vs_audio_profile_info *out_info);
+
+/* Profile 7 tile capability: the tile plane is approachable but not rendered in
+ * this phase, and the colour-RAM window is available. The 8x8 cell, 4-bit dot,
+ * 16-colour, 2048-entry CRAM and 64x64-cell plane values are the pinned research
+ * contract recorded in docs/tile-profile.md, not hardware timing. */
+typedef struct {
+    uint32_t tile_plane_available;      /* 1 */
+    uint32_t color_ram_available;       /* 1 */
+    uint32_t cell_width;                /* 8 */
+    uint32_t cell_height;               /* 8 */
+    uint32_t bits_per_dot;              /* 4 */
+    uint32_t colors;                    /* 16 */
+    uint32_t cram_entries;              /* 2048 */
+    uint32_t palette_bits;              /* 7 */
+    uint32_t dot_bits;                  /* 4 */
+    uint32_t plane_width_cells;         /* 64 */
+    uint32_t plane_height_cells;        /* 64 */
+    uint32_t integer_scroll_available;  /* 1 */
+    uint32_t priority_under_sprites;    /* 1 (PRINA=1/PRISA=2) */
+    uint32_t unavailable_features;      /* RENDER | HARDWARE_TIMING */
+    uint32_t hardware_timing_qualified; /* 0 */
+} vs_vdp2_tile_profile_info;
+
+/* Profile 7 only: the required pointer precedes the profile check and output is
+ * unchanged on refusal. */
+vs_status vs_vdp2_tile_profile_get(vs_profile_id profile_id, vs_vdp2_tile_profile_info *out_info);
 
 typedef struct {
     uint64_t reset_generation;

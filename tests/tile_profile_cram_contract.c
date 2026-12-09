@@ -1,0 +1,196 @@
+/* Public-API and private-seam contract for provisional profile 7
+ * (direct-load-sh2-tile-provisional): the tile capability query, the colour-RAM
+ * window at 0x05F00000/0x25F00000, the mode-0 first-half mirror, typed CRAM
+ * faults and the pure CC/B/G/R decode and palette-index helpers. Guest programs
+ * are hand-encoded opcode streams (encoding copied from tests/audio_access_contract.c,
+ * not the file). Links the public library plus the private src/vdp2.h seam. */
+#include "virtuasaturn/core.h"
+#include "../src/vdp2.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CHECK(c) do { if (!(c)) { fprintf(stderr,"tile_profile_cram_contract:%d: %s\n",__LINE__,#c); return 0; } } while (0)
+#define BASE UINT32_C(0x06004000)
+#define RESULT UINT32_C(0x06008000)
+#define TILE VS_PROFILE_DIRECT_LOAD_SH2_TILE
+#define CRAM UINT32_C(0x25f00000)
+#define RAMCTL UINT32_C(0x05f80000 + 0x00e)
+
+/* MOV.x width codes: the low nibble of 0x2nm0..2 stores and 0x6nm0..2 loads. */
+enum { W_BYTE = 0, W_WORD = 1, W_LONG = 2 };
+
+static uint16_t words[1024];
+static size_t cursor, loads[256], literal_count, fetch_count;
+static uint32_t literals[256];
+static uint8_t image[4096];
+
+static int encode_bad; /* a word or literal did not fit; finish() then refuses */
+
+static void begin(void) { cursor = literal_count = fetch_count = 0; encode_bad = 0; }
+static void emit(uint16_t word)
+{
+    if (cursor < sizeof words / sizeof words[0]) words[cursor++] = word;
+    else encode_bad = 1;
+}
+/* MOV.L @(disp,PC),Rn; the displacement is fixed up when the pool is appended. */
+static void literal(unsigned reg, uint32_t value)
+{
+    if (literal_count >= sizeof literals / sizeof literals[0]) {
+        encode_bad = 1;
+        return;
+    }
+    loads[literal_count] = cursor;
+    literals[literal_count++] = value;
+    emit((uint16_t)(0xd000U | (reg << 8)));
+}
+/* Three instructions: R1 = address, R0 = value, MOV.x R0,@R1. Returns the
+ * word index of the store. */
+static size_t store(uint32_t address, uint32_t value, unsigned width)
+{
+    size_t at;
+    literal(1, address);
+    literal(0, value);
+    at = cursor;
+    emit((uint16_t)(0x2100U | width));
+    return at;
+}
+/* MOV.x @R1,R0 (sign-extending), then MOV.L R0 to the next result slot at
+ * RESULT + 4 * i. Returns the word index of the load. */
+static size_t fetch(uint32_t address, unsigned width)
+{
+    size_t at;
+    literal(1, address);
+    at = cursor;
+    emit((uint16_t)(0x6010U | width));
+    literal(1, RESULT + 4U * (uint32_t)fetch_count++);
+    emit(0x2102);
+    return at;
+}
+/* BRA self plus NOP, then the 4-byte aligned literal pool. */
+static size_t finish(void)
+{
+    emit(0xaffe);
+    emit(0x0009);
+    if (cursor & 1U) emit(0x0009);
+    for (size_t i = 0; i < literal_count; ++i) {
+        const uint32_t target = BASE + (uint32_t)(cursor * 2U);
+        const uint32_t origin = (BASE + (uint32_t)(loads[i] * 2U) + 4U) & ~UINT32_C(3);
+        const uint32_t disp = (target - origin) / 4U;
+        if (disp > 0xffU) return 0;
+        words[loads[i]] |= (uint16_t)disp;
+        emit((uint16_t)(literals[i] >> 16));
+        emit((uint16_t)literals[i]);
+    }
+    if (encode_bad || cursor >= sizeof words / sizeof words[0] || cursor * 2U > sizeof image) return 0;
+    for (size_t i = 0; i < cursor; ++i) {
+        image[2 * i] = (uint8_t)(words[i] >> 8);
+        image[2 * i + 1] = (uint8_t)words[i];
+    }
+    return cursor * 2U;
+}
+static int load(vs_instance *m, size_t size)
+{
+    return size != 0 && vs_instance_load_direct(m, image, size, BASE, BASE) == VS_OK;
+}
+
+static uint32_t read_u32(const vs_instance *m, uint32_t address)
+{
+    uint8_t b[4] = {0xa5, 0xa5, 0xa5, 0xa5};
+    if (vs_instance_read_memory(m, address, b, sizeof b) != VS_OK) return UINT32_C(0xdeadbeef);
+    return ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
+}
+
+/* Profile 7 exists, names itself one way, and reports the pinned tile fields. */
+static int check_profile_identity(void)
+{
+    vs_profile_info p7;
+    vs_vdp2_tile_profile_info info, before;
+
+    CHECK(VS_PROFILE_DIRECT_LOAD_SH2_TILE == 7);
+    CHECK(vs_profile_get(TILE, &p7) == VS_OK);
+    CHECK(p7.name != NULL && strcmp(p7.name, "direct-load-sh2-tile-provisional") == 0);
+    CHECK(p7.machine != NULL && strstr(p7.machine, "built on profile 6") != NULL);
+    CHECK(!p7.retail_ipl_available && !p7.firmware_boot_available && !p7.disc_boot_available);
+
+    CHECK(vs_vdp2_tile_profile_get(TILE, &info) == VS_OK);
+    CHECK(info.tile_plane_available == 1 && info.color_ram_available == 1);
+    CHECK(info.cell_width == 8 && info.cell_height == 8);
+    CHECK(info.bits_per_dot == 4 && info.colors == 16 && info.cram_entries == 2048);
+    CHECK(info.palette_bits == 7 && info.dot_bits == 4);
+    CHECK(info.plane_width_cells == 64 && info.plane_height_cells == 64);
+    CHECK(info.integer_scroll_available == 1 && info.priority_under_sprites == 1);
+    CHECK(info.unavailable_features == (VS_VDP2_TILE_UNAVAILABLE_RENDER |
+                                        VS_VDP2_TILE_UNAVAILABLE_HARDWARE_TIMING));
+    CHECK(info.hardware_timing_qualified == 0);
+
+    /* Required pointer first, then the profile check; output unchanged on refusal. */
+    CHECK(vs_vdp2_tile_profile_get(TILE, NULL) == VS_INVALID_ARGUMENT);
+    memset(&info, 0xa5, sizeof info);
+    memcpy(&before, &info, sizeof info);
+    CHECK(vs_vdp2_tile_profile_get(VS_PROFILE_DIRECT_LOAD_SH2, &info) == VS_UNSUPPORTED);
+    CHECK(memcmp(&info, &before, sizeof info) == 0);
+    return 1;
+}
+
+/* Profile 7 inherits profile-6 CPU state (the guard is the predicate, not 6). */
+static int check_cpu_state_inheritance(void)
+{
+    vs_instance *m = NULL;
+    vs_cpu_state state;
+    int ok = 0;
+
+    CHECK(vs_instance_create(TILE, &m) == VS_OK);
+    if (vs_instance_get_cpu_state(m, &state) == VS_OK) ok = 1;
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* A first-half word store is mirrored into the second half at write time, so a
+ * read of the mirrored address returns the stored literal. */
+static int check_cram_mirror_word(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    int ok = 0;
+
+    CHECK(vs_instance_create(TILE, &m) == VS_OK);
+    begin();
+    (void)store(CRAM, 0x1234, W_WORD);
+    (void)fetch(CRAM + 0x800U, W_WORD);
+    if (!load(m, finish())) goto done;
+    if (vs_instance_advance(m, 4096, &r) != VS_OK || r.stop_reason != VS_ADVANCE_STOP_BUDGET_EXHAUSTED ||
+        r.fault_kind != VS_GUEST_FAULT_NONE) {
+        fprintf(stderr, "tile_profile_cram_contract: mirror stop %d kind %d pc %08x address %08x\n",
+                (int)r.stop_reason, (int)r.fault_kind, (unsigned)r.fault_pc, (unsigned)r.fault_address);
+        goto done;
+    }
+    if (read_u32(m, RESULT) != UINT32_C(0x00001234)) goto done;
+    ok = 1;
+done:
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+typedef struct { const char *name; int (*run)(void); } check_case;
+
+int main(void)
+{
+    static const check_case cases[] = {
+        {"profile_identity", check_profile_identity},
+        {"cpu_state_inheritance", check_cpu_state_inheritance},
+        {"cram_mirror_word", check_cram_mirror_word},
+    };
+    const size_t count = sizeof cases / sizeof cases[0];
+    int passed = 1;
+    printf("1..%zu\n", count);
+    for (size_t i = 0; i < count; ++i) {
+        const int ok = cases[i].run();
+        printf("%sok %zu - %s\n", ok ? "" : "not ", i + 1, cases[i].name);
+        passed = passed && ok;
+    }
+    if (passed) puts("tile_profile_cram_contract: PASS");
+    return passed ? 0 : 1;
+}

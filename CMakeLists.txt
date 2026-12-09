@@ -26,7 +26,7 @@ if(VS_ENABLE_SANITIZERS)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
-add_library(virtuasaturn STATIC src/core.c src/scsp.c src/scu.c src/sh2.c src/sh2_decode.c)
+add_library(virtuasaturn STATIC src/core.c src/scsp.c src/scu.c src/vdp2.c src/sh2.c src/sh2_decode.c)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 if(APPLE)
@@ -774,6 +774,14 @@ if(BUILD_TESTING)
         --forms-runner $<TARGET_FILE:sh2_noncontrol_contract> --profile 6
         --host-cc ${CMAKE_C_COMPILER})
     set_tests_properties(sh2_kernel_oracle PROPERTIES TIMEOUT 10 SKIP_RETURN_CODE 77)
+
+    # Phase 28 profile-7 colour-RAM seam contract. Registered with no UNIX or
+    # virtuasaturn-sh2-run guard: WARNING-1 is mitigated, not closed (Plan 28-02).
+    add_executable(tile_profile_cram_contract tests/tile_profile_cram_contract.c)
+    target_link_libraries(tile_profile_cram_contract PRIVATE virtuasaturn)
+    add_test(NAME tile_profile_cram_contract COMMAND tile_profile_cram_contract)
+    set_tests_properties(tile_profile_cram_contract PROPERTIES TIMEOUT 10
+        PASS_REGULAR_EXPRESSION "tile_profile_cram_contract: PASS")
 
     # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report
     # in a test's output fails the test whatever its exit code. Patterns match report lines only, never this text.

@@ -34,7 +34,8 @@ REQUIRED.update({"host_audio_sink_contract","installed_audio_contract"})
 REQUIRED.update({"sanitizer_halt_contract","appkit_audio_runner_self_test"})
 REQUIRED.update({"profile6_contract","cpu_classification_sweep","sh2_decode_oracle","sh2_kernel_incomplete_control",
           "sh2_kernel_oracle","sh2_noncontrol_contract","profile6_runner_contract","profile6_guest_proof",
-          "scu_raster_contract","profile6_interrupt_guest","profile6_mutant_contract"})
+          "scu_raster_contract","profile6_interrupt_guest","profile6_mutant_contract",
+          "tile_profile_cram_contract"})
 APPKIT_TESTS=frozenset(("appkit_background_smoke","appkit_audio_smoke"))
 if platform.system()=="Darwin":
     REQUIRED.update(APPKIT_TESTS)
@@ -58,7 +59,7 @@ HEADLESS={"headless_interaction_record","lifecycle_headless","headless_diagnosti
     "sanitizer_halt_contract","appkit_audio_runner_self_test","profile6_contract",
     "cpu_classification_sweep","sh2_decode_oracle","sh2_kernel_incomplete_control","sh2_kernel_oracle",
     "sh2_noncontrol_contract","profile6_runner_contract","profile6_guest_proof","scu_raster_contract",
-    "profile6_interrupt_guest","profile6_mutant_contract"}
+    "profile6_interrupt_guest","profile6_mutant_contract","tile_profile_cram_contract"}
 # Overall bounds in seconds. The canonical bound is unchanged; the headless bound is new and sits under
 # the 600 s GSD gate (D-18). Per-test CTest timeouts are unchanged.
 CANONICAL_DEADLINE=58
@@ -435,7 +436,7 @@ def main():
                 require(audio_record["invocation"]==invocation,"appkit_audio_invocation")
                 report["appkit_audio"]=appkit_audio_summary(audio_record,sha(audio_path))
         files=["CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","src/core.c","src/scsp.c",
-               "src/scsp.h","src/sh2.c","src/sh2.h","src/sh2_decode.c","src/sh2_decode.h",
+               "src/scsp.h","src/vdp2.c","src/vdp2.h","src/sh2.c","src/sh2.h","src/sh2_decode.c","src/sh2_decode.h",
                "src/scu.c","src/scu.h","src/headless.c",
                "include/virtuasaturn/core.h","scripts/check.sh","scripts/check.py",
                "scripts/build_sh2_tracer.py","scripts/sh2_admission.py","scripts/sh2_audio_admission.py",
