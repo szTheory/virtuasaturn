@@ -199,7 +199,7 @@ Notes:
   3. An original assembly guest exercising exceptions and a compiled C guest reach independently authored results; wrong-vector, wrong-saved-PC and altered-result controls fail.
   4. An installed, relocated consumer exercises profile 6 through public headers only.
   5. The qualification record gives before and after instruction throughput with identical output digests and no speed claim, measured check time and size against unchanged bounds, and observed and unobserved items (hardware, timing, interrupts, native); without an owner grant, claims are headless-only.
-**Plans**: 5 plans
+**Plans**: 4/5 plans executed
 **UI hint**: no
 
 Plans:
@@ -209,7 +209,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [x] 23-02-PLAN.md — Prove exception delivery and compiled-C results through the public runner.
-- [ ] 23-03-PLAN.md — Exercise the relocated CPU-state consumer through installed public headers.
+- [x] 23-03-PLAN.md — Exercise the relocated CPU-state consumer through installed public headers.
 
 Integrate 23-02 before 23-03 within Wave 2 so the shared qualification test edits are sequential.
 
@@ -251,6 +251,6 @@ Execution order: 19 → 20 → 21 → 22 → 23.
 | 20. CPU seam and oracles | 10/10 | Complete    | 2026-12-04 |
 | 21. Non-control instructions | 7/7 | Complete    | 2026-12-05 |
 | 22. Branches and exceptions | 5/5 | Complete    | 2026-12-05 |
-| 23. Proof and qualification | 3/5 | Executing | - |
+| 23. Proof and qualification | 4/5 | Executing | - |
 
 **Coverage:** 30/30 requirements mapped exactly once; no orphaned or duplicate mappings.

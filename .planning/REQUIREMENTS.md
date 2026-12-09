@@ -50,9 +50,9 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 ### Developer use and qualification
 
 - [ ] **RUN-01**: A developer runs their own image headlessly on profile 6 with a tick budget and gets stop reason, typed fault, CPU state and requested memory; oversized, malformed or missing input is refused.
-- [ ] **RUN-02**: The public API gains an additive copied CPU-state query whose refusals leave caller storage and machine state unchanged.
+- [x] **RUN-02**: The public API gains an additive copied CPU-state query whose refusals leave caller storage and machine state unchanged.
 - [ ] **PRF-01**: An original assembly guest exercising exceptions and a compiled C guest reach independently authored results; wrong vector, wrong saved PC and altered-result controls fail.
-- [ ] **PRF-02**: An installed, relocated consumer exercises profile 6 through public headers only.
+- [x] **PRF-02**: An installed, relocated consumer exercises profile 6 through public headers only.
 - [ ] **QUAL-01**: Instruction throughput on the existing original guests is recorded before and after with identical output digests, as a measurement with no speed claim.
 - [ ] **QUAL-02**: Qualification states what was observed and unobserved (hardware, timing, interrupts, native) and measured check time and size against unchanged bounds; native evidence appears only if the owner grants it in the final phase, otherwise claims are headless-only.
 
@@ -102,9 +102,9 @@ IDs are distinct from completed milestones. Each maps to one phase. A passing co
 | EXC-03 | Phase 22 | Complete |
 | EXC-04 | Phase 22 | Complete |
 | RUN-01 | Phase 23 | Pending |
-| RUN-02 | Phase 23 | Pending |
+| RUN-02 | Phase 23 | Complete |
 | PRF-01 | Phase 23 | Pending |
-| PRF-02 | Phase 23 | Pending |
+| PRF-02 | Phase 23 | Complete |
 | QUAL-01 | Phase 23 | Pending |
 | QUAL-02 | Phase 23 | Pending |
 

@@ -5,17 +5,17 @@ milestone_name: SH-2 instruction set
 current_phase: 23
 current_phase_name: Proof and qualification
 status: executing
-stopped_at: Plan 23-02 complete, 23-03 next
-last_updated: "2026-12-09T00:35:00.000Z"
+stopped_at: Completed 23-03-PLAN.md
+last_updated: "2026-12-09T01:41:25.546Z"
 last_activity: 2026-12-08
-last_activity_desc: Phase 23 plans 23-01, 23-04 and 23-02 complete; 23-03 next
-state_head: 32c1954
+last_activity_desc: Plan 23-03 relocated consumer passed its reviewed headless installed run
+state_head: d5439e9faefe33cbbc4da54afd9fe0788c1e43d2
 progress:
   total_phases: 5
   completed_phases: 4
   total_plans: 34
-  completed_plans: 32
-  percent: 94
+  completed_plans: 33
+  percent: 80
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-05), [roadmap](ROADMAP.md), [archi
 ## Current Position
 
 Phase: 23 (Proof and qualification) — EXECUTING
-Plan: 3 of 5 complete (23-01, 23-04, 23-02); 23-03 next
-Status: Ready to execute 23-03
-Last activity: 2026-12-08 — Plan 23-02 guest proof passed plain and focused sanitizer gates
+Plan: 4 of 5 complete (23-01, 23-04, 23-02, 23-03); 23-05 next
+Status: Ready to execute 23-05
+Last activity: 2026-12-08 — Plan 23-03 relocated consumer passed the reviewed headless installed run
 
-Progress: [█████████░] 94%
+Progress: [████████░░] 80%
 
 ## Boundaries
 
@@ -49,7 +49,7 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 - Phase 20 captures the pre-change classification table and throughput baseline before the CPU moves, and ends with a measured check-time and size go/no-go.
 - Phase 20 is complete (10/10 plans). CPU-01, CPU-02, ORC-01 and ORC-02 are validated; final plain and sanitized headless gates passed 40 checks each, all five QUAL-01 guests match the retained baseline, and the independent security audit has zero open threats. T-20-27 is closed after the approved handoff deletion and checkpoint cleanup ([Phase 20 verification](phases/20-cpu-seam-and-oracles/20-VERIFICATION.md), [security](phases/20-cpu-seam-and-oracles/20-SECURITY.md)).
 - Phase 21 is complete (7/7 plans). ISA-01 through ISA-05 passed goal verification; all 129 non-control forms and the compiled-C kernel oracle passed the final plain and sanitizer headless gates. The independent security audit has zero open threats. Evidence remains software-only and non-canonical ([verification](phases/21-non-control-instructions/21-VERIFICATION.md), [validation](phases/21-non-control-instructions/21-VALIDATION.md), [security](phases/21-non-control-instructions/21-SECURITY.md)).
-- Phase 23 is 3/5 plans complete. 23-01 exposes the public CPU-state query and bounded developer runner; 23-04 validates the final-source measurement comparison; 23-02 proves the original assembly exception guest and the compiled-C guest through the public CLI and rejects three one-field controls. The headless gate is now 43 tests. Plan 23-03 (relocated installed consumer) is next; 23-05 owns the frozen-source plain/focused sanitizer ladder, installed evidence, security audit and qualification record ([23-02 summary](phases/23-proof-and-qualification/23-02-SUMMARY.md)).
+- Phase 23 is 4/5 plans complete. 23-01 exposes the public CPU-state query and bounded developer runner; 23-04 validates the final-source measurement comparison; 23-02 proves the original assembly exception guest and the compiled-C guest through the public CLI and rejects three one-field controls; 23-03 proves the relocated installed consumer's profile-6 branch state through the installed public header with package-bound evidence. The headless gate is 43 tests. Plan 23-05 (frozen-source plain/focused sanitizer ladder, installed evidence, security audit and qualification record) is next ([23-03 summary](phases/23-proof-and-qualification/23-03-SUMMARY.md)).
 - Last measured budgets: sanitizer 43.38 of 58 s, installed consumer 32.26 of 40 s (above 36 s goes to the owner), copy headroom 1,866 B, builder 63,003 of 65,536 B.
 - Every phase needs an explicit security audit step. Carried debt is fixed in Phase 19, folded into a later change or accepted with triggers ([DEBT-VERIFICATION.md](research/v1.4-scope/DEBT-VERIFICATION.md)).
 - Native authority is not granted; ask only in Phase 23 on frozen sources with full terms. Delegated or unclear means headless-only.
@@ -59,12 +59,12 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Next Action
 
-Execute Plan 23-03, the relocated installed consumer through installed public headers, now that the shared qualification-test edits are integrated. Then Plan 23-05 runs the frozen-source plain and focused sanitizer gates, installed evidence, independent audit and final qualification. See [Phase 23 validation](phases/23-proof-and-qualification/23-VALIDATION.md). Native authority remains ungranted.
+Execute Plan 23-05, the frozen-source plain and focused sanitizer gates, installed evidence, independent security audit and final qualification record, now that all Wave 2 deliverables are integrated. See [Phase 23 validation](phases/23-proof-and-qualification/23-VALIDATION.md). Native authority remains ungranted.
 
 ## Session Continuity
 
-**Last session:** 2026-12-09T00:35:00.000Z
-**Stopped at:** Plan 23-02 complete, 23-03 next
+**Last session:** 2026-12-09T01:41:25.378Z
+**Stopped at:** Completed 23-03-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -127,6 +127,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 | Phase 22 P03 | 27min | 3 tasks | 5 files |
 | Phase 22 P04 | 17min | 2 tasks | 4 files |
 | Phase 22 P05 | 36 min | 3 tasks | 5 files |
+| Phase 23 P03 | 46 min | 2 tasks | 4 files |
 
 ## Decisions
 
@@ -230,6 +231,10 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 22]: All 65,536 instruction words and 142 semantic forms are covered; eight compiled-C kernels agree with profile 6. Evidence is software-only and non-canonical; the full sanitizer wrapper still has the separately tracked graphics timeout.
 - [Phase 22]: The interrupt seam remains test-injected, with no production source, guest wake path or change to public interrupt availability.
 - [Phase 22]: Phase security has zero open threats, and the follow-up code review closed both findings. See [security](phases/22-branches-and-exceptions/22-SECURITY.md) and [review](phases/22-branches-and-exceptions/22-REVIEW.md).
+- [Phase 23]: 23-03: the profile-6 probe is an exact argc==2 --profile6-state mode launched only on the no-native route; no copied source or CTest registration was added.
+- [Phase 23]: 23-03: the guest branches over a detectable R2 write and every result/snapshot is sentinel-initialized so partial writes and sequential fallthrough fail.
+- [Phase 23]: 23-03: the observation is staged and published only after pre/post-build and retained package/executable identities and the overall deadline pass.
+- [Phase 23]: 23-03: launch-review residuals are concurrent runs against one build directory (excluded by serial execution) and no mocked-main route test (beyond the plan validator pattern).
 
 ### Blockers
 None
