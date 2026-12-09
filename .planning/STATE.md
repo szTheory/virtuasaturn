@@ -4,17 +4,17 @@ milestone: v1.5
 milestone_name: Interrupts and synthetic raster (in progress)
 current_phase: 25
 current_phase_name: Acceptance and frame
-status: executing
-stopped_at: Completed 25-02-PLAN.md
-last_updated: "2026-12-09T08:26:45.484Z"
+status: verifying
+stopped_at: Completed 25-03-PLAN.md
+last_updated: "2026-12-09T08:32:41.573Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 25 execution started
-state_head: dc6813e0886d659b196a5fc196d2532c4977e15a
+state_head: 182fe74d9cf1c755e117d21cc6a4b9813a7e403f
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 6
-  completed_plans: 5
+  completed_plans: 6
   percent: 25
 ---
 
@@ -31,7 +31,7 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-08), [roadmap](ROADMAP.md), [archi
 
 Phase: 25 (Acceptance and frame) — EXECUTING
 Plan: 3 of 3
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-09 — Phase 25 execution started
 
 
@@ -62,8 +62,8 @@ Run `/gsd-plan-phase 24` to plan Phase 24 (raster and SCU registers), then execu
 
 ## Session Continuity
 
-**Last session:** 2026-12-09T08:26:45.426Z
-**Stopped at:** Completed 25-02-PLAN.md
+**Last session:** 2026-12-09T08:32:41.509Z
+**Stopped at:** Completed 25-03-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -141,6 +141,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 24 P03 | 4 min | 3 tasks | 10 files |
 | Phase 25 P01 | 3min | 2 tasks | 4 files |
 | Phase 25 P02 | 2min | 2 tasks | 1 files |
+| Phase 25 P03 | 3min | 2 tasks | 3 files |
 
 ## Decisions
 
@@ -268,6 +269,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 - [Phase 25]: 25-01: the CPU step is guarded by !accepted_tick && fault == NONE while tick increments stay unconditional, giving one tick and zero instructions per accepted tick.
 - [Phase 25]: The inhibit rows pre-set cpu->interrupt_inhibit_next = 1 before the first advance so the pending HBlank-IN source is refused on the form-execution tick; otherwise it is accepted on tick 0 and the slot/form asserts are unreachable.
 - [Phase 25]: Inhibit rows drive the production vs_instance_advance loop with direct IST setup (no real-event walk) and no production change: the existing eligibility gate refuses when interrupt_inhibit_next is set.
+- [Phase 25]: Acceptance costs one tick and zero instructions; the accepted IST bit alone clears so a simultaneous source survives, and the cleared bit prevents re-entry after RTE restores SR.
 
 ### Blockers
 None
