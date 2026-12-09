@@ -826,6 +826,7 @@ def main():
         require(all((args.consumer_source,args.fixture,args.original_image,args.original_manifest)),"input_arguments")
         report["tools"] = build_tools(build)
         report["fixture_admissions"] = fixture_admissions(build)
+        profile6_public=None
         with tempfile.TemporaryDirectory(prefix="vs-installed-") as tmp:
             home=Path(tmp).resolve()
             require(not within(home,ROOT) and not within(home,build),"temporary_root")
@@ -1050,7 +1051,7 @@ def main():
                 # stderr and the closed typed tuple are checked before the record is published.
                 p=run("profile6_state",command[:-1]+["--profile6-state"])
                 require(p["stderr"]==b"","profile6_public_stderr")
-                report["profile6_public"]=validate_profile6_public(decode(p["stdout"]),
+                profile6_public=validate_profile6_public(decode(p["stdout"]),
                     dict(header_sha256=report["identities"]["header"],
                          archive_sha256=report["identities"]["archive"]))
             p=run("wrong_expectation",command+["--wrong-expectation"],success=False)
@@ -1114,14 +1115,15 @@ def main():
                                     wrong_diagnostic_expectation=True,fixture_inputs=fixture_controls,
                                     private_output_omitted=True,failed_child=True,missing_child=True)
             report["sources"]=source_identities(build)
-            if "profile6_public" in report:
-                # The recorded observation is bound to the same verified package identities the
+            if profile6_public is not None:
+                # The observation is published only after the same verified package identities the
                 # canonical route compares, so a stale or mispackaged install cannot pass.
-                require(report["profile6_public"]["identities"]["archive_sha256"]==
+                require(profile6_public["identities"]["archive_sha256"]==
                         report["sources"]["build/libvirtuasaturn.a"] and
-                        report["profile6_public"]["identities"]["header_sha256"]==
+                        profile6_public["identities"]["header_sha256"]==
                         report["sources"]["include/virtuasaturn/core.h"],
                         "profile6_public_package_identity")
+                report["profile6_public"]=profile6_public
             require(time.monotonic()-start<=40,"overall_deadline")
             report["status"]="pass"
     except Exception as error:
