@@ -3,7 +3,7 @@ gsd_state_version: "1.0"
 milestone: v1.4
 milestone_name: SH-2 instruction set
 status: Awaiting next milestone
-stopped_at: Phase 23 complete — all phases complete
+stopped_at: Milestone v1.4 complete and archived; awaiting next milestone
 last_updated: "2026-12-09T03:10:08.237Z"
 last_activity: 2026-12-09
 last_activity_desc: Milestone v1.4 completed and archived
@@ -21,10 +21,10 @@ current_phase: 23
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [roadmap](ROADMAP.md), [archived v1.3 requirements](milestones/v1.3-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
+See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [roadmap](ROADMAP.md), [archived v1.4 requirements](milestones/v1.4-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Milestone closeout — v1.4 complete (headless-only)
+**Current focus:** Planning the next milestone (v1.5 scope needs owner approval)
 
 ## Current Position
 
@@ -60,8 +60,8 @@ All v1.4 plans are complete and Phase 23 is verified on the frozen source. The o
 
 ## Session Continuity
 
-**Last session:** 2026-12-09T02:45:00.000Z
-**Stopped at:** Phase 23 complete — milestone ready for audit and closeout
+**Last session:** 2026-12-09T03:15:00.000Z
+**Stopped at:** Milestone v1.4 complete and archived; awaiting next milestone
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.

@@ -82,9 +82,40 @@ Profile 5 SCSP PCM (stream seam, slot engine, typed faults), guest-owned game cu
 - A test that cannot fail is worse than none: demand a falsifying control.
 - Later phases edit shared files and stale earlier verification fingerprints; plan for it at closeout.
 
+## Milestone: v1.4 — SH-2 instruction set
+
+**Shipped:** 2026-12-09
+**Phases:** 5 | **Plans:** 34
+
+### What Was Built
+Full SH-2 integer instruction execution on profile 6 (all 65,536 words, 142 semantic forms), a bounded developer runner and public CPU-state query, original exception and compiled-C proofs, a relocated installed consumer, and a frozen-source headless qualification.
+
+### What Worked
+- Independent oracles before execution (decoder vs objdump, manual vectors, compiled-C kernels) caught real gaps.
+- Pre-execution launch reviews on every new launch/selection path.
+- Focused sanitizer selection avoided the known graphics aggregate timeout while still exercising the new proof.
+- The five-guest measurement matched every retained digest before and after.
+
+### What Was Inefficient
+- A frozen-source QUAL-01 defect (`image_sha256` omitted) was found only at the final measurement, forcing a post-freeze fix and re-review.
+- The final verifier ran before the last SUMMARY/REQUIREMENTS writes, producing a stale digest and an extra verification pass.
+- Four earlier phase reports went stale when Phase 23 changed shared files; the closeout needed four refreshes.
+- The installed `--no-native` route remains a manual evidence path, not a registered gate.
+
+### Key Lessons
+- Exercise the real driver output shape in the pure test suite; synthetic observations can pass for the wrong reason.
+- Run the verifier last, after all covered artifacts are written, or expect a stale-digest loop.
+- Refresh earlier phase verifications at the end of a milestone that changes shared files.
+- An accepted native-gate inconsistency (headless-only tests in the native required set) should be resolved before native authority is ever used.
+
+### Cost Observations
+- Model mix: orchestration and verifiers on sonnet, security audit on opus, integration check on haiku.
+- Sessions: one long autonomous run with several subagent waves.
+- Notable: qualification/evidence churn dominated; the local headless gate stayed under 10 s.
+
 ## Cross-Milestone Trends
 
-Three local engineering milestones now establish increasingly rich software routes, without establishing broader platform or hardware accuracy. Repeated evidence favors independent literal oracles, actual relocated consumers and bounded failure controls. Orchestration/evidence churn repeatedly costs more than local runtime; batch settled source changes and reuse fresh results through documentation-only work. Different workloads and model mixes do not establish a controlled performance trend.
+Four local engineering milestones now establish increasingly rich software routes, without establishing broader platform or hardware accuracy. Repeated evidence favors independent literal oracles, actual relocated consumers and bounded failure controls. Orchestration/evidence churn repeatedly costs more than local runtime; batch settled source changes and reuse fresh results through documentation-only work. Different workloads and model mixes do not establish a controlled performance trend.
 
 ## Milestone: v1.1 — Rights-cleared playable Saturn route
 

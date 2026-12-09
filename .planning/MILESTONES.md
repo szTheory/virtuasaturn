@@ -20,6 +20,10 @@
 - All eight profile-6 kernels now match sanitized host expectations, with a checked 142-form report tied to real dispatches and an independent security review.
 - The frozen source now carries independent review and security closure plus fresh headless plain, focused sanitizer, installed and five-guest throughput evidence, with the observation boundary stated exactly.
 
+**Closeout:** Verified closeout of local headless engineering scope. All 30 requirements satisfied; all five phases verified on the frozen source (`89aca68`, last source change `cc87471`); milestone audit `tech_debt` with no critical gap. The owner declined native authority on 2026-12-09, so native/AppKit behavior, Saturn hardware timing and production interrupts remain unobserved. Known verification overrides: 1 newly acknowledged, 0 carried forward from a prior close (see STATE.md Deferred Items). Accepted residuals: WR-01 (native-gate inconsistency), IN-02, IN-04, W3–W8. [Audit](milestones/v1.4-MILESTONE-AUDIT.md), [requirements](milestones/v1.4-REQUIREMENTS.md), [phase records](milestones/v1.4-phases/), [qualification](../docs/qualification.md).
+
+"Shipped" is the installed GSD parser heading for local engineering completion. This is not a software release or license/redistribution decision. No tag, push, hosted CI or publication was created.
+
 ---
 
 ## v1.3 Guest-driven SCSP audio (Shipped: 2026-11-25)
