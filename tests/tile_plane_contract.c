@@ -538,6 +538,124 @@ static int check_render_transparent(void)
     return 1;
 }
 
+/* Big-endian word into a byte buffer. */
+static void put_be16(uint8_t *p, uint16_t value)
+{
+    p[0] = (uint8_t)(value >> 8U);
+    p[1] = (uint8_t)value;
+}
+
+/* Fill one 32-byte cell with 16 identical words, so every dot in every row has
+ * the same nibble value. */
+static void fill_cell(uint8_t *vram, size_t base, uint16_t word)
+{
+    for (size_t i = 0; i < 16U; ++i) put_be16(vram + base + i * 2U, word);
+}
+
+/* PNT H/V flip proven against a hand-computed asymmetric cell at PNT cell 16
+ * (byte 0x20, SCX=128): row 0 is 0x1234/0x5678 and row 7 is 0x9abc/0xdef0, so
+ * every probed dot has the distinct literal colour CRAM[k]=0x0400+k. */
+static int check_render_flip(void)
+{
+    static vs_vdp2 state;
+    static uint8_t vram[0x40000];
+    static uint8_t out[320U * 224U * 2U];
+
+    vs_vdp2_reset(&state);
+    memset(vram, 0, sizeof vram);
+    for (uint32_t k = 1U; k < 16U; ++k) state.cram[k] = (uint16_t)(0x0400U + k);
+    put_be16(vram + 0x2000U, 0x1234U); /* char 0x100 row 0, x0..3 */
+    put_be16(vram + 0x2002U, 0x5678U); /* row 0, x4..7 */
+    put_be16(vram + 0x201cU, 0x9abcU); /* row 7, x0..3 */
+    put_be16(vram + 0x201eU, 0xdef0U); /* row 7, x4..7 */
+
+    put_be16(vram + 0x20U, 0x0100U); /* PNT cell 16: char 0x100, no flip */
+    CHECK(vs_vdp2_tile_render(&state, vram, sizeof vram, 128, 0, 1, out) ==
+          VS_GUEST_FAULT_NONE);
+    CHECK(frame_word(out, 0U, 0U, 0x0401U));
+    CHECK(frame_word(out, 7U, 0U, 0x0408U));
+    CHECK(frame_word(out, 0U, 7U, 0x0409U));
+    CHECK(frame_word(out, 3U, 7U, 0x040cU));
+
+    put_be16(vram + 0x20U, 0x0900U); /* V flip (bit 11) */
+    CHECK(vs_vdp2_tile_render(&state, vram, sizeof vram, 128, 0, 1, out) ==
+          VS_GUEST_FAULT_NONE);
+    CHECK(frame_word(out, 0U, 0U, 0x0409U)); /* dot (0,7) */
+    CHECK(frame_word(out, 3U, 0U, 0x040cU)); /* dot (3,7) */
+    CHECK(frame_word(out, 0U, 7U, 0x0401U)); /* dot (0,0) */
+    CHECK(frame_word(out, 7U, 7U, 0x0408U)); /* dot (7,0) */
+
+    put_be16(vram + 0x20U, 0x0500U); /* H flip (bit 10) */
+    CHECK(vs_vdp2_tile_render(&state, vram, sizeof vram, 128, 0, 1, out) ==
+          VS_GUEST_FAULT_NONE);
+    CHECK(frame_word(out, 0U, 0U, 0x0408U)); /* dot (7,0) */
+    CHECK(frame_word(out, 7U, 0U, 0x0401U)); /* dot (0,0) */
+    CHECK(frame_word(out, 1U, 7U, 0x040fU)); /* dot (6,7) */
+    CHECK(frame_word(out, 0U, 7U, 0x0000U)); /* dot (7,7) is transparent */
+    return 1;
+}
+
+/* Integer SCX/SCY over the 512x512 plane with modulo wrap, proven against
+ * literal pixels. Two constant cells sit at plane cells 16 and 17 (characters
+ * 0x102 dot 1 and 0x103 dot 2) with a third at plane cell (16,1). SCX/SCY are
+ * absolute plane coordinates: the baseline is SCX=128 (cell 16 at output 0). */
+static int check_render_scroll(void)
+{
+    static vs_vdp2 state;
+    static uint8_t vram[0x40000];
+    static uint8_t out[320U * 224U * 2U];
+
+    vs_vdp2_reset(&state);
+    memset(vram, 0, sizeof vram);
+    state.cram[1] = 0x0401U;
+    state.cram[2] = 0x0402U;
+    fill_cell(vram, 0x2040U, 0x1111U); /* char 0x102: dot 1 everywhere */
+    fill_cell(vram, 0x2060U, 0x2222U); /* char 0x103: dot 2 everywhere */
+    put_be16(vram + 0x20U, 0x0102U);   /* PNT cell 16 */
+    put_be16(vram + 0x22U, 0x0103U);   /* PNT cell 17 */
+    put_be16(vram + 0xa0U, 0x0103U);   /* PNT cell (16,1) */
+
+    /* Baseline: cell 16 at x0..7, cell 17 at x8..15, cell 18 transparent. */
+    CHECK(vs_vdp2_tile_render(&state, vram, sizeof vram, 128, 0, 1, out) ==
+          VS_GUEST_FAULT_NONE);
+    CHECK(frame_word(out, 0U, 0U, 0x0401U));
+    CHECK(frame_word(out, 7U, 0U, 0x0401U));
+    CHECK(frame_word(out, 8U, 0U, 0x0402U));
+    CHECK(frame_word(out, 16U, 0U, 0x0000U));
+
+    /* SCX=129 shifts one dot left: the cell boundary moves from x8 to x7. */
+    CHECK(vs_vdp2_tile_render(&state, vram, sizeof vram, 129, 0, 1, out) ==
+          VS_GUEST_FAULT_NONE);
+    CHECK(frame_word(out, 6U, 0U, 0x0401U)); /* plane dot 135, cell 16 */
+    CHECK(frame_word(out, 7U, 0U, 0x0402U)); /* plane dot 136, cell 17 */
+
+    /* SCX=136 (one whole cell) starts output on plane cell 17. */
+    CHECK(vs_vdp2_tile_render(&state, vram, sizeof vram, 136, 0, 1, out) ==
+          VS_GUEST_FAULT_NONE);
+    CHECK(frame_word(out, 0U, 0U, 0x0402U));
+    CHECK(frame_word(out, 7U, 0U, 0x0402U));
+    CHECK(frame_word(out, 8U, 0U, 0x0000U));
+
+    /* SCX=511 wraps: output x129 reads plane dot 128 after the 511->0 edge. */
+    CHECK(vs_vdp2_tile_render(&state, vram, sizeof vram, 511, 0, 1, out) ==
+          VS_GUEST_FAULT_NONE);
+    CHECK(frame_word(out, 0U, 0U, 0x0000U));   /* plane dot 511, cell 63 */
+    CHECK(frame_word(out, 1U, 0U, 0x0000U));   /* plane dot 0, cell 0 */
+    CHECK(frame_word(out, 129U, 0U, 0x0401U)); /* (511+129)&511 = 128 */
+
+    /* SCY=8 shifts one whole cell vertically. */
+    CHECK(vs_vdp2_tile_render(&state, vram, sizeof vram, 128, 8, 1, out) ==
+          VS_GUEST_FAULT_NONE);
+    CHECK(frame_word(out, 0U, 0U, 0x0402U)); /* plane row 8, cell (16,1) */
+
+    /* SCY=511 wraps: output y1 reads plane row 0 after the 511->0 edge. */
+    CHECK(vs_vdp2_tile_render(&state, vram, sizeof vram, 128, 511, 1, out) ==
+          VS_GUEST_FAULT_NONE);
+    CHECK(frame_word(out, 0U, 0U, 0x0000U)); /* plane row 511, cell (16,63) */
+    CHECK(frame_word(out, 0U, 1U, 0x0401U)); /* (511+1)&511 = 0, cell (16,0) */
+    return 1;
+}
+
 typedef struct { const char *name; int (*run)(void); } check_case;
 
 int main(void)
@@ -552,6 +670,8 @@ int main(void)
         {"cell_decode", check_cell_decode},
         {"pnt_decode", check_pnt_decode},
         {"character_base", check_character_base},
+        {"render_flip", check_render_flip},
+        {"render_scroll", check_render_scroll},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
