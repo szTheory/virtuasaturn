@@ -465,6 +465,7 @@ def run_throughput(binary, profile, image, ticks, outdir, deadline_s, workdir=No
         raise Failure("throughput_failed profile=%d rc=%d %s" % (profile, code, err))
     with open(stdout_path, "r", encoding="utf-8") as handle:
         info = json.loads(handle.readline())
+    info["image_sha256"] = sha256_file(image)
     info["video_sha256"] = sha256_file(os.path.join(outdir, "video.bin"))
     info["pcm_sha256"] = sha256_file(os.path.join(outdir, "pcm.bin"))
     info["wram_sha256"] = sha256_file(os.path.join(outdir, "wram.bin"))
