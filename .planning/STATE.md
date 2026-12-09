@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.5
 milestone_name: Interrupts and synthetic raster (in progress)
-current_phase: 27
-status: completed
+status: Awaiting next milestone
 stopped_at: Phase 27 complete — all phases complete
-last_updated: "2026-12-09T14:37:05.101Z"
+last_updated: "2026-12-09T14:56:46.106Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 27 complete
-state_head: ad08846e2f8632bab1e5d0c4bcf35b04ab2bcf26
+last_activity_desc: Milestone v1.5 completed and archived
+state_head: cd7a87f41aa331e307faa8d219748972f98f6e77
 progress:
   total_phases: 4
   completed_phases: 4
   total_plans: 13
   completed_plans: 13
   percent: 100
+current_phase: 27
 ---
 
 # Project State
@@ -28,11 +28,10 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-08), [roadmap](ROADMAP.md), [archi
 
 ## Current Position
 
-Phase: 27
-Plan: Not started
-Status: All phases complete
-Last activity: 2026-12-09 — Phase 27 complete
-
+Phase: Milestone v1.5 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-09 — Milestone v1.5 completed and archived
 
 ## Boundaries
 

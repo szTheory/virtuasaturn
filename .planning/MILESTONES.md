@@ -1,5 +1,26 @@
 # Milestones: VirtuaSaturn
 
+## v1.5 Interrupts and synthetic raster (Shipped: 2026-12-09)
+
+**Phases completed:** 4 phases, 13 plans, 32 tasks
+
+**Key accomplishments:**
+- A deterministic profile-6 raster timeline and Timer 0 source, ticked once per CPU step and pinned to literal VBlank/HBlank/T0C/TVSTAT tables.
+- Profile-6 SCU register admission with typed faults, public raster/interrupt-work queries, and a guest word-readable TVSTAT shadow.
+- Clear-one-bit acceptance and next-tick IMS semantics pinned in the contract, profile 6 flipped to interrupts-available with SR 0xF0, and the 44-test gate and W5/W6/W7 bookkeeping closed.
+- Pending profile-6 sources now deliver through the production tick loop: highest-level selection, stacked non-delayed frame, VBR+4n vector, IST clear-on-acceptance and RTE resume, pinned by three white-box contract cases.
+- Production profile-6 acceptance now honors the existing interrupt_inhibit_next flag: no entry in a delayed-branch slot or after any LDC/STC/LDS/STS form, a not-taken BT/S/BF/S inhibits its successor without a slot, and the next eligible tick accepts the still-pending source.
+- The production tick loop now proves one-tick/zero-instruction acceptance, IST clear-one with a surviving simultaneous source, and RTE re-entry prevention, and the API and qualification docs state modeled acceptance instead of claiming production delivery is unavailable.
+- The SCU now answers "can any unmasked source above SR still occur this frame?", and the shared terminal decision consumes that answer for profile 6 only — landing behind a green 44-test mid-phase gate before any wake delivery exists.
+- A mask-0 sleeping profile-6 CPU now wakes at the next eligible source through the production tick loop — one tick, zero instructions, saved PC after SLEEP — while `sleep_ticks` counts only pure waiting ticks under a disjoint partition and the pinned `vs_sh2_enter_interrupt` waiting refusal stays untouched.
+- The tick loop is pinned partition-invariant across five chunked schedules and a full-frame sub-case, and the modeled Phase 26 SLEEP wake/terminal policy is now documented with the software-model qualifier and narrowed Unobserved bullets.
+- An original GNU-assembled profile-6 guest now sleeps, wakes on HBlank, counts 526 HBlanks, marks line 100 with Timer 0 and completes with literal counters through a public-API C contract in <=4096-tick chunks, with a sub-200000-tick runner fragment observing the Timer 0 mark.
+- Profile 6 now names its interrupt source policy in the public header, an additive compiled-C guest reproduces the assembly guest's 526/2/2 HBlank/VBlank-OUT/Timer counters with a distinct marker, and the installed headless consumer observes one HBlank wake while re-recording the changed header/archive identities.
+- A copy-tree harness now recompiles the white-box profile-6 contract twelve times, and every named mutant (vector, mask, inhibit, Timer 0, wake, IST clear, HBlank count, ordering, acceptance) fails its owning assertion while the unpatched baseline passes.
+- W4 is bound in the headless gate, the headless count is deliberately 46, and the five-guest throughput on the final committed source matches the retained baseline digest-for-digest with no speed claim, closing the Phase 27 proof and documentation.
+
+---
+
 ## v1.4 SH-2 instruction set (Shipped: 2026-12-08)
 
 **Phases completed:** 5 phases, 34 plans, 43 tasks
