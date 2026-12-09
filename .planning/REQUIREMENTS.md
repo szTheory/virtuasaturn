@@ -36,7 +36,7 @@ All v1.5 evidence is headless and non-canonical. Native/AppKit authority was dec
 
 ### Guest and public contract
 
-- [ ] **GAME-01**: An original GNU-assembled guest sleeps, wakes per frame, counts HBlanks, marks one line with Timer 0 and completes with literal counters; it runs through a C contract that calls `vs_instance_advance` in chunks of at most 4096 ticks, with the public runner used only for fragments below its 200,000-tick cap.
+- [x] **GAME-01**: An original GNU-assembled guest sleeps, wakes per frame, counts HBlanks, marks one line with Timer 0 and completes with literal counters; it runs through a C contract that calls `vs_instance_advance` in chunks of at most 4096 ticks, with the public runner used only for fragments below its 200,000-tick cap.
 - [ ] **API-01**: The interrupt profile reports `interrupts_available=1`, `hardware_timing_qualified=0`, a named raster and source policy, and a not-modelled mask covering slave CPU, NMI, SMPC, SCU DMA and sprite-end; a work query publishes raised and accepted counts per source, sleep ticks and last line; no new stop reason or status is added.
 
 ## Future Requirements
@@ -75,7 +75,7 @@ All v1.5 evidence is headless and non-canonical. Native/AppKit authority was dec
 | QUAL-01 | Phase 27 | Pending |
 | QUAL-02 | Phase 27 | Pending |
 | QUAL-03 | Phase 27 | Pending |
-| GAME-01 | Phase 27 | Pending |
+| GAME-01 | Phase 27 | Complete |
 | API-01 | Phase 27 | Pending |
 
 **Coverage:**

@@ -5,17 +5,17 @@ milestone_name: Interrupts and synthetic raster (in progress)
 current_phase: 27
 current_phase_name: Proof and closure
 status: executing
-stopped_at: Phase 26 complete, ready to plan Phase 27
-last_updated: "2026-12-09T12:43:26.999Z"
+stopped_at: Completed 27-01-PLAN.md
+last_updated: "2026-12-09T13:01:46.774Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 26 complete, transitioned to Phase 27
-state_head: 852566c4050933acdaf34a8dfb99fdad024a60de
+last_activity_desc: Phase 27 execution started
+state_head: e99731a452653e53175a154411085f5a02db1e28
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 13
-  completed_plans: 9
-  percent: 69
+  completed_plans: 10
+  percent: 75
 ---
 
 # Project State
@@ -25,14 +25,14 @@ progress:
 See [PROJECT.md](PROJECT.md) (updated 2026-12-08), [roadmap](ROADMAP.md), [archived v1.4 requirements](milestones/v1.4-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 26 — Wake and terminal policy
+**Current focus:** Phase 27 — Proof and closure
 
 ## Current Position
 
-Phase: 27 (Proof and closure) — READY TO EXECUTE
-Plan: Not started
+Phase: 27 (Proof and closure) — EXECUTING
+Plan: 2 of 4
 Status: Ready to execute
-Last activity: 2026-12-09 — Phase 26 complete, transitioned to Phase 27
+Last activity: 2026-12-09 — Phase 27 execution started
 
 
 ## Boundaries
@@ -62,8 +62,8 @@ Run `/gsd-plan-phase 24` to plan Phase 24 (raster and SCU registers), then execu
 
 ## Session Continuity
 
-**Last session:** 2026-12-09T09:55:41.965Z
-**Stopped at:** Phase 26 complete, ready to plan Phase 27
+**Last session:** 2026-12-09T13:01:46.674Z
+**Stopped at:** Completed 27-01-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -145,6 +145,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 26 P01 | 8min | 2 tasks | 4 files |
 | Phase 26-wake-and-terminal-policy P02 | 15min | 2 tasks | 6 files |
 | Phase 26 P03 | 5min | 2 tasks | 3 files |
+| Phase 27 P01 | 18min | 3 tasks | 6 files |
 
 ## Decisions
 
@@ -281,6 +282,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 - [Phase 26-wake-and-terminal-policy]: sleep_ticks increments only when was_waiting && !accepted_tick, so the SLEEP tick and the wake entry tick are excluded and consumed = instruction + accepted entry + sleep
 - [Phase 26]: PART-01 is pinned by scu_partition_case comparing cumulative CPU/WorkRAM/SCU/total/stop state across schedules 1/17/211/997/4096 with forced event/entry/RTE/post-LDC/branch/slot cuts, plus a full-frame 997/4096 sub-case that stops WAITING at the same tick.
 - [Phase 26]: The partition case reuses the 26-02 scu_make_sleep_instance helper (VBR 0x06000000) because the plan's VBR 0x06002000 puts vector 0x42's slot at the asserted handler PC 0x06002108.
+- [Phase 27]: 27-01: original assembly guest proves GAME-01 with 526 HBlanks, 2 VBlank-OUT and 2 Timer 0 through the public C contract in <=4096-tick chunks; the runner fragment is 103186 ticks.
+- [Phase 27]: 27-01: raised[VBlank-OUT] is 3 while accepted is 2 because the tick-0 VBlank-OUT is dropped by the staged IMS write; both are pinned.
+- [Phase 27]: 27-01: Timer 0 is accepted at tick 103178, not 103169, because the HBlank handler runs at SR level 13 and masks level 12 until RTE; fragment N=103186.
 
 ### Blockers
 None
