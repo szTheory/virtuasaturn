@@ -11,8 +11,8 @@ All v1.5 evidence is headless and non-canonical. Native/AppKit authority was dec
 ### Synthetic raster
 
 - [ ] **TIM-01**: A public query reports the synthetic raster constants (263 lines, 224 effective, ticks per line and phase anchors), the synthetic time policy and the not-modelled source mask; `hardware_timing_qualified` stays 0; a build with a wrong constant fails the contract.
-- [ ] **TIM-02**: Over one frame a guest-visible counter observes exactly 263 HBlank-IN events, one VBlank-IN after 224 effective lines and one VBlank-OUT at line 262 at literal tick numbers; with TVMD.DISP=1, TVSTAT bits 3 and 2 agree at sampled ticks; with DISP=0, VBLANK reads 1.
-- [ ] **TIM-03**: Timer 0 sets its IST bit at T0C values 0, 1, 2, 224, 225 and 263 at literal lines; 264 and 1023 never fire; TENB=0 suppresses it; the counter clears at VBlank-OUT.
+- [x] **TIM-02**: Over one frame a guest-visible counter observes exactly 263 HBlank-IN events, one VBlank-IN after 224 effective lines and one VBlank-OUT at line 262 at literal tick numbers; with TVMD.DISP=1, TVSTAT bits 3 and 2 agree at sampled ticks; with DISP=0, VBLANK reads 1.
+- [x] **TIM-03**: Timer 0 sets its IST bit at T0C values 0, 1, 2, 224, 225 and 263 at literal lines; 264 and 1023 never fire; TENB=0 suppresses it; the counter clears at VBlank-OUT.
 
 ### SCU register window
 
@@ -62,8 +62,8 @@ All v1.5 evidence is headless and non-canonical. Native/AppKit authority was dec
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | TIM-01 | Phase 24 | Pending |
-| TIM-02 | Phase 24 | Pending |
-| TIM-03 | Phase 24 | Pending |
+| TIM-02 | Phase 24 | Complete |
+| TIM-03 | Phase 24 | Complete |
 | SCU-01 | Phase 24 | Pending |
 | SCU-02 | Phase 24 | Pending |
 | SCU-03 | Phase 24 | Pending |

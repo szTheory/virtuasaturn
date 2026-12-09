@@ -5,16 +5,16 @@ milestone_name: Interrupts and synthetic raster (in progress)
 current_phase: 24
 current_phase_name: Raster and SCU registers
 status: executing
-stopped_at: Milestone v1.5 scope approved; creating requirements and roadmap
-last_updated: "2026-12-09T05:59:22.787Z"
-last_activity: 2026-12-08
-last_activity_desc: v1.5 roadmap created (Phases 24–27, 16/16 requirements mapped)
-state_head: 9692c45cb13b7be3ec3f9da274b7de0d28e114c0
+stopped_at: Completed 24-01-PLAN.md
+last_updated: "2026-12-09T06:09:02.855Z"
+last_activity: 2026-12-09
+last_activity_desc: Phase 24 execution started
+state_head: c04fe228f07aec664fce8e039e5dc2bd531364a7
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 3
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -25,14 +25,14 @@ progress:
 See [PROJECT.md](PROJECT.md) (updated 2026-12-08), [roadmap](ROADMAP.md), [archived v1.4 requirements](milestones/v1.4-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** v1.5 Phase 24 — raster and SCU registers (roadmap created 2026-12-08, ready to plan)
+**Current focus:** Phase 24 — Raster and SCU registers
 
 ## Current Position
 
-Phase: 24 (Raster and SCU registers) — READY TO EXECUTE
-Plan: —
+Phase: 24 (Raster and SCU registers) — EXECUTING
+Plan: 2 of 3
 Status: Ready to execute
-Last activity: 2026-12-08 — v1.5 roadmap created (Phases 24–27, 16/16 requirements mapped)
+Last activity: 2026-12-09 — Phase 24 execution started
 
 
 ## Boundaries
@@ -62,8 +62,8 @@ Run `/gsd-plan-phase 24` to plan Phase 24 (raster and SCU registers), then execu
 
 ## Session Continuity
 
-**Last session:** 2026-12-08T00:00:00.000Z
-**Stopped at:** Milestone v1.5 scope approved; creating requirements and roadmap
+**Last session:** 2026-12-09T06:09:02.828Z
+**Stopped at:** Completed 24-01-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -136,6 +136,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 22 P05 | 36 min | 3 tasks | 5 files |
 | Phase 23 P03 | 46 min | 2 tasks | 4 files |
 | Phase 23 P05 | 13min | 3 tasks | 5 files |
+| Phase 24 P01 | 5 min | 3 tasks | 14 files |
 
 ## Decisions
 
@@ -247,6 +248,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 - [Phase 23]: 23-05: the throughput observation now records image_sha256; the fix was independently re-reviewed and all frozen-source evidence was rerun
 - [Phase 23]: 23-05: qualification is headless-only on source 89aca68; canonical evidence stays bound to v1.3 and native authority is ungranted
 - [Phase 23]: 23-05: the focused sanitizer selection is fresh evidence and the Phase 22 aggregate timeout is preserved, not retried
+- [Phase 24]: 24-01: Tick 0 is the V-Blank-OUT boundary after line 262; line 0 first; HBlank at line tick 768; VBlank-IN at line 224.
+- [Phase 24]: 24-01: Timer 0 clears at V-Blank-OUT, increments at HBlank before the compare, and fires IST bit 3 only at the literal T0C ticks.
+- [Phase 24]: 24-01: scu_raster_contract was classified in the headless gate because an unclassified CTest test fails registry_unclassified.
 
 ### Blockers
 None
