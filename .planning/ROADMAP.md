@@ -30,7 +30,7 @@ Full phase detail: [archive](milestones/v1.4-ROADMAP.md). The 30 requirements ar
 **Milestone Goal:** Extend provisional profile 6 with a free-running synthetic raster, four SCU interrupt sources (VBlank-IN, VBlank-OUT, HBlank-IN, Timer 0), SH-2 acceptance and SLEEP wake — proven headless and non-canonical with every policy constant labelled. Profiles 1-5 are preserved; profile 6 keeps its one-way name `direct-load-sh2-provisional` and resolves only the provisional feature condition (interrupts unavailable).
 
 - [x] **Phase 24: Raster and SCU registers** - Synthetic raster timeline, TVSTAT shadow, IMS/IST window and Timer 0, with the public raster query and profile metadata; no guest acceptance yet (completed 2026-12-09)
-- [ ] **Phase 25: Acceptance and frame** - Acceptance, vector/level selection, stacked SR/PC, inhibit/slot rules, RTE resume and IST-clear-on-acceptance
+- [x] **Phase 25: Acceptance and frame** - Acceptance, vector/level selection, stacked SR/PC, inhibit/slot rules, RTE resume and IST-clear-on-acceptance (completed 2026-12-09)
 - [ ] **Phase 26: Wake and terminal policy** - SLEEP wake predicate, terminal-waiting change, tick/instruction accounting and partition invariance
 - [ ] **Phase 27: Proof and closure** - Original assembly and compiled-C guests, headless/installed qualification, provisional-condition resolution and throughput parity
 
@@ -66,7 +66,7 @@ Plans:
   1. An interrupt is accepted only when its level exceeds SR I3-I0; the frame pushes SR then PC (PC at SP, SR at SP+4, SP -= 8), sets I3-I0 to the accepted level, jumps to `VBR + 4n` with no delay slot, and RTE resumes the exact saved PC.
   2. No interrupt is accepted in the delay slot of a delayed branch nor immediately after LDC/LDC.L/STC/STC.L/LDS/LDS.L/STS/STS.L; a not-taken BT/S or BF/S has no delay slot in this model but still inhibits acceptance for the following instruction, and the next eligible instruction accepts.
   3. Acceptance costs exactly one tick and zero instructions, and clearing the accepted IST bit prevents handler re-entry on RTE.
-**Plans**: 3/3 plans executed
+**Plans**: 3/3 plans complete
 Plans:
 **Wave 1**
 - [x] 25-01-PLAN.md — Production source selection and acceptance delivery (INT-01): `vs_scu_select_source`, `deliver_profile6_interrupt`, tick-loop skip, and acceptance/frame/vector/RTE tracer
@@ -129,7 +129,7 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 24. Raster and SCU registers | 3/3 | Complete    | 2026-12-09 |
-| 25. Acceptance and frame | 3/3 | In Progress | - |
+| 25. Acceptance and frame | 3/3 | Complete    | 2026-12-09 |
 | 26. Wake and terminal policy | — | Not started | - |
 | 27. Proof and closure | — | Not started | - |
 
