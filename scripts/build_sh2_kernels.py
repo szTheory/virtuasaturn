@@ -304,6 +304,38 @@ PROFILE6_PROOF_SOURCE_REFERENCE_KEYS = frozenset((
     "general_illegal_word", "general_and_slot_vectors", "exception_frames", "trap_instruction",
     "hardware_manual_url", "software_manual_url", "project_model",
 ))
+PROFILE6_INTERRUPT_SOURCE = ROOT / "tests/fixtures/profile6-interrupt/program.s"
+PROFILE6_INTERRUPT_EXPECTED = ROOT / "tests/fixtures/profile6-interrupt/expected.json"
+PROFILE6_INTERRUPT_RESULT_ADDRESS = 0x06020000
+PROFILE6_INTERRUPT_RESULT_WORDS = 17
+PROFILE6_INTERRUPT_RESULT_BYTES = PROFILE6_INTERRUPT_RESULT_WORDS * 4
+PROFILE6_INTERRUPT_ADVANCE_BUDGET = 4096
+PROFILE6_INTERRUPT_CHILD_SECONDS = 7.0
+PROFILE6_CONTRACT_PATHS = (
+    "build/headless/profile6_interrupt_contract",
+    "build/headless-sanitize/profile6_interrupt_contract",
+)
+PROFILE6_INTERRUPT_WORD_ORDER = (
+    "hblank_count", "vblank_out_count", "timer0_count", "completion_marker", "done_word",
+    "timer_marker", "hblank_marker", "error_marker", "reserved_8", "reserved_9",
+    "reserved_10", "reserved_11", "reserved_12", "reserved_13", "reserved_14",
+    "reserved_15", "reserved_16",
+)
+PROFILE6_INTERRUPT_REQUIRED_SYMBOLS = frozenset((
+    "_start", "__vector_base", "_vblank_in_handler", "_vblank_out_handler",
+    "_hblank_handler", "_timer0_handler",
+))
+PROFILE6_INTERRUPT_VECTORS = (
+    (0x40, "_vblank_in_handler"),
+    (0x41, "_vblank_out_handler"),
+    (0x42, "_hblank_handler"),
+    (0x43, "_timer0_handler"),
+)
+PROFILE6_INTERRUPT_REQUIRED_KEYS = frozenset((
+    "schema_version", "guest_source", "guest_source_sha256", "source_references",
+    "layout", "word_order", "words",
+))
+PROFILE6_INTERRUPT_OPTIONAL_KEYS = frozenset(("final_cpu", "work", "contract", "runner"))
 
 
 def host_flags(optimization: str) -> list[str]:
@@ -1137,6 +1169,50 @@ def require_profile6_public_runner_path(path: str | Path) -> Path:
     return (candidate if candidate.is_absolute() else ROOT / candidate).resolve(strict=True)
 
 
+def profile6_contract_path_allowed(path: str | Path) -> bool:
+    """Only admit the built public-API contract in one of the two headless trees."""
+    if ROOT.is_symlink() or not ROOT.is_dir():
+        return False
+    base = ROOT.resolve()
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        candidate = base / candidate
+    if ".." in candidate.parts:
+        return False
+    try:
+        lexical = Path(os.path.abspath(candidate))
+        relative_input = lexical.relative_to(base)
+        current = base
+        for part in relative_input.parts:
+            current = current / part
+            if current.is_symlink():
+                return False
+        resolved = candidate.resolve(strict=True)
+        info = resolved.stat()
+        relative = resolved.relative_to(base).as_posix()
+    except (OSError, RuntimeError, ValueError):
+        return False
+    if not stat.S_ISREG(info.st_mode) or not os.access(resolved, os.X_OK) or \
+            relative not in PROFILE6_CONTRACT_PATHS:
+        return False
+    cache = resolved.parent / "CMakeCache.txt"
+    if cache.is_symlink() or not cache.is_file():
+        return False
+    try:
+        cache_text = read_bounded(cache, CACHE_BYTE_LIMIT).decode("utf-8", errors="replace")
+    except Failure:
+        return False
+    return all(re.findall(r"(?m)^%s:BOOL=(ON|OFF)$" % setting.split(":", 1)[0], cache_text) == ["OFF"]
+               for setting in HEADLESS_CACHE_OFF)
+
+
+def require_profile6_contract_path(path: str | Path) -> Path:
+    if not profile6_contract_path_allowed(path):
+        raise ValueError("profile6_interrupt_contract_path")
+    candidate = Path(path)
+    return (candidate if candidate.is_absolute() else ROOT / candidate).resolve(strict=True)
+
+
 def semantic_runner_path_allowed(path: str | Path, runner_path: str | Path,
                                  root: Path | None = None) -> bool:
     """Admit only the contract executable beside the already-approved kernel runner."""
@@ -1592,6 +1668,405 @@ def build_profile6_assembly_twice(output: Path, tools: Toolset,
             first["image_bytes"] != repeat["image_bytes"]:
         raise Failure("profile6_proof_image_not_reproducible")
     return first
+
+
+def parse_profile6_interrupt_elf_symbols(text: str) -> dict[str, int]:
+    """Collect every named .text symbol; the expected layout names are checked against it."""
+    symbols: dict[str, int] = {}
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) >= 5 and re.fullmatch(r"[0-9a-fA-F]+", fields[0]) and ".text" in fields:
+            name = fields[-1]
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) is None:
+                continue
+            if name in symbols:
+                raise Failure("profile6_interrupt_symbol_duplicate:" + name)
+            symbols[name] = int(fields[0], 16)
+    if not PROFILE6_INTERRUPT_REQUIRED_SYMBOLS <= set(symbols):
+        raise Failure("profile6_interrupt_symbols_missing")
+    return symbols
+
+
+def check_profile6_interrupt_vector_image(image: bytes, symbols: dict[str, int]) -> None:
+    """Check the four modeled vector entries against the linked handler symbols.
+
+    __vector_base is the table start for vector 0x40, so vector n's entry is at
+    __vector_base + 4 * (n - 0x40)."""
+    vector_base = symbols["__vector_base"] - IMAGE_BASE
+    for vector, handler in PROFILE6_INTERRUPT_VECTORS:
+        position = vector_base + 4 * (vector - 0x40)
+        if position < 0 or position + 4 > len(image):
+            raise Failure("profile6_interrupt_vector_layout")
+        actual = struct.unpack_from(">I", image, position)[0]
+        if actual != symbols[handler]:
+            raise Failure("profile6_interrupt_vector_link_mismatch:" + handler)
+
+
+def build_profile6_interrupt_assembly(output: Path, tools: Toolset,
+                                      expected: dict[str, object]) -> dict[str, object]:
+    """Assemble and link the original interrupt guest without executing it."""
+    safe_build_directory(output)
+    object_path = safe_build_leaf(output / "profile6-interrupt.o")
+    elf_path = safe_build_leaf(output / "profile6-interrupt.elf")
+    image_path = safe_build_leaf(output / "profile6-interrupt.bin")
+    driver = [str(tools.paths["xgcc"]), "-B" + str(tools.gcc_root) + "/"]
+    run_tool(driver + ["-m2", "-mb", "-c", "tests/fixtures/profile6-interrupt/program.s",
+                       "-o", str(object_path)], "profile6_interrupt_assembler")
+    run_tool([str(tools.paths["ld-new"]), "-T", str(LINKER)] + LINK_FLAGS + [
+        "-o", str(elf_path), str(object_path)], "profile6_interrupt_linker")
+    run_tool([str(tools.paths["objcopy"]), "-O", "binary", str(elf_path), str(image_path)],
+             "profile6_interrupt_objcopy")
+    header = run_tool([str(tools.paths["objdump"]), "-f", str(elf_path)],
+                      "profile6_interrupt_objdump").decode("utf-8", "replace")
+    sections = run_tool([str(tools.paths["objdump"]), "-h", str(elf_path)],
+                        "profile6_interrupt_objdump").decode("utf-8", "replace")
+    symbol_text = run_tool([str(tools.paths["objdump"]), "-t", str(elf_path)],
+                           "profile6_interrupt_objdump").decode("utf-8", "replace")
+    if re.search(r"file format (\S+)", header) is None or \
+            re.search(r"file format (\S+)", header).group(1) != "elf32-sh":
+        raise Failure("profile6_interrupt_elf_not_big_endian_sh")
+    if re.search(r"architecture:\s+sh2\b", header) is None:
+        raise Failure("profile6_interrupt_elf_not_sh2")
+    if re.search(r"start address 0x0*" + format(IMAGE_BASE, "x") + r"\b", header) is None:
+        raise Failure("profile6_interrupt_elf_entry")
+    check_sections(parse_sections(sections))
+    symbols = parse_profile6_interrupt_elf_symbols(symbol_text)
+    expected_layout = expected["layout"]
+    assert isinstance(expected_layout, dict)
+    for name, value in expected_layout.items():
+        if name not in symbols:
+            raise Failure("profile6_interrupt_layout_missing:" + name)
+        if symbols[name] != profile6_hex(value, "profile6_interrupt_layout_malformed"):
+            raise Failure("profile6_interrupt_layout_mismatch:" + name)
+    data = read_bounded(image_path, IMAGE_LINKER_MAX_BYTES)
+    check_image_size(len(data))
+    check_profile6_interrupt_vector_image(data, symbols)
+    return {"image_bytes": len(data), "image_sha256": sha256_bytes(data),
+            "image_path": image_path, "symbols": symbols}
+
+
+def build_profile6_interrupt_assembly_twice(output: Path, tools: Toolset,
+                                            expected: dict[str, object]) -> dict[str, object]:
+    first = build_profile6_interrupt_assembly(output / "assembly", tools, expected)
+    repeat = build_profile6_interrupt_assembly(output / "assembly-repeat", tools, expected)
+    if first["image_sha256"] != repeat["image_sha256"] or \
+            first["image_bytes"] != repeat["image_bytes"]:
+        raise Failure("profile6_interrupt_image_not_reproducible")
+    return first
+
+
+def load_profile6_interrupt_expectations() -> dict[str, object]:
+    """Load and validate the interrupt fixture's pinned layout, words and optional result record."""
+    expected = load_json(PROFILE6_INTERRUPT_EXPECTED, "profile6_interrupt_expectations_unreadable")
+    keys = set(expected)
+    allowed = PROFILE6_INTERRUPT_REQUIRED_KEYS | PROFILE6_INTERRUPT_OPTIONAL_KEYS
+    if not PROFILE6_INTERRUPT_REQUIRED_KEYS <= keys or not keys <= allowed:
+        raise Failure("profile6_interrupt_expectations_malformed")
+    if expected.get("schema_version") != 1 or \
+            expected.get("guest_source") != "tests/fixtures/profile6-interrupt/program.s":
+        raise Failure("profile6_interrupt_expectations_malformed")
+    digest = expected.get("guest_source_sha256")
+    if not isinstance(digest, str) or HEX64.fullmatch(digest) is None or \
+            source_digest(PROFILE6_INTERRUPT_SOURCE) != digest:
+        raise Failure("profile6_interrupt_source_digest")
+    references = expected.get("source_references")
+    if not isinstance(references, dict) or not references or any(
+            not isinstance(key, str) or not key or not isinstance(value, str) or not value
+            for key, value in references.items()):
+        raise Failure("profile6_interrupt_source_references")
+    layout = expected.get("layout")
+    if not isinstance(layout, dict) or not layout or \
+            any(not isinstance(name, str) or not name for name in layout):
+        raise Failure("profile6_interrupt_layout_malformed")
+    for value in layout.values():
+        profile6_hex(value, "profile6_interrupt_layout_malformed")
+    if expected.get("word_order") != list(PROFILE6_INTERRUPT_WORD_ORDER):
+        raise Failure("profile6_interrupt_words_malformed")
+    words = expected.get("words")
+    if not isinstance(words, dict) or not words or \
+            not set(words) <= set(PROFILE6_INTERRUPT_WORD_ORDER):
+        raise Failure("profile6_interrupt_words_malformed")
+    for value in words.values():
+        profile6_hex(value, "profile6_interrupt_words_malformed")
+    if "final_cpu" in expected:
+        final_cpu = expected["final_cpu"]
+        if not isinstance(final_cpu, dict) or set(final_cpu) != {
+                "pc", "sr", "r15", "vbr", "delay_pending", "delay_target"}:
+            raise Failure("profile6_interrupt_cpu_expectation_malformed")
+        for name in ("pc", "sr", "r15", "vbr"):
+            profile6_hex(final_cpu[name], "profile6_interrupt_cpu_expectation_malformed")
+        for name in ("delay_pending", "delay_target"):
+            if not _is_int(final_cpu[name]):
+                raise Failure("profile6_interrupt_cpu_expectation_malformed")
+    if "work" in expected:
+        work = expected["work"]
+        if not isinstance(work, dict) or set(work) != {
+                "raised", "accepted", "sleep_ticks", "last_line", "last_tick_in_line",
+                "ims", "ist"}:
+            raise Failure("profile6_interrupt_work_expectation_malformed")
+        for name in ("raised", "accepted"):
+            values = work[name]
+            if not isinstance(values, list) or len(values) != 4 or \
+                    any(not _is_int(value) or value < 0 for value in values):
+                raise Failure("profile6_interrupt_work_expectation_malformed")
+        for name in ("sleep_ticks", "last_line", "last_tick_in_line", "ims", "ist"):
+            if not _is_int(work[name]) or work[name] < 0:
+                raise Failure("profile6_interrupt_work_expectation_malformed")
+    if "contract" in expected:
+        contract = expected["contract"]
+        if not isinstance(contract, dict) or set(contract) != {
+                "stop_reason", "total_ticks", "total_instructions"} or \
+                any(not _is_int(contract[name]) for name in contract):
+            raise Failure("profile6_interrupt_contract_expectation_malformed")
+    if "runner" in expected:
+        runner = expected["runner"]
+        if not isinstance(runner, dict) or set(runner) != {
+                "ticks", "memory_address", "memory_length", "words"}:
+            raise Failure("profile6_interrupt_runner_expectation_malformed")
+        if not _is_int(runner["ticks"]) or not 0 < runner["ticks"] < PROFILE6_PROOF_TICK_LIMIT:
+            raise Failure("profile6_interrupt_runner_ticks")
+        profile6_hex(runner["memory_address"], "profile6_interrupt_runner_expectation_malformed")
+        length = runner["memory_length"]
+        if not _is_int(length) or length <= 0 or length % 4 != 0 or length > 4096:
+            raise Failure("profile6_interrupt_runner_expectation_malformed")
+        runner_words = runner["words"]
+        if not isinstance(runner_words, list) or len(runner_words) != length // 4:
+            raise Failure("profile6_interrupt_runner_expectation_malformed")
+        for value in runner_words:
+            profile6_hex(value, "profile6_interrupt_runner_expectation_malformed")
+    return expected
+
+
+def validate_profile6_interrupt_contract_result(result: object) -> dict[str, object]:
+    """Check the exact one-line public-API contract record."""
+    fields = {"schema_version", "profile", "stop_reason", "fault_kind", "total_ticks",
+              "total_instructions", "calls", "budget", "words", "raised", "accepted",
+              "sleep_ticks", "last_line", "last_tick_in_line", "ims", "ist", "cpu"}
+    if not isinstance(result, dict) or set(result) != fields:
+        raise ValueError("profile6_interrupt_result_schema")
+    for field in ("schema_version", "profile", "stop_reason", "fault_kind", "total_ticks",
+                  "total_instructions", "calls", "budget", "sleep_ticks", "last_line",
+                  "last_tick_in_line", "ims", "ist"):
+        if not _is_int(result[field]):
+            raise ValueError("profile6_interrupt_result_integer:" + field)
+    if result["schema_version"] != 1 or result["profile"] != 6:
+        raise ValueError("profile6_interrupt_result_identity")
+    if result["budget"] != PROFILE6_INTERRUPT_ADVANCE_BUDGET:
+        raise ValueError("profile6_interrupt_result_budget")
+    if result["fault_kind"] != 0:
+        raise ValueError("profile6_interrupt_result_fault")
+    words = result["words"]
+    if not isinstance(words, list) or len(words) != PROFILE6_INTERRUPT_RESULT_WORDS or \
+            any(not isinstance(word, str) or re.fullmatch(r"[0-9a-f]{8}", word) is None
+                for word in words):
+        raise ValueError("profile6_interrupt_result_words")
+    for name in ("raised", "accepted"):
+        values = result[name]
+        if not isinstance(values, list) or len(values) != 4 or \
+                any(not _is_int(value) or value < 0 for value in values):
+            raise ValueError("profile6_interrupt_result_work")
+    cpu = result["cpu"]
+    if not isinstance(cpu, dict) or set(cpu) != {
+            "pc", "sr", "r15", "vbr", "delay_pending", "delay_target"} or \
+            any(not _is_int(value) for value in cpu.values()):
+        raise ValueError("profile6_interrupt_result_cpu")
+    return result
+
+
+def check_profile6_interrupt_result(result: object, expected: dict[str, object]) -> None:
+    """Check the tracer marker/one-wake slice, or the full two-frame record when pinned."""
+    validated = validate_profile6_interrupt_contract_result(result)
+    if validated["stop_reason"] not in (0, 2):
+        raise ValueError("profile6_interrupt_result_stop")
+    words = validated["words"]
+    assert isinstance(words, list)
+    expected_words = expected["words"]
+    assert isinstance(expected_words, dict)
+    for label, value in expected_words.items():
+        wanted = format(profile6_hex(value, "profile6_interrupt_words_malformed"), "08x")
+        if words[PROFILE6_INTERRUPT_WORD_ORDER.index(label)] != wanted:
+            raise ValueError("profile6_interrupt_word:" + label)
+    accepted = validated["accepted"]
+    assert isinstance(accepted, list)
+    if accepted[2] < 1:
+        raise ValueError("profile6_interrupt_no_hblank_wake")
+    if "final_cpu" not in expected:
+        return
+    if validated["stop_reason"] != 2:
+        raise ValueError("profile6_interrupt_result_stop")
+    if set(expected_words) != set(PROFILE6_INTERRUPT_WORD_ORDER):
+        raise ValueError("profile6_interrupt_words_incomplete")
+    work = expected["work"]
+    assert isinstance(work, dict)
+    for name in ("raised", "accepted"):
+        if validated[name] != work[name]:
+            raise ValueError("profile6_interrupt_work:" + name)
+    for name in ("sleep_ticks", "last_line", "last_tick_in_line", "ims", "ist"):
+        if validated[name] != work[name]:
+            raise ValueError("profile6_interrupt_work:" + name)
+    cpu = expected["final_cpu"]
+    assert isinstance(cpu, dict)
+    for name in ("pc", "sr", "r15", "vbr"):
+        if validated["cpu"][name] != profile6_hex(cpu[name], "profile6_interrupt_cpu_expectation_malformed"):
+            raise ValueError("profile6_interrupt_cpu:" + name)
+    for name in ("delay_pending", "delay_target"):
+        if validated["cpu"][name] != cpu[name]:
+            raise ValueError("profile6_interrupt_cpu:" + name)
+    contract = expected["contract"]
+    assert isinstance(contract, dict)
+    for name in ("stop_reason", "total_ticks", "total_instructions"):
+        if validated[name] != contract[name]:
+            raise ValueError("profile6_interrupt_contract:" + name)
+    accepted_total = sum(accepted)
+    if validated["total_ticks"] != validated["total_instructions"] + accepted_total + \
+            validated["sleep_ticks"]:
+        raise ValueError("profile6_interrupt_partition")
+
+
+def validate_profile6_interrupt_runner_result(result: object, ticks: int) -> dict[str, object]:
+    """Check the bounded public-runner fragment record."""
+    fields = {"schema_version", "profile", "ticks_requested", "ticks_consumed", "instructions",
+              "stop_reason", "fault", "cpu", "memory"}
+    if not isinstance(result, dict) or set(result) != fields:
+        raise ValueError("profile6_interrupt_runner_schema")
+    if not _is_int(result["schema_version"]) or result["schema_version"] != 1 or \
+            result["profile"] != 6:
+        raise ValueError("profile6_interrupt_runner_identity")
+    if result["ticks_requested"] != ticks or not _is_int(result["ticks_consumed"]) or \
+            not 0 < result["ticks_consumed"] <= ticks or not _is_int(result["instructions"]):
+        raise ValueError("profile6_interrupt_runner_ticks")
+    if result["stop_reason"] != "budget_exhausted":
+        raise ValueError("profile6_interrupt_runner_stop")
+    fault = result["fault"]
+    if not isinstance(fault, dict) or set(fault) != {"kind", "pc", "opcode", "address"} or \
+            fault["kind"] != 0 or any(fault[field] is not None for field in ("pc", "opcode", "address")):
+        raise ValueError("profile6_interrupt_runner_fault")
+    memory = result["memory"]
+    if not isinstance(memory, dict) or set(memory) != {"address", "length", "bytes"} or \
+            memory["address"] != PROFILE6_INTERRUPT_RESULT_ADDRESS or \
+            memory["length"] != 16 or not isinstance(memory["bytes"], str) or \
+            re.fullmatch(r"[0-9a-f]{32}", memory["bytes"]) is None:
+        raise ValueError("profile6_interrupt_runner_memory")
+    return result
+
+
+def check_profile6_interrupt_runner_result(result: object, expected: dict[str, object]) -> None:
+    runner = expected["runner"]
+    assert isinstance(runner, dict)
+    validated = validate_profile6_interrupt_runner_result(result, int(runner["ticks"]))
+    memory = validated["memory"]
+    assert isinstance(memory, dict)
+    raw = bytes.fromhex(str(memory["bytes"]))
+    runner_words = runner["words"]
+    assert isinstance(runner_words, list)
+    for index, wanted in enumerate(runner_words):
+        observed = struct.unpack_from(">I", raw, 4 * index)[0]
+        if observed != profile6_hex(wanted, "profile6_interrupt_runner_expectation_malformed"):
+            raise ValueError("profile6_interrupt_runner_word:" + str(index))
+
+
+def start_profile6_interrupt_contract(contract: Path, image: Path) -> dict[str, object]:
+    argv = [str(contract), str(image)]
+    status, stdout, stderr = run_child(argv, "profile6_interrupt_contract",
+                                       timeout=PROFILE6_INTERRUPT_CHILD_SECONDS)
+    if status != 0 or stderr:
+        raise Failure("profile6_interrupt_contract_exit")
+    try:
+        return validate_profile6_interrupt_contract_result(
+            parse_json_line(stdout, "profile6_interrupt_contract_record"))
+    except ValueError as error:
+        raise Failure(str(error)) from error
+
+
+def start_profile6_interrupt_runner(runner: Path, image: Path, ticks: int) -> dict[str, object]:
+    argv = [str(runner), "--image", str(image), "--ticks", str(ticks),
+            "--memory", "0x06020000:16"]
+    status, stdout, stderr = run_child(argv, "profile6_interrupt_public_runner",
+                                       timeout=PROFILE6_INTERRUPT_CHILD_SECONDS)
+    if status != 0 or stderr:
+        raise Failure("profile6_interrupt_runner_exit")
+    try:
+        return validate_profile6_interrupt_runner_result(
+            parse_json_line(stdout, "profile6_interrupt_runner_record"), ticks)
+    except ValueError as error:
+        raise Failure(str(error)) from error
+
+
+def mode_profile6_interrupt(args: argparse.Namespace, output: Path) -> str:
+    """Assemble the original guest twice, run the public C contract and one runner fragment."""
+    global CHILD_WALL_DEADLINE
+    report_target = safe_build_leaf(output / "profile6-interrupt.json")
+    if report_target.is_symlink() or (report_target.exists() and not report_target.is_file()):
+        raise Failure("profile6_interrupt_report_path")
+    report_target.unlink(missing_ok=True)
+    provenance = load_json(DEFAULT_PROVENANCE, "provenance_unreadable")
+    expected = load_profile6_interrupt_expectations()
+    tools = admit(DEFAULT_GCC_ROOT, provenance)
+    # The host compiler is validated for command-line parity but not used: this
+    # guest is assembled only with the pinned sh-elf toolchain.
+    check_host_cc(args.host_cc)
+    assembly_image = build_profile6_interrupt_assembly_twice(output, tools, expected)
+    contract = args.contract_path
+    contract_identity = measure(contract, "profile6_interrupt_contract")
+    image_path = Path(str(assembly_image["image_path"]))
+    prior_deadline = CHILD_WALL_DEADLINE
+    CHILD_WALL_DEADLINE = time.monotonic() + PROFILE6_INTERRUPT_CHILD_SECONDS
+    try:
+        contract_result = start_profile6_interrupt_contract(contract, image_path)
+        runner_result = None
+        runner_identity = None
+        if args.public_runner_path is not None and "runner" in expected:
+            runner_identity = measure(args.public_runner_path, "profile6_interrupt_public_runner")
+            runner_result = start_profile6_interrupt_runner(
+                args.public_runner_path, image_path, int(expected["runner"]["ticks"]))
+    finally:
+        CHILD_WALL_DEADLINE = prior_deadline
+    try:
+        check_profile6_interrupt_result(contract_result, expected)
+        if runner_result is not None:
+            check_profile6_interrupt_runner_result(runner_result, expected)
+    except ValueError as error:
+        raise Failure(str(error)) from error
+
+    report: dict[str, object] = {
+        "schema_version": 1,
+        "component": "profile6_interrupt_guest",
+        "status": "pass",
+        "assembly": {
+            "source": "tests/fixtures/profile6-interrupt/program.s",
+            "source_sha256": expected["guest_source_sha256"],
+            "expectations": "tests/fixtures/profile6-interrupt/expected.json",
+            "expectations_sha256": source_digest(PROFILE6_INTERRUPT_EXPECTED),
+            "image": image_path.relative_to(ROOT).as_posix(),
+            "image_bytes": assembly_image["image_bytes"],
+            "image_sha256": assembly_image["image_sha256"],
+            "symbol_layout": {name: format(value, "08x")
+                              for name, value in assembly_image["symbols"].items()},
+            "reproducibility_divergence": 0,
+        },
+        "contract": {
+            "path": contract.relative_to(ROOT).as_posix(),
+            "size_bytes": contract_identity["size_bytes"],
+            "sha256": contract_identity["sha256"],
+            "run": contract_result,
+        },
+    }
+    if runner_result is not None:
+        assert runner_identity is not None
+        report["runner"] = {
+            "path": args.public_runner_path.relative_to(ROOT).as_posix(),
+            "size_bytes": runner_identity["size_bytes"],
+            "sha256": runner_identity["sha256"],
+            "run": runner_result,
+        }
+    publish_profile6_proof_report(report_target, report)
+    accepted = contract_result["accepted"]
+    assert isinstance(accepted, list)
+    return ("build_sh2_kernels: pass profile6_interrupt image_bytes=%d image_sha256=%s "
+            "hblank=%d timer0=%d runner=%s report=%s") % (
+                assembly_image["image_bytes"], assembly_image["image_sha256"],
+                accepted[2], accepted[3],
+                "fragment" if runner_result is not None else "not-run", report_target.name)
 
 
 def expect_profile6_negative_control(name: str, expected_reason: str, compare) -> dict[str, str]:
@@ -2475,6 +2950,9 @@ def build_parser() -> argparse.ArgumentParser:
                             "--classification-sha256 --commit)")
     modes.add_argument("--verify-profile6-proof", action="store_true",
                        help="build the original assembly and C guests, then compare both through the public runner")
+    modes.add_argument("--verify-profile6-interrupt", action="store_true",
+                       help="assemble the original interrupt guest twice, run the public C contract "
+                            "and an optional sub-200000-tick runner fragment")
     parser.add_argument("--gcc-root", default=str(DEFAULT_GCC_ROOT),
                         help="compiler tree (any value other than the default is only ever incomplete)")
     parser.add_argument("--host-cc", default=None, help="host C compiler (default /usr/bin/cc)")
@@ -2488,6 +2966,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--public-runner", default=None,
                         help="public profile-6 CLI: only the executable in build/headless or "
                              "build/headless-sanitize")
+    parser.add_argument("--contract", default=None,
+                        help="public-API contract executable for --verify-profile6-interrupt: only "
+                             "build/headless/profile6_interrupt_contract or "
+                             "build/headless-sanitize/profile6_interrupt_contract")
     parser.add_argument("--forms-runner", default=None,
                         help="semantic form reporter: admitted only beside the selected headless kernel runner")
     parser.add_argument("--profile", type=int, default=None, choices=(RECORD_PROFILE,),
@@ -2506,10 +2988,19 @@ def check_runner_arguments(parser: argparse.ArgumentParser, args: argparse.Names
     runner_form = record_mode or verify_runner_form
     extras = (args.runner, args.forms_runner, args.profile, args.classification_sha256, args.commit)
     if args.verify_profile6_proof:
-        if args.public_runner is None or any(value is not None for value in extras):
+        if args.public_runner is None or args.contract is not None or \
+                any(value is not None for value in extras):
             parser.error("--verify-profile6-proof needs only --public-runner from the runner options")
-    elif args.public_runner is not None:
-        parser.error("--public-runner is only for --verify-profile6-proof")
+    elif args.verify_profile6_interrupt:
+        if args.contract is None:
+            parser.error("--verify-profile6-interrupt needs --contract")
+        if any(value is not None for value in extras):
+            parser.error("--verify-profile6-interrupt does not take the kernel runner options")
+    else:
+        if args.public_runner is not None:
+            parser.error("--public-runner is only for the profile-6 guest modes")
+        if args.contract is not None:
+            parser.error("--contract is only for --verify-profile6-interrupt")
     if not runner_form and any(value is not None for value in extras):
         parser.error("the runner options are only for the runner forms of --verify and the record mode")
     if args.verify and args.runner is None and any(value is not None for value in extras):
@@ -2564,10 +3055,21 @@ def main(argv: list[str] | None = None) -> int:
             project_argument_path(args.provenance) != DEFAULT_PROVENANCE or
             project_argument_path(args.vectors) != DEFAULT_VECTORS):
         parser.error("--verify-profile6-proof uses fixed committed vectors and provenance")
+    if args.verify_profile6_interrupt and (
+            project_argument_path(args.provenance) != DEFAULT_PROVENANCE or
+            project_argument_path(args.vectors) != DEFAULT_VECTORS):
+        parser.error("--verify-profile6-interrupt uses fixed committed provenance and vectors")
     try:
         if args.verify_profile6_proof:
             try:
                 args.public_runner_path = require_profile6_public_runner_path(args.public_runner)
+            except ValueError as error:
+                raise Failure(str(error)) from error
+        if args.verify_profile6_interrupt:
+            try:
+                args.contract_path = require_profile6_contract_path(args.contract)
+                args.public_runner_path = (require_profile6_public_runner_path(args.public_runner)
+                                           if args.public_runner is not None else None)
             except ValueError as error:
                 raise Failure(str(error)) from error
         safe_build_directory(output)
@@ -2591,6 +3093,8 @@ def main(argv: list[str] | None = None) -> int:
             line = mode_record_first_failure(args, output)
         elif args.verify_profile6_proof:
             line = mode_profile6_proof(args, output)
+        elif args.verify_profile6_interrupt:
+            line = mode_profile6_interrupt(args, output)
         else:
             line = mode_verify(args, output)
     except Incomplete as error:

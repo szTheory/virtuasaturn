@@ -698,6 +698,9 @@ if(BUILD_TESTING)
     add_test(NAME scu_raster_contract COMMAND scu_raster_contract)
     set_tests_properties(scu_raster_contract PROPERTIES TIMEOUT 10)
 
+    add_executable(profile6_interrupt_contract tests/profile6_interrupt_contract.c)
+    target_link_libraries(profile6_interrupt_contract PRIVATE virtuasaturn)
+
     if(TARGET virtuasaturn-sh2-run)
         add_test(NAME profile6_runner_contract COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/profile6_runner_contract.py"

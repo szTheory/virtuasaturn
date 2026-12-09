@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "guest_source": "tests/fixtures/profile6-interrupt/program.s",
+  "guest_source_sha256": "6e13e167dbd008ec0eba6a0b1916ddad9b6fcaf9e3f8cc79359354ec664f77a9",
+  "source_references": {
+    "guest_origin": "Original, rights-cleared SH-2 assembly authored for Phase 27; no protected asset and no third-party guest program.",
+    "raster_model": "Phase 24 synthetic raster: 263 lines of 1024 ticks, HBlank at line tick 768, VBlank-OUT at phase 0, VBlank-IN at line 224.",
+    "source_bits": "SCU ST-097 Table 2.1 p.27: VBlank-IN 0x40/15, VBlank-OUT 0x41/14, HBlank-IN 0x42/13, Timer 0 0x43/12.",
+    "ims_window": "src/scu.c admits only values with (value & 0xfffffff0) == 0x0000bff0; 0x0000bff1 masks VBlank-IN and enables the other three.",
+    "counter_derivation": "This tracer slice pins only the HBlank marker and at least one accepted HBlank wake; the two-frame counters are pinned by plan 27-01 task 2."
+  },
+  "layout": {
+    "_start": "0x06004000",
+    "_sleep_loop": "0x0600402e",
+    "_after_sleep": "0x06004030",
+    "__vector_base": "0x06004200",
+    "_vblank_in_handler": "0x06004300",
+    "_vblank_out_handler": "0x06004314",
+    "_hblank_handler": "0x06004324",
+    "_timer0_handler": "0x06004344"
+  },
+  "word_order": [
+    "hblank_count",
+    "vblank_out_count",
+    "timer0_count",
+    "completion_marker",
+    "done_word",
+    "timer_marker",
+    "hblank_marker",
+    "error_marker",
+    "reserved_8",
+    "reserved_9",
+    "reserved_10",
+    "reserved_11",
+    "reserved_12",
+    "reserved_13",
+    "reserved_14",
+    "reserved_15",
+    "reserved_16"
+  ],
+  "words": {
+    "hblank_marker": "0x48424c4b"
+  }
+}
