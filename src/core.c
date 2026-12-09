@@ -1221,6 +1221,9 @@ static int graphics_composition_admitted(const vs_instance *m)
     if (tv != 0x8000 ||
         vdp2_register_word(m, 0xe0) != 0x20 ||
         vdp2_register_word(m, 0xf0) != 2 || vdp2_register_word(m, 0xec) != 0) return 0;
+    /* NBG0 off: sprites remain active and no background source is selected, so
+     * an arbitrary CHCTLA must not refuse a sprites-only composition. */
+    if (bg == 0U) return 1;
     if (chctla == 0x0000U) {
         /* Tile: BGON bit 0 is N0ON (0 or 1); the plane is transparent when off. */
         if (bg != 0x0000U && bg != 0x0001U) return 0;

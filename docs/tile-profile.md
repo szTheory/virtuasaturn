@@ -134,7 +134,9 @@ flip, TVMD=0 black and BGON bit 0 transparent composition are implemented and
 exercised headlessly. The tile plane composes strictly beneath the VDP1 sprite
 surface at the pinned priority tuple. Publication is atomic: an unsupported
 tuple reports `VS_GUEST_FAULT_GRAPHICS_CONFIGURATION` and an out-of-range
-character reports `VS_GUEST_FAULT_GRAPHICS_RANGE`, both retaining the last good
+character reports `VS_GUEST_FAULT_GRAPHICS_RANGE`; the latter is exercised at
+the private seam with a reduced buffer, because the public 10-bit character
+field cannot exceed the modelled 0x40000-byte VRAM. Both retain the last good
 frame. Hardware timing stays unqualified (`hardware_timing_qualified = 0`).
 
 ## Deferred to later phases

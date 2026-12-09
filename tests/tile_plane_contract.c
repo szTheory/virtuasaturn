@@ -155,11 +155,13 @@ static void drive_composition(void)
     arm_to_erased();
     trigger_composition();
 }
-/* Busy-wait ~72000 ticks (one 3-instruction loop iteration per tick) so a
- * completed composition reaches CHANGED before the next guest stage. */
+/* Busy-wait roughly 96000 ticks (each loop iteration is about three ticks, not
+ * one) so a completed composition reaches CHANGED before the next guest stage.
+ * The composition charges 71680 ticks; the margin leaves roughly a third spare
+ * so a small tick-accounting change cannot make the next stage see COMPOSING. */
 static void composition_wait(void)
 {
-    literal(2, 24000);
+    literal(2, 32000);
     literal(3, 0);
     emit(0x72ff); /* ADD #-1,R2 */
     emit(0x3230); /* CMP/GE R3,R2 */
