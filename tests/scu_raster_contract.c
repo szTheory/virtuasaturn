@@ -16,6 +16,12 @@
 
 #define SCU_TEST_BASE UINT32_C(0x06004000)
 
+/* Inhibit rows: a form at INH, its NOP successor at INH+2, a handler reachable
+ * from HBlank-IN vector 0x42, and a worked WorkRAM slot for the memory forms. */
+#define SCU_INH UINT32_C(0x06006000)
+#define SCU_INH_HANDLER UINT32_C(0x06005000)
+#define SCU_INH_MEMORY UINT32_C(0x06000200)
+
 /* NOP followed by SLEEP so a one-tick advance executes a defined instruction. */
 static const uint8_t scu_test_image[] = {UINT8_C(0x00), UINT8_C(0x09),
                                          UINT8_C(0x00), UINT8_C(0x1b)};
@@ -740,6 +746,139 @@ static int scu_rte_resume_case(void)
     return 1;
 }
 
+/* Shared inhibit-row setup: profile-6 guest with the inhibit form at INH and a
+ * NOP at INH+2, HBlank-IN (level 13, vector 0x42) pending and unmasked, a
+ * handler at VBR + 4*0x42, SP 0x06003000 and the given SR. The inhibit flag is
+ * pre-set so the pending source is not accepted on the form-execution tick. */
+static int scu_make_inhibit_instance(vs_instance **out, uint16_t opcode, uint32_t sr)
+{
+    vs_cpu *cpu;
+
+    if (!scu_make_profile6(out)) return 0;
+    cpu = &(*out)->cpus[0];
+    cpu->vbr = UINT32_C(0x06002000);
+    write_u32_be((*out)->direct_load_ram +
+                     (cpu->vbr + UINT32_C(4) * UINT32_C(0x42) - UINT32_C(0x06000000)),
+                 SCU_INH_HANDLER);
+    cpu->registers[15] = UINT32_C(0x06003000);
+    cpu->sr = sr;
+    /* The inhibit form at INH, then a NOP successor at INH+2. */
+    write_u32_be((*out)->direct_load_ram + (SCU_INH - UINT32_C(0x06000000)),
+                 ((uint32_t)opcode << 16U) | UINT32_C(0x0009));
+    cpu->pc = SCU_INH;
+    (*out)->scu.ims = UINT32_C(0x0000BFFB); /* HBlank-IN (bit 2) enabled */
+    (*out)->scu.ist = UINT32_C(1) << VS_SCU_SOURCE_HBLANK_IN;
+    /* Establish the inhibit state before the first tick so the pending HBlank
+     * source cannot be accepted on tick 0, before the form executes. */
+    cpu->interrupt_inhibit_next = UINT32_C(1);
+    return 1;
+}
+
+/* INT-02: a delayed-branch delay slot and the eight LDC/STC/LDS/STS families
+ * suppress production acceptance on the form/slot tick, then the next eligible
+ * instruction accepts the still-pending source. */
+static int scu_inhibit_slot_case(void)
+{
+    /* Delayed branch: BRA 0xA001 targets INH+6 with the slot NOP at INH+2. */
+    {
+        vs_instance *instance = NULL;
+        vs_cpu *cpu;
+        vs_advance_result result;
+        uint32_t value = 0;
+
+        CHECK(scu_make_inhibit_instance(&instance, UINT16_C(0xA001), UINT32_C(0)));
+        cpu = &instance->cpus[0];
+
+        /* Tick 1: BRA executes, latches the slot and holds the inhibit; the
+         * pending source is not accepted in the branch tick. */
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(cpu->pc == SCU_INH + UINT32_C(2));
+        CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(0));
+        CHECK(cpu->interrupt_inhibit_next == UINT32_C(1));
+        CHECK(cpu->delay_pending == UINT32_C(1));
+
+        /* Tick 2: the delay-slot NOP executes; no accept in the slot, and the
+         * flag clears as the slot completes. */
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(cpu->pc == SCU_INH + UINT32_C(6));
+        CHECK(cpu->interrupt_inhibit_next == UINT32_C(0));
+        CHECK(cpu->delay_pending == UINT32_C(0));
+        CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(0));
+
+        /* Tick 3: the next eligible instruction accepts; saved PC is INH+6. */
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(cpu->pc == SCU_INH_HANDLER);
+        CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(1));
+        CHECK(vs_core_read(instance, UINT32_C(0x06002FF8), 4U, &value) == 1);
+        CHECK(value == SCU_INH + UINT32_C(6));
+
+        CHECK(vs_instance_destroy(&instance) == VS_OK);
+    }
+
+    /* The eight special-register form families: no delay slot, but the form
+     * inhibits the following instruction. Loads read the worked WorkRAM slot;
+     * stores pre-decrement into it; register forms use R1 = 0. */
+    {
+        static const struct {
+            uint16_t opcode;
+            uint32_t r1;
+            int reads_memory;
+        } table[] = {
+            {UINT16_C(0x410E), UINT32_C(0), 0},           /* LDC R1,SR */
+            {UINT16_C(0x4107), SCU_INH_MEMORY, 1},        /* LDC.L @R1+,SR */
+            {UINT16_C(0x0102), UINT32_C(0), 0},           /* STC SR,R1 */
+            {UINT16_C(0x4103), SCU_INH_MEMORY + UINT32_C(4), 0}, /* STC.L SR,@-R1 */
+            {UINT16_C(0x410A), UINT32_C(0), 0},           /* LDS R1,MACH */
+            {UINT16_C(0x4106), SCU_INH_MEMORY, 1},        /* LDS.L @R1+,MACH */
+            {UINT16_C(0x010A), UINT32_C(0), 0},           /* STS MACH,R1 */
+            {UINT16_C(0x4102), SCU_INH_MEMORY + UINT32_C(4), 0} /* STS.L MACH,@-R1 */
+        };
+
+        for (size_t row = 0; row < sizeof table / sizeof table[0]; ++row) {
+            vs_instance *instance = NULL;
+            vs_cpu *cpu;
+            vs_advance_result result;
+
+            CHECK(scu_make_inhibit_instance(&instance, table[row].opcode, UINT32_C(0)));
+            cpu = &instance->cpus[0];
+            cpu->registers[1] = table[row].r1;
+            if (table[row].reads_memory) {
+                write_u32_be(instance->direct_load_ram +
+                                 (SCU_INH_MEMORY - UINT32_C(0x06000000)),
+                             UINT32_C(0x00000032));
+            }
+
+            /* Tick 1: the form executes with no delay slot; inhibit held; no
+             * acceptance on the form tick. */
+            CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+            CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+            CHECK(cpu->interrupt_inhibit_next == UINT32_C(1));
+            CHECK(cpu->delay_pending == UINT32_C(0));
+            CHECK(cpu->pc == SCU_INH + UINT32_C(2));
+            CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(0));
+
+            /* Tick 2: the NOP successor clears the inhibit; still no accept. */
+            CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+            CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+            CHECK(cpu->interrupt_inhibit_next == UINT32_C(0));
+            CHECK(cpu->pc == SCU_INH + UINT32_C(4));
+            CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(0));
+
+            /* Tick 3: the next eligible instruction accepts. */
+            CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+            CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+            CHECK(cpu->pc == SCU_INH_HANDLER);
+            CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(1));
+
+            CHECK(vs_instance_destroy(&instance) == VS_OK);
+        }
+    }
+    return 1;
+}
+
 int main(void)
 {
     if (!scu_raster_case()) return EXIT_FAILURE;
@@ -757,6 +896,7 @@ int main(void)
     if (!scu_accept_delivery_case()) return EXIT_FAILURE;
     if (!scu_level_vector_case()) return EXIT_FAILURE;
     if (!scu_rte_resume_case()) return EXIT_FAILURE;
+    if (!scu_inhibit_slot_case()) return EXIT_FAILURE;
     printf("scu_raster_contract: ok\n");
     return EXIT_SUCCESS;
 }
