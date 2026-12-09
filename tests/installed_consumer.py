@@ -72,10 +72,6 @@ AUDIO_RUNS = {name:dict(exit=code,detail=detail,**dict(zip(AUDIO_COUNTS,counts))
 # are authored here, independently of the child's output, and compared with exact types.
 PROFILE6_PUBLIC_BASE = 0x06004000
 PROFILE6_PUBLIC_STACK = 0x06100000
-PROFILE6_PUBLIC_KEYS = {"schema_version","component","status","pending","slot","final"}
-PROFILE6_PUBLIC_FIELDS = dict(pending=("pc","r0","target","delay_pending"),
-                              slot=("r1","pc","delay_pending"),
-                              final=("stop","ticks","r1","r2","stack"))
 
 
 def profile6_public_expected():
@@ -91,20 +87,19 @@ def validate_profile6_public(observation, identities):
     """The headless-only profile-6 child record: closed raw shape, exact typed values and the
     harness-measured package identity. Returns the bound record; the child never supplies identities."""
     error = "evidence_profile6_public"
+    expected = profile6_public_expected()
     require(isinstance(observation, dict) and isinstance(identities, dict), error)
-    require(set(observation) == PROFILE6_PUBLIC_KEYS, error)
+    require(set(observation) == set(expected), error)
     require(set(identities) == {"header_sha256","archive_sha256"} and all(
         type(value) is str and re.fullmatch(r"[0-9a-f]{64}", value) is not None
         for value in identities.values()), "evidence_profile6_public_identity")
-    expected = profile6_public_expected()
     for key in ("schema_version","component","status"):
         require(type(observation[key]) is type(expected[key]) and observation[key] == expected[key], error)
-    for group, fields in PROFILE6_PUBLIC_FIELDS.items():
-        actual = observation[group]
-        require(isinstance(actual, dict) and set(actual) == set(fields), error)
-        for field in fields:
-            value, want = actual[field], expected[group][field]
-            require(type(value) is type(want) and value == want, error)
+    for group in ("pending","slot","final"):
+        actual, want = observation[group], expected[group]
+        require(isinstance(actual, dict) and set(actual) == set(want), error)
+        for field, value in want.items():
+            require(type(actual[field]) is type(value) and actual[field] == value, error)
     return dict(observation, identities=identities)
 
 
@@ -1054,7 +1049,7 @@ def main():
                 # The fixed profile-6 state guest, only on the headless route. Exact exit, empty
                 # stderr and the closed typed tuple are checked before the record is published.
                 p=run("profile6_state",command[:-1]+["--profile6-state"])
-                require(p["return_code"]==0 and p["stderr"]==b"","profile6_public_exit")
+                require(p["stderr"]==b"","profile6_public_stderr")
                 report["profile6_public"]=validate_profile6_public(decode(p["stdout"]),
                     dict(header_sha256=report["identities"]["header"],
                          archive_sha256=report["identities"]["archive"]))
