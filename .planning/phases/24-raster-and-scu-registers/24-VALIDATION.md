@@ -1,0 +1,90 @@
+---
+phase: "24"
+slug: "raster-and-scu-registers"
+# status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
+status: draft
+nyquist_compliant: false
+wave_0_complete: false
+created: "2026-12-08"
+---
+
+# Phase 24 — Validation Strategy
+
+> Per-phase validation contract for feedback sampling during execution.
+
+---
+
+## Test Infrastructure
+
+| Property | Value |
+|----------|-------|
+| **Framework** | CTest 4.4.3 + CMake; C17 contracts; Python 3.14.4 check scripts |
+| **Config file** | `CMakeLists.txt`; `scripts/check.py`; `tests/qualification_evidence_contract.py` |
+| **Quick run command** | `ctest --test-dir build/headless -R '^(scu_raster_contract\|profile6_contract\|sh2_noncontrol_contract)$' --output-on-failure --no-tests=error` |
+| **Full suite command** | `./scripts/check.sh --headless` |
+| **Estimated runtime** | ~10 seconds targeted; ~8 seconds full headless |
+
+---
+
+## Sampling Rate
+
+- **After every task commit:** Run the quick command above.
+- **After every plan wave:** Run `./scripts/check.sh --headless`.
+- **Before `/gsd-verify-work`:** Full headless suite must be green; focused sanitizer reported.
+- **Max feedback latency:** 30 seconds.
+
+---
+
+## Per-Task Verification Map
+
+| Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
+|---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
+| 24-01-TBD | 01 | 1 | TIM-01 | T-24-01 | Public query refuses null/other profiles and leaves output unchanged | unit | `ctest --test-dir build/headless -R '^scu_raster_contract$' --output-on-failure --no-tests=error` | ❌ W0 | ⬜ pending |
+| 24-01-TBD | 01 | 1 | TIM-02 | T-24-02 | Raster reads are side-effect-free; TVSTAT DISP=0 forces VBLANK=1 | unit | same | ❌ W0 | ⬜ pending |
+| 24-01-TBD | 01 | 1 | TIM-03 | T-24-03 | Timer 0 register writes validate before commit | unit | same | ❌ W0 | ⬜ pending |
+| 24-02-TBD | 02 | 2 | SCU-01 | T-24-04 | Wrong width/address/IST write faults with no partial commit | unit | same | ❌ W0 | ⬜ pending |
+| 24-02-TBD | 02 | 2 | SCU-02 | T-24-05 | IMS write stages and commits atomically at the next tick | unit | same | ❌ W0 | ⬜ pending |
+| 24-02-TBD | 02 | 2 | SCU-03 | T-24-06 | Same-tick HBlank-before-Timer order is observable | unit | same | ❌ W0 | ⬜ pending |
+| 24-03-TBD | 03 | 3 | Metadata | — | `interrupts_available=1`, `hardware_timing_qualified=0`, name unchanged | unit | `ctest --test-dir build/headless -R '^profile6_contract$' --output-on-failure --no-tests=error` | ✅ edit | ⬜ pending |
+| 24-03-TBD | 03 | 3 | Preservation | — | Profiles 1-5 digests and profile-6 exception words byte-identical | regression | `./scripts/check.sh --headless` | ✅ existing | ⬜ pending |
+
+*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+
+---
+
+## Wave 0 Requirements
+
+- [ ] `tests/scu_raster_contract.c` — new white-box contract covering TIM-01/02/03 and SCU-01/02/03.
+- [ ] `CMakeLists.txt` — add `src/scu.c` to the library; register `scu_raster_contract` with `TIMEOUT 10`.
+- [ ] `scripts/check.py` — add `scu_raster_contract` to `REQUIRED`/`HEADLESS`; add `src/scu.c`, `src/scu.h` to `files`.
+- [ ] `tests/qualification_evidence_contract.py:853` — `len(HEADLESS)` 43 -> 44; add the new name to the subset at `:855`.
+- [ ] `README.md:23`, `docs/qualification.md:1623/1625` — prose counts 43 -> 44.
+- [ ] Seven textual-`core.c` tests — `#include "../src/scu.c"`.
+- [ ] `tests/profile6_contract.c` — machine string, `interrupts_available=1`, `loaded.sr == 0xF0`.
+- [ ] `tests/sh2_noncontrol_contract.c` — `interrupts_available=1`; reset SR `0xF0`; include `scu.c`.
+- [ ] `tests/installed/consumer.c` — `g.interrupts_available` assertion.
+- [ ] `docs/api-contract.md` — profile-6 section, CPU defaults, raster/SCU window, public queries.
+- [ ] `docs/qualification.md` — W5 correction, Phase 24 delta, cost row; W6/W7 notes.
+- [ ] No framework install needed; no new fixture builder.
+
+---
+
+## Manual-Only Verifications
+
+| Behavior | Requirement | Why Manual | Test Instructions |
+|----------|-------------|------------|-------------------|
+| Hardware raster event timing | TIM-02/03 | No hardware access; synthetic policy only | Not a phase behavior; labelled unobservable in the qualification record. |
+| IST clear/drop on acceptance | SCU-02 | Model policy; no primary source | Phase 25 owns the policy and mutant; Phase 24 tests only the internal clear path. |
+
+---
+
+## Validation Sign-Off
+
+- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
+- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
+- [ ] Wave 0 covers all MISSING references
+- [ ] No watch-mode flags
+- [ ] Feedback latency < 30s
+- [ ] `nyquist_compliant: true` set in frontmatter
+
+**Approval:** pending
