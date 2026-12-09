@@ -29,8 +29,8 @@ CLASSIFICATION_JSON = os.path.join(FIXTURES, "classification.json")
 QUAL01_JSON = os.path.join(FIXTURES, "qual01-baseline.json")
 EQUALITY_STAMP = os.path.join(WORK, "equality-ok.json")
 QUALIFICATION_OUTPUT = os.path.join(BUILD, "phase23-qualification")
-QUAL01_RECHECK_JSON = os.path.join(ROOT, ".planning", "phases", "20-cpu-seam-and-oracles",
-                                   "20-QUAL01-RECHECK.json")
+QUAL01_RECHECK_JSON = os.path.join(ROOT, ".planning", "milestones", "v1.4-phases",
+                                   "20-cpu-seam-and-oracles", "20-QUAL01-RECHECK.json")
 QUAL01_BASELINE_SHA256 = "036f481649710e4b09257a61b08978f0a94bf688a06cdd5df5209a3438f5ef53"
 QUAL01_RECHECK_SHA256 = "9f5a61d214c7b80ed6ee69e849253029dd402e1ef1a9511622334316d84ddd7d"
 
