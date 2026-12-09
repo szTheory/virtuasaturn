@@ -1462,6 +1462,70 @@ class Profile6PublicEvidence(unittest.TestCase):
             ("report","marker","observation","artifacts")),CANONICAL_NAMES)
 
 
+class Profile6InterruptState(unittest.TestCase):
+    """Synthetic validator controls for the installed profile-6 interrupt record (DEBT-01, T-28-04).
+    Pure records only: no child, install, configure or native path is invoked."""
+    identities={"header_sha256":"1"*64,"archive_sha256":"2"*64}
+    # Independently authored literal record (the DEBT-01 "seven fields" wording is satisfied by
+    # this superset 11-key record), so a change to the validator's own expectation cannot
+    # silently satisfy both sides. The HBlank handler runs at tick 768; the hand-encoded
+    # guest's SLEEP is word 13, so the pure waiting ticks are 768 - (13 + 1) = 754.
+    valid=dict(schema_version=1,component="profile6-interrupt-state",status="pass",
+        accepted_hblank=1,handler_count=1,last_line=0,last_tick_in_line=773,
+        sleep_ticks=754,expected_sleep_ticks=754,wake_tick=768,ticks=774)
+    numeric=("schema_version","accepted_hblank","handler_count","last_line","last_tick_in_line",
+             "sleep_ticks","expected_sleep_ticks","wake_tick","ticks")
+    strings={"component":"profile6-public-state","status":"fail"}
+
+    def record(self):
+        return copy.deepcopy(self.valid)
+
+    def code(self,record,identities=None):
+        with self.assertRaises(ValueError) as caught:
+            installed.validate_profile6_interrupt_state(record,self.identities if identities is None else identities)
+        return str(caught.exception)
+
+    def test_valid_record_binds_the_harness_identities(self):
+        self.assertEqual(installed.profile6_interrupt_expected(),self.valid)
+        record=self.record()
+        bound=installed.validate_profile6_interrupt_state(record,self.identities)
+        self.assertEqual(bound,{**record,"identities":self.identities})
+        self.assertNotIn("identities",record)
+
+    def test_every_expected_key_is_mutated(self):
+        self.assertEqual(set(self.valid),set(self.numeric)|set(self.strings))
+        self.assertEqual(len(self.valid),11)
+        for key in self.numeric:
+            with self.subTest(key=key):
+                mutated=self.record();mutated[key]+=1
+                self.assertEqual(self.code(mutated),"evidence_profile6_interrupt_state_"+key)
+        for key,wrong in self.strings.items():
+            with self.subTest(key=key):
+                mutated=self.record();mutated[key]=wrong
+                self.assertIs(type(mutated[key]),type(self.valid[key]))
+                self.assertEqual(self.code(mutated),"evidence_profile6_interrupt_state_"+key)
+
+    def test_shape_and_types_are_rejected(self):
+        missing=self.record();del missing["ticks"]
+        extra=self.record();extra["identities"]=dict(self.identities)
+        boolean=self.record();boolean["schema_version"]=True
+        floating=self.record();floating["ticks"]=774.0
+        for label,control,error in (
+                ("missing",missing,"evidence_profile6_interrupt_state_shape"),
+                ("extra",extra,"evidence_profile6_interrupt_state_shape"),
+                ("boolean",boolean,"evidence_profile6_interrupt_state_schema_version"),
+                ("float",floating,"evidence_profile6_interrupt_state_ticks")):
+            with self.subTest(label=label):
+                self.assertEqual(self.code(control),error)
+
+    def test_identity_shape_is_required(self):
+        for identities in ({"header_sha256":"1"*64},{"header_sha256":"1"*64,"archive_sha256":"2"*63},
+                           {"header_sha256":"1"*64,"archive_sha256":"2"*64,"extra":"3"*64},
+                           {"header_sha256":1,"archive_sha256":"2"*64}):
+            with self.subTest(identities=identities):
+                self.assertEqual(self.code(self.record(),identities),"evidence_profile6_interrupt_state_identity")
+
+
 class SanitizerEnvironmentAndStageCodes(unittest.TestCase):
     """Pure functions on synthetic data (D-09, T-19-13): the scrub and the stage failure classification.
     No child starts and the process environment is never touched."""
