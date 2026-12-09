@@ -59,32 +59,30 @@ All v1.5 evidence is headless and non-canonical. Native/AppKit authority was dec
 
 ## Traceability
 
-Filled by the v1.5 roadmap.
-
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| TIM-01 | — | Pending |
-| TIM-02 | — | Pending |
-| TIM-03 | — | Pending |
-| SCU-01 | — | Pending |
-| SCU-02 | — | Pending |
-| SCU-03 | — | Pending |
-| INT-01 | — | Pending |
-| INT-02 | — | Pending |
-| INT-03 | — | Pending |
-| INT-04 | — | Pending |
-| PART-01 | — | Pending |
-| QUAL-01 | — | Pending |
-| QUAL-02 | — | Pending |
-| QUAL-03 | — | Pending |
-| GAME-01 | — | Pending |
-| API-01 | — | Pending |
+| TIM-01 | Phase 24 | Pending |
+| TIM-02 | Phase 24 | Pending |
+| TIM-03 | Phase 24 | Pending |
+| SCU-01 | Phase 24 | Pending |
+| SCU-02 | Phase 24 | Pending |
+| SCU-03 | Phase 24 | Pending |
+| INT-01 | Phase 25 | Pending |
+| INT-02 | Phase 25 | Pending |
+| INT-03 | Phase 26 | Pending |
+| INT-04 | Phase 25 | Pending |
+| PART-01 | Phase 26 | Pending |
+| QUAL-01 | Phase 27 | Pending |
+| QUAL-02 | Phase 27 | Pending |
+| QUAL-03 | Phase 27 | Pending |
+| GAME-01 | Phase 27 | Pending |
+| API-01 | Phase 27 | Pending |
 
 **Coverage:**
 - v1.5 requirements: 16 total
-- Mapped to phases: 0 (roadmap pending)
-- Unmapped: 16
+- Mapped to phases: 16 (100%)
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-08*
-*Last updated: 2026-12-08 after v1.5 scope approval*
+*Last updated: 2026-12-08 after v1.5 scope approval and roadmap mapping*

@@ -6,7 +6,7 @@ status: planning
 last_updated: "2026-12-09T03:40:46.961Z"
 last_activity: 2026-12-08
 progress:
-  total_phases: 0
+  total_phases: 4
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -20,14 +20,14 @@ progress:
 See [PROJECT.md](PROJECT.md) (updated 2026-12-08), [roadmap](ROADMAP.md), [archived v1.4 requirements](milestones/v1.4-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** v1.5 interrupts and synthetic raster (scope approved 2026-12-08)
+**Current focus:** v1.5 Phase 24 — raster and SCU registers (roadmap created 2026-12-08, ready to plan)
 
 ## Current Position
 
-Phase: Not started (defining requirements)
+Phase: 24 of 27 (Raster and SCU registers)
 Plan: —
-Status: Defining requirements
-Last activity: 2026-12-08 — Milestone v1.5 started
+Status: Ready to plan
+Last activity: 2026-12-08 — v1.5 roadmap created (Phases 24–27, 16/16 requirements mapped)
 
 
 ## Boundaries
@@ -53,7 +53,7 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Next Action
 
-Create the v1.5 requirements and roadmap, then start Phase 24 (raster and SCU registers). The owner approved the scope on 2026-12-08; profile 6 keeps its one-way name and resolves only the feature condition. All work is headless.
+Run `/gsd-plan-phase 24` to plan Phase 24 (raster and SCU registers), then execute. The roadmap maps all 16 v1.5 requirements across Phases 24–27 (TIM/SCU → 24, INT acceptance → 25, wake/partition → 26, guest/contract/qualification → 27); profile 6 keeps its one-way name and resolves only the feature condition. All work is headless.
 
 ## Session Continuity
 
