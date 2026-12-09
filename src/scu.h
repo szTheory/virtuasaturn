@@ -55,7 +55,8 @@ vs_guest_fault_kind vs_scu_read(const vs_scu *s, uint32_t address, size_t size,
                                 uint32_t *value, uint32_t *fault_address);
 vs_guest_fault_kind vs_scu_write(vs_scu *s, uint32_t address, size_t size,
                                  uint32_t value, uint32_t *fault_address);
-/* Clears only the taken source bit and counts it; production acceptance is Phase 25. */
+/* Clears only the taken source bit and counts it; called by the production
+ * delivery path on a successful entry. */
 void vs_scu_accept(vs_scu *s, uint32_t source_index);
 
 /* Highest-level pending unmasked source whose level exceeds sr_level (SR I3-I0).

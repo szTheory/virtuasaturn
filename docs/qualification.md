@@ -1805,16 +1805,16 @@ bound was raised.
 These remain unobserved, and no claim is made for them:
 
 - Saturn hardware timing, the TVSTAT latch timing and mid-frame IMS/T0C changes;
-- production guest interrupt acceptance, vector selection, stacked exception
-  frames, inhibit/slot delivery rules, RTE resume and SLEEP wake (Phases 25-26);
+- SLEEP wake (Phase 26);
 - native and AppKit behavior, including the installed consumer route that Phase
   24 only updates at source level;
 - canonical evidence, which stays bound to its historical v1.3 source;
 - behavior under other host loads and on other hosts.
 
 The public `interrupts_available` 1 is a capability statement for the modeled
-synthetic sources; it is not evidence of hardware interrupt behavior. The seam
-remains test-injected.
+synthetic sources; it is not evidence of hardware interrupt behavior. The
+test-injected seam remains available, but production delivery now runs through
+the tick loop as described in the Phase 25 delta.
 
 ## Phase 25 acceptance and frame delta
 
