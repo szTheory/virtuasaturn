@@ -1670,6 +1670,48 @@ def build_profile6_assembly_twice(output: Path, tools: Toolset,
     return first
 
 
+def build_compiled_guest(output: Path, tools: Toolset) -> dict[str, object]:
+    """Compile and link the additive compiled-C guest.
+
+    This is a guest, not a comparison kernel: it is linked with crt0.S and
+    libgcc.a and bounded by the 65,536 B direct-load image cap, not the 4,096 B
+    kernel-proof cap (which is not raised)."""
+    safe_build_directory(output)
+    driver = [str(tools.paths["xgcc"]), "-B" + str(tools.gcc_root) + "/"]
+    guest_object = safe_build_leaf(output / "profile6_interrupt_c.o")
+    crt0_object = safe_build_leaf(output / "crt0.o")
+    elf_path = safe_build_leaf(output / "profile6_interrupt_c.elf")
+    image_path = safe_build_leaf(output / "profile6_interrupt_c.bin")
+    compile_guest = driver + COMPILE_FLAGS + ["-Itests/kernels", "-c",
+                                              "tests/kernels/profile6_interrupt.c",
+                                              "-o", str(guest_object)]
+    run_tool(compile_guest, "profile6_interrupt_c_xgcc")
+    run_tool(driver + ["-m2", "-mb", "-c", "tests/kernels/crt0.S", "-o", str(crt0_object)],
+             "profile6_interrupt_c_crt0")
+    link = [str(tools.paths["ld-new"]), "-T", str(LINKER)] + LINK_FLAGS + [
+        "-o", str(elf_path), str(crt0_object), str(guest_object), str(tools.paths["libgcc.a"])]
+    run_tool(link, "profile6_interrupt_c_ld")
+    run_tool([str(tools.paths["objcopy"]), "-O", "binary", str(elf_path), str(image_path)],
+             "profile6_interrupt_c_objcopy")
+    header = run_tool([str(tools.paths["objdump"]), "-f", str(elf_path)],
+                      "profile6_interrupt_c_objdump").decode("utf-8", "replace")
+    sections = run_tool([str(tools.paths["objdump"]), "-h", str(elf_path)],
+                        "profile6_interrupt_c_objdump").decode("utf-8", "replace")
+    if re.search(r"file format (\S+)", header) is None or \
+            re.search(r"file format (\S+)", header).group(1) != "elf32-sh":
+        raise Failure("profile6_interrupt_c_elf_not_big_endian_sh")
+    if re.search(r"architecture:\s+sh2\b", header) is None:
+        raise Failure("profile6_interrupt_c_elf_not_sh2")
+    if re.search(r"start address 0x0*" + format(IMAGE_BASE, "x") + r"\b", header) is None:
+        raise Failure("profile6_interrupt_c_elf_entry")
+    check_sections(parse_sections(sections))
+    data = read_bounded(image_path, IMAGE_LINKER_MAX_BYTES)
+    if len(data) == 0 or len(data) % 2 != 0 or len(data) > IMAGE_LINKER_MAX_BYTES:
+        raise Failure("profile6_interrupt_c_image_size")
+    return {"image_bytes": len(data), "image_sha256": sha256_bytes(data),
+            "image_path": image_path}
+
+
 def parse_profile6_interrupt_elf_symbols(text: str) -> dict[str, int]:
     """Collect every named .text symbol; the expected layout names are checked against it."""
     symbols: dict[str, int] = {}
@@ -2028,6 +2070,45 @@ def mode_profile6_interrupt(args: argparse.Namespace, output: Path) -> str:
     except ValueError as error:
         raise Failure(str(error)) from error
 
+    # Additive compiled-C oracle. The assembly guest stays the required
+    # deliverable: an unsupported interrupt_handler or a build/link/run failure
+    # records a skipped-additive status instead of failing the assembly proof.
+    additive: dict[str, object] = {"status": "skipped-additive", "reason": "not_attempted"}
+    try:
+        compiled = build_compiled_guest(output / "compiled-guest", tools)
+        prior_deadline = CHILD_WALL_DEADLINE
+        CHILD_WALL_DEADLINE = time.monotonic() + PROFILE6_INTERRUPT_CHILD_SECONDS
+        try:
+            compiled_result = start_profile6_interrupt_contract(
+                contract, Path(str(compiled["image_path"])))
+        finally:
+            CHILD_WALL_DEADLINE = prior_deadline
+    except (Failure, Incomplete, OSError) as error:
+        additive = {"status": "skipped-additive",
+                    "reason": str(error) if str(error) else type(error).__name__}
+    else:
+        assembly_words = contract_result["words"]
+        compiled_words = compiled_result["words"]
+        assert isinstance(assembly_words, list) and isinstance(compiled_words, list)
+        for index, label in ((0, "hblank"), (1, "vblank_out"), (2, "timer0")):
+            if compiled_words[index] != assembly_words[index]:
+                raise Failure("profile6_interrupt_additive_counter:" + label)
+        if compiled_words[3] == assembly_words[3]:
+            raise Failure("profile6_interrupt_additive_marker_not_distinct")
+        additive = {
+            "status": "pass",
+            "source": "tests/kernels/profile6_interrupt.c",
+            "source_sha256": source_digest(ROOT / "tests/kernels/profile6_interrupt.c"),
+            "image": Path(str(compiled["image_path"])).relative_to(ROOT).as_posix(),
+            "image_bytes": compiled["image_bytes"],
+            "image_sha256": compiled["image_sha256"],
+            "image_cap_bytes": IMAGE_LINKER_MAX_BYTES,
+            "counters": {"hblank": compiled_words[0], "vblank_out": compiled_words[1],
+                         "timer0": compiled_words[2]},
+            "completion_marker": compiled_words[3],
+            "run": compiled_result,
+        }
+
     report: dict[str, object] = {
         "schema_version": 1,
         "component": "profile6_interrupt_guest",
@@ -2050,6 +2131,7 @@ def mode_profile6_interrupt(args: argparse.Namespace, output: Path) -> str:
             "sha256": contract_identity["sha256"],
             "run": contract_result,
         },
+        "additive": additive,
     }
     if runner_result is not None:
         assert runner_identity is not None
@@ -2063,10 +2145,11 @@ def mode_profile6_interrupt(args: argparse.Namespace, output: Path) -> str:
     accepted = contract_result["accepted"]
     assert isinstance(accepted, list)
     return ("build_sh2_kernels: pass profile6_interrupt image_bytes=%d image_sha256=%s "
-            "hblank=%d timer0=%d runner=%s report=%s") % (
+            "hblank=%d timer0=%d runner=%s additive=%s report=%s") % (
                 assembly_image["image_bytes"], assembly_image["image_sha256"],
                 accepted[2], accepted[3],
-                "fragment" if runner_result is not None else "not-run", report_target.name)
+                "fragment" if runner_result is not None else "not-run",
+                additive["status"], report_target.name)
 
 
 def expect_profile6_negative_control(name: str, expected_reason: str, compare) -> dict[str, str]:
