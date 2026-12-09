@@ -5,16 +5,16 @@ milestone_name: Interrupts and synthetic raster (in progress)
 current_phase: 25
 current_phase_name: Acceptance and frame
 status: executing
-stopped_at: Phase 24 complete, ready to plan Phase 25
-last_updated: "2026-12-09T08:16:50.485Z"
+stopped_at: Completed 25-01-PLAN.md
+last_updated: "2026-12-09T08:21:33.153Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 24 complete, transitioned to Phase 25
-state_head: 8fee335f1c9674447263ac9227d1e0427abf112f
+last_activity_desc: Phase 25 execution started
+state_head: 45f1b48b6d2195260def2692d0420a5a45d5a22d
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 6
-  completed_plans: 3
+  completed_plans: 4
   percent: 25
 ---
 
@@ -25,14 +25,14 @@ progress:
 See [PROJECT.md](PROJECT.md) (updated 2026-12-08), [roadmap](ROADMAP.md), [archived v1.4 requirements](milestones/v1.4-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 24 — Raster and SCU registers
+**Current focus:** Phase 25 — Acceptance and frame
 
 ## Current Position
 
-Phase: 25 (Acceptance and frame) — READY TO EXECUTE
-Plan: Not started
+Phase: 25 (Acceptance and frame) — EXECUTING
+Plan: 2 of 3
 Status: Ready to execute
-Last activity: 2026-12-09 — Phase 24 complete, transitioned to Phase 25
+Last activity: 2026-12-09 — Phase 25 execution started
 
 
 ## Boundaries
@@ -62,8 +62,8 @@ Run `/gsd-plan-phase 24` to plan Phase 24 (raster and SCU registers), then execu
 
 ## Session Continuity
 
-**Last session:** 2026-12-09T06:27:37.092Z
-**Stopped at:** Phase 24 complete, ready to plan Phase 25
+**Last session:** 2026-12-09T08:21:33.094Z
+**Stopped at:** Completed 25-01-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -139,6 +139,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 24 P01 | 5 min | 3 tasks | 14 files |
 | Phase 24 P02 | 12 | 3 tasks | 6 files |
 | Phase 24 P03 | 4 min | 3 tasks | 10 files |
+| Phase 25 P01 | 3min | 2 tasks | 4 files |
 
 ## Decisions
 
@@ -261,6 +262,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 - [Phase 24]: 24-03: profile 6 reports interrupts_available 1 for the modeled synthetic sources while hardware_timing_qualified stays 0; production delivery remains Phase 25-26.
 - [Phase 24]: 24-03: reset and successful direct load set profile-6 SR to 0xF0 (I=15), leaving profiles 1-5 at zero.
 - [Phase 24]: 24-03: W6 removed the stale Phase 22 aggregate by renaming it in the ignored build tree; no tracked file was deleted.
+- [Phase 25]: 25-01: vs_scu_select_source scans i=0..3 (level 15-i, vector 0x40+i) and returns the first pending, unmasked source with level > SR; the fixed tie order is the highest level.
+- [Phase 25]: 25-01: deliver_profile6_interrupt returns 0 for a waiting CPU and calls vs_scu_accept only on VS_SH2_INTERRUPT_ENTERED, so a failed entry loses no event.
+- [Phase 25]: 25-01: the CPU step is guarded by !accepted_tick && fault == NONE while tick increments stay unconditional, giving one tick and zero instructions per accepted tick.
 
 ### Blockers
 None
