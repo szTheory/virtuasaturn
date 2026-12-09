@@ -643,6 +643,50 @@ vs_status vs_instance_graphics_work_get(const vs_instance *instance, vs_graphics
     return VS_OK;
 }
 
+/* Profile 6 synthetic raster policy: 263 lines of 1024 ticks, 224 effective
+ * lines, H-Blank at line tick 768, V-Blank-IN at line 224, V-Blank-OUT at the
+ * end of anchor line 262. Not hardware timing; the five named sources are not
+ * modeled. */
+vs_status vs_raster_profile_get(vs_profile_id profile_id, vs_raster_profile_info *out_info)
+{
+    if (out_info == NULL) return VS_INVALID_ARGUMENT;
+    if (!is_sh2_profile(profile_id)) return VS_UNSUPPORTED;
+    *out_info = (vs_raster_profile_info){
+        .lines = UINT32_C(263),
+        .effective_lines = UINT32_C(224),
+        .ticks_per_line = UINT32_C(1024),
+        .hblank_tick = UINT32_C(768),
+        .vblank_in_line = UINT32_C(224),
+        .vblank_out_line = UINT32_C(262),
+        .ticks_per_frame = UINT64_C(269312),
+        .time_policy = VS_RASTER_TIME_SYNTHETIC,
+        .not_modelled_mask = VS_RASTER_NOT_MODELLED_SLAVE_CPU |
+                             VS_RASTER_NOT_MODELLED_NMI |
+                             VS_RASTER_NOT_MODELLED_SMPC |
+                             VS_RASTER_NOT_MODELLED_SCU_DMA |
+                             VS_RASTER_NOT_MODELLED_SPRITE_END,
+        .hardware_timing_qualified = UINT32_C(0)
+    };
+    return VS_OK;
+}
+
+vs_status vs_instance_interrupt_work_get(const vs_instance *instance,
+                                         vs_interrupt_work_info *out_info)
+{
+    if (instance == NULL || out_info == NULL) return VS_INVALID_ARGUMENT;
+    if (!is_sh2_profile(instance->profile_id)) return VS_UNSUPPORTED;
+    for (uint32_t i = 0U; i < 4U; ++i) {
+        out_info->raised[i] = instance->scu.raised[i];
+        out_info->accepted[i] = instance->scu.accepted[i];
+    }
+    out_info->sleep_ticks = instance->scu.sleep_ticks;
+    out_info->last_line = instance->scu.last_line;
+    out_info->last_tick_in_line = instance->scu.last_tick_in_line;
+    out_info->ims = instance->scu.ims;
+    out_info->ist = instance->scu.ist;
+    return VS_OK;
+}
+
 vs_status vs_instance_copy_video_frame(const vs_instance *instance,
                                        uint8_t *destination,
                                        size_t capacity,
@@ -1379,6 +1423,14 @@ static int write_guest_data(vs_instance *instance, uint32_t address, size_t size
     core_passive_write write;
 
     if (is_direct_load_profile(instance->profile_id)) {
+        if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {
+            uint32_t fault_address;
+            const vs_guest_fault_kind kind =
+                vs_scu_write(&instance->scu, address, size, value, &fault_address);
+            if (kind == VS_GUEST_FAULT_NONE) return 1;
+            set_data_fault(instance, kind, fault_address);
+            return 0;
+        }
         if (is_audio_profile(instance->profile_id) && vs_scsp_in_window(address)) {
             uint32_t fault_address;
             const vs_guest_fault_kind kind =
@@ -1514,6 +1566,20 @@ int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t
 {
     const uint8_t *source;
     uint8_t scsp_word[2];
+    if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {
+        /* The SCU window returns a value so a refusal leaves the destination
+         * register unwritten; width/alignment/address faults are typed. */
+        uint32_t value;
+        uint32_t fault_address;
+        const vs_guest_fault_kind kind =
+            vs_scu_read(&instance->scu, address, width, &value, &fault_address);
+        if (kind != VS_GUEST_FAULT_NONE) {
+            set_data_fault(instance, kind, fault_address);
+            return 0;
+        }
+        *out_value = value;
+        return 1;
+    }
     if (is_audio_profile(instance->profile_id) && vs_scsp_in_window(address)) {
         /* Register reads need write-only masks and the init gate, so the SCSP
          * returns a value; a refusal leaves the destination register unwritten. */

@@ -126,7 +126,12 @@ typedef enum {
     VS_GUEST_FAULT_AUDIO_ACCESS_WIDTH,
     VS_GUEST_FAULT_AUDIO_UNADMITTED,
     VS_GUEST_FAULT_AUDIO_UNINITIALIZED,
-    VS_GUEST_FAULT_AUDIO_UNSUPPORTED
+    VS_GUEST_FAULT_AUDIO_UNSUPPORTED,
+    /* Profile-6 SCU register-window faults, values 17-20. */
+    VS_GUEST_FAULT_SCU_ACCESS_WIDTH,
+    VS_GUEST_FAULT_SCU_UNADMITTED,
+    VS_GUEST_FAULT_SCU_WRITE_PROTECTED,
+    VS_GUEST_FAULT_SCU_UNIMPLEMENTED
 } vs_guest_fault_kind;
 
 typedef struct {
@@ -210,6 +215,46 @@ typedef struct {
  * Work is last accepted advance and lifetime since reset/load, not reservation. */
 vs_status vs_graphics_profile_get(vs_profile_id profile_id, vs_graphics_profile_info *out_info);
 vs_status vs_instance_graphics_work_get(const vs_instance *instance, vs_graphics_work_info *out_info);
+
+/* Profile 6 only: the synthetic raster policy and the interrupt-source work
+ * counters. The raster is a synthetic model, not hardware timing; the
+ * not-modelled mask names the sources outside the modeled raster. */
+typedef enum { VS_RASTER_TIME_SYNTHETIC = 0 } vs_raster_time_policy;
+
+#define VS_RASTER_NOT_MODELLED_SLAVE_CPU  UINT32_C(0x0001)
+#define VS_RASTER_NOT_MODELLED_NMI        UINT32_C(0x0002)
+#define VS_RASTER_NOT_MODELLED_SMPC       UINT32_C(0x0004)
+#define VS_RASTER_NOT_MODELLED_SCU_DMA    UINT32_C(0x0008)
+#define VS_RASTER_NOT_MODELLED_SPRITE_END UINT32_C(0x0010)
+
+typedef struct {
+    uint32_t lines;                 /* 263 */
+    uint32_t effective_lines;       /* 224 */
+    uint32_t ticks_per_line;        /* 1024 */
+    uint32_t hblank_tick;           /* 768 */
+    uint32_t vblank_in_line;        /* 224 */
+    uint32_t vblank_out_line;       /* 262, the anchor line whose end is tick 0 */
+    uint64_t ticks_per_frame;       /* 269312 */
+    vs_raster_time_policy time_policy;
+    uint32_t not_modelled_mask;
+    uint32_t hardware_timing_qualified; /* 0 */
+} vs_raster_profile_info;
+
+typedef struct {
+    uint64_t raised[4];    /* V-Blank-IN, V-Blank-OUT, H-Blank-IN, Timer 0 */
+    uint64_t accepted[4];  /* zero until Phase 25 */
+    uint64_t sleep_ticks;  /* zero until Phase 26 */
+    uint32_t last_line;
+    uint32_t last_tick_in_line;
+    uint32_t ims;
+    uint32_t ist;
+} vs_interrupt_work_info;
+
+/* Profile 6 only; required pointers precede the profile check and output is
+ * unchanged on refusal. */
+vs_status vs_raster_profile_get(vs_profile_id profile_id, vs_raster_profile_info *out_info);
+vs_status vs_instance_interrupt_work_get(const vs_instance *instance,
+                                         vs_interrupt_work_info *out_info);
 
 typedef struct {
     uint64_t timestamp;

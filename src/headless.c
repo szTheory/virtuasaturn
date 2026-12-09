@@ -372,6 +372,14 @@ static const char *fault_kind_name(vs_guest_fault_kind kind)
         return "audio_uninitialized";
     case VS_GUEST_FAULT_AUDIO_UNSUPPORTED:
         return "audio_unsupported";
+    case VS_GUEST_FAULT_SCU_ACCESS_WIDTH:
+        return "scu_access_width";
+    case VS_GUEST_FAULT_SCU_UNADMITTED:
+        return "scu_unadmitted";
+    case VS_GUEST_FAULT_SCU_WRITE_PROTECTED:
+        return "scu_write_protected";
+    case VS_GUEST_FAULT_SCU_UNIMPLEMENTED:
+        return "scu_unimplemented";
     }
     return "unknown";
 }

@@ -70,34 +70,65 @@ uint16_t vs_scu_tick(vs_scu *s, uint64_t tick, uint32_t disp)
                       (hblank ? UINT16_C(0x4) : UINT16_C(0)) | UINT16_C(0x2));
 }
 
-/* Admission is implemented in Wave 2 (plan 24-02); these bodies only keep the
- * translation unit linkable and never mutate state. */
+/* Cache-through SCU register window: only the four modeled registers are
+ * admitted. A guest access is longword-only and 4-byte aligned; every refusal
+ * reports a typed fault and leaves device state untouched. */
 int vs_scu_in_window(uint32_t address)
 {
-    (void)address;
-    return 0;
+    return address >= VS_SCU_REG_BASE &&
+           address < VS_SCU_REG_BASE + VS_SCU_REG_BYTES;
 }
 
 vs_guest_fault_kind vs_scu_read(const vs_scu *s, uint32_t address, size_t size,
                                 uint32_t *value, uint32_t *fault_address)
 {
-    (void)s;
-    (void)address;
-    (void)size;
-    (void)value;
-    (void)fault_address;
-    return VS_GUEST_FAULT_NONE;
+    if (size != 4U || (address & 3U) != 0U) {
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_SCU_ACCESS_WIDTH;
+    }
+    if (address - VS_SCU_REG_BASE == VS_SCU_IST) {
+        if (value != NULL) *value = s->ist;
+        return VS_GUEST_FAULT_NONE;
+    }
+    if (fault_address != NULL) *fault_address = address;
+    return VS_GUEST_FAULT_SCU_UNADMITTED;
 }
 
 vs_guest_fault_kind vs_scu_write(vs_scu *s, uint32_t address, size_t size,
                                  uint32_t value, uint32_t *fault_address)
 {
-    (void)s;
-    (void)address;
-    (void)size;
-    (void)value;
-    (void)fault_address;
-    return VS_GUEST_FAULT_NONE;
+    uint32_t offset;
+
+    /* Validate width, alignment, address and the unimplemented-bit pattern
+     * before any mutation so a refused access commits nothing. */
+    if (size != 4U || (address & 3U) != 0U) {
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_SCU_ACCESS_WIDTH;
+    }
+    offset = address - VS_SCU_REG_BASE;
+    switch (offset) {
+    case VS_SCU_IST:
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_SCU_WRITE_PROTECTED;
+    case VS_SCU_IMS:
+        /* Bits 4-15 keep the reset pattern (bit 14 = 0, the rest 1). */
+        if ((value & UINT32_C(0x0000fff0)) != UINT32_C(0x0000bff0)) {
+            if (fault_address != NULL) *fault_address = address;
+            return VS_GUEST_FAULT_SCU_UNIMPLEMENTED;
+        }
+        s->pending_ims = value;
+        s->ims_pending = 1;
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_T0C:
+        s->t0c = value & UINT32_C(0x3ff);
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_T1MD:
+        s->t1md = value;
+        return VS_GUEST_FAULT_NONE;
+    default:
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_SCU_UNADMITTED;
+    }
 }
 
 void vs_scu_accept(vs_scu *s, uint32_t source_index)

@@ -44,8 +44,8 @@ void vs_scu_reset(vs_scu *s);
  * word (VBLANK bit 3, HBLANK bit 2, ODD bit 1, PAL bit 0). */
 uint16_t vs_scu_tick(vs_scu *s, uint64_t tick, uint32_t disp);
 
-/* Guest window admission. Wave 2 implements the width/address/value checks;
- * these declarations keep the translation unit linkable in the meantime. */
+/* Guest window admission: longword-only, 4-byte aligned, typed faults with no
+ * partial commit. IMS is write-only, IST is read-only. */
 int vs_scu_in_window(uint32_t address);
 vs_guest_fault_kind vs_scu_read(const vs_scu *s, uint32_t address, size_t size,
                                 uint32_t *value, uint32_t *fault_address);
