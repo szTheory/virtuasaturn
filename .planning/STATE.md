@@ -1,14 +1,19 @@
 ---
 gsd_state_version: "1.0"
 milestone: v1.6
-milestone_name: Colour RAM and tile background plane
-status: planning
-last_updated: "2026-12-09T15:44:10.000Z"
+milestone_name: Colour RAM and tile background plane (Phases 28–31) — in progress
+current_phase: 28
+current_phase_name: Boundary, research gate and CRAM seam
+status: executing
+stopped_at: v1.6 roadmap created; Phase 28 ready to plan (2026-12-09)
+last_updated: "2026-12-09T17:55:33.046Z"
 last_activity: 2026-12-09
+last_activity_desc: v1.6 roadmap created; all 19 requirements mapped across Phases 28–31
+state_head: c41c6ca6d36d21b1fd35c3dc4bc2886aab3a2c24
 progress:
   total_phases: 4
   completed_phases: 0
-  total_plans: 0
+  total_plans: 2
   completed_plans: 0
   percent: 0
 ---
@@ -24,9 +29,9 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [roadmap](ROADMAP.md), [v1.6 
 
 ## Current Position
 
-Phase: 28 of 31 (Boundary, research gate and CRAM seam)
+Phase: 28 (Boundary, research gate and CRAM seam) — READY TO EXECUTE
 Plan: — of TBD
-Status: Ready to plan
+Status: Ready to execute
 Last activity: 2026-12-09 — v1.6 roadmap created; all 19 requirements mapped across Phases 28–31
 
 
