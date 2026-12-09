@@ -1782,8 +1782,9 @@ with a 10 s timeout and no `vs_build_tree` lock, like `profile6_contract`. The
   records the historical plain-runner digest `45d39b70…3d066a`; the retained
   proof report records the current runner `536140a9…`. A dated correction note
   was appended to that summary without rewriting the historical line.
-- **W4** stays deferred to Phase 27; **WR-01** keeps its existing native-authority
-  trigger. Only W5/W6/W7 fold in Phase 24.
+- **W4** is closed in Phase 27: the headless gate requires and digests
+  `build/<mode>/sh2-kernel-oracle/oracle-coverage.json`; **WR-01** keeps its
+  existing native-authority trigger. Only W5/W6/W7 fold in Phase 24.
 
 ### Phase 24 cost row
 
@@ -1862,7 +1863,8 @@ statement for the modeled synthetic sources.
 The five Phase-27 mutant targets are covered now by in-contract sensitivity
 assertions rather than a compiled mutant harness: wrong vector, inverted
 mask/level gate, accept-in-slot/missing inhibit, clear-all-IST-bits and
-no-IST-clear. Compiled source mutation stays Phase 27 QUAL-02.
+no-IST-clear. Compiled source mutation is delivered in Phase 27 QUAL-02 (the
+twelve-mutant copy-tree harness).
 
 ### Phase 25 cost row
 
@@ -1938,7 +1940,8 @@ masked-source, VBlank-IN-after-line-224, last-HBlank and unreachable-Timer-0
 cases. The wake, terminal, timer and budget cases pin the saved PC, the
 one-tick/zero-instruction entry, the clear-on-success rule and the disjoint
 sleep accounting. The partition case pins schedule invariance, including the
-full-frame stop tick. Compiled source mutation stays Phase 27 QUAL-02.
+full-frame stop tick. Compiled source mutation is delivered in Phase 27 QUAL-02
+(the twelve-mutant copy-tree harness).
 
 ### Phase 26 cost row
 
@@ -1953,3 +1956,144 @@ Each mode ran once, in the foreground, on 18 CPUs. The record is
 `installed_consumer`, `installed_copy_contract`, `installed_graphics_contract`
 and `original_game_contract`. The 44-test count holds, and the 300 s headless and
 58 s canonical deadlines are unchanged; no bound was raised.
+
+## Phase 27 proof and closure delta
+
+This additive delta records Phase 27 (proof and closure). Every observation
+below is a headless software predicate on the current committed source; no
+native, canonical or hardware evidence is claimed. Profiles 1-5 are unchanged,
+and profile 6 keeps the one-way name `direct-load-sh2-provisional`,
+`interrupts_available` 1 and `hardware_timing_qualified` 0. The provisional
+feature condition that name recorded — interrupts unavailable — is resolved;
+the "synthetic, hardware-unqualified" caveat is permanent.
+
+### New owners and counts
+
+The headless allowlist now has 46 entries and the native set still has 7. The
+Phase 27 additions are `profile6_interrupt_guest` (the assembly guest, the
+additive compiled-C guest and the public-runner fragment) and
+`profile6_mutant_contract` (the twelve-mutant copy-tree harness); both register
+with the `vs_build_tree` lock group and a 10 s and 30 s timeout respectively.
+`profile6_interrupt_contract` is a contract executable, not a registered test.
+The gate literals were updated together: `scripts/check.py` names both tests in
+`REQUIRED` and `HEADLESS` (never `NATIVE`), the qualification invariant asserts
+`len(HEADLESS) == 46`, and the README prose counts 46 tests. The registry-size
+bound and the CTest timeout bounds are unchanged.
+
+The copied installed payload is 221,024 of 262,144 aggregate bytes (41,120
+free) after the Phase 27 installed consumer grew and its comments/indentation
+were compacted with an identical comment-stripped token stream. The per-file
+65,536-byte cap and the aggregate cap are unchanged.
+
+### Observed software behavior
+
+- **Original assembly guest (GAME-01).** An original, rights-cleared
+  GNU-assembled guest sets VBR, IMS `0x0000BFF1`, `T0C = 101` and `T1MD = 1`,
+  sleeps, wakes on HBlank and completes after two synthetic frames with literal
+  counters: 526 HBlanks, 2 V-Blank-OUT and 2 Timer 0 events. The public-API C
+  contract advances in exactly 4096-tick chunks and refuses any
+  `VS_LIMIT_EXCEEDED`; the sub-200,000-tick runner fragment observes the Timer 0
+  mark at N = 103,186 with memory words `[101, 0, 1, 0]`. The image is 936 bytes
+  and the builder reproduces it byte-identically with zero divergence.
+- **Additive compiled-C guest (QUAL-01).** A compiled-C guest built with the
+  pinned sh-elf GCC reproduces the same 526/2/2 HBlank/VBlank-OUT/Timer counters
+  with a distinct completion marker (`0x432b4d4b` versus the assembly
+  `0x434f4d50`). The builder records `additive.status = pass`; the C guest
+  remains additive, so a compiler-path failure would record `skipped-additive`
+  without failing the required assembly proof.
+- **Installed interrupt observation (QUAL-01).** The installed `--no-native`
+  consumer's new `--profile6-interrupt-state` mode loads a hand-encoded guest,
+  observes one HBlank wake through the installed public header and stops after
+  the handler's `RTE`: `accepted_hblank = 1`, `handler_count = 1`,
+  `last_line = 0`, `last_tick_in_line = 773`, `sleep_ticks = 754` (768 − (13 + 1))
+  and `ticks = 774`. The existing `profile6_state` record is byte-identical.
+- **Twelve-mutant sensitivity (QUAL-02).** The copy-tree harness recompiles the
+  white-box contract twelve times and every named mutant fails its owning
+  assertion while the unpatched baseline passes and demonstrates HBlank accepted
+  while Timer 0 remains pending.
+- **Throughput (QUAL-03).** The five-guest comparison on the final committed
+  source matches the retained baseline for every guest; see the measurement
+  subsection below. No speed claim is made.
+
+### Throughput measurement
+
+The measurement ran last, on the final committed source, against the unchanged
+`build/headless` tree and the retained `tests/fixtures/cpu-baseline/qual01-baseline.json`.
+The five fixed guests are `sh2-tracer` (profile 3), `vdp2-frame` (3),
+`original-game` (3), `original-four-cell-graphics` (4) and `audio-four-cell-game`
+(5). For every guest the image, video, PCM and WorkRAM digests, the stop reason,
+the fault kind and the instruction/frame counters match the retained Phase 20
+baseline; the record is
+[`27-QUAL03-FINAL.json`](../.planning/phases/27-proof-and-closure/27-QUAL03-FINAL.json)
+with `status: match` and the statement "measurement only, no speed claim". The
+retained [`23-QUAL01-FINAL.json`](../.planning/milestones/v1.4-phases/23-proof-and-qualification/23-QUAL01-FINAL.json)
+stays side by side as the historical comparison. No canonical or hardware
+evidence is claimed.
+
+### Model policy
+
+The guest's tick arithmetic is derived from the model, not guessed: the tick-0
+V-Blank-OUT is dropped by the staged IMS write, so `raised[VBlank-OUT] = 3` and
+`accepted[VBlank-OUT] = 2`; the HBlank handler runs at SR level 13 and masks
+Timer 0 (level 12) until its `RTE`, so Timer 0 is accepted at tick 103,178 and
+its marker store is the seventh handler instruction at 103,185. The compiled-C
+guest's additive status is a model-policy fallback, not a hardware claim. IST
+clear-on-acceptance and the not-taken `BT/S`/`BF/S` inhibit rule remain this
+profile's model policy; no primary source states them.
+
+### Sensitivity controls
+
+The twelve mutants are wrong vector, inverted mask, accept-in-slot, missing
+inhibit, T0C off-by-one, no wake, no IST clear, wrong HBlank count,
+clear-all-IST-bits, masked event dropped, same-tick order reversed and
+clear-only-on-mask-change. Each patches one source anchor in a copied tree,
+recompiles under `-Werror` and requires its owning assertion to fail; a compile
+failure never counts as a passing mutant. The harness ran in 4.35 s plain and
+9.40 s sanitized; its registered `TIMEOUT` is 30 s.
+
+### W4 closure
+
+The headless gate now requires `build/<mode>/sh2-kernel-oracle/oracle-coverage.json`
+and binds its SHA-256 in the evidence report's `artifacts.oracle_coverage_report`,
+following the `profile6_proof_report` analogue. W4 is closed; WR-01 keeps its
+existing native-authority trigger.
+
+### Preservation and installed identities
+
+The full headless gate re-confirms profiles 1-5 digests and the profile-6
+exception words byte-identical, and the one-way name `direct-load-sh2-provisional`
+is unchanged. The installed headless record re-binds the changed package
+identities: the installed header `include/virtuasaturn/core.h` is
+`bafd2a3882b08626b438b87929120f711b51b191b20bbe9097ae498566c40696` and the plain
+headless archive `libvirtuasaturn.a` is
+`123103a58296fa446fc86393fd718976a172edcb0b4ae9648cf8b5574272f99b`; the sanitizer
+route re-records its own archive hash. These are harness-computed,
+non-canonical identities, not a stable ABI claim.
+
+### Phase 27 cost row
+
+| Mode | Result | Selected tests | Total wall | CTest wall | Configure / build | Host load before → after | Parallel |
+| ---- | ------ | -------------- | ---------- | ---------- | ----------------- | ------------------------ | -------- |
+| `./scripts/check.sh --headless` | pass, non-canonical | 46 | 7.471 s | 6.333 s | 0.225 / 0.849 s | 1.38 → 2.31 | 4 |
+
+Each mode ran once, in the foreground, on 18 CPUs. The record is
+`build/headless/headless-evidence.json`; the slowest test was
+`profile6_mutant_contract` at 4.610 s. Not run, by name: `appkit_audio_smoke`,
+`appkit_background_smoke`, `installed_audio_contract`, `installed_consumer`,
+`installed_copy_contract`, `installed_graphics_contract` and
+`original_game_contract`. The 300 s headless and 58 s canonical deadlines are
+unchanged; no bound was raised.
+
+### Unobserved
+
+These remain unobserved, and no claim is made for them:
+
+- Saturn hardware interrupt timing, priority, wake latency and delivery;
+- native and AppKit behavior, and canonical evidence;
+- audio behavior on this interrupt path;
+- retail/firmware/disc boot;
+- behavior under other host loads and on other hosts.
+
+The Phase 27 evidence is headless and non-canonical. The assembly guest, the
+compiled-C oracle, the installed observation, the mutant ladder and the
+throughput comparison establish only what their checks observe.

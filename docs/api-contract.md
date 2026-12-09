@@ -870,7 +870,8 @@ or vector access is reported as one typed terminal guest fault; address-error
 exception delivery is outside this profile. The internal interrupt seam remains
 the direct test path, while from Phase 25 the production tick loop delivers
 pending profile-6 sources and from Phase 26 wakes a sleeping CPU at the next
-eligible source; installed qualification remains Phase 27.
+eligible source; installed qualification is closed in Phase 27 (headless
+`--no-native`, non-canonical).
 Profile 6 reports `interrupts_available` 1 for the modeled synthetic sources.
 
 ### Profile 6 byte read-modify-write boundary
@@ -940,7 +941,8 @@ sources' pending bits at the next tick, and acceptance clears exactly the taken
 bit. These are software-model predicates for the four synthetic sources; they do
 not establish Saturn interrupt timing or hardware delivery. Production
 acceptance is modeled in Phase 25 and the SLEEP wake and terminal policy in
-Phase 26, while installed qualification remains Phase 27. A freshly created,
+Phase 26. Installed qualification is closed in Phase 27 (headless `--no-native`,
+non-canonical). A freshly created,
 never-loaded profile-6 instance reports zeroed device state (`ims` 0, SR 0); the
 reset defaults apply after `vs_instance_reset` or a successful direct load.
 
@@ -1001,8 +1003,40 @@ WorkRAM, SCU and stop state.
 
 These are software-model rules for the four synthetic sources and this
 profile's frame-scoped policy. No hardware wake timing, wake latency or hardware
-`SLEEP` behavior is observed or claimed; installed qualification remains Phase
-27.
+`SLEEP` behavior is observed or claimed; installed qualification is closed in
+Phase 27 (headless `--no-native`, non-canonical).
+
+### Profile 6 interrupt profile contract (Phase 27)
+
+Profile 6's interrupt profile is now published as a closed contract. It keeps
+the one-way name `direct-load-sh2-provisional`; the name is an owner decision
+and does not change. The profile reports `interrupts_available` 1 and
+`hardware_timing_qualified` 0. The provisional feature condition it was named
+for — interrupts unavailable — is resolved: the four synthetic sources are
+delivered through the production tick loop, a sleeping CPU wakes at the next
+eligible source, and the installed headless consumer observes the interrupt
+path through the installed public header. The `direct-load-sh2-provisional`
+name and the "synthetic, hardware-unqualified" caveat are permanent; no
+hardware timing, wake latency or Saturn accuracy is claimed.
+
+`vs_raster_profile_info` names both policies: the raster time policy is
+`VS_RASTER_TIME_SYNTHETIC` and the source-selection policy is
+`VS_INTERRUPT_SOURCE_POLICY_HIGHEST_LEVEL_FIXED_ORDER` (the highest level wins;
+equal levels fall back to V-Blank-IN, V-Blank-OUT, H-Blank-IN, Timer 0). The
+not-modelled mask is `0x1F`, naming slave CPU, NMI, SMPC, SCU DMA and
+sprite-end as outside the modeled raster. `vs_interrupt_work_info` publishes the
+raised and accepted count per source, the sleep-tick counter and the last
+line/tick. No new stop reason or status is added: the four existing values
+(`BUDGET_EXHAUSTED`, `NO_IMAGE`, `WAITING_FOR_INTERRUPT`, `GUEST_FAULT`) are
+unchanged.
+
+The assembly guest and the twelve-mutant sensitivity ladder are headless
+evidence: an original two-frame guest counts 526 HBlanks, 2 V-Blank-OUT and 2
+Timer 0 events and completes with literal counters, and each named mutant fails
+its owning contract assertion. The five-guest throughput comparison on the final
+source reports identical image/video/PCM/WorkRAM digests and counts to the
+retained baseline with no speed claim. These are software-model observations;
+they do not establish Saturn hardware interrupt timing, priority or delivery.
 
 ### Profile 6 CPU model defaults
 
