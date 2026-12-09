@@ -115,9 +115,11 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 27-02-PLAN.md — Compiled-C guest, installed interrupt observation and the named source policy (API-01, QUAL-01)
-- [ ] 27-03-PLAN.md — Twelve-mutant sensitivity harness (QUAL-02)
 
 **Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 27-03-PLAN.md — Twelve-mutant sensitivity harness (QUAL-02)
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 27-04-PLAN.md — Five-guest throughput, W4 binding, docs/closure and preservation (QUAL-03)
 **Security audit**: ASVS L1 review closed on the frozen source; binds W4 (oracle-coverage) with the evidence closure.
 
