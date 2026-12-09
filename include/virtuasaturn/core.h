@@ -230,7 +230,7 @@ typedef struct {
 vs_status vs_graphics_profile_get(vs_profile_id profile_id, vs_graphics_profile_info *out_info);
 vs_status vs_instance_graphics_work_get(const vs_instance *instance, vs_graphics_work_info *out_info);
 
-/* Profile 6 only: the synthetic raster policy and the interrupt-source work
+/* Profiles 6 and 7: the synthetic raster policy and the interrupt-source work
  * counters. The raster is a synthetic model, not hardware timing; the
  * not-modelled mask names the sources outside the modeled raster. */
 typedef enum { VS_RASTER_TIME_SYNTHETIC = 0 } vs_raster_time_policy;
@@ -269,7 +269,7 @@ typedef struct {
     uint32_t ist;
 } vs_interrupt_work_info;
 
-/* Profile 6 only; required pointers precede the profile check and output is
+/* Profiles 6 and 7; required pointers precede the profile check and output is
  * unchanged on refusal. */
 vs_status vs_raster_profile_get(vs_profile_id profile_id, vs_raster_profile_info *out_info);
 vs_status vs_instance_interrupt_work_get(const vs_instance *instance,
@@ -443,7 +443,7 @@ vs_status vs_instance_snapshot_restore(vs_instance *instance, const uint8_t *byt
 vs_status vs_instance_create(vs_profile_id profile_id, vs_instance **out_instance);
 vs_status vs_instance_reset(vs_instance *instance);
 vs_status vs_instance_get_state(const vs_instance *instance, vs_instance_state *out_state);
-/* Profile 6 only: copies the master CPU's architectural state without
+/* Profiles 6 and 7: copies the master CPU's architectural state without
  * advancing or mutating the machine. Refusal preserves out_state. Caller
  * storage must be writable and operations on each instance remain serialized.
  */

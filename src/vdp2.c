@@ -19,7 +19,7 @@ static int vdp2_cram_offset(uint32_t address, size_t size, uint32_t *out_offset)
         uint32_t offset;
         if (address < base) continue;
         offset = address - base;
-        if (offset > VS_VDP2_CRAM_BYTES) continue;
+        if (offset >= VS_VDP2_CRAM_BYTES) continue;
         if (size > (size_t)(VS_VDP2_CRAM_BYTES - offset)) continue;
         *out_offset = offset;
         return 1;
@@ -60,6 +60,8 @@ vs_guest_fault_kind vs_vdp2_cram_write(vs_vdp2 *s, uint32_t address, size_t size
 
     if (size != 2U && size != 4U)
         return vdp2_refuse(fault_address, address, VS_GUEST_FAULT_CRAM_ACCESS_WIDTH);
+    if ((address & (uint32_t)(size - 1U)) != 0U)
+        return vdp2_refuse(fault_address, address, VS_GUEST_FAULT_CRAM_ACCESS_WIDTH);
     if (cram_mode != 0U)
         return vdp2_refuse(fault_address, address, VS_GUEST_FAULT_CRAM_UNSUPPORTED);
     if (!vdp2_cram_offset(address, size, &offset))
@@ -83,6 +85,8 @@ vs_guest_fault_kind vs_vdp2_cram_read(const vs_vdp2 *s, uint32_t address, size_t
     uint32_t offset, index;
 
     if (size != 2U && size != 4U)
+        return vdp2_refuse(fault_address, address, VS_GUEST_FAULT_CRAM_ACCESS_WIDTH);
+    if ((address & (uint32_t)(size - 1U)) != 0U)
         return vdp2_refuse(fault_address, address, VS_GUEST_FAULT_CRAM_ACCESS_WIDTH);
     if (cram_mode != 0U)
         return vdp2_refuse(fault_address, address, VS_GUEST_FAULT_CRAM_UNSUPPORTED);
@@ -109,5 +113,5 @@ void vs_vdp2_cram_decode(uint16_t entry, uint32_t *out_cc, uint32_t *out_b, uint
 
 uint32_t vs_vdp2_palette_index(uint32_t palette, uint32_t dot)
 {
-    return palette * 16U + dot;
+    return (palette & 0x7fU) * 16U + (dot & 0x0fU);
 }

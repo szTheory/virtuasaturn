@@ -229,6 +229,18 @@ static int check_cram_faults(void)
     (void)store(RAMCTL, 0x1000, W_WORD);
     at = store(CRAM, 0x1234, W_WORD);
     CHECK(expect_fault(TILE, finish(), at, 0x2101U, VS_GUEST_FAULT_CRAM_UNSUPPORTED, CRAM, "crmd"));
+
+    /* The read path refuses the same way: byte width and CRMD != 0. */
+    begin();
+    at = fetch(CRAM, W_BYTE);
+    CHECK(expect_fault(TILE, finish(), at, 0x6010U, VS_GUEST_FAULT_CRAM_ACCESS_WIDTH, CRAM,
+                       "byte read"));
+
+    begin();
+    (void)store(RAMCTL, 0x1000, W_WORD);
+    at = fetch(CRAM, W_WORD);
+    CHECK(expect_fault(TILE, finish(), at, 0x6011U, VS_GUEST_FAULT_CRAM_UNSUPPORTED, CRAM,
+                       "crmd read"));
     return 1;
 }
 
@@ -351,16 +363,19 @@ static int check_profile_refusals(void)
     return 1;
 }
 
-/* Profiles 1-6 never enter the CRAM window: a guest store there falls through
- * to the existing DATA_RANGE path, never a CRAM kind. */
+/* The direct-load family (profiles 3-6) never enters the CRAM window: a guest
+ * store there falls through to the existing DATA_RANGE path, never a CRAM kind.
+ * Profiles 1-2 cannot load this WorkRAM-H image at all; their refusal is the
+ * query/loader path covered by check_profile_refusals and the profile contract. */
 static int check_profiles_1_6_cram(void)
 {
-    size_t at;
-
-    begin();
-    at = store(CRAM, 0x1234, W_WORD);
-    CHECK(expect_fault(VS_PROFILE_DIRECT_LOAD_SH2, finish(), at, 0x2101U,
-                       VS_GUEST_FAULT_DATA_RANGE, CRAM, "profile6_cram"));
+    for (int id = 3; id <= 6; ++id) {
+        size_t at;
+        begin();
+        at = store(CRAM, 0x1234, W_WORD);
+        CHECK(expect_fault((vs_profile_id)id, finish(), at, 0x2101U,
+                           VS_GUEST_FAULT_DATA_RANGE, CRAM, "profiles_1_6_cram"));
+    }
     return 1;
 }
 

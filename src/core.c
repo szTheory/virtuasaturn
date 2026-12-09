@@ -343,7 +343,7 @@ static uint16_t vdp2_register_word(const vs_instance *instance, size_t offset)
 /* Profile 6 cycle tuple: derived from the primary VDP2 manual tables, recorded in
  * docs/qualification.md "Profile 6 cycle tuple decision" (Result A). Four NBG0 bitmap
  * reads in T0-T3, no access in T4-T7, and bank B set to no access (offsets 018 and 01A,
- * writable for profile 6 only). Profiles 3-5 keep 44EF/FFFF.
+ * writable for profiles 6 and 7). Profiles 3-5 keep 44EF/FFFF.
  * Phase 28: profile 7 inherits this profile-6 bitmap tuple because is_sh2_profile
  * now includes 7; Phase 29 adds the CHCTLA==0x0000 tile tuple branch. */
 #define VDP2_P6_CYCA0L UINT16_C(0x4444)
@@ -1022,7 +1022,7 @@ static int vdp2_register_write_mask(const vs_instance *m, size_t offset, uint16_
     case 0x000U: *out_mask = UINT16_C(0x81f7); return 1; /* TVMD */
     case 0x00eU: *out_mask = UINT16_C(0xb3ff); return 1; /* RAMCTL */
     case 0x018U: /* fall through */
-    case 0x01aU: /* CYCB0L/U: writable for profile 6 only (see VDP2_P6_CYCB0L) */
+    case 0x01aU: /* CYCB0L/U: writable for profiles 6 and 7 (see VDP2_P6_CYCB0L) */
         if (!is_sh2_profile(m->profile_id)) return 0;
         *out_mask = UINT16_C(0xffff); return 1;
     case 0x010U: /* fall through */

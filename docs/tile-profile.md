@@ -75,7 +75,8 @@ tuple (CYCA0L `4444`) in this phase; the tile tuple above is the recorded Phase
 
 **PNT one-word layout (16 colours, 1x1, aux mode 0):** bits 15-12 = P[3:0], bit
 11 = V flip, bit 10 = H flip, bits 9-0 = C[9:0]; the PNCN0 supplement bits 9-0
-carry P[6:4] and C[14:10]. Palette is 7 bits (P[6:0]); character is 15 bits
+are bit 9 = PR, bit 8 = CC, bits 7-5 = P[6:4], bits 4-0 = C[14:10]. Palette is
+7 bits (P[6:0]); character is 15 bits
 (C[14:0]). [S] Figure 4.10 p.71 and pp.73-74. PNCN0 bit 15 `0` selects two words
 and `1` selects one word [S] p.76, so `0x8000` is the one-word form.
 
@@ -93,11 +94,15 @@ Minimal MPOFN=0 + MPABN0=0 puts the PNT at VRAM 0.
 - **Window:** 2048 x 16-bit at relative `100000H`-`100FFFH`, SH-2
   `0x05F00000` / `0x25F00000` [S] §1.2/§3.4. Word and longword only; a byte or
   misaligned access is a typed fault that changes no state [S] p.3.
-- **Admission:** the whole span must fit inside one 0x1000-byte window; a
-  4-byte access at `0x05F00FFE` is refused with `VS_GUEST_FAULT_CRAM_ACCESS_WIDTH`
-  before any index. A word or long access while RAMCTL[13:12] != `00` faults
+- **Admission:** the whole span must fit inside one 0x1000-byte window. The
+  direct seam helper refuses a 4-byte access at `0x05F00FFE` with
+  `VS_GUEST_FAULT_CRAM_ACCESS_WIDTH` before any index; a guest access whose
+  span crosses the window end is not routed to the seam and faults
+  `VS_GUEST_FAULT_DATA_RANGE`. A word or long access while RAMCTL[13:12] != `00` faults
   `VS_GUEST_FAULT_CRAM_UNSUPPORTED`. A misaligned MOV.W/MOV.L reports the
-  existing `VS_GUEST_FAULT_DATA_ALIGNMENT` from the CPU pre-check.
+  existing `VS_GUEST_FAULT_DATA_ALIGNMENT` from the CPU pre-check, and the seam
+  independently refuses an odd CRAM address with
+  `VS_GUEST_FAULT_CRAM_ACCESS_WIDTH`.
 - **Mode 0 mirror:** mode 0 is CRMD `00` (1024 colours), and a write to the first
   half is written to the second half at the same time [S] §3.4 p.45. The seam
   applies `if (index < 1024) cram[index + 1024] = value; cram[index] = value;`

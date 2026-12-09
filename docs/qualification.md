@@ -2158,8 +2158,11 @@ reports capability, geometry and an `unavailable_features` mask and refuses
 profiles 1-6 and unknown ids with the output unchanged.
 
 `src/vdp2.c`/`.h` owns 2048 x 16-bit CRAM and the pure decode helpers. Word and
-longword accesses are admitted; a byte or a span crossing the window faults
-`VS_GUEST_FAULT_CRAM_ACCESS_WIDTH`, a word/long access while RAMCTL[13:12] !=
+longword accesses are admitted; a byte access faults
+`VS_GUEST_FAULT_CRAM_ACCESS_WIDTH`. A span that crosses the window end is not
+routed to the seam and faults `VS_GUEST_FAULT_DATA_RANGE`; the direct seam
+helper refuses the same span with `VS_GUEST_FAULT_CRAM_ACCESS_WIDTH`. A
+word/long access while RAMCTL[13:12] !=
 `00` faults `VS_GUEST_FAULT_CRAM_UNSUPPORTED`, and a misaligned MOV.W/MOV.L
 reports the existing `VS_GUEST_FAULT_DATA_ALIGNMENT` from the CPU pre-check.
 Every refusal changes no state. The mode-0 mirror is applied per half-word on
