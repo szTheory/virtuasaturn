@@ -1820,6 +1820,11 @@ vs_status vs_instance_advance(vs_instance *instance,
             result.stop_reason=VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT;
         else while (result.consumed_ticks<tick_budget) {
             int accepted_tick = 0;
+            /* Captured before the delivery/CPU step: the SLEEP-executing tick
+             * was not waiting, and an accepted wake entry tick is an entry tick,
+             * not a sleep tick. */
+            const int was_waiting = is_sh2_profile(instance->profile_id) &&
+                                    instance->cpus[0].waiting_for_interrupt != 0U;
             if (shared || direct_load) {
                 for (size_t i=0;i<instance->input_count;++i) {
                     if (instance->inputs[i].timestamp==instance->diagnostic_ticks) {
@@ -1872,6 +1877,9 @@ vs_status vs_instance_advance(vs_instance *instance,
             if (is_graphics_profile(instance->profile_id) &&
                 instance->fault.kind == VS_GUEST_FAULT_NONE) graphics_step(instance);
             ++instance->diagnostic_ticks;
+            /* Pure waiting ticks only: consumed = instruction + accepted entry
+             * + sleep, so wake adds zero sleep ticks. */
+            if (was_waiting && !accepted_tick) ++instance->scu.sleep_ticks;
             /* After the tick's CPU, SMPC and graphics work; a faulting tick still counts. */
             if (is_audio_profile(instance->profile_id)) vs_scsp_tick(&instance->scsp);
             ++result.consumed_ticks;

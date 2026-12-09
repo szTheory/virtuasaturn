@@ -35,7 +35,7 @@
 
 /* Raster and SCU interrupt-source state. Phase is a pure function of the tick
  * since load/reset; raised/accepted count the four modeled sources and
- * sleep_ticks stays zero until Phase 26. ims is 1 = masked, ist is 1 = pending. */
+ * sleep_ticks counts ticks spent waiting. ims is 1 = masked, ist is 1 = pending. */
 typedef struct {
     uint32_t ims, ist, pending_ims, ims_pending;
     uint32_t t0c, t1md, timer0_counter;

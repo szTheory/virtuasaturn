@@ -1166,44 +1166,57 @@ static int scu_wakeable_predicate_case(void)
     return 1;
 }
 
-/* Task 1 tracer: a mask-0 sleeping profile-6 CPU wakes at the next eligible
- * source through the production tick loop. The SLEEP tick executes and advances
- * PC to the instruction after SLEEP; the CPU then waits through ticks 1..767
- * until the tick-768 HBlank-IN source enters. The entry costs one tick and zero
- * instructions, clears waiting_for_interrupt, saves SLEEP+2 at SP and clears the
- * HBlank-IN IST bit on acceptance. */
+/* Shared SLEEP/wake guest: SLEEP; LDC R0,SR; BRA back; NOP at 0x06004000, a
+ * counting handler at 0x06002108 reachable through any of the four vector
+ * slots, VBR 0x06000000, SP 0x06003000, R0 0, R3 0x06000200 and SR 0. The
+ * handler increments the longword at 0x06000200 and returns. */
+static int scu_make_sleep_instance(vs_instance **out)
+{
+    vs_cpu *cpu;
+
+    if (!scu_make_profile6(out)) return 0;
+    cpu = &(*out)->cpus[0];
+    write_u32_be((*out)->direct_load_ram + (UINT32_C(0x06004000) - UINT32_C(0x06000000)),
+                 UINT32_C(0x001B400E)); /* SLEEP; LDC R0,SR */
+    write_u32_be((*out)->direct_load_ram + (UINT32_C(0x06004004) - UINT32_C(0x06000000)),
+                 UINT32_C(0xAFFC0009)); /* BRA back; NOP slot */
+    write_u32_be((*out)->direct_load_ram + (UINT32_C(0x06002108) - UINT32_C(0x06000000)),
+                 UINT32_C(0x62327201)); /* MOV.L @R3,R2; ADD #1,R2 */
+    write_u32_be((*out)->direct_load_ram + (UINT32_C(0x0600210C) - UINT32_C(0x06000000)),
+                 UINT32_C(0x2322002B)); /* MOV.L R2,@R3; RTE */
+    write_u32_be((*out)->direct_load_ram + (UINT32_C(0x06002110) - UINT32_C(0x06000000)),
+                 UINT32_C(0x00090000)); /* RTE delay-slot NOP */
+    /* VBR 0x06000000 keeps the vector slots at 0x06000100..0x0600010C, clear
+     * of the handler code at 0x06002108. */
+    cpu->vbr = UINT32_C(0x06000000);
+    for (uint32_t i = 0; i < 4U; ++i) {
+        write_u32_be((*out)->direct_load_ram +
+                         (cpu->vbr + UINT32_C(4) * (UINT32_C(0x40) + i) -
+                          UINT32_C(0x06000000)),
+                     UINT32_C(0x06002108));
+    }
+    cpu->registers[0] = UINT32_C(0);
+    cpu->registers[3] = UINT32_C(0x06000200);
+    cpu->registers[15] = UINT32_C(0x06003000);
+    cpu->sr = UINT32_C(0);
+    return 1;
+}
+
+/* Task 1 tracer + Task 2 accounting: a mask-0 sleeping profile-6 CPU wakes at
+ * the next eligible source through the production tick loop. The SLEEP tick
+ * executes and advances PC to the instruction after SLEEP; the CPU then waits
+ * through ticks 1..767 until the tick-768 HBlank-IN source enters. The entry
+ * costs one tick and zero instructions, clears waiting_for_interrupt, saves
+ * SLEEP+2 at SP and clears the HBlank-IN IST bit on acceptance. sleep_ticks
+ * counts only the pure waiting ticks, giving the disjoint invariant. */
 static int scu_sleep_wake_case(void)
 {
     vs_instance *instance = NULL;
     vs_cpu *cpu;
     vs_advance_result result;
 
-    CHECK(scu_make_profile6(&instance));
+    CHECK(scu_make_sleep_instance(&instance));
     cpu = &instance->cpus[0];
-
-    /* Guest at 0x06004000: SLEEP, LDC R0,SR (SR=0), BRA back, NOP slot. */
-    write_u32_be(instance->direct_load_ram + (UINT32_C(0x06004000) - UINT32_C(0x06000000)),
-                 UINT32_C(0x001B400E));
-    write_u32_be(instance->direct_load_ram + (UINT32_C(0x06004004) - UINT32_C(0x06000000)),
-                 UINT32_C(0xAFFC0009));
-    /* Handler at 0x06002108: count the wake at 0x06000200, then RTE + NOP. */
-    write_u32_be(instance->direct_load_ram + (UINT32_C(0x06002108) - UINT32_C(0x06000000)),
-                 UINT32_C(0x62327201)); /* MOV.L @R3,R2; ADD #1,R2 */
-    write_u32_be(instance->direct_load_ram + (UINT32_C(0x0600210C) - UINT32_C(0x06000000)),
-                 UINT32_C(0x2322002B)); /* MOV.L R2,@R3; RTE */
-    write_u32_be(instance->direct_load_ram + (UINT32_C(0x06002110) - UINT32_C(0x06000000)),
-                 UINT32_C(0x00090000)); /* RTE delay-slot NOP */
-    /* Vector table entry for HBlank-IN (vector 0x42) holds the handler address.
-     * VBR 0x06000000 keeps the slot at 0x06000108, clear of the handler. */
-    cpu->vbr = UINT32_C(0x06000000);
-    write_u32_be(instance->direct_load_ram +
-                     (cpu->vbr + UINT32_C(4) * UINT32_C(0x42) - UINT32_C(0x06000000)),
-                 UINT32_C(0x06002108));
-
-    cpu->registers[0] = UINT32_C(0);
-    cpu->registers[3] = UINT32_C(0x06000200);
-    cpu->registers[15] = UINT32_C(0x06003000);
-    cpu->sr = UINT32_C(0);
     instance->scu.ims = UINT32_C(0x0000BFFB); /* only HBlank-IN (bit 2) enabled */
 
     /* Tick 0: SLEEP executes; no source is pending yet. */
@@ -1211,14 +1224,17 @@ static int scu_sleep_wake_case(void)
     CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
     CHECK(cpu->waiting_for_interrupt == UINT32_C(1));
     CHECK(cpu->pc == UINT32_C(0x06004002));
+    CHECK(instance->scu.sleep_ticks == UINT64_C(0)); /* SLEEP tick is not sleep */
 
     /* Ticks 1..767: the CPU stays waiting while the raster advances. */
     CHECK(vs_instance_advance(instance, UINT64_C(767), &result) == VS_OK);
     CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
     CHECK(cpu->waiting_for_interrupt == UINT32_C(1));
     CHECK(instance->diagnostic_ticks == UINT64_C(768));
+    CHECK(instance->scu.sleep_ticks == UINT64_C(767));
 
-    /* Tick 768: HBlank-IN wakes the CPU; one tick, zero instructions. */
+    /* Tick 768: HBlank-IN wakes the CPU; one tick, zero instructions, and the
+     * entry tick is not a sleep tick. */
     CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
     CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
     CHECK(result.consumed_ticks == UINT64_C(1));
@@ -1228,6 +1244,22 @@ static int scu_sleep_wake_case(void)
     CHECK(cpu->delay_pending == UINT32_C(0));
     CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(1));
     CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_HBLANK_IN)) == 0U);
+    CHECK(instance->scu.sleep_ticks == UINT64_C(767));
+
+    /* Disjoint partition: consumed ticks = instruction ticks + accepted entry
+     * ticks + sleep ticks. */
+    CHECK(instance->diagnostic_ticks ==
+          instance->instructions +
+              instance->scu.accepted[0] + instance->scu.accepted[1] +
+              instance->scu.accepted[2] + instance->scu.accepted[3] +
+              instance->scu.sleep_ticks);
+
+    /* The work query reports the same sleep count. */
+    {
+        vs_interrupt_work_info info;
+        CHECK(vs_instance_interrupt_work_get(instance, &info) == VS_OK);
+        CHECK(info.sleep_ticks == instance->scu.sleep_ticks);
+    }
 
     /* Saved frame: PC (SLEEP+2) at SP, SR at SP+4. */
     {
@@ -1237,6 +1269,160 @@ static int scu_sleep_wake_case(void)
         CHECK(vs_core_read(instance, UINT32_C(0x06002FFC), 4U, &value) == 1);
         CHECK(value == UINT32_C(0));
     }
+
+    CHECK(vs_instance_destroy(&instance) == VS_OK);
+    return 1;
+}
+
+/* A terminal sleep wakes nothing: mask 15 with every source enabled, and mask 0
+ * with every source masked, both stop WAITING after the SLEEP tick with
+ * sleep_ticks 0; a later call consumes 0 and stays waiting. */
+static int scu_terminal_sleep_case(void)
+{
+    /* Mask 15: no level exceeds SR I3-I0. */
+    {
+        vs_instance *instance = NULL;
+        vs_cpu *cpu;
+        vs_advance_result result;
+
+        CHECK(scu_make_sleep_instance(&instance));
+        cpu = &instance->cpus[0];
+        cpu->sr = UINT32_C(0x000000F0);            /* SR I = 15 */
+        instance->scu.ims = UINT32_C(0x0000BFF0);  /* all sources enabled */
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(result.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+        CHECK(result.consumed_ticks == UINT64_C(1));
+        CHECK(cpu->waiting_for_interrupt == UINT32_C(1));
+        CHECK(instance->scu.sleep_ticks == UINT64_C(0));
+
+        /* A later call consumes nothing and stays waiting. */
+        CHECK(vs_instance_advance(instance, UINT64_C(10), &result) == VS_OK);
+        CHECK(result.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+        CHECK(result.consumed_ticks == UINT64_C(0));
+        CHECK(cpu->waiting_for_interrupt == UINT32_C(1));
+        CHECK(vs_instance_destroy(&instance) == VS_OK);
+    }
+
+    /* Mask 0 but every source masked: a masked source does not wake. */
+    {
+        vs_instance *instance = NULL;
+        vs_cpu *cpu;
+        vs_advance_result result;
+
+        CHECK(scu_make_sleep_instance(&instance));
+        cpu = &instance->cpus[0];
+        cpu->sr = UINT32_C(0);
+        instance->scu.ims = UINT32_C(0x0000BFFF); /* all sources masked */
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(result.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+        CHECK(result.consumed_ticks == UINT64_C(1));
+        CHECK(cpu->waiting_for_interrupt == UINT32_C(1));
+        CHECK(instance->scu.sleep_ticks == UINT64_C(0));
+        CHECK(vs_instance_destroy(&instance) == VS_OK);
+    }
+    return 1;
+}
+
+/* Timer 0 is the only enabled source: TENB=1 and T0C=1 wake at the tick-768
+ * HBlank (the counter's first increment) with saved PC SLEEP+2. TENB=0 and
+ * T0C=264 are both terminal because the source can never occur. */
+static int scu_timer0_wake_case(void)
+{
+    /* TENB=1, T0C=1: wake at the tick-768 HBlank via Timer 0. */
+    {
+        vs_instance *instance = NULL;
+        vs_cpu *cpu;
+        vs_advance_result result;
+
+        CHECK(scu_make_sleep_instance(&instance));
+        cpu = &instance->cpus[0];
+        instance->scu.ims = UINT32_C(0x0000BFF7); /* only Timer 0 enabled */
+        instance->scu.t0c = UINT32_C(1);
+        instance->scu.t1md = UINT32_C(1);          /* TENB */
+
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(cpu->waiting_for_interrupt == UINT32_C(1));
+        CHECK(vs_instance_advance(instance, UINT64_C(767), &result) == VS_OK);
+        CHECK(cpu->waiting_for_interrupt == UINT32_C(1));
+        CHECK(instance->diagnostic_ticks == UINT64_C(768));
+
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(result.consumed_instructions == UINT64_C(0));
+        CHECK(cpu->waiting_for_interrupt == UINT32_C(0));
+        CHECK(cpu->pc == UINT32_C(0x06002108));
+        CHECK(instance->scu.accepted[VS_SCU_SOURCE_TIMER0] == UINT64_C(1));
+        {
+            uint32_t value = 0;
+            CHECK(vs_core_read(instance, UINT32_C(0x06002FF8), 4U, &value) == 1);
+            CHECK(value == UINT32_C(0x06004002)); /* saved PC = SLEEP + 2 */
+        }
+        CHECK(vs_instance_destroy(&instance) == VS_OK);
+    }
+
+    /* TENB=0: Timer 0 never fires, so the sleep is terminal. */
+    {
+        vs_instance *instance = NULL;
+        vs_cpu *cpu;
+        vs_advance_result result;
+
+        CHECK(scu_make_sleep_instance(&instance));
+        cpu = &instance->cpus[0];
+        instance->scu.ims = UINT32_C(0x0000BFF7);
+        instance->scu.t0c = UINT32_C(1);
+        instance->scu.t1md = UINT32_C(0); /* TENB off */
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(result.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+        CHECK(cpu->waiting_for_interrupt == UINT32_C(1));
+        CHECK(instance->scu.sleep_ticks == UINT64_C(0));
+        CHECK(vs_instance_destroy(&instance) == VS_OK);
+    }
+
+    /* T0C=264 is beyond counter + remaining (263): unreachable, terminal. */
+    {
+        vs_instance *instance = NULL;
+        vs_cpu *cpu;
+        vs_advance_result result;
+
+        CHECK(scu_make_sleep_instance(&instance));
+        cpu = &instance->cpus[0];
+        instance->scu.ims = UINT32_C(0x0000BFF7);
+        instance->scu.t0c = UINT32_C(264);
+        instance->scu.t1md = UINT32_C(1);
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(result.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+        CHECK(cpu->waiting_for_interrupt == UINT32_C(1));
+        CHECK(instance->scu.sleep_ticks == UINT64_C(0));
+        CHECK(vs_instance_destroy(&instance) == VS_OK);
+    }
+    return 1;
+}
+
+/* The budget ends before the next source: BUDGET_EXHAUSTED with 99 sleep ticks
+ * (100 consumed ticks minus the SLEEP instruction tick) and the CPU still
+ * waiting. */
+static int scu_budget_sleep_case(void)
+{
+    vs_instance *instance = NULL;
+    vs_cpu *cpu;
+    vs_advance_result result;
+
+    CHECK(scu_make_sleep_instance(&instance));
+    cpu = &instance->cpus[0];
+    instance->scu.ims = UINT32_C(0x0000BFFB); /* HBlank-IN at tick 768 */
+
+    CHECK(vs_instance_advance(instance, UINT64_C(100), &result) == VS_OK);
+    CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(result.stop_reason == VS_ADVANCE_STOP_BUDGET_EXHAUSTED);
+    CHECK(result.consumed_ticks == UINT64_C(100));
+    CHECK(instance->diagnostic_ticks == UINT64_C(100));
+    CHECK(instance->scu.sleep_ticks == UINT64_C(99));
+    CHECK(cpu->waiting_for_interrupt == UINT32_C(1));
 
     CHECK(vs_instance_destroy(&instance) == VS_OK);
     return 1;
@@ -1264,6 +1450,9 @@ int main(void)
     if (!scu_notaken_conditional_case()) return EXIT_FAILURE;
     if (!scu_wakeable_predicate_case()) return EXIT_FAILURE;
     if (!scu_sleep_wake_case()) return EXIT_FAILURE;
+    if (!scu_terminal_sleep_case()) return EXIT_FAILURE;
+    if (!scu_timer0_wake_case()) return EXIT_FAILURE;
+    if (!scu_budget_sleep_case()) return EXIT_FAILURE;
     printf("scu_raster_contract: ok\n");
     return EXIT_SUCCESS;
 }

@@ -243,7 +243,7 @@ typedef struct {
 typedef struct {
     uint64_t raised[4];    /* V-Blank-IN, V-Blank-OUT, H-Blank-IN, Timer 0 */
     uint64_t accepted[4];  /* zero until Phase 25 */
-    uint64_t sleep_ticks;  /* zero until Phase 26 */
+    uint64_t sleep_ticks;  /* ticks spent waiting */
     uint32_t last_line;
     uint32_t last_tick_in_line;
     uint32_t ims;
