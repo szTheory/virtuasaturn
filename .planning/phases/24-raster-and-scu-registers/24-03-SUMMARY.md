@@ -136,7 +136,7 @@ The 43-to-44 gate/count updates (`scripts/check.py` REQUIRED/HEADLESS/files and 
 
 ## W6 Note
 
-`build/headless-sanitize/headless-evidence.json` was a stale Phase 22 failing aggregate record (12,214 bytes, dated 2026-12-05), not current evidence. It was renamed to `build/headless-sanitize/headless-evidence.phase22-stale.json`. `build/` is gitignored, so the rename is a workspace cleanup and is not a tracked commit; the fresh focused sanitizer observation remains the `LastTest.log` 8/8 result.
+The stale Phase 22 failing aggregate record in `build/headless-sanitize/` (12,214 bytes, dated 2026-12-05) was not current evidence. It was renamed to `headless-evidence.phase22-stale.json`. `build/` is gitignored, so the rename is a workspace cleanup and is not a tracked commit; the fresh focused sanitizer observation remains the `LastTest.log` 8/8 result.
 
 ## Issues Encountered
 

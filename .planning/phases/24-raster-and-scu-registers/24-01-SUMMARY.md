@@ -147,7 +147,7 @@ Each task was committed atomically:
 ## Issues Encountered
 
 The executor's first full headless gate exposed three failures, all outside 24-01's planned files:
-- `qualification_evidence_contract` read the pre-archive path `.planning/phases/21-non-control-instructions/21-RESEARCH.md`, which commit `128aa65` moved to `.planning/milestones/v1.4-phases/`.
+- `qualification_evidence_contract` read the Phase 21 research document at its pre-archive location, which commit `128aa65` moved under `.planning/milestones/v1.4-phases/`.
 - `direct_load_contract` compiled `src/core.c` without the new `src/scu.c`, so the mutant build failed with undefined `vs_scu_*` symbols.
 - `sh2_kernel_oracle` read the pre-archive first-failure record path `.planning/phases/20-cpu-seam-and-oracles/...`, which is now under `.planning/milestones/v1.4-phases/`.
 
