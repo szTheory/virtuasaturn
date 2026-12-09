@@ -21,7 +21,7 @@ The 30 [requirements](REQUIREMENTS.md) map to Phases 19–23. A safe verificatio
 - [x] **Phase 20: CPU seam and oracles** - Provisional profile 6, a separate CPU translation unit with a swept decoder, and compiled-C kernels with recorded first failures. (completed 2026-12-04)
 - [x] **Phase 21: Non-control instructions** - Data transfer, arithmetic, logic, shift, system register, multiply, divide and read-modify-write forms. (completed 2026-12-05)
 - [x] **Phase 22: Branches and exceptions** - Delayed branches, instruction exceptions, return, the internal interrupt seam, and closure of the semantic and compiled-C oracles. (completed 2026-12-05)
-- [ ] **Phase 23: Proof and qualification** - Headless runner, CPU-state query, guest and installed-consumer proof, and a bounded qualification record.
+- [x] **Phase 23: Proof and qualification** - Headless runner, CPU-state query, guest and installed-consumer proof, and a bounded qualification record. (completed 2026-12-09)
 
 ## Phase Details
 
@@ -199,7 +199,7 @@ Notes:
   3. An original assembly guest exercising exceptions and a compiled C guest reach independently authored results; wrong-vector, wrong-saved-PC and altered-result controls fail.
   4. An installed, relocated consumer exercises profile 6 through public headers only.
   5. The qualification record gives before and after instruction throughput with identical output digests and no speed claim, measured check time and size against unchanged bounds, and observed and unobserved items (hardware, timing, interrupts, native); without an owner grant, claims are headless-only.
-**Plans**: 4/5 plans executed
+**Plans**: 5/5 plans executed
 **UI hint**: no
 
 Plans:
@@ -214,7 +214,7 @@ Plans:
 Integrate 23-02 before 23-03 within Wave 2 so the shared qualification test edits are sequential.
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 23-05-PLAN.md — Audit, freeze, measure and verify the headless qualification.
+- [x] 23-05-PLAN.md — Audit, freeze, measure and verify the headless qualification.
 
 Notes:
 - Native authority is not granted. Ask only here, on frozen sources, with full terms (see section 6 of [DEBT-VERIFICATION.md](research/v1.4-scope/DEBT-VERIFICATION.md)); a delegated or unclear answer means headless-only.
@@ -251,6 +251,6 @@ Execution order: 19 → 20 → 21 → 22 → 23.
 | 20. CPU seam and oracles | 10/10 | Complete    | 2026-12-04 |
 | 21. Non-control instructions | 7/7 | Complete    | 2026-12-05 |
 | 22. Branches and exceptions | 5/5 | Complete    | 2026-12-05 |
-| 23. Proof and qualification | 4/5 | Executing | - |
+| 23. Proof and qualification | 5/5 | Complete    | 2026-12-09 |
 
 **Coverage:** 30/30 requirements mapped exactly once; no orphaned or duplicate mappings.
