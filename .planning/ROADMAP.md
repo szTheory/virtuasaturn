@@ -204,11 +204,11 @@ Notes:
 
 Plans:
 **Wave 1**
-- [ ] 23-01-PLAN.md — Add the copied CPU-state query and bounded developer runner.
-- [ ] 23-04-PLAN.md — Prepare the fixed-workload throughput comparison and report.
+- [x] 23-01-PLAN.md — Add the copied CPU-state query and bounded developer runner.
+- [x] 23-04-PLAN.md — Prepare the fixed-workload throughput comparison and report.
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 23-02-PLAN.md — Prove exception delivery and compiled-C results through the public runner.
+- [x] 23-02-PLAN.md — Prove exception delivery and compiled-C results through the public runner.
 - [ ] 23-03-PLAN.md — Exercise the relocated CPU-state consumer through installed public headers.
 
 Integrate 23-02 before 23-03 within Wave 2 so the shared qualification test edits are sequential.
@@ -251,6 +251,6 @@ Execution order: 19 → 20 → 21 → 22 → 23.
 | 20. CPU seam and oracles | 10/10 | Complete    | 2026-12-04 |
 | 21. Non-control instructions | 7/7 | Complete    | 2026-12-05 |
 | 22. Branches and exceptions | 5/5 | Complete    | 2026-12-05 |
-| 23. Proof and qualification | 0/5 | Planned | - |
+| 23. Proof and qualification | 3/5 | Executing | - |
 
 **Coverage:** 30/30 requirements mapped exactly once; no orphaned or duplicate mappings.
