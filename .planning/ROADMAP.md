@@ -32,7 +32,7 @@ Full phase detail: [archive](milestones/v1.4-ROADMAP.md). The 30 requirements ar
 - [x] **Phase 24: Raster and SCU registers** - Synthetic raster timeline, TVSTAT shadow, IMS/IST window and Timer 0, with the public raster query and profile metadata; no guest acceptance yet (completed 2026-12-09)
 - [x] **Phase 25: Acceptance and frame** - Acceptance, vector/level selection, stacked SR/PC, inhibit/slot rules, RTE resume and IST-clear-on-acceptance (completed 2026-12-09)
 - [x] **Phase 26: Wake and terminal policy** - SLEEP wake predicate, terminal-waiting change, tick/instruction accounting and partition invariance (completed 2026-12-09)
-- [ ] **Phase 27: Proof and closure** - Original assembly and compiled-C guests, headless/installed qualification, provisional-condition resolution and throughput parity
+- [x] **Phase 27: Proof and closure** - Original assembly and compiled-C guests, headless/installed qualification, provisional-condition resolution and throughput parity (completed 2026-12-09)
 
 ## Phase Details
 
@@ -108,7 +108,7 @@ Plans:
   3. Each of the twelve required mutants fails its owning test (wrong vector, inverted mask, accept-in-slot, missing inhibit, T0C off-by-one, no wake, no IST clear, wrong HBlank count, clear-all-IST-bits, masked event dropped, same-tick order reversed, clear-only-on-mask-change), and a simultaneous-source test shows HBlank accepted while Timer 0 remains pending.
   4. Five-guest throughput is measured before and after on the final source with identical output digests and no speed claim.
   5. The interrupt profile reports `interrupts_available=1`, `hardware_timing_qualified=0`, a named raster and source policy, and a not-modelled mask covering slave CPU, NMI, SMPC, SCU DMA and sprite-end; a work query publishes raised/accepted counts per source, sleep ticks and last line; no new stop reason or status is added, and the one-way name `direct-load-sh2-provisional` is unchanged while the provisional feature condition is resolved.
-**Plans**: 4/4 plans executed
+**Plans**: 4/4 plans complete
 Plans:
 **Wave 1**
 - [x] 27-01-PLAN.md — Original assembly guest, builder mode and public C contract (GAME-01)
@@ -152,6 +152,6 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 | 24. Raster and SCU registers | 3/3 | Complete    | 2026-12-09 |
 | 25. Acceptance and frame | 3/3 | Complete    | 2026-12-09 |
 | 26. Wake and terminal policy | 3/3 | Complete    | 2026-12-09 |
-| 27. Proof and closure | 4/4 | In Progress | - |
+| 27. Proof and closure | 4/4 | Complete    | 2026-12-09 |
 
 **Coverage:** 16/16 v1.5 requirements mapped across Phases 24–27.
