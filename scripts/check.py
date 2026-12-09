@@ -480,6 +480,11 @@ def main():
                              "vdp2_frame_build_evidence":sha(vdp2/"build-evidence.json")}
         report["artifacts"].update(original_game_runner=sha(build/"original_game_contract"),
             original_game_raw_image=sha(game/"program.bin"),original_game_elf=sha(game/"program.elf"))
+        proof_report=build/"profile6-proof/profile6-proof.json"
+        if headless:
+            require(proof_report.is_file(),"profile6_proof_report_missing")
+        if proof_report.is_file():
+            report["artifacts"]["profile6_proof_report"]=sha(proof_report)
         require(time.monotonic()-start<=deadline,"overall_deadline")
         if not headless:
             require_canonical(report)

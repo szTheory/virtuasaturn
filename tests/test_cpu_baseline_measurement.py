@@ -238,7 +238,7 @@ class MeasurementPathAndRequestTests(unittest.TestCase):
         )
         for contents in cases:
             with self.subTest(contents=contents):
-                project_root = tempfile.mkdtemp(prefix="headless-cache-")
+                project_root = os.path.realpath(tempfile.mkdtemp(prefix="headless-cache-"))
                 build = os.path.join(project_root, "build")
                 tree = os.path.join(build, "headless")
                 os.makedirs(tree)
@@ -248,8 +248,10 @@ class MeasurementPathAndRequestTests(unittest.TestCase):
                         with open(os.path.join(tree, "CMakeCache.txt"), "w",
                                   encoding="utf-8") as handle:
                             handle.write(contents)
-                        with self.assertRaises(capture.Failure):
+                        with self.assertRaises(capture.Failure) as caught:
                             capture.validate_headless_tree(tree)
+                        self.assertEqual(str(caught.exception),
+                                         "measurement_headless_flags_invalid")
                 finally:
                     import shutil
                     shutil.rmtree(project_root)

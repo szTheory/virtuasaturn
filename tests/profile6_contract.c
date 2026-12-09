@@ -6,9 +6,11 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "profile6_contract:%d: %s\n", __LINE__, #c); return 0; } } while (0)
+#define CHECK_VOID(c) do { if (!(c)) { fprintf(stderr, "profile6_contract:%d: %s\n", __LINE__, #c); abort(); } } while (0)
 #define P6_BASE UINT32_C(0x06004000)
 #define P6_FRAME_BYTES (320U * 224U * 2U)
 
@@ -77,7 +79,7 @@ static int p6_unknown_ids(void)
         vs_graphics_profile_info graphics, graphics_sentinel;
         vs_video_capability_info video, video_sentinel;
         vs_audio_capability_info audio, audio_sentinel;
-        vs_instance *slot = (vs_instance *)(void *)&info;
+        vs_instance *slot = NULL;
         memset(&info, 0xa5, sizeof info); memcpy(&info_sentinel, &info, sizeof info);
         memset(&graphics, 0xa5, sizeof graphics); memcpy(&graphics_sentinel, &graphics, sizeof graphics);
         memset(&video, 0xa5, sizeof video); memcpy(&video_sentinel, &video, sizeof video);
@@ -89,7 +91,6 @@ static int p6_unknown_ids(void)
               memcmp(&video, &video_sentinel, sizeof video) == 0);
         CHECK(vs_audio_capability(ids[i], &audio) == VS_UNSUPPORTED &&
               memcmp(&audio, &audio_sentinel, sizeof audio) == 0);
-        slot = NULL;
         CHECK(vs_instance_create(ids[i], &slot) == VS_UNSUPPORTED && slot == NULL);
     }
     return 1;
@@ -215,7 +216,12 @@ static int p6_clrt_profile_gate(void)
 /* Guest builder (own copy of the helper in graphics_profile_contract.c). */
 static uint8_t p6_guest[65536];
 static size_t p6_gp;
-static void p6_op(uint16_t value) { p6_guest[p6_gp++] = (uint8_t)(value >> 8); p6_guest[p6_gp++] = (uint8_t)value; }
+static void p6_op(uint16_t value)
+{
+    CHECK_VOID(p6_gp + 2U <= sizeof p6_guest);
+    p6_guest[p6_gp++] = (uint8_t)(value >> 8);
+    p6_guest[p6_gp++] = (uint8_t)value;
+}
 static void p6_imm(unsigned reg, uint32_t value)
 {
     if (p6_gp & 3U) p6_op(9);

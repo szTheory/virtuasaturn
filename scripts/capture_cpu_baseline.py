@@ -87,7 +87,9 @@ def inside(path, base):
     return os.path.commonpath([base, path]) == base
 
 
-def has_symlink_component(path, root=ROOT):
+def has_symlink_component(path, root=None):
+    if root is None:
+        root = ROOT
     candidate = os.path.abspath(path)
     boundary = os.path.abspath(root)
     if not inside(candidate, boundary):
