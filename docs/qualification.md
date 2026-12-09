@@ -1704,7 +1704,8 @@ non-canonical evidence and neither result implies a passing aggregate.
 These remain unobserved, and no claim is made for them:
 
 - Saturn hardware behavior, accuracy and timing;
-- guest SLEEP wake and installed qualification (Phases 26-27);
+- hardware SLEEP wake latency and hardware SLEEP behavior, and installed
+  qualification (Phase 27);
 - native and AppKit behavior;
 - canonical evidence, which stays bound to its historical v1.3 source;
 - behavior under other host loads and on other hosts.
@@ -1805,7 +1806,8 @@ bound was raised.
 These remain unobserved, and no claim is made for them:
 
 - Saturn hardware timing, the TVSTAT latch timing and mid-frame IMS/T0C changes;
-- SLEEP wake (Phase 26);
+- hardware SLEEP wake latency and hardware SLEEP behavior, and installed
+  qualification (Phase 27);
 - native and AppKit behavior, including the installed consumer route that Phase
   24 only updates at source level;
 - canonical evidence, which stays bound to its historical v1.3 source;
@@ -1871,6 +1873,80 @@ no-IST-clear. Compiled source mutation stays Phase 27 QUAL-02.
 Each mode ran once, in the foreground, on 18 CPUs. The record is
 `build/headless/headless-evidence.json`; the slowest test was
 `original_graphics_game_contract` at 3.518 s. Not run, by name:
+`appkit_audio_smoke`, `appkit_background_smoke`, `installed_audio_contract`,
+`installed_consumer`, `installed_copy_contract`, `installed_graphics_contract`
+and `original_game_contract`. The 44-test count holds, and the 300 s headless and
+58 s canonical deadlines are unchanged; no bound was raised.
+
+## Phase 26 wake and terminal policy delta
+
+This additive delta records Phase 26 (wake and terminal policy). Every
+observation below is a headless software predicate on the current working tree;
+no native, canonical or hardware evidence is claimed. Profiles 1-5 are
+unchanged, and profile 6 keeps the one-way name `direct-load-sh2-provisional`,
+`interrupts_available` 1 and `hardware_timing_qualified` 0.
+
+### Observed software behavior
+
+- **Frame-scoped wake predicate (INT-03).** `vs_scu_wakeable_level` returns the
+  highest level (12-15) of a source that is pending now or can still occur later
+  this frame, unmasked and above SR I3-I0; 0 means terminal. VBlank-IN is
+  reachable only before line 224, VBlank-OUT always at the closing frame
+  boundary, HBlank-IN while an HBlank tick remains, and Timer 0 while `TENB` is
+  set and `T0C` is zero or still reachable from the counter within the remaining
+  HBlanks. SR mask 15 returns 0 at every phase; a masked source, an at-or-below
+  SR level and an unreachable or disabled Timer 0 do not wake.
+- **Wake entry and saved PC (INT-03).** A waiting profile-6 CPU accepts the next
+  pending unmasked source through the wake-capable entry. The accepted tick
+  costs one synthetic tick and zero instructions, clears
+  `waiting_for_interrupt` only on a successful entry, saves the instruction
+  after `SLEEP` at SP and SR at SP+4, and enters `VBR + 4n` with no delay slot.
+  A faulted or refused entry preserves the sleep state and the pending IST bit.
+- **Sleep accounting (INT-03).** `sleep_ticks` counts only ticks spent waiting:
+  the `SLEEP`-executing tick and the accepted wake-entry tick are excluded, so
+  consumed ticks equal instruction ticks plus accepted entry ticks plus sleep
+  ticks. The work query reports the same counter.
+- **Stop reason and terminality (INT-03).** The stop reason is unchanged. A
+  wakeable sleep advances the synthetic raster and reports budget-exhausted when
+  the budget ends before the next source; only a wait with no reachable source
+  above the mask stops as `WAITING_FOR_INTERRUPT`. A later call consumes zero
+  and stays waiting.
+- **Partition invariance (PART-01).** `scu_partition_case` drives the same
+  sleep/wake guest under schedules of 1/17/211/997/4096 ticks with a forced call
+  boundary at every `SLEEP`, wake-entry, handler, `RTE`, post-`LDC`,
+  branch/slot and later-HBlank tick. All five schedules produce an identical
+  cumulative CPU, WorkRAM hash, SCU field set, total and stop state, and the
+  full-frame 997/4096 sub-case stops `WAITING_FOR_INTERRUPT` at the same tick
+  after the last HBlank.
+
+### Model policy
+
+"Later this frame" is a model choice relative to the last processed tick phase,
+and VBlank-OUT is treated as always reachable at the closing frame boundary.
+These are software-model predicates for the four synthetic sources; no hardware
+wake timing, wake latency or hardware `SLEEP` behavior is observed or claimed.
+A guest that masks VBlank-OUT and sleeps after line 224 with only VBlank-IN
+enabled is terminal by this frame-scoped policy; the Phase 27 guest must enable
+VBlank-OUT or sleep early.
+
+### Sensitivity controls
+
+The predicate table pins mask 15 terminality, the mask-0 highest source, the
+masked-source, VBlank-IN-after-line-224, last-HBlank and unreachable-Timer-0
+cases. The wake, terminal, timer and budget cases pin the saved PC, the
+one-tick/zero-instruction entry, the clear-on-success rule and the disjoint
+sleep accounting. The partition case pins schedule invariance, including the
+full-frame stop tick. Compiled source mutation stays Phase 27 QUAL-02.
+
+### Phase 26 cost row
+
+| Mode | Result | Selected tests | Total wall | CTest wall | Configure / build | Host load before → after | Parallel |
+| ---- | ------ | -------------- | ---------- | ---------- | ----------------- | ------------------------ | -------- |
+| `./scripts/check.sh --headless` | pass, non-canonical | 44 | 6.062 s | 4.977 s | 0.198 / 0.851 s | 2.48 → 2.76 | 4 |
+
+Each mode ran once, in the foreground, on 18 CPUs. The record is
+`build/headless/headless-evidence.json`; the slowest test was
+`original_graphics_game_contract` at 3.487 s. Not run, by name:
 `appkit_audio_smoke`, `appkit_background_smoke`, `installed_audio_contract`,
 `installed_consumer`, `installed_copy_contract`, `installed_graphics_contract`
 and `original_game_contract`. The 44-test count holds, and the 300 s headless and

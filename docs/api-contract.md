@@ -23,7 +23,7 @@ query and destroy support all profiles.
 | `vs_instance_load` | Implemented | Copies a nonempty, even-sized image of at most 4096 bytes into the 4096-byte diagnostic memory window. The caller keeps `bytes` readable for the call only; the core retains no caller pointer. The load address and entry must be even, and the entry must cover a full instruction inside the image. All bounds are checked before mutation. Success clears memory/registers/time/fault/wait, copies the image and starts at the entry while preserving `reset_generation`. Invalid arguments leave the prior runnable machine unchanged; an image over the named capacity returns `VS_LIMIT_EXCEEDED`. |
 | `vs_instance_load_direct` | Implemented | Available for direct-load profiles 3, 4, 5 and 6. Copies a nonempty, even-sized image of at most 65,536 bytes into canonical WorkRAM-H below the reserved stack. The entry must be even and contain a complete instruction in the image. Pointer checks precede profile admission, then size-cap refusal, image-span validation and entry validation. Refusals preserve the complete current machine, including a pending delay slot. Success clears the profile's 1 MiB RAM and execution state, copies caller bytes, sets PC to the entry and R15 to `0x06100000`; R0–R14, SR, GBR, VBR, MACH, MACL, PR and delay state start at zero while `reset_generation` is preserved. |
 | `vs_instance_read_memory` | Implemented | Copies a valid byte range from private profile memory. A null destination is allowed only for a valid zero-length read. Address/range and pointer errors return `VS_INVALID_ARGUMENT`; invalid requests write no caller bytes and change no machine state. Reads are byte-exact; guest longwords use big-endian layout. Direct-load zero-length reads accept a null destination at any mapped byte or the exact window endpoint. On profile 5 it also serves sound RAM and the guest view of the SCSP registers at any alignment and without the init gate; see [Profile 5 SCSP slot engine](#profile-5-scsp-slot-engine-phase-16). |
-| `vs_instance_advance` | Implemented | Accepts at most 4096 synthetic dispatch attempts per call. Every attempted instruction, including a delay-slot instruction, fault, or `SLEEP`, consumes one tick; these are not SH-2 cycles or Saturn timing. Full-request tick and applicable instruction-counter overflow are checked before machine or result mutation and return `VS_OVERFLOW`; oversized budgets return `VS_LIMIT_EXCEEDED`. Other preflight refusals return a `vs_status` and preserve the result. A valid request returns exact requested/consumed/total ticks and an applicable profile stop reason: budget exhausted, no image, waiting for interrupt, or guest fault. Zero budget is a valid no-op; positive work without an image reports `NO_IMAGE` with zero consumption. Waiting and fault stops are sticky and consume zero on later calls. Guest faults return `VS_OK` with typed cause and explicit PC/opcode/address validity flags; earlier committed instructions remain observable. Profile 5 also returns `VS_NOT_READY` before any mutation when the audio FIFO could overflow; see [Profile 5 audio stream seam](#profile-5-audio-stream-seam-phase-15). From Phase 16, profile 5 reports waiting for interrupt only once no SCSP slot is PLAYING; see [Profile 5 SCSP slot engine](#profile-5-scsp-slot-engine-phase-16). From Phase 25, a profile-6 accepted interrupt consumes one synthetic tick without attempting an instruction (zero instructions on the accepted tick); see [Profile 6 interrupt acceptance (Phase 25)](#profile-6-interrupt-acceptance-phase-25). |
+| `vs_instance_advance` | Implemented | Accepts at most 4096 synthetic dispatch attempts per call. Every attempted instruction, including a delay-slot instruction, fault, or `SLEEP`, consumes one tick; these are not SH-2 cycles or Saturn timing. Full-request tick and applicable instruction-counter overflow are checked before machine or result mutation and return `VS_OVERFLOW`; oversized budgets return `VS_LIMIT_EXCEEDED`. Other preflight refusals return a `vs_status` and preserve the result. A valid request returns exact requested/consumed/total ticks and an applicable profile stop reason: budget exhausted, no image, waiting for interrupt, or guest fault. Zero budget is a valid no-op; positive work without an image reports `NO_IMAGE` with zero consumption. Waiting and fault stops are sticky and consume zero on later calls. Guest faults return `VS_OK` with typed cause and explicit PC/opcode/address validity flags; earlier committed instructions remain observable. Profile 5 also returns `VS_NOT_READY` before any mutation when the audio FIFO could overflow; see [Profile 5 audio stream seam](#profile-5-audio-stream-seam-phase-15). From Phase 16, profile 5 reports waiting for interrupt only once no SCSP slot is PLAYING; see [Profile 5 SCSP slot engine](#profile-5-scsp-slot-engine-phase-16). From Phase 25, a profile-6 accepted interrupt consumes one synthetic tick without attempting an instruction (zero instructions on the accepted tick); see [Profile 6 interrupt acceptance (Phase 25)](#profile-6-interrupt-acceptance-phase-25). From Phase 26, a profile-6 sleeping CPU advances the synthetic raster and wakes at the next eligible source, while only a terminal wait stops as `WAITING_FOR_INTERRUPT`; see [Profile 6 SLEEP wake and terminal policy (Phase 26)](#profile-6-sleep-wake-and-terminal-policy-phase-26). |
 | `vs_instance_destroy` | Implemented | Requires a writable slot containing either `NULL` or a live handle owned by the caller. A null slot is invalid; a null handle is an idempotent success; a live handle is freed and its slot set to `NULL`. It cannot detect a forged, dangling, aliased, or concurrently used handle. |
 | `vs_profile_get` | Implemented | Copies the requested named diagnostic profile fields. Text pointers refer to immutable static strings borrowed for the process lifetime. A null output returns `VS_INVALID_ARGUMENT`; an unknown profile returns `VS_UNSUPPORTED`; refusals preserve caller storage. |
 | `vs_video_capability` | Implemented | Direct-load profiles 3, 4, 5 and 6 report `available=1`, `VS_VIDEO_FORMAT_RGB555_BE`, 320×224. Profiles 1/2 retain unavailable video: `available=0`, `VS_VIDEO_FORMAT_NONE`, zero dimensions (unknown/inapplicable metadata). Null output precedes unknown-profile refusal; refusals preserve the descriptor. |
@@ -869,7 +869,8 @@ Saturn timing claim. A refused fetch, data access, alignment, exception-stack
 or vector access is reported as one typed terminal guest fault; address-error
 exception delivery is outside this profile. The internal interrupt seam remains
 the direct test path, while from Phase 25 the production tick loop delivers
-pending profile-6 sources; guest SLEEP wake/resume remains Phase 26 work.
+pending profile-6 sources and from Phase 26 wakes a sleeping CPU at the next
+eligible source; installed qualification remains Phase 27.
 Profile 6 reports `interrupts_available` 1 for the modeled synthetic sources.
 
 ### Profile 6 byte read-modify-write boundary
@@ -938,10 +939,10 @@ A masked source stays pending while masked, an IMS write clears newly enabled
 sources' pending bits at the next tick, and acceptance clears exactly the taken
 bit. These are software-model predicates for the four synthetic sources; they do
 not establish Saturn interrupt timing or hardware delivery. Production
-acceptance is modeled in Phase 25, while SLEEP wake and installed qualification
-remain later phases. A freshly created, never-loaded profile-6 instance reports
-zeroed device state (`ims` 0, SR 0); the reset defaults apply after
-`vs_instance_reset` or a successful direct load.
+acceptance is modeled in Phase 25 and the SLEEP wake and terminal policy in
+Phase 26, while installed qualification remains Phase 27. A freshly created,
+never-loaded profile-6 instance reports zeroed device state (`ims` 0, SR 0); the
+reset defaults apply after `vs_instance_reset` or a successful direct load.
 
 ### Profile 6 interrupt acceptance (Phase 25)
 
@@ -969,6 +970,39 @@ pending source remains pending. These are software-model predicates for the
 synthetic sources and this profile's policy (the IST clear-on-acceptance has no
 primary source); they are not observations of Saturn hardware acceptance
 timing, latency or priority.
+
+### Profile 6 SLEEP wake and terminal policy (Phase 26)
+
+A sleeping profile-6 CPU is terminal only when no modeled source can occur above
+the mask before the current synthetic frame closes. The frame-scoped wake
+predicate scans the four sources highest level first and returns the first
+source that is unmasked, above SR I3-I0, and either pending now or reachable
+later this frame: VBlank-IN while the last processed phase is before line 224,
+VBlank-OUT always at the closing frame boundary, HBlank-IN while an HBlank tick
+remains, and Timer 0 while `TENB` is set and `T0C` is zero or still reachable
+from the counter within the remaining HBlanks. A masked source never wakes, a
+source whose level is at or below SR I3-I0 never wakes, and SR mask 15 returns
+zero so the sleep is terminal. "Later this frame" is relative to the last
+processed tick phase (`last_line`/`last_tick_in_line`), not the diagnostic tick
+count, so the start-of-advance and end-of-tick checks agree.
+
+A waiting CPU accepts the next eligible source through the wake-capable entry:
+one synthetic tick and zero instructions, with the saved PC equal to the
+instruction after `SLEEP` and SR at SP+4. The tick that executes `SLEEP` and the
+tick that enters the handler are not sleep ticks; `sleep_ticks` counts only the
+ticks spent waiting, giving the disjoint accounting consumed ticks =
+instruction ticks + accepted entry ticks + sleep ticks. The stop reason is
+unchanged: a wakeable sleep advances the raster and reports budget-exhausted
+when the budget ends before the next source, while only a wait with no reachable
+source above the mask stops as `WAITING_FOR_INTERRUPT`. Chunked schedules of
+1/17/211/997/4096 ticks with forced boundaries at the event, entry, `RTE`,
+post-`LDC`, branch/slot and sleep ticks produce identical cumulative CPU,
+WorkRAM, SCU and stop state.
+
+These are software-model rules for the four synthetic sources and this
+profile's frame-scoped policy. No hardware wake timing, wake latency or hardware
+`SLEEP` behavior is observed or claimed; installed qualification remains Phase
+27.
 
 ### Profile 6 CPU model defaults
 
