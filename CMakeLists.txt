@@ -698,6 +698,21 @@ if(BUILD_TESTING)
     add_test(NAME scu_raster_contract COMMAND scu_raster_contract)
     set_tests_properties(scu_raster_contract PROPERTIES TIMEOUT 10)
 
+    # Copy-tree mutation harness (QUAL-02): scu_raster_contract.c textual-includes the five
+    # sources, so the harness copies them into a scratch tree and patches the copy. TIMEOUT 30 s
+    # is 3x the slowest recorded full serial run (9.9 s sanitized, 4.4 s plain), rounded up to 5 s.
+    set(VS_PROFILE6_MUTANT_SANITIZER_ARGUMENT "")
+    if(VS_ENABLE_SANITIZERS)
+        set(VS_PROFILE6_MUTANT_SANITIZER_ARGUMENT --sanitize)
+    endif()
+    add_test(NAME profile6_mutant_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/profile6_mutant_contract.py"
+        --work-dir ${CMAKE_CURRENT_BINARY_DIR}
+        --compiler /usr/bin/cc
+        ${VS_PROFILE6_MUTANT_SANITIZER_ARGUMENT})
+    set_tests_properties(profile6_mutant_contract PROPERTIES TIMEOUT 30
+        RESOURCE_LOCK vs_build_tree)
+
     add_executable(profile6_interrupt_contract tests/profile6_interrupt_contract.c)
     target_link_libraries(profile6_interrupt_contract PRIVATE virtuasaturn)
 
