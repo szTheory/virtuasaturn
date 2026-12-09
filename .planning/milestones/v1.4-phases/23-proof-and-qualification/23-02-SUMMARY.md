@@ -142,6 +142,12 @@ The implementation was present together in the shared working tree when executio
 - Identities: guest source `60a9fd6f…b700d91`, expectations `269e8443…acc7e00`, assembly image `7d9f64f6…10b87a`, compiled-C image `a9b22ab8…1446c22`, plain runner `45d39b70…3d066a`.
 - `git diff --check` clean.
 
+> Correction (2026-12-09, folded debt W7 in Phase 24): the historical
+> plain-runner digest `45d39b70…3d066a` above is retained exactly as recorded
+> when this plan completed. The retained proof report records the current runner
+> digest `536140a9…`. This dated note corrects the record forward; the
+> historical line is not rewritten.
+
 ## User Setup Required
 
 None.

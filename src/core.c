@@ -474,7 +474,11 @@ static void clear_execution_state(vs_instance *instance)
     /* Profiles 1-4 never touch the SCSP state and the instance is calloc'd. */
     if (is_audio_profile(instance->profile_id)) vs_scsp_reset(&instance->scsp);
     /* Profiles 1-5 never touch the SCU state; only profile 6 resets it. */
-    if (is_sh2_profile(instance->profile_id)) vs_scu_reset(&instance->scu);
+    if (is_sh2_profile(instance->profile_id)) {
+        vs_scu_reset(&instance->scu);
+        /* Profile 6 resets with the interrupt mask fully set (SR I=15). */
+        instance->cpus[0].sr = UINT32_C(0x000000f0);
+    }
 }
 
 static void record_fault(vs_instance *instance,
@@ -558,7 +562,7 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
             is_audio_profile(profile_id) ? "direct-load-scsp-audio" : "direct-load-vdp1-graphics";
         out_info->machine = is_sh2_profile(profile_id) ?
             "Sega Saturn target; provisional master SH-2 profile built on profile 4; graphics, no audio; "
-            "interrupts and timing unavailable; hardware unqualified" :
+            "interrupts available; hardware timing unavailable; hardware unqualified" :
             is_audio_profile(profile_id) ?
             "Sega Saturn target; master SH-2 instruction subset; main-side SCSP PCM seam with the "
             "68000 held in reset (documented-capability-only); hardware unqualified" :
@@ -611,6 +615,7 @@ vs_status vs_graphics_profile_get(vs_profile_id profile_id, vs_graphics_profile_
         .drawing_implemented = 1,
         .composition_implemented = 1,
         .audio_available = (uint32_t)is_audio_profile(profile_id),
+        .interrupts_available = (uint32_t)is_sh2_profile(profile_id),
         .time_policy = VS_GRAPHICS_TIME_SYNTHETIC,
         .order_policy = VS_GRAPHICS_ORDER_INPUT_SMPC_CPU_DEVICE,
         .memory_policy = VS_GRAPHICS_MEMORY_LIVE_AFTER_CPU,

@@ -38,7 +38,7 @@ static int p6_metadata(void)
     CHECK(p6_same(p6.name, "direct-load-sh2-provisional"));
     CHECK(p6_same(p6.machine,
                   "Sega Saturn target; provisional master SH-2 profile built on profile 4; graphics, "
-                  "no audio; interrupts and timing unavailable; hardware unqualified"));
+                  "no audio; interrupts available; hardware timing unavailable; hardware unqualified"));
     CHECK(p6_same(p6.revision, p4.revision) && p6_same(p6.area, p4.area) &&
           p6_same(p6.video_timing, p4.video_timing) && p6_same(p6.boot_route, p4.boot_route) &&
           p6_same(p6.media, p4.media) && p6_same(p6.peripherals, p4.peripherals));
@@ -46,7 +46,7 @@ static int p6_metadata(void)
 
     CHECK(vs_graphics_profile_get(VS_PROFILE_DIRECT_LOAD_SH2, &g6) == VS_OK);
     CHECK(vs_graphics_profile_get(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &g4) == VS_OK);
-    CHECK(g6.audio_available == 0 && g6.interrupts_available == 0 && g6.hardware_timing_qualified == 0);
+    CHECK(g6.audio_available == 0 && g6.interrupts_available == 1 && g6.hardware_timing_qualified == 0);
     CHECK(g6.retail_ipl_available == 0 && g6.firmware_boot_available == 0 && g6.disc_boot_available == 0);
     CHECK(g6.stage == g4.stage && g6.time_policy == g4.time_policy && g6.order_policy == g4.order_policy &&
           g6.memory_policy == g4.memory_policy && g6.register_policy == g4.register_policy);
@@ -361,6 +361,7 @@ static int p6_cpu_state_contract(void)
                                   P6_BASE, P6_BASE) == VS_OK);
     CHECK(vs_instance_get_cpu_state(instance, &loaded) == VS_OK);
     CHECK(loaded.pc == P6_BASE && loaded.registers[15] == VS_DIRECT_LOAD_STACK_TOP);
+    CHECK(loaded.sr == UINT32_C(0x000000f0));
     CHECK(loaded.delay_pending == 0 && loaded.delay_target == 0);
     CHECK(vs_instance_advance(instance, 2, &result) == VS_OK);
     CHECK(result.consumed_ticks == 2 && result.stop_reason == VS_ADVANCE_STOP_BUDGET_EXHAUSTED);
@@ -404,6 +405,7 @@ static int p6_cpu_state_contract(void)
     CHECK(vs_instance_reset(instance) == VS_OK);
     CHECK(vs_instance_get_cpu_state(instance, &reset) == VS_OK);
     CHECK(reset.pc == 0 && reset.delay_pending == 0 && reset.delay_target == 0);
+    CHECK(reset.sr == UINT32_C(0x000000f0));
     for (size_t index = 0; index < 16; ++index) CHECK(reset.registers[index] == 0);
     CHECK(memcmp(&branch, &repeated, sizeof branch) == 0);
 

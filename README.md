@@ -20,7 +20,7 @@ and limits are in the [qualification report](docs/qualification.md).
 ## Build and check
 
 On the observed development host, run the headless check, which builds with
-AppKit OFF and runs the 43 tests that launch no native program:
+AppKit OFF and runs the 44 tests that launch no native program:
 
 ```sh
 ./scripts/check.sh --headless

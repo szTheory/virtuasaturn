@@ -382,7 +382,7 @@ static int profile6(void)
     vs_graphics_profile_info g;
     CHECK(vs_profile_get(VS_PROFILE_DIRECT_LOAD_SH2,&p)==VS_OK && strcmp(p.name,"direct-load-sh2-provisional")==0);
     CHECK(vs_graphics_profile_get(VS_PROFILE_DIRECT_LOAD_SH2,&g)==VS_OK && !g.audio_available &&
-          !g.interrupts_available && !g.hardware_timing_qualified);
+          g.interrupts_available && !g.hardware_timing_qualified);
     return 1;
 }
 static int profile6_state(void)

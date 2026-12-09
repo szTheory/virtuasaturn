@@ -798,12 +798,13 @@ fields and the WAV header-rate convention are documented once, in
 `VS_PROFILE_DIRECT_LOAD_SH2` (enum value 6, name `direct-load-sh2-provisional`)
 is a provisional profile built on profile 4: the same direct-load image,
 graphics, VDP1 and VDP2 composition paths, with no audio. `vs_profile_get` names
-it and states in words that interrupts and timing are unavailable and the
-hardware is unqualified. `vs_graphics_profile_get` reports `audio_available`,
-`interrupts_available` and `hardware_timing_qualified` as 0; no public struct
-gained a field. Audio entry points refuse it exactly as they refuse profile 4,
-and `vs_audio_capability` reports unavailable. The enum value and the name are
-one-way decisions accepted by the owner (Phase 20 context D-01).
+it and states in words that interrupts are available and hardware timing is
+unavailable; the hardware is unqualified. `vs_graphics_profile_get` reports
+`audio_available` 0, `interrupts_available` 1 and `hardware_timing_qualified` 0
+for profile 6; profiles 4 and 5 keep `interrupts_available` 0. Audio entry
+points refuse it exactly as they refuse profile 4, and `vs_audio_capability`
+reports unavailable. The enum value and the name are one-way decisions accepted
+by the owner (Phase 20 context D-01).
 
 The Phase 20 qualification record documents a dated historical observation,
 made before Phase 21 execution changes, in which profile 6 classified every
@@ -866,9 +867,10 @@ Each attempted instruction or exception entry consumes one synthetic
 dispatch tick. This number is a project accounting unit, not an SH-2 cycle or
 Saturn timing claim. A refused fetch, data access, alignment, exception-stack
 or vector access is reported as one typed terminal guest fault; address-error
-exception delivery is outside this profile. The internal interrupt seam is
-test-injected only: production interrupt sources, guest wake/resume and public
-interrupt availability remain unavailable.
+exception delivery is outside this profile. The internal interrupt seam remains
+test-injected only: production interrupt sources, guest wake/resume and
+production delivery remain unavailable, while profile 6 reports
+`interrupts_available` 1 for the modeled synthetic sources.
 
 ### Profile 6 byte read-modify-write boundary
 
@@ -906,10 +908,43 @@ with AppKit and native tests disabled and automatic fixtures excluded. They do
 not establish native behavior, hardware accuracy, timing, retail compatibility
 or a complete Saturn instruction implementation.
 
+### Profile 6 synthetic raster and SCU registers (Phase 24)
+
+The profile-6 SCU window is cache-through only: `0x25FE0090` (T0C),
+`0x25FE0098` (T1MD), `0x25FE00A0` (IMS) and `0x25FE00A4` (IST). Guest access is
+longword-only and 4-byte aligned. IST is read-only; IMS is write-only and stages
+its value until the next synthetic tick applies it as `ist &= ims`. T0C keeps
+10 bits and T1MD stores the longword (bit 0 is TENB). A wrong width or
+alignment, an unadmitted offset, an IST write and an IMS value that changes the
+unimplemented bits return typed faults and commit nothing. The `0x05FE....`
+alias is not admitted.
+
+The synthetic raster is 263 lines of 1,024 ticks (269,312 ticks per frame) with
+H-Blank at line tick 768, V-Blank-IN at line 224 and V-Blank-OUT at the boundary
+after anchor line 262. Timer 0 clears at V-Blank-OUT, increments at each H-Blank
+before the compare, and fires only at the literal T0C ticks. The TVSTAT shadow
+at VDP2 offset `0x004` is guest word-readable (for example `0x25F80004`); a
+longword read stays refused and a guest write stays refused.
+
+Two public queries expose the model without advancing it. `vs_raster_profile_info`
+reports the raster constants, the synthetic time policy, the `0x1F` not-modelled
+mask and `hardware_timing_qualified` 0. `vs_interrupt_work_info` reports the four
+modeled sources' raised and accepted counts, the sleep-tick counter and the last
+line/tick. Both refuse profiles other than 6 with `VS_UNSUPPORTED` and a null
+argument with `VS_INVALID_ARGUMENT`, leaving the output unchanged.
+
+IMS resets to `0x0000BFFF` (the four modeled sources masked); IST resets to 0.
+A masked source stays pending while masked, an IMS write clears newly enabled
+sources' pending bits at the next tick, and acceptance clears exactly the taken
+bit. These are software-model predicates for the four synthetic sources; they do
+not establish Saturn interrupt timing or production delivery, which remain
+Phase 25-26 work.
+
 ### Profile 6 CPU model defaults
 
-Profile 6's software CPU model initializes SR, GBR, VBR, MACH, MACL and PR to
-zero on reset and successful direct load. Reset keeps its existing zero PC and
+Profile 6's software CPU model initializes GBR, VBR, MACH, MACL and PR to zero
+on reset and successful direct load, and sets SR to `0x000000F0` (I=15, S=0,
+T=0) so the interrupt mask is fully set. Reset keeps its existing zero PC and
 R15; direct load sets PC to the requested entry and R15 to `0x06100000`. These
 defaults describe this provisional software model and do not claim reset values
 measured from Saturn hardware.

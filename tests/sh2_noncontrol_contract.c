@@ -1810,7 +1810,7 @@ static void sh2nc_seed_special_registers(vs_cpu *cpu)
 
 static int sh2nc_check_special_registers(const char *label, const vs_cpu *cpu, int expect_zero)
 {
-    const uint32_t sr = expect_zero ? UINT32_C(0) : UINT32_C(0x000003f3);
+    const uint32_t sr = expect_zero ? UINT32_C(0x000000f0) : UINT32_C(0x000003f3);
     const uint32_t gbr = expect_zero ? UINT32_C(0) : UINT32_C(0x06001000);
     const uint32_t vbr = expect_zero ? UINT32_C(0) : UINT32_C(0x06002000);
     const uint32_t mach = expect_zero ? UINT32_C(0) : UINT32_C(0x13579bdf);
@@ -3100,8 +3100,8 @@ static int sh2nc_run_interrupt_entry(void)
         !sh2nc_equal_u32("injected interrupt entry", "no dispatch during entry",
                          cpu->registers[0], UINT32_C(0xdeadbeef)) ||
         vs_graphics_profile_get(VS_PROFILE_DIRECT_LOAD_SH2, &profile) != VS_OK ||
-        !sh2nc_equal_u32("injected interrupt entry", "public availability remains zero",
-                         profile.interrupts_available, UINT32_C(0))) {
+        !sh2nc_equal_u32("injected interrupt entry", "public availability now one",
+                         profile.interrupts_available, UINT32_C(1))) {
         goto done;
     }
     if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||

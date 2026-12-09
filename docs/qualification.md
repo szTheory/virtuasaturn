@@ -1620,13 +1620,14 @@ evidence remains bound to its historical v1.3 source. The records are
 
 ### New owners
 
-The headless allowlist now has 43 entries and the native set has 7. The Phase 23
-additions are `profile6_contract`, `profile6_runner_contract` and
-`profile6_guest_proof`, pinned by the 43-entry qualification invariant and the
-`vs_build_tree` lock group. `profile6_runner_contract` and `profile6_guest_proof`
-remain headless-only by their own cache rules; the accepted review residual
-WR-01 records that the canonical `--native` set cannot pass while those rules
-stand, which is not a headless blocker.
+The headless allowlist now has 44 entries and the native set has 7. The Phase 23
+additions are `profile6_runner_contract` and `profile6_guest_proof`, pinned by
+the `vs_build_tree` lock group. `profile6_contract` is a Phase 20 registration
+(`CMakeLists.txt`, 10 s timeout) without the `vs_build_tree` lock, and the
+44-entry qualification invariant covers the current set. `profile6_runner_contract`
+and `profile6_guest_proof` remain headless-only by their own cache rules; the
+accepted review residual WR-01 records that the canonical `--native` set cannot
+pass while those rules stand, which is not a headless blocker.
 
 ### Observed software behavior
 
@@ -1673,7 +1674,8 @@ The 94-tick tracer is clock-resolution dominated and is labelled
 ### Check time, sizes and installed cost
 
 The frozen plain headless gate passed 43/43 in 6.039 s wall (CTest 4.852 s,
-configure 0.253 s, build 0.895 s) at load 3.17 → 3.39, CTest parallel 4. The
+configure 0.253 s, build 0.895 s) at load 3.17 → 3.39, CTest parallel 4. That
+43/43 observation is historical (Phase 23); the current count is 44. The
 focused sanitizer selection passed 8/8 in 7.18 s under the OFF/OFF cache with
 halting sanitizers. The installed `--no-native` routes passed in 5.967 s (plain)
 and 16.434 s (sanitize) of the 40 s limit, both below the 36 s owner trigger.
@@ -1711,3 +1713,105 @@ These remain unobserved, and no claim is made for them:
 No owner UAT is needed for the software predicates observed here. Native
 authority is not granted; a delegated or unclear answer would keep the
 qualification headless-only. The phase boundary stays at v1.4.
+
+## Phase 24 synthetic raster and SCU register delta
+
+This additive delta records Phase 24 (raster and SCU registers). Every
+observation below is a headless software predicate on the current working tree;
+no native, canonical or hardware evidence is claimed. Profile 6 keeps the
+one-way name `direct-load-sh2-provisional` and now reports
+`interrupts_available` 1 with `hardware_timing_qualified` 0. Its machine string
+reads "interrupts available; hardware timing unavailable", and a reset or
+successful direct load sets SR to `0x000000F0` (I=15) so the mask is fully set
+until guest code lowers it. Profiles 1-5 are unchanged.
+
+### New owners and counts
+
+The headless allowlist has 44 entries and the native set has 7.
+`scu_raster_contract` is the Phase 24 addition: a white-box contract registered
+with a 10 s timeout and no `vs_build_tree` lock, like `profile6_contract`. The
+44-entry qualification invariant covers the current set.
+
+### Observed software behavior
+
+- **Synthetic raster and Timer 0 (TIM-02/TIM-03).** A 269,312-tick frame of 263
+  lines at 1,024 ticks per line, H-Blank at line tick 768, V-Blank-IN at line
+  224 and V-Blank-OUT at the phase-0 boundary after anchor line 262. Timer 0
+  clears at V-Blank-OUT, increments at each H-Blank before the compare, and
+  fires IST bit 3 only at the literal T0C 0/1/2/224/225/263 ticks; 264-1023 and
+  `TENB=0` never fire.
+- **SCU register window (SCU-01).** Only `0x25FE0090` (T0C), `0x25FE0098`
+  (T1MD), `0x25FE00A0` (IMS) and `0x25FE00A4` (IST) are admitted, longword-only
+  and 4-byte aligned. IST is read-only; IMS is write-only and stages its value.
+  Wrong width, misalignment, an unadmitted offset and the unimplemented IMS bit
+  pattern return typed faults and commit nothing.
+- **Public queries (TIM-01).** `vs_raster_profile_info` reports the literal
+  raster constants, the synthetic time policy, the `0x1F` not-modelled mask and
+  `hardware_timing_qualified` 0. `vs_interrupt_work_info` reports the raised and
+  accepted source counters and the last line/tick. Both refuse non-profile-6 and
+  null arguments without changing caller storage.
+- **TVSTAT read.** The VDP2 offset `0x004` shadow is guest word-readable for
+  profile 6; a longword read is still refused. The one-tick DISP=0 word is
+  `0x000A`.
+- **Mask-change clear (SCU-02).** An IMS write also writes IST as `ist &= ims` at
+  the next tick: a newly enabled source's pending bit clears and a masked
+  source's bit is maintained. A refused IMS write commits nothing.
+- **Acceptance-clear-one (SCU-02).** `vs_scu_accept` clears exactly the taken
+  IST bit and increments that source's accepted count; a simultaneously pending
+  source remains pending. It is reached from the private test-injected seam and
+  is not called by the tick loop.
+- **Same-tick order and IMS boundary (SCU-03).** With T0C=1 and TENB=1, tick 768
+  sets both the H-Blank and Timer 0 bits with `timer0_counter == 1`, while tick
+  767 sets neither. An IMS guest write leaves `ims` at its prior value and
+  `ims_pending` set until the next `vs_scu_tick` applies it.
+
+### Folded debt
+
+- **W5 (corrected).** The Phase 23 "New owners" sentence wrongly listed
+  `profile6_contract` as a Phase 23 `vs_build_tree` addition. Only
+  `profile6_runner_contract` and `profile6_guest_proof` are Phase 23 additions in
+  `vs_build_tree`; `profile6_contract` is a Phase 20 registration without the
+  lock. The corrected sentence is above.
+- **W6 (stale aggregate removed).** `build/headless-sanitize/headless-evidence.json`
+  was a stale Phase 22 failing aggregate record (12,214 bytes, 2026-12-05), not
+  current evidence. It was renamed to `headless-evidence.phase22-stale.json`;
+  the fresh focused sanitizer observation remains the `LastTest.log` 8/8 result.
+- **W7 (dated correction).** The archived
+  [23-02 summary](../.planning/milestones/v1.4-phases/23-proof-and-qualification/23-02-SUMMARY.md)
+  records the historical plain-runner digest `45d39b70…3d066a`; the retained
+  proof report records the current runner `536140a9…`. A dated correction note
+  was appended to that summary without rewriting the historical line.
+- **W4** stays deferred to Phase 27; **WR-01** keeps its existing native-authority
+  trigger. Only W5/W6/W7 fold in Phase 24.
+
+### Phase 24 cost row
+
+| Mode | Result | Selected tests | Total wall | CTest wall | Configure / build | Host load before → after | Parallel |
+| ---- | ------ | -------------- | ---------- | ---------- | ----------------- | ------------------------ | -------- |
+| `./scripts/check.sh --headless` | pass, non-canonical | 44 | 25.307 s | 22.990 s | 0.445 / 1.793 s | 33.27 → 27.46 | 1 |
+
+Each mode ran once, in the foreground, on 18 CPUs. The record is
+`build/headless/headless-evidence.json`; the host load was above the CPU count,
+so the serial argv was selected by incidental load. The slowest test was
+`original_graphics_game_contract` at 4.84 s. Not run, by name:
+`appkit_audio_smoke`, `appkit_background_smoke`, `installed_audio_contract`,
+`installed_consumer`, `installed_copy_contract`, `installed_graphics_contract`
+and `original_game_contract`. The 300 s headless deadline, 58 s canonical
+deadline, installed-route bounds, copy caps and tick caps are unchanged. No
+bound was raised.
+
+### Unobserved
+
+These remain unobserved, and no claim is made for them:
+
+- Saturn hardware timing, the TVSTAT latch timing and mid-frame IMS/T0C changes;
+- production guest interrupt acceptance, vector selection, stacked exception
+  frames, inhibit/slot delivery rules, RTE resume and SLEEP wake (Phases 25-26);
+- native and AppKit behavior, including the installed consumer route that Phase
+  24 only updates at source level;
+- canonical evidence, which stays bound to its historical v1.3 source;
+- behavior under other host loads and on other hosts.
+
+The public `interrupts_available` 1 is a capability statement for the modeled
+synthetic sources; it is not evidence of hardware interrupt behavior. The seam
+remains test-injected.
