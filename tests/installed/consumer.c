@@ -398,18 +398,21 @@ static int profile6_state(void)
     CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2,&m)==VS_OK);
     for(size_t i=0;i<sizeof guest/sizeof guest[0];++i) put16(image+2*i,guest[i]);
     CHECK(vs_instance_load_direct(m,image,sizeof image,base,base)==VS_OK);
+    memset(&r,0xa5,sizeof r);
     CHECK(vs_instance_advance(m,3,&r)==VS_OK && r.consumed_ticks==3 &&
           r.stop_reason==VS_ADVANCE_STOP_BUDGET_EXHAUSTED && r.fault_kind==VS_GUEST_FAULT_NONE);
     memset(&branch,0xa5,sizeof branch);
     CHECK(vs_instance_get_cpu_state(m,&branch)==VS_OK);
     CHECK(branch.registers[0]==0x12 && branch.registers[1]==0x34 && branch.pc==base+6 &&
           branch.delay_pending==1 && branch.delay_target==base+10);
+    memset(&r,0xa5,sizeof r);
     CHECK(vs_instance_advance(m,1,&r)==VS_OK && r.consumed_ticks==1 && r.total_ticks==4 &&
           r.stop_reason==VS_ADVANCE_STOP_BUDGET_EXHAUSTED && r.fault_kind==VS_GUEST_FAULT_NONE);
     memset(&slot,0xa5,sizeof slot);
     CHECK(vs_instance_get_cpu_state(m,&slot)==VS_OK);
     CHECK(slot.registers[1]==0x35 && slot.pc==base+10 &&
           slot.delay_pending==0 && slot.delay_target==0);
+    memset(&r,0xa5,sizeof r);
     CHECK(vs_instance_advance(m,8,&r)==VS_OK && r.consumed_ticks==1 && r.total_ticks==5 &&
           r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT && r.fault_kind==VS_GUEST_FAULT_NONE);
     memset(&final,0xa5,sizeof final);

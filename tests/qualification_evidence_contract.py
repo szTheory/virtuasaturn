@@ -1341,9 +1341,15 @@ class Profile6PublicEvidence(unittest.TestCase):
     """Synthetic validator controls for the relocated profile-6 observation (PRF-02, T-23-08).
     Pure records only: no child, install, configure or native path is invoked."""
     identities={"header_sha256":"1"*64,"archive_sha256":"2"*64}
+    # Independently authored literal record, so a change to the validator's own expectation
+    # cannot silently satisfy both sides. The guest runs at 0x06004000.
+    valid=dict(schema_version=1,component="profile6-public-state",status="pass",
+        pending=dict(pc=0x06004006,r0=0x12,target=0x0600400a,delay_pending=1),
+        slot=dict(r1=0x35,pc=0x0600400a,delay_pending=0),
+        final=dict(stop="waiting_for_interrupt",ticks=5,r1=0x35,r2=0,stack=0x06100000))
 
     def record(self):
-        return copy.deepcopy(installed.profile6_public_expected())
+        return copy.deepcopy(self.valid)
 
     def code(self,record,identities=None):
         with self.assertRaises(ValueError) as caught:
@@ -1351,6 +1357,7 @@ class Profile6PublicEvidence(unittest.TestCase):
         return str(caught.exception)
 
     def test_valid_record_binds_the_harness_identities(self):
+        self.assertEqual(installed.profile6_public_expected(),self.valid)
         record=self.record()
         bound=installed.validate_profile6_public(record,self.identities)
         self.assertEqual(bound,{**record,"identities":self.identities})
@@ -1385,14 +1392,18 @@ class Profile6PublicEvidence(unittest.TestCase):
                 self.assertEqual(self.code(self.record(),identities),"evidence_profile6_public_identity")
 
     def test_headless_only_and_canonical_format_unchanged(self):
-        # The observation is produced only on the no-native route; the canonical output names and
-        # the canonical validator's required format are unchanged and never require this key.
-        source=inspect.getsource(installed.main)
-        lines=source.splitlines()
-        run=next(i for i,line in enumerate(lines) if 'run("profile6_state"' in line)
-        guard=max(i for i,line in enumerate(lines[:run]) if line.strip()=="if args.no_native:")
-        self.assertGreater(len(lines[run])-len(lines[run].lstrip()),
-                           len(lines[guard])-len(lines[guard].lstrip()))
+        # The launch is a statement inside the `if args.no_native:` body (AST ancestry), not just
+        # nearby indented text. The canonical names and validator never require the new key.
+        tree=ast.parse(inspect.getsource(installed.main))
+        guards=[node for node in ast.walk(tree) if isinstance(node,ast.If) and
+                isinstance(node.test,ast.Attribute) and node.test.attr=="no_native" and
+                isinstance(node.test.value,ast.Name) and node.test.value.id=="args"]
+        launches=[[node for node in ast.walk(ast.Module(body=guard.body,type_ignores=[]))
+                   if isinstance(node,ast.Call) and isinstance(node.func,ast.Name) and
+                   node.func.id=="run" and node.args and isinstance(node.args[0],ast.Constant) and
+                   node.args[0].value=="profile6_state"] for guard in guards]
+        counts=[len(found) for found in launches]
+        self.assertEqual((sum(counts),counts.count(1)),(1,1))
         self.assertNotIn("profile6_public",inspect.getsource(installed.route_outputs))
         self.assertNotIn("profile6_public",inspect.getsource(installed.validate_evidence))
         self.assertEqual(tuple(installed.route_outputs(True,False)[k] for k in
