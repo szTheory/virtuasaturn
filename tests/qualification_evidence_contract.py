@@ -46,7 +46,7 @@ ARGS=parser.parse_args() if __name__=="__main__" else None
 LOCK_GROUPS={
     "vs_build_tree":frozenset(("installed_consumer","installed_copy_contract","installed_graphics_contract",
         "original_game_contract","appkit_background_smoke","qualification_evidence_contract",
-        "installed_audio_contract","profile6_runner_contract")),
+        "installed_audio_contract","profile6_runner_contract","profile6_guest_proof")),
     "vs_sh2_tracer":frozenset(("direct_load_assembled","sh2_tracer_fixture_contract","headless_tracer_record")),
     "vs_appkit_process":frozenset(("installed_consumer","appkit_audio_smoke")),
 }
@@ -850,8 +850,9 @@ class HeadlessGate(unittest.TestCase):
         return str(caught.exception)
 
     def test_invariants_on_the_real_sets(self):
-        self.assertEqual(len(HEADLESS),42)
-        self.assertTrue({"sanitizer_halt_contract","appkit_audio_runner_self_test","profile6_runner_contract"}<=HEADLESS)
+        self.assertEqual(len(HEADLESS),43)
+        self.assertTrue({"sanitizer_halt_contract","appkit_audio_runner_self_test","profile6_runner_contract",
+                         "profile6_guest_proof"}<=HEADLESS)
         self.assertTrue(HEADLESS.isdisjoint(NATIVE))
         self.assertEqual(set(HEADLESS)|set(NATIVE),set(REQUIRED))
         check_selection_sets(REQUIRED,HEADLESS,NATIVE)

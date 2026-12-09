@@ -85,6 +85,46 @@ a literal (the assembler refuses `bsr` to an undefined symbol).
 files; command-line overrides are refused so those modes cannot replace the
 toolchain pins with a file from the build tree.
 
+## Profile-6 guest proof
+
+The fixture-free `profile6_guest_proof` CTest runs
+`scripts/build_sh2_kernels.py --verify-profile6-proof --public-runner` against
+the public `virtuasaturn-sh2-run` target. The tool admits only that executable
+from `build/headless/` or `build/headless-sanitize/`, with both AppKit and native
+test cache switches positively OFF. It builds two copies of the original
+big-endian assembly guest in separate build-owned directories, checks the ELF
+entry, sections, fixed source-layout symbols, vector table entries, equal image
+digests and the existing 4,096-byte image limit. The guest's literal exception
+words and expected labels are committed in
+`tests/fixtures/profile6-exception/expected.json` before any runner invocation.
+
+The guest executes TRAPA #32, the Phase 22 literal INVALID word `0x0000`, and a
+TRAPA #33 placed in the slot of a taken BRA. It records each handler marker,
+original stacked PC/SR, return marker, and a final marker at `0x06020000`. The
+expected vector and saved-PC rules cite the Renesas SH-2 manuals retained by
+Phase 22: [SH-2 SH7047 Group Hardware Manual, §§5.1.3 and 5.5–5.6](https://www.renesas.com/en/document/mah/sh-2-sh7047-group-hardware-manual?r=1054726)
+and [SH-1/SH-2/SH-DSP Software Manual, §6.1.69](https://www.renesas.com/en/document/mas/sh-1sh-2sh-dsp-software-manual?r=1054706).
+Vector 4 is `VBR+0x10`, vector 6 is `VBR+0x18`, TRAPA uses `VBR+4*imm`,
+and the software model records next-PC, faulting-PC and latched branch-target
+values for those three cases. It records the general-illegal PC before changing
+that frame value so RTE resumes at the following instruction. The manuals
+document the SH-2 CPU; this guest is a software-model check and is not Saturn
+hardware evidence.
+
+The same bounded public CLI then runs the existing independently authored
+`tests/kernels/noncontrol_results.c` image. The script checks its source and
+image against pinned provenance, compares all 17 guest words with a fresh
+halting-sanitizer host build and the existing committed host vector, and writes
+`profile6-proof.json` only after both positive paths and all three isolated
+negative controls pass. Those controls change one expected handler marker, one
+saved PC and one C result word; each must fail at its named comparison. The
+report records run identities, source/expectation/image digests, ticks, CPU
+fields, guest words and exact control outcomes. The proof uses a 200,000 tick
+request, a 68-byte result span, a shared seven-second child envelope, a
+ten-second CTest limit, and the `vs_build_tree` lock shared with the qualification
+validator. It observes only this public software route, not Saturn timing or
+hardware behavior.
+
 ## Exit 77 means incomplete, not pass
 
 A missing, wrong-version, relocated or digest-changed compiler or tool prints one

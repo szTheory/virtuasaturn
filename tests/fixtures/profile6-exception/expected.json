@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "guest_source": "tests/fixtures/profile6-exception/program.s",
+  "guest_source_sha256": "60a9fd6f021927ed8512ad857f49b5b68e37a96b560785fbc11dc0c98b700d91",
+  "source_references": {
+    "general_illegal_word": "Literal INVALID instruction word 0x0000 from the Phase 22 general-illegal and slot-illegal contract cases; the manual-derived instruction-format inventory classifies it as unassigned.",
+    "general_and_slot_vectors": "Renesas SH-2 SH7047 Group Hardware Manual Rev. 2.00, §5.1.3 Table 5.3; retained in Phase 22 context and research",
+    "exception_frames": "Renesas SH-2 SH7047 Group Hardware Manual Rev. 2.00, §§5.5–5.6; retained in Phase 22 context and research",
+    "trap_instruction": "Renesas SH-1/SH-2/SH-DSP Software Manual Rev. 5.00, §6.1.69; retained in Phase 22 research",
+    "hardware_manual_url": "https://www.renesas.com/en/document/mah/sh-2-sh7047-group-hardware-manual?r=1054726",
+    "software_manual_url": "https://www.renesas.com/en/document/mas/sh-1sh-2sh-dsp-software-manual?r=1054706",
+    "project_model": "Phase 22 D-07 maps manual pipeline-relative notation to current-instruction PC: TRAPA saves next PC, general illegal saves faulting PC, and slot-illegal saves the latched target. This is the software model, not Saturn hardware evidence."
+  },
+  "layout": {
+    "_start": "0x06004000",
+    "_trap_site": "0x0600401a",
+    "_trap_return": "0x0600401c",
+    "_general_fault": "0x06004022",
+    "_general_resume": "0x06004024",
+    "_slot_branch": "0x0600402a",
+    "_slot_bad_slot": "0x0600402c",
+    "_slot_fallthrough": "0x0600402e",
+    "_slot_target": "0x06004032",
+    "_after_sleep": "0x0600403e",
+    "__vector_base": "0x06004100",
+    "_trap_handler": "0x06004200",
+    "_general_illegal_handler": "0x06004240",
+    "_slot_illegal_handler": "0x06004280"
+  },
+  "word_order": [
+    "trap_handler", "trap_saved_pc", "trap_saved_sr", "trap_return",
+    "general_handler", "general_saved_pc", "general_saved_sr", "general_return",
+    "slot_handler", "slot_saved_pc", "slot_saved_sr", "slot_return",
+    "final_marker", "reserved_13", "reserved_14", "reserved_15", "reserved_16"
+  ],
+  "words": {
+    "trap_handler": "0x54524150",
+    "trap_saved_pc": "0x0600401c",
+    "trap_saved_sr": "0x000000f0",
+    "trap_return": "0x54525231",
+    "general_handler": "0x47454e49",
+    "general_saved_pc": "0x06004022",
+    "general_saved_sr": "0x000000f0",
+    "general_return": "0x47455231",
+    "slot_handler": "0x534c4f54",
+    "slot_saved_pc": "0x06004032",
+    "slot_saved_sr": "0x000000f0",
+    "slot_return": "0x534c5231",
+    "final_marker": "0x46494e31",
+    "reserved_13": "0x00000000",
+    "reserved_14": "0x00000000",
+    "reserved_15": "0x00000000",
+    "reserved_16": "0x00000000"
+  },
+  "final_cpu": {
+    "pc": "0x0600403e",
+    "sr": "0x000000f0",
+    "r15": "0x06100000",
+    "vbr": "0x06004100",
+    "delay_pending": 0,
+    "delay_target": 0
+  }
+}

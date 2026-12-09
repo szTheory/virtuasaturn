@@ -44,6 +44,7 @@ import re
 import selectors
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -67,6 +68,8 @@ DEFAULT_AS_WRAPPER_TARGET = ROOT / "build/research-sh2-gcc/tools/sh-elf-as"
 BINUTILS_ROOT = ROOT / "build/research-sh2-toolchain/work/sh-elf"
 DEFAULT_PROVENANCE = KERNEL_DIR / "provenance.json"
 DEFAULT_VECTORS = KERNEL_DIR / "expected-vectors.json"
+PROFILE6_PROOF_SOURCE = ROOT / "tests/fixtures/profile6-exception/program.s"
+PROFILE6_PROOF_EXPECTED = ROOT / "tests/fixtures/profile6-exception/expected.json"
 
 KERNELS = ("arith_logic", "shifts_rotates", "multiply_divide", "narrow_memory",
            "compare_test", "call_chain", "dense_switch")
@@ -248,6 +251,10 @@ CLASSIFICATION_STATEMENT = (
 )
 # Runner trees admitted in production (relative to the project root).
 RUNNER_PATHS = ("build/headless/kernel_runner", "build/headless-sanitize/kernel_runner")
+PROFILE6_PUBLIC_RUNNER_PATHS = (
+    "build/headless/virtuasaturn-sh2-run",
+    "build/headless-sanitize/virtuasaturn-sh2-run",
+)
 REJECTED_TREE_MARKERS = ("build/native/", "build/sanitize/")
 HEADLESS_CACHE_OFF = ("VS_ENABLE_APPKIT:BOOL=OFF", "VS_ENABLE_NATIVE_TESTS:BOOL=OFF")
 RUNNER_KEYS = ("profile", "load_status", "stop_reason", "fault_kind", "fault_pc", "fault_opcode",
@@ -277,6 +284,26 @@ HOST_FLAGS = ["-std=c17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
 MAX_WORKERS = 4
 IMAGE_LINKER_MAX_BYTES = 65536
 EXPECTED_SECTIONS = frozenset({".text", ".rodata"})
+PROFILE6_PROOF_TICK_LIMIT = 200000
+PROFILE6_PROOF_RESULT_ADDRESS = 0x06020000
+PROFILE6_PROOF_RESULT_WORDS = 17
+PROFILE6_PROOF_RESULT_BYTES = PROFILE6_PROOF_RESULT_WORDS * 4
+PROFILE6_PROOF_CHILD_SECONDS = 7.0
+PROFILE6_PROOF_WORD_ORDER = (
+    "trap_handler", "trap_saved_pc", "trap_saved_sr", "trap_return",
+    "general_handler", "general_saved_pc", "general_saved_sr", "general_return",
+    "slot_handler", "slot_saved_pc", "slot_saved_sr", "slot_return",
+    "final_marker", "reserved_13", "reserved_14", "reserved_15", "reserved_16",
+)
+PROFILE6_PROOF_SYMBOLS = (
+    "_start", "_trap_site", "_trap_return", "_general_fault", "_general_resume",
+    "_slot_branch", "_slot_bad_slot", "_slot_fallthrough", "_slot_target", "_after_sleep",
+    "__vector_base", "_trap_handler", "_general_illegal_handler", "_slot_illegal_handler",
+)
+PROFILE6_PROOF_SOURCE_REFERENCE_KEYS = frozenset((
+    "general_illegal_word", "general_and_slot_vectors", "exception_frames", "trap_instruction",
+    "hardware_manual_url", "software_manual_url", "project_model",
+))
 
 
 def host_flags(optimization: str) -> list[str]:
@@ -1066,6 +1093,50 @@ def require_runner_path(path: str | Path) -> Path:
     return (candidate if candidate.is_absolute() else ROOT / candidate).resolve(strict=True)
 
 
+def profile6_public_runner_path_allowed(path: str | Path) -> bool:
+    """Only admit the built developer CLI in one of the two headless build trees."""
+    if ROOT.is_symlink() or not ROOT.is_dir():
+        return False
+    base = ROOT.resolve()
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        candidate = base / candidate
+    if ".." in candidate.parts:
+        return False
+    try:
+        lexical = Path(os.path.abspath(candidate))
+        relative_input = lexical.relative_to(base)
+        current = base
+        for part in relative_input.parts:
+            current = current / part
+            if current.is_symlink():
+                return False
+        resolved = candidate.resolve(strict=True)
+        info = resolved.stat()
+        relative = resolved.relative_to(base).as_posix()
+    except (OSError, RuntimeError, ValueError):
+        return False
+    if not stat.S_ISREG(info.st_mode) or not os.access(resolved, os.X_OK) or \
+            relative not in PROFILE6_PUBLIC_RUNNER_PATHS:
+        return False
+    cache = resolved.parent / "CMakeCache.txt"
+    if cache.is_symlink() or not cache.is_file():
+        return False
+    try:
+        cache_text = read_bounded(cache, CACHE_BYTE_LIMIT).decode("utf-8", errors="replace")
+    except Failure:
+        return False
+    return all(re.findall(r"(?m)^%s:BOOL=(ON|OFF)$" % setting.split(":", 1)[0], cache_text) == ["OFF"]
+               for setting in HEADLESS_CACHE_OFF)
+
+
+def require_profile6_public_runner_path(path: str | Path) -> Path:
+    if not profile6_public_runner_path_allowed(path):
+        raise ValueError("profile6_proof_runner_path")
+    candidate = Path(path)
+    return (candidate if candidate.is_absolute() else ROOT / candidate).resolve(strict=True)
+
+
 def semantic_runner_path_allowed(path: str | Path, runner_path: str | Path,
                                  root: Path | None = None) -> bool:
     """Admit only the contract executable beside the already-approved kernel runner."""
@@ -1177,6 +1248,143 @@ def publish_coverage_report(target: Path, report: dict[str, object]) -> None:
         raise Failure("kernel_coverage_report_write") from error
 
 
+def clear_profile6_proof_report(output: Path) -> Path:
+    target = safe_build_leaf(output / "profile6-proof.json")
+    if target.is_symlink():
+        raise Failure("profile6_proof_report_path")
+    if target.exists():
+        if not target.is_file():
+            raise Failure("profile6_proof_report_path")
+        target.unlink()
+    return target
+
+
+def publish_profile6_proof_report(target: Path, report: dict[str, object]) -> None:
+    payload = (json.dumps(report, indent=2, sort_keys=True) + "\n").encode("ascii")
+    if len(payload) > RUNNER_LINE_LIMIT or target.is_symlink() or target.exists() or \
+            not hasattr(os, "O_NOFOLLOW"):
+        raise Failure("profile6_proof_report_path")
+    try:
+        descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+    except OSError as error:
+        target.unlink(missing_ok=True)
+        raise Failure("profile6_proof_report_write") from error
+
+
+def validate_profile6_public_result(result: object) -> dict[str, object]:
+    """Check the exact bounded public CLI result contract used by both original guests."""
+    if not isinstance(result, dict) or set(result) != {
+            "schema_version", "profile", "ticks_requested", "ticks_consumed", "instructions",
+            "stop_reason", "fault", "cpu", "memory"}:
+        raise ValueError("profile6_proof_result_schema")
+    for field in ("schema_version", "profile", "ticks_requested", "ticks_consumed", "instructions"):
+        if not _is_int(result[field]):
+            raise ValueError("profile6_proof_result_integer:" + field)
+    if result["schema_version"] != 1 or result["profile"] != RECORD_PROFILE:
+        raise ValueError("profile6_proof_result_identity")
+    if result["ticks_requested"] != PROFILE6_PROOF_TICK_LIMIT or \
+            not 0 < result["ticks_consumed"] <= PROFILE6_PROOF_TICK_LIMIT or \
+            not 0 < result["instructions"] <= PROFILE6_PROOF_TICK_LIMIT:
+        raise ValueError("profile6_proof_result_ticks")
+    if result["stop_reason"] != "waiting_for_interrupt":
+        raise ValueError("profile6_proof_result_stop")
+    fault = result["fault"]
+    if not isinstance(fault, dict) or set(fault) != {"kind", "pc", "opcode", "address"} or \
+            not _is_int(fault["kind"]) or fault["kind"] != 0 or \
+            any(fault[field] is not None for field in ("pc", "opcode", "address")):
+        raise ValueError("profile6_proof_result_fault")
+    cpu = result["cpu"]
+    if not isinstance(cpu, dict) or set(cpu) != {
+            "registers", "pc", "pr", "sr", "gbr", "vbr", "mach", "macl",
+            "delay_pending", "delay_target"}:
+        raise ValueError("profile6_proof_result_cpu_schema")
+    registers = cpu["registers"]
+    if not isinstance(registers, list) or len(registers) != 16 or \
+            any(not _is_int(value) for value in registers):
+        raise ValueError("profile6_proof_result_registers")
+    if any(not _is_int(cpu[field]) for field in (
+            "pc", "pr", "sr", "gbr", "vbr", "mach", "macl", "delay_pending", "delay_target")):
+        raise ValueError("profile6_proof_result_cpu_fields")
+    memory = result["memory"]
+    if not isinstance(memory, dict) or set(memory) != {"address", "length", "bytes"} or \
+            not _is_int(memory["address"]) or not _is_int(memory["length"]) or \
+            memory["address"] != PROFILE6_PROOF_RESULT_ADDRESS or \
+            memory["length"] != PROFILE6_PROOF_RESULT_WORDS * 4 or \
+            not isinstance(memory["bytes"], str) or \
+            re.fullmatch(r"[0-9a-f]{%d}" % (PROFILE6_PROOF_RESULT_BYTES * 2), memory["bytes"]) is None:
+        raise ValueError("profile6_proof_result_memory")
+    return result
+
+
+def profile6_memory_words(result: dict[str, object]) -> list[int]:
+    validated = validate_profile6_public_result(result)
+    memory = validated["memory"]
+    assert isinstance(memory, dict)
+    raw = bytes.fromhex(str(memory["bytes"]))
+    return list(struct.unpack(">" + "I" * PROFILE6_PROOF_RESULT_WORDS, raw))
+
+
+def check_profile6_assembly_result(result: object, expected: dict[str, object]) -> list[int]:
+    validated = validate_profile6_public_result(result)
+    observed = profile6_memory_words(validated)
+    expected_words = expected.get("words")
+    if not isinstance(expected_words, dict):
+        raise ValueError("profile6_proof_words_malformed")
+    for index, label in enumerate(PROFILE6_PROOF_WORD_ORDER):
+        wanted = profile6_hex(expected_words.get(label), "profile6_proof_words_malformed")
+        if observed[index] != wanted:
+            raise ValueError("profile6_proof_assembly_word:" + label)
+    expected_cpu = expected.get("final_cpu")
+    cpu = validated["cpu"]
+    assert isinstance(expected_cpu, dict) and isinstance(cpu, dict)
+    actual_fields = {"pc": cpu["pc"], "sr": cpu["sr"], "r15": cpu["registers"][15],
+                     "vbr": cpu["vbr"], "delay_pending": cpu["delay_pending"],
+                     "delay_target": cpu["delay_target"]}
+    for name, actual in actual_fields.items():
+        wanted = profile6_hex(expected_cpu[name], "profile6_proof_cpu_expectation_malformed") \
+            if name in ("pc", "sr", "r15", "vbr") else expected_cpu[name]
+        if actual != wanted:
+            raise ValueError("profile6_proof_cpu_field:" + name)
+    return observed
+
+
+def check_profile6_c_result(result: object, expected_words: object) -> list[str]:
+    validated = validate_profile6_public_result(result)
+    if not isinstance(expected_words, list) or len(expected_words) != PROFILE6_PROOF_RESULT_WORDS or \
+            any(not isinstance(word, str) or re.fullmatch(r"[0-9a-f]{8}", word) is None
+                for word in expected_words):
+        raise ValueError("profile6_proof_c_expectation_malformed")
+    actual = [format(value, "08x") for value in profile6_memory_words(validated)]
+    for index, (observed, wanted) in enumerate(zip(actual, expected_words)):
+        if observed != wanted:
+            raise ValueError("profile6_proof_c_word:" + str(index))
+    return actual
+
+
+def profile6_public_run_identity(name: str, runner_sha256: str, image_sha256: str) -> str:
+    identity = {"guest": name, "runner_sha256": runner_sha256, "image_sha256": image_sha256,
+                "load_address": IMAGE_BASE, "ticks": PROFILE6_PROOF_TICK_LIMIT,
+                "memory_address": PROFILE6_PROOF_RESULT_ADDRESS,
+                "memory_length": PROFILE6_PROOF_RESULT_BYTES}
+    canonical = json.dumps(identity, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canonical.encode("ascii")).hexdigest()
+
+
+def start_profile6_public_runner(runner: Path, image: Path) -> dict[str, object]:
+    argv = [str(runner), "--image", str(image), "--ticks", str(PROFILE6_PROOF_TICK_LIMIT),
+            "--memory", "0x06020000:68"]
+    status, stdout, stderr = run_child(argv, "profile6_public_runner", timeout=PROFILE6_PROOF_CHILD_SECONDS)
+    if status != 0 or stderr:
+        raise Failure("profile6_proof_runner_exit")
+    try:
+        return validate_profile6_public_result(parse_json_line(stdout, "profile6_proof_runner_record"))
+    except ValueError as error:
+        raise Failure(str(error)) from error
+
+
 def compare_batch_and_trace(name: str, batch: dict[str, object], batch_status: int,
                             traced: dict[str, object], trace_status: int,
                             expected_words: object) -> list[int]:
@@ -1257,6 +1465,295 @@ def build_twice(kernel: str, output: Path, tools: Toolset) -> dict[str, object]:
     if first["image_sha256"] != repeat["image_sha256"]:
         raise Failure("image_not_reproducible:" + kernel)
     return first
+
+
+def profile6_hex(value: object, code: str) -> int:
+    if not isinstance(value, str) or re.fullmatch(r"0x[0-9a-f]{8}", value) is None:
+        raise Failure(code)
+    return int(value, 16)
+
+
+def load_profile6_proof_expectations() -> dict[str, object]:
+    """Load the fixed, independently authored exception words and source layout."""
+    expected = load_json(PROFILE6_PROOF_EXPECTED, "profile6_proof_expectations_unreadable")
+    required = {"schema_version", "guest_source", "guest_source_sha256", "source_references",
+                "layout", "word_order", "words", "final_cpu"}
+    if set(expected) != required or expected.get("schema_version") != 1 or \
+            expected.get("guest_source") != "tests/fixtures/profile6-exception/program.s":
+        raise Failure("profile6_proof_expectations_malformed")
+    digest = expected.get("guest_source_sha256")
+    if not isinstance(digest, str) or HEX64.fullmatch(digest) is None or \
+            source_digest(PROFILE6_PROOF_SOURCE) != digest:
+        raise Failure("profile6_proof_source_digest")
+    references = expected.get("source_references")
+    if not isinstance(references, dict) or set(references) != PROFILE6_PROOF_SOURCE_REFERENCE_KEYS or \
+            any(not isinstance(key, str) or not isinstance(value, str) or not value
+                for key, value in references.items()):
+        raise Failure("profile6_proof_source_references")
+    layout = expected.get("layout")
+    if not isinstance(layout, dict) or set(layout) != set(PROFILE6_PROOF_SYMBOLS):
+        raise Failure("profile6_proof_layout_malformed")
+    for name, value in layout.items():
+        profile6_hex(value, "profile6_proof_layout_malformed")
+    word_order = expected.get("word_order")
+    words = expected.get("words")
+    if word_order != list(PROFILE6_PROOF_WORD_ORDER) or not isinstance(words, dict) or \
+            set(words) != set(PROFILE6_PROOF_WORD_ORDER):
+        raise Failure("profile6_proof_words_malformed")
+    for value in words.values():
+        profile6_hex(value, "profile6_proof_words_malformed")
+    final_cpu = expected.get("final_cpu")
+    if not isinstance(final_cpu, dict) or set(final_cpu) != {
+            "pc", "sr", "r15", "vbr", "delay_pending", "delay_target"}:
+        raise Failure("profile6_proof_cpu_expectation_malformed")
+    for name in ("pc", "sr", "r15", "vbr"):
+        profile6_hex(final_cpu[name], "profile6_proof_cpu_expectation_malformed")
+    for name in ("delay_pending", "delay_target"):
+        if not _is_int(final_cpu[name]):
+            raise Failure("profile6_proof_cpu_expectation_malformed")
+    return expected
+
+
+def parse_profile6_elf_symbols(text: str) -> dict[str, int]:
+    symbols: dict[str, int] = {}
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) >= 5 and re.fullmatch(r"[0-9a-fA-F]+", fields[0]) and ".text" in fields:
+            name = fields[-1]
+            if name in PROFILE6_PROOF_SYMBOLS:
+                if name in symbols:
+                    raise Failure("profile6_proof_symbol_duplicate:" + name)
+                symbols[name] = int(fields[0], 16)
+    if set(symbols) != set(PROFILE6_PROOF_SYMBOLS):
+        raise Failure("profile6_proof_symbols_missing")
+    return symbols
+
+
+def check_profile6_vector_image(image: bytes, symbols: dict[str, int]) -> None:
+    """Check VBR's three entries against the corresponding linked handler symbols."""
+    vector_base = symbols["__vector_base"] - IMAGE_BASE
+    expected = ((0x10, "_general_illegal_handler"), (0x18, "_slot_illegal_handler"),
+                (0x80, "_trap_handler"))
+    for offset, handler in expected:
+        position = vector_base + offset
+        if position < 0 or position + 4 > len(image):
+            raise Failure("profile6_proof_vector_layout")
+        actual = struct.unpack_from(">I", image, position)[0]
+        if actual != symbols[handler]:
+            raise Failure("profile6_proof_vector_link_mismatch:" + handler)
+
+
+def build_profile6_assembly(output: Path, tools: Toolset,
+                            expected: dict[str, object]) -> dict[str, object]:
+    """Assemble and link the original guest without executing it."""
+    safe_build_directory(output)
+    object_path = safe_build_leaf(output / "profile6-exception.o")
+    elf_path = safe_build_leaf(output / "profile6-exception.elf")
+    image_path = safe_build_leaf(output / "profile6-exception.bin")
+    driver = [str(tools.paths["xgcc"]), "-B" + str(tools.gcc_root) + "/"]
+    run_tool(driver + ["-m2", "-mb", "-c", "tests/fixtures/profile6-exception/program.s",
+                       "-o", str(object_path)], "profile6_guest_assembler")
+    run_tool([str(tools.paths["ld-new"]), "-T", str(LINKER)] + LINK_FLAGS + [
+        "-o", str(elf_path), str(object_path)], "profile6_guest_linker")
+    run_tool([str(tools.paths["objcopy"]), "-O", "binary", str(elf_path), str(image_path)],
+             "profile6_guest_objcopy")
+    header = run_tool([str(tools.paths["objdump"]), "-f", str(elf_path)],
+                      "profile6_guest_objdump").decode("utf-8", "replace")
+    sections = run_tool([str(tools.paths["objdump"]), "-h", str(elf_path)],
+                        "profile6_guest_objdump").decode("utf-8", "replace")
+    symbol_text = run_tool([str(tools.paths["objdump"]), "-t", str(elf_path)],
+                           "profile6_guest_objdump").decode("utf-8", "replace")
+    if re.search(r"file format (\S+)", header) is None or \
+            re.search(r"file format (\S+)", header).group(1) != "elf32-sh":
+        raise Failure("profile6_proof_elf_not_big_endian_sh")
+    if re.search(r"architecture:\s+sh2\b", header) is None:
+        raise Failure("profile6_proof_elf_not_sh2")
+    if re.search(r"start address 0x0*" + format(IMAGE_BASE, "x") + r"\b", header) is None:
+        raise Failure("profile6_proof_elf_entry")
+    check_sections(parse_sections(sections))
+    symbols = parse_profile6_elf_symbols(symbol_text)
+    expected_layout = expected["layout"]
+    assert isinstance(expected_layout, dict)
+    for name, value in expected_layout.items():
+        if symbols[name] != profile6_hex(value, "profile6_proof_layout_malformed"):
+            raise Failure("profile6_proof_layout_mismatch:" + name)
+    data = read_bounded(image_path, IMAGE_LINKER_MAX_BYTES)
+    check_image_size(len(data))
+    check_profile6_vector_image(data, symbols)
+    return {"image_bytes": len(data), "image_sha256": sha256_bytes(data),
+            "image_path": image_path, "symbols": symbols}
+
+
+def build_profile6_assembly_twice(output: Path, tools: Toolset,
+                                  expected: dict[str, object]) -> dict[str, object]:
+    first = build_profile6_assembly(output / "assembly", tools, expected)
+    repeat = build_profile6_assembly(output / "assembly-repeat", tools, expected)
+    if first["image_sha256"] != repeat["image_sha256"] or \
+            first["image_bytes"] != repeat["image_bytes"]:
+        raise Failure("profile6_proof_image_not_reproducible")
+    return first
+
+
+def expect_profile6_negative_control(name: str, expected_reason: str, compare) -> dict[str, str]:
+    try:
+        compare()
+    except ValueError as error:
+        if str(error) != expected_reason:
+            raise Failure("profile6_proof_control_unrelated:" + name) from error
+        return {"status": "rejected", "reason": str(error)}
+    raise Failure("profile6_proof_control_accepted:" + name)
+
+
+def mode_profile6_proof(args: argparse.Namespace, output: Path) -> str:
+    """Prove the original assembly and C guests through the same public runner."""
+    global CHILD_WALL_DEADLINE
+    report_target = clear_profile6_proof_report(output)
+    provenance = load_json(DEFAULT_PROVENANCE, "provenance_unreadable")
+    vectors = load_json(DEFAULT_VECTORS, "vectors_unreadable")
+    expected = load_profile6_proof_expectations()
+    tools = admit(DEFAULT_GCC_ROOT, provenance)
+    host_cc = check_host_cc(args.host_cc)
+    try:
+        check_probe(output, host_cc)
+    except Failure as error:
+        raise Failure("profile6_proof_" + str(error)) from error
+
+    host_words_current = host_words("noncontrol_results", output / "host" / "noncontrol_results", host_cc)
+    vector_kernels = vectors.get("kernels")
+    if not isinstance(vector_kernels, dict):
+        raise Failure("vectors_unreadable")
+    c_vector = vector_kernels.get("noncontrol_results")
+    if not isinstance(c_vector, dict) or not check_vectors("noncontrol_results", host_words_current, vectors):
+        raise Failure("profile6_proof_c_vector_mismatch")
+    current_records = provenance.get("kernels")
+    c_provenance = current_records.get("noncontrol_results") if isinstance(current_records, dict) else None
+    c_source_sha = source_digest(ROOT / "tests/kernels/noncontrol_results.c")
+    if not isinstance(c_provenance, dict) or \
+            c_vector.get("source") != "tests/kernels/noncontrol_results.c" or \
+            c_provenance.get("source") != "tests/kernels/noncontrol_results.c" or \
+            c_vector.get("source_sha256") != c_source_sha or \
+            c_provenance.get("source_sha256") != c_source_sha:
+        raise Failure("profile6_proof_c_source_provenance")
+    c_image = build_twice("noncontrol_results", output / "compiled-c", tools)
+    if c_image["image_sha256"] != c_provenance.get("image_sha256") or \
+            c_image["image_bytes"] != c_provenance.get("image_bytes"):
+        raise Failure("profile6_proof_c_image_provenance")
+
+    assembly_image = build_profile6_assembly_twice(output, tools, expected)
+    runner = args.public_runner_path
+    runner_identity = measure(runner, "profile6_public_runner")
+    prior_deadline = CHILD_WALL_DEADLINE
+    CHILD_WALL_DEADLINE = time.monotonic() + PROFILE6_PROOF_CHILD_SECONDS
+    try:
+        assembly_result = start_profile6_public_runner(runner, Path(str(assembly_image["image_path"])))
+        c_result = start_profile6_public_runner(runner, Path(str(c_image["image_path"])))
+    finally:
+        CHILD_WALL_DEADLINE = prior_deadline
+    try:
+        assembly_words = check_profile6_assembly_result(assembly_result, expected)
+        c_guest_words = check_profile6_c_result(c_result, host_words_current)
+    except ValueError as error:
+        raise Failure(str(error)) from error
+
+    expected_words = expected["words"]
+    assert isinstance(expected_words, dict)
+    wrong_vector = dict(expected)
+    wrong_vector_words = dict(expected_words)
+    wrong_vector_words["trap_handler"] = "0x54524151"
+    wrong_vector["words"] = wrong_vector_words
+    wrong_vector_control = expect_profile6_negative_control(
+        "wrong_vector", "profile6_proof_assembly_word:trap_handler",
+        lambda: check_profile6_assembly_result(assembly_result, wrong_vector))
+
+    wrong_saved_pc = dict(expected)
+    wrong_pc_words = dict(expected_words)
+    wrong_pc_words["trap_saved_pc"] = "0x0600401e"
+    wrong_saved_pc["words"] = wrong_pc_words
+    wrong_pc_control = expect_profile6_negative_control(
+        "wrong_saved_pc", "profile6_proof_assembly_word:trap_saved_pc",
+        lambda: check_profile6_assembly_result(assembly_result, wrong_saved_pc))
+
+    changed_host_words = list(host_words_current)
+    changed_first = int(changed_host_words[4], 16) ^ 1
+    changed_host_words[4] = format(changed_first, "08x")
+    changed_result_control = expect_profile6_negative_control(
+        "altered_c_result", "profile6_proof_c_word:4",
+        lambda: check_profile6_c_result(c_result, changed_host_words))
+
+    # Fail closed if a corrupted control input reaches an unrelated comparator branch.
+    try:
+        expect_profile6_negative_control(
+            "reason_guard", "profile6_proof_assembly_word:trap_handler",
+            lambda: check_profile6_assembly_result({}, expected))
+    except Failure as error:
+        if str(error) != "profile6_proof_control_unrelated:reason_guard":
+            raise
+        reason_guard = {"status": "failed_closed", "reason": str(error)}
+    else:
+        raise Failure("profile6_proof_control_guard_failed")
+
+    runner_relative = runner.relative_to(ROOT).as_posix()
+    assembly_relative = Path(str(assembly_image["image_path"])).relative_to(ROOT).as_posix()
+    c_relative = Path(str(c_image["image_path"])).relative_to(ROOT).as_posix()
+    assembly_cpu = assembly_result["cpu"]
+    c_cpu = c_result["cpu"]
+    assert isinstance(assembly_cpu, dict) and isinstance(c_cpu, dict)
+    report = {
+        "schema_version": 1,
+        "component": "profile6_guest_proof",
+        "status": "pass",
+        "runner": {"path": runner_relative, "size_bytes": runner_identity["size_bytes"],
+                   "sha256": runner_identity["sha256"]},
+        "assembly": {
+            "source": "tests/fixtures/profile6-exception/program.s",
+            "source_sha256": expected["guest_source_sha256"],
+            "expectations": "tests/fixtures/profile6-exception/expected.json",
+            "expectations_sha256": source_digest(PROFILE6_PROOF_EXPECTED),
+            "image": assembly_relative, "image_bytes": assembly_image["image_bytes"],
+            "image_sha256": assembly_image["image_sha256"],
+            "symbol_layout": {name: format(value, "08x")
+                              for name, value in assembly_image["symbols"].items()},
+            "run": {
+                "identity": profile6_public_run_identity("assembly", str(runner_identity["sha256"]),
+                                                         str(assembly_image["image_sha256"])),
+                "ticks_requested": assembly_result["ticks_requested"],
+                "ticks_consumed": assembly_result["ticks_consumed"],
+                "instructions": assembly_result["instructions"],
+                "stop_reason": assembly_result["stop_reason"], "fault": assembly_result["fault"],
+                "profile": assembly_result["profile"],
+                "argv": ["--image", assembly_relative, "--ticks", str(PROFILE6_PROOF_TICK_LIMIT),
+                         "--memory", "0x06020000:68"],
+                "cpu": {"pc": assembly_cpu["pc"], "sr": assembly_cpu["sr"],
+                        "r15": assembly_cpu["registers"][15], "vbr": assembly_cpu["vbr"],
+                        "delay_pending": assembly_cpu["delay_pending"],
+                        "delay_target": assembly_cpu["delay_target"]},
+                "words": [format(value, "08x") for value in assembly_words],
+            },
+        },
+        "compiled_c": {
+            "source": "tests/kernels/noncontrol_results.c", "source_sha256": c_source_sha,
+            "image": c_relative, "image_bytes": c_image["image_bytes"],
+            "image_sha256": c_image["image_sha256"],
+            "host_words": host_words_current,
+            "run": {
+                "identity": profile6_public_run_identity("compiled-c", str(runner_identity["sha256"]),
+                                                         str(c_image["image_sha256"])),
+                "ticks_requested": c_result["ticks_requested"],
+                "ticks_consumed": c_result["ticks_consumed"],
+                "instructions": c_result["instructions"],
+                "stop_reason": c_result["stop_reason"], "fault": c_result["fault"],
+                "profile": c_result["profile"],
+                "argv": ["--image", c_relative, "--ticks", str(PROFILE6_PROOF_TICK_LIMIT),
+                         "--memory", "0x06020000:68"],
+                "words": c_guest_words,
+            },
+        },
+        "controls": {"wrong_vector": wrong_vector_control, "wrong_saved_pc": wrong_pc_control,
+                      "altered_c_result": changed_result_control, "reason_guard": reason_guard},
+    }
+    publish_profile6_proof_report(report_target, report)
+    return "build_sh2_kernels: pass profile6_proof assembly_words=%d c_words=%d controls=3 report=%s" % (
+        len(assembly_words), len(c_guest_words), report_target.name)
 
 
 def verify_images(args: argparse.Namespace, output: Path) -> tuple[dict[str, dict[str, object]], float]:
@@ -1976,6 +2473,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="build as --verify does, run the runner once per kernel and write the one "
                             "first-failing-run record (exclusive creation; needs --runner --profile 6 "
                             "--classification-sha256 --commit)")
+    modes.add_argument("--verify-profile6-proof", action="store_true",
+                       help="build the original assembly and C guests, then compare both through the public runner")
     parser.add_argument("--gcc-root", default=str(DEFAULT_GCC_ROOT),
                         help="compiler tree (any value other than the default is only ever incomplete)")
     parser.add_argument("--host-cc", default=None, help="host C compiler (default /usr/bin/cc)")
@@ -1986,6 +2485,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--runner", default=None,
                         help="kernel runner executable: only build/headless/kernel_runner or "
                              "build/headless-sanitize/kernel_runner under the project root")
+    parser.add_argument("--public-runner", default=None,
+                        help="public profile-6 CLI: only the executable in build/headless or "
+                             "build/headless-sanitize")
     parser.add_argument("--forms-runner", default=None,
                         help="semantic form reporter: admitted only beside the selected headless kernel runner")
     parser.add_argument("--profile", type=int, default=None, choices=(RECORD_PROFILE,),
@@ -2003,6 +2505,11 @@ def check_runner_arguments(parser: argparse.ArgumentParser, args: argparse.Names
     verify_runner_form = args.verify and args.runner is not None
     runner_form = record_mode or verify_runner_form
     extras = (args.runner, args.forms_runner, args.profile, args.classification_sha256, args.commit)
+    if args.verify_profile6_proof:
+        if args.public_runner is None or any(value is not None for value in extras):
+            parser.error("--verify-profile6-proof needs only --public-runner from the runner options")
+    elif args.public_runner is not None:
+        parser.error("--public-runner is only for --verify-profile6-proof")
     if not runner_form and any(value is not None for value in extras):
         parser.error("the runner options are only for the runner forms of --verify and the record mode")
     if args.verify and args.runner is None and any(value is not None for value in extras):
@@ -2053,7 +2560,16 @@ def main(argv: list[str] | None = None) -> int:
             project_argument_path(args.provenance) != DEFAULT_PROVENANCE or
             project_argument_path(args.vectors) != DEFAULT_VECTORS):
         parser.error("--verify and --record-first-failure require verified_inputs_pinned")
+    if args.verify_profile6_proof and (
+            project_argument_path(args.provenance) != DEFAULT_PROVENANCE or
+            project_argument_path(args.vectors) != DEFAULT_VECTORS):
+        parser.error("--verify-profile6-proof uses fixed committed vectors and provenance")
     try:
+        if args.verify_profile6_proof:
+            try:
+                args.public_runner_path = require_profile6_public_runner_path(args.public_runner)
+            except ValueError as error:
+                raise Failure(str(error)) from error
         safe_build_directory(output)
         if args.runner is not None:
             # Validate every executable before mode_verify invalidates the prior report.
@@ -2073,6 +2589,8 @@ def main(argv: list[str] | None = None) -> int:
             line = mode_regenerate(args, output)
         elif args.record_first_failure:
             line = mode_record_first_failure(args, output)
+        elif args.verify_profile6_proof:
+            line = mode_profile6_proof(args, output)
         else:
             line = mode_verify(args, output)
     except Incomplete as error:
