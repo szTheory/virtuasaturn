@@ -425,8 +425,14 @@ static int profile6_state(void)
     memset(&idle,0xa5,sizeof idle);
     CHECK(vs_instance_advance(m,4,&idle)==VS_OK && idle.consumed_ticks==0 && idle.total_ticks==5 &&
           idle.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT && idle.fault_kind==VS_GUEST_FAULT_NONE);
-    memset(&idle_state,0xa5,sizeof idle_state);
-    CHECK(vs_instance_get_cpu_state(m,&idle_state)==VS_OK && memcmp(&idle_state,&final,sizeof final)==0);
+    memset(&idle_state,0x5a,sizeof idle_state);
+    CHECK(vs_instance_get_cpu_state(m,&idle_state)==VS_OK &&
+          memcmp(idle_state.registers,final.registers,sizeof final.registers)==0 &&
+          idle_state.pc==final.pc && idle_state.pr==final.pr && idle_state.sr==final.sr &&
+          idle_state.gbr==final.gbr && idle_state.vbr==final.vbr &&
+          idle_state.mach==final.mach && idle_state.macl==final.macl &&
+          idle_state.delay_pending==final.delay_pending &&
+          idle_state.delay_target==final.delay_target);
     CHECK(vs_instance_destroy(&m)==VS_OK);
     CHECK(printf("{\"schema_version\":1,\"status\":\"pass\",\"component\":\"profile6-public-state\","
            "\"pending\":{\"pc\":%" PRIu32 ",\"r0\":%" PRIu32 ",\"target\":%" PRIu32

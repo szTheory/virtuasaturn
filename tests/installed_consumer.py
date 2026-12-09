@@ -1054,8 +1054,10 @@ def main():
                 # the record is staged.
                 package=dict(header_sha256=report["identities"]["header"],
                              archive_sha256=report["identities"]["archive"])
-                require(package["archive_sha256"]==sha(build/"libvirtuasaturn.a") and
-                        package["header_sha256"]==sha(ROOT/"include/virtuasaturn/core.h"),
+                require(package["archive_sha256"]==hashlib.sha256(
+                            read_regular(build/"libvirtuasaturn.a",32*1024*1024)).hexdigest() and
+                        package["header_sha256"]==hashlib.sha256(
+                            read_regular(ROOT/"include/virtuasaturn/core.h")).hexdigest(),
                         "profile6_public_package_identity")
                 p=run("profile6_state",command[:-1]+["--profile6-state"])
                 require(p["stderr"]==b"" and p["stdout"].count(b"\n")==1 and
@@ -1130,8 +1132,9 @@ def main():
                         profile6_public["identities"]["header_sha256"]==
                         report["sources"]["include/virtuasaturn/core.h"],
                         "profile6_public_package_identity")
-                report["profile6_public"]=profile6_public
             require(time.monotonic()-start<=40,"overall_deadline")
+            if profile6_public is not None:
+                report["profile6_public"]=profile6_public
             report["status"]="pass"
     except Exception as error:
         # Only our fixed error labels are publishable; never serialize exception text.

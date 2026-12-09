@@ -1400,6 +1400,8 @@ class Profile6PublicEvidence(unittest.TestCase):
             while node in parents:
                 node=parents[node]
                 yield node
+        def in_body(node,if_node):
+            return any(candidate is node for stmt in if_node.body for candidate in ast.walk(stmt))
         def no_native(test):
             return (isinstance(test,ast.Attribute) and test.attr=="no_native" and
                     isinstance(test.value,ast.Name) and test.value.id=="args")
@@ -1412,12 +1414,15 @@ class Profile6PublicEvidence(unittest.TestCase):
                isinstance(node.func,ast.Name) and node.func.id=="run" and node.args and
                isinstance(node.args[0],ast.Constant) and node.args[0].value=="profile6_state"]
         self.assertEqual(len(calls),1)
-        self.assertTrue(any(isinstance(a,ast.If) and no_native(a.test) for a in ancestors(calls[0])))
+        guards=[a for a in ancestors(calls[0]) if isinstance(a,ast.If) and no_native(a.test)]
+        self.assertTrue(guards and all(in_body(calls[0],a) for a in guards))
         writes=[node for node in ast.walk(tree) if isinstance(node,ast.Subscript) and
                 isinstance(node.value,ast.Name) and node.value.id=="report" and
                 isinstance(node.slice,ast.Constant) and node.slice.value=="profile6_public"]
         self.assertEqual(len(writes),1)
-        self.assertTrue(any(isinstance(a,ast.If) and write_guarded(a.test) for a in ancestors(writes[0])))
+        self.assertIsInstance(writes[0].ctx,ast.Store)
+        write_guards=[a for a in ancestors(writes[0]) if isinstance(a,ast.If) and write_guarded(a.test)]
+        self.assertTrue(write_guards and all(in_body(writes[0],a) for a in write_guards))
         self.assertNotIn("profile6_public",inspect.getsource(installed.route_outputs))
         self.assertNotIn("profile6_public",inspect.getsource(installed.validate_evidence))
         self.assertEqual(tuple(installed.route_outputs(True,False)[k] for k in
