@@ -653,6 +653,34 @@ static int check_render_scroll(void)
           VS_GUEST_FAULT_NONE);
     CHECK(frame_word(out, 0U, 0U, 0x0000U)); /* plane row 511, cell (16,63) */
     CHECK(frame_word(out, 0U, 1U, 0x0401U)); /* (511+1)&511 = 0, cell (16,0) */
+
+    /* SCX=1 literal on a plane-origin scene: output x shows plane dot x+1, and
+     * the wrap of the tested cell reads dot 0 of cell 1 (transparent because
+     * character 0's data is the all-zero PNT table). */
+    memset(vram, 0, sizeof vram);
+    fill_cell(vram, 0x2000U, 0x1111U); /* char 0x100: dot 1 everywhere */
+    put_be16(vram + 0x00U, 0x0100U);   /* PNT cell 0: char 0x100 */
+    CHECK(vs_vdp2_tile_render(&state, vram, sizeof vram, 1, 0, 1, out) ==
+          VS_GUEST_FAULT_NONE);
+    CHECK(frame_word(out, 0U, 0U, 0x0401U)); /* plane dot 1, cell 0 */
+    CHECK(frame_word(out, 6U, 0U, 0x0401U)); /* plane dot 7, cell 0 */
+    CHECK(frame_word(out, 7U, 0U, 0x0000U)); /* plane dot 8, cell 1 dot 0 */
+    return 1;
+}
+
+/* The private seam independently reaches the character bounds check: a vram
+ * buffer too small for the PNT character field returns GRAPHICS_RANGE. */
+static int check_render_out_of_range(void)
+{
+    static vs_vdp2 state;
+    static uint8_t vram[0x40];
+    static uint8_t out[16];
+
+    vs_vdp2_reset(&state);
+    memset(vram, 0, sizeof vram);
+    put_be16(vram + 0x20U, 0x0100U); /* PNT cell 16: char 0x100 */
+    CHECK(vs_vdp2_tile_render(&state, vram, 0x30U, 128, 0, 1, out) ==
+          VS_GUEST_FAULT_GRAPHICS_RANGE);
     return 1;
 }
 
@@ -814,6 +842,100 @@ static int check_priority_refusals(void)
     return 1;
 }
 
+/* After frame A publishes, an unsupported tuple refuses at the trigger and the
+ * public copy still returns frame A byte-for-byte. */
+static int check_atomic_last_good(void)
+{
+    static const struct { uint16_t offset; uint16_t value; } cases[] = {
+        {0x028U, 0x0001U}, /* CHCTLA: not tile or bitmap */
+        {0x030U, 0x0000U}  /* PNCN0: two-word form */
+    };
+    uint8_t *reference = malloc(FRAME_BYTES);
+
+    CHECK(reference != NULL);
+    CHECK(capture_tile_reference(reference));
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        vs_instance *m = NULL;
+        vs_advance_result r;
+        vs_graphics_work_info work;
+        uint8_t *pixels = malloc(FRAME_BYTES);
+        vs_video_frame_info info;
+        int ok = 0;
+
+        CHECK(pixels != NULL);
+        CHECK(vs_instance_create(TILE, &m) == VS_OK);
+        begin();
+        write_tile_tuple();
+        write_tile_scene();
+        drive_composition();
+        composition_wait(); /* frame A publishes, job reaches CHANGED */
+        store(REG + cases[i].offset, cases[i].value, W_WORD); /* off-pinned commit */
+        arm_to_erased();
+        trigger_composition(); /* refused at admission */
+        CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+        if (run_to_stop(m, &r, 64U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+            r.fault_kind == VS_GUEST_FAULT_GRAPHICS_CONFIGURATION &&
+            r.fault_address == UINT32_C(0x05d00002) &&
+            vs_instance_graphics_work_get(m, &work) == VS_OK &&
+            work.job == VS_GRAPHICS_JOB_ERASED) {
+            ok = vs_instance_copy_video_frame(m, pixels, FRAME_BYTES, &info) == VS_OK &&
+                 info.frame_id == 1U && memcmp(pixels, reference, FRAME_BYTES) == 0;
+        }
+        (void)vs_instance_destroy(&m);
+        free(pixels);
+        if (!ok) {
+            free(reference);
+            return 0;
+        }
+    }
+    free(reference);
+    return 1;
+}
+
+/* The back buffer flips only on the last of the 71680 composition pixels: the
+ * public copy is NOT_READY at 71679 and OK at completion. */
+static int check_publication_atomic(void)
+{
+    vs_instance *m = NULL;
+    uint8_t *pixels = malloc(FRAME_BYTES);
+    vs_advance_result r;
+    vs_graphics_work_info work;
+    vs_video_frame_info info;
+    unsigned guard = 0U;
+    int ok = 0;
+
+    CHECK(pixels != NULL);
+    CHECK(vs_instance_create(TILE, &m) == VS_OK);
+    begin();
+    write_tile_tuple();
+    write_tile_scene();
+    drive_composition();
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    for (;;) {
+        CHECK(vs_instance_advance(m, 1, &r) == VS_OK);
+        CHECK(r.stop_reason != VS_ADVANCE_STOP_GUEST_FAULT);
+        CHECK(vs_instance_graphics_work_get(m, &work) == VS_OK);
+        if (work.composition_pixels == 71679U) break;
+        if (++guard >= 200000U) break;
+    }
+    if (work.composition_pixels == 71679U &&
+        vs_instance_copy_video_frame(m, pixels, FRAME_BYTES, &info) == VS_NOT_READY) {
+        for (;;) {
+            CHECK(vs_instance_advance(m, 1, &r) == VS_OK);
+            CHECK(r.stop_reason != VS_ADVANCE_STOP_GUEST_FAULT);
+            CHECK(vs_instance_graphics_work_get(m, &work) == VS_OK);
+            if (work.job == VS_GRAPHICS_JOB_CHANGED) break;
+            if (++guard >= 400000U) break;
+        }
+        ok = work.job == VS_GRAPHICS_JOB_CHANGED &&
+             vs_instance_copy_video_frame(m, pixels, FRAME_BYTES, &info) == VS_OK &&
+             info.frame_id == 1U;
+    }
+    (void)vs_instance_destroy(&m);
+    free(pixels);
+    return ok;
+}
+
 typedef struct { const char *name; int (*run)(void); } check_case;
 
 int main(void)
@@ -830,10 +952,13 @@ int main(void)
         {"character_base", check_character_base},
         {"render_flip", check_render_flip},
         {"render_scroll", check_render_scroll},
+        {"render_out_of_range", check_render_out_of_range},
         {"composition_tvmd_black", check_composition_tvmd_black},
         {"composition_bgon_transparent", check_composition_bgon_transparent},
         {"composition_sprite_over_tile", check_composition_sprite_over_tile},
         {"priority_refusals", check_priority_refusals},
+        {"atomic_last_good", check_atomic_last_good},
+        {"publication_atomic", check_publication_atomic},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;

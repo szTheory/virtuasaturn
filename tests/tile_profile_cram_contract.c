@@ -158,8 +158,7 @@ static int check_profile_identity(void)
     CHECK(info.palette_bits == 7 && info.dot_bits == 4);
     CHECK(info.plane_width_cells == 64 && info.plane_height_cells == 64);
     CHECK(info.integer_scroll_available == 1 && info.priority_under_sprites == 1);
-    CHECK(info.unavailable_features == (VS_VDP2_TILE_UNAVAILABLE_RENDER |
-                                        VS_VDP2_TILE_UNAVAILABLE_HARDWARE_TIMING));
+    CHECK(info.unavailable_features == VS_VDP2_TILE_UNAVAILABLE_HARDWARE_TIMING);
     CHECK(info.hardware_timing_qualified == 0);
 
     /* Required pointer first, then the profile check; output unchanged on refusal. */

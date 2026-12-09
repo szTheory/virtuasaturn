@@ -619,8 +619,8 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
             is_audio_profile(profile_id) ? "direct-load-scsp-audio" : "direct-load-vdp1-graphics";
         out_info->machine = is_tile_profile(profile_id) ?
             "Sega Saturn target; provisional master SH-2 profile built on profile 6; graphics, no audio; "
-            "interrupts available; colour RAM and tile capability approachable, plane render unavailable "
-            "until the next phase; hardware timing unavailable; hardware unqualified" :
+            "interrupts available; colour RAM and the tile plane render available; hardware timing "
+            "unavailable; hardware unqualified" :
             is_sh2_profile(profile_id) ?
             "Sega Saturn target; provisional master SH-2 profile built on profile 4; graphics, no audio; "
             "interrupts available; hardware timing unavailable; hardware unqualified" :
@@ -852,8 +852,8 @@ vs_status vs_audio_profile_get(vs_profile_id profile_id, vs_audio_profile_info *
 }
 
 /* Profile 7 tile capability: the pinned research contract recorded in
- * docs/tile-profile.md. The plane render is unavailable this phase; the colour
- * RAM window is available. Not hardware timing. */
+ * docs/tile-profile.md. The plane render and the colour RAM window are
+ * available; hardware timing is not. */
 vs_status vs_vdp2_tile_profile_get(vs_profile_id profile_id, vs_vdp2_tile_profile_info *out_info)
 {
     if (out_info == NULL) return VS_INVALID_ARGUMENT;
@@ -872,8 +872,7 @@ vs_status vs_vdp2_tile_profile_get(vs_profile_id profile_id, vs_vdp2_tile_profil
         .plane_height_cells = 64,
         .integer_scroll_available = 1,
         .priority_under_sprites = 1,
-        .unavailable_features = VS_VDP2_TILE_UNAVAILABLE_RENDER |
-                                VS_VDP2_TILE_UNAVAILABLE_HARDWARE_TIMING,
+        .unavailable_features = VS_VDP2_TILE_UNAVAILABLE_HARDWARE_TIMING,
         .hardware_timing_qualified = 0
     };
     return VS_OK;

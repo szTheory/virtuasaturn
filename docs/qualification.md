@@ -2190,15 +2190,27 @@ PROF-01/02.
 
 ### Counts and identities
 
-The headless allowlist now has 47 entries and the native set still has 7. The
+The headless allowlist now has 48 entries and the native set still has 7. The
 Phase 28 addition is `tile_profile_cram_contract`: the `REQUIRED`/`HEADLESS`
-name, the `len(HEADLESS) == 47` invariant and the prose count 46 -> 47 landed
+name, the `len(HEADLESS)` invariant and the prose count 46 -> 47 landed
 with the test in Plan 28-01, along with the eight white-box
-`#include "../src/vdp2.c"` additions. The identity accounting now names
-`src/vdp2.c`, `src/vdp2.h` and `docs/tile-profile.md` in the `scripts/check.py`
+`#include "../src/vdp2.c"` additions. The Phase 29 addition is
+`tile_plane_contract`: the `REQUIRED`/`HEADLESS` name, the `len(HEADLESS) == 48`
+invariant and the prose count 47 -> 48 landed with the test in Plan 29-01. The
+identity accounting now names `src/vdp2.c`, `src/vdp2.h` and
+`docs/tile-profile.md` in the `scripts/check.py`
 `files` list and `src/vdp2.c`/`src/vdp2.h` in the installed
 `source_identities`; the copied installed payload (`COPY_MANIFEST`) is
 unchanged. No time, size, tick-cap, timeout or native-set bound was raised.
+
+The Phase 29 evidence is headless and non-canonical. The `tile_plane_contract`
+observations — the PNT H/V flip literals, integer SCX/SCY 512x512 modulo wrap,
+the tile-under-sprite composition at PRINA=1/PRISA=2, TVMD=0 black, BGON bit 0
+transparent, atomic last-good retention on an unsupported tuple and the
+seam-verified out-of-range refusal — establish only what those checks observe.
+The profile-7 tile `unavailable_features` mask dropped its `RENDER` bit (it now
+reports `HARDWARE_TIMING` only), the `vs_profile_get` machine string records the
+available plane render, and `hardware_timing_qualified` stays 0.
 
 The Phase 28 evidence is headless and non-canonical. The pinned contract, the
 CRAM seam and the two debt controls establish only what their checks observe.

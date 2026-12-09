@@ -4,9 +4,10 @@ Profile 7 (`VS_PROFILE_DIRECT_LOAD_SH2_TILE`), named
 `direct-load-sh2-tile-provisional`, is a synthetic, firmware-free model built on
 profile 6. It inherits every profile-6 path — the master SH-2 subset, modeled
 synthetic interrupts, the raster model and the graphics bitmap path — and adds
-the colour-RAM window and the tile capability seam. **Plane render is
-unavailable in this phase**; tile decode and composition belong to the next
-phase.
+the colour-RAM window and the 16-colour cell-plane render. The tile register
+tuple is admitted by CHCTLA `0x0000`; the 4bpp cell and one-word PNT decode and
+the 320x224 tile composition beneath sprites render headlessly. Hardware timing
+remains unqualified.
 
 `vs_vdp2_tile_profile_get` copies the typed tile capability and geometry below.
 Profiles 1-6 and unknown ids are refused with the output unchanged; the required
@@ -19,7 +20,7 @@ enum appends `VS_GUEST_FAULT_CRAM_ACCESS_WIDTH` (21) and
 
 | Field | Value | Meaning |
 |-------|-------|---------|
-| `tile_plane_available` | 1 | the tile plane is approachable this phase |
+| `tile_plane_available` | 1 | the tile plane renders headlessly |
 | `color_ram_available` | 1 | the CRAM window is admitted |
 | `cell_width` / `cell_height` | 8 / 8 | dots per cell |
 | `bits_per_dot` / `colors` | 4 / 16 | 16-colour cells |
@@ -28,7 +29,7 @@ enum appends `VS_GUEST_FAULT_CRAM_ACCESS_WIDTH` (21) and
 | `plane_width_cells` / `plane_height_cells` | 64 / 64 | 512 x 512 dots |
 | `integer_scroll_available` | 1 | integer scroll |
 | `priority_under_sprites` | 1 | PRINA=1 / PRISA=2 tuple |
-| `unavailable_features` | `RENDER | HARDWARE_TIMING` | plane render and hardware timing |
+| `unavailable_features` | `HARDWARE_TIMING` | hardware timing only (the render bit is cleared) |
 | `hardware_timing_qualified` | 0 | unqualified |
 
 ## Research gate: pinned contract
@@ -51,9 +52,10 @@ page/section references are reproduced here.
 | 44EF for tile | **Wrong**: two CG reads, no PN read | [S]/[I] | Table 3.5 |
 | Hardware behavior of the tuple / bank-B effect | Unknown | [U] | — |
 
-`44EF` is never a tile-mode fallback. Profile 7 inherits the profile-6 bitmap
-tuple (CYCA0L `4444`) in this phase; the tile tuple above is the recorded Phase
-29 contract, not yet admitted.
+`44EF` is never a tile-mode fallback. Profile 7 admits the tile tuple above by
+CHCTLA `0x0000` and still admits the inherited profile-6 bitmap tuple (CYCA0L
+`4444`) by CHCTLA `0x0032`; the tile tuple is the recorded Phase 29 contract and
+is now admitted.
 
 ### PNT form and register values
 
@@ -115,12 +117,27 @@ Minimal MPOFN=0 + MPABN0=0 puts the PNT at VRAM 0.
 - **Zero after reset/load:** [I] project policy. `clear_execution_state` zeroes
   CRAM on reset and direct load.
 
-## Deferred to the next phase
+## Implemented tile tuple (Phase 29)
 
-- Tile plane decode, composition and scroll.
-- Admitting the tile register tuple, PNCN0, PLSZ, MPABN0/MPCDN0 and CRAOFA.
-- Per-dot priority, indexed sprites and other tile modes.
+The tile tuple is admitted by CHCTLA `0x0000` (the inherited bitmap tuple still
+admits by `0x0032`): TVMD `0x8000`/`0x0000`, RAMCTL `0x0000`, CYCA0L/U
+`0x04EF`/`0xFFFF`, CYCB0L/U `0xFFFF`/`0xFFFF`, BGON `0x0001` (N0ON, N0TPON
+clear) or `0x0000`, PNCN0 `0x8000` (one word), PLSZ `0x0000`, MPOFN `0x0000`,
+MPABN0 `0x0000`, MPCDN0 `0x0000`, CRAOFA `0x0000`, PRINA `0x0001`; the
+composition gate additionally pins PRISA `0x0002`, SPCTL `0x0020` and CCCTL
+`0x0000`. Only PLSZ `0x0000` (1x1) is admitted; `0x0010` is refused, closing the
+recorded register-table-vs-p.271 conflict for this phase.
 
-The PLSZ `10` conflict is recorded for the next phase: the register table marks
-`10` invalid while the printed p.271 summary gives 2x2; the minimal `00` is
-unambiguous and does not block this phase.
+The 4bpp cell decode, the one-word PNT (palette P[6:0], V/H flip, character
+C[14:0]), integer SCX/SCY over the 512x512 plane with modulo wrap, per-cell H/V
+flip, TVMD=0 black and BGON bit 0 transparent composition are implemented and
+exercised headlessly. The tile plane composes strictly beneath the VDP1 sprite
+surface at the pinned priority tuple. Publication is atomic: an unsupported
+tuple reports `VS_GUEST_FAULT_GRAPHICS_CONFIGURATION` and an out-of-range
+character reports `VS_GUEST_FAULT_GRAPHICS_RANGE`, both retaining the last good
+frame. Hardware timing stays unqualified (`hardware_timing_qualified = 0`).
+
+## Deferred to later phases
+
+- Per-dot priority, indexed sprites and other tile modes (v1.7+).
+- Hardware timing qualification (Phase 31).
