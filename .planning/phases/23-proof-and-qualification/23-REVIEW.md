@@ -139,9 +139,14 @@ the current files and by the orchestrator's observed runs:
 | IN-03 dead assignment / after-the-fact bounds check | **Fixed** | `tests/profile6_contract.c:82` initializes `slot = NULL`; `CHECK_VOID` (line 13, with `<stdlib.h>`) bounds-checks `p6_op` before writing (line 221) and aborts on a builder overflow, which fails the test rather than passing. |
 | IN-04 registry-size assertion headroom | **Accepted residual** | Bound remains 60000 (measured 56,300 headless / 57,566 headless-sanitize). Trigger: registry growth, or a new test registration that pushes the JSON listing near the bound. |
 | IN-05 proof report not bound into check evidence | **Fixed** | `scripts/check.py:483-487` requires `profile6-proof/profile6-proof.json` in headless mode and records `artifacts.profile6_proof_report`; the orchestrator observed the digest in the headless evidence. |
+| QUAL-01 observation image digest (post-freeze executor finding; outside the original review counts) | **Fixed** | Commit `cc87471` (file SHA-256 `9eea2de4…a0e4`) adds `info["image_sha256"] = sha256_file(image)` in `run_throughput` (`scripts/capture_cpu_baseline.py:468`). `expected_observation_fields` (line 594) and `check_measurement_observation` (line 609) already required the field, so the QUAL-01 path in `qual01_measurement` (line 1150) and `assemble_measurement_record`/`validate_measurement_report` now see the input digest for every guest. No other observation field, schema, bound or evidence identity changed; the driver's other JSON fields are untouched. |
 
-Open warnings: **WR-01** (accepted residual). Fixed: WR-02, IN-01, IN-03, IN-05.
-Accepted residuals: WR-01, IN-02, IN-04.
+Open warnings: **WR-01** (accepted residual). Fixed: WR-02, IN-01, IN-03, IN-05,
+and post-freeze QUAL-01. Accepted residuals: WR-01, IN-02, IN-04.
+
+The frontmatter counts remain the original review findings (0 critical, 2
+warnings, 5 info, total 7). The post-freeze QUAL-01 fix was found and fixed by
+the 23-05 executor outside this review's finding count.
 
 ---
 
