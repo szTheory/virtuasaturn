@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.4
 milestone_name: SH-2 instruction set
-current_phase: 23
-status: completed
+status: Awaiting next milestone
 stopped_at: Phase 23 complete — all phases complete
-last_updated: "2026-12-09T02:41:33.688Z"
+last_updated: "2026-12-09T03:10:08.237Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 23 complete
-state_head: e4b1e5f91dc8932c8ee80db1474a86ff3c8c98b0
+last_activity_desc: Milestone v1.4 completed and archived
+state_head: 330d7a04f5d446a24582ba0888a0085a9883401b
 progress:
   total_phases: 5
   completed_phases: 5
   total_plans: 34
   completed_plans: 34
   percent: 100
+current_phase: 23
 ---
 
 # Project State
@@ -28,12 +28,10 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [roadmap](ROADMAP.md), [archi
 
 ## Current Position
 
-Phase: 23
-Plan: 5/5 complete
-Status: All phases complete — milestone ready for audit and closeout
-Last activity: 2026-12-09 — Phase 23 complete
-
-Progress: [██████████] 100%
+Phase: Milestone v1.4 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-08 — Milestone v1.4 completed and archived
 
 ## Boundaries
 
@@ -67,6 +65,14 @@ All v1.4 plans are complete and Phase 23 is verified on the frozen source. The o
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
+
+## Deferred Items
+
+Items acknowledged and deferred at milestone close, most recent first:
+
+| Category | Item | Status | Deferred At | Milestone |
+|----------|------|--------|-------------|-----------|
+| deferred_items | 21/deferred-items.md: unknown `preferences` key in the owner-modified `.planning/config.json` (file preserved unchanged) | acknowledged | 2026-12-09 | v1.4 |
 
 ## Performance Metrics
 
@@ -245,4 +251,5 @@ None
 
 ## Operator Next Steps
 
-- Phase 23 execution starts with the two ready Wave 1 plans. Keep execution headless through the final frozen-source qualification.
+
+- Start the next milestone with /gsd-new-milestone

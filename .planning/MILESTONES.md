@@ -1,5 +1,27 @@
 # Milestones: VirtuaSaturn
 
+## v1.4 SH-2 instruction set (Shipped: 2026-12-08)
+
+**Phases completed:** 5 phases, 34 plans, 43 tasks
+
+**Key accomplishments:**
+- check.py and check.sh take `--headless` or `--native` (with `--sanitize`), refuse a bare or shortened macOS command before creating a directory or starting a process, verify a literal 33-test HEADLESS allowlist against the CTest registry before running it, and write a non-canonical `headless-evidence.json`. The installed route refuses its macOS run path without `--native`, and CMake registers AppKit tests and passes `--native` only when `VS_ENABLE_NATIVE_TESTS` (default OFF) is set on an AppKit-ON tree. The new check itself has not been executed; that waits for the 19-02 review.
+- An independent read-only reviewer approved commit cc7c018 on all eight items. `./scripts/check.sh --headless` (33 tests, 9.55 s) and `--headless --sanitize` (33 tests, 22.14 s) each passed once with 7 native tests recorded as not run and `canonical: false`. Only then did `workflow.test_command` become `./scripts/check.sh --headless`, and the five documents were aligned on one boundary.
+- The copied installed payload went from 260,278 to 214,186 bytes (47,958 free of 262,144) and the builder from 63,003 to 51,459 bytes (14,077 free of 65,536), with no bound changed, builder controls and image digests equal to the pre-change capture, and every process-start call site AST-equal to the base commit.
+- A sanitizer report in a child's output now fails its run on every existing path (collector, classifier, two direct-subprocess runners, every CTest registration), sanitized builds halt, and the self-comparing identity and stream checks can now fail; no process start, test registration, command or selection changed.
+- A halting sanitizer build now provably halts (control observed failing with halt_not_observed in recover mode), an output-matched CTest carrying the project's three patterns fails on a report while the plain one passes, the audio host record rejects input-touch or configuration-change contact, and the runner self-test runs in the 35-test headless allowlist; `./scripts/check.sh --headless --sanitize` passes with no undefined behavior exposed.
+- `tests/installed_consumer.py --no-native` installs, relocates and exercises the headless consumers on an AppKit-OFF tree without building or launching any AppKit or AVFAudio target, passed independent review before first use, and ran green in plain (5.46 s) and sanitize (15.54 s) modes with non-canonical evidence; it is not registered in CTest because the sanitize time exceeds the fit bound.
+- Four independent audits of Phases 15-18 verify with no open high threat; both headless modes pass once each on the final code (21.54 s and 53.18 s); the VDP2 recheck is recorded with its limits, and the one wrong current-claim sentence in docs/qualification.md is corrected in place.
+- Profile 6 byte RMW and TAS with successful, checked execution coverage for all 129 non-control forms.
+- A current original-C kernel now checks 17 profile-6 result words against an independently sanitized host build, with the seven historical digests preserved.
+- Profile 6 now dispatches TRAPA, general-illegal, and slot-illegal exceptions through an atomic bounded frame path.
+- Profile 6 executes delayed conditional and register branches with latched targets, target-relative slot loads, and partition-equivalent results.
+- Profile 6 now dispatches the complete 16-bit opcode domain under bounded state and reports all 142 successfully checked semantic forms.
+- All eight profile-6 kernels now match sanitized host expectations, with a checked 142-form report tied to real dispatches and an independent security review.
+- The frozen source now carries independent review and security closure plus fresh headless plain, focused sanitizer, installed and five-guest throughput evidence, with the observation boundary stated exactly.
+
+---
+
 ## v1.3 Guest-driven SCSP audio (Shipped: 2026-11-25)
 
 **Phases completed:** 4 phases, 26 plans, 27 tasks
