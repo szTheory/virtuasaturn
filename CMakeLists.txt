@@ -713,6 +713,15 @@ if(BUILD_TESTING)
             --verify-profile6-proof --public-runner $<TARGET_FILE:virtuasaturn-sh2-run>
             --host-cc ${CMAKE_C_COMPILER})
         set_tests_properties(profile6_guest_proof PROPERTIES TIMEOUT 10 RESOURCE_LOCK vs_build_tree)
+        add_test(NAME profile6_interrupt_guest COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"
+            --output-dir "${CMAKE_CURRENT_BINARY_DIR}/profile6-interrupt"
+            --verify-profile6-interrupt
+            --public-runner $<TARGET_FILE:virtuasaturn-sh2-run>
+            --contract $<TARGET_FILE:profile6_interrupt_contract>
+            --host-cc ${CMAKE_C_COMPILER})
+        set_tests_properties(profile6_interrupt_guest PROPERTIES TIMEOUT 10
+            SKIP_RETURN_CODE 77 RESOURCE_LOCK vs_build_tree)
     endif()
 
     add_executable(cpu_classification_sweep tests/cpu_classify_sweep.c)
