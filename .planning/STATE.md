@@ -3,13 +3,12 @@ gsd_state_version: "1.0"
 milestone: v1.4
 milestone_name: SH-2 instruction set
 current_phase: 23
-current_phase_name: Proof and qualification
-status: executing
-stopped_at: Completed 23-05-PLAN.md
-last_updated: "2026-12-09T02:35:10.353Z"
+status: completed
+stopped_at: Phase 23 complete — all phases complete
+last_updated: "2026-12-09T02:41:33.688Z"
 last_activity: 2026-12-09
-last_activity_desc: Plan 23-05 completed the frozen-source headless qualification
-state_head: cdec08b5b40a66092f6c4120479be91a340af96e
+last_activity_desc: Phase 23 complete
+state_head: e4b1e5f91dc8932c8ee80db1474a86ff3c8c98b0
 progress:
   total_phases: 5
   completed_phases: 5
@@ -29,10 +28,10 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-05), [roadmap](ROADMAP.md), [archi
 
 ## Current Position
 
-Phase: 23 (Proof and qualification) — COMPLETE
-Plan: 5 of 5 complete (23-01, 23-04, 23-02, 23-03, 23-05)
-Status: All v1.4 plans complete; milestone ready for audit and closeout
-Last activity: 2026-12-09 — Plan 23-05 completed the frozen-source headless qualification
+Phase: 23
+Plan: Not started
+Status: All phases complete
+Last activity: 2026-12-08 — Phase 23 complete
 
 Progress: [██████████] 100%
 
@@ -59,12 +58,12 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Next Action
 
-All v1.4 plans are complete and Phase 23 is verified on the frozen source. The milestone is ready for audit and local closeout; the native-authority question and its full terms remain with the orchestrator/owner. Native authority is not granted, so the qualification is headless-only. See [Phase 23 verification](phases/23-proof-and-qualification/23-VERIFICATION.md) and [validation](phases/23-proof-and-qualification/23-VALIDATION.md).
+All v1.4 plans are complete and Phase 23 is verified on the frozen source. The owner declined native authority on 2026-12-09, so the qualification is headless-only. The milestone is ready for audit and local closeout. See [Phase 23 verification](phases/23-proof-and-qualification/23-VERIFICATION.md) and [validation](phases/23-proof-and-qualification/23-VALIDATION.md).
 
 ## Session Continuity
 
 **Last session:** 2026-12-09T02:35:10.177Z
-**Stopped at:** Completed 23-05-PLAN.md
+**Stopped at:** Phase 23 complete — all phases complete
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -232,6 +231,7 @@ v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or
 - [Phase 22]: All 65,536 instruction words and 142 semantic forms are covered; eight compiled-C kernels agree with profile 6. Evidence is software-only and non-canonical; the full sanitizer wrapper still has the separately tracked graphics timeout.
 - [Phase 22]: The interrupt seam remains test-injected, with no production source, guest wake path or change to public interrupt availability.
 - [Phase 22]: Phase security has zero open threats, and the follow-up code review closed both findings. See [security](phases/22-branches-and-exceptions/22-SECURITY.md) and [review](phases/22-branches-and-exceptions/22-REVIEW.md).
+- [Phase 23]: The owner declined native authority on 2026-12-09 after the frozen-source headless checks. The qualification stays headless-only; native/AppKit behavior, Saturn hardware timing and production interrupts remain unobserved. See [verification](phases/23-proof-and-qualification/23-VERIFICATION.md), [review](phases/23-proof-and-qualification/23-REVIEW.md) and [security](phases/23-proof-and-qualification/23-SECURITY.md).
 - [Phase 23]: 23-03: the profile-6 probe is an exact argc==2 --profile6-state mode launched only on the no-native route; no copied source or CTest registration was added.
 - [Phase 23]: 23-03: the guest branches over a detectable R2 write and every result/snapshot is sentinel-initialized so partial writes and sequential fallthrough fail.
 - [Phase 23]: 23-03: the observation is staged and published only after pre/post-build and retained package/executable identities and the overall deadline pass.

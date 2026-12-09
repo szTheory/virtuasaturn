@@ -199,7 +199,7 @@ Notes:
   3. An original assembly guest exercising exceptions and a compiled C guest reach independently authored results; wrong-vector, wrong-saved-PC and altered-result controls fail.
   4. An installed, relocated consumer exercises profile 6 through public headers only.
   5. The qualification record gives before and after instruction throughput with identical output digests and no speed claim, measured check time and size against unchanged bounds, and observed and unobserved items (hardware, timing, interrupts, native); without an owner grant, claims are headless-only.
-**Plans**: 5/5 plans executed
+**Plans**: 5/5 plans complete
 **UI hint**: no
 
 Plans:
