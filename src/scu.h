@@ -21,6 +21,10 @@
 /* Synthetic raster geometry: 263 lines of 1024 ticks, 224 effective lines. */
 #define VS_SCU_TICKS_PER_LINE UINT32_C(1024)
 #define VS_SCU_FRAME_LINES UINT32_C(263)
+#define VS_SCU_EFFECTIVE_LINES UINT32_C(224)
+#define VS_SCU_HBLANK_TICK UINT32_C(768)
+#define VS_SCU_VBLANK_IN_LINE UINT32_C(224)
+#define VS_SCU_VBLANK_OUT_LINE UINT32_C(262)
 #define VS_SCU_TICKS_PER_FRAME UINT64_C(269312)
 
 /* IST/IMS source bits 0-3: V-Blank-IN, V-Blank-OUT, H-Blank-IN, Timer 0. */

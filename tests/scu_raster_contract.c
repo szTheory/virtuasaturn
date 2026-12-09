@@ -10,6 +10,7 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "scu_raster_contract:%d: %s\n", __LINE__, #c); return 0; } } while (0)
 
@@ -341,6 +342,31 @@ static int scu_admission_case(void)
     CHECK(instance->scu.pending_ims == pending_before);
     CHECK(instance->scu.ims_pending == flags_before);
 
+    /* Upper unimplemented bits are rejected, not silently stored. */
+    ims_before = instance->scu.ims;
+    pending_before = instance->scu.pending_ims;
+    flags_before = instance->scu.ims_pending;
+    CHECK(vs_core_write(instance, UINT32_C(0x25fe00a0), 4U, UINT32_C(0x0001bfff)) == 0);
+    CHECK(vs_core_data_fault(instance, &fault_address) == VS_GUEST_FAULT_SCU_UNIMPLEMENTED);
+    CHECK(fault_address == UINT32_C(0x25fe00a0));
+    CHECK(instance->scu.ims == ims_before);
+    CHECK(instance->scu.pending_ims == pending_before);
+    CHECK(instance->scu.ims_pending == flags_before);
+
+    /* A wrong-width IMS write is ACCESS_WIDTH with no partial commit. */
+    CHECK(vs_core_write(instance, UINT32_C(0x25fe00a0), 2U, UINT32_C(0x0000bfff)) == 0);
+    CHECK(vs_core_data_fault(instance, &fault_address) == VS_GUEST_FAULT_SCU_ACCESS_WIDTH);
+    CHECK(fault_address == UINT32_C(0x25fe00a0));
+
+    /* The documented 0x05fe.... alias is not admitted and changes nothing. */
+    ims_before = instance->scu.ims;
+    pending_before = instance->scu.pending_ims;
+    flags_before = instance->scu.ims_pending;
+    CHECK(vs_core_write(instance, UINT32_C(0x05fe00a0), 4U, UINT32_C(0x0000bfff)) == 0);
+    CHECK(instance->scu.ims == ims_before);
+    CHECK(instance->scu.pending_ims == pending_before);
+    CHECK(instance->scu.ims_pending == flags_before);
+
     /* A fully implemented mask (bit 4 set) stages and is accepted. */
     CHECK(vs_core_write(instance, UINT32_C(0x25fe00a0), 4U, UINT32_C(0x0000bfff)) == 1);
     CHECK(instance->scu.pending_ims == UINT32_C(0x0000bfff));
@@ -396,6 +422,10 @@ static int scu_tvstat_read_case(void)
     CHECK(vs_core_read(instance, UINT32_C(0x25f80004), 2U, &value) == 1);
     CHECK(value == (uint32_t)known);
     CHECK(vs_core_read(instance, UINT32_C(0x25f80004), 4U, &value) == 0);
+
+    /* A guest word write stays refused and leaves the shadow unchanged. */
+    CHECK(vs_core_write(instance, UINT32_C(0x25f80004), 2U, UINT32_C(0xffff)) == 0);
+    CHECK(read_u16_be(instance->vdp2_registers + 0x004U) == known);
 
     CHECK(vs_instance_destroy(&instance) == VS_OK);
     return 1;

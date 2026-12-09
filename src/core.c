@@ -657,13 +657,13 @@ vs_status vs_raster_profile_get(vs_profile_id profile_id, vs_raster_profile_info
     if (out_info == NULL) return VS_INVALID_ARGUMENT;
     if (!is_sh2_profile(profile_id)) return VS_UNSUPPORTED;
     *out_info = (vs_raster_profile_info){
-        .lines = UINT32_C(263),
-        .effective_lines = UINT32_C(224),
-        .ticks_per_line = UINT32_C(1024),
-        .hblank_tick = UINT32_C(768),
-        .vblank_in_line = UINT32_C(224),
-        .vblank_out_line = UINT32_C(262),
-        .ticks_per_frame = UINT64_C(269312),
+        .lines = VS_SCU_FRAME_LINES,
+        .effective_lines = VS_SCU_EFFECTIVE_LINES,
+        .ticks_per_line = VS_SCU_TICKS_PER_LINE,
+        .hblank_tick = VS_SCU_HBLANK_TICK,
+        .vblank_in_line = VS_SCU_VBLANK_IN_LINE,
+        .vblank_out_line = VS_SCU_VBLANK_OUT_LINE,
+        .ticks_per_frame = VS_SCU_TICKS_PER_FRAME,
         .time_policy = VS_RASTER_TIME_SYNTHETIC,
         .not_modelled_mask = VS_RASTER_NOT_MODELLED_SLAVE_CPU |
                              VS_RASTER_NOT_MODELLED_NMI |

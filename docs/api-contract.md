@@ -916,8 +916,8 @@ longword-only and 4-byte aligned. IST is read-only; IMS is write-only and stages
 its value until the next synthetic tick applies it as `ist &= ims`. T0C keeps
 10 bits and T1MD stores the longword (bit 0 is TENB). A wrong width or
 alignment, an unadmitted offset, an IST write and an IMS value that changes the
-unimplemented bits return typed faults and commit nothing. The `0x05FE....`
-alias is not admitted.
+unimplemented bits (bits 4-31) return typed faults and commit nothing. The
+`0x05FE....` alias is not admitted.
 
 The synthetic raster is 263 lines of 1,024 ticks (269,312 ticks per frame) with
 H-Blank at line tick 768, V-Blank-IN at line 224 and V-Blank-OUT at the boundary
@@ -938,7 +938,9 @@ A masked source stays pending while masked, an IMS write clears newly enabled
 sources' pending bits at the next tick, and acceptance clears exactly the taken
 bit. These are software-model predicates for the four synthetic sources; they do
 not establish Saturn interrupt timing or production delivery, which remain
-Phase 25-26 work.
+Phase 25-26 work. A freshly created, never-loaded profile-6 instance reports
+zeroed device state (`ims` 0, SR 0); the reset defaults apply after
+`vs_instance_reset` or a successful direct load.
 
 ### Profile 6 CPU model defaults
 

@@ -82,6 +82,10 @@ int vs_scu_in_window(uint32_t address)
 vs_guest_fault_kind vs_scu_read(const vs_scu *s, uint32_t address, size_t size,
                                 uint32_t *value, uint32_t *fault_address)
 {
+    if (!vs_scu_in_window(address)) {
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_SCU_UNADMITTED;
+    }
     if (size != 4U || (address & 3U) != 0U) {
         if (fault_address != NULL) *fault_address = address;
         return VS_GUEST_FAULT_SCU_ACCESS_WIDTH;
@@ -101,6 +105,10 @@ vs_guest_fault_kind vs_scu_write(vs_scu *s, uint32_t address, size_t size,
 
     /* Validate width, alignment, address and the unimplemented-bit pattern
      * before any mutation so a refused access commits nothing. */
+    if (!vs_scu_in_window(address)) {
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_SCU_UNADMITTED;
+    }
     if (size != 4U || (address & 3U) != 0U) {
         if (fault_address != NULL) *fault_address = address;
         return VS_GUEST_FAULT_SCU_ACCESS_WIDTH;
@@ -111,12 +119,13 @@ vs_guest_fault_kind vs_scu_write(vs_scu *s, uint32_t address, size_t size,
         if (fault_address != NULL) *fault_address = address;
         return VS_GUEST_FAULT_SCU_WRITE_PROTECTED;
     case VS_SCU_IMS:
-        /* Bits 4-15 keep the reset pattern (bit 14 = 0, the rest 1). */
-        if ((value & UINT32_C(0x0000fff0)) != UINT32_C(0x0000bff0)) {
+        /* Bits 4-31 keep the reset pattern (bit 14 = 0, the rest 1); the
+         * upper half is rejected rather than silently stored. */
+        if ((value & UINT32_C(0xfffffff0)) != UINT32_C(0x0000bff0)) {
             if (fault_address != NULL) *fault_address = address;
             return VS_GUEST_FAULT_SCU_UNIMPLEMENTED;
         }
-        s->pending_ims = value;
+        s->pending_ims = value & UINT32_C(0x0000bfff);
         s->ims_pending = 1;
         return VS_GUEST_FAULT_NONE;
     case VS_SCU_T0C:
