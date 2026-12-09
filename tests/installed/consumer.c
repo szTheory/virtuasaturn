@@ -417,6 +417,9 @@ static int profile6_state(void)
     CHECK(final.registers[1]==0x35 && final.registers[2]==0 &&
           final.registers[15]==VS_DIRECT_LOAD_STACK_TOP &&
           final.pc==base+12 && final.delay_pending==0);
+    /* A waiting guest stays stopped: no ticks, same total, same stop reason. */
+    CHECK(vs_instance_advance(m,4,&r)==VS_OK && r.consumed_ticks==0 && r.total_ticks==5 &&
+          r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT && r.fault_kind==VS_GUEST_FAULT_NONE);
     CHECK(vs_instance_destroy(&m)==VS_OK);
     CHECK(printf("{\"schema_version\":1,\"status\":\"pass\",\"component\":\"profile6-public-state\","
            "\"pending\":{\"pc\":%" PRIu32 ",\"r0\":%" PRIu32 ",\"target\":%" PRIu32

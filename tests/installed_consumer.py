@@ -88,18 +88,20 @@ def validate_profile6_public(observation, identities):
     harness-measured package identity. Returns the bound record; the child never supplies identities."""
     error = "evidence_profile6_public"
     expected = profile6_public_expected()
-    require(isinstance(observation, dict) and isinstance(identities, dict), error)
-    require(set(observation) == set(expected), error)
+    require(isinstance(observation, dict) and isinstance(identities, dict), error+"_shape")
+    require(set(observation) == set(expected), error+"_shape")
     require(set(identities) == {"header_sha256","archive_sha256"} and all(
         type(value) is str and re.fullmatch(r"[0-9a-f]{64}", value) is not None
-        for value in identities.values()), "evidence_profile6_public_identity")
+        for value in identities.values()), error+"_identity")
     for key in ("schema_version","component","status"):
-        require(type(observation[key]) is type(expected[key]) and observation[key] == expected[key], error)
+        require(type(observation[key]) is type(expected[key]) and observation[key] == expected[key],
+                error+"_"+key)
     for group in ("pending","slot","final"):
         actual, want = observation[group], expected[group]
-        require(isinstance(actual, dict) and set(actual) == set(want), error)
+        require(isinstance(actual, dict) and set(actual) == set(want), error+"_"+group+"_shape")
         for field, value in want.items():
-            require(type(actual[field]) is type(value) and actual[field] == value, error)
+            require(type(actual[field]) is type(value) and actual[field] == value,
+                    error+"_"+group+"_"+field)
     return dict(observation, identities=identities)
 
 
