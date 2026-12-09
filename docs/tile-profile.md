@@ -123,10 +123,15 @@ The tile tuple is admitted by CHCTLA `0x0000` (the inherited bitmap tuple still
 admits by `0x0032`): TVMD `0x8000`/`0x0000`, RAMCTL `0x0000`, CYCA0L/U
 `0x04EF`/`0xFFFF`, CYCB0L/U `0xFFFF`/`0xFFFF`, BGON `0x0001` (N0ON, N0TPON
 clear) or `0x0000`, PNCN0 `0x8000` (one word), PLSZ `0x0000`, MPOFN `0x0000`,
-MPABN0 `0x0000`, MPCDN0 `0x0000`, CRAOFA `0x0000`, PRINA `0x0001`; the
+MPABN0 `0x0000`, MPCDN0 `0x0000`, CRAOFA `0x0000`, PRINA `0x0001`,
+ZMXIN0 `0x0001`, ZMXDN0 `0x0000`, ZMYIN0 `0x0001`, ZMYDN0 `0x0000`; the
 composition gate additionally pins PRISA `0x0002`, SPCTL `0x0020` and CCCTL
 `0x0000`. Only PLSZ `0x0000` (1x1) is admitted; `0x0010` is refused, closing the
-recorded register-table-vs-p.271 conflict for this phase.
+recorded register-table-vs-p.271 conflict for this phase. The four zoom
+registers are part of the admitted tuple, so a guest must overwrite their
+reset-zero values before the FBCR composition trigger; the original
+`tests/fixtures/original-tile-game/` guest writes them together with the rest of
+the tuple.
 
 The 4bpp cell decode, the one-word PNT (palette P[6:0], V/H flip, character
 C[14:0]), integer SCX/SCY over the 512x512 plane with modulo wrap, per-cell H/V

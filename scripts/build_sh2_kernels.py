@@ -336,6 +336,38 @@ PROFILE6_INTERRUPT_REQUIRED_KEYS = frozenset((
     "layout", "word_order", "words",
 ))
 PROFILE6_INTERRUPT_OPTIONAL_KEYS = frozenset(("final_cpu", "work", "contract", "runner"))
+ORIGINAL_TILE_GAME_SOURCE = ROOT / "tests/fixtures/original-tile-game/program.s"
+ORIGINAL_TILE_GAME_MANIFEST = ROOT / "tests/fixtures/original-tile-game/manifest.json"
+ORIGINAL_TILE_GAME_EXPECTED = ROOT / "tests/fixtures/original-tile-game/expected.json"
+ORIGINAL_TILE_GAME_CONTRACT_PATHS = (
+    "build/headless/original_tile_game_contract",
+    "build/headless-sanitize/original_tile_game_contract",
+)
+ORIGINAL_TILE_GAME_CHILD_SECONDS = 10.0
+ORIGINAL_TILE_GAME_TILE_TUPLE = {
+    "tvmd": "0x8000", "ramctl": "0x0000", "cyca0l": "0x04ef", "cyca0u": "0xffff",
+    "cycb0l": "0xffff", "cycb0u": "0xffff", "bgon": "0x0001", "chctla": "0x0000",
+    "pncn0": "0x8000", "plsz": "0x0000", "mpofn": "0x0000", "mpabn0": "0x0000",
+    "mpcdn0": "0x0000", "craofa": "0x0000", "prina": "0x0001",
+    "zmxin0": "0x0001", "zmxdn0": "0x0000", "zmyin0": "0x0001", "zmydn0": "0x0000",
+    "prisa": "0x0002", "spctl": "0x0020", "ccctl": "0x0000",
+}
+ORIGINAL_TILE_GAME_VDP2_CONFIGURATION = dict(
+    ORIGINAL_TILE_GAME_TILE_TUPLE, scxin0="0x0000", scyin0="0x0000")
+# Filled from the public-API observation run in plan 30-01 Task 2; the builder
+# and the Python runner pin the same values.
+ORIGINAL_TILE_GAME_MEASUREMENTS = {
+    "readiness_tick": 402944,
+    "scroll_tick": 403008,
+    "final_tick": 545024,
+}
+ORIGINAL_TILE_GAME_NEGATIVE_CONTROLS = (
+    "reject_changed_source",
+    "reject_changed_linker",
+    "reject_changed_product_identity",
+    "reject_changed_expected_layout",
+    "reject_changed_observed_measurements",
+)
 
 
 def host_flags(optimization: str) -> list[str]:
@@ -2152,6 +2184,390 @@ def mode_profile6_interrupt(args: argparse.Namespace, output: Path) -> str:
                 additive["status"], report_target.name)
 
 
+def original_tile_game_contract_path_allowed(path: str | Path) -> bool:
+    """Only admit the built public-API contract in one of the two headless trees."""
+    if ROOT.is_symlink() or not ROOT.is_dir():
+        return False
+    base = ROOT.resolve()
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        candidate = base / candidate
+    if ".." in candidate.parts:
+        return False
+    try:
+        lexical = Path(os.path.abspath(candidate))
+        relative_input = lexical.relative_to(base)
+        current = base
+        for part in relative_input.parts:
+            current = current / part
+            if current.is_symlink():
+                return False
+        resolved = candidate.resolve(strict=True)
+        info = resolved.stat()
+        relative = resolved.relative_to(base).as_posix()
+    except (OSError, RuntimeError, ValueError):
+        return False
+    if not stat.S_ISREG(info.st_mode) or not os.access(resolved, os.X_OK) or \
+            relative not in ORIGINAL_TILE_GAME_CONTRACT_PATHS:
+        return False
+    cache = resolved.parent / "CMakeCache.txt"
+    if cache.is_symlink() or not cache.is_file():
+        return False
+    try:
+        cache_text = read_bounded(cache, CACHE_BYTE_LIMIT).decode("utf-8", errors="replace")
+    except Failure:
+        return False
+    return all(re.findall(r"(?m)^%s:BOOL=(ON|OFF)$" % setting.split(":", 1)[0], cache_text) == ["OFF"]
+               for setting in HEADLESS_CACHE_OFF)
+
+
+def require_original_tile_game_contract_path(path: str | Path) -> Path:
+    if not original_tile_game_contract_path_allowed(path):
+        raise ValueError("original_tile_game_contract_path")
+    candidate = Path(path)
+    return (candidate if candidate.is_absolute() else ROOT / candidate).resolve(strict=True)
+
+
+def load_original_tile_game_expectations() -> dict[str, object]:
+    """Load the committed pinned layout, vector table and tile tuple."""
+    expected = load_json(ORIGINAL_TILE_GAME_EXPECTED, "original_tile_game_expectations_unreadable")
+    required = {"schema_version", "guest_source", "guest_source_sha256", "source_references",
+                "tile_tuple", "layout", "vectors"}
+    if set(expected) != required or expected.get("schema_version") != 1 or \
+            expected.get("guest_source") != "tests/fixtures/original-tile-game/program.s":
+        raise Failure("original_tile_game_expectations_malformed")
+    digest = expected.get("guest_source_sha256")
+    if not isinstance(digest, str) or HEX64.fullmatch(digest) is None or \
+            source_digest(ORIGINAL_TILE_GAME_SOURCE) != digest:
+        raise Failure("original_tile_game_source_digest")
+    references = expected.get("source_references")
+    if not isinstance(references, dict) or not references or any(
+            not isinstance(key, str) or not key or not isinstance(value, str) or not value
+            for key, value in references.items()):
+        raise Failure("original_tile_game_source_references")
+    if expected.get("tile_tuple") != ORIGINAL_TILE_GAME_TILE_TUPLE:
+        raise Failure("original_tile_game_tuple_mismatch")
+    layout = expected.get("layout")
+    if not isinstance(layout, dict) or not layout or \
+            any(not isinstance(name, str) or not name for name in layout):
+        raise Failure("original_tile_game_layout_malformed")
+    for value in layout.values():
+        profile6_hex(value, "original_tile_game_layout_malformed")
+    if "_start" not in layout or layout["_start"] != "0x06004000":
+        raise Failure("original_tile_game_entry")
+    vectors = expected.get("vectors")
+    if not isinstance(vectors, dict) or any(
+            not isinstance(key, str) or re.fullmatch(r"0x[0-9a-f]{2}", key) is None or
+            not isinstance(value, str) or not value for key, value in vectors.items()):
+        raise Failure("original_tile_game_vectors_malformed")
+    if vectors and "__vector_base" not in layout:
+        raise Failure("original_tile_game_vectors_malformed")
+    return expected
+
+
+def load_original_tile_game_manifest() -> dict[str, object]:
+    return load_json(ORIGINAL_TILE_GAME_MANIFEST, "original_tile_game_manifest_unreadable")
+
+
+def original_tile_game_identity_pending(identity: dict[str, object]) -> bool:
+    """Task 1 records an explicit placeholder; Task 2 fills the actual digests."""
+    return (identity.get("program_bin_bytes") == 0 or
+            not isinstance(identity.get("program_bin_sha256"), str) or
+            HEX64.fullmatch(str(identity.get("program_bin_sha256"))) is None or
+            not isinstance(identity.get("program_elf_sha256"), str) or
+            HEX64.fullmatch(str(identity.get("program_elf_sha256"))) is None)
+
+
+def validate_original_tile_game_manifest(manifest: dict[str, object], source: bytes,
+                                         linker: bytes) -> None:
+    if manifest.get("schema_version") != 1 or \
+            manifest.get("fixture_name") != "original-tile-game":
+        raise Failure("original_tile_game_manifest_identity")
+    identity = manifest.get("source_identity")
+    if not isinstance(identity, dict) or \
+            identity.get("program") != "tests/fixtures/original-tile-game/program.s" or \
+            identity.get("program_sha256") != sha256_bytes(source) or \
+            identity.get("linker_script") != "tests/fixtures/sh2-tracer/workram-h.ld" or \
+            identity.get("linker_script_sha256") != sha256_bytes(linker):
+        raise Failure("original_tile_game_source_identity")
+    provenance = manifest.get("toolchain_provenance")
+    if not isinstance(provenance, dict) or provenance.get("version") != EXPECTED_VERSION or \
+            provenance.get("archive_sha256") != \
+            "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff":
+        raise Failure("original_tile_game_tool_identity")
+    memory = manifest.get("memory_contract")
+    if not isinstance(memory, dict) or memory.get("elf_entry") != "0x06004000" or \
+            memory.get("image_capacity_bytes") != 65536:
+        raise Failure("original_tile_game_memory")
+    product = memory.get("image_identity")
+    if not isinstance(product, dict) or set(product) != {
+            "program_bin_bytes", "program_bin_sha256", "program_elf_sha256"}:
+        raise Failure("original_tile_game_product_fields")
+    if not original_tile_game_identity_pending(product):
+        if type(product["program_bin_bytes"]) is not int or \
+                not 0 < product["program_bin_bytes"] <= IMAGE_LINKER_MAX_BYTES or \
+                any(not isinstance(product[key], str) or HEX64.fullmatch(product[key]) is None
+                    for key in ("program_bin_sha256", "program_elf_sha256")):
+            raise Failure("original_tile_game_product_fields")
+    if manifest.get("vdp2_configuration") != ORIGINAL_TILE_GAME_VDP2_CONFIGURATION:
+        raise Failure("original_tile_game_tuple")
+    observed = manifest.get("observed_measurements")
+    if observed is not None and observed != ORIGINAL_TILE_GAME_MEASUREMENTS:
+        raise Failure("original_tile_game_measurements")
+
+
+def verify_original_tile_game_product(image: bytes, elf: bytes,
+                                      identity: dict[str, object]) -> None:
+    if len(image) != identity.get("program_bin_bytes"):
+        raise Failure("original_tile_game_product_size")
+    if sha256_bytes(image) != identity.get("program_bin_sha256"):
+        raise Failure("original_tile_game_product_binary")
+    if sha256_bytes(elf) != identity.get("program_elf_sha256"):
+        raise Failure("original_tile_game_product_elf")
+
+
+def parse_original_tile_game_symbols(text: str) -> dict[str, int]:
+    symbols: dict[str, int] = {}
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) >= 5 and re.fullmatch(r"[0-9a-fA-F]+", fields[0]) and ".text" in fields:
+            name = fields[-1]
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) is None:
+                continue
+            if name in symbols:
+                raise Failure("original_tile_game_symbol_duplicate:" + name)
+            symbols[name] = int(fields[0], 16)
+    if "_start" not in symbols:
+        raise Failure("original_tile_game_symbols_missing")
+    return symbols
+
+
+def check_original_tile_game_layout(expected: dict[str, object], symbols: dict[str, int],
+                                    image: bytes) -> None:
+    layout = expected["layout"]
+    assert isinstance(layout, dict)
+    for name, value in layout.items():
+        if name not in symbols:
+            raise Failure("original_tile_game_layout_missing:" + name)
+        if symbols[name] != profile6_hex(value, "original_tile_game_layout_malformed"):
+            raise Failure("original_tile_game_layout_mismatch:" + name)
+    vectors = expected["vectors"]
+    assert isinstance(vectors, dict)
+    if not vectors:
+        return
+    base = symbols["__vector_base"] - IMAGE_BASE
+    for vector, handler in vectors.items():
+        number = int(vector, 16)
+        position = base + 4 * (number - 0x40)
+        if position < 0 or position + 4 > len(image):
+            raise Failure("original_tile_game_vector_layout")
+        if handler not in symbols:
+            raise Failure("original_tile_game_vector_handler:" + handler)
+        actual = struct.unpack_from(">I", image, position)[0]
+        if actual != symbols[handler]:
+            raise Failure("original_tile_game_vector_mismatch:" + handler)
+
+
+def build_original_tile_game_assembly(output: Path, tools: Toolset,
+                                      expected: dict[str, object]) -> dict[str, object]:
+    """Assemble, link and convert the original tile guest without executing it."""
+    safe_build_directory(output)
+    object_path = safe_build_leaf(output / "program.o")
+    elf_path = safe_build_leaf(output / "program.elf")
+    image_path = safe_build_leaf(output / "program.bin")
+    driver = [str(tools.paths["xgcc"]), "-B" + str(tools.gcc_root) + "/"]
+    run_tool(driver + ["-m2", "-mb", "-c", "tests/fixtures/original-tile-game/program.s",
+                       "-o", str(object_path)], "original_tile_game_assembler")
+    run_tool([str(tools.paths["ld-new"]), "-T", str(LINKER)] + LINK_FLAGS + [
+        "-o", str(elf_path), str(object_path)], "original_tile_game_linker")
+    run_tool([str(tools.paths["objcopy"]), "-O", "binary", str(elf_path), str(image_path)],
+             "original_tile_game_objcopy")
+    header = run_tool([str(tools.paths["objdump"]), "-f", str(elf_path)],
+                      "original_tile_game_objdump").decode("utf-8", "replace")
+    sections = run_tool([str(tools.paths["objdump"]), "-h", str(elf_path)],
+                        "original_tile_game_objdump").decode("utf-8", "replace")
+    symbol_text = run_tool([str(tools.paths["objdump"]), "-t", str(elf_path)],
+                           "original_tile_game_objdump").decode("utf-8", "replace")
+    if re.search(r"file format (\S+)", header) is None or \
+            re.search(r"file format (\S+)", header).group(1) != "elf32-sh":
+        raise Failure("original_tile_game_elf_not_big_endian_sh")
+    if re.search(r"architecture:\s+sh2\b", header) is None:
+        raise Failure("original_tile_game_elf_not_sh2")
+    if re.search(r"start address 0x0*" + format(IMAGE_BASE, "x") + r"\b", header) is None:
+        raise Failure("original_tile_game_elf_entry")
+    check_sections(parse_sections(sections))
+    symbols = parse_original_tile_game_symbols(symbol_text)
+    data = read_bounded(image_path, IMAGE_LINKER_MAX_BYTES)
+    if len(data) == 0 or len(data) % 2 != 0 or len(data) > IMAGE_LINKER_MAX_BYTES:
+        raise Failure("original_tile_game_image_size")
+    check_original_tile_game_layout(expected, symbols, data)
+    elf_data = read_bounded(elf_path, OUTPUT_BYTE_LIMIT)
+    return {"image_bytes": len(data), "image_sha256": sha256_bytes(data),
+            "image_path": image_path, "elf_path": elf_path,
+            "elf_sha256": sha256_bytes(elf_data), "symbols": symbols}
+
+
+def build_original_tile_game_assembly_twice(output: Path, tools: Toolset,
+                                            expected: dict[str, object]) -> dict[str, object]:
+    first = build_original_tile_game_assembly(output, tools, expected)
+    repeat = build_original_tile_game_assembly(output / "repeat", tools, expected)
+    if first["image_sha256"] != repeat["image_sha256"] or \
+            first["image_bytes"] != repeat["image_bytes"]:
+        raise Failure("original_tile_game_image_not_reproducible")
+    if first["elf_sha256"] != repeat["elf_sha256"]:
+        raise Failure("original_tile_game_elf_not_reproducible")
+    return {"primary": first, "repeat": repeat}
+
+
+def validate_original_tile_game_contract_result(result: object, expected_frames: int,
+                                                expected_scroll: dict[str, object],
+                                                minimum_vblank: int) -> dict[str, object]:
+    """Check the exact one-line public-API contract record."""
+    if not isinstance(result, dict) or set(result) != {"status", "frames", "scroll", "vblank_in"}:
+        raise ValueError("original_tile_game_result_schema")
+    if result["status"] != "pass":
+        raise ValueError("original_tile_game_result_status")
+    frames = result["frames"]
+    if not isinstance(frames, list) or len(frames) != expected_frames:
+        raise ValueError("original_tile_game_result_frames")
+    for index, frame in enumerate(frames):
+        if not isinstance(frame, dict) or set(frame) != {"capture_index", "rgb555_sha256"}:
+            raise ValueError("original_tile_game_result_frame_schema")
+        if not _is_int(frame["capture_index"]) or frame["capture_index"] != index:
+            raise ValueError("original_tile_game_result_capture_index")
+        digest = frame["rgb555_sha256"]
+        if not isinstance(digest, str) or HEX64.fullmatch(digest) is None:
+            raise ValueError("original_tile_game_result_frame_digest")
+    if result["scroll"] != expected_scroll:
+        raise ValueError("original_tile_game_result_scroll")
+    if not _is_int(result["vblank_in"]) or result["vblank_in"] < minimum_vblank:
+        raise ValueError("original_tile_game_result_vblank")
+    return result
+
+
+def start_original_tile_game_contract(contract: Path, image: Path) -> dict[str, object]:
+    argv = [str(contract), "--fixture", str(image)]
+    status, stdout, stderr = run_child(argv, "original_tile_game_contract",
+                                       timeout=ORIGINAL_TILE_GAME_CHILD_SECONDS)
+    if status != 0 or stderr:
+        raise Failure("original_tile_game_contract_exit")
+    return parse_json_line(stdout, "original_tile_game_contract_record")
+
+
+def expect_original_tile_game_control(name: str, compare) -> str:
+    try:
+        compare()
+    except Failure:
+        return name
+    raise Failure("original_tile_game_control_accepted:" + name)
+
+
+def mode_original_tile_game(args: argparse.Namespace, output: Path) -> str:
+    """Assemble the original tile guest twice, run the public contract and publish evidence."""
+    global CHILD_WALL_DEADLINE
+    report_target = safe_build_leaf(output / "build-evidence.json")
+    if report_target.is_symlink() or (report_target.exists() and not report_target.is_file()):
+        raise Failure("original_tile_game_report_path")
+    report_target.unlink(missing_ok=True)
+    provenance = load_json(DEFAULT_PROVENANCE, "provenance_unreadable")
+    expected = load_original_tile_game_expectations()
+    manifest = load_original_tile_game_manifest()
+    source = read_bounded(ORIGINAL_TILE_GAME_SOURCE)
+    linker = read_bounded(LINKER)
+    validate_original_tile_game_manifest(manifest, source, linker)
+    tools = admit(DEFAULT_GCC_ROOT, provenance)
+    # The host compiler is validated for command-line parity but not used: this
+    # guest is assembled only with the pinned sh-elf toolchain.
+    check_host_cc(args.host_cc)
+    built = build_original_tile_game_assembly_twice(output, tools, expected)
+    first = built["primary"]
+    repeat = built["repeat"]
+    assert isinstance(first, dict) and isinstance(repeat, dict)
+    contract = args.contract_path
+    contract_identity = measure(contract, "original_tile_game_contract")
+    image_path = Path(str(first["image_path"]))
+    prior_deadline = CHILD_WALL_DEADLINE
+    CHILD_WALL_DEADLINE = time.monotonic() + ORIGINAL_TILE_GAME_CHILD_SECONDS
+    try:
+        contract_result = start_original_tile_game_contract(contract, image_path)
+    finally:
+        CHILD_WALL_DEADLINE = prior_deadline
+    try:
+        validate_original_tile_game_contract_result(
+            contract_result, 1,
+            {"scx": 0, "next_scx": 0, "shift": "none", "wrap": 512}, 0)
+    except ValueError as error:
+        raise Failure(str(error)) from error
+
+    image_bytes = read_bounded(image_path, IMAGE_LINKER_MAX_BYTES)
+    elf_bytes = read_bounded(Path(str(first["elf_path"])), OUTPUT_BYTE_LIMIT)
+    identity = manifest["memory_contract"]["image_identity"]
+    assert isinstance(identity, dict)
+    if not original_tile_game_identity_pending(identity):
+        verify_original_tile_game_product(image_bytes, elf_bytes, identity)
+
+    controls: list[str] = []
+    controls.append(expect_original_tile_game_control(
+        "reject_changed_source",
+        lambda: validate_original_tile_game_manifest(manifest, source + b"\n", linker)))
+    controls.append(expect_original_tile_game_control(
+        "reject_changed_linker",
+        lambda: validate_original_tile_game_manifest(manifest, source, linker + b"\n")))
+    concrete_identity = {
+        "program_bin_bytes": len(image_bytes),
+        "program_bin_sha256": sha256_bytes(image_bytes),
+        "program_elf_sha256": sha256_bytes(elf_bytes),
+    }
+    verify_original_tile_game_product(image_bytes, elf_bytes, concrete_identity)
+    changed_identity = dict(concrete_identity)
+    changed_identity["program_bin_sha256"] = "0" * 64
+    controls.append(expect_original_tile_game_control(
+        "reject_changed_product_identity",
+        lambda: verify_original_tile_game_product(image_bytes, elf_bytes, changed_identity)))
+    changed_layout = json.loads(json.dumps(expected))
+    changed_layout["layout"]["_start"] = "0x06004002"
+    controls.append(expect_original_tile_game_control(
+        "reject_changed_expected_layout",
+        lambda: check_original_tile_game_layout(
+            changed_layout, first["symbols"], image_bytes)))
+    changed_manifest = json.loads(json.dumps(manifest))
+    changed_manifest["observed_measurements"] = {"readiness_tick": -1}
+    controls.append(expect_original_tile_game_control(
+        "reject_changed_observed_measurements",
+        lambda: validate_original_tile_game_manifest(changed_manifest, source, linker)))
+    if tuple(controls) != ORIGINAL_TILE_GAME_NEGATIVE_CONTROLS:
+        raise Failure("original_tile_game_controls")
+
+    evidence: dict[str, object] = {
+        "schema_version": 1,
+        "status": "admitted",
+        "fixture": "original-tile-game",
+        "source_sha256": sha256_bytes(source),
+        "linker_script_sha256": sha256_bytes(linker),
+        "primary": {
+            "binary_size": first["image_bytes"],
+            "binary_sha256": first["image_sha256"],
+            "elf_sha256": first["elf_sha256"],
+        },
+        "repeat": {
+            "binary_size": repeat["image_bytes"],
+            "binary_sha256": repeat["image_sha256"],
+            "elf_sha256": repeat["elf_sha256"],
+        },
+        "contract": {
+            "path": contract.relative_to(ROOT).as_posix(),
+            "size_bytes": contract_identity["size_bytes"],
+            "sha256": contract_identity["sha256"],
+            "run": contract_result,
+        },
+        "negative_admission_tests": controls,
+    }
+    report_target.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
+    return ("build_sh2_kernels: pass original_tile_game image_bytes=%d image_sha256=%s "
+            "contract=%s report=%s") % (
+                first["image_bytes"], first["image_sha256"], contract.name, report_target.name)
+
+
 def expect_profile6_negative_control(name: str, expected_reason: str, compare) -> dict[str, str]:
     try:
         compare()
@@ -3036,6 +3452,9 @@ def build_parser() -> argparse.ArgumentParser:
     modes.add_argument("--verify-profile6-interrupt", action="store_true",
                        help="assemble the original interrupt guest twice, run the public C contract "
                             "and an optional sub-200000-tick runner fragment")
+    modes.add_argument("--verify-original-tile-game", action="store_true",
+                       help="assemble the original tile guest twice, run the public C contract and "
+                            "publish the admitted build-evidence.json")
     parser.add_argument("--gcc-root", default=str(DEFAULT_GCC_ROOT),
                         help="compiler tree (any value other than the default is only ever incomplete)")
     parser.add_argument("--host-cc", default=None, help="host C compiler (default /usr/bin/cc)")
@@ -3050,9 +3469,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="public profile-6 CLI: only the executable in build/headless or "
                              "build/headless-sanitize")
     parser.add_argument("--contract", default=None,
-                        help="public-API contract executable for --verify-profile6-interrupt: only "
-                             "build/headless/profile6_interrupt_contract or "
-                             "build/headless-sanitize/profile6_interrupt_contract")
+                        help="public-API contract executable for --verify-profile6-interrupt or "
+                             "--verify-original-tile-game: only the matching build/headless or "
+                             "build/headless-sanitize executable")
     parser.add_argument("--forms-runner", default=None,
                         help="semantic form reporter: admitted only beside the selected headless kernel runner")
     parser.add_argument("--profile", type=int, default=None, choices=(RECORD_PROFILE,),
@@ -3079,11 +3498,17 @@ def check_runner_arguments(parser: argparse.ArgumentParser, args: argparse.Names
             parser.error("--verify-profile6-interrupt needs --contract")
         if any(value is not None for value in extras):
             parser.error("--verify-profile6-interrupt does not take the kernel runner options")
+    elif args.verify_original_tile_game:
+        if args.contract is None:
+            parser.error("--verify-original-tile-game needs --contract")
+        if args.public_runner is not None or any(value is not None for value in extras):
+            parser.error("--verify-original-tile-game does not take the runner options")
     else:
         if args.public_runner is not None:
             parser.error("--public-runner is only for the profile-6 guest modes")
         if args.contract is not None:
-            parser.error("--contract is only for --verify-profile6-interrupt")
+            parser.error("--contract is only for --verify-profile6-interrupt and "
+                         "--verify-original-tile-game")
     if not runner_form and any(value is not None for value in extras):
         parser.error("the runner options are only for the runner forms of --verify and the record mode")
     if args.verify and args.runner is None and any(value is not None for value in extras):
@@ -3142,6 +3567,10 @@ def main(argv: list[str] | None = None) -> int:
             project_argument_path(args.provenance) != DEFAULT_PROVENANCE or
             project_argument_path(args.vectors) != DEFAULT_VECTORS):
         parser.error("--verify-profile6-interrupt uses fixed committed provenance and vectors")
+    if args.verify_original_tile_game and (
+            project_argument_path(args.provenance) != DEFAULT_PROVENANCE or
+            project_argument_path(args.vectors) != DEFAULT_VECTORS):
+        parser.error("--verify-original-tile-game uses fixed committed provenance and vectors")
     try:
         if args.verify_profile6_proof:
             try:
@@ -3153,6 +3582,11 @@ def main(argv: list[str] | None = None) -> int:
                 args.contract_path = require_profile6_contract_path(args.contract)
                 args.public_runner_path = (require_profile6_public_runner_path(args.public_runner)
                                            if args.public_runner is not None else None)
+            except ValueError as error:
+                raise Failure(str(error)) from error
+        if args.verify_original_tile_game:
+            try:
+                args.contract_path = require_original_tile_game_contract_path(args.contract)
             except ValueError as error:
                 raise Failure(str(error)) from error
         safe_build_directory(output)
@@ -3178,6 +3612,8 @@ def main(argv: list[str] | None = None) -> int:
             line = mode_profile6_proof(args, output)
         elif args.verify_profile6_interrupt:
             line = mode_profile6_interrupt(args, output)
+        elif args.verify_original_tile_game:
+            line = mode_original_tile_game(args, output)
         else:
             line = mode_verify(args, output)
     except Incomplete as error:

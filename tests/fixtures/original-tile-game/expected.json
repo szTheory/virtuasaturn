@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "guest_source": "tests/fixtures/original-tile-game/program.s",
+  "guest_source_sha256": "f261ab29d61347b23c8676a941cda524eb303d613d453ae57498544e5d7d0f8d",
+  "source_references": {
+    "guest_origin": "Original, rights-cleared SH-2 assembly authored for Phase 30; no protected asset and no third-party guest program.",
+    "tile_tuple": "docs/tile-profile.md 'Implemented tile tuple' (Phase 29): CHCTLA 0x0000 admits the tuple and the tile gate pins ZMXIN0/ZMXDN0/ZMYIN0/ZMYDN0.",
+    "pnt_layout": "One-word PNT at VRAM 0 (MPOFN=0, MPABN0=0); PNT cell 16 is byte 0x20. Cells 0..15 stay zero so the active word does not alias character 0's cell data.",
+    "cell_layout": "4bpp cells at character 0x100 (VRAM 0x2000) and 0x101 (VRAM 0x2020); 16 words per cell, row-major with the high nibble leftmost (docs/tile-profile.md 'Cell decode').",
+    "composition": "VDP1 empty sprite list (0x8000 end code), FBCR 1->2->3, 320x224 erase, 71680-pixel composition; the tile render latches SCXIN0 at the FBCR=3 store.",
+    "evidence_kind": "Counters, frames and ticks are software-model observations through the public API, not Saturn hardware observations."
+  },
+  "tile_tuple": {
+    "tvmd": "0x8000",
+    "ramctl": "0x0000",
+    "cyca0l": "0x04ef",
+    "cyca0u": "0xffff",
+    "cycb0l": "0xffff",
+    "cycb0u": "0xffff",
+    "bgon": "0x0001",
+    "chctla": "0x0000",
+    "pncn0": "0x8000",
+    "plsz": "0x0000",
+    "mpofn": "0x0000",
+    "mpabn0": "0x0000",
+    "mpcdn0": "0x0000",
+    "craofa": "0x0000",
+    "prina": "0x0001",
+    "zmxin0": "0x0001",
+    "zmxdn0": "0x0000",
+    "zmyin0": "0x0001",
+    "zmydn0": "0x0000",
+    "prisa": "0x0002",
+    "spctl": "0x0020",
+    "ccctl": "0x0000"
+  },
+  "layout": {
+    "_start": "0x06004000"
+  },
+  "vectors": {}
+}

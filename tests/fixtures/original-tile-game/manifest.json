@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "fixture_name": "original-tile-game",
+  "scope": "Original SH-2 assembly tile game; direct-load profile-7 tile-plane software evidence only",
+  "source_identity": {
+    "program": "tests/fixtures/original-tile-game/program.s",
+    "program_sha256": "f261ab29d61347b23c8676a941cda524eb303d613d453ae57498544e5d7d0f8d",
+    "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
+    "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
+    "authorship": "Original assembly, register tuple and literal pixel values authored for this project; no SDK, firmware, retail disc, save, or third-party fixture content is included.",
+    "local_use_authority": "Project owner authorized local development and verification use in this repository.",
+    "rights_status": "This statement is not legal clearance or proof of ownership. The project license and public redistribution status for this source and its assembled output remain undecided; no public license grant is made here.",
+    "redistribution": "This provenance record does not make a public license grant for the fixture or its assembled output."
+  },
+  "toolchain_provenance": {
+    "name": "GNU Binutils sh-elf",
+    "version": "2.47.20260726",
+    "source_archive": "binutils-2.47.tar.xz",
+    "archive_url": "https://sourceware.org/pub/binutils/releases/binutils-2.47.tar.xz",
+    "archive_sha256": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+    "signature_trust": {
+      "detached_signature": "Verified locally against the GNU keyring used by the recorded tool research.",
+      "signer_fingerprint": "3A24BC1E8FB409FA9F14371813FCEF89DD9E3C4F",
+      "local_key_trust": "unknown"
+    },
+    "local_use": "Reuses the already-built repository-local tools. The builder performs no network access, download, install, or fallback assembler selection.",
+    "local_executable_identity_scope": "Historical observed local executable bytes, not universal portability pins. Rebuilt executables can differ with host, compiler and build paths. Build evidence measures each selected regular file before invocation and records its size, SHA-256 and comparison with this set; a different hash is a different selected identity, even with the same version.",
+    "admission_policy": "Expected tool version and declared source/recipe, plus verified emitted image/ELF identities, opcodes, maps and repeat-build reproducibility. Historical executable hashes are compared and reported, not enforced as portable admission gates.",
+    "identity_trust_limits": "An exact local-profile match establishes equality with these observed bytes only. Selected-file hashes do not authenticate source/archive correspondence, invoked libraries or delegated tools, prevent concurrent replacement, establish security isolation or change the unknown local key trust recorded above.",
+    "local_executable_sha256": {
+      "gas/as-new": "2f88584bb41ed4912935835042bacd94d48e24c7003dc37e3a358179881293e9",
+      "ld/ld-new": "d5859f8bbef420127f54af0f79ab647284023ae757f1d1d2087a2ae112793e06",
+      "binutils/objcopy": "08fcbfcfb36f4568ee2848df541ee5bb41922f753bdccf5f09fd0b8a129fcd22",
+      "binutils/objdump": "1ee49a9424e01de6ef92f58539109383bc9bb931ba616ba8a1f2dc8083505bbb",
+      "binutils/readelf": "87c644b02e7ab1d5ac81b4e77a8aa262f149e3cec652a7dcb7a6aa64aae66d90"
+    }
+  },
+  "recipe": {
+    "assembler": [
+      "as-new",
+      "--big",
+      "--isa=sh2",
+      "-o",
+      "program.o",
+      "program.s"
+    ],
+    "linker": [
+      "ld-new",
+      "-EB",
+      "--build-id=none",
+      "-T",
+      "tests/fixtures/sh2-tracer/workram-h.ld",
+      "-Map=program.map",
+      "-o",
+      "program.elf",
+      "program.o"
+    ],
+    "raw_image": [
+      "objcopy",
+      "-O",
+      "binary",
+      "-S",
+      "program.elf",
+      "program.bin"
+    ],
+    "inspection": [
+      "objdump -h -d",
+      "readelf -h -l -r -s"
+    ],
+    "offline_reproducibility": "The builder assembles and links twice in separate output subdirectories and requires identical ELF and raw-image digests."
+  },
+  "memory_contract": {
+    "elf_entry": "0x06004000",
+    "image_region_start": "0x06004000",
+    "image_capacity_bytes": 65536,
+    "direct_workram_h_canonical": [
+      "0x06000000",
+      "0x060fffff"
+    ],
+    "direct_workram_h_cache_through_alias": [
+      "0x26000000",
+      "0x260fffff"
+    ],
+    "vdp2_vram_canonical": [
+      "0x05e00000",
+      "0x05e3ffff"
+    ],
+    "vdp2_registers_canonical": [
+      "0x05f80000",
+      "0x05f800ff"
+    ],
+    "cram_canonical": [
+      "0x05f00000",
+      "0x05f00fff"
+    ],
+    "vdp1_vram_canonical": [
+      "0x05c00000",
+      "0x05c7ffff"
+    ],
+    "vdp1_registers_canonical": [
+      "0x05d00000",
+      "0x05d00011"
+    ],
+    "stack_range": [
+      "0x060f0000",
+      "0x06100000"
+    ],
+    "stack_bytes": 65536,
+    "image_identity": {
+      "program_bin_bytes": 0,
+      "program_bin_sha256": "pending-build",
+      "program_elf_sha256": "pending-build"
+    }
+  },
+  "vdp2_configuration": {
+    "tvmd": "0x8000",
+    "ramctl": "0x0000",
+    "cyca0l": "0x04ef",
+    "cyca0u": "0xffff",
+    "cycb0l": "0xffff",
+    "cycb0u": "0xffff",
+    "bgon": "0x0001",
+    "chctla": "0x0000",
+    "pncn0": "0x8000",
+    "plsz": "0x0000",
+    "mpofn": "0x0000",
+    "mpabn0": "0x0000",
+    "mpcdn0": "0x0000",
+    "craofa": "0x0000",
+    "prina": "0x0001",
+    "scxin0": "0x0000",
+    "scyin0": "0x0000",
+    "zmxin0": "0x0001",
+    "zmxdn0": "0x0000",
+    "zmyin0": "0x0001",
+    "zmydn0": "0x0000",
+    "prisa": "0x0002",
+    "spctl": "0x0020",
+    "ccctl": "0x0000"
+  },
+  "components": [
+    {
+      "component": "program.s, VDP2 tile tuple, cells and PNT words",
+      "origin": "Original project-authored SH-2 source and literal register/pixel values; no external assets, SDK, fonts, firmware, games or saves"
+    },
+    {
+      "component": "workram-h.ld",
+      "origin": "Original project-authored shared linker from sh2-tracer; unchanged"
+    },
+    {
+      "component": "program.o, program.elf, program.bin",
+      "origin": "Generated solely from declared original source/linker with offline GNU tools; generated files stay in ignored build output"
+    },
+    {
+      "component": "GNU build tools",
+      "origin": "Separately built GNU Binutils archive identified above; not linked into the guest"
+    }
+  ],
+  "local_review": "Source and component inspection observes only project-authored instructions/data and the existing original linker; source/manual correspondence is semantic review, not automated ownership proof. Local original work is authorized; public license, first publication and redistribution remain undecided.",
+  "evidence_limits": [
+    "Synthetic ticks, charged work and fixed input cadence are software-model policy, not hardware timing.",
+    "Literal public pixel checks and full-frame equality establish observed software behavior only.",
+    "Source/product hashes identify bytes, not rights or correctness; local authority only, no public license grant.",
+    "No protected assets, hardware, firmware, native or installed qualification."
+  ]
+}

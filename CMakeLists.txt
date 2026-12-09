@@ -791,6 +791,36 @@ if(BUILD_TESTING)
     set_tests_properties(tile_plane_contract PROPERTIES TIMEOUT 10
         PASS_REGULAR_EXPRESSION "tile_plane_contract: PASS")
 
+    # Phase 30 original profile-7 tile guest. The public-API contract and the
+    # regenerated fixture live under one build directory; the builder assembles
+    # the guest twice, runs the contract and publishes build-evidence.json. No
+    # committed binary and no test registration in this plan (Plan 30-02 adds
+    # the registered tests and count literals).
+    add_executable(original_tile_game_contract tests/original_tile_game_contract.c)
+    target_link_libraries(original_tile_game_contract PRIVATE virtuasaturn)
+    set(ORIGINAL_TILE_GAME_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/original-tile-game")
+    add_custom_command(
+        OUTPUT "${ORIGINAL_TILE_GAME_FIXTURE_DIR}/program.bin"
+               "${ORIGINAL_TILE_GAME_FIXTURE_DIR}/build-evidence.json"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"
+            --output-dir "${ORIGINAL_TILE_GAME_FIXTURE_DIR}" --verify-original-tile-game
+            --contract $<TARGET_FILE:original_tile_game_contract>
+            --host-cc ${CMAKE_C_COMPILER}
+        DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/sh2_admission.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-tile-game/program.s"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-tile-game/manifest.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-tile-game/expected.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/workram-h.ld"
+            ${SH2_TRACER_TOOL_DEPENDENCIES}
+        VERBATIM)
+    add_custom_target(original_tile_game_fixture DEPENDS
+        "${ORIGINAL_TILE_GAME_FIXTURE_DIR}/program.bin"
+        "${ORIGINAL_TILE_GAME_FIXTURE_DIR}/build-evidence.json")
+    add_dependencies(original_tile_game_fixture original_tile_game_contract)
+    add_dependencies(virtuasaturn-headless original_tile_game_fixture)
+
     # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report
     # in a test's output fails the test whatever its exit code. Patterns match report lines only, never this text.
     get_directory_property(VS_ALL_TESTS TESTS)
