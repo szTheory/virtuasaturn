@@ -656,6 +656,164 @@ static int check_render_scroll(void)
     return 1;
 }
 
+#define VDP1 UINT32_C(0x05c00000)
+
+static void write_sprite_command(uint16_t source, uint16_t size, uint16_t x, uint16_t y)
+{
+    store(VDP1 + 0x04U, 0x0028, W_WORD); /* command type: polygon */
+    store(VDP1 + 0x08U, source, W_WORD); /* source address / 8 */
+    store(VDP1 + 0x0aU, size, W_WORD);   /* 8 x 1 */
+    store(VDP1 + 0x0cU, x, W_WORD);
+    store(VDP1 + 0x0eU, y, W_WORD);
+    store(VDP1 + 0x20U, 0x8000, W_WORD); /* end of list */
+}
+
+static void write_sprite_source(uint16_t color)
+{
+    for (uint16_t i = 0U; i < 8U; ++i) store(VDP1 + 0x800U + i * 2U, color, W_WORD);
+}
+
+/* FETCH draws the one sprite into the drawing surface and ERASE clears the
+ * front surface; the trigger swaps them so composition reads the sprite. */
+static void drive_sprite_composition(void)
+{
+    store(UINT32_C(0x05d00006), 0x83e0, W_WORD); /* erase fill */
+    store(UINT32_C(0x05d00008), 0x0000, W_WORD); /* erase left/top */
+    store(UINT32_C(0x05d0000a), 0x0200, W_WORD); /* erase right */
+    store(UINT32_C(0x05d00004), 0x0001, W_WORD); /* FETCH */
+    nops(60U); /* 16-word record + 8 read/write pixels + 16-word end record */
+    store(UINT32_C(0x05d00002), 0x0002, W_WORD); /* ERASE */
+    nops(10U);
+}
+
+/* TVMD=0 composes an all-zero (black) frame after the plane pre-render. */
+static int check_composition_tvmd_black(void)
+{
+    vs_instance *m = NULL;
+    uint8_t *pixels = malloc(FRAME_BYTES);
+    vs_video_frame_info info;
+    int ok = 0;
+
+    CHECK(pixels != NULL);
+    CHECK(vs_instance_create(TILE, &m) == VS_OK);
+    begin();
+    write_tile_tuple();
+    write_tile_scene();
+    store(REG + 0x000, 0x0000, W_WORD); /* TVMD: display off / black */
+    drive_composition();
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U;
+        for (size_t i = 0; i < FRAME_BYTES / 2U && ok; ++i)
+            ok = pixels[i * 2U] == 0U && pixels[i * 2U + 1U] == 0U;
+    }
+    (void)vs_instance_destroy(&m);
+    free(pixels);
+    return ok;
+}
+
+/* BGON bit 0 clear is a transparent plane: a no-sprite pixel is 0 and an
+ * opaque sprite pixel still shows the sprite colour. */
+static int check_composition_bgon_transparent(void)
+{
+    vs_instance *m = NULL;
+    uint8_t *pixels = malloc(FRAME_BYTES);
+    vs_video_frame_info info;
+    int ok = 0;
+
+    CHECK(pixels != NULL);
+    CHECK(vs_instance_create(TILE, &m) == VS_OK);
+    begin();
+    write_tile_tuple();
+    write_tile_scene();
+    store(REG + 0x020, 0x0000, W_WORD); /* BGON: N0ON clear */
+    write_sprite_command(0x100, 0x0101, 0, 0);
+    write_sprite_source(0x801f);
+    drive_sprite_composition();
+    trigger_composition();
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U &&
+             frame_word(pixels, 0U, 0U, 0x001fU) && /* sprite */
+             frame_word(pixels, 8U, 0U, 0x0000U);   /* transparent plane */
+    }
+    (void)vs_instance_destroy(&m);
+    free(pixels);
+    return ok;
+}
+
+/* The tile plane composes beneath the sprite: the sprite pixel is the sprite
+ * colour, a no-sprite pixel is the tile background colour from CRAM. */
+static int check_composition_sprite_over_tile(void)
+{
+    vs_instance *m = NULL;
+    uint8_t *pixels = malloc(FRAME_BYTES);
+    vs_video_frame_info info;
+    int ok = 0;
+
+    CHECK(pixels != NULL);
+    CHECK(vs_instance_create(TILE, &m) == VS_OK);
+    begin();
+    write_tile_tuple();
+    store(CRAM + 2U, UINT32_C(0x841f), W_WORD); /* CRAM[1] -> 0x041f */
+    store(VRAM + 0x2000U, 0x0100, W_WORD);      /* char 0x100 dot 1 */
+    store(VRAM + 0x2020U, 0x1000, W_WORD);      /* char 0x101 dot 0 */
+    store(VRAM + 0x20U, 0x0100, W_WORD);        /* PNT cell 16: char 0x100 */
+    store(VRAM + 0x22U, 0x0101, W_WORD);        /* PNT cell 17: char 0x101 */
+    write_sprite_command(0x100, 0x0101, 0, 0);
+    write_sprite_source(0x801f);
+    drive_sprite_composition();
+    trigger_composition();
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U &&
+             frame_word(pixels, 0U, 0U, 0x001fU) && /* sprite over tile */
+             frame_word(pixels, 1U, 0U, 0x001fU) && /* sprite pixel */
+             frame_word(pixels, 8U, 0U, 0x041fU);   /* tile, no sprite */
+    }
+    (void)vs_instance_destroy(&m);
+    free(pixels);
+    return ok;
+}
+
+/* The composition trigger refuses GRAPHICS_CONFIGURATION when PRISA is not 2
+ * or PRINA is not 0x0001: the job stays ERASED and no frame is exposed. */
+static int check_priority_refusals(void)
+{
+    static const struct { uint16_t offset; uint16_t value; } cases[] = {
+        {0x0f0U, 0x0003U}, /* PRISA != 2 */
+        {0x0f8U, 0x0000U}  /* PRINA != 0x0001 */
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        vs_instance *m = NULL;
+        vs_advance_result r;
+        vs_graphics_work_info work;
+        uint8_t *pixels = malloc(FRAME_BYTES);
+        vs_video_frame_info info;
+        int ok = 0;
+
+        CHECK(pixels != NULL);
+        CHECK(vs_instance_create(TILE, &m) == VS_OK);
+        begin();
+        write_tile_tuple();
+        write_tile_scene();
+        store(REG + cases[i].offset, cases[i].value, W_WORD);
+        drive_composition();
+        CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+        if (run_to_stop(m, &r, 64U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+            r.fault_kind == VS_GUEST_FAULT_GRAPHICS_CONFIGURATION &&
+            r.fault_address == UINT32_C(0x05d00002) &&
+            vs_instance_graphics_work_get(m, &work) == VS_OK &&
+            work.job == VS_GRAPHICS_JOB_ERASED) {
+            ok = vs_instance_copy_video_frame(m, pixels, FRAME_BYTES, &info) == VS_NOT_READY;
+        }
+        (void)vs_instance_destroy(&m);
+        free(pixels);
+        if (!ok) return 0;
+    }
+    return 1;
+}
+
 typedef struct { const char *name; int (*run)(void); } check_case;
 
 int main(void)
@@ -672,6 +830,10 @@ int main(void)
         {"character_base", check_character_base},
         {"render_flip", check_render_flip},
         {"render_scroll", check_render_scroll},
+        {"composition_tvmd_black", check_composition_tvmd_black},
+        {"composition_bgon_transparent", check_composition_bgon_transparent},
+        {"composition_sprite_over_tile", check_composition_sprite_over_tile},
+        {"priority_refusals", check_priority_refusals},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
