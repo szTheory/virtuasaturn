@@ -58,4 +58,9 @@ vs_guest_fault_kind vs_scu_write(vs_scu *s, uint32_t address, size_t size,
 /* Clears only the taken source bit and counts it; production acceptance is Phase 25. */
 void vs_scu_accept(vs_scu *s, uint32_t source_index);
 
+/* Highest-level pending unmasked source whose level exceeds sr_level (SR I3-I0).
+ * Fixed tie order: VBlank-IN, VBlank-OUT, HBlank-IN, Timer 0. Returns 1 and
+ * stores the source index, or returns 0 when no source is eligible. */
+int vs_scu_select_source(const vs_scu *s, uint32_t sr_level, uint32_t *out_source_index);
+
 #endif

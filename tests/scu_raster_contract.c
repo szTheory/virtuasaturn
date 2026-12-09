@@ -539,6 +539,61 @@ static int scu_ordering_case(void)
     return 1;
 }
 
+/* Task 1 tracer: one pending profile-6 VBlank-IN source is selected, framed,
+ * vectored and entered end-to-end through vs_instance_advance. Proves the
+ * stacked frame (SR at SP+4, PC at SP), SR I=level, VBR+4n handler, no delay
+ * slot, the IST clear-on-acceptance, and one-tick/zero-instruction accounting. */
+static int scu_accept_delivery_case(void)
+{
+    vs_instance *instance = NULL;
+    vs_cpu *cpu;
+    vs_advance_result result;
+    uint32_t value = 0;
+    uint32_t saved_pc;
+
+    CHECK(scu_make_profile6(&instance));
+    cpu = &instance->cpus[0];
+
+    /* Handler: MOV #0x11,R0 (word 0xE011 proves non-delayed entry); RTE (0x002B);
+     * then NOP (RTE delay slot) and a spare NOP. */
+    write_u32_be(instance->direct_load_ram + (UINT32_C(0x06005000) - UINT32_C(0x06000000)),
+                 UINT32_C(0xE011002B));
+    write_u32_be(instance->direct_load_ram + (UINT32_C(0x06005004) - UINT32_C(0x06000000)),
+                 UINT32_C(0x00090009));
+
+    cpu->vbr = UINT32_C(0x06002000);
+    write_u32_be(instance->direct_load_ram +
+                     (cpu->vbr + UINT32_C(4) * UINT32_C(0x40) - UINT32_C(0x06000000)),
+                 UINT32_C(0x06005000));
+
+    cpu->registers[15] = UINT32_C(0x06003000);
+    cpu->sr = UINT32_C(0);
+    instance->scu.ims = UINT32_C(0x0000BFFE); /* VBlank-IN (bit 0) enabled */
+    instance->scu.ist = UINT32_C(0x00000001); /* VBlank-IN pending */
+    saved_pc = cpu->pc;
+    CHECK(saved_pc == UINT32_C(0x06004000));
+
+    CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+    CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(result.consumed_ticks == UINT64_C(1));
+    CHECK(result.consumed_instructions == UINT64_C(0));
+    CHECK(instance->instructions == UINT64_C(0));
+
+    CHECK(cpu->pc == UINT32_C(0x06005000));   /* VBR + 4*0x40 */
+    CHECK(cpu->delay_pending == UINT32_C(0)); /* non-delayed entry */
+    CHECK(cpu->registers[15] == UINT32_C(0x06002FF8));
+    CHECK(vs_core_read(instance, UINT32_C(0x06002FFC), 4U, &value) == 1);
+    CHECK(value == UINT32_C(0)); /* saved SR at SP+4 */
+    CHECK(vs_core_read(instance, UINT32_C(0x06002FF8), 4U, &value) == 1);
+    CHECK(value == saved_pc); /* saved PC at SP */
+    CHECK(((cpu->sr & VS_SH2_SR_I) >> 4U) == UINT32_C(15));
+    CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_VBLANK_IN)) == 0U);
+    CHECK(instance->scu.accepted[VS_SCU_SOURCE_VBLANK_IN] == UINT64_C(1));
+
+    CHECK(vs_instance_destroy(&instance) == VS_OK);
+    return 1;
+}
+
 int main(void)
 {
     if (!scu_raster_case()) return EXIT_FAILURE;
@@ -553,6 +608,7 @@ int main(void)
     if (!scu_tvstat_read_case()) return EXIT_FAILURE;
     if (!scu_accept_case()) return EXIT_FAILURE;
     if (!scu_ordering_case()) return EXIT_FAILURE;
+    if (!scu_accept_delivery_case()) return EXIT_FAILURE;
     printf("scu_raster_contract: ok\n");
     return EXIT_SUCCESS;
 }

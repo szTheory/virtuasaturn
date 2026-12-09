@@ -146,3 +146,23 @@ void vs_scu_accept(vs_scu *s, uint32_t source_index)
     s->ist &= ~(UINT32_C(1) << source_index);
     ++s->accepted[source_index];
 }
+
+/* [S] SCU ST-097 Table 2.1 p.27: VBlank-IN 0x40/15, VBlank-OUT 0x41/14,
+ * HBlank-IN 0x42/13, Timer 0 0x43/12. [I] Source index i therefore has level
+ * 15 - i and vector 0x40 + i, so scanning i = 0..3 returns the highest level
+ * first, which is the fixed tie order. IST clear on acceptance is model
+ * policy [U]; selection only reads state here. */
+int vs_scu_select_source(const vs_scu *s, uint32_t sr_level, uint32_t *out_source_index)
+{
+    if (s == NULL) return 0;
+    for (uint32_t i = 0; i < 4U; ++i) {
+        const uint32_t level = UINT32_C(15) - i;
+        if ((s->ist & (UINT32_C(1) << i)) != 0U && /* pending */
+            (s->ims & (UINT32_C(1) << i)) == 0U && /* 0 = enabled */
+            level > sr_level) {                    /* level > SR I3-I0 */
+            if (out_source_index != NULL) *out_source_index = i;
+            return 1;
+        }
+    }
+    return 0;
+}

@@ -1748,6 +1748,33 @@ static int terminal_waiting(const vs_instance *instance, uint32_t injected_level
                                                              injected_level);
 }
 
+/* [I] Production profile-6 delivery wrapper over the existing entry primitive.
+ * Selects the highest-level pending unmasked source, enters through
+ * vs_sh2_enter_interrupt, and calls vs_scu_accept ONLY on a successful entry so
+ * a failed entry never clears the event. Returns 1 when the tick was consumed by
+ * an accepted interrupt. */
+static int deliver_profile6_interrupt(vs_instance *instance)
+{
+    uint32_t source_index = 0U;
+    const uint32_t sr_level = (instance->cpus[0].sr & VS_SH2_SR_I) >> 4U;
+
+    /* SLEEP wake is Phase 26; a waiting CPU does not accept here. */
+    if (instance->cpus[0].waiting_for_interrupt != 0U) return 0;
+    if (!vs_scu_select_source(&instance->scu, sr_level, &source_index)) return 0;
+
+    switch (vs_sh2_enter_interrupt(instance, &instance->cpus[0],
+                                   UINT32_C(15) - source_index,
+                                   UINT32_C(0x40) + source_index)) {
+    case VS_SH2_INTERRUPT_ENTERED:
+        vs_scu_accept(&instance->scu, source_index);
+        return 1;
+    case VS_SH2_INTERRUPT_FAULT:
+        return 0; /* fault recorded; do not clear IST; do not step the CPU */
+    default:
+        return 0; /* refused (e.g. inhibit); run the CPU step normally */
+    }
+}
+
 vs_status vs_instance_advance(vs_instance *instance,
                               uint64_t tick_budget,
                               vs_advance_result *out_result)
@@ -1781,6 +1808,7 @@ vs_status vs_instance_advance(vs_instance *instance,
         else if (terminal_waiting(instance, UINT32_C(0)))
             result.stop_reason=VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT;
         else while (result.consumed_ticks<tick_budget) {
+            int accepted_tick = 0;
             if (shared || direct_load) {
                 for (size_t i=0;i<instance->input_count;++i) {
                     if (instance->inputs[i].timestamp==instance->diagnostic_ticks) {
@@ -1808,17 +1836,22 @@ vs_status vs_instance_advance(vs_instance *instance,
                     (read_u16_be(instance->vdp2_registers) & UINT16_C(0x8000)) != 0U ? 1U : 0U;
                 const uint16_t tvstat = vs_scu_tick(&instance->scu, instance->diagnostic_ticks, disp);
                 write_u16_be(instance->vdp2_registers + 0x004U, tvstat);
+                /* Delivery is once per tick, after the raster step and before the
+                 * CPU step; an accepted (or faulted) tick skips the CPU step. */
+                accepted_tick = deliver_profile6_interrupt(instance);
             }
-            for (uint32_t i=0;i<(shared?2U:1U);++i) {
-                if (instance->cpus[i].waiting_for_interrupt) continue;
-                if (shared || direct_load) {
-                    ++instance->instructions;
-                    ++result.consumed_instructions;
-                }
-                vs_sh2_step(instance,&instance->cpus[i]);
-                if (instance->fault.kind!=VS_GUEST_FAULT_NONE) {
-                    instance->fault_cpu=i;
-                    break;
+            if (!accepted_tick && instance->fault.kind == VS_GUEST_FAULT_NONE) {
+                for (uint32_t i=0;i<(shared?2U:1U);++i) {
+                    if (instance->cpus[i].waiting_for_interrupt) continue;
+                    if (shared || direct_load) {
+                        ++instance->instructions;
+                        ++result.consumed_instructions;
+                    }
+                    vs_sh2_step(instance,&instance->cpus[i]);
+                    if (instance->fault.kind!=VS_GUEST_FAULT_NONE) {
+                        instance->fault_cpu=i;
+                        break;
+                    }
                 }
             }
             if (is_graphics_profile(instance->profile_id) &&
