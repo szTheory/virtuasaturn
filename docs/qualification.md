@@ -2112,3 +2112,90 @@ These remain unobserved, and no claim is made for them:
 The Phase 27 evidence is headless and non-canonical. The assembly guest, the
 compiled-C oracle, the installed observation, the mutant ladder and the
 throughput comparison establish only what their checks observe.
+
+## Phase 28 boundary, research gate and CRAM seam delta
+
+This additive delta records Phase 28 (boundary, research gate and CRAM seam).
+Every observation below is a headless software predicate on the current
+committed source; no native, canonical or hardware evidence is claimed.
+Profiles 1-6 are unchanged except the deliberate `profile6_contract` unknown-id
+update (7 is now supported, 8 is unknown). No existing struct, enum or function
+signature changed.
+
+### Research gate: cited-or-labelled contract
+
+The contested VDP2 values were re-read from the archived primary scan
+ST-058-R2-060194 and recorded in [`tile-profile.md`](tile-profile.md) before any
+oracle or requirement froze. Labels are `[S]` explicit in the scan (printed
+page/section cited), `[I]` inference or project model policy, `[U]` unknown.
+
+- **Cycle tuple (16-colour cell, 1x1):** CYCA0L `04EF` / CYCA0U `FFFF` /
+  CYCB0L/U `FFFF` — `[S]` counts and command codes (Tables 3.2/3.3/3.5,
+  printed pp.33-34, 39-40), `[I]` T0/T1 placement. `44EF` is explicitly wrong
+  for tile mode: it selects two CG reads and no PN read `[S]/[I]`. Profile 7
+  inherits the profile-6 bitmap tuple in this phase; the tile tuple is the
+  recorded Phase 29 contract, not yet admitted. Hardware behavior of the tuple
+  and the bank-B effect are `[U]`.
+- **PNT form:** one word, PNCN0 `0x8000` (bit 15 = `1` selects one word, bit 14
+  = `0` auxiliary mode 0) `[S]` pp.76-78; this corrects the earlier "PNCN0 0000
+  (2-word)" note for the intended form.
+- **CRAM:** 2048 x 16-bit at relative `100000H`-`100FFFH`, SH-2
+  `0x05F00000`/`0x25F00000` `[S]`; entry decodes CC/B/G/R `[S]` Figure 3.9
+  p.44; mode 0 mirrors a first-half write into the second half at write time
+  `[S]` §3.4 p.45; word/long only `[S]` p.3; palette index is 11 bits (7-bit
+  palette + 4-bit dot) with dot 0 transparent at `N0TPON=0` `[S]` Figure 10.3
+  p.216 / §4.1 p.48.
+- The PLSZ `10` conflict (register table invalid vs. printed p.271 2x2) is
+  recorded for Phase 29; the minimal `00` is unambiguous and does not block
+  this phase.
+
+### Profile-7 identity and CRAM seam
+
+Profile 7 is `VS_PROFILE_DIRECT_LOAD_SH2_TILE`, named
+`direct-load-sh2-tile-provisional`, built on profile 6 and adding the
+colour-RAM window and the tile capability seam. `vs_vdp2_tile_profile_get`
+reports capability, geometry and an `unavailable_features` mask and refuses
+profiles 1-6 and unknown ids with the output unchanged.
+
+`src/vdp2.c`/`.h` owns 2048 x 16-bit CRAM and the pure decode helpers. Word and
+longword accesses are admitted; a byte or a span crossing the window faults
+`VS_GUEST_FAULT_CRAM_ACCESS_WIDTH`, a word/long access while RAMCTL[13:12] !=
+`00` faults `VS_GUEST_FAULT_CRAM_UNSUPPORTED`, and a misaligned MOV.W/MOV.L
+reports the existing `VS_GUEST_FAULT_DATA_ALIGNMENT` from the CPU pre-check.
+Every refusal changes no state. The mode-0 mirror is applied per half-word on
+write, so it is visible on read-back; CRAM reads zero after reset and direct
+load. The `tile_profile_cram_contract` public-API test proves CRAM-01/02/03 and
+PROF-01/02.
+
+### Debt disposition
+
+- **WARNING-2 is closed** by the `Profile6InterruptState` negative-control class
+  in `tests/qualification_evidence_contract.py`. It drives
+  `validate_profile6_interrupt_state` with an independently authored literal
+  11-key interrupt record; mutating any one of the nine numeric keys (+1) or
+  the two string keys (`component`, `status`) to a wrong same-type value raises
+  `evidence_profile6_interrupt_state_<key>`, missing/extra keys raise
+  `_shape`, a wrong bool/float type raises the key error, and bad identities
+  raise `_identity`. The DEBT-01 "seven fields" wording is satisfied by this
+  superset 11-key record. No child, install, configure or native path is
+  invoked.
+- **WARNING-1 is mitigated and left open, not closed.** The new Phase 28 test is
+  registered without a `UNIX` or `TARGET virtuasaturn-sh2-run` guard, so it runs
+  on any host the build supports. It is reopened if a non-UNIX host is used or
+  the registration guard changes; this residual is recorded, not claimed
+  resolved.
+
+### Counts and identities
+
+The headless allowlist now has 47 entries and the native set still has 7. The
+Phase 28 addition is `tile_profile_cram_contract`: the `REQUIRED`/`HEADLESS`
+name, the `len(HEADLESS) == 47` invariant and the prose count 46 -> 47 landed
+with the test in Plan 28-01, along with the eight white-box
+`#include "../src/vdp2.c"` additions. The identity accounting now names
+`src/vdp2.c`, `src/vdp2.h` and `docs/tile-profile.md` in the `scripts/check.py`
+`files` list and `src/vdp2.c`/`src/vdp2.h` in the installed
+`source_identities`; the copied installed payload (`COPY_MANIFEST`) is
+unchanged. No time, size, tick-cap, timeout or native-set bound was raised.
+
+The Phase 28 evidence is headless and non-canonical. The pinned contract, the
+CRAM seam and the two debt controls establish only what their checks observe.

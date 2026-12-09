@@ -465,7 +465,7 @@ def main():
                "tests/kernels/expected-vectors.json","tests/kernels/host_main.c","tests/kernels/kernel.h",
                "tests/kernels/multiply_divide.c","tests/kernels/narrow_memory.c",
                "tests/kernels/noncontrol_results.c","tests/kernels/probe/ub_probe.c",
-               "tests/kernels/provenance.json","tests/kernels/shifts_rotates.c"]
+               "tests/kernels/provenance.json","tests/kernels/shifts_rotates.c","docs/tile-profile.md"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.c"))
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests/fixtures").glob("*/*") if p.is_file())
         report["identities"]={name:sha(ROOT/name) for name in files}

@@ -356,6 +356,7 @@ def source_identities(build):
               "tests/installed_consumer.py", "tests/installed_copy_contract.py",
               "tests/interaction_record.py", "tests/qualification_evidence_contract.py",
               "scripts/check.py", "include/virtuasaturn/core.h", "src/core.c",
+              "src/vdp2.c", "src/vdp2.h",
               "src/scsp.c", "src/scsp.h",
               "src/sh2.c", "src/sh2.h", "src/sh2_decode.c", "src/sh2_decode.h",
               "tests/fixtures/vdp1-diagnostic/manifest.json",
