@@ -2,6 +2,7 @@
  * public profile contract remains separate; this file includes the production
  * translation units once so every checked word exercises the real core path. */
 #include "../src/core.c"
+#include "../src/scu.c"
 #include "../src/scsp.c"
 #include "../src/sh2_decode.c"
 #include "../src/sh2.c"

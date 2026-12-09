@@ -26,7 +26,7 @@ if(VS_ENABLE_SANITIZERS)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
-add_library(virtuasaturn STATIC src/core.c src/scsp.c src/sh2.c src/sh2_decode.c)
+add_library(virtuasaturn STATIC src/core.c src/scsp.c src/scu.c src/sh2.c src/sh2_decode.c)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 if(APPLE)
@@ -692,6 +692,11 @@ if(BUILD_TESTING)
     target_link_libraries(profile6_contract PRIVATE virtuasaturn)
     add_test(NAME profile6_contract COMMAND profile6_contract)
     set_tests_properties(profile6_contract PROPERTIES TIMEOUT 10)
+
+    add_executable(scu_raster_contract tests/scu_raster_contract.c)
+    target_include_directories(scu_raster_contract PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+    add_test(NAME scu_raster_contract COMMAND scu_raster_contract)
+    set_tests_properties(scu_raster_contract PROPERTIES TIMEOUT 10)
 
     if(TARGET virtuasaturn-sh2-run)
         add_test(NAME profile6_runner_contract COMMAND "${Python3_EXECUTABLE}"

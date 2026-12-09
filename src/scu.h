@@ -1,0 +1,57 @@
+#ifndef VIRTUASATURN_SCU_H
+#define VIRTUASATURN_SCU_H
+
+/* Private SCU seam for profile 6; this header is not installed. The functions
+ * still have external linkage in the installed archive, so they carry the
+ * project's vs_scu_ prefix; they are not public API. */
+#include <stddef.h>
+#include <stdint.h>
+
+#include "virtuasaturn/core.h"
+
+/* Cache-through SCU interrupt-source window. Only the four modeled registers
+ * (T0C, T1MD, IMS, IST) are admitted; the 0x05fe.... alias is never admitted. */
+#define VS_SCU_REG_BASE UINT32_C(0x25fe0000)
+#define VS_SCU_REG_BYTES UINT32_C(0x100)
+#define VS_SCU_T0C UINT32_C(0x090)
+#define VS_SCU_T1MD UINT32_C(0x098)
+#define VS_SCU_IMS UINT32_C(0x0a0)
+#define VS_SCU_IST UINT32_C(0x0a4)
+
+/* Synthetic raster geometry: 263 lines of 1024 ticks, 224 effective lines. */
+#define VS_SCU_TICKS_PER_LINE UINT32_C(1024)
+#define VS_SCU_FRAME_LINES UINT32_C(263)
+#define VS_SCU_TICKS_PER_FRAME UINT64_C(269312)
+
+/* IST/IMS source bits 0-3: V-Blank-IN, V-Blank-OUT, H-Blank-IN, Timer 0. */
+#define VS_SCU_SOURCE_VBLANK_IN 0U
+#define VS_SCU_SOURCE_VBLANK_OUT 1U
+#define VS_SCU_SOURCE_HBLANK_IN 2U
+#define VS_SCU_SOURCE_TIMER0 3U
+
+/* Raster and SCU interrupt-source state. Phase is a pure function of the tick
+ * since load/reset; raised/accepted count the four modeled sources and
+ * sleep_ticks stays zero until Phase 26. ims is 1 = masked, ist is 1 = pending. */
+typedef struct {
+    uint32_t ims, ist, pending_ims, ims_pending;
+    uint32_t t0c, t1md, timer0_counter;
+    uint64_t raised[4], accepted[4], sleep_ticks;
+    uint32_t last_line, last_tick_in_line;
+} vs_scu;
+
+void vs_scu_reset(vs_scu *s);
+/* One call per consumed tick, before the CPU step. Returns the TVSTAT shadow
+ * word (VBLANK bit 3, HBLANK bit 2, ODD bit 1, PAL bit 0). */
+uint16_t vs_scu_tick(vs_scu *s, uint64_t tick, uint32_t disp);
+
+/* Guest window admission. Wave 2 implements the width/address/value checks;
+ * these declarations keep the translation unit linkable in the meantime. */
+int vs_scu_in_window(uint32_t address);
+vs_guest_fault_kind vs_scu_read(const vs_scu *s, uint32_t address, size_t size,
+                                uint32_t *value, uint32_t *fault_address);
+vs_guest_fault_kind vs_scu_write(vs_scu *s, uint32_t address, size_t size,
+                                 uint32_t value, uint32_t *fault_address);
+/* Clears only the taken source bit and counts it; production acceptance is Phase 25. */
+void vs_scu_accept(vs_scu *s, uint32_t source_index);
+
+#endif

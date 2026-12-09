@@ -1,5 +1,6 @@
 #include "virtuasaturn/core.h"
 #include "scsp.h"
+#include "scu.h"
 #include "sh2.h"
 
 #include <stddef.h>
@@ -84,6 +85,7 @@ struct vs_instance {
     uint32_t media_ready;
     uint8_t media_bytes[VS_MEDIA_SECTOR_BYTES * VS_MEDIA_REQUEST_SECTORS];
     vs_scsp scsp;
+    vs_scu scu;
 };
 
 static const vs_profile_info direct_diagnostic_profile = {
@@ -471,6 +473,8 @@ static void clear_execution_state(vs_instance *instance)
     instance->transfer_pending = 0;
     /* Profiles 1-4 never touch the SCSP state and the instance is calloc'd. */
     if (is_audio_profile(instance->profile_id)) vs_scsp_reset(&instance->scsp);
+    /* Profiles 1-5 never touch the SCU state; only profile 6 resets it. */
+    if (is_sh2_profile(instance->profile_id)) vs_scu_reset(&instance->scu);
 }
 
 static void record_fault(vs_instance *instance,
@@ -1719,6 +1723,14 @@ vs_status vs_instance_advance(vs_instance *instance,
                 }
             }
             if (direct_load) complete_smpc(instance);
+            /* Profile 6 advances the synthetic raster once per consumed tick,
+             * before the CPU step, so the CPU sees this tick's IST/TVSTAT. */
+            if (is_sh2_profile(instance->profile_id)) {
+                const uint32_t disp =
+                    (read_u16_be(instance->vdp2_registers) & UINT16_C(0x8000)) != 0U ? 1U : 0U;
+                const uint16_t tvstat = vs_scu_tick(&instance->scu, instance->diagnostic_ticks, disp);
+                write_u16_be(instance->vdp2_registers + 0x004U, tvstat);
+            }
             for (uint32_t i=0;i<(shared?2U:1U);++i) {
                 if (instance->cpus[i].waiting_for_interrupt) continue;
                 if (shared || direct_load) {

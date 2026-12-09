@@ -10,6 +10,7 @@
  * runs every 4096 words and after the last word; a leak aborts the run, so the proxy cannot silently
  * drift. Its text must equal the public sweep byte for byte; the capture script proves that. */
 #include "../src/core.c"
+#include "../src/scu.c"
 #include "../src/scsp.c"
 #include "../src/sh2_decode.c"
 #include "../src/sh2.c"

@@ -23,6 +23,7 @@
  * textual production-source inclusion pattern as sh2_noncontrol_contract so
  * it can observe the pre-dispatch CPU state without changing the public API. */
 #include "../src/core.c"
+#include "../src/scu.c"
 #include "../src/scsp.c"
 #include "../src/sh2_decode.c"
 #include "../src/sh2.c"
