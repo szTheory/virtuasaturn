@@ -1424,7 +1424,15 @@ class Profile6PublicEvidence(unittest.TestCase):
         self.assertIsInstance(argv.left,ast.Subscript)
         self.assertIsInstance(argv.left.value,ast.Name)
         self.assertEqual(argv.left.value.id,"command")
+        upper=argv.left.slice.upper
+        self.assertIsInstance(upper,ast.UnaryOp)
+        self.assertIsInstance(upper.op,ast.USub)
+        self.assertEqual(upper.operand.value,1)
+        self.assertIsNone(argv.left.slice.lower)
+        self.assertIsNone(argv.left.slice.step)
         self.assertEqual([e.value for e in argv.right.elts],["--profile6-state"])
+        self.assertEqual(len(calls[0].args),2)
+        self.assertEqual(calls[0].keywords,[])
         writes=[node for node in ast.walk(tree) if isinstance(node,ast.Subscript) and
                 isinstance(node.value,ast.Name) and node.value.id=="report" and
                 isinstance(node.slice,ast.Constant) and node.slice.value=="profile6_public"]

@@ -1063,6 +1063,11 @@ def main():
                 # the record is staged.
                 package=dict(header_sha256=report["identities"]["header"],
                              archive_sha256=report["identities"]["archive"])
+                executable=target/"installed-consumer"
+                executable_sha256=hashlib.sha256(
+                    read_regular(executable,32*1024*1024)).hexdigest()
+                require(executable_sha256==report["identities"]["installed-consumer"],
+                        "profile6_public_executable")
                 require(package==package_prebuild and
                         package["archive_sha256"]==hashlib.sha256(
                             read_regular(build/"libvirtuasaturn.a",32*1024*1024)).hexdigest() and
@@ -1073,7 +1078,12 @@ def main():
                 require(p["stderr"]==b"" and p["stdout"].count(b"\n")==1 and
                         p["stdout"].endswith(b"\n"),"profile6_public_record_line")
                 profile6_public=validate_profile6_public(decode(p["stdout"]),package)
-                require(profile6_public is not None,"profile6_public_missing")
+                require(profile6_public is not None and
+                        hashlib.sha256(read_regular(executable,32*1024*1024)).hexdigest()==
+                        executable_sha256 and
+                        hashlib.sha256(read_regular(build/outputs["artifacts"]/"installed-consumer",
+                                                    32*1024*1024)).hexdigest()==executable_sha256,
+                        "profile6_public_executable")
             p=run("wrong_expectation",command+["--wrong-expectation"],success=False)
             require(p["return_code"]==1 and json.loads(p["stdout"])==
                     dict(status="video_expectation_mismatch"),"wrong_video_expectation_control")
