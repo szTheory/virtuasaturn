@@ -53,7 +53,7 @@ key-files:
 
 key-decisions:
   - "The headless count moves 44 -> 46 deliberately: both Phase 27 tests are named in REQUIRED and HEADLESS (never NATIVE), the invariant asserts 46, and the README prose matches."
-  - "W4 is bound exactly like the profile6 proof report: headless mode requires build/<mode>/sh2-kernel-oracle/oracle-coverage.json and records its SHA-256 in artifacts.oracle_coverage_report."
+  - "W4 is bound exactly like the profile6 proof report: headless mode requires the sh2-kernel-oracle coverage report under the build tree and records its SHA-256 in artifacts.oracle_coverage_report."
   - "The copied installed consumer was compacted (comments/indentation only, identical comment-stripped token stream, 7,558 tokens) to restore the 40,000-byte copy headroom without raising the 262,144-byte cap, following the Phase 18 precedent."
   - "The registry-listing size bound normalizes the repository root before measuring, so the 60,000 bound tracks registry content rather than the longer sanitize build-dir path; the bound is unchanged."
   - "The throughput driver follows the archived Phase 20 recheck under .planning/milestones/v1.4-phases/ (the same post-archive repair as 659d9d1) so the QUAL-03 measurement can run on the clean committed source."
@@ -117,7 +117,7 @@ status: complete
 
 ## Accomplishments
 
-- Bound W4: `scripts/check.py` now requires `build/<mode>/sh2-kernel-oracle/oracle-coverage.json` in headless mode and records its SHA-256 as `artifacts.oracle_coverage_report`, mirroring the `profile6_proof_report` binding. The gate reports 46 tests / 0 failures.
+- Bound W4: `scripts/check.py` now requires the sh2-kernel-oracle coverage report under the build tree in headless mode and records its SHA-256 as `artifacts.oracle_coverage_report`, mirroring the `profile6_proof_report` binding. The gate reports 46 tests / 0 failures.
 - Moved the headless count 44 -> 46 deliberately: both `profile6_interrupt_guest` and `profile6_mutant_contract` are in `REQUIRED` and `HEADLESS` (never `NATIVE`), the qualification invariant asserts `len(HEADLESS) == 46`, and `README.md` reads "46 tests".
 - Ran the five-guest throughput comparison last, on the final committed source (`b1fe38a`), against the retained `qual01-baseline.json`: all five image/video/PCM/WorkRAM digests, stop reasons, fault kinds and counts match. The record is `27-QUAL03-FINAL.json` with `status: match` and the statement "measurement only, no speed claim".
 - Closed the documentation: added the Phase 27 interrupt profile contract to `docs/api-contract.md` (named raster/source policies, `0x1F` mask, work-query fields, no new stop reason, one-way name unchanged, feature condition resolved) and replaced all three installed-qualification deferrals; added the Phase 27 proof-and-closure delta to `docs/qualification.md`, closed the W4 and QUAL-02 deferral sentences, and left the Phase 23-26 historical cost rows untouched.
