@@ -31,7 +31,7 @@ Full phase detail: [archive](milestones/v1.4-ROADMAP.md). The 30 requirements ar
 
 - [x] **Phase 24: Raster and SCU registers** - Synthetic raster timeline, TVSTAT shadow, IMS/IST window and Timer 0, with the public raster query and profile metadata; no guest acceptance yet (completed 2026-12-09)
 - [x] **Phase 25: Acceptance and frame** - Acceptance, vector/level selection, stacked SR/PC, inhibit/slot rules, RTE resume and IST-clear-on-acceptance (completed 2026-12-09)
-- [ ] **Phase 26: Wake and terminal policy** - SLEEP wake predicate, terminal-waiting change, tick/instruction accounting and partition invariance
+- [x] **Phase 26: Wake and terminal policy** - SLEEP wake predicate, terminal-waiting change, tick/instruction accounting and partition invariance (completed 2026-12-09)
 - [ ] **Phase 27: Proof and closure** - Original assembly and compiled-C guests, headless/installed qualification, provisional-condition resolution and throughput parity
 
 ## Phase Details
@@ -86,7 +86,7 @@ Plans:
   1. The wake predicate returns the highest level of a source pending now or able to occur later this frame above the mask; with mask 15 it returns 0 and sleep is terminal, with mask 0 the raster advances and the CPU wakes at the next source, the saved PC is the instruction after SLEEP, and a masked source does not wake.
   2. The `terminal_waiting` change lands behind a mid-phase gate: profiles 1-5 digests byte-match v1.4 and the existing profile-6 sleep tests pass before any wake path is enabled.
   3. Schedules of 1, 17, 211, 997 and 4096 ticks with cuts at event ticks, branch/slot, post-LDC, entry, sleep and RTE produce identical CPU, RAM, IST, IMS, T0C, counter, count and stop state.
-**Plans**: 3/3 plans executed
+**Plans**: 3/3 plans complete
 Plans:
 **Wave 1**
 - [x] 26-01-PLAN.md — Frame-scoped wake predicate (`vs_scu_wakeable_level`) and the terminal-policy call-site change behind the mid-phase gate (INT-03)
@@ -139,7 +139,7 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 |-------|----------------|--------|-----------|
 | 24. Raster and SCU registers | 3/3 | Complete    | 2026-12-09 |
 | 25. Acceptance and frame | 3/3 | Complete    | 2026-12-09 |
-| 26. Wake and terminal policy | 3/3 | In Progress | - |
+| 26. Wake and terminal policy | 3/3 | Complete    | 2026-12-09 |
 | 27. Proof and closure | — | Not started | - |
 
 **Coverage:** 16/16 v1.5 requirements mapped across Phases 24–27.
