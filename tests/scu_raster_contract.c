@@ -204,6 +204,178 @@ static int scu_preservation_case(void)
     return 1;
 }
 
+/* Public raster query: every literal constant, the five-source not-modelled
+ * mask and hardware_timing_qualified 0; non-profile-6 and NULL are refused with
+ * the output unchanged. */
+static int scu_raster_query_case(void)
+{
+    vs_raster_profile_info info;
+    vs_raster_profile_info sentinel;
+    vs_raster_profile_info untouched;
+
+    (void)memset(&sentinel, 0xA5, sizeof sentinel);
+    (void)memset(&untouched, 0xA5, sizeof untouched);
+
+    CHECK(vs_raster_profile_get(VS_PROFILE_DIRECT_LOAD_SH2, &info) == VS_OK);
+    CHECK(info.lines == UINT32_C(263));
+    CHECK(info.effective_lines == UINT32_C(224));
+    CHECK(info.ticks_per_line == UINT32_C(1024));
+    CHECK(info.hblank_tick == UINT32_C(768));
+    CHECK(info.vblank_in_line == UINT32_C(224));
+    CHECK(info.vblank_out_line == UINT32_C(262));
+    CHECK(info.ticks_per_frame == UINT64_C(269312));
+    CHECK(info.time_policy == VS_RASTER_TIME_SYNTHETIC);
+    CHECK(info.not_modelled_mask == UINT32_C(0x1f));
+    CHECK(info.hardware_timing_qualified == UINT32_C(0));
+
+    info = sentinel;
+    CHECK(vs_raster_profile_get(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &info) == VS_UNSUPPORTED);
+    CHECK(memcmp(&info, &untouched, sizeof info) == 0);
+    CHECK(vs_raster_profile_get(VS_PROFILE_DIRECT_LOAD_SH2, NULL) == VS_INVALID_ARGUMENT);
+    return 1;
+}
+
+/* Public interrupt-work query: reset defaults, refusal leaves output unchanged,
+ * and a full-frame drive makes TIM-02 observable (263 H-Blank-IN, one each of
+ * V-Blank-IN and V-Blank-OUT). */
+static int scu_work_query_case(void)
+{
+    vs_instance *instance = NULL;
+    vs_instance *profile4 = NULL;
+    vs_interrupt_work_info info;
+    vs_interrupt_work_info sentinel;
+    vs_interrupt_work_info untouched;
+    vs_advance_result result;
+
+    (void)memset(&sentinel, 0xA5, sizeof sentinel);
+    (void)memset(&untouched, 0xA5, sizeof untouched);
+
+    CHECK(scu_make_profile6(&instance));
+    CHECK(vs_instance_interrupt_work_get(instance, &info) == VS_OK);
+    for (uint32_t i = 0U; i < 4U; ++i) {
+        CHECK(info.raised[i] == UINT64_C(0));
+        CHECK(info.accepted[i] == UINT64_C(0));
+    }
+    CHECK(info.sleep_ticks == UINT64_C(0));
+    CHECK(info.last_line == UINT32_C(0));
+    CHECK(info.last_tick_in_line == UINT32_C(0));
+    CHECK(info.ims == UINT32_C(0x0000bfff));
+    CHECK(info.ist == UINT32_C(0));
+
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_GRAPHICS, &profile4) == VS_OK);
+    info = sentinel;
+    CHECK(vs_instance_interrupt_work_get(profile4, &info) == VS_UNSUPPORTED);
+    CHECK(memcmp(&info, &untouched, sizeof info) == 0);
+    CHECK(vs_instance_interrupt_work_get(NULL, &info) == VS_INVALID_ARGUMENT);
+    CHECK(vs_instance_interrupt_work_get(instance, NULL) == VS_INVALID_ARGUMENT);
+
+    /* Tick 0 through the real advance path, then the rest of the frame. */
+    CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+    CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+    for (uint64_t tick = UINT64_C(1); tick < VS_SCU_TICKS_PER_FRAME; ++tick) {
+        (void)vs_scu_tick(&instance->scu, tick, UINT32_C(1));
+    }
+    CHECK(vs_instance_interrupt_work_get(instance, &info) == VS_OK);
+    CHECK(info.raised[VS_SCU_SOURCE_VBLANK_IN] == UINT64_C(1));
+    CHECK(info.raised[VS_SCU_SOURCE_VBLANK_OUT] == UINT64_C(1));
+    CHECK(info.raised[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(263));
+
+    CHECK(vs_instance_destroy(&profile4) == VS_OK);
+    CHECK(vs_instance_destroy(&instance) == VS_OK);
+    return 1;
+}
+
+/* SCU-01: the guest window is longword-only, 4-byte aligned, admits only the
+ * four registers, and every refusal is typed with no partial commit. */
+static int scu_admission_case(void)
+{
+    vs_instance *instance = NULL;
+    uint32_t value = 0;
+    uint32_t fault_address = 0;
+    uint32_t ist_before, t0c_before, t1md_before, ims_before, pending_before, flags_before;
+
+    CHECK(scu_make_profile6(&instance));
+    instance->scu.ist = UINT32_C(0x00000005);
+    instance->scu.t0c = UINT32_C(0x123);
+    instance->scu.t1md = UINT32_C(0x00000001);
+
+    /* IST is longword-readable. */
+    CHECK(vs_core_read(instance, UINT32_C(0x25fe00a4), 4U, &value) == 1);
+    CHECK(value == UINT32_C(0x00000005));
+
+    /* Wrong width and misalignment are ACCESS_WIDTH. */
+    CHECK(vs_core_read(instance, UINT32_C(0x25fe00a4), 2U, &value) == 0);
+    CHECK(vs_core_data_fault(instance, &fault_address) == VS_GUEST_FAULT_SCU_ACCESS_WIDTH);
+    CHECK(fault_address == UINT32_C(0x25fe00a4));
+    CHECK(vs_core_read(instance, UINT32_C(0x25fe00a6), 4U, &value) == 0);
+    CHECK(vs_core_data_fault(instance, &fault_address) == VS_GUEST_FAULT_SCU_ACCESS_WIDTH);
+    CHECK(fault_address == UINT32_C(0x25fe00a6));
+
+    /* IMS is write-only; an unadmitted offset is UNADMITTED. */
+    CHECK(vs_core_read(instance, UINT32_C(0x25fe00a0), 4U, &value) == 0);
+    CHECK(vs_core_data_fault(instance, &fault_address) == VS_GUEST_FAULT_SCU_UNADMITTED);
+    CHECK(fault_address == UINT32_C(0x25fe00a0));
+    CHECK(vs_core_read(instance, UINT32_C(0x25fe0000), 4U, &value) == 0);
+    CHECK(vs_core_data_fault(instance, &fault_address) == VS_GUEST_FAULT_SCU_UNADMITTED);
+    CHECK(fault_address == UINT32_C(0x25fe0000));
+
+    /* IST is read-only: the write is refused and nothing changes. */
+    ist_before = instance->scu.ist;
+    t0c_before = instance->scu.t0c;
+    t1md_before = instance->scu.t1md;
+    CHECK(vs_core_write(instance, UINT32_C(0x25fe00a4), 4U, UINT32_C(0)) == 0);
+    CHECK(vs_core_data_fault(instance, &fault_address) == VS_GUEST_FAULT_SCU_WRITE_PROTECTED);
+    CHECK(fault_address == UINT32_C(0x25fe00a4));
+    CHECK(instance->scu.ist == ist_before);
+    CHECK(instance->scu.t0c == t0c_before);
+    CHECK(instance->scu.t1md == t1md_before);
+
+    /* An IMS write with bit 4 cleared is UNIMPLEMENTED with no partial commit. */
+    ims_before = instance->scu.ims;
+    pending_before = instance->scu.pending_ims;
+    flags_before = instance->scu.ims_pending;
+    CHECK(vs_core_write(instance, UINT32_C(0x25fe00a0), 4U, UINT32_C(0x0000bfef)) == 0);
+    CHECK(vs_core_data_fault(instance, &fault_address) == VS_GUEST_FAULT_SCU_UNIMPLEMENTED);
+    CHECK(fault_address == UINT32_C(0x25fe00a0));
+    CHECK(instance->scu.ims == ims_before);
+    CHECK(instance->scu.pending_ims == pending_before);
+    CHECK(instance->scu.ims_pending == flags_before);
+
+    /* A fully implemented mask (bit 4 set) stages and is accepted. */
+    CHECK(vs_core_write(instance, UINT32_C(0x25fe00a0), 4U, UINT32_C(0x0000bfff)) == 1);
+    CHECK(instance->scu.pending_ims == UINT32_C(0x0000bfff));
+    CHECK(instance->scu.ims_pending == UINT32_C(1));
+
+    /* T0C keeps 10 bits; T1MD stores the longword. */
+    CHECK(vs_core_write(instance, UINT32_C(0x25fe0090), 4U, UINT32_C(0xffffffff)) == 1);
+    CHECK(instance->scu.t0c == UINT32_C(0x3ff));
+    CHECK(vs_core_write(instance, UINT32_C(0x25fe0098), 4U, UINT32_C(0x00000101)) == 1);
+    CHECK(instance->scu.t1md == UINT32_C(0x00000101));
+
+    /* An unadmitted write offset is UNADMITTED and changes nothing. */
+    t0c_before = instance->scu.t0c;
+    CHECK(vs_core_write(instance, UINT32_C(0x25fe0000), 4U, UINT32_C(0xffffffff)) == 0);
+    CHECK(vs_core_data_fault(instance, &fault_address) == VS_GUEST_FAULT_SCU_UNADMITTED);
+    CHECK(instance->scu.t0c == t0c_before);
+
+    CHECK(vs_instance_destroy(&instance) == VS_OK);
+    return 1;
+}
+
+/* IST bit 14 is reset-unmasked but never fires: it stays clear over a frame. */
+static int scu_bit14_case(void)
+{
+    vs_scu s;
+
+    vs_scu_reset(&s);
+    CHECK((s.ist & UINT32_C(0x00004000)) == 0);
+    for (uint64_t tick = 0; tick < VS_SCU_TICKS_PER_FRAME; ++tick) {
+        (void)vs_scu_tick(&s, tick, UINT32_C(1));
+        CHECK((s.ist & UINT32_C(0x00004000)) == 0);
+    }
+    return 1;
+}
+
 int main(void)
 {
     if (!scu_raster_case()) return EXIT_FAILURE;
@@ -211,6 +383,10 @@ int main(void)
     if (!scu_tvstat_case()) return EXIT_FAILURE;
     if (!scu_reset_case()) return EXIT_FAILURE;
     if (!scu_preservation_case()) return EXIT_FAILURE;
+    if (!scu_raster_query_case()) return EXIT_FAILURE;
+    if (!scu_work_query_case()) return EXIT_FAILURE;
+    if (!scu_admission_case()) return EXIT_FAILURE;
+    if (!scu_bit14_case()) return EXIT_FAILURE;
     printf("scu_raster_contract: ok\n");
     return EXIT_SUCCESS;
 }
