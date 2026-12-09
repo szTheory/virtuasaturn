@@ -8,6 +8,7 @@
  * to clear every slot-internal field (slot_state_cleared). Every helper is
  * fc_-prefixed so it cannot collide with a core.c or scsp.c static. */
 #include "../src/core.c"
+#include "../src/vdp2.c"
 #include "../src/scu.c"
 #include "../src/scsp.c"
 #include "../src/sh2_decode.c"

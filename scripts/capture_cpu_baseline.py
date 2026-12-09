@@ -42,7 +42,7 @@ LOADERS = {1: "vs_instance_load", 2: "vs_instance_load_shared",
            5: "vs_instance_load_direct"}
 WORDS = 65536
 PREFIX_WORDS = 1024
-LIBRARY_SOURCES = ("src/core.c", "src/scsp.c", "src/scu.c", "src/sh2.c", "src/sh2_decode.c")
+LIBRARY_SOURCES = ("src/core.c", "src/vdp2.c", "src/scsp.c", "src/scu.c", "src/sh2.c", "src/sh2_decode.c")
 MEASUREMENT_SOURCE_FILES = (
     "tests/cpu_throughput_public.c", "include/virtuasaturn/core.h", *LIBRARY_SOURCES,
     "src/scsp.h", "src/scu.h", "src/sh2.h", "src/sh2_decode.h", "scripts/capture_cpu_baseline.py",

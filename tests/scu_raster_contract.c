@@ -2,6 +2,7 @@
  * The production translation units are included once so every checked tick
  * drives the real core path; the executable links no library. */
 #include "../src/core.c"
+#include "../src/vdp2.c"
 #include "../src/scu.c"
 #include "../src/scsp.c"
 #include "../src/sh2_decode.c"

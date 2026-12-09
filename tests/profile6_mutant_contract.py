@@ -33,12 +33,14 @@ RUN_TIMEOUT = 30.0
 CONTRACT = "tests/scu_raster_contract.c"
 COPY_SOURCES = (
     "src/core.c",
+    "src/vdp2.c",
     "src/scu.c",
     "src/sh2.c",
     "src/sh2_decode.c",
     "src/scsp.c",
 )
 COPY_HEADERS = (
+    "src/vdp2.h",
     "src/scu.h",
     "src/sh2.h",
     "src/sh2_decode.h",

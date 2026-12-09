@@ -122,7 +122,8 @@ def main() -> int:
             command = [str(compiler), *flags, "-I", str(ROOT / "include"),
                        "-I", str(ROOT / "src"),
                        str(ROOT / "tests/direct_load_contract.c"), str(ROOT / "src/core.c"),
-                       str(ROOT / "src/scsp.c"), str(ROOT / "src/scu.c"), str(mutant_source),
+                       str(ROOT / "src/scsp.c"), str(ROOT / "src/scu.c"), str(ROOT / "src/vdp2.c"),
+                       str(mutant_source),
                        str(ROOT / "src/sh2_decode.c"),
                        "-o", str(executable)]
             status, _, _ = run(command)

@@ -1,4 +1,5 @@
 #include "../src/core.c"
+#include "../src/vdp2.c"
 #include "../src/scu.c"
 #include "../src/scsp.c"
 #include "../src/sh2_decode.c"

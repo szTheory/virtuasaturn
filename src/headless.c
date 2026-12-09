@@ -380,6 +380,10 @@ static const char *fault_kind_name(vs_guest_fault_kind kind)
         return "scu_write_protected";
     case VS_GUEST_FAULT_SCU_UNIMPLEMENTED:
         return "scu_unimplemented";
+    case VS_GUEST_FAULT_CRAM_ACCESS_WIDTH:
+        return "cram_access_width";
+    case VS_GUEST_FAULT_CRAM_UNSUPPORTED:
+        return "cram_unsupported";
     }
     return "unknown";
 }
