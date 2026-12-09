@@ -1704,8 +1704,7 @@ non-canonical evidence and neither result implies a passing aggregate.
 These remain unobserved, and no claim is made for them:
 
 - Saturn hardware behavior, accuracy and timing;
-- production interrupt sources and delivery (the seam remains test-injected and
-  interrupts stay reported unavailable);
+- guest SLEEP wake and installed qualification (Phases 26-27);
 - native and AppKit behavior;
 - canonical evidence, which stays bound to its historical v1.3 source;
 - behavior under other host loads and on other hosts.
@@ -1758,8 +1757,9 @@ with a 10 s timeout and no `vs_build_tree` lock, like `profile6_contract`. The
   source's bit is maintained. A refused IMS write commits nothing.
 - **Acceptance-clear-one (SCU-02).** `vs_scu_accept` clears exactly the taken
   IST bit and increments that source's accepted count; a simultaneously pending
-  source remains pending. It is reached from the private test-injected seam and
-  is not called by the tick loop.
+  source remains pending. From Phase 25 the production tick loop calls it on a
+  successful acceptance; see the
+  [Phase 25 delta](#phase-25-acceptance-and-frame-delta).
 - **Same-tick order and IMS boundary (SCU-03).** With T0C=1 and TENB=1, tick 768
   sets both the H-Blank and Timer 0 bits with `timer0_counter == 1`, while tick
   767 sets neither. An IMS guest write leaves `ims` at its prior value and
@@ -1815,3 +1815,63 @@ These remain unobserved, and no claim is made for them:
 The public `interrupts_available` 1 is a capability statement for the modeled
 synthetic sources; it is not evidence of hardware interrupt behavior. The seam
 remains test-injected.
+
+## Phase 25 acceptance and frame delta
+
+This additive delta records Phase 25 (acceptance and frame). Every observation
+below is a headless software predicate on the current working tree; no native,
+canonical or hardware evidence is claimed. Profiles 1-5 are unchanged, and
+profile 6 keeps the one-way name `direct-load-sh2-provisional`,
+`interrupts_available` 1 and `hardware_timing_qualified` 0.
+
+### Observed software behavior
+
+- **Acceptance, frame and vector (INT-01).** A pending unmasked profile-6 source
+  whose level exceeds SR I3-I0 is selected once per tick after the synthetic
+  raster step and before the CPU step; the accepted tick skips the CPU step.
+  The stacked frame stores PC at SP and SR at SP+4, decrements SP by 8, sets I
+  to the accepted level and enters `VBR + 4n` with no delay slot. The source
+  table is VBlank-IN `0x40`/15, VBlank-OUT `0x41`/14, HBlank-IN `0x42`/13 and
+  Timer 0 `0x43`/12, and the highest level wins.
+- **RTE resume (INT-01).** `RTE` reads PC then SR, restores SP and SR and
+  resumes the exact saved PC after its delay slot.
+- **Inhibit and slot suppression (INT-02).** No acceptance occurs in a
+  delayed-branch delay slot or on the instruction after
+  `LDC`/`LDC.L`/`STC`/`STC.L`/`LDS`/`LDS.L`/`STS`/`STS.L`. A not-taken `BT/S`
+  or `BF/S` latches no architectural delay slot but still inhibits its
+  successor. The next eligible tick accepts the still-pending source.
+- **Accounting and IST clear-one (INT-04).** An accepted tick costs exactly one
+  tick and zero instructions; instruction counters advance only on non-accepted
+  ticks. Acceptance clears exactly the taken IST bit and increments that
+  source's accepted count, so a simultaneously pending source survives and the
+  work query reports the production accepted count. With the accepted source
+  left unmasked, the cleared bit prevents a second acceptance after `RTE`
+  restores SR to 0.
+
+### Model policy
+
+IST clear-on-acceptance and the not-taken `BT/S`/`BF/S` inhibit rule remain this
+profile's model policy; no primary source states them and no hardware
+observation is claimed. The public `interrupts_available` 1 remains a capability
+statement for the modeled synthetic sources.
+
+### Sensitivity controls
+
+The five Phase-27 mutant targets are covered now by in-contract sensitivity
+assertions rather than a compiled mutant harness: wrong vector, inverted
+mask/level gate, accept-in-slot/missing inhibit, clear-all-IST-bits and
+no-IST-clear. Compiled source mutation stays Phase 27 QUAL-02.
+
+### Phase 25 cost row
+
+| Mode | Result | Selected tests | Total wall | CTest wall | Configure / build | Host load before → after | Parallel |
+| ---- | ------ | -------------- | ---------- | ---------- | ----------------- | ------------------------ | -------- |
+| `./scripts/check.sh --headless` | pass, non-canonical | 44 | 5.575 s | 4.430 s | 0.212 / 0.891 s | 2.32 → 2.53 | 4 |
+
+Each mode ran once, in the foreground, on 18 CPUs. The record is
+`build/headless/headless-evidence.json`; the slowest test was
+`original_graphics_game_contract` at 3.518 s. Not run, by name:
+`appkit_audio_smoke`, `appkit_background_smoke`, `installed_audio_contract`,
+`installed_consumer`, `installed_copy_contract`, `installed_graphics_contract`
+and `original_game_contract`. The 44-test count holds, and the 300 s headless and
+58 s canonical deadlines are unchanged; no bound was raised.
