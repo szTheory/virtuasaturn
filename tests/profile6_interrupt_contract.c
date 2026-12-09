@@ -107,12 +107,8 @@ int main(int argc, char **argv)
         const uint64_t remaining = PIC_TOTAL_TICKS - total;
         const uint64_t budget = remaining < PIC_ADVANCE_BUDGET ? remaining : PIC_ADVANCE_BUDGET;
 
-        if (budget == 0U || budget > PIC_ADVANCE_BUDGET) {
-            (void)fprintf(stderr, "profile6_interrupt_contract: budget_refused\n");
-            (void)vs_instance_destroy(&instance);
-            free(image);
-            return 1;
-        }
+        /* The loop guarantees 1 <= budget <= PIC_ADVANCE_BUDGET; the real
+         * per-call cap is enforced by vs_instance_advance. */
         status = vs_instance_advance(instance, budget, &result);
         if (status == VS_LIMIT_EXCEEDED) {
             (void)fprintf(stderr, "profile6_interrupt_contract: limit_exceeded\n");

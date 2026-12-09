@@ -1977,7 +1977,9 @@ with the `vs_build_tree` lock group and a 10 s and 30 s timeout respectively.
 `profile6_interrupt_contract` is a contract executable, not a registered test.
 The gate literals were updated together: `scripts/check.py` names both tests in
 `REQUIRED` and `HEADLESS` (never `NATIVE`), the qualification invariant asserts
-`len(HEADLESS) == 46`, and the README prose counts 46 tests. The registry-size
+`len(HEADLESS) == 46`, and the README prose counts 46 tests. These two tests are
+headless-only, so the canonical native/sanitize set still requires the
+headless-only tests, extending the accepted WR-01 residual. The registry-size
 bound and the CTest timeout bounds are unchanged.
 
 The copied installed payload is 221,024 of 262,144 aggregate bytes (41,120

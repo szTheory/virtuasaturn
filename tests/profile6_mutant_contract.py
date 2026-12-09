@@ -157,7 +157,7 @@ class ContractFailure(Exception):
 
 
 def environment() -> dict[str, str]:
-    return {"LC_ALL": "C"}
+    return {"LC_ALL": "C", "PATH": "/usr/bin:/bin"}
 
 
 def confined_build_path(value: str) -> Path:

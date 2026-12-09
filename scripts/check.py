@@ -453,7 +453,8 @@ def main():
                "tests/appkit_audio_smoke.m","tests/appkit_audio_runner.py","tests/sanitizer_halt_contract.py",
                "scripts/build_sh2_kernels.py","scripts/capture_cpu_baseline.py","tests/launch_guard_scan.py",
                "tests/sh2_decode_oracle.py","tests/sh2_decode_forms.py","tests/cpu_classification_contract.py",
-               "tests/illegal_slot_mutation_contract.py",
+               "tests/illegal_slot_mutation_contract.py","tests/profile6_mutant_contract.py",
+               "tests/kernels/profile6_interrupt.c",
                "tests/kernel_runner.c","tests/profile6_contract.c","tests/profile6_runner_contract.py",
                "src/sh2_run.c","tests/cpu_classify_sweep.c",
                "tests/sh2_decode_dump.c","tests/fixtures/cpu-baseline/classification.json",
@@ -493,6 +494,11 @@ def main():
             require(coverage.is_file(),"oracle_coverage_report_missing")
         if coverage.is_file():
             report["artifacts"]["oracle_coverage_report"]=sha(coverage)
+        interrupt_report=build/"profile6-interrupt/profile6-interrupt.json"
+        if headless:
+            require(interrupt_report.is_file(),"profile6_interrupt_report_missing")
+        if interrupt_report.is_file():
+            report["artifacts"]["profile6_interrupt_report"]=sha(interrupt_report)
         require(time.monotonic()-start<=deadline,"overall_deadline")
         if not headless:
             require_canonical(report)
