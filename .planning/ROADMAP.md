@@ -66,7 +66,16 @@ Plans:
   1. An interrupt is accepted only when its level exceeds SR I3-I0; the frame pushes SR then PC (PC at SP, SR at SP+4, SP -= 8), sets I3-I0 to the accepted level, jumps to `VBR + 4n` with no delay slot, and RTE resumes the exact saved PC.
   2. No interrupt is accepted in the delay slot of a delayed branch nor immediately after LDC/LDC.L/STC/STC.L/LDS/LDS.L/STS/STS.L; a not-taken BT/S or BF/S has no delay slot in this model but still inhibits acceptance for the following instruction, and the next eligible instruction accepts.
   3. Acceptance costs exactly one tick and zero instructions, and clearing the accepted IST bit prevents handler re-entry on RTE.
-**Plans**: TBD
+**Plans**: 3 plans
+Plans:
+**Wave 1**
+- [ ] 25-01-PLAN.md — Production source selection and acceptance delivery (INT-01): `vs_scu_select_source`, `deliver_profile6_interrupt`, tick-loop skip, and acceptance/frame/vector/RTE tracer
+
+**Wave 2** *(blocked on Wave 1)*
+- [ ] 25-02-PLAN.md — Inhibit/slot suppression (INT-02): delay-slot, special-register forms and not-taken BT/S-BF/S on the production path
+
+**Wave 3** *(blocked on Wave 2)*
+- [ ] 25-03-PLAN.md — Accounting, IST clear-one, re-entry prevention, preservation and docs (INT-04)
 **Security audit**: ASVS L1 review of the acceptance/vector/VBR path and the stacked-frame bounds; no open high finding.
 
 ### Phase 26: Wake and terminal policy
