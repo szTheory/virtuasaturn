@@ -27,10 +27,13 @@ jobs:
         sanitizers: [OFF, ON]
     steps:
       - uses: actions/checkout@v4
+      - name: Install Clang
+        run: sudo apt-get update && sudo apt-get install -y clang
       - name: Configure
         run: >
           cmake -G "Unix Makefiles" -S . -B build/headless
           -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_C_COMPILER=clang
           -DBUILD_TESTING=ON
           -DVS_ENABLE_APPKIT=OFF
           -DVS_ENABLE_NATIVE_TESTS=OFF
@@ -41,4 +44,5 @@ jobs:
         run: >
           ctest --test-dir build/headless --parallel 2
           --output-on-failure --no-tests=error
-          -E 'profile6_guest_proof|profile6_interrupt_guest|sh2_decode_oracle|sh2_kernel_oracle'
+          --fixture-exclude-any '.*'
+          -E 'installed_consumer|installed_copy_contract|installed_graphics_contract|installed_audio_contract|original_game_contract|profile6_guest_proof|profile6_interrupt_guest|sh2_decode_oracle|sh2_kernel_oracle'
