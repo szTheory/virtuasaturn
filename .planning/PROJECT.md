@@ -8,16 +8,9 @@ VirtuaSaturn is a Sega Saturn emulator project with a portable C17 deterministic
 
 **Outcome:** Phases 19–23 delivered the full SH-2 integer instruction set, delayed branches, instruction exceptions, RTE and profile 6, checked against pinned decode, compiled-C kernels and manual-derived vectors. All 30 requirements are verified; the qualification is headless-only because the owner declined native authority on 2026-12-09. See [audit](milestones/v1.4-MILESTONE-AUDIT.md) and [requirements](milestones/v1.4-REQUIREMENTS.md).
 
-## Current Milestone: v1.5 Interrupts and synthetic raster
+## Completed Engineering Milestone: v1.5 Interrupts and synthetic raster
 
-**Goal:** Extend provisional profile 6 with a free-running synthetic raster, four SCU interrupt sources (VBlank-IN, VBlank-OUT, HBlank-IN, Timer 0), SH-2 acceptance and SLEEP wake, proven headlessly with every policy constant labelled.
-
-**Target features:**
-- A source-ordered interrupt model on synthetic time: SCU IMS/IST, vectors and levels, Timer 0, TVSTAT, acceptance, inhibit/slot rules and RTE.
-- SLEEP wake with a defined wake predicate and terminal-waiting policy, without cycle timing or audio.
-- Original assembly and additive compiled-C guests, headless and installed qualification, and resolution of profile 6's provisional feature condition.
-
-**Not in this milestone:** audio, cycle/state timing, SMPC/PAD interrupts, slave CPU, SCU DMA, native/AppKit authority, retail or firmware boot. [Approved synthesis](research/v1.5-scope/SUMMARY.md) (owner, 2026-12-08).
+**Outcome:** Phases 24–27 delivered the synthetic raster and SCU sources, acceptance/frame/vector/RTE, SLEEP wake and partition invariance, the original assembly and additive compiled-C guests, the twelve-mutant ladder, installed headless qualification and five-guest throughput parity. All 16 requirements are satisfied; the audit records `tech_debt` with no critical gap. The qualification is headless-only; profile 6 keeps its one-way name and its hardware-unqualified caveat. See [audit](milestones/v1.5-MILESTONE-AUDIT.md) and [requirements](milestones/v1.5-REQUIREMENTS.md).
 
 ## Completed Engineering Milestone: v1.0 Diagnostic Proof
 
@@ -122,7 +115,7 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 ### Active
 
-v1.5 requirements are active and headless: TIM-01..03 (synthetic raster), SCU-01..03 (register window and ordering), INT-01..04 (acceptance, inhibit, wake, accounting), PART-01 (partition invariance), QUAL-01..03 (preservation, mutants, throughput), GAME-01 (original guest) and API-01 (public contract). See [REQUIREMENTS.md](REQUIREMENTS.md).
+No v1.5 requirements remain active; all 16 are validated and [archived](milestones/v1.5-REQUIREMENTS.md). The next milestone is not approved.
 
 ### Future Direction
 
@@ -205,4 +198,4 @@ The canonical C17 machine remains separate from host clocks/files/input mapping/
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-12-08 after v1.5 scope approval*
+*Last updated: 2026-12-09 after the v1.5 milestone*
