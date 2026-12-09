@@ -594,6 +594,152 @@ static int scu_accept_delivery_case(void)
     return 1;
 }
 
+/* Per-row level/vector setup: fresh profile-6 instance, VBR at 0x06002000 and
+ * four DISTINCT handlers at VBR + 4*(0x40..0x43), SP 0x06003000, SR 0. */
+static const uint32_t scu_level_vector_handlers[4] = {
+    UINT32_C(0x06005000), UINT32_C(0x06005040),
+    UINT32_C(0x06005080), UINT32_C(0x060050C0)
+};
+
+static int scu_make_level_vector_instance(vs_instance **out)
+{
+    vs_cpu *cpu;
+
+    if (!scu_make_profile6(out)) return 0;
+    cpu = &(*out)->cpus[0];
+    cpu->vbr = UINT32_C(0x06002000);
+    for (uint32_t i = 0; i < 4U; ++i) {
+        write_u32_be((*out)->direct_load_ram +
+                         (cpu->vbr + UINT32_C(4) * (UINT32_C(0x40) + i) -
+                          UINT32_C(0x06000000)),
+                     scu_level_vector_handlers[i]);
+    }
+    cpu->registers[15] = UINT32_C(0x06003000);
+    cpu->sr = UINT32_C(0);
+    return 1;
+}
+
+/* Level-vs-SR gate and the source-to-vector map: a source is accepted only when
+ * its level exceeds SR I3-I0; each source enters its own VBR + 4n handler and
+ * the highest level wins. */
+static int scu_level_vector_case(void)
+{
+    for (uint32_t s = 0U; s < 4U; ++s) {
+        const uint32_t level = UINT32_C(15) - s;
+        vs_instance *instance = NULL;
+        vs_advance_result result;
+        uint32_t value = 0;
+
+        /* Gate refuses at level == I: the loaded NOP steps and PC advances. */
+        CHECK(scu_make_level_vector_instance(&instance));
+        instance->cpus[0].sr = level << 4U;
+        instance->scu.ims = UINT32_C(0x0000BFFF) & ~(UINT32_C(1) << s);
+        instance->scu.ist = UINT32_C(1) << s;
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(instance->cpus[0].pc == UINT32_C(0x06004002));
+        CHECK(instance->scu.accepted[s] == UINT64_C(0));
+        CHECK((instance->scu.ist & (UINT32_C(1) << s)) != 0U);
+        CHECK(vs_instance_destroy(&instance) == VS_OK);
+
+        /* One level lower accepts into this source's distinct handler. */
+        CHECK(scu_make_level_vector_instance(&instance));
+        instance->cpus[0].sr = (level - UINT32_C(1)) << 4U;
+        instance->scu.ims = UINT32_C(0x0000BFFF) & ~(UINT32_C(1) << s);
+        instance->scu.ist = UINT32_C(1) << s;
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(instance->cpus[0].pc == scu_level_vector_handlers[s]);
+        CHECK(instance->scu.accepted[s] == UINT64_C(1));
+        CHECK(vs_core_read(instance, UINT32_C(0x06002FF8), 4U, &value) == 1);
+        CHECK(value == UINT32_C(0x06004000)); /* saved PC at SP */
+        if (s == VS_SCU_SOURCE_HBLANK_IN) {  /* representative SR spot check */
+            CHECK(vs_core_read(instance, UINT32_C(0x06002FFC), 4U, &value) == 1);
+            CHECK(value == ((level - UINT32_C(1)) << 4U)); /* saved SR at SP+4 */
+        }
+        CHECK(vs_instance_destroy(&instance) == VS_OK);
+    }
+
+    /* All four pending and unmasked at I=0: only VBlank-IN (vector 0x40) enters. */
+    {
+        vs_instance *instance = NULL;
+        vs_advance_result result;
+
+        CHECK(scu_make_level_vector_instance(&instance));
+        instance->cpus[0].sr = UINT32_C(0);
+        instance->scu.ims = UINT32_C(0x0000BFF0);
+        instance->scu.ist = UINT32_C(0x0000000F);
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(instance->cpus[0].pc == scu_level_vector_handlers[VS_SCU_SOURCE_VBLANK_IN]);
+        CHECK(instance->scu.accepted[VS_SCU_SOURCE_VBLANK_IN] == UINT64_C(1));
+        CHECK(instance->scu.accepted[VS_SCU_SOURCE_VBLANK_OUT] == UINT64_C(0));
+        CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(0));
+        CHECK(instance->scu.accepted[VS_SCU_SOURCE_TIMER0] == UINT64_C(0));
+        CHECK(vs_instance_destroy(&instance) == VS_OK);
+    }
+    return 1;
+}
+
+/* RTE reads PC then SR, restores SP and SR, latches the saved PC as a delay
+ * target and resumes the exact saved PC after the slot completes. */
+static int scu_rte_resume_case(void)
+{
+    vs_instance *instance = NULL;
+    vs_cpu *cpu;
+    vs_advance_result result;
+    uint32_t saved_pc;
+
+    CHECK(scu_make_profile6(&instance));
+    cpu = &instance->cpus[0];
+    write_u32_be(instance->direct_load_ram + (UINT32_C(0x06005000) - UINT32_C(0x06000000)),
+                 UINT32_C(0xE011002B)); /* MOV #0x11,R0; RTE */
+    write_u32_be(instance->direct_load_ram + (UINT32_C(0x06005004) - UINT32_C(0x06000000)),
+                 UINT32_C(0x00090009)); /* RTE delay-slot NOP and a spare NOP */
+    cpu->vbr = UINT32_C(0x06002000);
+    write_u32_be(instance->direct_load_ram +
+                     (cpu->vbr + UINT32_C(4) * UINT32_C(0x40) - UINT32_C(0x06000000)),
+                 UINT32_C(0x06005000));
+    cpu->registers[15] = UINT32_C(0x06003000);
+    cpu->sr = UINT32_C(0);
+    instance->scu.ims = UINT32_C(0x0000BFFE);
+    instance->scu.ist = UINT32_C(0x00000001);
+    saved_pc = cpu->pc;
+    CHECK(saved_pc == UINT32_C(0x06004000));
+
+    /* Accepted tick: the handler has not stepped yet. */
+    CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+    CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(cpu->registers[0] != UINT32_C(0x11));
+    CHECK(cpu->pc == UINT32_C(0x06005000));
+
+    /* Mask every source so the handler ticks do not re-deliver. */
+    instance->scu.ims = UINT32_C(0x0000BFFF);
+
+    /* Handler MOV #0x11,R0 executes. */
+    CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+    CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(cpu->registers[0] == UINT32_C(0x11));
+    CHECK(cpu->pc == UINT32_C(0x06005002));
+
+    /* RTE restores SP/SR and latches the saved PC as the delay target. */
+    CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+    CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(cpu->delay_pending == UINT32_C(1));
+    CHECK(cpu->delay_target == saved_pc);
+    CHECK(cpu->registers[15] == UINT32_C(0x06003000));
+    CHECK(cpu->sr == UINT32_C(0));
+
+    /* The RTE delay-slot NOP completes to the exact saved PC. */
+    CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+    CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(cpu->pc == saved_pc);
+    CHECK(cpu->delay_pending == UINT32_C(0));
+
+    CHECK(vs_instance_destroy(&instance) == VS_OK);
+    return 1;
+}
+
 int main(void)
 {
     if (!scu_raster_case()) return EXIT_FAILURE;
@@ -609,6 +755,8 @@ int main(void)
     if (!scu_accept_case()) return EXIT_FAILURE;
     if (!scu_ordering_case()) return EXIT_FAILURE;
     if (!scu_accept_delivery_case()) return EXIT_FAILURE;
+    if (!scu_level_vector_case()) return EXIT_FAILURE;
+    if (!scu_rte_resume_case()) return EXIT_FAILURE;
     printf("scu_raster_contract: ok\n");
     return EXIT_SUCCESS;
 }
