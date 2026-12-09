@@ -2030,6 +2030,19 @@ retained [`23-QUAL01-FINAL.json`](../.planning/milestones/v1.4-phases/23-proof-a
 stays side by side as the historical comparison. No canonical or hardware
 evidence is claimed.
 
+| Guest | Before ns | After ns | After instr/s | Status |
+| --- | ---: | ---: | ---: | --- |
+| `audio-four-cell-game` | 2,189,559,000 | 2,323,769,000 | 110,165,856 | match |
+| `original-four-cell-graphics` | 1,818,467,000 | 2,198,948,000 | 116,419,306 | match |
+| `original-game` | 610,594,000 | 697,460,000 | 91,761,535 | match |
+| `sh2-tracer` (94 ticks) | 2,000 | 4,000 | 23,500,000 | match |
+| `vdp2-frame` | 653,829,000 | 662,466,000 | 96,608,732 | match |
+
+The 94-tick tracer is clock-resolution dominated and is labelled
+`clock_resolution_dominated`; no comparative performance claim is made from it.
+The wall-time differences are host-load observations, not a speed claim; the
+comparison that matters is the byte-identical image/video/PCM/WorkRAM output.
+
 ### Model policy
 
 The guest's tick arithmetic is derived from the model, not guessed: the tick-0

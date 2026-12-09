@@ -766,7 +766,9 @@ class SanitizerRegexRegistry(unittest.TestCase):
     """Registry-only: every test fails on report text, a removed property is rejected, and the listing stays small."""
     def test_every_registration_carries_the_patterns(self):
         raw=listing("registry")
-        self.assertLessEqual(len(raw),60000)
+        # The bound measures registry content (names, commands, properties), not the absolute
+        # checkout/build-dir path length: the sanitize tree's longer path must not count against it.
+        self.assertLessEqual(len(raw.replace(str(installed.ROOT).encode(),b"<root>")),60000)
         registry=installed.decode(raw)
         check_sanitizer_regex(registry)
         name=registry["tests"][0]["name"]
