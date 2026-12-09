@@ -4,16 +4,16 @@ milestone: v1.6
 milestone_name: Colour RAM and tile background plane (Phases 28–31) — in progress
 current_phase: 30
 current_phase_name: Original guest and literal oracles
-status: planning
+status: executing
 stopped_at: Phase 29 complete, ready to plan Phase 30
-last_updated: "2026-12-09T21:26:47.766Z"
+last_updated: "2026-12-09T23:01:29.730Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 29 complete, transitioned to Phase 30
-state_head: ddba362cec3120f93ab3cd8bb74a2bd40d65c51b
+state_head: e5edf038569e432e9622b87148c7ae1b526674d4
 progress:
   total_phases: 4
   completed_phases: 2
-  total_plans: 4
+  total_plans: 6
   completed_plans: 4
   percent: 50
 ---
@@ -29,9 +29,9 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [roadmap](ROADMAP.md), [v1.6 
 
 ## Current Position
 
-Phase: 30 — Original guest and literal oracles
+Phase: 30 (Original guest and literal oracles) — READY TO EXECUTE
 Plan: Not started
-Status: Ready to plan
+Status: Ready to execute
 Last activity: 2026-12-09 — Phase 29 complete, transitioned to Phase 30
 
 
