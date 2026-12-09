@@ -1,8 +1,8 @@
 ---
 phase: "23"
 slug: "proof-and-qualification"
-status: planned
-nyquist_compliant: false
+status: complete
+nyquist_compliant: true
 wave_0_complete: true
 ---
 
@@ -61,16 +61,113 @@ wc -c scripts/build_sh2_tracer.py
 
 Keep the established 58 s canonical deadline, 300 s headless deadline, 40 s installed overall limit (36 s owner escalation trigger, 45 s canonical CTest limit), 65,536 bytes per copied file and 262,144 bytes total, and the tracer builder's 65,536-byte limit. Preserve the kernel proof’s 4096-byte generated image cap, 200,000-tick cap, 10 s CTest timeout and 7 s proof child envelope. Preserve the public direct-load 65,536-byte image cap and 4096-tick API call maximum. Measure and report actual payload and stage sizes/times. Apply the existing headless load policy. Record any measured limit conflict and keep its bound.
 
+## Final results (2026-12-09, frozen source `89aca68`)
+
+All runs below were executed once on the frozen source: HEAD
+`89aca685ff47204ab6dde4e03cf9d772611e8df3`, last source change `cc87471`
+(the post-freeze `image_sha256` fix, independently re-reviewed clean and
+recorded as fixed in `23-REVIEW.md`). `scripts/capture_cpu_baseline.py` is
+`9eea2de448d2925abed4771bf776c3bafae166e99bea3e03566c2935d1b3a0e4`; every other
+frozen source hash is unchanged from the prior freeze. Every record is
+non-canonical headless evidence; no native or AppKit command ran.
+
+### Plain headless gate
+
+| Mode | Result | Selected | Total / CTest | Configure / build | Load before → after | Parallel |
+| --- | --- | --- | --- | --- | --- | --- |
+| `./scripts/check.sh --headless` | Pass, non-canonical | 43 | 6.039 / 4.852 s | 0.253 / 0.895 s | 3.17 → 3.39 | 4 |
+
+`build/headless/headless-evidence.json` binds `scripts/capture_cpu_baseline.py`
+to `9eea2de4…`, `scripts/check.py` to `d43b85d6…`, `src/core.c` to `85d475e0…`,
+`src/sh2_run.c` to `56eafb42…`, `include/virtuasaturn/core.h` to `3d610038…`,
+`scripts/build_sh2_kernels.py` to `195215e2…` and `CMakeLists.txt` to
+`2a84d25b…`. All 43 tests ran and passed; the seven native/installed names are
+listed as not run. Critical path was `original_graphics_game_contract`
+(3.413 s).
+
+### Focused sanitizer selection
+
+The exact anchored selection from the ladder above was inspected first with
+`ctest -N` and `--show-only=json-v1` (8 tests, no `FIXTURES_REQUIRED`), then run
+once under the OFF/OFF cache with `ASAN_OPTIONS`, `UBSAN_OPTIONS` and
+`LSAN_OPTIONS` unset and halting sanitizers:
+
+`100% tests passed out of 8` in 7.18 s (`qualification_evidence_contract`,
+`sanitizer_halt_contract`, `profile6_contract`, `profile6_runner_contract`,
+`profile6_guest_proof`, `cpu_classification_sweep`, `sh2_noncontrol_contract`,
+`sh2_kernel_oracle`).
+
+### Installed `--no-native` routes
+
+Inventory before each run: 20 inputs, 219,609 of 262,144 aggregate bytes,
+65,536 per file. Both modes report `canonical:false` and identical
+`profile6_public` state: pending `{pc:100679686, r0:18, target:100679690,
+delay_pending:1}`, slot `{r1:53, pc:100679690, delay_pending:0}`, final
+`{stop:waiting_for_interrupt, ticks:5, r1:53, r2:0, stack:101711872}`.
+
+| Mode | Result | Elapsed of 40 s | Copy actual |
+| --- | --- | --- | --- |
+| plain `--no-native` | Pass | 5.967 s | 219,609 / 262,144 |
+| `--no-native --sanitize` | Pass | 16.434 s | 219,609 / 262,144 |
+
+Both are below the 36 s owner escalation trigger; no bound changed. Each keeps
+one install, one relocation, one primary external configure/build, and the
+native wrapper count is zero.
+
+### QUAL-01 final-source measurement
+
+`23-QUAL01-FINAL.json` (SHA-256
+`3eca211f8da5040f924e76dc49b160ab9104ae1e7adfaef63c4441d7091374f1`) has
+`status:match`, is bound to run source commit `89aca68`, the retained baseline
+`036f4816…` and recheck `9f5a61d2…`, and five after samples per selected
+median. Load was 4.17–4.48 on 18 CPUs (one batch, below CPU count). This is a
+measurement only; it makes no speed claim.
+
+| Guest | Before ns | After ns | Before instr/s | After instr/s |
+| --- | ---: | ---: | ---: | ---: |
+| `audio-four-cell-game` | 2,189,559,000 | 2,352,709,000 | 116,918,521 | 108,810,737 |
+| `original-four-cell-graphics` | 1,818,467,000 | 2,206,405,000 | 140,777,919 | 116,025,843 |
+| `original-game` | 610,594,000 | 701,653,000 | 104,815,966 | 91,213,178 |
+| `sh2-tracer` (94 ticks) | 2,000 | 4,000 | 47,000,000 | 23,500,000 |
+| `vdp2-frame` | 653,829,000 | 653,806,000 | 97,884,921 | 97,888,364 |
+
+All five output digests, counters, stop reasons and fault kinds match the
+retained baseline. The 94-tick tracer remains clock-resolution dominated and is
+labelled `clock_resolution_dominated`. After samples: audio
+`[2337095000, 2408668000, 2352709000, 2383179000, 2346333000]`; graphics
+`[2214773000, 2177240000, 2175261000, 2206405000, 2265422000]`; original-game
+`[701689000, 701653000, 703050000, 681649000, 676733000]`; tracer
+`[12000, 5000, 4000, 4000, 4000]`; vdp2-frame
+`[653806000, 660988000, 649281000, 659114000, 629899000]`.
+
+### Sizes, review and caveats
+
+- Tracer builder `scripts/build_sh2_tracer.py` is 51,459 of 65,536 bytes.
+- Review: 0 critical, 2 warnings, 5 info. Fixed WR-02, IN-01, IN-03, IN-05;
+  accepted residuals WR-01 (native-gate inconsistency), IN-02 (measurement
+  controls outside the gate) and IN-04 (registry-size headroom). The post-freeze
+  `image_sha256` fix (`cc87471`) is independently re-reviewed clean and recorded
+  as fixed (`89aca68`).
+- Security: independent ASVS L1 audit, 16/16 threats closed or accepted,
+  `threats_open: 0`.
+- Sanitizer aggregate caveat: Phase 22 retained an unrelated
+  `original_graphics_game_contract` child timeout at the existing 10 s deadline.
+  The focused selection above is fresh non-canonical evidence and does not
+  retry that aggregate; neither implies a passing full sanitizer aggregate.
+- All bounds are unchanged: 58 s canonical, 300 s headless, 40 s installed
+  (36 s trigger), 65,536/262,144 copy caps, 65,536-byte tracer builder,
+  4,096-byte proof image, 200,000-tick cap, 10 s CTest timeout, 7 s proof child.
+
 ## Requirement sampling
 
-| Requirements | Plan/task | Automated observation |
-|--------------|-----------|-----------------------|
-| RUN-01 | 23-01 T1–T3 | CLI exact stops, fault details, CPU/memory and malformed/refused input on public build |
-| RUN-02 | 23-01 T1, 23-03 T1 | Public snapshots, null/profile precedence, output and machine preservation, branch state and independent installed observation |
-| PRF-01 | 23-02 T1–T2 | Assembly frame/continuation, independent compiled C output, wrong vector, wrong PC and altered result all checked through public execution |
-| PRF-02 | 23-03 T1–T2 | Relocated public CMake target and exact no-native observation in both build modes, plus evidence-schema refusal controls |
-| QUAL-01 | 23-04 T1–T2, 23-05 T2 | Exact baseline and final five-guest repeated measurement with output parity, rates and load context |
-| QUAL-02 | 23-05 T1–T3 | Frozen plain/focused sanitizer and relocated evidence, timings and bytes, independent security and review, explicit unobserved boundary |
+| Requirements | Plan/task | Automated observation | Result |
+|--------------|-----------|-----------------------|--------|
+| RUN-01 | 23-01 T1–T3 | CLI exact stops, fault details, CPU/memory and malformed/refused input on public build | PASS |
+| RUN-02 | 23-01 T1, 23-03 T1 | Public snapshots, null/profile precedence, output and machine preservation, branch state and independent installed observation | PASS |
+| PRF-01 | 23-02 T1–T2 | Assembly frame/continuation, independent compiled C output, wrong vector, wrong PC and altered result all checked through public execution | PASS |
+| PRF-02 | 23-03 T1–T2 | Relocated public CMake target and exact no-native observation in both build modes, plus evidence-schema refusal controls | PASS |
+| QUAL-01 | 23-04 T1–T2, 23-05 T2 | Exact baseline and final five-guest repeated measurement with output parity, rates and load context | PASS |
+| QUAL-02 | 23-05 T1–T3 | Frozen plain/focused sanitizer and relocated evidence, timings and bytes, independent security and review, explicit unobserved boundary | PASS |
 
 ## Multi-source coverage audit
 
