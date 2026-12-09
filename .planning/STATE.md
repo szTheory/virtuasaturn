@@ -4,17 +4,17 @@ milestone: v1.5
 milestone_name: Interrupts and synthetic raster (in progress)
 current_phase: 24
 current_phase_name: Raster and SCU registers
-status: executing
-stopped_at: Completed 24-02-PLAN.md
-last_updated: "2026-12-09T06:19:32.378Z"
+status: verifying
+stopped_at: Completed 24-03-PLAN.md
+last_updated: "2026-12-09T06:27:37.110Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 24 execution started
-state_head: 933970210aeb46fb687117e48280b10fbe5bde65
+state_head: 1f3e3c1ee993d651b66b4840e5eb7d02ebd896d1
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 3
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-08), [roadmap](ROADMAP.md), [archi
 
 Phase: 24 (Raster and SCU registers) — EXECUTING
 Plan: 3 of 3
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-09 — Phase 24 execution started
 
 
@@ -62,8 +62,8 @@ Run `/gsd-plan-phase 24` to plan Phase 24 (raster and SCU registers), then execu
 
 ## Session Continuity
 
-**Last session:** 2026-12-09T06:19:32.361Z
-**Stopped at:** Completed 24-02-PLAN.md
+**Last session:** 2026-12-09T06:27:37.092Z
+**Stopped at:** Completed 24-03-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -138,6 +138,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 23 P05 | 13min | 3 tasks | 5 files |
 | Phase 24 P01 | 5 min | 3 tasks | 14 files |
 | Phase 24 P02 | 12 | 3 tasks | 6 files |
+| Phase 24 P03 | 4 min | 3 tasks | 10 files |
 
 ## Decisions
 
@@ -255,6 +256,11 @@ Items acknowledged and deferred at milestone close, most recent first:
 - [Phase 24]: SCU admission lives in src/scu.c; core.c gates on profile 6 and translates the typed fault into set_data_fault.
 - [Phase 24]: IMS writes stage pending_ims and commit ims/ist at the next tick, so a refused access mutates nothing.
 - [Phase 24]: TVSTAT is a profile-6 word-only read special case in vdp2_access_pointer; a longword read is still refused.
+- [Phase 24]: 24-03: vs_scu_accept guards source_index < 4 and clears only that IST bit plus accepted[index]; it is never called by the tick loop.
+- [Phase 24]: 24-03: the mask-change clear is pinned through the guest write path in both directions: an enabled bit clears at the next tick, a masked bit is maintained.
+- [Phase 24]: 24-03: profile 6 reports interrupts_available 1 for the modeled synthetic sources while hardware_timing_qualified stays 0; production delivery remains Phase 25-26.
+- [Phase 24]: 24-03: reset and successful direct load set profile-6 SR to 0xF0 (I=15), leaving profiles 1-5 at zero.
+- [Phase 24]: 24-03: W6 removed the stale Phase 22 aggregate by renaming it in the ignored build tree; no tracked file was deleted.
 
 ### Blockers
 None

@@ -46,7 +46,7 @@ Full phase detail: [archive](milestones/v1.4-ROADMAP.md). The 30 requirements ar
   3. Timer 0 sets its IST bit at T0C values 0, 1, 2, 224, 225 and 263 at literal lines, never fires at 264 or 1023, is suppressed by TENB=0, and its counter clears at VBlank-OUT.
   4. IMS resets to `0x0000BFFF` (1 = masked) with the four modelled bit-to-source assignments stated, and IST resets to 0 and is read-only; only longword cache-through access is admitted; a wrong width, wrong address, an IST write, or clearing an unimplemented IMS bit is a typed fault with no partial commit, and the reset-unmasked unimplemented bit never fires.
   5. A masked event stays pending while masked and an IMS write also writes its value to IST (source-backed mask-change clear) so enabled sources' pending bits clear and masked bits maintain; only the accepted bit clears on an injected acceptance while a simultaneously pending source stays pending, and per-tick HBlank-IN is processed before Timer 0 with an IMS write applied at the next tick boundary.
-**Plans**: 2/3 plans executed
+**Plans**: 3/3 plans executed
 Plans:
 **Wave 1**
 - [x] 24-01-PLAN.md — Synthetic raster and Timer 0 device core (src/scu.c/h, tick wiring, white-box contract)
@@ -55,7 +55,7 @@ Plans:
 - [x] 24-02-PLAN.md — SCU register window admission, typed faults and public raster/work queries
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 24-03-PLAN.md — SCU-02/SCU-03 semantics, profile-6 metadata, 44-test gate and W5/W6/W7 debt folds
+- [x] 24-03-PLAN.md — SCU-02/SCU-03 semantics, profile-6 metadata, 44-test gate and W5/W6/W7 debt folds
 **Security audit**: ASVS L1 review of the new public raster query, the register-window width/address admission and the typed-fault refusals; no open high finding.
 
 ### Phase 25: Acceptance and frame
@@ -119,7 +119,7 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 24. Raster and SCU registers | 2/3 | In Progress | - |
+| 24. Raster and SCU registers | 3/3 | In Progress | - |
 | 25. Acceptance and frame | — | Not started | - |
 | 26. Wake and terminal policy | — | Not started | - |
 | 27. Proof and closure | — | Not started | - |

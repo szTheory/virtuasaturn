@@ -17,8 +17,8 @@ All v1.5 evidence is headless and non-canonical. Native/AppKit authority was dec
 ### SCU register window
 
 - [x] **SCU-01**: IMS resets to `0x0000BFFF` with 1 = masked and the four modeled bit-to-source assignments stated; IST resets to 0 and is read-only to the guest; only longword cache-through access is admitted; a wrong width or address, an IST write, or clearing an unimplemented IMS bit is a typed fault with no partial commit; the reset-unmasked unimplemented bit never fires.
-- [ ] **SCU-02**: A masked event remains set while masked; an IMS write also writes its value to IST (source-backed mask-change clear): enabled sources' pending bits clear and masked bits maintain; only the accepted bit clears on acceptance (model policy, no primary source); a simultaneously pending source remains pending.
-- [ ] **SCU-03**: Within one tick, HBlank-IN is processed before Timer 0; an IMS write takes effect at the next tick boundary.
+- [x] **SCU-02**: A masked event remains set while masked; an IMS write also writes its value to IST (source-backed mask-change clear): enabled sources' pending bits clear and masked bits maintain; only the accepted bit clears on acceptance (model policy, no primary source); a simultaneously pending source remains pending.
+- [x] **SCU-03**: Within one tick, HBlank-IN is processed before Timer 0; an IMS write takes effect at the next tick boundary.
 
 ### SH-2 acceptance and wake
 
@@ -65,8 +65,8 @@ All v1.5 evidence is headless and non-canonical. Native/AppKit authority was dec
 | TIM-02 | Phase 24 | Complete |
 | TIM-03 | Phase 24 | Complete |
 | SCU-01 | Phase 24 | Complete |
-| SCU-02 | Phase 24 | Pending |
-| SCU-03 | Phase 24 | Pending |
+| SCU-02 | Phase 24 | Complete |
+| SCU-03 | Phase 24 | Complete |
 | INT-01 | Phase 25 | Pending |
 | INT-02 | Phase 25 | Pending |
 | INT-03 | Phase 26 | Pending |
