@@ -1166,6 +1166,82 @@ static int scu_wakeable_predicate_case(void)
     return 1;
 }
 
+/* Task 1 tracer: a mask-0 sleeping profile-6 CPU wakes at the next eligible
+ * source through the production tick loop. The SLEEP tick executes and advances
+ * PC to the instruction after SLEEP; the CPU then waits through ticks 1..767
+ * until the tick-768 HBlank-IN source enters. The entry costs one tick and zero
+ * instructions, clears waiting_for_interrupt, saves SLEEP+2 at SP and clears the
+ * HBlank-IN IST bit on acceptance. */
+static int scu_sleep_wake_case(void)
+{
+    vs_instance *instance = NULL;
+    vs_cpu *cpu;
+    vs_advance_result result;
+
+    CHECK(scu_make_profile6(&instance));
+    cpu = &instance->cpus[0];
+
+    /* Guest at 0x06004000: SLEEP, LDC R0,SR (SR=0), BRA back, NOP slot. */
+    write_u32_be(instance->direct_load_ram + (UINT32_C(0x06004000) - UINT32_C(0x06000000)),
+                 UINT32_C(0x001B400E));
+    write_u32_be(instance->direct_load_ram + (UINT32_C(0x06004004) - UINT32_C(0x06000000)),
+                 UINT32_C(0xAFFC0009));
+    /* Handler at 0x06002108: count the wake at 0x06000200, then RTE + NOP. */
+    write_u32_be(instance->direct_load_ram + (UINT32_C(0x06002108) - UINT32_C(0x06000000)),
+                 UINT32_C(0x62327201)); /* MOV.L @R3,R2; ADD #1,R2 */
+    write_u32_be(instance->direct_load_ram + (UINT32_C(0x0600210C) - UINT32_C(0x06000000)),
+                 UINT32_C(0x2322002B)); /* MOV.L R2,@R3; RTE */
+    write_u32_be(instance->direct_load_ram + (UINT32_C(0x06002110) - UINT32_C(0x06000000)),
+                 UINT32_C(0x00090000)); /* RTE delay-slot NOP */
+    /* Vector table entry for HBlank-IN (vector 0x42) holds the handler address.
+     * VBR 0x06000000 keeps the slot at 0x06000108, clear of the handler. */
+    cpu->vbr = UINT32_C(0x06000000);
+    write_u32_be(instance->direct_load_ram +
+                     (cpu->vbr + UINT32_C(4) * UINT32_C(0x42) - UINT32_C(0x06000000)),
+                 UINT32_C(0x06002108));
+
+    cpu->registers[0] = UINT32_C(0);
+    cpu->registers[3] = UINT32_C(0x06000200);
+    cpu->registers[15] = UINT32_C(0x06003000);
+    cpu->sr = UINT32_C(0);
+    instance->scu.ims = UINT32_C(0x0000BFFB); /* only HBlank-IN (bit 2) enabled */
+
+    /* Tick 0: SLEEP executes; no source is pending yet. */
+    CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+    CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(cpu->waiting_for_interrupt == UINT32_C(1));
+    CHECK(cpu->pc == UINT32_C(0x06004002));
+
+    /* Ticks 1..767: the CPU stays waiting while the raster advances. */
+    CHECK(vs_instance_advance(instance, UINT64_C(767), &result) == VS_OK);
+    CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(cpu->waiting_for_interrupt == UINT32_C(1));
+    CHECK(instance->diagnostic_ticks == UINT64_C(768));
+
+    /* Tick 768: HBlank-IN wakes the CPU; one tick, zero instructions. */
+    CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+    CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(result.consumed_ticks == UINT64_C(1));
+    CHECK(result.consumed_instructions == UINT64_C(0));
+    CHECK(cpu->waiting_for_interrupt == UINT32_C(0));
+    CHECK(cpu->pc == UINT32_C(0x06002108));
+    CHECK(cpu->delay_pending == UINT32_C(0));
+    CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(1));
+    CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_HBLANK_IN)) == 0U);
+
+    /* Saved frame: PC (SLEEP+2) at SP, SR at SP+4. */
+    {
+        uint32_t value = 0;
+        CHECK(vs_core_read(instance, UINT32_C(0x06002FF8), 4U, &value) == 1);
+        CHECK(value == UINT32_C(0x06004002));
+        CHECK(vs_core_read(instance, UINT32_C(0x06002FFC), 4U, &value) == 1);
+        CHECK(value == UINT32_C(0));
+    }
+
+    CHECK(vs_instance_destroy(&instance) == VS_OK);
+    return 1;
+}
+
 int main(void)
 {
     if (!scu_raster_case()) return EXIT_FAILURE;
@@ -1187,6 +1263,7 @@ int main(void)
     if (!scu_inhibit_slot_case()) return EXIT_FAILURE;
     if (!scu_notaken_conditional_case()) return EXIT_FAILURE;
     if (!scu_wakeable_predicate_case()) return EXIT_FAILURE;
+    if (!scu_sleep_wake_case()) return EXIT_FAILURE;
     printf("scu_raster_contract: ok\n");
     return EXIT_SUCCESS;
 }

@@ -61,6 +61,10 @@ vs_sh2_rules vs_core_rules(const vs_instance *instance);
 /* Test-injected private maskable entry and its shared, side-effect-free gate. */
 vs_sh2_interrupt_result vs_sh2_enter_interrupt(vs_instance *instance, vs_cpu *cpu,
                                                uint32_t source_level, uint32_t vector_number);
+/* Profile-6 SLEEP wake entry: same entry, but a waiting CPU may accept. Clears
+ * waiting_for_interrupt only on VS_SH2_INTERRUPT_ENTERED. */
+vs_sh2_interrupt_result vs_sh2_wake_interrupt(vs_instance *instance, vs_cpu *cpu,
+                                              uint32_t source_level, uint32_t vector_number);
 int vs_core_interrupt_request_eligible(const vs_instance *instance, const vs_cpu *cpu,
                                        uint32_t source_level);
 

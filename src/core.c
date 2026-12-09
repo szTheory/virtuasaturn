@@ -1749,22 +1749,26 @@ static int terminal_waiting(const vs_instance *instance, uint32_t injected_level
 }
 
 /* [I] Production profile-6 delivery wrapper over the existing entry primitive.
- * Selects the highest-level pending unmasked source, enters through
- * vs_sh2_enter_interrupt, and calls vs_scu_accept ONLY on a successful entry so
- * a failed entry never clears the event. Returns 1 when the tick was consumed by
- * an accepted interrupt. */
+ * Selects the highest-level pending unmasked source, enters through the wake
+ * variant for a waiting CPU or the seam entry otherwise, and calls
+ * vs_scu_accept ONLY on a successful entry so a failed entry never clears the
+ * event. Returns 1 when the tick was consumed by an accepted interrupt. */
 static int deliver_profile6_interrupt(vs_instance *instance)
 {
     uint32_t source_index = 0U;
     const uint32_t sr_level = (instance->cpus[0].sr & VS_SH2_SR_I) >> 4U;
+    vs_sh2_interrupt_result entered;
 
-    /* SLEEP wake is Phase 26; a waiting CPU does not accept here. */
-    if (instance->cpus[0].waiting_for_interrupt != 0U) return 0;
     if (!vs_scu_select_source(&instance->scu, sr_level, &source_index)) return 0;
 
-    switch (vs_sh2_enter_interrupt(instance, &instance->cpus[0],
-                                   UINT32_C(15) - source_index,
-                                   UINT32_C(0x40) + source_index)) {
+    entered = instance->cpus[0].waiting_for_interrupt != 0U
+                  ? vs_sh2_wake_interrupt(instance, &instance->cpus[0],
+                                          UINT32_C(15) - source_index,
+                                          UINT32_C(0x40) + source_index)
+                  : vs_sh2_enter_interrupt(instance, &instance->cpus[0],
+                                           UINT32_C(15) - source_index,
+                                           UINT32_C(0x40) + source_index);
+    switch (entered) {
     case VS_SH2_INTERRUPT_ENTERED:
         vs_scu_accept(&instance->scu, source_index);
         return 1;
