@@ -4,17 +4,20 @@
 
 VirtuaSaturn is a Sega Saturn emulator project with a portable C17 deterministic machine, explicit host boundary and evidence-backed named software profiles. The graphics profile executes bounded guest-driven normal RGB sprites, erase/draw/display ownership and atomic VDP1/NBG0 composition. Separate original diagnostic and playable guests establish public memory/state/full-frame behavior and input-driven ending/replay. Installed/relocated Release consumers and Prohibited/windowless production AppKit timer/view observations pass native and sanitizer qualification on the named macOS arm64 environment. Synthetic time and software capture do not establish Saturn hardware timing, retail boot, audio, physical input/scanout or broad compatibility. Market differentiation and LibFuturo fit remain candidates for future evidence, not established product claims.
 
-## Current Milestone: v1.4 SH-2 instruction set
+## Completed Engineering Milestone: v1.4 SH-2 instruction set
 
-**Goal:** Run every SH-2 integer instruction form, delayed branch and instruction exception in a new profile 6, checked against independent decode, manual-derived and compiled-C oracles.
+**Outcome:** Phases 19–23 delivered the full SH-2 integer instruction set, delayed branches, instruction exceptions, RTE and profile 6, checked against pinned decode, compiled-C kernels and manual-derived vectors. All 30 requirements are verified; the qualification is headless-only because the owner declined native authority on 2026-12-09. See [audit](milestones/v1.4-MILESTONE-AUDIT.md) and [requirements](milestones/v1.4-REQUIREMENTS.md).
+
+## Current Milestone: v1.5 Interrupts and synthetic raster
+
+**Goal:** Extend provisional profile 6 with a free-running synthetic raster, four SCU interrupt sources (VBlank-IN, VBlank-OUT, HBlank-IN, Timer 0), SH-2 acceptance and SLEEP wake, proven headlessly with every policy constant labelled.
 
 **Target features:**
-- A safe verification floor: headless checks by default, sanitizer reports that fail runs, restored size headroom and the missing security audits.
-- Profile 6, provisional until the planned interrupt milestone closes, with the CPU in its own translation unit; profiles 1–5 unchanged.
-- A local, uncommitted SH-2 C compiler used only for tests; the same C kernels must give identical results natively and on the core.
-- A headless runner and copied CPU-state query so a developer can run their own small freestanding program.
+- A source-ordered interrupt model on synthetic time: SCU IMS/IST, vectors and levels, Timer 0, TVSTAT, acceptance, inhibit/slot rules and RTE.
+- SLEEP wake with a defined wake predicate and terminal-waiting policy, without cycle timing or audio.
+- Original assembly and additive compiled-C guests, headless and installed qualification, and resolution of profile 6's provisional feature condition.
 
-**Not in this milestone:** interrupts, timing, new graphics or audio behavior, anything new in the app, retail or firmware boot. [Approved synthesis](research/v1.4-scope/SUMMARY.md) (owner, 2026-12-01).
+**Not in this milestone:** audio, cycle/state timing, SMPC/PAD interrupts, slave CPU, SCU DMA, native/AppKit authority, retail or firmware boot. [Approved synthesis](research/v1.5-scope/SUMMARY.md) (owner, 2026-12-08).
 
 ## Completed Engineering Milestone: v1.0 Diagnostic Proof
 
@@ -119,7 +122,7 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 ### Active
 
-No v1.4 requirements remain active. RUN-01, RUN-02, PRF-01, PRF-02, QUAL-01 and QUAL-02 are validated in Phase 23; v1.3 AUD-01..15 are validated and [archived](milestones/v1.3-REQUIREMENTS.md).
+v1.5 requirements are active and headless: TIM-01..03 (synthetic raster), SCU-01..03 (register window and ordering), INT-01..04 (acceptance, inhibit, wake, accounting), PART-01 (partition invariance), QUAL-01..03 (preservation, mutants, throughput), GAME-01 (original guest) and API-01 (public contract). See [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ### Future Direction
 
@@ -202,4 +205,4 @@ The canonical C17 machine remains separate from host clocks/files/input mapping/
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-12-09 after Phase 23*
+*Last updated: 2026-12-08 after v1.5 scope approval*

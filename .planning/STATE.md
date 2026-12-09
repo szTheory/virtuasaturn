@@ -1,37 +1,34 @@
 ---
 gsd_state_version: "1.0"
-milestone: v1.4
-milestone_name: SH-2 instruction set
-status: Awaiting next milestone
-stopped_at: Milestone v1.4 complete and archived; awaiting next milestone
-last_updated: "2026-12-09T03:10:08.237Z"
-last_activity: 2026-12-09
-last_activity_desc: Milestone v1.4 completed and archived
-state_head: 330d7a04f5d446a24582ba0888a0085a9883401b
+milestone: v1.5
+milestone_name: Interrupts and synthetic raster
+status: planning
+last_updated: "2026-12-09T03:40:46.961Z"
+last_activity: 2026-12-08
 progress:
-  total_phases: 5
-  completed_phases: 5
-  total_plans: 34
-  completed_plans: 34
-  percent: 100
-current_phase: 23
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [roadmap](ROADMAP.md), [archived v1.4 requirements](milestones/v1.4-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
+See [PROJECT.md](PROJECT.md) (updated 2026-12-08), [roadmap](ROADMAP.md), [archived v1.4 requirements](milestones/v1.4-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Planning the next milestone (v1.5 scope needs owner approval)
+**Current focus:** v1.5 interrupts and synthetic raster (scope approved 2026-12-08)
 
 ## Current Position
 
-Phase: Milestone v1.4 complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-08 — Milestone v1.4 completed and archived
+Status: Defining requirements
+Last activity: 2026-12-08 — Milestone v1.5 started
+
 
 ## Boundaries
 
@@ -39,7 +36,7 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Accumulated Context
 
-- Owner approved the v1.4 scope and roadmap on 2026-12-01: CPU route, test-only SH-2 compiler (trial passed) and headless-default check ([AUTONOMY.md](AUTONOMY.md)). Interrupts are intended next but not approved.
+- Owner approved the v1.5 scope on 2026-12-08: interrupts and synthetic raster, Phases 24–27, profile 6 extension with its one-way name unchanged, headless-only. See [research/v1.5-scope/SUMMARY.md](research/v1.5-scope/SUMMARY.md). The v1.4 scope and roadmap were approved 2026-12-01: CPU route, test-only SH-2 compiler (trial passed) and headless-default check ([AUTONOMY.md](AUTONOMY.md)).
 - The trial compiler and the binutils tree live in ignored `build/` directories; a cleanup removes them. Rebuild steps: [COMPILER-TRIAL.md](research/v1.4-scope/COMPILER-TRIAL.md).
 - Order: floor (19), seam and oracles (20), non-control forms (21), branches and exceptions (22), proof and qualification (23). Kernels and native results come before the instructions; ORC-03/04 close in Phase 22.
 - The automatic test gate is `./scripts/check.sh --headless`; a bare macOS check refuses, native tests register only with `VS_ENABLE_NATIVE_TESTS=ON` (default OFF), and new launch/selection paths must be reviewed before first execution.
@@ -56,12 +53,12 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 
 ## Next Action
 
-All v1.4 plans are complete and Phase 23 is verified on the frozen source. The owner declined native authority on 2026-12-09, so the qualification is headless-only. The milestone is ready for audit and local closeout. See [Phase 23 verification](phases/23-proof-and-qualification/23-VERIFICATION.md) and [validation](phases/23-proof-and-qualification/23-VALIDATION.md).
+Create the v1.5 requirements and roadmap, then start Phase 24 (raster and SCU registers). The owner approved the scope on 2026-12-08; profile 6 keeps its one-way name and resolves only the feature condition. All work is headless.
 
 ## Session Continuity
 
-**Last session:** 2026-12-09T03:15:00.000Z
-**Stopped at:** Milestone v1.4 complete and archived; awaiting next milestone
+**Last session:** 2026-12-08T00:00:00.000Z
+**Stopped at:** Milestone v1.5 scope approved; creating requirements and roadmap
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
