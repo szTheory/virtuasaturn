@@ -1428,6 +1428,213 @@ static int scu_budget_sleep_case(void)
     return 1;
 }
 
+/* Deterministic FNV-1a 64 over the 1 MiB WorkRAM-H backing, so the partition
+ * comparison hashes guest memory without a struct memcmp. */
+static uint64_t scu_partition_ram_hash(const uint8_t *bytes, size_t size)
+{
+    uint64_t hash = UINT64_C(14695981039346656037);
+    for (size_t i = 0; i < size; ++i) {
+        hash ^= (uint64_t)bytes[i];
+        hash *= UINT64_C(1099511628211);
+    }
+    return hash;
+}
+
+/* Cumulative state vector compared across chunked schedules. The CPU is copied
+ * whole (every field is uint32_t, so memcmp is defined); the SCU fields are
+ * compared field by field because that struct has padding. */
+typedef struct {
+    vs_cpu cpu;
+    uint64_t ram_hash;
+    uint32_t ims, ist, pending_ims, ims_pending;
+    uint32_t t0c, t1md, timer0_counter;
+    uint64_t raised[4], accepted[4], sleep_ticks;
+    uint32_t last_line, last_tick_in_line;
+    uint64_t diagnostic_ticks, instructions;
+    uint64_t total_ticks, total_instructions;
+    vs_advance_stop_reason stop_reason;
+    vs_guest_fault_kind fault_kind;
+} scu_partition_state;
+
+static void scu_partition_capture(const vs_instance *m, const vs_advance_result *last,
+                                  scu_partition_state *out)
+{
+    out->cpu = m->cpus[0];
+    out->ram_hash = scu_partition_ram_hash(m->direct_load_ram, sizeof m->direct_load_ram);
+    out->ims = m->scu.ims;
+    out->ist = m->scu.ist;
+    out->pending_ims = m->scu.pending_ims;
+    out->ims_pending = m->scu.ims_pending;
+    out->t0c = m->scu.t0c;
+    out->t1md = m->scu.t1md;
+    out->timer0_counter = m->scu.timer0_counter;
+    for (uint32_t i = 0; i < 4U; ++i) {
+        out->raised[i] = m->scu.raised[i];
+        out->accepted[i] = m->scu.accepted[i];
+    }
+    out->sleep_ticks = m->scu.sleep_ticks;
+    out->last_line = m->scu.last_line;
+    out->last_tick_in_line = m->scu.last_tick_in_line;
+    out->diagnostic_ticks = m->diagnostic_ticks;
+    out->instructions = m->instructions;
+    out->total_ticks = last->total_ticks;
+    out->total_instructions = last->total_instructions;
+    out->stop_reason = last->stop_reason;
+    out->fault_kind = last->fault_kind;
+}
+
+static int scu_partition_equal(const scu_partition_state *a, const scu_partition_state *b)
+{
+    if (memcmp(&a->cpu, &b->cpu, sizeof a->cpu) != 0) return 0;
+    if (a->ram_hash != b->ram_hash) return 0;
+    if (a->ims != b->ims || a->ist != b->ist || a->pending_ims != b->pending_ims ||
+        a->ims_pending != b->ims_pending || a->t0c != b->t0c || a->t1md != b->t1md ||
+        a->timer0_counter != b->timer0_counter || a->sleep_ticks != b->sleep_ticks ||
+        a->last_line != b->last_line || a->last_tick_in_line != b->last_tick_in_line) {
+        return 0;
+    }
+    for (uint32_t i = 0; i < 4U; ++i) {
+        if (a->raised[i] != b->raised[i] || a->accepted[i] != b->accepted[i]) return 0;
+    }
+    return a->diagnostic_ticks == b->diagnostic_ticks &&
+           a->instructions == b->instructions &&
+           a->total_ticks == b->total_ticks &&
+           a->total_instructions == b->total_instructions &&
+           a->stop_reason == b->stop_reason && a->fault_kind == b->fault_kind;
+}
+
+/* Advance in chunks no larger than `chunk`, forcing a call boundary at every
+ * cut tick. Returns 1 when the drive finished or stopped on a non-budget
+ * reason, 0 on an SDK error. The caller compares cumulative state, not the
+ * per-call consumed ticks, because the start-of-advance terminal check can stop
+ * a call that begins exactly at a boundary with zero consumed. */
+static int scu_drive_schedule(vs_instance *m, uint32_t chunk, const uint64_t *cuts,
+                              size_t cut_count, uint64_t total, vs_advance_result *last)
+{
+    for (size_t i = 0; i < cut_count; ++i) {
+        while (m->diagnostic_ticks < cuts[i]) {
+            uint64_t step = cuts[i] - m->diagnostic_ticks;
+            if (step > chunk) step = chunk;
+            if (vs_instance_advance(m, step, last) != VS_OK) return 0;
+            if (last->stop_reason != VS_ADVANCE_STOP_BUDGET_EXHAUSTED) return 1;
+        }
+    }
+    while (m->diagnostic_ticks < total) {
+        uint64_t step = total - m->diagnostic_ticks;
+        if (step > chunk) step = chunk;
+        if (vs_instance_advance(m, step, last) != VS_OK) return 0;
+        if (last->stop_reason != VS_ADVANCE_STOP_BUDGET_EXHAUSTED) return 1;
+    }
+    return 1;
+}
+
+/* Partition invariance (PART-01): the same total ticks under schedules 1/17/
+ * 211/997/4096, with a forced call boundary at every SLEEP, wake-entry,
+ * handler, RTE, post-LDC, branch/slot and later-HBlank cut, produce identical
+ * cumulative CPU, WorkRAM hash, SCU, total and stop state. The full-frame
+ * sub-case at 997/4096 includes the VBlank-IN and last-HBlank cuts; the guest
+ * becomes terminal after the last HBlank, so both schedules stop WAITING at the
+ * same tick with identical state. */
+static int scu_partition_case(void)
+{
+    static const uint32_t schedules[] = {
+        UINT32_C(1), UINT32_C(17), UINT32_C(211), UINT32_C(997), UINT32_C(4096)
+    };
+    static const uint64_t primary_cuts[] = {
+        UINT64_C(0), UINT64_C(1), UINT64_C(2), UINT64_C(3), UINT64_C(4),
+        UINT64_C(768), UINT64_C(769), UINT64_C(770), UINT64_C(771), UINT64_C(772),
+        UINT64_C(773), UINT64_C(774), UINT64_C(775), UINT64_C(776), UINT64_C(777),
+        UINT64_C(1792), UINT64_C(1793), UINT64_C(1794), UINT64_C(1795), UINT64_C(1796),
+        UINT64_C(1797), UINT64_C(1798), UINT64_C(1799), UINT64_C(1800), UINT64_C(1801),
+        UINT64_C(2816), UINT64_C(2817), UINT64_C(2818), UINT64_C(2819), UINT64_C(2820),
+        UINT64_C(2821), UINT64_C(2822), UINT64_C(2823), UINT64_C(2824), UINT64_C(2825),
+        UINT64_C(3840), UINT64_C(3841), UINT64_C(3842), UINT64_C(3843), UINT64_C(3844),
+        UINT64_C(3845), UINT64_C(3846), UINT64_C(3847), UINT64_C(3848), UINT64_C(3849),
+        UINT64_C(4864), UINT64_C(4865), UINT64_C(4866), UINT64_C(4867), UINT64_C(4868),
+        UINT64_C(4869), UINT64_C(4870), UINT64_C(4871), UINT64_C(4872), UINT64_C(4873)
+    };
+    static const uint64_t frame_cuts[] = {
+        UINT64_C(229376), UINT64_C(229377),
+        UINT64_C(269056), UINT64_C(269057), UINT64_C(269058), UINT64_C(269059),
+        UINT64_C(269060), UINT64_C(269061), UINT64_C(269062), UINT64_C(269063),
+        UINT64_C(269064), UINT64_C(269065)
+    };
+    scu_partition_state baseline;
+    int have_baseline = 0;
+
+    for (size_t s = 0; s < sizeof schedules / sizeof schedules[0]; ++s) {
+        vs_instance *instance = NULL;
+        vs_advance_result last = {0};
+        scu_partition_state snapshot;
+
+        CHECK(scu_make_sleep_instance(&instance));
+        instance->scu.ims = UINT32_C(0x0000BFFB); /* only HBlank-IN (bit 2) enabled */
+        instance->scu.t0c = UINT32_C(5);          /* Timer 0 masked but counting */
+        instance->scu.t1md = UINT32_C(1);
+        CHECK(scu_drive_schedule(instance, schedules[s], primary_cuts,
+                                 sizeof primary_cuts / sizeof primary_cuts[0],
+                                 UINT64_C(5000), &last));
+        CHECK(instance->diagnostic_ticks == UINT64_C(5000));
+        CHECK(last.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(last.stop_reason == VS_ADVANCE_STOP_BUDGET_EXHAUSTED);
+        scu_partition_capture(instance, &last, &snapshot);
+        /* The guest must have genuinely looped: five HBlank wakes at
+         * 768/1792/2816/3840/4864, each incrementing the 0x06000200 counter. */
+        CHECK(snapshot.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(5));
+        {
+            uint32_t counter = 0;
+            CHECK(vs_core_read(instance, UINT32_C(0x06000200), 4U, &counter) == 1);
+            CHECK(counter == UINT32_C(5));
+        }
+        if (!have_baseline) {
+            baseline = snapshot;
+            have_baseline = 1;
+        } else {
+            CHECK(scu_partition_equal(&baseline, &snapshot));
+        }
+        CHECK(vs_instance_destroy(&instance) == VS_OK);
+    }
+
+    {
+        static const uint32_t frame_schedules[] = {UINT32_C(997), UINT32_C(4096)};
+        scu_partition_state frame_baseline;
+        int have_frame_baseline = 0;
+
+        for (size_t s = 0; s < sizeof frame_schedules / sizeof frame_schedules[0]; ++s) {
+            vs_instance *instance = NULL;
+            vs_advance_result last = {0};
+            scu_partition_state snapshot;
+
+            CHECK(scu_make_sleep_instance(&instance));
+            instance->scu.ims = UINT32_C(0x0000BFFB);
+            instance->scu.t0c = UINT32_C(5);
+            instance->scu.t1md = UINT32_C(1);
+            CHECK(scu_drive_schedule(instance, frame_schedules[s], frame_cuts,
+                                     sizeof frame_cuts / sizeof frame_cuts[0],
+                                     VS_SCU_TICKS_PER_FRAME, &last));
+            CHECK(last.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+            CHECK(last.fault_kind == VS_GUEST_FAULT_NONE);
+            CHECK(instance->diagnostic_ticks > UINT64_C(269056)); /* after last HBlank */
+            scu_partition_capture(instance, &last, &snapshot);
+            /* One wake per HBlank across the frame: 263 lines. */
+            CHECK(snapshot.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(263));
+            {
+                uint32_t counter = 0;
+                CHECK(vs_core_read(instance, UINT32_C(0x06000200), 4U, &counter) == 1);
+                CHECK(counter == UINT32_C(263));
+            }
+            if (!have_frame_baseline) {
+                frame_baseline = snapshot;
+                have_frame_baseline = 1;
+            } else {
+                CHECK(scu_partition_equal(&frame_baseline, &snapshot));
+            }
+            CHECK(vs_instance_destroy(&instance) == VS_OK);
+        }
+    }
+    return 1;
+}
+
 int main(void)
 {
     if (!scu_raster_case()) return EXIT_FAILURE;
@@ -1453,6 +1660,7 @@ int main(void)
     if (!scu_terminal_sleep_case()) return EXIT_FAILURE;
     if (!scu_timer0_wake_case()) return EXIT_FAILURE;
     if (!scu_budget_sleep_case()) return EXIT_FAILURE;
+    if (!scu_partition_case()) return EXIT_FAILURE;
     printf("scu_raster_contract: ok\n");
     return EXIT_SUCCESS;
 }
