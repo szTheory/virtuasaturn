@@ -34,7 +34,7 @@ REQUIRED.update({"host_audio_sink_contract","installed_audio_contract"})
 REQUIRED.update({"sanitizer_halt_contract","appkit_audio_runner_self_test"})
 REQUIRED.update({"profile6_contract","cpu_classification_sweep","sh2_decode_oracle","sh2_kernel_incomplete_control",
           "sh2_kernel_oracle","sh2_noncontrol_contract","profile6_runner_contract","profile6_guest_proof",
-          "scu_raster_contract"})
+          "scu_raster_contract","profile6_interrupt_guest","profile6_mutant_contract"})
 APPKIT_TESTS=frozenset(("appkit_background_smoke","appkit_audio_smoke"))
 if platform.system()=="Darwin":
     REQUIRED.update(APPKIT_TESTS)
@@ -57,7 +57,8 @@ HEADLESS={"headless_interaction_record","lifecycle_headless","headless_diagnosti
     "original_audio_game_contract","audio_oracle_self_check","host_audio_sink_contract",
     "sanitizer_halt_contract","appkit_audio_runner_self_test","profile6_contract",
     "cpu_classification_sweep","sh2_decode_oracle","sh2_kernel_incomplete_control","sh2_kernel_oracle",
-    "sh2_noncontrol_contract","profile6_runner_contract","profile6_guest_proof","scu_raster_contract"}
+    "sh2_noncontrol_contract","profile6_runner_contract","profile6_guest_proof","scu_raster_contract",
+    "profile6_interrupt_guest","profile6_mutant_contract"}
 # Overall bounds in seconds. The canonical bound is unchanged; the headless bound is new and sits under
 # the 600 s GSD gate (D-18). Per-test CTest timeouts are unchanged.
 CANONICAL_DEADLINE=58
@@ -487,6 +488,11 @@ def main():
             require(proof_report.is_file(),"profile6_proof_report_missing")
         if proof_report.is_file():
             report["artifacts"]["profile6_proof_report"]=sha(proof_report)
+        coverage=build/"sh2-kernel-oracle/oracle-coverage.json"
+        if headless:
+            require(coverage.is_file(),"oracle_coverage_report_missing")
+        if coverage.is_file():
+            report["artifacts"]["oracle_coverage_report"]=sha(coverage)
         require(time.monotonic()-start<=deadline,"overall_deadline")
         if not headless:
             require_canonical(report)
