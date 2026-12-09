@@ -1423,6 +1423,16 @@ class Profile6PublicEvidence(unittest.TestCase):
         self.assertIsInstance(writes[0].ctx,ast.Store)
         write_guards=[a for a in ancestors(writes[0]) if isinstance(a,ast.If) and write_guarded(a.test)]
         self.assertTrue(write_guards and all(in_body(writes[0],a) for a in write_guards))
+        assigns=[node for node in ast.walk(tree) if isinstance(node,ast.Assign) and
+                 len(node.targets)==1 and isinstance(node.targets[0],ast.Name) and
+                 node.targets[0].id=="profile6_public"]
+        self.assertEqual(len(assigns),2)
+        init=[n for n in assigns if isinstance(n.value,ast.Constant) and n.value.value is None]
+        bound=[n for n in assigns if isinstance(n.value,ast.Call) and
+               isinstance(n.value.func,ast.Name) and n.value.func.id=="validate_profile6_public"]
+        self.assertEqual((len(init),len(bound)),(1,1))
+        bound_guards=[a for a in ancestors(bound[0]) if isinstance(a,ast.If) and no_native(a.test)]
+        self.assertTrue(bound_guards and all(in_body(bound[0],a) for a in bound_guards))
         self.assertNotIn("profile6_public",inspect.getsource(installed.route_outputs))
         self.assertNotIn("profile6_public",inspect.getsource(installed.validate_evidence))
         self.assertEqual(tuple(installed.route_outputs(True,False)[k] for k in
