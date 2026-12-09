@@ -746,6 +746,164 @@ static int scu_rte_resume_case(void)
     return 1;
 }
 
+/* INT-04: an accepted tick costs exactly one tick and zero instructions; the
+ * next (non-accepted) tick dispatches the handler's first instruction. Accepting
+ * one of two pending sources clears only that source's bit, so the simultaneous
+ * source survives and the work query reports the production accepted count.
+ * With the accepted source left unmasked, the cleared IST bit prevents a second
+ * acceptance once RTE restores SR to 0: a no-IST-clear mutant re-enters here. */
+static int scu_accounting_ist_case(void)
+{
+    /* Accounting: acceptance costs one tick and zero instructions; only the
+     * non-accepted handler tick increments the instruction counter. */
+    {
+        vs_instance *instance = NULL;
+        vs_cpu *cpu;
+        vs_advance_result result;
+        uint32_t saved_pc;
+
+        CHECK(scu_make_profile6(&instance));
+        cpu = &instance->cpus[0];
+        write_u32_be(instance->direct_load_ram + (UINT32_C(0x06005000) - UINT32_C(0x06000000)),
+                     UINT32_C(0xE011002B)); /* MOV #0x11,R0; RTE */
+        write_u32_be(instance->direct_load_ram + (UINT32_C(0x06005004) - UINT32_C(0x06000000)),
+                     UINT32_C(0x00090009)); /* RTE slot NOP and a spare NOP */
+        cpu->vbr = UINT32_C(0x06002000);
+        write_u32_be(instance->direct_load_ram +
+                         (cpu->vbr + UINT32_C(4) * UINT32_C(0x40) - UINT32_C(0x06000000)),
+                     UINT32_C(0x06005000));
+        cpu->registers[15] = UINT32_C(0x06003000);
+        cpu->sr = UINT32_C(0);
+        instance->scu.ims = UINT32_C(0x0000BFFE); /* VBlank-IN (bit 0) enabled */
+        instance->scu.ist = UINT32_C(0x00000001); /* VBlank-IN pending */
+        saved_pc = cpu->pc;
+        CHECK(saved_pc == UINT32_C(0x06004000));
+
+        /* Accepted tick: one tick, zero instructions, handler entered. */
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(result.consumed_ticks == UINT64_C(1));
+        CHECK(result.consumed_instructions == UINT64_C(0));
+        CHECK(instance->instructions == UINT64_C(0));
+        CHECK(cpu->pc == UINT32_C(0x06005000));
+
+        /* Mask every source, then the handler's first instruction dispatches:
+         * the per-call consumed_ticks is still 1 while total_ticks is 2. */
+        instance->scu.ims = UINT32_C(0x0000BFFF);
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(result.consumed_instructions == UINT64_C(1));
+        CHECK(result.consumed_ticks == UINT64_C(1));
+        CHECK(result.total_ticks == UINT64_C(2));
+        CHECK(instance->instructions == UINT64_C(1));
+        CHECK(cpu->registers[0] == UINT32_C(0x11));
+
+        CHECK(vs_instance_destroy(&instance) == VS_OK);
+    }
+
+    /* IST clear-one and simultaneous survival: two pending sources, HBlank-IN
+     * (level 13) wins over Timer 0 (level 12); only HBlank's bit clears. */
+    {
+        vs_instance *instance = NULL;
+        vs_cpu *cpu;
+        vs_advance_result result;
+        vs_interrupt_work_info info;
+
+        CHECK(scu_make_profile6(&instance));
+        cpu = &instance->cpus[0];
+        cpu->vbr = UINT32_C(0x06002000);
+        write_u32_be(instance->direct_load_ram +
+                         (cpu->vbr + UINT32_C(4) * UINT32_C(0x42) - UINT32_C(0x06000000)),
+                     UINT32_C(0x06005000));
+        cpu->registers[15] = UINT32_C(0x06003000);
+        cpu->sr = UINT32_C(0);
+        /* HBlank-IN (bit 2) and Timer 0 (bit 3) enabled; VBlank-IN/OUT masked. */
+        instance->scu.ims = UINT32_C(0x0000BFF3);
+        instance->scu.ist = (UINT32_C(1) << VS_SCU_SOURCE_HBLANK_IN) |
+                            (UINT32_C(1) << VS_SCU_SOURCE_TIMER0);
+
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(1));
+        CHECK(instance->scu.accepted[VS_SCU_SOURCE_TIMER0] == UINT64_C(0));
+        CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_HBLANK_IN)) == 0U);
+        CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_TIMER0)) != 0U);
+        CHECK(cpu->pc == UINT32_C(0x06005000));
+
+        /* The work query reflects the production accepted count and IST. */
+        CHECK(vs_instance_interrupt_work_get(instance, &info) == VS_OK);
+        CHECK(info.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(1));
+        CHECK((info.ist & (UINT32_C(1) << VS_SCU_SOURCE_HBLANK_IN)) == 0U);
+        CHECK((info.ist & (UINT32_C(1) << VS_SCU_SOURCE_TIMER0)) != 0U);
+
+        CHECK(vs_instance_destroy(&instance) == VS_OK);
+    }
+
+    /* Re-entry prevention on RTE: the accepted HBlank source stays unmasked.
+     * MOV then RTE restore SR to 0; the cleared IST bit means no second
+     * acceptance, while a no-IST-clear mutant would re-enter after RTE. */
+    {
+        vs_instance *instance = NULL;
+        vs_cpu *cpu;
+        vs_advance_result result;
+        uint32_t saved_pc;
+
+        CHECK(scu_make_profile6(&instance));
+        cpu = &instance->cpus[0];
+        write_u32_be(instance->direct_load_ram + (UINT32_C(0x06005000) - UINT32_C(0x06000000)),
+                     UINT32_C(0xE011002B)); /* MOV #0x11,R0; RTE */
+        write_u32_be(instance->direct_load_ram + (UINT32_C(0x06005004) - UINT32_C(0x06000000)),
+                     UINT32_C(0x00090009)); /* RTE slot NOP and a spare NOP */
+        cpu->vbr = UINT32_C(0x06002000);
+        write_u32_be(instance->direct_load_ram +
+                         (cpu->vbr + UINT32_C(4) * UINT32_C(0x42) - UINT32_C(0x06000000)),
+                     UINT32_C(0x06005000));
+        cpu->registers[15] = UINT32_C(0x06003000);
+        cpu->sr = UINT32_C(0);
+        instance->scu.ims = UINT32_C(0x0000BFFB); /* HBlank-IN enabled, unmasked */
+        instance->scu.ist = UINT32_C(1) << VS_SCU_SOURCE_HBLANK_IN;
+        saved_pc = cpu->pc;
+        CHECK(saved_pc == UINT32_C(0x06004000));
+
+        /* Accepted tick: HBlank accepted and its IST bit cleared. */
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(1));
+        CHECK((instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_HBLANK_IN)) == 0U);
+        CHECK(cpu->pc == UINT32_C(0x06005000));
+
+        /* Handler MOV executes (SR still I=13 blocks the level-13 source). */
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(cpu->registers[0] == UINT32_C(0x11));
+        CHECK(cpu->pc == UINT32_C(0x06005002));
+        CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(1));
+
+        /* RTE restores SR=0 and latches the saved PC as the delay target. */
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(cpu->delay_pending == UINT32_C(1));
+        CHECK(cpu->delay_target == saved_pc);
+        CHECK(cpu->sr == UINT32_C(0));
+
+        /* The RTE delay-slot NOP completes to the exact saved PC. */
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(cpu->pc == saved_pc);
+        CHECK(cpu->delay_pending == UINT32_C(0));
+
+        /* One more tick with SR=0 and the source still unmasked: no re-entry,
+         * so the accepted count stays 1 (a no-IST-clear mutant doubles it). */
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(1));
+        CHECK(cpu->pc == saved_pc + UINT32_C(2));
+
+        CHECK(vs_instance_destroy(&instance) == VS_OK);
+    }
+    return 1;
+}
+
 /* Shared inhibit-row setup: profile-6 guest with the inhibit form at INH and a
  * NOP at INH+2, HBlank-IN (level 13, vector 0x42) pending and unmasked, a
  * handler at VBR + 4*0x42, SP 0x06003000 and the given SR. The inhibit flag is
@@ -947,6 +1105,7 @@ int main(void)
     if (!scu_accept_delivery_case()) return EXIT_FAILURE;
     if (!scu_level_vector_case()) return EXIT_FAILURE;
     if (!scu_rte_resume_case()) return EXIT_FAILURE;
+    if (!scu_accounting_ist_case()) return EXIT_FAILURE;
     if (!scu_inhibit_slot_case()) return EXIT_FAILURE;
     if (!scu_notaken_conditional_case()) return EXIT_FAILURE;
     printf("scu_raster_contract: ok\n");
