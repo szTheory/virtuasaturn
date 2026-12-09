@@ -17,7 +17,7 @@ Broader goals remain in [PROJECT.md](PROJECT.md); existing authority and qualifi
 
 **Milestone goal:** Add colour RAM and a 16-colour cell-mode NBG0 background plane beneath the existing RGB sprites, headless, with literal-table oracles, and advance scroll once per VBlank-IN through the v1.5 interrupt path. Profiles 1–6 keep their behavior; profile 7 is the new one-way capability profile. Per-dot priority is deferred to v1.7.
 
-- [ ] **Phase 28: Boundary, research gate and CRAM seam** - Profile 7, the cited-or-labelled register/cycle contract, the typed colour-RAM window and the v1.5 debt disposition
+- [x] **Phase 28: Boundary, research gate and CRAM seam** - Profile 7, the cited-or-labelled register/cycle contract, the typed colour-RAM window and the v1.5 debt disposition (completed 2026-12-09)
 - [ ] **Phase 29: Cell plane decode and composition** - Admitted cell tuple, 4bpp decode, palette/transparency, scroll/wrap, composition under sprites and atomic last-good publication
 - [ ] **Phase 30: Original guest and literal oracles** - Original assembly guest with VBlank-paced scroll and an independent Python cell-plane oracle with a mutating self-check
 - [ ] **Phase 31: Proof and closure** - Copy-tree mutant ladder, conditional installed tile branch, preservation digests and final headless/sanitizer qualification
@@ -60,11 +60,11 @@ Full phase detail: [archive](milestones/v1.4-ROADMAP.md). The 30 requirements ar
   3. Colour RAM reads zero after reset and direct load, and in mode 0 a first-half write is visible on second-half read-back.
   4. A colour-RAM entry decodes as CC/B/G/R and the palette index is `palette * 16 + dot` for a 7-bit palette and 4-bit dot, with dot 0 transparent when `N0TPON` is 0.
   5. Profiles 1–6 refuse the colour-RAM window and every new register offset with byte-identical preserved behavior, the deliberate `tests/profile6_contract.c` update is the only profile-6 change, WARNING-2 closes through a headless negative-control class covering all seven expected fields, and WARNING-1 is registered without UNIX/TARGET guards and explicitly left open.
-**Plans**: 2 plans
+**Plans**: 2/2 plans complete
 
 Plans:
-- [ ] 28-01-PLAN.md — Profile-7 identity and tile query, the private CRAM seam, the core.c wiring, the tile_profile_cram_contract test and the deliberate profile6_contract update
-- [ ] 28-02-PLAN.md — WARNING-2 negative-control class, WARNING-1 no-guard registration, the 46 -> 47 count literals and the identity-list / white-box-include updates
+- [x] 28-01-PLAN.md — Profile-7 identity and tile query, the private CRAM seam, the core.c wiring, the tile_profile_cram_contract test and the deliberate profile6_contract update
+- [x] 28-02-PLAN.md — WARNING-2 negative-control class, WARNING-1 no-guard registration, the 46 -> 47 count literals and the identity-list / white-box-include updates
 
 ### Phase 29: Cell plane decode and composition
 **Goal**: Profile 7 renders a 16-colour cell-mode NBG0 plane beneath existing sprites at the pinned priority tuple, with atomic publication and last-good retention.
@@ -134,7 +134,7 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 28. Boundary, research gate and CRAM seam | 2/2 | Planned | - |
+| 28. Boundary, research gate and CRAM seam | 2/2 | Complete    | 2026-12-09 |
 | 29. Cell plane decode and composition | 0/TBD | Not started | - |
 | 30. Original guest and literal oracles | 0/TBD | Not started | - |
 | 31. Proof and closure | 0/TBD | Not started | - |

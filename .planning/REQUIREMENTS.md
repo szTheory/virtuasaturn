@@ -8,9 +8,9 @@
 
 ### Colour RAM
 
-- [ ] **CRAM-01**: Profile 7 maps colour RAM at `0x05F00000`/`0x25F00000`; word and longword access are admitted, and a byte or misaligned access is a typed fault that changes no state.
-- [ ] **CRAM-02**: Colour RAM is 2048 x 16-bit, zero after reset and direct load; in mode 0 a first-half write is mirrored into the second half and the mirror is visible on read-back.
-- [ ] **CRAM-03**: A colour-RAM entry decodes as CC/B/G/R and palette lookup is `palette * 16 + dot` with a 7-bit palette and 4-bit dot; dot 0 is transparent when `N0TPON` is 0.
+- [x] **CRAM-01**: Profile 7 maps colour RAM at `0x05F00000`/`0x25F00000`; word and longword access are admitted, and a byte or misaligned access is a typed fault that changes no state.
+- [x] **CRAM-02**: Colour RAM is 2048 x 16-bit, zero after reset and direct load; in mode 0 a first-half write is mirrored into the second half and the mirror is visible on read-back.
+- [x] **CRAM-03**: A colour-RAM entry decodes as CC/B/G/R and palette lookup is `palette * 16 + dot` with a 7-bit palette and 4-bit dot; dot 0 is transparent when `N0TPON` is 0.
 
 ### Tile background plane
 
@@ -27,8 +27,8 @@
 
 ### Profile
 
-- [ ] **PROF-01**: Profile 7 has a public enum and a one-way name, and a `vs_vdp2_tile_profile_info`/`get` query reports its tile features and unavailable-feature mask without changing any existing struct, enum or function.
-- [ ] **PROF-02**: Profiles 1-6 keep their behavior; the colour-RAM window and every new register offset are refused on them; the profile-6 test that asserts profile 7 is unsupported is deliberately updated.
+- [x] **PROF-01**: Profile 7 has a public enum and a one-way name, and a `vs_vdp2_tile_profile_info`/`get` query reports its tile features and unavailable-feature mask without changing any existing struct, enum or function.
+- [x] **PROF-02**: Profiles 1-6 keep their behavior; the colour-RAM window and every new register offset are refused on them; the profile-6 test that asserts profile 7 is unsupported is deliberately updated.
 
 ### Guest and oracles
 
@@ -41,7 +41,7 @@
 - [ ] **QUAL-02**: A copy-tree mutant ladder falsifies each named tile rule with an owning assertion, and a compile failure never counts as a passing mutant.
 - [ ] **QUAL-03**: The installed graphics consumer gains a tile branch with a positive and a wrong-pixel control, or records an explicit de-scope if it does not fit the copy or installed-time budget.
 - [ ] **QUAL-04**: The final headless and focused sanitizer gates pass on the frozen source, preservation digests are recorded, and the qualification record states the unobserved boundaries.
-- [ ] **DEBT-01**: v1.5 WARNING-2 closes through a headless negative-control class covering all seven expected fields; WARNING-1 is mitigated by registering the new tests without UNIX/TARGET guards and is explicitly left open.
+- [x] **DEBT-01**: v1.5 WARNING-2 closes through a headless negative-control class covering all seven expected fields; WARNING-1 is mitigated by registering the new tests without UNIX/TARGET guards and is explicitly left open.
 
 ## v2 Requirements
 
@@ -69,9 +69,9 @@ Mapped 2026-12-09 during v1.6 roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| CRAM-01 | Phase 28 | Pending |
-| CRAM-02 | Phase 28 | Pending |
-| CRAM-03 | Phase 28 | Pending |
+| CRAM-01 | Phase 28 | Complete |
+| CRAM-02 | Phase 28 | Complete |
+| CRAM-03 | Phase 28 | Complete |
 | TILE-01 | Phase 29 | Pending |
 | TILE-02 | Phase 29 | Pending |
 | TILE-03 | Phase 29 | Pending |
@@ -79,15 +79,15 @@ Mapped 2026-12-09 during v1.6 roadmap creation.
 | TILE-05 | Phase 29 | Pending |
 | COMP-01 | Phase 29 | Pending |
 | COMP-02 | Phase 29 | Pending |
-| PROF-01 | Phase 28 | Pending |
-| PROF-02 | Phase 28 | Pending |
+| PROF-01 | Phase 28 | Complete |
+| PROF-02 | Phase 28 | Complete |
 | GUEST-01 | Phase 30 | Pending |
 | GUEST-02 | Phase 30 | Pending |
 | QUAL-01 | Phase 30 | Pending |
 | QUAL-02 | Phase 31 | Pending |
 | QUAL-03 | Phase 31 | Pending |
 | QUAL-04 | Phase 31 | Pending |
-| DEBT-01 | Phase 28 | Pending |
+| DEBT-01 | Phase 28 | Complete |
 
 **Coverage:**
 - v1 requirements: 19 total

@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.6
 milestone_name: Colour RAM and tile background plane (Phases 28–31) — in progress
-current_phase: 28
-current_phase_name: Boundary, research gate and CRAM seam
-status: executing
-stopped_at: v1.6 roadmap created; Phase 28 ready to plan (2026-12-09)
-last_updated: "2026-12-09T17:55:33.046Z"
+current_phase: 29
+current_phase_name: Cell plane decode and composition
+status: planning
+stopped_at: Phase 28 complete, ready to plan Phase 29
+last_updated: "2026-12-09T18:57:00.977Z"
 last_activity: 2026-12-09
-last_activity_desc: v1.6 roadmap created; all 19 requirements mapped across Phases 28–31
-state_head: c41c6ca6d36d21b1fd35c3dc4bc2886aab3a2c24
+last_activity_desc: Phase 28 complete, transitioned to Phase 29
+state_head: 72a4101e1e813cc0c9a79da4fd619766313b89d8
 progress:
   total_phases: 4
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 2
-  completed_plans: 0
-  percent: 0
+  completed_plans: 2
+  percent: 25
 ---
 
 # Project State
@@ -29,10 +29,10 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [roadmap](ROADMAP.md), [v1.6 
 
 ## Current Position
 
-Phase: 28 (Boundary, research gate and CRAM seam) — READY TO EXECUTE
-Plan: — of TBD
-Status: Ready to execute
-Last activity: 2026-12-09 — v1.6 roadmap created; all 19 requirements mapped across Phases 28–31
+Phase: 29 — Cell plane decode and composition
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-09 — Phase 28 complete, transitioned to Phase 29
 
 
 ## Boundaries
@@ -64,7 +64,7 @@ Run `/gsd-plan-phase 28` to plan Phase 28 (boundary, research gate and CRAM seam
 ## Session Continuity
 
 **Last session:** 2026-12-09T15:44:10.000Z
-**Stopped at:** v1.6 roadmap created; Phase 28 ready to plan (2026-12-09)
+**Stopped at:** Phase 28 complete, ready to plan Phase 29
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.

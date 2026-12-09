@@ -133,7 +133,8 @@ Profile 7 is public with a pinned tile capability query, and a typed colour-RAM 
 4. **Task 4: Wave-1 white-box link and compute paths** - `dfdee03` (test)
 
 ## Files Created/Modified
-- `src/vdp2.h` / `src/vdp2.c` - private CRAM state and pure decode helpers.
+- `src/vdp2.h` - private CRAM seam declarations.
+- `src/vdp2.c` - private CRAM state and pure decode helpers.
 - `tests/tile_profile_cram_contract.c` - public-API contract for CRAM-01/02/03 and PROF-01/02.
 - `docs/tile-profile.md` - pinned register/cycle/PNT/CRAM contract with citations.
 - `include/virtuasaturn/core.h` - enum 7, two fault kinds, the tile info struct and query.
