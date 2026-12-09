@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.5
 milestone_name: Interrupts and synthetic raster (in progress)
-current_phase: 24
-current_phase_name: Raster and SCU registers
-status: verifying
-stopped_at: Completed 24-03-PLAN.md
-last_updated: "2026-12-09T06:27:37.110Z"
+current_phase: 25
+current_phase_name: Acceptance and frame
+status: planning
+stopped_at: Phase 24 complete, ready to plan Phase 25
+last_updated: "2026-12-09T06:54:58.588Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 24 execution started
-state_head: 1f3e3c1ee993d651b66b4840e5eb7d02ebd896d1
+last_activity_desc: Phase 24 complete, transitioned to Phase 25
+state_head: bf1fd32fd4ad59e311c4b721bd2a716eb96dd085
 progress:
   total_phases: 4
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 3
   completed_plans: 3
-  percent: 0
+  percent: 25
 ---
 
 # Project State
@@ -29,10 +29,10 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-08), [roadmap](ROADMAP.md), [archi
 
 ## Current Position
 
-Phase: 24 (Raster and SCU registers) — EXECUTING
-Plan: 3 of 3
-Status: Phase complete — ready for verification
-Last activity: 2026-12-09 — Phase 24 execution started
+Phase: 25 — Acceptance and frame
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-09 — Phase 24 complete, transitioned to Phase 25
 
 
 ## Boundaries
@@ -63,7 +63,7 @@ Run `/gsd-plan-phase 24` to plan Phase 24 (raster and SCU registers), then execu
 ## Session Continuity
 
 **Last session:** 2026-12-09T06:27:37.092Z
-**Stopped at:** Completed 24-03-PLAN.md
+**Stopped at:** Phase 24 complete, ready to plan Phase 25
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
