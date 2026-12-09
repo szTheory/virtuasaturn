@@ -879,6 +879,57 @@ static int scu_inhibit_slot_case(void)
     return 1;
 }
 
+/* INT-02: a not-taken BT/S or BF/S latches no architectural delay slot but
+ * still inhibits the following instruction; the NOP successor clears the flag
+ * and the next eligible instruction accepts the pending source. */
+static int scu_notaken_conditional_case(void)
+{
+    static const struct {
+        uint16_t opcode;
+        uint32_t sr;
+    } table[] = {
+        {UINT16_C(0x8D1E), UINT32_C(0x00000032)}, /* BT/S, T=0: not taken */
+        {UINT16_C(0x8F1E), UINT32_C(0x00000033)}  /* BF/S, T=1: not taken */
+    };
+
+    for (size_t row = 0; row < sizeof table / sizeof table[0]; ++row) {
+        vs_instance *instance = NULL;
+        vs_cpu *cpu;
+        vs_advance_result result;
+        uint32_t value = 0;
+
+        CHECK(scu_make_inhibit_instance(&instance, table[row].opcode, table[row].sr));
+        cpu = &instance->cpus[0];
+
+        /* Tick 1: the branch is not taken, so no slot is latched, but the
+         * following instruction is still inhibited and nothing is accepted. */
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(cpu->delay_pending == UINT32_C(0));
+        CHECK(cpu->interrupt_inhibit_next == UINT32_C(1));
+        CHECK(cpu->pc == SCU_INH + UINT32_C(2));
+        CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(0));
+
+        /* Tick 2: the NOP at INH+2 clears the inhibit; still no accept. */
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(cpu->interrupt_inhibit_next == UINT32_C(0));
+        CHECK(cpu->pc == SCU_INH + UINT32_C(4));
+        CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(0));
+
+        /* Tick 3: the next eligible instruction accepts; saved PC is INH+4. */
+        CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+        CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+        CHECK(cpu->pc == SCU_INH_HANDLER);
+        CHECK(instance->scu.accepted[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(1));
+        CHECK(vs_core_read(instance, UINT32_C(0x06002FF8), 4U, &value) == 1);
+        CHECK(value == SCU_INH + UINT32_C(4));
+
+        CHECK(vs_instance_destroy(&instance) == VS_OK);
+    }
+    return 1;
+}
+
 int main(void)
 {
     if (!scu_raster_case()) return EXIT_FAILURE;
@@ -897,6 +948,7 @@ int main(void)
     if (!scu_level_vector_case()) return EXIT_FAILURE;
     if (!scu_rte_resume_case()) return EXIT_FAILURE;
     if (!scu_inhibit_slot_case()) return EXIT_FAILURE;
+    if (!scu_notaken_conditional_case()) return EXIT_FAILURE;
     printf("scu_raster_contract: ok\n");
     return EXIT_SUCCESS;
 }
