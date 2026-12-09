@@ -393,7 +393,7 @@ static int profile6_state(void)
     const uint32_t base=VS_DIRECT_LOAD_DEFAULT_ADDRESS;
     uint8_t image[sizeof guest];
     vs_instance *m=NULL;
-    vs_cpu_state branch,slot,final;
+    vs_cpu_state branch,slot,final,idle_state;
     vs_advance_result r,idle;
     CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2,&m)==VS_OK);
     for(size_t i=0;i<sizeof guest/sizeof guest[0];++i) put16(image+2*i,guest[i]);
@@ -425,6 +425,8 @@ static int profile6_state(void)
     memset(&idle,0xa5,sizeof idle);
     CHECK(vs_instance_advance(m,4,&idle)==VS_OK && idle.consumed_ticks==0 && idle.total_ticks==5 &&
           idle.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT && idle.fault_kind==VS_GUEST_FAULT_NONE);
+    memset(&idle_state,0xa5,sizeof idle_state);
+    CHECK(vs_instance_get_cpu_state(m,&idle_state)==VS_OK && memcmp(&idle_state,&final,sizeof final)==0);
     CHECK(vs_instance_destroy(&m)==VS_OK);
     CHECK(printf("{\"schema_version\":1,\"status\":\"pass\",\"component\":\"profile6-public-state\","
            "\"pending\":{\"pc\":%" PRIu32 ",\"r0\":%" PRIu32 ",\"target\":%" PRIu32

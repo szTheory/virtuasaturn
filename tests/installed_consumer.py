@@ -1049,14 +1049,18 @@ def main():
                     semantic.get("scu_transfers")==1 and all(semantic.get(k) is True for k in
                     ("media","persistence_refusals","isolation","waiting")),"shared_result")
             if args.no_native:
-                # The fixed profile-6 state guest, only on the headless route. Exact exit, empty
-                # stderr and the closed typed tuple are checked before the record is published.
+                # The fixed profile-6 state guest, only on the headless route. The relocated package
+                # is verified before launch; exit, stderr and the closed typed tuple are checked before
+                # the record is staged.
+                package=dict(header_sha256=report["identities"]["header"],
+                             archive_sha256=report["identities"]["archive"])
+                require(package["archive_sha256"]==sha(build/"libvirtuasaturn.a") and
+                        package["header_sha256"]==sha(ROOT/"include/virtuasaturn/core.h"),
+                        "profile6_public_package_identity")
                 p=run("profile6_state",command[:-1]+["--profile6-state"])
                 require(p["stderr"]==b"" and p["stdout"].count(b"\n")==1 and
                         p["stdout"].endswith(b"\n"),"profile6_public_record_line")
-                profile6_public=validate_profile6_public(decode(p["stdout"]),
-                    dict(header_sha256=report["identities"]["header"],
-                         archive_sha256=report["identities"]["archive"]))
+                profile6_public=validate_profile6_public(decode(p["stdout"]),package)
             p=run("wrong_expectation",command+["--wrong-expectation"],success=False)
             require(p["return_code"]==1 and json.loads(p["stdout"])==
                     dict(status="video_expectation_mismatch"),"wrong_video_expectation_control")

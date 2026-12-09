@@ -1392,18 +1392,32 @@ class Profile6PublicEvidence(unittest.TestCase):
                 self.assertEqual(self.code(self.record(),identities),"evidence_profile6_public_identity")
 
     def test_headless_only_and_canonical_format_unchanged(self):
-        # The launch is a statement inside the `if args.no_native:` body (AST ancestry), not just
-        # nearby indented text. The canonical names and validator never require the new key.
+        # Exactly one probe call, inside a no-native guard; exactly one report write, guarded by
+        # the staged local. Canonical names and the canonical validator never require the key.
         tree=ast.parse(inspect.getsource(installed.main))
-        guards=[node for node in ast.walk(tree) if isinstance(node,ast.If) and
-                isinstance(node.test,ast.Attribute) and node.test.attr=="no_native" and
-                isinstance(node.test.value,ast.Name) and node.test.value.id=="args"]
-        launches=[[node for node in ast.walk(ast.Module(body=guard.body,type_ignores=[]))
-                   if isinstance(node,ast.Call) and isinstance(node.func,ast.Name) and
-                   node.func.id=="run" and node.args and isinstance(node.args[0],ast.Constant) and
-                   node.args[0].value=="profile6_state"] for guard in guards]
-        counts=[len(found) for found in launches]
-        self.assertEqual((sum(counts),counts.count(1)),(1,1))
+        parents={child:parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+        def ancestors(node):
+            while node in parents:
+                node=parents[node]
+                yield node
+        def no_native(test):
+            return (isinstance(test,ast.Attribute) and test.attr=="no_native" and
+                    isinstance(test.value,ast.Name) and test.value.id=="args")
+        def write_guarded(test):
+            return (isinstance(test,ast.Compare) and isinstance(test.left,ast.Name) and
+                    test.left.id=="profile6_public" and len(test.ops)==1 and
+                    isinstance(test.ops[0],ast.IsNot) and len(test.comparators)==1 and
+                    isinstance(test.comparators[0],ast.Constant) and test.comparators[0].value is None)
+        calls=[node for node in ast.walk(tree) if isinstance(node,ast.Call) and
+               isinstance(node.func,ast.Name) and node.func.id=="run" and node.args and
+               isinstance(node.args[0],ast.Constant) and node.args[0].value=="profile6_state"]
+        self.assertEqual(len(calls),1)
+        self.assertTrue(any(isinstance(a,ast.If) and no_native(a.test) for a in ancestors(calls[0])))
+        writes=[node for node in ast.walk(tree) if isinstance(node,ast.Subscript) and
+                isinstance(node.value,ast.Name) and node.value.id=="report" and
+                isinstance(node.slice,ast.Constant) and node.slice.value=="profile6_public"]
+        self.assertEqual(len(writes),1)
+        self.assertTrue(any(isinstance(a,ast.If) and write_guarded(a.test) for a in ancestors(writes[0])))
         self.assertNotIn("profile6_public",inspect.getsource(installed.route_outputs))
         self.assertNotIn("profile6_public",inspect.getsource(installed.validate_evidence))
         self.assertEqual(tuple(installed.route_outputs(True,False)[k] for k in
