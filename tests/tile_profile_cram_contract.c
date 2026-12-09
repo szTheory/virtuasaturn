@@ -96,11 +96,47 @@ static int load(vs_instance *m, size_t size)
     return size != 0 && vs_instance_load_direct(m, image, size, BASE, BASE) == VS_OK;
 }
 
+/* Address of the instruction at word index, for fault_pc checks. */
+static uint32_t pc_of(size_t word_index) { return BASE + (uint32_t)(word_index * 2U); }
+
+/* Run a loaded program to completion and require the single access at word
+ * index access to fault with kind at address, with pc/opcode/address provenance. */
+static int expect_fault(size_t size, size_t access, uint32_t opcode, vs_guest_fault_kind kind,
+                        uint32_t address, const char *what)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r = {0};
+    int ok = 0;
+
+    if (vs_instance_create(TILE, &m) != VS_OK) return 0;
+    if (load(m, size) && vs_instance_advance(m, 4096, &r) == VS_OK &&
+        r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT && r.fault_kind == kind &&
+        r.fault_pc == pc_of(access) && r.fault_opcode == opcode && r.fault_address == address &&
+        r.fault_pc_valid && r.fault_opcode_valid && r.fault_address_valid) {
+        ok = 1;
+    } else {
+        fprintf(stderr, "tile_profile_cram_contract: fault %s stop %d kind %d pc %08x opcode %04x "
+                "address %08x\n", what, (int)r.stop_reason, (int)r.fault_kind, (unsigned)r.fault_pc,
+                (unsigned)r.fault_opcode, (unsigned)r.fault_address);
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
 static uint32_t read_u32(const vs_instance *m, uint32_t address)
 {
     uint8_t b[4] = {0xa5, 0xa5, 0xa5, 0xa5};
     if (vs_instance_read_memory(m, address, b, sizeof b) != VS_OK) return UINT32_C(0xdeadbeef);
     return ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
+}
+
+/* The appended CRAM fault kinds sit at 21-22 with no renumbering. */
+static int check_fault_ordinals(void)
+{
+    CHECK(VS_GUEST_FAULT_SCU_UNIMPLEMENTED == 20);
+    CHECK(VS_GUEST_FAULT_CRAM_ACCESS_WIDTH == 21);
+    CHECK(VS_GUEST_FAULT_CRAM_UNSUPPORTED == 22);
+    return 1;
 }
 
 /* Profile 7 exists, names itself one way, and reports the pinned tile fields. */
@@ -174,14 +210,141 @@ done:
     return ok;
 }
 
+/* Byte width, a misaligned word (reported by sh2.c's pre-check) and a word with
+ * CRMD != 0 each fault typed at the accessing instruction. */
+static int check_cram_faults(void)
+{
+    size_t at;
+
+    begin();
+    at = store(CRAM, 0x12, W_BYTE);
+    CHECK(expect_fault(finish(), at, 0x2100U, VS_GUEST_FAULT_CRAM_ACCESS_WIDTH, CRAM, "byte"));
+
+    begin();
+    at = store(CRAM + 1U, 0x1234, W_WORD);
+    CHECK(expect_fault(finish(), at, 0x2101U, VS_GUEST_FAULT_DATA_ALIGNMENT, CRAM + 1U, "misaligned"));
+
+    begin();
+    (void)store(RAMCTL, 0x1000, W_WORD);
+    at = store(CRAM, 0x1234, W_WORD);
+    CHECK(expect_fault(finish(), at, 0x2101U, VS_GUEST_FAULT_CRAM_UNSUPPORTED, CRAM, "crmd"));
+    return 1;
+}
+
+/* Direct-seam refusals change no state: a pre-filled CRAM is byte-identical
+ * after every refused write/read, and the span bound rejects 4 bytes at 0xFFE. */
+static int check_seam_refusals(void)
+{
+    static vs_vdp2 v, before;
+    uint32_t fault = 0, value = 0;
+
+    vs_vdp2_reset(&v);
+    CHECK(vs_vdp2_cram_write(&v, CRAM, 4U, UINT32_C(0xabcd1234), 0U, &fault) == VS_GUEST_FAULT_NONE);
+    memcpy(&before, &v, sizeof v);
+
+    CHECK(vs_vdp2_cram_write(&v, CRAM, 1U, 0x12U, 0U, &fault) == VS_GUEST_FAULT_CRAM_ACCESS_WIDTH);
+    CHECK(memcmp(&v, &before, sizeof v) == 0);
+    CHECK(vs_vdp2_cram_read(&v, CRAM, 1U, 0U, &value, &fault) == VS_GUEST_FAULT_CRAM_ACCESS_WIDTH);
+    CHECK(memcmp(&v, &before, sizeof v) == 0);
+
+    CHECK(vs_vdp2_cram_write(&v, CRAM, 2U, 0x1234U, 1U, &fault) == VS_GUEST_FAULT_CRAM_UNSUPPORTED);
+    CHECK(memcmp(&v, &before, sizeof v) == 0);
+    CHECK(vs_vdp2_cram_read(&v, CRAM, 2U, 1U, &value, &fault) == VS_GUEST_FAULT_CRAM_UNSUPPORTED);
+    CHECK(memcmp(&v, &before, sizeof v) == 0);
+
+    CHECK(vs_vdp2_cram_in_window(CRAM + 0xffeU, 4U) == 0);
+    CHECK(vs_vdp2_cram_write(&v, CRAM + 0xffeU, 4U, 0U, 0U, &fault) ==
+          VS_GUEST_FAULT_CRAM_ACCESS_WIDTH);
+    CHECK(memcmp(&v, &before, sizeof v) == 0);
+
+    /* Reset zeroes every entry. */
+    vs_vdp2_reset(&v);
+    CHECK(vs_vdp2_cram_read(&v, CRAM, 2U, 0U, &value, &fault) == VS_GUEST_FAULT_NONE && value == 0);
+    return 1;
+}
+
+/* CRAM reads zero after direct load, before any write. */
+static int check_cram_zero_after_load(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    int ok = 0;
+
+    CHECK(vs_instance_create(TILE, &m) == VS_OK);
+    begin();
+    (void)fetch(CRAM, W_WORD);
+    if (!load(m, finish())) goto done;
+    if (vs_instance_advance(m, 4096, &r) != VS_OK || r.stop_reason != VS_ADVANCE_STOP_BUDGET_EXHAUSTED ||
+        r.fault_kind != VS_GUEST_FAULT_NONE) goto done;
+    if (read_u32(m, RESULT) != 0U) goto done;
+    ok = 1;
+done:
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* A longword store then a read from the mirrored address reconstructs both
+ * half-words: (cram[index] << 16) | cram[index + 1] with the mirror applied. */
+static int check_cram_longword(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    int ok = 0;
+
+    CHECK(vs_instance_create(TILE, &m) == VS_OK);
+    begin();
+    (void)store(CRAM, UINT32_C(0xabcd1234), W_LONG);
+    (void)fetch(CRAM + 0x800U, W_LONG);
+    if (!load(m, finish())) goto done;
+    if (vs_instance_advance(m, 4096, &r) != VS_OK || r.stop_reason != VS_ADVANCE_STOP_BUDGET_EXHAUSTED ||
+        r.fault_kind != VS_GUEST_FAULT_NONE) goto done;
+    if (read_u32(m, RESULT) != UINT32_C(0xabcd1234)) goto done;
+    ok = 1;
+done:
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* Pure entry decode: CC bit 15, B 14-10, G 9-5, R 4-0. */
+static int check_decode(void)
+{
+    uint32_t cc, b, g, r;
+    const uint16_t entry = (uint16_t)(UINT16_C(0x8000) | (UINT16_C(0x15) << 10) |
+                                      (UINT16_C(0x0a) << 5) | UINT16_C(0x1f));
+
+    vs_vdp2_cram_decode(entry, &cc, &b, &g, &r);
+    CHECK(cc == 1 && b == 0x15U && g == 0x0aU && r == 0x1fU);
+    vs_vdp2_cram_decode(0, &cc, &b, &g, &r);
+    CHECK(cc == 0 && b == 0 && g == 0 && r == 0);
+    return 1;
+}
+
+/* Pure palette index: palette * 16 + dot with a 7-bit palette and 4-bit dot;
+ * dot 0 is the transparent code. */
+static int check_palette(void)
+{
+    CHECK(vs_vdp2_palette_index(0x7fU, 0xfU) == 0x7fU * 16U + 0xfU);
+    CHECK(vs_vdp2_palette_index(0, 0) == 0);
+    CHECK(vs_vdp2_palette_index(1, 0) == 16);
+    CHECK(vs_vdp2_palette_index(0x20U, 0U) == 0x200U);
+    return 1;
+}
+
 typedef struct { const char *name; int (*run)(void); } check_case;
 
 int main(void)
 {
     static const check_case cases[] = {
+        {"fault_ordinals", check_fault_ordinals},
         {"profile_identity", check_profile_identity},
         {"cpu_state_inheritance", check_cpu_state_inheritance},
         {"cram_mirror_word", check_cram_mirror_word},
+        {"cram_faults", check_cram_faults},
+        {"seam_refusals", check_seam_refusals},
+        {"cram_zero_after_load", check_cram_zero_after_load},
+        {"cram_longword", check_cram_longword},
+        {"decode", check_decode},
+        {"palette", check_palette},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
