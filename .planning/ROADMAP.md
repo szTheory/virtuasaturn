@@ -107,7 +107,7 @@ Plans:
 - Ladder: targeted headless per task, headless check per wave, headless sanitizer check also at each phase end. A headless pass is never reported as canonical evidence.
 - Each phase has an explicit security audit step; autonomous execution does not run one by itself.
 - Preserve profiles 1–5 byte-identically. Profile 6 keeps its one-way name `direct-load-sh2-provisional` and its behavior except the deliberate `tests/profile6_contract.c` update that makes profile 7 supported.
-- No time, size or tick-cap bound is raised. The headless test-count literal is deliberately updated 46 -> 50 (four new tests); the 300 s headless deadline and the 58 s native-only deadline are unchanged. The three 200,000-tick caps stay unchanged.
+- No time, size or tick-cap bound is raised. The headless test-count literal is deliberately updated 46 -> 47 in Phase 28, and the milestone reaches 46 -> 50 in total as Phases 29-31 add the other three tests; the 300 s headless deadline and the 58 s native-only deadline are unchanged. The three 200,000-tick caps stay unchanged.
 - Phase 28 is a research gate: no oracle or requirement freezes before the cycle tuple, PNT form and register values are cited or labelled model policy. 04EF/FFFF is the labelled fallback; 44EF is never a tile-mode fallback.
 - The installed tile branch is conditional on fitting the copy payload (projected ~28–30 KB free after the tile growth) and the installed-time budget; de-scope with a record if it does not fit.
 - The compiler is test-only, uncommitted and built in ignored trees. No new runtime dependency or third-party test program.

@@ -40,10 +40,12 @@ created: "2026-12-09"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 28-01-01 | 01 | 1 | PROF-01, PROF-02 | T-28-01 | Enum 7 append-only; no existing struct/signature change | unit/public | `ctest -R '^tile_profile_cram_contract$'` | ❌ W0 | ⬜ pending |
-| 28-01-02 | 01 | 1 | CRAM-01, CRAM-02, CRAM-03 | T-28-02 / T-28-03 | Full-span validation before mutation; typed faults; zero on reset/load | unit/public | `ctest -R '^tile_profile_cram_contract$'` | ❌ W0 | ⬜ pending |
-| 28-02-01 | 02 | 2 | DEBT-01 | T-28-04 | Negative control per expected field; no-guard registration | unit | `ctest -R '^qualification_evidence_contract$'` | ✅ update | ⬜ pending |
-| 28-02-02 | 02 | 2 | DEBT-01 | — | Profiles 1-6 refusal unchanged; profile-6 test deliberate update | unit/public | `ctest -R '^profile6_contract$'` | ✅ update | ⬜ pending |
+| 28-01-01 | 01 | 1 | PROF-01, CRAM-01, CRAM-02 | T-28-01 / T-28-02 / T-28-03 | Enum 7 append-only; size-aware span bound; mirror write/read; gate name + count 47 | unit/public | `ctest -R '^tile_profile_cram_contract$'` | ❌ W0 | ⬜ pending |
+| 28-01-02 | 01 | 1 | CRAM-01, CRAM-02, CRAM-03 | T-28-02 / T-28-03 | Typed faults with no state change; longword reconstruction; zero; decode/palette | unit/public | `ctest -R '^tile_profile_cram_contract$'` | ❌ W0 | ⬜ pending |
+| 28-01-03 | 01 | 1 | PROF-02 | T-28-01 | Profiles 1-6 refusal; profile6_contract 7 -> 8 only | unit/public | `ctest -R '^(tile_profile_cram_contract|profile6_contract)$'` | ✅ update | ⬜ pending |
+| 28-01-04 | 01 | 1 | — | — | Eight white-box tests include vdp2.c so core.c links | build/link | `./scripts/check.sh --headless` | ✅ update | ⬜ pending |
+| 28-02-01 | 02 | 2 | DEBT-01 | T-28-04 | Negative control per expected key (numeric +1 / string wrong value); no-guard registration | unit | `ctest -R '^qualification_evidence_contract$'` | ✅ update | ⬜ pending |
+| 28-02-02 | 02 | 2 | DEBT-01 | T-28-05 | Identity lists name the seam; qualification delta records WARNING-1 open / WARNING-2 closed | unit/public | `./scripts/check.sh --headless` | ✅ update | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
