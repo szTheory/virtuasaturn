@@ -67,30 +67,35 @@ AUDIO_RUNS = {name:dict(exit=code,detail=detail,**dict(zip(AUDIO_COUNTS,counts))
     ("no-drain",1,"fifo_full",(0,0,0,0,0,4,0)))}
 
 
-# The relocated consumer's fixed profile-6 guest: MOV #0x12,R0; MOV #0x34,R1; BRA slot;
-# ADD #1,R1; NOP; SLEEP at the public default address. These expected values are authored
-# here, independently of the child's output, and are compared with exact types.
+# The relocated consumer's fixed profile-6 guest: MOV #0x12,R0; MOV #0x34,R1; BRA over
+# MOV #0x99,R2; slot ADD #1,R1; SLEEP at the public default address. These expected values
+# are authored here, independently of the child's output, and compared with exact types.
 PROFILE6_PUBLIC_BASE = 0x06004000
 PROFILE6_PUBLIC_STACK = 0x06100000
+PROFILE6_PUBLIC_KEYS = {"schema_version","component","status","pending","slot","final"}
 PROFILE6_PUBLIC_FIELDS = dict(pending=("pc","r0","target","delay_pending"),
                               slot=("r1","pc","delay_pending"),
-                              final=("stop","ticks","r1","stack"))
+                              final=("stop","ticks","r1","r2","stack"))
 
 
 def profile6_public_expected():
     base = PROFILE6_PUBLIC_BASE
     return dict(schema_version=1, component="profile6-public-state", status="pass",
-                pending=dict(pc=base+6, r0=0x12, target=base+8, delay_pending=1),
-                slot=dict(r1=0x35, pc=base+8, delay_pending=0),
-                final=dict(stop="waiting_for_interrupt", ticks=6, r1=0x35, stack=PROFILE6_PUBLIC_STACK))
+                pending=dict(pc=base+6, r0=0x12, target=base+10, delay_pending=1),
+                slot=dict(r1=0x35, pc=base+10, delay_pending=0),
+                final=dict(stop="waiting_for_interrupt", ticks=5, r1=0x35, r2=0,
+                           stack=PROFILE6_PUBLIC_STACK))
 
 
 def validate_profile6_public(observation, identities):
-    """The headless-only profile-6 observation: closed shape, exact typed values and package identity."""
+    """The headless-only profile-6 child record: closed raw shape, exact typed values and the
+    harness-measured package identity. Returns the bound record; the child never supplies identities."""
     error = "evidence_profile6_public"
     require(isinstance(observation, dict) and isinstance(identities, dict), error)
-    require(set(observation) == {"schema_version","component","status","pending","slot","final","identities"}, error)
-    require(observation["identities"] == identities, "evidence_profile6_public_identity")
+    require(set(observation) == PROFILE6_PUBLIC_KEYS, error)
+    require(set(identities) == {"header_sha256","archive_sha256"} and all(
+        type(value) is str and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+        for value in identities.values()), "evidence_profile6_public_identity")
     expected = profile6_public_expected()
     for key in ("schema_version","component","status"):
         require(type(observation[key]) is type(expected[key]) and observation[key] == expected[key], error)
@@ -100,6 +105,7 @@ def validate_profile6_public(observation, identities):
         for field in fields:
             value, want = actual[field], expected[group][field]
             require(type(value) is type(want) and value == want, error)
+    return dict(observation, identities=identities)
 
 
 def copy_origins(build):
@@ -1049,11 +1055,9 @@ def main():
                 # stderr and the closed typed tuple are checked before the record is published.
                 p=run("profile6_state",command[:-1]+["--profile6-state"])
                 require(p["return_code"]==0 and p["stderr"]==b"","profile6_public_exit")
-                observation=decode(p["stdout"])
-                observation["identities"]=dict(header_sha256=report["identities"]["header"],
-                                               archive_sha256=report["identities"]["archive"])
-                validate_profile6_public(observation,observation["identities"])
-                report["profile6_public"]=observation
+                report["profile6_public"]=validate_profile6_public(decode(p["stdout"]),
+                    dict(header_sha256=report["identities"]["header"],
+                         archive_sha256=report["identities"]["archive"]))
             p=run("wrong_expectation",command+["--wrong-expectation"],success=False)
             require(p["return_code"]==1 and json.loads(p["stdout"])==
                     dict(status="video_expectation_mismatch"),"wrong_video_expectation_control")
