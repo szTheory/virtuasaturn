@@ -5,16 +5,16 @@ milestone_name: Interrupts and synthetic raster (in progress)
 current_phase: 24
 current_phase_name: Raster and SCU registers
 status: executing
-stopped_at: Completed 24-01-PLAN.md
-last_updated: "2026-12-09T06:09:02.855Z"
+stopped_at: Completed 24-02-PLAN.md
+last_updated: "2026-12-09T06:19:32.378Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 24 execution started
-state_head: c04fe228f07aec664fce8e039e5dc2bd531364a7
+state_head: 933970210aeb46fb687117e48280b10fbe5bde65
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 3
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-08), [roadmap](ROADMAP.md), [archi
 ## Current Position
 
 Phase: 24 (Raster and SCU registers) — EXECUTING
-Plan: 2 of 3
+Plan: 3 of 3
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 24 execution started
 
@@ -62,8 +62,8 @@ Run `/gsd-plan-phase 24` to plan Phase 24 (raster and SCU registers), then execu
 
 ## Session Continuity
 
-**Last session:** 2026-12-09T06:09:02.828Z
-**Stopped at:** Completed 24-01-PLAN.md
+**Last session:** 2026-12-09T06:19:32.361Z
+**Stopped at:** Completed 24-02-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -137,6 +137,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 23 P03 | 46 min | 2 tasks | 4 files |
 | Phase 23 P05 | 13min | 3 tasks | 5 files |
 | Phase 24 P01 | 5 min | 3 tasks | 14 files |
+| Phase 24 P02 | 12 | 3 tasks | 6 files |
 
 ## Decisions
 
@@ -251,6 +252,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 - [Phase 24]: 24-01: Tick 0 is the V-Blank-OUT boundary after line 262; line 0 first; HBlank at line tick 768; VBlank-IN at line 224.
 - [Phase 24]: 24-01: Timer 0 clears at V-Blank-OUT, increments at HBlank before the compare, and fires IST bit 3 only at the literal T0C ticks.
 - [Phase 24]: 24-01: scu_raster_contract was classified in the headless gate because an unclassified CTest test fails registry_unclassified.
+- [Phase 24]: SCU admission lives in src/scu.c; core.c gates on profile 6 and translates the typed fault into set_data_fault.
+- [Phase 24]: IMS writes stage pending_ims and commit ims/ist at the next tick, so a refused access mutates nothing.
+- [Phase 24]: TVSTAT is a profile-6 word-only read special case in vdp2_access_pointer; a longword read is still refused.
 
 ### Blockers
 None

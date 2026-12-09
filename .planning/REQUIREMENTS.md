@@ -10,13 +10,13 @@ All v1.5 evidence is headless and non-canonical. Native/AppKit authority was dec
 
 ### Synthetic raster
 
-- [ ] **TIM-01**: A public query reports the synthetic raster constants (263 lines, 224 effective, ticks per line and phase anchors), the synthetic time policy and the not-modelled source mask; `hardware_timing_qualified` stays 0; a build with a wrong constant fails the contract.
+- [x] **TIM-01**: A public query reports the synthetic raster constants (263 lines, 224 effective, ticks per line and phase anchors), the synthetic time policy and the not-modelled source mask; `hardware_timing_qualified` stays 0; a build with a wrong constant fails the contract.
 - [x] **TIM-02**: Over one frame a guest-visible counter observes exactly 263 HBlank-IN events, one VBlank-IN after 224 effective lines and one VBlank-OUT at line 262 at literal tick numbers; with TVMD.DISP=1, TVSTAT bits 3 and 2 agree at sampled ticks; with DISP=0, VBLANK reads 1.
 - [x] **TIM-03**: Timer 0 sets its IST bit at T0C values 0, 1, 2, 224, 225 and 263 at literal lines; 264 and 1023 never fire; TENB=0 suppresses it; the counter clears at VBlank-OUT.
 
 ### SCU register window
 
-- [ ] **SCU-01**: IMS resets to `0x0000BFFF` with 1 = masked and the four modeled bit-to-source assignments stated; IST resets to 0 and is read-only to the guest; only longword cache-through access is admitted; a wrong width or address, an IST write, or clearing an unimplemented IMS bit is a typed fault with no partial commit; the reset-unmasked unimplemented bit never fires.
+- [x] **SCU-01**: IMS resets to `0x0000BFFF` with 1 = masked and the four modeled bit-to-source assignments stated; IST resets to 0 and is read-only to the guest; only longword cache-through access is admitted; a wrong width or address, an IST write, or clearing an unimplemented IMS bit is a typed fault with no partial commit; the reset-unmasked unimplemented bit never fires.
 - [ ] **SCU-02**: A masked event remains set while masked; an IMS write also writes its value to IST (source-backed mask-change clear): enabled sources' pending bits clear and masked bits maintain; only the accepted bit clears on acceptance (model policy, no primary source); a simultaneously pending source remains pending.
 - [ ] **SCU-03**: Within one tick, HBlank-IN is processed before Timer 0; an IMS write takes effect at the next tick boundary.
 
@@ -61,10 +61,10 @@ All v1.5 evidence is headless and non-canonical. Native/AppKit authority was dec
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| TIM-01 | Phase 24 | Pending |
+| TIM-01 | Phase 24 | Complete |
 | TIM-02 | Phase 24 | Complete |
 | TIM-03 | Phase 24 | Complete |
-| SCU-01 | Phase 24 | Pending |
+| SCU-01 | Phase 24 | Complete |
 | SCU-02 | Phase 24 | Pending |
 | SCU-03 | Phase 24 | Pending |
 | INT-01 | Phase 25 | Pending |
