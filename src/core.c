@@ -1009,6 +1009,13 @@ static int vdp2_access_pointer(const vs_instance *instance, uint32_t address, si
     if (!vdp2_register_offset(address, size, &offset)) {
         return 0;
     }
+    /* Profile 6 exposes the TVSTAT shadow as a word-only read at offset 0x004;
+     * a longword read still falls through to the generic refusal. */
+    if (!write && is_sh2_profile(instance->profile_id) &&
+        offset == 0x004U && size == 2U) {
+        *out_pointer = instance->vdp2_registers + 0x004U;
+        return 1;
+    }
     for (size_t half = 0U; half < size; half += 2U) {
         uint16_t ignored;
         const size_t register_offset = offset + half;

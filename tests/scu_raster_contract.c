@@ -376,6 +376,31 @@ static int scu_bit14_case(void)
     return 1;
 }
 
+/* TVSTAT is a word-only guest read at VDP2 offset 0x004 for profile 6: the
+ * one-tick DISP=0 shadow reads 0x000A, the staged word is bus-readable, and a
+ * longword read is still refused. */
+static int scu_tvstat_read_case(void)
+{
+    vs_instance *instance = NULL;
+    vs_advance_result result;
+    uint32_t value = 0;
+    const uint16_t known = UINT16_C(0x000e);
+
+    CHECK(scu_make_profile6(&instance));
+    CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
+    CHECK(result.fault_kind == VS_GUEST_FAULT_NONE);
+    /* TVMD defaults to 0 (DISP=0), so VBLANK reads 1 at line 0: 0x8 | 0x2. */
+    CHECK(read_u16_be(instance->vdp2_registers + 0x004U) == UINT16_C(0x000a));
+
+    write_u16_be(instance->vdp2_registers + 0x004U, known);
+    CHECK(vs_core_read(instance, UINT32_C(0x25f80004), 2U, &value) == 1);
+    CHECK(value == (uint32_t)known);
+    CHECK(vs_core_read(instance, UINT32_C(0x25f80004), 4U, &value) == 0);
+
+    CHECK(vs_instance_destroy(&instance) == VS_OK);
+    return 1;
+}
+
 int main(void)
 {
     if (!scu_raster_case()) return EXIT_FAILURE;
@@ -387,6 +412,7 @@ int main(void)
     if (!scu_work_query_case()) return EXIT_FAILURE;
     if (!scu_admission_case()) return EXIT_FAILURE;
     if (!scu_bit14_case()) return EXIT_FAILURE;
+    if (!scu_tvstat_read_case()) return EXIT_FAILURE;
     printf("scu_raster_contract: ok\n");
     return EXIT_SUCCESS;
 }
