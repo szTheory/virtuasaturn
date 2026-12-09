@@ -1,0 +1,42 @@
+name: core
+
+# Builds the portable C17 core on Linux.
+#
+# The full headless suite is not run here: it assembles SH-2 fixtures with a
+# local GNU sh-elf toolchain that is test-only, is never committed, and is not
+# provisioned on hosted runners. That suite runs in the local canonical gate
+# (`./scripts/check.sh --headless`). This job still catches core portability
+# and sanitizer regressions on a non-macOS host.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizers: [OFF, ON]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Clang
+        run: sudo apt-get update && sudo apt-get install -y clang
+      - name: Configure
+        run: >
+          cmake -G "Unix Makefiles" -S . -B build/core
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_C_COMPILER=clang
+          -DBUILD_TESTING=OFF
+          -DVS_ENABLE_APPKIT=OFF
+          -DVS_ENABLE_NATIVE_TESTS=OFF
+          -DVS_ENABLE_SANITIZERS=${{ matrix.sanitizers }}
+      - name: Build core
+        run: cmake --build build/core --target virtuasaturn --parallel
