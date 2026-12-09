@@ -1,0 +1,44 @@
+name: headless
+
+# Runs the portable C core and the toolchain-independent test suite on Linux.
+#
+# The full canonical gate (`./scripts/check.sh --headless`) additionally runs
+# SH-2 guest-kernel oracles that need a locally built GNU sh-elf toolchain.
+# That toolchain is test-only, is never committed, and is not provisioned on
+# hosted runners, so those tests are excluded here by name. They still run in
+# the local canonical gate.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  headless:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizers: [OFF, ON]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: >
+          cmake -G "Unix Makefiles" -S . -B build/headless
+          -DCMAKE_BUILD_TYPE=Debug
+          -DBUILD_TESTING=ON
+          -DVS_ENABLE_APPKIT=OFF
+          -DVS_ENABLE_NATIVE_TESTS=OFF
+          -DVS_ENABLE_SANITIZERS=${{ matrix.sanitizers }}
+      - name: Build
+        run: cmake --build build/headless --parallel
+      - name: Test
+        run: >
+          ctest --test-dir build/headless --parallel 2
+          --output-on-failure --no-tests=error
+          -E 'profile6_guest_proof|profile6_interrupt_guest|sh2_decode_oracle|sh2_kernel_oracle'

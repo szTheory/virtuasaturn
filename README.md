@@ -178,5 +178,11 @@ python3 -O tests/interaction_record.py --runner build/native/virtuasaturn-headle
 These observations establish deterministic diagnostic behavior on the tested
 local build. They do not qualify hardware timing, SCU MMIO, SMPC protocol,
 interrupt resume, rendering, raw A/V, boot or retail compatibility. The
-original fixture has local execution authority; project license, publication
-and public redistribution remain undecided.
+original fixture has local execution authority.
+
+## License
+
+VirtuaSaturn is licensed under the [Apache License 2.0](LICENSE). See
+[NOTICE](NOTICE). Sega Saturn documentation is cited by section and page as a
+design reference; no Sega firmware, boot ROMs, retail discs, cartridge dumps or
+SDK material is included.

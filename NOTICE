@@ -1,0 +1,9 @@
+VirtuaSaturn
+Copyright 2026 VirtuaSaturn contributors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This project cites Sega Saturn hardware documentation by section and page as
+design references. It does not include or redistribute Sega firmware, boot
+ROMs, retail discs or tracks, cartridge dumps, or SDK material, and it
+reproduces no substantial manual text.
