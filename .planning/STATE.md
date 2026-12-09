@@ -4,17 +4,17 @@ milestone: v1.5
 milestone_name: Interrupts and synthetic raster (in progress)
 current_phase: 27
 current_phase_name: Proof and closure
-status: executing
-stopped_at: Completed 27-03-PLAN.md
-last_updated: "2026-12-09T13:26:31.772Z"
+status: verifying
+stopped_at: Completed 27-04-PLAN.md
+last_updated: "2026-12-09T13:50:49.836Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 27 execution started
-state_head: e58d0df3fe949868e8f3726a703640564b4a3223
+state_head: 672dc27e09630b30c60abb7860802d8eb4b2b582
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 13
-  completed_plans: 12
+  completed_plans: 13
   percent: 75
 ---
 
@@ -31,7 +31,7 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-08), [roadmap](ROADMAP.md), [archi
 
 Phase: 27 (Proof and closure) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-09 — Phase 27 execution started
 
 
@@ -62,8 +62,8 @@ Run `/gsd-plan-phase 24` to plan Phase 24 (raster and SCU registers), then execu
 
 ## Session Continuity
 
-**Last session:** 2026-12-09T13:26:31.638Z
-**Stopped at:** Completed 27-03-PLAN.md
+**Last session:** 2026-12-09T13:50:49.697Z
+**Stopped at:** Completed 27-04-PLAN.md
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
@@ -148,6 +148,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 27 P01 | 18min | 3 tasks | 6 files |
 | Phase 27 P02 | 10min | 3 tasks | 8 files |
 | Phase 27 P03 | 10min | 2 tasks | 2 files |
+| Phase 27 P04 | 20min | 3 tasks | 8 files |
 
 ## Decisions
 
@@ -293,6 +294,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 - [Phase 27]: QUAL-02: the twelve-mutant ladder is a copy-tree harness; the scratch tree mirrors tests/src/include so the contract's textual includes resolve to the copy and the real src/*.c is never compiled in place.
 - [Phase 27]: Row 6 reads the frame-scoped later term through a never-true comparison because the literal deletion trips -Wunused-but-set-variable under -Werror; row 4 keeps sh2_is_interrupt_inhibit_form called and forces both branches to 0.
 - [Phase 27]: profile6_mutant_contract TIMEOUT is 30 s: 3x the slowest recorded full serial harness run (9.9 s sanitized, 4.4 s plain), rounded up to 5 s; no existing bound raised.
+- [Phase 27]: Headless count deliberately 44->46: both Phase 27 tests named in REQUIRED/HEADLESS (never NATIVE), invariant 46, README prose matched.
+- [Phase 27]: W4 bound like the profile6 proof report: headless requires and digests build/<mode>/sh2-kernel-oracle/oracle-coverage.json.
+- [Phase 27]: Copied installed consumer compacted (identical comment-stripped token stream) to restore 40000-byte headroom without raising the 262144 cap.
+- [Phase 27]: Registry-listing bound normalizes the repository root; the 60000 bound is unchanged and now measures content, not sanitize path length.
 
 ### Blockers
 None
