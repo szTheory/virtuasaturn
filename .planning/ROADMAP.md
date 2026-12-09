@@ -108,7 +108,17 @@ Plans:
   3. Each of the twelve required mutants fails its owning test (wrong vector, inverted mask, accept-in-slot, missing inhibit, T0C off-by-one, no wake, no IST clear, wrong HBlank count, clear-all-IST-bits, masked event dropped, same-tick order reversed, clear-only-on-mask-change), and a simultaneous-source test shows HBlank accepted while Timer 0 remains pending.
   4. Five-guest throughput is measured before and after on the final source with identical output digests and no speed claim.
   5. The interrupt profile reports `interrupts_available=1`, `hardware_timing_qualified=0`, a named raster and source policy, and a not-modelled mask covering slave CPU, NMI, SMPC, SCU DMA and sprite-end; a work query publishes raised/accepted counts per source, sleep ticks and last line; no new stop reason or status is added, and the one-way name `direct-load-sh2-provisional` is unchanged while the provisional feature condition is resolved.
-**Plans**: TBD
+**Plans**: 4 plans
+Plans:
+**Wave 1**
+- [ ] 27-01-PLAN.md — Original assembly guest, builder mode and public C contract (GAME-01)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 27-02-PLAN.md — Compiled-C guest, installed interrupt observation and the named source policy (API-01, QUAL-01)
+- [ ] 27-03-PLAN.md — Twelve-mutant sensitivity harness (QUAL-02)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 27-04-PLAN.md — Five-guest throughput, W4 binding, docs/closure and preservation (QUAL-03)
 **Security audit**: ASVS L1 review closed on the frozen source; binds W4 (oracle-coverage) with the evidence closure.
 
 ## Execution and Verification Constraints
@@ -140,6 +150,6 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 | 24. Raster and SCU registers | 3/3 | Complete    | 2026-12-09 |
 | 25. Acceptance and frame | 3/3 | Complete    | 2026-12-09 |
 | 26. Wake and terminal policy | 3/3 | Complete    | 2026-12-09 |
-| 27. Proof and closure | — | Not started | - |
+| 27. Proof and closure | 0/4 | Planned | - |
 
 **Coverage:** 16/16 v1.5 requirements mapped across Phases 24–27.
