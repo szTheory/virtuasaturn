@@ -48,8 +48,13 @@ Full phase detail: [archive](milestones/v1.4-ROADMAP.md). The 30 requirements ar
   5. A masked event stays pending while masked and an IMS write also writes its value to IST (source-backed mask-change clear) so enabled sources' pending bits clear and masked bits maintain; only the accepted bit clears on an injected acceptance while a simultaneously pending source stays pending, and per-tick HBlank-IN is processed before Timer 0 with an IMS write applied at the next tick boundary.
 **Plans**: 3 plans
 Plans:
+**Wave 1**
 - [ ] 24-01-PLAN.md — Synthetic raster and Timer 0 device core (src/scu.c/h, tick wiring, white-box contract)
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 24-02-PLAN.md — SCU register window admission, typed faults and public raster/work queries
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 24-03-PLAN.md — SCU-02/SCU-03 semantics, profile-6 metadata, 44-test gate and W5/W6/W7 debt folds
 **Security audit**: ASVS L1 review of the new public raster query, the register-window width/address admission and the typed-fault refusals; no open high finding.
 
