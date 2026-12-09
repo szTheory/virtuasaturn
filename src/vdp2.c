@@ -115,3 +115,64 @@ uint32_t vs_vdp2_palette_index(uint32_t palette, uint32_t dot)
 {
     return (palette & 0x7fU) * 16U + (dot & 0x0fU);
 }
+
+/* Big-endian 16-bit word from a byte stream (the VDP2 VRAM/PNT layout). */
+static uint32_t vdp2_word_be(const uint8_t *p)
+{
+    return ((uint32_t)p[0] << 8U) | (uint32_t)p[1];
+}
+
+uint32_t vs_vdp2_cell_nibble(const uint8_t *cell, uint32_t x, uint32_t y)
+{
+    const uint32_t word = vdp2_word_be(cell + (size_t)y * 4U + (size_t)(x >> 2U) * 2U);
+    const uint32_t shift = (3U - (x & 3U)) * 4U;
+    return (word >> shift) & 0x0fU;
+}
+
+void vs_vdp2_pnt_decode(uint16_t pnt, uint16_t pncn0, uint32_t *out_palette,
+                        uint32_t *out_hflip, uint32_t *out_vflip, uint32_t *out_character)
+{
+    if (out_palette != NULL)
+        *out_palette = ((uint32_t)(pnt >> 12U) & 0x0fU) | ((((uint32_t)pncn0 >> 5U) & 0x07U) << 4U);
+    if (out_hflip != NULL) *out_hflip = ((uint32_t)pnt >> 10U) & 1U;
+    if (out_vflip != NULL) *out_vflip = ((uint32_t)pnt >> 11U) & 1U;
+    if (out_character != NULL)
+        *out_character = ((uint32_t)pnt & 0x3ffU) | (((uint32_t)pncn0 & 0x1fU) << 10U);
+}
+
+vs_guest_fault_kind vs_vdp2_tile_render(const vs_vdp2 *cram_state, const uint8_t *vram,
+                                        size_t vram_capacity, uint16_t scx, uint16_t scy,
+                                        uint16_t bgon, uint8_t *out_frame)
+{
+    for (uint32_t y = 0U; y < 224U; ++y) {
+        for (uint32_t x = 0U; x < 320U; ++x) {
+            const uint32_t px = ((uint32_t)scx + x) & 511U;
+            const uint32_t py = ((uint32_t)scy + y) & 511U;
+            const uint32_t cx = px >> 3U, cy = py >> 3U;
+            uint32_t dx = px & 7U, dy = py & 7U;
+            const size_t pnt_offset = ((size_t)cy * 64U + (size_t)cx) * 2U;
+            uint32_t palette = 0U, hflip = 0U, vflip = 0U, character = 0U, dot = 0U;
+            uint16_t pnt, rgb = 0U;
+            uint8_t *out;
+
+            if (pnt_offset + 2U > vram_capacity) return VS_GUEST_FAULT_GRAPHICS_RANGE;
+            pnt = (uint16_t)vdp2_word_be(vram + pnt_offset);
+            /* PNCN0 supplements all zero: the pinned one-word PNT form. */
+            vs_vdp2_pnt_decode(pnt, UINT16_C(0x0000), &palette, &hflip, &vflip, &character);
+            if (hflip != 0U) dx = 7U - dx;
+            if (vflip != 0U) dy = 7U - dy;
+            if ((size_t)character * 0x20U + 32U > vram_capacity)
+                return VS_GUEST_FAULT_GRAPHICS_RANGE;
+            dot = vs_vdp2_cell_nibble(vram + (size_t)character * 0x20U, dx, dy);
+            /* N0ON clear makes the plane transparent; dot 0 is the N0TPON=0
+             * transparent code. */
+            if ((bgon & 1U) != 0U && dot != 0U)
+                rgb = (uint16_t)(cram_state->cram[vs_vdp2_palette_index(palette, dot)] & 0x7fffU);
+            out = out_frame + ((size_t)y * 320U + (size_t)x) * 2U;
+            out[0] = (uint8_t)(rgb >> 8U);
+            out[1] = (uint8_t)rgb;
+        }
+    }
+    return VS_GUEST_FAULT_NONE;
+}
+

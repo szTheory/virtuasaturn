@@ -42,6 +42,7 @@ struct vs_instance {
     uint8_t video_frame[VIDEO_FRAME_CAPACITY];
     uint8_t graphics_frames[2][VIDEO_FRAME_CAPACITY];
     uint32_t graphics_published, graphics_pixel, graphics_display, graphics_background;
+    uint32_t graphics_tile_mode;
     uint64_t video_frame_id;
     uint32_t video_frame_availability;
     uint8_t workram[256];
@@ -392,6 +393,44 @@ static int vdp2_configuration_admitted(const vs_instance *instance)
     return 1;
 }
 
+/* Profile 7 tile tuple, selected by CHCTLA 0x0000 (cell, 16 colours, 1x1). The
+ * pinned values come from docs/tile-profile.md; 04EF/FFFF is the cell-mode cycle
+ * tuple (44EF is the bitmap tuple and is never a tile fallback). SCXIN0/SCXDN0/
+ * SCYIN0/SCYDN0 are free (integer scroll), so they are not pinned here. */
+static int vdp2_tile_configuration_admitted(const vs_instance *instance)
+{
+    static const struct {
+        size_t offset;
+        uint16_t value;
+    } expected[] = {
+        {0x000U, UINT16_C(0x8000)}, /* TVMD: display on */
+        {0x00eU, UINT16_C(0x0000)}, /* RAMCTL: mode 0 */
+        {0x010U, UINT16_C(0x04ef)}, /* CYCA0L: one PN + one CG read */
+        {0x012U, UINT16_C(0xffff)}, /* CYCA0U */
+        {0x018U, UINT16_C(0xffff)}, /* CYCB0L */
+        {0x01aU, UINT16_C(0xffff)}, /* CYCB0U */
+        {0x020U, UINT16_C(0x0001)}, /* BGON: N0ON, N0TPON clear */
+        {0x028U, UINT16_C(0x0000)}, /* CHCTLA: 16-colour cell, 1x1 */
+        {0x030U, UINT16_C(0x8000)}, /* PNCN0: one word, supplements clear */
+        {0x03aU, UINT16_C(0x0000)}, /* PLSZ: 1x1 page */
+        {0x03cU, UINT16_C(0x0000)}, /* MPOFN: map offset 0 */
+        {0x040U, UINT16_C(0x0000)}, /* MPABN0: plane A map 0 */
+        {0x042U, UINT16_C(0x0000)}, /* MPCDN0 */
+        {0x078U, UINT16_C(0x0001)}, /* ZMXIN0: zoom 1.0 */
+        {0x07aU, UINT16_C(0x0000)}, /* ZMXDN0 */
+        {0x07cU, UINT16_C(0x0001)}, /* ZMYIN0 */
+        {0x07eU, UINT16_C(0x0000)}, /* ZMYDN0 */
+        {0x0e4U, UINT16_C(0x0000)}, /* CRAOFA: offset 0 */
+        {0x0f8U, UINT16_C(0x0001)}  /* PRINA: priority 1 */
+    };
+
+    if (!is_tile_profile(instance->profile_id)) return 0;
+    for (size_t index = 0U; index < sizeof(expected) / sizeof(expected[0]); ++index) {
+        if (vdp2_register_word(instance, expected[index].offset) != expected[index].value) return 0;
+    }
+    return 1;
+}
+
 static void publish_vdp2_frame(vs_instance *instance)
 {
     const uint16_t tvmd = vdp2_register_word(instance, 0x000U);
@@ -449,6 +488,7 @@ static void clear_execution_state(vs_instance *instance)
     (void)memset(instance->graphics_frames, 0, sizeof(instance->graphics_frames));
     instance->graphics_published = instance->graphics_pixel = 0;
     instance->graphics_display = instance->graphics_background = 0;
+    instance->graphics_tile_mode = 0;
     instance->video_frame_id = UINT64_C(0);
     instance->video_frame_availability = VIDEO_FRAME_NONE;
     (void)memset(instance->vram, 0, sizeof(instance->vram));
@@ -1029,6 +1069,13 @@ static int vdp2_register_write_mask(const vs_instance *m, size_t offset, uint16_
     case 0x012U: *out_mask = UINT16_C(0xffff); return 1; /* CYCA0L/U */
     case 0x020U: *out_mask = UINT16_C(0x1f3f); return 1; /* BGON */
     case 0x028U: *out_mask = UINT16_C(0x3f7f); return 1; /* CHCTLA */
+    case 0x030U: /* fall through */
+    case 0x03aU: /* fall through */
+    case 0x040U: /* fall through */
+    case 0x042U: /* fall through */
+    case 0x0e4U: /* PNCN0/PLSZ/MPABN0/MPCDN0/CRAOFA: profile 7 only */
+        if (!is_tile_profile(m->profile_id)) return 0;
+        *out_mask = UINT16_C(0xffff); return 1;
     case 0x03cU: *out_mask = UINT16_C(0x7777); return 1; /* MPOFN */
     case 0x070U: /* fall through */
     case 0x072U: /* fall through */
@@ -1046,6 +1093,8 @@ static int vdp2_register_write_mask(const vs_instance *m, size_t offset, uint16_
 static int vdp2_register_readable(size_t offset)
 {
     return offset == 0x000U || offset == 0x00eU ||
+           offset == 0x030U || offset == 0x03aU ||
+           offset == 0x040U || offset == 0x042U || offset == 0x0e4U ||
            (offset >= 0x070U && offset <= 0x07eU) || offset == 0x0f8U;
 }
 
@@ -1160,17 +1209,34 @@ static int graphics_pending(const vs_instance *m)
 }
 
 /* Disabled TV ignores inactive controls. With TV on, sprites remain active;
- * NBG0-off ignores only its own bitmap controls, never other active layers. */
+ * NBG0-off ignores only its own bitmap controls, never other active layers.
+ * Profile 7 selects the tile tuple (CHCTLA 0x0000) or the inherited bitmap tuple
+ * (CHCTLA 0x0032) by CHCTLA; any other active value is refused here, before the
+ * FBCR composition trigger can publish a pixel. */
 static int graphics_composition_admitted(const vs_instance *m)
 {
     const uint16_t tv = vdp2_register_word(m, 0);
-    if (tv == 0) return 1;
     const uint16_t bg = vdp2_register_word(m, 0x20);
-    if (tv != 0x8000 || (bg != 0 && bg != 0x0101) ||
+    const uint16_t chctla = vdp2_register_word(m, 0x028U);
+    if (tv == 0) return 1;
+    if (tv != 0x8000 ||
         vdp2_register_word(m, 0xe0) != 0x20 ||
         vdp2_register_word(m, 0xf0) != 2 || vdp2_register_word(m, 0xec) != 0) return 0;
-    return bg == 0 || vdp2_configuration_admitted(m);
+    if (chctla == 0x0000U) {
+        /* Tile: BGON bit 0 is N0ON (0 or 1); the plane is transparent when off. */
+        if (bg != 0x0000U && bg != 0x0001U) return 0;
+        return bg == 0 || vdp2_tile_configuration_admitted(m);
+    }
+    if (chctla == 0x0032U) {
+        /* Inherited bitmap: BGON 0x0101 is NBG0 plus opaque RGB. */
+        if (bg != 0x0000U && bg != 0x0101U) return 0;
+        return bg == 0 || vdp2_configuration_admitted(m);
+    }
+    return 0;
 }
+
+static void graphics_fault(vs_instance *m, vs_guest_fault_kind kind, uint32_t address,
+                           uint32_t valid);
 
 static const uint8_t *graphics_memory(const vs_instance *m, uint32_t address, size_t size)
 {
@@ -1228,12 +1294,33 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
             if (w->job != VS_GRAPHICS_JOB_ERASED) goto refuse;
             failure = VS_GUEST_FAULT_GRAPHICS_CONFIGURATION;
             if (!graphics_composition_admitted(m)) goto refuse;
+            /* Latch the tile-vs-bitmap source at trigger time so a mid-composition
+             * CHCTLA write cannot switch the source under the pre-render. */
+            m->graphics_tile_mode = (uint32_t)(is_tile_profile(m->profile_id) &&
+                                               vdp2_register_word(m, 0x028U) == 0x0000U);
             m->graphics_display = vdp2_register_word(m, 0) == 0x8000;
-            m->graphics_background = vdp2_register_word(m, 0x20) == 0x0101;
+            m->graphics_background = m->graphics_tile_mode ?
+                (uint32_t)(vdp2_register_word(m, 0x020U) & 1U) :
+                (uint32_t)(vdp2_register_word(m, 0x020U) == 0x0101);
             m->graphics_pixel = 0;
             const uint32_t front=w->front_surface;
             w->front_surface=w->drawing_surface; w->drawing_surface=front;
             w->job=VS_GRAPHICS_JOB_COMPOSING;
+            /* Tile background into the back buffer before the sprite overlay. On
+             * an out-of-range character the back buffer is dirty but never
+             * flipped, so the last good published frame is retained. */
+            if (m->graphics_tile_mode && m->graphics_background) {
+                const vs_guest_fault_kind kf = vs_vdp2_tile_render(
+                    &m->vdp2, m->vdp2_vram, sizeof m->vdp2_vram,
+                    vdp2_register_word(m, 0x070U), vdp2_register_word(m, 0x074U),
+                    vdp2_register_word(m, 0x020U),
+                    m->graphics_frames[m->graphics_published ^ 1U]);
+                if (kf != VS_GUEST_FAULT_NONE) {
+                    graphics_fault(m, kf, UINT32_C(0x05e00000), 0);
+                    w->job = VS_GRAPHICS_JOB_CHANGED;
+                    return 1;
+                }
+            }
         }
     } else {
         failure = VS_GUEST_FAULT_GRAPHICS_TRANSITION;
@@ -1287,7 +1374,9 @@ static void graphics_step(vs_instance *m)
                 graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_CONFIGURATION, 0x05c80000U + offset, 1); return;
             }
             color = sprite & 0x8000U ? sprite : m->graphics_background ?
-                read_u16_be(m->vdp2_vram + offset) : 0;
+                (m->graphics_tile_mode ?
+                    read_u16_be(m->graphics_frames[m->graphics_published ^ 1U] + p * 2U) :
+                    read_u16_be(m->vdp2_vram + offset)) : 0;
         }
         write_u16_be(m->graphics_frames[m->graphics_published ^ 1U] + p * 2U, color & 0x7fffU);
         if (++m->graphics_pixel == VS_GRAPHICS_COMPOSITION_PIXELS_PER_TRANSACTION) {

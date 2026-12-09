@@ -783,6 +783,14 @@ if(BUILD_TESTING)
     set_tests_properties(tile_profile_cram_contract PROPERTIES TIMEOUT 10
         PASS_REGULAR_EXPRESSION "tile_profile_cram_contract: PASS")
 
+    # Phase 29 profile-7 tile-plane contract (register admission, pure decode,
+    # composition). No UNIX or virtuasaturn-sh2-run guard.
+    add_executable(tile_plane_contract tests/tile_plane_contract.c)
+    target_link_libraries(tile_plane_contract PRIVATE virtuasaturn)
+    add_test(NAME tile_plane_contract COMMAND tile_plane_contract)
+    set_tests_properties(tile_plane_contract PROPERTIES TIMEOUT 10
+        PASS_REGULAR_EXPRESSION "tile_plane_contract: PASS")
+
     # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report
     # in a test's output fails the test whatever its exit code. Patterns match report lines only, never this text.
     get_directory_property(VS_ALL_TESTS TESTS)

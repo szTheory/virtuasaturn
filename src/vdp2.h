@@ -56,4 +56,32 @@ void vs_vdp2_cram_decode(uint16_t entry, uint32_t *out_cc, uint32_t *out_b, uint
 /* Pure palette index: palette * 16 + dot, with a 7-bit palette and 4-bit dot. */
 uint32_t vs_vdp2_palette_index(uint32_t palette, uint32_t dot);
 
+/* Pure 4bpp cell dot: a 16-colour cell is 32 bytes / 16 words on a 20H boundary,
+ * row-major with the high nibble leftmost. x and y are 0..7; dot (0,0) is bits
+ * 15-12 of the word at +00H, dot (3,0) is bits 3-0, and row 1 starts at +04H.
+ * Word index is y*2 + (x>>2); the nibble shift is (3-(x&3))*4. */
+uint32_t vs_vdp2_cell_nibble(const uint8_t *cell, uint32_t x, uint32_t y);
+
+/* Pure one-word pattern-name decode. The word supplies palette P[3:0] (bits
+ * 15-12), V flip (bit 11), H flip (bit 10) and character C[9:0] (bits 9-0); the
+ * pinned PNCN0 one-word supplement (bit 15 = 1) adds P[6:4] (bits 7-5) and
+ * C[14:10] (bits 4-0). Any out pointer may be NULL. */
+void vs_vdp2_pnt_decode(uint16_t pnt, uint16_t pncn0, uint32_t *out_palette,
+                        uint32_t *out_hflip, uint32_t *out_vflip, uint32_t *out_character);
+
+/* Pure 16-colour cell-plane render into a caller-owned 320x224x2-byte big-endian
+ * RGB555 buffer. Integer scroll over the 1x1 512x512 plane (64x64 cells) wraps
+ * modulo 512; the PNT map base is 0 (MPOFN/MPABN0/CRAOFA pinned 0) and reads at
+ * (cy*64+cx)*2, one word per cell. Flips are applied per cell, the character
+ * address is character*0x20, and a clear bgon N0ON bit (bit 0) or a dot-0
+ * transparent code writes 0x0000. Every PNT word and character fetch is bounded
+ * by vram_capacity. It writes only as far as it succeeds and returns
+ * VS_GUEST_FAULT_NONE on a complete render or VS_GUEST_FAULT_GRAPHICS_RANGE the
+ * moment a fetch would cross vram_capacity. Never allocates; timing-independent
+ * (single-shot, no tick state). */
+vs_guest_fault_kind vs_vdp2_tile_render(const vs_vdp2 *cram_state, const uint8_t *vram,
+                                        size_t vram_capacity, uint16_t scx, uint16_t scy,
+                                        uint16_t bgon, uint8_t *out_frame);
+
+
 #endif

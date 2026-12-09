@@ -853,7 +853,7 @@ class HeadlessGate(unittest.TestCase):
         return str(caught.exception)
 
     def test_invariants_on_the_real_sets(self):
-        self.assertEqual(len(HEADLESS),47)
+        self.assertEqual(len(HEADLESS),48)
         self.assertTrue({"sanitizer_halt_contract","appkit_audio_runner_self_test","profile6_runner_contract",
                          "profile6_guest_proof","scu_raster_contract","profile6_interrupt_guest",
                          "profile6_mutant_contract"}<=HEADLESS)
