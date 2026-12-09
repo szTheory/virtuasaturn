@@ -110,10 +110,16 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 - ✓ Seven comparison kernels with recorded profile-6 first failures — Phase 20; these are core observations, not correctness or hardware oracles.
 - ✓ Profile 6 covers all 129 non-control forms with manual-derived state vectors, compiled-C comparisons and refused-access postconditions — Phase 21; headless software evidence only, no hardware claim.
 - ✓ Profile 6 executes all valid instruction words and delivers the documented invalid-instruction exceptions; branch/slot behavior, RTE, and all 142 manual-derived forms are covered, and eight compiled-C kernels agree — Phase 22; software-only evidence, with hardware timing unqualified.
+- ✓ A developer runs their own raw profile-6 image headlessly with a tick budget and receives stop reason, typed fault, CPU state and requested memory; malformed or oversized input is refused — Phase 23; headless software evidence only.
+- ✓ An additive public CPU-state query stages a local copy and publishes only on success, leaving caller storage and machine state unchanged on refusal — Phase 23.
+- ✓ An original assembly exception guest and a compiled-C guest reach independently authored results through the public runner, and wrong-vector, wrong-saved-PC and altered-result controls fail — Phase 23.
+- ✓ A relocated installed consumer exercises profile 6 through installed public headers and a moved archive — Phase 23.
+- ✓ Final-source five-guest throughput is recorded before and after with identical output digests, no speed claim, and measured check time and size at unchanged bounds — Phase 23.
+- ✓ Independent review and an ASVS L1 security audit close the integrated path with no open high finding; the owner declined native authority, so the qualification is headless-only — Phase 23.
 
 ### Active
 
-Remaining v1.4 requirements are in [REQUIREMENTS.md](REQUIREMENTS.md). v1.3 AUD-01..15 are validated and [archived](milestones/v1.3-REQUIREMENTS.md).
+No v1.4 requirements remain active. RUN-01, RUN-02, PRF-01, PRF-02, QUAL-01 and QUAL-02 are validated in Phase 23; v1.3 AUD-01..15 are validated and [archived](milestones/v1.3-REQUIREMENTS.md).
 
 ### Future Direction
 
@@ -173,16 +179,19 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 | Phase 20 CPU seam and independent oracles | Keep the new CPU profile provisional and verify behavior against pinned decode, compiled-C results and pre-change observations | CPU-01, CPU-02, ORC-01 and ORC-02 validated; headless records are non-canonical and do not establish hardware behavior |
 | Portable SH-2 sign extension | Avoid implementation-defined conversion while keeping the decoder arithmetic bounded to its masked fields | Phase 20 uses branchless signed subtraction for 8-bit and 12-bit fields; code review and sanitizer checks pass |
 | Phase 22 branch, exception and interrupt-seam policy | Preserve manual-derived control flow and explicit failure state while keeping interrupt behavior unavailable to guests | Model policy: not-taken BT/S and BF/S have no slot; failed exception/RTE accesses preserve state; PC-relative slot loads use target+2; the interrupt seam remains test-injected with no production source or wake path. See [Phase 22 context](phases/22-branches-and-exceptions/22-CONTEXT.md). |
+| Phase 23 proof and qualification | Freeze the reviewed source, prove the developer route with original guests and a relocated consumer, and qualify only the headless evidence obtained | Phase 23 verified 6/6 requirements. The owner declined native authority on 2026-12-09, so native/AppKit behavior, hardware timing and production interrupts remain unobserved. Accepted residuals: WR-01 (native-gate inconsistency), IN-02 and IN-04. See [Phase 23 verification](phases/23-proof-and-qualification/23-VERIFICATION.md) and [review](phases/23-proof-and-qualification/23-REVIEW.md). |
 
 ## Current State
 
-v1.4 remains an active local engineering milestone. Phases 20–22 are complete;
-CPU-01, CPU-02, ORC-01 through ORC-04, ISA-01 through ISA-06 and EXC-01 through
-EXC-04 are validated. Phase 22 verifies all 65,536 instruction words and all
-142 semantic forms, plus the eight-kernel oracle; its evidence is software-only
-and non-canonical. Phase 23, Proof and qualification, remains next. Normal
-firmware/CD boot, Saturn hardware behavior, timing and canonical native results
-remain unqualified.
+v1.4 is complete as local headless engineering work. Phases 19–23 are verified;
+RUN-01, RUN-02, PRF-01, PRF-02, QUAL-01 and QUAL-02 join CPU-01/02, ORC-01..04,
+ISA-01..06 and EXC-01..04. Phase 23 proves the bounded developer runner, the
+additive CPU-state query, the original exception and compiled-C guests, the
+relocated installed consumer and a final-source five-guest measurement, with an
+independent review and security audit. The owner declined native authority on
+2026-12-09; all evidence is headless and non-canonical. Normal firmware/CD boot,
+Saturn hardware behavior, timing, production interrupts and canonical native
+results remain unqualified.
 
 v1.2 is verified local engineering work: four phases, nine plans and 22 task elements satisfy all 18 requirements, all four current goals, three integration links and five end-to-end flows. Current native/sanitizer canonical checks passed 37.726056/50.373188 seconds under unchanged limits. Source, installed public header/archive, original fixtures and software captures have exact current identities; normalized observations survive ignored build replacement. Independent code/visual/integration reviews are clean and planned security mitigations are closed.
 
@@ -193,4 +202,4 @@ The canonical C17 machine remains separate from host clocks/files/input mapping/
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-12-05 after Phase 22*
+*Last updated: 2026-12-09 after Phase 23*

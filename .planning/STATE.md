@@ -21,17 +21,17 @@ progress:
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md) (updated 2026-12-05), [roadmap](ROADMAP.md), [archived v1.3 requirements](milestones/v1.3-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
+See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [roadmap](ROADMAP.md), [archived v1.3 requirements](milestones/v1.3-REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 23 — Proof and qualification
+**Current focus:** Milestone closeout — v1.4 complete (headless-only)
 
 ## Current Position
 
 Phase: 23
-Plan: Not started
-Status: All phases complete
-Last activity: 2026-12-08 — Phase 23 complete
+Plan: 5/5 complete
+Status: All phases complete — milestone ready for audit and closeout
+Last activity: 2026-12-09 — Phase 23 complete
 
 Progress: [██████████] 100%
 
@@ -51,7 +51,7 @@ Normal firmware/CD/retail boot, audible/hardware-accurate audio, sound-CPU behav
 - Phase 23 is complete (5/5 plans, verified on frozen source `89aca68`). 23-01 exposes the public CPU-state query and bounded developer runner; 23-04 validates the final-source measurement comparison; 23-02 proves the original assembly exception guest and the compiled-C guest through the public CLI and rejects three one-field controls; 23-03 proves the relocated installed consumer's profile-6 branch state through the installed public header; 23-05 records the frozen-source plain/focused sanitizer ladder, installed evidence, independent review/security closure and qualification record. All six Phase 23 requirements are verified. The headless gate is 43 tests ([verification](phases/23-proof-and-qualification/23-VERIFICATION.md), [qualification](../docs/qualification.md), [final measurement](phases/23-proof-and-qualification/23-QUAL01-FINAL.json)).
 - Last measured budgets (Phase 23 frozen source): plain headless 6.039 of 300 s, focused sanitizer 7.18 s, installed plain 5.967 and sanitize 16.434 of 40 s (below the 36 s owner trigger), copy 219,609 of 262,144 B, tracer builder 51,459 of 65,536 B. The 58 s canonical deadline is unchanged but not remeasured under headless-only authority.
 - Every phase needs an explicit security audit step. Carried debt is fixed in Phase 19, folded into a later change or accepted with triggers ([DEBT-VERIFICATION.md](research/v1.4-scope/DEBT-VERIFICATION.md)).
-- Native authority is not granted; ask only in Phase 23 on frozen sources with full terms. Delegated or unclear means headless-only.
+- The owner declined native authority on 2026-12-09 after the frozen-source headless checks. The qualification stays headless-only; native/AppKit behavior, hardware timing and production interrupts remain unobserved.
 
 - Phase 19 complete 2026-12-01 (7/7 plans, verified, all 8 VER requirements met). The automatic test gate is now `./scripts/check.sh --headless`; a bare macOS check refuses; native tests register only with `VS_ENABLE_NATIVE_TESTS=ON` (default OFF). No native authority used or granted.
 - Carry into Phase 20: (1) code-review WR-01 (check_headless_selection inspects only argv[0]) is deferred to the first plan, needs a new independent launch review before its first run ([disposition](phases/19-safe-verification-floor/19-REVIEW-DISPOSITION.md)); (2) the VDP2 recheck confirmed the admitted NBG0 tuple 44EF FFFF selects two reads where the manual lists four, so profile 6 admits only a compliant tuple and the GRAPHICS.md candidate 04EF was for cell format, not bitmap; (3) shell python3 (3.15) and CMake's Python (3.14) differ, now handled by passing check.py's interpreter to CMake; (4) review gate rule: any change to launch or selection logic is not run before a recorded independent review ([record](phases/19-safe-verification-floor/19-LAUNCH-CHECK.md)).
@@ -62,8 +62,8 @@ All v1.4 plans are complete and Phase 23 is verified on the frozen source. The o
 
 ## Session Continuity
 
-**Last session:** 2026-12-09T02:35:10.177Z
-**Stopped at:** Phase 23 complete — all phases complete
+**Last session:** 2026-12-09T02:45:00.000Z
+**Stopped at:** Phase 23 complete — milestone ready for audit and closeout
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
