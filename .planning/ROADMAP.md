@@ -91,7 +91,11 @@ Plans:
   2. The guest advances scroll once per VBlank-IN through the production interrupt path, and two consecutive frames show the literal scroll step.
   3. An independent Python cell-plane oracle computes the same frame from the same register and VRAM data using its own address arithmetic.
   4. The oracle's self-check mutates one table row and requires disagreement, so a stale or copied expectation fails.
-**Plans**: TBD
+**Plans**: 2/2 plans complete
+
+Plans:
+- [x] 30-01-PLAN.md — Original assembly guest with the VBlank-IN scroll step and the public-API C contract (GUEST-01, GUEST-02)
+- [x] 30-02-PLAN.md — Independent Python cell-plane oracle with the mutating self-check, cross-check, and the 48 -> 50 registration (QUAL-01)
 
 ### Phase 31: Proof and closure
 **Goal**: The frozen source passes the mutant ladder, the conditional installed tile observation, preservation digests and the final headless/sanitizer gates, with the unobserved boundary recorded.
@@ -140,7 +144,7 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 |-------|----------------|--------|-----------|
 | 28. Boundary, research gate and CRAM seam | 2/2 | Complete    | 2026-12-09 |
 | 29. Cell plane decode and composition | 2/2 | Complete    | 2026-12-09 |
-| 30. Original guest and literal oracles | 0/TBD | Not started | - |
+| 30. Original guest and literal oracles | 2/2 | Planned | - |
 | 31. Proof and closure | 0/TBD | Not started | - |
 
 **Coverage:** 19/19 v1.6 requirements mapped; 0/19 satisfied.
