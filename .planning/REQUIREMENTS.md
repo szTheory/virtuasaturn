@@ -30,14 +30,14 @@ All v1.5 evidence is headless and non-canonical. Native/AppKit authority was dec
 ### Invariance and qualification
 
 - [x] **PART-01**: Schedules of 1, 17, 211, 997 and 4096 ticks with cuts at event ticks, branch/slot, post-LDC, entry, sleep and RTE produce identical CPU, RAM, IST, IMS, T0C, counter, count and stop state.
-- [ ] **QUAL-01**: Profiles 1-5 digests and the profile-6 exception words are byte-identical to v1.4; the installed profile-6 public observation is unchanged; its bound header and archive identities are re-recorded because the public header and archive change.
+- [x] **QUAL-01**: Profiles 1-5 digests and the profile-6 exception words are byte-identical to v1.4; the installed profile-6 public observation is unchanged; its bound header and archive identities are re-recorded because the public header and archive change.
 - [ ] **QUAL-02**: Each required mutant fails its owning test: wrong vector, inverted mask, accept in slot, missing inhibit, T0C off by one, no wake, no IST clear, wrong HBlank count, clear-all-IST-bits, masked event dropped, same-tick order reversed and clear-only-on-mask-change; a simultaneous-source test shows HBlank accepted while Timer 0 remains pending.
 - [ ] **QUAL-03**: Five-guest throughput is measured before and after on the final source with identical output digests; no speed claim is made.
 
 ### Guest and public contract
 
 - [x] **GAME-01**: An original GNU-assembled guest sleeps, wakes per frame, counts HBlanks, marks one line with Timer 0 and completes with literal counters; it runs through a C contract that calls `vs_instance_advance` in chunks of at most 4096 ticks, with the public runner used only for fragments below its 200,000-tick cap.
-- [ ] **API-01**: The interrupt profile reports `interrupts_available=1`, `hardware_timing_qualified=0`, a named raster and source policy, and a not-modelled mask covering slave CPU, NMI, SMPC, SCU DMA and sprite-end; a work query publishes raised and accepted counts per source, sleep ticks and last line; no new stop reason or status is added.
+- [x] **API-01**: The interrupt profile reports `interrupts_available=1`, `hardware_timing_qualified=0`, a named raster and source policy, and a not-modelled mask covering slave CPU, NMI, SMPC, SCU DMA and sprite-end; a work query publishes raised and accepted counts per source, sleep ticks and last line; no new stop reason or status is added.
 
 ## Future Requirements
 
@@ -72,11 +72,11 @@ All v1.5 evidence is headless and non-canonical. Native/AppKit authority was dec
 | INT-03 | Phase 26 | Complete |
 | INT-04 | Phase 25 | Complete |
 | PART-01 | Phase 26 | Complete |
-| QUAL-01 | Phase 27 | Pending |
+| QUAL-01 | Phase 27 | Complete |
 | QUAL-02 | Phase 27 | Pending |
 | QUAL-03 | Phase 27 | Pending |
 | GAME-01 | Phase 27 | Complete |
-| API-01 | Phase 27 | Pending |
+| API-01 | Phase 27 | Complete |
 
 **Coverage:**
 - v1.5 requirements: 16 total
