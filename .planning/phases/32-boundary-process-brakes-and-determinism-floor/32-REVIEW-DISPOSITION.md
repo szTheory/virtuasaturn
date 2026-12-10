@@ -32,7 +32,7 @@ safe and non-widening.
 
 ## Verification evidence
 
-- `./scripts/check.sh --headless` -> `pass`, 56 tests; record `build/headless/headless-evidence.json` names `commit_sha` `48555cc`, `source_dirty` false.
+- `./scripts/check.sh --headless` -> `pass`, 56 tests; final record `build/headless/headless-evidence.json` names `commit_sha` `0d8fd57`, `source_dirty` false.
 - Focused sanitizer selection on `build/headless-sanitize`, inspected with `ctest -N` first: `core_determinism_lint`, `fault_history_contract`, `headless_diagnostic_record`, `headless_tracer_record`, `process_brakes_contract`, `scu_raster_contract`, `graphics_profile_contract` -> 7/7 pass.
 - Focused headless regression: `graphics_profile_contract`, `execution_overflow`, `tile_plane_contract`, `profile_contract`, `profile6_contract`, `headless_tracer_record`, `headless_diagnostic_record` -> 7/7 pass; `scu_raster_contract` and `determinism_replay` pass.
 - No `--native` run; no product bound raised; profiles 1-7 behavior unchanged.
