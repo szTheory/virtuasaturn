@@ -4,26 +4,24 @@
 
 VirtuaSaturn is a Sega Saturn emulator project with a portable C17 deterministic machine, explicit host boundary and evidence-backed named software profiles. The graphics profile executes bounded guest-driven normal RGB sprites, erase/draw/display ownership and atomic VDP1/NBG0 composition. Separate original diagnostic and playable guests establish public memory/state/full-frame behavior and input-driven ending/replay. Installed/relocated Release consumers and Prohibited/windowless production AppKit timer/view observations pass native and sanitizer qualification on the named macOS arm64 environment. Synthetic time and software capture do not establish Saturn hardware timing, retail boot, audio, physical input/scanout or broad compatibility. Market differentiation and LibFuturo fit remain candidates for future evidence, not established product claims.
 
-## Current Milestone: v1.7 Indexed-colour sprites, priority, and a visible frame
+## Current Milestone: v1.8 VDP1 command record and per-sprite priority
 
-**Goal:** Add profile 8 with 4bpp indexed colour-bank sprites, a real per-pixel priority comparator against NBG0, and clipping, while delivering a bounded headless PPM/WAV visible artifact, a docs-only LibFuturo fit refresh, and verified process brakes.
+**Goal:** Decode the VDP1 command record's control flow and priority fields in profile 9: JP next/assign/skip-next/skip-assign with validated `CMDLINK` targets, and per-sprite priority registers (`SPTYPE`/`PRISA`-`PRISD`) so sprites can sit above and below NBG0 in one frame.
 
 **Target features:**
-- Profile 8 (`direct-load-sh2-indexed-provisional`) built on profile 7; 4bpp/16-colour colour-bank sprites with a pinned `CMDCOLR` bank and CRAM lookup.
-- Per-pixel sprite-vs-NBG0 priority (`PRINA` 0-7, fixed `PRISA=2`), opaque-black correctness, and system clipping; profiles 1-7 keep their behavior and digests except deliberate identity/test-literal updates.
-- A build-tree headless PPM/WAV artifact from an existing original guest (Phase 33), plus a final indexed-frame artifact.
-- Boundary and determinism floor: v1.6 debt, two-process replay with a mutation twin, fault stage/event history, harness self-tests, and time-unit versioning.
-- Process brakes and a docs-only LibFuturo fit refresh with extension requests; no adapter, dependency, native authority, bound raise or protected asset.
+- Profile 9 built on profile 8; profiles 1-8 keep their behavior and digests except deliberate identity/test-literal updates.
+- Command-list control: `CMDCTRL` bits 14-12 next/assign/skip-next/skip-assign, `CMDLINK` = VRAM address/8 on a 32-byte boundary, validated targets, decode-time advance, distinct bad-target/exhaustion faults, and the 4,096-word cap stated as the sole enforced bound and as model policy.
+- Per-sprite priority: `SPTYPE` types 0/1, PR bits read from the sprite data, `PRISA`-`PRISD` admission, per-pixel comparison against NBG0, priority-0 transparency, sprite-wins tie, literal above/below frames.
+- An original guest, an independent Python oracle with a mutating self-check, and a copy-tree mutant ladder.
+- Boundary fold: contract truth-up, measured sanitizer isolation, a docs-only same-cycle ordering contract, and `--frame` profile-9 admission.
 
-**Scope decisions (owner, 2026-12-09):** hybrid shape approved; command-list control deferred to v1.8; the verified cross-project advice is folded in; the docs-only archive commit was pushed to `origin/main` with owner approval. See [scope synthesis](research/v1.7-scope/SUMMARY.md) and [advice takeaways](wiki/cross-project-advice-2026-12.md).
+**Scope decisions (owner, 2026-12-10):** the VDP1 command record was selected over NBG1 and the observability route; the 142 local commits stay local (no push, tag or release). See [scope synthesis](research/v1.8-scope/SUMMARY.md) and [adversarial review](research/v1.8-scope/ADVERSARIAL.md).
 
-**Phase 32 complete (2026-12-10):** BOUND-01..06 are satisfied. The v1.6 audit debt is closed per phase; the profile-7 contract rows and cheap folds are corrected with no behavior change; the two-process replay/twin, no-mutable-globals lint, versioned time units, irregular partition, fault stage/ring and harness self-tests pass; process brakes and the docs-only LibFuturo fit refresh are recorded. The headless gate is 56 tests at that point; the security audit is 15/15 closed at ASVS L1; Nyquist is 5/6 with BOUND-05's live bookkeeping ratio deferred to the milestone close. See [verification](phases/32-boundary-process-brakes-and-determinism-floor/32-VERIFICATION.md), [security](phases/32-boundary-process-brakes-and-determinism-floor/32-SECURITY.md) and [validation](phases/32-boundary-process-brakes-and-determinism-floor/32-VALIDATION.md).
+**Excluded from v1.8:** 8bpp/256-colour sprites (sprite-to-CRAM mapping unobservable), call/return (return-target storage unknown), sprite-vs-sprite priority (not a hardware field), NBG1, the timing model, boot Tier 0, the LibFuturo adapter and host breadth.
 
-**Phase 35 complete (2026-12-10):** PRI-01..04 are satisfied. Composition compares sprite and NBG0 priority per pixel; `PRINA` admits 0-7 with `PRISA=2`; priority 0 is transparent even with an opaque-marked tile; equal priority gives the sprite the tie; opaque black is distinguishable; literal `PRINA=0/1/2/3` frames are pinned. Profile 8 clips to 0..511/0..255 with no out-of-bounds writes; profiles 1-7 keep the typed fault. The public mask reports priority and clipping available. Security is 11/11 at ASVS L1; Nyquist is 4/4 with 15/17 mutants killed. See [verification](phases/35-sprite-vs-background-priority-and-clipping/35-VERIFICATION.md), [security](phases/35-sprite-vs-background-priority-and-clipping/35-SECURITY.md) and [validation](phases/35-sprite-vs-background-priority-and-clipping/35-VALIDATION.md).
+## Completed Engineering Milestone: v1.7 Indexed-colour sprites, priority, and a visible frame
 
-**Phase 34 complete (2026-12-10):** SPR-01..06 are satisfied. The seven gate facts are frozen in `34-GATE.md`; profile 8 (`direct-load-sh2-indexed-provisional`) inherits profile 7 and draws 4bpp colour-bank sprites as raw words through a live CRAM lookup. `CMDCOLR` admits palettes 0-127; code 0 is transparent; the end code, ECD/SPD and EWDR rules are pinned; opaque black is distinguishable via the internal tile marker; profiles 1-7 are preserved except the deliberate profile-6 8->9 and the 58-test count. Security is 9/9 at ASVS L1; Nyquist is 6/6 with 24/24 mutants killed. See [verification](phases/34-research-gate-profile-8-and-4bpp-indexed-draw/34-VERIFICATION.md), [security](phases/34-research-gate-profile-8-and-4bpp-indexed-draw/34-SECURITY.md) and [gate record](phases/34-research-gate-profile-8-and-4bpp-indexed-draw/34-GATE.md).
-
-**Phase 33 complete (2026-12-10):** OBS-01/02 are satisfied. The build-tree `--frame` path runs an existing original guest on profile 7 and writes a 215,055-byte P6 PPM (215,040-byte payload + 15-byte header), a bounded sidecar and an optional profile-5 WAV. An independent comparator re-runs the guest and compares the actual `vs_instance_copy_video_frame` bytes; wrong-pixel, truncated, missing, zero-tick, alias and collision controls fail closed. The artifact is build-local, git-ignored, not installed and presentation-only. Security is 5/5 at ASVS L1; Nyquist covers OBS-01/02 with two documented warnings. See [verification](phases/33-visible-frame-artifact/33-VERIFICATION.md), [security](phases/33-visible-frame-artifact/33-SECURITY.md) and [presentation record](phases/33-visible-frame-artifact/33-PRESENTATION.md).
+**Completed:** 2026-12-10 (headless-only; audit recorded). Phases 32–37; 22/22 requirements satisfied. Profile 8 (`direct-load-sh2-indexed-provisional`) adds 4bpp indexed colour-bank sprites, a real per-pixel sprite-vs-NBG0 priority comparator (`PRINA` 0-7, `PRISA=2`), clipping, a build-tree PPM/WAV artifact, a process/determinism floor and a docs-only LibFuturo fit refresh. Final headless/sanitizer gates are 61 tests; the preservation digest is `0x13d34bad`. See [audit](milestones/v1.7-MILESTONE-AUDIT.md) and [qualification](../docs/qualification.md).
 
 ## Completed Engineering Milestone: v1.6 Colour RAM and tile background plane
 
@@ -106,6 +104,8 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 ### Validated
 
+- ✓ v1.7 guest, oracle and closure — Phases 36–37 (QUAL-01..04). An original assembly guest drives indexed sprites, a colour bank, a priority tie and a clipped edge through the public C contract; an independent Python oracle with a mutating self-check recomputes the frames; a 16-mutant copy-tree ladder falsifies each named rule; final headless/sanitizer gates pass at 61 tests on frozen source with the `0x13d34bad` preservation digest and a final indexed-frame PPM. Installed evidence is a measured de-scope; the unobserved boundary is stated.
+
 - ✓ v1.7 sprite-vs-background priority and clipping — Phase 35 (PRI-01..04). Per-pixel comparator, `PRINA` 0-7 with `PRISA=2`, priority-0 transparency, sprite-wins tie, opaque-black distinction, literal priority frames, and profile-8 clipping to 0..511/0..255 with profiles 1-7 fault preservation. Security 11/11 at ASVS L1; Nyquist 4/4 with 15/17 mutants killed.
 
 - ✓ v1.7 indexed-colour sprites and profile 8 — Phase 34 (SPR-01..06). The seven gate facts are frozen; profile 8 (`direct-load-sh2-indexed-provisional`) inherits profile 7 and draws 4bpp colour-bank sprites as raw words through a live CRAM lookup. `CMDCOLR` admits palettes 0-127; code 0 is transparent; the end code, ECD/SPD and EWDR rules are pinned; opaque black is distinguishable via the internal tile marker; profiles 1-7 are preserved except the deliberate profile-6 8->9 and the 58-test count. Security 9/9 at ASVS L1; Nyquist 6/6 with 24/24 mutants killed.
@@ -161,7 +161,7 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 ### Active
 
-v1.7 Phases 36–37 remain: QUAL (original guest, independent oracle, proof and closure). BOUND-01..06, OBS-01/02, SPR-01..06 and PRI-01..04 are validated in Phases 32–35. See [REQUIREMENTS.md](REQUIREMENTS.md). Command-list control, 8bpp sprites, per-sprite priority-register selection and the full observability CLI route are deferred to v1.8; the near-term ladder is in [rolling priorities](wiki/rolling-priorities.md).
+v1.8 Phases 38–42 are planned: profile 9 identity and the research gate, command-list control, per-sprite priority, the original guest and independent oracle, and proof/closure. See [REQUIREMENTS.md](REQUIREMENTS.md). Call/return, 8bpp sprites, NBG1, the timing model, boot Tier 0 and the full observability route are deferred with their blockers named; the near-term ladder is in [rolling priorities](wiki/rolling-priorities.md).
 
 ### Future Direction
 
@@ -229,7 +229,9 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 
 ## Current State
 
-v1.7 Phases 32–35 are complete (2026-12-10) as local headless work: BOUND-01..06, OBS-01/02, SPR-01..06 and PRI-01..04 are satisfied, the headless gate is 58 tests, security is closed for all four phases, and profile 8 draws indexed sprites with per-pixel priority and clipping. Phases 36–37 (guest/oracle, proof) remain. All evidence is headless and non-canonical; native/AppKit, Saturn hardware timing, retail boot and other hosts remain unobserved.
+v1.8 has started (2026-12-10) as local headless work: profile 9 will decode the VDP1 command record's JP/`CMDLINK` control flow and its `SPTYPE`/`PRISA`-`PRISD` per-sprite priority, with a research gate before any oracle freezes. No v1.8 phase has begun. The owner kept the 142 local commits local; no push, tag or release was created.
+
+v1.7 is complete (2026-12-10) as local headless work: BOUND-01..06, OBS-01/02, SPR-01..06, PRI-01..04 and QUAL-01..04 are satisfied across Phases 32–37, the headless gate is 61 tests, and profile 8 draws indexed sprites with per-pixel priority and clipping. All evidence is headless and non-canonical; native/AppKit, Saturn hardware timing, retail boot and other hosts remain unobserved.
 
 v1.6 is complete as local headless engineering work. Phases 28–31 are verified;
 CRAM-01..03, TILE-01..05, COMP-01/02, PROF-01/02, GUEST-01/02, QUAL-01..04 and
@@ -262,4 +264,4 @@ The canonical C17 machine remains separate from host clocks/files/input mapping/
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-12-10 after Phase 35*
+*Last updated: 2026-12-10 after starting v1.8*
