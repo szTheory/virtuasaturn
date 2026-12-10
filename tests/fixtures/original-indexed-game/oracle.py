@@ -429,6 +429,33 @@ def copy_input():
     }
 
 
+def check_comparator():
+    # The committed scene pins PRINA in {1,3}, so the tie and zero-priority
+    # branches of compute_frame are unreachable from the two guest frames.  These
+    # cases reach them directly and fail if the tie-break or a zero-priority
+    # guard is removed (34-GATE item 3).
+    # Equal priority (PRISA=2 == PRINA=2): the sprite wins both opaque overlaps
+    # (x=0 opaque black, x=3 tile green); the tile-only dot at x=1 is unchanged.
+    tie = compute_frame(2)
+    require(tie[0][0] == 0x7C00 and tie[0][1] == 0x001F and
+            tie[0][2] == 0x7C00 and tie[0][3] == 0x7C00, "comparator_tie_sprite_wins")
+    # PRINA=0 is transparent: the tile never competes, so the tile-only dot at
+    # x=1 is suppressed and the sprite still wins at x=0/x=2/x=3.
+    no_nbg0 = compute_frame(0)
+    require(no_nbg0[0][0] == 0x7C00 and no_nbg0[0][1] == 0x0000 and
+            no_nbg0[0][2] == 0x7C00 and no_nbg0[0][3] == 0x7C00,
+            "comparator_prina_zero_transparent")
+    # PRISA=0 is transparent: the sprite never competes, so with PRINA=0 too the
+    # whole overlap is transparent.  This is the only reachable case where a
+    # removed PRISA guard would publish the sprite instead of transparency.
+    no_sprite = copy_input()
+    no_sprite["registers"]["prisa"] = 0
+    hidden = compute_frame(0, no_sprite)
+    require(hidden[0][0] == 0x0000 and hidden[0][1] == 0x0000 and
+            hidden[0][2] == 0x0000 and hidden[0][3] == 0x0000,
+            "comparator_prisa_zero_transparent")
+
+
 def check_mutation():
     baseline = compute_frame(INPUT["priorities"][0])
     mutated_pnt = copy_input()
@@ -479,8 +506,9 @@ def check_capture():
 
 def self_check():
     checks = [("literals", check_literals), ("relation", check_relation),
-              ("input", check_input), ("mutation", check_mutation),
-              ("validation", check_validation), ("capture", check_capture)]
+              ("input", check_input), ("comparator", check_comparator),
+              ("mutation", check_mutation), ("validation", check_validation),
+              ("capture", check_capture)]
     print("TAP version 13")
     print("1.." + str(len(checks)))
     failed = 0
