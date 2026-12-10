@@ -96,11 +96,11 @@ Plans:
   2. The PPM pixels equal the `vs_instance_copy_video_frame` bytes under the pinned RGB555-to-8-bit rule.
   3. A wrong-pixel control and a truncated-frame control each fail closed with a typed error.
   4. The artifact stays in `build/`, is not installed or committed, and makes no correctness or release claim.
-**Plans**: TBD
+**Plans**: 2 plans
 
 Plans:
-- [ ] 33-01: Build-tree `--frame` path and PPM writer with metadata and the pinned RGB555-to-8-bit rule
-- [ ] 33-02: Optional profile-5 WAV, equality/wrong-pixel/truncated controls and the presentation-not-correctness record
+- [ ] 33-01-PLAN.md — Build-tree `--frame` path and PPM writer with metadata, the pinned RGB555-to-8-bit rule and the equality comparator
+- [ ] 33-02-PLAN.md — Optional profile-5 WAV, typed wrong-pixel/truncated/missing controls, the 57-test registration and the presentation-not-correctness record
 
 ### Phase 34: Research gate, profile 8 and 4bpp indexed draw
 **Goal**: The research gate settles the seven indexed-sprite facts, and profile 8 draws admitted 4bpp colour-bank sprites through a pinned CRAM lookup while profiles 1-7 keep their behavior and digests.
@@ -285,7 +285,7 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 | 30. Original guest and literal oracles | 2/2 | Complete    | 2026-12-09 |
 | 31. Proof and closure | 2/2 | Complete    | 2026-12-09 |
 | 32. Boundary, process brakes and determinism floor | 3/3 | Complete    | 2026-12-10 |
-| 33. Visible frame artifact | 0/TBD | Not started | - |
+| 33. Visible frame artifact | 0/2 | Not started | - |
 | 34. Research gate, profile 8 and 4bpp indexed draw | 0/TBD | Not started | - |
 | 35. Sprite-vs-background priority and clipping | 0/TBD | Not started | - |
 | 36. Original guest and independent oracle | 0/TBD | Not started | - |
