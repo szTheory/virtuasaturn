@@ -122,6 +122,9 @@ def validate_raw_record(record: dict[str, Any], expected_values: list[dict[str, 
     require(time_record.get("bound") == 128, "total work bound differs")
     require(time_record.get("stop_reason") == "waiting_for_interrupt", "SLEEP must be observed")
     require(record.get("fault", {}).get("kind") == "none", "successful run reported a guest fault")
+    history = record.get("fault_history")
+    require(isinstance(history, list), "fault_history missing")
+    require(history == [], "successful diagnostic run reported a fault event")
 
     for output_name in ("video", "audio"):
         output = record.get("outputs", {}).get(output_name)
@@ -267,6 +270,17 @@ class HeadlessRecordTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         record = parse_one_json(completed.stdout, "successful diagnostic")
         validate_raw_record(record, expected)
+
+        # A missing or non-list fault_history must fail the validator, so the
+        # diagnostic printer cannot be removed without breaking the gate.
+        for name, mutate in (
+            ("removed", lambda candidate: candidate.pop("fault_history", None)),
+            ("malformed", lambda candidate: candidate.__setitem__("fault_history", 42)),
+        ):
+            candidate = json.loads(json.dumps(record))
+            mutate(candidate)
+            with self.assertRaises(AssertionError, msg="fault_history " + name + " was accepted"):
+                validate_raw_record(candidate, expected)
 
         mismatch = run([
             str(self.runner), "--diagnostic", str(self.fixture), "--budget", "128",

@@ -97,6 +97,8 @@ def validate_record(record: dict, image: bytes, *, budget: int, chunk: int) -> N
             timing.get("stop_reason") == "waiting_for_interrupt", "guest_work")
     fault = record.get("fault")
     require(fault == {"kind": "none", "pc": None, "opcode": None, "address": None}, "fault_state")
+    history = record.get("fault_history")
+    require(isinstance(history, list) and history == [], "fault_history_empty")
     outputs = record.get("outputs")
     require(outputs == {
         "video": {"available": True, "raw_artifacts_emitted": False},
@@ -161,6 +163,7 @@ def validate_failure_record(record: dict, image: bytes, *, budget: int, chunk: i
     fault = record.get("fault")
     require(isinstance(fault, dict) and set(fault) == {"kind", "pc", "opcode", "address"} and
             isinstance(fault.get("kind"), str), "failure_fault_shape")
+    require(isinstance(record.get("fault_history"), list), "failure_fault_history_shape")
     require(record.get("outputs") == {
         "video": {"available": True, "raw_artifacts_emitted": False},
         "audio": {"available": False, "raw_artifacts_emitted": False},
@@ -380,7 +383,21 @@ def main() -> int:
             validate_record(record, image, budget=budget, chunk=chunk)
             runs.append({"chunk": chunk, "return_code": process["return_code"],
                          "record": record})
-        semantic_keys = ("profile", "fixture", "semantic", "time", "fault", "outputs")
+        # A missing or non-list fault_history must fail the successful-record
+        # validator, so the tracer printer cannot be removed silently.
+        for malformed in (None, 42):
+            mutated = json.loads(json.dumps(runs[0]["record"]))
+            if malformed is None:
+                del mutated["fault_history"]
+            else:
+                mutated["fault_history"] = malformed
+            try:
+                validate_record(mutated, image, budget=4096, chunk=1)
+            except ValueError:
+                pass
+            else:
+                raise ValueError("fault_history_mutation_accepted")
+        semantic_keys = ("profile", "fixture", "semantic", "time", "fault", "fault_history", "outputs")
         for field in semantic_keys:
             first = runs[0]["record"][field]
             if field == "time":
@@ -451,6 +468,10 @@ def main() -> int:
             } and fault_record["time"]["stop_reason"] == "guest_fault" and
                 fault_record["time"]["consumed"] == 1,
                 "actual_guest_fault_control_assertion")
+            require(fault_record["fault_history"] == [{
+                "tick": 0, "kind": "unknown_opcode", "stage": "fetch",
+                "pc": 0x06004000, "address": None,
+            }], "actual_guest_fault_history_control_assertion")
             recoveries.append(run_recovery(runner, args.fixture, image, "actual_guest_fault"))
 
             controls["short_budget"] = run_runner_control(
