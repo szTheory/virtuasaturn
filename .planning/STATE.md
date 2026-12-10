@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.8
 milestone_name: VDP1 command record and per-sprite priority
-current_phase: 39
-current_phase_name: Command-list control
-status: verifying
-stopped_at: Completed 39-02-PLAN.md
-last_updated: "2026-12-10T20:10:14.818Z"
+current_phase: 40
+current_phase_name: Per-sprite priority
+status: planning
+stopped_at: Phase 39 complete, ready to plan Phase 40
+last_updated: "2026-12-10T20:50:07.633Z"
 last_activity: 2026-12-10
-last_activity_desc: Phase 39 execution started
-state_head: 445a573a7e814d269fe8117f035f00d65abe047a
+last_activity_desc: Phase 39 complete, transitioned to Phase 40
+state_head: 8f05eacdec1f6bd99f9951dfcabe4021d1acbad3
 progress:
   total_phases: 5
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 6
   completed_plans: 6
-  percent: 20
+  percent: 40
 ---
 
 # Project State
@@ -28,12 +28,12 @@ See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIR
 
 ## Current Position
 
-Phase: 39 (Command-list control) — EXECUTING
-Plan: 2 of 2
-Status: Phase complete — ready for verification
-Last activity: 2026-12-10 — Phase 39 execution started
+Phase: 40 — Per-sprite priority
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-10 — Phase 39 complete, transitioned to Phase 40
 
-Progress: [██░░░░░░░░] 20%
+Progress: [████░░░░░░] 40%
 
 ## Boundaries
 
@@ -49,7 +49,7 @@ Headless-only. Native/AppKit authority was declined 2026-12-09; `appkit_host.m` 
 ## Session Continuity
 
 **Last session:** 2026-12-10T20:10:14.738Z
-**Stopped at:** Completed 39-02-PLAN.md
+**Stopped at:** Phase 39 complete, ready to plan Phase 40
 **Resume file:** None
 
 ## Deferred Items

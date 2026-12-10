@@ -23,7 +23,7 @@
 ## Phases
 
 - [x] **Phase 38: Research gate, contract truth-up and profile 9 identity** - Pin the command-record and priority facts, land the no-behavior-change contract truth-up, measure the sanitizer load sensitivity, and add profile 9 as a one-way public identity. (completed 2026-12-10)
-- [ ] **Phase 39: Command-list control** - JP next/assign/skip-next/skip-assign with validated `CMDLINK` targets, decode-time advance, distinct typed faults and one enforced bound.
+- [x] **Phase 39: Command-list control** - JP next/assign/skip-next/skip-assign with validated `CMDLINK` targets, decode-time advance, distinct typed faults and one enforced bound. (completed 2026-12-10)
 - [ ] **Phase 40: Per-sprite priority** - `SPTYPE` types 0/1, PR bits read from the sprite data, `PRISA`-`PRISD` admission and a per-pixel comparator that places sprites above and below NBG0.
 - [ ] **Phase 41: Original guest, independent oracle and mutant ladder** - An original assembly guest drives a jump/skip list and two priorities, an independent Python oracle recomputes the frames, and a copy-tree ladder falsifies each named rule.
 - [ ] **Phase 42: Proof and closure** - Final headless/sanitizer gates, preservation digests, `--frame` profile-9 admission, installed fit-or-de-scope, the qualification record and the unobserved boundary.
@@ -63,7 +63,7 @@
   3. The next command address is computed at record decode rather than at pixel finish, so a jump mid-list cannot be advanced by the flat 32-byte rule.
   4. The 4,096-fetched-word cap is the sole enforced list bound and is documented as model policy; the record counter remains reported work info, not an independent bound.
   5. Profiles 1-8 keep the flat single-list END behavior and their preservation digests.
-**Plans**: 2/2 plans executed
+**Plans**: 2/2 plans complete
 **Wave 1**
 - [x] 39-01-PLAN.md — Decode-time JP next/assign/skip-next/skip-assign with validated `CMDLINK` targets, the two appended fault kinds, and the fetch-site bounds guard
 
@@ -125,7 +125,7 @@
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 38. Research gate, contract truth-up and profile 9 identity | 4/4 | Complete    | 2026-12-10 |
-| 39. Command-list control | 2/2 | In Progress | - |
+| 39. Command-list control | 2/2 | Complete    | 2026-12-10 |
 | 40. Per-sprite priority | 0/TBD | Not started | - |
 | 41. Original guest, independent oracle and mutant ladder | 0/TBD | Not started | - |
 | 42. Proof and closure | 0/TBD | Not started | - |
