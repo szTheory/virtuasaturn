@@ -453,42 +453,42 @@ if (w->job == VS_GRAPHICS_JOB_FETCH && is_command_profile(m->profile_id)) {
 | A9 | The profile-9 machine string's "(not implemented in Phase 38)" wording is a historical statement and remains accurate; no identity change is required in Phase 39. | Docs truth-up | If the planner updates the machine string, the `command_profile_contract` identity assertion at line 111 must change too. |
 | A10 | A profile-9 drawable test record uses indexed `CMDPMOD = 0x0000` (or `0x0080` with ECD=1) and 4bpp source data, not the profile-4 `0x0028`. | Test pattern | A wrong CMDPMOD makes every drawable test record fault before the list behavior is observed. |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Invalid-link fault ordering (assign modes)**
    - What we know: The gate says jump assign "processes the current record, then jumps"; the requirement says validate before any fetch and fault without reading VRAM.
    - What's unclear: Whether "process the current record" must happen before the link fault is raised.
-   - Recommendation: Fault at decode before drawing; document it as model policy. If the Phase 41 oracle expects the current record's pixels, change to a deferred fault at pixel finish.
+   - RESOLVED: Fault at decode before drawing, adopted in Plan 39-01 Task 1 (`check_invalid_link` asserts no source read); documented as model policy in 39-01-PLAN.md `<planner_assumptions>`. If the Phase 41 oracle expects the current record's pixels, revisit as a deferred fault at pixel finish.
 
 2. **Skip-record CMD field**
    - What we know: The gate defines the JP modes and says a skip record is not processed.
    - What's unclear: Whether the low 12 `CMD` bits must be zero on a skip record.
-   - Recommendation: Require zero, consistent with the model's single admitted command; document it.
+   - RESOLVED: Require zero, consistent with the model's single admitted command; adopted in Plan 39-01 Task 2 (`check_skip_cmd_rejected`) and documented as model policy.
 
 3. **END with JP bits**
    - What we know: END is bit 15; JP is bits 14-12; the existing model admits only `0x8000`.
    - What's unclear: Whether END+JP is legal.
-   - Recommendation: Keep the exact `0x8000` admission; reject any other bit-15 word as `GRAPHICS_COMMAND`. This preserves profiles 1-8 and avoids inventing semantics.
+   - RESOLVED: Keep the exact `0x8000` admission and reject any other bit-15 word as `GRAPHICS_COMMAND`; adopted in Plan 39-01 Task 1 (END checked before JP) and Task 2 (`check_end_jp_rejected`). This preserves profiles 1-8 and avoids inventing semantics.
 
 4. **Test layout**
    - What we know: Extending keeps the 62-test headless count; a new test is a clearer owner but forces the cascade.
    - What's unclear: Which the planner prefers.
-   - Recommendation: Extend `tests/command_profile_contract.c`. If a new test is chosen, the exact cascade is: `CMakeLists.txt:795-802` (new block), `scripts/check.py:40` and `:71` (add to `REQUIRED`/`HEADLESS`), `tests/qualification_evidence_contract.py:873` (`62`→`63`) and `:1819` (`"62 tests"`→`"63 tests"`), `README.md:23` (`62`→`63`).
+   - RESOLVED: Extend `tests/command_profile_contract.c`; adopted by Plans 39-01 and 39-02, keeping the 62-test headless count. If a new test is chosen instead, the exact cascade is: `CMakeLists.txt:795-802` (new block), `scripts/check.py:40` and `:71` (add to `REQUIRED`/`HEADLESS`), `tests/qualification_evidence_contract.py:873` (`62`→`63`) and `:1819` (`"62 tests"`→`"63 tests"`), `README.md:23` (`62`→`63`).
 
 5. **Sequential overflow fault kind**
    - What we know: `0x7FFE0 + 0x20 = 0x80000` would read outside `vdp1_vram`.
    - What's unclear: Whether this is a "link target" fault or a range fault.
-   - Recommendation: `LINK_TARGET`; the next address is invalid and no fetch occurs.
+   - RESOLVED: `LINK_TARGET`; adopted in Plan 39-01 Task 1 (`check_sequential_overflow`), because the next address is invalid and no fetch occurs.
 
 6. **Profile-8 cap preservation test**
    - What we know: The existing `graphics_profile_contract` covers the profile-4 cap and `GRAPHICS_LIMIT` at `0x05C02000`.
    - What's unclear: Whether Phase 39 should add a 256-record profile-8 cap case.
-   - Recommendation: Add the cheap profile-8 admission-preservation cases (JP bit and nonzero `CMDLINK` both fault); the cap-kind gate is `is_command_profile` and is visible in code. A full profile-8 cap case is optional.
+   - RESOLVED: Add the cheap profile-8 admission-preservation cases (Plan 39-01 Task 2: JP bit and nonzero `CMDLINK` both fault) and include the profile-8 cap-kind case (Plan 39-02 Task 1: `GRAPHICS_LIMIT`, not `LIST_EXHAUSTED`); the cap-kind gate is `is_command_profile` and is visible in code.
 
 7. **Sanitizer timing**
    - What we know: The requirement is "neither fault reads outside the `vdp1_vram` array"; the sanitizer variant is the direct observation.
    - What's unclear: Whether Phase 39 runs the focused sanitizer or defers it to Phase 42.
-   - Recommendation: Run `./scripts/check.sh --headless --sanitize` after the boundary tests land if the phase gate allows; otherwise record the boundary for Phase 42.
+   - RESOLVED: Run `./scripts/check.sh --headless --sanitize` in Plan 39-02 Task 2 within the 300 s headless deadline (`HEADLESS_DEADLINE`; the 58 s canonical bound is for the non-headless run).
 
 ## Environment Availability
 
