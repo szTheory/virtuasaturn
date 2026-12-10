@@ -1023,7 +1023,7 @@ vs_status vs_instance_get_cpu_state(const vs_instance *instance, vs_cpu_state *o
 vs_status vs_instance_fault_history_get(const vs_instance *instance,
                                         vs_fault_history *out_history)
 {
-    vs_fault_history history;
+    vs_fault_history history = {0};
     uint32_t index;
 
     if (instance == NULL || out_history == NULL) return VS_INVALID_ARGUMENT;

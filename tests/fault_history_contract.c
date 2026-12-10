@@ -34,17 +34,23 @@ int main(void)
     vs_fault_history history;
     vs_fault_history sentinel;
     vs_fault_history storage;
+    vs_fault_history zero;
     vs_advance_result result;
 
-    /* Zero events before any fault, including after a load. */
+    (void)memset(&zero, 0, sizeof zero);
+
+    /* Zero events before any fault, including after a load. The whole copy is
+     * zeroed, so the unused event tail carries no indeterminate stack bytes. */
     CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD, &instance) == VS_OK);
     (void)memset(&history, 0xA5, sizeof history);
     CHECK(vs_instance_fault_history_get(instance, &history) == VS_OK);
     CHECK(history.count == 0U);
+    CHECK(memcmp(&history, &zero, sizeof history) == 0);
     CHECK(vs_instance_load_direct(instance, range_program, sizeof range_program, base, base) == VS_OK);
     (void)memset(&history, 0xA5, sizeof history);
     CHECK(vs_instance_fault_history_get(instance, &history) == VS_OK);
     CHECK(history.count == 0U);
+    CHECK(memcmp(&history, &zero, sizeof history) == 0);
 
     /* One typed DATA_RANGE event after the faulting advance. */
     CHECK(vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK);
@@ -58,6 +64,11 @@ int main(void)
     CHECK(history.events[0].pc_valid == 1U);
     CHECK(history.events[0].address == 0U);
     CHECK(history.events[0].address_valid == 1U);
+    /* Events beyond count stay zero; the getter never copies a stale tail. */
+    for (uint32_t index = 1U; index < VS_FAULT_EVENT_RING_CAPACITY; ++index) {
+        CHECK(memcmp(&history.events[index], &zero.events[index],
+                     sizeof history.events[index]) == 0);
+    }
 
     /* A refusal preserves the caller storage. */
     (void)memset(&sentinel, 0xA5, sizeof sentinel);
