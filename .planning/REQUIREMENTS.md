@@ -9,13 +9,13 @@
 ### Boundary and contract truth (BND)
 
 - [x] **BND-01**: The research gate pins `SPTYPE` types and their PR bit positions, the `PRISA`-`PRISD` register fields, the JP/`CMDLINK` semantics, and the jump-target validation rule; every remaining unknown is labelled model policy before any oracle freezes.
-- [ ] **BND-02**: The public contract truth-up lands with no behavior change: the header comments name profiles 7 and 8, the README test count matches the gate, and the qualification `--frame` profile list matches the CLI.
+- [x] **BND-02**: The public contract truth-up lands with no behavior change: the header comments name profiles 7 and 8, the README test count matches the gate, and the qualification `--frame` profile list matches the CLI.
 - [x] **BND-03**: The sanitizer load sensitivity on `original_graphics_game_contract` is measured and isolated, or recorded with an exact trigger; no bound is raised.
 - [x] **BND-04**: The same-cycle ordering contract and the open timing questions are recorded as documentation only, with no behavior change.
 
 ### Command-list control (CMD)
 
-- [ ] **CMD-01**: Profile 9 is a public enum, name and query built on profile 8; profiles 1-8 preserve behavior and digests except deliberate identity and test literals.
+- [x] **CMD-01**: Profile 9 is a public enum, name and query built on profile 8; profiles 1-8 preserve behavior and digests except deliberate identity and test literals.
 - [ ] **CMD-02**: JP next, assign, skip-next and skip-assign execute from `CMDCTRL` bits 14-12; `CMDLINK` is a VRAM address/8 on a 32-byte boundary.
 - [ ] **CMD-03**: A jump target is validated before any fetch; an invalid target and list exhaustion are distinct typed faults.
 - [ ] **CMD-04**: The 4,096-fetched-word cap is the sole enforced list bound and is documented as model policy; the next command address is computed at record decode, not at pixel finish.
@@ -62,10 +62,10 @@
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | BND-01 | Phase 38 | Complete |
-| BND-02 | Phase 38 | Pending |
+| BND-02 | Phase 38 | Complete |
 | BND-03 | Phase 38 | Complete |
 | BND-04 | Phase 38 | Complete |
-| CMD-01 | Phase 38 | Pending |
+| CMD-01 | Phase 38 | Complete |
 | CMD-02 | Phase 39 | Pending |
 | CMD-03 | Phase 39 | Pending |
 | CMD-04 | Phase 39 | Pending |

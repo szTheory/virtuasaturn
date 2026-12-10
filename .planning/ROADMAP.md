@@ -41,13 +41,13 @@
   3. The contract truth-up lands with no behavior change: the public header comments name profiles 7 and 8, the README test count matches the actual headless gate, and the qualification `--frame` profile list matches the CLI.
   4. The `original_graphics_game_contract` sanitizer load sensitivity is measured and isolated, or recorded with an exact trigger; no time, size or tick bound is raised.
   5. The same-cycle ordering contract and the open timing questions are recorded as documentation only, with no behavior change.
-**Plans**: 2/4 plans executed
+**Plans**: 3/4 plans executed
 **Wave 1**
 - [x] 38-01-PLAN.md — Freeze the BND-01 command-record and priority facts in `38-GATE.md` with labels, citations and an automated assertion
 - [x] 38-02-PLAN.md — Measure the sanitizer load sensitivity and record the docs-only same-cycle ordering contract
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 38-03-PLAN.md — Land profile 9 as an append-only enum, name and query with the registered contract test and count cascade
+- [x] 38-03-PLAN.md — Land profile 9 as an append-only enum, name and query with the registered contract test and count cascade
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 38-04-PLAN.md — Land the comments/docs contract truth-up with no behavior change and add truth-up assertions
@@ -119,7 +119,7 @@
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 38. Research gate, contract truth-up and profile 9 identity | 2/4 | In Progress | - |
+| 38. Research gate, contract truth-up and profile 9 identity | 3/4 | In Progress | - |
 | 39. Command-list control | 0/TBD | Not started | - |
 | 40. Per-sprite priority | 0/TBD | Not started | - |
 | 41. Original guest, independent oracle and mutant ladder | 0/TBD | Not started | - |
