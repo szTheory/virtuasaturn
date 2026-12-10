@@ -84,12 +84,18 @@ def convert(capture, out):
             pass
         raise
 
-    digest = hashlib.sha256(HEADER + bytes(payload)).hexdigest()
+    # Report the artifact actually on disk, not the intended bytes: a write or
+    # replace anomaly that still reaches here must not print a passing digest
+    # and size for a file that does not match them.
+    with out_resolved.open("rb") as handle:
+        written = handle.read(TOTAL_BYTES + 1)
+    require(len(written) == TOTAL_BYTES, "out_size")
+    digest = hashlib.sha256(written).hexdigest()
     record = {
         "status": "pass",
         "capture": str(capture_resolved),
         "out": str(out_resolved),
-        "bytes": TOTAL_BYTES,
+        "bytes": len(written),
         "sha256": digest,
     }
     print(json.dumps(record, sort_keys=True))
