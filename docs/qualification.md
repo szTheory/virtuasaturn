@@ -2381,7 +2381,7 @@ The v1.7 determinism floor adds a two-process replay with a one-byte mutation tw
 no-mutable-globals lint, an irregular-partition check on the tile path, a versioned time
 model, and a bounded fault stage/event ring. All evidence is headless and non-canonical.
 
-- Headless count: 55. `determinism_replay` runs the tile, audio and interrupt public
+- Headless count: 56. `determinism_replay` runs the tile, audio and interrupt public
   contracts twice in fresh processes and requires byte-identical stdout plus identical
   frame, PCM, CPU and interrupt digests; a one-byte mutation twin is rejected by the same
   comparison. `core_determinism_lint` fails on any writable file-scope data symbol in the
@@ -2399,6 +2399,12 @@ model, and a bounded fault stage/event ring. All evidence is headless and non-ca
 - Time model: `VS_TIME_MODEL_VERSION` is 1 and every graphics, raster and audio profile
   query reports it. The per-profile tick-to-frame table is published in
   [api-contract.md](api-contract.md).
+- Process brakes: `verification_fingerprint.py` excludes planning prose from
+  `covered_digest` and keeps a separate `plan_digest`; `bookkeeping_ratio.py` measures
+  the milestone-wide ratio from `3d67d1c` against the 45% milestone-close rule; the
+  gate record carries `invocation_id`, `commit_sha` and `VS_CHECK_RUN_ID`; retries are
+  diagnosis-bounded. The measurements are recorded in
+  [32-PROCESS-BRAKES.md](../.planning/phases/32-boundary-process-brakes-and-determinism-floor/32-PROCESS-BRAKES.md).
 - Bounds: no time, size or tick bound is raised; each new test carries its own CTest
   timeout.
 - Unobserved: native/AppKit behavior, Saturn hardware timing, retail/firmware/disc boot,

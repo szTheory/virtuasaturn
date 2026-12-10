@@ -37,7 +37,8 @@ REQUIRED.update({"profile6_contract","cpu_classification_sweep","sh2_decode_orac
           "scu_raster_contract","profile6_interrupt_guest","profile6_mutant_contract",
           "tile_profile_cram_contract","tile_plane_contract","original_tile_game_contract",
           "tile_oracle_self_check","tile_mutant_contract","determinism_replay",
-          "core_determinism_lint","fault_history_contract","launch_guard_self_test"})
+          "core_determinism_lint","fault_history_contract","launch_guard_self_test",
+          "process_brakes_contract"})
 APPKIT_TESTS=frozenset(("appkit_background_smoke","appkit_audio_smoke"))
 if platform.system()=="Darwin":
     REQUIRED.update(APPKIT_TESTS)
@@ -64,7 +65,7 @@ HEADLESS={"headless_interaction_record","lifecycle_headless","headless_diagnosti
     "profile6_interrupt_guest","profile6_mutant_contract","tile_profile_cram_contract",
     "tile_plane_contract","original_tile_game_contract","tile_oracle_self_check",
     "tile_mutant_contract","determinism_replay","core_determinism_lint",
-    "fault_history_contract","launch_guard_self_test"}
+    "fault_history_contract","launch_guard_self_test","process_brakes_contract"}
 # Overall bounds in seconds. The canonical bound is unchanged; the headless bound is new and sits under
 # the 600 s GSD gate (D-18). Per-test CTest timeouts are unchanged.
 CANONICAL_DEADLINE=58
@@ -208,9 +209,14 @@ def headless_ctest_argv(ctest,build,names=None):
     names=sorted(HEADLESS if names is None else names)
     return [ctest,"--test-dir",str(build),"-R","^("+"|".join(names)+")$","--fixture-exclude-any",".*"]
 
-def headless_run_argv(ctest,build,load,cpu_count,junit):
-    return headless_ctest_argv(ctest,build)+["-j",str(parallel_level(True,load,cpu_count)),
+def headless_run_argv(ctest,build,load,cpu_count,junit,run_id=None):
+    argv=headless_ctest_argv(ctest,build)+["-j",str(parallel_level(True,load,cpu_count)),
         "--output-on-failure","--no-tests=error","--output-junit",str(junit)]
+    if run_id is not None:
+        # The canonical mode exports VS_CHECK_RUN_ID the same way; the headless children
+        # record the opaque invocation without a shell.
+        argv=["cmake","-E","env","VS_CHECK_RUN_ID="+run_id]+argv
+    return argv
 
 def check_headless_selection(registry,headless=None):
     """The filtered `ctest --show-only=json-v1` registry holds exactly the HEADLESS tests, with no fixture
@@ -366,6 +372,11 @@ def main():
         junit.unlink(missing_ok=True) # No stale report may count as this invocation.
         invocation=uuid.uuid4().hex
         report["invocation_id"]=invocation
+        # One bounded identity call: the gate record names the exact source commit.
+        commit=collect(["git","rev-parse","HEAD"],deadline=5)
+        require(commit["reaped"] and not commit["timed_out"] and not commit["error"] and
+                commit["return_code"]==0,"commit_sha")
+        report["commit_sha"]=commit["stdout"].decode("ascii").strip()
         if headless:
             # The registry must hold exactly the classified tests, and the one -R argument that lists
             # the selection is the one that runs it (D-06).
@@ -378,7 +389,8 @@ def main():
             load_before=load_average()
             parallel=parallel_level(True,load_before,cpu_count)
             try:
-                result=run("ctest",headless_run_argv("ctest",build,load_before,cpu_count,junit),success=False)
+                result=run("ctest",headless_run_argv("ctest",build,load_before,cpu_count,junit,
+                    run_id=invocation),success=False)
             finally:
                 load_after=load_average()
         else:

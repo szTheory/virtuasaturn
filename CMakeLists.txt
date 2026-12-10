@@ -898,6 +898,14 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py")
     set_tests_properties(launch_guard_self_test PROPERTIES TIMEOUT 10)
 
+    # Phase 32 process-brake contract: the short STATE digest and archive link, the
+    # planning-prose digest exclusion and bookkeeping measurement (through their
+    # self-tests), the diagnosis-bounded retry policy and the gate run identity.
+    # Registered with no UNIX or TARGET guard; it writes only under its own temp dirs.
+    add_test(NAME process_brakes_contract COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/process_brakes_contract.py")
+    set_tests_properties(process_brakes_contract PROPERTIES TIMEOUT 10)
+
     # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report
     # in a test's output fails the test whatever its exit code. Patterns match report lines only, never this text.
     get_directory_property(VS_ALL_TESTS TESTS)

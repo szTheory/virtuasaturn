@@ -330,6 +330,23 @@ paid services and releases remain governed by the explicit stops below.
   authority allow it. GSD milestone numbers and software versions are
   separate.
 
+## Process brakes
+
+These brakes are adopted so later phases do not re-litigate evidence scope or retry
+blindly. They are recorded in the phase's
+[process-brakes measurement](phases/32-boundary-process-brakes-and-determinism-floor/32-PROCESS-BRAKES.md).
+
+- **Diagnosis-bounded retries.** A retry is authorized only after a diagnosis names the failure cause.
+  The numeric repair budget is a hard ceiling and never the stop rule; a retry that has no named
+  cause is not authorized even when budget remains.
+- **Gate identity.** Gate records carry an opaque run UUID (`invocation_id`), the commit
+  SHA the gate ran against, and the measured elapsed time. The same opaque ID is passed
+  to headless children as `VS_CHECK_RUN_ID` so an evidence record identifies its exact
+  invocation.
+- **Evidence scope.** The project verification digest excludes planning prose and keeps a
+  separate immutable plan digest. STATE stays a short digest with its history archived;
+  bookkeeping is measured against the 45% milestone-close rule.
+
 ## Explicit owner stops
 
 - Protected firmware/boot ROMs, commercial discs/tracks, saves, cartridge
