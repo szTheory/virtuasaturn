@@ -240,6 +240,14 @@ def run_all(args):
                 alias_failure["detail"] == "output_aliases_image", "alias_refused")
         require(alias_image.read_bytes() == original, "alias_preserved")
 
+        # Colliding output paths are refused before any read or write.
+        collision = run_failure([args.runner, "--frame", str(args.audio_fixture),
+                                 "--profile", "5", "--ticks", "0",
+                                 "--out", str(temporary / "same"),
+                                 "--wav", str(temporary / "same")])
+        require(collision["status"] == "fail" and
+                collision["detail"] == "output_collision", "output_collision")
+
         for artifact in (ppm_path, sidecar_path, wav_path):
             check_artifact(artifact, work_root, root)
     finally:

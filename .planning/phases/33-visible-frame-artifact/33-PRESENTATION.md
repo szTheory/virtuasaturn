@@ -49,7 +49,9 @@ build/headless/virtuasaturn-headless --frame IMAGE --profile 5 --ticks 5242880 \
   `rgb555_to_8bit=bit_replication` and the rule string.
 - The artifact stays under `build/`, is not installed or committed, is git-ignored
   and untracked, and makes no release claim. The sidecar records
-  `presentation_only=true` and `release_claim=false`.
+  `presentation_only=true` and `release_claim=false`. The CLI refuses output
+  paths that alias the input image or each other; the registered harness
+  enforces the build-tree confinement, git-ignored and untracked assertions.
 
 ## Controls
 

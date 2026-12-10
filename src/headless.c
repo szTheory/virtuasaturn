@@ -1531,8 +1531,17 @@ static int frame_main(const char *path, int argc, char **argv)
     /* Refuse an output that names the input image: the read is about to
      * succeed, and a later cleanup must never be able to delete the input. */
     if ((saw_out != 0 && frame_paths_equal(out_path, path)) ||
+        (saw_out != 0 && frame_paths_equal(sidecar_path, path)) ||
         (saw_wav != 0 && frame_paths_equal(wav_path, path))) {
         detail = "output_aliases_image";
+        goto cleanup;
+    }
+    /* Refuse colliding outputs: the later write would silently overwrite the
+     * earlier artifact while the JSON record claimed both. */
+    if (saw_out != 0 && saw_wav != 0 &&
+        (frame_paths_equal(out_path, wav_path) ||
+         frame_paths_equal(sidecar_path, wav_path))) {
+        detail = "output_collision";
         goto cleanup;
     }
 

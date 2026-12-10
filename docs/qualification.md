@@ -2442,6 +2442,8 @@ non-canonical.
 - Claim: the artifact is presentation, not correctness. It is build-local, is
   not installed or committed, and makes no release claim. The sidecar records
   `presentation_only=true` and `release_claim=false`, and the harness requires
-  every artifact to be under the build tree, git-ignored and untracked.
+  every artifact to be under the build tree, git-ignored and untracked. The CLI
+  refuses output paths that alias the input image or each other; confinement
+  itself remains harness-enforced.
 - Unobserved: native/AppKit behavior, Saturn hardware timing, retail, firmware
   and disc boot, other hosts and other host loads.
