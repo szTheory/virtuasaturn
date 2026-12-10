@@ -53,6 +53,22 @@ typedef ssize_t vs_input_read_result;
 #define TRACER_DEFAULT_CHUNK UINT64_C(8)
 #define TRACER_EXPECTED_DISPATCHES UINT64_C(94)
 
+/* Phase 33 build-tree frame artifact. The RGB555 frame is the published
+ * vs_instance_copy_video_frame payload; the PPM P6 pixel payload is exactly
+ * 320*224*3 bytes and the ASCII header is separately bounded. */
+#define FRAME_WIDTH UINT32_C(320)
+#define FRAME_HEIGHT UINT32_C(224)
+#define FRAME_ROW_BYTES ((size_t)640)
+#define FRAME_BYTES (FRAME_ROW_BYTES * (size_t)FRAME_HEIGHT)
+#define FRAME_PIXEL_PAYLOAD_BYTES ((size_t)FRAME_WIDTH * (size_t)FRAME_HEIGHT * 3U)
+#define FRAME_PPM_HEADER "P6\n320 224\n255\n"
+#define FRAME_PPM_HEADER_BYTES ((size_t)15)
+#define FRAME_PPM_TOTAL_BYTES (FRAME_PPM_HEADER_BYTES + FRAME_PIXEL_PAYLOAD_BYTES)
+#define FRAME_SIDECAR_CAPACITY ((size_t)4096)
+#define FRAME_SIDECAR_PATH_CAPACITY ((size_t)4096)
+#define FRAME_DEFAULT_TICKS UINT64_C(1048576)
+#define FRAME_MAX_TICKS UINT64_C(2097152)
+
 typedef struct {
     uint32_t address;
     const char *name;
@@ -1123,6 +1139,290 @@ cleanup:
     return result_code;
 }
 
+static void frame_usage(void)
+{
+    (void)fprintf(stderr,
+                  "usage: virtuasaturn-headless --frame IMAGE [--profile 6|7] [--ticks 0..2097152 for profile 6/7; profile 5 uses 0..8388608] --out PPM\n");
+}
+
+/* Convert the published 143,360-byte big-endian RGB555 frame to 215,040 PPM
+ * RGB24 bytes under the pinned bit-replication rule. Bit 15 is clear and the
+ * fields are B[14:10], G[9:5], R[4:0]; each channel is (c5 << 3) | (c5 >> 2). */
+static void frame_rgb555_to_rgb24(const uint8_t *rgb555, uint8_t *rgb24)
+{
+    size_t pixel;
+
+    for (pixel = 0; pixel < (size_t)FRAME_WIDTH * (size_t)FRAME_HEIGHT; ++pixel) {
+        const unsigned word = ((unsigned)rgb555[pixel * 2U] << 8U) |
+                              (unsigned)rgb555[pixel * 2U + 1U];
+        const unsigned r5 = word & 0x1fU;
+        const unsigned g5 = (word >> 5U) & 0x1fU;
+        const unsigned b5 = (word >> 10U) & 0x1fU;
+        rgb24[pixel * 3U] = (uint8_t)((r5 << 3U) | (r5 >> 2U));
+        rgb24[pixel * 3U + 1U] = (uint8_t)((g5 << 3U) | (g5 >> 2U));
+        rgb24[pixel * 3U + 2U] = (uint8_t)((b5 << 3U) | (b5 >> 2U));
+    }
+}
+
+static int write_frame_ppm(const char *path, const uint8_t *payload)
+{
+    FILE *file = fopen(path, "wb");
+    int ok;
+
+    if (file == NULL) {
+        (void)fprintf(stderr, "virtuasaturn-headless: could not open frame output\n");
+        return 0;
+    }
+    ok = fwrite(FRAME_PPM_HEADER, 1, FRAME_PPM_HEADER_BYTES, file) == FRAME_PPM_HEADER_BYTES &&
+         fwrite(payload, 1, FRAME_PIXEL_PAYLOAD_BYTES, file) == FRAME_PIXEL_PAYLOAD_BYTES;
+    if (fclose(file) != 0) {
+        ok = 0;
+    }
+    if (ok == 0) {
+        (void)fprintf(stderr, "virtuasaturn-headless: failed while writing frame output\n");
+        (void)remove(path);
+    }
+    return ok;
+}
+
+static int write_frame_sidecar(const char *path, const char *text, size_t length)
+{
+    FILE *file = fopen(path, "wb");
+    int ok;
+
+    if (file == NULL) {
+        (void)fprintf(stderr, "virtuasaturn-headless: could not open frame sidecar\n");
+        return 0;
+    }
+    ok = fwrite(text, 1, length, file) == length;
+    if (fclose(file) != 0) {
+        ok = 0;
+    }
+    if (ok == 0) {
+        (void)fprintf(stderr, "virtuasaturn-headless: failed while writing frame sidecar\n");
+        (void)remove(path);
+    }
+    return ok;
+}
+
+static int frame_main(const char *path, int argc, char **argv)
+{
+    uint8_t image[VS_DIRECT_LOAD_IMAGE_CAPACITY];
+    size_t image_size = 0;
+    uint8_t rgb555[FRAME_BYTES];
+    uint8_t ppm_payload[FRAME_PIXEL_PAYLOAD_BYTES];
+    char sidecar_path[FRAME_SIDECAR_PATH_CAPACITY];
+    char sidecar[FRAME_SIDECAR_CAPACITY];
+    char detail_buffer[48];
+    vs_instance *instance = NULL;
+    vs_profile_info profile;
+    vs_video_capability_info video;
+    vs_advance_result last_result;
+    vs_video_frame_info frame_info;
+    uint64_t ticks = FRAME_DEFAULT_TICKS;
+    uint64_t consumed_ticks = 0;
+    uint64_t observed_tick = 0;
+    uint32_t profile_id = UINT32_C(7);
+    const char *out_path = NULL;
+    const char *detail = NULL;
+    int saw_profile = 0;
+    int saw_ticks = 0;
+    int saw_out = 0;
+    int have_frame = 0;
+    int sidecar_length;
+    int index;
+    vs_status status;
+
+    memset(&last_result, 0, sizeof last_result);
+    memset(&frame_info, 0, sizeof frame_info);
+    last_result.stop_reason = VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
+
+    for (index = 0; index < argc; ++index) {
+        if (strcmp(argv[index], "--profile") == 0) {
+            uint64_t parsed;
+            if (saw_profile != 0 || index + 1 >= argc ||
+                !parse_unsigned(argv[index + 1], UINT32_MAX, &parsed) ||
+                (parsed != 6U && parsed != 7U)) {
+                frame_usage();
+                return 2;
+            }
+            profile_id = (uint32_t)parsed;
+            saw_profile = 1;
+            ++index;
+        } else if (strcmp(argv[index], "--ticks") == 0) {
+            uint64_t parsed;
+            if (saw_ticks != 0 || index + 1 >= argc ||
+                !parse_unsigned(argv[index + 1], FRAME_MAX_TICKS, &parsed)) {
+                frame_usage();
+                return 2;
+            }
+            ticks = parsed;
+            saw_ticks = 1;
+            ++index;
+        } else if (strcmp(argv[index], "--out") == 0) {
+            if (saw_out != 0 || index + 1 >= argc || argv[index + 1][0] == '\0') {
+                frame_usage();
+                return 2;
+            }
+            out_path = argv[index + 1];
+            saw_out = 1;
+            ++index;
+        } else {
+            frame_usage();
+            return 2;
+        }
+    }
+    if (saw_out == 0) {
+        frame_usage();
+        return 2;
+    }
+    sidecar_length = snprintf(sidecar_path, sizeof sidecar_path, "%s.json", out_path);
+    if (sidecar_length < 0 || (size_t)sidecar_length >= sizeof sidecar_path) {
+        (void)fprintf(stderr, "virtuasaturn-headless: frame sidecar path is too long\n");
+        (void)printf("{\"status\":\"fail\",\"detail\":\"path_too_long\"}\n");
+        return 1;
+    }
+
+    if (!read_bounded_regular_image(path, image, VS_DIRECT_LOAD_IMAGE_CAPACITY, &image_size)) {
+        detail = "image";
+        goto cleanup;
+    }
+    status = vs_profile_get((vs_profile_id)profile_id, &profile);
+    if (status != VS_OK) {
+        detail = "profile_query";
+        (void)fail("frame profile query", status);
+        goto cleanup;
+    }
+    status = vs_video_capability((vs_profile_id)profile_id, &video);
+    if (status != VS_OK) {
+        detail = "video_capability";
+        (void)fail("frame video capability query", status);
+        goto cleanup;
+    }
+    if (video.available == 0 || video.format != VS_VIDEO_FORMAT_RGB555_BE) {
+        (void)fprintf(stderr, "virtuasaturn-headless: frame video capability is unavailable\n");
+        detail = "video_unavailable";
+        goto cleanup;
+    }
+    status = vs_instance_create((vs_profile_id)profile_id, &instance);
+    if (status != VS_OK || instance == NULL) {
+        detail = "create";
+        (void)fail("create frame instance", status);
+        goto cleanup;
+    }
+    status = vs_instance_load_direct(instance, image, image_size,
+                                     VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                     VS_DIRECT_LOAD_DEFAULT_ADDRESS);
+    if (status != VS_OK) {
+        detail = "load";
+        (void)fail("load frame image", status);
+        goto cleanup;
+    }
+
+    while (consumed_ticks < ticks && have_frame == 0) {
+        const uint64_t remaining = ticks - consumed_ticks;
+        const uint64_t request = remaining < VS_DIRECT_LOAD_TICKS_PER_CALL ?
+            remaining : VS_DIRECT_LOAD_TICKS_PER_CALL;
+        vs_status copy_status;
+
+        status = vs_instance_advance(instance, request, &last_result);
+        if (status != VS_OK) {
+            (void)snprintf(detail_buffer, sizeof detail_buffer, "advance_status_%d", (int)status);
+            detail = detail_buffer;
+            (void)fail("advance frame guest", status);
+            goto cleanup;
+        }
+        consumed_ticks += last_result.consumed_ticks;
+        if (last_result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT) {
+            (void)fprintf(stderr,
+                          "virtuasaturn-headless: frame guest fault kind=%s pc=%08x tick=%" PRIu64 "\n",
+                          fault_kind_name(last_result.fault_kind),
+                          (unsigned)last_result.fault_pc,
+                          last_result.total_ticks);
+            detail = "guest_fault";
+            goto cleanup;
+        }
+        copy_status = vs_instance_copy_video_frame(instance, rgb555, sizeof rgb555, &frame_info);
+        if (copy_status == VS_OK) {
+            observed_tick = last_result.total_ticks;
+            have_frame = 1;
+            break;
+        }
+        if (copy_status != VS_NOT_READY) {
+            (void)snprintf(detail_buffer, sizeof detail_buffer, "copy_status_%d", (int)copy_status);
+            detail = detail_buffer;
+            (void)fail("copy frame", copy_status);
+            goto cleanup;
+        }
+        if (last_result.consumed_ticks == 0) {
+            detail = "no_progress";
+            goto cleanup;
+        }
+    }
+    if (have_frame == 0) {
+        detail = "frame_unavailable";
+        goto cleanup;
+    }
+
+    frame_rgb555_to_rgb24(rgb555, ppm_payload);
+    if (!write_frame_ppm(out_path, ppm_payload)) {
+        detail = "ppm_write";
+        goto cleanup;
+    }
+    sidecar_length = snprintf(sidecar, sizeof sidecar,
+        "{\"schema_version\":1,\"profile\":%u,\"tick\":%" PRIu64 ",\"frame_id\":%" PRIu64
+        ",\"width\":%u,\"height\":%u,\"stride\":%u,\"format\":\"P6\","
+        "\"pixel_payload_bytes\":%zu,\"total_bytes\":%zu,"
+        "\"rgb555_to_8bit\":\"bit_replication\","
+        "\"rgb555_to_8bit_rule\":\"r8=(r5<<3)|(r5>>2); g8=(g5<<3)|(g5>>2); b8=(b5<<3)|(b5>>2)\","
+        "\"presentation_only\":true,\"release_claim\":false}\n",
+        (unsigned)profile_id, observed_tick, frame_info.frame_id,
+        (unsigned)frame_info.width, (unsigned)frame_info.height,
+        (unsigned)frame_info.row_stride_bytes,
+        FRAME_PIXEL_PAYLOAD_BYTES, FRAME_PPM_TOTAL_BYTES);
+    if (sidecar_length < 0 || (size_t)sidecar_length >= sizeof sidecar) {
+        (void)fprintf(stderr, "virtuasaturn-headless: frame sidecar exceeds its bound\n");
+        detail = "sidecar_too_large";
+        goto cleanup;
+    }
+    if (!write_frame_sidecar(sidecar_path, sidecar, (size_t)sidecar_length)) {
+        detail = "sidecar_write";
+        goto cleanup;
+    }
+
+    if (instance != NULL) {
+        status = vs_instance_destroy(&instance);
+        if (status != VS_OK) {
+            detail = "destroy";
+            (void)fail("destroy frame instance", status);
+            goto cleanup;
+        }
+    }
+    (void)printf("{\"status\":\"pass\",\"profile\":%u,\"tick\":%" PRIu64 ",\"frame_id\":%" PRIu64
+                 ",\"width\":%u,\"height\":%u,\"stride\":%u,\"format\":\"P6\","
+                 "\"pixel_payload_bytes\":%zu,\"total_bytes\":%zu,\"out\":",
+                 (unsigned)profile_id, observed_tick, frame_info.frame_id,
+                 (unsigned)frame_info.width, (unsigned)frame_info.height,
+                 (unsigned)frame_info.row_stride_bytes,
+                 FRAME_PIXEL_PAYLOAD_BYTES, FRAME_PPM_TOTAL_BYTES);
+    print_json_string(out_path);
+    (void)fputs(",\"sidecar\":", stdout);
+    print_json_string(sidecar_path);
+    (void)fputs("}\n", stdout);
+    return fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
+
+cleanup:
+    if (instance != NULL) {
+        (void)vs_instance_destroy(&instance);
+    }
+    (void)printf("{\"status\":\"fail\",\"detail\":");
+    print_json_string(detail != NULL ? detail : "internal");
+    (void)fputs("}\n", stdout);
+    (void)remove(out_path);
+    (void)remove(sidecar_path);
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 1) {
@@ -1134,8 +1434,11 @@ int main(int argc, char **argv)
     if (argc >= 3 && strcmp(argv[1], "--tracer") == 0) {
         return tracer_main(argv[2], argc - 3, argv + 3);
     }
+    if (argc >= 3 && strcmp(argv[1], "--frame") == 0) {
+        return frame_main(argv[2], argc - 3, argv + 3);
+    }
     if (argc < 3 || strcmp(argv[1], "--diagnostic") != 0) {
-        (void)fprintf(stderr, "usage: virtuasaturn-headless [--diagnostic IMAGE [--budget 0..128] [--expect-override ADDRESS VALUE] | --interaction IMAGE | --tracer IMAGE [--budget 0..4096] [--chunk 1..4096] [--expect-override ADDRESS VALUE]]\n");
+        (void)fprintf(stderr, "usage: virtuasaturn-headless [--diagnostic IMAGE [--budget 0..128] [--expect-override ADDRESS VALUE] | --interaction IMAGE | --tracer IMAGE [--budget 0..4096] [--chunk 1..4096] [--expect-override ADDRESS VALUE] | --frame IMAGE [--profile 6|7] [--ticks 0..2097152 for profile 6/7; profile 5 uses 0..8388608] --out PPM]\n");
         return 2;
     }
     return diagnostic_main(argv[2], argc - 3, argv + 3);
