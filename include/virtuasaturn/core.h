@@ -237,9 +237,9 @@ typedef enum {
     /* Provisional: built on profile 7; adds 4bpp indexed colour-bank sprites.
      * Hardware timing is unavailable and the hardware is unqualified. */
     VS_PROFILE_DIRECT_LOAD_SH2_INDEXED = 8,
-    /* Provisional: built on profile 8; adds the VDP1 command-record control seam
-     * and per-sprite priority. Hardware timing is unavailable and the hardware
-     * is unqualified. */
+    /* Provisional: built on profile 8; declares the Phase 39-40 VDP1 command-record
+     * control and per-sprite priority target contract (not implemented in Phase 38).
+     * Hardware timing is unavailable and the hardware is unqualified. */
     VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY = 9
 } vs_profile_id;
 
@@ -505,8 +505,9 @@ vs_status vs_vdp1_sprite_profile_get(vs_profile_id profile_id,
  * implemented in this phase; the inherited profile-8 surface facts are the
  * profile-8 values profile 9 builds on. */
 typedef struct {
-    /* Command-record control, pinned by 38-GATE.md. */
-    uint32_t command_list_available;     /* 1 */
+    /* Command-record control, pinned by 38-GATE.md. Each field is a target
+     * marker: the value declares the Phase 39-40 contract, not Phase 38 behavior. */
+    uint32_t command_list_available;     /* 1, target marker */
     uint32_t jp_next;                    /* 1 */
     uint32_t jp_assign;                  /* 1 */
     uint32_t jp_skip_next;               /* 1 */

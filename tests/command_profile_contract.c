@@ -100,6 +100,9 @@ static int check_identity(void)
     CHECK(vs_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY, &p9) == VS_OK);
     CHECK(p9.name != NULL && strcmp(p9.name, "direct-load-sh2-command-priority-provisional") == 0);
     CHECK(p9.machine != NULL && strstr(p9.machine, "built on profile 8") != NULL);
+    /* The machine string must present the command-record and priority fields as
+     * the Phase 39-40 target contract, not as Phase 38 behavior. */
+    CHECK(p9.machine != NULL && strstr(p9.machine, "not implemented in Phase 38") != NULL);
     CHECK(!p9.retail_ipl_available && !p9.firmware_boot_available && !p9.disc_boot_available);
 
     /* The profile-8 sprite query stays exact-equality 8. */

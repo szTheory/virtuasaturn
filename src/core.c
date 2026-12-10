@@ -717,7 +717,8 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
         out_info->machine = profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ?
             "Sega Saturn target; provisional master SH-2 profile built on profile 8; graphics, no audio; "
             "interrupts available; colour RAM and the tile plane render available; 4bpp indexed colour-bank "
-            "sprites; VDP1 command-record control and per-sprite priority; hardware timing unavailable; "
+            "sprites; declares the Phase 39-40 VDP1 command-record control and per-sprite priority "
+            "target contract (not implemented in Phase 38); hardware timing unavailable; "
             "hardware unqualified" :
             profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ?
             "Sega Saturn target; provisional master SH-2 profile built on profile 7; graphics, no audio; "
