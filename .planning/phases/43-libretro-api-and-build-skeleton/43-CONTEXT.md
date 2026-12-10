@@ -15,7 +15,7 @@ Produce a loadable Linux x86_64 `virtuasaturn_libretro.so` that exports all 25 l
 
 ### Core ABI and metadata
 - Implement all 25 libretro exports; optional behavior is honest and trivial: `retro_serialize_size` returns 0, serialize/unserialize return false, memory data/size return NULL/0, cheats are no-ops. `retro_load_game` validates and stores a `.vsimg` (full profile-5 load lands in Phase 44). — **Reversibility:** reversible — new wrapper code.
-- `retro_get_system_info` reports name `VirtuaSaturn`, version `0.1.0`, extension `vsimg`, `need_fullpath=true`, `block_extract=false`; `retro_get_system_av_info` reports 320x224, RGB565, and the model-derived frame rate. — **Reversibility:** reversible — metadata.
+- `retro_get_system_info` reports name `VirtuaSaturn`, version `0.1.0`, extension `vsimg`, `need_fullpath=false` (the frontend loads the small image into memory), `block_extract=false`; `retro_get_system_av_info` reports 320x224, RGB565, and the model-derived frame rate. — **Reversibility:** reversible — metadata.
 - `retro_set_environment` negotiates `RETRO_ENVIRONMENT_SET_PIXEL_FORMAT` (RGB565) and `SET_INPUT_DESCRIPTORS` (one digital Saturn pad). — **Reversibility:** reversible — wrapper.
 
 ### Vendoring and build
