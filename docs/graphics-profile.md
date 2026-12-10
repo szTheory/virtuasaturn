@@ -331,14 +331,14 @@ built on profile 7; it has no separate implementation of the inherited paths.
 | VDP2 register masks | accept the profile-8 tuple and the tile-only offsets through the inherited profile-7 mask |
 | composition tuple | admits `SPCTL=0x0000` for profile 8; profiles 1-7 keep `SPCTL=0x0020` |
 | trigger latch | uses `is_tile_profile`, so the tile plane is trigger-latched at `FBCR=3` for profile 8 as for profile 7 |
-| compositor | decodes the raw colour-bank word through CRAM and masks the internal tile marker (34-03) |
-| command admission | admits `CMDPMOD` mode 0 and `CMDCOLR` for profile 8, refusing other modes, SPD=1 and reserved bits (34-03) |
-| read/write loop | decodes 4bpp source pixels for profile 8 with the `width*height/2` span (34-03) |
+| compositor | decodes the raw colour-bank word through CRAM and masks the internal tile marker (landed in 34-03) |
+| command admission | admits `CMDPMOD` mode 0 and `CMDCOLR` for profile 8, refusing other modes, SPD=1 and reserved bits (landed in 34-03) |
+| read/write loop | decodes 4bpp source pixels for profile 8 with the `width*height/2` span (landed in 34-03) |
 
 Every predicate above returns the same value for profiles 1-7 as before Plan
 34-02, so profiles 1-7 paths are unchanged, and the profile-6 and profile-7 name
 and machine strings are unchanged. The public API contract rows and the
-process-brakes checks are finalized in Plan 34-03 after the draw lands.
+process-brakes checks were finalized in Plan 34-03.
 
 ## Executable preservation map
 
