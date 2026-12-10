@@ -1347,7 +1347,10 @@ static int write_frame_wav(const char *path, const uint8_t *pcm, size_t pcm_byte
 
 static int frame_main(const char *path, int argc, char **argv)
 {
-    uint8_t image[VS_DIRECT_LOAD_IMAGE_CAPACITY];
+    /* read_bounded_regular_image requests image_capacity + 1 bytes so it can
+     * detect an oversize file; match the tracer's allocation so the read loop
+     * can never write past the array on a growing or size-misreporting file. */
+    uint8_t image[VS_DIRECT_LOAD_IMAGE_CAPACITY + 1U];
     size_t image_size = 0;
     uint8_t rgb555[FRAME_BYTES];
     uint8_t ppm_payload[FRAME_PIXEL_PAYLOAD_BYTES];
