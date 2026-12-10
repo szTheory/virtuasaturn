@@ -2315,9 +2315,9 @@ the digest list.
 - Preservation: `git status --porcelain` was empty at the frozen HEAD and
   after the docs-only record commit; no tracked file changed between the gate
   run and the recorded digests.
-- Docs-only delta commit: recorded in the follow-up digest line; it changes
-  only `docs/qualification.md` and `.planning/ROADMAP.md` and its parent is the
-  frozen HEAD above.
+- Docs-only delta commit: `b95cc5f88b32e11d22ceddd3d6a89301c05003c4` — it
+  changes only `docs/qualification.md` and `.planning/ROADMAP.md` and its
+  parent is the frozen HEAD above.
 
 No time, size or tick-cap bound was raised. The 300 s headless deadline, the
 58 s canonical deadline, the 40 s installed internal deadline, the 45 s
