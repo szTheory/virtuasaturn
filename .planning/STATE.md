@@ -5,16 +5,16 @@ milestone_name: VDP1 command record and per-sprite priority
 current_phase: 38
 current_phase_name: Research gate, contract truth-up and profile 9 identity
 status: executing
-stopped_at: v1.8 roadmap created; Phase 38 ready to plan
-last_updated: "2026-12-10T17:42:12.937Z"
+stopped_at: Completed 38-01-PLAN.md
+last_updated: "2026-12-10T17:48:46.104Z"
 last_activity: 2026-12-10
-last_activity_desc: v1.8 roadmap created (5 phases, 16/16 requirements mapped)
-state_head: d244a4c457479e1e8d27f1125240e5e0f7f6f8b0
+last_activity_desc: Phase 38 execution started
+state_head: 6d97dcb09c43a158c5f9c95581514f4762a17bea
 progress:
   total_phases: 5
   completed_phases: 0
   total_plans: 4
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -25,14 +25,14 @@ progress:
 See [PROJECT.md](PROJECT.md) (updated 2026-12-10), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIREMENTS.md), [MILESTONES.md](MILESTONES.md) and the [prior-state archive](milestones/state-archive-2026-12.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** v1.8 Phase 38 — research gate, contract truth-up and profile 9 identity.
+**Current focus:** Phase 38 — Research gate, contract truth-up and profile 9 identity
 
 ## Current Position
 
-Phase: 38 (Research gate, contract truth-up and profile 9 identity) — READY TO EXECUTE
-Plan: 0 of TBD in current phase
+Phase: 38 (Research gate, contract truth-up and profile 9 identity) — EXECUTING
+Plan: 2 of 4
 Status: Ready to execute
-Last activity: 2026-12-10 — v1.8 roadmap created (5 phases, 16/16 requirements mapped)
+Last activity: 2026-12-10 — Phase 38 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -55,8 +55,8 @@ Run `/gsd-discuss-phase 38` or `/gsd-plan-phase 38`.
 
 ## Session Continuity
 
-**Last session:** 2026-12-10
-**Stopped at:** v1.8 roadmap created; Phase 38 ready to plan
+**Last session:** 2026-12-10T17:48:46.089Z
+**Stopped at:** Completed 38-01-PLAN.md
 **Resume file:** None
 
 ## Deferred Items
@@ -68,3 +68,14 @@ Run `/gsd-discuss-phase 38` or `/gsd-plan-phase 38`.
 ## Blockers
 
 None.
+
+## Performance Metrics
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 38 P01 | 22 | 2 tasks | 2 files |
+
+## Decisions
+
+- [Phase 38]: BND-01 gate frozen in 38-GATE.md after re-reading all seven cited pages; skip-assign is [S] at p06_10; 0x7FFE0 and the 4096-word cap are model policy; 8bpp and call/return are out with named [U] blockers.
+- [Phase 38]: Gate record guarded by HeadlessGate.test_gate_record_facts token assertion; no new CTest and no headless-count change.

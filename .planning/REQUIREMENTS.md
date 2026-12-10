@@ -8,7 +8,7 @@
 
 ### Boundary and contract truth (BND)
 
-- [ ] **BND-01**: The research gate pins `SPTYPE` types and their PR bit positions, the `PRISA`-`PRISD` register fields, the JP/`CMDLINK` semantics, and the jump-target validation rule; every remaining unknown is labelled model policy before any oracle freezes.
+- [x] **BND-01**: The research gate pins `SPTYPE` types and their PR bit positions, the `PRISA`-`PRISD` register fields, the JP/`CMDLINK` semantics, and the jump-target validation rule; every remaining unknown is labelled model policy before any oracle freezes.
 - [ ] **BND-02**: The public contract truth-up lands with no behavior change: the header comments name profiles 7 and 8, the README test count matches the gate, and the qualification `--frame` profile list matches the CLI.
 - [ ] **BND-03**: The sanitizer load sensitivity on `original_graphics_game_contract` is measured and isolated, or recorded with an exact trigger; no bound is raised.
 - [ ] **BND-04**: The same-cycle ordering contract and the open timing questions are recorded as documentation only, with no behavior change.
@@ -61,7 +61,7 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| BND-01 | Phase 38 | Pending |
+| BND-01 | Phase 38 | Complete |
 | BND-02 | Phase 38 | Pending |
 | BND-03 | Phase 38 | Pending |
 | BND-04 | Phase 38 | Pending |
