@@ -205,6 +205,28 @@ def run_all(args):
         require(not zero_path.exists() and
                 not Path(str(zero_path) + ".json").exists(), "zero_artifacts")
 
+        # A failed run must not delete a pre-existing file it never wrote.
+        previous = temporary / "previous.ppm"
+        previous.write_bytes(b"previous-artifact")
+        previous_failure = run_failure([args.runner, "--frame", str(args.fixture),
+                                        "--profile", "7", "--ticks", "0",
+                                        "--out", str(previous)])
+        require(previous_failure["status"] == "fail" and
+                previous_failure["detail"] == "frame_unavailable", "previous_failure")
+        require(previous.read_bytes() == b"previous-artifact", "previous_preserved")
+
+        # An output that aliases the input image is refused before any read, so
+        # the input is never deleted even on a zero-tick failure.
+        alias_image = temporary / "alias.bin"
+        shutil.copyfile(args.fixture, alias_image)
+        original = alias_image.read_bytes()
+        alias_failure = run_failure([args.runner, "--frame", str(alias_image),
+                                     "--profile", "7", "--ticks", "0",
+                                     "--out", str(alias_image)])
+        require(alias_failure["status"] == "fail" and
+                alias_failure["detail"] == "output_aliases_image", "alias_refused")
+        require(alias_image.read_bytes() == original, "alias_preserved")
+
         for artifact in (ppm_path, sidecar_path, wav_path):
             check_artifact(artifact, work_root, root)
     finally:

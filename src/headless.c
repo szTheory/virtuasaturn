@@ -1345,6 +1345,13 @@ static int write_frame_wav(const char *path, const uint8_t *pcm, size_t pcm_byte
     return ok;
 }
 
+/* Exact path-string identity. The CLI refuses an output path that equals the
+ * input image; build-tree confinement stays the harness's responsibility. */
+static int frame_paths_equal(const char *a, const char *b)
+{
+    return a != NULL && b != NULL && strcmp(a, b) == 0;
+}
+
 static int frame_main(const char *path, int argc, char **argv)
 {
     /* read_bounded_regular_image requests image_capacity + 1 bytes so it can
@@ -1386,6 +1393,11 @@ static int frame_main(const char *path, int argc, char **argv)
     int saw_input_step = 0;
     int saw_buttons = 0;
     int have_frame = 0;
+    /* Track only the artifacts this run actually wrote so a failure never
+     * unlinks a pre-existing file the run never opened. */
+    int wrote_out = 0;
+    int wrote_sidecar = 0;
+    int wrote_wav = 0;
     int sidecar_length;
     int index;
     vs_status status;
@@ -1511,6 +1523,13 @@ static int frame_main(const char *path, int argc, char **argv)
             (void)printf("{\"status\":\"fail\",\"detail\":\"path_too_long\"}\n");
             return 1;
         }
+    }
+    /* Refuse an output that names the input image: the read is about to
+     * succeed, and a later cleanup must never be able to delete the input. */
+    if ((saw_out != 0 && frame_paths_equal(out_path, path)) ||
+        (saw_wav != 0 && frame_paths_equal(wav_path, path))) {
+        detail = "output_aliases_image";
+        goto cleanup;
     }
 
     if (!read_bounded_regular_image(path, image, VS_DIRECT_LOAD_IMAGE_CAPACITY, &image_size)) {
@@ -1640,10 +1659,12 @@ static int frame_main(const char *path, int argc, char **argv)
                 }
             }
         }
-        if (saw_wav != 0 && !write_frame_wav(wav_path, wav_pcm,
-                                             (size_t)wav_frames * 4U)) {
-            detail = "wav_write";
-            goto cleanup;
+        if (saw_wav != 0) {
+            if (!write_frame_wav(wav_path, wav_pcm, (size_t)wav_frames * 4U)) {
+                detail = "wav_write";
+                goto cleanup;
+            }
+            wrote_wav = 1;
         }
         if (saw_out == 0) {
             if (instance != NULL) {
@@ -1715,6 +1736,7 @@ static int frame_main(const char *path, int argc, char **argv)
         detail = "ppm_write";
         goto cleanup;
     }
+    wrote_out = 1;
     sidecar_length = snprintf(sidecar, sizeof sidecar,
         "{\"schema_version\":1,\"profile\":%u,\"tick\":%" PRIu64 ",\"frame_id\":%" PRIu64
         ",\"width\":%u,\"height\":%u,\"stride\":%u,\"format\":\"P6\","
@@ -1735,6 +1757,7 @@ static int frame_main(const char *path, int argc, char **argv)
         detail = "sidecar_write";
         goto cleanup;
     }
+    wrote_sidecar = 1;
 
     if (instance != NULL) {
         status = vs_instance_destroy(&instance);
@@ -1779,13 +1802,16 @@ cleanup:
     (void)printf("{\"status\":\"fail\",\"detail\":");
     print_json_string(detail != NULL ? detail : "internal");
     (void)fputs("}\n", stdout);
-    if (out_path != NULL) {
+    /* Remove only the artifacts this run actually wrote. A failure before an
+     * artifact is opened (bad image, create/load failure, zero ticks, guest
+     * fault, no_progress) must leave a pre-existing file untouched. */
+    if (wrote_out != 0) {
         (void)remove(out_path);
     }
-    if (saw_out != 0) {
+    if (wrote_sidecar != 0) {
         (void)remove(sidecar_path);
     }
-    if (wav_path != NULL) {
+    if (wrote_wav != 0) {
         (void)remove(wav_path);
     }
     return 1;
