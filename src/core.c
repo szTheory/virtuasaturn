@@ -1692,6 +1692,18 @@ static void graphics_step(vs_instance *m)
     if (w->job == VS_GRAPHICS_JOB_COMPOSING && m->video_frame_id == UINT64_MAX) {
         graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_LIMIT, 0, 0); return;
     }
+    if (is_command_profile(m->profile_id) && w->job == VS_GRAPHICS_JOB_FETCH) {
+        /* Profile 9 derives the next record address from guest data. Guard the
+         * fetch site before the per-word charge and the unguarded read so an
+         * out-of-range or misaligned target can never bill an unfetched word or
+         * dereference outside vdp1_vram. The 0x7FFE0 upper bound leaves room for
+         * the full 16-word record fetch. */
+        const uint32_t offset = w->command_address - UINT32_C(0x05c00000);
+        if ((offset & UINT32_C(0x1F)) != 0U || offset > UINT32_C(0x7FFE0)) {
+            graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_LINK_TARGET, w->command_address, 1);
+            return;
+        }
+    }
     ++*category; ++w->transaction_units; ++w->total_device_units; ++w->last_device_units;
     if (w->job == VS_GRAPHICS_JOB_COMPOSING) {
         const uint32_t p = m->graphics_pixel;
@@ -1753,17 +1765,8 @@ static void graphics_step(vs_instance *m)
         return;
     }
     if (w->job == VS_GRAPHICS_JOB_FETCH) {
-        /* Profile 9 derives the next record address from guest data. Guard the
-         * fetch site before the unguarded read so an out-of-range or misaligned
-         * target can never dereference outside vdp1_vram. The 0x7FFE0 upper
-         * bound leaves room for the full 16-word record fetch. */
-        if (is_command_profile(m->profile_id)) {
-            const uint32_t offset = w->command_address - UINT32_C(0x05c00000);
-            if ((offset & UINT32_C(0x1F)) != 0U || offset > UINT32_C(0x7FFE0)) {
-                graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_LINK_TARGET, w->command_address, 1);
-                return;
-            }
-        }
+        /* The profile-9 fetch-site guard above validated the target before the
+         * per-word charge, so this read is always inside vdp1_vram. */
         m->vdp1_command[m->vdp1_word++]=read_u16_be(m->vdp1_vram+(address-0x05c00000U));
         if (m->vdp1_word != 16) return;
         ++w->command_records;
