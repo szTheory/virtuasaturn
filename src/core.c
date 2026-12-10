@@ -586,7 +586,8 @@ static void record_fault(vs_instance *instance,
                          uint32_t opcode,
                          uint32_t opcode_valid,
                          uint32_t address,
-                         uint32_t address_valid)
+                         uint32_t address_valid,
+                         uint32_t pc_valid)
 {
     instance->fault.kind = kind;
     instance->fault.pc = pc;
@@ -609,7 +610,7 @@ static void record_fault(vs_instance *instance,
         event->stage = fault_stage_for_kind(kind);
         event->pc = pc;
         event->address = address;
-        event->pc_valid = kind != VS_GUEST_FAULT_NONE ? UINT32_C(1) : UINT32_C(0);
+        event->pc_valid = pc_valid;
         event->address_valid = address_valid;
     }
 }
@@ -1420,7 +1421,9 @@ refuse:
 
 static void graphics_fault(vs_instance *m, vs_guest_fault_kind kind, uint32_t address, uint32_t valid)
 {
-    record_fault(m, kind, 0, 0, 0, address, valid);
+    /* Device faults have no CPU program counter; the ring must agree with the
+     * advance result, which clears fault_pc_valid for the same faults. */
+    record_fault(m, kind, 0, 0, 0, address, valid, 0);
     m->fault_device=1;
 }
 
@@ -1979,7 +1982,8 @@ void vs_core_record_fault(vs_instance *instance, vs_guest_fault_kind kind, uint3
                           uint32_t opcode, uint32_t opcode_valid, uint32_t address,
                           uint32_t address_valid)
 {
-    record_fault(instance, kind, pc, opcode, opcode_valid, address, address_valid);
+    record_fault(instance, kind, pc, opcode, opcode_valid, address, address_valid,
+                 kind != VS_GUEST_FAULT_NONE ? UINT32_C(1) : UINT32_C(0));
 }
 
 vs_guest_fault_kind vs_core_data_fault(const vs_instance *instance, uint32_t *out_address)
