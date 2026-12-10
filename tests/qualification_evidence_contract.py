@@ -883,6 +883,22 @@ class HeadlessGate(unittest.TestCase):
         self.assertEqual(len(values),1)
         self.assertIsInstance(values[0],ast.Set,"HEADLESS must be a literal, never derived from REQUIRED")
 
+    def test_gate_record_facts(self):
+        """BND-01: the Phase 38 gate record keeps every required fact, label and
+        citation marker. The token set is the stable contract; a fact whose
+        recheck gap was recorded may cite no specific page."""
+        phase = installed.ROOT / ".planning/phases/38-research-gate-contract-truth-up-and-profile-9-identity"
+        if not phase.is_dir():
+            phase = installed.ROOT / ".planning/milestones/v1.8-phases/38-research-gate-contract-truth-up-and-profile-9-identity"
+        text = " ".join((phase / "38-GATE.md").read_text(encoding="utf-8").casefold().split())
+        required = ["sptype","prisa","prisb","prisc","prisd","cmdlink","cmdctrl","14-12",
+                    "0x7ffe0","0x20","4096","[s]","[i]","[u]","model policy","8bpp",
+                    "call/return","what would falsify"]
+        for token in required:
+            with self.subTest(token=token):
+                self.assertIn(token, text,
+                              f"38-GATE.md is missing required gate token: {token}")
+
     def test_skipped_row_is_never_a_pass(self):
         """D-11: a skipped row for either skip-capable Phase 20 test makes the gate report required_tests_not_passed."""
         tests=[ET.fromstring('<testcase name="'+name+'" status="run"/>') for name in sorted(REQUIRED)]
