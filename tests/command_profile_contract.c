@@ -297,6 +297,143 @@ static int check_priority_tracer(void)
 }
 
 
+/* SPTYPE 2-F is refused at the FBCR=3 trigger with GRAPHICS_CONFIGURATION before
+ * any frame publishes; the job stays ERASED and the fault names the trigger
+ * store. */
+static int check_sptype_fault(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    static const uint16_t cmdcolr[1] = {0x2010};
+    static const uint16_t x[1] = {0};
+    static const uint16_t y[1] = {0};
+
+    gp = 0;
+    write_priority_tile_tuple(0x0002, 1, 0x0200, 0, 0, 0);
+    put(CRAM + 2U, 0x03E0, 1);
+    put(CRAM + 34U, 0x7C1F, 1);
+    put(VRAM + 0x2000U, 0x1111, 1);
+    put(VRAM + 0x2004U, 0x1111, 1);
+    put(VRAM + 0x20U, 0x0100, 1);
+    priority_sprite(0, cmdcolr[0], x[0], y[0]);
+    put(VDP1 + 0x800U, 0x1111, 1);
+    put(VDP1 + 0x802U, 0x1111, 1);
+    put(VDP1 + 0x20U, 0x8000, 1);
+    put(UINT32_C(0x05d00006), 0x0000, 1);
+    put(UINT32_C(0x05d00008), 0x0000, 1);
+    put(UINT32_C(0x05d0000a), 0x0201, 1);
+    put(UINT32_C(0x05d00004), 0x0001, 1); /* FETCH */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0002, 1); /* ERASE */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0003, 1); /* trigger: SPTYPE 2 refused */
+    op(0x001b);
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, guest, gp, BASE, BASE) == VS_OK);
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_CONFIGURATION);
+    CHECK(r.fault_address == 0x05d00002 && r.fault_address_valid == 1);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.job == VS_GRAPHICS_JOB_ERASED);
+    CHECK(vs_instance_copy_video_frame(m, pixels, FRAME_CAPACITY, &info) == VS_NOT_READY);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* PRISA-PRISD admit only bits 2-0 and 10-8. 0x0707 publishes; 0x0808 (bit 11)
+ * faults DATA_RANGE at the register store before any frame. */
+static int check_prisa_prisd_admission(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t cmdcolr[1] = {0x2010};
+    static const uint16_t x[1] = {0};
+    static const uint16_t y[1] = {0};
+    vs_video_frame_info info;
+    vs_instance *m = NULL;
+    vs_advance_result r;
+
+    CHECK(run_priority_scene(0x0001, 1, 0x0707, 0x0707, 0x0707, 0x0707, 1,
+                             cmdcolr, x, y, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* PRISA high field 7 wins */
+
+    gp = 0;
+    write_priority_tile_tuple(0x0001, 1, 0x0707, 0x0707, 0x0707, 0x0707);
+    put(REG + 0x0f0U, 0x0808, 1); /* reserved bit 11 */
+    op(0x001b);
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, guest, gp, BASE, BASE) == VS_OK);
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_DATA_RANGE);
+    CHECK(r.fault_address == UINT32_C(0x05f800f0) && r.fault_address_valid == 1);
+    CHECK(vs_instance_copy_video_frame(m, pixels, FRAME_CAPACITY, &info) == VS_NOT_READY);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* A profile-9 CMDCOLR reserved bit (CC 12-11 or low 3-0) faults GRAPHICS_COMMAND
+ * at decode and no frame publishes. */
+static int run_cmdcolr_fault(uint16_t cmdcolr)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+
+    gp = 0;
+    priority_sprite(0, cmdcolr, 0, 0);
+    put(VDP1 + 0x800U, 0x1111, 1);
+    put(VDP1 + 0x802U, 0x1111, 1);
+    put(VDP1 + 0x20U, 0x8000, 1);
+    put(UINT32_C(0x05d00004), 0x0001, 1);
+    op(0x001b);
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, guest, gp, BASE, BASE) == VS_OK);
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_COMMAND);
+    CHECK(vs_instance_copy_video_frame(m, pixels, FRAME_CAPACITY, &info) == VS_NOT_READY);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+static int check_cmdcolr_reserved_refused(void)
+{
+    CHECK(run_cmdcolr_fault(0x1010)); /* CC bit 12 */
+    CHECK(run_cmdcolr_fault(0x0810)); /* CC bit 11 */
+    CHECK(run_cmdcolr_fault(0x0001)); /* low bit 0 */
+    return 1;
+}
+
+/* Profile 8 keeps the 0xF80F CMDCOLR mask: the profile-9 PR carrier 0x2010
+ * faults GRAPHICS_COMMAND, proving the 0x180F widening is profile-9-only. */
+static int check_profile8_cmdcolr_preservation(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+
+    gp = 0;
+    put(VDP1 + 0x04U, 0x0000, 1); /* CMDPMOD */
+    put(VDP1 + 0x06U, 0x2010, 1); /* CMDCOLR: admitted only by profile 9 */
+    put(VDP1 + 0x08U, 0x0100, 1);
+    put(VDP1 + 0x0aU, 0x0101, 1);
+    put(VDP1 + 0x0cU, 0, 1);
+    put(VDP1 + 0x0eU, 0, 1);
+    put(VDP1 + 0x20U, 0x8000, 1);
+    put(UINT32_C(0x05d00004), 0x0001, 1);
+    op(0x001b);
+    CHECK(launch_profile8(&m) && drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_COMMAND);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+
 /* Every pinned field, the unavailable mask, and the required-pointer/profile
  * refusal precedence with caller storage preserved. */
 static int check_query_contract(void)
@@ -823,6 +960,10 @@ int main(void)
         {"priority_zero_transparent", check_priority_zero_transparent},
         {"priority_type0_extraction", check_priority_type0_extraction},
         {"priority_type1_same_word_differs", check_priority_type1_same_word_differs},
+        {"sptype_fault", check_sptype_fault},
+        {"prisa_prisd_admission", check_prisa_prisd_admission},
+        {"cmdcolr_reserved_refused", check_cmdcolr_reserved_refused},
+        {"profile8_cmdcolr_preservation", check_profile8_cmdcolr_preservation},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
