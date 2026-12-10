@@ -31,6 +31,14 @@ HOST_TOKENS = (
     "<time.h>", "<pthread.h>", "<stdatomic.h>", "<threads.h>", "<math.h>",
 )
 DATA_TYPES = frozenset("bBdD")
+# Writable file-scope data also appears as a common (tentative, -fcommon)
+# symbol (`C`), a small-data object (`G`/`g`), or a weak object (`V`/`v`).
+# Mach-O nm reports symbols in non-text/data/bss sections -- including the
+# read-only `__const` section that holds `static const` arrays -- as `S`/`s`,
+# so those letters are writable only under GNU nm semantics.
+MUTABLE_TYPES = DATA_TYPES | frozenset("CGgVv")
+if sys.platform != "darwin":
+    MUTABLE_TYPES |= frozenset("Ss")
 # Reserved compiler/sanitizer names for generated writable metadata, not source
 # globals. Kept narrow and documented so a real writable global still fails,
 # while a sanitizer-instrumented archive (whose ASan/UBSan metadata is writable)
@@ -78,24 +86,30 @@ def data_symbols(text: str) -> list[str]:
             kind, name = parts[1], parts[2]
         else:
             continue
-        if kind in DATA_TYPES and not GENERATED_SYMBOL_RE.match(name):
+        if kind in MUTABLE_TYPES and not GENERATED_SYMBOL_RE.match(name):
             found.append(name)
     return found
 
 
 def self_test() -> None:
-    """Prove the generated-symbol filter is narrow and still flags real globals."""
+    """Prove the generated-symbol filter is narrow and writable kinds still fail."""
     sample = "\n".join((
         "0000000000000004 0000000000000004 B _source_global",
+        "0000000000000004 0000000000000004 C _common_var",
+        "0000000000000004 0000000000000004 V _weak_object",
         "0000000000000004 0000000000000004 d l___unnamed_1",
         "0000000000000004 0000000000000004 d ltmp3",
         "0000000000000004 0000000000000004 d __asan_global_x",
         "0000000000000004 0000000000000004 s _.str.1",
         "0000000000000004 0000000000000004 r _read_only",
         "0000000000000004 0000000000000004 T _text",
+        "0000000000000004 0000000000000004 s _const_array",
     ))
+    expected = ["_source_global", "_common_var", "_weak_object"]
+    if "s" in MUTABLE_TYPES:
+        expected.append("_const_array")
     found = data_symbols(sample)
-    require(found == ["_source_global"], "self_test_classification:" + ",".join(found))
+    require(found == expected, "self_test_classification:" + ",".join(found))
 
 
 def source_hits(path: Path) -> list[tuple[str, int, str]]:
