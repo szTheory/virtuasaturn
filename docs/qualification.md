@@ -2510,3 +2510,49 @@ Final gates: `./scripts/check.sh --headless` passed the 58-test selection (build
 `sprite_profile_contract` runtime was 0.20 s headless and 0.83 s under the
 sanitizer, so the CTest `TIMEOUT 10` is unchanged and no timeout was raised. The
 uncommitted working-tree whitespace check is clean.
+
+## Phase 36 original guest and independent oracle delta
+
+The original profile-8 indexed/priority assembly guest reaches two literal
+frames through the public C contract.
+- The guest is an original, rights-cleared GNU-assembled SH-2 program built by
+  the existing fixture builder path. It writes the pinned profile-8 tile and
+  sprite tuple, four CRAM entries, one 4bpp character cell, one PNT cell and one
+  8x1 indexed sprite, then drives FBCR 1 -> 2 -> 3 twice. It writes constants
+  only and computes no expected pixel; every expected value lives in the C
+  contract and the fixture manifest with the rule that implies it.
+- Frame 0 is composed at `PRINA=1` (sprite above NBG0): row 0 x=0..3 are
+  0x7c00, 0x001f, 0x7c00, 0x7c00. Frame 1 is composed at `PRINA=3` (NBG0 above
+  the sprite) at identical coordinates: row 0 x=0..3 are 0x0000, 0x001f, 0x7c00,
+  0x03e0. The `PRINA=3` row owns the opaque-black case at x=0 (CRAM[1]=0x0000
+  beats the sprite) and the transparent fall-through at x=2 (the tile dot is 0,
+  so the sprite shows). The two frames differ only at row 0 x=0 and x=3, so the
+  indexed `palette*16+code` lookup, opaque black, transparency and the per-pixel
+  comparator are falsifiable from one scene.
+- The public C contract loads with `vs_instance_load_direct` and advances in
+  chunks of at most 4096 ticks (the irregular partition cycles 1, 17, 211, 997
+  and 4096). It captures both frames through `vs_instance_copy_video_frame`,
+  checks the hand-authored literal rows, the 320x224/stride-640 geometry and the
+  bit-15-clear publication, and emits one JSON line with both frame digests, the
+  planned `priority` [1,3] and both observed ticks.
+- The fixture carries a provenance manifest (source and linker SHA-256, the
+  pinned GNU toolchain identity, recipe, memory contract, tuple and measured
+  ticks). The builder assembles and links twice in separate output directories
+  and requires identical ELF and raw-image digests; a changed source, linker,
+  product identity, expected layout, observed measurement or recipe is a typed
+  failure. The regular partition pins `first_frame_tick=401408` and
+  `second_frame_tick=471816`; the irregular partition must produce the same
+  frames but may observe a different tick by chunk quantization.
+- Headless count: 59. `original_indexed_game_contract` is the 59th test,
+  registered with `TIMEOUT 30`; the count moves deliberately 58 -> 59 for the one
+  new registered test. No product time, size or tick bound is raised. The only
+  non-product change is the registry-listing harness cap (64 KiB -> 72 KiB),
+  which keeps the CTest json-v1 listing under the 128 KiB collector stream cap.
+- Profiles 1-7 behavior and digests are preserved; the guest is profile-8-gated
+  and additive. The fixture is original, rights-clean and never committed as a
+  binary.
+
+Final gate: `./scripts/check.sh --headless` passed the 59-test selection
+(build 1.12 s, CTest 14.20 s), including `original_indexed_game_contract`
+(0.40 s). The evidence is headless and non-canonical; native/AppKit, Saturn
+hardware timing and retail/firmware/disc boot remain unqualified.

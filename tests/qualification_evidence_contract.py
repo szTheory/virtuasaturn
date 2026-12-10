@@ -780,9 +780,11 @@ class SanitizerRegexRegistry(unittest.TestCase):
         # directory so the sanitize tree's longer path does not count against it.
         normalized=raw.replace(str(Path(ARGS.build_dir).resolve()).encode(),b"<build>")
         normalized=normalized.replace(str(installed.ROOT).encode(),b"<root>")
-        # 64 KiB keeps the content bound at half the 128 KiB collector stream cap; the
-        # four Phase 32 tests push the normalized registry past the old 60000-byte bound.
-        self.assertLessEqual(len(normalized),65536)
+        # 72 KiB keeps the content bound under the 128 KiB collector stream cap; the
+        # Phase 32 tests pushed the normalized registry past the old 60000-byte bound
+        # and the Phase 36 original-indexed-game registration pushed it past 64 KiB.
+        # This is a harness listing cap, not a product time/size/tick bound.
+        self.assertLessEqual(len(normalized),73728)
         registry=installed.decode(raw)
         check_sanitizer_regex(registry)
         name=registry["tests"][0]["name"]
