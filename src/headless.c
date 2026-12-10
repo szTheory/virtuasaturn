@@ -1552,7 +1552,8 @@ static int frame_main(const char *path, int argc, char **argv)
         (void)fail("frame video capability query", status);
         goto cleanup;
     }
-    if (video.available == 0 || video.format != VS_VIDEO_FORMAT_RGB555_BE) {
+    if (video.available == 0 || video.format != VS_VIDEO_FORMAT_RGB555_BE ||
+        video.width != FRAME_WIDTH || video.height != FRAME_HEIGHT) {
         (void)fprintf(stderr, "virtuasaturn-headless: frame video capability is unavailable\n");
         detail = "video_unavailable";
         goto cleanup;
@@ -1732,6 +1733,13 @@ static int frame_main(const char *path, int argc, char **argv)
     }
     if (have_frame == 0) {
         detail = "frame_unavailable";
+        goto cleanup;
+    }
+    /* The converter below is fixed at 320x224x640; refuse rather than write a
+     * PPM whose sidecar geometry disagrees with its 215,040-byte payload. */
+    if (frame_info.width != FRAME_WIDTH || frame_info.height != FRAME_HEIGHT ||
+        frame_info.row_stride_bytes != (uint32_t)FRAME_ROW_BYTES) {
+        detail = "geometry";
         goto cleanup;
     }
 
