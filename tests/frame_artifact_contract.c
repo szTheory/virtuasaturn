@@ -82,6 +82,17 @@ static int fail_record(const char *detail, const char *control)
     return 1;
 }
 
+/* A typed control detail that also names the public API status it required. */
+static int typed_fail_record(const char *detail, const char *control, int api_status)
+{
+    (void)fputs("{\"status\":\"fail\",\"detail\":", stdout);
+    json_string(detail);
+    (void)fputs(",\"control\":", stdout);
+    json_string(control);
+    (void)printf(",\"api_status\":%d}\n", api_status);
+    return 1;
+}
+
 static int parse_unsigned(const char *text, uint64_t maximum, uint64_t *out_value)
 {
     char *end = NULL;
@@ -136,6 +147,39 @@ static int read_regular_bounded(const char *path, uint8_t *buffer, size_t capaci
     }
     *out_size = amount;
     return 1;
+}
+
+/* Compare the PPM bytes (of ppm_size bytes) against the actual copied frame
+ * under the pinned bit-replication rule. Returns NULL on equality, otherwise
+ * a typed detail. `expected` is caller-owned scratch of PIXEL_PAYLOAD_BYTES. */
+static const char *compare_frame(const uint8_t *copied, const uint8_t *ppm,
+                                 size_t ppm_size, uint8_t *expected)
+{
+    size_t pixel;
+
+    if (ppm_size != PPM_TOTAL_BYTES) {
+        return "ppm_size";
+    }
+    if (memcmp(ppm, PPM_HEADER, PPM_HEADER_BYTES) != 0) {
+        return "ppm_header";
+    }
+    for (pixel = 0; pixel < (size_t)FRAME_WIDTH * (size_t)FRAME_HEIGHT; ++pixel) {
+        const unsigned word = ((unsigned)copied[pixel * 2U] << 8U) |
+                              (unsigned)copied[pixel * 2U + 1U];
+        unsigned r = word & 0x1fU;
+        unsigned g = (word >> 5U) & 0x1fU;
+        unsigned b = (word >> 10U) & 0x1fU;
+        r = (r << 3U) | (r >> 2U);
+        g = (g << 3U) | (g >> 2U);
+        b = (b << 3U) | (b >> 2U);
+        expected[pixel * 3U] = (uint8_t)r;
+        expected[pixel * 3U + 1U] = (uint8_t)g;
+        expected[pixel * 3U + 2U] = (uint8_t)b;
+    }
+    if (memcmp(ppm + PPM_HEADER_BYTES, expected, PIXEL_PAYLOAD_BYTES) != 0) {
+        return "wrong_pixel";
+    }
+    return NULL;
 }
 
 int main(int argc, char **argv)
@@ -198,7 +242,9 @@ int main(int argc, char **argv)
             return fail_record("arguments", control);
         }
     }
-    if (saw_fixture == 0 || saw_ppm == 0 || strcmp(control, "none") != 0) {
+    if (saw_fixture == 0 || saw_ppm == 0 ||
+        (strcmp(control, "none") != 0 && strcmp(control, "wrong-pixel") != 0 &&
+         strcmp(control, "truncated-frame") != 0 && strcmp(control, "missing-frame") != 0)) {
         return fail_record("arguments", control);
     }
 
@@ -215,6 +261,17 @@ int main(int argc, char **argv)
                                 VS_DIRECT_LOAD_DEFAULT_ADDRESS) != VS_OK) {
         detail = "load";
         goto done;
+    }
+
+    if (strcmp(control, "missing-frame") == 0) {
+        /* No advance has run, so the public copy must refuse with NOT_READY. */
+        const vs_status copy_status =
+            vs_instance_copy_video_frame(machine, copied, sizeof copied, &info);
+        (void)vs_instance_destroy(&machine);
+        if (copy_status != VS_NOT_READY) {
+            return typed_fail_record("missing_frame_unexpected", control, (int)copy_status);
+        }
+        return typed_fail_record("missing_frame", control, (int)copy_status);
     }
 
     while (consumed_ticks < ticks && have_frame == 0) {
@@ -258,32 +315,39 @@ int main(int argc, char **argv)
         detail = "ppm_read";
         goto done;
     }
-    if (ppm_size != PPM_TOTAL_BYTES) {
-        detail = "ppm_size";
-        goto done;
-    }
-    if (memcmp(ppm, PPM_HEADER, PPM_HEADER_BYTES) != 0) {
-        detail = "ppm_header";
-        goto done;
-    }
-    {
-        size_t pixel;
-        for (pixel = 0; pixel < (size_t)FRAME_WIDTH * (size_t)FRAME_HEIGHT; ++pixel) {
-            const unsigned word = ((unsigned)copied[pixel * 2U] << 8U) |
-                                  (unsigned)copied[pixel * 2U + 1U];
-            unsigned r = word & 0x1fU;
-            unsigned g = (word >> 5U) & 0x1fU;
-            unsigned b = (word >> 10U) & 0x1fU;
-            r = (r << 3U) | (r >> 2U);
-            g = (g << 3U) | (g >> 2U);
-            b = (b << 3U) | (b >> 2U);
-            expected[pixel * 3U] = (uint8_t)r;
-            expected[pixel * 3U + 1U] = (uint8_t)g;
-            expected[pixel * 3U + 2U] = (uint8_t)b;
+
+    if (strcmp(control, "truncated-frame") == 0) {
+        /* A capacity one byte short is refused by the API before any copy; a
+         * 215,039-byte payload must then be rejected, never accepted. */
+        const vs_status copy_status =
+            vs_instance_copy_video_frame(machine, copied, FRAME_BYTES - 1U, &info);
+        (void)vs_instance_destroy(&machine);
+        if (copy_status != VS_LIMIT_EXCEEDED) {
+            return typed_fail_record("truncated_frame_unexpected", control, (int)copy_status);
         }
+        detail = compare_frame(copied, ppm,
+                               PPM_HEADER_BYTES + PIXEL_PAYLOAD_BYTES - 1U, expected);
+        if (detail == NULL) {
+            return typed_fail_record("truncated_frame_accepted", control, (int)copy_status);
+        }
+        return typed_fail_record("truncated_frame", control, (int)copy_status);
     }
-    if (memcmp(ppm + PPM_HEADER_BYTES, expected, PIXEL_PAYLOAD_BYTES) != 0) {
-        detail = "wrong_pixel";
+    if (strcmp(control, "wrong-pixel") == 0) {
+        if (ppm_size != PPM_TOTAL_BYTES) {
+            (void)vs_instance_destroy(&machine);
+            return typed_fail_record("wrong_pixel_unexpected", control, 0);
+        }
+        ppm[PPM_HEADER_BYTES] = (uint8_t)(ppm[PPM_HEADER_BYTES] ^ 0xffU);
+        detail = compare_frame(copied, ppm, ppm_size, expected);
+        (void)vs_instance_destroy(&machine);
+        if (detail == NULL) {
+            return typed_fail_record("wrong_pixel_accepted", control, 0);
+        }
+        return fail_record("wrong_pixel", control);
+    }
+
+    detail = compare_frame(copied, ppm, ppm_size, expected);
+    if (detail != NULL) {
         goto done;
     }
 

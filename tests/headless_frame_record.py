@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Phase 33 visible frame artifact harness (Plan 33-02).
+
+Runs the build-tree CLI profile-7 PPM path, the independent comparator's pass
+and its three typed controls, the optional profile-5 WAV path on the literal
+schedule and the zero-budget failure. Every produced artifact must stay under
+--work-dir, be git-ignored and be untracked. The artifact is presentation,
+not correctness: this harness makes no release claim.
+
+Standard library only; child processes go through bounded_process.collect with
+an explicit 20 s deadline (under the CTest TIMEOUT 30).
+"""
+import argparse
+import json
+from pathlib import Path
+import shutil
+import struct
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bounded_process
+
+WIDTH = 320
+HEIGHT = 224
+PPM_HEADER = b"P6\n320 224\n255\n"
+PIXEL_PAYLOAD_BYTES = WIDTH * HEIGHT * 3
+PPM_TOTAL_BYTES = len(PPM_HEADER) + PIXEL_PAYLOAD_BYTES
+SIDECAR_LIMIT = 4096
+WAV_DATA_LIMIT = 65536
+WAV_TOTAL_LIMIT = 44 + WAV_DATA_LIMIT
+DEADLINE = 20
+TICKS = 5242880
+SCHEDULE_START = 1048576
+SCHEDULE_STEP = 262144
+SCHEDULE_BUTTONS = "32,4,32,0,32,8,0,40,0,8,32,0,32,16,4,32"
+SIDECAR_KEYS = {
+    "schema_version", "profile", "tick", "frame_id", "width", "height",
+    "stride", "format", "pixel_payload_bytes", "total_bytes",
+    "rgb555_to_8bit", "rgb555_to_8bit_rule", "presentation_only",
+    "release_claim",
+}
+RULE = "r8=(r5<<3)|(r5>>2); g8=(g5<<3)|(g5>>2); b8=(b5<<3)|(b5>>2)"
+
+
+def require(condition, code):
+    if not condition:
+        raise ValueError(code)
+
+
+def collect(argv):
+    """Run one bounded child and refuse timeouts, collector errors and truncation."""
+    process = bounded_process.collect(argv, deadline=DEADLINE)
+    require(process["reaped"] and not process["timed_out"] and not process["error"] and
+            not process["stdout_truncated"] and not process["stderr_truncated"], "process")
+    return process
+
+
+def one_line(process):
+    text = process["stdout"].decode("utf-8")
+    require(text.endswith("\n") and text.count("\n") == 1, "single_line")
+    return json.loads(text)
+
+
+def run_record(argv):
+    process = collect(argv)
+    require(process["return_code"] == 0, "exit")
+    return one_line(process)
+
+
+def run_failure(argv):
+    process = collect(argv)
+    require(process["return_code"] == 1, "failure_exit")
+    return one_line(process)
+
+
+def git(argv):
+    """Return (return_code, stdout bytes) for one bounded git command."""
+    process = collect(["git", *argv])
+    require(process["reaped"] and not process["timed_out"] and not process["error"], "git")
+    return process["return_code"], process["stdout"]
+
+
+def repo_root():
+    code, out = git(["rev-parse", "--show-toplevel"])
+    require(code == 0 and out.strip(), "repo_root")
+    return Path(out.decode("utf-8").strip()).resolve()
+
+
+def check_artifact(path, work_root, root):
+    resolved = path.resolve()
+    require(resolved.is_relative_to(work_root), "artifact_outside_work_dir")
+    relative = str(resolved.relative_to(root))
+    ignored, _ = git(["-C", str(root), "check-ignore", "-q", relative])
+    require(ignored == 0, "artifact_not_ignored")
+    tracked, _ = git(["-C", str(root), "ls-files", "--error-unmatch", relative])
+    require(tracked != 0, "artifact_tracked")
+
+
+def validate_ppm(path):
+    data = bounded_process.bounded_read(path, PPM_TOTAL_BYTES)
+    require(len(data) == PPM_TOTAL_BYTES, "ppm_total")
+    require(data[:len(PPM_HEADER)] == PPM_HEADER, "ppm_header")
+    return data
+
+
+def validate_sidecar(path):
+    raw = bounded_process.bounded_read(path, SIDECAR_LIMIT)
+    sidecar = json.loads(raw)
+    require(set(sidecar) == SIDECAR_KEYS, "sidecar_keys")
+    require(sidecar["schema_version"] == 1 and sidecar["profile"] == 7, "sidecar_identity")
+    require(sidecar["tick"] > 0 and sidecar["frame_id"] > 0, "sidecar_observation")
+    require(sidecar["width"] == WIDTH and sidecar["height"] == HEIGHT and
+            sidecar["stride"] == 640 and sidecar["format"] == "P6", "sidecar_geometry")
+    require(sidecar["pixel_payload_bytes"] == PIXEL_PAYLOAD_BYTES and
+            sidecar["total_bytes"] == PPM_TOTAL_BYTES, "sidecar_sizes")
+    require(sidecar["rgb555_to_8bit"] == "bit_replication" and
+            sidecar["rgb555_to_8bit_rule"] == RULE, "sidecar_rule")
+    require(sidecar["presentation_only"] is True and sidecar["release_claim"] is False,
+            "sidecar_nonclaim")
+    return sidecar
+
+
+def validate_wav(path, record):
+    data = bounded_process.bounded_read(path, WAV_TOTAL_LIMIT)
+    data_bytes = record["frames"] * 4
+    require(record["status"] == "pass" and record["profile"] == 5 and
+            record["presentation_only"] is True, "wav_record")
+    require(record["ticks"] == TICKS and record["frames"] > 0, "wav_ticks")
+    require(record["wav_bytes"] == data_bytes and data_bytes <= WAV_DATA_LIMIT, "wav_sizes")
+    require(record["rate"] == 44100 and record["channels"] == 2 and record["bits"] == 16,
+            "wav_format")
+    require(len(data) == 44 + data_bytes, "wav_total")
+    require(data[:4] == b"RIFF" and data[8:12] == b"WAVE" and data[12:16] == b"fmt ",
+            "wav_chunks")
+    require(struct.unpack("<I", data[4:8])[0] == 36 + data_bytes, "wav_riff_size")
+    require(struct.unpack("<H", data[20:22])[0] == 1, "wav_pcm")
+    require(struct.unpack("<H", data[22:24])[0] == 2, "wav_channels")
+    require(struct.unpack("<I", data[24:28])[0] == 44100, "wav_rate")
+    require(struct.unpack("<I", data[28:32])[0] == 176400, "wav_byte_rate")
+    require(struct.unpack("<H", data[32:34])[0] == 4, "wav_block_align")
+    require(struct.unpack("<H", data[34:36])[0] == 16, "wav_bits")
+    require(data[36:40] == b"data", "wav_data_chunk")
+    require(struct.unpack("<I", data[40:44])[0] == data_bytes, "wav_data_size")
+    require(any(data[k:k + 2] != b"\x00\x00" for k in range(44, len(data), 2)),
+            "wav_nonzero")
+
+
+def run_all(args):
+    work_root = args.work_dir.resolve()
+    require(work_root.is_dir(), "work_dir")
+    root = repo_root()
+    temporary = Path(tempfile.mkdtemp(prefix="frame-artifact-", dir=work_root))
+    try:
+        ppm_path = temporary / "frame.ppm"
+        sidecar_path = Path(str(ppm_path) + ".json")
+        wav_path = temporary / "audio.wav"
+        zero_path = temporary / "zero.ppm"
+
+        record = run_record([args.runner, "--frame", str(args.fixture), "--profile", "7",
+                             "--ticks", "1048576", "--out", str(ppm_path)])
+        require(record["status"] == "pass" and record["profile"] == 7 and
+                record["format"] == "P6" and
+                record["pixel_payload_bytes"] == PIXEL_PAYLOAD_BYTES and
+                record["total_bytes"] == PPM_TOTAL_BYTES, "ppm_record")
+        require(record["out"] == str(ppm_path) and record["sidecar"] == str(sidecar_path),
+                "ppm_paths")
+        validate_ppm(ppm_path)
+        sidecar = validate_sidecar(sidecar_path)
+        require(sidecar["tick"] == record["tick"] and
+                sidecar["frame_id"] == record["frame_id"], "sidecar_cli_match")
+
+        passed = run_record([args.contract, "--fixture", str(args.fixture),
+                             "--ppm", str(ppm_path), "--control", "none"])
+        require(passed["status"] == "pass" and passed["tick"] == sidecar["tick"] and
+                passed["frame_id"] == sidecar["frame_id"], "contract_match")
+        require(passed["payload_bytes"] == PIXEL_PAYLOAD_BYTES and
+                passed["total_bytes"] == PPM_TOTAL_BYTES, "contract_sizes")
+
+        for control, detail, api_status in (
+                ("wrong-pixel", "wrong_pixel", None),
+                ("truncated-frame", "truncated_frame", 4),
+                ("missing-frame", "missing_frame", 6)):
+            failure = run_failure([args.contract, "--fixture", str(args.fixture),
+                                   "--ppm", str(ppm_path), "--control", control])
+            require(failure["status"] == "fail" and failure["detail"] == detail and
+                    failure["control"] == control, "control:" + control)
+            if api_status is not None:
+                require(failure["api_status"] == api_status, "control_api:" + control)
+
+        wav_record = run_record([args.runner, "--frame", str(args.audio_fixture),
+                                 "--profile", "5", "--ticks", str(TICKS),
+                                 "--wav", str(wav_path),
+                                 "--input-start", str(SCHEDULE_START),
+                                 "--input-step", str(SCHEDULE_STEP),
+                                 "--buttons", SCHEDULE_BUTTONS])
+        validate_wav(wav_path, wav_record)
+
+        zero_failure = run_failure([args.runner, "--frame", str(args.fixture),
+                                    "--profile", "7", "--ticks", "0",
+                                    "--out", str(zero_path)])
+        require(zero_failure["status"] == "fail" and
+                zero_failure["detail"] == "frame_unavailable", "zero_budget")
+        require(not zero_path.exists() and
+                not Path(str(zero_path) + ".json").exists(), "zero_artifacts")
+
+        for artifact in (ppm_path, sidecar_path, wav_path):
+            check_artifact(artifact, work_root, root)
+    finally:
+        shutil.rmtree(temporary, ignore_errors=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runner", required=True)
+    parser.add_argument("--contract", required=True)
+    parser.add_argument("--fixture", type=Path, required=True)
+    parser.add_argument("--audio-fixture", type=Path, required=True)
+    parser.add_argument("--work-dir", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        run_all(args)
+    except (ValueError, OSError, json.JSONDecodeError) as error:
+        print("headless_frame_artifact: FAIL " + str(error), file=sys.stderr)
+        return 1
+    print("headless_frame_artifact: PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
