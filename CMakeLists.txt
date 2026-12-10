@@ -783,10 +783,14 @@ if(BUILD_TESTING)
     set_tests_properties(tile_profile_cram_contract PROPERTIES TIMEOUT 10
         PASS_REGULAR_EXPRESSION "tile_profile_cram_contract: PASS")
 
-    # Phase 34 profile-8 indexed-sprite query contract. Build target only in this
-    # plan; Plan 34-02 registers the CTest and updates the headless count.
+    # Phase 34 profile-8 indexed-sprite query contract. Registered with no UNIX
+    # or virtuasaturn-sh2-run guard; Plan 34-02 registers the CTest and the
+    # 58-test headless selection.
     add_executable(sprite_profile_contract tests/sprite_profile_contract.c)
     target_link_libraries(sprite_profile_contract PRIVATE virtuasaturn)
+    add_test(NAME sprite_profile_contract COMMAND sprite_profile_contract)
+    set_tests_properties(sprite_profile_contract PROPERTIES TIMEOUT 10
+        PASS_REGULAR_EXPRESSION "sprite_profile_contract: PASS")
 
     # Phase 29 profile-7 tile-plane contract (register admission, pure decode,
     # composition). No UNIX or virtuasaturn-sh2-run guard.
@@ -830,7 +834,7 @@ if(BUILD_TESTING)
     # links the library, re-runs the original tile guest and compares the CLI
     # PPM payload against the actual copied frame with an independent conversion.
     # No CTest registration in this plan; Plan 33-02 registers the controls and
-    # the 57-test selection.
+    # the 58-test selection.
     add_executable(frame_artifact_contract tests/frame_artifact_contract.c)
     target_link_libraries(frame_artifact_contract PRIVATE virtuasaturn)
     add_dependencies(frame_artifact_contract original_tile_game_fixture audio_game_fixture)

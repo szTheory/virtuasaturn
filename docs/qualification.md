@@ -2457,7 +2457,8 @@ with an opaque run ID, the frozen commit SHA and a citation or model-policy labe
 per item. The profile-8 query contract is public: `VS_PROFILE_DIRECT_LOAD_SH2_INDEXED`
 and `vs_vdp1_sprite_profile_get` report the pinned indexed contract (raw-word
 surface encoding, bank subset, tuple, ECD/SPD, CRAM write point and sample point).
-The headless count stays 57 in this plan and moves to 58 in Plan 34-02 when
-`sprite_profile_contract` registers; no time, size or tick bound is raised. The
-evidence is headless and non-canonical, and profile-8 draw behavior is not claimed
-yet; it lands in Plan 34-03.
+- Headless count: 58. `sprite_profile_contract` is the 58th test, registered
+  with `TIMEOUT 10` and the `sprite_profile_contract: PASS` expression; no time,
+  size or tick bound is raised.
+- The evidence is headless and non-canonical, and profile-8 draw behavior is not
+  claimed yet; it lands in Plan 34-03.
