@@ -10,7 +10,8 @@ the 320x224 tile composition beneath sprites render headlessly. Hardware timing
 remains unqualified.
 
 `vs_vdp2_tile_profile_get` copies the typed tile capability and geometry below.
-Profiles 1-6 and unknown ids are refused with the output unchanged; the required
+Profiles 1-6 and unknown ids are refused with the output unchanged, while
+profile 8 inherits the same capability through `is_tile_profile`; the required
 pointer precedes the profile check. No existing struct, enum or function
 signature changed to add profile 7: the profile enum appends `7`, and the fault
 enum appends `VS_GUEST_FAULT_CRAM_ACCESS_WIDTH` (21) and
