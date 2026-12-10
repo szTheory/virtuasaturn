@@ -2699,8 +2699,9 @@ changed.
   sanitizer selection is a superset of the headless selection at the same
   parallel level, so its CTest stage is at least 52.96 s. `CANONICAL_DEADLINE`
   is **58 s** and covers the build and CTest stages together, so a future
-  authorized canonical sanitizer run has under 5 s left for its build and native
-  tests and may fail `overall_deadline`. The deadline is unchanged, not raised.
+  authorized canonical sanitizer run has only about 5 s left for its build and
+  native tests and may fail `overall_deadline`. The deadline is unchanged, not
+  raised.
   Trigger: native authority; measure the canonical run then and re-baseline the
   deadline through the owner's decision process if it is exceeded.
 - **PPM converter coverage (IN-02).** `scripts/indexed_frame_ppm.py` has no
