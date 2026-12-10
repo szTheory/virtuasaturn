@@ -275,6 +275,8 @@ typedef struct {
     vs_video_format eventual_video_format;
     uint32_t surface_width, surface_height, visible_width, visible_height;
     uint64_t ticks_per_call, cpu_attempts_per_tick, device_units_per_tick, device_units_per_call;
+    /* command_records_per_list is reported work info derived from
+     * command_words_per_list; it is not an independently enforced bound. */
     uint64_t command_records_per_list, command_words_per_list, source_pixels_per_sprite;
     uint64_t source_reads_per_list, drawing_writes_per_list, erase_pixels_per_transaction;
     uint64_t composition_pixels_per_transaction, units_per_transaction;
