@@ -1735,8 +1735,14 @@ static void graphics_step(vs_instance *m)
     } else {
         uint32_t index;
         if (is_indexed_profile(m->profile_id)) {
-            /* The top-of-step guard proved this pixel in-surface. */
-            (void)indexed_surface_index(m, m->vdp1_pixel, &index);
+            /* The top-of-step guard already skipped an out-of-surface pixel, but
+             * consume the bounds result here too so the store never depends on a
+             * distant invariant: a future path that reaches WRITE without the
+             * guard cannot write an uninitialized index. */
+            if (!indexed_surface_index(m, m->vdp1_pixel, &index)) {
+                finish_sprite_pixel(m, w);
+                return;
+            }
         } else {
             index=(m->vdp1_y+m->vdp1_pixel/m->vdp1_width)*512+m->vdp1_x+m->vdp1_pixel%m->vdp1_width;
         }
