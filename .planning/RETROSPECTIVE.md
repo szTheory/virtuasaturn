@@ -148,6 +148,43 @@ Full SH-2 integer instruction execution on profile 6 (all 65,536 words, 142 sema
 - Model mix: heavy opus planning/checking, sonnet execution/review/verification, haiku integration and cross-project surveys.
 - Notable: the 15-repo survey produced reusable determinism, timing, CRAM and verification lessons.
 
+## Milestone: v1.7 — Indexed-colour sprites, priority, and a visible frame
+
+**Shipped:** 2026-12-10 (headless-only)
+**Phases:** 6 (32–37) | **Plans:** 15 | **Tasks:** ~38
+
+### What Was Built
+- A process/determinism floor: v1.6 audit closure, two-process replay/twin, no-mutable-globals lint, versioned time units, fault ring, harness self-tests and process brakes.
+- A build-tree `--frame` PPM/WAV artifact and the first human-visible output under the native-authority decline.
+- Profile 8 (`direct-load-sh2-indexed-provisional`): 4bpp colour-bank sprites, raw-word surface, live CRAM lookup, `CMDCOLR` palettes 0–127 and opaque-black support.
+- A per-pixel sprite-vs-NBG0 priority comparator, `PRINA` 0–7, literal priority frames and profile-8 clipping.
+- An original assembly guest, an independent Python oracle with a mutating self-check, a 16-mutant ladder, and final headless/sanitizer gates at 61 tests.
+
+### What Worked
+- The Phase 34 research gate pinned the seven contested facts before any oracle froze.
+- The independent oracle and mutant ladder made the indexed/priority/clipping rules falsifiable rather than self-confirming.
+- The per-phase security and Nyquist audits closed the v1.6 debt pattern instead of repeating it.
+
+### What Was Inefficient
+- The plan-checker loop repeatedly surfaced concrete plan-text defects (scene coordinates, vacuous baselines, case mismatches); earlier drafts could be more executable.
+- The STATE <80-line contract caused repeated trim cycles after phase transitions.
+- The sanitizer gate remains load-sensitive on the pre-existing `original_graphics_game_contract` child.
+
+### Patterns Established
+- Profile-gated additive changes with a raw-word surface contract and a private opacity marker.
+- Research-gate → plan → check → execute → verify → review → security/Nyquist → transition per phase.
+- A docs-only LibFuturo fit refresh with explicit extension requests; no dependency.
+
+### Key Lessons
+- Make acceptance greps case- and context-specific; a substring that matches an existing line is vacuous.
+- Read the drawing surface before the FBCR=3 swap; after it, the old front is exposed.
+- Measure installed payload and time budgets before planning an installed branch.
+- Record canonical-route risks (cache guard, deadline headroom) truthfully when native authority is declined.
+
+### Cost Observations
+- Model mix: opus planning/checking, sonnet execution/review/verification/audits.
+- Notable: evidence and planning churn dominated; the headless gate stayed around 25–31 s.
+
 ## Cross-Milestone Trends
 
 Four local engineering milestones now establish increasingly rich software routes, without establishing broader platform or hardware accuracy. Repeated evidence favors independent literal oracles, actual relocated consumers and bounded failure controls. Orchestration/evidence churn repeatedly costs more than local runtime; batch settled source changes and reuse fresh results through documentation-only work. Different workloads and model mixes do not establish a controlled performance trend.
