@@ -319,6 +319,21 @@ marker so an opaque-black cell is distinguishable from a transparent cell; the
 compositor masks the marker before publication and it never reaches a published
 word. Profiles 1-7 keep their RGB555 draw, surface and tile behavior.
 
+### Profile-8 per-pixel priority
+
+Composition compares the sprite and NBG0 per pixel. A profile-8 sprite pixel is
+opaque when its raw 4-bit code is nonzero; NBG0 tile opacity is the internal
+bit-15 marker, and the inherited bitmap path is raw-opaque. `PRISA` (sprite
+priority) is fixed at 2 by admission and `PRINA` is the NBG0 priority. A zero
+3-bit priority is transparent even when its raw opacity holds, so `PRINA=0`
+makes an opaque tile effectively transparent. The larger 3-bit priority wins,
+an equal priority gives the sprite the tie (VDP2 Table 11.1: Sprite > RBG0 >
+NBG0), and a transparent layer falls through. Opaque black is opaque, not
+transparent. The compositor's fallback publishes the NBG0 colour only when the
+raw marker is set and the NBG0 priority is nonzero, and it masks the internal
+bit-15 marker before publication. Profiles 1-7 keep the fixed
+sprite-over-background order and their published frames.
+
 ### Profile-8 call sites
 
 Profile 8 is the one-way public profile `direct-load-sh2-indexed-provisional`,
@@ -331,7 +346,7 @@ built on profile 7; it has no separate implementation of the inherited paths.
 | VDP2 register masks | accept the profile-8 tuple and the tile-only offsets through the inherited profile-7 mask |
 | composition tuple | admits `SPCTL=0x0000` for profile 8; profiles 1-7 keep `SPCTL=0x0020` |
 | trigger latch | uses `is_tile_profile`, so the tile plane is trigger-latched at `FBCR=3` for profile 8 as for profile 7 |
-| compositor | decodes the raw colour-bank word through CRAM and masks the internal tile marker (landed in 34-03) |
+| compositor | decodes the raw colour-bank word through CRAM, compares PRISA/PRINA per pixel and masks the internal tile marker (34-03; comparator landed in 35-01) |
 | command admission | admits `CMDPMOD` mode 0 and `CMDCOLR` for profile 8, refusing other modes, SPD=1 and reserved bits (landed in 34-03) |
 | read/write loop | decodes 4bpp source pixels for profile 8 with the `width*height/2` span (landed in 34-03) |
 

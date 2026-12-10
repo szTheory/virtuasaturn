@@ -66,6 +66,15 @@ void vs_vdp2_cram_decode(uint16_t entry, uint32_t *out_cc, uint32_t *out_b, uint
 /* Pure palette index: palette * 16 + dot, with a 7-bit palette and 4-bit dot. */
 uint32_t vs_vdp2_palette_index(uint32_t palette, uint32_t dot);
 
+/* Pure per-pixel sprite-vs-NBG0 priority comparator. The opacity flags are the
+ * raw source opacity; a zero 3-bit priority on either side is transparent even
+ * when the raw flag is set. A larger priority wins and an equal priority gives
+ * the sprite the tie (VDP2 Table 11.1: Sprite > RBG0 > NBG0). Returns nonzero
+ * only when the sprite wins the pixel; otherwise NBG0 or transparency wins.
+ * No instance state, allocation or timing. */
+int vs_vdp2_priority_sprite_wins(uint32_t sprite_priority, int sprite_opaque,
+                                 uint32_t nbg0_priority, int nbg0_opaque);
+
 /* Pure 4bpp cell dot: a 16-colour cell is 32 bytes / 16 words on a 20H boundary,
  * row-major with the high nibble leftmost. x and y are 0..7; dot (0,0) is bits
  * 15-12 of the word at +00H, dot (3,0) is bits 3-0, and row 1 starts at +04H.

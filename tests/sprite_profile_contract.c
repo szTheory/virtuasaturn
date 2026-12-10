@@ -846,6 +846,70 @@ static int check_indexed_priority_sprite_above(void)
     return ok;
 }
 
+/* The pure comparator truth table: a larger 3-bit priority wins, an equal
+ * priority gives the sprite the tie, a transparent layer falls through, and a
+ * zero priority is transparent even when the raw opacity flag is set. */
+static int check_priority_helper_truth_table(void)
+{
+    /* Two opaque layers: sprite priority 2 wins ties and lower NBG0 priorities. */
+    CHECK(vs_vdp2_priority_sprite_wins(2U, 1, 1U, 1) == 1);
+    CHECK(vs_vdp2_priority_sprite_wins(2U, 1, 2U, 1) == 1);
+    CHECK(vs_vdp2_priority_sprite_wins(2U, 1, 3U, 1) == 0);
+    CHECK(vs_vdp2_priority_sprite_wins(2U, 1, 4U, 1) == 0);
+    CHECK(vs_vdp2_priority_sprite_wins(2U, 1, 7U, 1) == 0);
+    /* A transparent sprite never wins; a transparent NBG0 falls through. */
+    CHECK(vs_vdp2_priority_sprite_wins(2U, 0, 1U, 1) == 0);
+    CHECK(vs_vdp2_priority_sprite_wins(2U, 1, 1U, 0) == 1);
+    /* Priority 0 is transparent even when the raw opacity flag is set. */
+    CHECK(vs_vdp2_priority_sprite_wins(0U, 1, 1U, 1) == 0);
+    CHECK(vs_vdp2_priority_sprite_wins(2U, 1, 0U, 1) == 1);
+    CHECK(vs_vdp2_priority_sprite_wins(2U, 0, 1U, 0) == 0);
+    return 1;
+}
+
+/* The compositor falls through a transparent layer: a sprite code 0 over an
+ * opaque tile publishes the tile colour, code 0 over a transparent tile
+ * publishes 0x0000, and code 1 over a transparent tile publishes the sprite
+ * colour. The internal bit-15 marker never reaches a published word. */
+static int check_indexed_priority_transparent_fallthrough(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_instance *m = NULL;
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_indexed_tile_tuple();
+    store(CRAM + 2U, 0x001F, W_WORD);      /* CRAM[1] tile red */
+    store(CRAM + 34U, 0x03E0, W_WORD);     /* CRAM[17] sprite green */
+    store(VRAM + 0x2000U, 0x0100, W_WORD); /* char 0x100 dot 1 opaque */
+    store(VRAM + 0x2020U, 0x1000, W_WORD); /* char 0x101 dot 0 opaque */
+    store(VRAM + 0x20U, 0x0100, W_WORD);   /* PNT cell 16: char 0x100 */
+    store(VRAM + 0x22U, 0x0101, W_WORD);   /* PNT cell 17: char 0x101 */
+    write_indexed_sprite_command(0x0010, 0x0000, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, 0x0010, W_WORD);  /* x=0,1 code 0; x=2 code 1 */
+    store(VDP1 + 0x802U, 0x0000, W_WORD);  /* x=3..7 code 0 */
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD);
+    nops(4U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U &&
+             frame_word(pixels, 0U, 0U, 0x0000) && /* code 0 over transparent tile */
+             frame_word(pixels, 1U, 0U, 0x001F) && /* code 0 over opaque tile */
+             frame_word(pixels, 2U, 0U, 0x03E0);   /* code 1 over transparent tile */
+        for (size_t i = 0; i < FRAME_CAPACITY / 2U && ok; ++i) {
+            const uint16_t word =
+                (uint16_t)(((uint16_t)pixels[i * 2U] << 8U) | pixels[i * 2U + 1U]);
+            ok = (word & 0x8000U) == 0U;
+        }
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
 /* The sprite tuple and CRAM[1]=red for the live-CRAM split. */
 static void build_indexed_live_setup(void)
 {
@@ -1235,6 +1299,9 @@ int main(void)
         {"tile_marker_leak", check_tile_marker_leak},
         {"profile7_preserved_frame", check_profile7_preserved_frame},
         {"indexed_priority_sprite_above", check_indexed_priority_sprite_above},
+        {"priority_helper_truth_table", check_priority_helper_truth_table},
+        {"indexed_priority_transparent_fallthrough",
+         check_indexed_priority_transparent_fallthrough},
         {"indexed_cram_live", check_indexed_cram_live},
         {"raster_sample_split", check_raster_sample_split},
     };

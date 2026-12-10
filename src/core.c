@@ -1546,17 +1546,38 @@ static void graphics_step(vs_instance *m)
         if (m->graphics_display) {
             const uint16_t sprite = read_u16_be(m->vdp1_surfaces[w->front_surface] + offset);
             if (is_indexed_profile(m->profile_id)) {
-                /* Profile 8 stores the raw colour-bank word. Code 0 is the
-                 * transparent code; every other code resolves live through
-                 * CRAM[palette*16+code] (palette 7 bits, code 4 bits). */
-                if ((sprite & UINT16_C(0x000F)) != 0U) {
+                /* Profile 8 resolves priority per pixel. The sprite is opaque
+                 * when its raw 4-bit code is nonzero; NBG0 tile opacity is the
+                 * internal bit-15 marker and the bitmap path is raw-opaque. A
+                 * zero priority is transparent, the larger 3-bit priority wins
+                 * and an equal priority gives the sprite the tie (34-GATE item
+                 * 3). Effective NBG0 opacity requires the raw opacity AND a
+                 * nonzero PRINA, so PRINA=0 makes an opaque tile transparent. */
+                const uint32_t sprite_priority = vdp2_register_word(m, 0x0f0U) & 7U;
+                const uint32_t nbg0_priority = vdp2_register_word(m, 0x0f8U) & 7U;
+                const int sprite_opaque = (sprite & UINT16_C(0x000F)) != 0U;
+                uint16_t nbg0_word = 0U;
+                int nbg0_raw_opaque = 0;
+
+                if (m->graphics_background) {
+                    if (m->graphics_tile_mode) {
+                        nbg0_word = tile_background_word(m, p);
+                        nbg0_raw_opaque = (nbg0_word & UINT16_C(0x8000)) != 0U;
+                    } else {
+                        nbg0_word = read_u16_be(m->vdp2_vram + offset);
+                        nbg0_raw_opaque = 1;
+                    }
+                }
+                if (vs_vdp2_priority_sprite_wins(sprite_priority, sprite_opaque,
+                                                 nbg0_priority, nbg0_raw_opaque)) {
+                    /* Code is nonzero here; decode live through
+                     * CRAM[palette*16+code] (palette 7 bits, code 4 bits). */
                     color = m->vdp2.cram[((sprite >> 4U) & UINT16_C(0x007F)) * 16U +
                                          (sprite & UINT16_C(0x000F))];
+                } else if (nbg0_raw_opaque && nbg0_priority != 0U) {
+                    color = (uint16_t)(nbg0_word & UINT16_C(0x7fff));
                 } else {
-                    color = m->graphics_background ?
-                        (m->graphics_tile_mode ?
-                            tile_background_word(m, p) :
-                            read_u16_be(m->vdp2_vram + offset)) : 0;
+                    color = 0U;
                 }
             } else {
                 if (sprite && !(sprite & 0x8000U)) {

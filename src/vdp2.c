@@ -116,6 +116,23 @@ uint32_t vs_vdp2_palette_index(uint32_t palette, uint32_t dot)
     return (palette & 0x7fU) * 16U + (dot & 0x0fU);
 }
 
+int vs_vdp2_priority_sprite_wins(uint32_t sprite_priority, int sprite_opaque,
+                                 uint32_t nbg0_priority, int nbg0_opaque)
+{
+    const uint32_t sprite_field = sprite_priority & 7U;
+    const uint32_t nbg0_field = nbg0_priority & 7U;
+    /* The opacity flags are the raw source opacity. A zero 3-bit priority is
+     * transparent even when the raw flag is set, so PRINA=0 falls through. The
+     * larger priority wins and an equal priority gives the sprite the tie
+     * (VDP2 Table 11.1: Sprite > RBG0 > NBG0). */
+    const int sprite_visible = sprite_opaque != 0 && sprite_field != 0U;
+    const int nbg0_visible = nbg0_opaque != 0 && nbg0_field != 0U;
+
+    if (!sprite_visible) return 0;
+    if (!nbg0_visible) return 1;
+    return sprite_field >= nbg0_field;
+}
+
 /* Big-endian 16-bit word from a byte stream (the VDP2 VRAM/PNT layout). */
 static uint32_t vdp2_word_be(const uint8_t *p)
 {
