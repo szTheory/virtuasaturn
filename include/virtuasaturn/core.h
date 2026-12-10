@@ -355,10 +355,11 @@ typedef struct {
  * are synthetic model policy, not 44.1 kHz hardware timing or SCSP capacities. */
 vs_status vs_audio_profile_get(vs_profile_id profile_id, vs_audio_profile_info *out_info);
 
-/* Profile 7 tile capability: the tile plane is approachable but not rendered in
- * this phase, and the colour-RAM window is available. The 8x8 cell, 4-bit dot,
- * 16-colour, 2048-entry CRAM and 64x64-cell plane values are the pinned research
- * contract recorded in docs/tile-profile.md, not hardware timing. */
+/* Profile 7 tile capability: the tile plane renders through the pinned
+ * cell-plane path, and the colour-RAM window is available. The 8x8 cell,
+ * 4-bit dot, 16-colour, 2048-entry CRAM and 64x64-cell plane values are the
+ * pinned research contract recorded in docs/tile-profile.md, not hardware
+ * timing. */
 typedef struct {
     uint32_t tile_plane_available;      /* 1 */
     uint32_t color_ram_available;       /* 1 */
@@ -373,7 +374,7 @@ typedef struct {
     uint32_t plane_height_cells;        /* 64 */
     uint32_t integer_scroll_available;  /* 1 */
     uint32_t priority_under_sprites;    /* 1 (PRINA=1/PRISA=2) */
-    uint32_t unavailable_features;      /* RENDER | HARDWARE_TIMING */
+    uint32_t unavailable_features;      /* HARDWARE_TIMING */
     uint32_t hardware_timing_qualified; /* 0 */
 } vs_vdp2_tile_profile_info;
 

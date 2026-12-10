@@ -151,4 +151,4 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 | 30. Original guest and literal oracles | 2/2 | Complete    | 2026-12-09 |
 | 31. Proof and closure | 2/2 | Complete    | 2026-12-09 |
 
-**Coverage:** 19/19 v1.6 requirements mapped; 0/19 satisfied.
+**Coverage:** 19/19 v1.6 requirements satisfied.

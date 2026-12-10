@@ -147,4 +147,5 @@ frame. Hardware timing stays unqualified (`hardware_timing_qualified = 0`).
 ## Deferred to later phases
 
 - Per-dot priority, indexed sprites and other tile modes (v1.7+).
-- Hardware timing qualification (Phase 31).
+- Hardware timing qualification was not attempted in v1.6 and remains
+  unobserved.
