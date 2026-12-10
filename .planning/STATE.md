@@ -65,16 +65,10 @@ None.
 
 ## Performance Metrics
 
-Phase 39: P01 4 min/4 files, P02 9 min/5 files. Phase 40: P01 9 min/2 files.
-**Per-Plan Metrics:**
-
-| Plan | Duration | Tasks | Files |
-|------|----------|-------|-------|
-| Phase 40 P02 | 2min | 2 tasks | 5 files |
+Phase 39: P01 4 min/4 files, P02 9 min/5 files. Phase 40: P01 9 min/2 files, P02 2 min/5 files.
 
 ## Decisions
 
 - [Phases 38-39]: gate frozen (19 rows, all seven pages re-read); profile 9 identity plus JP next/assign/skip-next/skip-assign with decode-time advance and validated `CMDLINK` (alignment, `0x7FFE0`, sequential overflow); faults 23/24; 4,096-word cap sole bound; profiles 1-8 keep `0x13d34bad`; verifications 13/13 and 11/11.
-- [Phase 40]: SPTYPE 0/1 latched at FBCR=3; the selected PRISA-PRISD field is read live per pixel; CMDCOLR `0x180F` is model policy (PR bits 15-13, CC 12-11 and low 3-0 refused); PRISA-PRISD use `0x0707`.
+- [Phase 40]: SPTYPE 0/1 latched at FBCR=3; the selected PRISA-PRISD field is read live per pixel; CMDCOLR `0x180F` is model policy (PR bits 15-13, CC 12-11 and low 3-0 refused); PRISA-PRISD use `0x0707`; the machine string, query comments, header and docs state priority as implemented in Phase 40, and profile 8 keeps `0xF80F`.
 - [Sanitizer]: `original_graphics_game_contract` 11.39 s isolated / 11.69 s loaded (51.66 s of 58 s); no `RUN_SERIAL`; archived-phase fallback restored the gate.
-- [Phase 40]: Profile-9 machine string, query comments, header and docs state per-sprite priority as implemented in Phase 40; the CMDCOLR 0x180F PR carrier is labelled model policy and profile 8 keeps 0xF80F; profiles 1-8 and 0x13d34bad unchanged.
