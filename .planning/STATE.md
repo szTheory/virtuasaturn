@@ -5,16 +5,16 @@ milestone_name: VDP1 command record and per-sprite priority
 current_phase: 39
 current_phase_name: Command-list control
 status: executing
-stopped_at: Phase 38 complete, ready to plan Phase 39
-last_updated: "2026-12-10T19:54:03.145Z"
+stopped_at: Completed 39-01-PLAN.md
+last_updated: "2026-12-10T19:59:14.010Z"
 last_activity: 2026-12-10
-last_activity_desc: Phase 38 complete, transitioned to Phase 39
-state_head: 6f7061df516027610eb7cfc7407be31825a84979
+last_activity_desc: Phase 39 execution started
+state_head: 8370097a582da0b55d9c9e4a46e01f327a1ffffb
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 6
-  completed_plans: 4
+  completed_plans: 5
   percent: 20
 ---
 
@@ -28,10 +28,10 @@ See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIR
 
 ## Current Position
 
-Phase: 39 (Command-list control) — READY TO EXECUTE
-Plan: Not started
+Phase: 39 (Command-list control) — EXECUTING
+Plan: 2 of 2
 Status: Ready to execute
-Last activity: 2026-12-10 — Phase 38 complete, transitioned to Phase 39
+Last activity: 2026-12-10 — Phase 39 execution started
 
 Progress: [██░░░░░░░░] 20%
 
@@ -49,8 +49,8 @@ Headless-only. Native/AppKit authority was declined 2026-12-09; `appkit_host.m` 
 
 ## Session Continuity
 
-**Last session:** 2026-12-10T18:12:46.779Z
-**Stopped at:** Phase 38 complete, ready to plan Phase 39
+**Last session:** 2026-12-10T19:59:13.866Z
+**Stopped at:** Completed 39-01-PLAN.md
 **Resume file:** None
 
 ## Deferred Items
@@ -67,9 +67,15 @@ None.
 ## Performance Metrics
 
 Phase 38 plans: P01 22 min / 2 files; P02 27 min / 3 files; P03 24 min / 10 files; P04 7 min / 6 files.
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 39 P01 | 4 | 2 tasks | 4 files |
 
 ## Decisions
 
 - [Phase 38]: BND-01 gate frozen in 38-GATE.md after re-reading all seven cited pages; skip-assign is [S] at p06_10; 0x7FFE0 and the 4096-word cap are model policy; 8bpp and call/return are out with named [U] blockers; guarded by `test_gate_record_facts`.
 - [Phase 38]: P02: `original_graphics_game_contract` 11.39 s isolated / 11.69 s loaded (ctest 51.66 s of 58 s); contention did not reproduce so no `RUN_SERIAL`; an archived-phase fallback restored the sanitizer gate; the same-cycle ordering contract is model policy with [U] cross-device questions.
 - [Phase 38]: P03/P04: profile 9 appended on profile 8 (`direct-load-sh2-command-priority-provisional`, query exact-equality 9); profiles 1-7 keep `0x13d34bad`; profile-6 unknown-id 9->10; headless count 61->62 (README 62); truth-up is comments/docs only with header ranges 6-9/7-9/2-9/3-9 and `--frame` 5|6|7.
+- [Phase 39]: Profile 9 decodes JP next/assign/skip-next/skip-assign at record decode; CMDLINK targets are validated at decode and at the fetch site; the next address is private and consumed by finish_sprite_pixel; profiles 1-8 keep the flat advance and 0x13d34bad
