@@ -28,15 +28,17 @@ is bookkeeping commits divided by all non-merge commits in the measured window.
 ## Measured bookkeeping ratio
 
 - Milestone window: `3d67d1c..HEAD` (the v1.7 start commit, exclusive). Measured at
-  HEAD `c7732da`: 8 of 14 non-merge commits are bookkeeping, **57.14%**.
+  HEAD `a6119e2` after the three 32-03 task commits and the sanitizer harness fix:
+  9 of 18 non-merge commits are bookkeeping, **50.00%**.
 - Phase window: `5e0ae49..HEAD` (the Phase 32 context commit, exclusive). Measured at
-  HEAD `c7732da`: 4 of 10 non-merge commits are bookkeeping, **40.00%**.
+  HEAD `a6119e2`: 5 of 14 non-merge commits are bookkeeping, **35.71%**.
 
-The milestone-wide 57.14% currently exceeds 45%. It is recorded as measured, not
+The milestone-wide 50.00% currently exceeds 45%. It is recorded as measured, not
 rounded or excused. The **45% gate is evaluated at milestone close**, not per phase:
 BOUND-05 and the ROADMAP are milestone-wide, so the milestone-start window is the
 recorded ratio and later phases must bring the milestone-wide figure to 45% or below
-before close. The phase-window figure is noted separately for visibility only.
+before close. The phase-window figure is noted separately for visibility only. The
+plan-completion docs commit that follows is bookkeeping and is not in this measurement.
 
 ## Build-tree prune
 
