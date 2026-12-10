@@ -821,6 +821,15 @@ if(BUILD_TESTING)
     add_dependencies(original_tile_game_fixture original_tile_game_contract)
     add_dependencies(virtuasaturn-headless original_tile_game_fixture)
 
+    # Phase 33 build-tree frame artifact equality comparator (Plan 33-01). It
+    # links the library, re-runs the original tile guest and compares the CLI
+    # PPM payload against the actual copied frame with an independent conversion.
+    # No CTest registration in this plan; Plan 33-02 registers the controls and
+    # the 57-test selection.
+    add_executable(frame_artifact_contract tests/frame_artifact_contract.c)
+    target_link_libraries(frame_artifact_contract PRIVATE virtuasaturn)
+    add_dependencies(frame_artifact_contract original_tile_game_fixture)
+
     # Phase 30 registered tests (Plan 30-02): the public-API tile contract through
     # the bounded Python runner and the independent oracle self-check. Both are
     # registered with no UNIX or TARGET guard (WARNING-1 mitigation carried forward).
