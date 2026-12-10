@@ -63,9 +63,15 @@ static int check_query_contract(void)
     CHECK(info.hardware_timing_qualified == 0);
     CHECK(info.time_model_version == VS_TIME_MODEL_VERSION);
 
-    /* Required pointer first, then the profile check; output unchanged on refusal. */
+    /* Required pointer first, then the profile check; output unchanged on refusal.
+     * The wrong-profile NULL cases are what make the precedence observable: an
+     * implementation that checked the profile first would return VS_UNSUPPORTED
+     * instead of VS_INVALID_ARGUMENT. */
     CHECK(vs_vdp1_command_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY, NULL) ==
           VS_INVALID_ARGUMENT);
+    CHECK(vs_vdp1_command_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_INDEXED, NULL) ==
+          VS_INVALID_ARGUMENT);
+    CHECK(vs_vdp1_command_profile_get((vs_profile_id)10, NULL) == VS_INVALID_ARGUMENT);
 
     memset(&info, 0xa5, sizeof info);
     memcpy(&before, &info, sizeof info);
