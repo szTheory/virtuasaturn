@@ -1867,11 +1867,13 @@ static void graphics_step(vs_instance *m)
              * bits 13-11 and low 4 bits zero. Profile 9 admits PR bits 15-13 as
              * its model-policy priority carrier while still refusing CC bits
              * 12-11 and low bits 3-0. */
-            const uint16_t cmdcolr_mask = is_command_profile(m->profile_id) ?
-                UINT16_C(0x180F) : UINT16_C(0xF80F);
-            if ((c[2] & UINT16_C(0xFF7F)) != 0 ||
-                (c[3] & cmdcolr_mask) != 0 ||
-                (c[4] & 3U) != 0 || (c[5] & 0xC000U) != 0) goto command_fault;
+            const int common_bad = (c[2] & UINT16_C(0xFF7F)) != 0 ||
+                                   (c[4] & 3U) != 0 || (c[5] & 0xC000U) != 0;
+            if (is_command_profile(m->profile_id)) {
+                if (common_bad || (c[3] & UINT16_C(0x180F)) != 0) goto command_fault;
+            } else if (common_bad || (c[3] & UINT16_C(0xF80F)) != 0) {
+                goto command_fault;
+            }
         } else if (c[2] != 0x0028 || (c[5]&0xc000U)) {
             goto command_fault;
         }
