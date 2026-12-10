@@ -4,7 +4,7 @@
   "scope": "Original SH-2 assembly tile game; direct-load profile-7 tile-plane software evidence only",
   "source_identity": {
     "program": "tests/fixtures/original-tile-game/program.s",
-    "program_sha256": "5f4831008ae82446a025daa53b84f396cfd63481481c6612d74259f38d0f5d05",
+    "program_sha256": "876c0da2d6c014c639051c6f47839f4359933c8be9706503fd9b642157a35106",
     "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
     "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
     "authorship": "Original assembly, register tuple and literal pixel values authored for this project; no SDK, firmware, retail disc, save, or third-party fixture content is included.",
@@ -13,7 +13,7 @@
     "redistribution": "This provenance record does not make a public license grant for the fixture or its assembled output."
   },
   "toolchain_provenance": {
-    "name": "GNU Binutils sh-elf",
+    "name": "GNU Binutils + GCC sh-elf",
     "version": "2.47.20260726",
     "source_archive": "binutils-2.47.tar.xz",
     "archive_url": "https://sourceware.org/pub/binutils/releases/binutils-2.47.tar.xz",
@@ -33,24 +33,35 @@
       "binutils/objcopy": "08fcbfcfb36f4568ee2848df541ee5bb41922f753bdccf5f09fd0b8a129fcd22",
       "binutils/objdump": "1ee49a9424e01de6ef92f58539109383bc9bb931ba616ba8a1f2dc8083505bbb",
       "binutils/readelf": "87c644b02e7ab1d5ac81b4e77a8aa262f149e3cec652a7dcb7a6aa64aae66d90"
+    },
+    "compiler": {
+      "name": "GNU GCC sh-elf",
+      "version": "16.2.0",
+      "source_archive": "gcc-16.2.0.tar.xz",
+      "archive_url": "https://ftp.gnu.org/gnu/gcc/gcc-16.2.0/",
+      "archive_sha256": "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e",
+      "driver_invocation": "xgcc -B<build>/tools/ -m2 -mb -c",
+      "language": "c-with-assembly-source; driver selected from the local pinned tree; selected executable bytes are recorded in build-evidence.json"
     }
   },
   "recipe": {
     "assembler": [
-      "as-new",
-      "--big",
-      "--isa=sh2",
+      "xgcc",
+      "-B<build>/tools/",
+      "-m2",
+      "-mb",
+      "-c",
+      "tests/fixtures/original-tile-game/program.s",
       "-o",
-      "program.o",
-      "program.s"
+      "program.o"
     ],
     "linker": [
       "ld-new",
-      "-EB",
-      "--build-id=none",
       "-T",
       "tests/fixtures/sh2-tracer/workram-h.ld",
-      "-Map=program.map",
+      "-nostdlib",
+      "--no-warn-rwx-segments",
+      "--no-undefined",
       "-o",
       "program.elf",
       "program.o"
@@ -59,13 +70,13 @@
       "objcopy",
       "-O",
       "binary",
-      "-S",
       "program.elf",
       "program.bin"
     ],
     "inspection": [
-      "objdump -h -d",
-      "readelf -h -l -r -s"
+      "objdump -f",
+      "objdump -h",
+      "objdump -t"
     ],
     "offline_reproducibility": "The builder assembles and links twice in separate output subdirectories and requires identical ELF and raw-image digests."
   },

@@ -200,7 +200,7 @@ static uint16_t authored_pixel(unsigned x, unsigned y, unsigned scx)
     const unsigned shift = (3U - (dx & 3U)) * 4U;
     const unsigned dot = (word >> shift) & 0x0fU;
 
-    return dot == 0U ? UINT16_C(0x0000) : cram[palette * 16U + dot];
+    return dot == 0U ? UINT16_C(0x0000) : (uint16_t)(cram[palette * 16U + dot] & 0x7fffU);
 }
 
 static uint16_t frame_word(const uint8_t *frame, unsigned x, unsigned y)
@@ -280,6 +280,7 @@ static int run_to_two_frames(vs_instance *m, uint8_t *frame0, uint8_t *frame1,
 {
     vs_advance_result result;
     uint64_t tick = 0U;
+    uint64_t last_tick = 0U;
     int have_first = 0;
 
     while (tick < TICK_LIMIT) {
@@ -292,6 +293,14 @@ static int run_to_two_frames(vs_instance *m, uint8_t *frame0, uint8_t *frame1,
                     (unsigned)result.fault_address, result.total_ticks);
             return 0;
         }
+        /* A terminal wait that consumes no ticks would otherwise spin here until
+         * the CTest timeout; fail cleanly instead. */
+        if (tick == last_tick) {
+            fprintf(stderr, "original_tile_game_contract: no progress at tick=%" PRIu64
+                    " stop_reason=%u\n", tick, (unsigned)result.stop_reason);
+            return 0;
+        }
+        last_tick = tick;
         if (have_first) {
             if (vs_instance_copy_video_frame(m, frame1, FRAME_BYTES, info1) == VS_OK &&
                 info1->frame_id == info0->frame_id + 1U) {

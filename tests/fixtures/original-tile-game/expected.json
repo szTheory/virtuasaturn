@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "guest_source": "tests/fixtures/original-tile-game/program.s",
-  "guest_source_sha256": "5f4831008ae82446a025daa53b84f396cfd63481481c6612d74259f38d0f5d05",
+  "guest_source_sha256": "876c0da2d6c014c639051c6f47839f4359933c8be9706503fd9b642157a35106",
   "source_references": {
     "guest_origin": "Original, rights-cleared SH-2 assembly authored for Phase 30; no protected asset and no third-party guest program.",
     "tile_tuple": "docs/tile-profile.md 'Implemented tile tuple' (Phase 29): CHCTLA 0x0000 admits the tuple and the tile gate pins ZMXIN0/ZMXDN0/ZMYIN0/ZMYDN0.",

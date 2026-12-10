@@ -5,8 +5,9 @@
  * character cells at 0x100/0x101, and the one-word PNT cells 16..63.  PNT
  * cells 0..15 stay zero (the non-aliasing layout).  It then drives the VDP1
  * pipeline with an empty sprite command list and FBCR 1 -> 2 -> 3, waits out
- * the 320x224 erase and the 71680-pixel composition, and stops in a masked
- * SLEEP.  Interrupts stay masked: this slice is the single-frame path only.
+ * the 320x224 erase and the 71680-pixel composition.  The VBlank-IN interrupt
+ * is enabled for the two-frame scroll path: frame0 renders at SCXIN0=0, then
+ * the handler advances SCXIN0 once per VBlank-IN for frame1.
  *
  * Every register value and pixel literal is project-authored from
  * docs/tile-profile.md; this is a software-model observation, not Saturn
