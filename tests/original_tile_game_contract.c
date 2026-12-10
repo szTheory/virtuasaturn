@@ -26,6 +26,8 @@
 #define CHUNK_TICKS UINT64_C(4096)
 #define IMAGE_BASE UINT32_C(0x06004000)
 
+enum { PARTITION_REGULAR, PARTITION_IRREGULAR };
+
 static const char *capture_dir;
 
 /* ---- SHA-256 (no external dependency) ---- */
@@ -272,19 +274,31 @@ static int capture(const char *name, const uint8_t *frame)
 
 /* ---- Run ---- */
 
+/* Advance chunk for a partition: the regular path keeps 4096 ticks; the
+ * irregular path cycles 1, 17, 211, 997 and 4096 without changing the total. */
+static uint64_t chunk_ticks(int partition, uint64_t call)
+{
+    static const uint64_t irregular[] = {
+        UINT64_C(1), UINT64_C(17), UINT64_C(211), UINT64_C(997), UINT64_C(4096)
+    };
+    if (partition == PARTITION_IRREGULAR) return irregular[call % 5U];
+    return CHUNK_TICKS;
+}
+
 /* Capture frame 0 and then frame 1, both through the public API.  The guest
  * composes once at SCXIN0 = 0 and once at SCXIN0 = 1, so the two published
  * frames differ by one literal dot. */
-static int run_to_two_frames(vs_instance *m, uint8_t *frame0, uint8_t *frame1,
+static int run_to_two_frames(vs_instance *m, int partition, uint8_t *frame0, uint8_t *frame1,
                              vs_video_frame_info *info0, vs_video_frame_info *info1)
 {
     vs_advance_result result;
     uint64_t tick = 0U;
     uint64_t last_tick = 0U;
+    uint64_t calls = 0U;
     int have_first = 0;
 
     while (tick < TICK_LIMIT) {
-        if (vs_instance_advance(m, CHUNK_TICKS, &result) != VS_OK) return 0;
+        if (vs_instance_advance(m, chunk_ticks(partition, calls++), &result) != VS_OK) return 0;
         tick = result.total_ticks;
         if (result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT) {
             fprintf(stderr,
@@ -350,6 +364,8 @@ int main(int argc, char **argv)
     int fd = -1;
     int ok = 0;
     size_t size = 0U;
+    int partition = PARTITION_REGULAR;
+    int saw_partition = 0;
 
     if (argc < 3 || strcmp(argv[1], "--fixture") != 0) {
         failure = "arguments";
@@ -358,6 +374,17 @@ int main(int argc, char **argv)
     for (int i = 3; i < argc; ++i) {
         if (strcmp(argv[i], "--capture-dir") == 0 && i + 1 < argc && capture_dir == NULL) {
             capture_dir = argv[++i];
+            continue;
+        }
+        if (strcmp(argv[i], "--partition") == 0 && i + 1 < argc && saw_partition == 0) {
+            ++i;
+            if (strcmp(argv[i], "regular") == 0) partition = PARTITION_REGULAR;
+            else if (strcmp(argv[i], "irregular") == 0) partition = PARTITION_IRREGULAR;
+            else {
+                failure = "arguments";
+                goto done;
+            }
+            saw_partition = 1;
             continue;
         }
         failure = "arguments";
@@ -393,7 +420,7 @@ int main(int argc, char **argv)
         failure = "load";
         goto done;
     }
-    if (!run_to_two_frames(m, frame0, frame1, &info0, &info1)) {
+    if (!run_to_two_frames(m, partition, frame0, frame1, &info0, &info1)) {
         failure = "frames_unavailable";
         goto done;
     }

@@ -420,6 +420,24 @@ contexts, every window, pending event/transfer, counters and terminal state,
 increments the lifecycle generation, and leaves no loaded image. Instances
 share no mutable execution state.
 
+### Versioned time model and tick-to-frame units
+
+`VS_TIME_MODEL_VERSION` is 1. `vs_graphics_profile_info`,
+`vs_raster_profile_info` and `vs_audio_profile_info` end with
+`time_model_version`; every successful profile query reports it, and a refusal
+leaves the caller storage unchanged. The synthetic tick-to-frame units are:
+
+| Profile | Unit |
+|---------|------|
+| 1-2 | no video frame |
+| 3 | `video_frame_id = total_ticks / 1024` (one per 1024 cumulative attempted dispatches) |
+| 4-7 | one `video_frame_id` per completed composition |
+| 5 | one audio frame per 512 synthetic ticks |
+| 6-7 | 269312 synthetic ticks per raster frame |
+
+These are synthetic model boundaries, not Saturn cycles, V blank or calibrated
+display timing.
+
 ### Source rationale and evidence limits
 
 The shared profile additionally admits register-indirect `MOV.W @Rm,Rn`

@@ -2381,10 +2381,14 @@ The v1.7 determinism floor adds a two-process replay with a one-byte mutation tw
 no-mutable-globals lint, an irregular-partition check on the tile path, a versioned time
 model, and a bounded fault stage/event ring. All evidence is headless and non-canonical.
 
-- Headless count: 52. `determinism_replay` runs the tile, audio and interrupt public
+- Headless count: 53. `determinism_replay` runs the tile, audio and interrupt public
   contracts twice in fresh processes and requires byte-identical stdout plus identical
   frame, PCM, CPU and interrupt digests; a one-byte mutation twin is rejected by the same
-  comparison.
+  comparison. `core_determinism_lint` fails on any writable file-scope data symbol in the
+  core archive and on host clock/entropy/thread/float/atomic symbols in the six core
+  sources; the host-only `src/headless.c` and `src/sh2_run.c` are excluded.
+- Tile partition invariance: the tile contract runs under the regular 4096-tick path and
+  an irregular 1/17/211/997/4096 cycle with identical frames, scroll and V-Blank counts.
 - Time model: `VS_TIME_MODEL_VERSION` is 1 and every graphics, raster and audio profile
   query reports it. The per-profile tick-to-frame table is published in
   [api-contract.md](api-contract.md).

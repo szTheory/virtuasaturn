@@ -260,6 +260,33 @@ static int check_shared_profile(void)
     return 0;
 }
 
+/* Every successful graphics, raster and audio profile query reports the same
+ * versioned time model. */
+static int check_time_model_version(void)
+{
+    static const vs_profile_id graphics_profiles[] = {
+        VS_PROFILE_DIRECT_LOAD_GRAPHICS, VS_PROFILE_DIRECT_LOAD_AUDIO
+    };
+    static const vs_profile_id raster_profiles[] = {
+        VS_PROFILE_DIRECT_LOAD_SH2, VS_PROFILE_DIRECT_LOAD_SH2_TILE
+    };
+    vs_graphics_profile_info graphics;
+    vs_raster_profile_info raster;
+    vs_audio_profile_info audio;
+
+    for (size_t i = 0; i < sizeof graphics_profiles / sizeof graphics_profiles[0]; ++i) {
+        CHECK(vs_graphics_profile_get(graphics_profiles[i], &graphics) == VS_OK);
+        CHECK(graphics.time_model_version == VS_TIME_MODEL_VERSION);
+    }
+    for (size_t i = 0; i < sizeof raster_profiles / sizeof raster_profiles[0]; ++i) {
+        CHECK(vs_raster_profile_get(raster_profiles[i], &raster) == VS_OK);
+        CHECK(raster.time_model_version == VS_TIME_MODEL_VERSION);
+    }
+    CHECK(vs_audio_profile_get(VS_PROFILE_DIRECT_LOAD_AUDIO, &audio) == VS_OK);
+    CHECK(audio.time_model_version == VS_TIME_MODEL_VERSION);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) {
@@ -268,6 +295,7 @@ int main(int argc, char **argv)
     }
     if (strcmp(argv[1], "profile") == 0) {
         CHECK(check_preserved_ordinals_and_metadata()==0);
+        CHECK(check_time_model_version()==0);
         int result = check_profile_contract();
         return result == 0 ? check_shared_profile() : result;
     }

@@ -264,13 +264,25 @@ def main() -> int:
         args.capture_dir.mkdir(parents=True, exist_ok=True)
         child_start = time.monotonic()
         correct = collect([args.runner, "--fixture", str(args.fixture),
-                           "--capture-dir", str(args.capture_dir)], deadline=10)
+                           "--capture-dir", str(args.capture_dir),
+                           "--partition", "regular"], deadline=10)
         child_seconds = time.monotonic() - child_start
         validate_process(correct)
         require(correct["return_code"] == 0 and not correct["stderr"], "child_exit")
         r = decode(correct["stdout"])
         captures = read_captures(args.capture_dir)
         validate_contract(r, captures, manifest)
+
+        irregular_process = collect([args.runner, "--fixture", str(args.fixture),
+                                     "--partition", "irregular"], deadline=10)
+        validate_process(irregular_process)
+        require(irregular_process["return_code"] == 0 and not irregular_process["stderr"],
+                "irregular_child_exit")
+        irregular = decode(irregular_process["stdout"])
+        require(irregular.get("status") == "pass", "irregular_status")
+        require(irregular["frames"] == r["frames"] and irregular["scroll"] == r["scroll"] and
+                irregular["vblank_in"] == r["vblank_in"], "partition_invariance")
+
         controls(correct, r, captures, manifest, admission)
         evidence = dict(schema_version=1, status="pass", measurements=MEASUREMENTS,
                         successful_child_seconds=child_seconds,

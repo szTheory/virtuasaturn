@@ -873,6 +873,15 @@ if(BUILD_TESTING)
     set_tests_properties(determinism_replay PROPERTIES TIMEOUT 60
         RESOURCE_LOCK vs_build_tree)
 
+    # Phase 32 no-mutable-globals and host-symbol lint: the built core archive
+    # must define no writable data symbol and the six deterministic core sources
+    # must not name a host clock, entropy, thread, atomic or float facility.
+    add_test(NAME core_determinism_lint COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/core_determinism_lint.py"
+        --archive $<TARGET_FILE:virtuasaturn>
+        --source-dir "${CMAKE_CURRENT_SOURCE_DIR}")
+    set_tests_properties(core_determinism_lint PROPERTIES TIMEOUT 15)
+
     # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report
     # in a test's output fails the test whatever its exit code. Patterns match report lines only, never this text.
     get_directory_property(VS_ALL_TESTS TESTS)

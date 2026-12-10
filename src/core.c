@@ -695,7 +695,8 @@ vs_status vs_graphics_profile_get(vs_profile_id profile_id, vs_graphics_profile_
         .drawing_writes_per_list = VS_GRAPHICS_DRAWING_WRITES_PER_LIST,
         .erase_pixels_per_transaction = VS_GRAPHICS_ERASE_PIXELS_PER_TRANSACTION,
         .composition_pixels_per_transaction = VS_GRAPHICS_COMPOSITION_PIXELS_PER_TRANSACTION,
-        .units_per_transaction = VS_GRAPHICS_UNITS_PER_TRANSACTION
+        .units_per_transaction = VS_GRAPHICS_UNITS_PER_TRANSACTION,
+        .time_model_version = VS_TIME_MODEL_VERSION
     };
     *out_info = info;
     return VS_OK;
@@ -732,7 +733,8 @@ vs_status vs_raster_profile_get(vs_profile_id profile_id, vs_raster_profile_info
                              VS_RASTER_NOT_MODELLED_SMPC |
                              VS_RASTER_NOT_MODELLED_SCU_DMA |
                              VS_RASTER_NOT_MODELLED_SPRITE_END,
-        .hardware_timing_qualified = UINT32_C(0)
+        .hardware_timing_qualified = UINT32_C(0),
+        .time_model_version = VS_TIME_MODEL_VERSION
     };
     return VS_OK;
 }
@@ -845,7 +847,8 @@ vs_status vs_audio_profile_get(vs_profile_id profile_id, vs_audio_profile_info *
         .ticks_per_frame = VS_AUDIO_TICKS_PER_FRAME,
         .fifo_capacity_frames = VS_AUDIO_FIFO_FRAMES,
         .read_frames_per_call = VS_AUDIO_READ_FRAMES_PER_CALL,
-        .frames_per_advance = VS_AUDIO_FRAMES_PER_ADVANCE
+        .frames_per_advance = VS_AUDIO_FRAMES_PER_ADVANCE,
+        .time_model_version = VS_TIME_MODEL_VERSION
     };
     *out_info = info;
     return VS_OK;

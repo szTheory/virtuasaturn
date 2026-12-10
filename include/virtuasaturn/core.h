@@ -20,6 +20,10 @@
 #define VS_MEDIA_SECTOR_BYTES ((size_t)2048)
 #define VS_MEDIA_REQUEST_SECTORS UINT64_C(4)
 
+/* Version of the synthetic time model reported by every graphics, raster and
+ * audio profile query. Bump only with a documented tick-to-frame change. */
+#define VS_TIME_MODEL_VERSION UINT32_C(1)
+
 /* Synthetic graphics-model quotas, not hardware capacities or cycle counts. */
 #define VS_GRAPHICS_TICKS_PER_CALL UINT64_C(4096)
 #define VS_GRAPHICS_CPU_ATTEMPTS_PER_TICK UINT64_C(1)
@@ -213,6 +217,7 @@ typedef struct {
     uint64_t command_records_per_list, command_words_per_list, source_pixels_per_sprite;
     uint64_t source_reads_per_list, drawing_writes_per_list, erase_pixels_per_transaction;
     uint64_t composition_pixels_per_transaction, units_per_transaction;
+    uint32_t time_model_version; /* VS_TIME_MODEL_VERSION */
 } vs_graphics_profile_info;
 
 typedef struct {
@@ -257,6 +262,7 @@ typedef struct {
     vs_interrupt_source_policy source_policy;
     uint32_t not_modelled_mask;
     uint32_t hardware_timing_qualified; /* 0 */
+    uint32_t time_model_version;        /* VS_TIME_MODEL_VERSION */
 } vs_raster_profile_info;
 
 typedef struct {
@@ -343,6 +349,7 @@ typedef struct {
     uint64_t fifo_capacity_frames;
     uint64_t read_frames_per_call;
     uint64_t frames_per_advance;
+    uint32_t time_model_version; /* VS_TIME_MODEL_VERSION */
 } vs_audio_profile_info;
 
 typedef struct {
