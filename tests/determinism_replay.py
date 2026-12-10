@@ -7,6 +7,11 @@ digests must match. A twin built by flipping exactly one byte of the frame
 digest text must be rejected by the same comparison, so a stale or copied
 expectation cannot pass.
 
+This is a determinism-only check: the digest comparison proves the two runs
+agree, not that a digest matches an independent expected value. The "interrupt"
+case uses a two-byte self-branch image that faults DATA_RANGE at tick 2, so it
+covers a short deterministic fault path, not interrupt acceptance or sleep.
+
 Standard library only; the bounded collector is the existing host helper.
 """
 

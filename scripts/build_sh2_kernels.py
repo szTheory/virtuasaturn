@@ -354,9 +354,11 @@ ORIGINAL_TILE_GAME_TILE_TUPLE = {
 }
 ORIGINAL_TILE_GAME_VDP2_CONFIGURATION = dict(
     ORIGINAL_TILE_GAME_TILE_TUPLE, scxin0="0x0000", scyin0="0x0000")
-# The manifest recipe the builder actually runs. The assembler/linker/objcopy
-# argv are derived from this constant, so a descriptive-only manifest cannot
-# drift from the commands without the control failing.
+# The manifest recipe the builder actually runs. The assembler, linker and
+# objcopy argv are derived from this constant, so a descriptive-only manifest
+# cannot drift from those three build steps without the control failing. The
+# inspection objdump invocations are fixed in the builder and validated by
+# name only.
 ORIGINAL_TILE_GAME_RECIPE = {
     "assembler": [
         "xgcc", "-B<build>/tools/", "-m2", "-mb", "-c",
