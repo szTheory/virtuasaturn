@@ -1658,7 +1658,7 @@ static int scu_fault_history_ring_case(void)
     CHECK(scu_make_profile6(&instance));
     for (uint32_t i = 0U; i < 9U; ++i) {
         record_fault(instance, VS_GUEST_FAULT_DATA_RANGE,
-                     UINT32_C(0x1000) + i, 0U, 0U, UINT32_C(0x2000) + i, 1U);
+                     UINT32_C(0x1000) + i, 0U, 0U, UINT32_C(0x2000) + i, 1U, 1U);
     }
     CHECK(vs_instance_fault_history_get(instance, &history) == VS_OK);
     CHECK(history.count == VS_FAULT_EVENT_RING_CAPACITY);
