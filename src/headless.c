@@ -1687,6 +1687,7 @@ static int frame_main(const char *path, int argc, char **argv)
                          saw_wav != 0 ? wav_frames * UINT64_C(4) : UINT64_C(0),
                          (unsigned)FRAME_WAV_RATE, (unsigned)FRAME_WAV_CHANNELS,
                          (unsigned)FRAME_WAV_BITS);
+            free(wav_pcm);
             return fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
         }
     } else {
@@ -1804,6 +1805,7 @@ static int frame_main(const char *path, int argc, char **argv)
         print_json_string(sidecar_path);
         (void)fputs("}\n", stdout);
     }
+    free(wav_pcm);
     return fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
 
 cleanup:
