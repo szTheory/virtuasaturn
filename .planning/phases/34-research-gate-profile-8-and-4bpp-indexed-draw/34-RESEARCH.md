@@ -92,13 +92,13 @@ The seven gate items are settled from the Sega VDP1/VDP2 manual pages on the inf
 - **Strongest case against the chosen design:** raw-word + live CRAM is more complex than expanding to RGB555 at draw. It needs a profile-8 compositor branch, a new surface contract and a marker bit, and its priority/opacity payoff only lands in Phase 35. If the PR/CC split were unpinned, the fallback would be draw-time RGB555 expansion plus a separate opacity marker, with CRAM frozen at draw. The split is pinned by `p09_10` + `p10_10`, so the raw-word design is justified.
 - **Security (ASVS V5 input validation):** every new guest field (`CMDPMOD`, `CMDCOLR`, `CMDSRCA`, `CMDSIZE`, source span, nibble/end code) is untrusted input and must be validated before effects, with typed faults and atomic publication; no access outside VDP1 VRAM/CRAM. No authentication, session, access-control or cryptography category applies to this phase.
 
-## Open questions / unpinned
+## Open questions / unpinned (RESOLVED)
 
-1. **Exact `PRINA` bit position.** The `p15_30` fetch gives N0PRIN at 1800F8 with a 13-bit range, a transcription artifact; the sprite registers are clearly 3-bit at bits 2–0 / 10–8 (`p09_20`). The project already pins `PRINA` at bits 2–0 (`src/core.c:1168`). Keep that as [I] consistent with the sprite pattern; Phase 35 re-verifies against the printed bit diagram. Does not block Phase 34.
-2. **ECD=1 / SPD=1.** The manual permits it; the recommended model refuses all SPD=1 to keep code 0 always transparent. If the owner wants it, add an explicit `opaque = (code != 0) || SPD` rule and a literal.
-3. **Per-sprite PR registers (`PRISB`–`PRISD`).** Deferred. Nonzero PR bits fault in profile 8. If admitted later, `SPTYPE=1` (PR bits 15–13, all eight registers) is the tuple to re-pin.
-4. **8bpp / 256-colour.** Deferred; `SPCLMD=1` is prohibited with 8-bit/dot [S] `p09_21`, and the sprite-to-CRAM mapping is unpinned.
-5. **Erase fill.** Profile 8's `EWDR` is a raw surface word; recommend admitting only `0x0000` (transparent) or documenting a nonzero fill as an indexed word. Needs a one-line pin in the plan.
+1. **Exact `PRINA` bit position.** The `p15_30` fetch gives N0PRIN at 1800F8 with a 13-bit range, a transcription artifact; the sprite registers are clearly 3-bit at bits 2–0 / 10–8 (`p09_20`). The project already pins `PRINA` at bits 2–0 (`src/core.c:1168`). Keep that as [I] consistent with the sprite pattern; Phase 35 re-verifies against the printed bit diagram. Does not block Phase 34. **RESOLVED:** keep PRINA bits 2–0 as pinned [I]; Phase 35 re-verifies against the printed diagram; does not block Phase 34.
+2. **ECD=1 / SPD=1.** The manual permits it; the recommended model refuses all SPD=1 to keep code 0 always transparent. If the owner wants it, add an explicit `opaque = (code != 0) || SPD` rule and a literal. **RESOLVED:** SPD=1 is refused for profile 8 (CONTEXT.md implementation decisions); the ECD=1/SPD=1 pair stays deferred and documented as model policy.
+3. **Per-sprite PR registers (`PRISB`–`PRISD`).** Deferred. Nonzero PR bits fault in profile 8. If admitted later, `SPTYPE=1` (PR bits 15–13, all eight registers) is the tuple to re-pin. **RESOLVED:** deferred; nonzero PR bits fault (CONTEXT.md Deferred Ideas).
+4. **8bpp / 256-colour.** Deferred; `SPCLMD=1` is prohibited with 8-bit/dot [S] `p09_21`, and the sprite-to-CRAM mapping is unpinned. **RESOLVED:** deferred; 8bpp is out of scope (CONTEXT.md Deferred Ideas).
+5. **Erase fill.** Profile 8's `EWDR` is a raw surface word; recommend admitting only `0x0000` (transparent) or documenting a nonzero fill as an indexed word. Needs a one-line pin in the plan. **RESOLVED:** EWDR is pinned to 0x0000 and a nonzero fill is refused in 34-03 Task 1.
 
 ## Environment availability
 
