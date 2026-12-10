@@ -69,7 +69,7 @@ created: "2026-12-10"
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Manual page re-read | BND-01 | Source citations must be re-read before a requirement freezes; the gate record is a planning artifact, not a runtime behavior | Re-read `p06_10`, `p06_20`, `p09_10`, `p09_21`, `p11_10`; record exact page/table references in `38-GATE.md` |
+| Manual page re-read | BND-01 | Source citations must be re-read before a requirement freezes; the gate record is a planning artifact, not a runtime behavior | Re-read `p06_10`, `p06_20`, `p06_40`, `p09_10`, `p09_20`, `p09_21`, `p11_10`; record exact page/table references in `38-GATE.md` |
 
 *The gate record's manual re-read is the only manual step; every product behavior is automated.*
 
