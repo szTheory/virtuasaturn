@@ -25,7 +25,7 @@ Broader goals remain in [PROJECT.md](PROJECT.md); existing authority and qualifi
 ### 🚧 v1.7 Indexed-colour sprites, priority, and a visible frame (In Progress)
 
 - [x] **Phase 32: Boundary, process brakes and determinism floor** - Close v1.6 debt, correct contract drift, and land the replay, time-unit, fault-history and process-brake floor with no graphics behavior change. (completed 2026-12-10)
-- [ ] **Phase 33: Visible frame artifact** - A build-tree headless frame path runs an existing original guest on profile 7 and writes a bounded PPM with optional profile-5 WAV.
+- [x] **Phase 33: Visible frame artifact** - A build-tree headless frame path runs an existing original guest on profile 7 and writes a bounded PPM with optional profile-5 WAV. (completed 2026-12-10)
 - [ ] **Phase 34: Research gate, profile 8 and 4bpp indexed draw** - Pin the seven gate facts, then add profile 8 with admitted 4bpp colour-bank sprites through a pinned CRAM lookup.
 - [ ] **Phase 35: Sprite-vs-background priority and clipping** - Replace the fixed order with a per-pixel comparator, distinguish opaque black from transparent, and clip profile-8 coordinates.
 - [ ] **Phase 36: Original guest and independent oracle** - An original assembly guest reaches literal indexed/priority frames and an independent Python oracle recomputes them with a mutating self-check.
@@ -96,11 +96,11 @@ Plans:
   2. The PPM pixels equal the `vs_instance_copy_video_frame` bytes under the pinned RGB555-to-8-bit rule.
   3. A wrong-pixel control and a truncated-frame control each fail closed with a typed error.
   4. The artifact stays in `build/`, is not installed or committed, and makes no correctness or release claim.
-**Plans**: 2 plans
+**Plans**: 2/2 plans complete
 
 Plans:
-- [ ] 33-01-PLAN.md — Build-tree `--frame` path and PPM writer with metadata, the pinned RGB555-to-8-bit rule and the equality comparator
-- [ ] 33-02-PLAN.md — Optional profile-5 WAV, typed wrong-pixel/truncated/missing controls, the 57-test registration and the presentation-not-correctness record
+- [x] 33-01-PLAN.md — Build-tree `--frame` path and PPM writer with metadata, the pinned RGB555-to-8-bit rule and the equality comparator
+- [x] 33-02-PLAN.md — Optional profile-5 WAV, typed wrong-pixel/truncated/missing controls, the 57-test registration and the presentation-not-correctness record
 
 ### Phase 34: Research gate, profile 8 and 4bpp indexed draw
 **Goal**: The research gate settles the seven indexed-sprite facts, and profile 8 draws admitted 4bpp colour-bank sprites through a pinned CRAM lookup while profiles 1-7 keep their behavior and digests.
@@ -113,12 +113,12 @@ Plans:
   3. A profile-8 draw admits only `CMDPMOD` mode 0 (16-colour colour bank, 4bpp); any other mode faults before publication.
   4. A 4bpp source decodes as two pixels per byte with the high nibble left, code 0 is transparent, end code `0xF` ends a row on its second occurrence, the pinned `ECD`/`SPD` combinations are admitted, and `ECD=0` with `SPD=1` is refused.
   5. A sprite pixel's `CMDCOLR` bank and code resolve to `bank*16+code` through the pinned CRAM subset, an out-of-range bank or code faults atomically, and the profile-8 surface encoding is documented.
-**Plans**: TBD
+**Plans**: 3 plans
 
 Plans:
-- [ ] 34-01: Research gate record for the seven facts, with source citations or model-policy labels
-- [ ] 34-02: Profile 8 enum/name/query, profile-7 inheritance, call-site enumeration and preservation digests
-- [ ] 34-03: `CMDPMOD` mode-0 admission, `CMDCOLR` bank, 4bpp decode, transparency/end-code/`ECD`/`SPD` rules and the profile-8 surface contract
+- [ ] 34-01-PLAN.md — Freeze the gate record and the `vs_vdp1_sprite_profile_info`/`get` public contract; document the raw surface and correct the raster sample point
+- [ ] 34-02-PLAN.md — Profile 8 enum/name/query, profile-7 inheritance, call-site enumeration, deliberate literals and preservation digests
+- [ ] 34-03-PLAN.md — `CMDPMOD` mode-0 admission, `CMDCOLR` bank, 4bpp decode, transparency/end-code/`ECD`/`SPD`, raw-word surface and live CRAM composition
 
 ### Phase 35: Sprite-vs-background priority and clipping
 **Goal**: Composition compares sprite and NBG0 priority per pixel, distinguishes opaque black from transparent, and clips profile-8 coordinates instead of faulting.
@@ -285,8 +285,8 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 | 30. Original guest and literal oracles | 2/2 | Complete    | 2026-12-09 |
 | 31. Proof and closure | 2/2 | Complete    | 2026-12-09 |
 | 32. Boundary, process brakes and determinism floor | 3/3 | Complete    | 2026-12-10 |
-| 33. Visible frame artifact | 0/2 | Not started | - |
-| 34. Research gate, profile 8 and 4bpp indexed draw | 0/TBD | Not started | - |
+| 33. Visible frame artifact | 2/2 | Complete    | 2026-12-10 |
+| 34. Research gate, profile 8 and 4bpp indexed draw | 0/3 | Planned | - |
 | 35. Sprite-vs-background priority and clipping | 0/TBD | Not started | - |
 | 36. Original guest and independent oracle | 0/TBD | Not started | - |
 | 37. Proof and closure | 0/TBD | Not started | - |
