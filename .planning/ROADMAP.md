@@ -63,7 +63,13 @@
   3. The next command address is computed at record decode rather than at pixel finish, so a jump mid-list cannot be advanced by the flat 32-byte rule.
   4. The 4,096-fetched-word cap is the sole enforced list bound and is documented as model policy; the record counter remains reported work info, not an independent bound.
   5. Profiles 1-8 keep the flat single-list END behavior and their preservation digests.
-**Plans**: TBD
+**Plans**: 2 plans
+
+**Wave 1**
+- [ ] 39-01-PLAN.md — Decode-time JP next/assign/skip-next/skip-assign with validated `CMDLINK` targets, the two appended fault kinds, and the fetch-site bounds guard
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 39-02-PLAN.md — Sole 4,096-word bound with `LIST_EXHAUSTED`, no record-count bound, and the Phase 39 docs truth-up
 
 ### Phase 40: Per-sprite priority
 
@@ -120,7 +126,7 @@
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 38. Research gate, contract truth-up and profile 9 identity | 4/4 | Complete    | 2026-12-10 |
-| 39. Command-list control | 0/TBD | Not started | - |
+| 39. Command-list control | 0/2 | Planned | - |
 | 40. Per-sprite priority | 0/TBD | Not started | - |
 | 41. Original guest, independent oracle and mutant ladder | 0/TBD | Not started | - |
 | 42. Proof and closure | 0/TBD | Not started | - |
