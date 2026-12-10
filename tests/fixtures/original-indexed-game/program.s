@@ -5,7 +5,10 @@
  * 0..3 = 1,2,0,3), one PNT cell (cell 16 -> character 0x100), one 8x1 indexed
  * sprite (bank 1, source 0x1011/0x0000, codes 1,0,1,1) and the VDP1 erase
  * window.  It then drives FBCR 1 -> 2 -> 3 and waits out the 8x1 erase and the
- * 71680-pixel composition.  Frame 0 is composed at PRINA=1 (sprite above NBG0).
+ * 71680-pixel composition.  Frame 0 is composed at PRINA=1 (sprite above NBG0);
+ * frame 1 repeats the identical scene at PRINA=3 (NBG0 above), so the indexed
+ * bank lookup, opaque black, transparency and the per-pixel comparator are all
+ * falsifiable from one scene.
  *
  * Every register value and pixel literal is project-authored from the Phase 34
  * gate record and 34-RESEARCH.md; this is a software-model observation, not
@@ -135,6 +138,31 @@ _start:
 	add	#-1,r3
 	cmp/eq	r2,r3
 	bf	.L_COMPOSE_WAIT
+	nop
+
+	/* Frame 1: PRINA=3 makes NBG0 above the sprite at the same coordinates.
+	 * The command list, source and tile data are unchanged; only the latched
+	 * per-layer priority differs. */
+	write_word 0x05f800f8,0x0003	/* PRINA=3: NBG0 above */
+	write_word 0x05d00004,0x0001
+	immediate r1,0x05d00010
+.L_DRAW_WAIT2:
+	mov.w	@r1,r0
+	tst	#2,r0
+	bt	.L_DRAW_WAIT2
+	write_word 0x05d00002,0x0002
+	immediate r3,40
+.L_ERASE_WAIT2:
+	add	#-1,r3
+	cmp/eq	r2,r3
+	bf	.L_ERASE_WAIT2
+	nop
+	write_word 0x05d00002,0x0003
+	immediate r3,23894
+.L_COMPOSE_WAIT2:
+	add	#-1,r3
+	cmp/eq	r2,r3
+	bf	.L_COMPOSE_WAIT2
 	nop
 
 	/* Terminal masked SLEEP: no interrupt source can wake this guest. */

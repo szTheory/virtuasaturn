@@ -421,10 +421,12 @@ ORIGINAL_INDEXED_GAME_SPRITE = {
     "codes": [1, 0, 1, 1], "priority": 2,
 }
 # The two literal frames are published at these PRINA values, in order.
-ORIGINAL_INDEXED_GAME_FRAME_PRINAS = (1,)
+ORIGINAL_INDEXED_GAME_FRAME_PRINAS = (1, 3)
 ORIGINAL_INDEXED_GAME_FRAME_LITERALS = (
     {"prina": 1, "frame_id": 1,
      "row0": ["0x7c00", "0x001f", "0x7c00", "0x7c00"]},
+    {"prina": 3, "frame_id": 2,
+     "row0": ["0x0000", "0x001f", "0x7c00", "0x03e0"]},
 )
 ORIGINAL_INDEXED_GAME_RECIPE = {
     "assembler": [
@@ -443,7 +445,10 @@ ORIGINAL_INDEXED_GAME_RECIPE = {
 }
 # Filled from the public-API observation run in plan 36-01 Task 2; the builder
 # and the Python runner pin the same values.
-ORIGINAL_INDEXED_GAME_MEASUREMENTS: dict[str, int] = {}
+ORIGINAL_INDEXED_GAME_MEASUREMENTS: dict[str, int] = {
+    "first_frame_tick": 401408,
+    "second_frame_tick": 471816,
+}
 ORIGINAL_INDEXED_GAME_NEGATIVE_CONTROLS = (
     "reject_changed_source",
     "reject_changed_linker",
@@ -2745,7 +2750,8 @@ def load_original_indexed_game_expectations() -> dict[str, object]:
     expected = load_json(ORIGINAL_INDEXED_GAME_EXPECTED,
                          "original_indexed_game_expectations_unreadable")
     required = {"schema_version", "guest_source", "guest_source_sha256", "source_references",
-                "indexed_tuple", "cram", "tile", "sprite", "layout", "frames"}
+                "indexed_tuple", "cram", "tile", "sprite", "layout", "frames",
+                "observed_measurements"}
     if set(expected) != required or expected.get("schema_version") != 1 or \
             expected.get("guest_source") != "tests/fixtures/original-indexed-game/program.s":
         raise Failure("original_indexed_game_expectations_malformed")
@@ -2777,6 +2783,8 @@ def load_original_indexed_game_expectations() -> dict[str, object]:
     frames = expected.get("frames")
     if not isinstance(frames, list) or frames != list(ORIGINAL_INDEXED_GAME_FRAME_LITERALS):
         raise Failure("original_indexed_game_frame_literals")
+    if expected.get("observed_measurements") != ORIGINAL_INDEXED_GAME_MEASUREMENTS:
+        raise Failure("original_indexed_game_measurements")
     return expected
 
 
@@ -2949,7 +2957,7 @@ def validate_original_indexed_game_contract_result(result: object,
                                                    expected_priority: list[int]) -> dict[str, object]:
     """Check the exact one-line public-API contract record."""
     if not isinstance(result, dict) or set(result) != {
-            "status", "frames", "priority", "first_frame_tick"}:
+            "status", "frames", "priority", "first_frame_tick", "second_frame_tick"}:
         raise ValueError("original_indexed_game_result_schema")
     if result["status"] != "pass":
         raise ValueError("original_indexed_game_result_status")
@@ -2968,9 +2976,15 @@ def validate_original_indexed_game_contract_result(result: object,
         raise ValueError("original_indexed_game_result_priority")
     if not _is_int(result["first_frame_tick"]) or result["first_frame_tick"] < 1:
         raise ValueError("original_indexed_game_result_first_tick")
+    if not _is_int(result["second_frame_tick"]) or \
+            result["second_frame_tick"] <= result["first_frame_tick"]:
+        raise ValueError("original_indexed_game_result_second_tick")
     if ORIGINAL_INDEXED_GAME_MEASUREMENTS and \
             result["first_frame_tick"] != ORIGINAL_INDEXED_GAME_MEASUREMENTS["first_frame_tick"]:
         raise ValueError("original_indexed_game_result_first_tick")
+    if ORIGINAL_INDEXED_GAME_MEASUREMENTS and \
+            result["second_frame_tick"] != ORIGINAL_INDEXED_GAME_MEASUREMENTS["second_frame_tick"]:
+        raise ValueError("original_indexed_game_result_second_tick")
     return result
 
 

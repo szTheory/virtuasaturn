@@ -2,12 +2,13 @@
  * (Phase 36, plan 36-01).
  *
  * Loads the assembled guest through vs_instance_load_direct, advances in
- * chunks of at most 4096 synthetic ticks until the composed frame is published,
- * and checks hand-authored literal pixels derived from the Phase 34 gate record
- * and 34-RESEARCH.md: the PNT index, the character cell byte offset, the
- * high-nibble-leftmost decode, the palette*16+code CRAM lookup and the per-pixel
- * priority comparator.  Emits exactly one JSON line.  This is a software-model
- * observation, not Saturn hardware evidence.
+ * chunks of at most 4096 synthetic ticks until both composed frames are
+ * published, and checks hand-authored literal pixels derived from the Phase 34
+ * gate record and 34-RESEARCH.md: the PNT index, the character cell byte
+ * offset, the high-nibble-leftmost decode, the palette*16+code CRAM lookup and
+ * the per-pixel priority comparator.  Frame 0 is PRINA=1 (sprite above) and
+ * frame 1 is PRINA=3 (NBG0 above).  Emits exactly one JSON line.  This is a
+ * software-model observation, not Saturn hardware evidence.
  */
 #define _POSIX_C_SOURCE 200809L
 #if defined(__APPLE__)
@@ -296,15 +297,18 @@ static uint64_t chunk_ticks(int partition, uint64_t call)
     return CHUNK_TICKS;
 }
 
-/* Advance to the first published frame through the public API.  The observed
- * tick is the first chunk boundary at which the frame was seen. */
-static int run_to_frame(vs_instance *m, int partition, uint8_t *frame,
-                        vs_video_frame_info *info, uint64_t *observed_tick)
+/* Advance to both published frames through the public API.  Each observed tick
+ * is the first chunk boundary at which that frame was seen. */
+static int run_to_two_frames(vs_instance *m, int partition, uint8_t *frame0,
+                             uint8_t *frame1, vs_video_frame_info *info0,
+                             vs_video_frame_info *info1, uint64_t *first_tick,
+                             uint64_t *second_tick)
 {
     vs_advance_result result;
     uint64_t tick = 0U;
     uint64_t last_tick = 0U;
     uint64_t calls = 0U;
+    int have_first = 0;
 
     while (tick < TICK_LIMIT) {
         if (vs_instance_advance(m, chunk_ticks(partition, calls++), &result) != VS_OK) return 0;
@@ -322,26 +326,57 @@ static int run_to_frame(vs_instance *m, int partition, uint8_t *frame,
             return 0;
         }
         last_tick = tick;
-        if (vs_instance_copy_video_frame(m, frame, FRAME_BYTES, info) == VS_OK) {
-            *observed_tick = tick;
-            return 1;
+        if (have_first) {
+            if (vs_instance_copy_video_frame(m, frame1, FRAME_BYTES, info1) == VS_OK &&
+                info1->frame_id == info0->frame_id + 1U) {
+                *second_tick = tick;
+                return 1;
+            }
+        } else if (vs_instance_copy_video_frame(m, frame0, FRAME_BYTES, info0) == VS_OK) {
+            *first_tick = tick;
+            have_first = 1;
         }
     }
-    fprintf(stderr, "original_indexed_game_contract: no frame within %" PRIu64 " ticks\n",
+    fprintf(stderr, "original_indexed_game_contract: no two frames within %" PRIu64 " ticks\n",
             TICK_LIMIT);
     return 0;
+}
+
+/* The two frames differ only where the priority comparator changes the owner of
+ * an opaque pixel: row 0 x=0 (opaque black vs sprite blue) and x=3 (tile green
+ * vs sprite blue).  Every other tested pixel is identical. */
+static int check_frame_relation(const uint8_t *frame0, const uint8_t *frame1)
+{
+    static const unsigned rows[] = {0U, 1U, 100U, 223U};
+    for (size_t r = 0; r < sizeof rows / sizeof rows[0]; ++r) {
+        const unsigned y = rows[r];
+        for (unsigned x = 0; x < 320U; ++x) {
+            const uint16_t a = frame_word(frame0, x, y);
+            const uint16_t b = frame_word(frame1, x, y);
+            const int may_differ = (y == 0U && (x == 0U || x == 3U));
+            if (!may_differ && a != b) {
+                fprintf(stderr,
+                        "original_indexed_game_contract: relation x=%u y=%u first=%04x second=%04x\n",
+                        x, y, (unsigned)a, (unsigned)b);
+                return 0;
+            }
+        }
+    }
+    return 1;
 }
 
 int main(int argc, char **argv)
 {
     uint8_t image[VS_DIRECT_LOAD_IMAGE_CAPACITY];
     uint8_t frame0[FRAME_BYTES];
-    vs_video_frame_info info0;
+    uint8_t frame1[FRAME_BYTES];
+    vs_video_frame_info info0, info1;
     vs_instance *m = NULL;
     struct stat st;
     const char *failure = "none";
-    char digest0[65];
+    char digest0[65], digest1[65];
     uint64_t first_tick = 0U;
+    uint64_t second_tick = 0U;
     int fd = -1;
     int ok = 0;
     size_t size = 0U;
@@ -401,12 +436,14 @@ int main(int argc, char **argv)
         failure = "load";
         goto done;
     }
-    if (!run_to_frame(m, partition, frame0, &info0, &first_tick)) {
-        failure = "frame_unavailable";
+    if (!run_to_two_frames(m, partition, frame0, frame1, &info0, &info1,
+                           &first_tick, &second_tick)) {
+        failure = "frames_unavailable";
         goto done;
     }
     if (info0.width != 320U || info0.height != 224U || info0.row_stride_bytes != 640U ||
-        info0.frame_id != 1U) {
+        info0.frame_id != 1U || info1.width != 320U || info1.height != 224U ||
+        info1.row_stride_bytes != 640U || info1.frame_id != 2U) {
         failure = "frame_geometry";
         goto done;
     }
@@ -414,20 +451,31 @@ int main(int argc, char **argv)
         failure = "literal_rows";
         goto done;
     }
-    if (!check_bit15_clear(frame0)) {
+    if (!check_literal_rows(frame1, 3U)) {
+        failure = "literal_rows_next";
+        goto done;
+    }
+    if (!check_frame_relation(frame0, frame1)) {
+        failure = "frame_relation";
+        goto done;
+    }
+    if (!check_bit15_clear(frame0) || !check_bit15_clear(frame1)) {
         failure = "bit15";
         goto done;
     }
-    if (!capture("frame0", frame0)) {
+    if (!capture("frame0", frame0) || !capture("frame1", frame1)) {
         failure = "capture";
         goto done;
     }
     sha256_hex(frame0, FRAME_BYTES, digest0);
+    sha256_hex(frame1, FRAME_BYTES, digest1);
     printf("{\"status\":\"pass\",\"frames\":["
-           "{\"capture_index\":0,\"rgb555_sha256\":\"%s\"}],"
+           "{\"capture_index\":0,\"rgb555_sha256\":\"%s\"},"
+           "{\"capture_index\":1,\"rgb555_sha256\":\"%s\"}],"
            "\"priority\":[1,3],"
-           "\"first_frame_tick\":%" PRIu64 "}\n",
-           digest0, first_tick);
+           "\"first_frame_tick\":%" PRIu64 ","
+           "\"second_frame_tick\":%" PRIu64 "}\n",
+           digest0, digest1, first_tick, second_tick);
     ok = 1;
 
 done:

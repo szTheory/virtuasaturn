@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "guest_source": "tests/fixtures/original-indexed-game/program.s",
-  "guest_source_sha256": "3c210d8faa43878d053b9de672be5f3e78b165a83dbc7d7e1139cea7c897250e",
+  "guest_source_sha256": "4be75a4ddbe238786a6d71d9b6002c348cb7492b9a921f55bc5b53457f42874b",
   "source_references": {
     "guest_origin": "Original, rights-cleared SH-2 assembly authored for Phase 36; no protected asset and no third-party guest program.",
     "indexed_tuple": "34-GATE.md items 1-7 and 34-RESEARCH.md: SPCTL=0x0000 (all-palette, SPTYPE=0 16-bit/dot), PRISA=2 fixed, PRINA per-layer, PR/CC bank bits zero.",
@@ -81,6 +81,20 @@
         "0x7c00",
         "0x7c00"
       ]
+    },
+    {
+      "prina": 3,
+      "frame_id": 2,
+      "row0": [
+        "0x0000",
+        "0x001f",
+        "0x7c00",
+        "0x03e0"
+      ]
     }
-  ]
+  ],
+  "observed_measurements": {
+    "first_frame_tick": 401408,
+    "second_frame_tick": 471816
+  }
 }

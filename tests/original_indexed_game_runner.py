@@ -15,9 +15,10 @@ from interaction_record import collect, bounded_read
 from vdp1_diagnostic_contract_runner import Rejected, require, validate_process, expect_rejected
 
 FRAME_BYTES = 143360
-MEASUREMENTS: dict[str, int] = {}
+MEASUREMENTS = {"first_frame_tick": 401408, "second_frame_tick": 471816}
 PRIORITY = [1, 3]
 LITERAL_ROWS = (0, 1, 100, 223)
+ROW0 = {1: [0x7C00, 0x001F, 0x7C00, 0x7C00], 3: [0x0000, 0x001F, 0x7C00, 0x03E0]}
 ADMISSION_CONTROLS = {
     "reject_changed_source",
     "reject_changed_linker",
@@ -110,7 +111,7 @@ def record(process: dict) -> dict:
 def validate_record(r: dict, manifest: dict) -> None:
     require(r.get("status") == "pass", "original_indexed_game_status")
     frames = r.get("frames")
-    require(isinstance(frames, list) and len(frames) == 1, "original_indexed_game_frames")
+    require(isinstance(frames, list) and len(frames) == 2, "original_indexed_game_frames")
     for index, frame in enumerate(frames):
         require(isinstance(frame, dict) and
                 set(frame) == {"capture_index", "rgb555_sha256"},
@@ -121,29 +122,41 @@ def validate_record(r: dict, manifest: dict) -> None:
                 all(character in "0123456789abcdef" for character in digest),
                 "original_indexed_game_frame_digest")
     require(r.get("priority") == PRIORITY, "original_indexed_game_priority")
-    integer(r.get("first_frame_tick"))
-    require(r["first_frame_tick"] > 0, "original_indexed_game_first_tick")
+    integer(r.get("first_frame_tick"), MEASUREMENTS["first_frame_tick"])
+    integer(r.get("second_frame_tick"), MEASUREMENTS["second_frame_tick"])
+    require(r["second_frame_tick"] > r["first_frame_tick"],
+            "original_indexed_game_tick_order")
     observed = manifest.get("observed_measurements")
     require(observed == MEASUREMENTS and all(type(value) is int for value in observed.values()),
             "manifest_measurements")
 
 
 def validate_captures(captures: dict[int, bytes], r: dict) -> None:
-    for index in (0,):
+    for index in (0, 1):
         data = captures[index]
         require(len(data) == FRAME_BYTES, "capture_bytes")
         require(hashlib.sha256(data).hexdigest() == r["frames"][index]["rgb555_sha256"],
                 "capture_digest")
         require(all(data[offset] & 0x80 == 0 for offset in range(0, len(data), 2)),
                 "capture_bit15")
+    for index, prina in ((0, 1), (1, 3)):
+        for y in LITERAL_ROWS:
+            for x in range(320):
+                require(word(captures[index], x, y) == literal_pixel(x, y, prina),
+                        "original_indexed_game_literal")
+        row0 = [word(captures[index], x, 0) for x in range(4)]
+        require(row0 == ROW0[prina], "original_indexed_game_row0")
+        require(word(captures[index], 8, 0) == 0 and word(captures[index], 319, 0) == 0,
+                "original_indexed_game_row0_edges")
+    # The two frames differ only where the priority comparator changes the owner
+    # of an opaque pixel: row 0 x=0 (opaque black vs sprite blue) and x=3
+    # (tile green vs sprite blue).
     for y in LITERAL_ROWS:
         for x in range(320):
-            require(word(captures[0], x, y) == literal_pixel(x, y, 1),
-                    "original_indexed_game_literal")
-    row0 = [word(captures[0], x, 0) for x in range(4)]
-    require(row0 == [0x7C00, 0x001F, 0x7C00, 0x7C00], "original_indexed_game_row0")
-    require(word(captures[0], 8, 0) == 0 and word(captures[0], 319, 0) == 0,
-            "original_indexed_game_row0_edges")
+            if y == 0 and x in (0, 3):
+                continue
+            require(word(captures[0], x, y) == word(captures[1], x, y),
+                    "original_indexed_game_frame_relation")
 
 
 def validate_contract(r: dict, captures: dict[int, bytes], manifest: dict) -> None:
@@ -171,7 +184,8 @@ def validate_admission(admission: dict, manifest: dict, fixture: bytes) -> None:
 
 
 def read_captures(directory: Path) -> dict[int, bytes]:
-    return {0: bounded_read(directory / "frame0.rgb555", FRAME_BYTES)}
+    return {0: bounded_read(directory / "frame0.rgb555", FRAME_BYTES),
+            1: bounded_read(directory / "frame1.rgb555", FRAME_BYTES)}
 
 
 def controls(correct: dict, r: dict, captures: dict[int, bytes], manifest: dict,
@@ -277,8 +291,8 @@ def main() -> int:
                         observation=r,
                         controls="actual_api_and_expectation_failures_plus_process_rejections")
         (args.capture_dir / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
-        print("Original indexed game contract passed; the PRINA=1 literal frame, admission "
-              "and bounded controls verified.")
+        print("Original indexed game contract passed; the PRINA=1 and PRINA=3 literal frames, "
+              "their priority relation, admission and bounded controls verified.")
         return 0
     except (Rejected, OSError, KeyError, TypeError, ValueError) as error:
         print("Original indexed game runner: " + str(error), file=sys.stderr)
