@@ -2239,3 +2239,42 @@ available plane render, and `hardware_timing_qualified` stays 0.
 
 The Phase 28 evidence is headless and non-canonical. The pinned contract, the
 CRAM seam and the two debt controls establish only what their checks observe.
+
+## Phase 31 proof and closure delta
+
+This additive delta records Phase 31 (proof and closure), which closes v1.6.
+Every observation below is a headless software predicate on the current
+committed source; no native, canonical or hardware evidence is claimed.
+Profiles 1-6 are byte-identical and no production struct, enum or function
+signature changed. No time, size or tick-cap bound was raised.
+
+### Installed tile branch de-scope
+
+The installed tile branch was measured before deciding, and the measurement
+forces a de-scope rather than an addition.
+
+- **Measured payload, `build/headless`:** `actual` 221,037 B of the 262,144 B
+  aggregate (`TOTAL_CAP`), leaving 41,107 B free; inventory `status` pass.
+- **Measured payload, `build/headless-sanitize`:** `actual` 221,037 B of
+  262,144 B, leaving 41,107 B free; inventory `status` pass.
+- **Projected addition:** the owned generated original tile image
+  `build/headless/fixtures/original-tile-game/program.bin` is 8,472 B, so
+  copying it projects 229,509 B of 262,144 B, leaving 32,635 B free.
+- **The unchanged guard rejects the addition.**
+  `tests/qualification_evidence_contract.py` `test_copy_payload_cap_boundaries`
+  enforces `total <= TOTAL_CAP - 40000` (222,144 B); 229,509 B exceeds it and
+  32,635 B free is below the 40,000 B headroom. The 40,000 B guard, `FILE_CAP`,
+  `TOTAL_CAP` and `COPY_MANIFEST` are unchanged.
+- **Unchanged installed timings.** `--graphics-public-only` on
+  `build/headless` measured 1.17 s wall (positive stage 0.548 s) and on
+  `build/headless-sanitize` 4.14 s wall (positive stage 1.929 s); both status
+  pass, and both remain under the unchanged 30 s `installed_graphics_public`
+  CTest bound. No tile run was added, so these are the unchanged baseline
+  timings.
+- **QUAL-03 disposition: de-scoped.** The installed tile observation is not
+  added in Phase 31. The headless `tile_plane_contract`,
+  `tile_mutant_contract` and original tile guest checks remain the tile
+  evidence. No consumer source, `graphics_public` signature, evidence fixture,
+  cap or deadline changed; nothing in `tests/installed/graphics_consumer.c`,
+  `tests/installed_consumer.py`, `tests/qualification_evidence_contract.py`,
+  `CMakeLists.txt` or `tests/installed/CMakeLists.txt` was modified for it.
