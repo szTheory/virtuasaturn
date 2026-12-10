@@ -32,10 +32,10 @@
 
 ### Priority and Clipping
 
-- [ ] **PRI-01**: `PRINA` admits 0-7; `PRISA=2` stays fixed; 0 is transparent.
-- [ ] **PRI-02**: Priority is compared per pixel; the larger number wins; equal priority gives the sprite the tie; transparent pixels fall through, and opaque black is distinguishable from transparent.
-- [ ] **PRI-03**: Literal `PRINA=0/1/2/3` frames pin transparent/above/tie/below at the same coordinates, including an opaque-black case.
-- [ ] **PRI-04**: Out-of-surface coordinates clip to 0..511/0..255 for profile 8; profiles 1-7 keep faulting.
+- [x] **PRI-01**: `PRINA` admits 0-7; `PRISA=2` stays fixed; 0 is transparent.
+- [x] **PRI-02**: Priority is compared per pixel; the larger number wins; equal priority gives the sprite the tie; transparent pixels fall through, and opaque black is distinguishable from transparent.
+- [x] **PRI-03**: Literal `PRINA=0/1/2/3` frames pin transparent/above/tie/below at the same coordinates, including an opaque-black case.
+- [x] **PRI-04**: Out-of-surface coordinates clip to 0..511/0..255 for profile 8; profiles 1-7 keep faulting.
 
 ### Guest, Oracle and Proof
 
@@ -100,10 +100,10 @@ Which phases cover which requirements. Filled by roadmap creation.
 | SPR-04 | Phase 34 | Complete |
 | SPR-05 | Phase 34 | Complete |
 | SPR-06 | Phase 34 | Complete |
-| PRI-01 | Phase 35 | Pending |
-| PRI-02 | Phase 35 | Pending |
-| PRI-03 | Phase 35 | Pending |
-| PRI-04 | Phase 35 | Pending |
+| PRI-01 | Phase 35 | Complete |
+| PRI-02 | Phase 35 | Complete |
+| PRI-03 | Phase 35 | Complete |
+| PRI-04 | Phase 35 | Complete |
 | QUAL-01 | Phase 36 | Pending |
 | QUAL-02 | Phase 36 | Pending |
 | QUAL-03 | Phase 37 | Pending |

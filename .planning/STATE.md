@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.7
 milestone_name: Indexed-colour sprites, priority, and a visible frame (In Progress)
-current_phase: 35
-current_phase_name: Sprite-vs-background priority and clipping
+current_phase: 36
+current_phase_name: Original guest and independent oracle
 status: planning
-stopped_at: Phase 34 complete, ready to plan Phase 35
-last_updated: "2026-12-10T09:18:55.938Z"
+stopped_at: Phase 35 complete, ready to plan Phase 36
+last_updated: "2026-12-10T11:01:57.042Z"
 last_activity: 2026-12-10
-last_activity_desc: Phase 34 complete, transitioned to Phase 35
-state_head: de8e91e527fce529e0b06b71bc755d80355c74a2
+last_activity_desc: Phase 35 complete, transitioned to Phase 36
+state_head: f1186b466bbe1b097bdd234134b57f487a4e915d
 progress:
   total_phases: 6
-  completed_phases: 3
-  total_plans: 8
-  completed_plans: 8
-  percent: 50
+  completed_phases: 4
+  total_plans: 11
+  completed_plans: 11
+  percent: 67
 ---
 
 # Project State
@@ -29,12 +29,12 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [ROADMAP.md](ROADMAP.md), [RE
 
 ## Current Position
 
-Phase: 35 of 6 (Sprite-vs-background priority and clipping)
+Phase: 36 of 6 (Original guest and independent oracle)
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-10 — Phase 34 complete, transitioned to Phase 35
+Last activity: 2026-12-10 — Phase 35 complete, transitioned to Phase 36
 
-Progress: [█████░░░░░] 50%
+Progress: [██████░░░░] 67%
 
 ## Boundaries
 
@@ -49,17 +49,18 @@ Headless-only. Native/AppKit authority was declined 2026-12-09; `appkit_host.m` 
 - **Phase 32 complete (2026-12-10):** BOUND-01..06 satisfied; 3/3 plans, 56-test headless gate, security 15/15 at ASVS L1, Nyquist 5/6 (BOUND-05 live bookkeeping ratio deferred to the milestone close). The v1.6 audit debt is closed per phase; the determinism replay/twin, lint, time units, fault ring, harness self-tests and process brakes are in place. The only test-internal bound change is the registry listing 60,000 -> 65,536. See [verification](phases/32-boundary-process-brakes-and-determinism-floor/32-VERIFICATION.md), [review](phases/32-boundary-process-brakes-and-determinism-floor/32-REVIEW.md) and [security](phases/32-boundary-process-brakes-and-determinism-floor/32-SECURITY.md).
 - **Phase 33 complete (2026-12-10):** OBS-01/02 satisfied; 2/2 plans, 57-test headless gate, security 5/5 at ASVS L1, Nyquist OBS-01/02 covered with two documented warnings. The build-tree `--frame` path writes a 215,055-byte P6 PPM (215,040 payload + 15-byte header) plus a sidecar and optional profile-5 WAV; the independent comparator re-runs the guest and compares the actual copied bytes; wrong-pixel, truncated, missing, zero-tick, alias and collision controls fail closed. Code review closed after the CR-01/CR-02 and WR-03 fixes. See [verification](phases/33-visible-frame-artifact/33-VERIFICATION.md), [review](phases/33-visible-frame-artifact/33-REVIEW.md) and [security](phases/33-visible-frame-artifact/33-SECURITY.md).
 - **Phase 34 complete (2026-12-10):** SPR-01..06 satisfied; 3/3 plans, 58-test headless gate, security 9/9 at ASVS L1, Nyquist 6/6 with 24/24 mutants killed, review closed with 0 findings. Profile 8 (`direct-load-sh2-indexed-provisional`) inherits profile 7; the seven gate facts are frozen in `34-GATE.md`; 4bpp colour-bank sprites draw raw words through a live CRAM lookup, `CMDCOLR` admits palettes 0-127, opaque black is distinguishable via the internal tile marker, and profiles 1-7 are preserved except the deliberate profile-6 8->9 and count literal. See [verification](phases/34-research-gate-profile-8-and-4bpp-indexed-draw/34-VERIFICATION.md), [security](phases/34-research-gate-profile-8-and-4bpp-indexed-draw/34-SECURITY.md) and [validation](phases/34-research-gate-profile-8-and-4bpp-indexed-draw/34-VALIDATION.md).
+- **Phase 35 complete (2026-12-10):** PRI-01..04 satisfied; 3/3 plans, 58-test headless gate (headless and sanitizer), security 11/11 at ASVS L1, Nyquist 4/4 with 15/17 mutants killed (two justified survivors), review closed after the reserved-PRINA and store-guard fixes. Per-pixel comparator, `PRINA` 0-7 with `PRISA=2`, literal priority frames including opaque black, and profile-8 clipping to 0..511/0..255 with profiles 1-7 fault preservation. The public mask reports priority and clipping available. See [verification](phases/35-sprite-vs-background-priority-and-clipping/35-VERIFICATION.md), [security](phases/35-sprite-vs-background-priority-and-clipping/35-SECURITY.md) and [validation](phases/35-sprite-vs-background-priority-and-clipping/35-VALIDATION.md).
 - **Budget baseline:** headless gate 58 tests, 300 s deadline; installed copy 221,037 of 262,144 B (1,107 B slack against the 40,000 B guard); tracer builder 51,459 of 65,536 B; `build/` ~2.2 GB after the prune. No product bound is raised in v1.7.
 - **Process brakes adopted:** this STATE is now a short digest; the prior body is archived in [state archive](milestones/state-archive-2026-12.md). Planning prose must leave `covered_digest`; retries use a diagnosis-bounded stop, not numeric quotas; gate records should carry an opaque run ID.
 
 ## Next Action
 
-Run `/gsd-discuss-phase 35` or `/gsd-plan-phase 35` to start Phase 35 (sprite-vs-background priority and clipping). Phases 32-34 are complete; the v1.7 roadmap (Phases 32-37) is approved.
+Run `/gsd-discuss-phase 36` or `/gsd-plan-phase 36` to start Phase 36 (original guest and independent oracle). Phases 32-35 are complete; the v1.7 roadmap (Phases 32-37) is approved.
 
 ## Session Continuity
 
 **Last session:** 2026-12-10
-**Stopped at:** Phase 34 complete, ready to plan Phase 35
+**Stopped at:** Phase 35 complete, ready to plan Phase 36
 **Resume file:** None
 
 ## Deferred Items
@@ -69,11 +70,10 @@ Run `/gsd-discuss-phase 35` or `/gsd-plan-phase 35` to start Phase 35 (sprite-vs
 | deferred_items | Unknown `preferences` key in the owner-modified `.planning/config.json` (file preserved unchanged) | acknowledged | 2026-12-09 | v1.4 |
 ## Decisions, Performance Metrics, and Phase History
 
-Archived in [state archive](milestones/state-archive-2026-12.md). Do not rewrite archived evidence.
 ## Blockers
 
 None.
 
 ## Operator Next Steps
 
-- Start Phase 35 with `/gsd-discuss-phase 35` or `/gsd-plan-phase 35`.
+- Start Phase 36 with `/gsd-discuss-phase 36` or `/gsd-plan-phase 36`.
