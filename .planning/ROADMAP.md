@@ -105,7 +105,7 @@ Plans:
   1. A copy-tree mutant ladder falsifies each named tile rule with an owning assertion, and a mutant that fails to compile never counts as a passing mutant.
   2. The installed graphics consumer gains a tile branch with a positive and a wrong-pixel control, or records an explicit de-scope if the copy payload or installed-time budget does not fit.
   3. The final headless gate and focused sanitizer gate pass on the frozen source with preservation digests recorded, and no time, size or tick-cap bound is raised.
-  4. The qualification record states the unobserved boundaries (native/AppKit, Saturn hardware timing, retail boot) and records the deliberate headless test-count update 46 -> 50.
+  4. The qualification record states the unobserved boundaries (native/AppKit, Saturn hardware timing, retail boot) and records the deliberate headless test-count update 46 -> 47 -> 48 -> 50 -> 51 (Phase 31 adds `tile_mutant_contract`).
 **Plans**: 2 plans
 
 Plans:

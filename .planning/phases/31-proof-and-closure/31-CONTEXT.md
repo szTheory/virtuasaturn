@@ -6,7 +6,7 @@
 <domain>
 ## Phase Boundary
 
-The frozen source passes the mutant ladder, the conditional installed tile observation, preservation digests and the final headless/sanitizer gates, with the unobserved boundary recorded. This phase closes v1.6: it adds the tile mutant ladder, decides the installed tile branch (or records a de-scope), runs the final gates on frozen source, and records the qualification boundary and the 46 -> 50 count.
+The frozen source passes the mutant ladder, the conditional installed tile observation, preservation digests and the final headless/sanitizer gates, with the unobserved boundary recorded. This phase closes v1.6: it adds the tile mutant ladder, decides the installed tile branch (or records a de-scope), runs the final gates on frozen source, and records the qualification boundary and the 46 -> 47 -> 48 -> 50 -> 51 count.
 
 </domain>
 
@@ -23,14 +23,14 @@ The frozen source passes the mutant ladder, the conditional installed tile obser
 
 ### Final gates and record
 - Run `./scripts/check.sh --headless` and `./scripts/check.sh --headless --sanitize` on the frozen source; record preservation digests (the changed-file identities and the source tree state). No time, size or tick-cap bound is raised.
-- `docs/qualification.md` records the Phase 31 delta: the mutant ladder result, the installed tile branch or de-scope, the final gate results, the unobserved boundaries (native/AppKit, Saturn hardware timing, retail boot), and the deliberate headless count 46 -> 50.
+- `docs/qualification.md` records the Phase 31 delta: the mutant ladder result, the installed tile branch or de-scope, the final gate results, the unobserved boundaries (native/AppKit, Saturn hardware timing, retail boot), and the deliberate headless count 46 -> 47 -> 48 -> 50 -> 51 (Phase 31 adds `tile_mutant_contract`).
 - The milestone audit follows this phase; this phase does not archive the milestone.
 
 ### Decided autonomously
 - [Mutant harness] Q: "New file or extend the profile-6 ladder?" → Selected: "A separate tile mutant contract mirroring the profile-6 harness" — keeps the ladders attributable, reversible.
 - [Installed branch] Q: "Add the tile branch or de-scope?" → Selected: "Add it if the measured copy/time budget fits; otherwise record a de-scope" — the roadmap's conditional.
 - [Frozen source] Q: "What is the frozen source?" → Selected: "The HEAD at the final gate run; record the digests" — matches QUAL-04.
-- [Count] Q: "Which count?" → Selected: "50 headless tests (46 -> 47 -> 48 -> 50 across the milestone)" — the roadmap's deliberate update.
+- [Count] Q: "Which count?" → Selected: "51 headless tests (46 -> 47 -> 48 -> 50 -> 51 across the milestone)" — the roadmap's deliberate update. Superseded 2026-12-09: Phase 31 adds `tile_mutant_contract`, so the earlier "50 headless tests (46 -> 47 -> 48 -> 50)" wording is superseded by 51 / 46 -> 47 -> 48 -> 50 -> 51.
 
 ### Claude's Discretion
 - Exact mutant set, installed-branch placement and digest format.
