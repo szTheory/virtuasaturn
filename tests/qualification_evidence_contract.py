@@ -198,7 +198,7 @@ _LISTINGS={}
 # The unfiltered json-v1 registry is the largest listing. Its raw bytes carry the absolute checkout
 # and build-dir paths in every command; the registry content bound below normalizes both, but the
 # collector must first read the raw stream. A dedicated cap keeps the shared 64 KiB default for every
-# other child while letting this one listing reach its own path-independent 60000-byte content bound.
+# other child while letting this one listing reach its own path-independent 73728-byte content bound.
 REGISTRY_STREAM_LIMIT=128*1024
 
 
