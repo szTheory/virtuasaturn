@@ -390,6 +390,69 @@ ORIGINAL_TILE_GAME_NEGATIVE_CONTROLS = (
     "reject_changed_recipe",
     "reject_malformed_tool_identity",
 )
+ORIGINAL_INDEXED_GAME_SOURCE = ROOT / "tests/fixtures/original-indexed-game/program.s"
+ORIGINAL_INDEXED_GAME_MANIFEST = ROOT / "tests/fixtures/original-indexed-game/manifest.json"
+ORIGINAL_INDEXED_GAME_EXPECTED = ROOT / "tests/fixtures/original-indexed-game/expected.json"
+ORIGINAL_INDEXED_GAME_CONTRACT_PATHS = (
+    "build/headless/original_indexed_game_contract",
+    "build/headless-sanitize/original_indexed_game_contract",
+)
+ORIGINAL_INDEXED_GAME_CHILD_SECONDS = 10.0
+ORIGINAL_INDEXED_GAME_TUPLE = {
+    "tvmd": "0x8000", "ramctl": "0x0000", "cyca0l": "0x04ef", "cyca0u": "0xffff",
+    "cycb0l": "0xffff", "cycb0u": "0xffff", "bgon": "0x0001", "chctla": "0x0000",
+    "pncn0": "0x8000", "plsz": "0x0000", "mpofn": "0x0000", "mpabn0": "0x0000",
+    "mpcdn0": "0x0000", "craofa": "0x0000", "prina": "0x0001",
+    "scxin0": "0x0080", "scyin0": "0x0000",
+    "zmxin0": "0x0001", "zmxdn0": "0x0000", "zmyin0": "0x0001", "zmydn0": "0x0000",
+    "prisa": "0x0002", "spctl": "0x0000", "ccctl": "0x0000",
+}
+ORIGINAL_INDEXED_GAME_VDP2_CONFIGURATION = dict(ORIGINAL_INDEXED_GAME_TUPLE)
+ORIGINAL_INDEXED_GAME_CRAM = {
+    "1": "0x0000", "2": "0x001f", "3": "0x03e0", "17": "0x7c00",
+}
+ORIGINAL_INDEXED_GAME_TILE = {
+    "character": "0x0100", "word0": "0x1203", "pnt_cell": 16,
+    "pnt_word": "0x0100", "scxin0": 128,
+}
+ORIGINAL_INDEXED_GAME_SPRITE = {
+    "cmdmod": "0x0000", "cmdcolr": "0x0010", "cmdsrca": "0x0100",
+    "cmdsize": "0x0101", "source_words": ["0x1011", "0x0000"],
+    "codes": [1, 0, 1, 1], "priority": 2,
+}
+# The two literal frames are published at these PRINA values, in order.
+ORIGINAL_INDEXED_GAME_FRAME_PRINAS = (1,)
+ORIGINAL_INDEXED_GAME_FRAME_LITERALS = (
+    {"prina": 1, "frame_id": 1,
+     "row0": ["0x7c00", "0x001f", "0x7c00", "0x7c00"]},
+)
+ORIGINAL_INDEXED_GAME_RECIPE = {
+    "assembler": [
+        "xgcc", "-B<build>/tools/", "-m2", "-mb", "-c",
+        "tests/fixtures/original-indexed-game/program.s", "-o", "program.o",
+    ],
+    "linker": [
+        "ld-new", "-T", "tests/fixtures/sh2-tracer/workram-h.ld", "-nostdlib",
+        "--no-warn-rwx-segments", "--no-undefined", "-o", "program.elf", "program.o",
+    ],
+    "raw_image": ["objcopy", "-O", "binary", "program.elf", "program.bin"],
+    "inspection": ["objdump -f", "objdump -h", "objdump -t"],
+    "offline_reproducibility": (
+        "The builder assembles and links twice in separate output subdirectories and "
+        "requires identical ELF and raw-image digests."),
+}
+# Filled from the public-API observation run in plan 36-01 Task 2; the builder
+# and the Python runner pin the same values.
+ORIGINAL_INDEXED_GAME_MEASUREMENTS: dict[str, int] = {}
+ORIGINAL_INDEXED_GAME_NEGATIVE_CONTROLS = (
+    "reject_changed_source",
+    "reject_changed_linker",
+    "reject_changed_product_identity",
+    "reject_changed_expected_layout",
+    "reject_changed_observed_measurements",
+    "reject_changed_recipe",
+    "reject_malformed_tool_identity",
+)
 
 
 def host_flags(optimization: str) -> list[str]:
@@ -2633,6 +2696,424 @@ def mode_original_tile_game(args: argparse.Namespace, output: Path) -> str:
                 first["image_bytes"], first["image_sha256"], contract.name, report_target.name)
 
 
+def original_indexed_game_contract_path_allowed(path: str | Path) -> bool:
+    """Only admit the built public-API contract in one of the two headless trees."""
+    if ROOT.is_symlink() or not ROOT.is_dir():
+        return False
+    base = ROOT.resolve()
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        candidate = base / candidate
+    if ".." in candidate.parts:
+        return False
+    try:
+        lexical = Path(os.path.abspath(candidate))
+        relative_input = lexical.relative_to(base)
+        current = base
+        for part in relative_input.parts:
+            current = current / part
+            if current.is_symlink():
+                return False
+        resolved = candidate.resolve(strict=True)
+        info = resolved.stat()
+        relative = resolved.relative_to(base).as_posix()
+    except (OSError, RuntimeError, ValueError):
+        return False
+    if not stat.S_ISREG(info.st_mode) or not os.access(resolved, os.X_OK) or \
+            relative not in ORIGINAL_INDEXED_GAME_CONTRACT_PATHS:
+        return False
+    cache = resolved.parent / "CMakeCache.txt"
+    if cache.is_symlink() or not cache.is_file():
+        return False
+    try:
+        cache_text = read_bounded(cache, CACHE_BYTE_LIMIT).decode("utf-8", errors="replace")
+    except Failure:
+        return False
+    return all(re.findall(r"(?m)^%s:BOOL=(ON|OFF)$" % setting.split(":", 1)[0], cache_text) == ["OFF"]
+               for setting in HEADLESS_CACHE_OFF)
+
+
+def require_original_indexed_game_contract_path(path: str | Path) -> Path:
+    if not original_indexed_game_contract_path_allowed(path):
+        raise ValueError("original_indexed_game_contract_path")
+    candidate = Path(path)
+    return (candidate if candidate.is_absolute() else ROOT / candidate).resolve(strict=True)
+
+
+def load_original_indexed_game_expectations() -> dict[str, object]:
+    """Load the committed pinned layout, tuple and literal frame expectations."""
+    expected = load_json(ORIGINAL_INDEXED_GAME_EXPECTED,
+                         "original_indexed_game_expectations_unreadable")
+    required = {"schema_version", "guest_source", "guest_source_sha256", "source_references",
+                "indexed_tuple", "cram", "tile", "sprite", "layout", "frames"}
+    if set(expected) != required or expected.get("schema_version") != 1 or \
+            expected.get("guest_source") != "tests/fixtures/original-indexed-game/program.s":
+        raise Failure("original_indexed_game_expectations_malformed")
+    digest = expected.get("guest_source_sha256")
+    if not isinstance(digest, str) or HEX64.fullmatch(digest) is None or \
+            source_digest(ORIGINAL_INDEXED_GAME_SOURCE) != digest:
+        raise Failure("original_indexed_game_source_digest")
+    references = expected.get("source_references")
+    if not isinstance(references, dict) or not references or any(
+            not isinstance(key, str) or not key or not isinstance(value, str) or not value
+            for key, value in references.items()):
+        raise Failure("original_indexed_game_source_references")
+    if expected.get("indexed_tuple") != ORIGINAL_INDEXED_GAME_TUPLE:
+        raise Failure("original_indexed_game_tuple_mismatch")
+    if expected.get("cram") != ORIGINAL_INDEXED_GAME_CRAM:
+        raise Failure("original_indexed_game_cram_mismatch")
+    if expected.get("tile") != ORIGINAL_INDEXED_GAME_TILE:
+        raise Failure("original_indexed_game_tile_mismatch")
+    if expected.get("sprite") != ORIGINAL_INDEXED_GAME_SPRITE:
+        raise Failure("original_indexed_game_sprite_mismatch")
+    layout = expected.get("layout")
+    if not isinstance(layout, dict) or not layout or \
+            any(not isinstance(name, str) or not name for name in layout):
+        raise Failure("original_indexed_game_layout_malformed")
+    for value in layout.values():
+        profile6_hex(value, "original_indexed_game_layout_malformed")
+    if "_start" not in layout or layout["_start"] != "0x06004000":
+        raise Failure("original_indexed_game_entry")
+    frames = expected.get("frames")
+    if not isinstance(frames, list) or frames != list(ORIGINAL_INDEXED_GAME_FRAME_LITERALS):
+        raise Failure("original_indexed_game_frame_literals")
+    return expected
+
+
+def load_original_indexed_game_manifest() -> dict[str, object]:
+    return load_json(ORIGINAL_INDEXED_GAME_MANIFEST, "original_indexed_game_manifest_unreadable")
+
+
+def original_indexed_game_identity_pending(identity: dict[str, object]) -> bool:
+    """Task 1 records an explicit placeholder; Task 2 fills the actual digests."""
+    return (identity.get("program_bin_bytes") == 0 or
+            not isinstance(identity.get("program_bin_sha256"), str) or
+            HEX64.fullmatch(str(identity.get("program_bin_sha256"))) is None or
+            not isinstance(identity.get("program_elf_sha256"), str) or
+            HEX64.fullmatch(str(identity.get("program_elf_sha256"))) is None)
+
+
+def validate_original_indexed_game_manifest(manifest: dict[str, object], source: bytes,
+                                            linker: bytes) -> None:
+    if manifest.get("schema_version") != 1 or \
+            manifest.get("fixture_name") != "original-indexed-game":
+        raise Failure("original_indexed_game_manifest_identity")
+    identity = manifest.get("source_identity")
+    if not isinstance(identity, dict) or \
+            identity.get("program") != "tests/fixtures/original-indexed-game/program.s" or \
+            identity.get("program_sha256") != sha256_bytes(source) or \
+            identity.get("linker_script") != "tests/fixtures/sh2-tracer/workram-h.ld" or \
+            identity.get("linker_script_sha256") != sha256_bytes(linker):
+        raise Failure("original_indexed_game_source_identity")
+    provenance = manifest.get("toolchain_provenance")
+    if not isinstance(provenance, dict) or provenance.get("version") != EXPECTED_VERSION or \
+            provenance.get("archive_sha256") != \
+            "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff":
+        raise Failure("original_indexed_game_tool_identity")
+    identities = provenance.get("local_executable_sha256")
+    if not isinstance(identities, dict) or not identities or \
+            any(not isinstance(entry, str) or HEX64.fullmatch(entry) is None
+                for entry in identities.values()):
+        raise Failure("original_indexed_game_tool_identity")
+    if manifest.get("recipe") != ORIGINAL_INDEXED_GAME_RECIPE:
+        raise Failure("original_indexed_game_recipe")
+    memory = manifest.get("memory_contract")
+    if not isinstance(memory, dict) or memory.get("elf_entry") != "0x06004000" or \
+            memory.get("image_capacity_bytes") != 65536:
+        raise Failure("original_indexed_game_memory")
+    product = memory.get("image_identity")
+    if not isinstance(product, dict) or set(product) != {
+            "program_bin_bytes", "program_bin_sha256", "program_elf_sha256"}:
+        raise Failure("original_indexed_game_product_fields")
+    if not original_indexed_game_identity_pending(product):
+        if type(product["program_bin_bytes"]) is not int or \
+                not 0 < product["program_bin_bytes"] <= IMAGE_LINKER_MAX_BYTES or \
+                any(not isinstance(product[key], str) or HEX64.fullmatch(product[key]) is None
+                    for key in ("program_bin_sha256", "program_elf_sha256")):
+            raise Failure("original_indexed_game_product_fields")
+    if manifest.get("vdp2_configuration") != ORIGINAL_INDEXED_GAME_VDP2_CONFIGURATION:
+        raise Failure("original_indexed_game_tuple")
+    if manifest.get("frames") != list(ORIGINAL_INDEXED_GAME_FRAME_LITERALS):
+        raise Failure("original_indexed_game_frame_literals")
+    observed = manifest.get("observed_measurements")
+    if observed is not None and observed != ORIGINAL_INDEXED_GAME_MEASUREMENTS:
+        raise Failure("original_indexed_game_measurements")
+
+
+def verify_original_indexed_game_product(image: bytes, elf: bytes,
+                                         identity: dict[str, object]) -> None:
+    if len(image) != identity.get("program_bin_bytes"):
+        raise Failure("original_indexed_game_product_size")
+    if sha256_bytes(image) != identity.get("program_bin_sha256"):
+        raise Failure("original_indexed_game_product_binary")
+    if sha256_bytes(elf) != identity.get("program_elf_sha256"):
+        raise Failure("original_indexed_game_product_elf")
+
+
+def parse_original_indexed_game_symbols(text: str) -> dict[str, int]:
+    symbols: dict[str, int] = {}
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) >= 5 and re.fullmatch(r"[0-9a-fA-F]+", fields[0]) and ".text" in fields:
+            name = fields[-1]
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) is None:
+                continue
+            if name in symbols:
+                raise Failure("original_indexed_game_symbol_duplicate:" + name)
+            symbols[name] = int(fields[0], 16)
+    if "_start" not in symbols:
+        raise Failure("original_indexed_game_symbols_missing")
+    return symbols
+
+
+def check_original_indexed_game_layout(expected: dict[str, object], symbols: dict[str, int],
+                                       image: bytes) -> None:
+    layout = expected["layout"]
+    assert isinstance(layout, dict)
+    for name, value in layout.items():
+        if name not in symbols:
+            raise Failure("original_indexed_game_layout_missing:" + name)
+        if symbols[name] != profile6_hex(value, "original_indexed_game_layout_malformed"):
+            raise Failure("original_indexed_game_layout_mismatch:" + name)
+    if not image:
+        raise Failure("original_indexed_game_image_empty")
+
+
+def original_indexed_game_argv(recipe_step: list[str], replacements: dict[str, str]) -> list[str]:
+    """Map one manifest recipe step to the exact argv; flags pass through unchanged."""
+    return [replacements.get(token, token) for token in recipe_step]
+
+
+def build_original_indexed_game_assembly(output: Path, tools: Toolset,
+                                         expected: dict[str, object]) -> dict[str, object]:
+    """Assemble, link and convert the original indexed guest without executing it."""
+    safe_build_directory(output)
+    object_path = safe_build_leaf(output / "program.o")
+    elf_path = safe_build_leaf(output / "program.elf")
+    image_path = safe_build_leaf(output / "program.bin")
+    replacements = {
+        "xgcc": str(tools.paths["xgcc"]),
+        "-B<build>/tools/": "-B" + str(tools.gcc_root) + "/",
+        "tests/fixtures/original-indexed-game/program.s": str(ORIGINAL_INDEXED_GAME_SOURCE),
+        "program.o": str(object_path),
+        "ld-new": str(tools.paths["ld-new"]),
+        "tests/fixtures/sh2-tracer/workram-h.ld": str(LINKER),
+        "program.elf": str(elf_path),
+        "objcopy": str(tools.paths["objcopy"]),
+        "program.bin": str(image_path),
+    }
+    run_tool(original_indexed_game_argv(ORIGINAL_INDEXED_GAME_RECIPE["assembler"], replacements),
+             "original_indexed_game_assembler")
+    run_tool(original_indexed_game_argv(ORIGINAL_INDEXED_GAME_RECIPE["linker"], replacements),
+             "original_indexed_game_linker")
+    run_tool(original_indexed_game_argv(ORIGINAL_INDEXED_GAME_RECIPE["raw_image"], replacements),
+             "original_indexed_game_objcopy")
+    header = run_tool([str(tools.paths["objdump"]), "-f", str(elf_path)],
+                      "original_indexed_game_objdump").decode("utf-8", "replace")
+    sections = run_tool([str(tools.paths["objdump"]), "-h", str(elf_path)],
+                        "original_indexed_game_objdump").decode("utf-8", "replace")
+    symbol_text = run_tool([str(tools.paths["objdump"]), "-t", str(elf_path)],
+                           "original_indexed_game_objdump").decode("utf-8", "replace")
+    if re.search(r"file format (\S+)", header) is None or \
+            re.search(r"file format (\S+)", header).group(1) != "elf32-sh":
+        raise Failure("original_indexed_game_elf_not_big_endian_sh")
+    if re.search(r"architecture:\s+sh2\b", header) is None:
+        raise Failure("original_indexed_game_elf_not_sh2")
+    if re.search(r"start address 0x0*" + format(IMAGE_BASE, "x") + r"\b", header) is None:
+        raise Failure("original_indexed_game_elf_entry")
+    check_sections(parse_sections(sections))
+    symbols = parse_original_indexed_game_symbols(symbol_text)
+    data = read_bounded(image_path, IMAGE_LINKER_MAX_BYTES)
+    if len(data) == 0 or len(data) % 2 != 0 or len(data) > IMAGE_LINKER_MAX_BYTES:
+        raise Failure("original_indexed_game_image_size")
+    check_original_indexed_game_layout(expected, symbols, data)
+    elf_data = read_bounded(elf_path, OUTPUT_BYTE_LIMIT)
+    return {"image_bytes": len(data), "image_sha256": sha256_bytes(data),
+            "image_path": image_path, "elf_path": elf_path,
+            "elf_sha256": sha256_bytes(elf_data), "symbols": symbols}
+
+
+def build_original_indexed_game_assembly_twice(output: Path, tools: Toolset,
+                                               expected: dict[str, object]) -> dict[str, object]:
+    first = build_original_indexed_game_assembly(output, tools, expected)
+    repeat = build_original_indexed_game_assembly(output / "repeat", tools, expected)
+    if first["image_sha256"] != repeat["image_sha256"] or \
+            first["image_bytes"] != repeat["image_bytes"]:
+        raise Failure("original_indexed_game_image_not_reproducible")
+    if first["elf_sha256"] != repeat["elf_sha256"]:
+        raise Failure("original_indexed_game_elf_not_reproducible")
+    return {"primary": first, "repeat": repeat}
+
+
+def validate_original_indexed_game_contract_result(result: object,
+                                                   expected_priority: list[int]) -> dict[str, object]:
+    """Check the exact one-line public-API contract record."""
+    if not isinstance(result, dict) or set(result) != {
+            "status", "frames", "priority", "first_frame_tick"}:
+        raise ValueError("original_indexed_game_result_schema")
+    if result["status"] != "pass":
+        raise ValueError("original_indexed_game_result_status")
+    frames = result["frames"]
+    if not isinstance(frames, list) or len(frames) != len(ORIGINAL_INDEXED_GAME_FRAME_PRINAS):
+        raise ValueError("original_indexed_game_result_frames")
+    for index, frame in enumerate(frames):
+        if not isinstance(frame, dict) or set(frame) != {"capture_index", "rgb555_sha256"}:
+            raise ValueError("original_indexed_game_result_frame_schema")
+        if not _is_int(frame["capture_index"]) or frame["capture_index"] != index:
+            raise ValueError("original_indexed_game_result_capture_index")
+        digest = frame["rgb555_sha256"]
+        if not isinstance(digest, str) or HEX64.fullmatch(digest) is None:
+            raise ValueError("original_indexed_game_result_frame_digest")
+    if result["priority"] != expected_priority:
+        raise ValueError("original_indexed_game_result_priority")
+    if not _is_int(result["first_frame_tick"]) or result["first_frame_tick"] < 1:
+        raise ValueError("original_indexed_game_result_first_tick")
+    if ORIGINAL_INDEXED_GAME_MEASUREMENTS and \
+            result["first_frame_tick"] != ORIGINAL_INDEXED_GAME_MEASUREMENTS["first_frame_tick"]:
+        raise ValueError("original_indexed_game_result_first_tick")
+    return result
+
+
+def start_original_indexed_game_contract(contract: Path, image: Path) -> dict[str, object]:
+    argv = [str(contract), "--fixture", str(image)]
+    status, stdout, stderr = run_child(argv, "original_indexed_game_contract",
+                                       timeout=ORIGINAL_INDEXED_GAME_CHILD_SECONDS)
+    if status != 0 or stderr:
+        raise Failure("original_indexed_game_contract_exit")
+    return parse_json_line(stdout, "original_indexed_game_contract_record")
+
+
+def expect_original_indexed_game_control(name: str, compare) -> str:
+    try:
+        compare()
+    except Failure:
+        return name
+    raise Failure("original_indexed_game_control_accepted:" + name)
+
+
+def mode_original_indexed_game(args: argparse.Namespace, output: Path) -> str:
+    """Assemble the original indexed guest twice, run the public contract and publish evidence."""
+    global CHILD_WALL_DEADLINE
+    report_target = safe_build_leaf(output / "build-evidence.json")
+    if report_target.is_symlink() or (report_target.exists() and not report_target.is_file()):
+        raise Failure("original_indexed_game_report_path")
+    report_target.unlink(missing_ok=True)
+    provenance = load_json(DEFAULT_PROVENANCE, "provenance_unreadable")
+    expected = load_original_indexed_game_expectations()
+    manifest = load_original_indexed_game_manifest()
+    source = read_bounded(ORIGINAL_INDEXED_GAME_SOURCE)
+    linker = read_bounded(LINKER)
+    validate_original_indexed_game_manifest(manifest, source, linker)
+    tools = admit(DEFAULT_GCC_ROOT, provenance)
+    check_host_cc(args.host_cc)
+    readelf_identity = measure(BINUTILS_ROOT / "binutils/readelf", "readelf")
+    built = build_original_indexed_game_assembly_twice(output, tools, expected)
+    first = built["primary"]
+    repeat = built["repeat"]
+    assert isinstance(first, dict) and isinstance(repeat, dict)
+    contract = args.contract_path
+    contract_identity = measure(contract, "original_indexed_game_contract")
+    image_path = Path(str(first["image_path"]))
+    prior_deadline = CHILD_WALL_DEADLINE
+    CHILD_WALL_DEADLINE = time.monotonic() + ORIGINAL_INDEXED_GAME_CHILD_SECONDS
+    try:
+        contract_result = start_original_indexed_game_contract(contract, image_path)
+    finally:
+        CHILD_WALL_DEADLINE = prior_deadline
+    try:
+        validate_original_indexed_game_contract_result(contract_result, [1, 3])
+    except ValueError as error:
+        raise Failure(str(error)) from error
+
+    image_bytes = read_bounded(image_path, IMAGE_LINKER_MAX_BYTES)
+    elf_bytes = read_bounded(Path(str(first["elf_path"])), OUTPUT_BYTE_LIMIT)
+    identity = manifest["memory_contract"]["image_identity"]
+    assert isinstance(identity, dict)
+    if not original_indexed_game_identity_pending(identity):
+        verify_original_indexed_game_product(image_bytes, elf_bytes, identity)
+
+    controls: list[str] = []
+    controls.append(expect_original_indexed_game_control(
+        "reject_changed_source",
+        lambda: validate_original_indexed_game_manifest(manifest, source + b"\n", linker)))
+    controls.append(expect_original_indexed_game_control(
+        "reject_changed_linker",
+        lambda: validate_original_indexed_game_manifest(manifest, source, linker + b"\n")))
+    concrete_identity = {
+        "program_bin_bytes": len(image_bytes),
+        "program_bin_sha256": sha256_bytes(image_bytes),
+        "program_elf_sha256": sha256_bytes(elf_bytes),
+    }
+    verify_original_indexed_game_product(image_bytes, elf_bytes, concrete_identity)
+    changed_identity = dict(concrete_identity)
+    changed_identity["program_bin_sha256"] = "0" * 64
+    controls.append(expect_original_indexed_game_control(
+        "reject_changed_product_identity",
+        lambda: verify_original_indexed_game_product(image_bytes, elf_bytes, changed_identity)))
+    changed_layout = json.loads(json.dumps(expected))
+    changed_layout["layout"]["_start"] = "0x06004002"
+    controls.append(expect_original_indexed_game_control(
+        "reject_changed_expected_layout",
+        lambda: check_original_indexed_game_layout(
+            changed_layout, first["symbols"], image_bytes)))
+    changed_manifest = json.loads(json.dumps(manifest))
+    changed_manifest["observed_measurements"] = {"readiness_tick": -1}
+    controls.append(expect_original_indexed_game_control(
+        "reject_changed_observed_measurements",
+        lambda: validate_original_indexed_game_manifest(changed_manifest, source, linker)))
+    changed_recipe = json.loads(json.dumps(manifest))
+    changed_recipe["recipe"]["assembler"] = ["xgcc", "-O2"]
+    controls.append(expect_original_indexed_game_control(
+        "reject_changed_recipe",
+        lambda: validate_original_indexed_game_manifest(changed_recipe, source, linker)))
+    changed_tool_identity = json.loads(json.dumps(manifest))
+    changed_tool_identity["toolchain_provenance"]["local_executable_sha256"][
+        "binutils/readelf"] = "not-a-hex"
+    controls.append(expect_original_indexed_game_control(
+        "reject_malformed_tool_identity",
+        lambda: validate_original_indexed_game_manifest(changed_tool_identity, source, linker)))
+    if tuple(controls) != ORIGINAL_INDEXED_GAME_NEGATIVE_CONTROLS:
+        raise Failure("original_indexed_game_controls")
+
+    evidence: dict[str, object] = {
+        "schema_version": 1,
+        "status": "admitted",
+        "fixture": "original-indexed-game",
+        "source_sha256": sha256_bytes(source),
+        "linker_script_sha256": sha256_bytes(linker),
+        "primary": {
+            "binary_size": first["image_bytes"],
+            "binary_sha256": first["image_sha256"],
+            "elf_sha256": first["elf_sha256"],
+        },
+        "repeat": {
+            "binary_size": repeat["image_bytes"],
+            "binary_sha256": repeat["image_sha256"],
+            "elf_sha256": repeat["elf_sha256"],
+        },
+        "contract": {
+            "path": contract.relative_to(ROOT).as_posix(),
+            "size_bytes": contract_identity["size_bytes"],
+            "sha256": contract_identity["sha256"],
+            "run": contract_result,
+        },
+        "toolchain": {
+            "measured": {
+                "xgcc": tools.measured["xgcc"],
+                "ld-new": tools.measured["ld-new"],
+                "objcopy": tools.measured["objcopy"],
+                "objdump": tools.measured["objdump"],
+                "readelf": readelf_identity,
+            },
+        },
+        "negative_admission_tests": controls,
+    }
+    report_target.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
+    return ("build_sh2_kernels: pass original_indexed_game image_bytes=%d image_sha256=%s "
+            "contract=%s report=%s") % (
+                first["image_bytes"], first["image_sha256"], contract.name, report_target.name)
+
+
 def expect_profile6_negative_control(name: str, expected_reason: str, compare) -> dict[str, str]:
     try:
         compare()
@@ -3520,6 +4001,9 @@ def build_parser() -> argparse.ArgumentParser:
     modes.add_argument("--verify-original-tile-game", action="store_true",
                        help="assemble the original tile guest twice, run the public C contract and "
                             "publish the admitted build-evidence.json")
+    modes.add_argument("--verify-original-indexed-game", action="store_true",
+                       help="assemble the original indexed guest twice, run the public C contract "
+                            "and publish the admitted build-evidence.json")
     parser.add_argument("--gcc-root", default=str(DEFAULT_GCC_ROOT),
                         help="compiler tree (any value other than the default is only ever incomplete)")
     parser.add_argument("--host-cc", default=None, help="host C compiler (default /usr/bin/cc)")
@@ -3534,9 +4018,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="public profile-6 CLI: only the executable in build/headless or "
                              "build/headless-sanitize")
     parser.add_argument("--contract", default=None,
-                        help="public-API contract executable for --verify-profile6-interrupt or "
-                             "--verify-original-tile-game: only the matching build/headless or "
-                             "build/headless-sanitize executable")
+                        help="public-API contract executable for --verify-profile6-interrupt, "
+                             "--verify-original-tile-game or --verify-original-indexed-game: only "
+                             "the matching build/headless or build/headless-sanitize executable")
     parser.add_argument("--forms-runner", default=None,
                         help="semantic form reporter: admitted only beside the selected headless kernel runner")
     parser.add_argument("--profile", type=int, default=None, choices=(RECORD_PROFILE,),
@@ -3568,12 +4052,17 @@ def check_runner_arguments(parser: argparse.ArgumentParser, args: argparse.Names
             parser.error("--verify-original-tile-game needs --contract")
         if args.public_runner is not None or any(value is not None for value in extras):
             parser.error("--verify-original-tile-game does not take the runner options")
+    elif args.verify_original_indexed_game:
+        if args.contract is None:
+            parser.error("--verify-original-indexed-game needs --contract")
+        if args.public_runner is not None or any(value is not None for value in extras):
+            parser.error("--verify-original-indexed-game does not take the runner options")
     else:
         if args.public_runner is not None:
             parser.error("--public-runner is only for the profile-6 guest modes")
         if args.contract is not None:
-            parser.error("--contract is only for --verify-profile6-interrupt and "
-                         "--verify-original-tile-game")
+            parser.error("--contract is only for --verify-profile6-interrupt, "
+                         "--verify-original-tile-game and --verify-original-indexed-game")
     if not runner_form and any(value is not None for value in extras):
         parser.error("the runner options are only for the runner forms of --verify and the record mode")
     if args.verify and args.runner is None and any(value is not None for value in extras):
@@ -3636,6 +4125,10 @@ def main(argv: list[str] | None = None) -> int:
             project_argument_path(args.provenance) != DEFAULT_PROVENANCE or
             project_argument_path(args.vectors) != DEFAULT_VECTORS):
         parser.error("--verify-original-tile-game uses fixed committed provenance and vectors")
+    if args.verify_original_indexed_game and (
+            project_argument_path(args.provenance) != DEFAULT_PROVENANCE or
+            project_argument_path(args.vectors) != DEFAULT_VECTORS):
+        parser.error("--verify-original-indexed-game uses fixed committed provenance and vectors")
     try:
         if args.verify_profile6_proof:
             try:
@@ -3652,6 +4145,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.verify_original_tile_game:
             try:
                 args.contract_path = require_original_tile_game_contract_path(args.contract)
+            except ValueError as error:
+                raise Failure(str(error)) from error
+        if args.verify_original_indexed_game:
+            try:
+                args.contract_path = require_original_indexed_game_contract_path(args.contract)
             except ValueError as error:
                 raise Failure(str(error)) from error
         safe_build_directory(output)
@@ -3679,6 +4177,8 @@ def main(argv: list[str] | None = None) -> int:
             line = mode_profile6_interrupt(args, output)
         elif args.verify_original_tile_game:
             line = mode_original_tile_game(args, output)
+        elif args.verify_original_indexed_game:
+            line = mode_original_indexed_game(args, output)
         else:
             line = mode_verify(args, output)
     except Incomplete as error:
