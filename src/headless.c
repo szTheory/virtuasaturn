@@ -61,6 +61,10 @@ typedef ssize_t vs_input_read_result;
 #define FRAME_ROW_BYTES ((size_t)640)
 #define FRAME_BYTES (FRAME_ROW_BYTES * (size_t)FRAME_HEIGHT)
 #define FRAME_PIXEL_PAYLOAD_BYTES ((size_t)FRAME_WIDTH * (size_t)FRAME_HEIGHT * 3U)
+/* The P6 payload is tightly packed at width*3 bytes per row; FRAME_ROW_BYTES
+ * is the source RGB555 row stride. The sidecar records both so a consumer
+ * cannot walk the P6 payload with the source stride. */
+#define FRAME_PPM_ROW_BYTES ((size_t)FRAME_WIDTH * 3U)
 #define FRAME_PPM_HEADER "P6\n320 224\n255\n"
 #define FRAME_PPM_HEADER_BYTES ((size_t)15)
 #define FRAME_PPM_TOTAL_BYTES (FRAME_PPM_HEADER_BYTES + FRAME_PIXEL_PAYLOAD_BYTES)
@@ -1739,14 +1743,14 @@ static int frame_main(const char *path, int argc, char **argv)
     wrote_out = 1;
     sidecar_length = snprintf(sidecar, sizeof sidecar,
         "{\"schema_version\":1,\"profile\":%u,\"tick\":%" PRIu64 ",\"frame_id\":%" PRIu64
-        ",\"width\":%u,\"height\":%u,\"stride\":%u,\"format\":\"P6\","
+        ",\"width\":%u,\"height\":%u,\"stride\":%u,\"ppm_row_bytes\":%zu,\"format\":\"P6\","
         "\"pixel_payload_bytes\":%zu,\"total_bytes\":%zu,"
         "\"rgb555_to_8bit\":\"bit_replication\","
         "\"rgb555_to_8bit_rule\":\"r8=(r5<<3)|(r5>>2); g8=(g5<<3)|(g5>>2); b8=(b5<<3)|(b5>>2)\","
         "\"presentation_only\":true,\"release_claim\":false}\n",
         (unsigned)profile_id, observed_tick, frame_info.frame_id,
         (unsigned)frame_info.width, (unsigned)frame_info.height,
-        (unsigned)frame_info.row_stride_bytes,
+        (unsigned)frame_info.row_stride_bytes, FRAME_PPM_ROW_BYTES,
         FRAME_PIXEL_PAYLOAD_BYTES, FRAME_PPM_TOTAL_BYTES);
     if (sidecar_length < 0 || (size_t)sidecar_length >= sizeof sidecar) {
         (void)fprintf(stderr, "virtuasaturn-headless: frame sidecar exceeds its bound\n");
@@ -1781,11 +1785,11 @@ static int frame_main(const char *path, int argc, char **argv)
         (void)fputs("}\n", stdout);
     } else {
         (void)printf("{\"status\":\"pass\",\"profile\":%u,\"tick\":%" PRIu64 ",\"frame_id\":%" PRIu64
-                     ",\"width\":%u,\"height\":%u,\"stride\":%u,\"format\":\"P6\","
+                     ",\"width\":%u,\"height\":%u,\"stride\":%u,\"ppm_row_bytes\":%zu,\"format\":\"P6\","
                      "\"pixel_payload_bytes\":%zu,\"total_bytes\":%zu,\"out\":",
                      (unsigned)profile_id, observed_tick, frame_info.frame_id,
                      (unsigned)frame_info.width, (unsigned)frame_info.height,
-                     (unsigned)frame_info.row_stride_bytes,
+                     (unsigned)frame_info.row_stride_bytes, FRAME_PPM_ROW_BYTES,
                      FRAME_PIXEL_PAYLOAD_BYTES, FRAME_PPM_TOTAL_BYTES);
         print_json_string(out_path);
         (void)fputs(",\"sidecar\":", stdout);

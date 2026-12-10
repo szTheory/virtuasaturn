@@ -2415,7 +2415,9 @@ model, and a bounded fault stage/event ring. All evidence is headless and non-ca
 The v1.7 visible frame artifact is a build-tree headless observation. A developer
 runs `virtuasaturn-headless --frame IMAGE --profile 6|7 --ticks N --out PPM` to
 write a 215,055-byte PPM P6 (the 15-byte `P6\n320 224\n255\n` header plus a
-215,040-byte RGB24 payload) with a sidecar of at most 4,096 bytes. An optional
+215,040-byte RGB24 payload) with a sidecar of at most 4,096 bytes. The sidecar
+records `stride` as the source RGB555 row stride (640) and `ppm_row_bytes` as the
+tightly packed P6 row (960 = width*3). An optional
 `--wav WAV --profile 5` path writes S16 stereo at the existing 44,100 Hz host
 label with the PCM data bounded at 65,536 bytes. All evidence is headless and
 non-canonical.

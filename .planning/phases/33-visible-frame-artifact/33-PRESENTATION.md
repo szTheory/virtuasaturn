@@ -35,7 +35,10 @@ build/headless/virtuasaturn-headless --frame IMAGE --profile 5 --ticks 5242880 \
 ## Bounds and pinned rule
 
 - PPM P6, 320x224, RGB24: 215,040-byte pixel payload; 215,055-byte total with the
-  15-byte `P6\n320 224\n255\n` header.
+  15-byte `P6\n320 224\n255\n` header. The sidecar records `stride` as the source
+  RGB555 row stride (640 bytes) and `ppm_row_bytes` as the tightly packed P6 row
+  (960 bytes = width*3), so a consumer cannot walk the P6 payload with the
+  source stride.
 - Sidecar JSON: at most 4,096 bytes.
 - Optional WAV: S16 stereo at the existing 44,100 Hz host label, 44-byte canonical
   RIFF/WAVE header, `data` chunk at most 65,536 bytes.

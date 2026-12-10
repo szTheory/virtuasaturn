@@ -37,7 +37,7 @@ SCHEDULE_STEP = 262144
 SCHEDULE_BUTTONS = "32,4,32,0,32,8,0,40,0,8,32,0,32,16,4,32"
 SIDECAR_KEYS = {
     "schema_version", "profile", "tick", "frame_id", "width", "height",
-    "stride", "format", "pixel_payload_bytes", "total_bytes",
+    "stride", "ppm_row_bytes", "format", "pixel_payload_bytes", "total_bytes",
     "rgb555_to_8bit", "rgb555_to_8bit_rule", "presentation_only",
     "release_claim",
 }
@@ -112,7 +112,8 @@ def validate_sidecar(path):
     require(sidecar["schema_version"] == 1 and sidecar["profile"] == 7, "sidecar_identity")
     require(sidecar["tick"] > 0 and sidecar["frame_id"] > 0, "sidecar_observation")
     require(sidecar["width"] == WIDTH and sidecar["height"] == HEIGHT and
-            sidecar["stride"] == 640 and sidecar["format"] == "P6", "sidecar_geometry")
+            sidecar["stride"] == 640 and sidecar["ppm_row_bytes"] == WIDTH * 3 and
+            sidecar["format"] == "P6", "sidecar_geometry")
     require(sidecar["pixel_payload_bytes"] == PIXEL_PAYLOAD_BYTES and
             sidecar["total_bytes"] == PPM_TOTAL_BYTES, "sidecar_sizes")
     require(sidecar["rgb555_to_8bit"] == "bit_replication" and
@@ -162,6 +163,7 @@ def run_all(args):
                              "--ticks", "1048576", "--out", str(ppm_path)])
         require(record["status"] == "pass" and record["profile"] == 7 and
                 record["format"] == "P6" and
+                record["stride"] == 640 and record["ppm_row_bytes"] == WIDTH * 3 and
                 record["pixel_payload_bytes"] == PIXEL_PAYLOAD_BYTES and
                 record["total_bytes"] == PPM_TOTAL_BYTES, "ppm_record")
         require(record["out"] == str(ppm_path) and record["sidecar"] == str(sidecar_path),
