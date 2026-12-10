@@ -44,8 +44,7 @@ Headless-only. Native/AppKit authority was declined 2026-12-09; `appkit_host.m` 
 - **v1.8 scope approved 2026-12-10:** VDP1 command record (JP next/assign/skip-next/skip-assign, validated `CMDLINK`) plus per-sprite priority (SPTYPE 0/1, PR bits, PRISA-PRISD), profile 9 on profile 8; 16 requirements across BND/CMD/PRS/QUAL, phases 38-42. See [synthesis](research/v1.8-scope/SUMMARY.md) and [adversarial](research/v1.8-scope/ADVERSARIAL.md).
 - **Primary-source correction:** `CMDCOLR` has no priority field; priority is in sprite data selecting one of eight VDP2 registers at `1800F0H`-`1800F6H` (VDP1 `p06_40`; VDP2 `p09_10`, `p09_20`, `p09_21`, `p11_10`).
 - **Phase 38 complete 2026-12-10:** gate frozen (19 rows, all seven pages re-read); profile 9 appended with `vs_vdp1_command_profile_get`; sanitizer measured at 11.39/11.69 s with no bound raised; docs-only ordering contract; headless gate 62 tests; verification passed. Security audit (`SECURITY.md`) remains an explicit owner step.
-- **Budget baseline:** headless gate 62 tests, 300 s deadline; installed copy 221,037 of 262,144 B; tracer builder 51,459 of 65,536 B; `build/` ~2.2 GB. No product bound is raised in v1.8.
-- **Residuals and brakes:** the sanitizer gate is load-sensitive on `original_graphics_game_contract` (50.9-53.0 s of 58 s); WARNING-1, WR-01 and P18/P15/P17 stay accepted with triggers; STATE is a short digest, retries are diagnosis-bounded, gate records carry an opaque run ID.
+- **Budget baseline:** headless gate 62 tests, 300 s deadline; installed copy 221,037 of 262,144 B; tracer builder 51,459 of 65,536 B; `build/` ~2.2 GB. No product bound is raised in v1.8. **Residuals and brakes:** the sanitizer gate is load-sensitive on `original_graphics_game_contract` (50.9-53.0 s of 58 s); WARNING-1, WR-01 and P18/P15/P17 stay accepted with triggers; STATE is a short digest, retries are diagnosis-bounded, gate records carry an opaque run ID.
 
 ## Session Continuity
 
@@ -65,9 +64,6 @@ Headless-only. Native/AppKit authority was declined 2026-12-09; `appkit_host.m` 
 None.
 
 ## Performance Metrics
-
-Phase 38 plans: P01 22 min / 2 files; P02 27 min / 3 files; P03 24 min / 10 files; P04 7 min / 6 files.
-**Per-Plan Metrics:**
 
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|

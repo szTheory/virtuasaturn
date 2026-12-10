@@ -149,7 +149,7 @@ All numbers here are reversible model policy, not Saturn timing or capacities.
 | Requested ticks per advance | 4096 |
 | CPU attempts per timestamp | 1 |
 | Device units per timestamp / advance | 1 / 4096 |
-| Command records per list, including END | 256 |
+| Command records per list, including END | 256 (reported work info derived from the 4,096-word cap; not an independent enforced bound) |
 | Fetched command words per list | 4096 |
 | Source pixels per sprite | 65536 |
 | Source reads per list | 131072 |
@@ -243,6 +243,15 @@ but faults cannot create CEF, swap ownership or publish a successful frame.
 The compositor consumes the displayed surface and retained
 transaction categories, charges real composition pixels, then atomically publishes
 bytes and identity, retaining the previous valid frame on a later fault.
+
+Phase 39 appends two profile-9 command-list fault kinds, both mapped to stage
+`GRAPHICS` with `pc_valid` 0 and an attempted VRAM address:
+`VS_GUEST_FAULT_GRAPHICS_LINK_TARGET` (value 23) for a misaligned or
+out-of-range next command address, and
+`VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED` (value 24) when a profile-9 FETCH
+reaches the 4,096-fetched-word cap. Profiles 1-8 keep
+`VS_GUEST_FAULT_GRAPHICS_LIMIT` for their caps; the cap split is gated on
+profile 9 and the FETCH job.
 
 ### Sequential normal RGB commands
 
@@ -400,10 +409,15 @@ process-brakes checks were finalized in Plan 34-03.
 
 Profile 9 is the one-way public profile `direct-load-sh2-command-priority-provisional`
 (`VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY = 9`), built on profile 8; it has
-no separate implementation of the inherited paths. The command-list, JP and
-priority query fields are the Phase 39-40 target contract, pinned by the frozen
-research gate in [38-GATE.md](../.planning/phases/38-research-gate-contract-truth-up-and-profile-9-identity/38-GATE.md),
-not behavior implemented in Phase 38.
+no separate implementation of the inherited paths. The command-list control is
+implemented in Phase 39 (jump next, jump assign, skip-next and skip-assign;
+the next record address is computed at decode; every `CMDLINK` target is
+validated before any fetch). Per-sprite priority remains the Phase 40 target.
+The 4,096-fetched-word cap is the sole enforced list bound and is model policy;
+`command_records` is reported work info derived from that word cap, never an
+independent bound. The frozen research gate in
+[38-GATE.md](../.planning/phases/38-research-gate-contract-truth-up-and-profile-9-identity/38-GATE.md)
+pins the JP and `CMDLINK` facts.
 
 | Integration point | Disposition |
 |---|---|
