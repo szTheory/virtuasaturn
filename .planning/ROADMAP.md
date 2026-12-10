@@ -106,7 +106,11 @@ Plans:
   2. The installed graphics consumer gains a tile branch with a positive and a wrong-pixel control, or records an explicit de-scope if the copy payload or installed-time budget does not fit.
   3. The final headless gate and focused sanitizer gate pass on the frozen source with preservation digests recorded, and no time, size or tick-cap bound is raised.
   4. The qualification record states the unobserved boundaries (native/AppKit, Saturn hardware timing, retail boot) and records the deliberate headless test-count update 46 -> 50.
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 31-01-PLAN.md — Tile mutant ladder: twelve mutants over the eight named rules, a compile-failure control, and the 51st headless test
+- [ ] 31-02-PLAN.md — Installed tile branch or measured de-scope, final headless/sanitizer gates, preservation digests and the Phase 31 qualification record
 
 ## Execution and Verification Constraints
 
