@@ -1176,6 +1176,100 @@ static int check_indexed_priority_reserved_prina_fault(void)
     return expect_priority_fault(0x0f8U, 0x0010U); /* reserved PRINA nibble */
 }
 
+/* The fixed literal scene shared by PRINA 0/1/2/3: SCX=128 and BGON=1; tile
+ * character 0x100 word 0x1203 makes cell dots 0..3 = 1,2,0,3; PNT cell 16
+ * selects it; CRAM[1]=0x0000 (opaque black), CRAM[2]=0x001F (red) and
+ * CRAM[3]=0x03E0 (green). The 8x1 sprite at (0,0) has CMDCOLR 0x0010 (bank 1),
+ * source words 0x1011/0x0000 so codes at x=0..3 are 1,0,1,1, and
+ * CRAM[17]=0x7C00 (blue). Only PRINA changes between the four fresh instances. */
+static int run_indexed_priority_literal(uint16_t prina, uint8_t *pixels,
+                                        vs_video_frame_info *info)
+{
+    vs_instance *m = NULL;
+    int ok = 0;
+
+    begin();
+    write_indexed_tile_tuple();
+    store(CRAM + 2U, 0x0000, W_WORD);  /* CRAM[1] opaque black */
+    store(CRAM + 4U, 0x001F, W_WORD);  /* CRAM[2] red */
+    store(CRAM + 6U, 0x03E0, W_WORD);  /* CRAM[3] green */
+    store(CRAM + 34U, 0x7C00, W_WORD); /* CRAM[17] blue */
+    store(VRAM + 0x2000U, 0x1203, W_WORD); /* char 0x100 dots 0..3 = 1,2,0,3 */
+    store(VRAM + 0x20U, 0x0100, W_WORD);   /* PNT cell 16 */
+    write_indexed_sprite_command(0x0010, 0x0000, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, 0x1011, W_WORD); /* x=0..3 codes 1,0,1,1 */
+    store(VDP1 + 0x802U, 0x0000, W_WORD); /* x=4..7 transparent */
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(REG + 0x0f8U, prina, W_WORD); /* override PRINA after the tuple */
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD);
+    nops(4U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, info)) ok = 1;
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+static int frame_has_bit15_clear(const uint8_t *pixels)
+{
+    for (size_t i = 0; i < FRAME_CAPACITY / 2U; ++i) {
+        const uint16_t word =
+            (uint16_t)(((uint16_t)pixels[i * 2U] << 8U) | pixels[i * 2U + 1U]);
+        if ((word & 0x8000U) != 0U) return 0;
+    }
+    return 1;
+}
+
+/* Four frames at identical coordinates: the only changing input is PRINA. The
+ * PRINA=3 row owns the opaque-black case at x=0 and the transparent fall-through
+ * at x=2; PRINA=2 pins the tie to the sprite, PRINA=1 pins sprite-above and
+ * PRINA=0 pins NBG0 transparency. */
+static int check_indexed_priority_literals(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+
+    /* PRINA=0: NBG0 transparent. The transparent sprite code at x=1 over the
+     * opaque tile cell publishes 0x0000. */
+    CHECK(run_indexed_priority_literal(0U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C00));
+    CHECK(frame_word(pixels, 1U, 0U, 0x0000));
+    CHECK(frame_word(pixels, 2U, 0U, 0x7C00));
+    CHECK(frame_word(pixels, 3U, 0U, 0x7C00));
+    CHECK(frame_has_bit15_clear(pixels));
+
+    /* PRINA=1: sprite above NBG0. */
+    CHECK(run_indexed_priority_literal(1U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C00));
+    CHECK(frame_word(pixels, 1U, 0U, 0x001F));
+    CHECK(frame_word(pixels, 2U, 0U, 0x7C00));
+    CHECK(frame_word(pixels, 3U, 0U, 0x7C00));
+    CHECK(frame_has_bit15_clear(pixels));
+
+    /* PRINA=2: a tie the sprite wins. */
+    CHECK(run_indexed_priority_literal(2U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C00));
+    CHECK(frame_word(pixels, 1U, 0U, 0x001F));
+    CHECK(frame_word(pixels, 2U, 0U, 0x7C00));
+    CHECK(frame_word(pixels, 3U, 0U, 0x7C00));
+    CHECK(frame_has_bit15_clear(pixels));
+
+    /* PRINA=3: NBG0 above. The opaque-black tile beats the opaque blue sprite
+     * at x=0, and the transparent tile falls through to the sprite at x=2. */
+    CHECK(run_indexed_priority_literal(3U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x0000));
+    CHECK(frame_word(pixels, 1U, 0U, 0x001F));
+    CHECK(frame_word(pixels, 2U, 0U, 0x7C00));
+    CHECK(frame_word(pixels, 3U, 0U, 0x03E0));
+    CHECK(frame_has_bit15_clear(pixels));
+    return 1;
+}
+
 /* Every pinned field, the unavailable mask, and the required-pointer/profile
  * refusal precedence with caller storage preserved. */
 static int check_query_contract(void)
@@ -1450,6 +1544,7 @@ int main(void)
         {"indexed_priority_bitmap_admission", check_indexed_priority_bitmap_admission},
         {"indexed_priority_prisa_fault", check_indexed_priority_prisa_fault},
         {"indexed_priority_reserved_prina_fault", check_indexed_priority_reserved_prina_fault},
+        {"indexed_priority_literals", check_indexed_priority_literals},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
