@@ -25,9 +25,14 @@ import sys
 sys.dont_write_bytecode = True
 
 CORE_SOURCES = ("core.c", "scsp.c", "scu.c", "vdp2.c", "sh2.c", "sh2_decode.c")
+# The core sources reach host facilities through their headers too, so the
+# local headers and the public header are scanned with the same token list.
+CORE_HEADERS = ("scsp.h", "scu.h", "sh2.h", "sh2_decode.h", "vdp2.h")
+PUBLIC_HEADER = Path("include") / "virtuasaturn" / "core.h"
 HOST_TOKENS = (
     "time(", "clock(", "getenv(", "rand(", "srand(", "gettimeofday",
     "clock_gettime", "pthread_", "atomic_", "_Thread_local", "thread_local",
+    "random(", "arc4random(", "getentropy(", "localtime(", "mktime(", "strftime(",
     "<time.h>", "<pthread.h>", "<stdatomic.h>", "<threads.h>", "<math.h>",
 )
 DATA_TYPES = frozenset("bBdD")
@@ -110,15 +115,23 @@ def self_test() -> None:
         expected.append("_const_array")
     found = data_symbols(sample)
     require(found == expected, "self_test_classification:" + ",".join(found))
+    require(text_hits("#include <time.h>\n", "header.h") == [("header.h", 1, "<time.h>")],
+            "self_test_header_token")
+    require(text_hits("value = arc4random();\n", "header.h"), "self_test_entropy_token")
+    require(not text_hits("typedef int clean_type;\n", "clean.h"), "self_test_clean_header")
+
+
+def text_hits(text: str, name: str) -> list[tuple[str, int, str]]:
+    hits = []
+    for number, line in enumerate(text.splitlines(), 1):
+        for token in HOST_TOKENS:
+            if token in line:
+                hits.append((name, number, token))
+    return hits
 
 
 def source_hits(path: Path) -> list[tuple[str, int, str]]:
-    hits = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        for token in HOST_TOKENS:
-            if token in line:
-                hits.append((path.name, number, token))
-    return hits
+    return text_hits(path.read_text(encoding="utf-8"), path.name)
 
 
 def main() -> int:
@@ -137,10 +150,17 @@ def main() -> int:
             path = args.source_dir / "src" / name
             require(path.is_file(), "source_missing:" + name)
             hits.extend(source_hits(path))
+        for name in CORE_HEADERS:
+            path = args.source_dir / "src" / name
+            require(path.is_file(), "source_missing:" + name)
+            hits.extend(source_hits(path))
+        public_header = args.source_dir / PUBLIC_HEADER
+        require(public_header.is_file(), "source_missing:" + PUBLIC_HEADER.as_posix())
+        hits.extend(source_hits(public_header))
         if hits:
             raise ValueError("host_symbol:%s:%d:%s" % hits[0])
         print("core_determinism_lint: PASS zero mutable data symbols and no host "
-              "symbols in 6 core sources")
+              "symbols in 6 core sources, 5 local headers and the public header")
         return 0
     except (ValueError, OSError, UnicodeError) as error:
         print("core_determinism_lint: " + str(error), file=sys.stderr)
