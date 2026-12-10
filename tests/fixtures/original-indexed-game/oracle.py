@@ -454,6 +454,21 @@ def check_comparator():
             "comparator_prisa_zero_transparent")
 
 
+def check_tile_palette():
+    # The committed scene uses tile palette 0, so a wrong palette*16 multiplier
+    # is invisible there (0 * n == 0).  PNT cell 16 word 0x1100 selects palette
+    # 1 and the same cell dots must resolve through CRAM[16+dot] (34-GATE item 2
+    # tile rule, item 4 sprite rule).  Hand-derived literals: dot 1 -> 0x041F,
+    # dot 2 -> 0x07FF, dot 3 -> 0x7FFF; the sprite keeps CRAM[17] at x=0/x=2.
+    data = copy_input()
+    data["pnt"]["row0"][16] = 0x1100
+    data["cram"] = list(INPUT["cram"]) + [0x07FF, 0x7FFF, 0x0001]
+    data["cram"][17] = 0x041F
+    frame = compute_frame(3, data)
+    require(frame[0][0] == 0x041F and frame[0][1] == 0x07FF and
+            frame[0][2] == 0x041F and frame[0][3] == 0x7FFF, "tile_palette_stride")
+
+
 def check_mutation():
     baseline = compute_frame(INPUT["priorities"][0])
     mutated_pnt = copy_input()
@@ -505,6 +520,7 @@ def check_capture():
 def self_check():
     checks = [("literals", check_literals), ("relation", check_relation),
               ("input", check_input), ("comparator", check_comparator),
+              ("tile_palette", check_tile_palette),
               ("mutation", check_mutation), ("validation", check_validation),
               ("capture", check_capture)]
     print("TAP version 13")
