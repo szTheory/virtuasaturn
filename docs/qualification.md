@@ -2756,5 +2756,17 @@ arbitration between the two SH-2s, the SCU and the VDPs; and VDP1 draw completio
 versus a CPU write at the same cycle. None is observed by the current gate. This
 section changes no behavior.
 
+### Phase 38 headless count
+
+Headless count: 62. The deliberate 61 -> 62 update registers
+`command_profile_contract`, the profile-9 command-record and per-sprite priority
+query contract, with `TIMEOUT 10` and the `command_profile_contract: PASS`
+expression; no other test is added. The new test asserts the profile-9 enum value
+and exact name, every gate-pinned query field, the required-pointer-first refusal
+with caller storage preserved, the profile-8-only sprite-query refusal, the
+profile-8 inheritance, and the profiles 1-7 preservation digest `0x13d34bad`.
+No time, size or tick bound is raised: the 300 s headless deadline, the 58 s
+canonical deadline and every per-test CTest timeout are unchanged.
+
 The unobserved boundary remains native/AppKit behavior, Saturn hardware timing,
 retail/firmware/disc boot, and other hosts and host loads.

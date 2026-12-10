@@ -128,6 +128,118 @@ static int check_identity(void)
     return 1;
 }
 
+/* A canonical byte stream over profiles 1-7 metadata plus the profile-7 tile and
+ * profile-6/7 raster scalars, hashed with 32-bit FNV-1a. The exact string and
+ * field assertions above are the independent anchors; this digest is a
+ * regression guard over the same data and must stay 0x13d34bad. */
+static void digest_append(uint8_t *stream, size_t *length, const void *data, size_t size)
+{
+    memcpy(stream + *length, data, size);
+    *length += size;
+}
+
+static void digest_text(uint8_t *stream, size_t *length, const char *text)
+{
+    const size_t size = strlen(text);
+    digest_append(stream, length, text, size);
+    stream[(*length)++] = 0;
+}
+
+static void digest_scalar(uint8_t *stream, size_t *length, uint64_t value)
+{
+    char text[32];
+    const int size = snprintf(text, sizeof text, "%llu", (unsigned long long)value);
+    digest_append(stream, length, text, (size_t)size);
+    stream[(*length)++] = 0;
+}
+
+static uint32_t preservation_digest(void)
+{
+    static const vs_profile_id profiles[] = {
+        VS_PROFILE_DIRECT_DIAGNOSTIC, VS_PROFILE_SHARED_DIAGNOSTIC, VS_PROFILE_DIRECT_LOAD,
+        VS_PROFILE_DIRECT_LOAD_GRAPHICS, VS_PROFILE_DIRECT_LOAD_AUDIO,
+        VS_PROFILE_DIRECT_LOAD_SH2, VS_PROFILE_DIRECT_LOAD_SH2_TILE
+    };
+    uint8_t stream[8192];
+    size_t length = 0;
+    uint32_t hash = UINT32_C(2166136261);
+    vs_vdp2_tile_profile_info tile;
+    vs_raster_profile_info raster6, raster7;
+
+    for (size_t i = 0; i < sizeof profiles / sizeof profiles[0]; ++i) {
+        vs_profile_info info;
+        if (vs_profile_get(profiles[i], &info) != VS_OK) return 0;
+        digest_text(stream, &length, info.name);
+        digest_text(stream, &length, info.machine);
+        digest_text(stream, &length, info.revision);
+        digest_text(stream, &length, info.area);
+        digest_text(stream, &length, info.video_timing);
+        digest_text(stream, &length, info.boot_route);
+        digest_text(stream, &length, info.media);
+        digest_text(stream, &length, info.peripherals);
+    }
+
+    if (vs_vdp2_tile_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_TILE, &tile) != VS_OK) return 0;
+    digest_scalar(stream, &length, tile.tile_plane_available);
+    digest_scalar(stream, &length, tile.color_ram_available);
+    digest_scalar(stream, &length, tile.cell_width);
+    digest_scalar(stream, &length, tile.cell_height);
+    digest_scalar(stream, &length, tile.bits_per_dot);
+    digest_scalar(stream, &length, tile.colors);
+    digest_scalar(stream, &length, tile.cram_entries);
+    digest_scalar(stream, &length, tile.palette_bits);
+    digest_scalar(stream, &length, tile.dot_bits);
+    digest_scalar(stream, &length, tile.plane_width_cells);
+    digest_scalar(stream, &length, tile.plane_height_cells);
+    digest_scalar(stream, &length, tile.integer_scroll_available);
+    digest_scalar(stream, &length, tile.priority_under_sprites);
+    digest_scalar(stream, &length, tile.unavailable_features);
+    digest_scalar(stream, &length, tile.hardware_timing_qualified);
+
+    if (vs_raster_profile_get(VS_PROFILE_DIRECT_LOAD_SH2, &raster6) != VS_OK) return 0;
+    if (vs_raster_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_TILE, &raster7) != VS_OK) return 0;
+    digest_scalar(stream, &length, raster6.lines);
+    digest_scalar(stream, &length, raster6.effective_lines);
+    digest_scalar(stream, &length, raster6.ticks_per_line);
+    digest_scalar(stream, &length, raster6.hblank_tick);
+    digest_scalar(stream, &length, raster6.vblank_in_line);
+    digest_scalar(stream, &length, raster6.vblank_out_line);
+    digest_scalar(stream, &length, raster6.ticks_per_frame);
+    digest_scalar(stream, &length, (uint64_t)raster6.time_policy);
+    digest_scalar(stream, &length, (uint64_t)raster6.source_policy);
+    digest_scalar(stream, &length, raster6.not_modelled_mask);
+    digest_scalar(stream, &length, raster6.hardware_timing_qualified);
+    digest_scalar(stream, &length, raster6.time_model_version);
+    digest_scalar(stream, &length, raster7.lines);
+    digest_scalar(stream, &length, raster7.effective_lines);
+    digest_scalar(stream, &length, raster7.ticks_per_line);
+    digest_scalar(stream, &length, raster7.hblank_tick);
+    digest_scalar(stream, &length, raster7.vblank_in_line);
+    digest_scalar(stream, &length, raster7.vblank_out_line);
+    digest_scalar(stream, &length, raster7.ticks_per_frame);
+    digest_scalar(stream, &length, (uint64_t)raster7.time_policy);
+    digest_scalar(stream, &length, (uint64_t)raster7.source_policy);
+    digest_scalar(stream, &length, raster7.not_modelled_mask);
+    digest_scalar(stream, &length, raster7.hardware_timing_qualified);
+    digest_scalar(stream, &length, raster7.time_model_version);
+
+    for (size_t i = 0; i < length; ++i) {
+        hash ^= stream[i];
+        hash *= UINT32_C(16777619);
+    }
+    return hash;
+}
+
+static int check_preservation_digest(void)
+{
+    const uint32_t first = preservation_digest();
+    const uint32_t second = preservation_digest();
+
+    CHECK(first == UINT32_C(0x13d34bad));
+    CHECK(second == first);
+    return 1;
+}
+
 typedef struct { const char *name; int (*run)(void); } check_case;
 
 int main(void)
@@ -135,6 +247,7 @@ int main(void)
     static const check_case cases[] = {
         {"query_contract", check_query_contract},
         {"identity", check_identity},
+        {"preservation_digest", check_preservation_digest},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
