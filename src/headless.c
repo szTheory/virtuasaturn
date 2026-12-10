@@ -1645,10 +1645,10 @@ static int frame_main(const char *path, int argc, char **argv)
                 if (audio_info.frames == 0) {
                     break;
                 }
-                if (audio_info.frames > FRAME_WAV_DRAIN_FRAMES) {
-                    detail = "audio_overrun";
-                    goto cleanup;
-                }
+                /* vs_instance_audio_read returns VS_LIMIT_EXCEEDED when the
+                 * pending FIFO exceeds the requested capacity, so on VS_OK
+                 * frames <= FRAME_WAV_DRAIN_FRAMES. That refusal above is the
+                 * real bound; a post-read overrun check would be dead code. */
                 if (saw_wav != 0) {
                     if (wav_frames + audio_info.frames > (uint64_t)FRAME_WAV_MAX_FRAMES) {
                         detail = "wav_limit";
