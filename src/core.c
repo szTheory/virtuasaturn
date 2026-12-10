@@ -1529,11 +1529,49 @@ static uint16_t tile_background_word(const vs_instance *m, uint32_t pixel)
     return word;
 }
 
+/* Profile 8 interprets CMDXA/CMDYA as signed 16-bit coordinates and clips the
+ * destination rectangle to the 512x256 drawing surface. Returns nonzero and the
+ * word index only when the destination pixel is in-surface; a negative or
+ * over-surface pixel is skipped without wrapping to another row or past the
+ * surface. */
+static int indexed_surface_index(const vs_instance *m, uint32_t pixel, uint32_t *out_index)
+{
+    const int32_t x = (int32_t)(int16_t)m->vdp1_x + (int32_t)(pixel % m->vdp1_width);
+    const int32_t y = (int32_t)(int16_t)m->vdp1_y + (int32_t)(pixel / m->vdp1_width);
+    if (x < 0 || x > 511 || y < 0 || y > 255) return 0;
+    *out_index = (uint32_t)y * 512U + (uint32_t)x;
+    return 1;
+}
+
+/* The shared sprite tail: advance the pixel cursor, reset the row-end state on a
+ * row boundary, and choose the next job. Both a stored write and a skipped
+ * clipped pixel run it exactly once. */
+static void finish_sprite_pixel(vs_instance *m, vs_graphics_work_info *w)
+{
+    ++m->vdp1_pixel;
+    if (m->vdp1_pixel % m->vdp1_width == 0) m->vdp1_end_codes = 0;
+    if (m->vdp1_pixel == m->vdp1_width * m->vdp1_height) {
+        w->command_address += 32; m->vdp1_word = 0; w->job = VS_GRAPHICS_JOB_FETCH;
+    } else {
+        w->job = VS_GRAPHICS_JOB_READ;
+    }
+}
+
 /* One unit per invocation; all noncharged transitions take constant work. */
 static void graphics_step(vs_instance *m)
 {
     vs_graphics_work_info *w=&m->graphics_work;
     if (!graphics_pending(m)) return;
+    /* A clipped profile-8 pixel is skipped before the per-step charge: the
+     * source READ already charged one read, and the skipped WRITE charges no
+     * drawing write, transaction unit or device unit. */
+    if (w->job == VS_GRAPHICS_JOB_WRITE && is_indexed_profile(m->profile_id)) {
+        uint32_t surface_index;
+        if (!indexed_surface_index(m, m->vdp1_pixel, &surface_index)) {
+            finish_sprite_pixel(m, w);
+            return;
+        }
+    }
     uint64_t *category = w->job == VS_GRAPHICS_JOB_FETCH ? &w->command_words :
         w->job == VS_GRAPHICS_JOB_READ ? &w->source_reads :
         w->job == VS_GRAPHICS_JOB_WRITE ? &w->drawing_writes :
@@ -1642,10 +1680,13 @@ static void graphics_step(vs_instance *m)
         m->vdp1_source=(uint32_t)c[4]*8; m->vdp1_x=c[6]; m->vdp1_y=c[7];
         const uint32_t pixels=m->vdp1_width*m->vdp1_height;
         const uint32_t span=indexed ? pixels/2U : pixels*2U;
+        /* Profiles 1-7 keep the exact rectangle-fit fault; profile 8 admits any
+         * signed rectangle and clips it in the write path. */
         if (!pixels || pixels > VS_GRAPHICS_SOURCE_PIXELS_PER_SPRITE ||
             m->vdp1_source > sizeof m->vdp1_vram || span > sizeof m->vdp1_vram-m->vdp1_source ||
-            m->vdp1_x > 512 || m->vdp1_width > 512-m->vdp1_x ||
-            m->vdp1_y > 256 || m->vdp1_height > 256-m->vdp1_y) {
+            (!indexed &&
+             (m->vdp1_x > 512 || m->vdp1_width > 512-m->vdp1_x ||
+              m->vdp1_y > 256 || m->vdp1_height > 256-m->vdp1_y))) {
             graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_RANGE, w->command_address, 1); return;
         }
         m->vdp1_pixel=m->vdp1_end_codes=0; w->source_address=0x05c00000U+m->vdp1_source;
@@ -1682,14 +1723,16 @@ static void graphics_step(vs_instance *m)
                 m->vdp1_pixel += m->vdp1_width-1-m->vdp1_pixel%m->vdp1_width;
         }
     } else {
-        const uint32_t index=(m->vdp1_y+m->vdp1_pixel/m->vdp1_width)*512+m->vdp1_x+m->vdp1_pixel%m->vdp1_width;
+        uint32_t index;
+        if (is_indexed_profile(m->profile_id)) {
+            /* The top-of-step guard proved this pixel in-surface. */
+            (void)indexed_surface_index(m, m->vdp1_pixel, &index);
+        } else {
+            index=(m->vdp1_y+m->vdp1_pixel/m->vdp1_width)*512+m->vdp1_x+m->vdp1_pixel%m->vdp1_width;
+        }
         write_u16_be(m->vdp1_surfaces[w->drawing_surface]+index*2,m->vdp1_pending);
     }
-    ++m->vdp1_pixel;
-    if (m->vdp1_pixel % m->vdp1_width == 0) m->vdp1_end_codes=0;
-    if (m->vdp1_pixel == m->vdp1_width*m->vdp1_height) {
-        w->command_address+=32; m->vdp1_word=0; w->job=VS_GRAPHICS_JOB_FETCH;
-    } else w->job=VS_GRAPHICS_JOB_READ;
+    finish_sprite_pixel(m, w);
     return;
 command_fault:
     graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_COMMAND, w->command_address, 1);

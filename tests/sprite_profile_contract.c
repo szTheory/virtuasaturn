@@ -1270,6 +1270,220 @@ static int check_indexed_priority_literals(void)
     return 1;
 }
 
+/* A profile-8 sprite with arbitrary signed CMDXA/CMDYA and size, driven through
+ * ERASED so the raw drawing surface can be read before FBCR=3. raw_offsets are
+ * 512x256 word indices; the raw surface words and the published frame are
+ * returned with the charged read/write counts. */
+typedef struct {
+    uint16_t cmdcolr;
+    uint16_t size;
+    uint16_t x;
+    uint16_t y;
+    const uint16_t *source;
+    size_t source_count;
+    const uint16_t *cram_index;
+    const uint16_t *cram_value;
+    size_t cram_count;
+} clip_scene;
+
+static int run_indexed_clip_scene(const clip_scene *scene,
+                                  const uint32_t *raw_offsets, size_t raw_count,
+                                  uint16_t *raw_words,
+                                  uint8_t *pixels, vs_video_frame_info *info,
+                                  uint64_t *out_reads, uint64_t *out_writes)
+{
+    vs_instance *m = NULL;
+    vs_graphics_work_info work;
+    uint8_t raw[2];
+    int ok = 0;
+
+    begin();
+    write_indexed_sprites_tuple();
+    for (size_t i = 0; i < scene->cram_count; ++i)
+        store(CRAM + (uint32_t)scene->cram_index[i] * 2U, scene->cram_value[i], W_WORD);
+    write_indexed_sprite_command(scene->cmdcolr, 0x0000, 0x0100, scene->size,
+                                 scene->x, scene->y);
+    for (size_t i = 0; i < scene->source_count; ++i)
+        store(VDP1 + 0x800U + (uint32_t)i * 2U, scene->source[i], W_WORD);
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* trigger composition */
+    nops(4U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    CHECK(advance_to_erased(m, 4000U));
+    CHECK(vs_instance_graphics_work_get(m, &work) == VS_OK);
+    if (out_reads != NULL) *out_reads = work.source_reads;
+    if (out_writes != NULL) *out_writes = work.drawing_writes;
+    for (size_t i = 0; i < raw_count; ++i) {
+        CHECK(vs_instance_read_memory(m, UINT32_C(0x05c80000) + raw_offsets[i] * 2U,
+                                      raw, 2U) == VS_OK);
+        raw_words[i] = (uint16_t)(((uint16_t)raw[0] << 8U) | (uint16_t)raw[1]);
+    }
+    CHECK(run_to_frame(m, pixels, info));
+    ok = 1;
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+static const uint16_t clip_cram_index[7] = {1U, 2U, 3U, 4U, 5U, 6U, 7U};
+static const uint16_t clip_cram_value[7] = {
+    0x001FU, 0x03E0U, 0x7C00U, 0x7FFFU, 0x03FFU, 0x7FE0U, 0x7C1FU
+};
+
+/* CMDXA=0xFFFC is -4. Source codes 1..7,1: pixels 0..3 are left of the surface
+ * and skipped; pixels 4..7 store at row 0 x=0..3. The row-127/128 sentinels are
+ * exactly where the old unsigned index wrapped, so they must stay clear. */
+static int check_indexed_clip_negative(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t source[2] = {0x1234U, 0x5671U}; /* codes 1,2,3,4,5,6,7,1 */
+    static const uint32_t offsets[13] = {
+        0U, 1U, 2U, 3U, 4U,
+        127U * 512U + 508U, 127U * 512U + 509U, 127U * 512U + 510U, 127U * 512U + 511U,
+        128U * 512U + 0U, 128U * 512U + 1U, 128U * 512U + 2U, 128U * 512U + 3U
+    };
+    static uint16_t raw[13];
+    const clip_scene scene = {
+        0x0000U, 0x0101U, 0xFFFCU, 0x0000U,
+        source, 2U, clip_cram_index, clip_cram_value, 7U
+    };
+    vs_video_frame_info info;
+    uint64_t reads = 0U, writes = 0U;
+
+    CHECK(run_indexed_clip_scene(&scene, offsets, 13U, raw, pixels, &info, &reads, &writes));
+    CHECK(info.frame_id == 1U);
+    CHECK(reads == 8U);
+    CHECK(writes == 4U);
+    /* Source pixels 4..7 land at row 0 x=0..3 as raw bank words. */
+    CHECK(raw[0] == 0x0005U);
+    CHECK(raw[1] == 0x0006U);
+    CHECK(raw[2] == 0x0007U);
+    CHECK(raw[3] == 0x0001U);
+    CHECK(raw[4] == 0x0000U); /* row 0 x=4 untouched */
+    for (size_t i = 5U; i < 13U; ++i) CHECK(raw[i] == 0x0000U); /* no wrap */
+    CHECK(frame_word(pixels, 0U, 0U, 0x03FFU)); /* CRAM[5] */
+    CHECK(frame_word(pixels, 1U, 0U, 0x7FE0U)); /* CRAM[6] */
+    CHECK(frame_word(pixels, 2U, 0U, 0x7C1FU)); /* CRAM[7] */
+    CHECK(frame_word(pixels, 3U, 0U, 0x001FU)); /* CRAM[1] */
+    CHECK(frame_word(pixels, 4U, 0U, 0x0000U));
+    return 1;
+}
+
+/* CMDXA=508 is inside the surface but the 8-wide rectangle runs past x=511:
+ * pixels 0..3 store at x=508..511 and 4..7 are skipped. The old unsigned index
+ * would have wrapped them to row 1 x=0..3, so those words must stay clear. */
+static int check_indexed_clip_oversurface(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t source[2] = {0x1234U, 0x5671U};
+    static const uint32_t offsets[9] = {
+        507U, 508U, 509U, 510U, 511U,
+        512U, 513U, 514U, 515U
+    };
+    static uint16_t raw[9];
+    const clip_scene scene = {
+        0x0000U, 0x0101U, 508U, 0x0000U,
+        source, 2U, clip_cram_index, clip_cram_value, 7U
+    };
+    vs_video_frame_info info;
+    uint64_t reads = 0U, writes = 0U;
+
+    CHECK(run_indexed_clip_scene(&scene, offsets, 9U, raw, pixels, &info, &reads, &writes));
+    CHECK(info.frame_id == 1U);
+    CHECK(reads == 8U);
+    CHECK(writes == 4U);
+    CHECK(raw[0] == 0x0000U); /* row 0 x=507 untouched */
+    CHECK(raw[1] == 0x0001U);
+    CHECK(raw[2] == 0x0002U);
+    CHECK(raw[3] == 0x0003U);
+    CHECK(raw[4] == 0x0004U);
+    for (size_t i = 5U; i < 9U; ++i) CHECK(raw[i] == 0x0000U); /* no wrap to row 1 */
+    /* x=508 is outside the 320-wide published crop. */
+    CHECK(frame_word(pixels, 0U, 0U, 0x0000U));
+    return 1;
+}
+
+/* CMDYA=0xFFFF is -1: source row 0 is clipped and source row 1 stores at row 0.
+ * A fully clipped 8x1 at CMDYA=0xFFFE charges eight source reads, no write and
+ * publishes a black frame. */
+static int check_indexed_clip_vertical(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t source[4] = {0x1234U, 0x5671U, 0x1111U, 0x1111U};
+    static const uint32_t offsets[8] = {0U, 1U, 2U, 3U, 4U, 5U, 6U, 7U};
+    static uint16_t raw[8];
+    const clip_scene scene = {
+        0x0000U, 0x0102U, 0x0000U, 0xFFFFU,
+        source, 4U, clip_cram_index, clip_cram_value, 7U
+    };
+    vs_video_frame_info info;
+    uint64_t reads = 0U, writes = 0U;
+
+    CHECK(run_indexed_clip_scene(&scene, offsets, 8U, raw, pixels, &info, &reads, &writes));
+    CHECK(info.frame_id == 1U);
+    CHECK(reads == 16U);
+    CHECK(writes == 8U);
+    for (size_t i = 0U; i < 8U; ++i) CHECK(raw[i] == 0x0001U); /* row 1 stored at row 0 */
+    for (size_t i = 0U; i < 8U; ++i) CHECK(frame_word(pixels, i, 0U, 0x001FU)); /* CRAM[1] */
+
+    /* Entirely above the surface: eight reads, no stored pixel, black frame. */
+    {
+        static const uint16_t one_row[2] = {0x1234U, 0x5671U};
+        static const uint32_t zero_offset[1] = {0U};
+        static uint16_t zero_raw[1];
+        const clip_scene clipped = {
+            0x0000U, 0x0101U, 0x0000U, 0xFFFEU,
+            one_row, 2U, clip_cram_index, clip_cram_value, 7U
+        };
+        reads = writes = 0U;
+        CHECK(run_indexed_clip_scene(&clipped, zero_offset, 1U, zero_raw, pixels,
+                                     &info, &reads, &writes));
+        CHECK(info.frame_id == 1U);
+        CHECK(reads == 8U);
+        CHECK(writes == 0U);
+        CHECK(zero_raw[0] == 0x0000U);
+        CHECK(frame_word(pixels, 0U, 0U, 0x0000U));
+        CHECK(frame_word(pixels, 7U, 0U, 0x0000U));
+    }
+    return 1;
+}
+
+/* Profiles 1-7 keep the exact typed out-of-surface fault: the rectangle check
+ * is non-indexed only, so profile 7 still faults at the first command record
+ * and publishes no frame. */
+static int expect_profile7_clip_fault(uint16_t x)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    uint8_t frame[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_profile7_tile_tuple();
+    write_rgb_sprite_command(0x100, 0x0101, x, 0);
+    write_rgb_sprite_source(0x801F);
+    store(UINT32_C(0x05d00004), 0x0001, W_WORD); /* FETCH only */
+    nops(40U);
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_TILE, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_stop(m, &r, 64U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+        r.fault_kind == VS_GUEST_FAULT_GRAPHICS_RANGE &&
+        r.fault_address == UINT32_C(0x05c00000)) {
+        ok = vs_instance_copy_video_frame(m, frame, FRAME_CAPACITY, &info) == VS_NOT_READY;
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+static int check_profile7_clip_fault_preserved(void)
+{
+    CHECK(expect_profile7_clip_fault(0xFFFFU)); /* negative x */
+    CHECK(expect_profile7_clip_fault(508U));    /* rectangle runs past 511 */
+    return 1;
+}
+
 /* Every pinned field, the unavailable mask, and the required-pointer/profile
  * refusal precedence with caller storage preserved. */
 static int check_query_contract(void)
@@ -1544,6 +1758,10 @@ int main(void)
         {"indexed_priority_prisa_fault", check_indexed_priority_prisa_fault},
         {"indexed_priority_reserved_prina_fault", check_indexed_priority_reserved_prina_fault},
         {"indexed_priority_literals", check_indexed_priority_literals},
+        {"indexed_clip_negative", check_indexed_clip_negative},
+        {"indexed_clip_oversurface", check_indexed_clip_oversurface},
+        {"indexed_clip_vertical", check_indexed_clip_vertical},
+        {"profile7_clip_fault_preserved", check_profile7_clip_fault_preserved},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
