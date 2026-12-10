@@ -23,6 +23,9 @@ Profile 9 reads per-sprite priority from the sprite data and composes each sprit
 - The selected priority field is read live at each composition pixel, matching profile 8's live `PRISA` read; `SPTYPE` is latched at the trigger with the rest of the admitted frame state. — **Reversibility:** reversible — internal model policy.
 - Profiles 1-8 keep their exact frozen priority behavior and `0x13d34bad` digest; every new branch is gated on `is_command_profile`. — **Reversibility:** reversible — profile-gated.
 
+### Model-policy PR carrier (research refinement)
+- The model's profile-9 surface word keeps the profile-8 construction `(CMDCOLR & 0xFFF0) | code`. Profile 9 widens CMDCOLR admission to admit bits 15-13 as the PR field (union mask `0x180F`), refusing CC bits 12-11 and low bits 3-0. This is **model policy**: the model does not retain a separate sprite-data word, so it repurposes the surface word's high bits as the PR carrier. It is not a claim that hardware `CMDCOLR` carries priority; gate row 17 stands, and profile 8's `CMDCOLR` mask is unchanged. The public docs must state the carrier as model policy. — **Reversibility:** reversible — profile-9 admission and docs, within the approved scope's "profile 9 changes the profile-8 surface reading".
+
 ### Tests and query
 - Literal frames pin one sprite above and one below NBG0 in the same frame, a tie, and a priority-0 case; extend `tests/command_profile_contract.c` so the 62-test count does not cascade. — **Reversibility:** reversible — test layout.
 - The profile-9 query's `sptype_*`/`pr_*`/`priority_*` fields are the already-declared target contract; Phase 40 implements them and updates the comment from "target" to "implemented in Phase 40". No new public struct or field. — **Reversibility:** reversible — comment-only contract update.
