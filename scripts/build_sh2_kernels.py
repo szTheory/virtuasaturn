@@ -2979,11 +2979,9 @@ def validate_original_indexed_game_contract_result(result: object,
     if not _is_int(result["second_frame_tick"]) or \
             result["second_frame_tick"] <= result["first_frame_tick"]:
         raise ValueError("original_indexed_game_result_second_tick")
-    if ORIGINAL_INDEXED_GAME_MEASUREMENTS and \
-            result["first_frame_tick"] != ORIGINAL_INDEXED_GAME_MEASUREMENTS["first_frame_tick"]:
+    if result["first_frame_tick"] != ORIGINAL_INDEXED_GAME_MEASUREMENTS["first_frame_tick"]:
         raise ValueError("original_indexed_game_result_first_tick")
-    if ORIGINAL_INDEXED_GAME_MEASUREMENTS and \
-            result["second_frame_tick"] != ORIGINAL_INDEXED_GAME_MEASUREMENTS["second_frame_tick"]:
+    if result["second_frame_tick"] != ORIGINAL_INDEXED_GAME_MEASUREMENTS["second_frame_tick"]:
         raise ValueError("original_indexed_game_result_second_tick")
     return result
 
