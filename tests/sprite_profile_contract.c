@@ -24,7 +24,6 @@
 #define VRAM UINT32_C(0x05e00000)
 #define CRAM UINT32_C(0x25f00000)
 #define VDP1 UINT32_C(0x05c00000)
-#define RESULT UINT32_C(0x06008000)
 
 /* MOV.x width codes: the low nibble of 0x2nm0..2 stores and 0x6nm0..2 loads. */
 enum { W_BYTE = 0, W_WORD = 1, W_LONG = 2 };
