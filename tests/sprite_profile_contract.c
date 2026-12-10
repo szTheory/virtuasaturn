@@ -190,11 +190,14 @@ typedef struct {
 } indexed_scene;
 
 /* Build and run one profile-8 sprites-only scene. Returns the raw drawing-surface
- * word read after ERASE and before FBCR=3, and the published frame. */
+ * word read after ERASE and before FBCR=3, and the published frame. When
+ * out_reads is non-NULL it receives the charged source-read count. */
 static int run_indexed_scene(const indexed_scene *scene, uint16_t *out_raw,
-                             uint8_t *pixels, vs_video_frame_info *info)
+                             uint8_t *pixels, vs_video_frame_info *info,
+                             uint64_t *out_reads)
 {
     vs_instance *m = NULL;
+    vs_graphics_work_info work;
     uint8_t raw[2];
     int ok = 0;
 
@@ -211,6 +214,10 @@ static int run_indexed_scene(const indexed_scene *scene, uint16_t *out_raw,
     CHECK(vs_instance_create(IDX, &m) == VS_OK);
     CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
     CHECK(advance_to_erased(m, 4000U));
+    if (out_reads != NULL) {
+        CHECK(vs_instance_graphics_work_get(m, &work) == VS_OK);
+        *out_reads = work.source_reads;
+    }
     CHECK(vs_instance_read_memory(m, UINT32_C(0x05c80000), raw, 2U) == VS_OK);
     *out_raw = (uint16_t)(((uint16_t)raw[0] << 8U) | (uint16_t)raw[1]);
     CHECK(run_to_frame(m, pixels, info));
@@ -318,7 +325,10 @@ static int check_indexed_transparency(void)
 }
 
 /* ECD=0: the first 0xF is undrawn and the second ends the row, so codes
- * [1,1,1,F,1,F,1,1] draw pixels 0,1,2,4 and skip 3,5,6,7. */
+ * [1,1,1,F,1,F,1,1] draw pixels 0,1,2,4 and skip 3,5,6,7. CRAM[15] is a
+ * distinct colour so a mutant that draws the end code instead of skipping it
+ * cannot hide behind an unset CRAM entry. The 8x2 scene proves the second
+ * occurrence ends the row, not the whole sprite. */
 static int check_indexed_end_code(void)
 {
     static uint8_t pixels[FRAME_CAPACITY];
@@ -328,7 +338,8 @@ static int check_indexed_end_code(void)
 
     begin();
     write_indexed_sprites_tuple();
-    store(CRAM + 2U, 0x001F, W_WORD); /* CRAM[1] red */
+    store(CRAM + 2U, 0x001F, W_WORD);  /* CRAM[1] red */
+    store(CRAM + 30U, 0x7C00, W_WORD); /* CRAM[15] blue: must stay undrawn */
     write_indexed_sprite_command(0x0000, 0x0000, 0x0100, 0x0101, 0, 0);
     store(VDP1 + 0x800U, 0x111F, W_WORD); /* codes 1,1,1,F */
     store(VDP1 + 0x802U, 0x1F11, W_WORD); /* codes 1,F,1,1 */
@@ -348,6 +359,40 @@ static int check_indexed_end_code(void)
              frame_word(pixels, 5U, 0U, 0x0000) && /* second end code ends row */
              frame_word(pixels, 6U, 0U, 0x0000) &&
              frame_word(pixels, 7U, 0U, 0x0000);
+    }
+    (void)vs_instance_destroy(&m);
+    CHECK(ok);
+
+    /* Two rows: the second 0xF in row 0 ends only that row; row 1 still draws.
+     * Row 0 codes [1,F,1,F,1,1,1,1] draw 0 and 2, skip 1 and 3-7; row 1 codes
+     * [1,1,1,1,1,1,1,1] draw all eight. */
+    m = NULL;
+    begin();
+    write_indexed_sprites_tuple();
+    store(CRAM + 2U, 0x001F, W_WORD);  /* CRAM[1] red */
+    store(CRAM + 30U, 0x7C00, W_WORD); /* CRAM[15] blue: must stay undrawn */
+    write_indexed_sprite_command(0x0000, 0x0000, 0x0100, 0x0102, 0, 0); /* 8x2 */
+    store(VDP1 + 0x800U, 0x1F1F, W_WORD); /* row 0: codes 1,F,1,F */
+    store(VDP1 + 0x802U, 0x1111, W_WORD); /* row 0 tail: codes 1,1,1,1 */
+    store(VDP1 + 0x804U, 0x1111, W_WORD); /* row 1: codes 1,1,1,1 */
+    store(VDP1 + 0x806U, 0x1111, W_WORD); /* row 1 tail: codes 1,1,1,1 */
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD);
+    nops(4U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U &&
+             frame_word(pixels, 0U, 0U, 0x001F) &&
+             frame_word(pixels, 1U, 0U, 0x0000) && /* first end code undrawn */
+             frame_word(pixels, 2U, 0U, 0x001F) &&
+             frame_word(pixels, 3U, 0U, 0x0000) && /* second ends row 0 */
+             frame_word(pixels, 4U, 0U, 0x0000) && /* skipped tail of row 0 */
+             frame_word(pixels, 7U, 0U, 0x0000) &&
+             frame_word(pixels, 0U, 1U, 0x001F) && /* row 1 draws normally */
+             frame_word(pixels, 1U, 1U, 0x001F) &&
+             frame_word(pixels, 7U, 1U, 0x001F);
     }
     (void)vs_instance_destroy(&m);
     return ok;
@@ -395,20 +440,28 @@ static int check_indexed_spd_fault(void)
     return 1;
 }
 
-/* Non-mode-0 CMDPMOD values (mode 5 0x0028, mode 1 0x0008) are refused. */
+/* Every CMDPMOD bit except ECD (bit 7) is refused: the colour-mode field is
+ * bits 5-3 (modes 1-7), SPD is bit 6, and the remaining control and
+ * colour-calculation bits are unadmitted. Sweeping each disallowed bit
+ * individually proves no subset can be silently admitted. */
 static int check_indexed_cmdmod_fault(void)
 {
-    CHECK(expect_command_fault(0x0028, 0x0000, 0x0100, 0x0101, 0x1111));
-    CHECK(expect_command_fault(0x0008, 0x0000, 0x0100, 0x0101, 0x1111));
+    for (unsigned bit = 0; bit < 16U; ++bit) {
+        if (bit == 7U) continue; /* ECD=1 is admitted and proven by indexed_ecd */
+        CHECK(expect_command_fault((uint16_t)(1U << bit), 0x0000, 0x0100, 0x0101, 0x1111));
+    }
     return 1;
 }
 
-/* PR bit 15, CC bit 11 and low bit 0 in CMDCOLR are not silently masked. */
+/* Every reserved CMDCOLR bit is refused: PR 15-14, CC 13-11 and the low 4 bits
+ * are zero, leaving the 7-bit palette (bits 10-4). Sweeping each reserved bit
+ * individually proves none is silently masked. */
 static int check_indexed_cmdcolr_fault(void)
 {
-    CHECK(expect_command_fault(0x0000, 0x8000, 0x0100, 0x0101, 0x1111));
-    CHECK(expect_command_fault(0x0000, 0x0800, 0x0100, 0x0101, 0x1111));
-    CHECK(expect_command_fault(0x0000, 0x0001, 0x0100, 0x0101, 0x1111));
+    for (unsigned bit = 0; bit < 16U; ++bit) {
+        if (bit >= 4U && bit <= 10U) continue; /* palette bits 10-4 are admitted */
+        CHECK(expect_command_fault(0x0000, (uint16_t)(1U << bit), 0x0100, 0x0101, 0x1111));
+    }
     return 1;
 }
 
@@ -478,6 +531,38 @@ static int check_indexed_ewdr_fault(void)
     return ok;
 }
 
+/* Profile 8 pins SPCTL=0x0000 (all-palette 16-bit/dot). The inherited RGB
+ * sprite tuple 0x0020 must be refused at the FBCR=3 composition trigger with a
+ * typed GRAPHICS_CONFIGURATION fault and no published frame. */
+static void write_empty_command_list(void);
+
+static int check_indexed_spctl_fault(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    uint8_t frame[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_indexed_sprites_tuple();
+    store(REG + 0x0e0U, 0x0020, W_WORD); /* SPCTL: profile-7 RGB tuple, refused */
+    write_empty_command_list();
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* trigger: tuple refused */
+    nops(40U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_stop(m, &r, 64U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+        r.fault_kind == VS_GUEST_FAULT_GRAPHICS_CONFIGURATION &&
+        r.fault_address == UINT32_C(0x05d00002)) {
+        ok = vs_instance_copy_video_frame(m, frame, FRAME_CAPACITY, &info) == VS_NOT_READY;
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
 /* One literal pixel per bank, nibble order and palette case: the raw bank word
  * is written to the surface and composition resolves it through CRAM to RGB555.
  * The pre-trigger surface read proves the surface holds the bank word, not
@@ -487,6 +572,7 @@ static int check_indexed_literal_pixel(void)
     static uint8_t pixels[FRAME_CAPACITY];
     vs_video_frame_info info;
     uint16_t raw = 0;
+    uint64_t reads = 0;
 
     /* Bank 0 / code 1 -> CRAM[1]; bank 1 / code 1 -> CRAM[17]. */
     {
@@ -494,8 +580,9 @@ static int check_indexed_literal_pixel(void)
             .cmdcolr = 0x0000, .cmdmod = 0x0000, .source_word = 0x1111,
             .cram_index = {1, 17}, .cram_value = {0x001F, 0x03E0}, .cram_count = 2
         };
-        CHECK(run_indexed_scene(&scene, &raw, pixels, &info));
+        CHECK(run_indexed_scene(&scene, &raw, pixels, &info, &reads));
         CHECK(raw == 0x0001); /* raw bank word, not RGB555 */
+        CHECK(reads == 8U);   /* one charged source read per pixel (8x1) */
         CHECK(info.frame_id == 1U);
         CHECK(frame_word(pixels, 0U, 0U, 0x001F)); /* CRAM[1] red */
         CHECK(!frame_word(pixels, 0U, 0U, 0x0001)); /* raw-word-as-RGB mutant */
@@ -508,7 +595,7 @@ static int check_indexed_literal_pixel(void)
             .cmdcolr = 0x0010, .cmdmod = 0x0000, .source_word = 0x1111,
             .cram_index = {1, 17}, .cram_value = {0x001F, 0x03E0}, .cram_count = 2
         };
-        CHECK(run_indexed_scene(&scene, &raw, pixels, &info));
+        CHECK(run_indexed_scene(&scene, &raw, pixels, &info, NULL));
         CHECK(raw == 0x0011);
         CHECK(frame_word(pixels, 0U, 0U, 0x03E0)); /* CRAM[17] green */
     }
@@ -520,7 +607,7 @@ static int check_indexed_literal_pixel(void)
             .cram_index = {1, 2, 3, 4},
             .cram_value = {0x001F, 0x03E0, 0x7C00, 0x03FF}, .cram_count = 4
         };
-        CHECK(run_indexed_scene(&scene, &raw, pixels, &info));
+        CHECK(run_indexed_scene(&scene, &raw, pixels, &info, NULL));
         CHECK(frame_word(pixels, 0U, 0U, 0x001F)); /* code 1 */
         CHECK(frame_word(pixels, 1U, 0U, 0x03E0)); /* code 2 */
         CHECK(frame_word(pixels, 2U, 0U, 0x7C00)); /* code 3 */
@@ -534,7 +621,7 @@ static int check_indexed_literal_pixel(void)
             .cmdcolr = 0x0100, .cmdmod = 0x0000, .source_word = 0x1111,
             .cram_index = {257}, .cram_value = {0x7C1F}, .cram_count = 1
         };
-        CHECK(run_indexed_scene(&scene, &raw, pixels, &info));
+        CHECK(run_indexed_scene(&scene, &raw, pixels, &info, NULL));
         CHECK(raw == 0x0101);
         CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* CRAM[16*16+1] */
     }
@@ -1094,6 +1181,7 @@ int main(void)
         {"indexed_cmdcolr_fault", check_indexed_cmdcolr_fault},
         {"indexed_span_fault", check_indexed_span_fault},
         {"indexed_ewdr_fault", check_indexed_ewdr_fault},
+        {"indexed_spctl_fault", check_indexed_spctl_fault},
         {"tile_marker_leak", check_tile_marker_leak},
         {"profile7_preserved_frame", check_profile7_preserved_frame},
         {"indexed_cram_live", check_indexed_cram_live},
