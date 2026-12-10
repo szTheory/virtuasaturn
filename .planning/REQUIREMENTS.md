@@ -18,8 +18,8 @@
 
 ### Visible Result
 
-- [ ] **OBS-01**: A build-tree headless frame path runs an existing original guest on profile 7 and writes a bounded PPM (<=215,040 bytes) with profile, tick, frame-id, geometry and stride metadata; optional profile-5 WAV.
-- [ ] **OBS-02**: The PPM equals the `vs_instance_copy_video_frame` bytes under a pinned RGB555-to-8-bit rule; a wrong-pixel and a truncated-frame control fail closed.
+- [x] **OBS-01**: A build-tree headless frame path runs an existing original guest on profile 7 and writes a bounded PPM (<=215,040 bytes) with profile, tick, frame-id, geometry and stride metadata; optional profile-5 WAV.
+- [x] **OBS-02**: The PPM equals the `vs_instance_copy_video_frame` bytes under a pinned RGB555-to-8-bit rule; a wrong-pixel and a truncated-frame control fail closed.
 
 ### Indexed Sprites
 
@@ -92,8 +92,8 @@ Which phases cover which requirements. Filled by roadmap creation.
 | BOUND-04 | Phase 32 | Complete |
 | BOUND-05 | Phase 32 | Complete |
 | BOUND-06 | Phase 32 | Complete |
-| OBS-01 | Phase 33 | Pending |
-| OBS-02 | Phase 33 | Pending |
+| OBS-01 | Phase 33 | Complete |
+| OBS-02 | Phase 33 | Complete |
 | SPR-01 | Phase 34 | Pending |
 | SPR-02 | Phase 34 | Pending |
 | SPR-03 | Phase 34 | Pending |

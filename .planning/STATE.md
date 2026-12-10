@@ -66,7 +66,6 @@ Run `/gsd-discuss-phase 34` or `/gsd-plan-phase 34` to start Phase 34 (research 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
 | deferred_items | Unknown `preferences` key in the owner-modified `.planning/config.json` (file preserved unchanged) | acknowledged | 2026-12-09 | v1.4 |
-
 ## Decisions, Performance Metrics, and Phase History
 
 Archived in [state archive](milestones/state-archive-2026-12.md). Do not rewrite archived evidence.
@@ -77,4 +76,4 @@ None.
 
 ## Operator Next Steps
 
-- Start Phase 32 with `/gsd-discuss-phase 32` or `/gsd-plan-phase 32`.
+- Start Phase 34 with `/gsd-discuss-phase 34` or `/gsd-plan-phase 34`.
