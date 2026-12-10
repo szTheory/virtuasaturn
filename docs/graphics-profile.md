@@ -416,7 +416,8 @@ validated before any fetch). Bit 15 (END) is checked before JP, so only exactly
 `0x8000` with a zero payload terminates and any END-bit word carrying JP or
 payload bits faults `GRAPHICS_COMMAND`; skip-next ignores `CMDLINK`, skip-assign
 reads `CMDLINK` only for its validated target, and the remaining record words
-are not interpreted. Per-sprite priority remains the Phase 40 target.
+are not interpreted. Per-sprite priority is implemented in Phase 40; the
+subsection below states the contract.
 The 4,096-fetched-word cap is the sole enforced list bound and is model policy;
 `command_records` is reported work info derived from that word cap, never an
 independent bound. The frozen research gate in
@@ -429,6 +430,55 @@ pins the JP and `CMDLINK` facts.
 | name / machine chain (`vs_profile_get`) | an exact-equality profile-9 branch precedes the profile-8 branch, publishing `direct-load-sh2-command-priority-provisional` and the profile-9 machine string |
 | `vs_vdp1_command_profile_get` | exact-equality profile 9: required output pointer first, any other profile returns `VS_UNSUPPORTED`, and both refusals preserve caller storage |
 | `vs_vdp1_sprite_profile_get` | stays exact-equality profile 8; profile 9 is not admitted by the sprite query |
+
+### Profile-9 per-sprite priority
+
+`SPTYPE` is the VDP2 `SPCTL` field at bits 3-0. Profile 9 admits type 0
+(`SPCTL` `0x0000`) and type 1 (`SPCTL` `0x0001`) and refuses any other `SPCTL`
+value with `GRAPHICS_CONFIGURATION` at the `FBCR=3` trigger. Type 0 carries
+`PR1-PR0` in surface-word bits 15-14 and type 1 carries `PR2-PR0` in bits
+15-13; a missing high-order bit reads 0. `PR2-PR0` select the eight
+`PRISA`-`PRISD` fields frozen in gate row 5:
+
+| `PR2-PR0` | Register | Field bits |
+|---|---|---|
+| `000` | `PRISA` | 2-0 |
+| `001` | `PRISA` | 10-8 |
+| `010` | `PRISB` | 2-0 |
+| `011` | `PRISB` | 10-8 |
+| `100` | `PRISC` | 2-0 |
+| `101` | `PRISC` | 10-8 |
+| `110` | `PRISD` | 2-0 |
+| `111` | `PRISD` | 10-8 |
+
+`PRISA`-`PRISD` are writable with mask `0x0707`, admitting the two 3-bit
+fields at bits 2-0 and 10-8; a reserved bit faults at the register store. The
+selected field is read live at each composition pixel, while `SPTYPE` is
+latched at the `FBCR=3` trigger with the rest of the frame state. The larger
+3-bit priority wins, an equal priority gives the sprite the tie, and priority
+0 is transparent.
+
+The model does not retain a separate sprite-data word, so profile 9 repurposes
+the surface word's high bits as the priority carrier. The surface word remains
+`(CMDCOLR & 0xFFF0) | code`, and profile 9 widens `CMDCOLR` admission to
+`0x180F`, admitting bits 15-13 and refusing CC bits 12-11 and low bits 3-0.
+This is model policy, not a claim that hardware `CMDCOLR` carries priority;
+gate row 17 stands and profile 8's `0xF80F` mask is unchanged.
+
+Literal frames use the same coordinates with `SPTYPE` 0 and 1 and different
+priority fields. One frame places sprite A (PR index 3) above NBG0 and sprite B
+(PR index 1) below it; another ties the sprite to NBG0, and a third shows
+priority 0 as transparent.
+
+| `SPTYPE` | PR index | NBG0 `PRINA` | Result | Rule |
+|---|---|---|---|---|
+| 1 | 3 (`0x6000`) | 2 | sprite above | larger priority wins |
+| 1 | 1 (`0x2000`) | 2 | sprite below | NBG0 priority wins |
+| 1 | 2 (`0x4000`) | 2 | sprite above | tie gives the sprite |
+| 1 | 0 (`0x0000`) | 1 | NBG0 shows | priority 0 is transparent |
+| 0 | 3 (`0x6000`) | 1 | sprite above | type 0 reads bits 15-14 |
+
+The frames are executable in `command_profile_contract`.
 
 Deferred with their blockers recorded in 38-GATE.md: 8bpp/256-colour sprites
 (the sprite-to-CRAM index mapping is unknown), call/return and skip-call/skip-return
