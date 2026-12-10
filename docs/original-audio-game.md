@@ -8,8 +8,9 @@ canonical provenance, local-use, source and product identity, recipe, cue-table
 and observation record. Numeric policy and source classes are in the
 [audio profile record](audio-profile.md), and the API is in
 [Profile 5 SCSP slot engine](api-contract.md#profile-5-scsp-slot-engine-phase-16).
-No SDK, firmware, sound driver, sample or protected content is included. Public
-license, publication and redistribution remain undecided.
+No SDK, firmware, sound driver, sample or protected content is included. Original
+project-authored source and generated images are licensed under Apache-2.0 (see
+LICENSE and NOTICE).
 
 D-numbers are the Phase 17 context decisions (17-CONTEXT.md, in document order).
 Every check below is a headless software predicate. Machine observations go

@@ -27,7 +27,7 @@ MANIFEST = FIXTURE_DIR / "manifest.json"
 # These literals are maintained separately from manifest.json and are never
 # derived from emulator output.
 EXPECTED_SOURCE_SHA256 = "758e7648c50a42bdbe3d682834e026017cd5a0ac11ce05e2a27b050e83f76163"
-EXPECTED_MANIFEST_SHA256 = "cf164d370b9c619142ffd4b86415d9853c43531ec4004b4e17829fc6da76be16"
+EXPECTED_MANIFEST_SHA256 = "5de1944c68154090e8defabc2caa676c35e99a3953aeb14a9b383fe4e496a030"
 EXPECTED_BINARY_SHA256 = "03aa26ec57bf7fa5c048eda35a588ae7d478c56f036c44d944183ff9719edbae"
 SOURCE_BYTE_LIMIT = 64 * 1024
 MANIFEST_BYTE_LIMIT = 64 * 1024
@@ -174,8 +174,8 @@ class HeadlessRecordTests(unittest.TestCase):
             EXPECTED_WORDS,
         )
         rights = manifest["provenance_and_rights"]
-        self.assertEqual(rights["project_license"], "Undecided.")
-        self.assertIn("Not granted", rights["public_redistribution"])
+        self.assertEqual(rights["project_license"], "Apache-2.0")
+        self.assertIn("Apache-2.0", rights["public_redistribution"])
         self.assertEqual(len(fixture_bytes), 38)
         self.assertEqual(
             [int.from_bytes(fixture_bytes[offset:offset + 2], "big")

@@ -26,8 +26,9 @@ the shared image places master at 0, slave at 64, literals at 128. No encoder,
 fixture, private header or checkout file is needed by the copied executable.
 Sector bytes use `(i*3+0x5a)&255`, with independent first/last-byte expectations.
 The recipe uses the existing C17 compiler/CMake toolchain, without downloads.
-Local authored-test execution is authorized. A project license and public
-redistribution rights remain unresolved; an output hash grants no rights.
+Local authored-test execution is authorized. Original project-authored source
+and generated images are licensed under Apache-2.0 (see LICENSE and NOTICE); an
+output hash grants no rights.
 
 Direct completion requires five words `128, 0xffffffff, 0, 127, 128` at
 64..80, 19 instruction attempts/ticks and a waiting stop. Shared completion
@@ -262,8 +263,9 @@ The tracer passed with chunks 1, 8 and 94, producing the 14 literal words and
 opcode, short budget, invalid images/arguments and bounded process failures
 were classified as nonpassing, with valid recovery runs afterward.
 
-Local development and verification are owner-authorized, but public
-redistribution/license status remains undecided. No protected content,
+Local development and verification are owner-authorized, and original
+project-authored source and generated images are licensed under Apache-2.0. No
+protected content,
 hardware execution, clock/timing, normal boot, playability or release claim is
 covered here. The orchestrator's independent implementation/security review
 and phase-level goal verification are pending.
@@ -289,7 +291,7 @@ component/assets/toolchain rights inventory, lawful boot route and measured
 machine requirements must precede implementation/adoption. Public repository
 visibility and an engine license are not complete binary redistribution grants.
 
-Publication, visibility, project license, software version, package version
+Publication, visibility, software version, package version
 file, tag/release, hosted/public CI, protected content/SDK downloads and physical
 hardware remain owner-held stops. Starting a new milestone is outside this
 local qualification. Current LibFuturo public source/revision is unknown and
@@ -338,12 +340,12 @@ specific software result.
 No frontend is introduced (`hasFrontendEvidence=false`, `block=false`); AppKit
 is Phase 9. This evidence does not qualify firmware/retail/disc boot, broader
 VDP2/VDP1, audio, controller/game/AppKit behavior, final playable-route
-portability, physical delivery or hardware timing. Original local-use
-provenance grants no public redistribution/license permission. Protected
-assets, owner hardware/files, license, visibility, first publication, hosted
-CI and release remain owner-held stops. Independent phase review and goal
-verification follow this plan; no owner action is needed for the local raw API
-route.
+portability, physical delivery or hardware timing. Original project-authored
+content is Apache-2.0 licensed and grants no rights in third-party content.
+Protected assets, owner hardware/files, third-party licensing, visibility, first
+publication, hosted CI and release remain owner-held stops. Independent phase
+review and goal verification follow this plan; no owner action is needed for the
+local raw API route.
 
 ## Phase 8 delta: guest-visible logical digital pad
 
@@ -436,8 +438,8 @@ duplicate build, cache or new dependency was added.
 
 These observations establish this local software route. AppKit responder/view
 qualification and relocated original-game installation follow separately.
-Physical controls/scanout, Saturn timing, normal firmware/CD boot, public
-license and publication remain unobserved or unresolved. No owner UAT is
+Physical controls/scanout, Saturn timing, normal firmware/CD boot and
+publication remain unobserved or unresolved. No owner UAT is
 needed for the software behavior observed here.
 
 ### Phase 9 native AppKit delta
@@ -486,7 +488,7 @@ and headless game record above remain authoritative for their respective topics.
 Installed/relocated playable qualification belongs to Phase 10; independent
 implementation/security/coverage/goal reviews and UI audit are separate evidence.
 Physical keyboard delivery, monitor scanout, Saturn hardware timing and normal
-firmware/CD boot remain unobserved. Public license, redistribution, publication
+firmware/CD boot remain unobserved. Third-party redistribution, publication
 and release remain unresolved owner stops. No owner UAT is needed for the
 software behavior automated here.
 
@@ -629,7 +631,7 @@ Manual source/component/rights reasoning remains the manifest's review record;
 hashes and software tests establish only the observed identities and behavior.
 Physical keyboard delivery, monitor scanout, Saturn hardware timing, normal
 firmware/IPL/CD boot, broad host/device compatibility and LibFuturo fit remain
-unqualified. Protected assets, owner files/hardware, license, visibility,
+unqualified. Protected assets, owner files/hardware, third-party licensing, visibility,
 publication, hosted CI, paid services and release retain their explicit owner
 stops. No owner UAT or other user action is needed for the authorized local
 software review and closeout.
@@ -741,7 +743,7 @@ closure changes; and all host observations on platform/toolchain changes.
 Raw guest frames, rendered software bitmaps and physical scanout/input remain
 separate observations. Physical keyboard/monitor/console timing, other hosts,
 normal firmware/CD/retail boot, audio, broad compatibility and LibFuturo fit
-remain unqualified. Protected assets, owner files/hardware, license, visibility,
+remain unqualified. Protected assets, owner files/hardware, third-party licensing, visibility,
 hosted CI, publication, release and the next milestone retain their existing
 authority stops. Hardware/rights evidence requires newly authorized access.
 No owner UAT is needed for these automatically observed software predicates;

@@ -58,8 +58,8 @@
   "provenance_and_rights": {
     "source_origin": "Original annotated listing and encoder authored for VirtuaSaturn; no copied SDK, firmware, game, save or third-party binary.",
     "local_execution_authority": "Owner-authorized local project execution and verification.",
-    "project_license": "Undecided.",
-    "public_redistribution": "Not granted by this record; publication and redistribution remain owner decisions."
+    "project_license": "Apache-2.0",
+    "public_redistribution": "Original project-authored source and generated images are licensed under Apache-2.0 (see LICENSE and NOTICE); this record is not legal clearance or proof of ownership."
   },
   "qualification_limits": [
     "Synthetic diagnostic scheduling, tiny memory windows, logical pad latch; no hardware timing or SMPC protocol",

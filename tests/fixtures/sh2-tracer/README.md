@@ -80,7 +80,7 @@ The project owner authorized local development and verification use in this
 repository. The assembly and numeric test data are original project work, and
 the fixture includes no protected firmware, SDK, retail disc, save or third-
 party test content. This record is not legal clearance or proof of ownership.
-The project license and public redistribution status of this source and its
-assembled output remain undecided; this README and the manifest grant no public
-license. GNU tool source/signature provenance is separate from rights in the
-fixture inputs and outputs.
+Original project-authored source, generated images and assembled output are
+licensed under Apache-2.0 (see LICENSE and NOTICE); this README and the manifest
+grant no rights in third-party material. GNU tool source/signature provenance is
+separate from rights in the fixture inputs and outputs.

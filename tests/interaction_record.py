@@ -16,7 +16,7 @@ FIXTURE_DIR = ROOT / "tests/fixtures/shared-interaction"
 SOURCE_SHA = "231025920cac0747e7c2c927a014305e68a148c352bfed798803b0a96ac88a06"
 IMAGE_SHA = "9f853bde2d75d21cd4e8ff0e0cbf8ef5834dbc43604d2c1461beb47afcf39823"
 ENCODER_SHA = "8daa79851619163e7c3012ac30b720eacdbc937b57b1c42a2630bb253b4d5e4d"
-MANIFEST_SHA = "ae2f34da7bcb149e300cb05a6779aa32d98da6451d57e6c1fa91f22099de4d4d"
+MANIFEST_SHA = "aaa2310acc4c9de6664b2fffc2bfd535e2f3b480ed0bceb96fea674bb8670cff"
 COMPARE_FIELDS = ["profile", "fixture", "input_schedule", "scu_schedule", "semantic",
                   "time", "fault", "outputs", "expectation_override"]
 RAW_KEYS = {"schema_version", "producer", "build", "profile", "fixture", "input_schedule",
@@ -422,8 +422,8 @@ def validate_manifest(manifest):
             text(recipe["recorded_python_version"]) and text(recipe["encoding"]), "recipe")
     rights = manifest["provenance_and_rights"]
     require(set(rights) == {"source_origin", "local_execution_authority", "project_license", "public_redistribution"} and
-            all(text(v) for v in rights.values()) and rights["project_license"] == "Undecided." and
-            rights["public_redistribution"].startswith("Not granted"), "rights")
+            all(text(v) for v in rights.values()) and rights["project_license"] == "Apache-2.0" and
+            rights["public_redistribution"].startswith("Original project-authored"), "rights")
     origin = manifest["expectation_origin"]
     require(text(origin["manual"]) and text(origin["expected_values_origin"]) and
             origin["reviewed_listing"] == "tests/fixtures/shared-interaction/program.s" and
@@ -471,7 +471,7 @@ def enrich(record, manifest, runner_digest, fixture_digest=IMAGE_SHA):
         identity="host SHA-256 of bounded source/manifest/image and runner",
         expected_values="independent reviewed literal listing and cited primary manuals",
         schedule="chosen diagnostic model policy; no hardware measurement",
-        rights="original authorship and local owner authority; public grant undecided")
+        rights="original authorship and local owner authority; Apache-2.0 licensed")
     return record
 
 

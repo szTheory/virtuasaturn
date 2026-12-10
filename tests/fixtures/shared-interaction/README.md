@@ -38,7 +38,7 @@ atomic copy, bounded windows and logical latch are project diagnostic policy.
 There is no SCU MMIO, SMPC protocol, bus arbitration, hardware timing,
 interrupt resume, raw A/V, rendering or boot qualification here.
 
-Source and encoder are original project work authorized for local execution.
-The project license, first publication and public redistribution remain
-undecided; this record is not a redistribution grant. Generated images stay
-in the ignored build tree. No protected assets are admitted.
+Source and encoder are original project work licensed under Apache-2.0 (see
+LICENSE and NOTICE). This record is not legal clearance or proof of ownership.
+Generated images stay in the ignored build tree. No protected assets are
+admitted.

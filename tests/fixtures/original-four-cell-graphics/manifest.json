@@ -9,8 +9,8 @@
     "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
     "authorship": "Original assembly and literal pixel values authored for this project; no SDK, firmware, retail disc, save, or third-party fixture content is included.",
     "local_use_authority": "Project owner authorized local development and verification use in this repository.",
-    "rights_status": "This statement is not legal clearance or proof of ownership. The project license and public redistribution status for this source and its assembled output remain undecided; no public license grant is made here.",
-    "redistribution": "This provenance record does not make a public license grant for the fixture or its assembled output.",
+    "rights_status": "Original project-authored fixtures, generated images and source are licensed under Apache-2.0 (see LICENSE and NOTICE). This statement is not legal clearance or proof of ownership.",
+    "redistribution": "Original project-authored fixtures and generated images are licensed under Apache-2.0 (see LICENSE and NOTICE); this record is not legal clearance or proof of ownership and grants no rights in third-party material.",
     "reuse": "Four-cell rules and SMPC edge decoding reused from project-authored tests/fixtures/original-game/program.s at 89cb9f6350f58942aed7a1fa497b26625632102198fd2af00360757426ca9533; original remains unchanged. Commands and procedural plus/diamond/pip/bar data are original to this variant."
   },
   "toolchain_provenance": {
@@ -207,7 +207,7 @@
   "evidence_limits": [
     "Synthetic ticks, charged work and fixed input cadence are software-model policy, not hardware timing.",
     "Literal public semantic/pixel checks and full-frame partition equality establish observed software behavior only.",
-    "Source/product hashes identify bytes, not rights or correctness; local authority only, no public license grant.",
+    "Source/product hashes identify bytes, not rights or correctness; original project-authored content is Apache-2.0 licensed, but a hash grants no rights and is not legal clearance or proof of ownership.",
     "No protected assets, hardware, firmware, native or installed qualification; Phase14 owns background host acceptance."
   ],
   "command": {
@@ -325,7 +325,7 @@
       "origin": "Separately built GNU Binutils archive identified above; not linked into the game"
     }
   ],
-  "local_review": "Source and component inspection observes only project-authored instructions/data and existing original linker; source/manual correspondence is semantic review, not automated ownership proof. Local original work is authorized; public license, first publication and redistribution remain undecided.",
+  "local_review": "Source and component inspection observes only project-authored instructions/data and existing original linker; source/manual correspondence is semantic review, not automated ownership proof. Original project-authored work is licensed under Apache-2.0 (see LICENSE and NOTICE); this review is not legal clearance or proof of ownership.",
   "observed_measurements": {
     "readiness_tick": 499712,
     "initial_cpu": 499712,

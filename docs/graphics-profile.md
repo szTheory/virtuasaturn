@@ -69,7 +69,8 @@ The separate [original diagnostic](../tests/fixtures/vdp1-diagnostic/program.s)
 is admitted by the closed offline fixture builder. Its single authoritative
 [manifest](../tests/fixtures/vdp1-diagnostic/manifest.json) records source/linker
 identities, the existing five GNU tools and recipe, ELF/raw identities, bounds,
-local-use authority and undecided public redistribution. The fixture target
+local-use authority and Apache-2.0 licensing (see LICENSE and
+NOTICE). The fixture target
 builds twice and checks actual ELF/endian/map/range, literal/opcode observations
 and identity/oracle mutation controls. No download or alternate tool is selected.
 

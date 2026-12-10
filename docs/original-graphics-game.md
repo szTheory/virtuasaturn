@@ -5,8 +5,9 @@
 canonical provenance, local-use authority, source/product identity, recipe,
 semantic layout and measured timing record. It reuses the project-authored
 four-cell rules and SMPC decoding from `original-game`; that fixture is unchanged.
-No SDK, protected content, fonts, external art or dependency is included. Public
-license, publication and redistribution remain undecided.
+No SDK, protected content, fonts, external art or dependency is included. Original
+project-authored source and generated images are licensed under Apache-2.0 (see
+LICENSE and NOTICE).
 
 The guest issues INTBACK, decodes press edges, clamps movement to four cells,
 cancels opposing directions, moves before collecting with A, ignores duplicate

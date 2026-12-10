@@ -65,8 +65,8 @@
   "provenance_and_rights": {
     "source_origin": "Original instruction text authored for this project; no third-party binary or protected material is included.",
     "local_execution_authority": "Authorized for local project execution and verification.",
-    "project_license": "Undecided.",
-    "public_redistribution": "Not granted by this record; publication and redistribution rights remain undecided."
+    "project_license": "Apache-2.0",
+    "public_redistribution": "Original project-authored source and generated images are licensed under Apache-2.0 (see LICENSE and NOTICE); this record is not legal clearance or proof of ownership."
   },
   "qualification": "This fixture checks a synthetic direct-diagnostic model and manual-derived instruction facts. It is not Saturn hardware evidence, a boot test, or a timing qualification."
 }

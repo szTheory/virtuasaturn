@@ -45,8 +45,9 @@ BASELINE_PROGRAM = "tests/fixtures/original-four-cell-graphics/program.s"
 BASELINE_MANIFEST = "tests/fixtures/original-four-cell-graphics/manifest.json"
 # v1.2 program.s digest (original-four-cell-graphics manifest source_identity.program_sha256).
 BASELINE_SHA256 = "4187836b44683ec221e3933d021e176a28c6e98051d43e000c531ae2682f5251"
-# v1.2 manifest.json bytes; the v1.2 fixture stays byte-identical, so any change is drift.
-BASELINE_MANIFEST_SHA256 = "cd92243837d90e71204fdbde2f96b7d4991bd61c96aec1f0eb6c922e3c900c05"
+# v1.2 manifest.json bytes; the v1.2 program fixture stays byte-identical, so any
+# change other than the project-wide Apache-2.0 license text is drift.
+BASELINE_MANIFEST_SHA256 = "0646849b6b40e93683b15bf5e5a3e942df5a8cd4fa5d458b3b6589fb17647dc3"
 ARCHIVE_SHA256 = "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff"
 # The v1.2 recipe; build evidence names this module, so it keeps its own copy (no sibling import).
 RECIPE = {

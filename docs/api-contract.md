@@ -570,8 +570,9 @@ time. No external, copied or protected content is used. Literal expectations
 are authored separately: sector 0 offsets 0/1/2/255/256/2047 are
 `5a/5d/60/57/5a/57`; sector 1 begins `6b/6e` and ends `68`; sector 2 begins
 `7c`. They observe real copying and sector transitions without using core code
-to calculate expected bytes. Local test execution is authorized; project
-license, redistribution and publication remain undecided. Passing these checks
+to calculate expected bytes. Local test execution is authorized; original
+project-authored source and generated images are licensed under Apache-2.0 (see
+LICENSE and NOTICE). Passing these checks
 does not establish hardware, physical-media, rights or LibFuturo qualification.
 
 ## Explicit unsupported persistence

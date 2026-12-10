@@ -47,9 +47,9 @@ section 3.2 big-endian memory layout. This source review supports the expected
 arithmetic and words; it is not a hardware run or an independent hardware
 accuracy proof.
 
-This authored fixture is authorized for local project execution and
-verification. That authority does not grant a project license, public
-redistribution rights, or publication permission; those decisions remain open.
+This authored fixture is original project work licensed under Apache-2.0 (see
+LICENSE and NOTICE). This statement is not legal clearance or proof of
+ownership.
 No firmware, retail media, external test binary, or other protected input is
 included. Saturn timing, boot behavior, media, peripherals, and raw A/V remain
 unqualified or unavailable.
