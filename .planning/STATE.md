@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.7
 milestone_name: Indexed-colour sprites, priority, and a visible frame (In Progress)
-current_phase: 37
-current_phase_name: Proof and closure
-status: completed
-stopped_at: Phase 37 complete — all phases complete
-last_updated: "2026-12-10T14:24:45.921Z"
+status: Awaiting next milestone
+stopped_at: context exhaustion at 75% (2026-12-10)
+last_updated: "2026-12-10T15:09:14.030Z"
 last_activity: 2026-12-10
-last_activity_desc: Phase 37 complete
-state_head: 065fc6180f07acee0141384bddd133dd53c37d94
+last_activity_desc: Milestone v1.7 completed and archived
+state_head: 19ea2c88b52c398bb96ff33ee6772fff2e547f43
 progress:
-  total_phases: 6
-  completed_phases: 6
+  total_phases: 10
+  completed_phases: 10
   total_plans: 15
   completed_plans: 15
   percent: 100
+current_phase: 37
+current_phase_name: Proof and closure
 ---
 
 # Project State
@@ -29,12 +29,10 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [ROADMAP.md](ROADMAP.md), [RE
 
 ## Current Position
 
-Phase: 37 of 6 (Proof and closure)
-Plan: Not started
-Status: All phases complete
-Last activity: 2026-12-10 — Phase 37 complete
-
-Progress: [██████████] 100%
+Phase: Milestone v1.7 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-10 — Milestone v1.7 completed and archived
 
 ## Boundaries
 
@@ -59,8 +57,8 @@ Run `/gsd-discuss-phase 36` or `/gsd-plan-phase 36` to start Phase 36 (original 
 
 ## Session Continuity
 
-**Last session:** 2026-12-10
-**Stopped at:** Phase 37 complete — all phases complete
+**Last session:** 2026-12-10T15:08:37.763Z
+**Stopped at:** context exhaustion at 75% (2026-12-10)
 **Resume file:** None
 
 ## Deferred Items
@@ -76,4 +74,5 @@ None.
 
 ## Operator Next Steps
 
-- Start Phase 36 with `/gsd-discuss-phase 36` or `/gsd-plan-phase 36`.
+
+- Start the next milestone with /gsd-new-milestone

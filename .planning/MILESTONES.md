@@ -1,5 +1,19 @@
 # Milestones: VirtuaSaturn
 
+## v1.7 Indexed-colour sprites, priority, and a visible frame (Shipped: 2026-12-10)
+
+**Phases completed:** 6 phases, 15 plans, 18 tasks
+
+**Key accomplishments:**
+- Build-tree `--frame` mode writes a 215,055-byte PPM P6 from the actual published profile-7 frame, with a bounded sidecar, and an independent comparator proves every payload byte under the pinned RGB555-to-8-bit rule.
+- The optional profile-5 WAV, three typed fail-closed controls, the registered `headless_frame_artifact` test (57-test headless gate) and the presentation-not-correctness record are complete.
+- Profile-8 per-pixel sprite-vs-NBG0 priority: a pure comparator (larger 3-bit priority wins, equal gives the sprite the tie, zero priority is transparent), wired into the compositor with raw opacity flags and effective NBG0 opacity, proven end-to-end with literal sprite-over-tile and fall-through frames.
+- Profile 8 admits PRINA 0-7 while PRISA stays fixed at 2, the reserved PRINA field faults at the trigger, and four literal frames at one scene pin transparent/above/tie/below plus the opaque-black case; the public query now reports the per-pixel priority comparator available.
+- Profile 8 interprets CMDXA/CMDYA as signed 16-bit coordinates and clips the destination to the 512x256 surface, storing only in-surface pixels with one source read per source pixel and one drawing write per stored pixel, while profiles 1-7 keep the exact GRAPHICS_RANGE fault and the 0x13d34bad preservation digest.
+- Final indexed-frame PPM from the original guest capture plus the frozen-source 61-test headless/sanitizer gates, the 0x13d34bad preservation digest, an exact installed de-scope, the live 41.41% bookkeeping ratio and the Phase 37 qualification record.
+
+---
+
 ## v1.6 Colour RAM and tile background plane (Shipped: 2026-12-09)
 
 **Phases completed:** 4 phases, 8 plans, 21 tasks
