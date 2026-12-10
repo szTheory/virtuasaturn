@@ -5,16 +5,16 @@ milestone_name: VDP1 command record and per-sprite priority
 current_phase: 38
 current_phase_name: Research gate, contract truth-up and profile 9 identity
 status: executing
-stopped_at: Completed 38-01-PLAN.md
-last_updated: "2026-12-10T17:48:46.104Z"
+stopped_at: Completed 38-02-PLAN.md
+last_updated: "2026-12-10T17:59:38.018Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 38 execution started
-state_head: 6d97dcb09c43a158c5f9c95581514f4762a17bea
+state_head: 3aa6d1a73ba31ec62497ddc506be44d922f82180
 progress:
   total_phases: 5
   completed_phases: 0
   total_plans: 4
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -29,7 +29,7 @@ See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIR
 ## Current Position
 
 Phase: 38 (Research gate, contract truth-up and profile 9 identity) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Status: Ready to execute
 Last activity: 2026-12-10 — Phase 38 execution started
 
@@ -49,8 +49,8 @@ Headless-only. Native/AppKit authority was declined 2026-12-09; `appkit_host.m` 
 
 ## Session Continuity
 
-**Last session:** 2026-12-10T17:48:46.089Z
-**Stopped at:** Completed 38-01-PLAN.md
+**Last session:** 2026-12-10T17:59:27.328Z
+**Stopped at:** Completed 38-02-PLAN.md
 **Resume file:** None
 
 ## Deferred Items
@@ -68,8 +68,11 @@ None.
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 38 P01 | 22 | 2 tasks | 2 files |
+| Phase 38 P02 | 27 | 2 tasks | 3 files |
 
 ## Decisions
 
 - [Phase 38]: BND-01 gate frozen in 38-GATE.md after re-reading all seven cited pages; skip-assign is [S] at p06_10; 0x7FFE0 and the 4096-word cap are model policy; 8bpp and call/return are out with named [U] blockers.
 - [Phase 38]: Gate record guarded by HeadlessGate.test_gate_record_facts token assertion; no new CTest and no headless-count change.
+- [Phase 38]: P02: original_graphics_game_contract measured 11.39 s isolated and 11.69 s loaded (ctest 51.66 s of 58 s); contention did not reproduce, so RUN_SERIAL was not applied and no bound was raised.
+- [Phase 38]: P02: restored the full sanitizer gate with an archived-phase path fallback in process_brakes_contract.py and a 75-line STATE; the same-cycle ordering contract is model policy with [U] cross-device questions.
