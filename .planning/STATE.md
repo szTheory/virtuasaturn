@@ -65,17 +65,10 @@ None.
 
 ## Performance Metrics
 
-| Plan | Duration | Tasks | Files |
-|------|----------|-------|-------|
-| Phase 38 P01 | 22 | 2 tasks | 2 files |
-| Phase 38 P02 | 27 | 2 tasks | 3 files |
-| Phase 38 P03 | 24 | 2 tasks | 10 files |
-| Phase 38 P04 | 7 | 2 tasks | 6 files |
+Phase 38 plans: P01 22 min / 2 files; P02 27 min / 3 files; P03 24 min / 10 files; P04 7 min / 6 files.
 
 ## Decisions
 
-- [Phase 38]: BND-01 gate frozen in 38-GATE.md after re-reading all seven cited pages; skip-assign is [S] at p06_10; 0x7FFE0 and the 4096-word cap are model policy; 8bpp and call/return are out with named [U] blockers.
-- [Phase 38]: Gate record guarded by HeadlessGate.test_gate_record_facts token assertion; no new CTest and no headless-count change.
-- [Phase 38]: P02: original_graphics_game_contract measured 11.39 s isolated and 11.69 s loaded (ctest 51.66 s of 58 s); contention did not reproduce so RUN_SERIAL was not applied; the sanitizer gate was restored with an archived-phase path fallback and a 75-line STATE; the same-cycle ordering contract is model policy with [U] cross-device questions.
-- [Phase 38]: P03: profile 9 appended as a one-way identity built on profile 8 (VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY = 9, direct-load-sh2-command-priority-provisional); the sprite query stays exact-equality 8 and the new vs_vdp1_command_profile_get gates on exact equality to 9; profiles 1-7 keep 0x13d34bad, the command query reports the pinned Phase 39-40 target contract, the profile-6 unknown-id moves 9->10, and the headless count cascade moves 61->62 with README at 62.
-- [Phase 38]: P04: contract truth-up is comments/docs only; header comments name profiles 6-9/7-9/2-9/3-9, the sprite comment stays profile 8 only, the --frame list is 5|6|7 with profile-8 non-admission, the profile-9 vs_vdp1_command_profile_get row and graphics section are additive, and casefolded stale-phrase tests guard the truth-up; headless gate 62 tests green.
+- [Phase 38]: BND-01 gate frozen in 38-GATE.md after re-reading all seven cited pages; skip-assign is [S] at p06_10; 0x7FFE0 and the 4096-word cap are model policy; 8bpp and call/return are out with named [U] blockers; guarded by `test_gate_record_facts`.
+- [Phase 38]: P02: `original_graphics_game_contract` 11.39 s isolated / 11.69 s loaded (ctest 51.66 s of 58 s); contention did not reproduce so no `RUN_SERIAL`; an archived-phase fallback restored the sanitizer gate; the same-cycle ordering contract is model policy with [U] cross-device questions.
+- [Phase 38]: P03/P04: profile 9 appended on profile 8 (`direct-load-sh2-command-priority-provisional`, query exact-equality 9); profiles 1-7 keep `0x13d34bad`; profile-6 unknown-id 9->10; headless count 61->62 (README 62); truth-up is comments/docs only with header ranges 6-9/7-9/2-9/3-9 and `--frame` 5|6|7.
