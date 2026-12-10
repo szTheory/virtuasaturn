@@ -418,6 +418,10 @@ static const char *fault_kind_name(vs_guest_fault_kind kind)
         return "cram_access_width";
     case VS_GUEST_FAULT_CRAM_UNSUPPORTED:
         return "cram_unsupported";
+    case VS_GUEST_FAULT_GRAPHICS_LINK_TARGET:
+        return "graphics_link_target";
+    case VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED:
+        return "graphics_list_exhausted";
     }
     return "unknown";
 }

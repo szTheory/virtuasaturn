@@ -14,6 +14,49 @@
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "command_profile_contract:%d: %s\n", __LINE__, #c); return 0; } } while (0)
 
+/* Guest-driven harness: the guest assembles a tiny SH-2 program that stores
+ * VDP1 VRAM/registers, starts a command list through FBCR and then sleeps. The
+ * test observes only the public work info, advance result and fault ring; there
+ * is no host write path into private device state. Copied from
+ * tests/graphics_profile_contract.c. */
+#define BASE UINT32_C(0x06004000)
+static uint8_t guest[65536];
+static size_t gp;
+static void op(uint16_t value) { guest[gp++]=(uint8_t)(value>>8);guest[gp++]=(uint8_t)value; }
+static void imm(unsigned reg,uint32_t value)
+{
+    if(gp&3U) op(9);
+    op((uint16_t)(0xd000U|(reg<<8)|1));op(0xa003);op(9);op(9);
+    op((uint16_t)(value>>16));op((uint16_t)value);
+}
+static void put(uint32_t address,uint32_t value,unsigned width)
+{imm(1,address);imm(0,value);op((uint16_t)(0x2100U|width));}
+static int launch(vs_instance **m)
+{
+    CHECK(gp<=sizeof guest);
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY,m)==VS_OK);
+    CHECK(vs_instance_load_direct(*m,guest,gp,BASE,BASE)==VS_OK);return 1;
+}
+static int drain(vs_instance *m,unsigned chunk,vs_advance_result *r)
+{
+    for(unsigned calls=0;calls<1000000;++calls) {
+        CHECK(vs_instance_advance(m,chunk,r)==VS_OK);
+        CHECK(r->total_ticks<=1000000);
+        if(r->stop_reason!=VS_ADVANCE_STOP_BUDGET_EXHAUSTED) return 1;
+    }
+    CHECK(0);return 0;
+}
+
+/* Profile-9 record: CMDCTRL +0, CMDLINK +2, CMDPMOD +4 (indexed mode 0),
+ * CMDSRCA +8, CMDSIZE +10, CMDXA +12, CMDYA +14. */
+static void sprite9(unsigned record,uint16_t cmdctrl,uint16_t cmdlink,uint16_t source,uint16_t size)
+{
+    const uint32_t a=0x05c00000U+record*32;
+    put(a+0,cmdctrl,1);put(a+2,cmdlink,1);put(a+4,0x0000,1);
+    put(a+8,source,1);put(a+10,size,1);put(a+12,0,1);put(a+14,0,1);
+}
+
+
 /* Every pinned field, the unavailable mask, and the required-pointer/profile
  * refusal precedence with caller storage preserved. */
 static int check_query_contract(void)
@@ -21,6 +64,9 @@ static int check_query_contract(void)
     vs_vdp1_command_profile_info info, before;
 
     CHECK(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY == 9);
+    CHECK(VS_GUEST_FAULT_CRAM_UNSUPPORTED == 22);
+    CHECK(VS_GUEST_FAULT_GRAPHICS_LINK_TARGET == 23);
+    CHECK(VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED == 24);
     CHECK(vs_vdp1_command_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY, &info) == VS_OK);
 
     CHECK(info.command_list_available == 1);
@@ -249,6 +295,81 @@ static int check_preservation_digest(void)
     return 1;
 }
 
+/* Jump assign: the current record draws, the next fetch is the validated
+ * CMDLINK target (0x05c00100), and the sequential record at 0x05c00020 is a
+ * trap that must not be fetched. */
+static int check_jump_assign(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
+    gp=0;
+    sprite9(0,0x1000,0x0020,0x40,0x0101);   /* jump assign -> 0x05c00100 */
+    put(0x05c00020,0x0020,1);               /* trap: nonzero low CMD bits */
+    put(0x05c00100,0x8000,1);               /* END at the link target */
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.command_records==2 && w.edsr==2 &&
+          w.source_reads>0);
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
+/* A misaligned CMDLINK target faults at decode before any fetch of the target;
+ * the current record does not draw and no source word is read. */
+static int check_invalid_link(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;vs_fault_history h;
+    gp=0;
+    sprite9(0,0x1000,0x0001,0x40,0x0101);   /* target 0x05c00008, misaligned */
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_LINK_TARGET);
+    CHECK(r.fault_address==0x05c00008 && r.fault_address_valid==1 && r.fault_pc_valid==0);
+    CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.command_words==16 &&
+          w.command_records==1 && w.source_reads==0 && w.drawing_writes==0);
+    CHECK(vs_instance_fault_history_get(m,&h)==VS_OK && h.count==1 &&
+          h.events[0].stage==VS_FAULT_STAGE_GRAPHICS);
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
+/* The largest valid 32-byte-aligned target (0x7FFE0) is admitted and its
+ * 16-word record fetch fits inside vdp1_vram. */
+static int check_max_target(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
+    gp=0;
+    sprite9(0,0x1000,0xFFFC,0x40,0x0101);   /* jump assign -> 0x05c7FFE0 */
+    put(0x05c7FFE0,0x8000,1);               /* END at the last record */
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.command_records==2 && w.edsr==2 &&
+          w.source_reads>0);
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
+/* A sequential advance from the last valid record (0x7FFE0) to 0x80000 faults
+ * LINK_TARGET at decode, so no fetch occurs past the last record. */
+static int check_sequential_overflow(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;vs_fault_history h;
+    gp=0;
+    sprite9(0,0x1000,0xFFFC,0x40,0x0101);           /* jump assign -> 0x05c7FFE0 */
+    sprite9(0x7FFE0U/32U,0x0000,0x0000,0x40,0x0101); /* jump next at the last record */
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_LINK_TARGET);
+    CHECK(r.fault_address==0x05c80000 && r.fault_address_valid==1 && r.fault_pc_valid==0);
+    CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.command_records==2 &&
+          w.command_words==32);
+    CHECK(vs_instance_fault_history_get(m,&h)==VS_OK && h.count==1 &&
+          h.events[0].stage==VS_FAULT_STAGE_GRAPHICS);
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
 typedef struct { const char *name; int (*run)(void); } check_case;
 
 int main(void)
@@ -257,6 +378,10 @@ int main(void)
         {"query_contract", check_query_contract},
         {"identity", check_identity},
         {"preservation_digest", check_preservation_digest},
+        {"jump_assign", check_jump_assign},
+        {"invalid_link", check_invalid_link},
+        {"max_target", check_max_target},
+        {"sequential_overflow", check_sequential_overflow},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;

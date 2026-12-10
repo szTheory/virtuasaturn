@@ -58,6 +58,7 @@ struct vs_instance {
     uint8_t vdp1_registers[0x12];
     uint16_t vdp1_command[16], vdp1_pending;
     uint32_t vdp1_word, vdp1_source, vdp1_width, vdp1_height;
+    uint32_t vdp1_next_command_address;
     uint32_t vdp1_x, vdp1_y, vdp1_pixel, vdp1_end_codes;
     uint32_t vdp1_erase_x, vdp1_erase_y, vdp1_erase_width, vdp1_erase_height;
     uint32_t vdp1_erase_pixel;
@@ -141,6 +142,13 @@ static int is_indexed_profile(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY;
+}
+
+/* Profile 9 only: admits the JP control flow, CMDLINK and the decode-time
+ * next-command address. Profiles 1-8 keep the flat single-list behavior. */
+static int is_command_profile(vs_profile_id profile_id)
+{
+    return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY;
 }
 
 /* Profile 5 is profile 4 plus the SCSP stream seam, so it shares every graphics path. */
@@ -541,6 +549,7 @@ static void clear_execution_state(vs_instance *instance)
     memset(instance->vdp1_command, 0, sizeof instance->vdp1_command);
     instance->vdp1_pending = instance->vdp1_erase_fill = 0;
     instance->vdp1_word = instance->vdp1_source = instance->vdp1_width = instance->vdp1_height = 0;
+    instance->vdp1_next_command_address = 0;
     instance->vdp1_x = instance->vdp1_y = instance->vdp1_pixel = instance->vdp1_end_codes = 0;
     instance->vdp1_erase_x = instance->vdp1_erase_y = instance->vdp1_erase_width = 0;
     instance->vdp1_erase_height = instance->vdp1_erase_pixel = 0;
@@ -595,6 +604,8 @@ static vs_fault_stage fault_stage_for_kind(vs_guest_fault_kind kind)
     case VS_GUEST_FAULT_GRAPHICS_RANGE:
     case VS_GUEST_FAULT_GRAPHICS_TRANSITION:
     case VS_GUEST_FAULT_GRAPHICS_LIMIT:
+    case VS_GUEST_FAULT_GRAPHICS_LINK_TARGET:
+    case VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED:
         return VS_FAULT_STAGE_GRAPHICS;
     case VS_GUEST_FAULT_AUDIO_ACCESS_WIDTH:
     case VS_GUEST_FAULT_AUDIO_UNADMITTED:
@@ -1503,6 +1514,7 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
                 .front_surface=front, .drawing_surface=drawing, .edsr=edsr,
                 .job=VS_GRAPHICS_JOB_FETCH, .command_address=0x05c00000};
             m->vdp1_word = 0;
+            m->vdp1_next_command_address = 0;
             write_u16_be(m->vdp1_registers + 0x10, (uint16_t)edsr);
         }
     } else if (offset == 2) {
@@ -1625,7 +1637,11 @@ static void finish_sprite_pixel(vs_instance *m, vs_graphics_work_info *w)
     ++m->vdp1_pixel;
     if (m->vdp1_pixel % m->vdp1_width == 0) m->vdp1_end_codes = 0;
     if (m->vdp1_pixel == m->vdp1_width * m->vdp1_height) {
-        w->command_address += 32; m->vdp1_word = 0; w->job = VS_GRAPHICS_JOB_FETCH;
+        if (is_command_profile(m->profile_id))
+            w->command_address = m->vdp1_next_command_address;
+        else
+            w->command_address += 32;
+        m->vdp1_word = 0; w->job = VS_GRAPHICS_JOB_FETCH;
     } else {
         w->job = VS_GRAPHICS_JOB_READ;
     }
@@ -1726,15 +1742,66 @@ static void graphics_step(vs_instance *m)
         return;
     }
     if (w->job == VS_GRAPHICS_JOB_FETCH) {
+        /* Profile 9 derives the next record address from guest data. Guard the
+         * fetch site before the unguarded read so an out-of-range or misaligned
+         * target can never dereference outside vdp1_vram. The 0x7FFE0 upper
+         * bound leaves room for the full 16-word record fetch. */
+        if (is_command_profile(m->profile_id)) {
+            const uint32_t offset = w->command_address - UINT32_C(0x05c00000);
+            if ((offset & UINT32_C(0x1F)) != 0U || offset > UINT32_C(0x7FFE0)) {
+                graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_LINK_TARGET, w->command_address, 1);
+                return;
+            }
+        }
         m->vdp1_command[m->vdp1_word++]=read_u16_be(m->vdp1_vram+(address-0x05c00000U));
         if (m->vdp1_word != 16) return;
         ++w->command_records;
         const uint16_t *c=m->vdp1_command;
         const int indexed = is_indexed_profile(m->profile_id);
-        if (c[0] != 0 && c[0] != 0x8000) goto command_fault;
+        const int command = is_command_profile(m->profile_id);
+        if (command) {
+            /* END is bit 15 and is checked before JP: only exactly 0x8000 with a
+             * zero payload terminates, so an END bit with JP or payload bits is a
+             * command fault rather than a jump. */
+            if (c[0] & UINT16_C(0x8000)) {
+                if (c[0] != UINT16_C(0x8000)) goto command_fault;
+                for (unsigned i=1;i<16;++i) if (c[i]) goto command_fault;
+                w->edsr |= 2; write_u16_be(m->vdp1_registers+0x10,(uint16_t)w->edsr);
+                w->job=VS_GRAPHICS_JOB_DRAWN; return;
+            }
+            const uint32_t jp=(uint32_t)(c[0]>>12U)&7U;
+            if ((c[0]&UINT16_C(0x0FFF))!=0U ||
+                !(jp==0U||jp==1U||jp==4U||jp==5U)) goto command_fault;
+            uint32_t next;
+            if (jp==1U||jp==5U) {
+                /* CMDLINK is a VRAM address / 8; a 16-bit value times 8 fits in
+                 * uint32_t. Validate before any fetch. */
+                const uint32_t target=(uint32_t)c[1]*8U;
+                if ((target&UINT32_C(0x1F))!=0U || target>UINT32_C(0x7FFE0)) {
+                    graphics_fault(m,VS_GUEST_FAULT_GRAPHICS_LINK_TARGET,
+                                   UINT32_C(0x05C00000)+target,1); return;
+                }
+                next=UINT32_C(0x05C00000)+target;
+            } else {
+                next=w->command_address+32U;
+            }
+            /* A sequential advance from 0x7FFE0 would land at 0x80000, past the
+             * last record; raise LINK_TARGET because no fetch can occur. */
+            if ((next-UINT32_C(0x05C00000))>UINT32_C(0x7FFE0)) {
+                graphics_fault(m,VS_GUEST_FAULT_GRAPHICS_LINK_TARGET,next,1); return;
+            }
+            m->vdp1_next_command_address=next;
+            if (jp==4U||jp==5U) {
+                /* Skip modes transition at decode and never draw. */
+                w->command_address=next; m->vdp1_word=0; w->job=VS_GRAPHICS_JOB_FETCH; return;
+            }
+        } else {
+            if (c[0] != 0 && c[0] != 0x8000) goto command_fault;
+        }
         for (unsigned i=1;i<16;++i) {
-            const int used = (i==2 || i==4 || i==5 || i==6 || i==7) || (i==3 && indexed);
-            if ((c[0] == 0x8000 || !used) && c[i]) goto command_fault;
+            const int used = (i==2 || i==4 || i==5 || i==6 || i==7) ||
+                             (i==3 && indexed) || (i==1 && command);
+            if (((!command && c[0] == 0x8000) || !used) && c[i]) goto command_fault;
         }
         if (c[0] == 0x8000) {
             w->edsr |= 2; write_u16_be(m->vdp1_registers+0x10,(uint16_t)w->edsr);

@@ -162,7 +162,10 @@ typedef enum {
     VS_GUEST_FAULT_SCU_UNIMPLEMENTED,
     /* Profile-7 colour-RAM window faults, values 21-22. */
     VS_GUEST_FAULT_CRAM_ACCESS_WIDTH,
-    VS_GUEST_FAULT_CRAM_UNSUPPORTED
+    VS_GUEST_FAULT_CRAM_UNSUPPORTED,
+    /* Profile-9 command-list faults, values 23-24. */
+    VS_GUEST_FAULT_GRAPHICS_LINK_TARGET,
+    VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED
 } vs_guest_fault_kind;
 
 typedef struct {
