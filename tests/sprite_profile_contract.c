@@ -214,6 +214,230 @@ static int run_indexed_scene(const indexed_scene *scene, uint16_t *out_raw,
     return ok;
 }
 
+/* The inherited bitmap tuple (CHCTLA 0x0032, BGON 0x0101) with the profile-8
+ * sprite tuple; the profile-8 bitmap cycle tuple is 4444/FFFF (is_sh2_profile). */
+static void write_indexed_bitmap_tuple(void)
+{
+    store(REG + 0x000U, 0x8000, W_WORD); /* TVMD */
+    store(REG + 0x00eU, 0x0000, W_WORD); /* RAMCTL */
+    store(REG + 0x010U, 0x4444, W_WORD); /* CYCA0L */
+    store(REG + 0x012U, 0xffff, W_WORD); /* CYCA0U */
+    store(REG + 0x018U, 0xffff, W_WORD); /* CYCB0L */
+    store(REG + 0x01aU, 0xffff, W_WORD); /* CYCB0U */
+    store(REG + 0x020U, 0x0101, W_WORD); /* BGON: NBG0 + opaque RGB */
+    store(REG + 0x028U, 0x0032, W_WORD); /* CHCTLA: 512x256 RGB555 bitmap */
+    store(REG + 0x03cU, 0x0000, W_WORD); /* MPOFN */
+    store(REG + 0x070U, 0x0000, W_WORD); /* SCXIN0 */
+    store(REG + 0x074U, 0x0000, W_WORD); /* SCYIN0 */
+    store(REG + 0x078U, 0x0001, W_WORD); /* ZMXIN0 */
+    store(REG + 0x07cU, 0x0001, W_WORD); /* ZMYIN0 */
+    store(REG + 0x0f8U, 0x0001, W_WORD); /* PRINA */
+    store(REG + 0x0e0U, 0x0000, W_WORD); /* SPCTL: profile-8 tuple */
+    store(REG + 0x0f0U, 0x0002, W_WORD); /* PRISA */
+    store(REG + 0x0ecU, 0x0000, W_WORD); /* CCCTL */
+}
+
+static int run_to_stop(vs_instance *m, vs_advance_result *r, unsigned max_calls)
+{
+    for (unsigned call = 0; call < max_calls; ++call) {
+        if (vs_instance_advance(m, 4096, r) != VS_OK) return 0;
+        if (r->stop_reason != VS_ADVANCE_STOP_BUDGET_EXHAUSTED) return 1;
+    }
+    return 0;
+}
+
+/* Build a sprites-only scene whose command admission must fault before any
+ * pixel is drawn. Returns 1 when the typed fault, the untouched drawing surface
+ * and the NOT_READY frame copy all hold. */
+static int expect_command_fault(uint16_t cmdmod, uint16_t cmdcolr, uint16_t source,
+                                uint16_t size, uint16_t source_word)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    uint8_t raw[2];
+    uint8_t frame[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_indexed_sprites_tuple();
+    write_indexed_sprite_command(cmdcolr, cmdmod, source, size, 0, 0);
+    store(VDP1 + 0x800U, source_word, W_WORD);
+    write_indexed_erase_span();
+    store(UINT32_C(0x05d00004), 0x0001, W_WORD); /* FETCH only */
+    nops(40U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_stop(m, &r, 64U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+        r.fault_kind == VS_GUEST_FAULT_GRAPHICS_COMMAND &&
+        r.fault_address == UINT32_C(0x05c00000)) {
+        ok = vs_instance_copy_video_frame(m, frame, FRAME_CAPACITY, &info) == VS_NOT_READY &&
+             vs_instance_read_memory(m, UINT32_C(0x05c80000), raw, 2U) == VS_OK &&
+             raw[0] == 0U && raw[1] == 0U;
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* Code 0 shows the background; code 1 with CRAM[1]=0x0000 publishes 0x0000, so
+ * an opaque-black sprite pixel is not collapsed into transparency. */
+static int check_indexed_transparency(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_instance *m = NULL;
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_indexed_bitmap_tuple();
+    store(VRAM + 0x000U, 0x03FF, W_WORD); /* pixel 0 background */
+    store(VRAM + 0x002U, 0x03FF, W_WORD); /* pixel 1 background */
+    store(VRAM + 0x004U, 0x03FF, W_WORD); /* pixel 2 background */
+    store(CRAM + 2U, 0x0000, W_WORD);     /* CRAM[1]: opaque black */
+    write_indexed_sprite_command(0x0000, 0x0000, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, 0x0100, W_WORD); /* pixel 0 code 0, pixel 1 code 1 */
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD);
+    nops(4U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U &&
+             frame_word(pixels, 0U, 0U, 0x03FF) && /* code 0 -> background */
+             frame_word(pixels, 1U, 0U, 0x0000) && /* code 1 -> opaque black */
+             frame_word(pixels, 2U, 0U, 0x03FF);   /* code 0 -> background */
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* ECD=0: the first 0xF is undrawn and the second ends the row, so codes
+ * [1,1,1,F,1,F,1,1] draw pixels 0,1,2,4 and skip 3,5,6,7. */
+static int check_indexed_end_code(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_instance *m = NULL;
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_indexed_sprites_tuple();
+    store(CRAM + 2U, 0x001F, W_WORD); /* CRAM[1] red */
+    write_indexed_sprite_command(0x0000, 0x0000, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, 0x111F, W_WORD); /* codes 1,1,1,F */
+    store(VDP1 + 0x802U, 0x1F11, W_WORD); /* codes 1,F,1,1 */
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD);
+    nops(4U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U &&
+             frame_word(pixels, 0U, 0U, 0x001F) &&
+             frame_word(pixels, 1U, 0U, 0x001F) &&
+             frame_word(pixels, 2U, 0U, 0x001F) &&
+             frame_word(pixels, 3U, 0U, 0x0000) && /* first end code undrawn */
+             frame_word(pixels, 4U, 0U, 0x001F) &&
+             frame_word(pixels, 5U, 0U, 0x0000) && /* second end code ends row */
+             frame_word(pixels, 6U, 0U, 0x0000) &&
+             frame_word(pixels, 7U, 0U, 0x0000);
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* ECD=1: 0xF is a normal code and resolves CRAM[bank*16+15]. */
+static int check_indexed_ecd(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_instance *m = NULL;
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_indexed_sprites_tuple();
+    store(CRAM + 2U, 0x001F, W_WORD);  /* CRAM[1] red */
+    store(CRAM + 30U, 0x7C00, W_WORD); /* CRAM[15] blue */
+    write_indexed_sprite_command(0x0000, 0x0080, 0x0100, 0x0101, 0, 0); /* ECD=1 */
+    store(VDP1 + 0x800U, 0x111F, W_WORD); /* codes 1,1,1,F */
+    store(VDP1 + 0x802U, 0x1111, W_WORD); /* codes 1,1,1,1 */
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD);
+    nops(4U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U &&
+             frame_word(pixels, 0U, 0U, 0x001F) &&
+             frame_word(pixels, 1U, 0U, 0x001F) &&
+             frame_word(pixels, 2U, 0U, 0x001F) &&
+             frame_word(pixels, 3U, 0U, 0x7C00) && /* ECD=1 draws the end code */
+             frame_word(pixels, 4U, 0U, 0x001F) &&
+             frame_word(pixels, 7U, 0U, 0x001F);
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* SPD=1 (0x0040) and ECD=1/SPD=1 (0x00C0) are refused before publication. */
+static int check_indexed_spd_fault(void)
+{
+    CHECK(expect_command_fault(0x0040, 0x0000, 0x0100, 0x0101, 0x1111));
+    CHECK(expect_command_fault(0x00C0, 0x0000, 0x0100, 0x0101, 0x1111));
+    return 1;
+}
+
+/* Non-mode-0 CMDPMOD values (mode 5 0x0028, mode 1 0x0008) are refused. */
+static int check_indexed_cmdmod_fault(void)
+{
+    CHECK(expect_command_fault(0x0028, 0x0000, 0x0100, 0x0101, 0x1111));
+    CHECK(expect_command_fault(0x0008, 0x0000, 0x0100, 0x0101, 0x1111));
+    return 1;
+}
+
+/* PR bit 15, CC bit 11 and low bit 0 in CMDCOLR are not silently masked. */
+static int check_indexed_cmdcolr_fault(void)
+{
+    CHECK(expect_command_fault(0x0000, 0x8000, 0x0100, 0x0101, 0x1111));
+    CHECK(expect_command_fault(0x0000, 0x0800, 0x0100, 0x0101, 0x1111));
+    CHECK(expect_command_fault(0x0000, 0x0001, 0x0100, 0x0101, 0x1111));
+    return 1;
+}
+
+/* The source span is width*height/2: 128x128 at VRAM 0x7C000 fits under the
+ * /2 span but a *2 span would cross VRAM and fault. An unaligned CMDSRCA faults
+ * GRAPHICS_COMMAND. */
+static int check_indexed_span_fault(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_instance *m = NULL;
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_indexed_sprites_tuple();
+    write_indexed_sprite_command(0x0000, 0x0000, 0xF800, 0x1080, 0, 0); /* 128x128 at 0x7C000 */
+    write_indexed_erase_span();
+    store(UINT32_C(0x05d00004), 0x0001, W_WORD); /* FETCH */
+    bounded_wait(8000U);                         /* 16384 reads + the end record */
+    store(UINT32_C(0x05d00002), 0x0002, W_WORD); /* ERASE */
+    bounded_wait(40U);
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD);
+    nops(4U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U && frame_word(pixels, 0U, 0U, 0x0000);
+    }
+    (void)vs_instance_destroy(&m);
+    CHECK(ok);
+    CHECK(expect_command_fault(0x0000, 0x0000, 0x0101, 0x0101, 0x1111));
+    return 1;
+}
+
 /* One literal pixel per bank, nibble order and palette case: the raw bank word
  * is written to the surface and composition resolves it through CRAM to RGB555.
  * The pre-trigger surface read proves the surface holds the bank word, not
@@ -531,6 +755,13 @@ int main(void)
         {"identity", check_identity},
         {"preservation_digest", check_preservation_digest},
         {"indexed_literal_pixel", check_indexed_literal_pixel},
+        {"indexed_transparency", check_indexed_transparency},
+        {"indexed_end_code", check_indexed_end_code},
+        {"indexed_ecd", check_indexed_ecd},
+        {"indexed_spd_fault", check_indexed_spd_fault},
+        {"indexed_cmdmod_fault", check_indexed_cmdmod_fault},
+        {"indexed_cmdcolr_fault", check_indexed_cmdcolr_fault},
+        {"indexed_span_fault", check_indexed_span_fault},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
