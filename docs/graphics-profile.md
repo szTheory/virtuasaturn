@@ -335,13 +335,17 @@ bit-15 marker before publication. Profiles 1-7 keep the fixed
 sprite-over-background order and their published frames.
 
 `PRINA` admits 0-7 for profile 8: the whole word is compared at the composition
-trigger, so a reserved higher nibble such as `0x0010` passes the register write
-mask but is refused with `GRAPHICS_CONFIGURATION` and publishes no frame.
-`PRISA` stays fixed at 2; any other value faults the same way. The profile-7
-tile tuple keeps its exact `PRINA=1` expectation, and the
-`vs_vdp2_tile_profile_get` `priority_under_sprites` field remains the
-profile-7 default-tuple description; profile 8 uses the live per-pixel
-comparator instead.
+trigger regardless of whether NBG0 is enabled, so a reserved higher nibble such
+as `0x0010` passes the register write mask but is refused with
+`GRAPHICS_CONFIGURATION` and publishes no frame. The admitted value is latched
+at the trigger, so a PRINA write after the trigger cannot change the priority
+of the remaining pixels of that frame. `PRISA` stays fixed at 2: an admitted
+non-2 value (such as `3`) faults with `GRAPHICS_CONFIGURATION` at the trigger,
+while a value with a reserved mask bit (such as `0x000A`) is refused at the
+register store as a data fault. The profile-7 tile tuple keeps its exact
+`PRINA=1` expectation, and the `vs_vdp2_tile_profile_get`
+`priority_under_sprites` field remains the profile-7 default-tuple description;
+profile 8 uses the trigger-latched per-pixel comparator instead.
 
 Four literal frames at identical coordinates pin the order with sprite priority
 2, an opaque-black NBG0 cell at x=0, a transparent cell at x=2 and sprite codes
