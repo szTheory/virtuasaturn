@@ -2278,3 +2278,72 @@ forces a de-scope rather than an addition.
   cap or deadline changed; nothing in `tests/installed/graphics_consumer.c`,
   `tests/installed_consumer.py`, `tests/qualification_evidence_contract.py`,
   `CMakeLists.txt` or `tests/installed/CMakeLists.txt` was modified for it.
+
+### Final gates and preservation digests
+
+The final gates ran on the committed frozen source, not on a working tree. The
+frozen-source digests were captured at the HEAD before the docs-only delta
+commit, so `docs/qualification.md` and `.planning/ROADMAP.md` are excluded from
+the digest list.
+
+- Frozen HEAD: 0e6efd6b40f6c1e24e6850feafa3064f45266ef0
+- CMakeLists.txt: blob b9d42f6aae407eb60a4496e18939aaf1b20bd5d1
+- README.md: blob aa1e40953cc74e867ebbce5e7c6762794159112d
+- scripts/check.py: blob 9e5f5681dac82d22b2987082864985aa648a048b
+- tests/qualification_evidence_contract.py: blob db61634c1252a776756bcb2b0e89eac0bc46909e
+- tests/tile_mutant_contract.py: blob 3a8bcc6359490f8ac4c1824d3e42ccca41124d7d
+- tests/tile_plane_contract.c: blob da36285b095b4a2d86cd1be1c50926397c1915c7
+
+- Mutant ladder: PASS — the baseline, twelve single-literal mutants and the
+  compile-failure control ran on both builds. Inside the final gates
+  `tile_mutant_contract` measured 7.50 s plain and 13.65 s sanitized
+  (standalone 8.86 s / 17.08 s), each under the new test's own 90 s CTest
+  TIMEOUT; a mutant that fails to compile is rejected, never counted as a
+  pass.
+- Installed tile branch: DE-SCOPED — the measured 229,509 B projection leaves
+  32,635 B free against the unchanged 40,000 B headroom guard; see the
+  `### Installed tile branch de-scope` subsection above for the payloads, the
+  8,472 B image and the QUAL-03 disposition.
+- Headless gate: PASS — `./scripts/check.sh --headless` on the frozen HEAD
+  ran 51 registered tests (7 not run by name) with CTest 14.23 s inside the
+  unchanged 300 s deadline and 15.70 s total wall; record
+  `build/headless/headless-evidence.json`.
+- Sanitizer gate: PASS — `./scripts/check.sh --headless --sanitize` on the
+  frozen HEAD ran the same 51 registered tests (7 not run by name) with CTest
+  30.37 s inside the unchanged 300 s deadline and 31.92 s total wall; record
+  `build/headless-sanitize/headless-evidence.json`.
+- Preservation: `git status --porcelain` was empty at the frozen HEAD and
+  after the docs-only record commit; no tracked file changed between the gate
+  run and the recorded digests.
+- Docs-only delta commit: recorded in the follow-up digest line; it changes
+  only `docs/qualification.md` and `.planning/ROADMAP.md` and its parent is the
+  frozen HEAD above.
+
+No time, size or tick-cap bound was raised. The 300 s headless deadline, the
+58 s canonical deadline, the 40 s installed internal deadline, the 45 s
+canonical installed CTest bound, the 30 s `installed_graphics_public` bound
+and the three 200,000-tick caps are unchanged.
+
+### Unobserved boundaries
+
+The Phase 31 evidence is headless and non-canonical. These remain unobserved,
+and no claim is made for them:
+
+- native/AppKit behavior and canonical evidence;
+- Saturn hardware timing;
+- retail/firmware/disc boot;
+- behavior under other host loads and on other hosts.
+
+The evidence establishes only what the checks observe.
+
+### Counts and identities
+
+The headless allowlist has 51 entries and the native set still has 7. The
+count ladder is 46 -> 47 -> 48 -> 50 -> 51: Phase 28 adds
+`tile_profile_cram_contract` (46 -> 47), Phase 29 adds `tile_plane_contract`
+(47 -> 48), Phase 30 adds `original_tile_game_contract` and
+`tile_oracle_self_check` (48 -> 50), and Phase 31 adds `tile_mutant_contract`
+(50 -> 51). The `REQUIRED`/`HEADLESS` name, the `len(HEADLESS) == 51`
+invariant and the `LOCK_GROUPS["vs_build_tree"]` member landed with the test in
+Plan 31-01; the copied installed payload (`COPY_MANIFEST`) is unchanged. No
+time, size, tick-cap, timeout or native-set bound was raised.
