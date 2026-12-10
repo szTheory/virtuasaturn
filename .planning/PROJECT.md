@@ -17,6 +17,8 @@ VirtuaSaturn is a Sega Saturn emulator project with a portable C17 deterministic
 
 **Scope decisions (owner, 2026-12-09):** hybrid shape approved; command-list control deferred to v1.8; the verified cross-project advice is folded in; the docs-only archive commit was pushed to `origin/main` with owner approval. See [scope synthesis](research/v1.7-scope/SUMMARY.md) and [advice takeaways](wiki/cross-project-advice-2026-12.md).
 
+**Phase 32 complete (2026-12-10):** BOUND-01..06 are satisfied. The v1.6 audit debt is closed per phase; the profile-7 contract rows and cheap folds are corrected with no behavior change; the two-process replay/twin, no-mutable-globals lint, versioned time units, irregular partition, fault stage/ring and harness self-tests pass; process brakes and the docs-only LibFuturo fit refresh are recorded. The headless gate is 56 tests; the security audit is 15/15 closed at ASVS L1; Nyquist is 5/6 with BOUND-05's live bookkeeping ratio deferred to the milestone close. See [verification](phases/32-boundary-process-brakes-and-determinism-floor/32-VERIFICATION.md), [security](phases/32-boundary-process-brakes-and-determinism-floor/32-SECURITY.md) and [validation](phases/32-boundary-process-brakes-and-determinism-floor/32-VALIDATION.md).
+
 ## Completed Engineering Milestone: v1.6 Colour RAM and tile background plane
 
 **Completed:** 2026-12-09 (headless-only; audit `tech_debt`, no critical gap). Phases 28–31; 19/19 requirements satisfied. See [milestone audit](v1.6-MILESTONE-AUDIT.md) and [qualification](../docs/qualification.md).
@@ -98,6 +100,8 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 ### Validated
 
+- ✓ v1.7 boundary, process brakes and determinism floor — Phase 32 (BOUND-01..06). Per-phase v1.6 security/Nyquist dispositions, profile-7 contract rows and cheap folds with no behavior change, two-process replay with a mutation twin, no-mutable-globals lint, versioned time units and a per-profile tick-to-frame table, irregular-partition invariance, an 8-entry public fault stage/history ring, harness self-tests, process brakes, and a docs-only LibFuturo fit refresh. Headless gate 56 tests; security 15/15 at ASVS L1; Nyquist 5/6 with the live bookkeeping ratio deferred to the milestone close. Evidence is headless and non-canonical.
+
 - ✓ Colour RAM (2048 x 16-bit, mode-0 mirror, CC/B/G/R, palette*16+dot) and a 16-colour cell-mode NBG0 plane beneath RGB sprites at PRINA=1/PRISA=2, with integer scroll/wrap, flips, atomic publication and last-good retention; profile 7 (`direct-load-sh2-tile-provisional`) is public and profiles 1–6 are preserved — v1.6 (CRAM-01..03, TILE-01..05, COMP-01/02, PROF-01/02, DEBT-01). An original assembly guest with VBlank-paced scroll, an independent Python oracle with a mutating self-check, and a 12-mutant copy-tree ladder prove the rules headlessly; the installed tile branch is explicitly de-scoped on a measured 32,635 B headroom shortfall. Native/AppKit, Saturn hardware timing and retail boot remain unobserved.
 
 - ✓ Installed/relocated diagnostic and graphics-play consumers, background Prohibited/windowless production bitmap/timer observations, exact current native/sanitizer evidence and bounded rejection controls — Phase 14.
@@ -145,7 +149,7 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 ### Active
 
-v1.7 is active: 22 requirements across BOUND (boundary, process brakes, determinism floor, LibFuturo fit refresh), OBS (visible PPM/WAV artifact), SPR (profile 8 and 4bpp indexed draw), PRI (sprite-vs-NBG0 priority and clipping) and QUAL (guest, oracle, proof). See [REQUIREMENTS.md](REQUIREMENTS.md). Command-list control, 8bpp sprites, per-sprite priority-register selection and the full observability CLI route are deferred to v1.8; the near-term ladder is in [rolling priorities](wiki/rolling-priorities.md).
+v1.7 Phases 33–37 remain: OBS (visible PPM/WAV artifact), SPR (profile 8 and 4bpp indexed draw), PRI (sprite-vs-NBG0 priority and clipping) and QUAL (guest, oracle, proof). BOUND-01..06 are validated in Phase 32. See [REQUIREMENTS.md](REQUIREMENTS.md). Command-list control, 8bpp sprites, per-sprite priority-register selection and the full observability CLI route are deferred to v1.8; the near-term ladder is in [rolling priorities](wiki/rolling-priorities.md).
 
 ### Future Direction
 
@@ -206,8 +210,11 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 | Portable SH-2 sign extension | Avoid implementation-defined conversion while keeping the decoder arithmetic bounded to its masked fields | Phase 20 uses branchless signed subtraction for 8-bit and 12-bit fields; code review and sanitizer checks pass |
 | Phase 22 branch, exception and interrupt-seam policy | Preserve manual-derived control flow and explicit failure state while keeping interrupt behavior unavailable to guests | Model policy: not-taken BT/S and BF/S have no slot; failed exception/RTE accesses preserve state; PC-relative slot loads use target+2; the interrupt seam remains test-injected with no production source or wake path. See [Phase 22 context](phases/22-branches-and-exceptions/22-CONTEXT.md). |
 | Phase 23 proof and qualification | Freeze the reviewed source, prove the developer route with original guests and a relocated consumer, and qualify only the headless evidence obtained | Phase 23 verified 6/6 requirements. The owner declined native authority on 2026-12-09, so native/AppKit behavior, hardware timing and production interrupts remain unobserved. Accepted residuals: WR-01 (native-gate inconsistency), IN-02 and IN-04. See [Phase 23 verification](phases/23-proof-and-qualification/23-VERIFICATION.md) and [review](phases/23-proof-and-qualification/23-REVIEW.md). |
+| Phase 32 boundary and determinism floor | Close the v1.6 audit debt and contract drift, land the process/determinism floor, and fold the verified cross-project advice before any graphics change | Phase 32 verified 14/14. The two-process replay/twin, no-mutable-globals lint, versioned time units, irregular partition, fault ring and harness self-tests pass at 56 headless tests; security is 15/15 at ASVS L1; Nyquist is 5/6 with the live bookkeeping ratio deferred to the milestone close. The test-internal registry listing bound moved 60,000 to 65,536 (not a product bound). See [verification](phases/32-boundary-process-brakes-and-determinism-floor/32-VERIFICATION.md), [review](phases/32-boundary-process-brakes-and-determinism-floor/32-REVIEW.md) and [process brakes](phases/32-boundary-process-brakes-and-determinism-floor/32-PROCESS-BRAKES.md). |
 
 ## Current State
+
+v1.7 Phase 32 is complete (2026-12-10) as local headless work: BOUND-01..06 are satisfied, the headless gate is 56 tests, the security audit is 15/15 at ASVS L1, and Nyquist is 5/6 with the live bookkeeping ratio deferred to the milestone close. Phases 33–37 (visible frame artifact, profile 8 indexed sprites, priority/clipping, guest/oracle, proof) remain. All evidence is headless and non-canonical; native/AppKit, Saturn hardware timing, retail boot and other hosts remain unobserved.
 
 v1.6 is complete as local headless engineering work. Phases 28–31 are verified;
 CRAM-01..03, TILE-01..05, COMP-01/02, PROF-01/02, GUEST-01/02, QUAL-01..04 and
@@ -240,4 +247,4 @@ The canonical C17 machine remains separate from host clocks/files/input mapping/
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-12-09 after the v1.7 scope approval*
+*Last updated: 2026-12-10 after Phase 32*

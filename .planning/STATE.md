@@ -11,11 +11,11 @@ last_activity: 2026-12-10
 last_activity_desc: Phase 32 complete, transitioned to Phase 33
 state_head: 62f883e871142197f6d11bbd8293a8280f1d601d
 progress:
-  total_phases: 10
-  completed_phases: 5
+  total_phases: 6
+  completed_phases: 1
   total_plans: 3
   completed_plans: 3
-  percent: 50
+  percent: 17
 ---
 
 # Project State
@@ -29,12 +29,12 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [ROADMAP.md](ROADMAP.md), [RE
 
 ## Current Position
 
-Phase: 33 of 6 (Visible frame artifact)
+Phase: 33 of 6 (1/6 complete) — Visible frame artifact
 Plan: Not started
 Status: Ready to plan
 Last activity: 2026-12-10 — Phase 32 complete, transitioned to Phase 33
 
-Progress: [█████░░░░░] 50%
+Progress: [██░░░░░░░░] 17%
 
 ## Boundaries
 
@@ -46,16 +46,17 @@ Headless-only. Native/AppKit authority was declined 2026-12-09; `appkit_host.m` 
 - **Research gate:** Phase 34 must pin the profile-8 surface encoding, the per-pixel opacity/priority source (opaque black is currently indistinguishable from transparent in `src/vdp2.c`), the priority tie order, the `CMDCOLR` bank subset, the `SPCTL`/`SPCLMD`/`SPTYPE` tuple, the CRAM write-effective point and the raster sample point before any oracle freezes.
 - **v1.6 debt carried:** no security audit and no Nyquist validation for Phases 28-31; the full sanitizer gate is load-sensitive on the pre-existing `original_graphics_game_contract` 10 s child deadline; the installed tile branch was de-scoped at 32,635 B free against the 40,000 B guard. WARNING-1, WR-01 and the P18/P15/P17 residuals stay accepted with their triggers. Phase 32 closes or re-dispositions the owed audits.
 - **Cross-project advice verified 2026-12-09:** five read-only lenses checked the owner-supplied advice. Adopted: visible artifact, fault stage/ring, harness self-tests, process brakes, LibFuturo fit refresh, time-unit versioning, replay, build hygiene. Rejected as stale/inapplicable: unmodified-program-in-week-one, state-format freeze, real-time target, branch/worktree advice, 300-line real-host cap. See [advice takeaways](wiki/cross-project-advice-2026-12.md).
-- **Budget baseline:** headless gate 51 tests, 300 s deadline; installed copy 221,037 of 262,144 B (1,107 B slack against the 40,000 B guard); tracer builder 51,459 of 65,536 B; `build/` ~2.5 GB with ~2.1 GB stale. No bound is raised in v1.7.
+- **Phase 32 complete (2026-12-10):** BOUND-01..06 satisfied; 3/3 plans, 56-test headless gate, security 15/15 at ASVS L1, Nyquist 5/6 (BOUND-05 live bookkeeping ratio deferred to the milestone close). The v1.6 audit debt is closed per phase; the determinism replay/twin, lint, time units, fault ring, harness self-tests and process brakes are in place. The only test-internal bound change is the registry listing 60,000 -> 65,536. See [verification](phases/32-boundary-process-brakes-and-determinism-floor/32-VERIFICATION.md), [review](phases/32-boundary-process-brakes-and-determinism-floor/32-REVIEW.md) and [security](phases/32-boundary-process-brakes-and-determinism-floor/32-SECURITY.md).
+- **Budget baseline:** headless gate 56 tests, 300 s deadline; installed copy 221,037 of 262,144 B (1,107 B slack against the 40,000 B guard); tracer builder 51,459 of 65,536 B; `build/` ~2.2 GB after the prune. No product bound is raised in v1.7.
 - **Process brakes adopted:** this STATE is now a short digest; the prior body is archived in [state archive](milestones/state-archive-2026-12.md). Planning prose must leave `covered_digest`; retries use a diagnosis-bounded stop, not numeric quotas; gate records should carry an opaque run ID.
 
 ## Next Action
 
-Run `/gsd-discuss-phase 32` or `/gsd-plan-phase 32` to start Phase 32 (boundary, process brakes and determinism floor). The v1.7 roadmap (Phases 32-37) is approved; no phase work has started.
+Run `/gsd-discuss-phase 33` or `/gsd-plan-phase 33` to start Phase 33 (visible frame artifact). Phase 32 is complete; the v1.7 roadmap (Phases 32-37) is approved.
 
 ## Session Continuity
 
-**Last session:** 2026-12-09
+**Last session:** 2026-12-10
 **Stopped at:** Phase 32 complete, ready to plan Phase 33
 **Resume file:** None
 
