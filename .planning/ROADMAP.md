@@ -81,12 +81,12 @@
   3. Composition compares the selected sprite priority per pixel against NBG0: the larger value wins, an equal priority gives the sprite the tie, and priority 0 is transparent.
   4. Literal frames pin one sprite above and one below NBG0 in the same frame, plus a tie case and a priority-0 case.
   5. Profiles 1-8 keep their frozen priority behavior and preservation digests.
-**Plans**: 1/2 plans executed
+**Plans**: 2/2 plans executed
 **Wave 1**
 - [x] 40-01-PLAN.md — Profile-9 priority seams plus literal-frame and admission-fault cases
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 40-02-PLAN.md — Implemented-in-Phase-40 contract truth-up and model-policy carrier docs
+- [x] 40-02-PLAN.md — Implemented-in-Phase-40 contract truth-up and model-policy carrier docs
 
 ### Phase 41: Original guest, independent oracle and mutant ladder
 
@@ -131,7 +131,7 @@
 |-------|----------------|--------|-----------|
 | 38. Research gate, contract truth-up and profile 9 identity | 4/4 | Complete    | 2026-12-10 |
 | 39. Command-list control | 2/2 | Complete    | 2026-12-10 |
-| 40. Per-sprite priority | 1/2 | In Progress | - |
+| 40. Per-sprite priority | 2/2 | In Progress | - |
 | 41. Original guest, independent oracle and mutant ladder | 0/TBD | Not started | - |
 | 42. Proof and closure | 0/TBD | Not started | - |
 
