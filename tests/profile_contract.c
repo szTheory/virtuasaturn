@@ -268,7 +268,8 @@ static int check_time_model_version(void)
         VS_PROFILE_DIRECT_LOAD_GRAPHICS, VS_PROFILE_DIRECT_LOAD_AUDIO
     };
     static const vs_profile_id raster_profiles[] = {
-        VS_PROFILE_DIRECT_LOAD_SH2, VS_PROFILE_DIRECT_LOAD_SH2_TILE
+        VS_PROFILE_DIRECT_LOAD_SH2, VS_PROFILE_DIRECT_LOAD_SH2_TILE,
+        VS_PROFILE_DIRECT_LOAD_SH2_INDEXED
     };
     vs_graphics_profile_info graphics;
     vs_raster_profile_info raster;

@@ -113,18 +113,21 @@ static int is_audio_profile(vs_profile_id profile_id)
 }
 
 /* Profile 6 is provisional and built on profile 4: every graphics path, no audio.
- * Profile 7 is built on profile 6, so it inherits every profile-6 path. */
+ * Profile 7 is built on profile 6, so it inherits every profile-6 path. Profile 8
+ * is built on profile 7, so it inherits every profile-7 path. */
 static int is_sh2_profile(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_LOAD_SH2 ||
-           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_TILE;
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_TILE ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED;
 }
 
-/* Profile 7 alone owns the colour-RAM window; this is the tile gate, not the
+/* Profiles 7 and 8 own the colour-RAM window; this is the tile gate, not the
  * profile-6 inheritance predicate. */
 static int is_tile_profile(vs_profile_id profile_id)
 {
-    return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_TILE;
+    return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_TILE ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED;
 }
 
 /* Profile 5 is profile 4 plus the SCSP stream seam, so it shares every graphics path. */
@@ -676,10 +679,15 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
         out_info->media = "bounded copied authored blocks through native API; no guest CD device or disc boot";
     } else if (is_direct_load_profile(profile_id)) {
         out_info->name = profile_id == VS_PROFILE_DIRECT_LOAD ? "direct-load-sh2-tracer" :
+            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ? "direct-load-sh2-indexed-provisional" :
             is_tile_profile(profile_id) ? "direct-load-sh2-tile-provisional" :
             is_sh2_profile(profile_id) ? "direct-load-sh2-provisional" :
             is_audio_profile(profile_id) ? "direct-load-scsp-audio" : "direct-load-vdp1-graphics";
-        out_info->machine = is_tile_profile(profile_id) ?
+        out_info->machine = profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ?
+            "Sega Saturn target; provisional master SH-2 profile built on profile 7; graphics, no audio; "
+            "interrupts available; colour RAM and the tile plane render available; 4bpp indexed colour-bank "
+            "sprites; hardware timing unavailable; hardware unqualified" :
+            is_tile_profile(profile_id) ?
             "Sega Saturn target; provisional master SH-2 profile built on profile 6; graphics, no audio; "
             "interrupts available; colour RAM and the tile plane render available; hardware timing "
             "unavailable; hardware unqualified" :
