@@ -25,9 +25,7 @@ import json
 import pathlib
 import sys
 
-HERE = pathlib.Path(__file__).resolve().parent
 SCRIPT = "tests/fixtures/original-indexed-game/oracle.py"
-VECTORS = "tests/fixtures/original-indexed-game/expected-vectors.json"
 
 WIDTH, HEIGHT = 320, 224
 PLANE = 512
