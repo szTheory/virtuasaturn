@@ -191,7 +191,7 @@ This is unchanged from the previous report. `audio.wav`, `audio-digest.json` and
 | Sanitizer selection | same, in `build/audio-headless-san` | 31/31, 32.34 s, 0 sanitizer lines | ✓ PASS |
 | Replay program contents | `cue_script` op census (scratch) | collect w109/p2, win w205/p5, replay w77/p1; no `n` | ✗ contradicts the doc sentence (gap) |
 
-The scratchpad paths are under `/private/tmp/claude-501/-Users-jon-projects-virtuasaturn/fc5358b3-83bd-47f4-aadb-b5122e775fcf/scratchpad/verify17r/`.
+The scratchpad paths are under `<scratchpad>/verify17r/`.
 
 ### Probe Execution
 

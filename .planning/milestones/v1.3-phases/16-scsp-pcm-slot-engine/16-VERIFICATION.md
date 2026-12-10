@@ -178,7 +178,7 @@ Absolute frequency in Hz cannot be claimed because the cadence is synthetic poli
 | Oracles | `python3 -I oracle.py --self-check` / `--check-vectors` for both oracles, empty cwd | slot 6/6 PASS, diagnostic PASS; both vector files regenerate equal | ✓ PASS |
 | Mutation sensitivity | `mutate.py`: 27 source mutations on a scratch copy, 4 audio contracts rebuilt with `cc` | 27/27 detected by at least one contract (list under Gaps Summary) | ✓ PASS |
 
-Probe sources: `/private/tmp/claude-501/-Users-jon-projects-virtuasaturn/fc5358b3-83bd-47f4-aadb-b5122e775fcf/scratchpad/v/probe_api.c`, `.../v/probe_ti.c`, `.../v/mutate.py`. They are throwaway and are not committed.
+Probe sources: `<scratchpad>/v/probe_api.c`, `.../v/probe_ti.c`, `.../v/mutate.py`. They are throwaway and are not committed.
 
 ## Probe Execution
 

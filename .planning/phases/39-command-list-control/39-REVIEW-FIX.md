@@ -51,7 +51,7 @@ the block comment above it and the Phase 39 truth-up. No value changed.
 - Full gate: `./scripts/check.sh --headless` reports pass, 62 tests, 0 failed,
   0 skipped (evidence `build/headless/headless-evidence.json`, non-canonical).
 - Location: `workflow.use_worktrees` is `false`, so all edits, commits and gate
-  runs were performed in the main checkout (`/Users/example/projects/virtuasaturn`),
+  runs were performed in the main checkout (`<project-root>`),
   not an isolated worktree; the numbers above are reproducible from this tree.
 - No time, size or tick bound was raised; no profile 1-8 behavior or
   `0x13d34bad` preservation digest changed.

@@ -742,7 +742,7 @@ No new dependency, network access, file write outside the test harness, or privi
 - The same-cycle loop order is already in `src/core.c:2337-2393`; the docs-only contract can quote it verbatim.
 
 ### File Created
-`/Users/example/projects/virtuasaturn/.planning/phases/38-research-gate-contract-truth-up-and-profile-9-identity/38-RESEARCH.md`
+`<project-root>/.planning/phases/38-research-gate-contract-truth-up-and-profile-9-identity/38-RESEARCH.md`
 
 ### Confidence Assessment
 | Area | Level | Reason |

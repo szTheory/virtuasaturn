@@ -108,7 +108,7 @@ No blocker was found. The three warnings are verification gaps or overclaims:
 - The 16 windows cover frames [2048, 10240). Nothing asserts the first 2,048 frames of the main and irregular streams.
   - The digest records step-00's segment (`nonzero_frames`, `onset`) but never compares it with anything.
   - The stream-wide `nonzero_frames` is checked only against its own recomputation from the same WAV. Nothing pins the literal total of 544 (96 + 96 + 192 + 64 + 96).
-- **Probe.** I wrote 0x10 into the left sample of frames 1800-1899 of the main `audio.wav` copy. `classify()` returned `None` and `match_windows()` returned the pinned onsets unchanged, so the contract accepted it. The probe is at `/private/tmp/claude-501/-Users-jon-projects-virtuasaturn/fc5358b3-83bd-47f4-aadb-b5122e775fcf/scratchpad/probe/p.py`.
+- **Probe.** I wrote 0x10 into the left sample of frames 1800-1899 of the main `audio.wav` copy. `classify()` returned `None` and `match_windows()` returned the pinned onsets unchanged, so the contract accepted it. The probe is at `<scratchpad>/probe/p.py`.
 - **Partial cover.** The lifecycle reference asserts frames [0, 1562) of its own run (line 831), and that run has no input before tick 600,000. That covers the boot, but not main-run frames 1172-2047.
 - The docs' "every other window is all zero" is literally true but leaves 20% of the primary evidence stream unasserted.
 

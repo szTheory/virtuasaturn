@@ -193,7 +193,7 @@ Label key: **[S]** = explicit in the primary scan (printed page/section cited); 
 
 ## Sources
 
-- **Primary (HIGH):** Sega VDP2 User's Manual ST-058-R2-060194, extracted text `/private/tmp/vs-src-recheck-2026-12-08/ST-058-R2-060194.txt` (5,183,615-byte PDF fetched 2026-12-08, kept outside the repository). Re-read this session: §3.3 Tables 3.2/3.3/3.4/3.5 (pp.33-34, 39-40); §3.4 CRAM mode/mirror (pp.43-45); §4.1 BGON/N0TPON (p.48); §4.3 cell format (pp.53-54); §4.5 CHCTLA (p.62); §4.6 PNT/Table 4.6/Figure 4.10 (pp.69-74); PNCN0 (pp.76-78); §4.8 map/Table 4.8 (p.82); §10.1 palette/offset (pp.216-217); p.271 PLSZ summary.
+- **Primary (HIGH):** Sega VDP2 User's Manual ST-058-R2-060194, extracted text `<external-manual-text>/ST-058-R2-060194.txt` (5,183,615-byte PDF fetched 2026-12-08, kept outside the repository). Re-read this session: §3.3 Tables 3.2/3.3/3.4/3.5 (pp.33-34, 39-40); §3.4 CRAM mode/mirror (pp.43-45); §4.1 BGON/N0TPON (p.48); §4.3 cell format (pp.53-54); §4.5 CHCTLA (p.62); §4.6 PNT/Table 4.6/Figure 4.10 (pp.69-74); PNCN0 (pp.76-78); §4.8 map/Table 4.8 (p.82); §10.1 palette/offset (pp.216-217); p.271 PLSZ summary.
 - **Project records:** `docs/qualification.md` Phase 19/20 VDP2 recheck and profile-6 tuple decision (pp.31-40); `.planning/research/v1.6-scope/{VDP2-TILE-SOURCE,INTEGRATION,VERIFICATION-DESIGN,SUMMARY}.md`; `src/core.c`, `include/virtuasaturn/core.h`, `tests/profile6_contract.c`, `tests/installed_consumer.py`, `tests/qualification_evidence_contract.py`, `CMakeLists.txt`, `scripts/check.py`.
 - **Not read:** other manual chapters/editions/errata; no hardware or emulator observation.
 

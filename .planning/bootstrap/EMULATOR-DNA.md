@@ -68,15 +68,15 @@ An archive host is not a Sega license grant.
 
 No fixture, BIOS, commercial image, emulator build, test, or hardware session was run or used for this research.
 
-## LibFuturo fit from the beginning
+## Sibling-project API fit from the beginning
 
-The current LibFuturo checkout reviewed on 2026-11-09 describes an experimental C source API, not a stable binary ABI or security boundary. It has opaque instances and profiles, logical input, bounded advancement, caller-owned raw video/audio buffers, persistent-media copy/import and optional opaque snapshots. Hosts serialize calls and own files, device mapping, presentation and durable-save policy. Rejected preflight operations must preserve specified guest/output state.
+A sibling API project's checkout reviewed on 2026-11-09 describes an experimental C source API, not a stable binary ABI or security boundary. It has opaque instances and profiles, logical input, bounded advancement, caller-owned raw video/audio buffers, persistent-media copy/import and optional opaque snapshots. Hosts serialize calls and own files, device mapping, presentation and durable-save policy. Rejected preflight operations must preserve specified guest/output state.
 
-There is no Saturn profile. The current media contract accepts a bounded contiguous content span and exposes no general disc-track streaming, eject or swap interface. Current time units include generic synthetic steps/frames and a NES-specific half-master-clock unit; do not mislabel Saturn timing as NES ticks. Profile output supports grayscale, RGB24 and raw INDEX8 color numbers, which may be limiting for Saturn output modes. These are design-fit questions, not proof that LibFuturo must change.
+There is no Saturn profile. The current media contract accepts a bounded contiguous content span and exposes no general disc-track streaming, eject or swap interface. Current time units include generic synthetic steps/frames and a NES-specific half-master-clock unit; do not mislabel Saturn timing as NES ticks. Profile output supports grayscale, RGB24 and raw INDEX8 color numbers, which may be limiting for Saturn output modes. These are design-fit questions, not proof that the sibling project must change.
 
 The Saturn GSD workflow should map requirements against the current contract early: source clock and bounded work; dual-CPU/device scheduling; input sampling and analog/device topology; display dimensions/palette/interlace; audio cadence and raw format; disc media/track requests, errors and swapping; backup-media identity; snapshot/refusal semantics; and installed package/consumer support. Prototype the truthful boundary with a real Saturn core and independent installed consumer before adoption or proposing shared changes. A successful compile, another system's adapter, a source-tree test, or an in-progress browser path proves no Saturn qualification.
 
-The dated review inspected the current LibFuturo contract and public header in its development checkout. The checkout had no configured remote and contained unrelated dirty planning/coordination files; the inspected header and adapter sources were unchanged. This summary is included here so GSD can start from the known contract constraints. Recheck current project-owned contract and source before implementation.
+The dated review inspected that project's contract and public header in its development checkout. The checkout had no configured remote and contained unrelated dirty planning/coordination files; the inspected header and adapter sources were unchanged. This summary is included here so GSD can start from the known contract constraints. Recheck current project-owned contract and source before implementation.
 
 ## Transferable emulator-project lessons
 
@@ -84,17 +84,16 @@ These are process and interface lessons from recent sibling emulator projects. T
 
 - Keep one canonical deterministic machine. The host owns wall-clock pacing, filesystem, physical input mapping, UI, A/V devices and durable writes.
 - Decide per-instance ownership, content/profile identity, logical input sampling, guest-time limits, raw output, reset/unload/eject/replace, failure and refusal postconditions before freezing a public interface.
-- Treat clean core API design and LibFuturo fit as an early exploration, not a late adapter task. Preserve alternatives when real Saturn media/peripheral behavior does not map cleanly.
+- Treat clean core API design and sibling-API fit as an early exploration, not a late adapter task. Preserve alternatives when real Saturn media/peripheral behavior does not map cleanly.
 - Automate evidence from source-built or rights-reviewed diagnostics through fresh-state headless runs and an independent installed consumer. Semantic guest progress complements machine-time and separate raw video/audio artifacts.
 - Add named negative controls; a passing path without a deliberate failure case can hide a broken harness. Hashes establish repeatability, not accuracy.
 - Bind support claims to exact build, machine, area/firmware, boot, disc, device and run identity. Keep skipped, missing, timed-out, guest-failed and harness-failed results distinct.
 - Inspect installed/relocated package behavior, not only source-tree calls. An adapter build is not host qualification or hardware accuracy.
 - Keep dependencies small and justified. Measure real emulator workloads and CI critical-path time before caches, concurrency or broad matrices.
 - At every CI run and milestone close, review evidence and measured CI efficiency, keep main green, triage PRs, update rolling roadmap and lessons, and target a release from the exact tested artifact when rights and authority permit.
-- Recheck mutable sibling and LibFuturo state. Do not copy another emulator's CPU facts, profile, API, fixture rights, license, benchmark cap, active blocker, or unusually strict workflow rules.
+- Recheck mutable sibling and sibling-API state. Do not copy another emulator's CPU facts, profile, API, fixture rights, license, benchmark cap, active blocker, or unusually strict workflow rules.
 
-The source-backed reviews of Superfriendo, DuoSpool, iamverysmartvision,
-Lynxplosion, Gamebloke and Tendies64 are dated setup examples; current project
-records supersede any old status. Schwaystation and DuoSpool's detailed
-project-specific constraints are not VirtuaSaturn policy unless independently
-selected through VirtuaSaturn's GSD decisions.
+The source-backed reviews of several sibling projects are dated setup examples;
+current project records supersede any old status. Some sibling projects'
+detailed project-specific constraints are not VirtuaSaturn policy unless
+independently selected through VirtuaSaturn's GSD decisions.

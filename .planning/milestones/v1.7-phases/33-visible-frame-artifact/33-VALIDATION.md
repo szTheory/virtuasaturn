@@ -82,11 +82,11 @@ None. The properties requested by the audit (wrong-pixel, truncated, missing, ze
 
 ## Files
 
-- Harness: `/Users/example/projects/virtuasaturn/tests/headless_frame_record.py`
-- Comparator: `/Users/example/projects/virtuasaturn/tests/frame_artifact_contract.c`
-- CLI: `/Users/example/projects/virtuasaturn/src/headless.c`
-- Registration: `/Users/example/projects/virtuasaturn/CMakeLists.txt:925-933`
-- Gate literals: `/Users/example/projects/virtuasaturn/scripts/check.py:41,69`, `/Users/example/projects/virtuasaturn/tests/qualification_evidence_contract.py:51,870`
+- Harness: `<project-root>/tests/headless_frame_record.py`
+- Comparator: `<project-root>/tests/frame_artifact_contract.c`
+- CLI: `<project-root>/src/headless.c`
+- Registration: `<project-root>/CMakeLists.txt:925-933`
+- Gate literals: `<project-root>/scripts/check.py:41,69`, `<project-root>/tests/qualification_evidence_contract.py:51,870`
 
 ## Verdict
 

@@ -26,7 +26,7 @@ Results:
 | Task 1 GREEN / tracer rerun: `./scripts/check.sh` | Passed, 1/1 CTest tests (0.27 s). |
 | Task 2 normal: `./scripts/check.sh` | Passed, 2/2 CTest tests (0.40 s). |
 | Task 2 ASan/UBSan: `./scripts/check.sh --sanitize` | Passed, 2/2 CTest tests (0.66 s), with no sanitizer diagnostics. |
-| Run from `/private/tmp` | Passed, 2/2 CTest tests (0.01 s); the script resolves the checkout from its own location. |
+| Run from `<tmp>` | Passed, 2/2 CTest tests (0.01 s); the script resolves the checkout from its own location. |
 | Standalone headless executable | Passed and printed the direct-diagnostic route, lifecycle-only evidence, no guest instructions, unqualified CPU/RAM isolation, and unavailable retail IPL/firmware/disc boot. |
 
 Task 2's test-first suite passed before any Task 2 production change. Source inspection confirmed that Task 1 already implemented these refusal and cleanup postconditions, so Task 2 adds regression coverage without changing production behavior. The RED classifier correctly reported `unexpected_green`; this was investigated as existing implementation coverage, not treated as a failing or skipped test.

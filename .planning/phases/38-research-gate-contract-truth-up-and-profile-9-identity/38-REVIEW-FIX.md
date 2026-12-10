@@ -59,7 +59,7 @@ a profile-first implementation would return `VS_UNSUPPORTED` instead.
 ## Verification
 
 Worktrees were disabled (`workflow.use_worktrees=false`), so all edits, commits,
-builds and gates ran in the main checkout at `/Users/example/projects/virtuasaturn`.
+builds and gates ran in the main checkout at `<project-root>`.
 
 - Focused headless tests passed: `command_profile_contract`,
   `sprite_profile_contract`, `profile6_contract`,
