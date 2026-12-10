@@ -1041,14 +1041,18 @@ class HeadlessGate(unittest.TestCase):
         self.assertEqual(self.code(appkit_configure_arguments,"Darwin","bare"),"mode_unknown")
 
     def test_real_registry_listings(self):
-        """Read-only: the configured tree's unfiltered names and the filtered json-v1 selection."""
+        """Read-only: the configured tree's unfiltered names and the headless subset of the
+        unfiltered json-v1 registry. The filtered `-R` selection is validated by the gate
+        itself, so this contract reuses the 128 KiB registry listing instead of a second
+        filtered listing that can exceed the shared 64 KiB collector cap on long paths."""
         names=parse_listing(listing("names"))
         check_registry(names,expected_names());check_registry(list(reversed(names)),expected_names())
         self.assertEqual(self.code(check_registry,names[1:],expected_names()),"registry_missing")
         self.assertEqual(self.code(check_registry,names+["new_native_test"],expected_names()),"registry_unclassified")
-        registry=installed.decode(listing("headless"))
-        check_headless_selection(registry,HEADLESS)
-        self.assertEqual({t["name"] for t in registry["tests"]},set(HEADLESS))
+        registry=installed.decode(listing("registry"))
+        selection=dict(registry,tests=[t for t in registry["tests"] if t["name"] in HEADLESS])
+        check_headless_selection(selection,HEADLESS)
+        self.assertEqual({t["name"] for t in selection["tests"]},set(HEADLESS))
         self.assertEqual(set(names)&APPKIT_TESTS,APPKIT_TESTS if native_expected() else set())
 
 
