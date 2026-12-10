@@ -296,26 +296,44 @@ The pinned values are frozen in
 [`34-GATE.md`](../.planning/phases/34-research-gate-profile-8-and-4bpp-indexed-draw/34-GATE.md)
 and reported by `vs_vdp1_sprite_profile_get`, including the surface encoding,
 palette/code widths, transparent and end codes, CRAM write policy, raster sample
-policy and unavailable-feature mask. Profile 8 draw behaviour is not claimed
-until it lands in Plan 34-03.
+policy and unavailable-feature mask.
+
+### Profile-8 draw contract
+
+CMDPMOD admits only 0x0000/0x0080: mode 0 (16-colour colour bank) with ECD=0
+or ECD=1, SPD=0 and every other bit zero. Any other colour mode, SPD=1 or a
+nonzero reserved bit faults `GRAPHICS_COMMAND` before a pixel is published.
+`CMDCOLR` admits 0x0000-0x07F0 in steps of 0x10: palette bits 10-4 (palettes
+0-127) are free, while PR bits 15-14, CC bits 13-11 and bits 3-0 are required
+zero, so a reserved bit is refused rather than masked. `CMDSRCA` is 0x20-aligned
+and `CMDSIZE` keeps bits 15-14 zero. The source span is `width*height/2` bytes
+with one charged source read per pixel: two pixels share a byte, the high nibble
+is the left pixel, code 0 is transparent, and end code 0xF is undrawn and ends
+a row on its second occurrence unless ECD=1 (ECD=1 draws it as
+`CRAM[bank*16+15]`). `EWDR` is pinned to 0x0000. A profile-8 sprite pixel writes
+the raw colour-bank word `(CMDCOLR & 0xFFF0) | code` into the drawing surface;
+composition decodes code!=0 live through
+`CRAM[(word >> 4 & 0x7F) * 16 + (word & 0xF)]` to RGB555 and treats code 0 as
+transparent. The trigger-latched tile frame carries an internal bit-15 opacity
+marker so an opaque-black cell is distinguishable from a transparent cell; the
+compositor masks the marker before publication and it never reaches a published
+word. Profiles 1-7 keep their RGB555 draw, surface and tile behavior.
 
 ### Profile-8 call sites
 
 Profile 8 is the one-way public profile `direct-load-sh2-indexed-provisional`,
 built on profile 7; it has no separate implementation of the inherited paths.
-The identity wiring below lands in Plan 34-02. The draw-path rows marked 34-03
-are the pinned contract, not a claim that the draw already works.
 
 | Integration point | Disposition |
 |---|---|
 | `is_sh2_profile` / `is_tile_profile` | both predicates include 8, so profile 8 inherits the profile-7 CPU-state, CRAM-reset, tile, raster and direct-load paths |
 | CRAM reset (`vs_instance_reset`) | uses `is_tile_profile`, so profile 8 resets the same colour-RAM state as profile 7 |
 | VDP2 register masks | accept the profile-8 tuple and the tile-only offsets through the inherited profile-7 mask |
-| composition tuple | admits `SPCTL=0x0000` for profile 8; the 34-03 draw lands the branch |
+| composition tuple | admits `SPCTL=0x0000` for profile 8; profiles 1-7 keep `SPCTL=0x0020` |
 | trigger latch | uses `is_tile_profile`, so the tile plane is trigger-latched at `FBCR=3` for profile 8 as for profile 7 |
-| compositor | decodes the raw colour-bank word through CRAM (34-03) |
-| command admission | admits `CMDPMOD` mode 0 and `CMDCOLR` for profile 8 (34-03) |
-| read/write loop | decodes 4bpp source pixels for profile 8 (34-03) |
+| compositor | decodes the raw colour-bank word through CRAM and masks the internal tile marker (34-03) |
+| command admission | admits `CMDPMOD` mode 0 and `CMDCOLR` for profile 8, refusing other modes, SPD=1 and reserved bits (34-03) |
+| read/write loop | decodes 4bpp source pixels for profile 8 with the `width*height/2` span (34-03) |
 
 Every predicate above returns the same value for profiles 1-7 as before Plan
 34-02, so profiles 1-7 paths are unchanged, and the profile-6 and profile-7 name

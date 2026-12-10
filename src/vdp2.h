@@ -93,5 +93,15 @@ vs_guest_fault_kind vs_vdp2_tile_render(const vs_vdp2 *cram_state, const uint8_t
                                         size_t vram_capacity, uint16_t scx, uint16_t scy,
                                         uint16_t bgon, uint8_t *out_frame);
 
+/* Identical to vs_vdp2_tile_render except an opaque pixel also sets the
+ * internal bit-15 opacity marker (so an opaque-black CRAM entry is
+ * distinguishable from a transparent cell) and a transparent pixel stays
+ * 0x0000. Profile 8's pre-render uses this form; the compositor masks the
+ * marker before publication and the unmarked render keeps profile-7 output
+ * byte-identical. Same bounds, fault and allocation rules. */
+vs_guest_fault_kind vs_vdp2_tile_render_marked(const vs_vdp2 *cram_state, const uint8_t *vram,
+                                               size_t vram_capacity, uint16_t scx, uint16_t scy,
+                                               uint16_t bgon, uint8_t *out_frame);
+
 
 #endif

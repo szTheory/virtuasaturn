@@ -2468,9 +2468,14 @@ surface encoding, bank subset, tuple, ECD/SPD, CRAM write point and sample point
   unless ECD=1; SPD=1 is refused; EWDR is pinned 0. The drawing surface holds
   the raw colour-bank word and composition resolves code!=0 live through
   `CRAM[bank*16+code]` to RGB555.
-- `sprite_profile_contract` now also runs `indexed_literal_pixel`: one literal
-  pixel per bank, nibble order and palette-16 case, plus the pre-trigger
-  raw-surface read. The headless count stays 58; no test is added.
-- The evidence is headless and non-canonical, and profile-8 draw behavior is
-  claimed only for the rules above; the tile marker, live-CRAM split and
-  raster sample split land in the same plan's later tasks.
+- `sprite_profile_contract` now also runs the indexed draw oracles: the literal
+  pixel per bank, nibble order and palette-16 case; the transparency, end-code,
+  ECD/SPD and admission-fault controls; `tile_marker_leak`;
+  `profile7_preserved_frame`; `indexed_cram_live`; and `raster_sample_split`,
+  which pins D-07 by check. The headless count stays 58; no test is added.
+- The tile opacity marker is internal: the marked render returns 0x8000 for an
+  opaque-black cell and 0x0000 for a transparent one, and no published word has
+  bit 15 set. The tile plane is trigger-latched while the bitmap path is live
+  per composition unit.
+- The evidence is headless and non-canonical; hardware timing, retail, firmware
+  and disc boot remain unqualified.

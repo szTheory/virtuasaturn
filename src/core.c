@@ -1456,11 +1456,17 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
              * an out-of-range character the back buffer is dirty but never
              * flipped, so the last good published frame is retained. */
             if (m->graphics_tile_mode && m->graphics_background) {
-                const vs_guest_fault_kind kf = vs_vdp2_tile_render(
-                    &m->vdp2, m->vdp2_vram, sizeof m->vdp2_vram,
-                    vdp2_register_word(m, 0x070U), vdp2_register_word(m, 0x074U),
-                    vdp2_register_word(m, 0x020U),
-                    m->graphics_frames[m->graphics_published ^ 1U]);
+                const vs_guest_fault_kind kf = is_indexed_profile(m->profile_id) ?
+                    vs_vdp2_tile_render_marked(
+                        &m->vdp2, m->vdp2_vram, sizeof m->vdp2_vram,
+                        vdp2_register_word(m, 0x070U), vdp2_register_word(m, 0x074U),
+                        vdp2_register_word(m, 0x020U),
+                        m->graphics_frames[m->graphics_published ^ 1U]) :
+                    vs_vdp2_tile_render(
+                        &m->vdp2, m->vdp2_vram, sizeof m->vdp2_vram,
+                        vdp2_register_word(m, 0x070U), vdp2_register_word(m, 0x074U),
+                        vdp2_register_word(m, 0x020U),
+                        m->graphics_frames[m->graphics_published ^ 1U]);
                 if (kf != VS_GUEST_FAULT_NONE) {
                     graphics_fault(m, kf, UINT32_C(0x05e00000), 0);
                     w->job = VS_GRAPHICS_JOB_CHANGED;
@@ -1494,6 +1500,16 @@ static void graphics_fault(vs_instance *m, vs_guest_fault_kind kind, uint32_t ad
      * advance result, which clears fault_pc_valid for the same faults. */
     record_fault(m, kind, 0, 0, 0, address, valid, 0);
     m->fault_device=1;
+}
+
+/* Profile 8's trigger-latched tile frame carries an internal bit-15 opacity
+ * marker: a clear bit is a transparent cell and the publication mask removes
+ * the marker. Profiles 1-7 read the unmarked frame verbatim. */
+static uint16_t tile_background_word(const vs_instance *m, uint32_t pixel)
+{
+    const uint16_t word = read_u16_be(m->graphics_frames[m->graphics_published ^ 1U] + pixel * 2U);
+    if (is_indexed_profile(m->profile_id) && (word & UINT16_C(0x8000)) == 0U) return 0U;
+    return word;
 }
 
 /* One unit per invocation; all noncharged transitions take constant work. */
@@ -1537,7 +1553,7 @@ static void graphics_step(vs_instance *m)
                 } else {
                     color = m->graphics_background ?
                         (m->graphics_tile_mode ?
-                            read_u16_be(m->graphics_frames[m->graphics_published ^ 1U] + p * 2U) :
+                            tile_background_word(m, p) :
                             read_u16_be(m->vdp2_vram + offset)) : 0;
                 }
             } else {
@@ -1546,7 +1562,7 @@ static void graphics_step(vs_instance *m)
                 }
                 color = sprite & 0x8000U ? sprite : m->graphics_background ?
                     (m->graphics_tile_mode ?
-                        read_u16_be(m->graphics_frames[m->graphics_published ^ 1U] + p * 2U) :
+                        tile_background_word(m, p) :
                         read_u16_be(m->vdp2_vram + offset)) : 0;
             }
         }

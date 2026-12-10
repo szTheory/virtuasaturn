@@ -89,6 +89,12 @@ static int frame_word(const uint8_t *pixels, size_t x, size_t y, uint16_t expect
     return pixels[offset] == (uint8_t)(expected >> 8U) && pixels[offset + 1U] == (uint8_t)expected;
 }
 
+static void put_be16(uint8_t *p, uint16_t value)
+{
+    p[0] = (uint8_t)(value >> 8U);
+    p[1] = (uint8_t)value;
+}
+
 /* Bounded busy-wait: R2 counts down from count, looping while R2 >= R3 (0). */
 static void bounded_wait(unsigned count)
 {
@@ -501,6 +507,297 @@ static int check_indexed_literal_pixel(void)
     return 1;
 }
 
+/* The profile-8 tile tuple: the profile-7 tile tuple with SPCTL=0x0000. */
+static void write_indexed_tile_tuple(void)
+{
+    store(REG + 0x000U, 0x8000, W_WORD); /* TVMD: display on */
+    store(REG + 0x00eU, 0x0000, W_WORD); /* RAMCTL: mode 0 */
+    store(REG + 0x010U, 0x04ef, W_WORD); /* CYCA0L: cell-mode cycle tuple */
+    store(REG + 0x012U, 0xffff, W_WORD); /* CYCA0U */
+    store(REG + 0x018U, 0xffff, W_WORD); /* CYCB0L */
+    store(REG + 0x01aU, 0xffff, W_WORD); /* CYCB0U */
+    store(REG + 0x020U, 0x0001, W_WORD); /* BGON: N0ON */
+    store(REG + 0x028U, 0x0000, W_WORD); /* CHCTLA: 16-colour cell */
+    store(REG + 0x030U, 0x8000, W_WORD); /* PNCN0: one word */
+    store(REG + 0x03aU, 0x0000, W_WORD); /* PLSZ: 1x1 page */
+    store(REG + 0x03cU, 0x0000, W_WORD); /* MPOFN */
+    store(REG + 0x040U, 0x0000, W_WORD); /* MPABN0 */
+    store(REG + 0x042U, 0x0000, W_WORD); /* MPCDN0 */
+    store(REG + 0x070U, 128, W_WORD);    /* SCXIN0 */
+    store(REG + 0x074U, 0, W_WORD);      /* SCYIN0 */
+    store(REG + 0x078U, 0x0001, W_WORD); /* ZMXIN0 */
+    store(REG + 0x07aU, 0x0000, W_WORD); /* ZMXDN0 */
+    store(REG + 0x07cU, 0x0001, W_WORD); /* ZMYIN0 */
+    store(REG + 0x07eU, 0x0000, W_WORD); /* ZMYDN0 */
+    store(REG + 0x0e4U, 0x0000, W_WORD); /* CRAOFA */
+    store(REG + 0x0f8U, 0x0001, W_WORD); /* PRINA */
+    store(REG + 0x0e0U, 0x0000, W_WORD); /* SPCTL: profile-8 tuple */
+    store(REG + 0x0f0U, 0x0002, W_WORD); /* PRISA */
+    store(REG + 0x0ecU, 0x0000, W_WORD); /* CCCTL */
+}
+
+/* The profile-7 tile tuple: the inherited SPCTL=0x0020 RGB sprite tuple. */
+static void write_profile7_tile_tuple(void)
+{
+    store(REG + 0x000U, 0x8000, W_WORD); /* TVMD */
+    store(REG + 0x00eU, 0x0000, W_WORD); /* RAMCTL */
+    store(REG + 0x010U, 0x04ef, W_WORD); /* CYCA0L */
+    store(REG + 0x012U, 0xffff, W_WORD); /* CYCA0U */
+    store(REG + 0x018U, 0xffff, W_WORD); /* CYCB0L */
+    store(REG + 0x01aU, 0xffff, W_WORD); /* CYCB0U */
+    store(REG + 0x020U, 0x0001, W_WORD); /* BGON: N0ON */
+    store(REG + 0x028U, 0x0000, W_WORD); /* CHCTLA: tile */
+    store(REG + 0x030U, 0x8000, W_WORD); /* PNCN0 */
+    store(REG + 0x03aU, 0x0000, W_WORD); /* PLSZ */
+    store(REG + 0x03cU, 0x0000, W_WORD); /* MPOFN */
+    store(REG + 0x040U, 0x0000, W_WORD); /* MPABN0 */
+    store(REG + 0x042U, 0x0000, W_WORD); /* MPCDN0 */
+    store(REG + 0x070U, 128, W_WORD);    /* SCXIN0 */
+    store(REG + 0x074U, 0, W_WORD);      /* SCYIN0 */
+    store(REG + 0x078U, 0x0001, W_WORD); /* ZMXIN0 */
+    store(REG + 0x07aU, 0x0000, W_WORD); /* ZMXDN0 */
+    store(REG + 0x07cU, 0x0001, W_WORD); /* ZMYIN0 */
+    store(REG + 0x07eU, 0x0000, W_WORD); /* ZMYDN0 */
+    store(REG + 0x0e4U, 0x0000, W_WORD); /* CRAOFA */
+    store(REG + 0x0f8U, 0x0001, W_WORD); /* PRINA */
+    store(REG + 0x0e0U, 0x0020, W_WORD); /* SPCTL: profile-7 tuple */
+    store(REG + 0x0f0U, 0x0002, W_WORD); /* PRISA */
+    store(REG + 0x0ecU, 0x0000, W_WORD); /* CCCTL */
+}
+
+static void write_empty_command_list(void)
+{
+    store(VDP1, 0x8000, W_WORD); /* record 0 word 0 ends the list */
+}
+
+static void write_rgb_sprite_command(uint16_t source, uint16_t size, uint16_t x, uint16_t y)
+{
+    store(VDP1 + 0x04U, 0x0028, W_WORD); /* command type: polygon */
+    store(VDP1 + 0x08U, source, W_WORD); /* source address / 8 */
+    store(VDP1 + 0x0aU, size, W_WORD);   /* size */
+    store(VDP1 + 0x0cU, x, W_WORD);
+    store(VDP1 + 0x0eU, y, W_WORD);
+    store(VDP1 + 0x20U, 0x8000, W_WORD); /* end of list */
+}
+
+static void write_rgb_sprite_source(uint16_t color)
+{
+    for (uint16_t i = 0U; i < 8U; ++i) store(VDP1 + 0x800U + i * 2U, color, W_WORD);
+}
+
+static void drive_rgb_sprite_composition(void)
+{
+    store(UINT32_C(0x05d00006), 0x83e0, W_WORD); /* erase fill */
+    store(UINT32_C(0x05d00008), 0x0000, W_WORD); /* erase left/top */
+    store(UINT32_C(0x05d0000a), 0x0200, W_WORD); /* erase right */
+    store(UINT32_C(0x05d00004), 0x0001, W_WORD); /* FETCH */
+    nops(60U);
+    store(UINT32_C(0x05d00002), 0x0002, W_WORD); /* ERASE */
+    nops(10U);
+}
+
+/* The internal marker distinguishes an opaque-black tile cell (0x8000) from a
+ * transparent one (0x0000) and never reaches a published word. */
+static int check_tile_marker_leak(void)
+{
+    static vs_vdp2 state;
+    static uint8_t vram[0x40000];
+    static uint8_t marked[FRAME_CAPACITY];
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_instance *m = NULL;
+    vs_video_frame_info info;
+    int ok = 0;
+
+    vs_vdp2_reset(&state);
+    memset(vram, 0, sizeof vram);
+    state.cram[1] = 0x0000U; /* opaque black */
+    put_be16(vram + 0x2000U, 0x0100U); /* char 0x100 dot 1 */
+    put_be16(vram + 0x20U, 0x0100U);   /* PNT cell 16 */
+    CHECK(vs_vdp2_tile_render_marked(&state, vram, sizeof vram, 128, 0, 1, marked) ==
+          VS_GUEST_FAULT_NONE);
+    CHECK(frame_word(marked, 1U, 0U, 0x8000U)); /* opaque black carries the marker */
+    CHECK(frame_word(marked, 0U, 0U, 0x0000U)); /* transparent cell stays clear */
+
+    begin();
+    write_indexed_tile_tuple();
+    store(CRAM + 2U, 0x0000, W_WORD);      /* CRAM[1] opaque black */
+    store(VRAM + 0x2000U, 0x0100, W_WORD); /* char 0x100 dot 1 */
+    store(VRAM + 0x20U, 0x0100, W_WORD);   /* PNT cell 16 */
+    write_empty_command_list();
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD);
+    nops(4U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U && frame_word(pixels, 1U, 0U, 0x0000U);
+        for (size_t i = 0; i < FRAME_CAPACITY / 2U && ok; ++i) {
+            const uint16_t word =
+                (uint16_t)(((uint16_t)pixels[i * 2U] << 8U) | pixels[i * 2U + 1U]);
+            ok = (word & 0x8000U) == 0U;
+        }
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* Profile 7 keeps the tile_plane_contract literals: the marked render did not
+ * change the unmarked profile-7 frame. */
+static int check_profile7_preserved_frame(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_instance *m = NULL;
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_profile7_tile_tuple();
+    store(CRAM + 2U, 0x841F, W_WORD);      /* CRAM[1] -> 0x041F */
+    store(VRAM + 0x2000U, 0x0100, W_WORD); /* char 0x100 dot 1 */
+    store(VRAM + 0x2020U, 0x1000, W_WORD); /* char 0x101 dot 0 = 1 */
+    store(VRAM + 0x20U, 0x0100, W_WORD);   /* PNT cell 16: char 0x100 */
+    store(VRAM + 0x22U, 0x0101, W_WORD);   /* PNT cell 17: char 0x101 */
+    write_rgb_sprite_command(0x100, 0x0101, 0, 0);
+    write_rgb_sprite_source(0x801F);
+    drive_rgb_sprite_composition();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD);
+    nops(4U);
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_TILE, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U &&
+             frame_word(pixels, 0U, 0U, 0x001F) && /* sprite */
+             frame_word(pixels, 1U, 0U, 0x001F) && /* sprite */
+             frame_word(pixels, 8U, 0U, 0x041F);   /* tile */
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* The sprite tuple and CRAM[1]=red for the live-CRAM split. */
+static void build_indexed_live_setup(void)
+{
+    write_indexed_sprites_tuple();
+    store(CRAM + 2U, 0x001F, W_WORD); /* CRAM[1] red */
+    write_indexed_sprite_command(0x0000, 0x0000, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, 0x1100, W_WORD); /* pixels 0,1 code 1 */
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+}
+
+/* mode 0: CRAM store on the tick after the trigger (pixel 0 old, pixel 1 new).
+ * mode 1: store before the trigger (both new). mode 2: store after both opaque
+ * pixels are composed (both old). */
+static int run_live_variant(int mode, uint8_t *pixels)
+{
+    vs_instance *m = NULL;
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    build_indexed_live_setup();
+    if (mode == 0) {
+        literal(0, 0x03E0);
+        literal(1, CRAM + 2U);
+        literal(2, UINT32_C(0x05d00002));
+        literal(3, 3);
+        emit(0x2231); /* MOV.W R3,@R2: FBCR=3 */
+        emit(0x2101); /* MOV.W R0,@R1: CRAM[1] = green */
+        emit(0x001b); /* SLEEP: composition keeps progressing while pending */
+    } else if (mode == 1) {
+        store(CRAM + 2U, 0x03E0, W_WORD);
+        store(UINT32_C(0x05d00002), 0x0003, W_WORD);
+        nops(4U);
+    } else {
+        store(UINT32_C(0x05d00002), 0x0003, W_WORD);
+        nops(4U);
+        store(CRAM + 2U, 0x03E0, W_WORD);
+        nops(4U);
+    }
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) ok = info.frame_id == 1U;
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* CRAM is decoded live per composition unit: the trigger tick composes pixel 0
+ * with the old entry and the next tick composes pixel 1 with the new one. */
+static int check_indexed_cram_live(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+
+    CHECK(run_live_variant(0, pixels));
+    CHECK(frame_word(pixels, 0U, 0U, 0x001F)); /* old CRAM on the trigger tick */
+    CHECK(frame_word(pixels, 1U, 0U, 0x03E0)); /* new CRAM on the next tick */
+    CHECK(!frame_word(pixels, 0U, 0U, 0x0001)); /* raw bank word is not the pixel */
+
+    CHECK(run_live_variant(1, pixels));
+    CHECK(frame_word(pixels, 0U, 0U, 0x03E0)); /* store before: both new */
+    CHECK(frame_word(pixels, 1U, 0U, 0x03E0));
+
+    CHECK(run_live_variant(2, pixels));
+    CHECK(frame_word(pixels, 0U, 0U, 0x001F)); /* store after: both old */
+    CHECK(frame_word(pixels, 1U, 0U, 0x001F));
+    return 1;
+}
+
+/* D-07: the tile plane is trigger-latched at FBCR=3 while the bitmap path is
+ * live per composition unit. A post-trigger VRAM/CRAM write leaves the tile
+ * pixel unchanged and changes the bitmap pixel. */
+static int check_raster_sample_split(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_instance *m = NULL;
+    vs_video_frame_info info;
+    int ok = 0;
+
+    /* Tile half: the pre-render happens on the trigger tick. */
+    begin();
+    write_indexed_tile_tuple();
+    store(CRAM + 2U, 0x841F, W_WORD);      /* CRAM[1] -> 0x041F */
+    store(VRAM + 0x2000U, 0x0100, W_WORD); /* char 0x100 dot 1 */
+    store(VRAM + 0x20U, 0x0100, W_WORD);   /* PNT cell 16 */
+    write_empty_command_list();
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* trigger: pre-render here */
+    store(VRAM + 0x2000U, 0x0000, W_WORD);       /* post-trigger character change */
+    store(CRAM + 2U, 0x03E0, W_WORD);            /* post-trigger CRAM change */
+    nops(4U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U &&
+             frame_word(pixels, 1U, 0U, 0x041F) && /* latched tile colour */
+             frame_word(pixels, 0U, 0U, 0x0000);
+    }
+    (void)vs_instance_destroy(&m);
+    CHECK(ok);
+
+    /* Bitmap half: each composition unit samples live VDP2 VRAM. */
+    begin();
+    write_indexed_bitmap_tuple();
+    store(VRAM + 0x000U, 0x001F, W_WORD); /* pixel 0 */
+    store(VRAM + 200U, 0x001F, W_WORD);   /* pixel 100 */
+    write_empty_command_list();
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* trigger: pixel 0 composed */
+    store(VRAM + 200U, 0x03E0, W_WORD);          /* post-trigger live change */
+    nops(4U);
+    m = NULL;
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U &&
+             frame_word(pixels, 0U, 0U, 0x001F) &&  /* composed on the trigger tick */
+             frame_word(pixels, 100U, 0U, 0x03E0); /* composed after the store */
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
 
 /* Every pinned field, the unavailable mask, and the required-pointer/profile
  * refusal precedence with caller storage preserved. */
@@ -762,6 +1059,10 @@ int main(void)
         {"indexed_cmdmod_fault", check_indexed_cmdmod_fault},
         {"indexed_cmdcolr_fault", check_indexed_cmdcolr_fault},
         {"indexed_span_fault", check_indexed_span_fault},
+        {"tile_marker_leak", check_tile_marker_leak},
+        {"profile7_preserved_frame", check_profile7_preserved_frame},
+        {"indexed_cram_live", check_indexed_cram_live},
+        {"raster_sample_split", check_raster_sample_split},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
