@@ -2365,3 +2365,12 @@ native-set bound was raised.
 - The `--graphics-public-only` timing probe is not persisted to a record; the
   de-scope decision rests on the copied-payload measurement and the unchanged
   headroom guard.
+
+## v1.6 audit closure
+
+The two owed v1.6 audits are recorded in
+[v1.6-AUDIT-CLOSURE.md](../.planning/milestones/v1.6-AUDIT-CLOSURE.md). It closes or
+re-dispositions the security and Nyquist audits for Phases 28-31 with a per-phase
+reason, maps each v1.6 requirement to its automated owner, and names the seam-only and
+load-sensitive residuals with their triggers. The archived v1.6 milestone audit is not
+rewritten.
