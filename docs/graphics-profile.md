@@ -414,9 +414,9 @@ implemented in Phase 39 (jump next, jump assign, skip-next and skip-assign;
 the next record address is computed at decode; every `CMDLINK` target is
 validated before any fetch). Bit 15 (END) is checked before JP, so only exactly
 `0x8000` with a zero payload terminates and any END-bit word carrying JP or
-payload bits faults `GRAPHICS_COMMAND`; a skip record validates only `CMDCTRL`,
-and its `CMDLINK` and remaining words are not read. Per-sprite priority remains
-the Phase 40 target.
+payload bits faults `GRAPHICS_COMMAND`; skip-next ignores `CMDLINK`, skip-assign
+reads `CMDLINK` only for its validated target, and the remaining record words
+are not interpreted. Per-sprite priority remains the Phase 40 target.
 The 4,096-fetched-word cap is the sole enforced list bound and is model policy;
 `command_records` is reported work info derived from that word cap, never an
 independent bound. The frozen research gate in
