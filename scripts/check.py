@@ -77,6 +77,10 @@ NATIVE_COMMAND_NAMES=frozenset(("virtuasaturn-appkit","appkit_background_smoke",
 # .planning/phases/18-installed-and-host-playback-qualification/evidence/headless-parallel.json
 # (RESOURCE_LOCK groups keep build-tree walkers, the SH-2 tracer fixture and AppKit processes apart).
 CTEST_PARALLEL=4
+# The filtered `ctest --show-only=json-v1` selection listing is a trusted, bounded artifact whose
+# raw size grows with the test count. It gets the same dedicated 128 KiB collector cap as the
+# qualification-evidence registry listing (Phase 30-02); the shared STREAM_LIMIT default is unchanged.
+LISTING_STREAM_LIMIT=128*1024
 
 # Sanitizer option variables of the inherited environment: any of them can silence or soften a report, so
 # no child may see them (D-09). The control runner proves a halting build still halts.
@@ -323,11 +327,11 @@ def main():
     def require(ok,code):
         if not ok:
             raise ValueError(code)
-    def run(name,argv,success=True):
+    def run(name,argv,success=True,limit=None):
         remaining=deadline-(time.monotonic()-start)
         require(remaining>0,"overall_deadline")
         then=time.monotonic()
-        p=collect(argv,deadline=remaining)
+        p=collect(argv,deadline=remaining,**({} if limit is None else {"limit":limit}))
         stage=dict(return_code=p["return_code"],timed_out=p["timed_out"],error=p["error"],
                    reaped=p["reaped"],elapsed_seconds=round(time.monotonic()-then,6))
         for s in ("stdout","stderr"):
@@ -392,7 +396,8 @@ def main():
             listing=run("registry",["ctest","--test-dir",str(build),"-N"])
             require(not listing["stdout_truncated"],"registry_listing")
             check_registry(parse_listing(listing["stdout"]),REQUIRED-APPKIT_TESTS)
-            chosen=run("selection",headless_ctest_argv("ctest",build)+["--show-only=json-v1"])
+            chosen=run("selection",headless_ctest_argv("ctest",build)+["--show-only=json-v1"],
+                       limit=LISTING_STREAM_LIMIT)
             require(not chosen["stdout_truncated"],"selection_listing")
             check_headless_selection(decode(chosen["stdout"]),HEADLESS)
             load_before=load_average()
