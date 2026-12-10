@@ -2741,3 +2741,20 @@ property as `set_tests_properties(original_graphics_game_contract PROPERTIES
 TIMEOUT 30)` with no `RUN_SERIAL`. If the contention reproduces later, the
 minimum isolation is `RUN_SERIAL TRUE` on this one test, and the aggregate must
 still stay under 58 s.
+
+### Phase 38 same-cycle ordering contract (model policy)
+
+The fixed per-tick loop order in `vs_instance_advance` (`src/core.c:2337-2393`)
+is: input delivery, SCU transfer (shared), SMPC completion (direct-load),
+synthetic raster/SCU tick, interrupt delivery, CPU step, graphics device step,
+diagnostic tick increment, audio frame clock (profile 5), frame publication
+quantum (profile 3). This order is model policy, not hardware timing.
+
+Open same-cycle cross-device questions are labelled [U]: ordering between a VDP2
+register write, a raster event and an SCU DMA start at the same cycle; bus
+arbitration between the two SH-2s, the SCU and the VDPs; and VDP1 draw completion
+versus a CPU write at the same cycle. None is observed by the current gate. This
+section changes no behavior.
+
+The unobserved boundary remains native/AppKit behavior, Saturn hardware timing,
+retail/firmware/disc boot, and other hosts and host loads.
