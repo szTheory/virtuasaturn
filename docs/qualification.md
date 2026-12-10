@@ -2502,3 +2502,11 @@ bound is raised.
 - The profiles 1-7 preservation digest is unchanged at 0x13d34bad.
 - The unobserved boundary remains native/AppKit, Saturn hardware timing and
   retail/firmware/disc boot. The evidence is headless and non-canonical.
+
+Final gates: `./scripts/check.sh --headless` passed the 58-test selection (build
+3.20 s, CTest 14.05 s) and `./scripts/check.sh --headless --sanitize` passed all
+58 tests (build 6.32 s, CTest 31.49 s), including `tile_plane_contract`,
+`graphics_profile_contract` and `sprite_profile_contract`. The measured
+`sprite_profile_contract` runtime was 0.20 s headless and 0.83 s under the
+sanitizer, so the CTest `TIMEOUT 10` is unchanged and no timeout was raised. The
+uncommitted working-tree whitespace check is clean.
