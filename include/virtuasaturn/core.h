@@ -511,7 +511,7 @@ vs_status vs_vdp1_sprite_profile_get(vs_profile_id profile_id,
  * values profile 9 builds on. */
 typedef struct {
     /* Command-record control, pinned by 38-GATE.md. Implemented in Phase 39. */
-    uint32_t command_list_available;     /* 1, target marker */
+    uint32_t command_list_available;     /* 1, implemented in Phase 39 */
     uint32_t jp_next;                    /* 1 */
     uint32_t jp_assign;                  /* 1 */
     uint32_t jp_skip_next;               /* 1 */
