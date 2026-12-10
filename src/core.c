@@ -390,11 +390,20 @@ static int vdp2_configuration_admitted(const vs_instance *instance)
     };
 
     const int profile6 = is_sh2_profile(instance->profile_id);
+    const int indexed = is_indexed_profile(instance->profile_id);
 
     for (size_t index = 0U; index < sizeof(expected) / sizeof(expected[0]); ++index) {
         uint16_t want = expected[index].value;
         if (profile6 && expected[index].offset == 0x010U) want = VDP2_P6_CYCA0L;
         if (profile6 && expected[index].offset == 0x012U) want = VDP2_P6_CYCA0U;
+        /* Profile 8 admits the whole PRINA word only in 0..7. The comparison is
+         * on the whole word so the reserved higher nibbles cannot be silently
+         * accepted: a store of 0x0010 passes the write mask but is refused here.
+         * Profiles 1-7 keep the exact PRINA==0x0001 expectation. */
+        if (indexed && expected[index].offset == 0x0f8U) {
+            if (vdp2_register_word(instance, 0x0f8U) > UINT16_C(7)) return 0;
+            continue;
+        }
         if (vdp2_register_word(instance, expected[index].offset) != want) {
             return 0;
         }
@@ -438,7 +447,14 @@ static int vdp2_tile_configuration_admitted(const vs_instance *instance)
     };
 
     if (!is_tile_profile(instance->profile_id)) return 0;
+    const int indexed = is_indexed_profile(instance->profile_id);
     for (size_t index = 0U; index < sizeof(expected) / sizeof(expected[0]); ++index) {
+        /* Profile 8 admits the whole PRINA word only in 0..7 (see the bitmap
+         * tuple above); profile 7 keeps the exact PRINA==0x0001 expectation. */
+        if (indexed && expected[index].offset == 0x0f8U) {
+            if (vdp2_register_word(instance, 0x0f8U) > UINT16_C(7)) return 0;
+            continue;
+        }
         if (vdp2_register_word(instance, expected[index].offset) != expected[index].value) return 0;
     }
     return 1;

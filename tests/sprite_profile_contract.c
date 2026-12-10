@@ -1034,6 +1034,148 @@ static int check_raster_sample_split(void)
     return ok;
 }
 
+/* Build a profile-8 tile+sprite scene with one opaque tile cell at screen x=0
+ * (SCX=128 maps screen x=0 to cell 16, dot 0) and an opaque 8x1 sprite at (0,0)
+ * with CMDCOLR 0x0010 (bank 1) and code 1. The caller supplies the PRINA
+ * override stored after the tuple, the tile character word and both colours.
+ * Returns 1 when the frame publishes with no fault. */
+static int run_indexed_tile_priority(uint16_t prina, uint16_t tile_char_word,
+                                     uint16_t source_word, uint16_t cram_tile,
+                                     uint16_t cram_sprite, uint8_t *pixels,
+                                     vs_video_frame_info *info)
+{
+    vs_instance *m = NULL;
+    int ok = 0;
+
+    begin();
+    write_indexed_tile_tuple();
+    store(CRAM + 2U, cram_tile, W_WORD);    /* CRAM[1] tile colour */
+    store(CRAM + 34U, cram_sprite, W_WORD); /* CRAM[17] sprite colour */
+    store(VRAM + 0x2000U, tile_char_word, W_WORD); /* char 0x100 */
+    store(VRAM + 0x20U, 0x0100, W_WORD);           /* PNT cell 16 */
+    write_indexed_sprite_command(0x0010, 0x0000, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, source_word, W_WORD);
+    store(VDP1 + 0x802U, 0x0000, W_WORD);
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(REG + 0x0f8U, prina, W_WORD); /* override PRINA after the tuple */
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* trigger composition */
+    nops(4U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, info)) ok = 1;
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* PRINA 0-7 is admitted for profile 8. The tile and the sprite are both opaque
+ * at (0,0); sprite priority PRISA=2 wins PRINA 0-2 and loses PRINA 3-7. */
+static int check_indexed_priority_admission_sweep(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+
+    for (uint16_t prina = 0U; prina <= 7U; ++prina) {
+        CHECK(run_indexed_tile_priority(prina, 0x1000U, 0x1111U, 0x001F, 0x03E0,
+                                        pixels, &info));
+        CHECK(info.frame_id == 1U);
+        if (prina <= 2U) {
+            CHECK(frame_word(pixels, 0U, 0U, 0x03E0)); /* sprite green */
+        } else {
+            CHECK(frame_word(pixels, 0U, 0U, 0x001F)); /* tile red */
+        }
+    }
+    return 1;
+}
+
+/* The inherited bitmap tuple admits PRINA 0-7 too. PRINA=0 makes the always-
+ * opaque bitmap NBG0 transparent, so the sprite wins; PRINA=7 beats sprite
+ * priority 2, so the bitmap pixel wins. */
+static int run_indexed_bitmap_priority(uint16_t prina, uint8_t *pixels,
+                                       vs_video_frame_info *info)
+{
+    vs_instance *m = NULL;
+    int ok = 0;
+
+    begin();
+    write_indexed_bitmap_tuple();
+    store(VRAM + 0x000U, 0x001F, W_WORD); /* bitmap pixel for screen (0,0) */
+    store(CRAM + 34U, 0x03E0, W_WORD);    /* CRAM[17] sprite green */
+    write_indexed_sprite_command(0x0010, 0x0000, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, 0x1111, W_WORD);
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(REG + 0x0f8U, prina, W_WORD); /* override PRINA after the tuple */
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD);
+    nops(4U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, info)) ok = 1;
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+static int check_indexed_priority_bitmap_admission(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+
+    CHECK(run_indexed_bitmap_priority(0U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x03E0)); /* zero priority: sprite wins */
+
+    CHECK(run_indexed_bitmap_priority(7U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x001F)); /* priority 7 bitmap wins */
+    return 1;
+}
+
+/* A PRISA or reserved-PRINA override must fault GRAPHICS_CONFIGURATION at the
+ * FBCR=3 trigger, leave the job ERASED and publish no frame. */
+static int expect_priority_fault(uint16_t offset, uint16_t value)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info work;
+    uint8_t frame[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_indexed_tile_tuple();
+    store(CRAM + 2U, 0x001F, W_WORD);
+    store(VRAM + 0x2000U, 0x1000, W_WORD);
+    store(VRAM + 0x20U, 0x0100, W_WORD);
+    write_indexed_sprite_command(0x0010, 0x0000, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, 0x1111, W_WORD);
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(REG + offset, value, W_WORD);          /* invalid priority override */
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* trigger: refused */
+    nops(40U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_stop(m, &r, 64U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+        r.fault_kind == VS_GUEST_FAULT_GRAPHICS_CONFIGURATION &&
+        r.fault_address == UINT32_C(0x05d00002) &&
+        vs_instance_graphics_work_get(m, &work) == VS_OK &&
+        work.job == VS_GRAPHICS_JOB_ERASED) {
+        ok = vs_instance_copy_video_frame(m, frame, FRAME_CAPACITY, &info) == VS_NOT_READY;
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+static int check_indexed_priority_prisa_fault(void)
+{
+    return expect_priority_fault(0x0f0U, 0x0003U); /* PRISA != 2 */
+}
+
+static int check_indexed_priority_reserved_prina_fault(void)
+{
+    return expect_priority_fault(0x0f8U, 0x0010U); /* reserved PRINA nibble */
+}
+
 /* Every pinned field, the unavailable mask, and the required-pointer/profile
  * refusal precedence with caller storage preserved. */
 static int check_query_contract(void)
@@ -1304,6 +1446,10 @@ int main(void)
          check_indexed_priority_transparent_fallthrough},
         {"indexed_cram_live", check_indexed_cram_live},
         {"raster_sample_split", check_raster_sample_split},
+        {"indexed_priority_admission_sweep", check_indexed_priority_admission_sweep},
+        {"indexed_priority_bitmap_admission", check_indexed_priority_bitmap_admission},
+        {"indexed_priority_prisa_fault", check_indexed_priority_prisa_fault},
+        {"indexed_priority_reserved_prina_fault", check_indexed_priority_reserved_prina_fault},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
