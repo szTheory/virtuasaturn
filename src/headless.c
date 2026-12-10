@@ -68,6 +68,18 @@ typedef ssize_t vs_input_read_result;
 #define FRAME_SIDECAR_PATH_CAPACITY ((size_t)4096)
 #define FRAME_DEFAULT_TICKS UINT64_C(1048576)
 #define FRAME_MAX_TICKS UINT64_C(2097152)
+/* Optional profile-5 WAV path: S16 stereo at the existing host 44,100 Hz
+ * label, with the data separately bounded below the PPM payload. The guest's
+ * cadence is synthetic policy, not hardware timing. */
+#define FRAME_WAV_MAX_TICKS UINT64_C(8388608)
+#define FRAME_WAV_DATA_CAPACITY ((size_t)65536)
+#define FRAME_WAV_MAX_FRAMES (FRAME_WAV_DATA_CAPACITY / 4U)
+#define FRAME_WAV_DRAIN_FRAMES ((size_t)256)
+#define FRAME_WAV_RATE UINT32_C(44100)
+#define FRAME_WAV_CHANNELS UINT32_C(2)
+#define FRAME_WAV_BITS UINT32_C(16)
+#define FRAME_WAV_HEADER_BYTES ((size_t)44)
+#define FRAME_INPUT_MAX_EVENTS ((size_t)16)
 
 typedef struct {
     uint32_t address;
@@ -1142,7 +1154,10 @@ cleanup:
 static void frame_usage(void)
 {
     (void)fprintf(stderr,
-                  "usage: virtuasaturn-headless --frame IMAGE [--profile 6|7] [--ticks 0..2097152 for profile 6/7; profile 5 uses 0..8388608] --out PPM\n");
+                  "usage: virtuasaturn-headless --frame IMAGE [--profile 5|6|7] "
+                  "[--ticks 0..2097152 for profiles 6/7; 0..8388608 for profile 5] "
+                  "(--out PPM and/or --wav WAV; --wav requires profile 5) "
+                  "[--input-start N] [--input-step N] [--buttons a,b,c]\n");
 }
 
 /* Convert the published 143,360-byte big-endian RGB555 frame to 215,040 PPM
@@ -1205,12 +1220,138 @@ static int write_frame_sidecar(const char *path, const char *text, size_t length
     return ok;
 }
 
+/* Parse up to FRAME_INPUT_MAX_EVENTS comma-separated uint32 button masks.
+ * Empty tokens, a trailing comma and an over-capacity list are refused. */
+static int frame_parse_buttons(const char *text, uint32_t *buttons, size_t capacity,
+                               size_t *out_count)
+{
+    const char *cursor = text;
+    size_t count = 0;
+
+    if (text == NULL || text[0] == '\0') {
+        return 0;
+    }
+    while (*cursor != '\0') {
+        char token[16];
+        size_t length = 0;
+        uint64_t parsed;
+
+        while (cursor[length] != '\0' && cursor[length] != ',') {
+            if (length + 1U >= sizeof token) {
+                return 0;
+            }
+            token[length] = cursor[length];
+            ++length;
+        }
+        token[length] = '\0';
+        if (length == 0 || !parse_unsigned(token, UINT32_MAX, &parsed) ||
+            count >= capacity) {
+            return 0;
+        }
+        buttons[count] = (uint32_t)parsed;
+        ++count;
+        cursor += length;
+        if (*cursor == ',') {
+            ++cursor;
+            if (*cursor == '\0') {
+                return 0;
+            }
+        }
+    }
+    *out_count = count;
+    return count > 0 ? 1 : 0;
+}
+
+static void frame_wav_le16(uint8_t *out, uint32_t value)
+{
+    out[0] = (uint8_t)(value & UINT32_C(0xff));
+    out[1] = (uint8_t)((value >> 8U) & UINT32_C(0xff));
+}
+
+static void frame_wav_le32(uint8_t *out, uint32_t value)
+{
+    out[0] = (uint8_t)(value & UINT32_C(0xff));
+    out[1] = (uint8_t)((value >> 8U) & UINT32_C(0xff));
+    out[2] = (uint8_t)((value >> 16U) & UINT32_C(0xff));
+    out[3] = (uint8_t)((value >> 24U) & UINT32_C(0xff));
+}
+
+/* Canonical 44-byte RIFF/WAVE header, fmt PCM, S16 stereo at 44,100 Hz, then
+ * the interleaved PCM little-endian. pcm_bytes is a multiple of four. */
+static int write_frame_wav(const char *path, const uint8_t *pcm, size_t pcm_bytes)
+{
+    uint8_t header[FRAME_WAV_HEADER_BYTES];
+    uint8_t chunk[4096];
+    const uint32_t data_bytes = (uint32_t)pcm_bytes;
+    FILE *file;
+    size_t offset = 0;
+    int ok = 1;
+
+    if (pcm_bytes % 4U != 0 || pcm_bytes > (size_t)UINT32_MAX) {
+        return 0;
+    }
+    memcpy(header + 0, "RIFF", 4);
+    frame_wav_le32(header + 4, UINT32_C(36) + data_bytes);
+    memcpy(header + 8, "WAVE", 4);
+    memcpy(header + 12, "fmt ", 4);
+    frame_wav_le32(header + 16, UINT32_C(16));
+    frame_wav_le16(header + 20, UINT32_C(1));
+    frame_wav_le16(header + 22, FRAME_WAV_CHANNELS);
+    frame_wav_le32(header + 24, FRAME_WAV_RATE);
+    frame_wav_le32(header + 28,
+                   FRAME_WAV_RATE * FRAME_WAV_CHANNELS * (FRAME_WAV_BITS / 8U));
+    frame_wav_le16(header + 32,
+                   FRAME_WAV_CHANNELS * (FRAME_WAV_BITS / 8U));
+    frame_wav_le16(header + 34, FRAME_WAV_BITS);
+    memcpy(header + 36, "data", 4);
+    frame_wav_le32(header + 40, data_bytes);
+
+    file = fopen(path, "wb");
+    if (file == NULL) {
+        (void)fprintf(stderr, "virtuasaturn-headless: could not open WAV output\n");
+        return 0;
+    }
+    if (fwrite(header, 1, sizeof header, file) != sizeof header) {
+        ok = 0;
+    }
+    while (ok != 0 && offset < pcm_bytes) {
+        size_t amount = pcm_bytes - offset;
+        size_t k;
+
+        if (amount > sizeof chunk) {
+            amount = sizeof chunk;
+        }
+        for (k = 0; k + 1U < amount; k += 2U) {
+            int16_t sample;
+            uint16_t value;
+
+            memcpy(&sample, pcm + offset + k, sizeof sample);
+            value = (uint16_t)sample;
+            chunk[k] = (uint8_t)(value & UINT16_C(0xff));
+            chunk[k + 1U] = (uint8_t)(value >> 8U);
+        }
+        if (fwrite(chunk, 1, amount, file) != amount) {
+            ok = 0;
+        }
+        offset += amount;
+    }
+    if (fclose(file) != 0) {
+        ok = 0;
+    }
+    if (ok == 0) {
+        (void)fprintf(stderr, "virtuasaturn-headless: failed while writing WAV output\n");
+        (void)remove(path);
+    }
+    return ok;
+}
+
 static int frame_main(const char *path, int argc, char **argv)
 {
     uint8_t image[VS_DIRECT_LOAD_IMAGE_CAPACITY];
     size_t image_size = 0;
     uint8_t rgb555[FRAME_BYTES];
     uint8_t ppm_payload[FRAME_PIXEL_PAYLOAD_BYTES];
+    uint8_t *wav_pcm = NULL;
     char sidecar_path[FRAME_SIDECAR_PATH_CAPACITY];
     char sidecar[FRAME_SIDECAR_CAPACITY];
     char detail_buffer[48];
@@ -1219,15 +1360,28 @@ static int frame_main(const char *path, int argc, char **argv)
     vs_video_capability_info video;
     vs_advance_result last_result;
     vs_video_frame_info frame_info;
+    vs_input_event events[FRAME_INPUT_MAX_EVENTS];
+    uint32_t buttons[FRAME_INPUT_MAX_EVENTS];
     uint64_t ticks = FRAME_DEFAULT_TICKS;
     uint64_t consumed_ticks = 0;
     uint64_t observed_tick = 0;
+    uint64_t input_start = 0;
+    uint64_t input_step = 0;
+    uint64_t wav_frames = 0;
+    size_t button_count = 0;
+    size_t event_count = 0;
     uint32_t profile_id = UINT32_C(7);
     const char *out_path = NULL;
+    const char *wav_path = NULL;
+    const char *buttons_text = NULL;
     const char *detail = NULL;
     int saw_profile = 0;
     int saw_ticks = 0;
     int saw_out = 0;
+    int saw_wav = 0;
+    int saw_input_start = 0;
+    int saw_input_step = 0;
+    int saw_buttons = 0;
     int have_frame = 0;
     int sidecar_length;
     int index;
@@ -1242,7 +1396,7 @@ static int frame_main(const char *path, int argc, char **argv)
             uint64_t parsed;
             if (saw_profile != 0 || index + 1 >= argc ||
                 !parse_unsigned(argv[index + 1], UINT32_MAX, &parsed) ||
-                (parsed != 6U && parsed != 7U)) {
+                (parsed != 5U && parsed != 6U && parsed != 7U)) {
                 frame_usage();
                 return 2;
             }
@@ -1252,7 +1406,7 @@ static int frame_main(const char *path, int argc, char **argv)
         } else if (strcmp(argv[index], "--ticks") == 0) {
             uint64_t parsed;
             if (saw_ticks != 0 || index + 1 >= argc ||
-                !parse_unsigned(argv[index + 1], FRAME_MAX_TICKS, &parsed)) {
+                !parse_unsigned(argv[index + 1], FRAME_WAV_MAX_TICKS, &parsed)) {
                 frame_usage();
                 return 2;
             }
@@ -1267,20 +1421,93 @@ static int frame_main(const char *path, int argc, char **argv)
             out_path = argv[index + 1];
             saw_out = 1;
             ++index;
+        } else if (strcmp(argv[index], "--wav") == 0) {
+            if (saw_wav != 0 || index + 1 >= argc || argv[index + 1][0] == '\0') {
+                frame_usage();
+                return 2;
+            }
+            wav_path = argv[index + 1];
+            saw_wav = 1;
+            ++index;
+        } else if (strcmp(argv[index], "--input-start") == 0) {
+            uint64_t parsed;
+            if (saw_input_start != 0 || index + 1 >= argc ||
+                !parse_unsigned(argv[index + 1], FRAME_WAV_MAX_TICKS, &parsed)) {
+                frame_usage();
+                return 2;
+            }
+            input_start = parsed;
+            saw_input_start = 1;
+            ++index;
+        } else if (strcmp(argv[index], "--input-step") == 0) {
+            uint64_t parsed;
+            if (saw_input_step != 0 || index + 1 >= argc ||
+                !parse_unsigned(argv[index + 1], FRAME_WAV_MAX_TICKS, &parsed)) {
+                frame_usage();
+                return 2;
+            }
+            input_step = parsed;
+            saw_input_step = 1;
+            ++index;
+        } else if (strcmp(argv[index], "--buttons") == 0) {
+            if (saw_buttons != 0 || index + 1 >= argc || argv[index + 1][0] == '\0') {
+                frame_usage();
+                return 2;
+            }
+            buttons_text = argv[index + 1];
+            saw_buttons = 1;
+            ++index;
         } else {
             frame_usage();
             return 2;
         }
     }
-    if (saw_out == 0) {
+    if (saw_out == 0 && saw_wav == 0) {
         frame_usage();
         return 2;
     }
-    sidecar_length = snprintf(sidecar_path, sizeof sidecar_path, "%s.json", out_path);
-    if (sidecar_length < 0 || (size_t)sidecar_length >= sizeof sidecar_path) {
-        (void)fprintf(stderr, "virtuasaturn-headless: frame sidecar path is too long\n");
-        (void)printf("{\"status\":\"fail\",\"detail\":\"path_too_long\"}\n");
-        return 1;
+    if (saw_wav != 0 && profile_id != 5U) {
+        (void)fprintf(stderr, "virtuasaturn-headless: --wav requires --profile 5\n");
+        frame_usage();
+        return 2;
+    }
+    if (profile_id == 5U) {
+        if (ticks > FRAME_WAV_MAX_TICKS) {
+            frame_usage();
+            return 2;
+        }
+    } else if (ticks > FRAME_MAX_TICKS) {
+        frame_usage();
+        return 2;
+    }
+    if ((saw_input_start != 0 || saw_input_step != 0 || saw_buttons != 0) &&
+        profile_id != 5U) {
+        (void)fprintf(stderr, "virtuasaturn-headless: input flags require --profile 5\n");
+        frame_usage();
+        return 2;
+    }
+    if (input_step != 0) {
+        if (buttons_text == NULL ||
+            !frame_parse_buttons(buttons_text, buttons, FRAME_INPUT_MAX_EVENTS, &button_count)) {
+            frame_usage();
+            return 2;
+        }
+        event_count = button_count;
+        for (index = 0; index < (int)event_count; ++index) {
+            events[index].timestamp = input_start + (uint64_t)index * input_step;
+            events[index].buttons = buttons[index];
+        }
+    } else if (saw_input_start != 0 || saw_buttons != 0) {
+        frame_usage();
+        return 2;
+    }
+    if (saw_out != 0) {
+        sidecar_length = snprintf(sidecar_path, sizeof sidecar_path, "%s.json", out_path);
+        if (sidecar_length < 0 || (size_t)sidecar_length >= sizeof sidecar_path) {
+            (void)fprintf(stderr, "virtuasaturn-headless: frame sidecar path is too long\n");
+            (void)printf("{\"status\":\"fail\",\"detail\":\"path_too_long\"}\n");
+            return 1;
+        }
     }
 
     if (!read_bounded_regular_image(path, image, VS_DIRECT_LOAD_IMAGE_CAPACITY, &image_size)) {
@@ -1319,44 +1546,160 @@ static int frame_main(const char *path, int argc, char **argv)
         goto cleanup;
     }
 
-    while (consumed_ticks < ticks && have_frame == 0) {
-        const uint64_t remaining = ticks - consumed_ticks;
-        const uint64_t request = remaining < VS_DIRECT_LOAD_TICKS_PER_CALL ?
-            remaining : VS_DIRECT_LOAD_TICKS_PER_CALL;
-        vs_status copy_status;
+    if (profile_id == 5U) {
+        /* The profile-5 path advances the whole bounded budget and drains the
+         * audio FIFO after every advance; the first published frame is copied
+         * only when a PPM was requested. */
+        if (saw_wav != 0) {
+            wav_pcm = (uint8_t *)malloc(FRAME_WAV_DATA_CAPACITY);
+            if (wav_pcm == NULL) {
+                detail = "wav_buffer";
+                goto cleanup;
+            }
+        }
+        if (event_count > 0) {
+            status = vs_instance_schedule_input(instance, events, event_count);
+            if (status != VS_OK) {
+                (void)snprintf(detail_buffer, sizeof detail_buffer, "input_status_%d", (int)status);
+                detail = detail_buffer;
+                (void)fail("schedule frame input", status);
+                goto cleanup;
+            }
+        }
+        while (consumed_ticks < ticks) {
+            const uint64_t remaining = ticks - consumed_ticks;
+            const uint64_t request = remaining < VS_DIRECT_LOAD_TICKS_PER_CALL ?
+                remaining : VS_DIRECT_LOAD_TICKS_PER_CALL;
 
-        status = vs_instance_advance(instance, request, &last_result);
-        if (status != VS_OK) {
-            (void)snprintf(detail_buffer, sizeof detail_buffer, "advance_status_%d", (int)status);
-            detail = detail_buffer;
-            (void)fail("advance frame guest", status);
+            status = vs_instance_advance(instance, request, &last_result);
+            if (status != VS_OK) {
+                (void)snprintf(detail_buffer, sizeof detail_buffer, "advance_status_%d", (int)status);
+                detail = detail_buffer;
+                (void)fail("advance frame guest", status);
+                goto cleanup;
+            }
+            consumed_ticks += last_result.consumed_ticks;
+            if (last_result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT) {
+                (void)fprintf(stderr,
+                              "virtuasaturn-headless: frame guest fault kind=%s pc=%08x tick=%" PRIu64 "\n",
+                              fault_kind_name(last_result.fault_kind),
+                              (unsigned)last_result.fault_pc,
+                              last_result.total_ticks);
+                detail = "guest_fault";
+                goto cleanup;
+            }
+            if (last_result.consumed_ticks == 0) {
+                detail = "no_progress";
+                goto cleanup;
+            }
+            if (saw_out != 0 && have_frame == 0) {
+                const vs_status copy_status =
+                    vs_instance_copy_video_frame(instance, rgb555, sizeof rgb555, &frame_info);
+                if (copy_status == VS_OK) {
+                    observed_tick = last_result.total_ticks;
+                    have_frame = 1;
+                } else if (copy_status != VS_NOT_READY) {
+                    (void)snprintf(detail_buffer, sizeof detail_buffer, "copy_status_%d", (int)copy_status);
+                    detail = detail_buffer;
+                    (void)fail("copy frame", copy_status);
+                    goto cleanup;
+                }
+            }
+            for (;;) {
+                int16_t drain[FRAME_WAV_DRAIN_FRAMES * 2U];
+                vs_audio_read_info audio_info;
+
+                status = vs_instance_audio_read(instance, drain, FRAME_WAV_DRAIN_FRAMES, &audio_info);
+                if (status != VS_OK) {
+                    (void)snprintf(detail_buffer, sizeof detail_buffer, "audio_status_%d", (int)status);
+                    detail = detail_buffer;
+                    (void)fail("drain frame audio", status);
+                    goto cleanup;
+                }
+                if (audio_info.frames == 0) {
+                    break;
+                }
+                if (audio_info.frames > FRAME_WAV_DRAIN_FRAMES) {
+                    detail = "audio_overrun";
+                    goto cleanup;
+                }
+                if (saw_wav != 0) {
+                    if (wav_frames + audio_info.frames > (uint64_t)FRAME_WAV_MAX_FRAMES) {
+                        detail = "wav_limit";
+                        goto cleanup;
+                    }
+                    memcpy(wav_pcm + (size_t)wav_frames * 4U, drain,
+                           (size_t)audio_info.frames * 4U);
+                }
+                wav_frames += audio_info.frames;
+                if (audio_info.frames < FRAME_WAV_DRAIN_FRAMES) {
+                    break;
+                }
+            }
+        }
+        if (saw_wav != 0 && !write_frame_wav(wav_path, wav_pcm,
+                                             (size_t)wav_frames * 4U)) {
+            detail = "wav_write";
             goto cleanup;
         }
-        consumed_ticks += last_result.consumed_ticks;
-        if (last_result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT) {
-            (void)fprintf(stderr,
-                          "virtuasaturn-headless: frame guest fault kind=%s pc=%08x tick=%" PRIu64 "\n",
-                          fault_kind_name(last_result.fault_kind),
-                          (unsigned)last_result.fault_pc,
-                          last_result.total_ticks);
-            detail = "guest_fault";
-            goto cleanup;
+        if (saw_out == 0) {
+            if (instance != NULL) {
+                status = vs_instance_destroy(&instance);
+                if (status != VS_OK) {
+                    detail = "destroy";
+                    (void)fail("destroy frame instance", status);
+                    goto cleanup;
+                }
+            }
+            (void)printf("{\"status\":\"pass\",\"profile\":%u,\"ticks\":%" PRIu64
+                         ",\"frames\":%" PRIu64 ",\"wav_bytes\":%" PRIu64
+                         ",\"rate\":%u,\"channels\":%u,\"bits\":%u,\"presentation_only\":true}\n",
+                         (unsigned)profile_id, consumed_ticks, wav_frames,
+                         saw_wav != 0 ? wav_frames * UINT64_C(4) : UINT64_C(0),
+                         (unsigned)FRAME_WAV_RATE, (unsigned)FRAME_WAV_CHANNELS,
+                         (unsigned)FRAME_WAV_BITS);
+            return fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
         }
-        copy_status = vs_instance_copy_video_frame(instance, rgb555, sizeof rgb555, &frame_info);
-        if (copy_status == VS_OK) {
-            observed_tick = last_result.total_ticks;
-            have_frame = 1;
-            break;
-        }
-        if (copy_status != VS_NOT_READY) {
-            (void)snprintf(detail_buffer, sizeof detail_buffer, "copy_status_%d", (int)copy_status);
-            detail = detail_buffer;
-            (void)fail("copy frame", copy_status);
-            goto cleanup;
-        }
-        if (last_result.consumed_ticks == 0) {
-            detail = "no_progress";
-            goto cleanup;
+    } else {
+        while (consumed_ticks < ticks && have_frame == 0) {
+            const uint64_t remaining = ticks - consumed_ticks;
+            const uint64_t request = remaining < VS_DIRECT_LOAD_TICKS_PER_CALL ?
+                remaining : VS_DIRECT_LOAD_TICKS_PER_CALL;
+            vs_status copy_status;
+
+            status = vs_instance_advance(instance, request, &last_result);
+            if (status != VS_OK) {
+                (void)snprintf(detail_buffer, sizeof detail_buffer, "advance_status_%d", (int)status);
+                detail = detail_buffer;
+                (void)fail("advance frame guest", status);
+                goto cleanup;
+            }
+            consumed_ticks += last_result.consumed_ticks;
+            if (last_result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT) {
+                (void)fprintf(stderr,
+                              "virtuasaturn-headless: frame guest fault kind=%s pc=%08x tick=%" PRIu64 "\n",
+                              fault_kind_name(last_result.fault_kind),
+                              (unsigned)last_result.fault_pc,
+                              last_result.total_ticks);
+                detail = "guest_fault";
+                goto cleanup;
+            }
+            copy_status = vs_instance_copy_video_frame(instance, rgb555, sizeof rgb555, &frame_info);
+            if (copy_status == VS_OK) {
+                observed_tick = last_result.total_ticks;
+                have_frame = 1;
+                break;
+            }
+            if (copy_status != VS_NOT_READY) {
+                (void)snprintf(detail_buffer, sizeof detail_buffer, "copy_status_%d", (int)copy_status);
+                detail = detail_buffer;
+                (void)fail("copy frame", copy_status);
+                goto cleanup;
+            }
+            if (last_result.consumed_ticks == 0) {
+                detail = "no_progress";
+                goto cleanup;
+            }
         }
     }
     if (have_frame == 0) {
@@ -1398,28 +1741,50 @@ static int frame_main(const char *path, int argc, char **argv)
             goto cleanup;
         }
     }
-    (void)printf("{\"status\":\"pass\",\"profile\":%u,\"tick\":%" PRIu64 ",\"frame_id\":%" PRIu64
-                 ",\"width\":%u,\"height\":%u,\"stride\":%u,\"format\":\"P6\","
-                 "\"pixel_payload_bytes\":%zu,\"total_bytes\":%zu,\"out\":",
-                 (unsigned)profile_id, observed_tick, frame_info.frame_id,
-                 (unsigned)frame_info.width, (unsigned)frame_info.height,
-                 (unsigned)frame_info.row_stride_bytes,
-                 FRAME_PIXEL_PAYLOAD_BYTES, FRAME_PPM_TOTAL_BYTES);
-    print_json_string(out_path);
-    (void)fputs(",\"sidecar\":", stdout);
-    print_json_string(sidecar_path);
-    (void)fputs("}\n", stdout);
+    if (profile_id == 5U) {
+        (void)printf("{\"status\":\"pass\",\"profile\":%u,\"ticks\":%" PRIu64
+                     ",\"frames\":%" PRIu64 ",\"wav_bytes\":%" PRIu64
+                     ",\"rate\":%u,\"channels\":%u,\"bits\":%u,\"presentation_only\":true,\"out\":",
+                     (unsigned)profile_id, consumed_ticks, wav_frames,
+                     saw_wav != 0 ? wav_frames * UINT64_C(4) : UINT64_C(0),
+                     (unsigned)FRAME_WAV_RATE, (unsigned)FRAME_WAV_CHANNELS,
+                     (unsigned)FRAME_WAV_BITS);
+        print_json_string(out_path);
+        (void)fputs(",\"sidecar\":", stdout);
+        print_json_string(sidecar_path);
+        (void)fputs("}\n", stdout);
+    } else {
+        (void)printf("{\"status\":\"pass\",\"profile\":%u,\"tick\":%" PRIu64 ",\"frame_id\":%" PRIu64
+                     ",\"width\":%u,\"height\":%u,\"stride\":%u,\"format\":\"P6\","
+                     "\"pixel_payload_bytes\":%zu,\"total_bytes\":%zu,\"out\":",
+                     (unsigned)profile_id, observed_tick, frame_info.frame_id,
+                     (unsigned)frame_info.width, (unsigned)frame_info.height,
+                     (unsigned)frame_info.row_stride_bytes,
+                     FRAME_PIXEL_PAYLOAD_BYTES, FRAME_PPM_TOTAL_BYTES);
+        print_json_string(out_path);
+        (void)fputs(",\"sidecar\":", stdout);
+        print_json_string(sidecar_path);
+        (void)fputs("}\n", stdout);
+    }
     return fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
 
 cleanup:
     if (instance != NULL) {
         (void)vs_instance_destroy(&instance);
     }
+    free(wav_pcm);
     (void)printf("{\"status\":\"fail\",\"detail\":");
     print_json_string(detail != NULL ? detail : "internal");
     (void)fputs("}\n", stdout);
-    (void)remove(out_path);
-    (void)remove(sidecar_path);
+    if (out_path != NULL) {
+        (void)remove(out_path);
+    }
+    if (saw_out != 0) {
+        (void)remove(sidecar_path);
+    }
+    if (wav_path != NULL) {
+        (void)remove(wav_path);
+    }
     return 1;
 }
 
@@ -1438,7 +1803,7 @@ int main(int argc, char **argv)
         return frame_main(argv[2], argc - 3, argv + 3);
     }
     if (argc < 3 || strcmp(argv[1], "--diagnostic") != 0) {
-        (void)fprintf(stderr, "usage: virtuasaturn-headless [--diagnostic IMAGE [--budget 0..128] [--expect-override ADDRESS VALUE] | --interaction IMAGE | --tracer IMAGE [--budget 0..4096] [--chunk 1..4096] [--expect-override ADDRESS VALUE] | --frame IMAGE [--profile 6|7] [--ticks 0..2097152 for profile 6/7; profile 5 uses 0..8388608] --out PPM]\n");
+        (void)fprintf(stderr, "usage: virtuasaturn-headless [--diagnostic IMAGE [--budget 0..128] [--expect-override ADDRESS VALUE] | --interaction IMAGE | --tracer IMAGE [--budget 0..4096] [--chunk 1..4096] [--expect-override ADDRESS VALUE] | --frame IMAGE [--profile 5|6|7] [--ticks 0..2097152 for profiles 6/7; 0..8388608 for profile 5] (--out PPM and/or --wav WAV; --wav requires profile 5) [--input-start N] [--input-step N] [--buttons a,b,c]]\n");
         return 2;
     }
     return diagnostic_main(argv[2], argc - 3, argv + 3);
