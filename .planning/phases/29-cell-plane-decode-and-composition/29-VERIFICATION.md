@@ -22,7 +22,7 @@ covered_files:
   - tests/qualification_evidence_contract.py
   - tests/tile_plane_contract.c
   - tests/tile_profile_cram_contract.c
-covered_digest: "v4:sha256:41ee679e70afa65e20097c772bcfff87ec89cb88f976ed85b178ca79f15ec93c"
+covered_digest: "v4:sha256:5c538d0d7bb169d832fcb326b0148489d73981b49031edcb34dec48160f761f3"
 ---
 
 # Phase 29: Cell plane decode and composition Verification Report

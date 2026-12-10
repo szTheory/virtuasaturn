@@ -4,7 +4,7 @@ verified: 2026-12-09T19:05:00Z
 status: passed
 score: 7/7 must-haves verified
 covered_files: [".planning/phases/28-boundary-research-gate-and-cram-seam/28-01-PLAN.md", ".planning/phases/28-boundary-research-gate-and-cram-seam/28-01-SUMMARY.md", ".planning/phases/28-boundary-research-gate-and-cram-seam/28-02-PLAN.md", ".planning/phases/28-boundary-research-gate-and-cram-seam/28-02-SUMMARY.md", "CMakeLists.txt", "README.md", "docs/qualification.md", "docs/tile-profile.md", "include/virtuasaturn/core.h", "scripts/check.py", "src/core.c", "src/headless.c", "src/vdp2.c", "src/vdp2.h", "tests/installed_consumer.py", "tests/profile6_contract.c", "tests/qualification_evidence_contract.py", "tests/tile_profile_cram_contract.c"]
-covered_digest: "v4:sha256:b1b0c89b5b726987497e0396a50d5db07cfd03af703493ccee98d7259583b910"
+covered_digest: "v4:sha256:6a5dfd29c2a44eda010388d5b608e10e7c665930fbecf9e9919c227d9fe84b50"
 behavior_unverified: 0
 overrides_applied: 0
 ---

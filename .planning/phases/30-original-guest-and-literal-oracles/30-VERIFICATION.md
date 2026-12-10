@@ -24,7 +24,7 @@ covered_files:
   - "tests/original_tile_game_runner.py"
   - "tests/qualification_evidence_contract.py"
   - "tests/tile_oracle_self_check.py"
-covered_digest: "v4:sha256:b5ebb58c891e49efec7f8fdcdf8298eee96bb56514c1e7fd08b5324d41162d5c"
+covered_digest: "v4:sha256:11f90aca48e874140c024fcd3daa2109a8366c309f54759edc1dd3a31a7e3e55"
 behavior_unverified: 0
 overrides_applied: 0
 ---
