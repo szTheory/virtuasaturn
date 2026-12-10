@@ -783,6 +783,11 @@ if(BUILD_TESTING)
     set_tests_properties(tile_profile_cram_contract PROPERTIES TIMEOUT 10
         PASS_REGULAR_EXPRESSION "tile_profile_cram_contract: PASS")
 
+    # Phase 34 profile-8 indexed-sprite query contract. Build target only in this
+    # plan; Plan 34-02 registers the CTest and updates the headless count.
+    add_executable(sprite_profile_contract tests/sprite_profile_contract.c)
+    target_link_libraries(sprite_profile_contract PRIVATE virtuasaturn)
+
     # Phase 29 profile-7 tile-plane contract (register admission, pure decode,
     # composition). No UNIX or virtuasaturn-sh2-run guard.
     add_executable(tile_plane_contract tests/tile_plane_contract.c)

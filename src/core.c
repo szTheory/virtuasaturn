@@ -943,6 +943,49 @@ vs_status vs_vdp2_tile_profile_get(vs_profile_id profile_id, vs_vdp2_tile_profil
     return VS_OK;
 }
 
+/* Profile 8 indexed-sprite capability: the pinned contract frozen in 34-GATE.md
+ * and recorded in 34-RESEARCH.md. The drawing surface holds raw 16-bit
+ * colour-bank words decoded through CRAM; hardware timing is unavailable. */
+vs_status vs_vdp1_sprite_profile_get(vs_profile_id profile_id,
+                                     vs_vdp1_sprite_profile_info *out_info)
+{
+    if (out_info == NULL) return VS_INVALID_ARGUMENT;
+    if (profile_id != VS_PROFILE_DIRECT_LOAD_SH2_INDEXED) return VS_UNSUPPORTED;
+    *out_info = (vs_vdp1_sprite_profile_info){
+        .indexed_mode_available = 1,
+        .color_mode = 0,
+        .bits_per_pixel = 4,
+        .colors = 16,
+        .palette_bits = 7,
+        .code_bits = 4,
+        .transparent_code = 0,
+        .end_code = 0x0f,
+        .cram_entries = 2048,
+        .surface_encoding = VS_VDP1_SURFACE_INDEXED_BANK_WORD,
+        .cram_write_policy = VS_VDP1_CRAM_LIVE,
+        .raster_sample_policy = VS_VDP1_SAMPLE_TILE_LATCHED_BITMAP_LIVE,
+        .priority_tie_policy = VS_VDP1_TIE_SPRITE_OVER_NBG0,
+        .priority_min = 0,
+        .priority_max = 7,
+        .priority_transparent = 0,
+        .ecd_available = 1,
+        .spd_available = 0,
+        .cmdmod_mode0 = 1,
+        .cmdcolr_palette_bits = 7,
+        .cmdcolr_low_bits_zero = 1,
+        .unavailable_features = VS_VDP1_SPRITE_UNAVAILABLE_PER_SPRITE_PRIORITY |
+                                VS_VDP1_SPRITE_UNAVAILABLE_8BPP |
+                                VS_VDP1_SPRITE_UNAVAILABLE_MIXED_MODE |
+                                VS_VDP1_SPRITE_UNAVAILABLE_CLIPPING |
+                                VS_VDP1_SPRITE_UNAVAILABLE_PRIORITY_COMPARATOR |
+                                VS_VDP1_SPRITE_UNAVAILABLE_COMMAND_LIST |
+                                VS_VDP1_SPRITE_UNAVAILABLE_HARDWARE_TIMING,
+        .hardware_timing_qualified = 0,
+        .time_model_version = VS_TIME_MODEL_VERSION
+    };
+    return VS_OK;
+}
+
 /* The all-or-nothing drain writes every pending frame, so a full FIFO must fit
  * one read call; the overlap check below is sized by that FIFO bound. */
 _Static_assert(VS_AUDIO_FIFO_FRAMES <= VS_AUDIO_READ_FRAMES_PER_CALL,

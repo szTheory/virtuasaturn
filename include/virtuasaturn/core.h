@@ -70,6 +70,17 @@
 #define VS_VDP2_TILE_UNAVAILABLE_RENDER UINT32_C(0x0001)
 #define VS_VDP2_TILE_UNAVAILABLE_HARDWARE_TIMING UINT32_C(0x1000)
 
+/* Profile-8 indexed-sprite features the model does not provide
+ * (unavailable_features bits). Low bits name missing features; hardware timing
+ * sits on the high bit, matching the audio and tile mask convention. */
+#define VS_VDP1_SPRITE_UNAVAILABLE_PER_SPRITE_PRIORITY UINT32_C(0x0001)
+#define VS_VDP1_SPRITE_UNAVAILABLE_8BPP UINT32_C(0x0002)
+#define VS_VDP1_SPRITE_UNAVAILABLE_MIXED_MODE UINT32_C(0x0004)
+#define VS_VDP1_SPRITE_UNAVAILABLE_CLIPPING UINT32_C(0x0008)
+#define VS_VDP1_SPRITE_UNAVAILABLE_PRIORITY_COMPARATOR UINT32_C(0x0010)
+#define VS_VDP1_SPRITE_UNAVAILABLE_COMMAND_LIST UINT32_C(0x0020)
+#define VS_VDP1_SPRITE_UNAVAILABLE_HARDWARE_TIMING UINT32_C(0x1000)
+
 /* These diagnostic limits are model bounds, not Saturn memory or timing specs. */
 
 /*
@@ -215,7 +226,10 @@ typedef enum {
     /* Provisional: built on profile 6 (graphics, no audio, modeled interrupts);
      * adds the colour-RAM and tile capability seam; hardware timing unavailable
      * and the hardware unqualified. */
-    VS_PROFILE_DIRECT_LOAD_SH2_TILE = 7
+    VS_PROFILE_DIRECT_LOAD_SH2_TILE = 7,
+    /* Provisional: built on profile 7; adds 4bpp indexed colour-bank sprites.
+     * Hardware timing is unavailable and the hardware is unqualified. */
+    VS_PROFILE_DIRECT_LOAD_SH2_INDEXED = 8
 } vs_profile_id;
 
 typedef enum { VS_GRAPHICS_STAGE_BASELINE = 0, VS_GRAPHICS_STAGE_DRAWING = 1,
@@ -421,6 +435,58 @@ typedef struct {
 /* Profile 7 only: the required pointer precedes the profile check and output is
  * unchanged on refusal. */
 vs_status vs_vdp2_tile_profile_get(vs_profile_id profile_id, vs_vdp2_tile_profile_info *out_info);
+
+/* Profile-8 indexed-sprite contract pinned by the frozen gate record
+ * (34-GATE.md) and 34-RESEARCH.md. The drawing surface holds raw 16-bit
+ * colour-bank words; composition decodes them through CRAM to RGB555. */
+typedef enum {
+    VS_VDP1_SURFACE_RGB555 = 0,
+    VS_VDP1_SURFACE_INDEXED_BANK_WORD = 1
+} vs_vdp1_surface_encoding;
+
+typedef enum {
+    VS_VDP1_CRAM_LIVE = 0
+} vs_vdp1_cram_write_policy;
+
+typedef enum {
+    VS_VDP1_SAMPLE_TILE_LATCHED_BITMAP_LIVE = 0
+} vs_vdp1_raster_sample_policy;
+
+typedef enum {
+    VS_VDP1_TIE_SPRITE_OVER_NBG0 = 0
+} vs_vdp1_priority_tie_policy;
+
+typedef struct {
+    uint32_t indexed_mode_available;     /* 1 */
+    uint32_t color_mode;                 /* 0 = 16-colour colour bank */
+    uint32_t bits_per_pixel;             /* 4 */
+    uint32_t colors;                     /* 16 */
+    uint32_t palette_bits;               /* 7 */
+    uint32_t code_bits;                  /* 4 */
+    uint32_t transparent_code;           /* 0 */
+    uint32_t end_code;                   /* 0x0F */
+    uint32_t cram_entries;               /* 2048 */
+    vs_vdp1_surface_encoding surface_encoding;       /* INDEXED_BANK_WORD */
+    vs_vdp1_cram_write_policy cram_write_policy;     /* LIVE */
+    vs_vdp1_raster_sample_policy raster_sample_policy; /* TILE_LATCHED_BITMAP_LIVE */
+    vs_vdp1_priority_tie_policy priority_tie_policy; /* SPRITE_OVER_NBG0 */
+    uint32_t priority_min;               /* 0 */
+    uint32_t priority_max;               /* 7 */
+    uint32_t priority_transparent;       /* 0 */
+    uint32_t ecd_available;              /* 1 */
+    uint32_t spd_available;              /* 0 */
+    uint32_t cmdmod_mode0;               /* 1 */
+    uint32_t cmdcolr_palette_bits;       /* 7 */
+    uint32_t cmdcolr_low_bits_zero;      /* 1 */
+    uint32_t unavailable_features;       /* see VS_VDP1_SPRITE_UNAVAILABLE_* */
+    uint32_t hardware_timing_qualified;  /* 0 */
+    uint32_t time_model_version;         /* VS_TIME_MODEL_VERSION */
+} vs_vdp1_sprite_profile_info;
+
+/* Profile 8 only: the required pointer precedes the profile check and output is
+ * unchanged on refusal. */
+vs_status vs_vdp1_sprite_profile_get(vs_profile_id profile_id,
+                                     vs_vdp1_sprite_profile_info *out_info);
 
 typedef struct {
     uint64_t reset_generation;
