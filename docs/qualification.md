@@ -2437,7 +2437,8 @@ non-canonical.
   `VS_LIMIT_EXCEEDED` (4) for a one-byte-short capacity and rejects a
   215,039-byte payload, and `missing-frame` requires `VS_NOT_READY` (6) before
   any advance. Each control exits 1 with its typed detail. A zero tick budget
-  exits 1 with `frame_unavailable` and leaves no PPM or sidecar.
+  with `--out` exits 1 with `frame_unavailable` and leaves no PPM or sidecar; a
+  `--wav`-only zero-tick run writes an empty 44-byte bounded header and exits 0.
 - Claim: the artifact is presentation, not correctness. It is build-local, is
   not installed or committed, and makes no release claim. The sidecar records
   `presentation_only=true` and `release_claim=false`, and the harness requires

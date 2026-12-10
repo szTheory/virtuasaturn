@@ -207,6 +207,17 @@ def run_all(args):
         require(not zero_path.exists() and
                 not Path(str(zero_path) + ".json").exists(), "zero_artifacts")
 
+        # A --wav-only zero-tick run writes an empty bounded header and exits 0;
+        # it makes no frame claim (see 33-PRESENTATION.md).
+        zero_wav = temporary / "zero.wav"
+        zero_wav_record = run_record([args.runner, "--frame", str(args.audio_fixture),
+                                      "--profile", "5", "--ticks", "0",
+                                      "--wav", str(zero_wav)])
+        require(zero_wav_record["status"] == "pass" and
+                zero_wav_record["frames"] == 0 and
+                zero_wav_record["wav_bytes"] == 0, "zero_wav_record")
+        require(zero_wav.stat().st_size == 44, "zero_wav_header")
+
         # A failed run must not delete a pre-existing file it never wrote.
         previous = temporary / "previous.ppm"
         previous.write_bytes(b"previous-artifact")

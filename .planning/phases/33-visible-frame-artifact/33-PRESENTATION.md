@@ -59,7 +59,9 @@ build/headless/virtuasaturn-headless --frame IMAGE --profile 5 --ticks 5242880 \
   capacity and rejects a 215,039-byte payload (`truncated_frame`, exit 1).
 - `missing-frame`: requires `VS_NOT_READY` (6) for a copy before any advance
   (`missing_frame`, exit 1).
-- Zero tick budget: exits 1 with `frame_unavailable` and leaves no PPM or sidecar.
+- Zero tick budget with `--out`: exits 1 with `frame_unavailable` and leaves no
+  PPM or sidecar. A `--wav`-only run with zero ticks writes an empty 44-byte
+  bounded header and exits 0; it makes no frame claim.
 
 ## Non-claims
 
