@@ -860,9 +860,12 @@ static int check_priority_helper_truth_table(void)
     /* A transparent sprite never wins; a transparent NBG0 falls through. */
     CHECK(vs_vdp2_priority_sprite_wins(2U, 0, 1U, 1) == 0);
     CHECK(vs_vdp2_priority_sprite_wins(2U, 1, 1U, 0) == 1);
-    /* Priority 0 is transparent even when the raw opacity flag is set. */
+    /* Priority 0 is transparent even when the raw opacity flag is set. The
+     * both-zero case is the falsifiable control: without the sprite field-0
+     * guard a visible sprite would win the 0-vs-0 comparison. */
     CHECK(vs_vdp2_priority_sprite_wins(0U, 1, 1U, 1) == 0);
     CHECK(vs_vdp2_priority_sprite_wins(2U, 1, 0U, 1) == 1);
+    CHECK(vs_vdp2_priority_sprite_wins(0U, 1, 0U, 1) == 0);
     CHECK(vs_vdp2_priority_sprite_wins(2U, 0, 1U, 0) == 0);
     return 1;
 }
@@ -1525,6 +1528,44 @@ static int check_indexed_clip_vertical(void)
     return 1;
 }
 
+/* CMDYA=255 with an 8x2 sprite: source row 0 stores at the last in-surface row
+ * 255 and source row 1 (y=256) is clipped. This is the upper-y bound not covered
+ * by the negative-y and fully-clipped cases; the 16/8 read/write split pins it
+ * and a row-256 store would be an out-of-surface write. */
+static int check_indexed_clip_oversurface_y(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t source[4] = {0x1234U, 0x5671U, 0x1111U, 0x1111U};
+    static const uint32_t offsets[8] = {
+        255U * 512U + 0U, 255U * 512U + 1U, 255U * 512U + 2U, 255U * 512U + 3U,
+        255U * 512U + 4U, 255U * 512U + 5U, 255U * 512U + 6U, 255U * 512U + 7U
+    };
+    static uint16_t raw[8];
+    const clip_scene scene = {
+        0x0000U, 0x0102U, 0x0000U, 0x00FFU,
+        source, 4U, clip_cram_index, clip_cram_value, 7U
+    };
+    vs_video_frame_info info;
+    uint64_t reads = 0U, writes = 0U;
+
+    CHECK(run_indexed_clip_scene(&scene, offsets, 8U, raw, pixels, &info, &reads, &writes));
+    CHECK(info.frame_id == 1U);
+    CHECK(reads == 16U);
+    CHECK(writes == 8U);
+    /* Source row 0 stores at row 255; source row 1 (y=256) is skipped. */
+    CHECK(raw[0] == 0x0001U);
+    CHECK(raw[1] == 0x0002U);
+    CHECK(raw[2] == 0x0003U);
+    CHECK(raw[3] == 0x0004U);
+    CHECK(raw[4] == 0x0005U);
+    CHECK(raw[5] == 0x0006U);
+    CHECK(raw[6] == 0x0007U);
+    CHECK(raw[7] == 0x0001U);
+    /* Row 255 is outside the 224-row published crop. */
+    CHECK(frame_word(pixels, 0U, 0U, 0x0000U));
+    return 1;
+}
+
 /* Profiles 1-7 keep the exact typed out-of-surface fault: the rectangle check
  * is non-indexed only, so profile 7 still faults at the first command record
  * and publishes no frame. */
@@ -1841,6 +1882,7 @@ int main(void)
         {"indexed_clip_negative", check_indexed_clip_negative},
         {"indexed_clip_oversurface", check_indexed_clip_oversurface},
         {"indexed_clip_vertical", check_indexed_clip_vertical},
+        {"indexed_clip_oversurface_y", check_indexed_clip_oversurface_y},
         {"profile7_clip_fault_preserved", check_profile7_clip_fault_preserved},
     };
     const size_t count = sizeof cases / sizeof cases[0];
