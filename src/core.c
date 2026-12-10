@@ -1477,7 +1477,9 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
     } else {
         failure = VS_GUEST_FAULT_GRAPHICS_TRANSITION;
         /* Profile 8's EWDR is a raw indexed word; the pinned transparent erase
-         * fill 0x0000 is the only admitted value. */
+         * fill 0x0000 is the only admitted value. The value check deliberately
+         * runs before the pending check: a nonzero EWDR reports a
+         * GRAPHICS_CONFIGURATION fault regardless of a pending job. */
         if (offset == 6 && is_indexed_profile(m->profile_id) && value != 0) {
             failure = VS_GUEST_FAULT_GRAPHICS_CONFIGURATION;
             goto refuse;
