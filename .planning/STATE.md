@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.7
 milestone_name: Indexed-colour sprites, priority, and a visible frame (In Progress)
-current_phase: 34
-current_phase_name: Research gate, profile 8 and 4bpp indexed draw
+current_phase: 35
+current_phase_name: Sprite-vs-background priority and clipping
 status: planning
-stopped_at: Phase 33 complete, ready to plan Phase 34
-last_updated: "2026-12-10T07:13:00.750Z"
+stopped_at: Phase 34 complete, ready to plan Phase 35
+last_updated: "2026-12-10T09:18:55.938Z"
 last_activity: 2026-12-10
-last_activity_desc: Phase 33 complete, transitioned to Phase 34
-state_head: a0a5c450470e09485a9109d68ecc616721a838d3
+last_activity_desc: Phase 34 complete, transitioned to Phase 35
+state_head: de8e91e527fce529e0b06b71bc755d80355c74a2
 progress:
   total_phases: 6
-  completed_phases: 2
-  total_plans: 5
-  completed_plans: 5
-  percent: 33
+  completed_phases: 3
+  total_plans: 8
+  completed_plans: 8
+  percent: 50
 ---
 
 # Project State
@@ -29,12 +29,12 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [ROADMAP.md](ROADMAP.md), [RE
 
 ## Current Position
 
-Phase: 34 of 6 (Research gate, profile 8 and 4bpp indexed draw)
+Phase: 35 of 6 (Sprite-vs-background priority and clipping)
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-10 — Phase 33 complete, transitioned to Phase 34
+Last activity: 2026-12-10 — Phase 34 complete, transitioned to Phase 35
 
-Progress: [███░░░░░░░] 33%
+Progress: [█████░░░░░] 50%
 
 ## Boundaries
 
@@ -48,17 +48,18 @@ Headless-only. Native/AppKit authority was declined 2026-12-09; `appkit_host.m` 
 - **Cross-project advice verified 2026-12-09:** five read-only lenses checked the owner-supplied advice. Adopted: visible artifact, fault stage/ring, harness self-tests, process brakes, LibFuturo fit refresh, time-unit versioning, replay, build hygiene. Rejected as stale/inapplicable: unmodified-program-in-week-one, state-format freeze, real-time target, branch/worktree advice, 300-line real-host cap. See [advice takeaways](wiki/cross-project-advice-2026-12.md).
 - **Phase 32 complete (2026-12-10):** BOUND-01..06 satisfied; 3/3 plans, 56-test headless gate, security 15/15 at ASVS L1, Nyquist 5/6 (BOUND-05 live bookkeeping ratio deferred to the milestone close). The v1.6 audit debt is closed per phase; the determinism replay/twin, lint, time units, fault ring, harness self-tests and process brakes are in place. The only test-internal bound change is the registry listing 60,000 -> 65,536. See [verification](phases/32-boundary-process-brakes-and-determinism-floor/32-VERIFICATION.md), [review](phases/32-boundary-process-brakes-and-determinism-floor/32-REVIEW.md) and [security](phases/32-boundary-process-brakes-and-determinism-floor/32-SECURITY.md).
 - **Phase 33 complete (2026-12-10):** OBS-01/02 satisfied; 2/2 plans, 57-test headless gate, security 5/5 at ASVS L1, Nyquist OBS-01/02 covered with two documented warnings. The build-tree `--frame` path writes a 215,055-byte P6 PPM (215,040 payload + 15-byte header) plus a sidecar and optional profile-5 WAV; the independent comparator re-runs the guest and compares the actual copied bytes; wrong-pixel, truncated, missing, zero-tick, alias and collision controls fail closed. Code review closed after the CR-01/CR-02 and WR-03 fixes. See [verification](phases/33-visible-frame-artifact/33-VERIFICATION.md), [review](phases/33-visible-frame-artifact/33-REVIEW.md) and [security](phases/33-visible-frame-artifact/33-SECURITY.md).
-- **Budget baseline:** headless gate 57 tests, 300 s deadline; installed copy 221,037 of 262,144 B (1,107 B slack against the 40,000 B guard); tracer builder 51,459 of 65,536 B; `build/` ~2.2 GB after the prune. No product bound is raised in v1.7.
+- **Phase 34 complete (2026-12-10):** SPR-01..06 satisfied; 3/3 plans, 58-test headless gate, security 9/9 at ASVS L1, Nyquist 6/6 with 24/24 mutants killed, review closed with 0 findings. Profile 8 (`direct-load-sh2-indexed-provisional`) inherits profile 7; the seven gate facts are frozen in `34-GATE.md`; 4bpp colour-bank sprites draw raw words through a live CRAM lookup, `CMDCOLR` admits palettes 0-127, opaque black is distinguishable via the internal tile marker, and profiles 1-7 are preserved except the deliberate profile-6 8->9 and count literal. See [verification](phases/34-research-gate-profile-8-and-4bpp-indexed-draw/34-VERIFICATION.md), [security](phases/34-research-gate-profile-8-and-4bpp-indexed-draw/34-SECURITY.md) and [validation](phases/34-research-gate-profile-8-and-4bpp-indexed-draw/34-VALIDATION.md).
+- **Budget baseline:** headless gate 58 tests, 300 s deadline; installed copy 221,037 of 262,144 B (1,107 B slack against the 40,000 B guard); tracer builder 51,459 of 65,536 B; `build/` ~2.2 GB after the prune. No product bound is raised in v1.7.
 - **Process brakes adopted:** this STATE is now a short digest; the prior body is archived in [state archive](milestones/state-archive-2026-12.md). Planning prose must leave `covered_digest`; retries use a diagnosis-bounded stop, not numeric quotas; gate records should carry an opaque run ID.
 
 ## Next Action
 
-Run `/gsd-discuss-phase 34` or `/gsd-plan-phase 34` to start Phase 34 (research gate, profile 8 and 4bpp indexed draw). Phases 32 and 33 are complete; the v1.7 roadmap (Phases 32-37) is approved.
+Run `/gsd-discuss-phase 35` or `/gsd-plan-phase 35` to start Phase 35 (sprite-vs-background priority and clipping). Phases 32-34 are complete; the v1.7 roadmap (Phases 32-37) is approved.
 
 ## Session Continuity
 
 **Last session:** 2026-12-10
-**Stopped at:** Phase 33 complete, ready to plan Phase 34
+**Stopped at:** Phase 34 complete, ready to plan Phase 35
 **Resume file:** None
 
 ## Deferred Items
@@ -76,4 +77,4 @@ None.
 
 ## Operator Next Steps
 
-- Start Phase 34 with `/gsd-discuss-phase 34` or `/gsd-plan-phase 34`.
+- Start Phase 35 with `/gsd-discuss-phase 35` or `/gsd-plan-phase 35`.
