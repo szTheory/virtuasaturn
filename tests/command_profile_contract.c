@@ -445,6 +445,20 @@ static int check_end_jp_rejected(void)
     CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
 }
 
+/* Only exactly 0x8000 with a zero payload terminates: an END record with one
+ * nonzero payload word is a command fault. */
+static int check_end_payload_rejected(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;
+    gp=0;
+    sprite9(0,0x8000,0x0001,0x40,0x0101);   /* END bit plus nonzero CMDLINK payload */
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_COMMAND);
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
 /* A skip record validates only CMDCTRL; a nonzero low CMD (0x4001) faults. */
 static int check_skip_cmd_rejected(void)
 {
@@ -526,6 +540,27 @@ static int check_profile8_cap_preservation(void)
     CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
 }
 
+/* A profile-9 non-FETCH category cap keeps the generic graphics limit: three
+ * 256x255 indexed sprites drive the source-read count to 131,072, and the next
+ * READ raises GRAPHICS_LIMIT rather than LIST_EXHAUSTED. */
+static int check_non_fetch_cap(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;vs_fault_history h;
+    gp=0;
+    sprite9(0,0x0000,0x0000,0x40,0x20FF);   /* 256x255 = 65,280 pixels each */
+    sprite9(1,0x0000,0x0000,0x40,0x20FF);
+    sprite9(2,0x0000,0x0000,0x40,0x20FF);
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_LIMIT);
+    CHECK(r.fault_address==0x05c00300 && r.fault_pc_valid==0 && r.fault_address_valid==1);
+    CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.source_reads==131072);
+    CHECK(vs_instance_fault_history_get(m,&h)==VS_OK && h.count==1 &&
+          h.events[0].stage==VS_FAULT_STAGE_GRAPHICS);
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
 typedef struct { const char *name; int (*run)(void); } check_case;
 
 int main(void)
@@ -542,9 +577,11 @@ int main(void)
         {"skip_assign", check_skip_assign},
         {"jump_next_ignores_link", check_jump_next_ignores_link},
         {"end_jp_rejected", check_end_jp_rejected},
+        {"end_payload_rejected", check_end_payload_rejected},
         {"skip_cmd_rejected", check_skip_cmd_rejected},
         {"profile8_preservation", check_profile8_preservation},
         {"list_exhausted", check_list_exhausted},
+        {"non_fetch_cap", check_non_fetch_cap},
         {"profile8_cap_preservation", check_profile8_cap_preservation},
     };
     const size_t count = sizeof cases / sizeof cases[0];
