@@ -37,6 +37,12 @@ static int launch(vs_instance **m)
     CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY,m)==VS_OK);
     CHECK(vs_instance_load_direct(*m,guest,gp,BASE,BASE)==VS_OK);return 1;
 }
+static int launch_profile8(vs_instance **m)
+{
+    CHECK(gp<=sizeof guest);
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_INDEXED,m)==VS_OK);
+    CHECK(vs_instance_load_direct(*m,guest,gp,BASE,BASE)==VS_OK);return 1;
+}
 static int drain(vs_instance *m,unsigned chunk,vs_advance_result *r)
 {
     for(unsigned calls=0;calls<1000000;++calls) {
@@ -370,6 +376,108 @@ static int check_sequential_overflow(void)
     CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
 }
 
+/* Skip-next: the record is not processed, its CMDLINK is ignored, and the list
+ * advances +0x20 to the END record. No source read and no drawing write. */
+static int check_skip_next(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
+    gp=0;
+    sprite9(0,0x4000,0x0040,0x40,0x0101);   /* skip-next; CMDLINK must be ignored */
+    put(0x05c00020,0x8000,1);               /* END at +0x20 */
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.command_records==2 && w.edsr==2 &&
+          w.drawing_writes==0 && w.source_reads==0);
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
+/* Skip-assign: the record is not processed and the list jumps to the validated
+ * CMDLINK target; the sequential trap is never fetched. */
+static int check_skip_assign(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
+    gp=0;
+    sprite9(0,0x5000,0x0020,0x40,0x0101);   /* skip-assign -> 0x05c00100 */
+    put(0x05c00020,0x0020,1);               /* trap at the sequential record */
+    put(0x05c00100,0x8000,1);               /* END at the link target */
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.command_records==2 && w.edsr==2 &&
+          w.drawing_writes==0 && w.source_reads==0);
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
+/* Jump-next with a nonzero CMDLINK is admitted and ignored: the record draws and
+ * advances +0x20 rather than following the link. */
+static int check_jump_next_ignores_link(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
+    gp=0;
+    sprite9(0,0x0000,0x0040,0x40,0x0101);   /* jump next; CMDLINK ignored */
+    put(0x05c00020,0x8000,1);               /* END at +0x20 */
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.command_records==2 && w.edsr==2 &&
+          w.source_reads>0);
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
+/* END is checked before JP: an END bit with JP bits (0x9000) is a command fault,
+ * not a jump. */
+static int check_end_jp_rejected(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;
+    gp=0;
+    sprite9(0,0x9000,0x0000,0x40,0x0101);
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_COMMAND);
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
+/* A skip record validates only CMDCTRL; a nonzero low CMD (0x4001) faults. */
+static int check_skip_cmd_rejected(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;
+    gp=0;
+    sprite9(0,0x4001,0x0000,0x40,0x0101);
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_COMMAND);
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
+/* Profile 8 keeps the flat single-list admission: a JP bit and a nonzero CMDLINK
+ * both fault GRAPHICS_COMMAND. */
+static int check_profile8_preservation(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;
+    gp=0;
+    sprite9(0,0x1000,0x0000,0x40,0x0101);   /* JP bit */
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch_profile8(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_COMMAND);
+    CHECK(vs_instance_destroy(&m)==VS_OK);
+
+    gp=0;
+    sprite9(0,0x0000,0x0040,0x40,0x0101);   /* nonzero CMDLINK word at +2 */
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch_profile8(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_COMMAND);
+    CHECK(vs_instance_destroy(&m)==VS_OK);
+    return 1;
+}
+
 typedef struct { const char *name; int (*run)(void); } check_case;
 
 int main(void)
@@ -382,6 +490,12 @@ int main(void)
         {"invalid_link", check_invalid_link},
         {"max_target", check_max_target},
         {"sequential_overflow", check_sequential_overflow},
+        {"skip_next", check_skip_next},
+        {"skip_assign", check_skip_assign},
+        {"jump_next_ignores_link", check_jump_next_ignores_link},
+        {"end_jp_rejected", check_end_jp_rejected},
+        {"skip_cmd_rejected", check_skip_cmd_rejected},
+        {"profile8_preservation", check_profile8_preservation},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
