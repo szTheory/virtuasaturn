@@ -2479,3 +2479,26 @@ surface encoding, bank subset, tuple, ECD/SPD, CRAM write point and sample point
   per composition unit.
 - The evidence is headless and non-canonical; hardware timing, retail, firmware
   and disc boot remain unqualified.
+
+## Phase 35 priority and clipping delta
+
+The profile-8 composition rule is now per pixel and clipping is available. The
+headless count stays 58: `sprite_profile_contract` gains the priority and
+clipping cases without a new registered test, and no product time, size or tick
+bound is raised.
+- `PRINA` admits 0-7 while `PRISA` stays fixed at 2; a reserved PRINA nibble
+  faults at the composition trigger. `PRINA=0` is transparent.
+- The larger 3-bit priority wins, an equal priority gives the sprite the tie,
+  and a transparent layer falls through. Opaque black is the internal tile
+  bit-15 marker and is masked before publication, so it is opaque, not
+  transparent.
+- The literal `PRINA=0/1/2/3` frames share one scene and coordinates and include
+  the opaque-black case, so each priority rule has an owning pixel.
+- Profile 8 clips signed `CMDXA`/`CMDYA` coordinates to the 512x256 drawing
+  surface (0..511 x 0..255), stores only in-surface pixels and makes no
+  out-of-surface write; one source read is charged per source pixel and one
+  drawing write only per stored pixel. Profiles 1-7 keep the `GRAPHICS_RANGE`
+  fault and their published frames.
+- The profiles 1-7 preservation digest is unchanged at 0x13d34bad.
+- The unobserved boundary remains native/AppKit, Saturn hardware timing and
+  retail/firmware/disc boot. The evidence is headless and non-canonical.

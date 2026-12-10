@@ -1008,7 +1008,6 @@ vs_status vs_vdp1_sprite_profile_get(vs_profile_id profile_id,
         .unavailable_features = VS_VDP1_SPRITE_UNAVAILABLE_PER_SPRITE_PRIORITY |
                                 VS_VDP1_SPRITE_UNAVAILABLE_8BPP |
                                 VS_VDP1_SPRITE_UNAVAILABLE_MIXED_MODE |
-                                VS_VDP1_SPRITE_UNAVAILABLE_CLIPPING |
                                 VS_VDP1_SPRITE_UNAVAILABLE_COMMAND_LIST |
                                 VS_VDP1_SPRITE_UNAVAILABLE_HARDWARE_TIMING,
         .hardware_timing_qualified = 0,

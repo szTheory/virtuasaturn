@@ -359,6 +359,18 @@ bitmap tuple: `PRINA=0` makes the always-opaque bitmap NBG0 transparent, so the
 sprite wins, and `PRINA=7` beats sprite priority 2, so the bitmap pixel wins.
 The four rows and the bitmap case are executable in `sprite_profile_contract`.
 
+### Profile-8 clipping
+
+`CMDXA` and `CMDYA` are signed 16-bit coordinates for profile 8. The destination
+rectangle is clipped to the 512x256 drawing surface (0..511 x 0..255): only
+in-surface pixels are stored, and a negative or over-surface pixel is skipped
+without wrapping to another row or writing past the surface. A clipped sprite
+still publishes a frame, charges one source read per source pixel, and charges
+one drawing write only per stored pixel. The `CMDCOLR`, source-span and
+end-code rules are unchanged. Out-of-surface coordinates are admitted rather
+than faulted, while profiles 1-7 keep the GRAPHICS_RANGE fault for a rectangle
+that is not fully inside the surface; they do not clip.
+
 ### Profile-8 call sites
 
 Profile 8 is the one-way public profile `direct-load-sh2-indexed-provisional`,
@@ -373,7 +385,7 @@ built on profile 7; it has no separate implementation of the inherited paths.
 | trigger latch | uses `is_tile_profile`, so the tile plane is trigger-latched at `FBCR=3` for profile 8 as for profile 7 |
 | compositor | decodes the raw colour-bank word through CRAM, compares PRISA/PRINA per pixel and masks the internal tile marker (34-03; comparator landed in 35-01) |
 | command admission | admits `CMDPMOD` mode 0 and `CMDCOLR` for profile 8, refusing other modes, SPD=1 and reserved bits (landed in 34-03) |
-| read/write loop | decodes 4bpp source pixels for profile 8 with the `width*height/2` span (landed in 34-03) |
+| read/write loop | decodes 4bpp source pixels for profile 8 with the `width*height/2` span; signed `CMDXA`/`CMDYA` clip to 0..511 x 0..255, storing only in-surface pixels and charging one write per stored pixel (decode landed in 34-03; clipping landed in 35-03) |
 
 Every predicate above returns the same value for profiles 1-7 as before Plan
 34-02, so profiles 1-7 paths are unchanged, and the profile-6 and profile-7 name

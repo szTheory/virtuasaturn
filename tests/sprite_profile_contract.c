@@ -1514,11 +1514,12 @@ static int check_query_contract(void)
     CHECK(info.cmdmod_mode0 == 1);
     CHECK(info.cmdcolr_palette_bits == 7);
     CHECK(info.cmdcolr_low_bits_zero == 1);
+    /* Clipping is available for profile 8: signed CMDXA/CMDYA clip to the
+     * 512x256 surface, so the mask keeps only the still-unavailable features. */
     CHECK(info.unavailable_features ==
           (VS_VDP1_SPRITE_UNAVAILABLE_PER_SPRITE_PRIORITY |
            VS_VDP1_SPRITE_UNAVAILABLE_8BPP |
            VS_VDP1_SPRITE_UNAVAILABLE_MIXED_MODE |
-           VS_VDP1_SPRITE_UNAVAILABLE_CLIPPING |
            VS_VDP1_SPRITE_UNAVAILABLE_COMMAND_LIST |
            VS_VDP1_SPRITE_UNAVAILABLE_HARDWARE_TIMING));
     CHECK(info.hardware_timing_qualified == 0);
