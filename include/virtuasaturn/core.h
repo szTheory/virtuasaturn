@@ -240,8 +240,8 @@ typedef enum {
     /* Provisional: built on profile 7; adds 4bpp indexed colour-bank sprites.
      * Hardware timing is unavailable and the hardware is unqualified. */
     VS_PROFILE_DIRECT_LOAD_SH2_INDEXED = 8,
-    /* Provisional: built on profile 8; declares the Phase 39-40 VDP1 command-record
-     * control and per-sprite priority target contract (not implemented in Phase 38).
+    /* Provisional: built on profile 8; implements the Phase 39 VDP1 command-list
+     * control; per-sprite priority remains the Phase 40 target.
      * Hardware timing is unavailable and the hardware is unqualified. */
     VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY = 9
 } vs_profile_id;
@@ -503,13 +503,12 @@ vs_status vs_vdp1_sprite_profile_get(vs_profile_id profile_id,
                                      vs_vdp1_sprite_profile_info *out_info);
 
 /* Profile-9 command-record and priority contract pinned by the frozen gate record
- * (38-GATE.md). The command_list_available, JP and priority fields declare the
- * pinned profile-9 target contract that Phases 39-40 implement, not behavior
- * implemented in this phase; the inherited profile-8 surface facts are the
- * profile-8 values profile 9 builds on. */
+ * (38-GATE.md). The command-list control (command_list_available and the JP
+ * fields) is implemented in Phase 39; only the per-sprite priority fields remain
+ * the Phase 40 target. The inherited profile-8 surface facts are the profile-8
+ * values profile 9 builds on. */
 typedef struct {
-    /* Command-record control, pinned by 38-GATE.md. Each field is a target
-     * marker: the value declares the Phase 39-40 contract, not Phase 38 behavior. */
+    /* Command-record control, pinned by 38-GATE.md. Implemented in Phase 39. */
     uint32_t command_list_available;     /* 1, target marker */
     uint32_t jp_next;                    /* 1 */
     uint32_t jp_assign;                  /* 1 */
@@ -551,8 +550,8 @@ typedef struct {
 } vs_vdp1_command_profile_info;
 
 /* Profile 9 only: the required pointer precedes the profile check and output is
- * unchanged on refusal. The command-list, JP and priority fields are the pinned
- * Phase 39-40 target contract, not behavior implemented in this phase. */
+ * unchanged on refusal. The command-list control is implemented in Phase 39;
+ * only the per-sprite priority fields remain the Phase 40 target. */
 vs_status vs_vdp1_command_profile_get(vs_profile_id profile_id,
                                       vs_vdp1_command_profile_info *out_info);
 

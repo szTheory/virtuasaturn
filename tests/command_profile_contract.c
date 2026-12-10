@@ -3,8 +3,8 @@
  * per-sprite priority capability query, the public identity and profile-8
  * inheritance, the profile-8-only sprite query refusal, and the required-pointer
  * first refusal contract. Every pinned value is asserted against the frozen gate
- * record (38-GATE.md); the command-list, JP and priority fields declare the
- * Phase 39-40 target contract, not behavior implemented in this phase. */
+ * record (38-GATE.md); the command-list control is implemented in Phase 39 and
+ * only per-sprite priority remains the Phase 40 target. */
 #include "virtuasaturn/core.h"
 
 #include <stdint.h>
@@ -158,9 +158,12 @@ static int check_identity(void)
     CHECK(vs_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY, &p9) == VS_OK);
     CHECK(p9.name != NULL && strcmp(p9.name, "direct-load-sh2-command-priority-provisional") == 0);
     CHECK(p9.machine != NULL && strstr(p9.machine, "built on profile 8") != NULL);
-    /* The machine string must present the command-record and priority fields as
-     * the Phase 39-40 target contract, not as Phase 38 behavior. */
-    CHECK(p9.machine != NULL && strstr(p9.machine, "not implemented in Phase 38") != NULL);
+    /* The machine string must present the command-list control as implemented in
+     * Phase 39 and only per-sprite priority as the Phase 40 target. */
+    CHECK(p9.machine != NULL &&
+          strstr(p9.machine, "implements the Phase 39 VDP1 command-list control") != NULL);
+    CHECK(p9.machine != NULL &&
+          strstr(p9.machine, "per-sprite priority remains the Phase 40 target") != NULL);
     CHECK(!p9.retail_ipl_available && !p9.firmware_boot_available && !p9.disc_boot_available);
 
     /* The profile-8 sprite query stays exact-equality 8. */
