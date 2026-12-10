@@ -4,17 +4,17 @@ milestone: v1.8
 milestone_name: VDP1 command record and per-sprite priority
 current_phase: 39
 current_phase_name: Command-list control
-status: executing
-stopped_at: Completed 39-01-PLAN.md
-last_updated: "2026-12-10T19:59:14.010Z"
+status: verifying
+stopped_at: Completed 39-02-PLAN.md
+last_updated: "2026-12-10T20:10:14.818Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 39 execution started
-state_head: 8370097a582da0b55d9c9e4a46e01f327a1ffffb
+state_head: 445a573a7e814d269fe8117f035f00d65abe047a
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 6
-  completed_plans: 5
+  completed_plans: 6
   percent: 20
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIR
 
 Phase: 39 (Command-list control) — EXECUTING
 Plan: 2 of 2
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-10 — Phase 39 execution started
 
 Progress: [██░░░░░░░░] 20%
@@ -48,8 +48,8 @@ Headless-only. Native/AppKit authority was declined 2026-12-09; `appkit_host.m` 
 
 ## Session Continuity
 
-**Last session:** 2026-12-10T19:59:13.866Z
-**Stopped at:** Completed 39-01-PLAN.md
+**Last session:** 2026-12-10T20:10:14.738Z
+**Stopped at:** Completed 39-02-PLAN.md
 **Resume file:** None
 
 ## Deferred Items
@@ -68,6 +68,7 @@ None.
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 39 P01 | 4 | 2 tasks | 4 files |
+| Phase 39 P02 | 9 | 2 tasks | 5 files |
 
 ## Decisions
 
@@ -75,3 +76,4 @@ None.
 - [Phase 38]: P02: `original_graphics_game_contract` 11.39 s isolated / 11.69 s loaded (ctest 51.66 s of 58 s); contention did not reproduce so no `RUN_SERIAL`; an archived-phase fallback restored the sanitizer gate; the same-cycle ordering contract is model policy with [U] cross-device questions.
 - [Phase 38]: P03/P04: profile 9 appended on profile 8 (`direct-load-sh2-command-priority-provisional`, query exact-equality 9); profiles 1-7 keep `0x13d34bad`; profile-6 unknown-id 9->10; headless count 61->62 (README 62); truth-up is comments/docs only with header ranges 6-9/7-9/2-9/3-9 and `--frame` 5|6|7.
 - [Phase 39]: Profile 9 decodes JP next/assign/skip-next/skip-assign at record decode; CMDLINK targets are validated at decode and at the fetch site; the next address is private and consumed by finish_sprite_pixel; profiles 1-8 keep the flat advance and 0x13d34bad
+- [Phase 39]: Plan 39-02: the 4,096-fetched-word cap is the sole enforced list bound; a profile-9 FETCH at the cap raises VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED while profiles 1-8 keep GRAPHICS_LIMIT; no command_records bound; docs state implemented Phase 39 behavior with priority left to Phase 40

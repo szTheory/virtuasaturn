@@ -17,8 +17,8 @@
 
 - [x] **CMD-01**: Profile 9 is a public enum, name and query built on profile 8; profiles 1-8 preserve behavior and digests except deliberate identity and test literals.
 - [x] **CMD-02**: JP next, assign, skip-next and skip-assign execute from `CMDCTRL` bits 14-12; `CMDLINK` is a VRAM address/8 on a 32-byte boundary.
-- [ ] **CMD-03**: A jump target is validated before any fetch; an invalid target and list exhaustion are distinct typed faults.
-- [ ] **CMD-04**: The 4,096-fetched-word cap is the sole enforced list bound and is documented as model policy; the next command address is computed at record decode, not at pixel finish.
+- [x] **CMD-03**: A jump target is validated before any fetch; an invalid target and list exhaustion are distinct typed faults.
+- [x] **CMD-04**: The 4,096-fetched-word cap is the sole enforced list bound and is documented as model policy; the next command address is computed at record decode, not at pixel finish.
 
 ### Per-sprite priority (PRS)
 
@@ -67,8 +67,8 @@
 | BND-04 | Phase 38 | Complete |
 | CMD-01 | Phase 38 | Complete |
 | CMD-02 | Phase 39 | Complete |
-| CMD-03 | Phase 39 | Pending |
-| CMD-04 | Phase 39 | Pending |
+| CMD-03 | Phase 39 | Complete |
+| CMD-04 | Phase 39 | Complete |
 | PRS-01 | Phase 40 | Pending |
 | PRS-02 | Phase 40 | Pending |
 | PRS-03 | Phase 40 | Pending |
