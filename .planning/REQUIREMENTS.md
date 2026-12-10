@@ -1,88 +1,72 @@
-# Requirements: VirtuaSaturn v1.8
+# Requirements: VirtuaSaturn v1.9
 
 **Defined:** 2026-12-10
 **Core Value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Milestone:** v1.8 — VDP1 command record and per-sprite priority (profile 9, headless only)
+**Milestone:** v1.9 — Libretro core and first public release (Linux x86_64, profile 5, Apache-2.0)
 
-## v1.8 Requirements
+## v1.9 Requirements
 
-### Boundary and contract truth (BND)
+### Core ABI and build (LIB)
 
-- [x] **BND-01**: The research gate pins `SPTYPE` types and their PR bit positions, the `PRISA`-`PRISD` register fields, the JP/`CMDLINK` semantics, and the jump-target validation rule; every remaining unknown is labelled model policy before any oracle freezes.
-- [x] **BND-02**: The public contract truth-up lands with no behavior change: the header comments name profiles 7 and 8, the README test count matches the gate, and the qualification `--frame` profile list matches the CLI.
-- [x] **BND-03**: The sanitizer load sensitivity on `original_graphics_game_contract` is measured and isolated, or recorded with an exact trigger; no bound is raised.
-- [x] **BND-04**: The same-cycle ordering contract and the open timing questions are recorded as documentation only, with no behavior change.
+- [ ] **LIB-01**: A Linux x86_64 `virtuasaturn_libretro.so` exports all 25 required libretro symbols; `nm -D` shows exactly the required set, `readelf -d` shows the expected SONAME, and `ldd` shows libc only.
+- [ ] **LIB-02**: `retro_get_system_info` reports the core name/version and the `.vsimg` extension; `retro_get_system_av_info` reports 320x224 RGB565 and the model-derived frame rate; `retro_set_environment` negotiates the pixel format and input descriptors.
+- [ ] **LIB-03**: `retro_load_game` validates a `.vsimg` direct-load image (at most 64 KiB, even length, load/entry `0x06004000`), creates a profile-5 instance, loads it, and rejects malformed or oversized content with a clear message rather than crashing.
+- [ ] **LIB-04**: `retro_run` advances one 269,312-tick video frame in at most 4,096-tick chunks, converts the machine's RGB555 big-endian frame to RGB565 in the wrapper, and presents exactly one frame per run (duplicating the last frame when no new composition exists).
+- [ ] **LIB-05**: The 13 Saturn pad bits map to RetroPad IDs; Left/Right move the authored demo's player, A collects, and Start restarts; input is scheduled at the current tick without wall-clock sleeps.
+- [ ] **LIB-06**: Audio drains the FIFO after every advance and submits 526 S16 stereo frames per run through `retro_audio_sample_batch`, declaring the derived `526 * fps` rate; a 60-second run has no underrun or desync.
+- [ ] **LIB-07**: `retro_reset` reloads the stored `.vsimg`; `retro_serialize_size` returns 0; `retro_get_memory_data`/`retro_get_memory_size` return NULL/0; save states, cheats, rewind and netplay are declared unavailable rather than faked.
+- [ ] **LIB-08**: A pinned Linux x86_64 Docker recipe builds the `.so` reproducibly, and a smoke test dlopens it, checks the 25 exports and loads a trivial `.vsimg`.
 
-### Command-list control (CMD)
+### Packaging and release (REL)
 
-- [x] **CMD-01**: Profile 9 is a public enum, name and query built on profile 8; profiles 1-8 preserve behavior and digests except deliberate identity and test literals.
-- [x] **CMD-02**: JP next, assign, skip-next and skip-assign execute from `CMDCTRL` bits 14-12; `CMDLINK` is a VRAM address/8 on a 32-byte boundary.
-- [x] **CMD-03**: A jump target is validated before any fetch; an invalid target and list exhaustion are distinct typed faults.
-- [x] **CMD-04**: The 4,096-fetched-word cap is the sole enforced list bound and is documented as model policy; the next command address is computed at record decode, not at pixel finish.
-
-### Per-sprite priority (PRS)
-
-- [x] **PRS-01**: `SPTYPE` admits types 0 and 1 with their documented PR bit positions; other types fault.
-- [x] **PRS-02**: `PRISA`-`PRISD` admit their 3-bit fields; sprite priority is read from the surface word's PR bits per `SPTYPE`.
-- [x] **PRS-03**: Composition compares the selected sprite priority per pixel against NBG0; larger wins, equal priority gives the sprite the tie, and priority 0 is transparent.
-- [x] **PRS-04**: Literal frames pin one sprite above and one below NBG0 in the same frame, a tie case, and a priority-0 case.
-
-### Proof and closure (QUAL)
-
-- [ ] **QUAL-01**: An original assembly guest drives a jump/skip list and two sprites at different priorities through the public C contract.
-- [ ] **QUAL-02**: An independent Python oracle recomputes the frames with its own address arithmetic; its self-check mutates one row and requires disagreement.
-- [ ] **QUAL-03**: A copy-tree mutant ladder falsifies each named rule; compile failures and timeouts never count as detected.
-- [ ] **QUAL-04**: Final headless and focused sanitizer gates pass on frozen source; preservation digests are recorded; `--frame` admits profile 9 and writes a PPM; installed evidence fits or records a measured de-scope; the unobserved boundary is stated.
+- [ ] **REL-01**: RetroArch and Steam Deck install/launch instructions cover native and Flatpak core directories, the `.info` file, and an ES-DE-compatible launch path; a fresh Deck installs the tarball and runs the bundled `demo.vsimg` with sound and controls.
+- [ ] **REL-02**: The first public release (`v0.1.0`) carries the `.so`, `.info`, LICENSE/NOTICE, `SHA256SUMS` and honest limits (no retail disc/BIOS/firmware; profile-5 graphics; synthetic time; no save states), and is published on the existing public repository after a clean public-history audit.
+- [ ] **REL-03**: The end-of-milestone release cadence is recorded and repeatable: a release script/checklist builds the artifact, writes checksums and notes, tags, and publishes; later milestones publish incremental cores.
 
 ## Future Requirements (deferred)
 
-- **Call/return and skip-call/skip-return** — return-target storage and depth are unknown; revisit with a hardware test or a documented stack.
-- **8bpp / 256-colour sprites** — the sprite-to-CRAM index mapping is unobservable in the current gate boundary.
-- **NBG1 second plane** — a second copy of the existing cell-plane class; parallax and inter-plane occlusion.
-- **Timing model** — cycles, cache, SCU DMA; no permitted oracle.
-- **Full observability route** — installed run mode, PNG, terminal preview, example consumer.
-- **Boot/media Tier 0** — authored disc and HLE boot; rights-exposed, weak oracle.
-- **LibFuturo adapter** — needs an owner integration direction.
-- **Host breadth / performance baseline** — needs an owner-provided second host.
+- **Retail disc/BIOS/firmware boot** — no CD subsystem, IPL, or firmware path; rights-sensitive.
+- **Profile-9 graphics in the core** — profiles 6-9 report `audio_available=0`; a combined audio+profile-9 profile is machine work.
+- **Save states, rewind, run-ahead, netplay** — the snapshot API is `VS_UNSUPPORTED`.
+- **44.1 kHz in-core resampler** — declare the model rate first; resample later.
+- **PAL, multitap, analog/3D pad, keyboard, mouse, light gun** — one digital pad, NTSC presentation only.
+- **Cheats and memory search** — no memory descriptors.
+- **Retail compatibility claims** — none until the disc path and evidence exist.
 
 ## Out of Scope
 
 | Feature | Reason |
 |---------|--------|
-| Sprite-vs-sprite priority | Not a VDP1 hardware field; overlap is command order (later wins), already implemented. |
-| Gouraud, HSS, mesh, colour calculation | Outside the admitted command set; no source gate in v1.8. |
-| NBG2/NBG3/RBG0 | No consumer and no second-plane prerequisite in this milestone. |
-| Native/AppKit, audio in profile 9 | Native authority declined; profile 9 is headless-only. |
-| Any new dependency (libpng/zlib/stb) | PPM is canonical; a presentation feature does not justify a dependency. |
-| Any bound raise | 300 s headless, 58 s canonical, 40,000 B installed guard and the builder cap stay fixed. |
-| Push, tag, release, publication | Owner kept the 142 local commits local on 2026-12-10. |
+| `.cue`/`.bin`/`.chd` content | No CD/BIOS/firmware path; advertising them would be false |
+| Commercial game compatibility | The core runs authored direct-load images only |
+| XRGB8888 or 0RGB1555 primary output | RGB565 is the least-conversion, best-supported trade |
+| Changing the machine's RGB555/audio cadence for libretro | Convert in the wrapper; keep the deterministic core unchanged |
+| Fake save-state/memory/cheat support | Honest capability declarations are required |
+| Wall-clock sleeps in `retro_run` | Frontend paces the core; deterministic ticks only |
 
 ## Traceability
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| BND-01 | Phase 38 | Complete |
-| BND-02 | Phase 38 | Complete |
-| BND-03 | Phase 38 | Complete |
-| BND-04 | Phase 38 | Complete |
-| CMD-01 | Phase 38 | Complete |
-| CMD-02 | Phase 39 | Complete |
-| CMD-03 | Phase 39 | Complete |
-| CMD-04 | Phase 39 | Complete |
-| PRS-01 | Phase 40 | Complete |
-| PRS-02 | Phase 40 | Complete |
-| PRS-03 | Phase 40 | Complete |
-| PRS-04 | Phase 40 | Complete |
-| QUAL-01 | Phase 41 | Pending |
-| QUAL-02 | Phase 41 | Pending |
-| QUAL-03 | Phase 41 | Pending |
-| QUAL-04 | Phase 42 | Pending |
+| LIB-01 | Phase 43 | Pending |
+| LIB-02 | Phase 43 | Pending |
+| LIB-08 | Phase 43 | Pending |
+| LIB-03 | Phase 44 | Pending |
+| LIB-04 | Phase 44 | Pending |
+| LIB-05 | Phase 45 | Pending |
+| LIB-06 | Phase 45 | Pending |
+| LIB-07 | Phase 45 | Pending |
+| REL-01 | Phase 46 | Pending |
+| REL-02 | Phase 46 | Pending |
+| REL-03 | Phase 46 | Pending |
 
 **Coverage:**
-- v1.8 requirements: 16 total
-- Mapped to phases: 16
+- v1.9 requirements: 11 total
+- Mapped to phases: 11
 - Unmapped: 0
+
+**Paused v1.8:** Phases 38-39 complete; Phase 40 executed with verification pending; Phases 41-42 deferred. The v1.8 requirements and roadmap are archived at `milestones/v1.8-REQUIREMENTS.md` and `milestones/v1.8-ROADMAP.md`.
 
 ---
 *Requirements defined: 2026-12-10*
-*Last updated: 2026-12-10 after v1.8 roadmap creation (16/16 mapped)*
+*Last updated: 2026-12-10 after creating the v1.9 roadmap (Phases 43-46)*

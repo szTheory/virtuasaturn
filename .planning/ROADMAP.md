@@ -2,7 +2,8 @@
 
 ## Milestones
 
-- 🚧 **v1.8 VDP1 command record and per-sprite priority** — Phases 38-42 (in progress)
+- 🚧 **v1.9 Libretro core and first public release** — Phases 43-46 (in progress)
+- ⏸️ **v1.8 VDP1 command record and per-sprite priority** — Phases 38-42 (paused 2026-12-10; 38-39 complete, 40 verification pending, 41-42 deferred)
 - ✅ **v1.7 Indexed-colour sprites, priority, and a visible frame** — Phases 32-37 (completed 2026-12-10)
 - ✅ **v1.6 Colour RAM and tile background plane** — Phases 28-31 (completed 2026-12-09)
 - ✅ **v1.5 Interrupts and synthetic raster** — Phases 24-27 (completed 2026-12-09)
@@ -12,127 +13,104 @@
 - ✅ **v1.1 Rights-cleared playable Saturn route** — Phases 6-10 (completed 2026-11-10)
 - ✅ **v1.0 Diagnostic Proof** — Phases 1-5 (completed 2026-11-10)
 
-## Current milestone: v1.8 VDP1 command record and per-sprite priority
+## Current milestone: v1.9 Libretro core and first public release
 
-**Goal:** Decode the VDP1 command record's control flow and priority fields in profile 9: JP next/assign/skip-next/skip-assign with validated `CMDLINK` targets, and per-sprite priority registers (`SPTYPE`/`PRISA`-`PRISD`) so sprites can sit above and below NBG0 in one frame.
+**Goal:** Ship an installable Linux x86_64 libretro core for RetroArch (Steam Deck) that runs the authored direct-load audio demo with video, audio and controls, licensed Apache-2.0, and publish the first `v0.1.0` release at milestone close.
 
-**Shape:** Five phases, 38-42. A research gate that pins the facts and lands profile 9 identity plus the owed contract truth-up, then command-list control, per-sprite priority, the original guest with an independent oracle and mutant ladder, and finally proof and closure. Call/return, 8bpp sprites, NBG1, the timing model, boot Tier 0 and the full observability route are deferred with their blockers named.
+**Shape:** Four phases, 43-46. A loadable API and build skeleton, then content and video, then input and audio, then packaging and release truth. The deterministic machine core is untouched: the wrapper owns RGB565 conversion, host input and frame pacing.
 
-**Scope decisions (owner, 2026-12-10):** the VDP1 command record was selected over NBG1 and the observability route; the 142 local commits stay local (no push, tag or release). See [scope synthesis](research/v1.8-scope/SUMMARY.md) and [adversarial review](research/v1.8-scope/ADVERSARIAL.md).
+**Scope decisions (owner, 2026-12-10):** libretro core prioritized over a separate SDL/ES-DE host; profile 5 first (the only profile with both video and audio); true `526 * fps` audio rate; Apache-2.0; end-of-milestone public releases; full-history audit then push. See [libretro research](research/libretro-core/RESEARCH.md) and the [release cadence](AUTONOMY.md).
+
+**Excluded from v1.9:** retail Saturn disc/BIOS/firmware boot, commercial-game compatibility, profile-9 graphics in the first core (profiles 6-9 are silent), save states/rewind/netplay, cheats, PAL, multitap/analog, and a 44.1 kHz in-core resampler.
+
+### Paused v1.8 remainder
+
+v1.8 is paused, not closed. Phases 38-39 are complete and verified; Phase 40 (per-sprite priority) is executed with verification pending; Phases 41-42 (original guest/oracle/mutant ladder and proof/closure) are deferred. The v1.8 phase directories are archived under [`milestones/v1.8-phases/`](milestones/v1.8-phases/), with requirements and roadmap at [`milestones/v1.8-REQUIREMENTS.md`](milestones/v1.8-REQUIREMENTS.md) and [`milestones/v1.8-ROADMAP.md`](milestones/v1.8-ROADMAP.md). Resume before or after v1.9.
 
 ## Phases
 
-- [x] **Phase 38: Research gate, contract truth-up and profile 9 identity** - Pin the command-record and priority facts, land the no-behavior-change contract truth-up, measure the sanitizer load sensitivity, and add profile 9 as a one-way public identity. (completed 2026-12-10)
-- [x] **Phase 39: Command-list control** - JP next/assign/skip-next/skip-assign with validated `CMDLINK` targets, decode-time advance, distinct typed faults and one enforced bound. (completed 2026-12-10)
-- [ ] **Phase 40: Per-sprite priority** - `SPTYPE` types 0/1, PR bits read from the sprite data, `PRISA`-`PRISD` admission and a per-pixel comparator that places sprites above and below NBG0.
-- [ ] **Phase 41: Original guest, independent oracle and mutant ladder** - An original assembly guest drives a jump/skip list and two priorities, an independent Python oracle recomputes the frames, and a copy-tree ladder falsifies each named rule.
-- [ ] **Phase 42: Proof and closure** - Final headless/sanitizer gates, preservation digests, `--frame` profile-9 admission, installed fit-or-de-scope, the qualification record and the unobserved boundary.
+- [ ] **Phase 43: Libretro API and build skeleton** - All 25 exports, vendored MIT `libretro.h` and notice, the CMake shared-library target, `.info`, pinned Docker x86_64 build and a dlopen smoke test.
+- [ ] **Phase 44: Content and video** - `.vsimg` validation, profile-5 loading, RGB555_BE to RGB565 conversion, 269,312-tick frame pacing in at-most-4,096-tick chunks, frame duplication and reset reload.
+- [ ] **Phase 45: Input and audio** - 13 pad bits to RetroPad, tick-scheduled input, audio FIFO drain, 526 S16 stereo frames per run at the derived `526 * fps` rate, and honest capability declarations.
+- [ ] **Phase 46: Packaging and release truth** - RetroArch/Steam Deck install and launch instructions, tarball with `.so`/`.info`/LICENSE/NOTICE/SHA256SUMS, honest limits, public-history audit and the first `v0.1.0` release.
 
 ## Phase Details
 
-### Phase 38: Research gate, contract truth-up and profile 9 identity
+### Phase 43: Libretro API and build skeleton
 
-**Goal**: Pin the command-record and priority facts before any oracle freezes, land the owed contract truth-up with no behavior change, measure the sanitizer load sensitivity, and add profile 9 as a one-way public identity that preserves profiles 1-8.
-**Depends on**: Nothing (first phase of v1.8)
-**Requirements**: BND-01, BND-02, BND-03, BND-04, CMD-01
+**Goal**: A Linux x86_64 `virtuasaturn_libretro.so` that RetroArch can load, with all 25 libretro exports, a vendored MIT `libretro.h` and notice, the CMake shared-library target, the `.info` file, a pinned Docker build and a dlopen smoke test.
+**Depends on**: Nothing (first phase of v1.9)
+**Requirements**: LIB-01, LIB-02, LIB-08
 **Success Criteria** (what must be TRUE):
-  1. The gate record states the `SPTYPE` types 0/1 and their PR bit positions, the `PRISA`-`PRISD` 3-bit fields, the JP bits 14-12 semantics and the `CMDLINK` address/8 target rule (32-byte aligned, at most `0x7FFE0`) as cited to the manual or labelled model policy, and every remaining unknown is labelled before any oracle freezes; 8bpp and call/return are recorded out with their blockers named.
-  2. Profile 9 is a public enum, one-way name and query built on profile 8, and profiles 1-8 keep their behavior and preservation digests except the deliberate identity and test-literal updates.
-  3. The contract truth-up lands with no behavior change: the public header comments name profiles 7 and 8, the README test count matches the actual headless gate, and the qualification `--frame` profile list matches the CLI.
-  4. The `original_graphics_game_contract` sanitizer load sensitivity is measured and isolated, or recorded with an exact trigger; no time, size or tick bound is raised.
-  5. The same-cycle ordering contract and the open timing questions are recorded as documentation only, with no behavior change.
-**Plans**: 4/4 plans complete
-**Wave 1**
-- [x] 38-01-PLAN.md — Freeze the BND-01 command-record and priority facts in `38-GATE.md` with labels, citations and an automated assertion
-- [x] 38-02-PLAN.md — Measure the sanitizer load sensitivity and record the docs-only same-cycle ordering contract
-
-**Wave 2** *(blocked on Wave 1 completion)*
-- [x] 38-03-PLAN.md — Land profile 9 as an append-only enum, name and query with the registered contract test and count cascade
-
-**Wave 3** *(blocked on Wave 2 completion)*
-- [x] 38-04-PLAN.md — Land the comments/docs contract truth-up with no behavior change and add truth-up assertions
-
-### Phase 39: Command-list control
-
-**Goal**: Profile 9 executes JP next/assign/skip-next/skip-assign from the command record, validates `CMDLINK` targets before any fetch, advances at decode time, and reports distinct typed faults within one enforced bound.
-**Depends on**: Phase 38
-**Requirements**: CMD-02, CMD-03, CMD-04
-**Success Criteria** (what must be TRUE):
-  1. A profile-9 list executes JP next, assign, skip-next and skip-assign from `CMDCTRL` bits 14-12, with `CMDLINK` interpreted as a VRAM address/8 on a 32-byte boundary.
-  2. Every jump target is validated before any fetch (32-byte aligned and at most `0x7FFE0`); an invalid target raises a typed fault distinct from list exhaustion, and neither fault reads outside the `vdp1_vram` array.
-  3. The next command address is computed at record decode rather than at pixel finish, so a jump mid-list cannot be advanced by the flat 32-byte rule.
-  4. The 4,096-fetched-word cap is the sole enforced list bound and is documented as model policy; the record counter remains reported work info, not an independent bound.
-  5. Profiles 1-8 keep the flat single-list END behavior and their preservation digests.
-**Plans**: 2/2 plans complete
-**Wave 1**
-- [x] 39-01-PLAN.md — Decode-time JP next/assign/skip-next/skip-assign with validated `CMDLINK` targets, the two appended fault kinds, and the fetch-site bounds guard
-
-**Wave 2** *(blocked on Wave 1 completion)*
-- [x] 39-02-PLAN.md — Sole 4,096-word bound with `LIST_EXHAUSTED`, no record-count bound, and the Phase 39 docs truth-up
-
-### Phase 40: Per-sprite priority
-
-**Goal**: Profile 9 reads per-sprite priority from the sprite data and composes each sprite against NBG0 per pixel, so one frame can place a sprite above and another below the background.
-**Depends on**: Phase 39
-**Requirements**: PRS-01, PRS-02, PRS-03, PRS-04
-**Success Criteria** (what must be TRUE):
-  1. `SPTYPE` admits types 0 and 1 with their documented PR bit positions (Type 0 = PR1-PR0 at bits 15-14, Type 1 = PR2-PR0 at bits 15-13), and any other type faults before publication.
-  2. `PRISA`-`PRISD` admit their two 3-bit fields, and the selected sprite priority is read from the surface word's PR bits per `SPTYPE`, with missing bits reading zero.
-  3. Composition compares the selected sprite priority per pixel against NBG0: the larger value wins, an equal priority gives the sprite the tie, and priority 0 is transparent.
-  4. Literal frames pin one sprite above and one below NBG0 in the same frame, plus a tie case and a priority-0 case.
-  5. Profiles 1-8 keep their frozen priority behavior and preservation digests.
-**Plans**: 2/2 plans executed
-**Wave 1**
-- [x] 40-01-PLAN.md — Profile-9 priority seams plus literal-frame and admission-fault cases
-
-**Wave 2** *(blocked on Wave 1 completion)*
-- [x] 40-02-PLAN.md — Implemented-in-Phase-40 contract truth-up and model-policy carrier docs
-
-### Phase 41: Original guest, independent oracle and mutant ladder
-
-**Goal**: An original assembly guest drives a jump/skip list and two priority levels through the public C contract, an independent Python oracle recomputes the frames with a mutating self-check, and a copy-tree mutant ladder falsifies each named rule.
-**Depends on**: Phase 40
-**Requirements**: QUAL-01, QUAL-02, QUAL-03
-**Success Criteria** (what must be TRUE):
-  1. An original assembly guest drives a jump/skip list and two sprites at different priorities through the public C contract, reaching literal frames in bounded tick chunks.
-  2. An independent Python oracle recomputes the frames with its own address arithmetic, and its self-check mutates one row and requires disagreement.
-  3. A copy-tree mutant ladder falsifies each named jump/skip, target-validation, decode-advance, bound, `SPTYPE`, PR-field and comparator rule with an owning assertion; compile failures and timeouts never count as detected.
+  1. `nm -D --defined-only virtuasaturn_libretro.so` lists exactly the 25 required `retro_*` exports with no `vs_*` leakage; `readelf -d` shows the unversioned SONAME `virtuasaturn_libretro.so`; `ldd` shows libc only.
+  2. RetroArch loads the core and presents a black 320x224 RGB565 frame; `retro_get_system_info` reports "VirtuaSaturn", version `0.1.0` and the `.vsimg` extension; `retro_get_system_av_info` reports 320x224 and the model-derived frame rate and sample rate.
+  3. `libretro.h` is vendored under `third_party/libretro/` with its MIT text and source/retrieval record, the root `NOTICE` carries the MIT notice, and the `.info` declares Apache-2.0, `vsimg`, `savestate=false` and `cheats=false`.
+  4. A pinned Debian x86_64 Docker recipe builds the `.so` reproducibly with PIC, the version script and no SOVERSION, and a smoke test dlopens it, resolves all 25 symbols, loads a trivial `.vsimg` and runs two frames.
+  5. A developer builds the core with `-DVS_ENABLE_LIBRETRO=ON` on Linux x86_64 while the existing static-library and macOS targets build and pass unchanged; the smoke test is registered only when the option is on.
 **Plans**: TBD
 
-### Phase 42: Proof and closure
+### Phase 44: Content and video
 
-**Goal**: The frozen source passes the final headless and focused sanitizer gates with preservation digests, `--frame` admits profile 9 and writes a PPM, installed evidence fits or records a measured de-scope, and the qualification record states the unobserved boundary.
-**Depends on**: Phase 41
-**Requirements**: QUAL-04
+**Goal**: The core validates and loads a `.vsimg` direct-load image into a profile-5 instance, advances one 269,312-tick video frame in at most 4,096-tick chunks, converts the machine's RGB555 big-endian frame to RGB565 in the wrapper, presents exactly one frame per run, and reloads the stored image on reset.
+**Depends on**: Phase 43
+**Requirements**: LIB-03, LIB-04
 **Success Criteria** (what must be TRUE):
-  1. Final headless and focused sanitizer gates pass on the frozen source with no time, size or tick bound raised: 300 s headless, 58 s canonical, the 40,000 B installed guard and the 51,459 B builder cap stay fixed.
-  2. Preservation digests for profiles 1-8 are recorded and match their prior values except the deliberate identity and test literals.
-  3. `--frame` admits profile 9 and writes a PPM from the new original guest, and the installed consumer either fits the 40,000 B guard or records an exact measured de-scope.
-  4. The qualification record states the unobserved boundary (native/AppKit, Saturn hardware timing, retail boot) and the measured post-change headless time and test count.
+  1. A valid `.vsimg` (at most 64 KiB, even length, load and entry `0x06004000`) loads into a profile-5 instance and renders the authored audio four-cell demo; a 65,537-byte, odd-length or non-`.vsimg` image is rejected with a clear message and no crash.
+  2. Each `retro_run` advances exactly 269,312 synthetic ticks in chunks of at most 4,096 and calls the video callback exactly once with a 320x224 RGB565 frame at pitch 640.
+  3. The wrapper's RGB555_BE to RGB565 conversion matches an independent reference (the headless PPM path) pixel for pixel, and the machine's RGB555_BE output contract is unchanged.
+  4. When no new composition exists, the previous frame is presented again (black before the first), so frame duplication satisfies the one-callback-per-run rule.
+  5. `retro_reset` reloads the stored `.vsimg` and restarts the demo, and a guest fault stops advancing and keeps presenting the last frame instead of crashing the frontend.
+**Plans**: TBD
+
+### Phase 45: Input and audio
+
+**Goal**: The 13 Saturn pad bits map to RetroPad and are scheduled at the current tick, the audio FIFO is drained after every advance and 526 S16 stereo frames are submitted per run at the derived `526 * fps` rate, and unsupported capabilities are declared honestly.
+**Depends on**: Phase 44
+**Requirements**: LIB-05, LIB-06, LIB-07
+**Success Criteria** (what must be TRUE):
+  1. Left/Right move the authored demo's player, A collects and Start restarts; the 13 pad bits use the documented Saturn-to-RetroPad mapping (Saturn A is RetroPad B, Saturn B is RetroPad A, Saturn X is RetroPad Y, Saturn Y is RetroPad X, and C/Z/L/R go to the shoulders and triggers).
+  2. Input is polled once per run, scheduled at the current `total_ticks` without wall-clock sleeps, and respects the machine's duplicate-timestamp and pending-event limits.
+  3. Each `retro_run` drains the FIFO after every at-most-4,096-tick advance and submits exactly 526 S16 stereo frames through `retro_audio_sample_batch`, while `retro_get_system_av_info` declares `526 * fps` (about 31,470.58 Hz at 59.83 fps).
+  4. A 60-second run has no underrun or A/V desync, and the submitted audio matches the existing WAV reference when resampled.
+  5. `retro_serialize_size` returns 0, serialize/unserialize return false, memory data/size return NULL/0, and cheat calls are no-ops; save states, rewind, run-ahead and netplay are declared unavailable rather than faked.
+**Plans**: TBD
+
+### Phase 46: Packaging and release truth
+
+**Goal**: RetroArch and Steam Deck users can install and launch the core with the bundled demo, the `v0.1.0` release carries the `.so`, `.info`, LICENSE/NOTICE and checksums with honest limits, and a repeatable release cadence follows a clean public-history audit.
+**Depends on**: Phase 45
+**Requirements**: REL-01, REL-02, REL-03
+**Success Criteria** (what must be TRUE):
+  1. RetroArch and Steam Deck instructions cover the native and Flatpak core directories, the `.info` file and an ES-DE-compatible launch path; a fresh Deck installs the tarball and runs the bundled `demo.vsimg` with sound and controls.
+  2. The `v0.1.0` tarball carries `virtuasaturn_libretro.so`, `virtuasaturn_libretro.info`, LICENSE, NOTICE (including the vendored MIT notice), `SHA256SUMS` and `demo.vsimg`.
+  3. The release notes, README and `.info` state every honest limit: no retail disc/BIOS/firmware, no commercial-game compatibility, profile-5 graphics only, synthetic time, no save states/rewind/run-ahead/netplay, no cheats or memory search, one digital pad, NTSC only, model-derived audio rate, unmeasured real-time performance, experimental.
+  4. The public-history audit finds no protected firmware, games, saves, private paths or secrets, and the release is published on the existing `szTheory/virtuasaturn` repository with a `v0.1.0` tag.
+  5. The release cadence is recorded and repeatable: a release script or checklist builds the artifact, writes checksums and notes, tags and publishes, so later milestones publish incremental cores.
 **Plans**: TBD
 
 ## Execution and Verification Constraints
 
-### v1.8
+### v1.9
 
-- Headless only. `./scripts/check.sh --headless` is the gate; `--sanitize` is the focused sanitizer variant. No native/AppKit work and no `appkit_host.m` change; native authority was declined on 2026-12-09 and profile 9 is not host-admitted.
-- No bound is raised: the 300 s headless deadline, the 58 s canonical deadline, the 40,000 B installed guard and the 51,459 B builder cap stay fixed. The headless test-count literal is updated deliberately as new tests register.
-- Profiles 1-8 keep their behavior and preservation digests except the deliberate identity and test-literal updates: the new enum value 9, the profile-6 unknown-id literal, the profile-7/8 contract-doc corrections and the headless count literal.
-- Phase 38 is a research gate: no oracle or requirement freezes before the `SPTYPE` types and PR positions, the `PRISA`-`PRISD` fields, the JP/`CMDLINK` semantics and the target-validation rule are cited or labelled model policy.
-- `CMDCOLR` carries no priority field (it is the colour bank); priority is read from the sprite data. The profile-8 `CMDCOLR` mask is correct as written and stays unchanged.
-- The 4,096-fetched-word cap is the sole enforced command-list bound and is model policy; a bad target and exhaustion are distinct typed faults; the next address is computed at decode.
-- No new dependency, adapter or protected asset. PPM stays canonical (no libpng/zlib/stb). The `--frame` artifact is build-local, git-ignored, not installed or committed.
-- The visible artifact proves presentation, not correctness. Each phase has an explicit security audit step; autonomous execution does not run one by itself. Ladder: targeted headless per task, headless check per wave, headless sanitizer check also at each phase end. A headless pass is never reported as canonical evidence.
-- Push, tag and release remain owner-gated; the 142 local commits stay local. Existing rights, hardware, paid-service, license/visibility/publication/release and exhausted-budget stops remain in [AUTONOMY.md](AUTONOMY.md).
+- **Host scope:** Linux x86_64 only. The macOS/AppKit host and the existing machine profiles stay untouched and unqualified; the wrapper is the only new host code.
+- **Machine boundary:** the deterministic core keeps its RGB555_BE frame contract and 512-tick audio cadence; RGB565 conversion, input scheduling and pacing live in `src/libretro.c`.
+- **Content:** `.vsimg` authored direct-load images only (at most 64 KiB, even length, load and entry `0x06004000`). No `.cue`/`.bin`/`.chd`, no BIOS/IPL/firmware, no retail or commercial-game compatibility.
+- **Profile:** profile 5 only. Profiles 6-9 report `audio_available=0` and are out of scope for the first core.
+- **Audio:** declare the model-derived `526 * fps` rate (about 31,470.58 Hz at 59.83 fps), not 44.1 kHz; RetroArch resamples. A 44.1 kHz in-core resampler is a later phase.
+- **Pacing:** `retro_run` advances 269,312 synthetic ticks per frame in at most 4,096-tick chunks; no wall-clock sleeps; the frontend paces the core. The 269,312-tick policy is a documented presentation choice, not hardware timing.
+- **Honesty:** `retro_serialize_size` is 0, memory data/size are NULL/0, and cheat calls are no-ops; no fake save-state, memory or cheat support. The `.info` sets `savestate=false`, `cheats=false` and `memory_descriptors=false`.
+- **Licensing:** Apache-2.0 project license; vendored `libretro.h` stays MIT with its notice; no GPL code is linked. The tarball includes LICENSE, NOTICE and `third_party/libretro/LICENSE`.
+- **Build:** pinned Debian bookworm x86_64 Docker builder; PIC static archive, `-fvisibility=hidden`, version script and no SOVERSION; verify with `nm -D`, `readelf -d` and `ldd`.
+- **Release authority:** the `v0.1.0` publication is the owner-approved end-of-milestone action; the public-history audit must pass first. Push, tag and publication remain explicit owner stops until Phase 46; existing rights, hardware, paid-service and license/visibility stops remain in [AUTONOMY.md](AUTONOMY.md).
+- **Evidence:** the smoke test and Docker build are the local gates; a headless pass is not canonical evidence. Each phase has an explicit security audit step; autonomous execution does not run one by itself.
 
 ## Progress
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 38. Research gate, contract truth-up and profile 9 identity | 4/4 | Complete    | 2026-12-10 |
-| 39. Command-list control | 2/2 | Complete    | 2026-12-10 |
-| 40. Per-sprite priority | 2/2 | In Progress | - |
-| 41. Original guest, independent oracle and mutant ladder | 0/TBD | Not started | - |
-| 42. Proof and closure | 0/TBD | Not started | - |
+| 43. Libretro API and build skeleton | 0/TBD | Not started | - |
+| 44. Content and video | 0/TBD | Not started | - |
+| 45. Input and audio | 0/TBD | Not started | - |
+| 46. Packaging and release truth | 0/TBD | Not started | - |
 
-**Coverage:** v1.8 — 16/16 requirements mapped to phases, 0 unmapped.
+**Coverage:** v1.9 — 11/11 requirements mapped to phases, 0 unmapped.
