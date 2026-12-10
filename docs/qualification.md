@@ -2448,3 +2448,16 @@ non-canonical.
   confinement itself remains harness-enforced.
 - Unobserved: native/AppKit behavior, Saturn hardware timing, retail, firmware
   and disc boot, other hosts and other host loads.
+
+## Phase 34 research gate and profile-8 query delta
+
+The seven indexed-sprite gate items are frozen in
+[`34-GATE.md`](../.planning/phases/34-research-gate-profile-8-and-4bpp-indexed-draw/34-GATE.md)
+with an opaque run ID, the frozen commit SHA and a citation or model-policy label
+per item. The profile-8 query contract is public: `VS_PROFILE_DIRECT_LOAD_SH2_INDEXED`
+and `vs_vdp1_sprite_profile_get` report the pinned indexed contract (raw-word
+surface encoding, bank subset, tuple, ECD/SPD, CRAM write point and sample point).
+The headless count stays 57 in this plan and moves to 58 in Plan 34-02 when
+`sprite_profile_contract` registers; no time, size or tick bound is raised. The
+evidence is headless and non-canonical, and profile-8 draw behavior is not claimed
+yet; it lands in Plan 34-03.

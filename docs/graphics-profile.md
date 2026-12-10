@@ -280,6 +280,25 @@ Unsupported active tuples fault before publication; disabled output is explicit.
 The public contract asserts literal composed pixels, exact final-pixel publication,
 frame identity and last-good retention. Neither graphics phase qualifies physical scanout or hardware time.
 
+## Profile 8 indexed surface contract
+
+Profile 8 (`VS_PROFILE_DIRECT_LOAD_SH2_INDEXED = 8`) is provisional and built on
+profile 7. Its public drawing surface `[0x05C80000,0x05CC0000)` holds raw 16-bit colour-bank words rather than RGB555. Each word carries the colour bank in bits
+15-4 and the 4-bit pattern code in bits 3-0; the bank's PR bits 15-14 and CC bits
+13-11 must be zero and the low 4 bits of the bank field are fixed zero, so the
+admitted palette is 7 bits (0-127). Composition treats code 0 as transparent and
+decodes every other code as
+`CRAM[(bank_word >> 4 & 0x7F) * 16 + (bank_word & 0x0F)]` live at each
+composition unit. The published video frame is RGB555 with bit 15 clear.
+Profiles 1-7 keep RGB555 drawing surfaces and are unchanged.
+
+The pinned values are frozen in
+[`34-GATE.md`](../.planning/phases/34-research-gate-profile-8-and-4bpp-indexed-draw/34-GATE.md)
+and reported by `vs_vdp1_sprite_profile_get`, including the surface encoding,
+palette/code widths, transparent and end codes, CRAM write policy, raster sample
+policy and unavailable-feature mask. Profile 8 draw behaviour is not claimed
+until it lands in Plan 34-03.
+
 ## Executable preservation map
 
 Rows name actual headless CTest owners; no old fixture or independent oracle is
@@ -314,11 +333,15 @@ No broader qualification, dependency, protected asset or new authority follows.
 An accepted FBCR=3 validates the active tuple before changing either ownership
 or the FBCR register. It latches TV display and NBG0 enable into the transaction;
 all other admitted controls have one fixed value. Later register stores apply
-to the next transaction. Each post-CPU device unit samples one live unread NBG0
-word and immutable displayed-surface word, in visible row-major order. A CPU
-store at the same timestamp is visible for that pixel; already composed pixels
-remain unchanged. A sleeping CPU permits progress. Calls and copies serialize
-on a handle; no thread synchronization is implied.
+to the next transaction. The tile plane is trigger-latched at `FBCR=3`: its
+pre-render happens at the trigger, so a later VRAM or CRAM store does not change
+the composed tile pixels. The inherited bitmap path remains live per composition
+unit. Each post-CPU device unit samples one live unread NBG0 word and immutable
+displayed-surface word, in visible row-major order. A CPU store at the same
+timestamp is visible for that pixel; already composed pixels remain unchanged.
+A sleeping CPU permits progress. Calls and copies serialize on a handle; no
+thread synchronization is implied. Profile 8 declares the tile plane latched and
+the bitmap path live through `vs_vdp1_sprite_profile_get`.
 
 TVMD=0000 disables all display and composes complete black, ignoring inactive
 controls and encoded surface words. With TVMD=8000, sprites require SPCTL=0020,
