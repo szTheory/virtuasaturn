@@ -158,7 +158,8 @@ vs_guest_fault_kind vs_vdp2_tile_render(const vs_vdp2 *cram_state, const uint8_t
             if (pnt_offset + 2U > vram_capacity) return VS_GUEST_FAULT_GRAPHICS_RANGE;
             pnt = (uint16_t)vdp2_word_be(vram + pnt_offset);
             /* PNCN0 supplements all zero: the pinned one-word PNT form. */
-            vs_vdp2_pnt_decode(pnt, UINT16_C(0x0000), &palette, &hflip, &vflip, &character);
+            vs_vdp2_pnt_decode(pnt, VS_VDP2_ADMITTED_PNT_SUPPLEMENT, &palette, &hflip, &vflip,
+                               &character);
             if (hflip != 0U) dx = 7U - dx;
             if (vflip != 0U) dy = 7U - dy;
             if ((size_t)character * 0x20U + 32U > vram_capacity)
@@ -166,8 +167,12 @@ vs_guest_fault_kind vs_vdp2_tile_render(const vs_vdp2 *cram_state, const uint8_t
             dot = vs_vdp2_cell_nibble(vram + (size_t)character * 0x20U, dx, dy);
             /* N0ON clear makes the plane transparent; dot 0 is the N0TPON=0
              * transparent code. */
-            if ((bgon & 1U) != 0U && dot != 0U)
-                rgb = (uint16_t)(cram_state->cram[vs_vdp2_palette_index(palette, dot)] & 0x7fffU);
+            if ((bgon & 1U) != 0U && dot != 0U) {
+                uint32_t b, g, r;
+                vs_vdp2_cram_decode(cram_state->cram[vs_vdp2_palette_index(palette, dot)],
+                                    NULL, &b, &g, &r);
+                rgb = (uint16_t)(((b & 0x1fU) << 10U) | ((g & 0x1fU) << 5U) | (r & 0x1fU));
+            }
             out = out_frame + ((size_t)y * 320U + (size_t)x) * 2U;
             out[0] = (uint8_t)(rgb >> 8U);
             out[1] = (uint8_t)rgb;

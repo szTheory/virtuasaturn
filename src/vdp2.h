@@ -17,6 +17,16 @@
 #define VS_VDP2_CRAM_BYTES UINT32_C(0x1000)
 #define VS_VDP2_CRAM_WORDS UINT32_C(2048)
 
+/* The pinned one-word PNCN0 value the tile admission requires and the supplement
+ * the render feeds to vs_vdp2_pnt_decode. The decode reads only the low 8 bits
+ * (P[6:4] at bits 7-5 and C[14:10] at bits 4-0), so the compile-time assertion
+ * ties admission to render and a future relaxation cannot silently diverge. */
+#define VS_VDP2_ADMITTED_PNCN0 UINT16_C(0x8000)
+#define VS_VDP2_ADMITTED_PNT_SUPPLEMENT UINT16_C(0x0000)
+_Static_assert((VS_VDP2_ADMITTED_PNCN0 & UINT16_C(0x00ff)) ==
+                   VS_VDP2_ADMITTED_PNT_SUPPLEMENT,
+               "admitted PNCN0 low bits must equal the render supplement");
+
 /* Colour RAM: 2048 x 16-bit entries. In mode 0 (CRMD 00) a write to the first
  * 1024 entries is mirrored into the second half at write time, so the mirror is
  * visible on read-back. */

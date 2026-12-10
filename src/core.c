@@ -411,7 +411,7 @@ static int vdp2_tile_configuration_admitted(const vs_instance *instance)
         {0x01aU, UINT16_C(0xffff)}, /* CYCB0U */
         {0x020U, UINT16_C(0x0001)}, /* BGON: N0ON, N0TPON clear */
         {0x028U, UINT16_C(0x0000)}, /* CHCTLA: 16-colour cell, 1x1 */
-        {0x030U, UINT16_C(0x8000)}, /* PNCN0: one word, supplements clear */
+        {0x030U, VS_VDP2_ADMITTED_PNCN0}, /* PNCN0: one word, supplements clear */
         {0x03aU, UINT16_C(0x0000)}, /* PLSZ: 1x1 page */
         {0x03cU, UINT16_C(0x0000)}, /* MPOFN: map offset 0 */
         {0x040U, UINT16_C(0x0000)}, /* MPABN0: plane A map 0 */

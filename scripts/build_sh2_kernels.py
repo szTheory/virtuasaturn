@@ -354,6 +354,24 @@ ORIGINAL_TILE_GAME_TILE_TUPLE = {
 }
 ORIGINAL_TILE_GAME_VDP2_CONFIGURATION = dict(
     ORIGINAL_TILE_GAME_TILE_TUPLE, scxin0="0x0000", scyin0="0x0000")
+# The manifest recipe the builder actually runs. The assembler/linker/objcopy
+# argv are derived from this constant, so a descriptive-only manifest cannot
+# drift from the commands without the control failing.
+ORIGINAL_TILE_GAME_RECIPE = {
+    "assembler": [
+        "xgcc", "-B<build>/tools/", "-m2", "-mb", "-c",
+        "tests/fixtures/original-tile-game/program.s", "-o", "program.o",
+    ],
+    "linker": [
+        "ld-new", "-T", "tests/fixtures/sh2-tracer/workram-h.ld", "-nostdlib",
+        "--no-warn-rwx-segments", "--no-undefined", "-o", "program.elf", "program.o",
+    ],
+    "raw_image": ["objcopy", "-O", "binary", "program.elf", "program.bin"],
+    "inspection": ["objdump -f", "objdump -h", "objdump -t"],
+    "offline_reproducibility": (
+        "The builder assembles and links twice in separate output subdirectories and "
+        "requires identical ELF and raw-image digests."),
+}
 # Filled from the public-API observation run in plan 30-01 Task 2; the builder
 # and the Python runner pin the same values.
 ORIGINAL_TILE_GAME_MEASUREMENTS = {
@@ -367,6 +385,8 @@ ORIGINAL_TILE_GAME_NEGATIVE_CONTROLS = (
     "reject_changed_product_identity",
     "reject_changed_expected_layout",
     "reject_changed_observed_measurements",
+    "reject_changed_recipe",
+    "reject_malformed_tool_identity",
 )
 
 
@@ -2295,6 +2315,13 @@ def validate_original_tile_game_manifest(manifest: dict[str, object], source: by
             provenance.get("archive_sha256") != \
             "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff":
         raise Failure("original_tile_game_tool_identity")
+    identities = provenance.get("local_executable_sha256")
+    if not isinstance(identities, dict) or not identities or \
+            any(not isinstance(entry, str) or HEX64.fullmatch(entry) is None
+                for entry in identities.values()):
+        raise Failure("original_tile_game_tool_identity")
+    if manifest.get("recipe") != ORIGINAL_TILE_GAME_RECIPE:
+        raise Failure("original_tile_game_recipe")
     memory = manifest.get("memory_contract")
     if not isinstance(memory, dict) or memory.get("elf_entry") != "0x06004000" or \
             memory.get("image_capacity_bytes") != 65536:
@@ -2368,6 +2395,11 @@ def check_original_tile_game_layout(expected: dict[str, object], symbols: dict[s
             raise Failure("original_tile_game_vector_mismatch:" + handler)
 
 
+def original_tile_game_argv(recipe_step: list[str], replacements: dict[str, str]) -> list[str]:
+    """Map one manifest recipe step to the exact argv; flags pass through unchanged."""
+    return [replacements.get(token, token) for token in recipe_step]
+
+
 def build_original_tile_game_assembly(output: Path, tools: Toolset,
                                       expected: dict[str, object]) -> dict[str, object]:
     """Assemble, link and convert the original tile guest without executing it."""
@@ -2375,12 +2407,22 @@ def build_original_tile_game_assembly(output: Path, tools: Toolset,
     object_path = safe_build_leaf(output / "program.o")
     elf_path = safe_build_leaf(output / "program.elf")
     image_path = safe_build_leaf(output / "program.bin")
-    driver = [str(tools.paths["xgcc"]), "-B" + str(tools.gcc_root) + "/"]
-    run_tool(driver + ["-m2", "-mb", "-c", "tests/fixtures/original-tile-game/program.s",
-                       "-o", str(object_path)], "original_tile_game_assembler")
-    run_tool([str(tools.paths["ld-new"]), "-T", str(LINKER)] + LINK_FLAGS + [
-        "-o", str(elf_path), str(object_path)], "original_tile_game_linker")
-    run_tool([str(tools.paths["objcopy"]), "-O", "binary", str(elf_path), str(image_path)],
+    replacements = {
+        "xgcc": str(tools.paths["xgcc"]),
+        "-B<build>/tools/": "-B" + str(tools.gcc_root) + "/",
+        "tests/fixtures/original-tile-game/program.s": str(ORIGINAL_TILE_GAME_SOURCE),
+        "program.o": str(object_path),
+        "ld-new": str(tools.paths["ld-new"]),
+        "tests/fixtures/sh2-tracer/workram-h.ld": str(LINKER),
+        "program.elf": str(elf_path),
+        "objcopy": str(tools.paths["objcopy"]),
+        "program.bin": str(image_path),
+    }
+    run_tool(original_tile_game_argv(ORIGINAL_TILE_GAME_RECIPE["assembler"], replacements),
+             "original_tile_game_assembler")
+    run_tool(original_tile_game_argv(ORIGINAL_TILE_GAME_RECIPE["linker"], replacements),
+             "original_tile_game_linker")
+    run_tool(original_tile_game_argv(ORIGINAL_TILE_GAME_RECIPE["raw_image"], replacements),
              "original_tile_game_objcopy")
     header = run_tool([str(tools.paths["objdump"]), "-f", str(elf_path)],
                       "original_tile_game_objdump").decode("utf-8", "replace")
@@ -2479,6 +2521,7 @@ def mode_original_tile_game(args: argparse.Namespace, output: Path) -> str:
     # The host compiler is validated for command-line parity but not used: this
     # guest is assembled only with the pinned sh-elf toolchain.
     check_host_cc(args.host_cc)
+    readelf_identity = measure(BINUTILS_ROOT / "binutils/readelf", "readelf")
     built = build_original_tile_game_assembly_twice(output, tools, expected)
     first = built["primary"]
     repeat = built["repeat"]
@@ -2535,6 +2578,17 @@ def mode_original_tile_game(args: argparse.Namespace, output: Path) -> str:
     controls.append(expect_original_tile_game_control(
         "reject_changed_observed_measurements",
         lambda: validate_original_tile_game_manifest(changed_manifest, source, linker)))
+    changed_recipe = json.loads(json.dumps(manifest))
+    changed_recipe["recipe"]["assembler"] = ["xgcc", "-O2"]
+    controls.append(expect_original_tile_game_control(
+        "reject_changed_recipe",
+        lambda: validate_original_tile_game_manifest(changed_recipe, source, linker)))
+    changed_tool_identity = json.loads(json.dumps(manifest))
+    changed_tool_identity["toolchain_provenance"]["local_executable_sha256"][
+        "binutils/readelf"] = "not-a-hex"
+    controls.append(expect_original_tile_game_control(
+        "reject_malformed_tool_identity",
+        lambda: validate_original_tile_game_manifest(changed_tool_identity, source, linker)))
     if tuple(controls) != ORIGINAL_TILE_GAME_NEGATIVE_CONTROLS:
         raise Failure("original_tile_game_controls")
 
@@ -2559,6 +2613,15 @@ def mode_original_tile_game(args: argparse.Namespace, output: Path) -> str:
             "size_bytes": contract_identity["size_bytes"],
             "sha256": contract_identity["sha256"],
             "run": contract_result,
+        },
+        "toolchain": {
+            "measured": {
+                "xgcc": tools.measured["xgcc"],
+                "ld-new": tools.measured["ld-new"],
+                "objcopy": tools.measured["objcopy"],
+                "objdump": tools.measured["objdump"],
+                "readelf": readelf_identity,
+            },
         },
         "negative_admission_tests": controls,
     }

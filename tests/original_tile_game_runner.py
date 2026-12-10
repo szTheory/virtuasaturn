@@ -25,6 +25,8 @@ ADMISSION_CONTROLS = {
     "reject_changed_product_identity",
     "reject_changed_expected_layout",
     "reject_changed_observed_measurements",
+    "reject_changed_recipe",
+    "reject_malformed_tool_identity",
 }
 
 
