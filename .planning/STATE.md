@@ -2,11 +2,11 @@
 gsd_state_version: "1.0"
 milestone: v1.8
 milestone_name: VDP1 command record and per-sprite priority
-status: planning
-last_updated: "2026-12-10T15:55:08.906Z"
+status: ready_to_plan
+last_updated: "2026-12-10T16:10:00.000Z"
 last_activity: 2026-12-10
 progress:
-  total_phases: 0
+  total_phases: 5
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -20,14 +20,16 @@ progress:
 See [PROJECT.md](PROJECT.md) (updated 2026-12-10), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIREMENTS.md), [MILESTONES.md](MILESTONES.md) and the [prior-state archive](milestones/state-archive-2026-12.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Planning v1.8 Phases 38-42 (VDP1 command record and per-sprite priority).
+**Current focus:** v1.8 Phase 38 — research gate, contract truth-up and profile 9 identity.
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-10 — Milestone v1.8 started
+Phase: 38 of 42 (Research gate, contract truth-up and profile 9 identity)
+Plan: 0 of TBD in current phase
+Status: Ready to plan
+Last activity: 2026-12-10 — v1.8 roadmap created (5 phases, 16/16 requirements mapped)
+
+Progress: [░░░░░░░░░░] 0%
 
 ## Boundaries
 
@@ -35,7 +37,7 @@ Headless-only. Native/AppKit authority was declined 2026-12-09; `appkit_host.m` 
 
 ## Accumulated Context
 
-- **v1.8 scope approved 2026-12-10:** the VDP1 command record — JP next/assign/skip-next/skip-assign with validated `CMDLINK` targets, plus per-sprite priority (`SPTYPE` types 0/1, PR bits in the sprite data, `PRISA`-`PRISD`), profile 9 built on profile 8. 15 requirements across BND/CMD/PRS/QUAL; five phases 38-42. See [scope synthesis](research/v1.8-scope/SUMMARY.md) and [adversarial review](research/v1.8-scope/ADVERSARIAL.md).
+- **v1.8 scope approved 2026-12-10:** the VDP1 command record — JP next/assign/skip-next/skip-assign with validated `CMDLINK` targets, plus per-sprite priority (`SPTYPE` types 0/1, PR bits in the sprite data, `PRISA`-`PRISD`), profile 9 built on profile 8. 16 requirements across BND/CMD/PRS/QUAL; five phases 38-42. See [scope synthesis](research/v1.8-scope/SUMMARY.md) and [adversarial review](research/v1.8-scope/ADVERSARIAL.md).
 - **Primary-source correction:** `CMDCOLR` carries no priority field (it is the colour bank); priority is in the sprite data and selects one of eight VDP2 sprite priority registers at `1800F0H`-`1800F6H`. The profile-8 `CMDCOLR` mask is correct as written. Sources: VDP1 `p06_40`; VDP2 `p09_10`, `p09_20`, `p09_21`, `p11_10`.
 - **Research gate (Phase 38):** pin `SPTYPE` types/PR positions, `PRISA`-`PRISD` fields, JP/link semantics and the target rule before any oracle freezes. 8bpp is out (sprite-to-CRAM mapping unobservable); call/return is out (return-target storage unknown).
 - **Budget baseline:** headless gate 61 tests, 300 s deadline; installed copy 221,037 of 262,144 B (1,107 B slack against the 40,000 B guard); tracer builder 51,459 of 65,536 B; `build/` ~2.2 GB. No product bound is raised in v1.8.
@@ -44,12 +46,12 @@ Headless-only. Native/AppKit authority was declined 2026-12-09; `appkit_host.m` 
 
 ## Next Action
 
-Create the v1.8 roadmap, then run `/gsd-discuss-phase 38` or `/gsd-plan-phase 38`.
+Run `/gsd-discuss-phase 38` or `/gsd-plan-phase 38`.
 
 ## Session Continuity
 
 **Last session:** 2026-12-10
-**Stopped at:** milestone v1.8 scoped and approved
+**Stopped at:** v1.8 roadmap created; Phase 38 ready to plan
 **Resume file:** None
 
 ## Deferred Items

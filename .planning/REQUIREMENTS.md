@@ -59,32 +59,30 @@
 
 ## Traceability
 
-Populated by the roadmapper.
-
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| BND-01 | TBD | Pending |
-| BND-02 | TBD | Pending |
-| BND-03 | TBD | Pending |
-| BND-04 | TBD | Pending |
-| CMD-01 | TBD | Pending |
-| CMD-02 | TBD | Pending |
-| CMD-03 | TBD | Pending |
-| CMD-04 | TBD | Pending |
-| PRS-01 | TBD | Pending |
-| PRS-02 | TBD | Pending |
-| PRS-03 | TBD | Pending |
-| PRS-04 | TBD | Pending |
-| QUAL-01 | TBD | Pending |
-| QUAL-02 | TBD | Pending |
-| QUAL-03 | TBD | Pending |
-| QUAL-04 | TBD | Pending |
+| BND-01 | Phase 38 | Pending |
+| BND-02 | Phase 38 | Pending |
+| BND-03 | Phase 38 | Pending |
+| BND-04 | Phase 38 | Pending |
+| CMD-01 | Phase 38 | Pending |
+| CMD-02 | Phase 39 | Pending |
+| CMD-03 | Phase 39 | Pending |
+| CMD-04 | Phase 39 | Pending |
+| PRS-01 | Phase 40 | Pending |
+| PRS-02 | Phase 40 | Pending |
+| PRS-03 | Phase 40 | Pending |
+| PRS-04 | Phase 40 | Pending |
+| QUAL-01 | Phase 41 | Pending |
+| QUAL-02 | Phase 41 | Pending |
+| QUAL-03 | Phase 41 | Pending |
+| QUAL-04 | Phase 42 | Pending |
 
 **Coverage:**
 - v1.8 requirements: 16 total
-- Mapped to phases: 0
-- Unmapped: 16 ⚠️
+- Mapped to phases: 16
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-10*
-*Last updated: 2026-12-10 after initial definition*
+*Last updated: 2026-12-10 after v1.8 roadmap creation (16/16 mapped)*
