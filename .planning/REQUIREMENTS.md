@@ -32,9 +32,9 @@
 
 ### Guest and oracles
 
-- [ ] **GUEST-01**: An original assembly guest writes colour RAM, character data, the pattern-name table and the register tuple, triggers FBCR 1->2->3, and reaches the literal frame through the public C contract in at most 4096-tick chunks.
-- [ ] **GUEST-02**: The guest advances scroll once per VBlank-IN through the production interrupt path, and two consecutive frames show the literal scroll step.
-- [ ] **QUAL-01**: An independent Python cell-plane oracle computes the frame from the same register and VRAM data with its own address arithmetic, and a self-check mutates one table row and requires disagreement.
+- [x] **GUEST-01**: An original assembly guest writes colour RAM, character data, the pattern-name table and the register tuple, triggers FBCR 1->2->3, and reaches the literal frame through the public C contract in at most 4096-tick chunks.
+- [x] **GUEST-02**: The guest advances scroll once per VBlank-IN through the production interrupt path, and two consecutive frames show the literal scroll step.
+- [x] **QUAL-01**: An independent Python cell-plane oracle computes the frame from the same register and VRAM data with its own address arithmetic, and a self-check mutates one table row and requires disagreement.
 
 ### Qualification and debt
 
@@ -81,9 +81,9 @@ Mapped 2026-12-09 during v1.6 roadmap creation.
 | COMP-02 | Phase 29 | Complete |
 | PROF-01 | Phase 28 | Complete |
 | PROF-02 | Phase 28 | Complete |
-| GUEST-01 | Phase 30 | Pending |
-| GUEST-02 | Phase 30 | Pending |
-| QUAL-01 | Phase 30 | Pending |
+| GUEST-01 | Phase 30 | Complete |
+| GUEST-02 | Phase 30 | Complete |
+| QUAL-01 | Phase 30 | Complete |
 | QUAL-02 | Phase 31 | Pending |
 | QUAL-03 | Phase 31 | Pending |
 | QUAL-04 | Phase 31 | Pending |

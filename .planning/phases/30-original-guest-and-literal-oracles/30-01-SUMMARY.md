@@ -152,7 +152,7 @@ Each task was committed atomically:
 - **Issue:** The first implementation wrote `program.bin` under an `assembly/` subdirectory, so the CMake custom-command OUTPUT path never existed.
 - **Fix:** Primary `program.o/elf/bin` now land at the fixture directory root; the repeat build stays under `repeat/`.
 - **Files modified:** scripts/build_sh2_kernels.py
-- **Verification:** `cmake --build build/headless --target virtuasaturn-headless` regenerates `fixtures/original-tile-game/program.bin` and `build-evidence.json`.
+- **Verification:** `cmake --build build/headless --target virtuasaturn-headless` regenerates `build/headless/fixtures/original-tile-game/program.bin` and `build-evidence.json`.
 - **Committed in:** `6ce4d19` (Task 1 commit)
 
 ---

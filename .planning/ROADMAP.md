@@ -19,7 +19,7 @@ Broader goals remain in [PROJECT.md](PROJECT.md); existing authority and qualifi
 
 - [x] **Phase 28: Boundary, research gate and CRAM seam** - Profile 7, the cited-or-labelled register/cycle contract, the typed colour-RAM window and the v1.5 debt disposition (completed 2026-12-09)
 - [x] **Phase 29: Cell plane decode and composition** - Admitted cell tuple, 4bpp decode, palette/transparency, scroll/wrap, composition under sprites and atomic last-good publication (completed 2026-12-09)
-- [ ] **Phase 30: Original guest and literal oracles** - Original assembly guest with VBlank-paced scroll and an independent Python cell-plane oracle with a mutating self-check
+- [x] **Phase 30: Original guest and literal oracles** - Original assembly guest with VBlank-paced scroll and an independent Python cell-plane oracle with a mutating self-check (completed 2026-12-09)
 - [ ] **Phase 31: Proof and closure** - Copy-tree mutant ladder, conditional installed tile branch, preservation digests and final headless/sanitizer qualification
 
 <details>
@@ -144,7 +144,7 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 |-------|----------------|--------|-----------|
 | 28. Boundary, research gate and CRAM seam | 2/2 | Complete    | 2026-12-09 |
 | 29. Cell plane decode and composition | 2/2 | Complete    | 2026-12-09 |
-| 30. Original guest and literal oracles | 2/2 | Planned | - |
+| 30. Original guest and literal oracles | 2/2 | Complete    | 2026-12-09 |
 | 31. Proof and closure | 0/TBD | Not started | - |
 
 **Coverage:** 19/19 v1.6 requirements mapped; 0/19 satisfied.

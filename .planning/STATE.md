@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.6
 milestone_name: Colour RAM and tile background plane (Phases 28–31) — in progress
-current_phase: 30
-current_phase_name: Original guest and literal oracles
-status: executing
-stopped_at: Phase 29 complete, ready to plan Phase 30
-last_updated: "2026-12-09T23:01:29.730Z"
+current_phase: 31
+current_phase_name: Proof and closure
+status: planning
+stopped_at: Phase 30 complete, ready to plan Phase 31
+last_updated: "2026-12-10T00:15:00.544Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 29 complete, transitioned to Phase 30
-state_head: e5edf038569e432e9622b87148c7ae1b526674d4
+last_activity_desc: Phase 30 complete, transitioned to Phase 31
+state_head: 45f9f611a6ee2bdd4d6b42c650ee345d781af4c0
 progress:
   total_phases: 4
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 6
-  completed_plans: 4
-  percent: 50
+  completed_plans: 6
+  percent: 75
 ---
 
 # Project State
@@ -29,10 +29,10 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [roadmap](ROADMAP.md), [v1.6 
 
 ## Current Position
 
-Phase: 30 (Original guest and literal oracles) — READY TO EXECUTE
+Phase: 31 — Proof and closure
 Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-09 — Phase 29 complete, transitioned to Phase 30
+Status: Ready to plan
+Last activity: 2026-12-09 — Phase 30 complete, transitioned to Phase 31
 
 
 ## Boundaries
@@ -65,7 +65,7 @@ Run `/gsd-plan-phase 28` to plan Phase 28 (boundary, research gate and CRAM seam
 ## Session Continuity
 
 **Last session:** 2026-12-09T15:44:10.000Z
-**Stopped at:** Phase 29 complete, ready to plan Phase 30
+**Stopped at:** Phase 30 complete, ready to plan Phase 31
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
