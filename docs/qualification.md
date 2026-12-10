@@ -2374,3 +2374,21 @@ re-dispositions the security and Nyquist audits for Phases 28-31 with a per-phas
 reason, maps each v1.6 requirement to its automated owner, and names the seam-only and
 load-sensitive residuals with their triggers. The archived v1.6 milestone audit is not
 rewritten.
+
+## Phase 32 boundary and determinism delta
+
+The v1.7 determinism floor adds a two-process replay with a one-byte mutation twin, a
+no-mutable-globals lint, an irregular-partition check on the tile path, a versioned time
+model, and a bounded fault stage/event ring. All evidence is headless and non-canonical.
+
+- Headless count: 52. `determinism_replay` runs the tile, audio and interrupt public
+  contracts twice in fresh processes and requires byte-identical stdout plus identical
+  frame, PCM, CPU and interrupt digests; a one-byte mutation twin is rejected by the same
+  comparison.
+- Time model: `VS_TIME_MODEL_VERSION` is 1 and every graphics, raster and audio profile
+  query reports it. The per-profile tick-to-frame table is published in
+  [api-contract.md](api-contract.md).
+- Bounds: no time, size or tick bound is raised; each new test carries its own CTest
+  timeout.
+- Unobserved: native/AppKit behavior, Saturn hardware timing, retail/firmware/disc boot,
+  other hosts and other host loads.

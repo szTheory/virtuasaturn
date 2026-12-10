@@ -858,6 +858,21 @@ if(BUILD_TESTING)
     set_tests_properties(tile_mutant_contract PROPERTIES TIMEOUT 90
         RESOURCE_LOCK vs_build_tree)
 
+    # Phase 32 determinism floor: the tile, audio and interrupt public contracts
+    # each run twice in fresh processes; raw stdout and the four digests must
+    # match and a one-byte mutation twin must be rejected. Registered with no
+    # UNIX or TARGET guard; it writes only its loop image under the build tree.
+    add_test(NAME determinism_replay COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/determinism_replay.py"
+        --tile-contract $<TARGET_FILE:original_tile_game_contract>
+        --tile-fixture "${ORIGINAL_TILE_GAME_FIXTURE_DIR}/program.bin"
+        --audio-player $<TARGET_FILE:audio_slot_player>
+        --audio-fixture "${AUDIO_GAME_FIXTURE}"
+        --interrupt-contract $<TARGET_FILE:profile6_interrupt_contract>
+        --work-dir "${CMAKE_CURRENT_BINARY_DIR}")
+    set_tests_properties(determinism_replay PROPERTIES TIMEOUT 60
+        RESOURCE_LOCK vs_build_tree)
+
     # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report
     # in a test's output fails the test whatever its exit code. Patterns match report lines only, never this text.
     get_directory_property(VS_ALL_TESTS TESTS)
