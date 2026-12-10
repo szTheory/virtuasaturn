@@ -113,6 +113,41 @@ Full SH-2 integer instruction execution on profile 6 (all 65,536 words, 142 sema
 - Sessions: one long autonomous run with several subagent waves.
 - Notable: qualification/evidence churn dominated; the local headless gate stayed under 10 s.
 
+## Milestone: v1.6 — Colour RAM and tile background plane
+
+**Shipped:** 2026-12-09 (headless-only)
+**Phases:** 4 (28–31) | **Plans:** 8 | **Tasks:** 21
+
+### What Was Built
+- Profile 7 (`direct-load-sh2-tile-provisional`) and a typed 2048x16 colour-RAM window with the mode-0 mirror, CC/B/G/R and palette*16+dot.
+- A 16-colour cell NBG0 under RGB sprites at PRINA=1/PRISA=2, with 4bpp/PNT/scroll/flip decode, atomic publication and last-good retention.
+- An original assembly guest with VBlank-paced scroll, an independent Python oracle with a mutating self-check, a 12-mutant copy-tree ladder, and final headless/sanitizer gates at 51 tests.
+
+### What Worked
+- The Phase 28 research gate pinned the cycle tuple, PNT form and register values from the primary scan before any oracle froze.
+- Tracer-first plans plus the plan-checker loop caught real coordinate and provenance defects before execution.
+- The independent oracle and mutant ladder made the tile rules falsifiable rather than self-confirming.
+
+### What Was Inefficient
+- Plan-checker rounds repeatedly surfaced plan-text defects (VRAM aliasing, scroll direction, task ordering); earlier drafts could have been more concrete.
+- The full sanitizer gate is load-sensitive on a pre-existing test, costing several retries.
+- The installed tile branch was measured too late to fit the 40 KB headroom guard, forcing a de-scope.
+
+### Patterns Established
+- Profile-gated capability tuples with append-only enums and byte-identical prior profiles.
+- A pure decode/sampler seam beside scsp/scu; core.c owns composition and publication.
+- A measured de-scope with exact headroom numbers is an acceptable QUAL-03 outcome.
+
+### Key Lessons
+- Measure the installed payload and time budget before planning the branch, not during the final phase.
+- A verification re-run overwrites the evidence record it cites; capture the frozen-source record and stop rewriting it.
+- A pre-existing test with a tight child deadline becomes a suite-level flake under host load; record the trigger.
+- Cross-project lessons are in `.planning/wiki/emulator-lessons-2026-12.md` for v1.7+.
+
+### Cost Observations
+- Model mix: heavy opus planning/checking, sonnet execution/review/verification, haiku integration and cross-project surveys.
+- Notable: the 15-repo survey produced reusable determinism, timing, CRAM and verification lessons.
+
 ## Cross-Milestone Trends
 
 Four local engineering milestones now establish increasingly rich software routes, without establishing broader platform or hardware accuracy. Repeated evidence favors independent literal oracles, actual relocated consumers and bounded failure controls. Orchestration/evidence churn repeatedly costs more than local runtime; batch settled source changes and reuse fresh results through documentation-only work. Different workloads and model mixes do not establish a controlled performance trend.
