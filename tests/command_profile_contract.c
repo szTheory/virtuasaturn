@@ -478,6 +478,51 @@ static int check_profile8_preservation(void)
     return 1;
 }
 
+/* Profile-8 indexed record: CMDPMOD mode 0, 4bpp source, 8x1 pixels, zero
+ * coordinates, and zero CMDCTRL/CMDLINK so the flat list is admitted. */
+static void sprite8(unsigned record,uint16_t source,uint16_t size)
+{
+    const uint32_t a=0x05c00000U+record*32;
+    put(a+4,0x0000,1);put(a+8,source,1);put(a+10,size,1);put(a+12,0,1);put(a+14,0,1);
+}
+
+/* A profile-9 self-loop list (jump assign back to record 0) reaches the 4,096
+ * fetched-word cap and raises the distinct LIST_EXHAUSTED fault with the record
+ * counter as reported work info, not a bound. */
+static int check_list_exhausted(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;vs_fault_history h;
+    gp=0;
+    sprite9(0,0x1000,0x0000,0x40,0x0101);   /* jump assign -> 0x05c00000 self-loop */
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED);
+    CHECK(r.fault_pc_valid==0 && r.fault_address_valid==1);
+    CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.command_records==256 &&
+          w.command_words==4096);
+    CHECK(vs_instance_fault_history_get(m,&h)==VS_OK && h.count==1 &&
+          h.events[0].stage==VS_FAULT_STAGE_GRAPHICS);
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
+/* Profile 8 keeps the flat single-list cap: 256 records without END still raises
+ * GRAPHICS_LIMIT at 0x05c02000, never the profile-9 LIST_EXHAUSTED kind. */
+static int check_profile8_cap_preservation(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
+    gp=0;
+    for(unsigned record=0;record<256;++record) sprite8(record,0x40,0x0101);
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch_profile8(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_LIMIT);
+    CHECK(r.fault_address==0x05c02000 && r.fault_pc_valid==0);
+    CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.command_records==256 &&
+          w.command_words==4096);
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
 typedef struct { const char *name; int (*run)(void); } check_case;
 
 int main(void)
@@ -496,6 +541,8 @@ int main(void)
         {"end_jp_rejected", check_end_jp_rejected},
         {"skip_cmd_rejected", check_skip_cmd_rejected},
         {"profile8_preservation", check_profile8_preservation},
+        {"list_exhausted", check_list_exhausted},
+        {"profile8_cap_preservation", check_profile8_cap_preservation},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;

@@ -1675,7 +1675,18 @@ static void graphics_step(vs_instance *m)
             (is_indexed_profile(m->profile_id) ?
                  0x05c00000U+m->vdp1_source+m->vdp1_pixel/2U :
                  0x05c00000U+m->vdp1_source+m->vdp1_pixel*2U) : 0;
-    if (*category >= cap || w->transaction_units >= VS_GRAPHICS_UNITS_PER_TRANSACTION) {
+    if (*category >= cap) {
+        /* The 4,096 fetched-word cap is the sole enforced list bound. A
+         * profile-9 FETCH at the cap is a list exhaustion; every other cap and
+         * every non-FETCH job keeps the generic graphics limit. The record
+         * counter stays reported work info and is never a bound. */
+        if (is_command_profile(m->profile_id) && w->job == VS_GRAPHICS_JOB_FETCH)
+            graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED, address, 1);
+        else
+            graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_LIMIT, address, address != 0);
+        return;
+    }
+    if (w->transaction_units >= VS_GRAPHICS_UNITS_PER_TRANSACTION) {
         graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_LIMIT, address, address != 0); return;
     }
     if (w->job == VS_GRAPHICS_JOB_COMPOSING && m->video_frame_id == UINT64_MAX) {
