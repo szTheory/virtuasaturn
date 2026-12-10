@@ -444,6 +444,41 @@ static int check_indexed_span_fault(void)
     return 1;
 }
 
+/* Profile 8's EWDR is a raw indexed word, so the pinned transparent erase fill
+ * 0x0000 is the only admitted value. A nonzero EWDR must fault
+ * GRAPHICS_CONFIGURATION at the register write before any ERASE runs: the
+ * drawing surface stays untouched and no frame is published. Without this
+ * guard a guest could erase the surface with a nonzero bank word, which
+ * composition would decode as an opaque sprite colour instead of transparent. */
+static int check_indexed_ewdr_fault(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    uint8_t raw[2];
+    uint8_t frame[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_indexed_sprites_tuple();
+    write_indexed_sprite_command(0x0000, 0x0000, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, 0x1111, W_WORD);
+    store(UINT32_C(0x05d00006), 0x83e0, W_WORD); /* EWDR: nonzero raw indexed word */
+    store(UINT32_C(0x05d00004), 0x0001, W_WORD); /* FETCH: never reached */
+    nops(40U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_stop(m, &r, 64U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+        r.fault_kind == VS_GUEST_FAULT_GRAPHICS_CONFIGURATION &&
+        r.fault_address == UINT32_C(0x05d00006)) {
+        ok = vs_instance_copy_video_frame(m, frame, FRAME_CAPACITY, &info) == VS_NOT_READY &&
+             vs_instance_read_memory(m, UINT32_C(0x05c80000), raw, 2U) == VS_OK &&
+             raw[0] == 0U && raw[1] == 0U;
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
 /* One literal pixel per bank, nibble order and palette case: the raw bank word
  * is written to the surface and composition resolves it through CRAM to RGB555.
  * The pre-trigger surface read proves the surface holds the bank word, not
@@ -1059,6 +1094,7 @@ int main(void)
         {"indexed_cmdmod_fault", check_indexed_cmdmod_fault},
         {"indexed_cmdcolr_fault", check_indexed_cmdcolr_fault},
         {"indexed_span_fault", check_indexed_span_fault},
+        {"indexed_ewdr_fault", check_indexed_ewdr_fault},
         {"tile_marker_leak", check_tile_marker_leak},
         {"profile7_preserved_frame", check_profile7_preserved_frame},
         {"indexed_cram_live", check_indexed_cram_live},
