@@ -1806,5 +1806,63 @@ class Phase21PolicyBoundaries(unittest.TestCase):
                          ["Emulator results did not not match hardware."])
 
 
+class ContractTruthUp(unittest.TestCase):
+    """BND-02 truth-up: stale public profile-range claims cannot return."""
+
+    @staticmethod
+    def _normalized(relative):
+        return " ".join((installed.ROOT / relative).read_text(encoding="utf-8").casefold().split())
+
+    def test_contract_truth_up(self):
+        readme = self._normalized("README.md")
+        with self.subTest(document="README.md"):
+            self.assertIn("62 tests", readme, "README no longer names the 62-test headless gate")
+            self.assertNotIn("57 tests", readme, "README still names the stale 57-test count")
+
+        qualification = self._normalized("docs/qualification.md")
+        with self.subTest(document="docs/qualification.md"):
+            self.assertIn("--profile 5|6|7", qualification,
+                          "qualification --frame profile list is not 5|6|7")
+            self.assertNotIn("--profile 6|7", qualification,
+                             "qualification still names the stale --profile 6|7 list")
+
+        header = self._normalized("include/virtuasaturn/core.h")
+        stale = ("profile-6 master sh-2", "profiles 4 and 5", "profiles 6 and 7",
+                 "profile 7 only",
+                 "direct-load profiles 3, 4, 5 and provisional profile 6",
+                 "profiles 2 to 5", "profiles 3 to 5",
+                 "profile-3, 4 or 5 frame", "profiles 4 and 5 increment")
+        for phrase in stale:
+            with self.subTest(header="stale", phrase=phrase):
+                self.assertNotIn(phrase, header, f"stale header phrase returned: {phrase}")
+        corrected = ("profiles 7-9", "profiles 6-9", "profiles 2-9", "profiles 3-9",
+                     "profile-3 through profile-9 frame", "profiles 4-9 increment",
+                     "profile 8 only")
+        for phrase in corrected:
+            with self.subTest(header="corrected", phrase=phrase):
+                self.assertIn(phrase, header, f"corrected header phrase missing: {phrase}")
+
+        contract = self._normalized("docs/api-contract.md")
+        with self.subTest(document="docs/api-contract.md"):
+            self.assertIn("vs_vdp1_command_profile_get", contract,
+                          "api-contract lacks the profile-9 command query row")
+            self.assertIn("profile 8 only: copies the pinned indexed-sprite contract", contract,
+                          "api-contract lost the profile-8 sprite row")
+
+    def test_same_cycle_ordering_doc(self):
+        qualification = self._normalized("docs/qualification.md")
+        with self.subTest(section="same-cycle ordering"):
+            self.assertIn("phase 38 same-cycle ordering contract (model policy)", qualification,
+                          "same-cycle ordering section is missing")
+        for phrase in ("input delivery", "scu transfer (shared)", "smpc completion (direct-load)",
+                       "synthetic raster/scu tick", "interrupt delivery", "cpu step",
+                       "graphics device step"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, qualification, f"fixed-order phrase missing: {phrase}")
+        with self.subTest(marker="[u]"):
+            self.assertIn("[u]", qualification,
+                          "same-cycle cross-device questions are not labelled [u]")
+
+
 if __name__=="__main__":
     unittest.main(argv=[sys.argv[0]])

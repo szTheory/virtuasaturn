@@ -63,9 +63,9 @@ def check_phase_evidence():
 
     contract = (ROOT / "docs" / "api-contract.md").read_text()
     check("VS_PROFILE_DIRECT_LOAD_SH2_INDEXED" in contract, "profile-8 create row names the enum")
-    check(contract.count("direct-load profiles 3, 4, 5, 6, 7 and 8") >= 3,
-          "profile-8 direct-load rows name profile 8")
-    check("profiles 6, 7 and 8" in contract, "profile-8 CPU-state row names profile 8")
+    check(contract.count("direct-load profiles 3-9") >= 3,
+          "direct-load rows name the extended 3-9 range")
+    check("profiles 6-9" in contract, "CPU-state row names the extended 6-9 range")
 
     fit = (ROOT / "docs" / "libfuturo-fit.md").read_text()
     for token in ("c5d5304", "RGB555", "Saturn tick", "richer input", "multi-span"):

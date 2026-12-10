@@ -396,6 +396,27 @@ Every predicate above returns the same value for profiles 1-7 as before Plan
 and machine strings are unchanged. The public API contract rows and the
 process-brakes checks were finalized in Plan 34-03.
 
+### Profile 9 command-record and priority contract
+
+Profile 9 is the one-way public profile `direct-load-sh2-command-priority-provisional`
+(`VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY = 9`), built on profile 8; it has
+no separate implementation of the inherited paths. The command-list, JP and
+priority query fields are the Phase 39-40 target contract, pinned by the frozen
+research gate in [38-GATE.md](../.planning/phases/38-research-gate-contract-truth-up-and-profile-9-identity/38-GATE.md),
+not behavior implemented in Phase 38.
+
+| Integration point | Disposition |
+|---|---|
+| `is_sh2_profile` / `is_tile_profile` / `is_indexed_profile` | all three predicates include 9, so profile 9 inherits the profile-8 CPU-state, CRAM-reset, tile, raster, indexed-sprite and direct-load paths |
+| name / machine chain (`vs_profile_get`) | an exact-equality profile-9 branch precedes the profile-8 branch, publishing `direct-load-sh2-command-priority-provisional` and the profile-9 machine string |
+| `vs_vdp1_command_profile_get` | exact-equality profile 9: required output pointer first, any other profile returns `VS_UNSUPPORTED`, and both refusals preserve caller storage |
+| `vs_vdp1_sprite_profile_get` | stays exact-equality profile 8; profile 9 is not admitted by the sprite query |
+
+Deferred with their blockers recorded in 38-GATE.md: 8bpp/256-colour sprites
+(the sprite-to-CRAM index mapping is unknown), call/return and skip-call/skip-return
+(return-target storage and depth are unknown), and sprite-vs-sprite priority (not
+a hardware field).
+
 ## Executable preservation map
 
 Rows name actual headless CTest owners; no old fixture or independent oracle is
