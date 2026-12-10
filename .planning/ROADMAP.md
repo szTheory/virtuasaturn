@@ -22,7 +22,7 @@
 
 ## Phases
 
-- [ ] **Phase 38: Research gate, contract truth-up and profile 9 identity** - Pin the command-record and priority facts, land the no-behavior-change contract truth-up, measure the sanitizer load sensitivity, and add profile 9 as a one-way public identity.
+- [x] **Phase 38: Research gate, contract truth-up and profile 9 identity** - Pin the command-record and priority facts, land the no-behavior-change contract truth-up, measure the sanitizer load sensitivity, and add profile 9 as a one-way public identity. (completed 2026-12-10)
 - [ ] **Phase 39: Command-list control** - JP next/assign/skip-next/skip-assign with validated `CMDLINK` targets, decode-time advance, distinct typed faults and one enforced bound.
 - [ ] **Phase 40: Per-sprite priority** - `SPTYPE` types 0/1, PR bits read from the sprite data, `PRISA`-`PRISD` admission and a per-pixel comparator that places sprites above and below NBG0.
 - [ ] **Phase 41: Original guest, independent oracle and mutant ladder** - An original assembly guest drives a jump/skip list and two priorities, an independent Python oracle recomputes the frames, and a copy-tree ladder falsifies each named rule.
@@ -41,7 +41,7 @@
   3. The contract truth-up lands with no behavior change: the public header comments name profiles 7 and 8, the README test count matches the actual headless gate, and the qualification `--frame` profile list matches the CLI.
   4. The `original_graphics_game_contract` sanitizer load sensitivity is measured and isolated, or recorded with an exact trigger; no time, size or tick bound is raised.
   5. The same-cycle ordering contract and the open timing questions are recorded as documentation only, with no behavior change.
-**Plans**: 4/4 plans executed
+**Plans**: 4/4 plans complete
 **Wave 1**
 - [x] 38-01-PLAN.md — Freeze the BND-01 command-record and priority facts in `38-GATE.md` with labels, citations and an automated assertion
 - [x] 38-02-PLAN.md — Measure the sanitizer load sensitivity and record the docs-only same-cycle ordering contract
@@ -119,7 +119,7 @@
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 38. Research gate, contract truth-up and profile 9 identity | 4/4 | In Progress | - |
+| 38. Research gate, contract truth-up and profile 9 identity | 4/4 | Complete    | 2026-12-10 |
 | 39. Command-list control | 0/TBD | Not started | - |
 | 40. Per-sprite priority | 0/TBD | Not started | - |
 | 41. Original guest, independent oracle and mutant ladder | 0/TBD | Not started | - |

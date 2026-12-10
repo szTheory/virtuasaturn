@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.8
 milestone_name: VDP1 command record and per-sprite priority
-current_phase: 38
-current_phase_name: Research gate, contract truth-up and profile 9 identity
-status: verifying
-stopped_at: Completed 38-04-PLAN.md
-last_updated: "2026-12-10T18:12:46.796Z"
+current_phase: 39
+current_phase_name: Command-list control
+status: planning
+stopped_at: Phase 38 complete, ready to plan Phase 39
+last_updated: "2026-12-10T18:55:37.703Z"
 last_activity: 2026-12-10
-last_activity_desc: Phase 38 execution started
-state_head: 7ed70539c32e51e17f0e757fd32223f57dfdc8c1
+last_activity_desc: Phase 38 complete, transitioned to Phase 39
+state_head: 5872434afdd867caaa46ae60a18ea083eeac78be
 progress:
   total_phases: 5
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 4
   completed_plans: 4
-  percent: 0
+  percent: 20
 ---
 
 # Project State
@@ -28,12 +28,12 @@ See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIR
 
 ## Current Position
 
-Phase: 38 (Research gate, contract truth-up and profile 9 identity) — EXECUTING
-Plan: 4 of 4
-Status: Phase complete — ready for verification
-Last activity: 2026-12-10 — Phase 38 execution started
+Phase: 39 — Command-list control
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-10 — Phase 38 complete, transitioned to Phase 39
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██░░░░░░░░] 20%
 
 ## Boundaries
 
@@ -50,7 +50,7 @@ Headless-only. Native/AppKit authority was declined 2026-12-09; `appkit_host.m` 
 ## Session Continuity
 
 **Last session:** 2026-12-10T18:12:46.779Z
-**Stopped at:** Completed 38-04-PLAN.md
+**Stopped at:** Phase 38 complete, ready to plan Phase 39
 **Resume file:** None
 
 ## Deferred Items
