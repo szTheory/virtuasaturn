@@ -4,6 +4,19 @@
 
 VirtuaSaturn is a Sega Saturn emulator project with a portable C17 deterministic machine, explicit host boundary and evidence-backed named software profiles. The graphics profile executes bounded guest-driven normal RGB sprites, erase/draw/display ownership and atomic VDP1/NBG0 composition. Separate original diagnostic and playable guests establish public memory/state/full-frame behavior and input-driven ending/replay. Installed/relocated Release consumers and Prohibited/windowless production AppKit timer/view observations pass native and sanitizer qualification on the named macOS arm64 environment. Synthetic time and software capture do not establish Saturn hardware timing, retail boot, audio, physical input/scanout or broad compatibility. Market differentiation and LibFuturo fit remain candidates for future evidence, not established product claims.
 
+## Current Milestone: v1.7 Indexed-colour sprites, priority, and a visible frame
+
+**Goal:** Add profile 8 with 4bpp indexed colour-bank sprites, a real per-pixel priority comparator against NBG0, and clipping, while delivering a bounded headless PPM/WAV visible artifact, a docs-only LibFuturo fit refresh, and verified process brakes.
+
+**Target features:**
+- Profile 8 (`direct-load-sh2-indexed-provisional`) built on profile 7; 4bpp/16-colour colour-bank sprites with a pinned `CMDCOLR` bank and CRAM lookup.
+- Per-pixel sprite-vs-NBG0 priority (`PRINA` 0-7, fixed `PRISA=2`), opaque-black correctness, and system clipping; profiles 1-7 keep their behavior and digests except deliberate identity/test-literal updates.
+- A build-tree headless PPM/WAV artifact from an existing original guest (Phase 33), plus a final indexed-frame artifact.
+- Boundary and determinism floor: v1.6 debt, two-process replay with a mutation twin, fault stage/event history, harness self-tests, and time-unit versioning.
+- Process brakes and a docs-only LibFuturo fit refresh with extension requests; no adapter, dependency, native authority, bound raise or protected asset.
+
+**Scope decisions (owner, 2026-12-09):** hybrid shape approved; command-list control deferred to v1.8; the verified cross-project advice is folded in; the docs-only archive commit was pushed to `origin/main` with owner approval. See [scope synthesis](research/v1.7-scope/SUMMARY.md) and [advice takeaways](wiki/cross-project-advice-2026-12.md).
+
 ## Completed Engineering Milestone: v1.6 Colour RAM and tile background plane
 
 **Completed:** 2026-12-09 (headless-only; audit `tech_debt`, no critical gap). Phases 28–31; 19/19 requirements satisfied. See [milestone audit](v1.6-MILESTONE-AUDIT.md) and [qualification](../docs/qualification.md).
@@ -132,7 +145,7 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 ### Active
 
-v1.6's 19 requirements are validated and [archived](milestones/v1.6-REQUIREMENTS.md). The next milestone's requirements are defined by `/gsd-new-milestone`; the rolling near-term candidate is indexed-colour sprites and per-dot priority (v1.7) per [rolling priorities](wiki/rolling-priorities.md).
+v1.7 is active: 22 requirements across BOUND (boundary, process brakes, determinism floor, LibFuturo fit refresh), OBS (visible PPM/WAV artifact), SPR (profile 8 and 4bpp indexed draw), PRI (sprite-vs-NBG0 priority and clipping) and QUAL (guest, oracle, proof). See [REQUIREMENTS.md](REQUIREMENTS.md). Command-list control, 8bpp sprites, per-sprite priority-register selection and the full observability CLI route are deferred to v1.8; the near-term ladder is in [rolling priorities](wiki/rolling-priorities.md).
 
 ### Future Direction
 
@@ -227,4 +240,4 @@ The canonical C17 machine remains separate from host clocks/files/input mapping/
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-12-09 after the v1.6 milestone*
+*Last updated: 2026-12-09 after the v1.7 scope approval*
