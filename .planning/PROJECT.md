@@ -4,20 +4,29 @@
 
 VirtuaSaturn is a Sega Saturn emulator project with a portable C17 deterministic machine, explicit host boundary and evidence-backed named software profiles. The graphics profile executes bounded guest-driven normal RGB sprites, erase/draw/display ownership and atomic VDP1/NBG0 composition. Separate original diagnostic and playable guests establish public memory/state/full-frame behavior and input-driven ending/replay. Installed/relocated Release consumers and Prohibited/windowless production AppKit timer/view observations pass native and sanitizer qualification on the named macOS arm64 environment. Synthetic time and software capture do not establish Saturn hardware timing, retail boot, audio, physical input/scanout or broad compatibility. Market differentiation and LibFuturo fit remain candidates for future evidence, not established product claims.
 
-## Current Milestone: v1.8 VDP1 command record and per-sprite priority
+## Current Milestone: v1.9 Libretro core and first public release
+
+**Goal:** Ship an installable Linux x86_64 libretro core for RetroArch (Steam Deck) that runs the authored direct-load audio demo with video, audio and controls, licensed Apache-2.0, and publish the first `v0.1.0` release at milestone close.
+
+**Target features:**
+- All 25 libretro API exports, a Linux x86_64 `.so` build and `.info`, and a vendored MIT `libretro.h` with its notice.
+- `.vsimg` direct-load content, RGB555→RGB565 video conversion in the wrapper, S16 audio at the model-derived `526 * fps` rate, and Saturn pad input.
+- RetroArch/Steam Deck install and launch instructions, `SHA256SUMS`, and honest limits (no retail disc/BIOS/firmware; profile-5 graphics; synthetic time; no save states).
+- Apache-2.0 LICENSE/NOTICE, public-history audit, and the first public release on the existing `szTheory/virtuasaturn` repository.
+
+**Scope decisions (owner, 2026-12-10):** libretro core prioritized over a separate SDL/ES-DE host; profile 5 first (the only profile with both video and audio); true `526 * fps` audio rate; Apache-2.0; end-of-milestone public releases; full-history audit then push. See [libretro research](research/libretro-core/RESEARCH.md) and the [release cadence](AUTONOMY.md).
+
+**Excluded from v1.9:** retail Saturn disc/BIOS/firmware boot, commercial-game compatibility, profile-9 graphics in the first core (profiles 6-9 are silent), save states/rewind/netplay, cheats, PAL, multitap/analog, and a 44.1 kHz in-core resampler.
+
+## Paused Milestone: v1.8 VDP1 command record and per-sprite priority
+
+**Status:** paused 2026-12-10 after Phase 40 execution. Phases 38-39 are complete and verified; Phase 40 (per-sprite priority) is executed but its verification is pending; Phases 41-42 (original guest/oracle and proof) are deferred. Resume before or after v1.9.
 
 **Goal:** Decode the VDP1 command record's control flow and priority fields in profile 9: JP next/assign/skip-next/skip-assign with validated `CMDLINK` targets, and per-sprite priority registers (`SPTYPE`/`PRISA`-`PRISD`) so sprites can sit above and below NBG0 in one frame.
 
-**Target features:**
-- Profile 9 built on profile 8; profiles 1-8 keep their behavior and digests except deliberate identity/test-literal updates.
-- Command-list control: `CMDCTRL` bits 14-12 next/assign/skip-next/skip-assign, `CMDLINK` = VRAM address/8 on a 32-byte boundary, validated targets, decode-time advance, distinct bad-target/exhaustion faults, and the 4,096-word cap stated as the sole enforced bound and as model policy.
-- Per-sprite priority: `SPTYPE` types 0/1, PR bits read from the sprite data, `PRISA`-`PRISD` admission, per-pixel comparison against NBG0, priority-0 transparency, sprite-wins tie, literal above/below frames.
-- An original guest, an independent Python oracle with a mutating self-check, and a copy-tree mutant ladder.
-- Boundary fold: contract truth-up, measured sanitizer isolation, a docs-only same-cycle ordering contract, and `--frame` profile-9 admission.
+**Scope decisions (owner, 2026-12-10):** the VDP1 command record was selected over NBG1 and the observability route. See [scope synthesis](research/v1.8-scope/SUMMARY.md) and [adversarial review](research/v1.8-scope/ADVERSARIAL.md).
 
-**Scope decisions (owner, 2026-12-10):** the VDP1 command record was selected over NBG1 and the observability route; the 142 local commits stay local (no push, tag or release). See [scope synthesis](research/v1.8-scope/SUMMARY.md) and [adversarial review](research/v1.8-scope/ADVERSARIAL.md).
-
-**Excluded from v1.8:** 8bpp/256-colour sprites (sprite-to-CRAM mapping unobservable), call/return (return-target storage unknown), sprite-vs-sprite priority (not a hardware field), NBG1, the timing model, boot Tier 0, the LibFuturo adapter and host breadth.
+**Excluded from v1.8:** 8bpp/256-colour sprites, call/return, sprite-vs-sprite priority, NBG1, the timing model, boot Tier 0, the LibFuturo adapter and host breadth.
 
 ## Completed Engineering Milestone: v1.7 Indexed-colour sprites, priority, and a visible frame
 
@@ -165,7 +174,7 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 ### Active
 
-v1.8 Phases 38–42 are planned: profile 9 identity and the research gate, command-list control, per-sprite priority, the original guest and independent oracle, and proof/closure. See [REQUIREMENTS.md](REQUIREMENTS.md). Call/return, 8bpp sprites, NBG1, the timing model, boot Tier 0 and the full observability route are deferred with their blockers named; the near-term ladder is in [rolling priorities](wiki/rolling-priorities.md).
+v1.9 is the current milestone: an installable Linux x86_64 libretro core for RetroArch, Apache-2.0, released at milestone close. See [REQUIREMENTS.md](REQUIREMENTS.md) and the [libretro research](research/libretro-core/RESEARCH.md). The paused v1.8 remainder (Phase 40 verification and Phases 41-42) resumes before or after v1.9. Retail disc/BIOS/firmware boot, commercial compatibility, save states and the profile-9 graphics-in-core path remain deferred with their blockers named.
 
 ### Future Direction
 
@@ -270,4 +279,4 @@ The canonical C17 machine remains separate from host clocks/files/input mapping/
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-12-10 after Phase 39*
+*Last updated: 2026-12-10 after starting v1.9*
