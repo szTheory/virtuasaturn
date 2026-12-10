@@ -413,3 +413,27 @@ rights, authority, deadline and historical-budget stops.
   Confirm no live owner first. Do not hand routine cleanup back for approval.
   Source/invocation safety changes still require the current-source preflight;
   historical stops and exact deadlines remain unchanged.
+
+## Owner approval — public release cadence and libretro priority, 2026-12-10
+
+The owner directed a public Linux x86_64 preview delivered as a **libretro core for
+RetroArch** (the Steam Deck route), licensed **Apache-2.0**, with the full local history
+published to the existing public GitHub repository (`szTheory/virtuasaturn`) after a
+privacy/secret/rights audit. The owner clarified the release cadence: **at the end of every
+milestone, clean up and publish a release**, so each milestone delivers incremental value and
+the releases are exercised. The first release is special (LICENSE/NOTICE, full-history audit,
+first libretro core); later releases are incremental.
+
+Each release gate: milestone audit and verification passed; clean tree; public-release audit
+of the new diff (full-history audit once, then incremental); release artifact(s); `SHA256SUMS`;
+install/launch instructions; honest limits in the notes. The honest limits for the first core:
+no retail Saturn disc, BIOS/firmware, or commercial-game compatibility until the disc path
+exists; the core runs the authored direct-load demo. The owner will smoke-test their own Saturn
+discs only once the disc path exists. No firmware, disc image, save, or other rights-bearing
+content is committed, shipped, or put in public CI. This direction authorizes the first
+publication, push, tag and release; existing rights, hardware, paid-service and
+protected-content stops remain in force.
+
+Release versioning is separate from the GSD milestone id; the first preview is `v0.1.0` with
+the milestone mapping stated in its notes.
+
