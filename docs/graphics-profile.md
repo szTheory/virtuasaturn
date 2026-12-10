@@ -299,6 +299,29 @@ palette/code widths, transparent and end codes, CRAM write policy, raster sample
 policy and unavailable-feature mask. Profile 8 draw behaviour is not claimed
 until it lands in Plan 34-03.
 
+### Profile-8 call sites
+
+Profile 8 is the one-way public profile `direct-load-sh2-indexed-provisional`,
+built on profile 7; it has no separate implementation of the inherited paths.
+The identity wiring below lands in Plan 34-02. The draw-path rows marked 34-03
+are the pinned contract, not a claim that the draw already works.
+
+| Integration point | Disposition |
+|---|---|
+| `is_sh2_profile` / `is_tile_profile` | both predicates include 8, so profile 8 inherits the profile-7 CPU-state, CRAM-reset, tile, raster and direct-load paths |
+| CRAM reset (`vs_instance_reset`) | uses `is_tile_profile`, so profile 8 resets the same colour-RAM state as profile 7 |
+| VDP2 register masks | accept the profile-8 tuple and the tile-only offsets through the inherited profile-7 mask |
+| composition tuple | admits `SPCTL=0x0000` for profile 8; the 34-03 draw lands the branch |
+| trigger latch | uses `is_tile_profile`, so the tile plane is trigger-latched at `FBCR=3` for profile 8 as for profile 7 |
+| compositor | decodes the raw colour-bank word through CRAM (34-03) |
+| command admission | admits `CMDPMOD` mode 0 and `CMDCOLR` for profile 8 (34-03) |
+| read/write loop | decodes 4bpp source pixels for profile 8 (34-03) |
+
+Every predicate above returns the same value for profiles 1-7 as before Plan
+34-02, so profiles 1-7 paths are unchanged, and the profile-6 and profile-7 name
+and machine strings are unchanged. The public API contract rows and the
+process-brakes checks are finalized in Plan 34-03 after the draw lands.
+
 ## Executable preservation map
 
 Rows name actual headless CTest owners; no old fixture or independent oracle is
