@@ -27,9 +27,9 @@ Broader goals remain in [PROJECT.md](PROJECT.md); existing authority and qualifi
 - [x] **Phase 32: Boundary, process brakes and determinism floor** - Close v1.6 debt, correct contract drift, and land the replay, time-unit, fault-history and process-brake floor with no graphics behavior change. (completed 2026-12-10)
 - [x] **Phase 33: Visible frame artifact** - A build-tree headless frame path runs an existing original guest on profile 7 and writes a bounded PPM with optional profile-5 WAV. (completed 2026-12-10)
 - [x] **Phase 34: Research gate, profile 8 and 4bpp indexed draw** - Pin the seven gate facts, then add profile 8 with admitted 4bpp colour-bank sprites through a pinned CRAM lookup. (completed 2026-12-10)
-- [ ] **Phase 35: Sprite-vs-background priority and clipping** - Replace the fixed order with a per-pixel comparator, distinguish opaque black from transparent, and clip profile-8 coordinates.
-- [ ] **Phase 36: Original guest and independent oracle** - An original assembly guest reaches literal indexed/priority frames and an independent Python oracle recomputes them with a mutating self-check.
-- [ ] **Phase 37: Proof and closure** - Mutant ladder, final headless/sanitizer gates, preservation digests, installed fit-or-de-scope, final PPM artifact and the unobserved boundary.
+- [x] **Phase 35: Sprite-vs-background priority and clipping** - Replace the fixed order with a per-pixel comparator, distinguish opaque black from transparent, and clip profile-8 coordinates. (completed 2026-12-10)
+- [x] **Phase 36: Original guest and independent oracle** - An original assembly guest reaches literal indexed/priority frames and an independent Python oracle recomputes them with a mutating self-check. (completed 2026-12-10)
+- [x] **Phase 37: Proof and closure** - Mutant ladder, final headless/sanitizer gates, preservation digests, installed fit-or-de-scope, final PPM artifact and the unobserved boundary. (completed 2026-12-10)
 
 <details>
 <summary>✅ v1.6 Colour RAM and tile background plane (Phases 28–31) — complete 2026-12-09</summary>
@@ -129,12 +129,12 @@ Plans:
   2. Priority is compared per pixel: the larger number wins, an equal priority gives the sprite the tie, transparent pixels fall through, and an opaque-black NBG0 pixel is distinguishable from a transparent one.
   3. Literal `PRINA=0/1/2/3` frames pin transparent/above/tie/below at the same coordinates, including an opaque-black case.
   4. Out-of-surface coordinates clip to 0..511/0..255 on profile 8, while profiles 1-7 keep their typed fault.
-**Plans**: 3 plans
+**Plans**: 3/3 plans complete
 
 Plans:
-- [ ] 35-01-PLAN.md — Per-pixel opacity/priority source and the sprite-vs-NBG0 comparator
-- [ ] 35-02-PLAN.md — `PRINA` 0-7 admission, tie and opaque-black rules, and the literal priority frames
-- [ ] 35-03-PLAN.md — Profile-8 clipping with profile 1-7 fault preservation
+- [x] 35-01-PLAN.md — Per-pixel opacity/priority source and the sprite-vs-NBG0 comparator
+- [x] 35-02-PLAN.md — `PRINA` 0-7 admission, tie and opaque-black rules, and the literal priority frames
+- [x] 35-03-PLAN.md — Profile-8 clipping with profile 1-7 fault preservation
 
 ### Phase 36: Original guest and independent oracle
 **Goal**: An original assembly guest reaches literal indexed and priority frames through the public C contract, and an independent Python oracle recomputes them with its own address arithmetic and a mutating self-check.
@@ -144,11 +144,11 @@ Plans:
   1. An original assembly guest reaches literal indexed and priority frames through the public C contract in at most 4096-tick chunks.
   2. An independent Python oracle recomputes the frame using its own address arithmetic.
   3. The oracle's self-check mutates one row and requires disagreement, so a stale or copied expectation fails.
-**Plans**: TBD
+**Plans**: 2/2 plans complete
 
 Plans:
-- [ ] 36-01: Original assembly indexed/priority guest through the public contract in <=4096-tick chunks
-- [ ] 36-02: Independent Python oracle with its own address arithmetic, mutating self-check and registration
+- [x] 36-01-PLAN.md — Original assembly indexed/priority guest through the public C contract in <=4096-tick chunks
+- [x] 36-02-PLAN.md — Independent Python oracle with its own address arithmetic, mutating self-check and registration
 
 ### Phase 37: Proof and closure
 **Goal**: The frozen source passes the mutant ladder and the final headless/sanitizer gates, records preservation digests and installed fit-or-de-scope, produces a final indexed-frame PPM, and states the unobserved boundary.
@@ -159,11 +159,11 @@ Plans:
   2. Final headless and focused sanitizer gates pass on the frozen source with preservation digests recorded and no time, size or tick bound raised.
   3. Installed evidence either fits the 40,000 B guard or records an exact measured de-scope, and a final indexed-frame PPM artifact is produced.
   4. The qualification record states the unobserved boundary (native/AppKit, Saturn hardware timing, retail boot) and the measured post-change headless time and test count.
-**Plans**: TBD
+**Plans:** 2/2 plans complete
 
 Plans:
-- [ ] 37-01: Copy-tree mutant ladder for each named rule with a compile-failure control
-- [ ] 37-02: Final headless/sanitizer gates, preservation digests, installed fit-or-de-scope, final PPM artifact and the qualification record
+- [x] 37-01-PLAN.md — Copy-tree mutant ladder for the eleven named indexed/priority/clipping rules, a compile-failure control and the owning assertions
+- [x] 37-02-PLAN.md — Final headless/sanitizer gates, preservation digests, installed fit-or-de-scope, the final indexed-frame PPM, the live bookkeeping ratio and the qualification record
 
 **v1.6 phase details (archived; preserved for history):**
 
@@ -287,8 +287,8 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 | 32. Boundary, process brakes and determinism floor | 3/3 | Complete    | 2026-12-10 |
 | 33. Visible frame artifact | 2/2 | Complete    | 2026-12-10 |
 | 34. Research gate, profile 8 and 4bpp indexed draw | 3/3 | Complete    | 2026-12-10 |
-| 35. Sprite-vs-background priority and clipping | 0/3 | Planned | - |
-| 36. Original guest and independent oracle | 0/TBD | Not started | - |
-| 37. Proof and closure | 0/TBD | Not started | - |
+| 35. Sprite-vs-background priority and clipping | 3/3 | Complete    | 2026-12-10 |
+| 36. Original guest and independent oracle | 2/2 | Complete    | 2026-12-10 |
+| 37. Proof and closure | 2/2 | Complete    | 2026-12-10 |
 
 **Coverage:** v1.6 — 19/19 requirements satisfied. v1.7 — 22/22 requirements mapped to phases, 0 unmapped.

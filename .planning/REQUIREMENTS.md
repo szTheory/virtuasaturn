@@ -39,10 +39,10 @@
 
 ### Guest, Oracle and Proof
 
-- [ ] **QUAL-01**: An original assembly guest reaches literal indexed/priority frames through the public C contract in <=4096-tick chunks.
-- [ ] **QUAL-02**: An independent Python oracle recomputes the frame with its own address arithmetic; its self-check mutates one row and requires disagreement.
-- [ ] **QUAL-03**: A copy-tree mutant ladder falsifies each named rule with an owning assertion; compile failures and timeouts never count.
-- [ ] **QUAL-04**: Final headless and focused sanitizer gates pass on frozen source; preservation digests are recorded; installed evidence fits or records a measured de-scope; a final PPM artifact is produced; the unobserved boundary is stated.
+- [x] **QUAL-01**: An original assembly guest reaches literal indexed/priority frames through the public C contract in <=4096-tick chunks.
+- [x] **QUAL-02**: An independent Python oracle recomputes the frame with its own address arithmetic; its self-check mutates one row and requires disagreement.
+- [x] **QUAL-03**: A copy-tree mutant ladder falsifies each named rule with an owning assertion; compile failures and timeouts never count.
+- [x] **QUAL-04**: Final headless and focused sanitizer gates pass on frozen source; preservation digests are recorded; installed evidence fits or records a measured de-scope; a final PPM artifact is produced; the unobserved boundary is stated.
 
 ## v2 Requirements
 
@@ -104,10 +104,10 @@ Which phases cover which requirements. Filled by roadmap creation.
 | PRI-02 | Phase 35 | Complete |
 | PRI-03 | Phase 35 | Complete |
 | PRI-04 | Phase 35 | Complete |
-| QUAL-01 | Phase 36 | Pending |
-| QUAL-02 | Phase 36 | Pending |
-| QUAL-03 | Phase 37 | Pending |
-| QUAL-04 | Phase 37 | Pending |
+| QUAL-01 | Phase 36 | Complete |
+| QUAL-02 | Phase 36 | Complete |
+| QUAL-03 | Phase 37 | Complete |
+| QUAL-04 | Phase 37 | Complete |
 
 **Coverage:**
 - v1 requirements: 22 total
