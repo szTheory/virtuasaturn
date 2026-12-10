@@ -2661,18 +2661,53 @@ rule to the final PPM at `build/headless/evidence/indexed-frame.ppm`. It is
 **215,055 bytes** (15-byte `P6\n320 224\n255\n` header plus a 215,040-byte
 RGB24 payload) with SHA-256
 `66bc543f54776eb4df610850ab66f9828b621338b090e25b7f0e9057dfb272b8`. The
-converter confines its output to the build tree, refuses symlinks and outside
-paths, validates the capture size and bit-15-clear words, writes via a temporary
-file and `os.replace`, and removes a partial file on failure. The artifact is
-presentation-only, build-local, git-ignored and untracked; it is never installed
-or committed and makes no correctness or release claim.
+converter requires its output to resolve under the build tree and refuses a
+symlinked output path or an output outside `build/`; it reads its capture from
+any regular non-symlink file and does not confine the capture path. It validates
+the capture size and bit-15-clear words, writes via a temporary file and
+`os.replace`, removes a partial file on failure, and re-reads the written
+artifact so the reported byte count and SHA-256 describe the file on disk. The
+artifact is presentation-only, build-local, git-ignored and untracked; it is
+never installed or committed and makes no correctness or release claim.
 
 ### Live milestone-wide bookkeeping ratio
 
-The live milestone-wide bookkeeping ratio is measured from `3d67d1c`:
-**total 128** non-merge commits, **bookkeeping 53**, **ratio 41.41%**, limit
-**45%**, status **pass**. The 45% limit is the milestone-close rule; it is
-recorded as measured and is not changed.
+The live milestone-wide bookkeeping ratio is measured from `3d67d1c` at the gate
+HEAD `eba2cf7`: **total 128** non-merge commits, **bookkeeping 53**, **ratio
+41.41%**, limit **45%**, status **pass**. The endpoint is stated because the
+counts grow with later commits (at the final HEAD `720cf3c` the same command
+reports 130/54/41.54%); the recorded numbers describe the gate HEAD. The 45%
+limit is the milestone-close rule; it is recorded as measured and is not
+changed.
+
+### Residuals
+
+- **Canonical cache guard (WR-01).** `indexed_mutant_contract` is in `REQUIRED`
+  and `HEADLESS`, but its harness (like `tile_mutant_contract` and the earlier
+  `profile6_mutant_contract`) requires `VS_ENABLE_APPKIT:BOOL=OFF` and
+  `VS_ENABLE_NATIVE_TESTS:BOOL=OFF` in the build cache and exits
+  `cache_not_headless` otherwise. On macOS the canonical `native`/`sanitize`
+  configure sets both `ON`, so a future authorized canonical run would fail at
+  this test before observing any native behavior. This is accepted debt, not a headless
+  failure: only the headless routes are claimed and the canonical route is not
+  run. Trigger: native authority, or a headless-only classification that
+  excludes the harness from the canonical selection; closing it changes what
+  the canonical selection runs, so it waits for that authority.
+- **Canonical sanitizer deadline (WR-02).** The Phase 37 sanitizer CTest stage
+  measured **52.96 s** for 61 tests, up from the 60-test Phase 36 retry baseline
+  of **33.22 s**; the new ladder alone is **21.28 s** sanitized. The canonical
+  sanitizer selection is a superset of the headless selection at the same
+  parallel level, so its CTest stage is at least 52.96 s. `CANONICAL_DEADLINE`
+  is **58 s** and covers the build and CTest stages together, so a future
+  authorized canonical sanitizer run has under 5 s left for its build and native
+  tests and may fail `overall_deadline`. The deadline is unchanged, not raised.
+  Trigger: native authority; measure the canonical run then and re-baseline the
+  deadline through the owner's decision process if it is exceeded.
+- **PPM converter coverage (IN-02).** `scripts/indexed_frame_ppm.py` has no
+  automated headless coverage; it is a one-shot presentation tool, and the
+  pinned RGB555-to-RGB24 rule is independently asserted by
+  `frame_artifact_contract`. Adding a converter contract would deliberately move
+  the headless count 61 -> 62 and was not taken in this fix pass.
 
 ### Unobserved boundary
 
