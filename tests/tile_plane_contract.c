@@ -453,20 +453,23 @@ static int check_profiles_refuse_tile_offsets(void)
                                              VS_PROFILE_DIRECT_LOAD_GRAPHICS,
                                              VS_PROFILE_DIRECT_LOAD_AUDIO,
                                              VS_PROFILE_DIRECT_LOAD_SH2};
+    static const uint32_t offsets[] = {0x030U, 0x03aU, 0x040U, 0x042U, 0x0e4U};
     for (size_t i = 0; i < sizeof profiles / sizeof profiles[0]; ++i) {
-        vs_instance *m = NULL;
-        vs_advance_result r;
-        int ok = 0;
+        for (size_t j = 0; j < sizeof offsets / sizeof offsets[0]; ++j) {
+            vs_instance *m = NULL;
+            vs_advance_result r;
+            int ok = 0;
 
-        CHECK(vs_instance_create(profiles[i], &m) == VS_OK);
-        begin();
-        store(REG + 0x030, 0x8000, W_WORD); /* PNCN0 */
-        CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
-        ok = run_to_stop(m, &r, 8U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
-             r.fault_kind == VS_GUEST_FAULT_DATA_RANGE &&
-             r.fault_address == REG + 0x030;
-        (void)vs_instance_destroy(&m);
-        if (!ok) return 0;
+            CHECK(vs_instance_create(profiles[i], &m) == VS_OK);
+            begin();
+            store(REG + offsets[j], 0x8000, W_WORD); /* PNCN0/PLSZ/MPABN0/MPCDN0/CRAOFA */
+            CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+            ok = run_to_stop(m, &r, 8U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+                 r.fault_kind == VS_GUEST_FAULT_DATA_RANGE &&
+                 r.fault_address == REG + offsets[j];
+            (void)vs_instance_destroy(&m);
+            if (!ok) return 0;
+        }
     }
     return 1;
 }
