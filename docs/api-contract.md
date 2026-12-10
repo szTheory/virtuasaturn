@@ -20,6 +20,7 @@ query and destroy support all profiles.
 | `vs_instance_reset` | Implemented | A live handle clears the active profile's memory, registers, PC, loaded-image state, wait/fault/delay state and execution counters, then increments `reset_generation`. A null handle returns `VS_INVALID_ARGUMENT` and changes nothing. The unsigned generation counter wraps modulo 2^64; it is lifecycle metadata, not guest time. |
 | `vs_instance_get_state` | Implemented | Copies lifecycle metadata to caller-owned writable storage. A null handle or output pointer returns `VS_INVALID_ARGUMENT`; the output is unchanged on refusal. |
 | `vs_instance_get_cpu_state` | Implemented | Available on profiles 6 and 7 (profiles 1–5 unsupported): copies R0–R15, PC, PR, SR, GBR, VBR, MACH, MACL and the modeled pending delay flag/target for the master SH-2. Null arguments return `VS_INVALID_ARGUMENT` before profile admission; profiles 1–5 return `VS_UNSUPPORTED`. Refusal preserves the output; success advances no time and changes no machine state. Interrupt-inhibit and interrupt-wait bookkeeping remain private. |
+| `vs_instance_fault_history_get` | Implemented | Copies the bounded typed-fault ring into caller storage. Every profile owns the ring; no allocation or pointer is returned. `count` is 0–`VS_FAULT_EVENT_RING_CAPACITY` (8), oldest overwritten when full. Each event carries `tick`, `kind`, a kind-derived `stage`, `pc` with `pc_valid`, and `address` with `address_valid`; a clear validity flag means the numeric field is not meaningful. The whole copy, including the unused event tail, is zeroed, and a null instance or output returns `VS_INVALID_ARGUMENT` and preserves the caller storage. See [Typed fault history](#typed-fault-history-phase-32). |
 | `vs_instance_load` | Implemented | Copies a nonempty, even-sized image of at most 4096 bytes into the 4096-byte diagnostic memory window. The caller keeps `bytes` readable for the call only; the core retains no caller pointer. The load address and entry must be even, and the entry must cover a full instruction inside the image. All bounds are checked before mutation. Success clears memory/registers/time/fault/wait, copies the image and starts at the entry while preserving `reset_generation`. Invalid arguments leave the prior runnable machine unchanged; an image over the named capacity returns `VS_LIMIT_EXCEEDED`. |
 | `vs_instance_load_direct` | Implemented | Available for direct-load profiles 3, 4, 5, 6 and 7. Copies a nonempty, even-sized image of at most 65,536 bytes into canonical WorkRAM-H below the reserved stack. The entry must be even and contain a complete instruction in the image. Pointer checks precede profile admission, then size-cap refusal, image-span validation and entry validation. Refusals preserve the complete current machine, including a pending delay slot. Success clears the profile's 1 MiB RAM and execution state, copies caller bytes, sets PC to the entry and R15 to `0x06100000`; R0–R14, SR, GBR, VBR, MACH, MACL, PR and delay state start at zero while `reset_generation` is preserved. |
 | `vs_instance_read_memory` | Implemented | Copies a valid byte range from private profile memory. A null destination is allowed only for a valid zero-length read. Address/range and pointer errors return `VS_INVALID_ARGUMENT`; invalid requests write no caller bytes and change no machine state. Reads are byte-exact; guest longwords use big-endian layout. Direct-load zero-length reads accept a null destination at any mapped byte or the exact window endpoint. On profile 5 it also serves sound RAM and the guest view of the SCSP registers at any alignment and without the init gate; see [Profile 5 SCSP slot engine](#profile-5-scsp-slot-engine-phase-16). |
@@ -237,6 +238,27 @@ This is the implementation coverage map for the direct-load API. The
 | `vs_instance_copy_video_frame`, `vs_video_frame_info`, `VS_VIDEO_FORMAT_RGB555_BE` | [`core.h`](../include/virtuasaturn/core.h), [`src/core.c`](../src/core.c) | `vdp2_frame_contract`, `installed_consumer`: literal pixels, geometry, crop, lifecycle, atomic refusals, unsupported/blank state and cumulative chunk invariance |
 | Internal CPU modules (not public API) | [`src/sh2.c`](../src/sh2.c), [`src/sh2.h`](../src/sh2.h), [`src/sh2_decode.c`](../src/sh2_decode.c), [`src/sh2_decode.h`](../src/sh2_decode.h): internal, no exported symbol | `profile6_contract`, `sh2_noncontrol_contract`, `direct_load_contract` and the white-box classification record: the decode and execute path behind `vs_instance_advance` |
 | `--tracer` process mode | [`src/headless.c`](../src/headless.c) | `headless_tracer_record`: actual assembled image, wrong expectation, guest fault, budget/input and process-failure classifications |
+
+## Typed fault history (Phase 32)
+
+Every instance owns a fixed ring of the most recent typed guest faults. The ring
+is model metadata, not a hardware pipeline observation, and carries numeric
+machine state only (no host pointer, path or allocation).
+
+- `VS_FAULT_EVENT_RING_CAPACITY` is 8. `vs_instance_fault_history_get` copies
+  events in chronological order; once full, the oldest event is overwritten.
+- `vs_fault_stage` is derived from the fault kind: `NONE`, `FETCH`, `DATA`,
+  `GRAPHICS`, `AUDIO`, `SCU` or `CRAM`. `EXCEPTION` and `INTERRUPT` are reserved
+  for fault kinds the model does not yet produce.
+- Each `vs_fault_event` carries `tick` (the synthetic diagnostic tick at record
+  time), `kind`, `stage`, `pc` with `pc_valid`, and `address` with
+  `address_valid`. A clear validity flag means the numeric field is not
+  meaningful; device-side graphics faults have no CPU program counter, so
+  `pc_valid` is 0 and the ring agrees with the matching `vs_advance_result`.
+- A successful copy zeroes the whole `vs_fault_history`, including events at and
+  beyond `count`, so the caller never receives indeterminate stack bytes.
+- A null instance or output returns `VS_INVALID_ARGUMENT` and preserves the
+  caller storage. Reset and load clear the ring.
 
 ## Guest-configured raw frames
 
