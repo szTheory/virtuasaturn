@@ -22,10 +22,10 @@
 
 ### Per-sprite priority (PRS)
 
-- [ ] **PRS-01**: `SPTYPE` admits types 0 and 1 with their documented PR bit positions; other types fault.
-- [ ] **PRS-02**: `PRISA`-`PRISD` admit their 3-bit fields; sprite priority is read from the surface word's PR bits per `SPTYPE`.
-- [ ] **PRS-03**: Composition compares the selected sprite priority per pixel against NBG0; larger wins, equal priority gives the sprite the tie, and priority 0 is transparent.
-- [ ] **PRS-04**: Literal frames pin one sprite above and one below NBG0 in the same frame, a tie case, and a priority-0 case.
+- [x] **PRS-01**: `SPTYPE` admits types 0 and 1 with their documented PR bit positions; other types fault.
+- [x] **PRS-02**: `PRISA`-`PRISD` admit their 3-bit fields; sprite priority is read from the surface word's PR bits per `SPTYPE`.
+- [x] **PRS-03**: Composition compares the selected sprite priority per pixel against NBG0; larger wins, equal priority gives the sprite the tie, and priority 0 is transparent.
+- [x] **PRS-04**: Literal frames pin one sprite above and one below NBG0 in the same frame, a tie case, and a priority-0 case.
 
 ### Proof and closure (QUAL)
 
@@ -69,10 +69,10 @@
 | CMD-02 | Phase 39 | Complete |
 | CMD-03 | Phase 39 | Complete |
 | CMD-04 | Phase 39 | Complete |
-| PRS-01 | Phase 40 | Pending |
-| PRS-02 | Phase 40 | Pending |
-| PRS-03 | Phase 40 | Pending |
-| PRS-04 | Phase 40 | Pending |
+| PRS-01 | Phase 40 | Complete |
+| PRS-02 | Phase 40 | Complete |
+| PRS-03 | Phase 40 | Complete |
+| PRS-04 | Phase 40 | Complete |
 | QUAL-01 | Phase 41 | Pending |
 | QUAL-02 | Phase 41 | Pending |
 | QUAL-03 | Phase 41 | Pending |

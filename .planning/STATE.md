@@ -5,16 +5,16 @@ milestone_name: VDP1 command record and per-sprite priority
 current_phase: 40
 current_phase_name: Per-sprite priority
 status: executing
-stopped_at: Phase 39 complete, ready to plan Phase 40
-last_updated: "2026-12-10T21:41:39.488Z"
+stopped_at: Completed 40-01-PLAN.md
+last_updated: "2026-12-10T21:50:40.437Z"
 last_activity: 2026-12-10
-last_activity_desc: Phase 39 complete, transitioned to Phase 40
-state_head: d4a10964e6784e92b7635d8a3c5a285c3c080a5f
+last_activity_desc: Phase 40 execution started
+state_head: 9a23e3315dd1a37cd3ffd5f6ef1f641d95885726
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 8
-  completed_plans: 6
+  completed_plans: 7
   percent: 40
 ---
 
@@ -28,10 +28,10 @@ See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIR
 
 ## Current Position
 
-Phase: 40 (Per-sprite priority) — READY TO EXECUTE
-Plan: Not started
+Phase: 40 (Per-sprite priority) — EXECUTING
+Plan: 2 of 2
 Status: Ready to execute
-Last activity: 2026-12-10 — Phase 39 complete, transitioned to Phase 40
+Last activity: 2026-12-10 — Phase 40 execution started
 
 Progress: [████░░░░░░] 40%
 
@@ -48,8 +48,8 @@ Headless-only. Native/AppKit authority was declined 2026-12-09; `appkit_host.m` 
 
 ## Session Continuity
 
-**Last session:** 2026-12-10T20:10:14.738Z
-**Stopped at:** Phase 39 complete, ready to plan Phase 40
+**Last session:** 2026-12-10T21:50:40.296Z
+**Stopped at:** Completed 40-01-PLAN.md
 **Resume file:** None
 
 ## Deferred Items
@@ -69,6 +69,7 @@ None.
 |------|----------|-------|-------|
 | Phase 39 P01 | 4 | 2 tasks | 4 files |
 | Phase 39 P02 | 9 | 2 tasks | 5 files |
+| Phase 40 P01 | 9 | 3 tasks | 2 files |
 
 ## Decisions
 
@@ -77,3 +78,4 @@ None.
 - [Phase 38]: P03/P04: profile 9 appended on profile 8 (`direct-load-sh2-command-priority-provisional`, query exact-equality 9); profiles 1-7 keep `0x13d34bad`; profile-6 unknown-id 9->10; headless count 61->62 (README 62); truth-up is comments/docs only with header ranges 6-9/7-9/2-9/3-9 and `--frame` 5|6|7.
 - [Phase 39]: Profile 9 decodes JP next/assign/skip-next/skip-assign at record decode; CMDLINK targets are validated at decode and at the fetch site; the next address is private and consumed by finish_sprite_pixel; profiles 1-8 keep the flat advance and 0x13d34bad
 - [Phase 39]: Plan 39-02: the 4,096-fetched-word cap is the sole enforced list bound; a profile-9 FETCH at the cap raises VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED while profiles 1-8 keep GRAPHICS_LIMIT; no command_records bound; docs state implemented Phase 39 behavior with priority left to Phase 40
+- [Phase 40]: P01: Profile 9 latches SPTYPE at the FBCR=3 trigger and reads the selected PRISA-PRISD field live per pixel; the CMDCOLR 0x180F carrier is model policy (PR bits 15-13, CC 12-11 and low 3-0 refused), and PRISA-PRISD use 0x0707 so reserved bits fault DATA_RANGE at the store
