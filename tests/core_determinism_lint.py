@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """No-mutable-globals and host-symbol lint for the deterministic core.
 
-The built archive must define no writable file-scope data symbol (`b`, `B`,
-`d` or `D`), and the six deterministic core sources must not reference a host
-clock, entropy, thread, atomic or floating-point facility. The host-only
-`src/headless.c` and the UNIX-only `src/sh2_run.c` are outside the core archive
-and are deliberately not scanned.
+The built archive must define no writable file-scope data symbol (BSS, data,
+common or weak object), and the six deterministic core sources, their local
+headers and the public header must not reference a host clock, entropy, thread,
+atomic or floating-point facility. The host-only `src/headless.c` and the
+UNIX-only `src/sh2_run.c` are outside the core archive and are deliberately not
+scanned.
 
-Compiler and sanitizer instrumentation adds writable metadata symbols under
-reserved names (`l___unnamed_*`, `__asan_*`, `__ubsan_*`, `__odr_asan*`,
-`__llvm_*`, `__profc_*`, `__profd_*`, `__sanitizer*`). Those are not source
-state, so a narrow name-prefix filter ignores them; every other writable symbol
-still fails, including on a sanitizer-instrumented archive.
+Compiler and sanitizer instrumentation adds writable metadata under reserved
+names (`l___unnamed_*`, `ltmpN`, `___asan_*`, `___const.*`, `_.str*`,
+`__asan_*`, `__ubsan_*`, `__odr_asan*`, `__llvm_*`, `__profc_*`, `__profd_*`,
+`__sanitizer*`). Those are not source state, so a narrow name-pattern filter
+ignores them; every other writable symbol still fails, including on a
+sanitizer-instrumented archive.
 """
 
 from __future__ import annotations
