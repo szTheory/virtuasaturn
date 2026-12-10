@@ -2598,3 +2598,84 @@ duplicate JSON keys and refuses a malformed input before computing a frame.
   `indexed_oracle_self_check` (0.88 s). The evidence is headless and
   non-canonical; native/AppKit, Saturn hardware timing and retail/firmware/disc
   boot remain unqualified.
+
+## Phase 37 proof and closure delta
+
+Phase 37 closes v1.7 on the frozen source at HEAD `eba2cf7` (no `src/` or
+`include/` change in this plan). It records the mutant ladder, the final
+headless and sanitizer gates, the preservation digests, the installed
+fit-or-de-scope, the final indexed-frame PPM, the live bookkeeping ratio and the
+unobserved boundary. The evidence is headless and non-canonical; it does not
+substitute for canonical or native evidence.
+
+### Mutant ladder
+
+`tests/indexed_mutant_contract.py` is a permanent copy-tree ladder: sixteen
+named-rule mutants over the eleven named profile-8 indexed/priority/clipping
+rules, plus a compile-failure control. Every row names its owning TAP case and
+requires that case to fail (`not ok N - <owning case>`) while the baseline copy
+prints `sprite_profile_contract: PASS` first. A compile failure or child timeout
+is a hard ladder failure and never counts as a passing mutant. The measured
+plain ladder time is **11.35 s** and the sanitized ladder time is **21.28 s**;
+the CTest `TIMEOUT` is **65 s** = `ceil(3 * 21.28 / 5) * 5`, at least 3x the
+slowest measured run.
+
+### Final gates
+
+Headless count: 61. The deliberate 60 -> 61 update registers
+`indexed_mutant_contract`; no other test is added. `./scripts/check.sh
+--headless` passed the 61-test selection (build **1.29 s**, CTest **31.31 s**)
+and `./scripts/check.sh --headless --sanitize` passed all 61 tests (build
+**1.04 s**, CTest **52.96 s**). The first sanitizer run failed only in the known
+pre-existing load-sensitive `original_graphics_game_contract` 10 s child
+(10.12 s); the authorized retry passed all 61 tests. `indexed_mutant_contract`,
+`sprite_profile_contract`, `original_indexed_game_contract` and
+`indexed_oracle_self_check` passed in both runs. No time, size or tick bound is
+raised; the 300 s headless deadline, the 58 s canonical deadline and every
+per-test CTest timeout are unchanged.
+
+### Preservation digests
+
+The profiles 1-7 preservation digest is unchanged at **0x13d34bad**, asserted by
+the passing `sprite_profile_contract#preservation_digest` case with a second
+computation equal to the first. The digest covers profiles 1-7 only. Profile-8
+behavior is unchanged and no separate profile-8 digest is claimed.
+
+### Installed fit-or-de-scope
+
+The installed inventory is measured read-only (`--inventory-only`, no child, no
+install) on `build/headless` and `build/headless-sanitize`; both report
+**actual 221,037 B** of the **262,144 B** cap. That leaves **free 41,107 B** and
+a **guard slack of 1,107 B** against the **40,000 B** guard. The indexed fixture
+`program.bin` is **1,612 B**, so adding it would project **projected total
+222,649 B**, **projected free 39,495 B** and a **505 B shortfall** against the
+40,000 B guard. The disposition is an exact measured de-scope: no installed
+branch is added, and the 262,144 B cap and 40,000 B guard are unchanged. No
+bound is raised.
+
+### Final indexed-frame PPM
+
+`scripts/indexed_frame_ppm.py` converts the original guest fixture's captured
+`frame1.rgb555` (143,360 B, bit 15 clear) through the pinned bit-replication
+rule to the final PPM at `build/headless/evidence/indexed-frame.ppm`. It is
+**215,055 bytes** (15-byte `P6\n320 224\n255\n` header plus a 215,040-byte
+RGB24 payload) with SHA-256
+`66bc543f54776eb4df610850ab66f9828b621338b090e25b7f0e9057dfb272b8`. The
+converter confines its output to the build tree, refuses symlinks and outside
+paths, validates the capture size and bit-15-clear words, writes via a temporary
+file and `os.replace`, and removes a partial file on failure. The artifact is
+presentation-only, build-local, git-ignored and untracked; it is never installed
+or committed and makes no correctness or release claim.
+
+### Live milestone-wide bookkeeping ratio
+
+The live milestone-wide bookkeeping ratio is measured from `3d67d1c`:
+**total 128** non-merge commits, **bookkeeping 53**, **ratio 41.41%**, limit
+**45%**, status **pass**. The 45% limit is the milestone-close rule; it is
+recorded as measured and is not changed.
+
+### Unobserved boundary
+
+The unobserved boundary is native/AppKit behavior, Saturn hardware timing,
+retail/firmware/disc boot and other hosts and host loads. No claim is made for
+any of them, and the headless evidence above is non-canonical.
