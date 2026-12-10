@@ -80,7 +80,7 @@ The dated review inspected that project's contract and public header in its deve
 
 ## Transferable emulator-project lessons
 
-These are process and interface lessons from recent sibling emulator projects. They do not transfer hardware behavior, code policy, tests, licenses, benchmarks, stop conditions, or release readiness.
+These are process and interface lessons from recent sibling projects. They do not transfer hardware behavior, code policy, tests, licenses, benchmarks, stop conditions, or release readiness.
 
 - Keep one canonical deterministic machine. The host owns wall-clock pacing, filesystem, physical input mapping, UI, A/V devices and durable writes.
 - Decide per-instance ownership, content/profile identity, logical input sampling, guest-time limits, raw output, reset/unload/eject/replace, failure and refusal postconditions before freezing a public interface.

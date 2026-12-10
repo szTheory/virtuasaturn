@@ -1,6 +1,6 @@
 # Emulator lessons from sibling projects (2026-12)
 
-**Purpose:** Distilled, provenance-tagged lessons from the owner's other emulator and API projects that bear on VirtuaSaturn's next milestones. Not a spec and not a source of record. Re-read the cited files before turning a lesson into a requirement.
+**Purpose:** Distilled, provenance-tagged lessons from the owner's other projects that bear on VirtuaSaturn's next milestones. Not a spec and not a source of record. Re-read the cited files before turning a lesson into a requirement.
 
 Label key: `[O]` observed in the cited project, `[I]` inference/recommendation for VirtuaSaturn, `[U]` unknown. Provenance is a read-only survey of a sibling project on 2026-12-09.
 
