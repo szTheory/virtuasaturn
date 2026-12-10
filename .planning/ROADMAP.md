@@ -20,7 +20,7 @@ Broader goals remain in [PROJECT.md](PROJECT.md); existing authority and qualifi
 - [x] **Phase 28: Boundary, research gate and CRAM seam** - Profile 7, the cited-or-labelled register/cycle contract, the typed colour-RAM window and the v1.5 debt disposition (completed 2026-12-09)
 - [x] **Phase 29: Cell plane decode and composition** - Admitted cell tuple, 4bpp decode, palette/transparency, scroll/wrap, composition under sprites and atomic last-good publication (completed 2026-12-09)
 - [x] **Phase 30: Original guest and literal oracles** - Original assembly guest with VBlank-paced scroll and an independent Python cell-plane oracle with a mutating self-check (completed 2026-12-09)
-- [ ] **Phase 31: Proof and closure** - Copy-tree mutant ladder, conditional installed tile branch, preservation digests and final headless/sanitizer qualification
+- [x] **Phase 31: Proof and closure** - Copy-tree mutant ladder, conditional installed tile branch, preservation digests and final headless/sanitizer qualification (completed 2026-12-09)
 
 <details>
 <summary>✅ v1.5 Interrupts and synthetic raster (Phases 24–27) — complete 2026-12-09</summary>
@@ -106,7 +106,7 @@ Plans:
   2. The installed graphics consumer gains a tile branch with a positive and a wrong-pixel control, or records an explicit de-scope if the copy payload or installed-time budget does not fit.
   3. The final headless gate and focused sanitizer gate pass on the frozen source with preservation digests recorded, and no time, size or tick-cap bound is raised.
   4. The qualification record states the unobserved boundaries (native/AppKit, Saturn hardware timing, retail boot) and records the deliberate headless test-count update 46 -> 47 -> 48 -> 50 -> 51 (Phase 31 adds `tile_mutant_contract`).
-**Plans**: 2 plans
+**Plans**: 2/2 plans complete
 
 Plans:
 - [x] 31-01-PLAN.md — Tile mutant ladder: twelve mutants over the eight named rules, a compile-failure control, and the 51st headless test
@@ -149,6 +149,6 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 | 28. Boundary, research gate and CRAM seam | 2/2 | Complete    | 2026-12-09 |
 | 29. Cell plane decode and composition | 2/2 | Complete    | 2026-12-09 |
 | 30. Original guest and literal oracles | 2/2 | Complete    | 2026-12-09 |
-| 31. Proof and closure | 0/TBD | Not started | - |
+| 31. Proof and closure | 2/2 | Complete    | 2026-12-09 |
 
 **Coverage:** 19/19 v1.6 requirements mapped; 0/19 satisfied.

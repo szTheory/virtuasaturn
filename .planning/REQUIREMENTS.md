@@ -38,9 +38,9 @@
 
 ### Qualification and debt
 
-- [ ] **QUAL-02**: A copy-tree mutant ladder falsifies each named tile rule with an owning assertion, and a compile failure never counts as a passing mutant.
-- [ ] **QUAL-03**: The installed graphics consumer gains a tile branch with a positive and a wrong-pixel control, or records an explicit de-scope if it does not fit the copy or installed-time budget.
-- [ ] **QUAL-04**: The final headless and focused sanitizer gates pass on the frozen source, preservation digests are recorded, and the qualification record states the unobserved boundaries.
+- [x] **QUAL-02**: A copy-tree mutant ladder falsifies each named tile rule with an owning assertion, and a compile failure never counts as a passing mutant.
+- [x] **QUAL-03**: The installed graphics consumer gains a tile branch with a positive and a wrong-pixel control, or records an explicit de-scope if it does not fit the copy or installed-time budget.
+- [x] **QUAL-04**: The final headless and focused sanitizer gates pass on the frozen source, preservation digests are recorded, and the qualification record states the unobserved boundaries.
 - [x] **DEBT-01**: v1.5 WARNING-2 closes through a headless negative-control class covering all seven expected fields; WARNING-1 is mitigated by registering the new tests without UNIX/TARGET guards and is explicitly left open.
 
 ## v2 Requirements
@@ -84,9 +84,9 @@ Mapped 2026-12-09 during v1.6 roadmap creation.
 | GUEST-01 | Phase 30 | Complete |
 | GUEST-02 | Phase 30 | Complete |
 | QUAL-01 | Phase 30 | Complete |
-| QUAL-02 | Phase 31 | Pending |
-| QUAL-03 | Phase 31 | Pending |
-| QUAL-04 | Phase 31 | Pending |
+| QUAL-02 | Phase 31 | Complete |
+| QUAL-03 | Phase 31 | Complete |
+| QUAL-04 | Phase 31 | Complete |
 | DEBT-01 | Phase 28 | Complete |
 
 **Coverage:**

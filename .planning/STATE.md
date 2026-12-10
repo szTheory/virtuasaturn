@@ -3,19 +3,18 @@ gsd_state_version: "1.0"
 milestone: v1.6
 milestone_name: Colour RAM and tile background plane (Phases 28–31) — in progress
 current_phase: 31
-current_phase_name: Proof and closure
-status: executing
-stopped_at: Phase 30 complete, ready to plan Phase 31
-last_updated: "2026-12-10T01:21:55.105Z"
+status: completed
+stopped_at: Phase 31 complete — all phases complete
+last_updated: "2026-12-10T02:10:38.176Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 30 complete, transitioned to Phase 31
-state_head: 7129bedde47d20e5ecd85d4ebfc3994b6ea82c72
+last_activity_desc: Phase 31 complete
+state_head: 24565a4fb6cba3538159d4d3bfe86d45ac4f02cf
 progress:
   total_phases: 4
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 8
-  completed_plans: 6
-  percent: 75
+  completed_plans: 8
+  percent: 100
 ---
 
 # Project State
@@ -29,10 +28,10 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [roadmap](ROADMAP.md), [v1.6 
 
 ## Current Position
 
-Phase: 31 (Proof and closure) — READY TO EXECUTE
+Phase: 31
 Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-09 — Phase 30 complete, transitioned to Phase 31
+Status: All phases complete
+Last activity: 2026-12-09 — Phase 31 complete
 
 
 ## Boundaries
@@ -65,7 +64,7 @@ Run `/gsd-plan-phase 28` to plan Phase 28 (boundary, research gate and CRAM seam
 ## Session Continuity
 
 **Last session:** 2026-12-09T15:44:10.000Z
-**Stopped at:** Phase 30 complete, ready to plan Phase 31
+**Stopped at:** Phase 31 complete — all phases complete
 **Resume file:** None
 
 v1.3 executed by `/gsd-autonomous` 2026-11-23..25; milestone archived, no tag or push. Native allowances used in Phase 18 are spent.
