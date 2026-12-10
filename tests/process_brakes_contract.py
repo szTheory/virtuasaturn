@@ -3,8 +3,10 @@
 
 Checks the short STATE digest and its archive link, the planning-prose digest exclusion
 and the bookkeeping measurement (through their own self-tests), the diagnosis-bounded
-retry policy, and the gate record's opaque run identity. Only the two self-tests launch
-children, and they write solely under their own temporary directories.
+retry policy, the gate record's opaque run identity, and the Phase 32 documentary
+evidence (v1.6 audit closure, baseline bounds, profile-7 contract rows, LibFuturo fit).
+Only the two self-tests launch children, and they write solely under their own
+temporary directories.
 """
 import subprocess
 import sys
@@ -26,6 +28,48 @@ def run_self_test(name):
                             capture_output=True, timeout=4)
     output = (result.stdout + result.stderr).decode("utf-8", "replace").strip()
     return result.returncode == 0 and "self-test: pass" in output, output
+
+
+def check_phase_evidence():
+    """Guard the documentary Phase 32 requirements that have no behavioral surface.
+
+    BOUND-01, BOUND-04 and BOUND-06 are records rather than runtime behavior, and the
+    profile-7 contract rows are prose. These assertions keep a silent deletion or a
+    bound raise from passing the gate without a corresponding record change.
+    """
+    closure = (ROOT / ".planning" / "milestones" / "v1.6-AUDIT-CLOSURE.md").read_text()
+    for phase in ("## Phase 28", "## Phase 29", "## Phase 30", "## Phase 31"):
+        check(phase in closure, "v1.6 audit closure records " + phase)
+    check(closure.count("security_audit:") >= 4, "four v1.6 security dispositions")
+    check(closure.count("nyquist:") >= 4, "four v1.6 Nyquist dispositions")
+
+    baseline = (PHASE / "32-BASELINE.md").read_text()
+    for token in ("| Headless | 51 |", "| Native | 7 |", "| Required | 58 |",
+                  "| `actual` | 221,037 B |", "| `aggregate` | 262,144 B |",
+                  "| Headless deadline | 300 s |", "| Canonical deadline | 58 s |",
+                  "| Tick caps | three × 200,000 |", "| Installed copy cap | 262,144 B |",
+                  "| Installed guard | 40,000 B |"):
+        check(token in baseline, "baseline records " + token)
+
+    gate = (ROOT / "scripts" / "check.py").read_text()
+    check("HEADLESS_DEADLINE=300" in gate, "headless deadline is unchanged at 300 s")
+    check("CANONICAL_DEADLINE=58" in gate, "canonical deadline is unchanged at 58 s")
+    check("262144" in (ROOT / "tests" / "installed_consumer.py").read_text(),
+          "installed copy cap is unchanged at 262,144 B")
+    check("200000" in (ROOT / "src" / "sh2_run.c").read_text(),
+          "tick cap is unchanged at 200,000")
+
+    contract = (ROOT / "docs" / "api-contract.md").read_text()
+    check("VS_PROFILE_DIRECT_LOAD_SH2_TILE" in contract, "profile-7 create row names the enum")
+    check(contract.count("direct-load profiles 3, 4, 5, 6 and 7") >= 3,
+          "profile-7 direct-load rows name profile 7")
+    check("profiles 6 and 7" in contract, "profile-7 CPU-state row names profile 7")
+
+    fit = (ROOT / "docs" / "libfuturo-fit.md").read_text()
+    for token in ("c5d5304", "RGB555", "Saturn tick", "richer input", "multi-span"):
+        check(token in fit, "LibFuturo fit report records " + token)
+    check("libfuturo" not in (ROOT / "CMakeLists.txt").read_text(),
+          "no libfuturo dependency is added")
 
 
 def main():
@@ -52,6 +96,8 @@ def main():
     check("every changed path is under `.planning/`" in brakes, "the bookkeeping counting rule is documented")
     check("45%" in brakes, "the 45% milestone-close rule is documented")
     check("3d67d1c" in brakes, "the milestone-start measurement window is recorded")
+
+    check_phase_evidence()
 
     print("PASS process brakes contract")
     return 0

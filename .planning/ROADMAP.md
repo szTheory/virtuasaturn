@@ -24,7 +24,7 @@ Broader goals remain in [PROJECT.md](PROJECT.md); existing authority and qualifi
 
 ### 🚧 v1.7 Indexed-colour sprites, priority, and a visible frame (In Progress)
 
-- [ ] **Phase 32: Boundary, process brakes and determinism floor** - Close v1.6 debt, correct contract drift, and land the replay, time-unit, fault-history and process-brake floor with no graphics behavior change.
+- [x] **Phase 32: Boundary, process brakes and determinism floor** - Close v1.6 debt, correct contract drift, and land the replay, time-unit, fault-history and process-brake floor with no graphics behavior change. (completed 2026-12-10)
 - [ ] **Phase 33: Visible frame artifact** - A build-tree headless frame path runs an existing original guest on profile 7 and writes a bounded PPM with optional profile-5 WAV.
 - [ ] **Phase 34: Research gate, profile 8 and 4bpp indexed draw** - Pin the seven gate facts, then add profile 8 with admitted 4bpp colour-bank sprites through a pinned CRAM lookup.
 - [ ] **Phase 35: Sprite-vs-background priority and clipping** - Replace the fixed order with a per-pixel comparator, distinguish opaque black from transparent, and clip profile-8 coordinates.
@@ -80,12 +80,12 @@ Full phase detail: [archive](milestones/v1.4-ROADMAP.md). The 30 requirements ar
   3. The v1.7 baseline HEAD, headless/native test counts and installed payload are recorded, with no time, size or tick bound raised.
   4. Process brakes are observable: STATE is a short digest with history archived, planning prose leaves `covered_digest`, retries stop on a diagnosed cause rather than a numeric quota, gate records carry an opaque run ID, and bookkeeping stays below 45% of milestone commits.
   5. `docs/libfuturo-fit.md` reflects the current pinned header and records the RGB555 video, Saturn time unit, richer input and multi-span/disc media extension requests, with no dependency or adapter added.
-**Plans**: 3 plans
+**Plans**: 3/3 plans complete
 
 Plans:
-- [ ] 32-01-PLAN.md — v1.6 debt closure: security/Nyquist re-disposition, profile-7 contract rows, cheap folds, baseline HEAD/counts and installed-payload measurement
-- [ ] 32-02-PLAN.md — Determinism floor: two-process digest replay with a mutation twin, no-mutable-globals lint, versioned time units, irregular-partition test, fault stage/event ring and harness self-tests
-- [ ] 32-03-PLAN.md — Process brakes and docs: STATE split verification, planning-prose digest exclusion, diagnosis-bounded retry policy, run IDs, build-tree prune and the docs-only LibFuturo fit refresh
+- [x] 32-01-PLAN.md — v1.6 debt closure: security/Nyquist re-disposition, profile-7 contract rows, cheap folds, baseline HEAD/counts and installed-payload measurement
+- [x] 32-02-PLAN.md — Determinism floor: two-process digest replay with a mutation twin, no-mutable-globals lint, versioned time units, irregular-partition test, fault stage/event ring and harness self-tests
+- [x] 32-03-PLAN.md — Process brakes and docs: STATE split verification, planning-prose digest exclusion, diagnosis-bounded retry policy, run IDs, build-tree prune and the docs-only LibFuturo fit refresh
 
 ### Phase 33: Visible frame artifact
 **Goal**: A developer can run a build-tree headless frame path that runs an existing original guest on profile 7 and writes a bounded, inspectable PPM (and optional profile-5 WAV) whose bytes equal the published frame.
@@ -284,7 +284,7 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 | 29. Cell plane decode and composition | 2/2 | Complete    | 2026-12-09 |
 | 30. Original guest and literal oracles | 2/2 | Complete    | 2026-12-09 |
 | 31. Proof and closure | 2/2 | Complete    | 2026-12-09 |
-| 32. Boundary, process brakes and determinism floor | 0/3 | Not started | - |
+| 32. Boundary, process brakes and determinism floor | 3/3 | Complete    | 2026-12-10 |
 | 33. Visible frame artifact | 0/TBD | Not started | - |
 | 34. Research gate, profile 8 and 4bpp indexed draw | 0/TBD | Not started | - |
 | 35. Sprite-vs-background priority and clipping | 0/TBD | Not started | - |

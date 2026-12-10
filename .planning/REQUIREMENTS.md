@@ -9,12 +9,12 @@
 
 ### Boundary and Process
 
-- [ ] **BOUND-01**: v1.6's missing security and Nyquist audits for Phases 28-31 are closed or explicitly re-dispositioned with a recorded reason.
-- [ ] **BOUND-02**: The profile-7 public-contract rows and the cheap v1.6 folds (five-offset refusal test, PNCN0 render/admission assertion, orphan decode helper, fixture recipe, baseline HEAD/counts) are corrected with no behavior change.
-- [ ] **BOUND-03**: Two fresh processes produce identical frame/PCM/CPU/interrupt digests; a one-byte mutation twin fails; a no-mutable-globals lint passes; the time units are named and versioned with one per-profile tick-to-frame table.
-- [ ] **BOUND-04**: The v1.7 baseline HEAD, headless/native test counts and installed payload are recorded; no time, size or tick bound is raised.
-- [ ] **BOUND-05**: Process brakes land: STATE is a short digest with history archived; planning prose leaves `covered_digest`; retries use a diagnosis-bounded stop; gate records carry an opaque run ID; bookkeeping stays below 45% of milestone commits.
-- [ ] **BOUND-06**: `docs/libfuturo-fit.md` is refreshed from the current pinned header and the extension requests (RGB555 video, Saturn time unit, richer input, multi-span/disc media) are recorded; no dependency or adapter is added.
+- [x] **BOUND-01**: v1.6's missing security and Nyquist audits for Phases 28-31 are closed or explicitly re-dispositioned with a recorded reason.
+- [x] **BOUND-02**: The profile-7 public-contract rows and the cheap v1.6 folds (five-offset refusal test, PNCN0 render/admission assertion, orphan decode helper, fixture recipe, baseline HEAD/counts) are corrected with no behavior change.
+- [x] **BOUND-03**: Two fresh processes produce identical frame/PCM/CPU/interrupt digests; a one-byte mutation twin fails; a no-mutable-globals lint passes; the time units are named and versioned with one per-profile tick-to-frame table.
+- [x] **BOUND-04**: The v1.7 baseline HEAD, headless/native test counts and installed payload are recorded; no time, size or tick bound is raised.
+- [x] **BOUND-05**: Process brakes land: STATE is a short digest with history archived; planning prose leaves `covered_digest`; retries use a diagnosis-bounded stop; gate records carry an opaque run ID; bookkeeping stays below 45% of milestone commits.
+- [x] **BOUND-06**: `docs/libfuturo-fit.md` is refreshed from the current pinned header and the extension requests (RGB555 video, Saturn time unit, richer input, multi-span/disc media) are recorded; no dependency or adapter is added.
 
 ### Visible Result
 
@@ -86,12 +86,12 @@ Which phases cover which requirements. Filled by roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| BOUND-01 | Phase 32 | Pending |
-| BOUND-02 | Phase 32 | Pending |
-| BOUND-03 | Phase 32 | Pending |
-| BOUND-04 | Phase 32 | Pending |
-| BOUND-05 | Phase 32 | Pending |
-| BOUND-06 | Phase 32 | Pending |
+| BOUND-01 | Phase 32 | Complete |
+| BOUND-02 | Phase 32 | Complete |
+| BOUND-03 | Phase 32 | Complete |
+| BOUND-04 | Phase 32 | Complete |
+| BOUND-05 | Phase 32 | Complete |
+| BOUND-06 | Phase 32 | Complete |
 | OBS-01 | Phase 33 | Pending |
 | OBS-02 | Phase 33 | Pending |
 | SPR-01 | Phase 34 | Pending |
