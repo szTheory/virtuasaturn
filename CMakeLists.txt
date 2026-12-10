@@ -792,6 +792,15 @@ if(BUILD_TESTING)
     set_tests_properties(sprite_profile_contract PROPERTIES TIMEOUT 10
         PASS_REGULAR_EXPRESSION "sprite_profile_contract: PASS")
 
+    # Phase 38 profile-9 command-record and priority query contract. Registered
+    # with no UNIX or virtuasaturn-sh2-run guard; Plan 38-03 registers the CTest
+    # and the 62-test headless selection.
+    add_executable(command_profile_contract tests/command_profile_contract.c)
+    target_link_libraries(command_profile_contract PRIVATE virtuasaturn)
+    add_test(NAME command_profile_contract COMMAND command_profile_contract)
+    set_tests_properties(command_profile_contract PROPERTIES TIMEOUT 10
+        PASS_REGULAR_EXPRESSION "command_profile_contract: PASS")
+
     # Phase 29 profile-7 tile-plane contract (register admission, pure decode,
     # composition). No UNIX or virtuasaturn-sh2-run guard.
     add_executable(tile_plane_contract tests/tile_plane_contract.c)

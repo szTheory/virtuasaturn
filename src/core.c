@@ -115,28 +115,32 @@ static int is_audio_profile(vs_profile_id profile_id)
 
 /* Profile 6 is provisional and built on profile 4: every graphics path, no audio.
  * Profile 7 is built on profile 6, so it inherits every profile-6 path. Profile 8
- * is built on profile 7, so it inherits every profile-7 path. */
+ * is built on profile 7, and profile 9 on profile 8, so each inherits every path
+ * of the profile below it. */
 static int is_sh2_profile(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_LOAD_SH2 ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_TILE ||
-           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED;
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY;
 }
 
-/* Profiles 7 and 8 own the colour-RAM window; this is the tile gate, not the
+/* Profiles 7, 8 and 9 own the colour-RAM window; this is the tile gate, not the
  * profile-6 inheritance predicate. */
 static int is_tile_profile(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_TILE ||
-           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED;
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY;
 }
 
-/* Profile 8 is the only indexed-sprite profile. The command admission, 4bpp
+/* Profiles 8 and 9 are the indexed-sprite profiles. The command admission, 4bpp
  * source decode, raw-word surface and live-CRAM composition branches are gated
  * on this predicate so profiles 1-7 keep their RGB555 draw behavior. */
 static int is_indexed_profile(vs_profile_id profile_id)
 {
-    return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED;
+    return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY;
 }
 
 /* Profile 5 is profile 4 plus the SCSP stream seam, so it shares every graphics path. */
@@ -705,11 +709,17 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
         out_info->media = "bounded copied authored blocks through native API; no guest CD device or disc boot";
     } else if (is_direct_load_profile(profile_id)) {
         out_info->name = profile_id == VS_PROFILE_DIRECT_LOAD ? "direct-load-sh2-tracer" :
+            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ? "direct-load-sh2-command-priority-provisional" :
             profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ? "direct-load-sh2-indexed-provisional" :
             is_tile_profile(profile_id) ? "direct-load-sh2-tile-provisional" :
             is_sh2_profile(profile_id) ? "direct-load-sh2-provisional" :
             is_audio_profile(profile_id) ? "direct-load-scsp-audio" : "direct-load-vdp1-graphics";
-        out_info->machine = profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ?
+        out_info->machine = profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ?
+            "Sega Saturn target; provisional master SH-2 profile built on profile 8; graphics, no audio; "
+            "interrupts available; colour RAM and the tile plane render available; 4bpp indexed colour-bank "
+            "sprites; VDP1 command-record control and per-sprite priority; hardware timing unavailable; "
+            "hardware unqualified" :
+            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ?
             "Sega Saturn target; provisional master SH-2 profile built on profile 7; graphics, no audio; "
             "interrupts available; colour RAM and the tile plane render available; 4bpp indexed colour-bank "
             "sprites; hardware timing unavailable; hardware unqualified" :
@@ -1012,6 +1022,59 @@ vs_status vs_vdp1_sprite_profile_get(vs_profile_id profile_id,
                                 VS_VDP1_SPRITE_UNAVAILABLE_MIXED_MODE |
                                 VS_VDP1_SPRITE_UNAVAILABLE_COMMAND_LIST |
                                 VS_VDP1_SPRITE_UNAVAILABLE_HARDWARE_TIMING,
+        .hardware_timing_qualified = 0,
+        .time_model_version = VS_TIME_MODEL_VERSION
+    };
+    return VS_OK;
+}
+
+/* Profile 9 command-record and priority capability: the pinned contract frozen
+ * in 38-GATE.md. The command-list, JP and priority fields declare the Phase 39-40
+ * target contract, not behavior implemented in this phase; hardware timing is
+ * unavailable. The query is exact-equality profile 9 and never indexes by the
+ * raw id. */
+vs_status vs_vdp1_command_profile_get(vs_profile_id profile_id,
+                                      vs_vdp1_command_profile_info *out_info)
+{
+    if (out_info == NULL) return VS_INVALID_ARGUMENT;
+    if (profile_id != VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY) return VS_UNSUPPORTED;
+    *out_info = (vs_vdp1_command_profile_info){
+        .command_list_available = 1,
+        .jp_next = 1,
+        .jp_assign = 1,
+        .jp_skip_next = 1,
+        .jp_skip_assign = 1,
+        .jp_call = 0,
+        .jp_return = 0,
+        .cmdctrl_jp_first_bit = 12,
+        .cmdctrl_jp_last_bit = 14,
+        .cmdlink_vram_divisor = 8,
+        .cmdlink_alignment = 0x20,
+        .cmdlink_max_target = 0x7ffe0,
+        .fetched_word_cap = 4096,
+        .command_record_bytes = 32,
+        .sptype_type0_available = 1,
+        .sptype_type1_available = 1,
+        .pr_type0_first_bit = 15,
+        .pr_type0_last_bit = 14,
+        .pr_type1_first_bit = 15,
+        .pr_type1_last_bit = 13,
+        .priority_registers = 4,
+        .priority_fields_per_register = 2,
+        .priority_bits = 3,
+        .priority_min = 0,
+        .priority_max = 7,
+        .priority_transparent = 0,
+        .priority_larger_wins = 1,
+        .priority_tie_sprite = 1,
+        .surface_encoding = VS_VDP1_SURFACE_INDEXED_BANK_WORD,
+        .cram_write_policy = VS_VDP1_CRAM_LIVE,
+        .raster_sample_policy = VS_VDP1_SAMPLE_TILE_LATCHED_BITMAP_LIVE,
+        .bits_per_pixel = 4,
+        .cram_entries = 2048,
+        .unavailable_features = VS_VDP1_COMMAND_UNAVAILABLE_8BPP |
+                                VS_VDP1_COMMAND_UNAVAILABLE_CALL_RETURN |
+                                VS_VDP1_COMMAND_UNAVAILABLE_HARDWARE_TIMING,
         .hardware_timing_qualified = 0,
         .time_model_version = VS_TIME_MODEL_VERSION
     };

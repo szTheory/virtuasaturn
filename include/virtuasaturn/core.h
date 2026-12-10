@@ -81,6 +81,13 @@
 #define VS_VDP1_SPRITE_UNAVAILABLE_COMMAND_LIST UINT32_C(0x0020)
 #define VS_VDP1_SPRITE_UNAVAILABLE_HARDWARE_TIMING UINT32_C(0x1000)
 
+/* Profile-9 command-record features the model does not provide
+ * (unavailable_features bits). Low bits name missing features; hardware timing
+ * sits on the high bit, matching the audio, tile and sprite mask convention. */
+#define VS_VDP1_COMMAND_UNAVAILABLE_8BPP UINT32_C(0x0001)
+#define VS_VDP1_COMMAND_UNAVAILABLE_CALL_RETURN UINT32_C(0x0002)
+#define VS_VDP1_COMMAND_UNAVAILABLE_HARDWARE_TIMING UINT32_C(0x1000)
+
 /* These diagnostic limits are model bounds, not Saturn memory or timing specs. */
 
 /*
@@ -229,7 +236,11 @@ typedef enum {
     VS_PROFILE_DIRECT_LOAD_SH2_TILE = 7,
     /* Provisional: built on profile 7; adds 4bpp indexed colour-bank sprites.
      * Hardware timing is unavailable and the hardware is unqualified. */
-    VS_PROFILE_DIRECT_LOAD_SH2_INDEXED = 8
+    VS_PROFILE_DIRECT_LOAD_SH2_INDEXED = 8,
+    /* Provisional: built on profile 8; adds the VDP1 command-record control seam
+     * and per-sprite priority. Hardware timing is unavailable and the hardware
+     * is unqualified. */
+    VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY = 9
 } vs_profile_id;
 
 typedef enum { VS_GRAPHICS_STAGE_BASELINE = 0, VS_GRAPHICS_STAGE_DRAWING = 1,
@@ -487,6 +498,59 @@ typedef struct {
  * unchanged on refusal. */
 vs_status vs_vdp1_sprite_profile_get(vs_profile_id profile_id,
                                      vs_vdp1_sprite_profile_info *out_info);
+
+/* Profile-9 command-record and priority contract pinned by the frozen gate record
+ * (38-GATE.md). The command_list_available, JP and priority fields declare the
+ * pinned profile-9 target contract that Phases 39-40 implement, not behavior
+ * implemented in this phase; the inherited profile-8 surface facts are the
+ * profile-8 values profile 9 builds on. */
+typedef struct {
+    /* Command-record control, pinned by 38-GATE.md. */
+    uint32_t command_list_available;     /* 1 */
+    uint32_t jp_next;                    /* 1 */
+    uint32_t jp_assign;                  /* 1 */
+    uint32_t jp_skip_next;               /* 1 */
+    uint32_t jp_skip_assign;             /* 1 */
+    uint32_t jp_call;                    /* 0, deferred */
+    uint32_t jp_return;                  /* 0, deferred */
+    uint32_t cmdctrl_jp_first_bit;       /* 12 */
+    uint32_t cmdctrl_jp_last_bit;        /* 14 */
+    uint32_t cmdlink_vram_divisor;       /* 8 */
+    uint32_t cmdlink_alignment;          /* 0x20 */
+    uint32_t cmdlink_max_target;         /* 0x7FFE0, model policy */
+    uint32_t fetched_word_cap;           /* 4096, model policy */
+    uint32_t command_record_bytes;       /* 32 */
+    /* Per-sprite priority, pinned by 38-GATE.md. */
+    uint32_t sptype_type0_available;     /* 1 */
+    uint32_t sptype_type1_available;     /* 1 */
+    uint32_t pr_type0_first_bit;         /* 15 */
+    uint32_t pr_type0_last_bit;          /* 14 */
+    uint32_t pr_type1_first_bit;         /* 15 */
+    uint32_t pr_type1_last_bit;          /* 13 */
+    uint32_t priority_registers;         /* 4: PRISA-PRISD */
+    uint32_t priority_fields_per_register; /* 2 */
+    uint32_t priority_bits;              /* 3 */
+    uint32_t priority_min;               /* 0 */
+    uint32_t priority_max;               /* 7 */
+    uint32_t priority_transparent;       /* 0 */
+    uint32_t priority_larger_wins;       /* 1 */
+    uint32_t priority_tie_sprite;        /* 1 */
+    /* Inherited profile-8 surface facts. */
+    vs_vdp1_surface_encoding surface_encoding;         /* INDEXED_BANK_WORD */
+    vs_vdp1_cram_write_policy cram_write_policy;       /* LIVE */
+    vs_vdp1_raster_sample_policy raster_sample_policy; /* TILE_LATCHED_BITMAP_LIVE */
+    uint32_t bits_per_pixel;             /* 4 */
+    uint32_t cram_entries;               /* 2048 */
+    uint32_t unavailable_features;       /* see VS_VDP1_COMMAND_UNAVAILABLE_* */
+    uint32_t hardware_timing_qualified;  /* 0 */
+    uint32_t time_model_version;         /* VS_TIME_MODEL_VERSION */
+} vs_vdp1_command_profile_info;
+
+/* Profile 9 only: the required pointer precedes the profile check and output is
+ * unchanged on refusal. The command-list, JP and priority fields are the pinned
+ * Phase 39-40 target contract, not behavior implemented in this phase. */
+vs_status vs_vdp1_command_profile_get(vs_profile_id profile_id,
+                                      vs_vdp1_command_profile_info *out_info);
 
 typedef struct {
     uint64_t reset_generation;
