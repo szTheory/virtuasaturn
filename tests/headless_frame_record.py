@@ -12,6 +12,7 @@ an explicit 20 s deadline (under the CTest TIMEOUT 30).
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -240,6 +241,33 @@ def run_all(args):
                 alias_failure["detail"] == "output_aliases_image", "alias_refused")
         require(alias_image.read_bytes() == original, "alias_preserved")
 
+        # Resolved identity, not the exact string: a "./"-spelled, symlinked or
+        # hardlinked name of the input is refused before any read, so a run
+        # that would otherwise succeed cannot truncate the input.
+        alias_spellings = [f"{temporary}/./alias.bin"]
+        alias_link = temporary / "alias-link.bin"
+        try:
+            alias_link.symlink_to(alias_image)
+        except OSError:
+            pass  # Symlink creation is unavailable on some hosts.
+        else:
+            alias_spellings.append(str(alias_link))
+        alias_hardlink = temporary / "alias-hardlink.bin"
+        try:
+            os.link(alias_image, alias_hardlink)
+        except OSError:
+            pass  # Hardlink creation is unavailable on some filesystems.
+        else:
+            alias_spellings.append(str(alias_hardlink))
+        for alias_out in alias_spellings:
+            resolved_failure = run_failure([args.runner, "--frame", str(alias_image),
+                                            "--profile", "7", "--ticks", "1048576",
+                                            "--out", alias_out])
+            require(resolved_failure["status"] == "fail" and
+                    resolved_failure["detail"] == "output_aliases_image",
+                    "resolved_alias_refused")
+            require(alias_image.read_bytes() == original, "resolved_alias_preserved")
+
         # Colliding output paths are refused before any read or write.
         collision = run_failure([args.runner, "--frame", str(args.audio_fixture),
                                  "--profile", "5", "--ticks", "0",
@@ -247,6 +275,16 @@ def run_all(args):
                                  "--wav", str(temporary / "same")])
         require(collision["status"] == "fail" and
                 collision["detail"] == "output_collision", "output_collision")
+
+        # A differently-spelled name of the same not-yet-created output is also
+        # a collision: parent-directory identity plus the final component.
+        spelled_collision = run_failure([args.runner, "--frame", str(args.audio_fixture),
+                                         "--profile", "5", "--ticks", "0",
+                                         "--out", str(temporary / "spelled"),
+                                         "--wav", f"{temporary}/./spelled"])
+        require(spelled_collision["status"] == "fail" and
+                spelled_collision["detail"] == "output_collision",
+                "spelled_output_collision")
 
         for artifact in (ppm_path, sidecar_path, wav_path):
             check_artifact(artifact, work_root, root)

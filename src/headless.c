@@ -16,6 +16,7 @@ typedef struct _stat vs_input_stat;
 typedef int vs_input_read_result;
 #define VS_INPUT_OPEN(path) _open((path), _O_RDONLY | _O_BINARY)
 #define VS_INPUT_FSTAT(fd, info) _fstat((fd), (info))
+#define VS_PATH_STAT(path, info) _stat((path), (info))
 #define VS_INPUT_READ(fd, buffer, length) \
     _read((fd), (buffer), (unsigned int)(length))
 #define VS_INPUT_CLOSE(fd) _close(fd)
@@ -30,6 +31,7 @@ typedef struct stat vs_input_stat;
 typedef ssize_t vs_input_read_result;
 #define VS_INPUT_OPEN(path) open((path), O_RDONLY | O_NONBLOCK)
 #define VS_INPUT_FSTAT(fd, info) fstat((fd), (info))
+#define VS_PATH_STAT(path, info) stat((path), (info))
 #define VS_INPUT_READ(fd, buffer, length) read((fd), (buffer), (length))
 #define VS_INPUT_CLOSE(fd) close(fd)
 #define VS_INPUT_IS_REGULAR(info) S_ISREG((info).st_mode)
@@ -1349,11 +1351,108 @@ static int write_frame_wav(const char *path, const uint8_t *pcm, size_t pcm_byte
     return ok;
 }
 
-/* Exact path-string identity. The CLI refuses an output path that equals the
- * input image; build-tree confinement stays the harness's responsibility. */
+/* Split a path into its parent directory and final component. Returns 0 when
+ * the path has no usable final component or the directory does not fit. */
+static int frame_split_path(const char *path, char *directory, size_t capacity,
+                            const char **base)
+{
+    const char *separator = NULL;
+    const char *cursor;
+    size_t length;
+
+    for (cursor = path; *cursor != '\0'; ++cursor) {
+        if (*cursor == '/'
+#if defined(_WIN32)
+            || *cursor == '\\'
+#endif
+        ) {
+            separator = cursor;
+        }
+    }
+    if (separator == NULL) {
+        if (capacity < 2U) {
+            return 0;
+        }
+        directory[0] = '.';
+        directory[1] = '\0';
+        *base = path;
+    } else {
+        length = (size_t)(separator - path);
+        if (length == 0U) {
+            if (capacity < 2U) {
+                return 0;
+            }
+            directory[0] = '/';
+            directory[1] = '\0';
+        } else {
+            if (length + 1U > capacity) {
+                return 0;
+            }
+            memcpy(directory, path, length);
+            directory[length] = '\0';
+        }
+        *base = separator + 1;
+    }
+    return **base != '\0' && strcmp(*base, ".") != 0 && strcmp(*base, "..") != 0;
+}
+
+/* True when two directory names resolve to the same directory. POSIX compares
+ * the directory inode; Windows compares the absolute names because its _stat
+ * does not report a stable inode. */
+static int frame_paths_same_directory(const char *a, const char *b)
+{
+#if defined(_WIN32)
+    char *a_full = _fullpath(NULL, a, 0);
+    char *b_full = _fullpath(NULL, b, 0);
+    int equal = a_full != NULL && b_full != NULL && _stricmp(a_full, b_full) == 0;
+
+    free(a_full);
+    free(b_full);
+    return equal;
+#else
+    vs_input_stat a_info;
+    vs_input_stat b_info;
+
+    return VS_PATH_STAT(a, &a_info) == 0 && VS_PATH_STAT(b, &b_info) == 0 &&
+           a_info.st_dev == b_info.st_dev && a_info.st_ino != 0 &&
+           a_info.st_ino == b_info.st_ino;
+#endif
+}
+
+/* Resolved path identity for the frame CLI's output guard. The CLI refuses an
+ * output path that names the input image through a different spelling
+ * ("./image.bin"), a symlink or a hardlink, and refuses two outputs that
+ * collide. Existing names are compared by (st_dev, st_ino); a name that does
+ * not exist yet is compared by parent-directory identity plus final component,
+ * since a missing name cannot be the existing input. The check runs before any
+ * output is opened, so a refused run never truncates the input. Build-tree
+ * confinement stays the harness's responsibility. */
 static int frame_paths_equal(const char *a, const char *b)
 {
-    return a != NULL && b != NULL && strcmp(a, b) == 0;
+    vs_input_stat a_info;
+    vs_input_stat b_info;
+    char a_directory[FRAME_SIDECAR_PATH_CAPACITY];
+    char b_directory[FRAME_SIDECAR_PATH_CAPACITY];
+    const char *a_base;
+    const char *b_base;
+
+    if (a == NULL || b == NULL) {
+        return 0;
+    }
+    if (strcmp(a, b) == 0) {
+        return 1;
+    }
+    if (VS_PATH_STAT(a, &a_info) == 0 && VS_PATH_STAT(b, &b_info) == 0 &&
+        a_info.st_dev == b_info.st_dev && a_info.st_ino != 0 &&
+        a_info.st_ino == b_info.st_ino) {
+        return 1;
+    }
+    if (!frame_split_path(a, a_directory, sizeof a_directory, &a_base) ||
+        !frame_split_path(b, b_directory, sizeof b_directory, &b_base) ||
+        strcmp(a_base, b_base) != 0) {
+        return 0;
+    }
+    return frame_paths_same_directory(a_directory, b_directory);
 }
 
 static int frame_main(const char *path, int argc, char **argv)
