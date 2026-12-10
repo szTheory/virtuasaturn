@@ -1,15 +1,282 @@
 /* Public-API contract for provisional profile 8
  * (direct-load-sh2-indexed-provisional): the indexed-sprite capability query,
- * the public identity and profile-7 inheritance, and a preservation digest over
- * profiles 1-7. It asserts every pinned field against the frozen gate record
- * (34-GATE.md) and the literal values in 34-RESEARCH.md. */
+ * the public identity and profile-7 inheritance, a preservation digest over
+ * profiles 1-7, and the profile-8 indexed draw contract. The guest programs are
+ * hand-encoded SH-2 opcode streams (encoding copied from
+ * tests/tile_plane_contract.c, not the file) that drive VDP2 registers, colour
+ * RAM, VDP2 VRAM and the VDP1 graphics pipeline through the public bus. It
+ * asserts every pinned field against the frozen gate record (34-GATE.md) and
+ * the literal values in 34-RESEARCH.md. */
 #include "virtuasaturn/core.h"
+#include "../src/vdp2.h"
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "sprite_profile_contract:%d: %s\n", __LINE__, #c); return 0; } } while (0)
+
+#define FRAME_CAPACITY ((size_t)320U * (size_t)224U * 2U)
+#define BASE UINT32_C(0x06004000)
+#define IDX VS_PROFILE_DIRECT_LOAD_SH2_INDEXED
+#define REG UINT32_C(0x05f80000)
+#define VRAM UINT32_C(0x05e00000)
+#define CRAM UINT32_C(0x25f00000)
+#define VDP1 UINT32_C(0x05c00000)
+#define RESULT UINT32_C(0x06008000)
+
+/* MOV.x width codes: the low nibble of 0x2nm0..2 stores and 0x6nm0..2 loads. */
+enum { W_BYTE = 0, W_WORD = 1, W_LONG = 2 };
+
+static uint16_t words[2048];
+static size_t cursor, loads[512], literal_count;
+static uint32_t literals[512];
+static uint8_t image[8192];
+static int encode_bad;
+
+static void begin(void) { cursor = 0; literal_count = 0; encode_bad = 0; }
+static void emit(uint16_t word)
+{
+    if (cursor < sizeof words / sizeof words[0]) words[cursor++] = word;
+    else encode_bad = 1;
+}
+/* MOV.L @(disp,PC),Rn; the displacement is fixed up when the pool is appended. */
+static void literal(unsigned reg, uint32_t value)
+{
+    if (literal_count >= sizeof literals / sizeof literals[0]) { encode_bad = 1; return; }
+    loads[literal_count] = cursor;
+    literals[literal_count++] = value;
+    emit((uint16_t)(0xd000U | (reg << 8)));
+}
+static size_t store(uint32_t address, uint32_t value, unsigned width)
+{
+    size_t at;
+    literal(1, address);
+    literal(0, value);
+    at = cursor;
+    emit((uint16_t)(0x2100U | width));
+    return at;
+}
+static void nops(unsigned count) { while (count-- != 0U) emit(0x0009); }
+/* BRA self plus its delay slot, then the 4-byte aligned literal pool. */
+static size_t finish(void)
+{
+    emit(0xaffe);
+    emit(0x0009);
+    if (cursor & 1U) emit(0x0009);
+    for (size_t i = 0; i < literal_count; ++i) {
+        const uint32_t target = BASE + (uint32_t)(cursor * 2U);
+        const uint32_t origin = (BASE + (uint32_t)(loads[i] * 2U) + 4U) & ~UINT32_C(3);
+        const uint32_t disp = (target - origin) / 4U;
+        if (disp > 0xffU) return 0;
+        words[loads[i]] |= (uint16_t)disp;
+        emit((uint16_t)(literals[i] >> 16));
+        emit((uint16_t)literals[i]);
+    }
+    if (encode_bad || cursor >= sizeof words / sizeof words[0] || cursor * 2U > sizeof image) return 0;
+    for (size_t i = 0; i < cursor; ++i) {
+        image[2 * i] = (uint8_t)(words[i] >> 8);
+        image[2 * i + 1] = (uint8_t)words[i];
+    }
+    literal_count = 0;
+    return cursor * 2U;
+}
+
+static int frame_word(const uint8_t *pixels, size_t x, size_t y, uint16_t expected)
+{
+    const size_t offset = y * 640U + x * 2U;
+    return pixels[offset] == (uint8_t)(expected >> 8U) && pixels[offset + 1U] == (uint8_t)expected;
+}
+
+/* Bounded busy-wait: R2 counts down from count, looping while R2 >= R3 (0). */
+static void bounded_wait(unsigned count)
+{
+    literal(2, count);
+    literal(3, 0);
+    emit(0x72ff); /* ADD #-1,R2 */
+    emit(0x3230); /* CMP/GE R3,R2 */
+    emit(0x8bfc); /* BF back to the ADD */
+}
+
+/* Profile-8 sprite tuple: SPCTL=0x0000 (all-palette 16-bit/dot), PRISA=2,
+ * CCCTL=0, PRINA=1. BGON=0 keeps sprites only so no background is selected. */
+static void write_indexed_sprites_tuple(void)
+{
+    store(REG + 0x000U, 0x8000, W_WORD); /* TVMD: display on */
+    store(REG + 0x00eU, 0x0000, W_WORD); /* RAMCTL: mode 0 */
+    store(REG + 0x020U, 0x0000, W_WORD); /* BGON: sprites only */
+    store(REG + 0x028U, 0x0000, W_WORD); /* CHCTLA: 16-colour cell */
+    store(REG + 0x0e0U, 0x0000, W_WORD); /* SPCTL: profile-8 tuple */
+    store(REG + 0x0f0U, 0x0002, W_WORD); /* PRISA */
+    store(REG + 0x0f8U, 0x0001, W_WORD); /* PRINA */
+    store(REG + 0x0ecU, 0x0000, W_WORD); /* CCCTL */
+}
+
+/* One 8x1 indexed sprite command plus the end-of-list record. */
+static void write_indexed_sprite_command(uint16_t cmdcolr, uint16_t cmdmod,
+                                         uint16_t source, uint16_t size,
+                                         uint16_t x, uint16_t y)
+{
+    store(VDP1 + 0x04U, cmdmod, W_WORD);  /* CMDPMOD */
+    store(VDP1 + 0x06U, cmdcolr, W_WORD); /* CMDCOLR */
+    store(VDP1 + 0x08U, source, W_WORD);  /* CMDSRCA */
+    store(VDP1 + 0x0aU, size, W_WORD);    /* CMDSIZE */
+    store(VDP1 + 0x0cU, x, W_WORD);       /* CMDXA */
+    store(VDP1 + 0x0eU, y, W_WORD);       /* CMDYA */
+    store(VDP1 + 0x20U, 0x8000, W_WORD);  /* end of list */
+}
+
+/* Erase the 8x1 top-left rectangle with the pinned profile-8 EWDR=0. */
+static void write_indexed_erase_span(void)
+{
+    store(UINT32_C(0x05d00006), 0x0000, W_WORD); /* EWDR: pinned 0 */
+    store(UINT32_C(0x05d00008), 0x0000, W_WORD); /* erase left/top */
+    store(UINT32_C(0x05d0000a), 0x0200, W_WORD); /* erase right: 8x1 */
+}
+
+/* FETCH, wait for the draw and the end record, then ERASE and wait again. The
+ * second wait leaves a wide ERASED window so a 1-tick poll can read the raw
+ * drawing surface before FBCR=3 swaps the surfaces. */
+static void drive_fetch_erase_wait(void)
+{
+    store(UINT32_C(0x05d00004), 0x0001, W_WORD); /* FETCH */
+    bounded_wait(40U);
+    store(UINT32_C(0x05d00002), 0x0002, W_WORD); /* ERASE */
+    bounded_wait(40U);
+}
+
+static int advance_to_erased(vs_instance *m, unsigned max_ticks)
+{
+    vs_advance_result r;
+    vs_graphics_work_info work;
+    for (unsigned i = 0; i < max_ticks; ++i) {
+        if (vs_instance_advance(m, 1, &r) != VS_OK) return 0;
+        if (r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT) return 0;
+        if (vs_instance_graphics_work_get(m, &work) != VS_OK) return 0;
+        if (work.job == VS_GRAPHICS_JOB_ERASED) return 1;
+    }
+    return 0;
+}
+
+static int run_to_frame(vs_instance *m, uint8_t *pixels, vs_video_frame_info *info)
+{
+    vs_advance_result r;
+    for (unsigned call = 0; call < 64U; ++call) {
+        if (vs_instance_advance(m, 4096, &r) != VS_OK) return 0;
+        if (r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT) {
+            fprintf(stderr, "sprite_profile_contract: fault kind %d pc %08x opcode %04x address %08x\n",
+                    (int)r.fault_kind, (unsigned)r.fault_pc, (unsigned)r.fault_opcode,
+                    (unsigned)r.fault_address);
+            return 0;
+        }
+        if (vs_instance_copy_video_frame(m, pixels, FRAME_CAPACITY, info) == VS_OK) return 1;
+    }
+    return 0;
+}
+
+typedef struct {
+    uint16_t cmdcolr;
+    uint16_t cmdmod;
+    uint16_t source_word;
+    uint16_t cram_index[8];
+    uint16_t cram_value[8];
+    size_t cram_count;
+} indexed_scene;
+
+/* Build and run one profile-8 sprites-only scene. Returns the raw drawing-surface
+ * word read after ERASE and before FBCR=3, and the published frame. */
+static int run_indexed_scene(const indexed_scene *scene, uint16_t *out_raw,
+                             uint8_t *pixels, vs_video_frame_info *info)
+{
+    vs_instance *m = NULL;
+    uint8_t raw[2];
+    int ok = 0;
+
+    begin();
+    write_indexed_sprites_tuple();
+    for (size_t i = 0; i < scene->cram_count; ++i)
+        store(CRAM + (uint32_t)scene->cram_index[i] * 2U, scene->cram_value[i], W_WORD);
+    write_indexed_sprite_command(scene->cmdcolr, scene->cmdmod, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, scene->source_word, W_WORD);
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* FBCR=3: trigger composition */
+    nops(4U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    CHECK(advance_to_erased(m, 4000U));
+    CHECK(vs_instance_read_memory(m, UINT32_C(0x05c80000), raw, 2U) == VS_OK);
+    *out_raw = (uint16_t)(((uint16_t)raw[0] << 8U) | (uint16_t)raw[1]);
+    CHECK(run_to_frame(m, pixels, info));
+    ok = 1;
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* One literal pixel per bank, nibble order and palette case: the raw bank word
+ * is written to the surface and composition resolves it through CRAM to RGB555.
+ * The pre-trigger surface read proves the surface holds the bank word, not
+ * RGB555. */
+static int check_indexed_literal_pixel(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    uint16_t raw = 0;
+
+    /* Bank 0 / code 1 -> CRAM[1]; bank 1 / code 1 -> CRAM[17]. */
+    {
+        const indexed_scene scene = {
+            .cmdcolr = 0x0000, .cmdmod = 0x0000, .source_word = 0x1111,
+            .cram_index = {1, 17}, .cram_value = {0x001F, 0x03E0}, .cram_count = 2
+        };
+        CHECK(run_indexed_scene(&scene, &raw, pixels, &info));
+        CHECK(raw == 0x0001); /* raw bank word, not RGB555 */
+        CHECK(info.frame_id == 1U);
+        CHECK(frame_word(pixels, 0U, 0U, 0x001F)); /* CRAM[1] red */
+        CHECK(!frame_word(pixels, 0U, 0U, 0x0001)); /* raw-word-as-RGB mutant */
+        CHECK(!frame_word(pixels, 0U, 0U, 0x0002)); /* deliberately wrong expected */
+    }
+
+    /* CMDCOLR 0x0010 selects palette 1: bank*16+code -> CRAM[17]. */
+    {
+        const indexed_scene scene = {
+            .cmdcolr = 0x0010, .cmdmod = 0x0000, .source_word = 0x1111,
+            .cram_index = {1, 17}, .cram_value = {0x001F, 0x03E0}, .cram_count = 2
+        };
+        CHECK(run_indexed_scene(&scene, &raw, pixels, &info));
+        CHECK(raw == 0x0011);
+        CHECK(frame_word(pixels, 0U, 0U, 0x03E0)); /* CRAM[17] green */
+    }
+
+    /* 4bpp order: source 0x1234 decodes left-to-right as codes 1,2,3,4. */
+    {
+        const indexed_scene scene = {
+            .cmdcolr = 0x0000, .cmdmod = 0x0000, .source_word = 0x1234,
+            .cram_index = {1, 2, 3, 4},
+            .cram_value = {0x001F, 0x03E0, 0x7C00, 0x03FF}, .cram_count = 4
+        };
+        CHECK(run_indexed_scene(&scene, &raw, pixels, &info));
+        CHECK(frame_word(pixels, 0U, 0U, 0x001F)); /* code 1 */
+        CHECK(frame_word(pixels, 1U, 0U, 0x03E0)); /* code 2 */
+        CHECK(frame_word(pixels, 2U, 0U, 0x7C00)); /* code 3 */
+        CHECK(frame_word(pixels, 3U, 0U, 0x03FF)); /* code 4 */
+        CHECK(frame_word(pixels, 4U, 0U, 0x0000)); /* code 0 transparent */
+    }
+
+    /* palette 16 (CMDCOLR 0x0100): all palette bits 10-4 admitted, index 257. */
+    {
+        const indexed_scene scene = {
+            .cmdcolr = 0x0100, .cmdmod = 0x0000, .source_word = 0x1111,
+            .cram_index = {257}, .cram_value = {0x7C1F}, .cram_count = 1
+        };
+        CHECK(run_indexed_scene(&scene, &raw, pixels, &info));
+        CHECK(raw == 0x0101);
+        CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* CRAM[16*16+1] */
+    }
+    return 1;
+}
+
 
 /* Every pinned field, the unavailable mask, and the required-pointer/profile
  * refusal precedence with caller storage preserved. */
@@ -71,8 +338,6 @@ static int check_query_contract(void)
 /* Profile 8 is a first-class public profile that inherits profile 7. The
  * profile-6 and profile-7 strings are asserted exactly so the new branch did
  * not shift them. */
-#define FRAME_CAPACITY ((size_t)320U * (size_t)224U * 2U)
-
 static int check_identity(void)
 {
     vs_profile_info p6, p7, p8;
@@ -265,6 +530,7 @@ int main(void)
         {"query_contract", check_query_contract},
         {"identity", check_identity},
         {"preservation_digest", check_preservation_digest},
+        {"indexed_literal_pixel", check_indexed_literal_pixel},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;

@@ -2460,5 +2460,17 @@ surface encoding, bank subset, tuple, ECD/SPD, CRAM write point and sample point
 - Headless count: 58. `sprite_profile_contract` is the 58th test, registered
   with `TIMEOUT 10` and the `sprite_profile_contract: PASS` expression; no time,
   size or tick bound is raised.
-- The evidence is headless and non-canonical, and profile-8 draw behavior is not
-  claimed yet; it lands in Plan 34-03.
+- Profile-8 draw (Plan 34-03): `CMDPMOD` admits only mode 0 (`0x0000`) or
+  ECD=1 mode 0 (`0x0080`); `CMDCOLR` admits palette bits 10-4 with PR/CC and the
+  low 4 bits zero; the 4bpp source decodes two pixels per byte high-nibble-left
+  with one charged read per pixel and a `width*height/2` span; code 0 is
+  transparent; end code 0xF is undrawn and ends a row on its second occurrence
+  unless ECD=1; SPD=1 is refused; EWDR is pinned 0. The drawing surface holds
+  the raw colour-bank word and composition resolves code!=0 live through
+  `CRAM[bank*16+code]` to RGB555.
+- `sprite_profile_contract` now also runs `indexed_literal_pixel`: one literal
+  pixel per bank, nibble order and palette-16 case, plus the pre-trigger
+  raw-surface read. The headless count stays 58; no test is added.
+- The evidence is headless and non-canonical, and profile-8 draw behavior is
+  claimed only for the rules above; the tile marker, live-CRAM split and
+  raster sample split land in the same plan's later tasks.

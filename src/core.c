@@ -130,6 +130,14 @@ static int is_tile_profile(vs_profile_id profile_id)
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED;
 }
 
+/* Profile 8 is the only indexed-sprite profile. The command admission, 4bpp
+ * source decode, raw-word surface and live-CRAM composition branches are gated
+ * on this predicate so profiles 1-7 keep their RGB555 draw behavior. */
+static int is_indexed_profile(vs_profile_id profile_id)
+{
+    return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED;
+}
+
 /* Profile 5 is profile 4 plus the SCSP stream seam, so it shares every graphics path. */
 static int is_graphics_profile(vs_profile_id profile_id)
 {
@@ -1349,9 +1357,13 @@ static int graphics_composition_admitted(const vs_instance *m)
     const uint16_t tv = vdp2_register_word(m, 0);
     const uint16_t bg = vdp2_register_word(m, 0x20);
     const uint16_t chctla = vdp2_register_word(m, 0x028U);
+    /* Profile 8 draws indexed sprites, so it pins the all-palette 16-bit/dot
+     * sprite tuple SPCTL=0x0000; profiles 1-7 keep the RGB tuple 0x0020. */
+    const uint16_t expected_spctl = is_indexed_profile(m->profile_id) ?
+        UINT16_C(0x0000) : UINT16_C(0x0020);
     if (tv == 0) return 1;
     if (tv != 0x8000 ||
-        vdp2_register_word(m, 0xe0) != 0x20 ||
+        vdp2_register_word(m, 0xe0) != expected_spctl ||
         vdp2_register_word(m, 0xf0) != 2 || vdp2_register_word(m, 0xec) != 0) return 0;
     /* NBG0 off: sprites remain active and no background source is selected, so
      * an arbitrary CHCTLA must not refuse a sprites-only composition. */
@@ -1458,6 +1470,12 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
         }
     } else {
         failure = VS_GUEST_FAULT_GRAPHICS_TRANSITION;
+        /* Profile 8's EWDR is a raw indexed word; the pinned transparent erase
+         * fill 0x0000 is the only admitted value. */
+        if (offset == 6 && is_indexed_profile(m->profile_id) && value != 0) {
+            failure = VS_GUEST_FAULT_GRAPHICS_CONFIGURATION;
+            goto refuse;
+        }
         if (graphics_pending(m)) goto refuse;
         failure = VS_GUEST_FAULT_GRAPHICS_RANGE;
         if (offset == 8 && ((value & 0x8000U) || (value & 511U) >= 256)) goto refuse;
@@ -1492,7 +1510,10 @@ static void graphics_step(vs_instance *m)
         w->job == VS_GRAPHICS_JOB_WRITE ? VS_GRAPHICS_DRAWING_WRITES_PER_LIST :
         w->job == VS_GRAPHICS_JOB_COMPOSING ? VS_GRAPHICS_COMPOSITION_PIXELS_PER_TRANSACTION : VS_GRAPHICS_ERASE_PIXELS_PER_TRANSACTION;
     const uint32_t address = w->job == VS_GRAPHICS_JOB_FETCH ? w->command_address + m->vdp1_word*2 :
-        w->job == VS_GRAPHICS_JOB_READ ? 0x05c00000U+m->vdp1_source+m->vdp1_pixel*2 : 0;
+        w->job == VS_GRAPHICS_JOB_READ ?
+            (is_indexed_profile(m->profile_id) ?
+                 0x05c00000U+m->vdp1_source+m->vdp1_pixel/2U :
+                 0x05c00000U+m->vdp1_source+m->vdp1_pixel*2U) : 0;
     if (*category >= cap || w->transaction_units >= VS_GRAPHICS_UNITS_PER_TRANSACTION) {
         graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_LIMIT, address, address != 0); return;
     }
@@ -1506,13 +1527,28 @@ static void graphics_step(vs_instance *m)
         uint16_t color = 0;
         if (m->graphics_display) {
             const uint16_t sprite = read_u16_be(m->vdp1_surfaces[w->front_surface] + offset);
-            if (sprite && !(sprite & 0x8000U)) {
-                graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_CONFIGURATION, 0x05c80000U + offset, 1); return;
+            if (is_indexed_profile(m->profile_id)) {
+                /* Profile 8 stores the raw colour-bank word. Code 0 is the
+                 * transparent code; every other code resolves live through
+                 * CRAM[palette*16+code] (palette 7 bits, code 4 bits). */
+                if ((sprite & UINT16_C(0x000F)) != 0U) {
+                    color = m->vdp2.cram[((sprite >> 4U) & UINT16_C(0x007F)) * 16U +
+                                         (sprite & UINT16_C(0x000F))];
+                } else {
+                    color = m->graphics_background ?
+                        (m->graphics_tile_mode ?
+                            read_u16_be(m->graphics_frames[m->graphics_published ^ 1U] + p * 2U) :
+                            read_u16_be(m->vdp2_vram + offset)) : 0;
+                }
+            } else {
+                if (sprite && !(sprite & 0x8000U)) {
+                    graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_CONFIGURATION, 0x05c80000U + offset, 1); return;
+                }
+                color = sprite & 0x8000U ? sprite : m->graphics_background ?
+                    (m->graphics_tile_mode ?
+                        read_u16_be(m->graphics_frames[m->graphics_published ^ 1U] + p * 2U) :
+                        read_u16_be(m->vdp2_vram + offset)) : 0;
             }
-            color = sprite & 0x8000U ? sprite : m->graphics_background ?
-                (m->graphics_tile_mode ?
-                    read_u16_be(m->graphics_frames[m->graphics_published ^ 1U] + p * 2U) :
-                    read_u16_be(m->vdp2_vram + offset)) : 0;
         }
         write_u16_be(m->graphics_frames[m->graphics_published ^ 1U] + p * 2U, color & 0x7fffU);
         if (++m->graphics_pixel == VS_GRAPHICS_COMPOSITION_PIXELS_PER_TRANSACTION) {
@@ -1528,19 +1564,32 @@ static void graphics_step(vs_instance *m)
         if (m->vdp1_word != 16) return;
         ++w->command_records;
         const uint16_t *c=m->vdp1_command;
+        const int indexed = is_indexed_profile(m->profile_id);
         if (c[0] != 0 && c[0] != 0x8000) goto command_fault;
-        for (unsigned i=1;i<16;++i)
-            if ((c[0] == 0x8000 || (i!=2 && i!=4 && i!=5 && i!=6 && i!=7)) && c[i]) goto command_fault;
+        for (unsigned i=1;i<16;++i) {
+            const int used = (i==2 || i==4 || i==5 || i==6 || i==7) || (i==3 && indexed);
+            if ((c[0] == 0x8000 || !used) && c[i]) goto command_fault;
+        }
         if (c[0] == 0x8000) {
             w->edsr |= 2; write_u16_be(m->vdp1_registers+0x10,(uint16_t)w->edsr);
             w->job=VS_GRAPHICS_JOB_DRAWN; return;
         }
-        if (c[2] != 0x0028 || (c[5]&0xc000U)) goto command_fault;
+        if (indexed) {
+            /* Mode 0 (16-colour colour bank) with ECD 0/1 and SPD 0; CMDCOLR's
+             * PR bits 15-14, CC bits 13-11 and low 4 bits must be zero, leaving
+             * the 7-bit palette (bits 10-4). CMDSRCA is 0x20-aligned. */
+            if ((c[2] & UINT16_C(0xFF7F)) != 0 ||
+                (c[3] & UINT16_C(0xF80F)) != 0 ||
+                (c[4] & 3U) != 0 || (c[5] & 0xC000U) != 0) goto command_fault;
+        } else if (c[2] != 0x0028 || (c[5]&0xc000U)) {
+            goto command_fault;
+        }
         m->vdp1_width=((c[5]>>8)&63U)*8; m->vdp1_height=c[5]&255U;
         m->vdp1_source=(uint32_t)c[4]*8; m->vdp1_x=c[6]; m->vdp1_y=c[7];
         const uint32_t pixels=m->vdp1_width*m->vdp1_height;
+        const uint32_t span=indexed ? pixels/2U : pixels*2U;
         if (!pixels || pixels > VS_GRAPHICS_SOURCE_PIXELS_PER_SPRITE ||
-            m->vdp1_source > sizeof m->vdp1_vram || pixels*2 > sizeof m->vdp1_vram-m->vdp1_source ||
+            m->vdp1_source > sizeof m->vdp1_vram || span > sizeof m->vdp1_vram-m->vdp1_source ||
             m->vdp1_x > 512 || m->vdp1_width > 512-m->vdp1_x ||
             m->vdp1_y > 256 || m->vdp1_height > 256-m->vdp1_y) {
             graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_RANGE, w->command_address, 1); return;
@@ -1556,12 +1605,28 @@ static void graphics_step(vs_instance *m)
         return;
     }
     if (w->job == VS_GRAPHICS_JOB_READ) {
-        const uint16_t pixel=read_u16_be(m->vdp1_vram+m->vdp1_source+m->vdp1_pixel*2);
         w->source_address=address;
-        if (pixel && pixel < 0x7fff) {graphics_fault(m,VS_GUEST_FAULT_GRAPHICS_COMMAND,address,1);return;}
-        if (pixel & 0x8000U) {m->vdp1_pending=pixel;w->job=VS_GRAPHICS_JOB_WRITE;return;}
-        if (pixel == 0x7fff && ++m->vdp1_end_codes == 2)
-            m->vdp1_pixel += m->vdp1_width-1-m->vdp1_pixel%m->vdp1_width;
+        if (is_indexed_profile(m->profile_id)) {
+            /* Two pixels per byte, high nibble left. The end code 0xF is
+             * undrawn and ends the row on its second occurrence unless ECD=1;
+             * code 0 is transparent. */
+            const uint32_t packed=m->vdp1_vram[m->vdp1_source+m->vdp1_pixel/2U];
+            const uint32_t code=(m->vdp1_pixel & 1U) ? (packed & 0x0fU) : (packed >> 4U);
+            const uint32_t ecd=((uint32_t)m->vdp1_command[2] >> 7U) & 1U;
+            if (ecd == 0U && code == 0x0fU) {
+                if (++m->vdp1_end_codes == 2)
+                    m->vdp1_pixel += m->vdp1_width-1-m->vdp1_pixel%m->vdp1_width;
+            } else if (code != 0U) {
+                m->vdp1_pending=(uint16_t)((m->vdp1_command[3] & UINT16_C(0xFFF0)) | code);
+                w->job=VS_GRAPHICS_JOB_WRITE; return;
+            }
+        } else {
+            const uint16_t pixel=read_u16_be(m->vdp1_vram+m->vdp1_source+m->vdp1_pixel*2);
+            if (pixel && pixel < 0x7fff) {graphics_fault(m,VS_GUEST_FAULT_GRAPHICS_COMMAND,address,1);return;}
+            if (pixel & 0x8000U) {m->vdp1_pending=pixel;w->job=VS_GRAPHICS_JOB_WRITE;return;}
+            if (pixel == 0x7fff && ++m->vdp1_end_codes == 2)
+                m->vdp1_pixel += m->vdp1_width-1-m->vdp1_pixel%m->vdp1_width;
+        }
     } else {
         const uint32_t index=(m->vdp1_y+m->vdp1_pixel/m->vdp1_width)*512+m->vdp1_x+m->vdp1_pixel%m->vdp1_width;
         write_u16_be(m->vdp1_surfaces[w->drawing_surface]+index*2,m->vdp1_pending);
