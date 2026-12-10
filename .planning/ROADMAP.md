@@ -47,7 +47,9 @@ v1.8 is paused, not closed. Phases 38-39 are complete and verified; Phase 40 (pe
   3. `libretro.h` is vendored under `third_party/libretro/` with its MIT text and source/retrieval record, the root `NOTICE` carries the MIT notice, and the `.info` declares Apache-2.0, `vsimg`, `savestate=false` and `cheats=false`.
   4. A pinned Debian x86_64 Docker recipe builds the `.so` reproducibly with PIC, the version script and no SOVERSION, and a smoke test dlopens it, resolves all 25 symbols, loads a trivial `.vsimg` and runs two frames.
   5. A developer builds the core with `-DVS_ENABLE_LIBRETRO=ON` on Linux x86_64 while the existing static-library and macOS targets build and pass unchanged; the smoke test is registered only when the option is on.
-**Plans**: TBD
+**Plans:** 2 plans
+- [ ] 43-01-PLAN.md — Tracer: vendored header, 25 exports, CMake target, Docker build, dlopen smoke
+- [ ] 43-02-PLAN.md — `.info`, MIT notice, artifact assertions, reproducible build, docs
 
 ### Phase 44: Content and video
 
@@ -108,7 +110,7 @@ v1.8 is paused, not closed. Phases 38-39 are complete and verified; Phase 40 (pe
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 43. Libretro API and build skeleton | 0/TBD | Not started | - |
+| 43. Libretro API and build skeleton | 0/2 | Not started | - |
 | 44. Content and video | 0/TBD | Not started | - |
 | 45. Input and audio | 0/TBD | Not started | - |
 | 46. Packaging and release truth | 0/TBD | Not started | - |
