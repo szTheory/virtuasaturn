@@ -241,7 +241,7 @@ typedef enum {
      * Hardware timing is unavailable and the hardware is unqualified. */
     VS_PROFILE_DIRECT_LOAD_SH2_INDEXED = 8,
     /* Provisional: built on profile 8; implements the Phase 39 VDP1 command-list
-     * control; per-sprite priority remains the Phase 40 target.
+     * control, with per-sprite priority implemented in Phase 40.
      * Hardware timing is unavailable and the hardware is unqualified. */
     VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY = 9
 } vs_profile_id;
@@ -506,8 +506,8 @@ vs_status vs_vdp1_sprite_profile_get(vs_profile_id profile_id,
 
 /* Profile-9 command-record and priority contract pinned by the frozen gate record
  * (38-GATE.md). The command-list control (command_list_available and the JP
- * fields) is implemented in Phase 39; only the per-sprite priority fields remain
- * the Phase 40 target. The inherited profile-8 surface facts are the profile-8
+ * fields) is implemented in Phase 39 and the per-sprite priority fields are
+ * implemented in Phase 40. The inherited profile-8 surface facts are the profile-8
  * values profile 9 builds on. */
 typedef struct {
     /* Command-record control, pinned by 38-GATE.md. Implemented in Phase 39. */
@@ -552,8 +552,8 @@ typedef struct {
 } vs_vdp1_command_profile_info;
 
 /* Profile 9 only: the required pointer precedes the profile check and output is
- * unchanged on refusal. The command-list control is implemented in Phase 39;
- * only the per-sprite priority fields remain the Phase 40 target. */
+ * unchanged on refusal. The command-list control is implemented in Phase 39 and
+ * per-sprite priority is implemented in Phase 40. */
 vs_status vs_vdp1_command_profile_get(vs_profile_id profile_id,
                                       vs_vdp1_command_profile_info *out_info);
 

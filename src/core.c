@@ -731,7 +731,7 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
             "Sega Saturn target; provisional master SH-2 profile built on profile 8; graphics, no audio; "
             "interrupts available; colour RAM and the tile plane render available; 4bpp indexed colour-bank "
             "sprites; implements the Phase 39 VDP1 command-list control (JP next/assign/"
-            "skip-next/skip-assign); per-sprite priority remains the Phase 40 target; "
+            "skip-next/skip-assign); implements per-sprite priority (SPTYPE 0/1, PRISA-PRISD, per-pixel comparison against NBG0); "
             "hardware timing unavailable; hardware unqualified" :
             profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ?
             "Sega Saturn target; provisional master SH-2 profile built on profile 7; graphics, no audio; "
@@ -1043,8 +1043,8 @@ vs_status vs_vdp1_sprite_profile_get(vs_profile_id profile_id,
 }
 
 /* Profile 9 command-record and priority capability: the pinned contract frozen
- * in 38-GATE.md. The command-list control is implemented in Phase 39; only the
- * per-sprite priority fields remain the Phase 40 target. Hardware timing is
+ * in 38-GATE.md. The command-list control is implemented in Phase 39 and the
+ * per-sprite priority fields are implemented in Phase 40. Hardware timing is
  * unavailable. The query is exact-equality profile 9 and never indexes by the
  * raw id. */
 vs_status vs_vdp1_command_profile_get(vs_profile_id profile_id,
