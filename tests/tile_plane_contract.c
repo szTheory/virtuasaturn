@@ -234,6 +234,7 @@ static int check_literal_pixel(void)
     begin();
     write_tile_tuple();
     write_tile_scene();
+    store(CRAM, UINT32_C(0x8421), W_WORD); /* CRAM[0] nonzero: dot-0 control is observable */
     drive_composition();
     CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
     CHECK(run_to_frame(m, pixels, &info));
@@ -243,6 +244,35 @@ static int check_literal_pixel(void)
     CHECK(frame_word(pixels, 0U, 0U, 0x0000)); /* dot 0 transparent */
     CHECK(frame_word(pixels, 2U, 0U, 0x0000));
     CHECK(frame_word(pixels, 0U, 1U, 0x0000));
+    ok = 1;
+    (void)vs_instance_destroy(&m);
+    free(pixels);
+    return ok;
+}
+
+/* Palette index palette*16+dot: PNT cell 16 selects palette 1 (word 0x1100) and
+ * character 0x100, whose cell word +00H sets dot 1, so output pixel (1,0) reads
+ * CRAM[17] (1*16+1), not CRAM[1]. Dot 0 stays transparent. */
+static int check_palette_index(void)
+{
+    vs_instance *m = NULL;
+    uint8_t *pixels = malloc(FRAME_BYTES);
+    vs_video_frame_info info;
+    int ok = 0;
+
+    CHECK(pixels != NULL);
+    CHECK(vs_instance_create(TILE, &m) == VS_OK);
+    begin();
+    write_tile_tuple();
+    store(CRAM + 34U, UINT32_C(0x841f), W_WORD); /* CRAM[17]: CC set, dot 1 colour */
+    store(VRAM + 0x2000U, 0x0100, W_WORD);       /* char 0x100 cell word +00H: dot 1 = 1 */
+    store(VRAM + 0x20U, 0x1100, W_WORD);         /* PNT cell 16: palette 1, char 0x100 */
+    drive_composition();
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    CHECK(run_to_frame(m, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 1U, 0U, 0x041f)); /* palette 1 dot 1 -> CRAM[17] */
+    CHECK(frame_word(pixels, 0U, 0U, 0x0000)); /* dot 0 transparent */
     ok = 1;
     (void)vs_instance_destroy(&m);
     free(pixels);
@@ -944,6 +974,7 @@ int main(void)
 {
     static const check_case cases[] = {
         {"literal_pixel", check_literal_pixel},
+        {"palette_index", check_palette_index},
         {"render_transparent", check_render_transparent},
         {"bitmap_path", check_bitmap_path},
         {"chctla_refusals", check_chctla_refusals},

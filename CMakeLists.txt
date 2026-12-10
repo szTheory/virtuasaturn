@@ -843,8 +843,9 @@ if(BUILD_TESTING)
 
     # Copy-tree tile mutation harness (QUAL-02, Phase 31): tile_plane_contract.c links the library
     # sources, so the harness copies the contract and the six sources into a scratch tree, patches the
-    # copy, and requires the owning TAP case to fail. TIMEOUT 90 s is a new test bound (Task 2 finalizes
-    # it from the measured ladder); no existing bound changes. Registered with no UNIX or TARGET guard.
+    # copy, and requires the owning TAP case to fail. TIMEOUT 90 s is a new test bound finalized from the
+    # measured ladder (plain 8.9 s, sanitized 17.1 s: plain under 30 s keeps the 90 s margin); no existing
+    # bound changes. Registered with no UNIX or TARGET guard.
     set(VS_TILE_MUTANT_SANITIZER_ARGUMENT "")
     if(VS_ENABLE_SANITIZERS)
         set(VS_TILE_MUTANT_SANITIZER_ARGUMENT --sanitize)

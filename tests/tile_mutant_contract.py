@@ -57,7 +57,98 @@ MUTANTS = (
         1,
         "cell_decode",
     ),
+    (
+        "pnt_palette_supplement",
+        "src/vdp2.c",
+        "(((uint32_t)pncn0 >> 5U) & 0x07U) << 4U",
+        "(((uint32_t)pncn0 >> 4U) & 0x07U) << 4U",
+        1,
+        "pnt_decode",
+    ),
+    (
+        "pnt_hflip_field",
+        "src/vdp2.c",
+        "((uint32_t)pnt >> 10U) & 1U;",
+        "((uint32_t)pnt >> 10U) & 0U;",
+        1,
+        "pnt_decode",
+    ),
+    (
+        "pnt_character_supplement",
+        "src/vdp2.c",
+        "(((uint32_t)pncn0 & 0x1fU) << 10U)",
+        "(((uint32_t)pncn0 & 0x0fU) << 10U)",
+        1,
+        "pnt_decode",
+    ),
+    (
+        "palette_index_stride",
+        "src/vdp2.c",
+        "(palette & 0x7fU) * 16U + (dot & 0x0fU)",
+        "(palette & 0x7fU) * 17U + (dot & 0x0fU)",
+        1,
+        "palette_index",
+    ),
+    (
+        "dot0_transparency",
+        "src/vdp2.c",
+        "if ((bgon & 1U) != 0U && dot != 0U)",
+        "if ((bgon & 1U) != 0U)",
+        1,
+        "literal_pixel",
+    ),
+    (
+        "scroll_wrap_scx",
+        "src/vdp2.c",
+        "const uint32_t px = ((uint32_t)scx + x) & 511U;",
+        "const uint32_t px = ((uint32_t)scx + x) & 0xffffU;",
+        1,
+        "render_scroll",
+    ),
+    (
+        "scroll_wrap_scy",
+        "src/vdp2.c",
+        "const uint32_t py = ((uint32_t)scy + y) & 511U;",
+        "const uint32_t py = ((uint32_t)scy + y) & 0xffffU;",
+        1,
+        "render_scroll",
+    ),
+    (
+        "per_cell_hflip",
+        "src/vdp2.c",
+        "if (hflip != 0U) dx = 7U - dx;",
+        "if (hflip == 0U) dx = 7U - dx;",
+        1,
+        "render_flip",
+    ),
+    (
+        "per_cell_vflip",
+        "src/vdp2.c",
+        "if (vflip != 0U) dy = 7U - dy;",
+        "if (vflip == 0U) dy = 7U - dy;",
+        1,
+        "render_flip",
+    ),
+    (
+        "chctla_tile_latch",
+        "src/core.c",
+        "vdp2_register_word(m, 0x028U) == 0x0000U);",
+        "vdp2_register_word(m, 0x028U) == 0x0002U);",
+        1,
+        "literal_pixel",
+    ),
+    (
+        "tuple_plsz_admission",
+        "src/core.c",
+        "        {0x03aU, UINT16_C(0x0000)}, /* PLSZ: 1x1 page */\n",
+        "",
+        1,
+        "tuple_refusals",
+    ),
 )
+
+# A replacement that cannot compile proves a compile failure is never a pass.
+COMPILE_CONTROL = ("src/vdp2.c", "return (word >> shift) & 0x0fU;", "return (", 1)
 
 
 class ContractFailure(Exception):
@@ -187,6 +278,24 @@ def main() -> int:
             flags += ["-fsanitize=address,undefined", "-fno-sanitize-recover=all",
                       "-fno-omit-frame-pointer"]
 
+        # Compile-failure control: a replacement that cannot compile must be rejected as a ladder
+        # failure on every invocation, so a broken mutant can never be counted as a passing one.
+        control_relative, control_old, control_new, control_occurrences = COMPILE_CONTROL
+        with tempfile.TemporaryDirectory(prefix="tile-compile-control-", dir=work_dir) as temporary:
+            scratch = Path(temporary)
+            make_copy_tree(scratch)
+            apply_mutant(scratch, "compile_control", control_relative, control_old, control_new,
+                         control_occurrences)
+            executable = scratch / "tile_plane_contract_control"
+            try:
+                compile_contract(compiler, flags, scratch, executable, "compile_control")
+            except ContractFailure as error:
+                if not str(error).endswith(":compile_failed"):
+                    raise
+            else:
+                raise ContractFailure("compile_control:compiled")
+        print("tile_mutant_contract: PASS compile-failure control")
+
         with tempfile.TemporaryDirectory(prefix="tile-baseline-", dir=work_dir) as temporary:
             scratch = Path(temporary)
             make_copy_tree(scratch)
@@ -209,7 +318,7 @@ def main() -> int:
                 if not owning_case_failed(stdout, stderr, owning):
                     raise ContractFailure(name + ":wrong_assertion")
 
-        print("tile_mutant_contract: PASS baseline and 1 mutant")
+        print("tile_mutant_contract: PASS baseline, 12 mutants and compile-failure control")
         return 0
     except (ContractFailure, OSError, UnicodeError, ValueError) as error:
         code = str(error) if isinstance(error, ContractFailure) else type(error).__name__
