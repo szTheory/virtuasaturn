@@ -51,12 +51,132 @@ COPY_HEADERS = (
 # (name, file, old literal, new literal, expected occurrences, owning TAP case)
 MUTANTS = (
     (
+        "cmdmod_mode_admission",
+        "src/core.c",
+        "(c[2] & UINT16_C(0xFF7F)) != 0",
+        "(c[2] & UINT16_C(0xFF77)) != 0",
+        1,
+        "indexed_cmdmod_fault",
+    ),
+    (
+        "cmdcolr_mask",
+        "src/core.c",
+        "(c[3] & UINT16_C(0xF80F)) != 0",
+        "(c[3] & UINT16_C(0xF80E)) != 0",
+        1,
+        "indexed_cmdcolr_fault",
+    ),
+    (
         "nibble_order",
         "src/core.c",
         "(m->vdp1_pixel & 1U) ? (packed & 0x0fU) : (packed >> 4U)",
         "(m->vdp1_pixel & 1U) ? (packed >> 4U) : (packed & 0x0fU)",
         1,
         "indexed_literal_pixel",
+    ),
+    (
+        "sprite_code0_opacity",
+        "src/core.c",
+        "(sprite & UINT16_C(0x000F)) != 0U",
+        "(sprite & UINT16_C(0x000F)) == 0U",
+        1,
+        "indexed_transparency",
+    ),
+    (
+        "end_code_literal",
+        "src/core.c",
+        "if (ecd == 0U && code == 0x0fU)",
+        "if (ecd == 0U && code == 0x0eU)",
+        1,
+        "indexed_end_code",
+    ),
+    (
+        "end_code_second",
+        "src/core.c",
+        "if (++m->vdp1_end_codes == 2)",
+        "if (++m->vdp1_end_codes == 1)",
+        1,
+        "indexed_end_code",
+    ),
+    (
+        "ecd_extraction",
+        "src/core.c",
+        "((uint32_t)m->vdp1_command[2] >> 7U) & 1U",
+        "((uint32_t)m->vdp1_command[2] >> 6U) & 1U",
+        1,
+        "indexed_ecd",
+    ),
+    (
+        "spd_admission",
+        "src/core.c",
+        "(c[2] & UINT16_C(0xFF7F)) != 0",
+        "(c[2] & UINT16_C(0xFFBF)) != 0",
+        1,
+        "indexed_spd_fault",
+    ),
+    (
+        "cram_index_stride",
+        "src/core.c",
+        "((sprite >> 4U) & UINT16_C(0x007F)) * 16U +",
+        "((sprite >> 4U) & UINT16_C(0x007F)) * 15U +",
+        1,
+        "indexed_literal_pixel",
+    ),
+    (
+        "priority_zero",
+        "src/vdp2.c",
+        "const int sprite_visible = sprite_opaque != 0 && sprite_field != 0U;",
+        "const int sprite_visible = sprite_opaque != 0;",
+        1,
+        "priority_helper_truth_table",
+    ),
+    (
+        "priority_tie",
+        "src/vdp2.c",
+        "return sprite_field >= nbg0_field;",
+        "return sprite_field > nbg0_field;",
+        1,
+        "priority_helper_truth_table",
+    ),
+    (
+        "prina_admission",
+        "src/core.c",
+        "0x0f8U) > UINT16_C(7)) return 0;",
+        "0x0f8U) > UINT16_C(0x0010)) return 0;",
+        3,
+        "indexed_priority_reserved_prina_fault",
+    ),
+    (
+        "prina_latch",
+        "src/core.c",
+        "m->graphics_prina = vdp2_register_word(m, 0x0f8U) & UINT16_C(7);",
+        "m->graphics_prina = vdp2_register_word(m, 0x0f8U) & UINT16_C(0);",
+        1,
+        "indexed_priority_literals",
+    ),
+    (
+        "clip_x_bound",
+        "src/core.c",
+        "if (x < 0 || x > 511 || y < 0 || y > 255) return 0;",
+        "if (x < 0 || x > 512 || y < 0 || y > 255) return 0;",
+        1,
+        "indexed_clip_oversurface",
+    ),
+    (
+        "tile_marker_not_set",
+        "src/vdp2.c",
+        "if (marked) rgb |= UINT16_C(0x8000);",
+        "if (!marked) rgb |= UINT16_C(0x8000);",
+        1,
+        "tile_marker_leak",
+    ),
+    (
+        "tile_marker_mask_removed",
+        "src/core.c",
+        "(word & UINT16_C(0x8000)) == 0U",
+        "(word & UINT16_C(0x8000)) != 0U",
+        1,
+        "indexed_priority_literals",
     ),
 )
 
@@ -231,7 +351,9 @@ def main() -> int:
                 if not owning_case_failed(stdout, stderr, owning):
                     raise ContractFailure(name + ":wrong_assertion")
 
-        print(f"indexed_mutant_contract: PASS baseline, {len(MUTANTS)} mutant and compile-failure control")
+        if len(MUTANTS) != 16:
+            raise ContractFailure("mutant_count")
+        print("indexed_mutant_contract: PASS baseline, 16 mutants and compile-failure control")
         return 0
     except (ContractFailure, OSError, UnicodeError, ValueError) as error:
         code = str(error) if isinstance(error, ContractFailure) else type(error).__name__

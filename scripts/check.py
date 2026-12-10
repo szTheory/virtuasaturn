@@ -37,6 +37,7 @@ REQUIRED.update({"profile6_contract","cpu_classification_sweep","sh2_decode_orac
           "scu_raster_contract","profile6_interrupt_guest","profile6_mutant_contract",
           "tile_profile_cram_contract","tile_plane_contract","original_tile_game_contract",
           "tile_oracle_self_check","tile_mutant_contract","sprite_profile_contract",
+          "indexed_mutant_contract",
           "original_indexed_game_contract","indexed_oracle_self_check",
           "determinism_replay","core_determinism_lint","fault_history_contract",
           "launch_guard_self_test","process_brakes_contract","headless_frame_artifact"})
@@ -66,6 +67,7 @@ HEADLESS={"headless_interaction_record","lifecycle_headless","headless_diagnosti
     "profile6_interrupt_guest","profile6_mutant_contract","tile_profile_cram_contract",
     "tile_plane_contract","original_tile_game_contract","tile_oracle_self_check",
     "tile_mutant_contract","sprite_profile_contract","original_indexed_game_contract",
+    "indexed_mutant_contract",
     "indexed_oracle_self_check",
     "determinism_replay",
     "core_determinism_lint","fault_history_contract","launch_guard_self_test",
@@ -491,6 +493,7 @@ def main():
                "tests/sh2_decode_oracle.py","tests/sh2_decode_forms.py","tests/cpu_classification_contract.py",
                "tests/illegal_slot_mutation_contract.py","tests/profile6_mutant_contract.py",
                "tests/tile_mutant_contract.py",
+               "tests/indexed_mutant_contract.py",
                "tests/kernels/profile6_interrupt.c",
                "tests/kernel_runner.c","tests/profile6_contract.c","tests/profile6_runner_contract.py",
                "src/sh2_run.c","tests/cpu_classify_sweep.c",

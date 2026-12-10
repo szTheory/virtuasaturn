@@ -927,6 +927,22 @@ if(BUILD_TESTING)
     set_tests_properties(tile_mutant_contract PROPERTIES TIMEOUT 90
         RESOURCE_LOCK vs_build_tree)
 
+    # Copy-tree indexed/priority/clipping mutation harness (QUAL-03, Phase 37): the sprite profile
+    # contract links the library sources, so the harness copies the contract and the six sources into a
+    # scratch tree, patches the copy, and requires the owning TAP case to fail. TIMEOUT 65 s is 3x the
+    # measured slowest full ladder (plain 11.35 s, sanitized 21.28 s); no existing bound changes.
+    set(VS_INDEXED_MUTANT_SANITIZER_ARGUMENT "")
+    if(VS_ENABLE_SANITIZERS)
+        set(VS_INDEXED_MUTANT_SANITIZER_ARGUMENT --sanitize)
+    endif()
+    add_test(NAME indexed_mutant_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/indexed_mutant_contract.py"
+        --work-dir ${CMAKE_CURRENT_BINARY_DIR}
+        --compiler /usr/bin/cc
+        ${VS_INDEXED_MUTANT_SANITIZER_ARGUMENT})
+    set_tests_properties(indexed_mutant_contract PROPERTIES TIMEOUT 65
+        RESOURCE_LOCK vs_build_tree)
+
     # Phase 32 determinism floor: the tile, audio and interrupt public contracts
     # each run twice in fresh processes; raw stdout and the four digests must
     # match and a one-byte mutation twin must be rejected. Registered with no
@@ -964,6 +980,7 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/launch_guard_scan.py" --self-test
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/profile6_mutant_contract.py"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/tile_mutant_contract.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/indexed_mutant_contract.py"
         "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py")
     set_tests_properties(launch_guard_self_test PROPERTIES TIMEOUT 10)
 
