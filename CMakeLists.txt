@@ -828,7 +828,7 @@ if(BUILD_TESTING)
     # the 57-test selection.
     add_executable(frame_artifact_contract tests/frame_artifact_contract.c)
     target_link_libraries(frame_artifact_contract PRIVATE virtuasaturn)
-    add_dependencies(frame_artifact_contract original_tile_game_fixture)
+    add_dependencies(frame_artifact_contract original_tile_game_fixture audio_game_fixture)
 
     # Phase 30 registered tests (Plan 30-02): the public-API tile contract through
     # the bounded Python runner and the independent oracle self-check. Both are
@@ -914,6 +914,23 @@ if(BUILD_TESTING)
     add_test(NAME process_brakes_contract COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/process_brakes_contract.py")
     set_tests_properties(process_brakes_contract PROPERTIES TIMEOUT 10)
+
+    # Phase 33 visible frame artifact (Plan 33-02): the build-tree CLI profile-7
+    # PPM and optional profile-5 WAV, the independent comparator and its three
+    # typed controls. Every artifact stays under the build tree, is git-ignored
+    # and untracked, and is presentation, not correctness. Registered above the
+    # last-statement sanitizer block so the fail pattern covers it.
+    # Relative runner/contract/fixture paths keep the filtered json-v1 selection
+    # under the 64 KiB collector bound; the test working directory is this build dir.
+    add_test(NAME headless_frame_artifact COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/headless_frame_record.py"
+        --runner ./$<TARGET_FILE_NAME:virtuasaturn-headless>
+        --contract ./$<TARGET_FILE_NAME:frame_artifact_contract>
+        --fixture fixtures/original-tile-game/program.bin
+        --audio-fixture fixtures/audio-four-cell-game/program.bin
+        --work-dir .)
+    set_tests_properties(headless_frame_artifact PROPERTIES TIMEOUT 30
+        RESOURCE_LOCK vs_build_tree)
 
     # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report
     # in a test's output fails the test whatever its exit code. Patterns match report lines only, never this text.

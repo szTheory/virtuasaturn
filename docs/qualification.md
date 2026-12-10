@@ -2409,3 +2409,36 @@ model, and a bounded fault stage/event ring. All evidence is headless and non-ca
   timeout.
 - Unobserved: native/AppKit behavior, Saturn hardware timing, retail/firmware/disc boot,
   other hosts and other host loads.
+
+## Phase 33 visible frame artifact delta
+
+The v1.7 visible frame artifact is a build-tree headless observation. A developer
+runs `virtuasaturn-headless --frame IMAGE --profile 6|7 --ticks N --out PPM` to
+write a 215,055-byte PPM P6 (the 15-byte `P6\n320 224\n255\n` header plus a
+215,040-byte RGB24 payload) with a sidecar of at most 4,096 bytes. An optional
+`--wav WAV --profile 5` path writes S16 stereo at the existing 44,100 Hz host
+label with the PCM data bounded at 65,536 bytes. All evidence is headless and
+non-canonical.
+
+- Headless count: 57. `headless_frame_artifact` runs the CLI PPM path, the
+  independent `frame_artifact_contract` comparator, the three typed controls and
+  the optional WAV path; it carries `RESOURCE_LOCK vs_build_tree` and `TIMEOUT 30`.
+- Bounds: the PPM pixel payload is at most 215,040 bytes and the total at most
+  215,055 bytes; the sidecar is at most 4,096 bytes; the WAV `data` chunk is at
+  most 65,536 bytes. The PPM tick budget stays at 2,097,152 and the WAV tick
+  budget is 8,388,608. No time, size or tick bound is raised, and the CTest
+  `TIMEOUT 30` stays.
+- Pinned rule: RGB555 bit 15 is clear and the fields are B[14:10], G[9:5],
+  R[4:0]; each channel converts as `c8 = (c5 << 3) | (c5 >> 2)`. The sidecar
+  records `rgb555_to_8bit=bit_replication` and the rule string.
+- Controls: `wrong-pixel` flips one payload byte, `truncated-frame` requires
+  `VS_LIMIT_EXCEEDED` (4) for a one-byte-short capacity and rejects a
+  215,039-byte payload, and `missing-frame` requires `VS_NOT_READY` (6) before
+  any advance. Each control exits 1 with its typed detail. A zero tick budget
+  exits 1 with `frame_unavailable` and leaves no PPM or sidecar.
+- Claim: the artifact is presentation, not correctness. It is build-local, is
+  not installed or committed, and makes no release claim. The sidecar records
+  `presentation_only=true` and `release_claim=false`, and the harness requires
+  every artifact to be under the build tree, git-ignored and untracked.
+- Unobserved: native/AppKit behavior, Saturn hardware timing, retail, firmware
+  and disc boot, other hosts and other host loads.
