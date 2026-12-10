@@ -66,6 +66,8 @@ struct vs_instance {
     uint32_t data_fault_address;
     vs_guest_fault fault;
     uint32_t fault_cpu;
+    vs_fault_event fault_events[VS_FAULT_EVENT_RING_CAPACITY];
+    uint32_t fault_event_count;
     uint32_t image_loaded;
     vs_input_event inputs[VS_SHARED_INPUT_CAPACITY];
     size_t input_count;
@@ -513,6 +515,8 @@ static void clear_execution_state(vs_instance *instance)
     instance->data_access_fault = VS_GUEST_FAULT_NONE;
     instance->data_fault_address = 0;
     instance->fault_cpu = 0;
+    instance->fault_event_count = 0;
+    (void)memset(instance->fault_events, 0, sizeof(instance->fault_events));
     (void)memset(instance->inputs, 0, sizeof(instance->inputs));
     instance->input_count = 0;
     instance->logical_buttons = 0;
@@ -537,6 +541,45 @@ static void clear_execution_state(vs_instance *instance)
     if (is_tile_profile(instance->profile_id)) vs_vdp2_reset(&instance->vdp2);
 }
 
+/* Map a typed fault kind to the stage that produced it. This is model
+ * metadata derived from the kind, not a hardware pipeline observation. */
+static vs_fault_stage fault_stage_for_kind(vs_guest_fault_kind kind)
+{
+    switch (kind) {
+    case VS_GUEST_FAULT_NONE:
+        return VS_FAULT_STAGE_NONE;
+    case VS_GUEST_FAULT_FETCH_ALIGNMENT:
+    case VS_GUEST_FAULT_FETCH_RANGE:
+    case VS_GUEST_FAULT_UNKNOWN_OPCODE:
+    case VS_GUEST_FAULT_ILLEGAL_DELAY_SLOT:
+    case VS_GUEST_FAULT_UNSUPPORTED_INSTRUCTION:
+        return VS_FAULT_STAGE_FETCH;
+    case VS_GUEST_FAULT_DATA_ALIGNMENT:
+    case VS_GUEST_FAULT_DATA_RANGE:
+        return VS_FAULT_STAGE_DATA;
+    case VS_GUEST_FAULT_GRAPHICS_COMMAND:
+    case VS_GUEST_FAULT_GRAPHICS_CONFIGURATION:
+    case VS_GUEST_FAULT_GRAPHICS_RANGE:
+    case VS_GUEST_FAULT_GRAPHICS_TRANSITION:
+    case VS_GUEST_FAULT_GRAPHICS_LIMIT:
+        return VS_FAULT_STAGE_GRAPHICS;
+    case VS_GUEST_FAULT_AUDIO_ACCESS_WIDTH:
+    case VS_GUEST_FAULT_AUDIO_UNADMITTED:
+    case VS_GUEST_FAULT_AUDIO_UNINITIALIZED:
+    case VS_GUEST_FAULT_AUDIO_UNSUPPORTED:
+        return VS_FAULT_STAGE_AUDIO;
+    case VS_GUEST_FAULT_SCU_ACCESS_WIDTH:
+    case VS_GUEST_FAULT_SCU_UNADMITTED:
+    case VS_GUEST_FAULT_SCU_WRITE_PROTECTED:
+    case VS_GUEST_FAULT_SCU_UNIMPLEMENTED:
+        return VS_FAULT_STAGE_SCU;
+    case VS_GUEST_FAULT_CRAM_ACCESS_WIDTH:
+    case VS_GUEST_FAULT_CRAM_UNSUPPORTED:
+        return VS_FAULT_STAGE_CRAM;
+    }
+    return VS_FAULT_STAGE_NONE;
+}
+
 static void record_fault(vs_instance *instance,
                          vs_guest_fault_kind kind,
                          uint32_t pc,
@@ -551,6 +594,24 @@ static void record_fault(vs_instance *instance,
     instance->fault.address = address;
     instance->fault.opcode_valid = opcode_valid;
     instance->fault.address_valid = address_valid;
+
+    /* Append to the fixed ring; the oldest event is overwritten when full. */
+    if (instance->fault_event_count >= VS_FAULT_EVENT_RING_CAPACITY) {
+        (void)memmove(instance->fault_events, instance->fault_events + 1U,
+                      sizeof(instance->fault_events[0]) *
+                          (VS_FAULT_EVENT_RING_CAPACITY - 1U));
+        instance->fault_event_count = VS_FAULT_EVENT_RING_CAPACITY - 1U;
+    }
+    {
+        vs_fault_event *event = &instance->fault_events[instance->fault_event_count++];
+        event->tick = instance->diagnostic_ticks;
+        event->kind = kind;
+        event->stage = fault_stage_for_kind(kind);
+        event->pc = pc;
+        event->address = address;
+        event->pc_valid = kind != VS_GUEST_FAULT_NONE ? UINT32_C(1) : UINT32_C(0);
+        event->address_valid = address_valid;
+    }
 }
 
 /* A typed data-path refusal; range_fault reports it at its own address. */
@@ -956,6 +1017,22 @@ vs_status vs_instance_get_cpu_state(const vs_instance *instance, vs_cpu_state *o
     state.delay_target = cpu->delay_target;
 
     *out_state = state;
+    return VS_OK;
+}
+
+vs_status vs_instance_fault_history_get(const vs_instance *instance,
+                                        vs_fault_history *out_history)
+{
+    vs_fault_history history;
+    uint32_t index;
+
+    if (instance == NULL || out_history == NULL) return VS_INVALID_ARGUMENT;
+
+    history.count = instance->fault_event_count;
+    for (index = 0U; index < instance->fault_event_count; ++index) {
+        history.events[index] = instance->fault_events[index];
+    }
+    *out_history = history;
     return VS_OK;
 }
 

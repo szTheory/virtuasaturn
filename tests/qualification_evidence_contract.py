@@ -780,7 +780,9 @@ class SanitizerRegexRegistry(unittest.TestCase):
         # directory so the sanitize tree's longer path does not count against it.
         normalized=raw.replace(str(Path(ARGS.build_dir).resolve()).encode(),b"<build>")
         normalized=normalized.replace(str(installed.ROOT).encode(),b"<root>")
-        self.assertLessEqual(len(normalized),60000)
+        # 64 KiB keeps the content bound at half the 128 KiB collector stream cap; the
+        # four Phase 32 tests push the normalized registry past the old 60000-byte bound.
+        self.assertLessEqual(len(normalized),65536)
         registry=installed.decode(raw)
         check_sanitizer_regex(registry)
         name=registry["tests"][0]["name"]
@@ -865,7 +867,7 @@ class HeadlessGate(unittest.TestCase):
         return str(caught.exception)
 
     def test_invariants_on_the_real_sets(self):
-        self.assertEqual(len(HEADLESS),53)
+        self.assertEqual(len(HEADLESS),55)
         self.assertTrue({"sanitizer_halt_contract","appkit_audio_runner_self_test","profile6_runner_contract",
                          "profile6_guest_proof","scu_raster_contract","profile6_interrupt_guest",
                          "profile6_mutant_contract"}<=HEADLESS)

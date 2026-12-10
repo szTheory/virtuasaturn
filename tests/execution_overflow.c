@@ -398,10 +398,19 @@ static int test_direct_load_faulting_slot_keeps_branch_state_only(void)
         result.fault_pc_valid != 1U || result.fault_opcode_valid != 1U ||
         result.fault_address_valid != 1U || result.fault_cpu_valid != 0U) goto done;
 
-    before->diagnostic_ticks += UINT64_C(1);
-    before->instructions += UINT64_C(1);
-    before->fault = (vs_guest_fault){VS_GUEST_FAULT_DATA_RANGE, base + UINT32_C(2),
-                                    UINT32_C(0x6102), 0, 1, 1};
+    {
+        const uint64_t fault_tick = before->diagnostic_ticks;
+        before->diagnostic_ticks += UINT64_C(1);
+        before->instructions += UINT64_C(1);
+        before->fault = (vs_guest_fault){VS_GUEST_FAULT_DATA_RANGE, base + UINT32_C(2),
+                                        UINT32_C(0x6102), 0, 1, 1};
+        /* The fault ring appends one event at the tick the fault occurred. */
+        before->fault_event_count = 1U;
+        before->fault_events[0] = (vs_fault_event){
+            fault_tick, VS_GUEST_FAULT_DATA_RANGE, VS_FAULT_STAGE_DATA,
+            base + UINT32_C(2), 0U, 1U, 1U
+        };
+    }
     if (memcmp(before, instance, sizeof(*before)) != 0) goto done;
     passed = 1;
 done:

@@ -388,6 +388,31 @@ static const char *fault_kind_name(vs_guest_fault_kind kind)
     return "unknown";
 }
 
+static const char *fault_stage_name(vs_fault_stage stage)
+{
+    switch (stage) {
+    case VS_FAULT_STAGE_NONE:
+        return "none";
+    case VS_FAULT_STAGE_FETCH:
+        return "fetch";
+    case VS_FAULT_STAGE_DATA:
+        return "data";
+    case VS_FAULT_STAGE_EXCEPTION:
+        return "exception";
+    case VS_FAULT_STAGE_GRAPHICS:
+        return "graphics";
+    case VS_FAULT_STAGE_AUDIO:
+        return "audio";
+    case VS_FAULT_STAGE_SCU:
+        return "scu";
+    case VS_FAULT_STAGE_CRAM:
+        return "cram";
+    case VS_FAULT_STAGE_INTERRUPT:
+        return "interrupt";
+    }
+    return "unknown";
+}
+
 static void print_json_string(const char *value)
 {
     const unsigned char *cursor = (const unsigned char *)value;
@@ -476,7 +501,38 @@ static void print_fault(const vs_advance_result *result)
     (void)putchar('}');
 }
 
-static int print_record(size_t image_size,
+/* The bounded typed-fault ring in chronological order. It carries only numeric
+ * machine state; pc and address are null when their validity flag is clear. */
+static void print_fault_history(const vs_instance *instance)
+{
+    vs_fault_history history;
+    uint32_t index;
+
+    (void)fputs(",\"fault_history\":[", stdout);
+    if (instance == NULL || vs_instance_fault_history_get(instance, &history) != VS_OK) {
+        (void)putchar(']');
+        return;
+    }
+    for (index = 0U; index < history.count; ++index) {
+        const vs_fault_event *event = &history.events[index];
+        if (index != 0U) (void)putchar(',');
+        (void)printf("{\"tick\":%" PRIu64 ",\"kind\":", event->tick);
+        print_json_string(fault_kind_name(event->kind));
+        (void)fputs(",\"stage\":", stdout);
+        print_json_string(fault_stage_name(event->stage));
+        (void)fputs(",\"pc\":", stdout);
+        if (event->pc_valid != 0U) (void)printf("%" PRIu32, event->pc);
+        else (void)fputs("null", stdout);
+        (void)fputs(",\"address\":", stdout);
+        if (event->address_valid != 0U) (void)printf("%" PRIu32, event->address);
+        else (void)fputs("null", stdout);
+        (void)putchar('}');
+    }
+    (void)putchar(']');
+}
+
+static int print_record(const vs_instance *instance,
+                         size_t image_size,
                          uint64_t requested_ticks,
                          uint64_t requested_by_core,
                          uint64_t consumed_ticks,
@@ -538,6 +594,7 @@ static int print_record(size_t image_size,
     print_json_string(stop_reason_name(last_result->stop_reason));
     (void)fputs("},", stdout);
     print_fault(last_result);
+    print_fault_history(instance);
     (void)fputs(",\"outputs\":{\"video\":{\"available\":", stdout);
     (void)fputs(video->available != 0 ? "true" : "false", stdout);
     (void)fputs(",\"raw_artifacts_emitted\":false},\"audio\":{\"available\":", stdout);
@@ -669,7 +726,8 @@ static int diagnostic_main(const char *image_path, int argc, char **argv)
                 semantics_match = 0;
             }
         }
-        if (!print_record(image_size,
+        if (!print_record(instance,
+                          image_size,
                           total_bound,
                           requested_by_core,
                           consumed_ticks,
@@ -852,7 +910,8 @@ static int read_tracer_results(const vs_instance *instance,
     return 1;
 }
 
-static int print_tracer_record(size_t image_size,
+static int print_tracer_record(const vs_instance *instance,
+                               size_t image_size,
                                uint64_t budget,
                                uint64_t chunk_size,
                                uint64_t requested_by_core,
@@ -905,6 +964,7 @@ static int print_tracer_record(size_t image_size,
     print_json_string(stop_reason_name(last_result->stop_reason));
     (void)fputs("},", stdout);
     print_fault(last_result);
+    print_fault_history(instance);
     (void)fputs(",\"outputs\":{\"video\":{\"available\":", stdout);
     (void)fputs(video->available != 0 ? "true" : "false", stdout);
     (void)fputs(",\"raw_artifacts_emitted\":false},\"audio\":{\"available\":", stdout);
@@ -1037,7 +1097,7 @@ static int tracer_main(const char *path, int argc, char **argv)
     for (index = 0; index < TRACER_RESULT_COUNT; ++index) {
         if (observed[index] != expected[index]) semantics_match = 0;
     }
-    if (!print_tracer_record(image_size, budget, chunk_size, requested_by_core,
+    if (!print_tracer_record(instance, image_size, budget, chunk_size, requested_by_core,
                              consumed_ticks, &last_result, expected, observed,
                              semantics_match, &profile, &video, &audio)) {
         (void)fprintf(stderr, "virtuasaturn-headless: failed to deliver tracer record\n");

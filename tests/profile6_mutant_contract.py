@@ -153,6 +153,10 @@ MUTANTS = (
     ),
 )
 
+# A replacement that cannot compile proves a compile failure is never a pass.
+COMPILE_CONTROL = ("src/scu.c", "if (pending || later) return level;",
+                   "if (pending || later) return (", 1)
+
 
 class ContractFailure(Exception):
     pass
@@ -281,6 +285,24 @@ def main() -> int:
         if args.sanitize:
             flags += ["-fsanitize=address,undefined", "-fno-sanitize-recover=all",
                       "-fno-omit-frame-pointer"]
+
+        # Compile-failure control: a replacement that cannot compile must be rejected as a
+        # ladder failure on every invocation, so a broken mutant can never count as a pass.
+        control_relative, control_old, control_new, control_occurrences = COMPILE_CONTROL
+        with tempfile.TemporaryDirectory(prefix="profile6-compile-control-", dir=work_dir) as temporary:
+            scratch = Path(temporary)
+            make_copy_tree(scratch)
+            apply_mutant(scratch, "compile_control", control_relative, control_old, control_new,
+                         control_occurrences)
+            executable = scratch / "scu_raster_contract_control"
+            try:
+                compile_contract(compiler, flags, scratch, executable, "compile_control")
+            except ContractFailure as error:
+                if not str(error).endswith(":compile_failed"):
+                    raise
+            else:
+                raise ContractFailure("compile_control:compiled")
+        print("profile6_mutant_contract: PASS compile-failure control")
 
         with tempfile.TemporaryDirectory(prefix="profile6-baseline-", dir=work_dir) as temporary:
             scratch = Path(temporary)

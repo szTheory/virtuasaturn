@@ -882,6 +882,22 @@ if(BUILD_TESTING)
         --source-dir "${CMAKE_CURRENT_SOURCE_DIR}")
     set_tests_properties(core_determinism_lint PROPERTIES TIMEOUT 15)
 
+    # Phase 32 public fault-history contract: the fixed typed-fault ring and its
+    # caller-preserving getter. Registered with no UNIX or TARGET guard.
+    add_executable(fault_history_contract tests/fault_history_contract.c)
+    target_link_libraries(fault_history_contract PRIVATE virtuasaturn)
+    add_test(NAME fault_history_contract COMMAND fault_history_contract)
+    set_tests_properties(fault_history_contract PROPERTIES TIMEOUT 10)
+
+    # Phase 32 gated harness self-tests: the launch-guard scan and its file
+    # checks run in the headless selection. Registered with no UNIX or TARGET guard.
+    add_test(NAME launch_guard_self_test COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/launch_guard_scan.py" --self-test
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/profile6_mutant_contract.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/tile_mutant_contract.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py")
+    set_tests_properties(launch_guard_self_test PROPERTIES TIMEOUT 10)
+
     # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report
     # in a test's output fails the test whatever its exit code. Patterns match report lines only, never this text.
     get_directory_property(VS_ALL_TESTS TESTS)

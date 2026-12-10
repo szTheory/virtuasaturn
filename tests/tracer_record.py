@@ -37,7 +37,7 @@ EXPECTED = [
 EXPECTED_DISPATCHES = 94
 RAW_KEYS = {
     "schema_version", "producer", "build", "profile", "fixture",
-    "semantic", "time", "fault", "outputs", "expectation_origin",
+    "semantic", "time", "fault", "fault_history", "outputs", "expectation_origin",
     "qualification_limits", "evidence_origins",
 }
 

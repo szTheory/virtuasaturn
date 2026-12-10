@@ -1648,6 +1648,32 @@ static int scu_partition_case(void)
     return 1;
 }
 
+/* The fixed fault ring keeps the last eight events in chronological order and
+ * overwrites the oldest. record_fault is the production append path. */
+static int scu_fault_history_ring_case(void)
+{
+    vs_instance *instance = NULL;
+    vs_fault_history history;
+
+    CHECK(scu_make_profile6(&instance));
+    for (uint32_t i = 0U; i < 9U; ++i) {
+        record_fault(instance, VS_GUEST_FAULT_DATA_RANGE,
+                     UINT32_C(0x1000) + i, 0U, 0U, UINT32_C(0x2000) + i, 1U);
+    }
+    CHECK(vs_instance_fault_history_get(instance, &history) == VS_OK);
+    CHECK(history.count == VS_FAULT_EVENT_RING_CAPACITY);
+    for (uint32_t i = 0U; i < VS_FAULT_EVENT_RING_CAPACITY; ++i) {
+        CHECK(history.events[i].kind == VS_GUEST_FAULT_DATA_RANGE);
+        CHECK(history.events[i].stage == VS_FAULT_STAGE_DATA);
+        CHECK(history.events[i].pc == UINT32_C(0x1001) + i);
+        CHECK(history.events[i].address == UINT32_C(0x2001) + i);
+        CHECK(history.events[i].pc_valid == 1U);
+        CHECK(history.events[i].address_valid == 1U);
+    }
+    CHECK(vs_instance_destroy(&instance) == VS_OK);
+    return 1;
+}
+
 int main(void)
 {
     if (!scu_raster_case()) return EXIT_FAILURE;
@@ -1674,6 +1700,7 @@ int main(void)
     if (!scu_timer0_wake_case()) return EXIT_FAILURE;
     if (!scu_budget_sleep_case()) return EXIT_FAILURE;
     if (!scu_partition_case()) return EXIT_FAILURE;
+    if (!scu_fault_history_ring_case()) return EXIT_FAILURE;
     printf("scu_raster_contract: ok\n");
     return EXIT_SUCCESS;
 }

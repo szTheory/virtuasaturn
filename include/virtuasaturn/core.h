@@ -169,6 +169,39 @@ typedef struct {
     uint32_t fault_cpu_valid;
 } vs_advance_result;
 
+/* Stage a typed guest fault occurred in. The value is derived from the fault
+ * kind; it is model metadata, not a hardware pipeline observation. */
+typedef enum {
+    VS_FAULT_STAGE_NONE = 0,
+    VS_FAULT_STAGE_FETCH,
+    VS_FAULT_STAGE_DATA,
+    VS_FAULT_STAGE_EXCEPTION,
+    VS_FAULT_STAGE_GRAPHICS,
+    VS_FAULT_STAGE_AUDIO,
+    VS_FAULT_STAGE_SCU,
+    VS_FAULT_STAGE_CRAM,
+    VS_FAULT_STAGE_INTERRUPT
+} vs_fault_stage;
+
+#define VS_FAULT_EVENT_RING_CAPACITY 8U
+
+typedef struct {
+    uint64_t tick;
+    vs_guest_fault_kind kind;
+    vs_fault_stage stage;
+    uint32_t pc;
+    uint32_t address;
+    uint32_t pc_valid;
+    uint32_t address_valid;
+} vs_fault_event;
+
+/* Fixed-size, oldest-overwritten history of typed guest faults. It carries
+ * numeric machine state only: no host pointer, path or allocation. */
+typedef struct {
+    uint32_t count;
+    vs_fault_event events[VS_FAULT_EVENT_RING_CAPACITY];
+} vs_fault_history;
+
 typedef enum {
     VS_PROFILE_DIRECT_DIAGNOSTIC = 1,
     VS_PROFILE_SHARED_DIAGNOSTIC = 2,
@@ -456,6 +489,11 @@ vs_status vs_instance_get_state(const vs_instance *instance, vs_instance_state *
  * storage must be writable and operations on each instance remain serialized.
  */
 vs_status vs_instance_get_cpu_state(const vs_instance *instance, vs_cpu_state *out_state);
+/* Copies the bounded typed-fault history in chronological order. The oldest
+ * event is overwritten once the ring is full. No allocation and no pointer
+ * field is returned; a refusal preserves the caller storage. */
+vs_status vs_instance_fault_history_get(const vs_instance *instance,
+                                        vs_fault_history *out_history);
 /* Copies an even-sized diagnostic image after validating its full range and entry.
  * Success clears execution state and preserves reset_generation; refusal is atomic.
  */

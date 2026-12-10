@@ -37,7 +37,7 @@ REQUIRED.update({"profile6_contract","cpu_classification_sweep","sh2_decode_orac
           "scu_raster_contract","profile6_interrupt_guest","profile6_mutant_contract",
           "tile_profile_cram_contract","tile_plane_contract","original_tile_game_contract",
           "tile_oracle_self_check","tile_mutant_contract","determinism_replay",
-          "core_determinism_lint"})
+          "core_determinism_lint","fault_history_contract","launch_guard_self_test"})
 APPKIT_TESTS=frozenset(("appkit_background_smoke","appkit_audio_smoke"))
 if platform.system()=="Darwin":
     REQUIRED.update(APPKIT_TESTS)
@@ -63,7 +63,8 @@ HEADLESS={"headless_interaction_record","lifecycle_headless","headless_diagnosti
     "sh2_noncontrol_contract","profile6_runner_contract","profile6_guest_proof","scu_raster_contract",
     "profile6_interrupt_guest","profile6_mutant_contract","tile_profile_cram_contract",
     "tile_plane_contract","original_tile_game_contract","tile_oracle_self_check",
-    "tile_mutant_contract","determinism_replay","core_determinism_lint"}
+    "tile_mutant_contract","determinism_replay","core_determinism_lint",
+    "fault_history_contract","launch_guard_self_test"}
 # Overall bounds in seconds. The canonical bound is unchanged; the headless bound is new and sits under
 # the 600 s GSD gate (D-18). Per-test CTest timeouts are unchanged.
 CANONICAL_DEADLINE=58
