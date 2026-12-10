@@ -24,7 +24,7 @@ progress:
 
 See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIREMENTS.md), [MILESTONES.md](MILESTONES.md) and the [prior-state archive](milestones/state-archive-2026-12.md).
 
-**Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified. **Current focus:** Phase 38 — Research gate, contract truth-up and profile 9 identity.
+**Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified. **Current focus:** Phase 39 — Command-list control.
 
 ## Current Position
 
@@ -43,7 +43,7 @@ Headless-only. Native/AppKit authority was declined 2026-12-09; `appkit_host.m` 
 
 - **v1.8 scope approved 2026-12-10:** VDP1 command record (JP next/assign/skip-next/skip-assign, validated `CMDLINK`) plus per-sprite priority (SPTYPE 0/1, PR bits, PRISA-PRISD), profile 9 on profile 8; 16 requirements across BND/CMD/PRS/QUAL, phases 38-42. See [synthesis](research/v1.8-scope/SUMMARY.md) and [adversarial](research/v1.8-scope/ADVERSARIAL.md).
 - **Primary-source correction:** `CMDCOLR` has no priority field; priority is in sprite data selecting one of eight VDP2 registers at `1800F0H`-`1800F6H` (VDP1 `p06_40`; VDP2 `p09_10`, `p09_20`, `p09_21`, `p11_10`).
-- **Research gate (Phase 38):** pin SPTYPE/PR, PRISA-PRISD, JP/link and the target rule before any oracle freezes; 8bpp and call/return are out with named blockers.
+- **Phase 38 complete 2026-12-10:** gate frozen (19 rows, all seven pages re-read); profile 9 appended with `vs_vdp1_command_profile_get`; sanitizer measured at 11.39/11.69 s with no bound raised; docs-only ordering contract; headless gate 62 tests; verification passed. Security audit (`SECURITY.md`) remains an explicit owner step.
 - **Budget baseline:** headless gate 62 tests, 300 s deadline; installed copy 221,037 of 262,144 B; tracer builder 51,459 of 65,536 B; `build/` ~2.2 GB. No product bound is raised in v1.8.
 - **Residuals and brakes:** the sanitizer gate is load-sensitive on `original_graphics_game_contract` (50.9-53.0 s of 58 s); WARNING-1, WR-01 and P18/P15/P17 stay accepted with triggers; STATE is a short digest, retries are diagnosis-bounded, gate records carry an opaque run ID.
 
@@ -58,6 +58,7 @@ Headless-only. Native/AppKit authority was declined 2026-12-09; `appkit_host.m` 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
 | deferred_items | Unknown `preferences` key in `.planning/config.json` (preserved unchanged) | acknowledged | 2026-12-09 | v1.4 |
+| security | Phase 38 `SECURITY.md` not produced; autonomous execution does not run the explicit security audit | owner step | 2026-12-10 | v1.8 |
 
 ## Blockers
 
