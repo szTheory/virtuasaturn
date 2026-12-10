@@ -3,8 +3,11 @@ build/
 # Local GSD runtime state and search cache
 .claude/
 .planning/research/.cache/
+.planning/milestones/*/.cache/
+.planning/sessions/
 .planning/milestone.lock
 .planning/state.json
+.gsd/
 
 # Local tool and OS noise
 .DS_Store

@@ -675,7 +675,7 @@
     "ticks": 5242880,
     "timer_callbacks": 83
   },
-  "owner_pid": 83350,
+  "owner_pid": null,
   "probe": {
     "component": "appkit-audio",
     "control": "probe",
