@@ -3,10 +3,11 @@ gsd_state_version: "1.0"
 milestone: v1.7
 milestone_name: Indexed-colour sprites, priority, and a visible frame
 status: planning
-last_updated: "2026-12-10T03:02:21.785Z"
+current_phase: 32
+last_updated: "2026-12-10T03:06:49.000Z"
 last_activity: 2026-12-09
 progress:
-  total_phases: 0
+  total_phases: 6
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -20,14 +21,16 @@ progress:
 See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIREMENTS.md), [MILESTONES.md](MILESTONES.md) and the [prior-state archive](state-archive-2026-12.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Defining v1.7 requirements and roadmap.
+**Current focus:** Planning v1.7 Phases 32-37 (indexed-colour sprites, priority, and a visible frame).
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-09 — Milestone v1.7 started
+Phase: 32 (Boundary, process brakes and determinism floor) — 1 of 6 in v1.7
+Plan: — of TBD
+Status: Planning
+Last activity: 2026-12-09 — v1.7 roadmap created (Phases 32-37)
+
+Progress: [░░░░░░░░░░] 0%
 
 ## Boundaries
 
@@ -35,21 +38,21 @@ Headless-only. Native/AppKit authority was declined 2026-12-09; `appkit_host.m` 
 
 ## Accumulated Context
 
-- **v1.7 scope approved 2026-12-09 (hybrid):** profile 8 (`direct-load-sh2-indexed-provisional`) built on profile 7 with 4bpp/16-colour colour-bank sprites, a real per-pixel sprite-vs-NBG0 priority comparator (`PRINA` 0-7, fixed `PRISA=2`), clipping, a bounded headless PPM/WAV visible artifact, a docs-only LibFuturo fit refresh, and process brakes. 22 requirements across BOUND/OBS/SPR/PRI/QUAL; six phases 32-37. Command-list control, 8bpp, per-sprite priority-register selection and the full observability CLI route are deferred to v1.8. See [scope synthesis](research/v1.7-scope/SUMMARY.md).
+- **v1.7 scope approved 2026-12-09 (hybrid):** profile 8 (`direct-load-sh2-indexed-provisional`) built on profile 7 with 4bpp/16-colour colour-bank sprites, a real per-pixel sprite-vs-NBG0 priority comparator (`PRINA` 0-7, fixed `PRISA=2`), clipping, a bounded headless PPM/WAV visible artifact, a docs-only LibFuturo fit refresh, and process brakes. 22 requirements across BOUND/OBS/SPR/PRI/QUAL; six phases 32-37, roadmap created 2026-12-09. Command-list control, 8bpp, per-sprite priority-register selection and the full observability CLI route are deferred to v1.8. See [scope synthesis](research/v1.7-scope/SUMMARY.md).
 - **Research gate:** Phase 34 must pin the profile-8 surface encoding, the per-pixel opacity/priority source (opaque black is currently indistinguishable from transparent in `src/vdp2.c`), the priority tie order, the `CMDCOLR` bank subset, the `SPCTL`/`SPCLMD`/`SPTYPE` tuple, the CRAM write-effective point and the raster sample point before any oracle freezes.
-- **v1.6 debt carried:** no security audit and no Nyquist validation for Phases 28-31; the full sanitizer gate is load-sensitive on the pre-existing `original_graphics_game_contract` 10 s child deadline; the installed tile branch was de-scoped at 32,635 B free against the 40,000 B guard. WARNING-1, WR-01 and the P18/P15/P17 residuals stay accepted with their triggers.
+- **v1.6 debt carried:** no security audit and no Nyquist validation for Phases 28-31; the full sanitizer gate is load-sensitive on the pre-existing `original_graphics_game_contract` 10 s child deadline; the installed tile branch was de-scoped at 32,635 B free against the 40,000 B guard. WARNING-1, WR-01 and the P18/P15/P17 residuals stay accepted with their triggers. Phase 32 closes or re-dispositions the owed audits.
 - **Cross-project advice verified 2026-12-09:** five read-only lenses checked the owner-supplied advice. Adopted: visible artifact, fault stage/ring, harness self-tests, process brakes, LibFuturo fit refresh, time-unit versioning, replay, build hygiene. Rejected as stale/inapplicable: unmodified-program-in-week-one, state-format freeze, real-time target, branch/worktree advice, 300-line real-host cap. See [advice takeaways](wiki/cross-project-advice-2026-12.md).
 - **Budget baseline:** headless gate 51 tests, 300 s deadline; installed copy 221,037 of 262,144 B (1,107 B slack against the 40,000 B guard); tracer builder 51,459 of 65,536 B; `build/` ~2.5 GB with ~2.1 GB stale. No bound is raised in v1.7.
 - **Process brakes adopted:** this STATE is now a short digest; the prior body is archived in [state-archive-2026-12.md](state-archive-2026-12.md). Planning prose must leave `covered_digest`; retries use a diagnosis-bounded stop, not numeric quotas; gate records should carry an opaque run ID.
 
 ## Next Action
 
-Write and approve the v1.7 requirements and roadmap (Phases 32-37), then run `/gsd-discuss-phase 32` or `/gsd-plan-phase 32`.
+Run `/gsd-discuss-phase 32` or `/gsd-plan-phase 32` to start Phase 32 (boundary, process brakes and determinism floor). The v1.7 roadmap (Phases 32-37) is written and awaiting owner review.
 
 ## Session Continuity
 
 **Last session:** 2026-12-09
-**Stopped at:** v1.7 scope approved; requirements and roadmap pending
+**Stopped at:** v1.7 roadmap created (Phases 32-37); Phase 32 not started
 **Resume file:** None
 
 ## Deferred Items

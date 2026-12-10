@@ -86,33 +86,33 @@ Which phases cover which requirements. Filled by roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| BOUND-01 | — | Pending |
-| BOUND-02 | — | Pending |
-| BOUND-03 | — | Pending |
-| BOUND-04 | — | Pending |
-| BOUND-05 | — | Pending |
-| BOUND-06 | — | Pending |
-| OBS-01 | — | Pending |
-| OBS-02 | — | Pending |
-| SPR-01 | — | Pending |
-| SPR-02 | — | Pending |
-| SPR-03 | — | Pending |
-| SPR-04 | — | Pending |
-| SPR-05 | — | Pending |
-| SPR-06 | — | Pending |
-| PRI-01 | — | Pending |
-| PRI-02 | — | Pending |
-| PRI-03 | — | Pending |
-| PRI-04 | — | Pending |
-| QUAL-01 | — | Pending |
-| QUAL-02 | — | Pending |
-| QUAL-03 | — | Pending |
-| QUAL-04 | — | Pending |
+| BOUND-01 | Phase 32 | Pending |
+| BOUND-02 | Phase 32 | Pending |
+| BOUND-03 | Phase 32 | Pending |
+| BOUND-04 | Phase 32 | Pending |
+| BOUND-05 | Phase 32 | Pending |
+| BOUND-06 | Phase 32 | Pending |
+| OBS-01 | Phase 33 | Pending |
+| OBS-02 | Phase 33 | Pending |
+| SPR-01 | Phase 34 | Pending |
+| SPR-02 | Phase 34 | Pending |
+| SPR-03 | Phase 34 | Pending |
+| SPR-04 | Phase 34 | Pending |
+| SPR-05 | Phase 34 | Pending |
+| SPR-06 | Phase 34 | Pending |
+| PRI-01 | Phase 35 | Pending |
+| PRI-02 | Phase 35 | Pending |
+| PRI-03 | Phase 35 | Pending |
+| PRI-04 | Phase 35 | Pending |
+| QUAL-01 | Phase 36 | Pending |
+| QUAL-02 | Phase 36 | Pending |
+| QUAL-03 | Phase 37 | Pending |
+| QUAL-04 | Phase 37 | Pending |
 
 **Coverage:**
 - v1 requirements: 22 total
-- Mapped to phases: 0
-- Unmapped: 22 (roadmap creation will map all)
+- Mapped to phases: 22
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-09*

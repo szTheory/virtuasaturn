@@ -12,7 +12,24 @@
 
 Broader goals remain in [PROJECT.md](PROJECT.md); existing authority and qualification stops remain in [AUTONOMY.md](AUTONOMY.md). Local completion is not a software release or publication.
 
+## Current milestone: v1.7 Indexed-colour sprites, priority, and a visible frame
+
+**Goal:** Add profile 8 with 4bpp indexed colour-bank sprites, a real per-pixel priority comparator against NBG0, and clipping, while delivering a bounded headless PPM/WAV visible artifact, a docs-only LibFuturo fit refresh, and verified process brakes.
+
+**Shape:** Six phases, 32–37. Boundary and determinism floor first, then the earliest visible artifact, then the research gate and indexed draw, priority and clipping, the original guest and independent oracle, and finally proof and closure. Command-list control, 8bpp sprites, per-sprite priority-register selection and the full observability CLI route are deferred to v1.8.
+
+**Scope decisions (owner, 2026-12-09):** hybrid shape approved; the verified cross-project advice is folded in; headless only with no bound raised; installed evidence is pre-de-scoped. See [scope synthesis](research/v1.7-scope/SUMMARY.md) and [advice takeaways](wiki/cross-project-advice-2026-12.md).
+
 ## Phases
+
+### 🚧 v1.7 Indexed-colour sprites, priority, and a visible frame (In Progress)
+
+- [ ] **Phase 32: Boundary, process brakes and determinism floor** - Close v1.6 debt, correct contract drift, and land the replay, time-unit, fault-history and process-brake floor with no graphics behavior change.
+- [ ] **Phase 33: Visible frame artifact** - A build-tree headless frame path runs an existing original guest on profile 7 and writes a bounded PPM with optional profile-5 WAV.
+- [ ] **Phase 34: Research gate, profile 8 and 4bpp indexed draw** - Pin the seven gate facts, then add profile 8 with admitted 4bpp colour-bank sprites through a pinned CRAM lookup.
+- [ ] **Phase 35: Sprite-vs-background priority and clipping** - Replace the fixed order with a per-pixel comparator, distinguish opaque black from transparent, and clip profile-8 coordinates.
+- [ ] **Phase 36: Original guest and independent oracle** - An original assembly guest reaches literal indexed/priority frames and an independent Python oracle recomputes them with a mutating self-check.
+- [ ] **Phase 37: Proof and closure** - Mutant ladder, final headless/sanitizer gates, preservation digests, installed fit-or-de-scope, final PPM artifact and the unobserved boundary.
 
 <details>
 <summary>✅ v1.6 Colour RAM and tile background plane (Phases 28–31) — complete 2026-12-09</summary>
@@ -52,6 +69,103 @@ Full phase detail: [archive](milestones/v1.4-ROADMAP.md). The 30 requirements ar
 </details>
 
 ## Phase Details
+
+### Phase 32: Boundary, process brakes and determinism floor
+**Goal**: Close v1.6's owed audits and contract drift and land the process and determinism floor, so every later phase rests on a repeatable headless baseline with no graphics behavior change.
+**Depends on**: Nothing (first phase of v1.7)
+**Requirements**: BOUND-01, BOUND-02, BOUND-03, BOUND-04, BOUND-05, BOUND-06
+**Success Criteria** (what must be TRUE):
+  1. The owed v1.6 security and Nyquist audits for Phases 28-31 are closed or explicitly re-dispositioned with a recorded reason, and the profile-7 public-contract rows plus the cheap v1.6 folds are corrected with no behavior change.
+  2. Two fresh headless processes produce identical frame/PCM/CPU/interrupt digests; a one-byte mutation twin fails; the no-mutable-globals lint passes; and the time units are named, versioned and tabulated per profile.
+  3. The v1.7 baseline HEAD, headless/native test counts and installed payload are recorded, with no time, size or tick bound raised.
+  4. Process brakes are observable: STATE is a short digest with history archived, planning prose leaves `covered_digest`, retries stop on a diagnosed cause rather than a numeric quota, gate records carry an opaque run ID, and bookkeeping stays below 45% of milestone commits.
+  5. `docs/libfuturo-fit.md` reflects the current pinned header and records the RGB555 video, Saturn time unit, richer input and multi-span/disc media extension requests, with no dependency or adapter added.
+**Plans**: TBD
+
+Plans:
+- [ ] 32-01: v1.6 debt closure — security/Nyquist re-disposition, profile-7 contract rows, cheap folds, baseline HEAD/counts and installed-payload measurement
+- [ ] 32-02: Determinism floor — two-process digest replay with a mutation twin, no-mutable-globals lint, versioned time units, irregular-partition test, fault stage/event ring and harness self-tests
+- [ ] 32-03: Process brakes and docs — STATE split, planning-prose digest exclusion, diagnosis-bounded retry policy, run IDs, build-tree prune and the docs-only LibFuturo fit refresh
+
+### Phase 33: Visible frame artifact
+**Goal**: A developer can run a build-tree headless frame path that runs an existing original guest on profile 7 and writes a bounded, inspectable PPM (and optional profile-5 WAV) whose bytes equal the published frame.
+**Depends on**: Phase 32
+**Requirements**: OBS-01, OBS-02
+**Success Criteria** (what must be TRUE):
+  1. A build-tree headless frame command runs an existing original guest on profile 7 and writes a PPM of at most 215,040 bytes carrying profile, tick, frame-id, geometry and stride metadata; an optional profile-5 WAV is available.
+  2. The PPM pixels equal the `vs_instance_copy_video_frame` bytes under the pinned RGB555-to-8-bit rule.
+  3. A wrong-pixel control and a truncated-frame control each fail closed with a typed error.
+  4. The artifact stays in `build/`, is not installed or committed, and makes no correctness or release claim.
+**Plans**: TBD
+
+Plans:
+- [ ] 33-01: Build-tree `--frame` path and PPM writer with metadata and the pinned RGB555-to-8-bit rule
+- [ ] 33-02: Optional profile-5 WAV, equality/wrong-pixel/truncated controls and the presentation-not-correctness record
+
+### Phase 34: Research gate, profile 8 and 4bpp indexed draw
+**Goal**: The research gate settles the seven indexed-sprite facts, and profile 8 draws admitted 4bpp colour-bank sprites through a pinned CRAM lookup while profiles 1-7 keep their behavior and digests.
+**Depends on**: Phase 32, Phase 33
+**Research gate**: No oracle or requirement freezes until the surface encoding, the per-pixel opacity/priority source, the priority tie order, the `CMDCOLR` bank subset, the `SPCTL`/`SPCLMD`/`SPTYPE` tuple, the CRAM write-effective point and the raster sample point are cited to the manual or labelled model policy. Opaque black is currently indistinguishable from transparent in the trigger-latched tile frame; the gate must name its opacity source.
+**Requirements**: SPR-01, SPR-02, SPR-03, SPR-04, SPR-05, SPR-06
+**Success Criteria** (what must be TRUE):
+  1. The gate record states each of the seven items as cited or labelled model policy before any oracle freezes.
+  2. Profile 8 (`direct-load-sh2-indexed-provisional`) is a public enum/name/query that inherits profile 7, and profiles 1-7 keep their behavior and digests except the deliberate identity and test-literal updates.
+  3. A profile-8 draw admits only `CMDPMOD` mode 0 (16-colour colour bank, 4bpp); any other mode faults before publication.
+  4. A 4bpp source decodes as two pixels per byte with the high nibble left, code 0 is transparent, end code `0xF` ends a row on its second occurrence, the pinned `ECD`/`SPD` combinations are admitted, and `ECD=0` with `SPD=1` is refused.
+  5. A sprite pixel's `CMDCOLR` bank and code resolve to `bank*16+code` through the pinned CRAM subset, an out-of-range bank or code faults atomically, and the profile-8 surface encoding is documented.
+**Plans**: TBD
+
+Plans:
+- [ ] 34-01: Research gate record for the seven facts, with source citations or model-policy labels
+- [ ] 34-02: Profile 8 enum/name/query, profile-7 inheritance, call-site enumeration and preservation digests
+- [ ] 34-03: `CMDPMOD` mode-0 admission, `CMDCOLR` bank, 4bpp decode, transparency/end-code/`ECD`/`SPD` rules and the profile-8 surface contract
+
+### Phase 35: Sprite-vs-background priority and clipping
+**Goal**: Composition compares sprite and NBG0 priority per pixel, distinguishes opaque black from transparent, and clips profile-8 coordinates instead of faulting.
+**Depends on**: Phase 34
+**Requirements**: PRI-01, PRI-02, PRI-03, PRI-04
+**Success Criteria** (what must be TRUE):
+  1. `PRINA` admits 0-7 while `PRISA` stays fixed at 2, and `PRINA=0` is transparent.
+  2. Priority is compared per pixel: the larger number wins, an equal priority gives the sprite the tie, transparent pixels fall through, and an opaque-black NBG0 pixel is distinguishable from a transparent one.
+  3. Literal `PRINA=0/1/2/3` frames pin transparent/above/tie/below at the same coordinates, including an opaque-black case.
+  4. Out-of-surface coordinates clip to 0..511/0..255 on profile 8, while profiles 1-7 keep their typed fault.
+**Plans**: TBD
+
+Plans:
+- [ ] 35-01: Per-pixel opacity/priority source and the sprite-vs-NBG0 comparator
+- [ ] 35-02: `PRINA` 0-7 admission, tie and opaque-black rules, and the literal priority frames
+- [ ] 35-03: Profile-8 clipping with profile 1-7 fault preservation
+
+### Phase 36: Original guest and independent oracle
+**Goal**: An original assembly guest reaches literal indexed and priority frames through the public C contract, and an independent Python oracle recomputes them with its own address arithmetic and a mutating self-check.
+**Depends on**: Phase 35
+**Requirements**: QUAL-01, QUAL-02
+**Success Criteria** (what must be TRUE):
+  1. An original assembly guest reaches literal indexed and priority frames through the public C contract in at most 4096-tick chunks.
+  2. An independent Python oracle recomputes the frame using its own address arithmetic.
+  3. The oracle's self-check mutates one row and requires disagreement, so a stale or copied expectation fails.
+**Plans**: TBD
+
+Plans:
+- [ ] 36-01: Original assembly indexed/priority guest through the public contract in <=4096-tick chunks
+- [ ] 36-02: Independent Python oracle with its own address arithmetic, mutating self-check and registration
+
+### Phase 37: Proof and closure
+**Goal**: The frozen source passes the mutant ladder and the final headless/sanitizer gates, records preservation digests and installed fit-or-de-scope, produces a final indexed-frame PPM, and states the unobserved boundary.
+**Depends on**: Phase 36
+**Requirements**: QUAL-03, QUAL-04
+**Success Criteria** (what must be TRUE):
+  1. A copy-tree mutant ladder falsifies each named rule with an owning assertion, and compile failures and timeouts never count as passing mutants.
+  2. Final headless and focused sanitizer gates pass on the frozen source with preservation digests recorded and no time, size or tick bound raised.
+  3. Installed evidence either fits the 40,000 B guard or records an exact measured de-scope, and a final indexed-frame PPM artifact is produced.
+  4. The qualification record states the unobserved boundary (native/AppKit, Saturn hardware timing, retail boot) and the measured post-change headless time and test count.
+**Plans**: TBD
+
+Plans:
+- [ ] 37-01: Copy-tree mutant ladder for each named rule with a compile-failure control
+- [ ] 37-02: Final headless/sanitizer gates, preservation digests, installed fit-or-de-scope, final PPM artifact and the qualification record
+
+**v1.6 phase details (archived; preserved for history):**
 
 ### Phase 28: Boundary, research gate and CRAM seam
 **Goal**: Establish profile 7 and a typed colour-RAM window behind a pinned, cited-or-labelled register and cycle contract, while profiles 1–6 keep their exact behavior and the v1.5 debt is dispositioned.
@@ -118,6 +232,22 @@ Plans:
 
 ## Execution and Verification Constraints
 
+### v1.7
+
+- Headless only. `./scripts/check.sh --headless` is the gate; `--sanitize` is the focused sanitizer variant. No native/AppKit work and no `appkit_host.m` change; native authority was declined on 2026-12-09 and profile 8 is not host-admitted.
+- No bound is raised: the 300 s headless deadline, the 58 s canonical deadline, the three 200,000-tick caps and the installed 262,144 B cap with the 40,000 B guard all stay unchanged. The headless test-count literal is updated deliberately as new tests register.
+- Profiles 1-7 keep their behavior and preservation digests except the deliberate identity and test-literal updates: the new enum value 8, the profile-6 unknown-id literal 8 -> 9, the profile-7 contract-doc corrections and the headless count literal.
+- Phase 34 is a research gate: no oracle or requirement freezes before the surface encoding, the per-pixel opacity/priority source, the priority tie order, the `CMDCOLR` bank subset, the `SPCTL`/`SPCLMD`/`SPTYPE` tuple, the CRAM write-effective point and the raster sample point are cited or labelled model policy.
+- Installed evidence is pre-de-scoped: measured payload is 221,037 of 262,144 B with 1,107 B slack against the 40,000 B guard, so an installed branch is not planned unless a bounded compaction recovers the guard; record exact numbers either way.
+- No new dependency, adapter or protected asset. The LibFuturo refresh is docs-only and its extension requests are proposals; no shared-API change or vendoring.
+- New tests register without `UNIX`/`TARGET` guards, and no fourth WARNING-1 instance is created.
+- The visible artifact is build-local, at most 215,040 bytes, not installed or committed; it proves presentation, not correctness.
+- Each phase has an explicit security audit step; autonomous execution does not run one by itself. Ladder: targeted headless per task, headless check per wave, headless sanitizer check also at each phase end. A headless pass is never reported as canonical evidence.
+- The compiler and guest artifacts are test-only, uncommitted and built in ignored trees.
+- Push, tag and release remain owner-gated; no tag or release is created. Existing rights, hardware, paid-service, license/visibility/publication/release and exhausted-budget stops remain in [AUTONOMY.md](AUTONOMY.md).
+
+### v1.6 (archived)
+
 - Headless only. `./scripts/check.sh --headless` is the gate; `--sanitize` is the focused sanitizer variant. No native/AppKit work and no `appkit_host.m` change; native authority was declined on 2026-12-09 and profile 7 is not host-admitted.
 - No plan runs `scripts/check.sh` without its headless mode, or `ctest` on an AppKit-ON build tree. Inspect any new selection with `ctest -N` first.
 - Ladder: targeted headless per task, headless check per wave, headless sanitizer check also at each phase end. A headless pass is never reported as canonical evidence.
@@ -131,20 +261,20 @@ Plans:
 
 ## Rolling priorities
 
-Researched recommendations, not commitments; each milestone is rescoped per the [scoping protocol](wiki/milestone-scoping-protocol.md) and needs owner approval. v1.6 is complete (2026-12-09); the next candidate is v1.7 (indexed-colour sprites and per-dot priority), pending a new-milestone scoping pass. Ratings are 1-5: **V** value, **H** headless verifiability, **R** risk (5 highest). Full detail: [v1.6 scope synthesis](research/v1.6-scope/SUMMARY.md) and [horizons](research/v1.6-scope/ROADMAP-HORIZONS.md).
+Researched recommendations, not commitments; each milestone is rescoped per the [scoping protocol](wiki/milestone-scoping-protocol.md) and needs owner approval. v1.7 is approved and in progress (2026-12-09); v1.8 is the next candidate. Ratings are 1-5: **V** value, **H** headless verifiability, **R** risk (5 highest). Full detail: [v1.7 scope synthesis](research/v1.7-scope/SUMMARY.md) and [advice takeaways](wiki/cross-project-advice-2026-12.md).
 
 | Horizon | Milestone idea | Goal | V/H/R | Change trigger |
 |---|---|---|---|---|
-| **Immediate (v1.6)** | Colour RAM and tile background plane | CRAM + 16-colour cell NBG0 + scroll under RGB sprites, headless; folds v1.5 debt | 4/3/3 | Fresh source contradicts the cell tuple or PNT form; owner wants visible progress first |
-| **Near (v1.7)** | Indexed-colour sprites + per-dot priority | CRAM-bank palette sprites, command-list control, priority against the tile plane | 3/4/3 | A source contradicts priority tie order or flip anchor |
-| **Near (v1.8)** | VDP2 second plane / rotation — or profile-6 host admission (headless half) | Extend the CRAM seam, or make existing work host-observable | 3/3/3 | Owner grants native authority; owner prefers timing first |
+| **Immediate (v1.7, in progress)** | Indexed-colour sprites, priority and a visible frame | Profile 8 4bpp colour-bank sprites, per-pixel sprite-vs-NBG0 priority, clipping, bounded PPM/WAV, process brakes | 3/4/3 | A gate item cannot be pinned; owner redirects to host observability |
+| **Near (v1.8)** | Command-list control, 8bpp and per-sprite priority — or the full observability route | JP next/assign/skip-next, `CMDLINK` refusal, 8bpp and `PRISB`-`PRISD` if pinned; installed CLI run mode, preview and an `examples/` consumer | 3/4/3 | Sprite-to-CRAM or PR bit layout stays unpinned; owner prefers visibility first |
+| **Near (v1.8 alternative)** | Profile-6 host admission (headless half) | Make existing work host-observable under a bounded route | 3/3/3 | Owner grants native authority; owner prefers timing first |
 | **Mid** | Deterministic timing model | Cycle/state, cache, on-chip peripherals, address errors, SCU DMA | 4/2/4 | A primary cycle table or authorized hardware evidence appears |
 | **Mid** | 68000 sound CPU + driver-style audio | 68K core, driver-style audio, SCSP DSP/FM/LFO | 3 now / 4 long / 2 / 5 | A primary driver protocol or a licensed hardware-referenced 68K suite |
 | **Mid** | Boot/media Tier 0 | Authored disc, area code, open HLE boot | 2/2/4 | Owner call on hardware-ID string; a lawful firmware-free boot route |
 | **Mid** | Host breadth and performance baseline | Second local platform; named correct-workload baseline | 3/3/3 | Owner provides a second host; canonical bound pressure |
 | **Long / owner-gated** | Guest-visible CD block and backup memory; retail boot and compatibility; hardware timing qualification; LibFuturo adoption; license/visibility/publication/release; paid services/hosted CI | Requires authority the project does not have | n/a | Owner supplies authority, hardware, files or budget |
 
-**Accepted debt:** WARNING-2 (installed interrupt validator negative control) closed in Phase 28; WARNING-1 (non-UNIX SH-2 proof registration) stays open with its trigger. v1.6 adds: no Nyquist or security audit ran for Phases 28–31; the full sanitizer gate is load-sensitive on the pre-existing `original_graphics_game_contract`; `tile_mutant_contract`/`profile6_mutant_contract` refuse a canonical AppKit-ON cache; and the out-of-range `GRAPHICS_RANGE`/flip/non-zero-SCY/wrap edges are seam-only. WR-01 (headless-only canonical tests) stays accepted until native authority is granted. Earlier debt keeps its triggers in [DEBT-VERIFICATION.md](research/v1.4-scope/DEBT-VERIFICATION.md) section 3.
+**Accepted debt:** WARNING-2 (installed interrupt validator negative control) closed in Phase 28; WARNING-1 (non-UNIX SH-2 proof registration) stays open with its trigger. v1.6 adds: no Nyquist or security audit ran for Phases 28–31; the full sanitizer gate is load-sensitive on the pre-existing `original_graphics_game_contract`; `tile_mutant_contract`/`profile6_mutant_contract` refuse a canonical AppKit-ON cache; and the out-of-range `GRAPHICS_RANGE`/flip/non-zero-SCY/wrap edges are seam-only. v1.7 Phase 32 closes or re-dispositions the owed v1.6 audits. WR-01 (headless-only canonical tests) stays accepted until native authority is granted. Earlier debt keeps its triggers in [DEBT-VERIFICATION.md](research/v1.4-scope/DEBT-VERIFICATION.md) section 3.
 
 ## Progress
 
@@ -154,5 +284,11 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 | 29. Cell plane decode and composition | 2/2 | Complete    | 2026-12-09 |
 | 30. Original guest and literal oracles | 2/2 | Complete    | 2026-12-09 |
 | 31. Proof and closure | 2/2 | Complete    | 2026-12-09 |
+| 32. Boundary, process brakes and determinism floor | 0/TBD | Not started | - |
+| 33. Visible frame artifact | 0/TBD | Not started | - |
+| 34. Research gate, profile 8 and 4bpp indexed draw | 0/TBD | Not started | - |
+| 35. Sprite-vs-background priority and clipping | 0/TBD | Not started | - |
+| 36. Original guest and independent oracle | 0/TBD | Not started | - |
+| 37. Proof and closure | 0/TBD | Not started | - |
 
-**Coverage:** 19/19 v1.6 requirements satisfied.
+**Coverage:** v1.6 — 19/19 requirements satisfied. v1.7 — 22/22 requirements mapped to phases, 0 unmapped.
