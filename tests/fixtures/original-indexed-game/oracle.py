@@ -276,14 +276,16 @@ def dump_json(value, depth=0):
 
 
 def build_vectors():
-    """Pinned input, the literal rows and the digest of frame 0 (PRINA=1)."""
-    frame = compute_frame(INPUT["priorities"][0])
-    frames = [{
-        "name": "frame0",
-        "prina": INPUT["priorities"][0],
-        "sha256": frame_sha256(frame),
-        "literal_rows": {str(y): frame[y] for y in LITERAL_ROWS},
-    }]
+    """Pinned input, both frame digests and literal rows, the relation and the mutation controls."""
+    frames = []
+    for name, prina in (("frame0", INPUT["priorities"][0]), ("frame1", INPUT["priorities"][1])):
+        frame = compute_frame(prina)
+        frames.append({
+            "name": name,
+            "prina": prina,
+            "sha256": frame_sha256(frame),
+            "literal_rows": {str(y): frame[y] for y in LITERAL_ROWS},
+        })
     return {
         "schema_version": 1,
         "fixture": "original-indexed-game",
@@ -294,6 +296,10 @@ def build_vectors():
                     "bytes": FRAME_BYTES, "pixel_format": CAPTURE_FORMAT},
         "input": INPUT,
         "frames": frames,
+        "relations": {
+            "priority": "frame1 differs from frame0 only at row 0 x=0 and x=3",
+            "equal_pixels": "frame1[y][x] == frame0[y][x] everywhere else",
+        },
         "mutation_control": {
             "pnt": {"path": "pnt.row0[16]", "original": INPUT["pnt"]["row0"][16],
                     "mutated": 0x0101, "expect": "frame0 row 0 x=1 changes 0x001F -> 0x0000"},
@@ -372,6 +378,24 @@ def check_literals():
     require(frame0[0][8] == 0x0000 and frame0[0][319] == 0x0000, "frame0_edges")
     for y in (1, 100, 223):
         require(all(word == 0x0000 for word in frame0[y]), "frame0_empty_row")
+    frame1 = compute_frame(INPUT["priorities"][1])
+    require(frame1[0][0] == 0x0000 and frame1[0][1] == 0x001F and
+            frame1[0][2] == 0x7C00 and frame1[0][3] == 0x03E0, "frame1_row0")
+    require(frame1[0][8] == 0x0000 and frame1[0][319] == 0x0000, "frame1_edges")
+    for y in (1, 100, 223):
+        require(all(word == 0x0000 for word in frame1[y]), "frame1_empty_row")
+
+
+def check_relation():
+    frame0 = compute_frame(INPUT["priorities"][0])
+    frame1 = compute_frame(INPUT["priorities"][1])
+    for y in range(HEIGHT):
+        for x in range(WIDTH):
+            may_differ = y == 0 and (x == 0 or x == 3)
+            if may_differ:
+                require(frame0[y][x] != frame1[y][x], "relation_changed_pixel")
+            else:
+                require(frame0[y][x] == frame1[y][x], "relation_equal_pixel")
 
 
 def check_input():
@@ -454,7 +478,8 @@ def check_capture():
 
 
 def self_check():
-    checks = [("literals", check_literals), ("input", check_input), ("mutation", check_mutation),
+    checks = [("literals", check_literals), ("relation", check_relation),
+              ("input", check_input), ("mutation", check_mutation),
               ("validation", check_validation), ("capture", check_capture)]
     print("TAP version 13")
     print("1.." + str(len(checks)))

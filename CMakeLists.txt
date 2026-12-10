@@ -897,6 +897,19 @@ if(BUILD_TESTING)
         --capture-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/original-indexed-game")
     set_tests_properties(original_indexed_game_contract PROPERTIES TIMEOUT 30)
 
+    # Phase 36 registered oracle self-check (Plan 36-02): the independent indexed/
+    # priority oracle recomputes both guest frames with its own address arithmetic
+    # and the bounded test cross-checks the full capture bytes, the mutation
+    # controls and the stale-vector control. TIMEOUT 30 is the new test bound.
+    add_test(NAME indexed_oracle_self_check COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/indexed_oracle_self_check.py"
+        --oracle "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-indexed-game/oracle.py"
+        --vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-indexed-game/expected-vectors.json"
+        --runner $<TARGET_FILE:original_indexed_game_contract>
+        --fixture "${ORIGINAL_INDEXED_GAME_FIXTURE_DIR}/program.bin"
+        --capture-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/original-indexed-game-oracle")
+    set_tests_properties(indexed_oracle_self_check PROPERTIES TIMEOUT 30)
+
     # Copy-tree tile mutation harness (QUAL-02, Phase 31): tile_plane_contract.c links the library
     # sources, so the harness copies the contract and the six sources into a scratch tree, patches the
     # copy, and requires the owning TAP case to fail. TIMEOUT 90 s is a new test bound finalized from the

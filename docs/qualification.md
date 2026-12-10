@@ -2556,3 +2556,45 @@ Final gate: `./scripts/check.sh --headless` passed the 59-test selection
 (build 1.12 s, CTest 14.20 s), including `original_indexed_game_contract`
 (0.40 s). The evidence is headless and non-canonical; native/AppKit, Saturn
 hardware timing and retail/firmware/disc boot remain unqualified.
+
+### Independent indexed/priority oracle (Plan 36-02)
+
+`tests/fixtures/original-indexed-game/oracle.py` is a standard-library-only
+independent reference for the same scene. It imports only `argparse`,
+`hashlib`, `json`, `pathlib` and `sys`, shares no helper with the core, the C
+contract or the runner, and reads only the files named on its command line. It
+recomputes the PNT cell, 4bpp cell byte offset, `palette*16+dot` CRAM lookup,
+the 8x1 indexed source nibbles, the in-surface test and the per-pixel priority
+comparator with its own address arithmetic; no renderer output supplies an
+expectation. The oracle validates every list shape and integer bound, rejects
+duplicate JSON keys and refuses a malformed input before computing a frame.
+- Frame 0 (`PRINA=1`) and frame 1 (`PRINA=3`) are byte-identical to the two
+  143360-byte captures the guest contract writes through the public C contract.
+  The oracle and the captures agree that the frames differ only at row 0 x=0
+  and x=3; the transparent tile at x=2 falls through to the sprite in both.
+- The `--self-check` TAP mutates one PNT row word (cell 16 `0x0100` ->
+  `0x0101`) and one sprite source row word (`0x1011` -> `0x1111`) and requires
+  each recomputed frame to disagree with the baseline. The registered
+  `indexed_oracle_self_check` repeats both controls and adds a stale-vector
+  control that flips one committed literal row value and requires
+  `check_vectors_file` to report a difference, so a copied or stale expectation
+  fails closed.
+- `tests/fixtures/original-indexed-game/expected-vectors.json` is byte-for-byte
+  reproducible from the oracle's deterministic `vectors_text`; the committed
+  file carries the pinned input, both frame digests and literal rows, the frame
+  relation and both mutation controls.
+- Headless count: 60. `indexed_oracle_self_check` is the 60th test, registered
+  with `TIMEOUT 30`; the count moves deliberately 59 -> 60 for the one new
+  registered test. No product time, size or tick bound is raised. Profiles 1-7
+  behavior and digests are preserved; the oracle is additive and profile-8
+  scoped.
+- Final gates: `./scripts/check.sh --headless` passed the 60-test selection
+  (build 1.09 s, CTest 14.04 s), including `original_indexed_game_contract`
+  (0.41 s) and `indexed_oracle_self_check` (0.67 s). The first
+  `./scripts/check.sh --headless --sanitize` run failed only in the known
+  pre-existing load-sensitive `original_graphics_game_contract` 10 s child
+  (10.09 s); the authorized retry passed all 60 tests (build 1.08 s, CTest
+  33.22 s), including `original_indexed_game_contract` (0.75 s) and
+  `indexed_oracle_self_check` (0.88 s). The evidence is headless and
+  non-canonical; native/AppKit, Saturn hardware timing and retail/firmware/disc
+  boot remain unqualified.

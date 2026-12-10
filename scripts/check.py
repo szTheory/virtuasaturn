@@ -37,7 +37,7 @@ REQUIRED.update({"profile6_contract","cpu_classification_sweep","sh2_decode_orac
           "scu_raster_contract","profile6_interrupt_guest","profile6_mutant_contract",
           "tile_profile_cram_contract","tile_plane_contract","original_tile_game_contract",
           "tile_oracle_self_check","tile_mutant_contract","sprite_profile_contract",
-          "original_indexed_game_contract",
+          "original_indexed_game_contract","indexed_oracle_self_check",
           "determinism_replay","core_determinism_lint","fault_history_contract",
           "launch_guard_self_test","process_brakes_contract","headless_frame_artifact"})
 APPKIT_TESTS=frozenset(("appkit_background_smoke","appkit_audio_smoke"))
@@ -66,6 +66,7 @@ HEADLESS={"headless_interaction_record","lifecycle_headless","headless_diagnosti
     "profile6_interrupt_guest","profile6_mutant_contract","tile_profile_cram_contract",
     "tile_plane_contract","original_tile_game_contract","tile_oracle_self_check",
     "tile_mutant_contract","sprite_profile_contract","original_indexed_game_contract",
+    "indexed_oracle_self_check",
     "determinism_replay",
     "core_determinism_lint","fault_history_contract","launch_guard_self_test",
     "process_brakes_contract","headless_frame_artifact"}
