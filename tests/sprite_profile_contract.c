@@ -796,6 +796,56 @@ static int check_profile7_preserved_frame(void)
     return ok;
 }
 
+/* The profile-8 priority anchor: the sprite and NBG0 are both opaque at (1,0)
+ * and PRISA=2 beats PRINA=1, so the sprite wins; the transparent tile at (0,0)
+ * falls through to the sprite; the tile outside the 8x1 sprite shows at (8,0).
+ * The raw drawing-surface read before the trigger proves the surface holds the
+ * bank word 0x0011, not RGB555. This case passes on the current fixed order and
+ * becomes the end-to-end anchor for the per-pixel comparator. */
+static int check_indexed_priority_sprite_above(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_instance *m = NULL;
+    vs_video_frame_info info;
+    uint8_t raw[2];
+    uint16_t raw_word;
+    int ok = 0;
+
+    begin();
+    write_indexed_tile_tuple();
+    store(CRAM + 2U, 0x001F, W_WORD);      /* CRAM[1] tile red */
+    store(CRAM + 34U, 0x03E0, W_WORD);     /* CRAM[17] sprite green */
+    store(VRAM + 0x2000U, 0x0100, W_WORD); /* char 0x100 dot 1 opaque */
+    store(VRAM + 0x2020U, 0x1000, W_WORD); /* char 0x101 dot 0 opaque */
+    store(VRAM + 0x20U, 0x0100, W_WORD);   /* PNT cell 16: char 0x100 */
+    store(VRAM + 0x22U, 0x0101, W_WORD);   /* PNT cell 17: char 0x101 */
+    write_indexed_sprite_command(0x0010, 0x0000, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, 0x1111, W_WORD);  /* all 8 pixels code 1, bank 1 */
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* trigger composition */
+    nops(4U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    CHECK(advance_to_erased(m, 4000U));
+    CHECK(vs_instance_read_memory(m, UINT32_C(0x05c80000), raw, 2U) == VS_OK);
+    raw_word = (uint16_t)(((uint16_t)raw[0] << 8U) | (uint16_t)raw[1]);
+    CHECK(raw_word == 0x0011); /* raw bank word, not RGB555 */
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U &&
+             frame_word(pixels, 0U, 0U, 0x03E0) && /* transparent tile -> sprite */
+             frame_word(pixels, 1U, 0U, 0x03E0) && /* two opaque: sprite wins */
+             frame_word(pixels, 8U, 0U, 0x001F);   /* tile outside the sprite */
+        for (size_t i = 0; i < FRAME_CAPACITY / 2U && ok; ++i) {
+            const uint16_t word =
+                (uint16_t)(((uint16_t)pixels[i * 2U] << 8U) | pixels[i * 2U + 1U]);
+            ok = (word & 0x8000U) == 0U;
+        }
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
 /* The sprite tuple and CRAM[1]=red for the live-CRAM split. */
 static void build_indexed_live_setup(void)
 {
@@ -1184,6 +1234,7 @@ int main(void)
         {"indexed_spctl_fault", check_indexed_spctl_fault},
         {"tile_marker_leak", check_tile_marker_leak},
         {"profile7_preserved_frame", check_profile7_preserved_frame},
+        {"indexed_priority_sprite_above", check_indexed_priority_sprite_above},
         {"indexed_cram_live", check_indexed_cram_live},
         {"raster_sample_split", check_raster_sample_split},
     };
