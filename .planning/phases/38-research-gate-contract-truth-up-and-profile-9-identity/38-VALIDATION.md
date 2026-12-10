@@ -48,7 +48,7 @@ created: "2026-12-10"
 | 38-03-01 | 03 | 2 | CMD-01 | T-38-07, T-38-08, T-38-10, T-38-11, T-38-12 | Profile 9 enum/name/query append-only; profiles 1-8 preserved; selection and evidence count cascade atomic | unit | `ctest --test-dir build/headless -R '^(command_profile_contract\|profile6_contract\|sprite_profile_contract\|qualification_evidence_contract)$' --output-on-failure` | ❌ W0 | ⬜ pending |
 | 38-03-02 | 03 | 2 | CMD-01, BND-02 | T-38-10 | Profiles 1-7 keep `0x13d34bad`; README, qualification delta and STATE counts match the 62-test gate | unit + doc assertion | build/run `command_profile_contract` plus `python3 -I -c "…count-literals…"` | ✅ | ⬜ pending |
 | 38-04-01 | 04 | 3 | BND-02 | T-38-13 | Header comments name profiles 6-9 where admitted; sprite query stays profile 8 only; comments only | doc assertion | `python3 -I -c "…header-truthup…"` | ✅ | ⬜ pending |
-| 38-04-02 | 04 | 3 | BND-02 | T-38-14, T-38-15 | Qualification `--frame` list matches the CLI; API/graphics docs additive; truth-up assertions guard stale text | unit + doc assertion | `ctest --test-dir build/headless -R '^qualification_evidence_contract$' --output-on-failure && ./scripts/check.sh --headless` | ✅ | ⬜ pending |
+| 38-04-02 | 04 | 3 | BND-02 | T-38-14, T-38-15 | Qualification `--frame` list matches the CLI; API/graphics docs additive; `process_brakes_contract` api-contract rows carry the extended profile ranges; truth-up assertions guard stale text | unit + doc assertion | `ctest --test-dir build/headless -R '^(qualification_evidence_contract\|process_brakes_contract)$' --output-on-failure && ./scripts/check.sh --headless` | ✅ | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 

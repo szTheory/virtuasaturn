@@ -1,8 +1,8 @@
 # Phase 38: Research gate, contract truth-up and profile 9 identity - Pattern Map
 
 **Mapped:** 2026-12-10
-**Files analyzed:** 12 (10 modified, 2 new) + 4 read-only anchors
-**Analogs found:** 12 / 12
+**Files analyzed:** 13 (11 modified, 2 new) + 4 read-only anchors
+**Analogs found:** 13 / 13
 
 Every analog path below is git-tracked source. `git ls-files -- <path>` was checked
 for each file named here; none is a gitignored install/runtime mirror.
@@ -17,6 +17,7 @@ for each file named here; none is a gitignored install/runtime mirror.
 | `tests/command_profile_contract.c` | test (C unit) | request-response + transform (digest) | `tests/sprite_profile_contract.c` | exact |
 | `tests/profile6_contract.c` | test (C unit) | request-response (refusal) | its own `p6_unknown_ids` (`:82-105`) | exact |
 | `tests/qualification_evidence_contract.py` | test (Python static/doc) | transform (text assertions) | its own `HeadlessGate` + `test_phase21_...` (`:864-884`, `:1755-1789`) | exact |
+| `tests/process_brakes_contract.py` | test (Python static/doc) | transform (text assertions) | its own `check_phase_evidence` api-contract assertions (`:62-66`) | exact |
 | `scripts/check.py` | config / harness selection | batch (literal sets) | its own `REQUIRED`/`HEADLESS` (`:21-74`) | exact |
 | `CMakeLists.txt` | build config | event-driven (test registration) | `sprite_profile_contract` block (`:786-793`), `original_graphics_game_contract` (`:478-485`) | exact |
 | `README.md` | doc | static literal | its own line 23 (Phase 34 count pattern) | exact |
