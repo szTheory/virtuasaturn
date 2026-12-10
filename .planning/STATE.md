@@ -4,16 +4,16 @@ milestone: v1.6
 milestone_name: Colour RAM and tile background plane (Phases 28–31) — in progress
 current_phase: 31
 current_phase_name: Proof and closure
-status: planning
+status: executing
 stopped_at: Phase 30 complete, ready to plan Phase 31
-last_updated: "2026-12-10T00:15:00.544Z"
+last_updated: "2026-12-10T01:21:55.105Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 30 complete, transitioned to Phase 31
-state_head: 45f9f611a6ee2bdd4d6b42c650ee345d781af4c0
+state_head: 7129bedde47d20e5ecd85d4ebfc3994b6ea82c72
 progress:
   total_phases: 4
   completed_phases: 3
-  total_plans: 6
+  total_plans: 8
   completed_plans: 6
   percent: 75
 ---
@@ -29,9 +29,9 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [roadmap](ROADMAP.md), [v1.6 
 
 ## Current Position
 
-Phase: 31 — Proof and closure
+Phase: 31 (Proof and closure) — READY TO EXECUTE
 Plan: Not started
-Status: Ready to plan
+Status: Ready to execute
 Last activity: 2026-12-09 — Phase 30 complete, transitioned to Phase 31
 
 
