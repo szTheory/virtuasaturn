@@ -84,6 +84,7 @@
 **Plans**: 2 plans
 **Wave 1**
 - [ ] 40-01-PLAN.md — Profile-9 priority seams plus literal-frame and admission-fault cases
+
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 40-02-PLAN.md — Implemented-in-Phase-40 contract truth-up and model-policy carrier docs
 
