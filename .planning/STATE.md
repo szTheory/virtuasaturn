@@ -65,17 +65,10 @@ None.
 
 ## Performance Metrics
 
-| Plan | Duration | Tasks | Files |
-|------|----------|-------|-------|
-| Phase 39 P01 | 4 | 2 tasks | 4 files |
-| Phase 39 P02 | 9 | 2 tasks | 5 files |
-| Phase 40 P01 | 9 | 3 tasks | 2 files |
+Phase 39: P01 4 min/4 files, P02 9 min/5 files. Phase 40: P01 9 min/2 files.
 
 ## Decisions
 
-- [Phase 38]: BND-01 gate frozen in 38-GATE.md after re-reading all seven cited pages; skip-assign is [S] at p06_10; 0x7FFE0 and the 4096-word cap are model policy; 8bpp and call/return are out with named [U] blockers; guarded by `test_gate_record_facts`.
-- [Phase 38]: P02: `original_graphics_game_contract` 11.39 s isolated / 11.69 s loaded (ctest 51.66 s of 58 s); contention did not reproduce so no `RUN_SERIAL`; an archived-phase fallback restored the sanitizer gate; the same-cycle ordering contract is model policy with [U] cross-device questions.
-- [Phase 38]: P03/P04: profile 9 appended on profile 8 (`direct-load-sh2-command-priority-provisional`, query exact-equality 9); profiles 1-7 keep `0x13d34bad`; profile-6 unknown-id 9->10; headless count 61->62 (README 62); truth-up is comments/docs only with header ranges 6-9/7-9/2-9/3-9 and `--frame` 5|6|7.
-- [Phase 39]: Profile 9 decodes JP next/assign/skip-next/skip-assign at record decode; CMDLINK targets are validated at decode and at the fetch site; the next address is private and consumed by finish_sprite_pixel; profiles 1-8 keep the flat advance and 0x13d34bad
-- [Phase 39]: Plan 39-02: the 4,096-fetched-word cap is the sole enforced list bound; a profile-9 FETCH at the cap raises VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED while profiles 1-8 keep GRAPHICS_LIMIT; no command_records bound; docs state implemented Phase 39 behavior with priority left to Phase 40
-- [Phase 40]: P01: Profile 9 latches SPTYPE at the FBCR=3 trigger and reads the selected PRISA-PRISD field live per pixel; the CMDCOLR 0x180F carrier is model policy (PR bits 15-13, CC 12-11 and low 3-0 refused), and PRISA-PRISD use 0x0707 so reserved bits fault DATA_RANGE at the store
+- [Phases 38-39]: gate frozen (19 rows, all seven pages re-read); profile 9 identity plus JP next/assign/skip-next/skip-assign with decode-time advance and validated `CMDLINK` (alignment, `0x7FFE0`, sequential overflow); faults 23/24; 4,096-word cap sole bound; profiles 1-8 keep `0x13d34bad`; verifications 13/13 and 11/11.
+- [Phase 40]: SPTYPE 0/1 latched at FBCR=3; the selected PRISA-PRISD field is read live per pixel; CMDCOLR `0x180F` is model policy (PR bits 15-13, CC 12-11 and low 3-0 refused); PRISA-PRISD use `0x0707`.
+- [Sanitizer]: `original_graphics_game_contract` 11.39 s isolated / 11.69 s loaded (51.66 s of 58 s); no `RUN_SERIAL`; archived-phase fallback restored the gate.
