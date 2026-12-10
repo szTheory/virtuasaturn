@@ -47,7 +47,7 @@ LOCK_GROUPS={
     "vs_build_tree":frozenset(("installed_consumer","installed_copy_contract","installed_graphics_contract",
         "original_game_contract","appkit_background_smoke","qualification_evidence_contract",
         "installed_audio_contract","profile6_runner_contract","profile6_guest_proof",
-        "profile6_interrupt_guest","profile6_mutant_contract")),
+        "profile6_interrupt_guest","profile6_mutant_contract","tile_mutant_contract")),
     "vs_sh2_tracer":frozenset(("direct_load_assembled","sh2_tracer_fixture_contract","headless_tracer_record")),
     "vs_appkit_process":frozenset(("installed_consumer","appkit_audio_smoke")),
 }
@@ -864,7 +864,7 @@ class HeadlessGate(unittest.TestCase):
         return str(caught.exception)
 
     def test_invariants_on_the_real_sets(self):
-        self.assertEqual(len(HEADLESS),50)
+        self.assertEqual(len(HEADLESS),51)
         self.assertTrue({"sanitizer_halt_contract","appkit_audio_runner_self_test","profile6_runner_contract",
                          "profile6_guest_proof","scu_raster_contract","profile6_interrupt_guest",
                          "profile6_mutant_contract"}<=HEADLESS)

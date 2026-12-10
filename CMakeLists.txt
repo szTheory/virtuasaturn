@@ -841,6 +841,22 @@ if(BUILD_TESTING)
         --capture-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/original-tile-game-oracle")
     set_tests_properties(tile_oracle_self_check PROPERTIES TIMEOUT 30)
 
+    # Copy-tree tile mutation harness (QUAL-02, Phase 31): tile_plane_contract.c links the library
+    # sources, so the harness copies the contract and the six sources into a scratch tree, patches the
+    # copy, and requires the owning TAP case to fail. TIMEOUT 90 s is a new test bound (Task 2 finalizes
+    # it from the measured ladder); no existing bound changes. Registered with no UNIX or TARGET guard.
+    set(VS_TILE_MUTANT_SANITIZER_ARGUMENT "")
+    if(VS_ENABLE_SANITIZERS)
+        set(VS_TILE_MUTANT_SANITIZER_ARGUMENT --sanitize)
+    endif()
+    add_test(NAME tile_mutant_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/tile_mutant_contract.py"
+        --work-dir ${CMAKE_CURRENT_BINARY_DIR}
+        --compiler /usr/bin/cc
+        ${VS_TILE_MUTANT_SANITIZER_ARGUMENT})
+    set_tests_properties(tile_mutant_contract PROPERTIES TIMEOUT 90
+        RESOURCE_LOCK vs_build_tree)
+
     # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report
     # in a test's output fails the test whatever its exit code. Patterns match report lines only, never this text.
     get_directory_property(VS_ALL_TESTS TESTS)

@@ -2190,7 +2190,7 @@ PROF-01/02.
 
 ### Counts and identities
 
-The headless allowlist now has 50 entries and the native set still has 7. The
+The headless allowlist now has 51 entries and the native set still has 7. The
 Phase 28 addition is `tile_profile_cram_contract`: the `REQUIRED`/`HEADLESS`
 name, the `len(HEADLESS)` invariant and the prose count 46 -> 47 landed
 with the test in Plan 28-01, along with the eight white-box
@@ -2206,6 +2206,14 @@ tests in Plans 30-01 and 30-02. The identity accounting now names
 `src/vdp2.c`/`src/vdp2.h` in the installed `source_identities`; the copied
 installed payload (`COPY_MANIFEST`) is unchanged. No time, size, tick-cap,
 timeout or native-set bound was raised.
+
+The Phase 31 addition is `tile_mutant_contract`: the `REQUIRED`/`HEADLESS`
+name, the `len(HEADLESS) == 51` invariant, the `LOCK_GROUPS["vs_build_tree"]`
+member that `check_lock_groups` requires of the registered `RESOURCE_LOCK`, and
+the prose count 50 -> 51 landed with the test in Plan 31-01. The historical
+Phase 28/29/30 phase-by-phase counts remain 46 -> 47 -> 48 -> 50. The new test
+carries its own CTest TIMEOUT; no existing time, size, tick-cap or native-set
+bound changed.
 
 The Phase 30 evidence is headless and non-canonical. GUEST-01 and GUEST-02:
 `original_tile_game_contract` observes an original SH-2 tile guest reaching the
