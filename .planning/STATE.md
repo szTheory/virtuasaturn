@@ -70,7 +70,6 @@ Run `/gsd-discuss-phase 35` or `/gsd-plan-phase 35` to start Phase 35 (sprite-vs
 ## Decisions, Performance Metrics, and Phase History
 
 Archived in [state archive](milestones/state-archive-2026-12.md). Do not rewrite archived evidence.
-
 ## Blockers
 
 None.

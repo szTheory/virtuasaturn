@@ -23,12 +23,12 @@
 
 ### Indexed Sprites
 
-- [ ] **SPR-01**: Profile 8 (`direct-load-sh2-indexed-provisional`) is a public enum/name/query, inherits profile 7, and preserves profiles 1-7 behavior and digests except the deliberate identity/test-literal updates.
-- [ ] **SPR-02**: `CMDPMOD` admits mode 0 (16-colour colour bank, 4bpp) only; other modes fault before publication.
-- [ ] **SPR-03**: `CMDCOLR` supplies a pinned palette bank; the CRAM index is `bank*16+code`; an out-of-range bank or code faults atomically.
-- [ ] **SPR-04**: 4bpp source decodes as 2 pixels/byte, high nibble left; source address and span rules are pinned and one source read per pixel keeps the existing caps meaningful.
-- [ ] **SPR-05**: Code 0 is transparent; end code `0xF` ends a row on its second occurrence; `ECD`/`SPD` combinations are admitted only as pinned; `ECD=0` with `SPD=1` is refused.
-- [ ] **SPR-06**: The profile-8 surface encoding is pinned in the research gate and documented; indexed pixels reach RGB555 through the pinned CRAM lookup, and the public raw-surface contract is profile-8-specific.
+- [x] **SPR-01**: Profile 8 (`direct-load-sh2-indexed-provisional`) is a public enum/name/query, inherits profile 7, and preserves profiles 1-7 behavior and digests except the deliberate identity/test-literal updates.
+- [x] **SPR-02**: `CMDPMOD` admits mode 0 (16-colour colour bank, 4bpp) only; other modes fault before publication.
+- [x] **SPR-03**: `CMDCOLR` supplies a pinned palette bank; the CRAM index is `bank*16+code`; an out-of-range bank or code faults atomically.
+- [x] **SPR-04**: 4bpp source decodes as 2 pixels/byte, high nibble left; source address and span rules are pinned and one source read per pixel keeps the existing caps meaningful.
+- [x] **SPR-05**: Code 0 is transparent; end code `0xF` ends a row on its second occurrence; `ECD`/`SPD` combinations are admitted only as pinned; `ECD=0` with `SPD=1` is refused.
+- [x] **SPR-06**: The profile-8 surface encoding is pinned in the research gate and documented; indexed pixels reach RGB555 through the pinned CRAM lookup, and the public raw-surface contract is profile-8-specific.
 
 ### Priority and Clipping
 
@@ -94,12 +94,12 @@ Which phases cover which requirements. Filled by roadmap creation.
 | BOUND-06 | Phase 32 | Complete |
 | OBS-01 | Phase 33 | Complete |
 | OBS-02 | Phase 33 | Complete |
-| SPR-01 | Phase 34 | Pending |
-| SPR-02 | Phase 34 | Pending |
-| SPR-03 | Phase 34 | Pending |
-| SPR-04 | Phase 34 | Pending |
-| SPR-05 | Phase 34 | Pending |
-| SPR-06 | Phase 34 | Pending |
+| SPR-01 | Phase 34 | Complete |
+| SPR-02 | Phase 34 | Complete |
+| SPR-03 | Phase 34 | Complete |
+| SPR-04 | Phase 34 | Complete |
+| SPR-05 | Phase 34 | Complete |
+| SPR-06 | Phase 34 | Complete |
 | PRI-01 | Phase 35 | Pending |
 | PRI-02 | Phase 35 | Pending |
 | PRI-03 | Phase 35 | Pending |
