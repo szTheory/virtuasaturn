@@ -43,6 +43,7 @@ struct vs_instance {
     uint8_t graphics_frames[2][VIDEO_FRAME_CAPACITY];
     uint32_t graphics_published, graphics_pixel, graphics_display, graphics_background;
     uint32_t graphics_tile_mode;
+    uint32_t graphics_prina;
     uint64_t video_frame_id;
     uint32_t video_frame_availability;
     uint8_t workram[256];
@@ -518,6 +519,7 @@ static void clear_execution_state(vs_instance *instance)
     instance->graphics_published = instance->graphics_pixel = 0;
     instance->graphics_display = instance->graphics_background = 0;
     instance->graphics_tile_mode = 0;
+    instance->graphics_prina = 0;
     instance->video_frame_id = UINT64_C(0);
     instance->video_frame_availability = VIDEO_FRAME_NONE;
     (void)memset(instance->vram, 0, sizeof(instance->vram));
@@ -1379,6 +1381,11 @@ static int graphics_composition_admitted(const vs_instance *m)
     if (tv != 0x8000 ||
         vdp2_register_word(m, 0xe0) != expected_spctl ||
         vdp2_register_word(m, 0xf0) != 2 || vdp2_register_word(m, 0xec) != 0) return 0;
+    /* Profile 8 validates the whole PRINA word at the trigger independently of
+     * the NBG0 tuple: a sprites-only composition (BGON=0) must still refuse a
+     * reserved higher nibble instead of silently masking it to priority 0. */
+    if (is_indexed_profile(m->profile_id) &&
+        vdp2_register_word(m, 0x0f8U) > UINT16_C(7)) return 0;
     /* NBG0 off: sprites remain active and no background source is selected, so
      * an arbitrary CHCTLA must not refuse a sprites-only composition. */
     if (bg == 0U) return 1;
@@ -1459,6 +1466,10 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
             m->graphics_tile_mode = (uint32_t)(is_tile_profile(m->profile_id) &&
                                                vdp2_register_word(m, 0x028U) == 0x0000U);
             m->graphics_display = vdp2_register_word(m, 0) == 0x8000;
+            /* Latch PRINA at the trigger so a mid-composition PRINA write cannot
+             * change the priority of the remaining pixels; the latched word was
+             * validated as 0..7 by graphics_composition_admitted above. */
+            m->graphics_prina = vdp2_register_word(m, 0x0f8U) & UINT16_C(7);
             m->graphics_background = m->graphics_tile_mode ?
                 (uint32_t)(vdp2_register_word(m, 0x020U) & 1U) :
                 (uint32_t)(vdp2_register_word(m, 0x020U) == 0x0101);
@@ -1606,7 +1617,7 @@ static void graphics_step(vs_instance *m)
                  * 3). Effective NBG0 opacity requires the raw opacity AND a
                  * nonzero PRINA, so PRINA=0 makes an opaque tile transparent. */
                 const uint32_t sprite_priority = vdp2_register_word(m, 0x0f0U) & 7U;
-                const uint32_t nbg0_priority = vdp2_register_word(m, 0x0f8U) & 7U;
+                const uint32_t nbg0_priority = m->graphics_prina;
                 const int sprite_opaque = (sprite & UINT16_C(0x000F)) != 0U;
                 uint16_t nbg0_word = 0U;
                 int nbg0_raw_opaque = 0;

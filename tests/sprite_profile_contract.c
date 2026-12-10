@@ -1176,6 +1176,40 @@ static int check_indexed_priority_reserved_prina_fault(void)
     return expect_priority_fault(0x0f8U, 0x0010U); /* reserved PRINA nibble */
 }
 
+/* A sprites-only composition (BGON=0) has no NBG0 tuple, but the profile-8
+ * reserved-PRINA refusal must still apply: a reserved higher nibble faults
+ * GRAPHICS_CONFIGURATION at the trigger instead of being masked to priority 0. */
+static int check_indexed_sprites_only_reserved_prina_fault(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info work;
+    uint8_t frame[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_indexed_sprites_tuple(); /* BGON=0: sprites only */
+    write_indexed_sprite_command(0x0010, 0x0000, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, 0x1111, W_WORD);
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(REG + 0x0f8U, 0x0010U, W_WORD);        /* reserved PRINA nibble */
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* trigger: refused */
+    nops(40U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_stop(m, &r, 64U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+        r.fault_kind == VS_GUEST_FAULT_GRAPHICS_CONFIGURATION &&
+        r.fault_address == UINT32_C(0x05d00002) &&
+        vs_instance_graphics_work_get(m, &work) == VS_OK &&
+        work.job == VS_GRAPHICS_JOB_ERASED) {
+        ok = vs_instance_copy_video_frame(m, frame, FRAME_CAPACITY, &info) == VS_NOT_READY;
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
 /* The fixed literal scene shared by PRINA 0/1/2/3: SCX=128 and BGON=1; tile
  * character 0x100 word 0x1203 makes cell dots 0..3 = 1,2,0,3; PNT cell 16
  * selects it; CRAM[1]=0x0000 (opaque black), CRAM[2]=0x001F (red) and
@@ -1268,6 +1302,48 @@ static int check_indexed_priority_literals(void)
     CHECK(frame_word(pixels, 3U, 0U, 0x03E0));
     CHECK(frame_has_bit15_clear(pixels));
     return 1;
+}
+
+/* A PRINA write after the composition trigger must not change the remaining
+ * pixels: the admitted word is latched at the trigger. This is the PRINA=3
+ * literal row (tile above sprite at x=3), then PRINA=1 is stored mid-
+ * composition. x=3 must stay the tile green, not switch to the sprite blue. */
+static int check_indexed_priority_midcomposition_prina(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    vs_instance *m = NULL;
+    int ok = 0;
+
+    begin();
+    write_indexed_tile_tuple();
+    store(CRAM + 2U, 0x0000, W_WORD);  /* CRAM[1] opaque black */
+    store(CRAM + 4U, 0x001F, W_WORD);  /* CRAM[2] red */
+    store(CRAM + 6U, 0x03E0, W_WORD);  /* CRAM[3] green */
+    store(CRAM + 34U, 0x7C00, W_WORD); /* CRAM[17] blue */
+    store(VRAM + 0x2000U, 0x1203, W_WORD); /* char 0x100 dots 0..3 = 1,2,0,3 */
+    store(VRAM + 0x20U, 0x0100, W_WORD);   /* PNT cell 16 */
+    write_indexed_sprite_command(0x0010, 0x0000, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, 0x1011, W_WORD); /* x=0..3 codes 1,0,1,1 */
+    store(VDP1 + 0x802U, 0x0000, W_WORD); /* x=4..7 transparent */
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(REG + 0x0f8U, 0x0003U, W_WORD);        /* admitted PRINA, latched */
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* trigger composition */
+    store(REG + 0x0f8U, 0x0001U, W_WORD);        /* mid-composition write */
+    nops(4U);
+    CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) {
+        CHECK(info.frame_id == 1U);
+        CHECK(frame_word(pixels, 0U, 0U, 0x0000)); /* tile opaque black above sprite */
+        CHECK(frame_word(pixels, 1U, 0U, 0x001F)); /* transparent sprite: tile red */
+        CHECK(frame_word(pixels, 2U, 0U, 0x7C00)); /* transparent tile: sprite blue */
+        CHECK(frame_word(pixels, 3U, 0U, 0x03E0)); /* latched PRINA=3: tile green */
+        ok = 1;
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
 }
 
 /* A profile-8 sprite with arbitrary signed CMDXA/CMDYA and size, driven through
@@ -1758,7 +1834,10 @@ int main(void)
         {"indexed_priority_bitmap_admission", check_indexed_priority_bitmap_admission},
         {"indexed_priority_prisa_fault", check_indexed_priority_prisa_fault},
         {"indexed_priority_reserved_prina_fault", check_indexed_priority_reserved_prina_fault},
+        {"indexed_sprites_only_reserved_prina_fault",
+         check_indexed_sprites_only_reserved_prina_fault},
         {"indexed_priority_literals", check_indexed_priority_literals},
+        {"indexed_priority_midcomposition_prina", check_indexed_priority_midcomposition_prina},
         {"indexed_clip_negative", check_indexed_clip_negative},
         {"indexed_clip_oversurface", check_indexed_clip_oversurface},
         {"indexed_clip_vertical", check_indexed_clip_vertical},
