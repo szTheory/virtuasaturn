@@ -15,6 +15,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 PHASE = ROOT / ".planning" / "phases" / "32-boundary-process-brakes-and-determinism-floor"
+if not PHASE.is_dir():
+    PHASE = ROOT / ".planning" / "milestones" / "v1.7-phases" / "32-boundary-process-brakes-and-determinism-floor"
 
 
 def check(condition, label):

@@ -2715,3 +2715,29 @@ changed.
 The unobserved boundary is native/AppKit behavior, Saturn hardware timing,
 retail/firmware/disc boot and other hosts and host loads. No claim is made for
 any of them, and the headless evidence above is non-canonical.
+
+## Phase 38 research gate, truth-up and profile-9 delta
+
+### Phase 38 sanitizer load record
+
+The pre-existing `original_graphics_game_contract` sanitizer test was measured
+both in isolation and under the full sanitizer gate on an idle host on
+2026-12-10. The isolated focused run (`ctest --test-dir build/headless-sanitize
+-R '^original_graphics_game_contract$'`) recorded a per-test time of **11.39 s**.
+The full `./scripts/check.sh --headless --sanitize` gate recorded **11.69 s**
+for the same test and a CTest stage of **51.66 s** of the 58 s canonical
+deadline (invocation `589c19d2496f4121aa7d9c82dc4357f2`, 61 tests). The child's
+internal 10 s deadline, the CTest `TIMEOUT 30`, the 58 s canonical deadline and
+the 300 s headless deadline are unchanged. No time, size or tick bound is
+raised.
+
+The known trigger is parallel CTest load: at `CTEST_PARALLEL=4` the sanitizer
+ladder (`indexed_mutant_contract`, `tile_mutant_contract`,
+`profile6_mutant_contract`) can overlap the child and drive it toward its 10 s
+internal deadline. On this run the contention did not reproduce: the test
+passed both isolated and loaded and the aggregate stayed under 58 s, so the
+minimum scheduling isolation was not applied. `CMakeLists.txt` keeps the test
+property as `set_tests_properties(original_graphics_game_contract PROPERTIES
+TIMEOUT 30)` with no `RUN_SERIAL`. If the contention reproduces later, the
+minimum isolation is `RUN_SERIAL TRUE` on this one test, and the aggregate must
+still stay under 58 s.

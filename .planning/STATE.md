@@ -22,10 +22,9 @@ progress:
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md) (updated 2026-12-10), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIREMENTS.md), [MILESTONES.md](MILESTONES.md) and the [prior-state archive](milestones/state-archive-2026-12.md).
+See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIREMENTS.md), [MILESTONES.md](MILESTONES.md) and the [prior-state archive](milestones/state-archive-2026-12.md).
 
-**Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 38 — Research gate, contract truth-up and profile 9 identity
+**Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified. **Current focus:** Phase 38 — Research gate, contract truth-up and profile 9 identity.
 
 ## Current Position
 
@@ -42,16 +41,11 @@ Headless-only. Native/AppKit authority was declined 2026-12-09; `appkit_host.m` 
 
 ## Accumulated Context
 
-- **v1.8 scope approved 2026-12-10:** the VDP1 command record — JP next/assign/skip-next/skip-assign with validated `CMDLINK` targets, plus per-sprite priority (`SPTYPE` types 0/1, PR bits in the sprite data, `PRISA`-`PRISD`), profile 9 built on profile 8. 16 requirements across BND/CMD/PRS/QUAL; five phases 38-42. See [scope synthesis](research/v1.8-scope/SUMMARY.md) and [adversarial review](research/v1.8-scope/ADVERSARIAL.md).
-- **Primary-source correction:** `CMDCOLR` carries no priority field (it is the colour bank); priority is in the sprite data and selects one of eight VDP2 sprite priority registers at `1800F0H`-`1800F6H`. The profile-8 `CMDCOLR` mask is correct as written. Sources: VDP1 `p06_40`; VDP2 `p09_10`, `p09_20`, `p09_21`, `p11_10`.
-- **Research gate (Phase 38):** pin `SPTYPE` types/PR positions, `PRISA`-`PRISD` fields, JP/link semantics and the target rule before any oracle freezes. 8bpp is out (sprite-to-CRAM mapping unobservable); call/return is out (return-target storage unknown).
-- **Budget baseline:** headless gate 61 tests, 300 s deadline; installed copy 221,037 of 262,144 B (1,107 B slack against the 40,000 B guard); tracer builder 51,459 of 65,536 B; `build/` ~2.2 GB. No product bound is raised in v1.8.
-- **Carried residuals:** the full sanitizer gate is load-sensitive on `original_graphics_game_contract` (50.9-53.0 s of 58 s); a contract truth-up is owed (`core.h` profiles 7/8, README 57 vs 61, qualification `--profile` list, `--frame` excludes profile 8); WARNING-1, WR-01 and the P18/P15/P17 residuals stay accepted with triggers.
-- **Process brakes:** this STATE is a short digest; planning prose leaves `covered_digest`; retries use a diagnosis-bounded stop; gate records carry an opaque run ID.
-
-## Next Action
-
-Run `/gsd-discuss-phase 38` or `/gsd-plan-phase 38`.
+- **v1.8 scope approved 2026-12-10:** VDP1 command record (JP next/assign/skip-next/skip-assign, validated `CMDLINK`) plus per-sprite priority (SPTYPE 0/1, PR bits, PRISA-PRISD), profile 9 on profile 8; 16 requirements across BND/CMD/PRS/QUAL, phases 38-42. See [synthesis](research/v1.8-scope/SUMMARY.md) and [adversarial](research/v1.8-scope/ADVERSARIAL.md).
+- **Primary-source correction:** `CMDCOLR` has no priority field; priority is in sprite data selecting one of eight VDP2 registers at `1800F0H`-`1800F6H` (VDP1 `p06_40`; VDP2 `p09_10`, `p09_20`, `p09_21`, `p11_10`).
+- **Research gate (Phase 38):** pin SPTYPE/PR, PRISA-PRISD, JP/link and the target rule before any oracle freezes; 8bpp and call/return are out with named blockers.
+- **Budget baseline:** headless gate 61 tests, 300 s deadline; installed copy 221,037 of 262,144 B; tracer builder 51,459 of 65,536 B; `build/` ~2.2 GB. No product bound is raised in v1.8.
+- **Residuals and brakes:** the sanitizer gate is load-sensitive on `original_graphics_game_contract` (50.9-53.0 s of 58 s); WARNING-1, WR-01 and P18/P15/P17 stay accepted with triggers; STATE is a short digest, retries are diagnosis-bounded, gate records carry an opaque run ID.
 
 ## Session Continuity
 
@@ -63,7 +57,7 @@ Run `/gsd-discuss-phase 38` or `/gsd-plan-phase 38`.
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
-| deferred_items | Unknown `preferences` key in the owner-modified `.planning/config.json` (file preserved unchanged) | acknowledged | 2026-12-09 | v1.4 |
+| deferred_items | Unknown `preferences` key in `.planning/config.json` (preserved unchanged) | acknowledged | 2026-12-09 | v1.4 |
 
 ## Blockers
 
