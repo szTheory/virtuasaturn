@@ -443,8 +443,10 @@ static int check_tuple_refusals(void)
     return 1;
 }
 
-/* Profiles 1-6 refuse the five new offsets exactly as today: a PNCN0 store falls
- * through to DATA_RANGE, never a tile kind (the register window is unchanged). */
+/* Profiles 3-6 (the direct-load family) refuse the PNCN0 offset exactly as
+ * today: a PNCN0 store falls through to DATA_RANGE, never a tile kind (the
+ * register window is unchanged). Profiles 1-2 cannot load this image and are
+ * covered by the query/loader refusal tests. */
 static int check_profiles_refuse_tile_offsets(void)
 {
     static const vs_profile_id profiles[] = {VS_PROFILE_DIRECT_LOAD,

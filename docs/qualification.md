@@ -2296,7 +2296,7 @@ the digest list.
 
 - Mutant ladder: PASS — the baseline, twelve single-literal mutants and the
   compile-failure control ran on both builds. Inside the final gates
-  `tile_mutant_contract` measured 7.50 s plain and 13.65 s sanitized
+  `tile_mutant_contract` measured 8.22 s plain and 14.01 s sanitized
   (standalone 8.86 s / 17.08 s), each under the new test's own 90 s CTest
   TIMEOUT; a mutant that fails to compile is rejected, never counted as a
   pass.
@@ -2305,12 +2305,12 @@ the digest list.
   `### Installed tile branch de-scope` subsection above for the payloads, the
   8,472 B image and the QUAL-03 disposition.
 - Headless gate: PASS — `./scripts/check.sh --headless` on the frozen HEAD
-  ran 51 registered tests (7 not run by name) with CTest 14.23 s inside the
-  unchanged 300 s deadline and 15.70 s total wall; record
+  ran 51 registered tests (7 not run by name) with CTest 16.36 s inside the
+  unchanged 300 s deadline; record
   `build/headless/headless-evidence.json`.
 - Sanitizer gate: PASS — `./scripts/check.sh --headless --sanitize` on the
   frozen HEAD ran the same 51 registered tests (7 not run by name) with CTest
-  30.37 s inside the unchanged 300 s deadline and 31.92 s total wall; record
+  32.14 s inside the unchanged 300 s deadline; record
   `build/headless-sanitize/headless-evidence.json`.
 - Preservation: `git status --porcelain` was empty at the frozen HEAD and
   after the docs-only record commit; no tracked file changed between the gate
@@ -2345,5 +2345,23 @@ count ladder is 46 -> 47 -> 48 -> 50 -> 51: Phase 28 adds
 `tile_oracle_self_check` (48 -> 50), and Phase 31 adds `tile_mutant_contract`
 (50 -> 51). The `REQUIRED`/`HEADLESS` name, the `len(HEADLESS) == 51`
 invariant and the `LOCK_GROUPS["vs_build_tree"]` member landed with the test in
-Plan 31-01; the copied installed payload (`COPY_MANIFEST`) is unchanged. No
-time, size, tick-cap, timeout or native-set bound was raised.
+Plan 31-01; the copied installed payload (`COPY_MANIFEST`) is unchanged. The
+`tests/tile_mutant_contract.py` identity-list entry and the `docs/qualification.md`
+count paragraph are updated together. No time, size, tick-cap, timeout or
+native-set bound was raised.
+
+### Residuals
+
+- `tile_mutant_contract` is in `REQUIRED`, so a canonical `--native` selection
+  would run it against an AppKit-ON tree, where its harness refuses
+  (`cache_not_headless`). This is the same accepted canonical-route residual as
+  `profile6_mutant_contract`; native authority remains declined, so only the
+  headless routes are claimed.
+- The ladder's PNT decode mutants cover the palette low nibble, H-flip and
+  character bits; the V-flip decode (`>> 11`) is owned by the render-flip
+  mutants rather than a separate PNT-decode mutant. No surviving mutant was
+  observed, but this is a narrower owning-case attribution than the other
+  fields.
+- The `--graphics-public-only` timing probe is not persisted to a record; the
+  de-scope decision rests on the copied-payload measurement and the unchanged
+  headroom guard.

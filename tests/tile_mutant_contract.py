@@ -318,7 +318,7 @@ def main() -> int:
                 if not owning_case_failed(stdout, stderr, owning):
                     raise ContractFailure(name + ":wrong_assertion")
 
-        print("tile_mutant_contract: PASS baseline, 12 mutants and compile-failure control")
+        print(f"tile_mutant_contract: PASS baseline, {len(MUTANTS)} mutants and compile-failure control")
         return 0
     except (ContractFailure, OSError, UnicodeError, ValueError) as error:
         code = str(error) if isinstance(error, ContractFailure) else type(error).__name__
