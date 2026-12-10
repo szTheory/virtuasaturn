@@ -30,6 +30,7 @@ CACHE_BYTE_LIMIT = 4 * 1024 * 1024
 COMPILE_FLAGS = ["-std=c17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror"]
 COMPILE_TIMEOUT = 60.0
 RUN_TIMEOUT = 30.0
+OUTPUT_LIMIT = 1024 * 1024
 
 CONTRACT = "tests/sprite_profile_contract.c"
 COPY_SOURCES = (
@@ -223,24 +224,35 @@ def check_headless_cache(directory: Path) -> None:
 
 
 def run(argv: list[str], timeout: float) -> tuple[int, bytes, bytes]:
-    try:
-        child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                 stderr=subprocess.PIPE, env=environment(), shell=False,
-                                 start_new_session=True)
-    except OSError as error:
-        raise ContractFailure("child_start_failed") from error
-    try:
-        stdout, stderr = child.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired as error:
+    """Run a child with output redirected to temp files, then read it back bounded.
+
+    The child cannot fill harness memory: it writes to files rather than pipes,
+    and at most OUTPUT_LIMIT + 1 bytes are read from each stream. A combined
+    total above OUTPUT_LIMIT is rejected as child_output_limit.
+    """
+    with tempfile.TemporaryFile() as out_file, tempfile.TemporaryFile() as err_file:
         try:
-            os.killpg(child.pid, signal.SIGKILL)
-        except OSError:
-            child.kill()
-        child.communicate()
-        raise ContractFailure("child_timeout") from error
-    if len(stdout) + len(stderr) > 1024 * 1024:
+            child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out_file,
+                                     stderr=err_file, env=environment(), shell=False,
+                                     start_new_session=True)
+        except OSError as error:
+            raise ContractFailure("child_start_failed") from error
+        try:
+            returncode = child.wait(timeout=timeout)
+        except subprocess.TimeoutExpired as error:
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except OSError:
+                child.kill()
+            child.wait()
+            raise ContractFailure("child_timeout") from error
+        out_file.seek(0)
+        err_file.seek(0)
+        stdout = out_file.read(OUTPUT_LIMIT + 1)
+        stderr = err_file.read(OUTPUT_LIMIT + 1)
+    if len(stdout) + len(stderr) > OUTPUT_LIMIT:
         raise ContractFailure("child_output_limit")
-    return child.returncode, stdout, stderr
+    return returncode, stdout, stderr
 
 
 def make_copy_tree(scratch: Path) -> None:
