@@ -4,16 +4,16 @@ milestone: v1.8
 milestone_name: VDP1 command record and per-sprite priority
 current_phase: 39
 current_phase_name: Command-list control
-status: planning
+status: executing
 stopped_at: Phase 38 complete, ready to plan Phase 39
-last_updated: "2026-12-10T18:55:37.703Z"
+last_updated: "2026-12-10T19:54:03.145Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 38 complete, transitioned to Phase 39
-state_head: 5872434afdd867caaa46ae60a18ea083eeac78be
+state_head: 6f7061df516027610eb7cfc7407be31825a84979
 progress:
   total_phases: 5
   completed_phases: 1
-  total_plans: 4
+  total_plans: 6
   completed_plans: 4
   percent: 20
 ---
@@ -28,9 +28,9 @@ See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIR
 
 ## Current Position
 
-Phase: 39 — Command-list control
+Phase: 39 (Command-list control) — READY TO EXECUTE
 Plan: Not started
-Status: Ready to plan
+Status: Ready to execute
 Last activity: 2026-12-10 — Phase 38 complete, transitioned to Phase 39
 
 Progress: [██░░░░░░░░] 20%

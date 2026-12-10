@@ -64,7 +64,6 @@
   4. The 4,096-fetched-word cap is the sole enforced list bound and is documented as model policy; the record counter remains reported work info, not an independent bound.
   5. Profiles 1-8 keep the flat single-list END behavior and their preservation digests.
 **Plans**: 2 plans
-
 **Wave 1**
 - [ ] 39-01-PLAN.md — Decode-time JP next/assign/skip-next/skip-assign with validated `CMDLINK` targets, the two appended fault kinds, and the fetch-site bounds guard
 
