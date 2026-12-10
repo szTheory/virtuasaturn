@@ -44,6 +44,7 @@ struct vs_instance {
     uint32_t graphics_published, graphics_pixel, graphics_display, graphics_background;
     uint32_t graphics_tile_mode;
     uint32_t graphics_prina;
+    uint32_t graphics_sptype;
     uint64_t video_frame_id;
     uint32_t video_frame_availability;
     uint8_t workram[256];
@@ -532,6 +533,7 @@ static void clear_execution_state(vs_instance *instance)
     instance->graphics_display = instance->graphics_background = 0;
     instance->graphics_tile_mode = 0;
     instance->graphics_prina = 0;
+    instance->graphics_sptype = 0;
     instance->video_frame_id = UINT64_C(0);
     instance->video_frame_availability = VIDEO_FRAME_NONE;
     (void)memset(instance->vram, 0, sizeof(instance->vram));
@@ -1283,6 +1285,14 @@ static int vdp2_register_offset(uint32_t address, size_t size, size_t *out_offse
 
 static int vdp2_register_write_mask(const vs_instance *m, size_t offset, uint16_t *out_mask)
 {
+    /* Profile 9 admits the two 3-bit fields (bits 2-0 and 10-8) of the four
+     * sprite-priority registers; a reserved bit faults at the store. Profiles
+     * 1-8 keep profile 8's PRISA=0x7777 admission and its PRISB-PRISD refusal. */
+    if (is_command_profile(m->profile_id) &&
+        (offset == 0xf0U || offset == 0xf2U || offset == 0xf4U || offset == 0xf6U)) {
+        *out_mask = UINT16_C(0x0707);
+        return 1;
+    }
     if (is_graphics_profile(m->profile_id)) {
         if (offset == 0xe0) {*out_mask=0x073f; return 1;}
         if (offset == 0xec) {*out_mask=0xffff; return 1;}
@@ -1449,13 +1459,21 @@ static int graphics_composition_admitted(const vs_instance *m)
     const uint16_t bg = vdp2_register_word(m, 0x20);
     const uint16_t chctla = vdp2_register_word(m, 0x028U);
     /* Profile 8 draws indexed sprites, so it pins the all-palette 16-bit/dot
-     * sprite tuple SPCTL=0x0000; profiles 1-7 keep the RGB tuple 0x0020. */
+     * sprite tuple SPCTL=0x0000; profiles 1-7 keep the RGB tuple 0x0020.
+     * Profile 9 admits SPTYPE 0 (0x0000) and SPTYPE 1 (0x0001); types 2-F are
+     * refused here, before the FBCR=3 trigger can publish a pixel. */
     const uint16_t expected_spctl = is_indexed_profile(m->profile_id) ?
         UINT16_C(0x0000) : UINT16_C(0x0020);
+    const uint16_t spctl = vdp2_register_word(m, 0xe0);
+    const int spctl_ok = is_command_profile(m->profile_id) ?
+        (spctl <= UINT16_C(0x0001)) : (spctl == expected_spctl);
+    /* Profile 9 reads its per-sprite priority from PRISA-PRISD, so it must not
+     * pin PRISA to the profile-8 value 2. */
+    const int prisa_ok = is_command_profile(m->profile_id) ?
+        1 : (vdp2_register_word(m, 0xf0) == 2);
     if (tv == 0) return 1;
-    if (tv != 0x8000 ||
-        vdp2_register_word(m, 0xe0) != expected_spctl ||
-        vdp2_register_word(m, 0xf0) != 2 || vdp2_register_word(m, 0xec) != 0) return 0;
+    if (tv != 0x8000 || !spctl_ok || !prisa_ok ||
+        vdp2_register_word(m, 0xec) != 0) return 0;
     /* Profile 8 validates the whole PRINA word at the trigger independently of
      * the NBG0 tuple: a sprites-only composition (BGON=0) must still refuse a
      * reserved higher nibble instead of silently masking it to priority 0. */
@@ -1546,6 +1564,11 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
              * change the priority of the remaining pixels; the latched word was
              * validated as 0..7 by graphics_composition_admitted above. */
             m->graphics_prina = vdp2_register_word(m, 0x0f8U) & UINT16_C(7);
+            /* Profile 9 latches SPTYPE with the rest of the admitted frame state
+             * so a mid-composition SPCTL write cannot change the PR bit width
+             * under the pre-render. */
+            if (is_command_profile(m->profile_id))
+                m->graphics_sptype = vdp2_register_word(m, 0x0e0U) & UINT16_C(0x0f);
             m->graphics_background = m->graphics_tile_mode ?
                 (uint32_t)(vdp2_register_word(m, 0x020U) & 1U) :
                 (uint32_t)(vdp2_register_word(m, 0x020U) == 0x0101);
@@ -1719,7 +1742,24 @@ static void graphics_step(vs_instance *m)
                  * and an equal priority gives the sprite the tie (34-GATE item
                  * 3). Effective NBG0 opacity requires the raw opacity AND a
                  * nonzero PRINA, so PRINA=0 makes an opaque tile transparent. */
-                const uint32_t sprite_priority = vdp2_register_word(m, 0x0f0U) & 7U;
+                uint32_t sprite_priority;
+                if (is_command_profile(m->profile_id)) {
+                    /* Profile 9 reads PR2-PR0 from the raw surface word, per the
+                     * latched SPTYPE. Type 0 carries PR1-PR0 in bits 15-14 (PR2
+                     * reads 0); type 1 carries PR2-PR0 in bits 15-13. PR2-PR0
+                     * select one of the two 3-bit fields in PRISA-PRISD
+                     * (38-GATE rows 1-5). The field is read live, matching
+                     * profile 8's live PRISA read. */
+                    const uint32_t pr = (m->graphics_sptype == 0U) ?
+                        (((uint32_t)sprite >> 14U) & UINT32_C(0x3)) :
+                        (((uint32_t)sprite >> 13U) & UINT32_C(0x7));
+                    const size_t pr_offset = 0x0f0U + (size_t)(pr >> 1U) * 2U;
+                    const uint32_t pr_shift = (pr & 1U) ? 8U : 0U;
+                    sprite_priority =
+                        ((uint32_t)vdp2_register_word(m, pr_offset) >> pr_shift) & 7U;
+                } else {
+                    sprite_priority = vdp2_register_word(m, 0x0f0U) & 7U;
+                }
                 const uint32_t nbg0_priority = m->graphics_prina;
                 const int sprite_opaque = (sprite & UINT16_C(0x000F)) != 0U;
                 uint16_t nbg0_word = 0U;
@@ -1822,11 +1862,15 @@ static void graphics_step(vs_instance *m)
             w->job=VS_GRAPHICS_JOB_DRAWN; return;
         }
         if (indexed) {
-            /* Mode 0 (16-colour colour bank) with ECD 0/1 and SPD 0; CMDCOLR's
-             * PR bits 15-14, CC bits 13-11 and low 4 bits must be zero, leaving
-             * the 7-bit palette (bits 10-4). CMDSRCA is 0x20-aligned. */
+            /* Mode 0 (16-colour colour bank) with ECD 0/1 and SPD 0, leaving the
+             * 7-bit palette (bits 10-4). Profile 8 requires PR bits 15-14, CC
+             * bits 13-11 and low 4 bits zero. Profile 9 admits PR bits 15-13 as
+             * its model-policy priority carrier while still refusing CC bits
+             * 12-11 and low bits 3-0. */
+            const uint16_t cmdcolr_mask = is_command_profile(m->profile_id) ?
+                UINT16_C(0x180F) : UINT16_C(0xF80F);
             if ((c[2] & UINT16_C(0xFF7F)) != 0 ||
-                (c[3] & UINT16_C(0xF80F)) != 0 ||
+                (c[3] & cmdcolr_mask) != 0 ||
                 (c[4] & 3U) != 0 || (c[5] & 0xC000U) != 0) goto command_fault;
         } else if (c[2] != 0x0028 || (c[5]&0xc000U)) {
             goto command_fault;

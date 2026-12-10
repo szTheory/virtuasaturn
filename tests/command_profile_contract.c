@@ -62,6 +62,154 @@ static void sprite9(unsigned record,uint16_t cmdctrl,uint16_t cmdlink,uint16_t s
     put(a+8,source,1);put(a+10,size,1);put(a+12,0,1);put(a+14,0,1);
 }
 
+/* Literal-frame harness for profile-9 per-sprite priority. The guest stores the
+ * profile-8 tile tuple with a profile-9 SPCTL and PRISA-PRISD, one or two 8x1
+ * indexed sprites, the tile character and PNT, the source nibbles and an 8x2
+ * erase span, then drives FETCH/ERASE and the FBCR=3 trigger. The test observes
+ * only the published frame through the public API. */
+#define FRAME_CAPACITY ((size_t)320U * (size_t)224U * 2U)
+#define REG UINT32_C(0x05f80000)
+#define VRAM UINT32_C(0x05e00000)
+#define CRAM UINT32_C(0x25f00000)
+#define VDP1 UINT32_C(0x05c00000)
+
+static int frame_word(const uint8_t *pixels, size_t x, size_t y, uint16_t expected)
+{
+    const size_t offset = y * 640U + x * 2U;
+    return pixels[offset] == (uint8_t)(expected >> 8U) && pixels[offset + 1U] == (uint8_t)expected;
+}
+
+/* Bounded busy-wait: R2 counts down from count, looping while R2 >= R3 (0). */
+static void bounded_wait(unsigned count)
+{
+    imm(2,count);
+    imm(3,0);
+    op(0x72ff); /* ADD #-1,R2 */
+    op(0x3230); /* CMP/GE R3,R2 */
+    op(0x8bfc); /* BF back to the ADD */
+}
+
+/* The profile-9 tile tuple: the profile-8 tile tuple with a profile-9 SPCTL and
+ * the four priority registers written through the 0x0707 admission mask. */
+static void write_priority_tile_tuple(uint16_t spctl, uint16_t prina,
+                                      uint16_t prisa, uint16_t prisb,
+                                      uint16_t prisc, uint16_t prisd)
+{
+    put(REG + 0x000U, 0x8000, 1); /* TVMD: display on */
+    put(REG + 0x00eU, 0x0000, 1); /* RAMCTL: mode 0 */
+    put(REG + 0x010U, 0x04ef, 1); /* CYCA0L: cell-mode cycle tuple */
+    put(REG + 0x012U, 0xffff, 1); /* CYCA0U */
+    put(REG + 0x018U, 0xffff, 1); /* CYCB0L */
+    put(REG + 0x01aU, 0xffff, 1); /* CYCB0U */
+    put(REG + 0x020U, 0x0001, 1); /* BGON: N0ON */
+    put(REG + 0x028U, 0x0000, 1); /* CHCTLA: 16-colour cell */
+    put(REG + 0x030U, 0x8000, 1); /* PNCN0: one word */
+    put(REG + 0x03aU, 0x0000, 1); /* PLSZ: 1x1 page */
+    put(REG + 0x03cU, 0x0000, 1); /* MPOFN */
+    put(REG + 0x040U, 0x0000, 1); /* MPABN0 */
+    put(REG + 0x042U, 0x0000, 1); /* MPCDN0 */
+    put(REG + 0x070U, 128, 1);    /* SCXIN0: screen x=0 -> cell 16 */
+    put(REG + 0x074U, 0, 1);      /* SCYIN0 */
+    put(REG + 0x078U, 0x0001, 1); /* ZMXIN0 */
+    put(REG + 0x07aU, 0x0000, 1); /* ZMXDN0 */
+    put(REG + 0x07cU, 0x0001, 1); /* ZMYIN0 */
+    put(REG + 0x07eU, 0x0000, 1); /* ZMYDN0 */
+    put(REG + 0x0e4U, 0x0000, 1); /* CRAOFA */
+    put(REG + 0x0f8U, prina, 1);  /* PRINA */
+    put(REG + 0x0e0U, spctl, 1);  /* SPCTL: SPTYPE 0/1 */
+    put(REG + 0x0f0U, prisa, 1);  /* PRISA */
+    put(REG + 0x0f2U, prisb, 1);  /* PRISB */
+    put(REG + 0x0f4U, prisc, 1);  /* PRISC */
+    put(REG + 0x0f6U, prisd, 1);  /* PRISD */
+    put(REG + 0x0ecU, 0x0000, 1); /* CCCTL */
+}
+
+/* One 8x1 indexed sprite record: jump next, CMDCOLR carries the PR bits and
+ * palette, source 0x0100 and size 8x1. */
+static void priority_sprite(unsigned record, uint16_t cmdcolr, uint16_t x, uint16_t y)
+{
+    const uint32_t a = VDP1 + record * 32U;
+    put(a + 0x00U, 0x0000, 1); /* CMDCTRL: jump next */
+    put(a + 0x02U, 0x0000, 1); /* CMDLINK: ignored */
+    put(a + 0x04U, 0x0000, 1); /* CMDPMOD: mode 0 */
+    put(a + 0x06U, cmdcolr, 1); /* CMDCOLR: palette + PR bits */
+    put(a + 0x08U, 0x0100, 1); /* CMDSRCA */
+    put(a + 0x0aU, 0x0101, 1); /* CMDSIZE: 8x1 */
+    put(a + 0x0cU, x, 1);      /* CMDXA */
+    put(a + 0x0eU, y, 1);      /* CMDYA */
+}
+
+static int run_to_frame(vs_instance *m, uint8_t *pixels, vs_video_frame_info *info)
+{
+    vs_advance_result r;
+    for (unsigned call = 0; call < 64U; ++call) {
+        if (vs_instance_advance(m, 4096, &r) != VS_OK) return 0;
+        if (r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT) return 0;
+        if (vs_instance_copy_video_frame(m, pixels, FRAME_CAPACITY, info) == VS_OK) return 1;
+    }
+    return 0;
+}
+
+/* One literal-frame scene: the tuple, the opaque tile (char 0x100 at row 0 and
+ * row 1 so screen (0,0) and (0,1) are opaque), the sprites, the source nibbles,
+ * the END record and an 8x2 erase span. */
+static int run_priority_scene(uint16_t spctl, uint16_t prina,
+                              uint16_t prisa, uint16_t prisb,
+                              uint16_t prisc, uint16_t prisd,
+                              unsigned sprites, const uint16_t *cmdcolr,
+                              const uint16_t *x, const uint16_t *y,
+                              uint8_t *pixels, vs_video_frame_info *info)
+{
+    vs_instance *m = NULL;
+    int ok = 0;
+
+    gp = 0;
+    write_priority_tile_tuple(spctl, prina, prisa, prisb, prisc, prisd);
+    put(CRAM + 2U, 0x03E0, 1);    /* CRAM[1]: tile colour */
+    put(CRAM + 34U, 0x7C1F, 1);   /* CRAM[17]: sprite colour */
+    put(VRAM + 0x2000U, 0x1111, 1); /* char 0x100 row 0: opaque */
+    put(VRAM + 0x2004U, 0x1111, 1); /* char 0x100 row 1: opaque */
+    put(VRAM + 0x20U, 0x0100, 1);   /* PNT cell 16 -> char 0x100 */
+    for (unsigned i = 0; i < sprites; ++i)
+        priority_sprite(i, cmdcolr[i], x[i], y[i]);
+    put(VDP1 + 0x800U, 0x1111, 1); /* source nibbles: code 1, 8 pixels */
+    put(VDP1 + 0x802U, 0x1111, 1);
+    put(VDP1 + sprites * 32U, 0x8000, 1); /* END record, zero payload */
+    put(UINT32_C(0x05d00006), 0x0000, 1); /* EWDR: pinned 0 */
+    put(UINT32_C(0x05d00008), 0x0000, 1); /* erase left/top */
+    put(UINT32_C(0x05d0000a), 0x0201, 1); /* erase right: 8x2 */
+    put(UINT32_C(0x05d00004), 0x0001, 1); /* FETCH */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0002, 1); /* ERASE */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0003, 1); /* trigger composition */
+    op(0x001b);                            /* SLEEP */
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, guest, gp, BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, info)) ok = 1;
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* One SPTYPE-1 sprite carrying PR index 1 in CMDCOLR 0x2010 selects the PRISA
+ * high field (2) and publishes above NBG0 at (0,0); the opaque tile at (0,1)
+ * publishes below the sprite. */
+static int check_priority_tracer(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t cmdcolr[1] = {0x2010};
+    static const uint16_t x[1] = {0};
+    static const uint16_t y[1] = {0};
+    vs_video_frame_info info;
+
+    CHECK(run_priority_scene(0x0001, 1, 0x0200, 0, 0, 0, 1, cmdcolr, x, y,
+                             pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* sprite above NBG0 */
+    CHECK(frame_word(pixels, 0U, 1U, 0x03E0)); /* tile below the sprite */
+    return 1;
+}
+
 
 /* Every pinned field, the unavailable mask, and the required-pointer/profile
  * refusal precedence with caller storage preserved. */
@@ -583,6 +731,7 @@ int main(void)
         {"list_exhausted", check_list_exhausted},
         {"non_fetch_cap", check_non_fetch_cap},
         {"profile8_cap_preservation", check_profile8_cap_preservation},
+        {"priority_tracer", check_priority_tracer},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
