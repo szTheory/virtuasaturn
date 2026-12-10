@@ -41,12 +41,14 @@ created: "2026-12-10"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 38-01-01 | 01 | 1 | BND-01 | — | Gate record labels every fact `[S]/[O]/[I]/[U]`; no unlabelled unknown | doc assertion | `grep -E '^\\| .*\\| \\[(S/O/I/U)\\]' .planning/phases/38-*/38-GATE.md` | ❌ W0 | ⬜ pending |
-| 38-02-01 | 02 | 1 | CMD-01 | — | Profile 9 enum/name/query append-only; profiles 1-8 preserved | unit | `ctest --test-dir build/headless -R '^(command_profile_contract|profile6_contract|sprite_profile_contract)$' --output-on-failure` | ❌ W0 | ⬜ pending |
-| 38-02-02 | 02 | 1 | CMD-01 | — | Headless count literal matches the registered set | unit | `ctest --test-dir build/headless -R '^qualification_evidence_contract$' --output-on-failure` | ✅ | ⬜ pending |
-| 38-03-01 | 03 | 2 | BND-02 | — | Truth-up is docs/comments only; no behavior change | unit | `./scripts/check.sh --headless` | ✅ | ⬜ pending |
-| 38-04-01 | 04 | 2 | BND-03 | — | Sanitizer trigger measured; no bound raised; isolation only if reproducible | measurement | `./scripts/check.sh --headless --sanitize` | ✅ | ⬜ pending |
-| 38-05-01 | 05 | 2 | BND-04 | — | Same-cycle ordering contract is docs-only | doc assertion | `grep -n 'same-cycle\\|model policy' docs/qualification.md` | ✅ | ⬜ pending |
+| 38-01-01 | 01 | 1 | BND-01 | T-38-01 | Gate record labels every fact `[S]/[O]/[I]/[U]`; policy bounds marked model policy; 8bpp and call/return out with named blockers | doc assertion (inline Python) | `python3 -I -c "…38-GATE.md token set…"` | ❌ W0 | ⬜ pending |
+| 38-01-02 | 01 | 1 | BND-01 | T-38-03 | Token-level assertion fails if a fact, label, citation or blocker disappears | unit | `ctest --test-dir build/headless -R '^qualification_evidence_contract$' --output-on-failure` | ❌ W0 | ⬜ pending |
+| 38-02-01 | 02 | 1 | BND-03 | T-38-04 | Load sensitivity measured; no time/size/tick bound raised; isolation only if reproducible | measurement + read-only assertion | `python3 -I -c "…sanitizer-record…"` (after `./scripts/check.sh --headless --sanitize`) | ✅ | ⬜ pending |
+| 38-02-02 | 02 | 1 | BND-04 | T-38-06 | Same-cycle ordering contract is docs-only model policy with `[U]` cross-device questions | doc assertion | `python3 -I -c "…ordering-record…"` | ✅ | ⬜ pending |
+| 38-03-01 | 03 | 2 | CMD-01 | T-38-07, T-38-08, T-38-10, T-38-11, T-38-12 | Profile 9 enum/name/query append-only; profiles 1-8 preserved; selection and evidence count cascade atomic | unit | `ctest --test-dir build/headless -R '^(command_profile_contract\|profile6_contract\|sprite_profile_contract\|qualification_evidence_contract)$' --output-on-failure` | ❌ W0 | ⬜ pending |
+| 38-03-02 | 03 | 2 | CMD-01, BND-02 | T-38-10 | Profiles 1-7 keep `0x13d34bad`; README, qualification delta and STATE counts match the 62-test gate | unit + doc assertion | build/run `command_profile_contract` plus `python3 -I -c "…count-literals…"` | ✅ | ⬜ pending |
+| 38-04-01 | 04 | 3 | BND-02 | T-38-13 | Header comments name profiles 6-9 where admitted; sprite query stays profile 8 only; comments only | doc assertion | `python3 -I -c "…header-truthup…"` | ✅ | ⬜ pending |
+| 38-04-02 | 04 | 3 | BND-02 | T-38-14, T-38-15 | Qualification `--frame` list matches the CLI; API/graphics docs additive; truth-up assertions guard stale text | unit + doc assertion | `ctest --test-dir build/headless -R '^qualification_evidence_contract$' --output-on-failure && ./scripts/check.sh --headless` | ✅ | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
