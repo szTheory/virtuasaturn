@@ -2,6 +2,7 @@
 
 ## Completed local engineering milestones
 
+- **v1.6 Colour RAM and tile background plane** — Phases 28–31, complete 2026-12-09 (headless-only; installed tile branch de-scoped on a measured headroom shortfall). [Archive](milestones/v1.6-ROADMAP.md) · [Requirements](milestones/v1.6-REQUIREMENTS.md) · [Audit](milestones/v1.6-MILESTONE-AUDIT.md)
 - **v1.5 Interrupts and synthetic raster** — Phases 24–27, complete 2026-12-09 (headless-only; profile 6's provisional feature condition resolved). [Archive](milestones/v1.5-ROADMAP.md) · [Requirements](milestones/v1.5-REQUIREMENTS.md) · [Audit](milestones/v1.5-MILESTONE-AUDIT.md)
 - **v1.4 SH-2 instruction set** — Phases 19–23, complete 2026-12-09 (headless-only qualification; the owner declined native authority). [Archive](milestones/v1.4-ROADMAP.md) · [Requirements](milestones/v1.4-REQUIREMENTS.md) · [Audit](milestones/v1.4-MILESTONE-AUDIT.md)
 - **v1.3 Guest-driven SCSP audio** — Phases 15–18, complete 2026-11-25 (closed with recorded tech debt). [Archive](milestones/v1.3-ROADMAP.md) · [Audit](milestones/v1.3-MILESTONE-AUDIT.md)
@@ -13,14 +14,17 @@ Broader goals remain in [PROJECT.md](PROJECT.md); existing authority and qualifi
 
 ## Phases
 
-### 🚧 v1.6 Colour RAM and tile background plane (Phases 28–31) — in progress
+<details>
+<summary>✅ v1.6 Colour RAM and tile background plane (Phases 28–31) — complete 2026-12-09</summary>
 
-**Milestone goal:** Add colour RAM and a 16-colour cell-mode NBG0 background plane beneath the existing RGB sprites, headless, with literal-table oracles, and advance scroll once per VBlank-IN through the v1.5 interrupt path. Profiles 1–6 keep their behavior; profile 7 is the new one-way capability profile. Per-dot priority is deferred to v1.7.
+- [x] Phase 28: Boundary, research gate and CRAM seam (2/2 plans) — completed 2026-12-09
+- [x] Phase 29: Cell plane decode and composition (2/2 plans) — completed 2026-12-09
+- [x] Phase 30: Original guest and literal oracles (2/2 plans) — completed 2026-12-09
+- [x] Phase 31: Proof and closure (2/2 plans) — completed 2026-12-09
 
-- [x] **Phase 28: Boundary, research gate and CRAM seam** - Profile 7, the cited-or-labelled register/cycle contract, the typed colour-RAM window and the v1.5 debt disposition (completed 2026-12-09)
-- [x] **Phase 29: Cell plane decode and composition** - Admitted cell tuple, 4bpp decode, palette/transparency, scroll/wrap, composition under sprites and atomic last-good publication (completed 2026-12-09)
-- [x] **Phase 30: Original guest and literal oracles** - Original assembly guest with VBlank-paced scroll and an independent Python cell-plane oracle with a mutating self-check (completed 2026-12-09)
-- [x] **Phase 31: Proof and closure** - Copy-tree mutant ladder, conditional installed tile branch, preservation digests and final headless/sanitizer qualification (completed 2026-12-09)
+Full phase detail: [archive](milestones/v1.6-ROADMAP.md). The 19 requirements are archived in [v1.6-REQUIREMENTS.md](milestones/v1.6-REQUIREMENTS.md); all were satisfied. The milestone audit records `tech_debt` with no critical gap. Evidence is headless and non-canonical; native/AppKit, Saturn hardware timing and retail boot remain unobserved.
+
+</details>
 
 <details>
 <summary>✅ v1.5 Interrupts and synthetic raster (Phases 24–27) — complete 2026-12-09</summary>
@@ -127,7 +131,7 @@ Plans:
 
 ## Rolling priorities
 
-Researched recommendations, not commitments; each milestone is rescoped per the [scoping protocol](wiki/milestone-scoping-protocol.md) and needs owner approval. v1.6 scope was owner-approved 2026-12-09; its roadmap is approved separately. Ratings are 1-5: **V** value, **H** headless verifiability, **R** risk (5 highest). Full detail: [v1.6 scope synthesis](research/v1.6-scope/SUMMARY.md) and [horizons](research/v1.6-scope/ROADMAP-HORIZONS.md).
+Researched recommendations, not commitments; each milestone is rescoped per the [scoping protocol](wiki/milestone-scoping-protocol.md) and needs owner approval. v1.6 is complete (2026-12-09); the next candidate is v1.7 (indexed-colour sprites and per-dot priority), pending a new-milestone scoping pass. Ratings are 1-5: **V** value, **H** headless verifiability, **R** risk (5 highest). Full detail: [v1.6 scope synthesis](research/v1.6-scope/SUMMARY.md) and [horizons](research/v1.6-scope/ROADMAP-HORIZONS.md).
 
 | Horizon | Milestone idea | Goal | V/H/R | Change trigger |
 |---|---|---|---|---|
@@ -140,7 +144,7 @@ Researched recommendations, not commitments; each milestone is rescoped per the 
 | **Mid** | Host breadth and performance baseline | Second local platform; named correct-workload baseline | 3/3/3 | Owner provides a second host; canonical bound pressure |
 | **Long / owner-gated** | Guest-visible CD block and backup memory; retail boot and compatibility; hardware timing qualification; LibFuturo adoption; license/visibility/publication/release; paid services/hosted CI | Requires authority the project does not have | n/a | Owner supplies authority, hardware, files or budget |
 
-**Accepted debt:** WARNING-1 (non-UNIX SH-2 proof registration) stays open with its trigger; WARNING-2 (installed interrupt validator negative control) closes in Phase 28; WR-01 (headless-only canonical tests) stays accepted until native authority is granted. Earlier debt keeps its triggers in [DEBT-VERIFICATION.md](research/v1.4-scope/DEBT-VERIFICATION.md) section 3.
+**Accepted debt:** WARNING-2 (installed interrupt validator negative control) closed in Phase 28; WARNING-1 (non-UNIX SH-2 proof registration) stays open with its trigger. v1.6 adds: no Nyquist or security audit ran for Phases 28–31; the full sanitizer gate is load-sensitive on the pre-existing `original_graphics_game_contract`; `tile_mutant_contract`/`profile6_mutant_contract` refuse a canonical AppKit-ON cache; and the out-of-range `GRAPHICS_RANGE`/flip/non-zero-SCY/wrap edges are seam-only. WR-01 (headless-only canonical tests) stays accepted until native authority is granted. Earlier debt keeps its triggers in [DEBT-VERIFICATION.md](research/v1.4-scope/DEBT-VERIFICATION.md) section 3.
 
 ## Progress
 

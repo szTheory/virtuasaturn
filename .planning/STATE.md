@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.6
 milestone_name: Colour RAM and tile background plane (Phases 28–31) — in progress
-current_phase: 31
-status: completed
+status: Awaiting next milestone
 stopped_at: Phase 31 complete — all phases complete
-last_updated: "2026-12-10T02:10:38.176Z"
+last_updated: "2026-12-10T02:22:35.510Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 31 complete
-state_head: 24565a4fb6cba3538159d4d3bfe86d45ac4f02cf
+last_activity_desc: Milestone v1.6 completed and archived
+state_head: b868c8237c2e85d2b5004b12dc6d7cabbb125b51
 progress:
   total_phases: 4
   completed_phases: 4
   total_plans: 8
   completed_plans: 8
   percent: 100
+current_phase: 31
 ---
 
 # Project State
@@ -28,11 +28,10 @@ See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [roadmap](ROADMAP.md), [v1.6 
 
 ## Current Position
 
-Phase: 31
-Plan: Not started
-Status: All phases complete
-Last activity: 2026-12-09 — Phase 31 complete
-
+Phase: Milestone v1.6 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-09 — Milestone v1.6 completed and archived
 
 ## Boundaries
 

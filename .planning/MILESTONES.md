@@ -1,5 +1,19 @@
 # Milestones: VirtuaSaturn
 
+## v1.6 Colour RAM and tile background plane (Shipped: 2026-12-09)
+
+**Phases completed:** 4 phases, 8 plans, 21 tasks
+
+**Key accomplishments:**
+- Profile-7 tile tuple admission, a pure 4bpp cell / one-word PNT / 320x224 render in src/vdp2.c, and one literal RGB555 pixel composed under zero sprites in the public frame.
+- PNT flip, 512x512 wrap, tile-under-sprite composition and atomic last-good publication are proven with literal pixels, and the profile-7 render bit is cleared with the tile tuple recorded.
+- Original SH-2 tile guest composes the literal 320x224 tile frame and a VBlank-IN handler moves it one literal dot left between two public-API frames
+- An independent Python cell-plane oracle recomputes the literal tile frames with its own address arithmetic, a mutation self-check falsifies stale expectations, and both Phase 30 tests register at 50 headless
+- A copy-tree mutant ladder proves all eight named profile-7 tile rules are falsifiable by one-line source mutants, with a compile-failure control and the test registered as the 51st headless check.
+- The installed tile branch is de-scoped on measured payload, and the final headless and sanitizer gates pass on a recorded frozen source with the Phase 31 qualification delta, preservation digests and the 51-test count.
+
+---
+
 ## v1.5 Interrupts and synthetic raster (Shipped: 2026-12-09)
 
 **Phases completed:** 4 phases, 13 plans, 32 tasks

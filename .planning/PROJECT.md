@@ -4,7 +4,9 @@
 
 VirtuaSaturn is a Sega Saturn emulator project with a portable C17 deterministic machine, explicit host boundary and evidence-backed named software profiles. The graphics profile executes bounded guest-driven normal RGB sprites, erase/draw/display ownership and atomic VDP1/NBG0 composition. Separate original diagnostic and playable guests establish public memory/state/full-frame behavior and input-driven ending/replay. Installed/relocated Release consumers and Prohibited/windowless production AppKit timer/view observations pass native and sanitizer qualification on the named macOS arm64 environment. Synthetic time and software capture do not establish Saturn hardware timing, retail boot, audio, physical input/scanout or broad compatibility. Market differentiation and LibFuturo fit remain candidates for future evidence, not established product claims.
 
-## Current Milestone: v1.6 Colour RAM and tile background plane
+## Completed Engineering Milestone: v1.6 Colour RAM and tile background plane
+
+**Completed:** 2026-12-09 (headless-only; audit `tech_debt`, no critical gap). Phases 28–31; 19/19 requirements satisfied. See [milestone audit](v1.6-MILESTONE-AUDIT.md) and [qualification](../docs/qualification.md).
 
 **Goal:** Add colour RAM and a 16-colour cell-mode NBG0 background plane beneath the existing RGB sprites, headless, with literal-table oracles, and advance scroll once per VBlank-IN through the v1.5 interrupt path.
 
@@ -83,6 +85,8 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 ### Validated
 
+- ✓ Colour RAM (2048 x 16-bit, mode-0 mirror, CC/B/G/R, palette*16+dot) and a 16-colour cell-mode NBG0 plane beneath RGB sprites at PRINA=1/PRISA=2, with integer scroll/wrap, flips, atomic publication and last-good retention; profile 7 (`direct-load-sh2-tile-provisional`) is public and profiles 1–6 are preserved — v1.6 (CRAM-01..03, TILE-01..05, COMP-01/02, PROF-01/02, DEBT-01). An original assembly guest with VBlank-paced scroll, an independent Python oracle with a mutating self-check, and a 12-mutant copy-tree ladder prove the rules headlessly; the installed tile branch is explicitly de-scoped on a measured 32,635 B headroom shortfall. Native/AppKit, Saturn hardware timing and retail boot remain unobserved.
+
 - ✓ Installed/relocated diagnostic and graphics-play consumers, background Prohibited/windowless production bitmap/timer observations, exact current native/sanitizer evidence and bounded rejection controls — Phase 14.
 
 - ✓ Bounded VDP1/NBG0 composition with atomic completed RGB555 output, last-good retention and a separate source-built original graphics guest with fixed-schedule interaction/win/replay and independent full-frame evidence — Phase 13; installed/background-native qualification passed in Phase 14.
@@ -128,7 +132,7 @@ Run Saturn software faithfully through one deterministic machine whose behavior 
 
 ### Active
 
-v1.6 requirements are defined in [REQUIREMENTS.md](REQUIREMENTS.md) (CRAM, TILE, COMP, PROF, GUEST, QUAL and DEBT categories). v1.5's 16 requirements are validated and [archived](milestones/v1.5-REQUIREMENTS.md).
+v1.6's 19 requirements are validated and [archived](milestones/v1.6-REQUIREMENTS.md). The next milestone's requirements are defined by `/gsd-new-milestone`; the rolling near-term candidate is indexed-colour sprites and per-dot priority (v1.7) per [rolling priorities](wiki/rolling-priorities.md).
 
 ### Future Direction
 
@@ -192,6 +196,18 @@ The dated LibFuturo review describes an experimental C source API with no Saturn
 
 ## Current State
 
+v1.6 is complete as local headless engineering work. Phases 28–31 are verified;
+CRAM-01..03, TILE-01..05, COMP-01/02, PROF-01/02, GUEST-01/02, QUAL-01..04 and
+DEBT-01 are satisfied. Profile 7 renders a 16-colour cell NBG0 plane beneath
+RGB sprites with the pinned 04EF/FFFF contract, an original assembly guest with
+VBlank-paced scroll, an independent Python oracle, and a 12-mutant ladder; the
+headless allowlist is 51 tests and the installed tile branch is de-scoped on a
+measured 32,635 B headroom shortfall. The milestone audit records `tech_debt`:
+no Nyquist or security audit ran, the full sanitizer gate is load-sensitive on
+a pre-existing test, and the canonical `--native` route remains declined. All
+evidence is headless and non-canonical; native/AppKit, Saturn hardware timing,
+retail boot and other hosts remain unobserved.
+
 v1.4 is complete as local headless engineering work. Phases 19–23 are verified;
 RUN-01, RUN-02, PRF-01, PRF-02, QUAL-01 and QUAL-02 join CPU-01/02, ORC-01..04,
 ISA-01..06 and EXC-01..04. Phase 23 proves the bounded developer runner, the
@@ -211,4 +227,4 @@ The canonical C17 machine remains separate from host clocks/files/input mapping/
 At phase transitions, move verified requirements to Validated with evidence; move invalidated requirements to Out of Scope with reasons; add new requirements and decisions; update this description if reality changes. At milestone boundaries, review every section, core value, deferred scope, roadmap, lessons and current evidence. GSD milestone numbers are separate from software versions.
 
 ---
-*Last updated: 2026-12-09 after the v1.6 scope approval*
+*Last updated: 2026-12-09 after the v1.6 milestone*
