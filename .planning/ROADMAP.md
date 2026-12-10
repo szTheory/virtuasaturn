@@ -42,9 +42,14 @@
   4. The `original_graphics_game_contract` sanitizer load sensitivity is measured and isolated, or recorded with an exact trigger; no time, size or tick bound is raised.
   5. The same-cycle ordering contract and the open timing questions are recorded as documentation only, with no behavior change.
 **Plans**: 4 plans
+**Wave 1**
 - [ ] 38-01-PLAN.md — Freeze the BND-01 command-record and priority facts in `38-GATE.md` with labels, citations and an automated assertion
 - [ ] 38-02-PLAN.md — Measure the sanitizer load sensitivity and record the docs-only same-cycle ordering contract
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 38-03-PLAN.md — Land profile 9 as an append-only enum, name and query with the registered contract test and count cascade
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 38-04-PLAN.md — Land the comments/docs contract truth-up with no behavior change and add truth-up assertions
 
 ### Phase 39: Command-list control
