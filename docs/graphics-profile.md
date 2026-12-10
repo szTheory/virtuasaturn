@@ -334,6 +334,31 @@ raw marker is set and the NBG0 priority is nonzero, and it masks the internal
 bit-15 marker before publication. Profiles 1-7 keep the fixed
 sprite-over-background order and their published frames.
 
+`PRINA` admits 0-7 for profile 8: the whole word is compared at the composition
+trigger, so a reserved higher nibble such as `0x0010` passes the register write
+mask but is refused with `GRAPHICS_CONFIGURATION` and publishes no frame.
+`PRISA` stays fixed at 2; any other value faults the same way. The profile-7
+tile tuple keeps its exact `PRINA=1` expectation, and the
+`vs_vdp2_tile_profile_get` `priority_under_sprites` field remains the
+profile-7 default-tuple description; profile 8 uses the live per-pixel
+comparator instead.
+
+Four literal frames at identical coordinates pin the order with sprite priority
+2, an opaque-black NBG0 cell at x=0, a transparent cell at x=2 and sprite codes
+1,0,1,1:
+
+| `PRINA` | x=0 | x=1 | x=2 | x=3 | Rule |
+|---|---|---|---|---|---|
+| 0 | blue | 0x0000 | blue | blue | NBG0 transparent; the transparent sprite code over the opaque tile publishes 0x0000 |
+| 1 | blue | red | blue | blue | sprite above NBG0 |
+| 2 | blue | red | blue | blue | tie; the sprite wins |
+| 3 | 0x0000 | red | blue | green | NBG0 above; opaque black wins at x=0 and the transparent tile falls through at x=2 |
+
+Every published word has bit 15 clear. The same admission covers the inherited
+bitmap tuple: `PRINA=0` makes the always-opaque bitmap NBG0 transparent, so the
+sprite wins, and `PRINA=7` beats sprite priority 2, so the bitmap pixel wins.
+The four rows and the bitmap case are executable in `sprite_profile_contract`.
+
 ### Profile-8 call sites
 
 Profile 8 is the one-way public profile `direct-load-sh2-indexed-provisional`,
