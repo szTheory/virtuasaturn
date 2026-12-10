@@ -41,6 +41,8 @@ def main():
     gate = (ROOT / "scripts" / "check.py").read_text()
     check("invocation_id" in gate, "gate records an opaque invocation_id")
     check("commit_sha" in gate, "gate records commit_sha")
+    check("source_dirty" in gate, "gate marks a dirty tracked source tree")
+    check('"git","-C",str(ROOT)' in gate, "gate resolves git identity from ROOT")
     check("VS_CHECK_RUN_ID" in gate, "gate passes VS_CHECK_RUN_ID to the headless children")
 
     autonomy = (ROOT / ".planning" / "AUTONOMY.md").read_text()

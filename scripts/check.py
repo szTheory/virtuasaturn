@@ -372,11 +372,19 @@ def main():
         junit.unlink(missing_ok=True) # No stale report may count as this invocation.
         invocation=uuid.uuid4().hex
         report["invocation_id"]=invocation
-        # One bounded identity call: the gate record names the exact source commit.
-        commit=collect(["git","rev-parse","HEAD"],deadline=5)
+        # One bounded identity call: the gate record names the exact source commit
+        # and whether tracked source differed from it at build time. Resolve from
+        # ROOT so invoking the script from elsewhere still records the repository.
+        commit=collect(["git","-C",str(ROOT),"rev-parse","HEAD"],deadline=5)
         require(commit["reaped"] and not commit["timed_out"] and not commit["error"] and
                 commit["return_code"]==0,"commit_sha")
         report["commit_sha"]=commit["stdout"].decode("ascii").strip()
+        dirty=collect(["git","-C",str(ROOT),"status","--porcelain","--untracked-files=no"],deadline=5)
+        require(dirty["reaped"] and not dirty["timed_out"] and not dirty["error"] and
+                dirty["return_code"]==0,"source_status")
+        status_bytes=dirty["stdout"]
+        report["source_dirty"]=bool(status_bytes.strip())
+        report["source_status_sha256"]=hashlib.sha256(status_bytes).hexdigest()
         if headless:
             # The registry must hold exactly the classified tests, and the one -R argument that lists
             # the selection is the one that runs it (D-06).
