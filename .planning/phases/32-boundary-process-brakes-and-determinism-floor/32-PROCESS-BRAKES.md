@@ -40,7 +40,53 @@ before close. The phase-window figure is noted separately for visibility only.
 
 ## Build-tree prune
 
-Recorded in Task 2 of this plan; see the before/after measurement below.
+`build/` is gitignored; the prune removed only ignored top-level directories, after
+confirming each was a direct child of `build/` and not a symlink. No tracked file,
+`.git`, `.planning`, `docs`, `src` or `tests` path was touched, and `git status
+--porcelain` was empty afterwards.
+
+Keep-set (unchanged): `build/headless`, `build/headless-sanitize`,
+`build/research-sh2-gcc` (the pinned SH compiler) and `build/research-sh2-toolchain`
+(the SH binutils tree).
+
+- Before: `build/` was **2.5G** (`du -sh`).
+- After: `build/` is **2.2G** (`du -sh`).
+
+Removed top-level directories (measured before removal, `du -sh`):
+
+| Directory | Size |
+|---|---|
+| `scratch-mut` | 4.0K |
+| `phase19-recover-control.dSYM` | 24K |
+| `phase23-qualification` | 64K |
+| `phase19-ctest-scratch` | 84K |
+| `phase20-skip-scratch` | 88K |
+| `scratch-tile` | 160K |
+| `phase20-oracle-direct` | 224K |
+| `phase20-direct` | 412K |
+| `phase20-pre-final-security-fixes` | 440K |
+| `ci-core-check` | 848K |
+| `no-build-type` | 1.7M |
+| `ci-core-san` | 2.2M |
+| `phase20-oracle` | 3.0M |
+| `phase20-baseline-tree` | 3.3M |
+| `phase20-oracle-work` | 6.1M |
+| `phase20-kernels` | 6.5M |
+| `graphics-headless` | 8.0M |
+| `background-preflight` | 10M |
+| `gate-builder` | 20M |
+| `audio-headless` | 22M |
+| `gate-headless` | 22M |
+| `gate-sanitize` | 22M |
+| `native` | 31M |
+| `audio-headless-san` | 35M |
+| `phase20-move` | 35M |
+| `sanitize` | 48M |
+| `phase20-baseline` | 59M |
+
+The removed directories total about **337 MB** by the per-directory measurements;
+`du -sh build` rounds the 2.5G -> 2.2G drop. Rebuilding any removed tree costs time
+but loses no tracked source, evidence or toolchain.
 
 ## Retries and gate identity
 
