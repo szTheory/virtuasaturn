@@ -402,13 +402,13 @@ declares the fields.
 | A3 | `PRISA`-`PRISD` mask `0x0707` is preferred over `0x7777` so reserved bits fault at the store. | Standard Stack, Code Example 3 | If reserved bits should be admitted-and-ignored, use `0x7777`; no composition difference. |
 | A4 | The literal-frame test should reuse the profile-8 tile tuple (marked tile opacity) rather than the bitmap tuple. | Validation Architecture | Both are viable; the bitmap tuple is simpler but raw-opaque. The assertion pattern is the same. |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Should profile 9 refuse a nonzero CC bit at CMDCOLR?**
    - What we know: CMDCOLR's high bits become the surface word; type-0 CC is bits 13-11
      and type-1 CC is bits 12-11. CC is out of scope.
    - What's unclear: whether a type-0 bit-13 (CC2) value should fault or be ignored.
-   - Recommendation: use the union mask `0x180F` (admit 15-13, refuse 12-11), and ignore
+   - Recommendation (resolved, adopted): use the union mask `0x180F` (admit 15-13, refuse 12-11), and ignore
      a type-0 bit-13 value. Record it as model policy; do not add a per-pixel fault.
 
 2. **Should `SPTYPE` be latched at the draw trigger or the composition trigger?**
@@ -416,7 +416,7 @@ declares the fields.
      happens after ERASE at FBCR=3. The context says "latched at the trigger".
    - What's unclear: whether a draw-time SPTYPE read is needed for a type-specific
      CMDCOLR mask.
-   - Recommendation: no draw-time read; use the type-agnostic union mask and latch
+   - Recommendation (resolved, adopted): no draw-time read; use the type-agnostic union mask and latch
      SPTYPE at FBCR=3. This matches the context and keeps the surface word independent
      of mid-frame SPTYPE changes.
 
@@ -424,7 +424,7 @@ declares the fields.
    - What we know: the profile-8 priority test uses the tile tuple with a marked
      opacity; the bitmap tuple is raw-opaque.
    - What's unclear: no correctness difference; only test code size.
-   - Recommendation: reuse the tile tuple (`write_indexed_tile_tuple` pattern) for
+   - Recommendation (resolved, adopted): reuse the tile tuple (`write_indexed_tile_tuple` pattern) for
      consistency with `sprite_profile_contract.c`; it also exercises the tile path for
      profile 9.
 
