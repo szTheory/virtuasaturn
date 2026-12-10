@@ -24,7 +24,7 @@ current_phase: 31
 See [PROJECT.md](PROJECT.md) (updated 2026-12-09), [roadmap](ROADMAP.md), [v1.6 requirements](REQUIREMENTS.md) and [milestone records](MILESTONES.md).
 
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified.
-**Current focus:** Phase 29 — Cell plane decode and composition
+**Current focus:** Planning the next milestone (v1.6 complete)
 
 ## Current Position
 
