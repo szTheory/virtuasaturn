@@ -191,6 +191,92 @@ static int run_priority_scene(uint16_t spctl, uint16_t prina,
     return ok;
 }
 
+/* One frame places sprite A (PR index 3 -> PRISB high field 3) above NBG0 and
+ * sprite B (PR index 1 -> PRISA high field 1) below it. */
+static int check_priority_above_below_same_frame(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t cmdcolr[2] = {0x6010, 0x2010};
+    static const uint16_t x[2] = {0, 0};
+    static const uint16_t y[2] = {0, 1};
+    vs_video_frame_info info;
+
+    CHECK(run_priority_scene(0x0001, 2, 0x0100, 0x0300, 0, 0, 2, cmdcolr, x, y,
+                             pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* sprite A above NBG0 */
+    CHECK(frame_word(pixels, 0U, 1U, 0x03E0)); /* sprite B below NBG0 */
+    return 1;
+}
+
+/* An equal 3-bit priority gives the sprite the tie. */
+static int check_priority_tie_sprite(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t cmdcolr[1] = {0x4010};
+    static const uint16_t x[1] = {0};
+    static const uint16_t y[1] = {0};
+    vs_video_frame_info info;
+
+    CHECK(run_priority_scene(0x0001, 2, 0, 0x0002, 0, 0, 1, cmdcolr, x, y,
+                             pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* sprite wins the tie */
+    return 1;
+}
+
+/* Priority 0 is transparent even when the sprite is opaque. */
+static int check_priority_zero_transparent(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t cmdcolr[1] = {0x0010};
+    static const uint16_t x[1] = {0};
+    static const uint16_t y[1] = {0};
+    vs_video_frame_info info;
+
+    CHECK(run_priority_scene(0x0001, 1, 0x0000, 0, 0, 0, 1, cmdcolr, x, y,
+                             pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x03E0)); /* NBG0 shows through */
+    return 1;
+}
+
+/* SPTYPE 0 reads PR1-PR0 from bits 15-14 and ignores bit 13: CMDCOLR 0xE010
+ * selects PR index 3 (PRISB high field 3), not index 7. */
+static int check_priority_type0_extraction(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t cmdcolr[1] = {0xE010};
+    static const uint16_t x[1] = {0};
+    static const uint16_t y[1] = {0};
+    vs_video_frame_info info;
+
+    CHECK(run_priority_scene(0x0000, 1, 0, 0x0300, 0, 0, 1, cmdcolr, x, y,
+                             pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* PR index 3 wins */
+    return 1;
+}
+
+/* SPTYPE 1 reads PR2-PR0 from bits 15-13: the same CMDCOLR 0xE010 selects PR
+ * index 7 (PRISD high field 0, transparent). A wrong type-0 extraction would
+ * select PR index 3 and publish the sprite instead. */
+static int check_priority_type1_same_word_differs(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t cmdcolr[1] = {0xE010};
+    static const uint16_t x[1] = {0};
+    static const uint16_t y[1] = {0};
+    vs_video_frame_info info;
+
+    CHECK(run_priority_scene(0x0001, 1, 0, 0x0300, 0, 0x0000, 1, cmdcolr, x, y,
+                             pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x03E0)); /* PR index 7 is transparent */
+    return 1;
+}
+
+
 /* One SPTYPE-1 sprite carrying PR index 1 in CMDCOLR 0x2010 selects the PRISA
  * high field (2) and publishes above NBG0 at (0,0); the opaque tile at (0,1)
  * publishes below the sprite. */
@@ -732,6 +818,11 @@ int main(void)
         {"non_fetch_cap", check_non_fetch_cap},
         {"profile8_cap_preservation", check_profile8_cap_preservation},
         {"priority_tracer", check_priority_tracer},
+        {"priority_above_below_same_frame", check_priority_above_below_same_frame},
+        {"priority_tie_sprite", check_priority_tie_sprite},
+        {"priority_zero_transparent", check_priority_zero_transparent},
+        {"priority_type0_extraction", check_priority_type0_extraction},
+        {"priority_type1_same_word_differs", check_priority_type1_same_word_differs},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
