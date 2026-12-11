@@ -194,8 +194,11 @@ def check_notes(path):
     prefix = "SHA-256 (tarball): "
     digest = None
     for line in text.splitlines():
-        if line.startswith(prefix):
-            digest = line[len(prefix):].strip()
+        candidate = line.strip()
+        if candidate.startswith(("- ", "* ")):
+            candidate = candidate[2:].lstrip()
+        if candidate.startswith(prefix):
+            digest = candidate[len(prefix):].strip()
             break
     require(digest is not None, "notes_digest_missing")
     require(len(digest) == 64 and all(c in HEX for c in digest),
@@ -319,6 +322,11 @@ def self_test():
             path.write_text(limits, encoding="utf-8")
 
         notes = root / "notes.md"
+        notes.write_text("SHA-256 (tarball): %s\n" % ("a" * 64), encoding="utf-8")
+        check_notes(notes)
+        notes.write_text("- SHA-256 (tarball): %s\n" % ("b" * 64),
+                         encoding="utf-8")
+        check_notes(notes)
         notes.write_text("SHA-256 (tarball): %s\n" % ("a" * 64), encoding="utf-8")
 
         members = fixture_members()
