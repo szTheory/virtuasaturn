@@ -21,7 +21,7 @@
 
 - [ ] **REL-01**: RetroArch and Steam Deck install/launch instructions cover native and Flatpak core directories, the `.info` file, and an ES-DE-compatible launch path; a fresh Deck installs the tarball and runs the bundled `demo.vsimg` with sound and controls.
 - [ ] **REL-02**: The first public release (`v0.1.0`) carries the `.so`, `.info`, LICENSE/NOTICE, `SHA256SUMS` and honest limits (no retail disc/BIOS/firmware; profile-5 graphics; synthetic time; no save states), and is published on the existing public repository after a clean public-history audit.
-- [ ] **REL-03**: The end-of-milestone release cadence is recorded and repeatable: a release script/checklist builds the artifact, writes checksums and notes, tags, and publishes; later milestones publish incremental cores.
+- [x] **REL-03**: The end-of-milestone release cadence is recorded and repeatable: a release script/checklist builds the artifact, writes checksums and notes, tags, and publishes; later milestones publish incremental cores.
 
 ## Future Requirements (deferred)
 
@@ -58,7 +58,7 @@
 | LIB-07 | Phase 45 | Complete |
 | REL-01 | Phase 46 | Pending |
 | REL-02 | Phase 46 | Pending |
-| REL-03 | Phase 46 | Pending |
+| REL-03 | Phase 46 | Complete |
 
 **Coverage:**
 - v1.9 requirements: 11 total
