@@ -60,7 +60,7 @@ created: "2026-12-11"
 - [ ] Extend `tests/libretro_smoke.c` with the demo load, run, compare, duplication, reset and fault assertions.
 - [ ] Add `tests/fixtures/audio-four-cell-game/demo.vsimg` with a SHA-256 provenance check (recommended), or add a Docker toolchain builder stage.
 - [ ] Update `CMakeLists.txt` to pass the fixture path and raise the smoke timeout.
-- [ ] Update `Dockerfile.libretro` so the fixture is available in the image.
+- [ ] No `Dockerfile.libretro` change: the committed fixture is already inside the build context via `COPY . .`.
 - [ ] Update `docs/libretro-core.md` for Phase 44 behavior and limits.
 - [ ] No new test framework: CTest and the existing Docker recipe cover it.
 
