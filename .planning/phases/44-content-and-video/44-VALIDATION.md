@@ -1,10 +1,11 @@
 ---
 phase: "44"
 slug: "content-and-video"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-11"
+validated: "2026-12-11"
 ---
 
 # Phase 44 — Validation Strategy
@@ -41,15 +42,11 @@ created: "2026-12-11"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 44-01-T1 | 01 | 1 | LIB-03 | T-44-01 | Valid `.vsimg` creates/loads a profile-5 instance and renders the demo | integration (Docker smoke) | `ctest --test-dir build-libretro -R '^libretro_smoke$'` | ❌ W0 | ⬜ pending |
-| 44-01-T2 | 01 | 1 | LIB-03 | T-44-01 | 65,537-byte, odd, non-`.vsimg`, empty and NULL inputs rejected with a message and no crash | unit (smoke) | same | ❌ W0 | ⬜ pending |
-| 44-01-T3 | 01 | 1 | LIB-03 | T-44-01 | 65,536-byte boundary accepted; a 2-byte zero image faults without crashing | unit (smoke) | same | ❌ W0 | ⬜ pending |
-| 44-02-T1 | 02 | 2 | LIB-04 | T-44-02 | Each `retro_run` advances 269,312 ticks in <=4,096 chunks and drains the FIFO | integration (smoke + reference instance) | same | ❌ W0 | ⬜ pending |
-| 44-02-T2 | 02 | 2 | LIB-04 | T-44-02 | One `retro_video_refresh` per run at 320x224 pitch 640 | unit (smoke) | same | ❌ W0 | ⬜ pending |
-| 44-02-T3 | 02 | 2 | LIB-04 | T-44-02 | RGB555_BE -> RGB565 is pixel-exact vs an independent reference | integration (smoke) | same | ❌ W0 | ⬜ pending |
-| 44-02-T4 | 02 | 2 | LIB-04 | T-44-02 | No-new-composition runs duplicate the previous frame; before the first the frame is black | unit (smoke) | same | ❌ W0 | ⬜ pending |
-| 44-02-T5 | 02 | 2 | LIB-04 | T-44-02 | Reset reloads the image and restarts the demo | unit (smoke) | same | ❌ W0 | ⬜ pending |
-| 44-02-T6 | 02 | 2 | LIB-04 | T-44-02 | A guest fault stops advancing, keeps the last frame and reports once | unit (smoke) | same | ❌ W0 | ⬜ pending |
+| 44-01-T1 | 01 | 1 | LIB-03, LIB-04 | T-44-01, T-44-02 | End-to-end load/advance/convert/present; independent pixel reference; first-non-black scan | integration (Docker smoke) | `docker buildx build ... -t virtuasaturn-libretro:44-01a .` | ✅ | ✅ green |
+| 44-01-T2 | 01 | 1 | LIB-03 | T-44-01 | Admission and pixel-format refusals incl. IN-09; 65,536-byte boundary accepted | unit (smoke) | `docker buildx build ... -t virtuasaturn-libretro:44-01b .` | ✅ | ✅ green |
+| 44-02-T1 | 02 | 2 | LIB-03, LIB-04 | T-44-01, T-44-02 | Reset reload, byte-identical duplication, guest-fault survival and report-once | unit (smoke) | `docker buildx build ... -t virtuasaturn-libretro:44-02a .` | ✅ | ✅ green |
+| 44-02-T2 | 02 | 2 | LIB-04 | T-44-02 | 66-call/269,312-tick pacing proof and 32-chunk `VS_NOT_READY` drain control | integration (smoke) | `docker buildx build ... -t virtuasaturn-libretro:44-02b .` | ✅ | ✅ green |
+| 44-02-T3 | 02 | 2 | LIB-03, LIB-04 | — | Docs title/headings updated; stale Phase 43 claims removed | docs + headless gate | delta-anchored grep chain + `./scripts/check.sh --headless` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -57,12 +54,12 @@ created: "2026-12-11"
 
 ## Wave 0 Requirements
 
-- [ ] Extend `tests/libretro_smoke.c` with the demo load, run, compare, duplication, reset and fault assertions.
-- [ ] Add `tests/fixtures/audio-four-cell-game/demo.vsimg` with a SHA-256 provenance check (recommended), or add a Docker toolchain builder stage.
-- [ ] Update `CMakeLists.txt` to pass the fixture path and raise the smoke timeout.
-- [ ] No `Dockerfile.libretro` change: the committed fixture is already inside the build context via `COPY . .`.
-- [ ] Update `docs/libretro-core.md` for Phase 44 behavior and limits.
-- [ ] No new test framework: CTest and the existing Docker recipe cover it.
+- [x] Extend `tests/libretro_smoke.c` with the demo load, run, compare, duplication, reset and fault assertions.
+- [x] Add `tests/fixtures/audio-four-cell-game/demo.vsimg` with a SHA-256 provenance check.
+- [x] Update `CMakeLists.txt` to pass the fixture path and raise the smoke timeout.
+- [x] No `Dockerfile.libretro` change: the committed fixture is already inside the build context via `COPY . .`.
+- [x] Update `docs/libretro-core.md` for Phase 44 behavior and limits.
+- [x] No new test framework: CTest and the existing Docker recipe cover it.
 
 ---
 
@@ -93,11 +90,19 @@ created: "2026-12-11"
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency acceptable
-- [ ] `nyquist_compliant: true` set after validate-phase
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency acceptable
+- [x] `nyquist_compliant: true` set after validate-phase
 
-**Approval:** pending
+**Approval:** validated 2026-12-11 — LIB-03/LIB-04 covered by the pinned Docker smoke assertions (44-01a/b, 44-02a/b) and the delta-anchored docs gate plus the unchanged 62-test macOS headless gate.
+
+## Validation Audit 2026-12-11
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
