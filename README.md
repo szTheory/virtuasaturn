@@ -50,9 +50,8 @@ uses libc only; no third-party runtime dependency, firmware, disc image, or
 other protected asset is required. Other operating systems and compilers have
 not been qualified.
 
-Fixture builds use the pinned local GNU SH tools; see the
-[toolchain record](.planning/milestones/v1.1-phases/06-direct-load-profile-and-sh-2-tracer/06-TOOLS-RESEARCH.md).
-Missing tools fail with setup guidance; recurring checks do not download them.
+Fixture builds use the pinned local GNU SH tools. Missing tools fail with setup
+guidance; recurring checks do not download them.
 
 The diagnostic headless result separates observed guest semantics, synthetic
 dispatch ticks, build identity, and unavailable diagnostic audio/video. Fixture source, reviewed
