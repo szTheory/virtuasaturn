@@ -62,9 +62,14 @@ RetroArch (the usual Steam Deck install) uses
 
 ```sh
 CORE_DIR="$HOME/.var/app/org.libretro.RetroArch/config/retroarch/cores"
-install -m 755 virtuasaturn_libretro.so "$CORE_DIR/"
-install -m 644 virtuasaturn_libretro.info "$CORE_DIR/"
+INFO_DIR="$HOME/.var/app/org.libretro.RetroArch/config/retroarch/info"
+install -m 755 virtuasaturn_libretro.so   "$CORE_DIR/"
+install -m 644 virtuasaturn_libretro.info "$INFO_DIR/"
 ```
+
+RetroArch reads `.info` metadata from its Core Info directory, not `cores/`.
+For a native Linux install the pair is `~/.config/retroarch/cores/` and
+`~/.config/retroarch/info/`.
 
 Restart RetroArch, then use **Load Content** to select a `.vsimg` and choose
 **VirtuaSaturn (direct-load)**. The CLI form is:
