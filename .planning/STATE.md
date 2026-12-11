@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.9
 milestone_name: Libretro core and first public release
-current_phase: 44
-current_phase_name: Content and video
+current_phase: 43
+current_phase_name: Libretro API and build skeleton
 current_plan: 2
 status: verifying
-stopped_at: Completed 44-02-PLAN.md
-last_updated: "2026-12-11T02:34:33.258Z"
-state_head: 2990d1ce84b8a15de435dde182d4e3429e2a5877
+stopped_at: Phase 44 complete, ready to verify Phase 43
+last_updated: "2026-12-11T03:11:35.330Z"
+state_head: eaed12ef52163d1b3965314f00602c36a2e16752
 progress:
   total_phases: 4
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 4
   completed_plans: 4
-  percent: 0
+  percent: 25
 last_activity: 2026-12-11
 last_activity_desc: Phase 44 execution started
 ---
@@ -29,10 +29,10 @@ See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIR
 ## Current Position
 Current Plan: 2
 Total Plans in Phase: 2
-Phase: 44 (Content and video) — EXECUTING
+Phase: 43 — Libretro API and build skeleton
 Status: Phase complete — ready for verification
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [███░░░░░░░] 25%
 
 ## Boundaries
 Linux x86_64 libretro core only. The deterministic machine stays untouched; RGB565 conversion, input scheduling and pacing live in the wrapper. No retail disc/BIOS/firmware, no commercial-game compatibility, no profile 6-9 graphics, no save states/rewind/netplay, no cheats, no PAL, no multitap/analog, and no 44.1 kHz in-core resampler. No protected firmware, games, saves, private paths or secrets in tracked artifacts or public CI. The `v0.1.0` release at milestone close is owner-approved after a clean public-history audit; push, tag and publication remain explicit owner stops until Phase 46. Existing stops remain in [AUTONOMY.md](AUTONOMY.md).
@@ -49,7 +49,7 @@ Linux x86_64 libretro core only. The deterministic machine stays untouched; RGB5
 
 ## Session Continuity
 **Last session:** 2026-12-11T02:34:15.829Z
-**Stopped at:** Completed 44-02-PLAN.md
+**Stopped at:** Phase 44 complete, ready to verify Phase 43
 **Resume file:** None
 
 ## Deferred Verification
