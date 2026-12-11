@@ -108,6 +108,11 @@ static unsigned g_input_shape_errors;
 static size_t g_audio_frames;
 static size_t g_audio_batch_frames;
 static int16_t g_audio_capture[VS_SMOKE_AUDIO_FRAMES * 2U];
+/* Optional short-accept simulation for the batch callback: 0 accepts every
+ * offered frame; a nonzero limit accepts that many and forces the wrapper to
+ * resubmit the unaccepted tail. */
+static size_t g_batch_accept_limit;
+static unsigned g_batch_short_calls;
 
 /* The WAV comparison accumulates every submitted frame across the 16-run
  * sequence into one bounded buffer and compares it against the parsed data
@@ -226,14 +231,20 @@ static void audio_sample_callback(int16_t left, int16_t right)
 
 static size_t audio_sample_batch_callback(const int16_t *data, size_t frames)
 {
+    size_t accepted = frames;
+
     ++g_audio_batch_calls;
-    g_audio_frames += frames;
+    if (g_batch_accept_limit != 0U && accepted > g_batch_accept_limit) {
+        accepted = g_batch_accept_limit;
+        ++g_batch_short_calls;
+    }
+    g_audio_frames += accepted;
     g_audio_batch_frames = frames;
-    if (data != NULL && frames <= VS_SMOKE_AUDIO_FRAMES) {
+    if (data != NULL && accepted == frames && frames <= VS_SMOKE_AUDIO_FRAMES) {
         (void)memcpy(g_audio_capture, data, frames * 2U * sizeof(int16_t));
     }
     if (g_capture_total != 0) {
-        const size_t bytes = frames * 2U * sizeof(int16_t);
+        const size_t bytes = accepted * 2U * sizeof(int16_t);
 
         if (data == NULL || g_audio_total_bytes + bytes > sizeof g_audio_total) {
             ++g_capture_overflow;
@@ -242,7 +253,7 @@ static size_t audio_sample_batch_callback(const int16_t *data, size_t frames)
             g_audio_total_bytes += bytes;
         }
     }
-    return frames;
+    return accepted;
 }
 
 static void input_poll_callback(void)
@@ -741,6 +752,7 @@ static void reset_run_counters(void)
     g_audio_batch_calls = 0U;
     g_audio_frames = 0U;
     g_audio_batch_frames = 0U;
+    g_batch_short_calls = 0U;
 }
 
 static int record_matches(const demo_record *record, uint32_t cell, uint32_t tokens,
@@ -983,6 +995,44 @@ static int check_audio_fallback(vs_instance *reference)
     CHECK(g_audio_batch_calls == 1U);
     CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
     CHECK(g_audio_samples == 0U);
+    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
+    return 0;
+}
+
+/* A frontend that accepts fewer frames than offered must not lose the
+ * remainder: the wrapper resubmits the unaccepted tail, bounded so a stalled
+ * frontend cannot spin. Three calls (200 + 200 + 126) deliver all 526 frames
+ * in order, byte-identical to the WAV data chunk's first run. */
+static int check_audio_short_accept(vs_instance *reference)
+{
+    const unsigned messages_before = g_message_count;
+
+    p_retro_reset();
+    CHECK(vs_instance_reset(reference) == VS_OK);
+    CHECK(vs_instance_load_direct(reference, g_fixture, g_fixture_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    g_reference_tick = 0U;
+    g_pad_mask = 0U;
+
+    reset_run_counters();
+    g_capture_total = 1;
+    g_audio_total_bytes = 0U;
+    g_capture_overflow = 0U;
+    g_batch_accept_limit = 200U;
+    CHECK(reference_schedule(reference, 0U, g_reference_tick) == 0);
+    p_retro_run();
+    g_batch_accept_limit = 0U;
+    g_capture_total = 0;
+
+    CHECK(g_audio_samples == 0U);
+    CHECK(g_audio_batch_calls == 3U);
+    CHECK(g_batch_short_calls == 2U);
+    CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
+    CHECK(g_capture_overflow == 0U);
+    CHECK(g_audio_total_bytes == VS_SMOKE_AUDIO_FRAMES * 4U);
+    CHECK(memcmp(g_audio_total, g_wav_data, VS_SMOKE_AUDIO_FRAMES * 4U) == 0);
+    CHECK(g_message_count == messages_before);
     CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
     return 0;
 }
@@ -1607,6 +1657,10 @@ int main(int argc, char **argv)
         return 1;
     }
     if (check_audio_fallback(reference) != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_audio_short_accept(reference) != 0) {
         (void)dlclose(handle);
         return 1;
     }
