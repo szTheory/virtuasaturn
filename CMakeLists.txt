@@ -1062,6 +1062,10 @@ if(BUILD_TESTING)
         # deliberate, re-recorded change, not an accidental drift.
         set(VS_LIBRETRO_DEMO
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-four-cell-game/demo.vsimg")
+        # Re-run the digest gate whenever the committed demo changes, so an
+        # edit in an existing build tree cannot bypass the configure-time pin.
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${VS_LIBRETRO_DEMO}")
         set(VS_LIBRETRO_DEMO_SHA256
             "0fad450bc8dd9e90bd0aa6d5286a3db01edf69e2e4c2b76e58a460c36d05fa42")
         file(SHA256 "${VS_LIBRETRO_DEMO}" VS_LIBRETRO_DEMO_ACTUAL_SHA256)
