@@ -180,6 +180,34 @@ local build. They do not qualify hardware timing, SCU MMIO, SMPC protocol,
 interrupt resume, rendering, raw A/V, boot or retail compatibility. The
 original fixture has local execution authority.
 
+## Libretro core v0.1.0
+
+The first public preview is a Linux x86_64 libretro core for RetroArch (the
+Steam Deck route), released as `virtuasaturn-v0.1.0-linux-x86_64.tar.gz` with
+the `.so`, `.info`, `LICENSE`, `NOTICE`, the MIT `libretro.h` license, the
+authored `demo.vsimg`, an `INSTALL.md` and `SHA256SUMS`. Install and launch
+instructions for native Linux, Flatpak and ES-DE are in
+[INSTALL.md](INSTALL.md); release notes and the tarball digest are in
+[docs/release-notes-v0.1.0.md](docs/release-notes-v0.1.0.md).
+
+The preview states every known limit:
+
+- No retail Saturn disc, BIOS, firmware or boot ROM
+- No commercial-game compatibility
+- Profile-5 graphics only
+- Synthetic model time, not Saturn hardware timing
+- No save states, rewind, run-ahead or netplay
+- No cheats or memory search
+- One digital pad
+- NTSC only
+- Model-derived 526 * fps audio rate
+- Real-time performance is unmeasured
+- Experimental
+
+The audio rate is the model-derived `526 * fps`, not 44.1 kHz; the reference
+WAV's 44.1 kHz header is a playback label over the synthetic cadence. The
+bundled demo is the authored `demo.vsimg`, not a retail game.
+
 ## License
 
 VirtuaSaturn is licensed under the [Apache License 2.0](LICENSE). See

@@ -67,9 +67,16 @@ The install layout is:
 
 `cmake --install build-libretro --prefix /path` produces both. For a manual
 RetroArch install, copy them into the configured Cores and Core Info
-directories. Native Linux commonly uses `~/.config/retroarch/cores/`; Flatpak
-RetroArch (the usual Steam Deck install) uses
-`~/.var/app/org.libretro.RetroArch/config/retroarch/cores/`:
+directories. These are separate settings under **Settings -> Directory ->
+Cores** and **Settings -> Directory -> Core Info**; use whatever those settings
+show. Native Linux commonly uses `~/.config/retroarch/cores/` for the core, and
+the Core Info directory is either that same directory or a packaged
+`/usr/share/libretro/info`. Flatpak RetroArch (the usual Steam Deck install)
+uses `~/.var/app/org.libretro.RetroArch/config/retroarch/cores/` for cores; its
+packaged default Core Info directory `/app/share/libretro/info` is read-only, so
+point **Settings -> Directory -> Core Info** at a writable directory such as
+`~/.var/app/org.libretro.RetroArch/config/retroarch/info` and copy the `.info`
+there:
 
 ```sh
 CORE_DIR="$HOME/.var/app/org.libretro.RetroArch/config/retroarch/cores"
@@ -78,9 +85,10 @@ install -m 755 virtuasaturn_libretro.so   "$CORE_DIR/"
 install -m 644 virtuasaturn_libretro.info "$INFO_DIR/"
 ```
 
-RetroArch reads `.info` metadata from its Core Info directory, not `cores/`.
-For a native Linux install the pair is `~/.config/retroarch/cores/` and
-`~/.config/retroarch/info/`.
+RetroArch reads `.info` metadata from its Core Info directory, not `cores/`, so
+the `.info` must be in the configured Core Info directory. On Flatpak the
+default `/app/share/libretro/info` is read-only and needs the override above;
+do not rely on it for a manual install.
 
 Restart RetroArch, then use **Load Content** to select a `.vsimg` and choose
 **VirtuaSaturn (direct-load)**. The CLI form is:
@@ -90,6 +98,32 @@ flatpak run org.libretro.RetroArch \
   -L "$HOME/.var/app/org.libretro.RetroArch/config/retroarch/cores/virtuasaturn_libretro.so" \
   "$HOME/Games/virtuasaturn/demo.vsimg"
 ```
+
+The `v0.1.0` preview tarball ships the `.so`, `.info`, `LICENSE`, `NOTICE`, the
+MIT `libretro.h` license, the authored `demo.vsimg`, an `INSTALL.md` and
+`SHA256SUMS`; see the release notes in `docs/release-notes-v0.1.0.md`.
+
+### ES-DE
+
+ES-DE does not read the `.info`; it launches through its own system definition.
+Add a custom entry at `~/ES-DE/custom_systems/es_systems.xml`:
+
+```xml
+<systemList>
+  <system>
+    <name>virtuasaturn</name>
+    <fullname>VirtuaSaturn (direct-load)</fullname>
+    <path>%ROMPATH%/virtuasaturn</path>
+    <extension>.vsimg .VSIMG</extension>
+    <command>%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/virtuasaturn_libretro.so %ROM%</command>
+    <platform>saturn</platform>
+    <theme>saturn</theme>
+  </system>
+</systemList>
+```
+
+ES-DE already searches the Flatpak Cores directory, so `.vsimg` files under
+`%ROMPATH%/virtuasaturn` launch through RetroArch with the VirtuaSaturn core.
 
 ## Content and video (Phase 44)
 
@@ -180,22 +214,35 @@ image of at most 65,536 bytes with an even length, loaded and entered at
 memory. The `.info` declares `supported_extensions = "vsimg"` and does not
 advertise `.cue`, `.bin`, `.chd` or any disc container.
 
-## Honest Phase 45 limits
+## Honest limits (v0.1.0)
 
-- No save states, rewind, run-ahead or netplay. These follow from the absent
+The preview states every known limit:
+
+- No retail Saturn disc, BIOS, firmware or boot ROM
+- No commercial-game compatibility
+- Profile-5 graphics only
+- Synthetic model time, not Saturn hardware timing
+- No save states, rewind, run-ahead or netplay
+- No cheats or memory search
+- One digital pad
+- NTSC only
+- Model-derived 526 * fps audio rate
+- Real-time performance is unmeasured
+- Experimental
+
+The mechanism behind each:
+
+- No save states, rewind, run-ahead or netplay follows from the absent
   save-state support: `retro_serialize_size` returns 0 and
   `retro_serialize`/`retro_unserialize` return false, so a frontend has no
   state to save, rewind or roll back. The `.info` declares
   `savestate = "false"` and `libretro_saves = "false"`.
-- No cheats or memory search. Cheat calls are no-ops and
+- No cheats or memory search: cheat calls are no-ops and
   `retro_get_memory_data`/`retro_get_memory_size` return NULL/0 for every id;
   the `.info` declares `cheats = "false"` and `memory_descriptors = "false"`.
-- No retail Saturn disc, BIOS, firmware or boot ROM. No commercial-game
-  compatibility.
-- Profile 5 only in the planned machine path; profiles 6-9 are not part of
-  this core.
+- Profile-5 graphics only: profiles 6-9 are not part of this core.
 - No SRAM or backup memory. One digital pad on port 0. No analog, multitap,
-  keyboard, mouse or light gun.
+  keyboard, mouse or light gun. NTSC only; PAL is not supported.
 - The authored demo observes only Left, Right, Start and A. The other nine pad
   bits are declared and mapped, but the demo does not read them, so they are
   not guest-observable in the shipped fixture.
@@ -204,5 +251,5 @@ advertise `.cue`, `.bin`, `.chd` or any disc container.
   frontend's clock still advances one frame and the remainder is not carried.
 - Synthetic model time, not Saturn hardware timing. The audio rate is the
   model-derived `526 * fps` (about 31,470.58 Hz at 59.83 fps), not 44.1 kHz,
-  and no in-core resampler ships in v1.9.
+  and no in-core resampler ships in v1.9. Real-time performance is unmeasured.
 - Experimental: not a replacement for Beetle Saturn, Kronos or Ymir.

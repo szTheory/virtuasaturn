@@ -1,0 +1,76 @@
+# VirtuaSaturn v0.1.0
+
+VirtuaSaturn v0.1.0 is the first public preview: a Linux x86_64 libretro core
+for RetroArch (including the Flatpak install on Steam Deck). It runs only the
+authored direct-load demo; it is not a Saturn replacement and it does not load
+retail discs, BIOS, firmware or commercial games.
+
+Release `v0.1.0` is a software version, separate from the GSD milestone id. It
+maps to milestone **v1.9**, "Libretro core and first public release".
+
+## Download
+
+- Tarball: `virtuasaturn-v0.1.0-linux-x86_64.tar.gz`
+- SHA-256 (tarball): {{TARBALL_SHA256}}
+- Also attached: `virtuasaturn-v0.1.0-linux-x86_64.tar.gz.sha256`
+
+The tarball contains `virtuasaturn_libretro.so`, `virtuasaturn_libretro.info`,
+`LICENSE`, `NOTICE`, `LICENSE-libretro`, `demo.vsimg`, `INSTALL.md` and
+`SHA256SUMS`. Verify with `sha256sum -c SHA256SUMS` after extracting, then check
+the archive against the attached `.sha256` file.
+
+## Install and launch
+
+See the `INSTALL.md` in the tarball for native Linux, Flatpak/Steam Deck and
+ES-DE steps. In short: copy the core into the configured Cores directory and the
+`.info` into the configured Core Info directory, restart RetroArch, then load
+the bundled `demo.vsimg` with **VirtuaSaturn (direct-load)**. On Flatpak the
+default `/app/share/libretro/info` is read-only, so point **Settings -> Directory
+-> Core Info** at a writable directory. ES-DE needs a custom
+`es_systems.xml` entry; it does not read the `.info`.
+
+The bundled demo is the authored `demo.vsimg` direct-load image (9,024 bytes),
+not a retail game. It presents a silent collection game: move with Left/Right,
+collect tokens with A, restart with Start.
+
+## Honest limits
+
+This preview states every known limit:
+
+- No retail Saturn disc, BIOS, firmware or boot ROM
+- No commercial-game compatibility
+- Profile-5 graphics only
+- Synthetic model time, not Saturn hardware timing
+- No save states, rewind, run-ahead or netplay
+- No cheats or memory search
+- One digital pad
+- NTSC only
+- Model-derived 526 * fps audio rate
+- Real-time performance is unmeasured
+- Experimental
+
+The audio rate is the model-derived `526 * fps` (about 31,470.58 Hz at 59.83
+fps), not 44.1 kHz. The committed reference WAV's 44.1 kHz header is a playback
+label over the synthetic cadence, not a resample target; no in-core resampler
+ships in v0.1.0. Real-time performance has not been measured against any
+hardware reference.
+
+## Reproducibility
+
+The build recipe pins the Debian base image by digest and builds two clean trees
+to prove reproducibility within one build. The apt packages are not
+version-pinned and resolve from the live bookworm repositories, so a rebuild at
+a different time is not guaranteed byte-identical.
+
+## Licensing
+
+VirtuaSaturn is licensed under the Apache License 2.0 (see `LICENSE`). The
+vendored `libretro.h` is MIT-licensed; see `NOTICE` and `LICENSE-libretro`. No
+Sega firmware, boot ROMs, retail discs, cartridge dumps or SDK material is
+included or redistributed.
+
+## Owner Deck check
+
+The fresh Steam Deck install/launch/sound/controls check is an owner gate. It is
+recorded as pending until the end-of-phase owner gate in Plan 46-04 records the
+result; this release does not claim it before it happens.
