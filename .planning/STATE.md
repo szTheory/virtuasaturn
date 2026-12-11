@@ -24,13 +24,13 @@ last_activity_desc: Phase 44 execution started
 ## Project Reference
 See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIREMENTS.md), [MILESTONES.md](MILESTONES.md) and the [prior-state archive](milestones/state-archive-2026-12.md).
 
-**Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified. **Current focus:** Phase 44 — Content and video.
+**Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified. **Current focus:** Phase 45 — Input and audio (43 executed with one deferred human check; 44 complete).
 
 ## Current Position
-Current Plan: 2
-Total Plans in Phase: 2
-Phase: 43 — Libretro API and build skeleton
-Status: Phase complete — ready for verification
+Current Plan: Not started
+Total Plans in Phase: 0
+Phase: 45 — Input and audio (next runnable; 43 executed with one deferred human check, 44 complete)
+Status: Ready to plan
 
 Progress: [███░░░░░░░] 25%
 
@@ -46,10 +46,11 @@ Linux x86_64 libretro core only. The deterministic machine stays untouched; RGB5
 - **Licensing:** Apache-2.0 plus the vendored MIT `libretro.h` notice; no GPL linkage.
 - **v1.8 remainder paused:** Phases 38-39 complete, Phase 40 executed with verification pending, Phases 41-42 deferred; v1.8 phase dirs archived under `milestones/v1.8-phases/`. Resume before or after v1.9.
 - **Budget baseline:** headless gate 62 tests, 300 s deadline; installed copy 221,037 of 262,144 B; tracer builder 51,459 of 65,536 B; `build/` ~2.2 GB. No product bound is raised in v1.9.
+- **Phase 44 shipped:** committed `demo.vsimg` (9,024 B, SHA-256 `0fad450b…`) with a CMake pin; profile-5 load, 269,312-tick chunked advance with per-chunk FIFO drain/discard, RGB565 conversion, one callback per run, reset reload, guest-fault keep-last. Verified 11/11; 9 Info review findings open (non-blocking).
 
 ## Session Continuity
-**Last session:** 2026-12-11T02:34:15.829Z
-**Stopped at:** Phase 44 complete, ready to verify Phase 43
+**Last session:** 2026-12-11T03:15:00.000Z
+**Stopped at:** Phase 44 complete and verified (11/11); Phase 45 next; Phase 43 human check deferred
 **Resume file:** None
 
 ## Deferred Verification
@@ -63,6 +64,7 @@ Deferred item: load the built core in a real RetroArch or Steam Deck; expect "Vi
 - Unknown `preferences` key in `.planning/config.json` (preserved unchanged): acknowledged, v1.4.
 - Phase 38/39 `SECURITY.md` not produced; autonomous execution does not run the explicit security audit: owner step, v1.8.
 - v1.8 Phase 40 verification and Phases 41-42: deferred, v1.8.
+- Phase 43/44 `SECURITY.md` not produced; the explicit security audit remains an owner step (v1.9).
 
 ## Blockers
 None.
