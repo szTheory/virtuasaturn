@@ -1,0 +1,224 @@
+#!/bin/sh
+# Two-stage release driver for the VirtuaSaturn libretro core.
+#
+# Usage: scripts/release.sh --check [--dry-run]
+#        scripts/release.sh --publish [--dry-run]
+#
+# --check builds the pinned linux/amd64 core, extracts the exact stripped
+# artifact, assembles and verifies the release tarball, writes the inner
+# SHA256SUMS, the outer .sha256 and the generated notes, runs the docs and
+# install-layout gates and the read-only public-history audit. It never pushes,
+# tags or creates a GitHub release.
+#
+# --publish runs the same gates, requires a passed milestone audit and a clean
+# tree, creates the explicit annotated v<version> tag, proves it with the
+# verifier, then pushes main, pushes the tag and creates the GitHub release.
+# --dry-run runs the publish gates and prints those commands without executing
+# them. The milestone audit is the orchestrator's post-phase step, not phase
+# execution.
+set -eu
+
+SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
+PROJECT_ROOT=$(CDPATH= cd "$SCRIPT_DIR/.." && pwd)
+
+VERSION=${VERSION:-0.1.0}
+TARBALL="virtuasaturn-v${VERSION}-linux-x86_64.tar.gz"
+OUT="$PROJECT_ROOT/build/release"
+MILESTONE_AUDIT=${MILESTONE_AUDIT:-$PROJECT_ROOT/.planning/milestones/v1.9-MILESTONE-AUDIT.md}
+CHECK_SCRIPT=${CHECK_SCRIPT:-$SCRIPT_DIR/check.sh}
+AUDIT_SCRIPT=${AUDIT_SCRIPT:-$SCRIPT_DIR/audit_public_history.py}
+BASE_IMAGE="debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e"
+BUILD_IMAGE="virtuasaturn-libretro:${VERSION}"
+NOTES_SOURCE="$PROJECT_ROOT/docs/release-notes-v${VERSION}.md"
+
+MODE=
+DRY_RUN=false
+for argument in "$@"; do
+    case "$argument" in
+        --check|--publish)
+            if [ -n "$MODE" ]; then
+                printf '%s\n' "usage: $0 --check|--publish [--dry-run]" >&2
+                exit 2
+            fi
+            MODE=$argument
+            ;;
+        --dry-run)
+            DRY_RUN=true
+            ;;
+        *)
+            printf '%s\n' "usage: $0 --check|--publish [--dry-run]" >&2
+            exit 2
+            ;;
+    esac
+done
+if [ -z "$MODE" ]; then
+    printf '%s\n' "usage: $0 --check|--publish [--dry-run]" >&2
+    exit 2
+fi
+if [ "$DRY_RUN" = true ] && [ "$MODE" = --check ]; then
+    printf '%s\n' "usage: $0 --check|--publish [--dry-run]" >&2
+    exit 2
+fi
+
+fail() {
+    printf '%s\n' "release: $*" >&2
+    exit 1
+}
+
+require_clean_tree() {
+    if [ -n "$(git -C "$PROJECT_ROOT" status --porcelain)" ]; then
+        fail "dirty tree; commit the release changes before releasing"
+    fi
+}
+
+require_tag_absent() {
+    if git -C "$PROJECT_ROOT" rev-parse --verify --quiet "refs/tags/v${VERSION}" \
+            >/dev/null 2>&1; then
+        fail "tag v${VERSION} already exists"
+    fi
+}
+
+require_milestone_audit() {
+    [ -f "$MILESTONE_AUDIT" ] || fail "milestone audit missing: $MILESTONE_AUDIT"
+    if ! grep -Eq '^[[:space:]]*status:[[:space:]]*passed[[:space:]]*$' \
+            "$MILESTONE_AUDIT"; then
+        fail "milestone audit status is not passed: $MILESTONE_AUDIT"
+    fi
+}
+
+run_check() {
+    SOURCE_DATE_EPOCH=$(git -C "$PROJECT_ROOT" log -1 --format=%ct)
+    mkdir -p "$OUT"
+
+    printf '%s\n' "release: building the pinned linux/amd64 core"
+    docker buildx build --platform linux/amd64 \
+        --build-arg SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
+        -f "$PROJECT_ROOT/Dockerfile.libretro" \
+        -t "$BUILD_IMAGE" "$PROJECT_ROOT"
+
+    CONTAINER=$(docker create "$BUILD_IMAGE")
+    cleanup_container() {
+        docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+    }
+    trap cleanup_container EXIT INT TERM
+    docker cp "$CONTAINER:/src/build-libretro/virtuasaturn_libretro.so" \
+        "$OUT/virtuasaturn_libretro.so"
+    cleanup_container
+    trap - EXIT INT TERM
+
+    STAGE="$OUT/stage"
+    rm -rf "$STAGE"
+    mkdir -p "$STAGE"
+    cp "$OUT/virtuasaturn_libretro.so" "$STAGE/virtuasaturn_libretro.so"
+    cp "$PROJECT_ROOT/virtuasaturn_libretro.info" \
+        "$STAGE/virtuasaturn_libretro.info"
+    cp "$PROJECT_ROOT/LICENSE" "$STAGE/LICENSE"
+    cp "$PROJECT_ROOT/NOTICE" "$STAGE/NOTICE"
+    cp "$PROJECT_ROOT/third_party/libretro/LICENSE" "$STAGE/LICENSE-libretro"
+    cp "$PROJECT_ROOT/tests/fixtures/audio-four-cell-game/demo.vsimg" \
+        "$STAGE/demo.vsimg"
+    cp "$PROJECT_ROOT/INSTALL.md" "$STAGE/INSTALL.md"
+    (
+        cd "$STAGE"
+        sha256sum virtuasaturn_libretro.so virtuasaturn_libretro.info \
+            LICENSE NOTICE LICENSE-libretro demo.vsimg INSTALL.md > SHA256SUMS
+    )
+
+    docker run --rm \
+        -e SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
+        -e TARBALL="$TARBALL" \
+        -v "$STAGE:/stage:ro" \
+        -v "$OUT:/out" \
+        "$BASE_IMAGE" \
+        sh -c 'cd /stage && tar --sort=name --mtime="@${SOURCE_DATE_EPOCH}" \
+            --owner=0 --group=0 --numeric-owner -cf - \
+            virtuasaturn_libretro.so virtuasaturn_libretro.info LICENSE NOTICE \
+            LICENSE-libretro demo.vsimg INSTALL.md SHA256SUMS \
+            | gzip -n > "/out/${TARBALL}"'
+
+    TARBALL_DIGEST=$(sha256sum "$OUT/$TARBALL" | awk '{print $1}')
+    printf '%s  %s\n' "$TARBALL_DIGEST" "$TARBALL" > "$OUT/$TARBALL.sha256"
+
+    [ -f "$NOTES_SOURCE" ] || fail "release notes source missing: $NOTES_SOURCE"
+    sed "s/{{TARBALL_SHA256}}/$TARBALL_DIGEST/g" "$NOTES_SOURCE" \
+        > "$OUT/RELEASE-NOTES-v${VERSION}.md"
+
+    rm -rf "$OUT/install"
+    mkdir -p "$OUT/install"
+    tar -xzf "$OUT/$TARBALL" -C "$OUT/install"
+    mkdir -p "$OUT/install/lib/libretro" "$OUT/install/share/libretro/info"
+    cp "$OUT/install/virtuasaturn_libretro.so" \
+        "$OUT/install/lib/libretro/virtuasaturn_libretro.so"
+    cp "$OUT/install/virtuasaturn_libretro.info" \
+        "$OUT/install/share/libretro/info/virtuasaturn_libretro.info"
+
+    python3 -I "$PROJECT_ROOT/scripts/verify_release.py" \
+        --tarball "$OUT/$TARBALL" \
+        --build-so "$OUT/virtuasaturn_libretro.so" \
+        --version "$VERSION" \
+        --tag-format "v${VERSION}" \
+        --docs-root "$PROJECT_ROOT" \
+        --docs-only \
+        --notes "$OUT/RELEASE-NOTES-v${VERSION}.md" \
+        --install-layout "$OUT/install"
+
+    python3 -I "$AUDIT_SCRIPT" --repo "$PROJECT_ROOT" --report "$OUT/audit.txt"
+    printf '%s\n' "release: PASS (check)"
+}
+
+run_publish_gates() {
+    require_clean_tree
+    require_tag_absent
+    require_milestone_audit
+    "$CHECK_SCRIPT" --headless
+    python3 -I "$AUDIT_SCRIPT" --repo "$PROJECT_ROOT" --report "$OUT/audit.txt"
+}
+
+run_publish() {
+    run_publish_gates
+    run_check
+    git -C "$PROJECT_ROOT" tag -a "v${VERSION}" \
+        -m "VirtuaSaturn v${VERSION} (milestone v1.9)"
+    python3 -I "$PROJECT_ROOT/scripts/verify_release.py" \
+        --tarball "$OUT/$TARBALL" \
+        --build-so "$OUT/virtuasaturn_libretro.so" \
+        --version "$VERSION" \
+        --require-tag \
+        --repo "$PROJECT_ROOT"
+    git -C "$PROJECT_ROOT" push origin main
+    git -C "$PROJECT_ROOT" push origin "v${VERSION}"
+    (
+        cd "$PROJECT_ROOT"
+        gh release create "v${VERSION}" \
+            "$OUT/$TARBALL" "$OUT/$TARBALL.sha256" \
+            --title "VirtuaSaturn v${VERSION}" \
+            --notes-file "$OUT/RELEASE-NOTES-v${VERSION}.md" \
+            --verify-tag --latest
+    )
+    printf '%s\n' "release: PASS (publish)"
+}
+
+run_publish_dry_run() {
+    run_publish_gates
+    printf '%s\n' "release: publish dry-run; would run:"
+    printf '%s\n' "  git tag -a v${VERSION} -m \"VirtuaSaturn v${VERSION} (milestone v1.9)\""
+    printf '%s\n' "  git push origin main"
+    printf '%s\n' "  git push origin v${VERSION}"
+    printf '%s\n' "  gh release create v${VERSION} \"$OUT/$TARBALL\" \"$OUT/$TARBALL.sha256\" --title \"VirtuaSaturn v${VERSION}\" --notes-file \"$OUT/RELEASE-NOTES-v${VERSION}.md\" --verify-tag --latest"
+    printf '%s\n' "release: PASS (publish dry-run)"
+}
+
+case "$MODE" in
+    --check)
+        require_clean_tree
+        require_tag_absent
+        run_check
+        ;;
+    --publish)
+        if [ "$DRY_RUN" = true ]; then
+            run_publish_dry_run
+        else
+            run_publish
+        fi
+        ;;
+esac
