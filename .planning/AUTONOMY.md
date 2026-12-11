@@ -440,10 +440,10 @@ the milestone mapping stated in its notes.
 ## Owner approval — pre-publication history scrub, 2026-12-11
 
 Asked how the first release should handle private home paths in local-only history — 6 tracked
-planning files at HEAD and local-only commits containing `/Users/example/projects/virtuasaturn`,
+planning files at HEAD and local-only commits containing the owner's absolute home path,
 while `origin/main` holds only a benign `/Users/example/...` placeholder — the owner selected
 **"Scrub history, then publish"**: before the first push, rewrite the local-only history to
-replace `/Users/example/...` with `/Users/example/...`, keep a backup bundle outside the repository,
+replace the owner's absolute home-path prefix with `/Users/example/...`, keep a backup bundle outside the repository,
 then push the scrubbed full history and create `v0.1.0`. This authorizes one destructive local
 history rewrite limited to private-path replacement; it does not authorize rewriting
 `origin/main`, deleting refs or releases, or publishing protected content. Pre-scrub commit SHAs

@@ -282,7 +282,7 @@ git cat-file --batch -Z < /tmp/oids
 
 **Checks:**
 - **Protected content:** path/extension scan (`.bin`, `.rom`, `.iso`, `.chd`, `.cue`, `.img`, `.sav`, `.ss`, `.mds`, `.ccd`, `.toc`), magic-byte scan (`SEGA SEGASATURN`, `SEGA SATURN IPL`, known BIOS/firmware markers), and size outliers. Current observation: no such tracked files; the only tracked binaries are 26 PNG evidence images, the authored `demo.vsimg` (9,024 B) and the authored `reference-16-frame.wav` (33,708 B), all with provenance records. [OBSERVED]
-- **Private paths:** scan all blobs for `/Users/<name>`, `/home/<name>`, `C:\Users\`, `/private/`, `/var/folders/`. Current observation: 6 tracked files at HEAD and 231 local-only commits contain `/Users/example/projects/virtuasaturn/...`; one already-public file contains a benign `/Users/example/...` placeholder; `tests/interaction_record.py` contains `/private/build/compiler` as a test fixture; the research memo contains the generic `/home/deck/...` Steam Deck path. [OBSERVED]
+- **Private paths:** scan all blobs for `/Users/<name>`, `/home/<name>`, `C:\Users\`, `/private/`, `/var/folders/`. Current observation: 6 tracked files at HEAD and 231 local-only commits contain the owner's absolute home path; one already-public file contains a benign `/Users/example/...` placeholder; `tests/interaction_record.py` contains `/private/build/compiler` as a test fixture; the research memo contains the generic `/home/deck/...` Steam Deck path. [OBSERVED]
 - **Secrets:** high-signal regexes (`ghp_`, `github_pat_`, `gho_`, `AKIA[0-9A-Z]{16}`, `xox[baprs]-`, `sk_live_`, `-----BEGIN ... PRIVATE KEY-----`) over all blobs. Current observation: 0 high-signal matches. Gitleaks 8.30.1 full-history cross-check: 13 `generic-api-key` findings, all false positives (public key fingerprint, `public-API contract test`, `audio_access_contract.c`, `keyon_tick_512`, `source-access.md`, `access has bounded spans`). [OBSERVED]
 - **Unexpected large binaries:** current largest blob is 384,327 B (`third_party/libretro/libretro.h`); no blob exceeds 1 MiB. [OBSERVED]
 
@@ -358,7 +358,7 @@ git cat-file --batch -Z < /tmp/oids
 
 ### Pitfall 5: Private paths in local-only history
 **What goes wrong:** The full-history audit reports the owner's absolute home path.
-**Why it happens:** 6 planning review files contain `review_path: /Users/example/projects/virtuasaturn/...`; those files persist in 231 local-only commits.
+**Why it happens:** 6 planning review files record the owner's absolute home path in `review_path:`; those files persist in 231 local-only commits.
 **How to avoid:** Sanitize the 6 current files to repo-relative paths; present the 231-commit historical finding to the owner (accept with a documented exception or authorize a pre-publication rewrite). Do not rewrite autonomously.
 **Warning signs:** The audit's private-path category is non-empty.
 
@@ -549,8 +549,8 @@ gh release create v0.1.0 \
 
 ## Open Questions (RESOLVED)
 
-1. **Private-path disposition.** RESOLVED: the owner selected "Scrub history, then publish" (2026-12-11): keep a backup bundle outside the repo, run a narrowly scoped `git filter-repo --replace-text` over the local-only history replacing `/Users/example/...` with `/Users/example/...`, sanitize the 6 tracked files at HEAD, re-run the audit, then push the scrubbed full history. Do not rewrite `origin/main` or delete refs; pre-scrub SHAs become historical identifiers.
-   - What we know: 6 tracked files at HEAD and 231 local-only commits contain `/Users/example/projects/virtuasaturn/...`; `origin/main` contains only a benign `/Users/example/...` placeholder.
+1. **Private-path disposition.** RESOLVED: the owner selected "Scrub history, then publish" (2026-12-11): keep a backup bundle outside the repo, run a narrowly scoped `git filter-repo --replace-text` over the local-only history replacing the owner's absolute home-path prefix with `/Users/example/...`, sanitize the 6 tracked files at HEAD, re-run the audit, then push the scrubbed full history. Do not rewrite `origin/main` or delete refs; pre-scrub SHAs become historical identifiers.
+   - What we know: 6 tracked files at HEAD and 231 local-only commits contain the owner's absolute home path; `origin/main` contains only a benign `/Users/example/...` placeholder.
 
 2. **Deck hardware check.** RESOLVED: provide a short `INSTALL.md` checklist and a `checkpoint:human-verify`; record the result in the release notes only after it happens. The owner performs it.
    - What we know: the owner performs it; the automation cannot observe Deck hardware.

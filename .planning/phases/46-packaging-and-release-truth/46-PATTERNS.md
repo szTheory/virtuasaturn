@@ -373,8 +373,8 @@ check.
 
 **Analog:** the current files themselves.
 
-Replace `/Users/example/projects/virtuasaturn/...` with
-`/Users/example/projects/virtuasaturn/...` (or repo-relative paths) at HEAD in:
+Replace the owner's absolute home-path prefix with `/Users/example/`
+(or use repo-relative paths) at HEAD in:
 - `.planning/phases/43-libretro-api-and-build-skeleton/43-REVIEW-FIX.md`
 - `.planning/phases/43-libretro-api-and-build-skeleton/43-REVIEW-FIX.iter2.md`
 - `.planning/phases/44-content-and-video/44-REVIEW-FIX.md`
@@ -399,7 +399,7 @@ Documented sequence (put in `release/CHECKLIST.md`; do not script the destructiv
 step):
 1. `git bundle create ../virtuasaturn-pre-scrub.bundle --all` outside the repo;
    verify with `git bundle verify`.
-2. Write a replace-text file mapping `/Users/example/` → `/Users/example/` and run
+2. Write a replace-text file mapping the owner's absolute home-path prefix to `/Users/example/` and run
    `git filter-repo --replace-text <file> --refs main` (local-only history).
    `git-filter-repo` 2.x is installed at `/opt/homebrew/bin/git-filter-repo`
    (observed).

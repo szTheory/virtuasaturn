@@ -32,7 +32,7 @@ Package the Linux x86_64 libretro core with the bundled demo, license/notice, `.
 - Do not commit or ship firmware, discs, saves, cartridge dumps or SDK material; no secrets or private paths in tracked artifacts or public CI. — **Reversibility:** reversible — content policy.
 
 ### Owner-approved history scrub
-- Before the first push, rewrite the local-only history to replace `/Users/example/...` with `/Users/example/...` across all commits, keep a backup bundle outside the repository, then push the scrubbed full history and create `v0.1.0`. — **Reversibility:** one-way — public history is rewritten and published; owner-approved 2026-12-11, limited to private-path replacement.
+- Before the first push, rewrite the local-only history to replace the owner's absolute home-path prefix with `/Users/example/...` across all commits, keep a backup bundle outside the repository, then push the scrubbed full history and create `v0.1.0`. — **Reversibility:** one-way — public history is rewritten and published; owner-approved 2026-12-11, limited to private-path replacement.
 - Sanitize the 6 tracked planning files at HEAD as part of the same change; do not rewrite `origin/main`, delete refs or releases, or publish protected content. Pre-scrub SHAs cited in planning records are historical identifiers; the backup bundle is the mapping source. — **Reversibility:** one-way — same owner-approved action.
 
 ### Decided autonomously
