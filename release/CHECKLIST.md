@@ -12,7 +12,7 @@ Before any publish, every item must hold:
 
 - Milestone audit and verification passed (`.planning/milestones/v1.9-MILESTONE-AUDIT.md` reports `status: passed`).
 - Clean tree: `git status --porcelain` is empty at the release commit.
-- Full-history audit passed for the first release; an incremental audit of the new diff for later releases.
+- Full-history audit passed for the first release; the full audit is rerun for later releases (the audit has no diff-scoped mode).
 - Pinned artifact: the `.so` is built in the pinned Debian image at the release commit.
 - Tarball inventory: exactly `virtuasaturn_libretro.so`, `virtuasaturn_libretro.info`, `LICENSE`, `NOTICE`, `LICENSE-libretro`, `demo.vsimg`, `INSTALL.md` and `SHA256SUMS`.
 - `SHA256SUMS` covers every other tarball member; the outer `.sha256` covers the tarball itself.
