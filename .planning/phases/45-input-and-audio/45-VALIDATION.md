@@ -1,10 +1,11 @@
 ---
 phase: "45"
 slug: "input-and-audio"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-11"
+validated: "2026-12-11"
 ---
 
 # Phase 45 — Validation Strategy
@@ -41,14 +42,14 @@ created: "2026-12-11"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 45-01-T1 | 01 | 1 | LIB-05 | T-45-01 | 13 descriptors; documented mapping; one poll and 13 queries per run; one event at current tick only when advanced | unit (smoke) | Docker smoke (`45-01a`) | ❌ W0 | ⬜ pending |
-| 45-01-T2 | 01 | 1 | LIB-05 | T-45-01 | Left/Right move, Saturn A (RetroPad B) collects, Start restarts; nine non-observed buttons do not alias; scheduling controls and reset bookkeeping | integration (smoke + reference) | Docker smoke (`45-01b`) | ❌ W0 | ⬜ pending |
-| 45-01-T3 | 01 | 1 | LIB-06 | T-45-02 | Per-chunk drain, FIFO empty, exactly 526 frames/run via batch; early stop submits only produced frames; batch > sample > discard | unit (smoke) | Docker smoke (`45-01c`) | ❌ W0 | ⬜ pending |
-| 45-02-T1 | 02 | 2 | LIB-06 | T-45-02 | 16-frame PCM byte-identical to the pinned WAV; 44.1 kHz header documented as a label | integration (smoke) | Docker smoke (`45-02a`) | ❌ W0 | ⬜ pending |
-| 45-02-T2 | 02 | 2 | LIB-06 | T-45-02 | 3,590-run soak: 1,888,340 frames, 3,590 batch calls, 3,590 video callbacks, no underrun/desync message | integration (soak) | Docker smoke (`45-02b`) | ❌ W0 | ⬜ pending |
-| 45-03-T1 | 03 | 3 | LIB-07 | T-45-03 | serialize 0/false, memory NULL/0 for all ids, cheats no-ops, `.info` flags false; reset reload still 526/run | unit (smoke) | Docker smoke (`45-03a`) | ❌ W0 | ⬜ pending |
-| 45-03-T2 | 03 | 3 | LIB-05, LIB-06 | T-45-01, T-45-02 | Deterministic-source scan (no sleep/clock calls) registered as CTest and run by Docker; PASS line observable | static + integration | Docker smoke (`45-03b`) | ❌ W0 | ⬜ pending |
-| 45-03-T3 | 03 | 3 | LIB-05, LIB-06, LIB-07 | — | Docs Phase 45 section and honest limits; both stale sample-discard sentences removed | docs | delta-anchored grep chain + `./scripts/check.sh --headless` | ❌ W0 | ⬜ pending |
+| 45-01-T1 | 01 | 1 | LIB-05 | T-45-01 | 13 descriptors; documented mapping; one poll and 13 queries per run; one event at current tick only when advanced | unit (smoke) | Docker smoke (`45-01a`) | ✅ | ✅ green |
+| 45-01-T2 | 01 | 1 | LIB-05 | T-45-01 | Left/Right move, Saturn A (RetroPad B) collects, Start restarts; nine non-observed buttons do not alias; scheduling controls and reset bookkeeping | integration (smoke + reference) | Docker smoke (`45-01b`) | ✅ | ✅ green |
+| 45-01-T3 | 01 | 1 | LIB-06 | T-45-02 | Per-chunk drain, FIFO empty, exactly 526 frames/run via batch; early stop submits only produced frames; batch > sample > discard | unit (smoke) | Docker smoke (`45-01c`) | ✅ | ✅ green |
+| 45-02-T1 | 02 | 2 | LIB-06 | T-45-02 | 16-frame PCM byte-identical to the pinned WAV; 44.1 kHz header documented as a label | integration (smoke) | Docker smoke (`45-02a`) | ✅ | ✅ green |
+| 45-02-T2 | 02 | 2 | LIB-06 | T-45-02 | 3,590-run soak: 1,888,340 frames, 3,590 batch calls, 3,590 video callbacks, no underrun/desync message | integration (soak) | Docker smoke (`45-02b`) | ✅ | ✅ green |
+| 45-03-T1 | 03 | 3 | LIB-07 | T-45-03 | serialize 0/false, memory NULL/0 for all ids, cheats no-ops, `.info` flags false; reset reload still 526/run | unit (smoke) | Docker smoke (`45-03a`) | ✅ | ✅ green |
+| 45-03-T2 | 03 | 3 | LIB-05, LIB-06 | T-45-01, T-45-02 | Deterministic-source scan (no sleep/clock calls) registered as CTest and run by Docker; PASS line observable | static + integration | Docker smoke (`45-03b`) | ✅ | ✅ green |
+| 45-03-T3 | 03 | 3 | LIB-05, LIB-06, LIB-07 | — | Docs Phase 45 section and honest limits; both stale sample-discard sentences removed | docs | delta-anchored grep chain + `./scripts/check.sh --headless` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -76,12 +77,12 @@ created: "2026-12-11"
 
 ## Wave 0 Requirements
 
-- [ ] Extend `tests/libretro_smoke.c`: descriptor table, record oracle and frame equality, 16-frame audio capture and WAV comparison, 3,590-run soak, SLEEP/zero-image early-stop controls, callback fallback/discard, all-id memory, serialize-buffer, cheat and `.info` controls.
-- [ ] Add the 16-frame WAV fixture under `tests/fixtures/audio-four-cell-game/` with a provenance note and SHA-256 pin in `CMakeLists.txt`.
-- [ ] Update `CMakeLists.txt` to pass the WAV and `.info` paths and raise `libretro_smoke` `TIMEOUT` to 300.
-- [ ] Add the deterministic-source scan (no sleep/clock calls) as a CTest `-P` script or Docker step.
-- [ ] Update `docs/libretro-core.md` and `virtuasaturn_libretro.info`.
-- [ ] No machine change, no `scripts/check.py` change, no macOS target change, no `Dockerfile.libretro` change if the WAV is committed.
+- [x] Extend `tests/libretro_smoke.c`: descriptor table, record oracle and frame equality, 16-frame audio capture and WAV comparison, 3,590-run soak, SLEEP/zero-image early-stop controls, callback fallback/discard, all-id memory, serialize-buffer, cheat and `.info` controls.
+- [x] Add the 16-frame WAV fixture under `tests/fixtures/audio-four-cell-game/` with a provenance note and SHA-256 pin in `CMakeLists.txt`.
+- [x] Update `CMakeLists.txt` to pass the WAV and `.info` paths and raise `libretro_smoke` `TIMEOUT` to 300.
+- [x] Add the deterministic-source scan (no sleep/clock calls) as a CTest `-P` script or Docker step.
+- [x] Update `docs/libretro-core.md` and `virtuasaturn_libretro.info`.
+- [x] No machine change, no `scripts/check.py` change, no macOS target change, no `Dockerfile.libretro` change if the WAV is committed.
 
 ---
 
@@ -95,11 +96,19 @@ created: "2026-12-11"
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency acceptable
-- [ ] `nyquist_compliant: true` set after validate-phase
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency acceptable
+- [x] `nyquist_compliant: true` set after validate-phase
 
-**Approval:** pending
+**Approval:** validated 2026-12-11 — LIB-05/LIB-06/LIB-07 covered by the pinned Docker smoke (input record oracle, 526-frame/run, bit-exact WAV, 3,590-run soak, capability refusals) and the registered no-wall-clock scan; the 62-test macOS headless gate is unchanged.
+
+## Validation Audit 2026-12-11
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
