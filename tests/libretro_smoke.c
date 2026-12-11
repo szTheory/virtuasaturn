@@ -23,6 +23,10 @@
 #define VS_SMOKE_WAV_BYTES 33708U
 #define VS_SMOKE_PCM_BYTES 33664U
 #define VS_SMOKE_WAV_DATA_OFFSET 44U
+/* The 60-second soak: 3,590 = round(60 s * 59.83 fps) and 1,888,340 =
+ * 3,590 * 526 submitted frames. */
+#define VS_SMOKE_SOAK_RUNS 3590U
+#define VS_SMOKE_SOAK_FRAMES (VS_SMOKE_SOAK_RUNS * VS_SMOKE_AUDIO_FRAMES)
 
 /* One synthetic frame is 65 chunks of 4,096 plus one chunk of 3,072 ticks. */
 _Static_assert(269312U == 65U * 4096U + 3072U, "frame quantum");
@@ -934,6 +938,36 @@ static int check_audio_fallback(vs_instance *reference)
     return 0;
 }
 
+/* 60-second synthetic soak: 3,590 consecutive runs with the demo loaded and the
+ * deterministic 16-mask sequence cycled by run index. No reference instance is
+ * advanced; the exact counts alone prove no underrun or A/V desync: 1,888,340
+ * submitted frames in 3,590 batch calls with 3,590 video callbacks and no
+ * message. */
+static int check_soak(const struct retro_game_info *game)
+{
+    static const uint32_t masks[16] = {
+        0U, 0U, 8U, 0U, 32U, 0U, 8U, 0U, 32U, 0U, 4U, 0U, 4U, 0U, 4U, 32U,
+    };
+    const unsigned messages_before = g_message_count;
+    unsigned index;
+
+    CHECK(p_retro_load_game(game));
+    reset_run_counters();
+    for (index = 0U; index < VS_SMOKE_SOAK_RUNS; ++index) {
+        g_pad_mask = masks[index % 16U];
+        p_retro_run();
+    }
+    g_pad_mask = 0U;
+    CHECK(g_audio_frames == VS_SMOKE_SOAK_FRAMES);
+    CHECK(g_audio_batch_calls == VS_SMOKE_SOAK_RUNS);
+    CHECK(g_video_frames == VS_SMOKE_SOAK_RUNS);
+    CHECK(g_video_shape_errors == 0U);
+    CHECK(g_input_polls == VS_SMOKE_SOAK_RUNS);
+    CHECK(g_input_state_calls == 13U * VS_SMOKE_SOAK_RUNS);
+    CHECK(g_message_count == messages_before);
+    return 0;
+}
+
 /* Reload the demo and drive the documented cell/token/count/win progression
  * with a bounded wait-until-record predicate per press. */
 static int drive_sequence(const struct retro_game_info *game, vs_instance *reference)
@@ -1468,6 +1502,11 @@ int main(int argc, char **argv)
         (void)dlclose(handle);
         return 1;
     }
+    if (check_soak(&game) != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    p_retro_unload_game();
 
     CHECK(p_retro_get_region() == RETRO_REGION_NTSC);
     CHECK(p_retro_serialize_size() == 0U);

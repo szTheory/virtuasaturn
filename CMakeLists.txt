@@ -1101,7 +1101,7 @@ if(BUILD_TESTING)
         add_dependencies(libretro_smoke virtuasaturn_libretro)
         add_test(NAME libretro_smoke COMMAND libretro_smoke
             $<TARGET_FILE:virtuasaturn_libretro> "${VS_LIBRETRO_DEMO}" "${VS_LIBRETRO_WAV}")
-        set_tests_properties(libretro_smoke PROPERTIES TIMEOUT 60)
+        set_tests_properties(libretro_smoke PROPERTIES TIMEOUT 300)
     endif()
 
     # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report
