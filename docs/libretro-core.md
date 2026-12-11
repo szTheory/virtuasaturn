@@ -1,15 +1,17 @@
-# Libretro core: build, install and Phase 43 limits
+# Libretro core: build, install and Phase 44 limits
 
 The optional `VS_ENABLE_LIBRETRO` target builds `virtuasaturn_libretro.so`, a
 Linux x86_64 libretro core for RetroArch. It wraps the existing deterministic
 machine through the public C API; the machine, the CLI and the macOS targets
 are unchanged. The option defaults to `OFF`.
 
-Phase 43 is the API and build skeleton only. It exports the 25 libretro
-symbols, reports system and AV info, admits a trivial `.vsimg`, and presents a
-black 320x224 frame. It does not yet run the machine. Content and video land in
-Phase 44; input and audio land in Phase 45; packaging and release land in
-Phase 46.
+Phase 44 loads an admitted `.vsimg` into a profile-5 instance and presents its
+guest-driven frames. Each `retro_run` advances exactly 269,312 synthetic ticks
+as 65 chunks of 4,096 plus one chunk of 3,072, drains the profile-5 audio FIFO
+after every chunk (discarding the samples until Phase 45), converts the
+machine's RGB555 big-endian frame to RGB565 in the wrapper, and presents
+exactly one 320x224 frame at pitch 640. Input scheduling and audio submission
+land in Phase 45; packaging and release land in Phase 46.
 
 ## Build on Linux x86_64
 
@@ -83,6 +85,34 @@ flatpak run org.libretro.RetroArch \
   "$HOME/Games/virtuasaturn/demo.vsimg"
 ```
 
+## Content and video (Phase 44)
+
+- `retro_load_game` admits a `.vsimg` of at most 64 KiB with an even length and
+  a load and entry address of `0x06004000`, retains the bytes, creates a
+  profile-5 (`VS_PROFILE_DIRECT_LOAD_AUDIO`) instance and calls
+  `vs_instance_load_direct`. A malformed or oversized image is refused with a
+  message and no crash.
+- Each `retro_run` advances exactly 269,312 synthetic ticks as 65 chunks of
+  4,096 plus one chunk of 3,072, never above the API's 4,096-tick cap. The
+  256-frame audio FIFO is drained after every chunk and the samples are
+  discarded until Phase 45, which replaces the discard with
+  `retro_audio_sample_batch` submission.
+- After the advance the wrapper copies the latest completed composition,
+  converts each big-endian RGB555 word (`B[14:10] G[9:5] R[4:0]`) to RGB565,
+  and presents exactly one 320x224 frame at pitch 640 through
+  `retro_video_refresh`.
+- A run with no new composition re-presents the previous frame, so the one
+  callback per run is always valid; before the first composition the frame is
+  black.
+- `retro_reset` reloads the retained image and restarts the demo.
+- A guest fault stops advancing, keeps presenting the last frame, and reports
+  the fault once through `RETRO_ENVIRONMENT_SET_MESSAGE`; it never aborts the
+  frontend. `retro_unload_game` and `retro_deinit` destroy the instance and
+  clear the retained content.
+- The deterministic machine's RGB555_BE output contract, the existing frame
+  tests and the macOS headless gate are unchanged; conversion and pacing live
+  in the wrapper.
+
 ## Content policy
 
 The only supported extension is `.vsimg`, a raw SH-2 WorkRAM-H direct-load
@@ -91,10 +121,8 @@ image of at most 65,536 bytes with an even length, loaded and entered at
 memory. The `.info` declares `supported_extensions = "vsimg"` and does not
 advertise `.cue`, `.bin`, `.chd` or any disc container.
 
-## Honest Phase 43 limits
+## Honest Phase 44 limits
 
-- The skeleton presents a black 320x224 frame only. The profile-5 machine and
-  RGB555-to-RGB565 conversion are not wired yet.
 - No retail Saturn disc, BIOS, firmware or boot ROM. No commercial-game
   compatibility.
 - Profile 5 only in the planned machine path; profiles 6-9 are not part of
@@ -102,8 +130,9 @@ advertise `.cue`, `.bin`, `.chd` or any disc container.
 - No save states, rewind, run-ahead or netplay. No cheats or memory search.
   The `.info` declares `savestate = "false"`, `cheats = "false"` and
   `memory_descriptors = "false"`.
-- No SRAM or backup memory. One digital pad planned; no analog, multitap,
-  keyboard, mouse or light gun.
+- No SRAM or backup memory. One digital pad is planned; input scheduling and
+  audio submission are Phase 45. No analog, multitap, keyboard, mouse or light
+  gun.
 - Synthetic model time, not Saturn hardware timing. The planned audio rate is
   the model-derived `526 * fps` (about 31,470.58 Hz at 59.83 fps), not
   44.1 kHz, and no in-core resampler ships in v1.9.
