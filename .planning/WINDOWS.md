@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 3
+open_count: 5
 waived_count: 0
 fixed_count: 11
-total_count: 14
-last_updated: 2026-12-05T18:32:23.724Z
+total_count: 16
+last_updated: 2026-12-11T12:20:31.455Z
 ---
 
 # Broken Windows Ledger
@@ -29,6 +29,8 @@ last_updated: 2026-12-05T18:32:23.724Z
 | 12 | 11 | deviation | .planning/STATE.md |  | Resolved pre-execution STATE plan position parsing by adding numeric plan position before SDK advancement | fixed |  | 2026-11-11T02:03:57.319Z | 2026-11-11T02:04:34.564Z |
 | 13 | 15 | stub | src/scsp.c |  | Planned Phase-15 idle-only render seam: scsp_push_idle emits [0,0] frames and scsp_busy returns 0 until Phase 16 slot playback replaces them | open |  | 2026-11-23T23:28:04.950Z |  |
 | 14 | 22 | deviation | tests/original_graphics_game_runner.py |  | Full headless sanitizer CTest exceeded the existing 10-second child bound under parallel load; its isolated headless rerun passed. | open |  | 2026-12-05T18:32:23.724Z |  |
+| 15 | 46 | stub | docs/release-notes-v0.1.0.md |  | TARBALL_SHA256 placeholder, substituted by scripts/release.sh in Plan 46-03 | open |  | 2026-12-11T12:20:31.374Z |  |
+| 16 | 46 | stub | release/CHECKLIST.md |  | Owner Deck check result pending, resolved by the Plan 46-04 owner gate | open |  | 2026-12-11T12:20:31.455Z |  |
 
 ````json
 [
@@ -213,6 +215,32 @@ last_updated: 2026-12-05T18:32:23.724Z
     "recorded_at": "2026-12-05T18:32:23.724Z",
     "resolved_at": null,
     "milestone": "v1.4"
+  },
+  {
+    "id": 15,
+    "kind": "stub",
+    "phase": "46",
+    "file": "docs/release-notes-v0.1.0.md",
+    "line": null,
+    "description": "TARBALL_SHA256 placeholder, substituted by scripts/release.sh in Plan 46-03",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-11T12:20:31.374Z",
+    "resolved_at": null,
+    "milestone": "v1.9"
+  },
+  {
+    "id": 16,
+    "kind": "stub",
+    "phase": "46",
+    "file": "release/CHECKLIST.md",
+    "line": null,
+    "description": "Owner Deck check result pending, resolved by the Plan 46-04 owner gate",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-11T12:20:31.455Z",
+    "resolved_at": null,
+    "milestone": "v1.9"
   }
 ]
 ````
