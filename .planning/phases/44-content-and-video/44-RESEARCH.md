@@ -593,40 +593,33 @@ additive; the manifest strip rule proves the original lines intact,
 **If this table is empty:** it is not; the above are the claims that need
 confirmation or empirical checks during execution.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Docker fixture availability: committed `demo.vsimg` vs toolchain build.**
+1. **Docker fixture availability: committed `demo.vsimg` vs toolchain build.** RESOLVED: commit `tests/fixtures/audio-four-cell-game/demo.vsimg` with a SHA-256 check; no Docker toolchain builder stage. Reversible default recorded in CONTEXT.md and carried by both plans.
    - What we know: `.dockerignore` excludes `build*/`; the image has no sh-elf
      toolchain; `program.bin` is a build-tree output; the pinned archive and
      version are recorded.
-   - What's unclear: whether the owner accepts a tracked generated binary.
-   - Recommendation: commit `demo.vsimg` with a SHA-256 check (smallest,
-     deterministic, release-needed); fall back to a Docker builder stage that
-     builds the pinned binutils toolchain only if the owner rejects it.
+   - Recommendation adopted: commit `demo.vsimg` with a SHA-256 check (smallest,
+     deterministic, release-needed); the toolchain builder stage remains a
+     documented fallback only.
 
-2. **Independent reference: second instance vs headless PPM.**
+2. **Independent reference: second instance vs headless PPM.** RESOLVED: the smoke test advances a second in-test profile-5 instance and converts its RGB555 bytes with a test-local converter derived from the headless PPM algebra, plus manifest literal spot checks; never the wrapper converter. The literal headless binary in Docker is not required.
    - What we know: both are independent of the wrapper converter; the PPM
      derivation is exact (`r8>>3`, `g8>>2`, `b8>>3`).
-   - What's unclear: whether the plan wants the literal headless path in Docker.
-   - Recommendation: use the second instance as the primary full-frame
-     reference and the manifest literal colors as spot checks; add the PPM
-     cross-check only if the build weight is acceptable.
+   - Recommendation adopted: second instance as the primary full-frame
+     reference and the manifest literal colors as spot checks.
 
-3. **Exact first-composition tick for the audio demo.**
+3. **Exact first-composition tick for the audio demo.** RESOLVED: the smoke test scans a bounded run window for the first non-black frame instead of hard-coding a run; tighten only after an observed pass.
    - What we know: the graphics baseline publishes at ~499,712; the audio boot
      adds ~2,389 ticks; both fit run 2.
-   - What's unclear: the exact audio-demo publish tick (no manifest value).
-   - Recommendation: make the smoke test scan runs 2..4 for the first non-black
-     frame and compare at that run; tighten to run 2 after the first observed
-     pass.
+   - Recommendation adopted: scan runs for the first non-black frame and
+     compare at that run.
 
-4. **Real-time throughput on the Steam Deck.**
+4. **Real-time throughput on the Steam Deck.** RESOLVED: deferred to Phase 46's Deck release check or a follow-up; no real-time performance is claimed before measurement.
    - What we know: the memo flags ~16.1M ticks/s as unmeasured; the smoke test
      is not a real-time benchmark.
-   - What's unclear: whether the wrapper's 66-call loop sustains 59.83 fps on
-     the Deck.
-   - Recommendation: measure in Phase 46 (Deck release check) or a Phase 44
-     follow-up; do not claim real-time performance before measuring.
+   - Recommendation adopted: measure in Phase 46 or a follow-up; do not claim
+     real-time performance before measuring.
 
 ## Environment Availability
 
