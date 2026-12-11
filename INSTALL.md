@@ -45,6 +45,7 @@ before copying, and use whatever those settings show.
 ```sh
 CORE_DIR="$HOME/.config/retroarch/cores"
 INFO_DIR="$HOME/.config/retroarch/cores"   # or the packaged /usr/share/libretro/info
+mkdir -p "$CORE_DIR" "$INFO_DIR"
 install -m 755 virtuasaturn_libretro.so   "$CORE_DIR/"
 install -m 644 virtuasaturn_libretro.info "$INFO_DIR/"
 ```
@@ -61,8 +62,9 @@ directory and point **Settings -> Directory -> Core Info** at it; otherwise
 RetroArch will not show the core's name or its `.vsimg` extension.
 
 ```sh
-CORE_DIR="~/.var/app/org.libretro.RetroArch/config/retroarch/cores"
-INFO_DIR="~/.var/app/org.libretro.RetroArch/config/retroarch/info"
+CORE_DIR="$HOME/.var/app/org.libretro.RetroArch/config/retroarch/cores"
+INFO_DIR="$HOME/.var/app/org.libretro.RetroArch/config/retroarch/info"
+mkdir -p "$CORE_DIR" "$INFO_DIR"
 install -m 755 virtuasaturn_libretro.so   "$CORE_DIR/"
 install -m 644 virtuasaturn_libretro.info "$INFO_DIR/"
 ```
