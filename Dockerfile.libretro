@@ -26,4 +26,22 @@ RUN cmake -S . -B build-libretro \
       -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--build-id=none" \
  && cmake --build build-libretro --target virtuasaturn_libretro libretro_smoke -j"$(nproc)" \
  && ctest --test-dir build-libretro -R '^libretro_smoke$' --output-on-failure \
- && echo 'libretro_smoke: PASS'
+ && echo 'libretro_smoke: PASS' \
+ && cmake -S . -B build-repro \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DVS_ENABLE_APPKIT=OFF \
+      -DVS_ENABLE_NATIVE_TESTS=OFF \
+      -DVS_ENABLE_LIBRETRO=ON \
+      -DBUILD_TESTING=ON \
+      -DCMAKE_C_FLAGS="-O2 -ffile-prefix-map=/src=." \
+      -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--build-id=none" \
+ && cmake --build build-repro --target virtuasaturn_libretro -j"$(nproc)" \
+ && strip --strip-unneeded build-libretro/virtuasaturn_libretro.so \
+ && strip --strip-unneeded build-repro/virtuasaturn_libretro.so \
+ && cmp build-libretro/virtuasaturn_libretro.so build-repro/virtuasaturn_libretro.so \
+ && echo 'reproducible build: PASS' \
+ && sh scripts/verify_libretro_artifact.sh build-libretro/virtuasaturn_libretro.so \
+ && cmake --install build-libretro --prefix /tmp/vs-install \
+ && test -n "$(find /tmp/vs-install -name virtuasaturn_libretro.so -print -quit)" \
+ && test -n "$(find /tmp/vs-install -name virtuasaturn_libretro.info -print -quit)" \
+ && echo 'install layout: PASS'
