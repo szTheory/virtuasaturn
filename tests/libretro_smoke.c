@@ -18,6 +18,11 @@
 #define VS_SMOKE_FIXTURE_BYTES 9024U
 #define VS_SMOKE_AUDIO_FRAMES 526U
 #define VS_SMOKE_RECORD_ADDRESS UINT32_C(0x06020400)
+/* The committed 16-frame reference: a 44-byte canonical header plus 16 * 526
+ * S16 stereo frames (8,416 frames, 33,664 PCM bytes). */
+#define VS_SMOKE_WAV_BYTES 33708U
+#define VS_SMOKE_PCM_BYTES 33664U
+#define VS_SMOKE_WAV_DATA_OFFSET 44U
 
 /* One synthetic frame is 65 chunks of 4,096 plus one chunk of 3,072 ticks. */
 _Static_assert(269312U == 65U * 4096U + 3072U, "frame quantum");
@@ -96,6 +101,19 @@ static unsigned g_input_shape_errors;
 static size_t g_audio_frames;
 static size_t g_audio_batch_frames;
 static int16_t g_audio_capture[VS_SMOKE_AUDIO_FRAMES * 2U];
+
+/* The WAV comparison accumulates every submitted frame across the 16-run
+ * sequence into one bounded buffer and compares it against the parsed data
+ * chunk. g_capture_total gates the accumulation so the other blocks keep their
+ * per-run capture semantics. */
+static uint8_t g_wav_bytes[VS_SMOKE_WAV_BYTES];
+static size_t g_wav_size;
+static const uint8_t *g_wav_data;
+static size_t g_wav_data_bytes;
+static uint8_t g_audio_total[VS_SMOKE_PCM_BYTES];
+static size_t g_audio_total_bytes;
+static unsigned g_capture_overflow;
+static int g_capture_total;
 
 static unsigned g_descriptor_ids[13];
 static char g_descriptor_text[13][16];
@@ -202,6 +220,16 @@ static size_t audio_sample_batch_callback(const int16_t *data, size_t frames)
     g_audio_batch_frames = frames;
     if (data != NULL && frames <= VS_SMOKE_AUDIO_FRAMES) {
         (void)memcpy(g_audio_capture, data, frames * 2U * sizeof(int16_t));
+    }
+    if (g_capture_total != 0) {
+        const size_t bytes = frames * 2U * sizeof(int16_t);
+
+        if (data == NULL || g_audio_total_bytes + bytes > sizeof g_audio_total) {
+            ++g_capture_overflow;
+        } else {
+            (void)memcpy(g_audio_total + g_audio_total_bytes, data, bytes);
+            g_audio_total_bytes += bytes;
+        }
     }
     return frames;
 }
@@ -343,6 +371,56 @@ static int load_fixture(const char *path)
     g_fixture_size = read;
     CHECK(g_fixture_size == VS_SMOKE_FIXTURE_BYTES);
     CHECK((g_fixture_size % 2U) == 0U);
+    return 0;
+}
+
+static uint16_t read_le16(const uint8_t *bytes)
+{
+    return (uint16_t)((uint16_t)bytes[0] | ((uint16_t)bytes[1] << 8U));
+}
+
+static uint32_t read_le32(const uint8_t *bytes)
+{
+    return (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8U) |
+           ((uint32_t)bytes[2] << 16U) | ((uint32_t)bytes[3] << 24U);
+}
+
+/* Bounded read of the committed 16-frame reference. The file is never trusted:
+ * the read is capped at the pinned size, and the RIFF/WAVE/fmt/data structure,
+ * PCM format, channel count, bit depth, header rate and data size are all
+ * re-derived from the bytes. g_wav_data points at the parsed data chunk. */
+static int load_wav(const char *path)
+{
+    FILE *file;
+    size_t read;
+
+    file = fopen(path, "rb");
+    if (file == NULL) {
+        (void)fprintf(stderr, "libretro_smoke: could not open WAV %s\n", path);
+        return 1;
+    }
+    read = fread(g_wav_bytes, 1U, sizeof g_wav_bytes, file);
+    if (ferror(file) != 0 || fgetc(file) != EOF) {
+        (void)fclose(file);
+        (void)fprintf(stderr, "libretro_smoke: WAV read failed or is too large\n");
+        return 1;
+    }
+    (void)fclose(file);
+    g_wav_size = read;
+    CHECK(g_wav_size == VS_SMOKE_WAV_BYTES);
+    CHECK(memcmp(g_wav_bytes, "RIFF", 4U) == 0);
+    CHECK(memcmp(g_wav_bytes + 8U, "WAVE", 4U) == 0);
+    CHECK(memcmp(g_wav_bytes + 12U, "fmt ", 4U) == 0);
+    CHECK(read_le32(g_wav_bytes + 16U) == 16U);
+    CHECK(read_le16(g_wav_bytes + 20U) == 1U);
+    CHECK(read_le16(g_wav_bytes + 22U) == 2U);
+    CHECK(read_le32(g_wav_bytes + 24U) == 44100U);
+    CHECK(read_le16(g_wav_bytes + 34U) == 16U);
+    CHECK(memcmp(g_wav_bytes + 36U, "data", 4U) == 0);
+    g_wav_data_bytes = (size_t)read_le32(g_wav_bytes + 40U);
+    CHECK(g_wav_data_bytes == VS_SMOKE_PCM_BYTES);
+    CHECK(VS_SMOKE_WAV_DATA_OFFSET + g_wav_data_bytes == g_wav_size);
+    g_wav_data = g_wav_bytes + VS_SMOKE_WAV_DATA_OFFSET;
     return 0;
 }
 
@@ -900,14 +978,18 @@ int main(int argc, char **argv)
     _Static_assert(sizeof(void *) == sizeof(p_retro_init),
                    "function and object pointers must be the same size");
 
-    if (argc != 3) {
+    if (argc != 4) {
         (void)fprintf(stderr,
-                      "usage: %s <path-to-virtuasaturn_libretro.so> <demo.vsimg>\n",
+                      "usage: %s <path-to-virtuasaturn_libretro.so> <demo.vsimg> "
+                      "<reference.wav>\n",
                       argv[0]);
         return 2;
     }
 
     if (load_fixture(argv[2]) != 0) {
+        return 1;
+    }
+    if (load_wav(argv[3]) != 0) {
         return 1;
     }
 
@@ -1080,6 +1162,52 @@ int main(int argc, char **argv)
         CHECK(found == 1);
         CHECK(g_message_count == messages_before);
         g_pad_mask = 0U;
+    }
+
+    /* Phase 45 WAV comparison: reload the demo and the reference to tick 0,
+     * then drive the same 16-frame sequence the headless writer used (one event
+     * per run at the current tick, masks 0,0,8,0,32,0,8,0,32,0,4,0,4,0,4,32).
+     * The accumulated batch PCM must be byte-identical to the reference data
+     * chunk; the 44.1 kHz header is a playback label, so no resampling is
+     * performed. */
+    {
+        static const uint32_t wav_masks[16] = {
+            0U, 0U, 8U, 0U, 32U, 0U, 8U, 0U, 32U, 0U, 4U, 0U, 4U, 0U, 4U, 32U,
+        };
+        unsigned index;
+        unsigned video_total = 0U;
+
+        CHECK(p_retro_load_game(&game));
+        CHECK(vs_instance_reset(reference) == VS_OK);
+        CHECK(vs_instance_load_direct(reference, g_fixture, g_fixture_size,
+                                      VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                      VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+        g_reference_tick = 0U;
+        g_capture_total = 1;
+        g_audio_total_bytes = 0U;
+        g_capture_overflow = 0U;
+
+        for (index = 0U; index < 16U; ++index) {
+            reset_run_counters();
+            g_pad_mask = wav_masks[index];
+            CHECK(reference_schedule(reference, g_pad_mask, g_reference_tick) == 0);
+            p_retro_run();
+            CHECK(g_video_frames == 1U);
+            CHECK(g_video_shape_errors == 0U);
+            CHECK(g_audio_batch_calls == 1U);
+            CHECK(g_audio_batch_frames == VS_SMOKE_AUDIO_FRAMES);
+            video_total += g_video_frames;
+            CHECK(reference_advance_frame(reference, NULL, NULL, NULL,
+                                          &g_reference_tick) == 0);
+        }
+
+        g_capture_total = 0;
+        g_pad_mask = 0U;
+        CHECK(g_capture_overflow == 0U);
+        CHECK(g_audio_total_bytes == VS_SMOKE_PCM_BYTES);
+        CHECK(g_audio_total_bytes == 16U * VS_SMOKE_AUDIO_FRAMES * 4U);
+        CHECK(video_total == 16U);
+        CHECK(memcmp(g_audio_total, g_wav_data, VS_SMOKE_PCM_BYTES) == 0);
     }
 
     /* Reset both sides so the retained Phase 44 blocks start from tick 0. */

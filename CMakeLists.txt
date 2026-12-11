@@ -1075,6 +1075,23 @@ if(BUILD_TESTING)
                 "got ${VS_LIBRETRO_DEMO_ACTUAL_SHA256}")
         endif()
 
+        # The committed 16-frame WAV is the audio reference: the smoke test
+        # drives the same sequence through the core and compares the submitted
+        # PCM bit for bit. Pin the digest so a changed binary is a deliberate,
+        # re-recorded change, not an accidental drift.
+        set(VS_LIBRETRO_WAV
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-four-cell-game/reference-16-frame.wav")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${VS_LIBRETRO_WAV}")
+        set(VS_LIBRETRO_WAV_SHA256
+            "fc8a67f54fa09d3faa5597c9d516bbed2bc54ed290fe9af4aae374d0c680f4a5")
+        file(SHA256 "${VS_LIBRETRO_WAV}" VS_LIBRETRO_WAV_ACTUAL_SHA256)
+        if(NOT VS_LIBRETRO_WAV_ACTUAL_SHA256 STREQUAL VS_LIBRETRO_WAV_SHA256)
+            message(FATAL_ERROR
+                "reference-16-frame.wav digest mismatch: expected ${VS_LIBRETRO_WAV_SHA256}, "
+                "got ${VS_LIBRETRO_WAV_ACTUAL_SHA256}")
+        endif()
+
         add_executable(libretro_smoke tests/libretro_smoke.c)
         target_include_directories(libretro_smoke SYSTEM PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro")
@@ -1083,7 +1100,7 @@ if(BUILD_TESTING)
         target_link_libraries(libretro_smoke PRIVATE ${CMAKE_DL_LIBS} virtuasaturn)
         add_dependencies(libretro_smoke virtuasaturn_libretro)
         add_test(NAME libretro_smoke COMMAND libretro_smoke
-            $<TARGET_FILE:virtuasaturn_libretro> "${VS_LIBRETRO_DEMO}")
+            $<TARGET_FILE:virtuasaturn_libretro> "${VS_LIBRETRO_DEMO}" "${VS_LIBRETRO_WAV}")
         set_tests_properties(libretro_smoke PROPERTIES TIMEOUT 60)
     endif()
 
