@@ -89,6 +89,8 @@ if(VS_ENABLE_LIBRETRO)
 
     install(TARGETS virtuasaturn_libretro LIBRARY
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/libretro")
+    install(FILES virtuasaturn_libretro.info
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/libretro/info")
 endif()
 
 add_executable(virtuasaturn-headless src/headless.c)

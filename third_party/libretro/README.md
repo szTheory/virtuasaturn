@@ -16,3 +16,12 @@ not part of the deterministic machine.
 The header declares `RETRO_API_VERSION` 1. The project's root `NOTICE` records
 the MIT notice for this vendored header; the project itself remains
 Apache-2.0.
+
+## Docker base image
+
+- Image: `debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e`
+- Retrieved: 2026-12-10
+- Artifact verification: 2026-12-11 (pinned `linux/amd64` Docker build;
+  `scripts/verify_libretro_artifact.sh` checks the ELF class, SONAME, the 25
+  `retro_*` exports, the absence of `vs_*` exports and the libc-only
+  dependency set; the two clean builds are compared byte for byte).
