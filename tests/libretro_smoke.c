@@ -609,6 +609,10 @@ int main(int argc, char **argv)
     CHECK(g_video_frames == 1U);
     CHECK(g_video_shape_errors == 0U);
     CHECK(g_input_polls >= 1U);
+    /* Phase 44 drains and discards the profile-5 audio FIFO: the wrapper must
+     * not submit audio through either callback until Phase 45 wires it up. */
+    CHECK(g_audio_samples == 0U);
+    CHECK(g_audio_batch_calls == 0U);
     if (check_black_frame(g_video_snapshot) != 0) {
         (void)dlclose(handle);
         return 1;
