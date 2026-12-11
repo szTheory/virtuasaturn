@@ -62,20 +62,14 @@ Deferred item: load the built core in a real RetroArch or Steam Deck; expect "Vi
 
 ## Deferred Items
 - Unknown `preferences` key in `.planning/config.json` (preserved unchanged): acknowledged, v1.4.
-- Phase 38/39 `SECURITY.md` not produced; autonomous execution does not run the explicit security audit: owner step, v1.8.
+- Phase 38/39 and 43/44 `SECURITY.md` not produced; the explicit security audit remains an owner step (v1.8/v1.9).
 - v1.8 Phase 40 verification and Phases 41-42: deferred, v1.8.
-- Phase 43/44 `SECURITY.md` not produced; the explicit security audit remains an owner step (v1.9).
 
 ## Blockers
 None.
 
 ## Performance Metrics
-Phase 43: P01 ~20 min/9 files, P02 ~5 min/7 files. Phase 44: P01 7 min/2 tasks/5 files; P02 10 min/3 tasks/2 files.
-**Per-Plan Metrics:**
-
-| Plan | Duration | Tasks | Files |
-|------|----------|-------|-------|
-| Phase 45 P01 | 13 min | 3 tasks | 2 files |
+Phase 43: P01 ~20 min/9 files, P02 ~5 min/7 files. Phase 44: P01 7 min/2 tasks/5 files; P02 10 min/3 tasks/2 files. Phase 45: P01 13 min/3 tasks/2 files.
 
 ## Decisions
 - [v1.9]: 4 phases, 43-46; libretro core over a separate SDL/ES-DE host; profile 5 first; RGB565; `526 * fps` audio; `.vsimg` only; no fake save states/memory/cheats; Apache-2.0 with MIT `libretro.h`; first `v0.1.0` release at milestone close. [Phase 43]: 43-01 vendored MIT `libretro.h` (commit `ae22debd...`, SHA-256 recorded); optional `VS_ENABLE_LIBRETRO` shared target OFF by default with `-fvisibility=hidden` and a Linux version script; all 25 `retro_*` exports; RGB565/320x224/59.83fps/526*fps; bounded `.vsimg` admission and two black frames proven by the pinned Docker dlopen smoke test. 43-02 added the `.info` (Apache-2.0, `vsimg` only, `need_fullpath=false`, no save states/cheats/memory descriptors), the MIT notice and pinned Debian provenance; the pinned Docker build is byte-reproducible across two clean trees, the artifact gate proves 25 exports/no `vs_*`/unversioned SONAME/libc-only, and `scripts/check.py` plus the 62-test macOS gate are unchanged.
