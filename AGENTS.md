@@ -46,6 +46,17 @@ emulator. Keep this spelling. It is not trademark clearance.
   Do not commit or redistribute protected content or use it in public CI
   without documented permission.
 
+## Planning repository
+
+Planning artifacts live in a separate private git repository mounted at
+`.planning/`; the public repository ignores it and tracks only code, tests,
+build recipes and deliberately published evidence. `gsd-core/bin/gsd-tools.cjs`
+routes planning commits to the private repository and code commits to the
+public one. Do not add `.planning/` content, owner library details, private
+paths, logs or test results to tracked public files. See
+[docs/planning-repo.md](docs/planning-repo.md) for setup, the hooks and the
+trade-offs.
+
 ## Autonomous GSD workflow
 
 Before milestone execution, phase discussion, verification, CI or release work,

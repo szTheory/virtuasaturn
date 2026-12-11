@@ -1,0 +1,26 @@
+#!/bin/sh
+# Refuse a public push while the private planning repository has uncommitted or
+# unpushed work, so planning state cannot be lost or silently left behind.
+set -eu
+
+ROOT=$(git rev-parse --show-toplevel)
+[ -d "$ROOT/.planning/.git" ] || exit 0
+
+if [ -n "$(git -C "$ROOT/.planning" status --porcelain)" ]; then
+  echo "pre-push: planning repo has uncommitted changes" >&2
+  echo "  run: scripts/planning.sh push" >&2
+  exit 1
+fi
+
+if ! git -C "$ROOT/.planning" rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1; then
+  echo "pre-push: planning repo has no upstream" >&2
+  echo "  run: scripts/planning.sh push" >&2
+  exit 1
+fi
+
+ahead=$(git -C "$ROOT/.planning" rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0)
+if [ "$ahead" != "0" ]; then
+  echo "pre-push: planning repo has $ahead unpushed commit(s)" >&2
+  echo "  run: scripts/planning.sh push" >&2
+  exit 1
+fi

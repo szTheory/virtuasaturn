@@ -1,5 +1,9 @@
 build/
 
+# Planning artifacts live in a separate private repository (see docs/planning-repo.md).
+# The public repo carries code, tests and deliberately published evidence only.
+.planning/
+
 # Local GSD runtime state and search cache
 .claude/
 .planning/research/.cache/

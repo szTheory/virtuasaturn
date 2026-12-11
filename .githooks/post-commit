@@ -1,0 +1,12 @@
+#!/bin/sh
+# Auto-commit pending planning changes after every public commit.
+# The planning tree is a separate private repository at .planning/.
+set -eu
+
+ROOT=$(git rev-parse --show-toplevel)
+[ -d "$ROOT/.planning/.git" ] || exit 0
+[ -x "$ROOT/scripts/planning.sh" ] || exit 0
+
+if [ -n "$(git -C "$ROOT/.planning" status --porcelain)" ]; then
+  "$ROOT/scripts/planning.sh" commit "sync after $(git -C "$ROOT" rev-parse --short HEAD)" >/dev/null 2>&1 || true
+fi
