@@ -23,6 +23,9 @@
 #define VS_SMOKE_WAV_BYTES 33708U
 #define VS_SMOKE_PCM_BYTES 33664U
 #define VS_SMOKE_WAV_DATA_OFFSET 44U
+/* The committed core metadata is a small text file. The read is capped one byte
+ * below the buffer so the text is always null-terminated. */
+#define VS_SMOKE_INFO_BYTES 4096U
 /* The 60-second soak: 3,590 = round(60 s * 59.83 fps) and 1,888,340 =
  * 3,590 * 526 submitted frames. */
 #define VS_SMOKE_SOAK_RUNS 3590U
@@ -130,6 +133,10 @@ static uint16_t g_previous_video[VS_SMOKE_PIXELS];
 
 static uint8_t g_fixture[VS_DIRECT_LOAD_IMAGE_CAPACITY];
 static size_t g_fixture_size;
+
+/* Bounded copy of the committed .info text; always null-terminated. */
+static char g_info_text[VS_SMOKE_INFO_BYTES];
+static size_t g_info_size;
 
 static bool g_reject_pixel_format;
 static uint8_t g_boundary_image[VS_DIRECT_LOAD_IMAGE_CAPACITY];
@@ -426,6 +433,48 @@ static int load_wav(const char *path)
     CHECK(VS_SMOKE_WAV_DATA_OFFSET + g_wav_data_bytes == g_wav_size);
     g_wav_data = g_wav_bytes + VS_SMOKE_WAV_DATA_OFFSET;
     return 0;
+}
+
+/* Bounded read of the committed core metadata. The file is never trusted: the
+ * read is capped below the buffer size, the result is null-terminated, and the
+ * capability flags are asserted as exact whole lines rather than loose
+ * substrings. */
+static int load_info(const char *path)
+{
+    FILE *file;
+    size_t read;
+
+    file = fopen(path, "rb");
+    if (file == NULL) {
+        (void)fprintf(stderr, "libretro_smoke: could not open .info %s\n", path);
+        return 1;
+    }
+    read = fread(g_info_text, 1U, sizeof g_info_text - 1U, file);
+    if (ferror(file) != 0 || fgetc(file) != EOF) {
+        (void)fclose(file);
+        (void)fprintf(stderr, "libretro_smoke: .info read failed or is too large\n");
+        return 1;
+    }
+    (void)fclose(file);
+    g_info_size = read;
+    g_info_text[read] = '\0';
+    CHECK(g_info_size > 0U);
+    CHECK(strstr(g_info_text, "display_name = \"VirtuaSaturn (direct-load)\"") != NULL);
+    return 0;
+}
+
+/* True when the .info text holds the exact line, not merely the key or value.
+ * Every capability line is preceded by a newline, so anchoring both ends keeps
+ * `savestate = "false"` from matching a different key or a partial value. */
+static int info_has_line(const char *line)
+{
+    char needle[96];
+    const int written = snprintf(needle, sizeof needle, "\n%s\n", line);
+
+    if (written <= 0 || (size_t)written >= sizeof needle) {
+        return 0;
+    }
+    return strstr(g_info_text, needle) != NULL;
 }
 
 /* Drain the reference FIFO. out_frames, when non-NULL, receives this call's
@@ -968,6 +1017,62 @@ static int check_soak(const struct retro_game_info *game)
     return 0;
 }
 
+/* Capability honesty: every unsupported libretro call refuses exactly as the
+ * committed .info declares, a serialize buffer is never written, every memory
+ * id answers NULL/0, and cheat calls are no-ops. Called while the demo is
+ * loaded; the caller then runs one healthy frame to prove the queries left the
+ * machine untouched. */
+static int check_capability_refusals(const struct retro_game_info *game)
+{
+    static const unsigned memory_ids[] = {
+        RETRO_MEMORY_SAVE_RAM,
+        RETRO_MEMORY_RTC,
+        RETRO_MEMORY_SYSTEM_RAM,
+        RETRO_MEMORY_VIDEO_RAM,
+        RETRO_MEMORY_ROM,
+        5U,
+        0xFFFFFFFFU,
+    };
+    static uint8_t pattern[64];
+    static uint8_t pattern_copy[64];
+    size_t index;
+
+    /* The declaration: the seven capability lines the runtime must match. */
+    CHECK(info_has_line("savestate = \"false\""));
+    CHECK(info_has_line("cheats = \"false\""));
+    CHECK(info_has_line("memory_descriptors = \"false\""));
+    CHECK(info_has_line("libretro_saves = \"false\""));
+    CHECK(info_has_line("supports_no_game = \"false\""));
+    CHECK(info_has_line("input_descriptors = \"true\""));
+    CHECK(info_has_line("is_experimental = \"true\""));
+
+    /* The runtime: no save-state claim. A real 64-byte buffer must come back
+     * unchanged, proving serialize does not write a partial state. */
+    CHECK(p_retro_serialize_size() == 0U);
+    (void)memset(pattern, 0xA5, sizeof pattern);
+    (void)memcpy(pattern_copy, pattern, sizeof pattern_copy);
+    CHECK(!p_retro_serialize(pattern, sizeof pattern));
+    CHECK(memcmp(pattern, pattern_copy, sizeof pattern) == 0);
+    CHECK(!p_retro_unserialize(pattern, sizeof pattern));
+    CHECK(memcmp(pattern, pattern_copy, sizeof pattern) == 0);
+
+    /* The runtime: no memory block for any regular id, the next id, or the
+     * mask-wrapped sentinel a frontend might probe. */
+    for (index = 0U; index < sizeof memory_ids / sizeof memory_ids[0]; ++index) {
+        CHECK(p_retro_get_memory_data(memory_ids[index]) == NULL);
+        CHECK(p_retro_get_memory_size(memory_ids[index]) == 0U);
+    }
+
+    /* The runtime: cheat calls are no-ops that neither crash nor change state. */
+    p_retro_cheat_reset();
+    p_retro_cheat_set(0U, true, "deadbeef");
+    p_retro_cheat_set(0U, false, NULL);
+
+    /* The runtime: no special load path. */
+    CHECK(!p_retro_load_game_special(0U, game, 1U));
+    return 0;
+}
+
 /* Reload the demo and drive the documented cell/token/count/win progression
  * with a bounded wait-until-record predicate per press. */
 static int drive_sequence(const struct retro_game_info *game, vs_instance *reference)
@@ -1012,10 +1117,10 @@ int main(int argc, char **argv)
     _Static_assert(sizeof(void *) == sizeof(p_retro_init),
                    "function and object pointers must be the same size");
 
-    if (argc != 4) {
+    if (argc != 5) {
         (void)fprintf(stderr,
                       "usage: %s <path-to-virtuasaturn_libretro.so> <demo.vsimg> "
-                      "<reference.wav>\n",
+                      "<reference.wav> <virtuasaturn_libretro.info>\n",
                       argv[0]);
         return 2;
     }
@@ -1024,6 +1129,9 @@ int main(int argc, char **argv)
         return 1;
     }
     if (load_wav(argv[3]) != 0) {
+        return 1;
+    }
+    if (load_info(argv[4]) != 0) {
         return 1;
     }
 
@@ -1506,17 +1614,30 @@ int main(int argc, char **argv)
         (void)dlclose(handle);
         return 1;
     }
+
+    /* The demo is loaded: assert the runtime capability refusals against the
+     * committed .info declaration. The capability queries must not disturb the
+     * machine, so the next healthy run still submits exactly 526 frames in one
+     * batch call. */
+    if (check_capability_refusals(&game) != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    reset_run_counters();
+    g_pad_mask = 0U;
+    p_retro_run();
+    CHECK(g_video_frames == 1U);
+    CHECK(g_video_shape_errors == 0U);
+    CHECK(g_input_polls == 1U);
+    CHECK(g_input_state_calls == 13U);
+    CHECK(g_audio_batch_calls == 1U);
+    CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
+    CHECK(g_audio_batch_frames == VS_SMOKE_AUDIO_FRAMES);
+    CHECK(g_audio_samples == 0U);
+
     p_retro_unload_game();
 
     CHECK(p_retro_get_region() == RETRO_REGION_NTSC);
-    CHECK(p_retro_serialize_size() == 0U);
-    CHECK(!p_retro_serialize(NULL, 0U));
-    CHECK(!p_retro_unserialize(NULL, 0U));
-    CHECK(p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) == NULL);
-    CHECK(p_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == 0U);
-    CHECK(!p_retro_load_game_special(0U, &game, 1U));
-    p_retro_cheat_reset();
-    p_retro_cheat_set(0U, true, "deadbeef");
 
     CHECK(vs_instance_destroy(&reference) == VS_OK);
     CHECK(reference == NULL);

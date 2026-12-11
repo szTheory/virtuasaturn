@@ -1092,6 +1092,12 @@ if(BUILD_TESTING)
                 "got ${VS_LIBRETRO_WAV_ACTUAL_SHA256}")
         endif()
 
+        # The committed core metadata is the declaration the smoke test holds the
+        # runtime returns to: a bounded read asserts the unsupported capabilities
+        # stay declared unavailable rather than faked.
+        set(VS_LIBRETRO_INFO
+            "${CMAKE_CURRENT_SOURCE_DIR}/virtuasaturn_libretro.info")
+
         add_executable(libretro_smoke tests/libretro_smoke.c)
         target_include_directories(libretro_smoke SYSTEM PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro")
@@ -1100,7 +1106,8 @@ if(BUILD_TESTING)
         target_link_libraries(libretro_smoke PRIVATE ${CMAKE_DL_LIBS} virtuasaturn)
         add_dependencies(libretro_smoke virtuasaturn_libretro)
         add_test(NAME libretro_smoke COMMAND libretro_smoke
-            $<TARGET_FILE:virtuasaturn_libretro> "${VS_LIBRETRO_DEMO}" "${VS_LIBRETRO_WAV}")
+            $<TARGET_FILE:virtuasaturn_libretro> "${VS_LIBRETRO_DEMO}" "${VS_LIBRETRO_WAV}"
+            "${VS_LIBRETRO_INFO}")
         set_tests_properties(libretro_smoke PROPERTIES TIMEOUT 300)
     endif()
 
