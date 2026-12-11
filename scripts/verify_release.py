@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only verifier for the VirtuaSaturn release tarball.
+"""Read-only verifier for the VirtuaSaturn release tarball and its documentation.
 
 The verifier never writes a tracked file and never calls Docker. It checks the
 exact eight-member tarball inventory, rejects unsafe member names, verifies the
@@ -7,12 +7,16 @@ inner `SHA256SUMS` over the seven other members with `hashlib.sha256`, compares
 the tarball `.so` digest to the pinned build artifact, maps the version across
 the tarball name, the `.info` `display_version` and `src/libretro.c`
 `library_version`, and validates the planned tag name (and, only after tag
-creation, an existing annotated tag).
+creation, an existing annotated tag). Later flags gate the five documents
+against `release/limits.txt`, the release-notes digest line and the CMake
+install layout.
 
 `--self-test` builds a throwaway fixture tree and proves the happy path plus
 every negative control: a missing member, a corrupted member, a wrong `.so`
-digest, a stale `.info` version, a stale source version, a malformed tag name,
-a missing tag and a lightweight tag where an annotated tag is required.
+digest, a missing limit line in each document, a stale `.info` version, a stale
+source version, a malformed tag name, a missing tag, a lightweight tag where an
+annotated tag is required, a notes placeholder, a malformed notes digest and a
+missing install-layout file.
 """
 import argparse
 import gzip
@@ -35,6 +39,13 @@ MEMBERS = (
     "demo.vsimg",
     "INSTALL.md",
     "SHA256SUMS",
+)
+DOCUMENTS = (
+    "docs/release-notes-v0.1.0.md",
+    "README.md",
+    "INSTALL.md",
+    "virtuasaturn_libretro.info",
+    "docs/libretro-core.md",
 )
 HEX = frozenset("0123456789abcdef")
 DIGITS = frozenset("0123456789")
@@ -157,6 +168,66 @@ def check_require_tag(repo, version):
     require(kind == "tag", "tag_not_annotated:" + tag)
 
 
+def check_docs(docs_root):
+    """Require every canonical limit phrase in each of the five documents."""
+    root = Path(docs_root)
+    limits_path = root / "release" / "limits.txt"
+    require(limits_path.is_file(), "limits_missing")
+    phrases = [line.strip() for line in
+               limits_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    require(phrases, "limits_empty")
+    for name in DOCUMENTS:
+        path = root / name
+        require(path.is_file(), "document_missing:" + name)
+        text = path.read_text(encoding="utf-8")
+        for phrase in phrases:
+            require(phrase in text, "limit_missing:%s:%s" % (name, phrase))
+    return len(phrases), len(DOCUMENTS)
+
+
+def check_notes(path):
+    """Require a 64-lowercase-hex tarball digest and no remaining placeholder."""
+    path = Path(path)
+    require(path.is_file(), "notes_missing")
+    text = path.read_text(encoding="utf-8")
+    require("{{TARBALL_SHA256}}" not in text, "notes_placeholder")
+    prefix = "SHA-256 (tarball): "
+    digest = None
+    for line in text.splitlines():
+        if line.startswith(prefix):
+            digest = line[len(prefix):].strip()
+            break
+    require(digest is not None, "notes_digest_missing")
+    require(len(digest) == 64 and all(c in HEX for c in digest),
+            "notes_digest_malformed")
+
+
+def install_layout(contents, prefix):
+    """Model the CMake install destinations under a non-/usr prefix."""
+    prefix = Path(prefix)
+    lib = prefix / "lib" / "libretro"
+    info = prefix / "share" / "libretro" / "info"
+    lib.mkdir(parents=True, exist_ok=True)
+    info.mkdir(parents=True, exist_ok=True)
+    (lib / "virtuasaturn_libretro.so").write_bytes(contents["virtuasaturn_libretro.so"])
+    (info / "virtuasaturn_libretro.info").write_bytes(
+        contents["virtuasaturn_libretro.info"])
+
+
+def check_install_layout(prefix, contents=None):
+    """Require both installed files, optionally matching the tarball bytes."""
+    prefix = Path(prefix)
+    core = prefix / "lib" / "libretro" / "virtuasaturn_libretro.so"
+    info = prefix / "share" / "libretro" / "info" / "virtuasaturn_libretro.info"
+    require(core.is_file(), "install_layout_missing:" + core.as_posix())
+    require(info.is_file(), "install_layout_missing:" + info.as_posix())
+    if contents is not None:
+        require(core.read_bytes() == contents["virtuasaturn_libretro.so"],
+                "install_layout_drift:" + core.as_posix())
+        require(info.read_bytes() == contents["virtuasaturn_libretro.info"],
+                "install_layout_drift:" + info.as_posix())
+
+
 def fixture_members():
     members = {
         "virtuasaturn_libretro.so": b"\x7fELF fake libretro core\n",
@@ -239,6 +310,17 @@ def self_test():
         source.parent.mkdir(parents=True)
         source.write_text('info->library_version = "0.1.0";\n', encoding="utf-8")
 
+        limits = "Limit one\nLimit two\nLimit three\n"
+        (root / "release").mkdir()
+        (root / "release" / "limits.txt").write_text(limits, encoding="utf-8")
+        for name in DOCUMENTS:
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(limits, encoding="utf-8")
+
+        notes = root / "notes.md"
+        notes.write_text("SHA-256 (tarball): %s\n" % ("a" * 64), encoding="utf-8")
+
         members = fixture_members()
         tarball = root / "virtuasaturn-v0.1.0-linux-x86_64.tar.gz"
         write_tarball(tarball, members)
@@ -247,11 +329,17 @@ def self_test():
         check_tarball_name(tarball, "0.1.0")
         check_version(contents, "0.1.0", root)
         check_tag_format("v0.1.0", "0.1.0")
+        check_docs(root)
+        check_notes(notes)
 
         build = root / "build" / "virtuasaturn_libretro.so"
         build.parent.mkdir()
         build.write_bytes(members["virtuasaturn_libretro.so"])
         check_build_so(contents, build)
+
+        prefix = root / "prefix"
+        install_layout(contents, prefix)
+        check_install_layout(prefix, contents)
 
         repo = root / "repo"
         fixture_git_repo(repo)
@@ -279,6 +367,13 @@ def self_test():
         check_sums(replaced_contents)
         expect_failure("build_so_mismatch", check_build_so, replaced_contents, build)
 
+        for name in DOCUMENTS:
+            path = root / name
+            original = path.read_text(encoding="utf-8")
+            path.write_text(original.replace("Limit two\n", ""), encoding="utf-8")
+            expect_failure("limit_missing:" + name, check_docs, root)
+            path.write_text(original, encoding="utf-8")
+
         stale = dict(members)
         stale["virtuasaturn_libretro.info"] = b'display_version = "0.0.9"\n'
         stale["SHA256SUMS"] = fixture_sums(stale).encode("ascii")
@@ -297,6 +392,17 @@ def self_test():
                        "0.1.0")
         expect_failure("tag_missing:", check_require_tag, repo, "0.1.2")
         expect_failure("tag_not_annotated:", check_require_tag, repo, "0.1.1")
+
+        notes.write_text("SHA-256 (tarball): {{TARBALL_SHA256}}\n", encoding="utf-8")
+        expect_failure("notes_placeholder", check_notes, notes)
+        notes.write_text("SHA-256 (tarball): abc\n", encoding="utf-8")
+        expect_failure("notes_digest_malformed", check_notes, notes)
+
+        partial = root / "partial-prefix"
+        (partial / "lib" / "libretro").mkdir(parents=True)
+        (partial / "lib" / "libretro" / "virtuasaturn_libretro.so").write_bytes(
+            members["virtuasaturn_libretro.so"])
+        expect_failure("install_layout_missing:", check_install_layout, partial)
     print("verify_release: self-test PASS")
 
 
@@ -309,6 +415,10 @@ def main(argv=None):
     parser.add_argument("--tag-format")
     parser.add_argument("--require-tag", action="store_true")
     parser.add_argument("--repo", type=Path, default=ROOT)
+    parser.add_argument("--docs-only", action="store_true")
+    parser.add_argument("--docs-root", type=Path, default=ROOT)
+    parser.add_argument("--notes", type=Path)
+    parser.add_argument("--install-layout", type=Path)
     args = parser.parse_args(argv)
     if args.self_test:
         self_test()
@@ -337,6 +447,17 @@ def main(argv=None):
             require(args.version is not None, "version_required")
             check_require_tag(args.repo, args.version)
             checks.append("require-tag")
+        if args.docs_only:
+            check_docs(args.docs_root)
+            checks.append("docs")
+        if args.notes is not None:
+            check_notes(args.notes)
+            checks.append("notes")
+        if args.install_layout is not None:
+            require(contents is not None, "tarball_required")
+            install_layout(contents, args.install_layout)
+            check_install_layout(args.install_layout, contents)
+            checks.append("install-layout")
         require(checks, "no_checks")
         print("verify_release: PASS (%s)" % ", ".join(checks))
         return 0
