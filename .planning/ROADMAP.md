@@ -63,7 +63,10 @@ v1.8 is paused, not closed. Phases 38-39 are complete and verified; Phase 40 (pe
   4. When no new composition exists, the previous frame is presented again (black before the first), so frame duplication satisfies the one-callback-per-run rule.
   5. `retro_reset` reloads the stored `.vsimg` and restarts the demo, and a guest fault stops advancing and keeps presenting the last frame instead of crashing the frontend.
 **Plans:** 2 plans
+**Wave 1**
 - [ ] 44-01-PLAN.md — Tracer: committed demo, profile-5 load, chunked advance, RGB565 presentation, admission controls
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 44-02-PLAN.md — Reset reload, duplication, guest-fault survival, pacing proof, docs
 
 ### Phase 45: Input and audio
