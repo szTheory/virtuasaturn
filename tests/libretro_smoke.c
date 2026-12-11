@@ -1,11 +1,21 @@
 #include "libretro.h"
 
+#include "virtuasaturn/core.h"
+
 #include <dlfcn.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#define VS_SMOKE_WIDTH 320U
+#define VS_SMOKE_HEIGHT 224U
+#define VS_SMOKE_PIXELS ((size_t)VS_SMOKE_WIDTH * (size_t)VS_SMOKE_HEIGHT)
+#define VS_SMOKE_PITCH (VS_SMOKE_WIDTH * 2U)
+#define VS_SMOKE_RGB555_BYTES (VS_SMOKE_PIXELS * 2U)
+#define VS_SMOKE_TICKS_PER_FRAME UINT64_C(269312)
+#define VS_SMOKE_FIXTURE_BYTES 9024U
 
 #define CHECK(condition) \
     do { \
@@ -51,6 +61,20 @@ static unsigned g_input_polls;
 static unsigned g_audio_samples;
 static unsigned g_audio_batch_calls;
 
+static unsigned g_message_count;
+static char g_last_message[256];
+
+/* Each presented frame is copied here; g_previous_video holds the frame that
+ * was presented before it, so a run can be checked for duplication. */
+static uint16_t g_video_snapshot[VS_SMOKE_PIXELS];
+static uint16_t g_previous_video[VS_SMOKE_PIXELS];
+
+static uint8_t g_fixture[VS_DIRECT_LOAD_IMAGE_CAPACITY];
+static size_t g_fixture_size;
+
+static uint8_t g_reference_rgb555[VS_SMOKE_RGB555_BYTES];
+static uint16_t g_reference_rgb565[VS_SMOKE_PIXELS];
+
 #define RESOLVE(handle, variable, name) \
     do { \
         void *symbol = dlsym((handle), (name)); \
@@ -89,6 +113,12 @@ static bool environment_callback(unsigned cmd, void *data)
         return true;
     }
     if (cmd == RETRO_ENVIRONMENT_SET_MESSAGE) {
+        const struct retro_message *message = (const struct retro_message *)data;
+
+        ++g_message_count;
+        if (message != NULL && message->msg != NULL) {
+            (void)snprintf(g_last_message, sizeof g_last_message, "%s", message->msg);
+        }
         return true;
     }
     return false;
@@ -97,10 +127,16 @@ static bool environment_callback(unsigned cmd, void *data)
 static void video_refresh_callback(const void *data, unsigned width, unsigned height, size_t pitch)
 {
     ++g_video_frames;
-    if (data == NULL || width != 320U || height != 224U || pitch != 640U) {
+    if (data == NULL || width != VS_SMOKE_WIDTH || height != VS_SMOKE_HEIGHT ||
+        pitch != VS_SMOKE_PITCH) {
         ++g_video_shape_errors;
     }
     g_last_video_data = data;
+    if (data != NULL && width == VS_SMOKE_WIDTH && height == VS_SMOKE_HEIGHT &&
+        pitch == VS_SMOKE_PITCH) {
+        (void)memcpy(g_previous_video, g_video_snapshot, sizeof g_video_snapshot);
+        (void)memcpy(g_video_snapshot, data, sizeof g_video_snapshot);
+    }
 }
 
 static void audio_sample_callback(int16_t left, int16_t right)
@@ -161,24 +197,153 @@ static int check_av_info(void)
     return 0;
 }
 
-static int check_black_frame(const void *data)
+static int frame_is_all_zero(const uint16_t *pixels)
 {
-    const uint16_t *pixels = (const uint16_t *)data;
     size_t index;
 
     if (pixels == NULL) {
+        return 0;
+    }
+    for (index = 0U; index < VS_SMOKE_PIXELS; ++index) {
+        if (pixels[index] != 0U) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int check_black_frame(const uint16_t *pixels)
+{
+    if (frame_is_all_zero(pixels) != 0) {
+        return 0;
+    }
+    (void)fprintf(stderr, "libretro_smoke: frame is not black\n");
+    return 1;
+}
+
+/* PPM-algebra reference: expand each RGB555 channel to RGB24 with bit
+ * replication, then recover the RGB565 fields by shifting back down. This is
+ * independent of the wrapper's converter and fails if it swaps fields or
+ * mis-expands green. */
+static uint16_t reference_word_to_rgb565(uint16_t word)
+{
+    const uint16_t r5 = (uint16_t)(word & 0x1FU);
+    const uint16_t g5 = (uint16_t)((word >> 5U) & 0x1FU);
+    const uint16_t b5 = (uint16_t)((word >> 10U) & 0x1FU);
+    const uint8_t r8 = (uint8_t)((r5 << 3U) | (r5 >> 2U));
+    const uint8_t g8 = (uint8_t)((g5 << 3U) | (g5 >> 2U));
+    const uint8_t b8 = (uint8_t)((b5 << 3U) | (b5 >> 2U));
+    const uint16_t out_r5 = (uint16_t)(r8 >> 3U);
+    const uint16_t out_g6 = (uint16_t)(g8 >> 2U);
+    const uint16_t out_b5 = (uint16_t)(b8 >> 3U);
+
+    return (uint16_t)((out_r5 << 11U) | (out_g6 << 5U) | out_b5);
+}
+
+static void reference_rgb555be_to_rgb565(const uint8_t *src, uint16_t *dst, size_t pixels)
+{
+    size_t index;
+
+    for (index = 0U; index < pixels; ++index) {
+        const uint16_t word = (uint16_t)(((uint16_t)src[2U * index] << 8U) |
+                                         (uint16_t)src[2U * index + 1U]);
+
+        dst[index] = reference_word_to_rgb565(word);
+    }
+}
+
+static int check_reference_literals(void)
+{
+    CHECK(reference_word_to_rgb565(0x0000U) == 0x0000U);
+    CHECK(reference_word_to_rgb565(0x7C00U) == 0x001FU);
+    CHECK(reference_word_to_rgb565(0x7FFFU) == 0xFFFFU);
+    CHECK(reference_word_to_rgb565(0x03FFU) == 0xFFE0U);
+    CHECK(reference_word_to_rgb565(0x0421U) == 0x0841U);
+    CHECK(reference_word_to_rgb565(0x03E0U) == 0x07E0U);
+    return 0;
+}
+
+static int load_fixture(const char *path)
+{
+    FILE *file;
+    size_t read;
+
+    file = fopen(path, "rb");
+    if (file == NULL) {
+        (void)fprintf(stderr, "libretro_smoke: could not open fixture %s\n", path);
         return 1;
     }
-    for (index = 0U; index < (size_t)320U * 224U; ++index) {
-        if (pixels[index] != 0U) {
-            (void)fprintf(stderr, "libretro_smoke: non-black pixel at %zu\n", index);
+    read = fread(g_fixture, 1U, sizeof g_fixture, file);
+    if (ferror(file) != 0 || fgetc(file) != EOF) {
+        (void)fclose(file);
+        (void)fprintf(stderr, "libretro_smoke: fixture read failed or is too large\n");
+        return 1;
+    }
+    (void)fclose(file);
+    g_fixture_size = read;
+    CHECK(g_fixture_size == VS_SMOKE_FIXTURE_BYTES);
+    CHECK((g_fixture_size % 2U) == 0U);
+    return 0;
+}
+
+static int reference_drain(vs_instance *instance)
+{
+    static int16_t drain[VS_AUDIO_READ_FRAMES_PER_CALL * 2U];
+
+    for (;;) {
+        vs_audio_read_info info;
+
+        if (vs_instance_audio_read(instance, drain, VS_AUDIO_READ_FRAMES_PER_CALL, &info) != VS_OK) {
+            return 0;
+        }
+        if (info.frames == 0U) {
             return 1;
+        }
+        if (info.frames < VS_AUDIO_READ_FRAMES_PER_CALL) {
+            return 1;
+        }
+    }
+}
+
+/* Mirror the wrapper's one-frame advance so the reference instance stays in
+ * lockstep with the core under test. */
+static int reference_advance_frame(vs_instance *instance)
+{
+    uint64_t remaining = VS_SMOKE_TICKS_PER_FRAME;
+
+    while (remaining > 0U) {
+        const uint64_t chunk = remaining < VS_DIRECT_LOAD_TICKS_PER_CALL ?
+            remaining : VS_DIRECT_LOAD_TICKS_PER_CALL;
+        vs_advance_result result;
+        vs_status status = vs_instance_advance(instance, chunk, &result);
+
+        if (status == VS_NOT_READY) {
+            if (!reference_drain(instance)) {
+                return 1;
+            }
+            status = vs_instance_advance(instance, chunk, &result);
+        }
+        if (status != VS_OK) {
+            return 1;
+        }
+        if (result.consumed_ticks >= remaining) {
+            remaining = 0U;
+        } else {
+            remaining -= result.consumed_ticks;
+        }
+        if (!reference_drain(instance)) {
+            return 1;
+        }
+        if (result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT ||
+            result.stop_reason == VS_ADVANCE_STOP_NO_IMAGE ||
+            result.consumed_ticks == 0U) {
+            return 0;
         }
     }
     return 0;
 }
 
-static int check_admission_rejections(const struct retro_game_info *valid_game)
+static int check_admission_rejections(void)
 {
     static const uint8_t image[2] = {0x00U, 0x00U};
     static uint8_t oversized[65537];
@@ -209,22 +374,38 @@ static int check_admission_rejections(const struct retro_game_info *valid_game)
     game.path = "smoke.bin";
     CHECK(!p_retro_load_game(&game));
 
-    CHECK(p_retro_load_game(valid_game));
     return 0;
+}
+
+static void reset_run_counters(void)
+{
+    g_video_frames = 0U;
+    g_video_shape_errors = 0U;
+    g_input_polls = 0U;
+    g_audio_samples = 0U;
+    g_audio_batch_calls = 0U;
 }
 
 int main(int argc, char **argv)
 {
-    static const uint8_t image[2] = {0x00U, 0x00U};
     struct retro_game_info game;
+    vs_instance *reference = NULL;
     void *handle;
+    int run;
+    int found = 0;
 
     _Static_assert(sizeof(void *) == sizeof(p_retro_init),
                    "function and object pointers must be the same size");
 
-    if (argc != 2) {
-        (void)fprintf(stderr, "usage: %s <path-to-virtuasaturn_libretro.so>\n", argv[0]);
+    if (argc != 3) {
+        (void)fprintf(stderr,
+                      "usage: %s <path-to-virtuasaturn_libretro.so> <demo.vsimg>\n",
+                      argv[0]);
         return 2;
+    }
+
+    if (load_fixture(argv[2]) != 0) {
+        return 1;
     }
 
     handle = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
@@ -272,47 +453,77 @@ int main(int argc, char **argv)
         (void)dlclose(handle);
         return 1;
     }
-
-    (void)memset(&game, 0, sizeof game);
-    game.path = "smoke.vsimg";
-    game.data = image;
-    game.size = sizeof image;
-    if (check_admission_rejections(&game) != 0) {
-        (void)dlclose(handle);
-        return 1;
-    }
-
-    CHECK(g_pixel_format_calls == 1U);
-    CHECK(g_pixel_format_rgb565);
-    CHECK(g_input_descriptor_count >= 13U);
-
     if (check_av_info() != 0) {
         (void)dlclose(handle);
         return 1;
     }
+    if (check_reference_literals() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+
+    if (check_admission_rejections() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+
+    (void)memset(&game, 0, sizeof game);
+    game.path = argv[2];
+    game.data = g_fixture;
+    game.size = g_fixture_size;
+    CHECK(p_retro_load_game(&game));
+    CHECK(g_pixel_format_calls == 1U);
+    CHECK(g_pixel_format_rgb565);
+    CHECK(g_input_descriptor_count >= 13U);
+
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_AUDIO, &reference) == VS_OK);
+    CHECK(reference != NULL);
+    CHECK(vs_instance_load_direct(reference, g_fixture, g_fixture_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
 
     p_retro_set_controller_port_device(0U, RETRO_DEVICE_JOYPAD);
     p_retro_set_controller_port_device(0U, RETRO_DEVICE_ANALOG);
     p_retro_set_controller_port_device(1U, RETRO_DEVICE_JOYPAD);
+
+    /* Run 1: no composition has completed yet, so the presented frame is black. */
+    reset_run_counters();
+    (void)memset(g_video_snapshot, 0, sizeof g_video_snapshot);
     p_retro_run();
     CHECK(g_video_frames == 1U);
-
-    g_video_frames = 0U;
-    g_video_shape_errors = 0U;
-    g_input_polls = 0U;
-    g_audio_samples = 0U;
-    g_audio_batch_calls = 0U;
-    p_retro_run();
-    p_retro_run();
-    CHECK(g_video_frames == 2U);
     CHECK(g_video_shape_errors == 0U);
-    CHECK(g_input_polls >= 2U);
-    CHECK(g_audio_samples == 0U);
-    CHECK(g_audio_batch_calls == 0U);
-    if (check_black_frame(g_last_video_data) != 0) {
+    CHECK(g_input_polls >= 1U);
+    if (check_black_frame(g_video_snapshot) != 0) {
         (void)dlclose(handle);
         return 1;
     }
+    CHECK(reference_advance_frame(reference) == 0);
+
+    /* Runs 2 through 6: find the first non-black authored frame and compare it
+     * pixel for pixel against the independent lockstep reference. */
+    for (run = 2; run <= 6; ++run) {
+        vs_video_frame_info info;
+        vs_status copy_status;
+
+        reset_run_counters();
+        p_retro_run();
+        CHECK(g_video_frames == 1U);
+        CHECK(g_video_shape_errors == 0U);
+        CHECK(g_input_polls >= 1U);
+
+        CHECK(reference_advance_frame(reference) == 0);
+        copy_status = vs_instance_copy_video_frame(reference, g_reference_rgb555,
+                                                   sizeof g_reference_rgb555, &info);
+        if (!found && frame_is_all_zero(g_video_snapshot) == 0) {
+            /* The wrapper presented a non-black frame on this run. */
+            CHECK(copy_status == VS_OK);
+            reference_rgb555be_to_rgb565(g_reference_rgb555, g_reference_rgb565,
+                                         VS_SMOKE_PIXELS);
+            CHECK(memcmp(g_video_snapshot, g_reference_rgb565, sizeof g_video_snapshot) == 0);
+            found = 1;
+        }
+    }
+    CHECK(found == 1);
 
     CHECK(p_retro_get_region() == RETRO_REGION_NTSC);
     CHECK(p_retro_serialize_size() == 0U);
@@ -323,6 +534,9 @@ int main(int argc, char **argv)
     CHECK(!p_retro_load_game_special(0U, &game, 1U));
     p_retro_cheat_reset();
     p_retro_cheat_set(0U, true, "deadbeef");
+
+    CHECK(vs_instance_destroy(&reference) == VS_OK);
+    CHECK(reference == NULL);
 
     p_retro_unload_game();
     p_retro_unload_game();

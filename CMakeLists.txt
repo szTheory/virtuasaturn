@@ -1057,14 +1057,30 @@ if(BUILD_TESTING)
     # Linux-specific). It is not part of the macOS headless REQUIRED/HEADLESS
     # selection in scripts/check.py; it runs in the pinned Docker build.
     if(VS_ENABLE_LIBRETRO AND UNIX AND NOT APPLE)
+        # The committed authored demo is the content the smoke test loads. Its
+        # digest is pinned in the fixture manifest; a changed binary must be a
+        # deliberate, re-recorded change, not an accidental drift.
+        set(VS_LIBRETRO_DEMO
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/audio-four-cell-game/demo.vsimg")
+        set(VS_LIBRETRO_DEMO_SHA256
+            "0fad450bc8dd9e90bd0aa6d5286a3db01edf69e2e4c2b76e58a460c36d05fa42")
+        file(SHA256 "${VS_LIBRETRO_DEMO}" VS_LIBRETRO_DEMO_ACTUAL_SHA256)
+        if(NOT VS_LIBRETRO_DEMO_ACTUAL_SHA256 STREQUAL VS_LIBRETRO_DEMO_SHA256)
+            message(FATAL_ERROR
+                "demo.vsimg digest mismatch: expected ${VS_LIBRETRO_DEMO_SHA256}, "
+                "got ${VS_LIBRETRO_DEMO_ACTUAL_SHA256}")
+        endif()
+
         add_executable(libretro_smoke tests/libretro_smoke.c)
         target_include_directories(libretro_smoke SYSTEM PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro")
-        target_link_libraries(libretro_smoke PRIVATE ${CMAKE_DL_LIBS})
+        # Link the in-repo machine so the smoke test can advance an independent
+        # lockstep reference instance. The core's own vs_* symbols stay hidden.
+        target_link_libraries(libretro_smoke PRIVATE ${CMAKE_DL_LIBS} virtuasaturn)
         add_dependencies(libretro_smoke virtuasaturn_libretro)
         add_test(NAME libretro_smoke COMMAND libretro_smoke
-            $<TARGET_FILE:virtuasaturn_libretro>)
-        set_tests_properties(libretro_smoke PROPERTIES TIMEOUT 10)
+            $<TARGET_FILE:virtuasaturn_libretro> "${VS_LIBRETRO_DEMO}")
+        set_tests_properties(libretro_smoke PROPERTIES TIMEOUT 60)
     endif()
 
     # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report

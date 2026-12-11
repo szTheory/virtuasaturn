@@ -1,10 +1,12 @@
 /*
  * Libretro core wrapper for the VirtuaSaturn deterministic machine.
  *
- * Phase 43 skeleton: every retro_* export exists, system/AV metadata is
- * reported, and retro_run presents a static black RGB565 frame. Content,
- * RGB555 conversion, input scheduling and audio land in later phases. The
- * machine sources are not changed; this wrapper owns the host-facing ABI.
+ * Phase 44: retro_load_game admits and retains a .vsimg image, creates a
+ * profile-5 instance and loads it; retro_run advances one 269,312-tick
+ * synthetic frame in at-most-4,096-tick chunks, drains the profile-5 audio
+ * FIFO, converts the machine's RGB555_BE frame to RGB565 and presents exactly
+ * one 320x224 frame per run. Input scheduling and audio submission are Phase
+ * 45. The machine sources are not changed; this wrapper owns the host ABI.
  */
 
 #include "libretro.h"
@@ -13,6 +15,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #define VS_LIBRETRO_WIDTH 320U
@@ -20,6 +23,8 @@
 #define VS_LIBRETRO_PITCH (VS_LIBRETRO_WIDTH * 2U)
 #define VS_LIBRETRO_FPS 59.83
 #define VS_LIBRETRO_SAMPLE_RATE (526.0 * VS_LIBRETRO_FPS)
+/* One synthetic video frame: 65 * 4,096 + 3,072 ticks. */
+#define VS_LIBRETRO_TICKS_PER_FRAME UINT64_C(269312)
 
 static retro_environment_t g_environment;
 static retro_video_refresh_t g_video_refresh;
@@ -31,6 +36,12 @@ static retro_input_state_t g_input_state;
 static uint8_t g_image[VS_DIRECT_LOAD_IMAGE_CAPACITY];
 static size_t g_image_size;
 static int g_loaded;
+
+static vs_instance *g_instance;
+static uint8_t g_rgb555[VS_LIBRETRO_WIDTH * VS_LIBRETRO_HEIGHT * 2U];
+static int g_faulted;
+static int g_copy_reported;
+static char g_message[96];
 
 static uint16_t g_frame[VS_LIBRETRO_WIDTH * VS_LIBRETRO_HEIGHT];
 
@@ -79,11 +90,108 @@ static void send_message(const char *text)
     (void)g_environment(RETRO_ENVIRONMENT_SET_MESSAGE, &message);
 }
 
-RETRO_API void retro_init(void)
+/* Destroy the owned instance and clear all content state. Safe to call twice. */
+static void destroy_content(void)
 {
+    (void)vs_instance_destroy(&g_instance);
     g_image_size = 0U;
     g_loaded = 0;
+    g_faulted = 0;
+    g_copy_reported = 0;
     (void)memset(g_frame, 0, sizeof g_frame);
+}
+
+/* Convert packed big-endian RGB555 words (B[14:10] G[9:5] R[4:0]) to RGB565
+ * with green bit replication. This is the wrapper's only converter. */
+static void rgb555be_to_rgb565(const uint8_t *src, uint16_t *dst, size_t pixels)
+{
+    size_t index;
+
+    for (index = 0U; index < pixels; ++index) {
+        const uint16_t word = (uint16_t)(((uint16_t)src[2U * index] << 8U) |
+                                         (uint16_t)src[2U * index + 1U]);
+        const uint16_t r5 = (uint16_t)(word & 0x1FU);
+        const uint16_t g5 = (uint16_t)((word >> 5U) & 0x1FU);
+        const uint16_t b5 = (uint16_t)((word >> 10U) & 0x1FU);
+        const uint16_t g6 = (uint16_t)((g5 << 1U) | (g5 >> 4U));
+
+        dst[index] = (uint16_t)((r5 << 11U) | (g6 << 5U) | b5);
+    }
+}
+
+/* Consume the profile-5 audio FIFO and discard the samples (Phase 45 submits
+ * them instead). Returns 0 when a read fails; the caller ends the run. */
+static int drain_audio_fifo(void)
+{
+    static int16_t drain[VS_AUDIO_READ_FRAMES_PER_CALL * 2U];
+
+    for (;;) {
+        vs_audio_read_info info;
+
+        if (vs_instance_audio_read(g_instance, drain, VS_AUDIO_READ_FRAMES_PER_CALL, &info) != VS_OK) {
+            return 0;
+        }
+        if (info.frames == 0U) {
+            return 1;
+        }
+        if (info.frames < VS_AUDIO_READ_FRAMES_PER_CALL) {
+            return 1;
+        }
+    }
+}
+
+/* Advance exactly one synthetic video frame in <=4,096-tick chunks, draining
+ * the FIFO after every chunk. Never sleeps or reads wall-clock time. */
+static void advance_frame(void)
+{
+    uint64_t remaining = VS_LIBRETRO_TICKS_PER_FRAME;
+
+    while (remaining > 0U) {
+        const uint64_t chunk = remaining < VS_DIRECT_LOAD_TICKS_PER_CALL ?
+            remaining : VS_DIRECT_LOAD_TICKS_PER_CALL;
+        vs_advance_result result;
+        vs_status status = vs_instance_advance(g_instance, chunk, &result);
+
+        if (status == VS_NOT_READY) {
+            if (!drain_audio_fifo()) {
+                return;
+            }
+            status = vs_instance_advance(g_instance, chunk, &result);
+        }
+        if (status != VS_OK) {
+            return;
+        }
+
+        if (result.consumed_ticks >= remaining) {
+            remaining = 0U;
+        } else {
+            remaining -= result.consumed_ticks;
+        }
+        if (!drain_audio_fifo()) {
+            return;
+        }
+        if (result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT) {
+            if (!g_faulted) {
+                (void)snprintf(g_message, sizeof g_message,
+                               "VirtuaSaturn: guest fault %u at pc=%08x; stopped",
+                               (unsigned)result.fault_kind, (unsigned)result.fault_pc);
+                send_message(g_message);
+                g_faulted = 1;
+            }
+            return;
+        }
+        if (result.stop_reason == VS_ADVANCE_STOP_NO_IMAGE) {
+            return;
+        }
+        if (result.consumed_ticks == 0U) {
+            return;
+        }
+    }
+}
+
+RETRO_API void retro_init(void)
+{
+    destroy_content();
 }
 
 RETRO_API void retro_deinit(void)
@@ -94,9 +202,7 @@ RETRO_API void retro_deinit(void)
     g_audio_sample_batch = NULL;
     g_input_poll = NULL;
     g_input_state = NULL;
-    g_image_size = 0U;
-    g_loaded = 0;
-    (void)memset(g_frame, 0, sizeof g_frame);
+    destroy_content();
 }
 
 RETRO_API unsigned retro_api_version(void)
@@ -215,13 +321,28 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
         send_message("VirtuaSaturn: only .vsimg content is supported");
         return false;
     }
+    /* Refuse before copying bytes or creating an instance so a rejected load
+     * leaves no partial state. */
     if (!negotiate_environment()) {
         send_message("VirtuaSaturn: frontend rejected the RGB565 pixel format");
         return false;
     }
+
+    destroy_content();
     (void)memcpy(g_image, game->data, game->size);
     g_image_size = game->size;
+    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_AUDIO, &g_instance) != VS_OK ||
+        g_instance == NULL ||
+        vs_instance_load_direct(g_instance, g_image, g_image_size,
+                                VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                VS_DIRECT_LOAD_DEFAULT_ADDRESS) != VS_OK) {
+        destroy_content();
+        send_message("VirtuaSaturn: profile-5 content load refused");
+        return false;
+    }
     g_loaded = 1;
+    g_faulted = 0;
+    g_copy_reported = 0;
     (void)memset(g_frame, 0, sizeof g_frame);
     return true;
 }
@@ -237,15 +358,29 @@ RETRO_API bool retro_load_game_special(unsigned type, const struct retro_game_in
 
 RETRO_API void retro_unload_game(void)
 {
-    g_image_size = 0U;
-    g_loaded = 0;
-    (void)memset(g_frame, 0, sizeof g_frame);
+    destroy_content();
 }
 
 RETRO_API void retro_run(void)
 {
     if (g_input_poll != NULL) {
         g_input_poll();
+    }
+    if (g_instance != NULL && !g_faulted) {
+        vs_video_frame_info info;
+        vs_status copy_status;
+
+        advance_frame();
+        copy_status = vs_instance_copy_video_frame(g_instance, g_rgb555, sizeof g_rgb555, &info);
+        if (copy_status == VS_OK) {
+            rgb555be_to_rgb565(g_rgb555, g_frame, VS_LIBRETRO_WIDTH * VS_LIBRETRO_HEIGHT);
+        } else if (copy_status != VS_NOT_READY && !g_copy_reported) {
+            /* VS_NOT_READY means no completed composition yet: keep the
+             * previous (black first) frame. Any other status keeps the frame
+             * and is reported once. */
+            send_message("VirtuaSaturn: video frame copy failed");
+            g_copy_reported = 1;
+        }
     }
     if (g_video_refresh != NULL) {
         g_video_refresh(g_frame, VS_LIBRETRO_WIDTH, VS_LIBRETRO_HEIGHT, VS_LIBRETRO_PITCH);
@@ -254,9 +389,24 @@ RETRO_API void retro_run(void)
 
 RETRO_API void retro_reset(void)
 {
-    g_image_size = 0U;
-    g_loaded = 0;
+    g_copy_reported = 0;
+    if (g_instance != NULL && g_image_size > 0U) {
+        (void)vs_instance_reset(g_instance);
+        if (vs_instance_load_direct(g_instance, g_image, g_image_size,
+                                    VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                    VS_DIRECT_LOAD_DEFAULT_ADDRESS) != VS_OK) {
+            send_message("VirtuaSaturn: reset reload refused");
+            (void)memset(g_frame, 0, sizeof g_frame);
+            g_faulted = 1;
+            return;
+        }
+        (void)memset(g_frame, 0, sizeof g_frame);
+        g_faulted = 0;
+        return;
+    }
+    send_message("VirtuaSaturn: reset has no image to reload");
     (void)memset(g_frame, 0, sizeof g_frame);
+    g_faulted = 1;
 }
 
 RETRO_API unsigned retro_get_region(void)
