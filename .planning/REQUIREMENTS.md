@@ -8,8 +8,8 @@
 
 ### Core ABI and build (LIB)
 
-- [ ] **LIB-01**: A Linux x86_64 `virtuasaturn_libretro.so` exports all 25 required libretro symbols; `nm -D` shows exactly the required set, `readelf -d` shows the expected SONAME, and `ldd` shows libc only.
-- [ ] **LIB-02**: `retro_get_system_info` reports the core name/version and the `.vsimg` extension; `retro_get_system_av_info` reports 320x224 RGB565 and the model-derived frame rate; `retro_set_environment` negotiates the pixel format and input descriptors.
+- [x] **LIB-01**: A Linux x86_64 `virtuasaturn_libretro.so` exports all 25 required libretro symbols; `nm -D` shows exactly the required set, `readelf -d` shows the expected SONAME, and `ldd` shows libc only.
+- [x] **LIB-02**: `retro_get_system_info` reports the core name/version and the `.vsimg` extension; `retro_get_system_av_info` reports 320x224 RGB565 and the model-derived frame rate; `retro_set_environment` negotiates the pixel format and input descriptors.
 - [ ] **LIB-03**: `retro_load_game` validates a `.vsimg` direct-load image (at most 64 KiB, even length, load/entry `0x06004000`), creates a profile-5 instance, loads it, and rejects malformed or oversized content with a clear message rather than crashing.
 - [ ] **LIB-04**: `retro_run` advances one 269,312-tick video frame in at most 4,096-tick chunks, converts the machine's RGB555 big-endian frame to RGB565 in the wrapper, and presents exactly one frame per run (duplicating the last frame when no new composition exists).
 - [ ] **LIB-05**: The 13 Saturn pad bits map to RetroPad IDs; Left/Right move the authored demo's player, A collects, and Start restarts; input is scheduled at the current tick without wall-clock sleeps.
@@ -48,8 +48,8 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| LIB-01 | Phase 43 | Pending |
-| LIB-02 | Phase 43 | Pending |
+| LIB-01 | Phase 43 | Complete |
+| LIB-02 | Phase 43 | Complete |
 | LIB-08 | Phase 43 | Pending |
 | LIB-03 | Phase 44 | Pending |
 | LIB-04 | Phase 44 | Pending |

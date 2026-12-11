@@ -2,14 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.9
 milestone_name: Libretro core and first public release
-status: planning
-last_updated: "2026-12-10T22:55:15.000Z"
-last_activity: 2026-12-10
+current_phase: 43
+current_phase_name: Libretro API and build skeleton
+current_plan: 2
+status: executing
+stopped_at: Completed 43-01-PLAN.md
+last_updated: "2026-12-11T00:10:41.108Z"
+last_activity: 2026-12-11
+last_activity_desc: v1.9 roadmap created (4 phases)
+state_head: 624e6844ce4c51b0e486ff6ff486118e4bbee209
 progress:
   total_phases: 4
   completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
+  total_plans: 2
+  completed_plans: 1
   percent: 0
 ---
 
@@ -24,9 +30,10 @@ See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIR
 ## Current Position
 
 Phase: 43 (1 of 4) — Libretro API and build skeleton
-Plan: — of TBD
-Status: Ready to plan
-Last activity: 2026-12-10 — v1.9 roadmap created (4 phases)
+Current Plan: 2
+Total Plans in Phase: 2
+Status: Ready to execute
+Last activity: 2026-12-11 — Completed 43-01 plan
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -47,8 +54,8 @@ Linux x86_64 libretro core only. The deterministic machine stays untouched; RGB5
 
 ## Session Continuity
 
-**Last session:** 2026-12-10
-**Stopped at:** Created the v1.9 roadmap (Phases 43-46)
+**Last session:** 2026-12-11T00:10:20.382Z
+**Stopped at:** Completed 43-01-PLAN.md
 **Resume file:** None
 
 ## Deferred Items
@@ -65,8 +72,13 @@ None.
 
 ## Performance Metrics
 
-No v1.9 plans executed yet.
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 43 P01 | ~20min | 3 tasks | 9 files |
 
 ## Decisions
 
 - [v1.9]: 4 phases, 43-46; libretro core over a separate SDL/ES-DE host; profile 5 first; RGB565; `526 * fps` audio; `.vsimg` only; no fake save states/memory/cheats; Apache-2.0 with MIT `libretro.h`; first `v0.1.0` release at milestone close.
+- [Phase 43]: 43-01: vendored MIT libretro.h (commit ae22debd..., SHA-256 recorded); optional VS_ENABLE_LIBRETRO shared target OFF by default with -fvisibility=hidden and a Linux version script; all 25 retro_* exports; RGB565/320x224/59.83fps/526*fps; bounded .vsimg admission and two black frames proven by the pinned Docker dlopen smoke test; scripts/check.py and machine sources unchanged.
