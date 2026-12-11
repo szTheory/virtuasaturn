@@ -14,6 +14,10 @@ maps to milestone **v1.9**, "Libretro core and first public release".
 - SHA-256 (tarball): {{TARBALL_SHA256}}
 - Also attached: `virtuasaturn-v0.1.0-linux-x86_64.tar.gz.sha256`
 
+`{{TARBALL_SHA256}}` is substituted at build time by `scripts/release.sh`. This
+tracked file is the template; the release's generated notes and the attached
+`.sha256` asset carry the digest of the exact tarball that was published.
+
 The tarball contains `virtuasaturn_libretro.so`, `virtuasaturn_libretro.info`,
 `LICENSE`, `NOTICE`, `LICENSE-libretro`, `demo.vsimg`, `INSTALL.md` and
 `SHA256SUMS`. Verify with `sha256sum -c SHA256SUMS` after extracting, then check
@@ -31,7 +35,9 @@ default `/app/share/libretro/info` is read-only, so point **Settings -> Director
 
 The bundled demo is the authored `demo.vsimg` direct-load image (9,024 bytes),
 not a retail game. It presents a silent collection game: move with Left/Right,
-collect tokens with A, restart with Start.
+collect tokens with the button RetroArch labels **A** (libretro id **B**, since
+Saturn A is libretro button 0), restart with Start. The full 13-button map is in
+[libretro-core.md](libretro-core.md).
 
 ## Honest limits
 

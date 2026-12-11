@@ -186,8 +186,11 @@ Steam Deck route), released as `virtuasaturn-v0.1.0-linux-x86_64.tar.gz` with
 the `.so`, `.info`, `LICENSE`, `NOTICE`, the MIT `libretro.h` license, the
 authored `demo.vsimg`, an `INSTALL.md` and `SHA256SUMS`. Install and launch
 instructions for native Linux, Flatpak and ES-DE are in
-[INSTALL.md](INSTALL.md); release notes and the tarball digest are in
-[docs/release-notes-v0.1.0.md](docs/release-notes-v0.1.0.md).
+[INSTALL.md](INSTALL.md); release notes are in
+[docs/release-notes-v0.1.0.md](docs/release-notes-v0.1.0.md). The tarball digest
+is published with the release itself — in the attached `.sha256` asset and in
+the generated release notes, which fill in the tracked template's digest
+placeholder at build time.
 
 The preview states every known limit:
 

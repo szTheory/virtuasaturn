@@ -87,6 +87,18 @@ flatpak run org.libretro.RetroArch \
 On a native install, use the same `-L .../virtuasaturn_libretro.so` form with
 your own core path and the `demo.vsimg` that shipped in the tarball.
 
+## Controls
+
+The bundled demo moves with **Left**/**Right**, collects with the button
+RetroArch labels **A**, and restarts with **Start**.
+
+Saturn **A** is libretro button id 0, which the RetroPad calls **B**. The core
+publishes input descriptors that relabel it, so RetroArch's own UI shows **A**
+for the button that collects. If you bind controls by physical controller label
+instead of RetroArch's label, expect the Saturn A/B and X/Y letters to be
+swapped relative to the RetroPad letters. The full 13-button map is in
+[docs/libretro-core.md](docs/libretro-core.md).
+
 ## ES-DE
 
 ES-DE does not read the `.info` file; it launches through its own system
