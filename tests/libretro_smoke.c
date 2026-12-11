@@ -17,6 +17,9 @@
 #define VS_SMOKE_TICKS_PER_FRAME UINT64_C(269312)
 #define VS_SMOKE_FIXTURE_BYTES 9024U
 
+/* One synthetic frame is 65 chunks of 4,096 plus one chunk of 3,072 ticks. */
+_Static_assert(269312U == 65U * 4096U + 3072U, "frame quantum");
+
 #define CHECK(condition) \
     do { \
         if (!(condition)) { \
@@ -312,17 +315,27 @@ static int reference_drain(vs_instance *instance)
 }
 
 /* Mirror the wrapper's one-frame advance so the reference instance stays in
- * lockstep with the core under test. */
-static int reference_advance_frame(vs_instance *instance)
+ * lockstep with the core under test. The optional outputs expose the call and
+ * tick totals for the pacing proof; a guest stop ends the loop with that stop
+ * reason recorded. Returns non-zero only on an API or drain failure. */
+static int reference_advance_frame(vs_instance *instance,
+                                   uint64_t *out_ticks,
+                                   unsigned *out_calls,
+                                   vs_advance_stop_reason *out_stop)
 {
     uint64_t remaining = VS_SMOKE_TICKS_PER_FRAME;
+    uint64_t consumed_total = 0U;
+    unsigned calls = 0U;
+    vs_advance_stop_reason stop = VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
 
     while (remaining > 0U) {
         const uint64_t chunk = remaining < VS_DIRECT_LOAD_TICKS_PER_CALL ?
             remaining : VS_DIRECT_LOAD_TICKS_PER_CALL;
         vs_advance_result result;
-        vs_status status = vs_instance_advance(instance, chunk, &result);
+        vs_status status;
 
+        ++calls;
+        status = vs_instance_advance(instance, chunk, &result);
         if (status == VS_NOT_READY) {
             if (!reference_drain(instance)) {
                 return 1;
@@ -332,6 +345,8 @@ static int reference_advance_frame(vs_instance *instance)
         if (status != VS_OK) {
             return 1;
         }
+        consumed_total += result.consumed_ticks;
+        stop = result.stop_reason;
         if (result.consumed_ticks >= remaining) {
             remaining = 0U;
         } else {
@@ -340,11 +355,18 @@ static int reference_advance_frame(vs_instance *instance)
         if (!reference_drain(instance)) {
             return 1;
         }
-        if (result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT ||
-            result.stop_reason == VS_ADVANCE_STOP_NO_IMAGE ||
-            result.consumed_ticks == 0U) {
-            return 0;
+        if (stop != VS_ADVANCE_STOP_BUDGET_EXHAUSTED || result.consumed_ticks == 0U) {
+            break;
         }
+    }
+    if (out_ticks != NULL) {
+        *out_ticks = consumed_total;
+    }
+    if (out_calls != NULL) {
+        *out_calls = calls;
+    }
+    if (out_stop != NULL) {
+        *out_stop = stop;
     }
     return 0;
 }
@@ -402,6 +424,32 @@ static int check_admission_rejections(void)
         return 1;
     }
 
+    return 0;
+}
+
+/* Negative control: a throwaway profile-5 instance advanced 32 times without
+ * draining fills the 256-frame FIFO, so the 33rd advance refuses with
+ * VS_NOT_READY; draining the FIFO makes the retry succeed. This proves why the
+ * wrapper must drain after every chunk instead of once per run. */
+static int check_drain_control(void)
+{
+    vs_instance *throwaway = NULL;
+    vs_advance_result result;
+    int index;
+
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_AUDIO, &throwaway) == VS_OK);
+    CHECK(throwaway != NULL);
+    CHECK(vs_instance_load_direct(throwaway, g_fixture, g_fixture_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    for (index = 0; index < 32; ++index) {
+        CHECK(vs_instance_advance(throwaway, VS_DIRECT_LOAD_TICKS_PER_CALL, &result) == VS_OK);
+    }
+    CHECK(vs_instance_advance(throwaway, VS_DIRECT_LOAD_TICKS_PER_CALL, &result) == VS_NOT_READY);
+    CHECK(reference_drain(throwaway) == 1);
+    CHECK(vs_instance_advance(throwaway, VS_DIRECT_LOAD_TICKS_PER_CALL, &result) == VS_OK);
+    CHECK(vs_instance_destroy(&throwaway) == VS_OK);
+    CHECK(throwaway == NULL);
     return 0;
 }
 
@@ -494,6 +542,10 @@ int main(int argc, char **argv)
         (void)dlclose(handle);
         return 1;
     }
+    if (check_drain_control() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
 
     (void)memset(&game, 0, sizeof game);
     game.path = argv[2];
@@ -561,7 +613,27 @@ int main(int argc, char **argv)
         (void)dlclose(handle);
         return 1;
     }
-    CHECK(reference_advance_frame(reference) == 0);
+    /* Pacing proof: the first healthy frame consumes exactly 269,312 ticks in
+     * exactly 66 advance calls (65 x 4,096 plus one 3,072). */
+    {
+        uint64_t measured_ticks = 0U;
+        unsigned measured_calls = 0U;
+        vs_advance_stop_reason measured_stop = VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
+        const int measured_rc = reference_advance_frame(reference, &measured_ticks,
+                                                        &measured_calls, &measured_stop);
+
+        if (measured_rc != 0 || measured_stop != VS_ADVANCE_STOP_BUDGET_EXHAUSTED) {
+            (void)fprintf(stderr,
+                          "libretro_smoke: measured frame stopped early: rc=%d stop=%d "
+                          "consumed=%llu calls=%u\n",
+                          measured_rc, (int)measured_stop,
+                          (unsigned long long)measured_ticks, measured_calls);
+        }
+        CHECK(measured_rc == 0);
+        CHECK(measured_stop == VS_ADVANCE_STOP_BUDGET_EXHAUSTED);
+        CHECK(measured_ticks == VS_SMOKE_TICKS_PER_FRAME);
+        CHECK(measured_calls == 66U);
+    }
 
     /* Runs 2 through 6: find the first non-black authored frame and compare it
      * pixel for pixel against the independent lockstep reference. */
@@ -575,7 +647,7 @@ int main(int argc, char **argv)
         CHECK(g_video_shape_errors == 0U);
         CHECK(g_input_polls >= 1U);
 
-        CHECK(reference_advance_frame(reference) == 0);
+        CHECK(reference_advance_frame(reference, NULL, NULL, NULL) == 0);
         copy_status = vs_instance_copy_video_frame(reference, g_reference_rgb555,
                                                    sizeof g_reference_rgb555, &info);
         if (!found && frame_is_all_zero(g_video_snapshot) == 0) {
@@ -600,7 +672,7 @@ int main(int argc, char **argv)
             CHECK(g_video_frames == 1U);
             CHECK(g_video_shape_errors == 0U);
             CHECK(g_input_polls >= 1U);
-            CHECK(reference_advance_frame(reference) == 0);
+            CHECK(reference_advance_frame(reference, NULL, NULL, NULL) == 0);
             if (memcmp(g_video_snapshot, g_previous_video, sizeof g_video_snapshot) == 0) {
                 duplicate_seen = 1;
             }
@@ -623,7 +695,7 @@ int main(int argc, char **argv)
     CHECK(g_video_frames == 1U);
     CHECK(g_video_shape_errors == 0U);
     CHECK(frame_is_all_zero(g_video_snapshot) == 1);
-    CHECK(reference_advance_frame(reference) == 0);
+    CHECK(reference_advance_frame(reference, NULL, NULL, NULL) == 0);
 
     found = 0;
     for (run = 0; run < 6; ++run) {
@@ -634,7 +706,7 @@ int main(int argc, char **argv)
         p_retro_run();
         CHECK(g_video_frames == 1U);
         CHECK(g_video_shape_errors == 0U);
-        CHECK(reference_advance_frame(reference) == 0);
+        CHECK(reference_advance_frame(reference, NULL, NULL, NULL) == 0);
         copy_status = vs_instance_copy_video_frame(reference, g_reference_rgb555,
                                                    sizeof g_reference_rgb555, &info);
         if (found == 0 && frame_is_all_zero(g_video_snapshot) == 0) {
