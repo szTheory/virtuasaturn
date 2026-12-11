@@ -24,7 +24,8 @@ PROJECT_ROOT=$(CDPATH= cd "$SCRIPT_DIR/.." && pwd)
 VERSION=${VERSION:-0.1.0}
 TARBALL="virtuasaturn-v${VERSION}-linux-x86_64.tar.gz"
 OUT="$PROJECT_ROOT/build/release"
-MILESTONE_AUDIT=${MILESTONE_AUDIT:-$PROJECT_ROOT/.planning/v1.9-MILESTONE-AUDIT.md}
+MILESTONE_AUDIT_OVERRIDE=${MILESTONE_AUDIT:-}
+MILESTONE_AUDIT=${MILESTONE_AUDIT:-$PROJECT_ROOT/.planning/milestones/v1.9-MILESTONE-AUDIT.md}
 CHECK_SCRIPT=${CHECK_SCRIPT:-$SCRIPT_DIR/check.sh}
 AUDIT_SCRIPT=${AUDIT_SCRIPT:-$SCRIPT_DIR/audit_public_history.py}
 BASE_IMAGE="debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e"
@@ -88,6 +89,14 @@ require_publish_branch() {
 }
 
 require_milestone_audit() {
+    # The audit lives beside the roadmap while the milestone is open and moves
+    # into milestones/ when it is archived, so resolve either location before
+    # giving up. MILESTONE_AUDIT overrides both.
+    if [ ! -f "$MILESTONE_AUDIT" ] && [ -z "${MILESTONE_AUDIT_OVERRIDE:-}" ]; then
+        if [ -f "$PROJECT_ROOT/.planning/v1.9-MILESTONE-AUDIT.md" ]; then
+            MILESTONE_AUDIT="$PROJECT_ROOT/.planning/v1.9-MILESTONE-AUDIT.md"
+        fi
+    fi
     [ -f "$MILESTONE_AUDIT" ] || fail "milestone audit missing: $MILESTONE_AUDIT"
     if ! grep -Eq '^[[:space:]]*status:[[:space:]]*passed[[:space:]]*$' \
             "$MILESTONE_AUDIT"; then
