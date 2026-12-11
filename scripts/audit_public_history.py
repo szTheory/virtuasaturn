@@ -7,7 +7,9 @@ with `git rev-list --objects --all`, reads metadata with `git cat-file
 --batch-check` and blob bytes with `git cat-file --batch`, and classifies four
 categories: protected content (disc/save/firmware path extensions and Saturn
 boot/IPL magic strings in binary blobs), private home-directory paths,
-high-signal secrets and blobs over 1 MiB.
+high-signal secrets and blobs over 1 MiB. The same private-path and secret
+detectors also run over every file path, every commit message and every
+annotated-tag message, because those channels are published too.
 
 Each finding is classified `public` or `local` with `git merge-base
 --is-ancestor <commit> <base>`; a public finding exits 1, while a local finding
@@ -43,6 +45,8 @@ SECRET_PATTERNS = (
     ("github_token", re.compile("gh" + "p_[A-Za-z0-9]{30,}")),
     ("github_token", re.compile("gh" + "o_[A-Za-z0-9]{30,}")),
     ("github_token", re.compile("gh" + "u_[A-Za-z0-9]{30,}")),
+    ("github_token", re.compile("gh" + "s_[A-Za-z0-9]{30,}")),
+    ("github_token", re.compile("gh" + "r_[A-Za-z0-9]{30,}")),
     ("github_pat", re.compile("github" + "_pat_[A-Za-z0-9_]{20,}")),
     ("aws_access_key", re.compile("AK" + "IA[0-9A-Z]{16}")),
     ("slack_token", re.compile("xox" + "[baprs]-[A-Za-z0-9-]{10,}")),
@@ -51,8 +55,8 @@ SECRET_PATTERNS = (
      re.compile("-----BEGIN " + "(?:RSA |OPENSSH |EC |DSA |PGP )?PRIVATE KEY-----")),
 )
 PRIVATE_PATH_PATTERNS = (
-    re.compile(r"(?<![A-Za-z0-9._-])/(?:Users|home)/([A-Za-z0-9._-]+)/"),
-    re.compile(r"(?<![A-Za-z0-9._-])C:\\Users\\([A-Za-z0-9._-]+)\\"),
+    re.compile(r"(?<![A-Za-z0-9._-])/(?:Users|home)/([A-Za-z0-9._-]+)(?=$|[/\\])"),
+    re.compile(r"(?<![A-Za-z0-9._-])C:\\Users\\([A-Za-z0-9._-]+)(?=$|[/\\])"),
 )
 ALLOWED_ACCOUNTS = frozenset(("example", "deck"))
 LARGE_LIMIT = 1024 * 1024
@@ -262,6 +266,72 @@ def classify(repo, oid, mapping, base, cache):
     return "local", (commits[0] if commits else "unknown")
 
 
+def message_findings(repo, resolved, cache):
+    """Scan commit messages and annotated-tag messages for leaks.
+
+    Blob contents alone do not cover every published channel: a secret or
+    private path can appear only in a file name, a commit message or a tag
+    message. Each hit is scoped by the commit that carries it.
+    """
+    findings = []
+    seen = set()
+
+    def scope_of(commit):
+        if resolved is None or not commit:
+            return "local"
+        if commit not in cache:
+            cache[commit] = is_ancestor(repo, commit, resolved)
+        return "public" if cache[commit] else "local"
+
+    def add(category, detail, commit, path, oid):
+        key = (category, oid, detail)
+        if key in seen:
+            return
+        seen.add(key)
+        findings.append((category, scope_of(commit), commit, path, detail, oid))
+
+    process = git_process(repo, ["log", "--all", "--format=%H%x1f%B%x1e"], timeout=300)
+    require(process.returncode == 0, "git_log_failed")
+    for record in process.stdout.decode("utf-8", "replace").split("\x1e"):
+        record = record.strip("\n")
+        if not record:
+            continue
+        commit, _, body = record.partition("\x1f")
+        commit = commit.strip()
+        if not commit:
+            continue
+        data = body.encode("utf-8", "replace")
+        for label in secret_hits(data):
+            add("secret", label, commit, "", commit)
+        for detail in private_hits(data):
+            add("private_path", detail, commit, "", commit)
+
+    process = git_process(
+        repo,
+        ["for-each-ref", "--format=%(objectname) %(objecttype) %(refname)",
+         "refs/tags"],
+        timeout=60,
+    )
+    require(process.returncode == 0, "git_for_each_ref_failed")
+    for line in process.stdout.decode("utf-8", "replace").splitlines():
+        fields = line.split(" ", 2)
+        if len(fields) < 3 or fields[1] != "tag":
+            continue
+        tag_oid, _, ref = fields
+        tag_process = git_process(repo, ["cat-file", "tag", tag_oid], timeout=60)
+        require(tag_process.returncode == 0, "git_cat_file_tag_failed")
+        target_process = git_process(repo, ["rev-list", "-n", "1", tag_oid],
+                                     timeout=60)
+        commit = (target_process.stdout.decode("utf-8", "replace").strip()
+                  if target_process.returncode == 0 else tag_oid)
+        data = tag_process.stdout
+        for label in secret_hits(data):
+            add("secret", label, commit, ref, tag_oid)
+        for detail in private_hits(data):
+            add("private_path", detail, commit, ref, tag_oid)
+    return findings
+
+
 def audit(repo, base="origin/main", no_base=False):
     """Return findings as (category, scope, commit, path, detail, oid)."""
     repo = Path(repo)
@@ -299,8 +369,15 @@ def audit(repo, base="origin/main", no_base=False):
             add("secret", label, primary, oid)
         for detail in private_hits(data):
             add("private_path", detail, primary, oid)
+        for path in path_list:
+            encoded = path.encode("utf-8", "replace")
+            for label in secret_hits(encoded):
+                add("secret", label, path, oid)
+            for detail in private_hits(encoded):
+                add("private_path", detail, path, oid)
         if len(data) > LARGE_LIMIT:
             add("large", str(len(data)), primary, oid)
+    findings.extend(message_findings(repo, resolved, cache))
     findings.sort(key=lambda finding: (finding[0], finding[5], finding[4]))
     return findings
 
@@ -330,7 +407,7 @@ def write_report(path, text):
     temporary.replace(path)
 
 
-def fixture_repo(path, files):
+def fixture_repo(path, files, message="fixture", tag_message=None):
     path.mkdir(parents=True)
     for name, data in files.items():
         target = path / name
@@ -340,8 +417,10 @@ def fixture_repo(path, files):
     commands = [
         ["init", "-q"],
         ["add", "-A"],
-        identity + ["commit", "-q", "-m", "fixture"],
+        identity + ["commit", "-q", "-m", message],
     ]
+    if tag_message is not None:
+        commands.append(identity + ["tag", "-a", "v-self-test", "-m", tag_message])
     for args in commands:
         argv = ["git", "-C", str(path)]
         argv.extend(args)
@@ -371,6 +450,37 @@ def self_test():
         findings = audit(home_repo, "HEAD")
         require(any(f[0] == "private_path" for f in findings), "self_test_home")
         require(any(f[1] == "public" for f in findings), "self_test_home_scope")
+
+        home_no_slash = "/Users/" + "realuser" + "\n"
+        no_slash_repo = fixture_repo(
+            root / "home-no-slash", {"path.txt": home_no_slash.encode()})
+        require(any(f[0] == "private_path" for f in audit(no_slash_repo, "HEAD")),
+                "self_test_home_no_slash")
+
+        app_token = "gh" + "s_" + "C" * 36
+        app_repo = fixture_repo(
+            root / "app-token", {"token.txt": (app_token + "\n").encode()})
+        require(any(f[0] == "secret" for f in audit(app_repo, "HEAD")),
+                "self_test_app_token")
+
+        path_secret = "gh" + "p_" + "D" * 36 + ".txt"
+        path_repo = fixture_repo(
+            root / "path-secret", {path_secret: b"ordinary text\n"})
+        require(any(f[0] == "secret" for f in audit(path_repo, "HEAD")),
+                "self_test_path_secret")
+
+        message_leak = "/Users/" + "realuser" + "/secret\n"
+        message_repo = fixture_repo(
+            root / "message-leak", {"notes.txt": b"ordinary text\n"},
+            message=message_leak)
+        require(any(f[0] == "private_path" for f in audit(message_repo, "HEAD")),
+                "self_test_message_private")
+
+        tag_repo = fixture_repo(
+            root / "tag-leak", {"notes.txt": b"ordinary text\n"},
+            tag_message=message_leak)
+        require(any(f[0] == "private_path" for f in audit(tag_repo, "HEAD")),
+                "self_test_tag_message")
 
         magic = "SEGA " + "SEGASATURN"
         text_magic = fixture_repo(
