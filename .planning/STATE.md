@@ -4,16 +4,16 @@ milestone: v1.9
 milestone_name: Libretro core and first public release
 current_phase: 43
 current_phase_name: Packaging and release truth
-current_plan: 2
+current_plan: 3
 status: executing
-stopped_at: Completed 46-01-PLAN.md; Phase 46 1/4 plans
-last_updated: "2026-12-11T12:19:25.507Z"
-state_head: 377ff0a4310f6271dbfadf1952f8e62ce033b680
+stopped_at: Completed 46-02-PLAN.md
+last_updated: "2026-12-11T12:30:51.500Z"
+state_head: e4dcf1ae82e12cd9b61c76895494c741d1f7f8e4
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 11
-  completed_plans: 8
+  completed_plans: 9
   percent: 50
 last_activity: 2026-12-11
 last_activity_desc: Phase 46 execution started
@@ -24,10 +24,10 @@ last_activity_desc: Phase 46 execution started
 ## Project Reference
 See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIREMENTS.md), [MILESTONES.md](MILESTONES.md) and the [prior-state archive](milestones/state-archive-2026-12.md).
 
-**Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified. **Current focus:** Phase 46 — Packaging and release truth (43 executed with one deferred human check; 44-45 complete; 46-01 done).
+**Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified. **Current focus:** Phase 46 — Packaging and release truth (43 executed with one deferred human check; 44-45 complete; 46-01 and 46-02 done).
 
 ## Current Position
-Current Plan: 2
+Current Plan: 3
 Total Plans in Phase: 4
 Phase: 46 (Packaging and release truth) — EXECUTING
 Status: Ready to execute
@@ -49,8 +49,8 @@ Linux x86_64 libretro core only. The deterministic machine stays untouched; RGB5
 - **Phase 46-01:** release docs layer — `release/limits.txt` (11 canonical limits), `INSTALL.md`, `docs/release-notes-v0.1.0.md`, `release/CHECKLIST.md`; corrected Core Info/ES-DE guidance; limits in README and `.info`.
 
 ## Session Continuity
-**Last session:** 2026-12-11T12:19:25.258Z
-**Stopped at:** Completed 46-01-PLAN.md; Phase 46 1/4 plans
+**Last session:** 2026-12-11T12:30:51.020Z
+**Stopped at:** Completed 46-02-PLAN.md
 **Resume file:** None
 
 ## Deferred Verification
@@ -68,7 +68,7 @@ Deferred item: load the built core in a real RetroArch or Steam Deck; expect "Vi
 None.
 
 ## Performance Metrics
-Phase 43: P01 ~20 min/9 files, P02 ~5 min/7 files. Phase 44: P01 7 min/2 tasks/5 files; P02 10 min/3 tasks/2 files. Phase 45: P01 13 min/3 tasks/2 files; P02 19 min/2 tasks/4 files; P03 7 min/3 tasks/6 files. Phase 46: P01 3 min/3 tasks/7 files.
+Phase 43: P01 ~20 min/9 files, P02 ~5 min/7 files. Phase 44: P01 7 min/2 tasks/5 files; P02 10 min/3 tasks/2 files. Phase 45: P01 13 min/3 tasks/2 files; P02 19 min/2 tasks/4 files; P03 7 min/3 tasks/6 files. Phase 46: P01 3 min/3 tasks/7 files; P02 5 min/3 tasks/2 files.
 
 ## Decisions
 - [v1.9]: 4 phases, 43-46; libretro core over a separate SDL/ES-DE host; profile 5 first; RGB565; `526 * fps` audio; `.vsimg` only; no fake save states/memory/cheats; Apache-2.0 with MIT `libretro.h`; first `v0.1.0` release at milestone close.
@@ -76,3 +76,4 @@ Phase 43: P01 ~20 min/9 files, P02 ~5 min/7 files. Phase 44: P01 7 min/2 tasks/5
 - [Phase 44]: 44-01 committed `demo.vsimg` (9,024 B, digest-pinned) with profile-5 load, chunked advance, RGB565 conversion and one callback/run; 44-02 proved reset reload, guest-fault survival, exact 269,312-tick pacing and documented honest limits.
 - [Phase 45]: 45-01 mapped the 13 Saturn bits to RetroPad with current-tick scheduling and a 526-frame batch submit; 45-02 committed the 16-frame WAV reference (digest-pinned, bit-exact PCM, 44.1 kHz header is a label); 45-03 holds the capability refusals to the `.info` line for line and runs a self-tested no-wall-clock scan.
 - [Phase 46]: 46-01: `release/limits.txt` is the canonical 11-limit list checked verbatim in the notes, README, `.info`, `INSTALL.md` and docs; `INSTALL.md` teaches Settings -> Directory Cores/Core Info and the Flatpak read-only `/app/share/libretro/info` override; ES-DE launches via `es_systems.xml`; the tarball digest is a `{{TARBALL_SHA256}}` placeholder for Plan 46-03; the Owner Deck check stays pending for the Plan 46-04 gate.
+- [Phase 46]: 46-02: verify_release.py and audit_public_history.py are stdlib-only read-only gates; the audit splits findings public/local with merge-base and reports 35 local-only private-path blobs with zero public, secret, protected or large findings.
