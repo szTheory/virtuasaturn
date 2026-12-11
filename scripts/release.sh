@@ -126,7 +126,7 @@ run_check() {
     require_inputs
 
     printf '%s\n' "release: building the pinned linux/amd64 core"
-    docker buildx build --platform linux/amd64 \
+    docker buildx build --platform linux/amd64 --load \
         --build-arg SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
         -f "$PROJECT_ROOT/Dockerfile.libretro" \
         -t "$BUILD_IMAGE" "$PROJECT_ROOT"
