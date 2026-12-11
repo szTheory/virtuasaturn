@@ -78,6 +78,15 @@ require_tag_absent() {
     fi
 }
 
+require_publish_branch() {
+    current_branch=$(git -C "$PROJECT_ROOT" symbolic-ref --short HEAD 2>/dev/null || true)
+    [ "$current_branch" = main ] \
+        || fail "publish must run from main (current: ${current_branch:-detached HEAD})"
+    [ "$(git -C "$PROJECT_ROOT" rev-parse HEAD)" \
+        = "$(git -C "$PROJECT_ROOT" rev-parse refs/heads/main)" ] \
+        || fail "HEAD does not match refs/heads/main"
+}
+
 require_milestone_audit() {
     [ -f "$MILESTONE_AUDIT" ] || fail "milestone audit missing: $MILESTONE_AUDIT"
     if ! grep -Eq '^[[:space:]]*status:[[:space:]]*passed[[:space:]]*$' \
@@ -193,6 +202,7 @@ run_check() {
 
 run_publish_gates() {
     require_clean_tree
+    require_publish_branch
     require_tag_absent
     require_milestone_audit
     "$CHECK_SCRIPT" --headless
