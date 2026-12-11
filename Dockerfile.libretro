@@ -25,7 +25,7 @@ RUN cmake --fresh -S . -B build-libretro \
       -DCMAKE_C_FLAGS="-O2 -ffile-prefix-map=/src=." \
       -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--build-id=none" \
  && cmake --build build-libretro --target virtuasaturn_libretro libretro_smoke -j"$(nproc)" \
- && ctest --test-dir build-libretro -R '^libretro_smoke$' --output-on-failure \
+ && ctest --test-dir build-libretro -R '^libretro_smoke$' --no-tests=error --output-on-failure \
  && echo 'libretro_smoke: PASS' \
  && cmake --fresh -S . -B build-repro \
       -DCMAKE_BUILD_TYPE=Release \
