@@ -1,0 +1,104 @@
+# VirtuaSaturn release checklist
+
+Repeatable release cadence for every milestone close. The first release is
+special (LICENSE/NOTICE, full-history audit, first libretro core); later
+releases are incremental. The software version is separate from the GSD
+milestone id: `v0.1.0` maps to milestone v1.9, and later milestones bump the
+version while reusing this checklist.
+
+## Release gate
+
+Before any publish, every item must hold:
+
+- Milestone audit and verification passed (`.planning/milestones/v1.9-MILESTONE-AUDIT.md` reports `status: passed`).
+- Clean tree: `git status --porcelain` is empty at the release commit.
+- Full-history audit passed for the first release; an incremental audit of the new diff for later releases.
+- Pinned artifact: the `.so` is built in the pinned Debian image at the release commit.
+- Tarball inventory: exactly `virtuasaturn_libretro.so`, `virtuasaturn_libretro.info`, `LICENSE`, `NOTICE`, `LICENSE-libretro`, `demo.vsimg`, `INSTALL.md` and `SHA256SUMS`.
+- `SHA256SUMS` covers every other tarball member; the outer `.sha256` covers the tarball itself.
+- Install/launch instructions are in `INSTALL.md` (native, Flatpak and ES-DE).
+- Honest limits are stated in the release notes, README and `.info`.
+- An explicit annotated tag exists at the audited commit; publish with `--verify-tag`.
+
+## Build and check
+
+`scripts/release.sh --check` builds the artifact in the pinned image, assembles
+the tarball, writes `SHA256SUMS`, runs `scripts/verify_release.py` and
+`scripts/audit_public_history.py`, and mutates nothing on the remote:
+
+```sh
+scripts/release.sh --check
+```
+
+## Owner Deck check
+
+- [ ] A fresh Steam Deck installs the tarball and runs the bundled demo with sound and controls.
+
+Owner Deck check result: pending
+Owner Deck check date:
+Owner Deck check tarball SHA-256:
+Owner Deck check RetroArch version:
+
+The result stays `pending` until the end-of-phase owner gate in Plan 46-04
+records `pass` or `fail`; never claim it before it happens.
+
+## Version bump for later milestones
+
+Change all of these together, then re-run the gate:
+
+- `VERSION` in `scripts/release.sh`
+- `display_version` in `virtuasaturn_libretro.info`
+- `library_version` in `src/libretro.c`
+- the annotated tag (`git tag -a vX.Y.Z`)
+- the release notes (`docs/release-notes-vX.Y.Z.md`)
+
+`scripts/verify_release.py` fails on any version drift.
+
+## Authorized history scrub (first release only)
+
+The owner authorized one destructive local rewrite limited to private-path
+replacement (AUTONOMY.md, 2026-12-11). Keep a backup bundle outside the
+repository, and do not rewrite `origin/main`.
+
+1. Create and verify a backup bundle outside the repository:
+
+```sh
+git bundle create ../virtuasaturn-pre-scrub.bundle --all
+git bundle verify ../virtuasaturn-pre-scrub.bundle
+```
+
+2. Write a replace-text file that maps the owner's absolute home-path prefix to
+   `/Users/example/` (git-filter-repo literal format `old==>new`):
+
+```text
+<owner home-path prefix>==>/Users/example/
+```
+
+3. Rewrite only local `main`:
+
+```sh
+git filter-repo --refs main --replace-text replace.txt
+```
+
+4. Do not rewrite `origin/main`; do not delete refs or releases.
+5. Sanitize the tracked planning files at HEAD to `/Users/example/` paths.
+6. Re-run the audit and require the private-path category empty:
+
+```sh
+python3 -I scripts/audit_public_history.py --repo .
+```
+
+7. Push the scrubbed history, then publish.
+
+## Post-milestone publish
+
+The orchestrator, not phase execution, runs `scripts/release.sh --publish`
+after `.planning/milestones/v1.9-MILESTONE-AUDIT.md` reports
+`status: passed`. The phase itself never pushes, tags or creates a release.
+
+```sh
+scripts/release.sh --publish
+```
+
+`--publish` pushes `main`, pushes the annotated `vX.Y.Z` tag, and creates the
+GitHub release with the tarball, the `.sha256` asset and the release notes.
