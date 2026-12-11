@@ -62,7 +62,9 @@ v1.8 is paused, not closed. Phases 38-39 are complete and verified; Phase 40 (pe
   3. The wrapper's RGB555_BE to RGB565 conversion matches an independent reference (the headless PPM path) pixel for pixel, and the machine's RGB555_BE output contract is unchanged.
   4. When no new composition exists, the previous frame is presented again (black before the first), so frame duplication satisfies the one-callback-per-run rule.
   5. `retro_reset` reloads the stored `.vsimg` and restarts the demo, and a guest fault stops advancing and keeps presenting the last frame instead of crashing the frontend.
-**Plans**: TBD
+**Plans:** 2 plans
+- [ ] 44-01-PLAN.md — Tracer: committed demo, profile-5 load, chunked advance, RGB565 presentation, admission controls
+- [ ] 44-02-PLAN.md — Reset reload, duplication, guest-fault survival, pacing proof, docs
 
 ### Phase 45: Input and audio
 
@@ -111,7 +113,7 @@ v1.8 is paused, not closed. Phases 38-39 are complete and verified; Phase 40 (pe
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 43. Libretro API and build skeleton | 2/2 | In Progress | - |
-| 44. Content and video | 0/TBD | Not started | - |
+| 44. Content and video | 0/2 | Not started | - |
 | 45. Input and audio | 0/TBD | Not started | - |
 | 46. Packaging and release truth | 0/TBD | Not started | - |
 
