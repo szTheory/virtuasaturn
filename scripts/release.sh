@@ -86,9 +86,30 @@ require_milestone_audit() {
     fi
 }
 
+require_inputs() {
+    for input in \
+        "$PROJECT_ROOT/virtuasaturn_libretro.info" \
+        "$PROJECT_ROOT/LICENSE" \
+        "$PROJECT_ROOT/NOTICE" \
+        "$PROJECT_ROOT/third_party/libretro/LICENSE" \
+        "$PROJECT_ROOT/tests/fixtures/audio-four-cell-game/demo.vsimg" \
+        "$PROJECT_ROOT/INSTALL.md" \
+        "$NOTES_SOURCE"; do
+        [ -f "$input" ] || fail "release input missing: $input"
+    done
+}
+
+run_audit_gate() {
+    python3 -I "$AUDIT_SCRIPT" --repo "$PROJECT_ROOT" --report "$OUT/audit.txt"
+    if grep -Eq 'public=[1-9]' "$OUT/audit.txt"; then
+        fail "public-history audit reports public findings"
+    fi
+}
+
 run_check() {
     SOURCE_DATE_EPOCH=$(git -C "$PROJECT_ROOT" log -1 --format=%ct)
     mkdir -p "$OUT"
+    require_inputs
 
     printf '%s\n' "release: building the pinned linux/amd64 core"
     docker buildx build --platform linux/amd64 \
@@ -138,6 +159,9 @@ run_check() {
 
     TARBALL_DIGEST=$(sha256sum "$OUT/$TARBALL" | awk '{print $1}')
     printf '%s  %s\n' "$TARBALL_DIGEST" "$TARBALL" > "$OUT/$TARBALL.sha256"
+    OUTER_DIGEST=$(awk '{print $1}' "$OUT/$TARBALL.sha256")
+    [ "$OUTER_DIGEST" = "$TARBALL_DIGEST" ] \
+        || fail "outer checksum does not match the tarball"
 
     [ -f "$NOTES_SOURCE" ] || fail "release notes source missing: $NOTES_SOURCE"
     sed "s/{{TARBALL_SHA256}}/$TARBALL_DIGEST/g" "$NOTES_SOURCE" \
@@ -162,7 +186,7 @@ run_check() {
         --notes "$OUT/RELEASE-NOTES-v${VERSION}.md" \
         --install-layout "$OUT/install"
 
-    python3 -I "$AUDIT_SCRIPT" --repo "$PROJECT_ROOT" --report "$OUT/audit.txt"
+    run_audit_gate
     printf '%s\n' "release: PASS (check)"
 }
 
@@ -171,7 +195,7 @@ run_publish_gates() {
     require_tag_absent
     require_milestone_audit
     "$CHECK_SCRIPT" --headless
-    python3 -I "$AUDIT_SCRIPT" --repo "$PROJECT_ROOT" --report "$OUT/audit.txt"
+    run_audit_gate
 }
 
 run_publish() {

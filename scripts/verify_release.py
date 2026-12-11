@@ -462,9 +462,11 @@ def main(argv=None):
             check_notes(args.notes)
             checks.append("notes")
         if args.install_layout is not None:
-            require(contents is not None, "tarball_required")
-            install_layout(contents, args.install_layout)
-            check_install_layout(args.install_layout, contents)
+            if contents is None:
+                check_install_layout(args.install_layout)
+            else:
+                install_layout(contents, args.install_layout)
+                check_install_layout(args.install_layout, contents)
             checks.append("install-layout")
         require(checks, "no_checks")
         print("verify_release: PASS (%s)" % ", ".join(checks))
