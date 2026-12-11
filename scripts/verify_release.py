@@ -8,8 +8,12 @@ the tarball `.so` digest to the pinned build artifact, maps the version across
 the tarball name, the `.info` `display_version` and `src/libretro.c`
 `library_version`, and validates the planned tag name (and, only after tag
 creation, an existing annotated tag). Later flags gate the five documents
-against `release/limits.txt`, the release-notes digest line and the CMake
-install layout.
+against `release/limits.txt`, the release-notes digest line and a modeled
+install layout. The install-layout gate copies the tarball bytes into the
+expected `${CMAKE_INSTALL_LIBDIR}/libretro` and `${CMAKE_INSTALL_DATADIR}/
+libretro/info` destinations under a caller-supplied prefix; it is a destination
+model, not a run of `cmake --install`, so it cannot detect a layout drift in the
+CMake recipe itself.
 
 `--self-test` builds a throwaway fixture tree and proves the happy path plus
 every negative control: a missing member, a corrupted member, a wrong `.so`
@@ -205,8 +209,13 @@ def check_notes(path):
             "notes_digest_malformed")
 
 
-def install_layout(contents, prefix):
-    """Model the CMake install destinations under a non-/usr prefix."""
+def model_install_layout(contents, prefix):
+    """Write the modeled CMake install destinations under a non-/usr prefix.
+
+    This does not invoke CMake; it proves the verifier can place the tarball
+    bytes at the expected destinations, and `check_install_layout` then reads
+    them back. Writes only under the caller-supplied prefix.
+    """
     prefix = Path(prefix)
     lib = prefix / "lib" / "libretro"
     info = prefix / "share" / "libretro" / "info"
@@ -218,7 +227,7 @@ def install_layout(contents, prefix):
 
 
 def check_install_layout(prefix, contents=None):
-    """Require both installed files, optionally matching the tarball bytes."""
+    """Require both installed files in the modeled layout, matching bytes."""
     prefix = Path(prefix)
     core = prefix / "lib" / "libretro" / "virtuasaturn_libretro.so"
     info = prefix / "share" / "libretro" / "info" / "virtuasaturn_libretro.info"
@@ -346,7 +355,7 @@ def self_test():
         check_build_so(contents, build)
 
         prefix = root / "prefix"
-        install_layout(contents, prefix)
+        model_install_layout(contents, prefix)
         check_install_layout(prefix, contents)
 
         repo = root / "repo"
@@ -426,7 +435,9 @@ def main(argv=None):
     parser.add_argument("--docs-only", action="store_true")
     parser.add_argument("--docs-root", type=Path, default=ROOT)
     parser.add_argument("--notes", type=Path)
-    parser.add_argument("--install-layout", type=Path)
+    parser.add_argument("--install-layout", type=Path,
+                        help="model the expected install destinations under this "
+                             "prefix; does not run cmake --install")
     args = parser.parse_args(argv)
     if args.self_test:
         self_test()
@@ -465,7 +476,7 @@ def main(argv=None):
             if contents is None:
                 check_install_layout(args.install_layout)
             else:
-                install_layout(contents, args.install_layout)
+                model_install_layout(contents, args.install_layout)
                 check_install_layout(args.install_layout, contents)
             checks.append("install-layout")
         require(checks, "no_checks")

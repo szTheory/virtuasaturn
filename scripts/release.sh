@@ -172,14 +172,10 @@ run_check() {
     sed "s/{{TARBALL_SHA256}}/$TARBALL_DIGEST/g" "$NOTES_SOURCE" \
         > "$OUT/RELEASE-NOTES-v${VERSION}.md"
 
+    # The verifier models the expected install destinations from the tarball
+    # contents. It does not run `cmake --install`, so this is a destination
+    # model, not a proof that the CMake recipe installs to these paths.
     rm -rf "$OUT/install"
-    mkdir -p "$OUT/install"
-    tar -xzf "$OUT/$TARBALL" -C "$OUT/install"
-    mkdir -p "$OUT/install/lib/libretro" "$OUT/install/share/libretro/info"
-    cp "$OUT/install/virtuasaturn_libretro.so" \
-        "$OUT/install/lib/libretro/virtuasaturn_libretro.so"
-    cp "$OUT/install/virtuasaturn_libretro.info" \
-        "$OUT/install/share/libretro/info/virtuasaturn_libretro.info"
 
     python3 -I "$PROJECT_ROOT/scripts/verify_release.py" \
         --tarball "$OUT/$TARBALL" \
