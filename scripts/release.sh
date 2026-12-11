@@ -24,7 +24,7 @@ PROJECT_ROOT=$(CDPATH= cd "$SCRIPT_DIR/.." && pwd)
 VERSION=${VERSION:-0.1.0}
 TARBALL="virtuasaturn-v${VERSION}-linux-x86_64.tar.gz"
 OUT="$PROJECT_ROOT/build/release"
-MILESTONE_AUDIT=${MILESTONE_AUDIT:-$PROJECT_ROOT/.planning/milestones/v1.9-MILESTONE-AUDIT.md}
+MILESTONE_AUDIT=${MILESTONE_AUDIT:-$PROJECT_ROOT/.planning/v1.9-MILESTONE-AUDIT.md}
 CHECK_SCRIPT=${CHECK_SCRIPT:-$SCRIPT_DIR/check.sh}
 AUDIT_SCRIPT=${AUDIT_SCRIPT:-$SCRIPT_DIR/audit_public_history.py}
 BASE_IMAGE="debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e"
