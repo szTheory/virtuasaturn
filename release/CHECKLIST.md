@@ -57,14 +57,15 @@ Change all of these together, then re-run the gate:
 ## Authorized history scrub (first release only)
 
 The owner authorized one destructive local rewrite limited to private-path
-replacement (AUTONOMY.md, 2026-12-11). Keep a backup bundle outside the
-repository, and do not rewrite `origin/main`.
+replacement (AUTONOMY.md, 2026-12-11); the owner selected **proceed** at the
+blocking-human checkpoint on 2026-12-11 after the backup bundle verified. Keep a
+backup bundle outside the repository, and do not rewrite `origin/main`.
 
 1. Create and verify a backup bundle outside the repository:
 
 ```sh
-git bundle create ../virtuasaturn-pre-scrub.bundle --all
-git bundle verify ../virtuasaturn-pre-scrub.bundle
+git bundle create /tmp/virtuasaturn-pre-scrub.bundle --all
+git bundle verify /tmp/virtuasaturn-pre-scrub.bundle
 ```
 
 2. Write a replace-text file that maps the owner's absolute home-path prefix to
@@ -77,7 +78,7 @@ git bundle verify ../virtuasaturn-pre-scrub.bundle
 3. Rewrite only local `main`:
 
 ```sh
-git filter-repo --refs main --replace-text replace.txt
+git filter-repo --force --refs main --replace-text /tmp/virtuasaturn-replace-text.txt
 ```
 
 4. Do not rewrite `origin/main`; do not delete refs or releases.
@@ -85,10 +86,21 @@ git filter-repo --refs main --replace-text replace.txt
 6. Re-run the audit and require the private-path category empty:
 
 ```sh
-python3 -I scripts/audit_public_history.py --repo .
+python3 -I scripts/audit_public_history.py --repo . --report /tmp/vs-audit-post-scrub.txt
 ```
 
 7. Push the scrubbed history, then publish.
+
+### Post-scrub result (2026-12-11)
+
+- `git filter-repo --force --refs main --replace-text /tmp/virtuasaturn-replace-text.txt` rewrote `main` only; `git remote get-url origin` stayed `https://github.com/szTheory/virtuasaturn.git`.
+- `git merge-base --is-ancestor origin/main HEAD` passes: the public prefix is unchanged and remains an ancestor.
+- Post-scrub audit: `private_paths: public=0 local=0`, `secrets: public=0 local=0`, `protected: public=0 local=0`, `large: 0`.
+- `./scripts/check.sh --headless` passes.
+- No `v0.1.0` tag, push or GitHub release exists.
+
+The orchestrator, not phase execution, runs the milestone audit before
+`--publish` (see Post-milestone publish).
 
 ## Post-milestone publish
 
