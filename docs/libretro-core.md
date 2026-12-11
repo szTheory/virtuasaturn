@@ -10,7 +10,8 @@ presents its guest-driven frames, maps the Saturn pad to RetroPad and submits
 the machine's own audio samples. Each `retro_run` budgets 269,312 synthetic
 ticks and advances them as 65 chunks of 4,096 plus one chunk of 3,072, drains
 the profile-5 audio FIFO after every chunk into a 526-frame run buffer, submits
-that buffer once through `retro_audio_sample_batch`, converts the machine's
+that buffer through `retro_audio_sample_batch` (resubmitting a short accept from
+the unaccepted tail a bounded number of times), converts the machine's
 RGB555 big-endian frame to RGB565 in the wrapper, and presents exactly one
 320x224 frame at pitch 640. The authored demo consumes the whole budget every
 run; a guest that waits for an interrupt with no playing audio slot stops its
@@ -103,8 +104,9 @@ flatpak run org.libretro.RetroArch \
   waits for an interrupt while no audio slot is playing stops the advance early:
   the unconsumed remainder is not carried, and the frontend's clock still
   advances one frame. The 256-frame audio FIFO is drained after every chunk
-  into a static 526-frame run buffer and submitted once through
-  `retro_audio_sample_batch` (see the input and audio section).
+  into a static 526-frame run buffer and submitted through
+  `retro_audio_sample_batch`; a short accept is resubmitted from the unaccepted
+  tail and any remainder is dropped (see the input and audio section).
 - After the advance the wrapper copies the latest completed composition,
   converts each big-endian RGB555 word (`B[14:10] G[9:5] R[4:0]`) to RGB565,
   and presents exactly one 320x224 frame at pitch 640 through
@@ -155,7 +157,11 @@ carry these labels.
 
 Audio is the machine's own samples, not a synthetic tone. The FIFO is drained
 after every at-most-4,096-tick chunk into a static 526-frame (2,104-byte) run
-buffer and submitted once per run through `retro_audio_sample_batch`. A full
+buffer and submitted per run through `retro_audio_sample_batch`. The callback
+returns the frames it accepted, so a short accept is resubmitted from the
+unaccepted tail at most four calls per run; any remainder still unaccepted is
+dropped rather than retained, and the run buffer never grows past 526 frames. A
+full
 269,312-tick run produces exactly 526 S16 stereo frames (269,312 / 512); an
 early-stop run submits only the frames actually produced (0 to 526) and never
 fabricates samples. If the frontend supplied only `retro_audio_sample`, the

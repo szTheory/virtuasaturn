@@ -10,7 +10,8 @@
  * Phase 45: retro_run polls input once, maps the 13 Saturn pad bits to RetroPad
  * IDs, schedules one vs_input_event at the current synthetic tick, drains the
  * profile-5 audio FIFO after every chunk into a 526-frame run buffer and
- * submits the run's frames once through retro_audio_sample_batch (falling back
+ * submits the run's frames through retro_audio_sample_batch, resubmitting a
+ * short accept from the unaccepted tail a bounded number of times (falling back
  * to retro_audio_sample, then discard). The machine sources are not changed;
  * this wrapper owns the host ABI.
  */
@@ -33,6 +34,11 @@
 #define VS_LIBRETRO_TICKS_PER_FRAME UINT64_C(269312)
 /* One synthetic audio frame is 269,312 / 512 ticks; a full run produces 526. */
 #define VS_LIBRETRO_AUDIO_FRAMES 526U
+/* retro_audio_sample_batch returns the frames it accepted. A short accept is
+ * resubmitted from the unaccepted tail, at most this many calls per run, so a
+ * stalled frontend cannot spin the core. Any remainder is dropped; the run
+ * buffer is never extended past 526 frames. */
+#define VS_LIBRETRO_AUDIO_SUBMIT_ATTEMPTS 4U
 
 static retro_environment_t g_environment;
 static retro_video_refresh_t g_video_refresh;
@@ -243,8 +249,13 @@ static int drain_audio_fifo(void)
     }
 }
 
-/* Submit the run's accumulated frames once: batch, then per-sample, then
- * discard. A zero-frame run never calls a callback. */
+/* Submit the run's accumulated frames: batch, then per-sample, then discard.
+ * A batch callback returns how many of the offered frames it accepted; a short
+ * accept is resubmitted from the unaccepted tail, at most
+ * VS_LIBRETRO_AUDIO_SUBMIT_ATTEMPTS calls per run, so a stalled frontend
+ * cannot spin the core. Any remainder still unaccepted after the bounded
+ * attempts is dropped rather than retained, and the run buffer never grows past
+ * 526 frames. A zero-frame run never calls a callback. */
 static void submit_audio(void)
 {
     size_t index;
@@ -253,7 +264,26 @@ static void submit_audio(void)
         return;
     }
     if (g_audio_sample_batch != NULL) {
-        (void)g_audio_sample_batch(g_audio_run, g_audio_run_frames);
+        size_t offset = 0U;
+        unsigned attempt;
+
+        for (attempt = 0U; attempt < VS_LIBRETRO_AUDIO_SUBMIT_ATTEMPTS; ++attempt) {
+            const size_t remaining = g_audio_run_frames - offset;
+            size_t accepted;
+
+            if (remaining == 0U) {
+                break;
+            }
+            accepted = g_audio_sample_batch(&g_audio_run[offset * 2U], remaining);
+            if (accepted >= remaining) {
+                break;
+            }
+            if (accepted == 0U) {
+                /* A zero accept is a stall, not progress: stop retrying. */
+                break;
+            }
+            offset += accepted;
+        }
     } else if (g_audio_sample != NULL) {
         for (index = 0U; index < g_audio_run_frames; ++index) {
             g_audio_sample(g_audio_run[2U * index], g_audio_run[2U * index + 1U]);
