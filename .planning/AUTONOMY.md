@@ -437,3 +437,16 @@ protected-content stops remain in force.
 Release versioning is separate from the GSD milestone id; the first preview is `v0.1.0` with
 the milestone mapping stated in its notes.
 
+## Owner approval — pre-publication history scrub, 2026-12-11
+
+Asked how the first release should handle private home paths in local-only history — 6 tracked
+planning files at HEAD and local-only commits containing `/Users/example/projects/virtuasaturn`,
+while `origin/main` holds only a benign `/Users/example/...` placeholder — the owner selected
+**"Scrub history, then publish"**: before the first push, rewrite the local-only history to
+replace `/Users/example/...` with `/Users/example/...`, keep a backup bundle outside the repository,
+then push the scrubbed full history and create `v0.1.0`. This authorizes one destructive local
+history rewrite limited to private-path replacement; it does not authorize rewriting
+`origin/main`, deleting refs or releases, or publishing protected content. Pre-scrub commit SHAs
+are historical; planning records cite them as pre-scrub identifiers, and the backup bundle is
+the mapping source. Existing rights, hardware, paid-service and protected-content stops remain.
+

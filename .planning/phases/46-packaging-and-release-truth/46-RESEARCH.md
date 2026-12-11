@@ -547,37 +547,25 @@ gh release create v0.1.0 \
 
 **If this table is empty:** Not applicable; the assumptions above need confirmation.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Private-path disposition.**
+1. **Private-path disposition.** RESOLVED: the owner selected "Scrub history, then publish" (2026-12-11): keep a backup bundle outside the repo, run a narrowly scoped `git filter-repo --replace-text` over the local-only history replacing `/Users/example/...` with `/Users/example/...`, sanitize the 6 tracked files at HEAD, re-run the audit, then push the scrubbed full history. Do not rewrite `origin/main` or delete refs; pre-scrub SHAs become historical identifiers.
    - What we know: 6 tracked files at HEAD and 231 local-only commits contain `/Users/example/projects/virtuasaturn/...`; `origin/main` contains only a benign `/Users/example/...` placeholder.
-   - What's unclear: whether the owner accepts the benign local-only path or wants a pre-publication rewrite.
-   - Recommendation: sanitize the 6 current files now; present the historical finding as an explicit owner gate; do not rewrite autonomously. If the owner requires zero historical occurrences, use a narrowly scoped `git filter-repo --replace-text` on the local-only history and re-run the audit, accepting that SHAs change.
 
-2. **Deck hardware check.**
+2. **Deck hardware check.** RESOLVED: provide a short `INSTALL.md` checklist and a `checkpoint:human-verify`; record the result in the release notes only after it happens. The owner performs it.
    - What we know: the owner performs it; the automation cannot observe Deck hardware.
-   - What's unclear: the exact Deck software state and timing.
-   - Recommendation: provide a short `INSTALL.md` checklist and a `checkpoint:human-verify`; record the result in the release notes only after it happens.
 
-3. **Install script vs manual steps.**
+3. **Install script vs manual steps.** RESOLVED: precise manual steps in `INSTALL.md`; do not ship a script that edits `retroarch.cfg` for v0.1.0.
    - What we know: the Flatpak info directory needs an override.
-   - What's unclear: whether the owner wants a script that edits `retroarch.cfg`.
-   - Recommendation: ship a `--dry-run`-capable `install.sh` or precise manual steps; back up `retroarch.cfg` if edited.
 
-4. **Hosted release workflow.**
+4. **Hosted release workflow.** RESOLVED: no hosted workflow for `v0.1.0`; revisit when releases are frequent and authority is granted.
    - What we know: `.github/workflows/core.yml` is `contents: read` and does not build libretro.
-   - What's unclear: whether future releases justify a workflow.
-   - Recommendation: no workflow for `v0.1.0`; revisit when releases are frequent and the authority is granted.
 
-5. **Tarball digest publication.**
+5. **Tarball digest publication.** RESOLVED: both — the notes state the tarball digest and a `.sha256` asset is attached.
    - What we know: the inner `SHA256SUMS` cannot include the tarball.
-   - What's unclear: notes-only vs a separate asset.
-   - Recommendation: both — the notes state the tarball digest and a `.sha256` asset is attached.
 
-6. **Audit tool as a gate.**
+6. **Audit tool as a gate.** RESOLVED: the release gate uses the repo's built-in high-signal regex audit; gitleaks/trufflehog are optional cross-checks with the known false positives documented, not hard dependencies.
    - What we know: gitleaks 8.30.1 reports 13 false positives.
-   - What's unclear: whether the owner wants a scanner gate.
-   - Recommendation: built-in high-signal regex gate + optional gitleaks/trufflehog cross-check with a committed allowlist.
 
 ## Environment Availability
 
