@@ -16,7 +16,7 @@ RUN apt-get update \
 WORKDIR /src
 COPY . .
 
-RUN cmake -S . -B build-libretro \
+RUN cmake --fresh -S . -B build-libretro \
       -DCMAKE_BUILD_TYPE=Release \
       -DVS_ENABLE_APPKIT=OFF \
       -DVS_ENABLE_NATIVE_TESTS=OFF \
@@ -27,7 +27,7 @@ RUN cmake -S . -B build-libretro \
  && cmake --build build-libretro --target virtuasaturn_libretro libretro_smoke -j"$(nproc)" \
  && ctest --test-dir build-libretro -R '^libretro_smoke$' --output-on-failure \
  && echo 'libretro_smoke: PASS' \
- && cmake -S . -B build-repro \
+ && cmake --fresh -S . -B build-repro \
       -DCMAKE_BUILD_TYPE=Release \
       -DVS_ENABLE_APPKIT=OFF \
       -DVS_ENABLE_NATIVE_TESTS=OFF \

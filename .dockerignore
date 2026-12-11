@@ -1,5 +1,8 @@
 .git/
-build/
+# Every build tree the docs or the Docker recipe can create (build/,
+# build-libretro/, build-repro/). A host CMakeCache.txt copied into the
+# context would otherwise make the in-image configure abort.
+build*/
 .planning/
 .claude/
 **/.DS_Store
