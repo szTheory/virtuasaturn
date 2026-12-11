@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""Read-only verifier for the VirtuaSaturn release tarball.
+
+The verifier never writes a tracked file and never calls Docker. It checks the
+exact eight-member tarball inventory, rejects unsafe member names, verifies the
+inner `SHA256SUMS` over the seven other members with `hashlib.sha256`, compares
+the tarball `.so` digest to the pinned build artifact, maps the version across
+the tarball name, the `.info` `display_version` and `src/libretro.c`
+`library_version`, and validates the planned tag name (and, only after tag
+creation, an existing annotated tag).
+
+`--self-test` builds a throwaway fixture tree and proves the happy path plus
+every negative control: a missing member, a corrupted member, a wrong `.so`
+digest, a stale `.info` version, a stale source version, a malformed tag name,
+a missing tag and a lightweight tag where an annotated tag is required.
+"""
+import argparse
+import gzip
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[1]
+
+MEMBERS = (
+    "virtuasaturn_libretro.so",
+    "virtuasaturn_libretro.info",
+    "LICENSE",
+    "NOTICE",
+    "LICENSE-libretro",
+    "demo.vsimg",
+    "INSTALL.md",
+    "SHA256SUMS",
+)
+HEX = frozenset("0123456789abcdef")
+DIGITS = frozenset("0123456789")
+
+
+def require(condition, code):
+    if not condition:
+        raise ValueError(code)
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def read_members(path):
+    """Validate the archive and return {member name: bytes}.
+
+    Absolute names, `..` components, links, devices and directories are all
+    refused before any member is read.
+    """
+    with tarfile.open(path, "r:gz") as archive:
+        members = archive.getmembers()
+        names = [member.name for member in members]
+        require(len(names) == len(set(names)), "inventory_duplicate")
+        require(set(names) == set(MEMBERS), "inventory_mismatch")
+        contents = {}
+        for member in members:
+            require(member.isfile(), "unsafe_member:" + member.name)
+            require(not member.name.startswith("/"), "unsafe_member:" + member.name)
+            require(".." not in Path(member.name).parts, "unsafe_member:" + member.name)
+            handle = archive.extractfile(member)
+            require(handle is not None, "member_unreadable:" + member.name)
+            contents[member.name] = handle.read()
+    return contents
+
+
+def check_sums(contents):
+    """Require SHA256SUMS to list exactly the seven other members once each."""
+    expected = set(MEMBERS) - {"SHA256SUMS"}
+    seen = set()
+    text = contents["SHA256SUMS"].decode("ascii", "replace")
+    for line in text.splitlines():
+        fields = line.split()
+        if not fields:
+            continue
+        require(len(fields) == 2, "checksum_format")
+        digest, name = fields
+        if name.startswith("*"):
+            name = name[1:]
+        require(name in expected, "checksum_extra:" + name)
+        require(name not in seen, "checksum_duplicate:" + name)
+        seen.add(name)
+        require(len(digest) == 64 and all(c in HEX for c in digest),
+                "checksum_format:" + name)
+        require(sha256(contents[name]) == digest, "checksum_mismatch:" + name)
+    missing = expected - seen
+    require(not missing, "checksum_missing:" + ",".join(sorted(missing)))
+
+
+def check_build_so(contents, build_path):
+    """Require the tarball `.so` digest to equal the extracted build artifact."""
+    build = Path(build_path).read_bytes()
+    require(sha256(contents["virtuasaturn_libretro.so"]) == sha256(build),
+            "build_so_mismatch")
+
+
+def version_parts(version):
+    parts = version.split(".")
+    require(len(parts) == 3 and all(part and all(c in DIGITS for c in part)
+                                    for part in parts),
+            "version_format:" + version)
+    return parts
+
+
+def check_tarball_name(tarball_path, version):
+    require(Path(tarball_path).name == "virtuasaturn-v%s-linux-x86_64.tar.gz" % version,
+            "tarball_name_mismatch")
+
+
+def check_version(contents, version, source_root):
+    """Require the version in the tarball name, `.info` and source to agree."""
+    version_parts(version)
+    info = contents["virtuasaturn_libretro.info"].decode("utf-8", "replace")
+    require('display_version = "%s"' % version in info, "info_version_mismatch")
+    source_path = Path(source_root) / "src" / "libretro.c"
+    require(source_path.is_file(), "source_missing")
+    source = source_path.read_text(encoding="utf-8")
+    require('info->library_version = "%s";' % version in source,
+            "source_version_mismatch")
+
+
+def check_tag_format(tag, version):
+    """Validate the planned tag name only; the tag need not exist yet."""
+    expected = "v" + version
+    require(tag == expected, "tag_format_mismatch:" + tag)
+    parts = tag[1:].split(".")
+    require(tag.startswith("v") and len(parts) == 3
+            and all(part and all(c in DIGITS for c in part) for part in parts),
+            "tag_format_mismatch:" + tag)
+
+
+def tag_kind(repo, tag):
+    try:
+        process = subprocess.run(
+            ["git", "-C", str(repo), "cat-file", "-t", tag],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False,
+        )
+    except OSError as error:
+        raise ValueError("git_unavailable") from error
+    if process.returncode != 0:
+        return None
+    return process.stdout.decode("utf-8", "replace").strip()
+
+
+def check_require_tag(repo, version):
+    """Require an existing annotated tag `v<version>`; a lightweight tag fails."""
+    tag = "v" + version
+    kind = tag_kind(repo, tag)
+    require(kind is not None, "tag_missing:" + tag)
+    require(kind == "tag", "tag_not_annotated:" + tag)
+
+
+def fixture_members():
+    members = {
+        "virtuasaturn_libretro.so": b"\x7fELF fake libretro core\n",
+        "virtuasaturn_libretro.info":
+            b'display_name = "VirtuaSaturn (direct-load)"\ndisplay_version = "0.1.0"\n',
+        "LICENSE": b"Apache License 2.0\n",
+        "NOTICE": b"Notice\n",
+        "LICENSE-libretro": b"MIT License\n",
+        "demo.vsimg": b"\x00\x01\x02 authored demo\n",
+        "INSTALL.md": b"Install\n",
+    }
+    members["SHA256SUMS"] = fixture_sums(members).encode("ascii")
+    return members
+
+
+def fixture_sums(members):
+    lines = []
+    for name in MEMBERS:
+        if name == "SHA256SUMS":
+            continue
+        lines.append("%s  %s" % (sha256(members[name]), name))
+    return "\n".join(lines) + "\n"
+
+
+def write_tarball(path, members):
+    """Write a deterministic gzip tar containing the given member bytes."""
+    with tempfile.TemporaryDirectory() as staging_name:
+        staging = Path(staging_name)
+        for name, data in members.items():
+            (staging / name).write_bytes(data)
+        with open(path, "wb") as raw:
+            with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as compressed:
+                with tarfile.open(fileobj=compressed, mode="w") as archive:
+                    for name in MEMBERS:
+                        if name not in members:
+                            continue
+                        info = archive.gettarinfo(str(staging / name), arcname=name)
+                        info.mtime = 0
+                        info.uid = 0
+                        info.gid = 0
+                        info.uname = ""
+                        info.gname = ""
+                        with open(staging / name, "rb") as handle:
+                            archive.addfile(info, handle)
+
+
+def expect_failure(code_prefix, function, *args):
+    try:
+        function(*args)
+    except ValueError as error:
+        require(str(error).startswith(code_prefix),
+                "self_test_wrong_code:%s!=%s" % (code_prefix, error))
+    else:
+        raise ValueError("self_test_expected_failure:" + code_prefix)
+
+
+def fixture_git_repo(repo):
+    repo.mkdir(parents=True)
+    (repo / "README").write_text("fixture\n", encoding="utf-8")
+    identity = ["-c", "user.name=Self Test", "-c", "user.email=self@example.invalid"]
+    commands = [
+        ["init", "-q"],
+        ["add", "README"],
+        identity + ["commit", "-q", "-m", "fixture"],
+        identity + ["tag", "-a", "v0.1.0", "-m", "annotated"],
+        ["tag", "v0.1.1"],
+    ]
+    for args in commands:
+        argv = ["git", "-C", str(repo)]
+        argv.extend(args)
+        process = subprocess.run(argv, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, timeout=30, check=False)
+        require(process.returncode == 0, "self_test_git_failed:" + " ".join(args))
+
+
+def self_test():
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        source = root / "src" / "libretro.c"
+        source.parent.mkdir(parents=True)
+        source.write_text('info->library_version = "0.1.0";\n', encoding="utf-8")
+
+        members = fixture_members()
+        tarball = root / "virtuasaturn-v0.1.0-linux-x86_64.tar.gz"
+        write_tarball(tarball, members)
+        contents = read_members(tarball)
+        check_sums(contents)
+        check_tarball_name(tarball, "0.1.0")
+        check_version(contents, "0.1.0", root)
+        check_tag_format("v0.1.0", "0.1.0")
+
+        build = root / "build" / "virtuasaturn_libretro.so"
+        build.parent.mkdir()
+        build.write_bytes(members["virtuasaturn_libretro.so"])
+        check_build_so(contents, build)
+
+        repo = root / "repo"
+        fixture_git_repo(repo)
+        check_require_tag(repo, "0.1.0")
+
+        missing = dict(members)
+        del missing["demo.vsimg"]
+        missing_tar = root / "missing.tar.gz"
+        write_tarball(missing_tar, missing)
+        expect_failure("inventory_mismatch", read_members, missing_tar)
+
+        corrupt = dict(members)
+        corrupt["LICENSE"] = b"tampered license\n"
+        corrupt_tar = root / "corrupt.tar.gz"
+        write_tarball(corrupt_tar, corrupt)
+        expect_failure("checksum_mismatch:LICENSE", check_sums,
+                       read_members(corrupt_tar))
+
+        replaced = dict(members)
+        replaced["virtuasaturn_libretro.so"] = b"\x7fELF different core\n"
+        replaced["SHA256SUMS"] = fixture_sums(replaced).encode("ascii")
+        replaced_tar = root / "replaced.tar.gz"
+        write_tarball(replaced_tar, replaced)
+        replaced_contents = read_members(replaced_tar)
+        check_sums(replaced_contents)
+        expect_failure("build_so_mismatch", check_build_so, replaced_contents, build)
+
+        stale = dict(members)
+        stale["virtuasaturn_libretro.info"] = b'display_version = "0.0.9"\n'
+        stale["SHA256SUMS"] = fixture_sums(stale).encode("ascii")
+        stale_tar = root / "stale.tar.gz"
+        write_tarball(stale_tar, stale)
+        expect_failure("info_version_mismatch", check_version,
+                       read_members(stale_tar), "0.1.0", root)
+
+        bad_source = root / "bad-source" / "src" / "libretro.c"
+        bad_source.parent.mkdir(parents=True)
+        bad_source.write_text('info->library_version = "0.0.9";\n', encoding="utf-8")
+        expect_failure("source_version_mismatch", check_version, contents, "0.1.0",
+                       root / "bad-source")
+
+        expect_failure("tag_format_mismatch:", check_tag_format, "release-0.1.0",
+                       "0.1.0")
+        expect_failure("tag_missing:", check_require_tag, repo, "0.1.2")
+        expect_failure("tag_not_annotated:", check_require_tag, repo, "0.1.1")
+    print("verify_release: self-test PASS")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(allow_abbrev=False, description=__doc__)
+    parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--tarball", type=Path)
+    parser.add_argument("--build-so", type=Path)
+    parser.add_argument("--version")
+    parser.add_argument("--tag-format")
+    parser.add_argument("--require-tag", action="store_true")
+    parser.add_argument("--repo", type=Path, default=ROOT)
+    args = parser.parse_args(argv)
+    if args.self_test:
+        self_test()
+        return 0
+    try:
+        checks = []
+        contents = None
+        if args.tarball is not None:
+            contents = read_members(args.tarball)
+            check_sums(contents)
+            checks.append("tarball")
+        if args.build_so is not None:
+            require(contents is not None, "tarball_required")
+            check_build_so(contents, args.build_so)
+            checks.append("build-so")
+        if args.version is not None:
+            require(contents is not None, "tarball_required")
+            check_tarball_name(args.tarball, args.version)
+            check_version(contents, args.version, ROOT)
+            checks.append("version")
+        if args.tag_format is not None:
+            require(args.version is not None, "version_required")
+            check_tag_format(args.tag_format, args.version)
+            checks.append("tag-format")
+        if args.require_tag:
+            require(args.version is not None, "version_required")
+            check_require_tag(args.repo, args.version)
+            checks.append("require-tag")
+        require(checks, "no_checks")
+        print("verify_release: PASS (%s)" % ", ".join(checks))
+        return 0
+    except (ValueError, OSError, UnicodeError, tarfile.TarError) as error:
+        print("verify_release: " + str(error), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
