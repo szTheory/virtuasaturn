@@ -34,13 +34,14 @@ scripts/release.sh --check
 
 - [ ] A fresh Steam Deck installs the tarball and runs the bundled demo with sound and controls.
 
-Owner Deck check result: pending
-Owner Deck check date:
-Owner Deck check tarball SHA-256:
-Owner Deck check RetroArch version:
+Owner Deck check result: pass
+Owner Deck check date: 2026-12-11
+Owner Deck check tarball SHA-256: 9ce629f7f00c3c8d9f2f83a4daf3e4a015ecad71147d10e72d3ecc20433db2e9
+Owner Deck check RetroArch version: 1.22.2
+Owner Deck check note: the owner observed an overall demo pass on a fresh Steam Deck by launching the verified v0.1.0 tarball through ES-DE -> VirtuaSaturn Preview with RetroArch 1.22.2; sound, movement, collect and restart were not separately recorded.
 
-The result stays `pending` until the end-of-phase owner gate in Plan 46-04
-records `pass` or `fail`; never claim it before it happens.
+The result is recorded from the owner's end-of-phase gate report in Plan 46-04;
+it is never claimed before it happens.
 
 ## Version bump for later milestones
 
