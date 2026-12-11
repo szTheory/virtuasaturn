@@ -71,6 +71,11 @@ included or redistributed.
 
 ## Owner Deck check
 
-The fresh Steam Deck install/launch/sound/controls check is an owner gate. It is
-recorded as pending until the end-of-phase owner gate in Plan 46-04 records the
-result; this release does not claim it before it happens.
+The fresh Steam Deck install/launch/sound/controls check is an owner gate. The
+owner recorded an overall demo pass on a fresh Steam Deck on 2026-12-11 by
+launching the verified v0.1.0 tarball (SHA-256
+`9ce629f7f00c3c8d9f2f83a4daf3e4a015ecad71147d10e72d3ecc20433db2e9`) through
+ES-DE -> VirtuaSaturn Preview with RetroArch 1.22.2. Sound, movement, collect
+and restart were not separately recorded. The full record and caveats are in
+`release/CHECKLIST.md`; the Download section above carries the digest of the
+artifact attached to this release.
