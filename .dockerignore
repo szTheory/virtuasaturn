@@ -5,4 +5,14 @@
 build*/
 .planning/
 .claude/
+# Local agent and tool state that is gitignored but would otherwise enter the
+# build context through `COPY . .` (and leave the machine with a remote builder).
+.gsd/
+.playwright-mcp/
+__pycache__/
+*.pyc
+# Common secret files that must never enter an image or a remote build context.
+.env
+*.key
+*.pem
 **/.DS_Store
