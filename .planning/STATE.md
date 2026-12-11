@@ -5,18 +5,18 @@ milestone_name: Libretro core and first public release
 current_phase: 44
 current_phase_name: Content and video
 current_plan: 2
-status: executing
-stopped_at: Completed 44-01-PLAN.md
-last_updated: "2026-12-11T02:19:27.957Z"
-last_activity: 2026-12-11
-last_activity_desc: Phase 44 execution started
-state_head: b00ec0155c58150bde0f5e4efd1e8f726b3ee3f5
+status: verifying
+stopped_at: Completed 44-02-PLAN.md
+last_updated: "2026-12-11T02:34:33.258Z"
+state_head: 2990d1ce84b8a15de435dde182d4e3429e2a5877
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 4
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
+last_activity: 2026-12-11
+last_activity_desc: Phase 44 execution started
 ---
 
 # Project State
@@ -27,9 +27,10 @@ See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIR
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified. **Current focus:** Phase 44 — Content and video.
 
 ## Current Position
+Current Plan: 2
+Total Plans in Phase: 2
 Phase: 44 (Content and video) — EXECUTING
-Current Plan: 2 (44-02 next; 44-01 complete)
-Status: Executing Phase 44
+Status: Phase complete — ready for verification
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -47,8 +48,8 @@ Linux x86_64 libretro core only. The deterministic machine stays untouched; RGB5
 - **Budget baseline:** headless gate 62 tests, 300 s deadline; installed copy 221,037 of 262,144 B; tracer builder 51,459 of 65,536 B; `build/` ~2.2 GB. No product bound is raised in v1.9.
 
 ## Session Continuity
-**Last session:** 2026-12-11T02:19:27.886Z
-**Stopped at:** Completed 44-01-PLAN.md
+**Last session:** 2026-12-11T02:34:15.829Z
+**Stopped at:** Completed 44-02-PLAN.md
 **Resume file:** None
 
 ## Deferred Verification
@@ -67,8 +68,9 @@ Deferred item: load the built core in a real RetroArch or Steam Deck; expect "Vi
 None.
 
 ## Performance Metrics
-Phase 43: P01 ~20 min/9 files, P02 ~5 min/7 files. Phase 44 P01: 7 min/2 tasks/5 files.
+Phase 43: P01 ~20 min/9 files, P02 ~5 min/7 files. Phase 44: P01 7 min/2 tasks/5 files; P02 10 min/3 tasks/2 files.
 
 ## Decisions
 - [v1.9]: 4 phases, 43-46; libretro core over a separate SDL/ES-DE host; profile 5 first; RGB565; `526 * fps` audio; `.vsimg` only; no fake save states/memory/cheats; Apache-2.0 with MIT `libretro.h`; first `v0.1.0` release at milestone close. [Phase 43]: 43-01 vendored MIT `libretro.h` (commit `ae22debd...`, SHA-256 recorded); optional `VS_ENABLE_LIBRETRO` shared target OFF by default with `-fvisibility=hidden` and a Linux version script; all 25 `retro_*` exports; RGB565/320x224/59.83fps/526*fps; bounded `.vsimg` admission and two black frames proven by the pinned Docker dlopen smoke test. 43-02 added the `.info` (Apache-2.0, `vsimg` only, `need_fullpath=false`, no save states/cheats/memory descriptors), the MIT notice and pinned Debian provenance; the pinned Docker build is byte-reproducible across two clean trees, the artifact gate proves 25 exports/no `vs_*`/unversioned SONAME/libc-only, and `scripts/check.py` plus the 62-test macOS gate are unchanged.
 - [Phase 44]: 44-01: committed demo.vsimg (9,024 B, SHA-256 pinned) with a CMake digest gate; profile-5 load, 269,312-tick chunked advance with per-chunk FIFO drain, wrapper-local RGB555_BE->RGB565 proven against an independent lockstep reference, one callback per run, and IN-09 RGB565-rejection negative control.
+- [Phase 44]: 44-02: proved reset reload, no-new-composition duplication, one-shot guest-fault survival, the exact 269,312-tick/66-call pacing and the 32-undrained-chunk FIFO refusal; documented Phase 44 behavior and honest limits.

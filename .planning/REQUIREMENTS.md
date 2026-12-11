@@ -10,8 +10,8 @@
 
 - [x] **LIB-01**: A Linux x86_64 `virtuasaturn_libretro.so` exports all 25 required libretro symbols; `nm -D` shows exactly the required set, `readelf -d` shows the expected SONAME, and `ldd` shows libc only.
 - [x] **LIB-02**: `retro_get_system_info` reports the core name/version and the `.vsimg` extension; `retro_get_system_av_info` reports 320x224 RGB565 and the model-derived frame rate; `retro_set_environment` negotiates the pixel format and input descriptors.
-- [ ] **LIB-03**: `retro_load_game` validates a `.vsimg` direct-load image (at most 64 KiB, even length, load/entry `0x06004000`), creates a profile-5 instance, loads it, and rejects malformed or oversized content with a clear message rather than crashing.
-- [ ] **LIB-04**: `retro_run` advances one 269,312-tick video frame in at most 4,096-tick chunks, converts the machine's RGB555 big-endian frame to RGB565 in the wrapper, and presents exactly one frame per run (duplicating the last frame when no new composition exists).
+- [x] **LIB-03**: `retro_load_game` validates a `.vsimg` direct-load image (at most 64 KiB, even length, load/entry `0x06004000`), creates a profile-5 instance, loads it, and rejects malformed or oversized content with a clear message rather than crashing.
+- [x] **LIB-04**: `retro_run` advances one 269,312-tick video frame in at most 4,096-tick chunks, converts the machine's RGB555 big-endian frame to RGB565 in the wrapper, and presents exactly one frame per run (duplicating the last frame when no new composition exists).
 - [ ] **LIB-05**: The 13 Saturn pad bits map to RetroPad IDs; Left/Right move the authored demo's player, A collects, and Start restarts; input is scheduled at the current tick without wall-clock sleeps.
 - [ ] **LIB-06**: Audio drains the FIFO after every advance and submits 526 S16 stereo frames per run through `retro_audio_sample_batch`, declaring the derived `526 * fps` rate; a 60-second run has no underrun or desync.
 - [ ] **LIB-07**: `retro_reset` reloads the stored `.vsimg`; `retro_serialize_size` returns 0; `retro_get_memory_data`/`retro_get_memory_size` return NULL/0; save states, cheats, rewind and netplay are declared unavailable rather than faked.
@@ -51,8 +51,8 @@
 | LIB-01 | Phase 43 | Complete |
 | LIB-02 | Phase 43 | Complete |
 | LIB-08 | Phase 43 | Complete |
-| LIB-03 | Phase 44 | Pending |
-| LIB-04 | Phase 44 | Pending |
+| LIB-03 | Phase 44 | Complete |
+| LIB-04 | Phase 44 | Complete |
 | LIB-05 | Phase 45 | Pending |
 | LIB-06 | Phase 45 | Pending |
 | LIB-07 | Phase 45 | Pending |
