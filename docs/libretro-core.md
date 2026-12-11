@@ -251,5 +251,5 @@ The mechanism behind each:
   frontend's clock still advances one frame and the remainder is not carried.
 - Synthetic model time, not Saturn hardware timing. The audio rate is the
   model-derived `526 * fps` (about 31,470.58 Hz at 59.83 fps), not 44.1 kHz,
-  and no in-core resampler ships in v1.9. Real-time performance is unmeasured.
+  and no in-core resampler ships in v0.1.0. Real-time performance is unmeasured.
 - Experimental: not a replacement for Beetle Saturn, Kronos or Ymir.
