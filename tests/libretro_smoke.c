@@ -72,6 +72,9 @@ static uint16_t g_previous_video[VS_SMOKE_PIXELS];
 static uint8_t g_fixture[VS_DIRECT_LOAD_IMAGE_CAPACITY];
 static size_t g_fixture_size;
 
+static bool g_reject_pixel_format;
+static uint8_t g_boundary_image[VS_DIRECT_LOAD_IMAGE_CAPACITY];
+
 static uint8_t g_reference_rgb555[VS_SMOKE_RGB555_BYTES];
 static uint16_t g_reference_rgb565[VS_SMOKE_PIXELS];
 
@@ -95,6 +98,9 @@ static bool environment_callback(unsigned cmd, void *data)
             return false;
         }
         ++g_pixel_format_calls;
+        if (g_reject_pixel_format) {
+            return false;
+        }
         g_pixel_format_rgb565 = (*format == RETRO_PIXEL_FORMAT_RGB565);
         return true;
     }
@@ -343,36 +349,58 @@ static int reference_advance_frame(vs_instance *instance)
     return 0;
 }
 
+static int expect_refusal(const struct retro_game_info *game, const char *substring)
+{
+    const unsigned before = g_message_count;
+
+    CHECK(!p_retro_load_game(game));
+    CHECK(g_message_count == before + 1U);
+    CHECK(strstr(g_last_message, substring) != NULL);
+    return 0;
+}
+
 static int check_admission_rejections(void)
 {
     static const uint8_t image[2] = {0x00U, 0x00U};
     static uint8_t oversized[65537];
     struct retro_game_info game;
 
-    CHECK(!p_retro_load_game(NULL));
+    if (expect_refusal(NULL, "no .vsimg data") != 0) {
+        return 1;
+    }
 
     (void)memset(&game, 0, sizeof game);
     game.path = "smoke.vsimg";
     game.data = NULL;
     game.size = 2U;
-    CHECK(!p_retro_load_game(&game));
+    if (expect_refusal(&game, "no .vsimg data") != 0) {
+        return 1;
+    }
 
     game.data = image;
     game.size = 0U;
-    CHECK(!p_retro_load_game(&game));
+    if (expect_refusal(&game, "outside the admitted range") != 0) {
+        return 1;
+    }
 
     game.data = oversized;
     game.size = sizeof oversized;
-    CHECK(!p_retro_load_game(&game));
+    if (expect_refusal(&game, "outside the admitted range") != 0) {
+        return 1;
+    }
 
     game.data = image;
     game.size = 3U;
-    CHECK(!p_retro_load_game(&game));
+    if (expect_refusal(&game, "must be even") != 0) {
+        return 1;
+    }
 
     game.data = image;
     game.size = 2U;
     game.path = "smoke.bin";
-    CHECK(!p_retro_load_game(&game));
+    if (expect_refusal(&game, "only .vsimg content") != 0) {
+        return 1;
+    }
 
     return 0;
 }
@@ -471,10 +499,46 @@ int main(int argc, char **argv)
     game.path = argv[2];
     game.data = g_fixture;
     game.size = g_fixture_size;
+
+    /* Phase 43 IN-09: a frontend that rejects RGB565 must fail the load with a
+     * message and leave no loaded state; the following run presents black. */
+    g_reject_pixel_format = true;
+    {
+        const unsigned before = g_message_count;
+
+        CHECK(!p_retro_load_game(&game));
+        CHECK(g_message_count == before + 1U);
+        CHECK(strstr(g_last_message, "RGB565") != NULL);
+    }
+    reset_run_counters();
+    (void)memset(g_video_snapshot, 0xFF, sizeof g_video_snapshot);
+    p_retro_run();
+    CHECK(g_video_frames == 1U);
+    CHECK(g_video_shape_errors == 0U);
+    if (check_black_frame(g_video_snapshot) != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    g_reject_pixel_format = false;
+
     CHECK(p_retro_load_game(&game));
-    CHECK(g_pixel_format_calls == 1U);
+    CHECK(g_pixel_format_calls == 2U);
     CHECK(g_pixel_format_rgb565);
     CHECK(g_input_descriptor_count >= 13U);
+
+    /* The 65,536-byte admission boundary is accepted; unload is safe. */
+    (void)memset(g_boundary_image, 0, sizeof g_boundary_image);
+    game.path = "boundary.vsimg";
+    game.data = g_boundary_image;
+    game.size = sizeof g_boundary_image;
+    CHECK(p_retro_load_game(&game));
+    p_retro_unload_game();
+
+    /* Reload the demo for the frame tests. */
+    game.path = argv[2];
+    game.data = g_fixture;
+    game.size = g_fixture_size;
+    CHECK(p_retro_load_game(&game));
 
     CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_AUDIO, &reference) == VS_OK);
     CHECK(reference != NULL);
