@@ -78,9 +78,14 @@ v1.8 is paused, not closed. Phases 38-39 are complete and verified; Phase 40 (pe
   1. Left/Right move the authored demo's player, A collects and Start restarts; the 13 pad bits use the documented Saturn-to-RetroPad mapping (Saturn A is RetroPad B, Saturn B is RetroPad A, Saturn X is RetroPad Y, Saturn Y is RetroPad X, and C/Z/L/R go to the shoulders and triggers).
   2. Input is polled once per run, scheduled at the current `total_ticks` without wall-clock sleeps, and respects the machine's duplicate-timestamp and pending-event limits.
   3. Each `retro_run` drains the FIFO after every at-most-4,096-tick advance and submits exactly 526 S16 stereo frames through `retro_audio_sample_batch`, while `retro_get_system_av_info` declares `526 * fps` (about 31,470.58 Hz at 59.83 fps).
-  4. A 60-second run has no underrun or A/V desync, and the submitted audio matches the existing WAV reference when resampled.
+  4. A 60-second run has no underrun or A/V desync, and the submitted audio matches the existing WAV reference bit-exactly (the WAV's 44.1 kHz header is a playback label over the synthetic cadence, not a resample target).
   5. `retro_serialize_size` returns 0, serialize/unserialize return false, memory data/size return NULL/0, and cheat calls are no-ops; save states, rewind, run-ahead and netplay are declared unavailable rather than faked.
-**Plans**: TBD
+**Plans:** 3 plans
+
+Plans:
+- [ ] 45-01-PLAN.md — Input mapping, scheduling, audio submission and exact per-run controls
+- [ ] 45-02-PLAN.md — Pinned 16-frame WAV reference and 60-second soak
+- [ ] 45-03-PLAN.md — Capability honesty, no-wall-clock scan and Phase 45 docs
 
 ### Phase 46: Packaging and release truth
 
