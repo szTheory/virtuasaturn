@@ -5,17 +5,17 @@ milestone_name: Libretro core and first public release
 current_phase: 43
 current_phase_name: Libretro API and build skeleton
 current_plan: 2
-status: executing
-stopped_at: Completed 43-01-PLAN.md
-last_updated: "2026-12-11T00:10:41.108Z"
+status: verifying
+stopped_at: Completed 43-02-PLAN.md
+last_updated: "2026-12-11T00:23:36.881Z"
 last_activity: 2026-12-11
 last_activity_desc: v1.9 roadmap created (4 phases)
-state_head: 624e6844ce4c51b0e486ff6ff486118e4bbee209
+state_head: c4d0b6dc15376bbadd5c2c012cd40406af603731
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 2
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -32,7 +32,7 @@ See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIR
 Phase: 43 (1 of 4) — Libretro API and build skeleton
 Current Plan: 2
 Total Plans in Phase: 2
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-11 — Completed 43-01 plan
 
 Progress: [░░░░░░░░░░] 0%
@@ -54,8 +54,8 @@ Linux x86_64 libretro core only. The deterministic machine stays untouched; RGB5
 
 ## Session Continuity
 
-**Last session:** 2026-12-11T00:10:20.382Z
-**Stopped at:** Completed 43-01-PLAN.md
+**Last session:** 2026-12-11T00:23:36.855Z
+**Stopped at:** Completed 43-02-PLAN.md
 **Resume file:** None
 
 ## Deferred Items
@@ -73,7 +73,13 @@ None.
 ## Performance Metrics
 
 Phase 43 P01: ~20 min, 3 tasks, 9 files.
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 43 P02 | ~5min | 3 tasks | 7 files |
 
 ## Decisions
 
 - [v1.9]: 4 phases, 43-46; libretro core over a separate SDL/ES-DE host; profile 5 first; RGB565; `526 * fps` audio; `.vsimg` only; no fake save states/memory/cheats; Apache-2.0 with MIT `libretro.h`; first `v0.1.0` release at milestone close. [Phase 43]: 43-01 vendored MIT `libretro.h` (commit `ae22debd...`, SHA-256 recorded); optional `VS_ENABLE_LIBRETRO` shared target OFF by default with `-fvisibility=hidden` and a Linux version script; all 25 `retro_*` exports; RGB565/320x224/59.83fps/526*fps; bounded `.vsimg` admission and two black frames proven by the pinned Docker dlopen smoke test; `scripts/check.py` and machine sources unchanged.
+- [Phase 43]: 43-02 added the .info (Apache-2.0, vsimg only, need_fullpath=false, no save states/cheats/memory descriptors), the vendored MIT libretro.h notice and pinned Debian provenance; the pinned Docker build is byte-reproducible across two clean trees and the artifact gate proves exactly 25 retro_* exports, no vs_* leakage, SONAME virtuasaturn_libretro.so and libc-only dependencies; scripts/check.py and the 62-test macOS headless gate are unchanged.

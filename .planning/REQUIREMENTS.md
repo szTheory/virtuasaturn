@@ -15,7 +15,7 @@
 - [ ] **LIB-05**: The 13 Saturn pad bits map to RetroPad IDs; Left/Right move the authored demo's player, A collects, and Start restarts; input is scheduled at the current tick without wall-clock sleeps.
 - [ ] **LIB-06**: Audio drains the FIFO after every advance and submits 526 S16 stereo frames per run through `retro_audio_sample_batch`, declaring the derived `526 * fps` rate; a 60-second run has no underrun or desync.
 - [ ] **LIB-07**: `retro_reset` reloads the stored `.vsimg`; `retro_serialize_size` returns 0; `retro_get_memory_data`/`retro_get_memory_size` return NULL/0; save states, cheats, rewind and netplay are declared unavailable rather than faked.
-- [ ] **LIB-08**: A pinned Linux x86_64 Docker recipe builds the `.so` reproducibly, and a smoke test dlopens it, checks the 25 exports and loads a trivial `.vsimg`.
+- [x] **LIB-08**: A pinned Linux x86_64 Docker recipe builds the `.so` reproducibly, and a smoke test dlopens it, checks the 25 exports and loads a trivial `.vsimg`.
 
 ### Packaging and release (REL)
 
@@ -50,7 +50,7 @@
 |-------------|-------|--------|
 | LIB-01 | Phase 43 | Complete |
 | LIB-02 | Phase 43 | Complete |
-| LIB-08 | Phase 43 | Pending |
+| LIB-08 | Phase 43 | Complete |
 | LIB-03 | Phase 44 | Pending |
 | LIB-04 | Phase 44 | Pending |
 | LIB-05 | Phase 45 | Pending |
