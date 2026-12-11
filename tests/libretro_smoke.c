@@ -41,6 +41,18 @@ static size_t (*p_retro_get_memory_size)(unsigned);
 static void (*p_retro_cheat_reset)(void);
 static void (*p_retro_cheat_set)(unsigned, bool, const char *);
 
+static unsigned g_pixel_format_calls;
+static bool g_pixel_format_rgb565;
+static unsigned g_input_descriptor_count;
+static unsigned g_video_frames;
+static const void *g_last_video_data;
+static unsigned g_last_video_width;
+static unsigned g_last_video_height;
+static size_t g_last_video_pitch;
+static unsigned g_input_polls;
+static unsigned g_audio_samples;
+static unsigned g_audio_batch_calls;
+
 #define RESOLVE(handle, variable, name) \
     do { \
         void *symbol = dlsym((handle), (name)); \
@@ -51,6 +63,75 @@ static void (*p_retro_cheat_set)(unsigned, bool, const char *);
         } \
         (void)memcpy(&(variable), &symbol, sizeof(variable)); \
     } while (0)
+
+static bool environment_callback(unsigned cmd, void *data)
+{
+    if (cmd == RETRO_ENVIRONMENT_SET_PIXEL_FORMAT) {
+        const enum retro_pixel_format *format = (const enum retro_pixel_format *)data;
+
+        if (format == NULL) {
+            return false;
+        }
+        ++g_pixel_format_calls;
+        g_pixel_format_rgb565 = (*format == RETRO_PIXEL_FORMAT_RGB565);
+        return true;
+    }
+    if (cmd == RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS) {
+        const struct retro_input_descriptor *descriptors =
+            (const struct retro_input_descriptor *)data;
+        unsigned count = 0U;
+
+        if (descriptors == NULL) {
+            return false;
+        }
+        while (descriptors[count].description != NULL) {
+            ++count;
+        }
+        g_input_descriptor_count = count;
+        return true;
+    }
+    if (cmd == RETRO_ENVIRONMENT_SET_MESSAGE) {
+        return true;
+    }
+    return false;
+}
+
+static void video_refresh_callback(const void *data, unsigned width, unsigned height, size_t pitch)
+{
+    ++g_video_frames;
+    g_last_video_data = data;
+    g_last_video_width = width;
+    g_last_video_height = height;
+    g_last_video_pitch = pitch;
+}
+
+static void audio_sample_callback(int16_t left, int16_t right)
+{
+    (void)left;
+    (void)right;
+    ++g_audio_samples;
+}
+
+static size_t audio_sample_batch_callback(const int16_t *data, size_t frames)
+{
+    (void)data;
+    ++g_audio_batch_calls;
+    return frames;
+}
+
+static void input_poll_callback(void)
+{
+    ++g_input_polls;
+}
+
+static int16_t input_state_callback(unsigned port, unsigned device, unsigned index, unsigned id)
+{
+    (void)port;
+    (void)device;
+    (void)index;
+    (void)id;
+    return 0;
+}
 
 static int check_system_info(void)
 {
@@ -66,8 +147,26 @@ static int check_system_info(void)
     return 0;
 }
 
+static int check_av_info(void)
+{
+    struct retro_system_av_info info;
+
+    (void)memset(&info, 0, sizeof info);
+    p_retro_get_system_av_info(&info);
+    CHECK(info.geometry.base_width == 320U);
+    CHECK(info.geometry.base_height == 224U);
+    CHECK(info.geometry.max_width == 320U);
+    CHECK(info.geometry.max_height == 224U);
+    CHECK(info.geometry.aspect_ratio == 0.0f);
+    CHECK(info.timing.fps == 59.83);
+    CHECK(info.timing.sample_rate == 526.0 * 59.83);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
+    static const uint8_t image[2] = {0x00U, 0x00U};
+    struct retro_game_info game;
     void *handle;
 
     _Static_assert(sizeof(void *) == sizeof(p_retro_init),
@@ -110,12 +209,56 @@ int main(int argc, char **argv)
     RESOLVE(handle, p_retro_cheat_reset, "retro_cheat_reset");
     RESOLVE(handle, p_retro_cheat_set, "retro_cheat_set");
 
+    p_retro_set_environment(environment_callback);
+    p_retro_set_video_refresh(video_refresh_callback);
+    p_retro_set_audio_sample(audio_sample_callback);
+    p_retro_set_audio_sample_batch(audio_sample_batch_callback);
+    p_retro_set_input_poll(input_poll_callback);
+    p_retro_set_input_state(input_state_callback);
     p_retro_init();
+
     CHECK(p_retro_api_version() == 1);
     if (check_system_info() != 0) {
         (void)dlclose(handle);
         return 1;
     }
+
+    (void)memset(&game, 0, sizeof game);
+    game.path = "smoke.vsimg";
+    game.data = image;
+    game.size = sizeof image;
+    CHECK(p_retro_load_game(&game));
+
+    CHECK(g_pixel_format_calls == 1U);
+    CHECK(g_pixel_format_rgb565);
+    CHECK(g_input_descriptor_count >= 13U);
+
+    if (check_av_info() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+
+    p_retro_set_controller_port_device(0U, RETRO_DEVICE_JOYPAD);
+    p_retro_set_controller_port_device(0U, RETRO_DEVICE_ANALOG);
+    p_retro_set_controller_port_device(1U, RETRO_DEVICE_JOYPAD);
+    p_retro_run();
+    CHECK(g_video_frames == 1U);
+    CHECK(g_last_video_data != NULL);
+    CHECK(g_last_video_width == 320U);
+    CHECK(g_last_video_height == 224U);
+    CHECK(g_last_video_pitch == 640U);
+
+    CHECK(p_retro_get_region() == RETRO_REGION_NTSC);
+    CHECK(p_retro_serialize_size() == 0U);
+    CHECK(!p_retro_serialize(NULL, 0U));
+    CHECK(!p_retro_unserialize(NULL, 0U));
+    CHECK(p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) == NULL);
+    CHECK(p_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == 0U);
+    CHECK(!p_retro_load_game_special(0U, &game, 1U));
+    p_retro_cheat_reset();
+    p_retro_cheat_set(0U, true, "deadbeef");
+
+    p_retro_unload_game();
     p_retro_deinit();
 
     (void)dlclose(handle);

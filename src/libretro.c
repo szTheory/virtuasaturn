@@ -34,6 +34,34 @@ static int g_loaded;
 
 static uint16_t g_frame[VS_LIBRETRO_WIDTH * VS_LIBRETRO_HEIGHT];
 
+static enum retro_pixel_format g_pixel_format = RETRO_PIXEL_FORMAT_RGB565;
+
+static struct retro_input_descriptor g_input_descriptors[] = {
+    {0U, RETRO_DEVICE_JOYPAD, 0U, RETRO_DEVICE_ID_JOYPAD_UP, "Up"},
+    {0U, RETRO_DEVICE_JOYPAD, 0U, RETRO_DEVICE_ID_JOYPAD_DOWN, "Down"},
+    {0U, RETRO_DEVICE_JOYPAD, 0U, RETRO_DEVICE_ID_JOYPAD_LEFT, "Left"},
+    {0U, RETRO_DEVICE_JOYPAD, 0U, RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right"},
+    {0U, RETRO_DEVICE_JOYPAD, 0U, RETRO_DEVICE_ID_JOYPAD_START, "Start"},
+    {0U, RETRO_DEVICE_JOYPAD, 0U, RETRO_DEVICE_ID_JOYPAD_B, "A"},
+    {0U, RETRO_DEVICE_JOYPAD, 0U, RETRO_DEVICE_ID_JOYPAD_A, "B"},
+    {0U, RETRO_DEVICE_JOYPAD, 0U, RETRO_DEVICE_ID_JOYPAD_R, "C"},
+    {0U, RETRO_DEVICE_JOYPAD, 0U, RETRO_DEVICE_ID_JOYPAD_Y, "X"},
+    {0U, RETRO_DEVICE_JOYPAD, 0U, RETRO_DEVICE_ID_JOYPAD_X, "Y"},
+    {0U, RETRO_DEVICE_JOYPAD, 0U, RETRO_DEVICE_ID_JOYPAD_L, "Z"},
+    {0U, RETRO_DEVICE_JOYPAD, 0U, RETRO_DEVICE_ID_JOYPAD_L2, "L"},
+    {0U, RETRO_DEVICE_JOYPAD, 0U, RETRO_DEVICE_ID_JOYPAD_R2, "R"},
+    {0U, 0U, 0U, 0U, NULL}
+};
+
+static void negotiate_environment(void)
+{
+    if (g_environment == NULL) {
+        return;
+    }
+    (void)g_environment(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &g_pixel_format);
+    (void)g_environment(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, g_input_descriptors);
+}
+
 static void send_message(const char *text)
 {
     struct retro_message message;
@@ -151,6 +179,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
     g_image_size = game->size;
     g_loaded = 1;
     (void)memset(g_frame, 0, sizeof g_frame);
+    negotiate_environment();
     return true;
 }
 
