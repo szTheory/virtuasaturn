@@ -3,18 +3,18 @@ gsd_state_version: "1.0"
 milestone: v1.9
 milestone_name: Libretro core and first public release
 current_phase: 43
-current_phase_name: Input and audio
-current_plan: 3
+current_phase_name: Libretro API and build skeleton
+current_plan: 2
 status: verifying
-stopped_at: Completed 45-03-PLAN.md
-last_updated: "2026-12-11T04:58:18.811Z"
-state_head: 26d7e002e94d3138d77879ff92e02ed5c20d3ca1
+stopped_at: Phase 45 complete, ready to verify Phase 43
+last_updated: "2026-12-11T05:42:21.558Z"
+state_head: 2dc93a789870a9693c58893c6b7f5a23c234caf8
 progress:
   total_phases: 4
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 7
   completed_plans: 7
-  percent: 25
+  percent: 50
 last_activity: 2026-12-11
 last_activity_desc: Phase 44 execution started
 ---
@@ -27,12 +27,12 @@ See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIR
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified. **Current focus:** Phase 45 — Input and audio (43 executed with one deferred human check; 44 complete).
 
 ## Current Position
-Current Plan: 3
+Current Plan: 2
 Total Plans in Phase: 3
-Phase: 45 (Input and audio) — EXECUTING
+Phase: 43 — Libretro API and build skeleton
 Status: Phase complete — ready for verification
 
-Progress: [███░░░░░░░] 25%
+Progress: [█████░░░░░] 50%
 
 ## Boundaries
 Linux x86_64 libretro core only. The deterministic machine stays untouched; RGB565 conversion, input scheduling and pacing live in the wrapper. No retail disc/BIOS/firmware, no commercial-game compatibility, no profile 6-9 graphics, no save states/rewind/netplay, no cheats, no PAL, no multitap/analog, and no 44.1 kHz in-core resampler. No protected firmware, games, saves, private paths or secrets in tracked artifacts or public CI. The `v0.1.0` release at milestone close is owner-approved after a clean public-history audit; push, tag and publication remain explicit owner stops until Phase 46. Existing stops remain in [AUTONOMY.md](AUTONOMY.md).
@@ -50,7 +50,7 @@ Linux x86_64 libretro core only. The deterministic machine stays untouched; RGB5
 
 ## Session Continuity
 **Last session:** 2026-12-11T04:58:18.670Z
-**Stopped at:** Completed 45-03-PLAN.md
+**Stopped at:** Phase 45 complete, ready to verify Phase 43
 **Resume file:** None
 
 ## Deferred Verification

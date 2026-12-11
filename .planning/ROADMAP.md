@@ -31,7 +31,7 @@ v1.8 is paused, not closed. Phases 38-39 are complete and verified; Phase 40 (pe
 
 - [ ] **Phase 43: Libretro API and build skeleton** - All 25 exports, vendored MIT `libretro.h` and notice, the CMake shared-library target, `.info`, pinned Docker x86_64 build and a dlopen smoke test.
 - [x] **Phase 44: Content and video** - `.vsimg` validation, profile-5 loading, RGB555_BE to RGB565 conversion, 269,312-tick frame pacing in at-most-4,096-tick chunks, frame duplication and reset reload. (completed 2026-12-10)
-- [ ] **Phase 45: Input and audio** - 13 pad bits to RetroPad, tick-scheduled input, audio FIFO drain, 526 S16 stereo frames per run at the derived `526 * fps` rate, and honest capability declarations.
+- [x] **Phase 45: Input and audio** - 13 pad bits to RetroPad, tick-scheduled input, audio FIFO drain, 526 S16 stereo frames per run at the derived `526 * fps` rate, and honest capability declarations. (completed 2026-12-11)
 - [ ] **Phase 46: Packaging and release truth** - RetroArch/Steam Deck install and launch instructions, tarball with `.so`/`.info`/LICENSE/NOTICE/SHA256SUMS, honest limits, public-history audit and the first `v0.1.0` release.
 
 ## Phase Details
@@ -80,7 +80,7 @@ v1.8 is paused, not closed. Phases 38-39 are complete and verified; Phase 40 (pe
   3. Each `retro_run` drains the FIFO after every at-most-4,096-tick advance and submits exactly 526 S16 stereo frames through `retro_audio_sample_batch`, while `retro_get_system_av_info` declares `526 * fps` (about 31,470.58 Hz at 59.83 fps).
   4. A 60-second run has no underrun or A/V desync, and the submitted audio matches the existing WAV reference bit-exactly (the WAV's 44.1 kHz header is a playback label over the synthetic cadence, not a resample target).
   5. `retro_serialize_size` returns 0, serialize/unserialize return false, memory data/size return NULL/0, and cheat calls are no-ops; save states, rewind, run-ahead and netplay are declared unavailable rather than faked.
-**Plans:** 3/3 plans executed
+**Plans:** 3/3 plans complete
 
 Plans:
 **Wave 1**
@@ -127,7 +127,7 @@ Plans:
 |-------|----------------|--------|-----------|
 | 43. Libretro API and build skeleton | 2/2 | In Progress | - |
 | 44. Content and video | 2/2 | Complete    | 2026-12-10 |
-| 45. Input and audio | 3/3 | In Progress | - |
+| 45. Input and audio | 3/3 | Complete    | 2026-12-11 |
 | 46. Packaging and release truth | 0/TBD | Not started | - |
 
 **Coverage:** v1.9 — 11/11 requirements mapped to phases, 0 unmapped.
