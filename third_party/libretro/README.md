@@ -25,3 +25,7 @@ Apache-2.0.
   `scripts/verify_libretro_artifact.sh` checks the ELF class, SONAME, the 25
   `retro_*` exports, the absence of `vs_*` exports and the libc-only
   dependency set; the two clean builds are compared byte for byte).
+- Apt packages (`build-essential`, `cmake`, `ca-certificates`, `python3`,
+  `file`) are not version-pinned; they resolve from the live bookworm
+  repositories. Cross-time reproducibility is therefore not guaranteed — the
+  byte-for-byte comparison proves reproducibility within a single image build.

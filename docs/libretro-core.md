@@ -41,7 +41,10 @@ docker buildx build --platform linux/amd64 \
 
 The recipe pins `debian:bookworm-slim` by digest, runs the smoke test, builds a
 second clean tree with the same flags and `-Wl,--build-id=none`, strips both
-outputs and requires them to be byte-identical. It then runs
+outputs and requires them to be byte-identical. The base image is pinned, but
+the apt packages are not version-pinned: they resolve from the live bookworm
+repositories, so the two-build `cmp` proves reproducibility within a single
+build, not byte-identical output across rebuilds at different times. It then runs
 `scripts/verify_libretro_artifact.sh` on the stripped artifact and checks the
 installed tree. The script asserts an ELF 64-bit x86-64 shared object, the
 unversioned SONAME `virtuasaturn_libretro.so`, exactly the 25 `retro_*`
