@@ -103,7 +103,19 @@ Plans:
   3. The release notes, README and `.info` state every honest limit: no retail disc/BIOS/firmware, no commercial-game compatibility, profile-5 graphics only, synthetic time, no save states/rewind/run-ahead/netplay, no cheats or memory search, one digital pad, NTSC only, model-derived audio rate, unmeasured real-time performance, experimental.
   4. The public-history audit finds no protected firmware, games, saves, private paths or secrets, and the release is published on the existing `szTheory/virtuasaturn` repository with a `v0.1.0` tag.
   5. The release cadence is recorded and repeatable: a release script or checklist builds the artifact, writes checksums and notes, tags and publishes, so later milestones publish incremental cores.
-**Plans**: TBD
+**Plans:** 4 plans
+
+**Wave 1**
+- [ ] 46-01-PLAN.md — Canonical limits, install/launch truth, release notes and checklist
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 46-02-PLAN.md — Release verifier and read-only public-history audit
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 46-03-PLAN.md — Pinned release artifact and two-stage release script
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 46-04-PLAN.md — Sanitize, owner-authorized scrub, re-audit and publish gate
 
 ## Execution and Verification Constraints
 
@@ -128,6 +140,6 @@ Plans:
 | 43. Libretro API and build skeleton | 2/2 | In Progress | - |
 | 44. Content and video | 2/2 | Complete    | 2026-12-10 |
 | 45. Input and audio | 3/3 | Complete    | 2026-12-11 |
-| 46. Packaging and release truth | 0/TBD | Not started | - |
+| 46. Packaging and release truth | 0/4 | Not started | - |
 
 **Coverage:** v1.9 — 11/11 requirements mapped to phases, 0 unmapped.
