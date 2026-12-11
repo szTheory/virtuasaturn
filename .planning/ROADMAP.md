@@ -104,7 +104,6 @@ Plans:
   4. The public-history audit finds no protected firmware, games, saves, private paths or secrets, and the release is published on the existing `szTheory/virtuasaturn` repository with a `v0.1.0` tag.
   5. The release cadence is recorded and repeatable: a release script or checklist builds the artifact, writes checksums and notes, tags and publishes, so later milestones publish incremental cores.
 **Plans:** 4 plans
-
 **Wave 1**
 - [ ] 46-01-PLAN.md — Canonical limits, install/launch truth, release notes and checklist
 
