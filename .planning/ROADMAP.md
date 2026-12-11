@@ -83,8 +83,13 @@ v1.8 is paused, not closed. Phases 38-39 are complete and verified; Phase 40 (pe
 **Plans:** 3 plans
 
 Plans:
+**Wave 1**
 - [ ] 45-01-PLAN.md — Input mapping, scheduling, audio submission and exact per-run controls
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 45-02-PLAN.md — Pinned 16-frame WAV reference and 60-second soak
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 45-03-PLAN.md — Capability honesty, no-wall-clock scan and Phase 45 docs
 
 ### Phase 46: Packaging and release truth
