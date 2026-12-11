@@ -10,10 +10,10 @@ the tarball name, the `.info` `display_version` and `src/libretro.c`
 creation, an existing annotated tag). Later flags gate the five documents
 against `release/limits.txt`, the release-notes digest line and a modeled
 install layout. The install-layout gate copies the tarball bytes into the
-expected `${CMAKE_INSTALL_LIBDIR}/libretro` and `${CMAKE_INSTALL_DATADIR}/
-libretro/info` destinations under a caller-supplied prefix; it is a destination
-model, not a run of `cmake --install`, so it cannot detect a layout drift in the
-CMake recipe itself.
+expected `${CMAKE_INSTALL_LIBDIR}/libretro` and
+`${CMAKE_INSTALL_DATADIR}/libretro/info` destinations under a caller-supplied
+prefix; it is a destination model, not a run of `cmake --install`, so it cannot
+detect a layout drift in the CMake recipe itself.
 
 `--self-test` builds a throwaway fixture tree and proves the happy path plus
 every negative control: a missing member, a corrupted member, a wrong `.so`
@@ -44,6 +44,8 @@ MEMBERS = (
     "INSTALL.md",
     "SHA256SUMS",
 )
+
+
 def documents(version):
     """The five documents gated against `release/limits.txt`."""
     return (
