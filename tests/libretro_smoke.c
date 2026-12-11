@@ -589,6 +589,104 @@ int main(int argc, char **argv)
     }
     CHECK(found == 1);
 
+    /* Duplication: after the first composition, a run with no new composition
+     * must re-present the previous frame byte for byte. */
+    {
+        int duplicate_seen = 0;
+
+        for (run = 0; run < 4 && duplicate_seen == 0; ++run) {
+            reset_run_counters();
+            p_retro_run();
+            CHECK(g_video_frames == 1U);
+            CHECK(g_video_shape_errors == 0U);
+            CHECK(g_input_polls >= 1U);
+            CHECK(reference_advance_frame(reference) == 0);
+            if (memcmp(g_video_snapshot, g_previous_video, sizeof g_video_snapshot) == 0) {
+                duplicate_seen = 1;
+            }
+        }
+        CHECK(duplicate_seen == 1);
+    }
+
+    /* Reset reloads the retained image and restarts the demo: the first run is
+     * black again, then the authored frame reappears within six runs and still
+     * matches the independently converted reference. */
+    p_retro_reset();
+    CHECK(vs_instance_reset(reference) == VS_OK);
+    CHECK(vs_instance_load_direct(reference, g_fixture, g_fixture_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+
+    reset_run_counters();
+    (void)memset(g_video_snapshot, 0xFF, sizeof g_video_snapshot);
+    p_retro_run();
+    CHECK(g_video_frames == 1U);
+    CHECK(g_video_shape_errors == 0U);
+    CHECK(frame_is_all_zero(g_video_snapshot) == 1);
+    CHECK(reference_advance_frame(reference) == 0);
+
+    found = 0;
+    for (run = 0; run < 6; ++run) {
+        vs_video_frame_info info;
+        vs_status copy_status;
+
+        reset_run_counters();
+        p_retro_run();
+        CHECK(g_video_frames == 1U);
+        CHECK(g_video_shape_errors == 0U);
+        CHECK(reference_advance_frame(reference) == 0);
+        copy_status = vs_instance_copy_video_frame(reference, g_reference_rgb555,
+                                                   sizeof g_reference_rgb555, &info);
+        if (found == 0 && frame_is_all_zero(g_video_snapshot) == 0) {
+            CHECK(copy_status == VS_OK);
+            reference_rgb555be_to_rgb565(g_reference_rgb555, g_reference_rgb565,
+                                         VS_SMOKE_PIXELS);
+            CHECK(memcmp(g_video_snapshot, g_reference_rgb565, sizeof g_video_snapshot) == 0);
+            found = 1;
+        }
+    }
+    CHECK(found == 1);
+
+    /* Guest fault: a 2-byte zero image faults on its first instruction. The
+     * first run presents one all-zero frame and one message; the second run
+     * presents a frame and adds no message; reset clears the fault so the next
+     * run reports again. The frontend is never aborted. */
+    {
+        static const uint8_t zero_image[2] = {0x00U, 0x00U};
+        struct retro_game_info fault_game;
+        unsigned before;
+
+        (void)memset(&fault_game, 0, sizeof fault_game);
+        fault_game.path = "smoke.vsimg";
+        fault_game.data = zero_image;
+        fault_game.size = sizeof zero_image;
+        CHECK(p_retro_load_game(&fault_game));
+
+        before = g_message_count;
+        reset_run_counters();
+        p_retro_run();
+        CHECK(g_video_frames == 1U);
+        CHECK(g_video_shape_errors == 0U);
+        CHECK(frame_is_all_zero(g_video_snapshot) == 1);
+        CHECK(g_message_count == before + 1U);
+        CHECK(strstr(g_last_message, "guest fault") != NULL);
+
+        reset_run_counters();
+        p_retro_run();
+        CHECK(g_video_frames == 1U);
+        CHECK(g_video_shape_errors == 0U);
+        CHECK(g_message_count == before + 1U);
+
+        before = g_message_count;
+        p_retro_reset();
+        reset_run_counters();
+        p_retro_run();
+        CHECK(g_video_frames == 1U);
+        CHECK(g_video_shape_errors == 0U);
+        CHECK(g_message_count == before + 1U);
+        CHECK(strstr(g_last_message, "guest fault") != NULL);
+    }
+
     CHECK(p_retro_get_region() == RETRO_REGION_NTSC);
     CHECK(p_retro_serialize_size() == 0U);
     CHECK(!p_retro_serialize(NULL, 0U));
