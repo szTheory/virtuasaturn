@@ -108,6 +108,10 @@ static unsigned g_input_shape_errors;
 static size_t g_audio_frames;
 static size_t g_audio_batch_frames;
 static int16_t g_audio_capture[VS_SMOKE_AUDIO_FRAMES * 2U];
+/* Frames captured by the per-sample fallback callback. The values are compared
+ * against the WAV data chunk so the fallback path is value-checked, not merely
+ * count-checked. */
+static size_t g_audio_sample_frames;
 /* Optional short-accept simulation for the batch callback: 0 accepts every
  * offered frame; a nonzero limit accepts that many and forces the wrapper to
  * resubmit the unaccepted tail. */
@@ -224,8 +228,11 @@ static void video_refresh_callback(const void *data, unsigned width, unsigned he
 
 static void audio_sample_callback(int16_t left, int16_t right)
 {
-    (void)left;
-    (void)right;
+    if (g_audio_sample_frames < VS_SMOKE_AUDIO_FRAMES) {
+        g_audio_capture[2U * g_audio_sample_frames] = left;
+        g_audio_capture[2U * g_audio_sample_frames + 1U] = right;
+        ++g_audio_sample_frames;
+    }
     ++g_audio_samples;
 }
 
@@ -752,6 +759,7 @@ static void reset_run_counters(void)
     g_audio_batch_calls = 0U;
     g_audio_frames = 0U;
     g_audio_batch_frames = 0U;
+    g_audio_sample_frames = 0U;
     g_batch_short_calls = 0U;
 }
 
@@ -972,10 +980,17 @@ static int check_audio_fallback(vs_instance *reference)
 
     p_retro_set_audio_sample_batch(NULL);
     reset_run_counters();
+    (void)memset(g_audio_capture, 0x5A, sizeof g_audio_capture);
     CHECK(reference_schedule(reference, 0U, g_reference_tick) == 0);
     p_retro_run();
     CHECK(g_audio_samples == VS_SMOKE_AUDIO_FRAMES);
+    CHECK(g_audio_sample_frames == VS_SMOKE_AUDIO_FRAMES);
     CHECK(g_audio_batch_calls == 0U);
+    /* Value check, not just a count: the per-sample path must deliver the same
+     * interleaved S16 PCM as the batch path. The WAV data chunk's first 526
+     * frames are this run's audio (mask 0 from a fresh machine), so a channel
+     * swap, a wrong offset or a wrong frame fails here. */
+    CHECK(memcmp(g_audio_capture, g_wav_data, VS_SMOKE_AUDIO_FRAMES * 4U) == 0);
     CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
 
     p_retro_set_audio_sample(NULL);
