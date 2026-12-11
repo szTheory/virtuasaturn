@@ -44,13 +44,17 @@ MEMBERS = (
     "INSTALL.md",
     "SHA256SUMS",
 )
-DOCUMENTS = (
-    "docs/release-notes-v0.1.0.md",
-    "README.md",
-    "INSTALL.md",
-    "virtuasaturn_libretro.info",
-    "docs/libretro-core.md",
-)
+def documents(version):
+    """The five documents gated against `release/limits.txt`."""
+    return (
+        "docs/release-notes-v%s.md" % version,
+        "README.md",
+        "INSTALL.md",
+        "virtuasaturn_libretro.info",
+        "docs/libretro-core.md",
+    )
+
+
 HEX = frozenset("0123456789abcdef")
 DIGITS = frozenset("0123456789")
 
@@ -130,7 +134,7 @@ def check_tarball_name(tarball_path, version):
 
 
 def check_version(contents, version, source_root):
-    """Require the version in the tarball name, `.info` and source to agree."""
+    """Require the version in the tarball name, `.info`, source and shipped docs."""
     version_parts(version)
     info = contents["virtuasaturn_libretro.info"].decode("utf-8", "replace")
     require('display_version = "%s"' % version in info, "info_version_mismatch")
@@ -139,6 +143,20 @@ def check_version(contents, version, source_root):
     source = source_path.read_text(encoding="utf-8")
     require('info->library_version = "%s";' % version in source,
             "source_version_mismatch")
+    install = contents["INSTALL.md"].decode("utf-8", "replace")
+    readme_path = Path(source_root) / "README.md"
+    require(readme_path.is_file(), "document_missing:README.md")
+    readme = readme_path.read_text(encoding="utf-8")
+    core_path = Path(source_root) / "docs" / "libretro-core.md"
+    require(core_path.is_file(), "document_missing:docs/libretro-core.md")
+    core_doc = core_path.read_text(encoding="utf-8")
+    tag = "v" + version
+    require(tag in install, "install_version_mismatch")
+    require(tag in readme, "readme_version_mismatch")
+    require(tag in core_doc, "core_doc_version_mismatch")
+    tarball = "virtuasaturn-v%s-linux-x86_64.tar.gz" % version
+    require(tarball in install, "install_tarball_name_mismatch")
+    require(tarball in readme, "readme_tarball_name_mismatch")
 
 
 def check_tag_format(tag, version):
@@ -172,7 +190,7 @@ def check_require_tag(repo, version):
     require(kind == "tag", "tag_not_annotated:" + tag)
 
 
-def check_docs(docs_root):
+def check_docs(docs_root, version):
     """Require every canonical limit phrase in each of the five documents."""
     root = Path(docs_root)
     limits_path = root / "release" / "limits.txt"
@@ -180,13 +198,14 @@ def check_docs(docs_root):
     phrases = [line.strip() for line in
                limits_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     require(phrases, "limits_empty")
-    for name in DOCUMENTS:
+    names = documents(version)
+    for name in names:
         path = root / name
         require(path.is_file(), "document_missing:" + name)
         text = path.read_text(encoding="utf-8")
         for phrase in phrases:
             require(phrase in text, "limit_missing:%s:%s" % (name, phrase))
-    return len(phrases), len(DOCUMENTS)
+    return len(phrases), len(names)
 
 
 def check_notes(path):
@@ -249,7 +268,8 @@ def fixture_members():
         "NOTICE": b"Notice\n",
         "LICENSE-libretro": b"MIT License\n",
         "demo.vsimg": b"\x00\x01\x02 authored demo\n",
-        "INSTALL.md": b"Install\n",
+        "INSTALL.md": (b"Install v0.1.0\n"
+                       b"virtuasaturn-v0.1.0-linux-x86_64.tar.gz\n"),
     }
     members["SHA256SUMS"] = fixture_sums(members).encode("ascii")
     return members
@@ -323,12 +343,14 @@ def self_test():
         source.write_text('info->library_version = "0.1.0";\n', encoding="utf-8")
 
         limits = "Limit one\nLimit two\nLimit three\n"
+        version_text = ("v0.1.0\n"
+                        "virtuasaturn-v0.1.0-linux-x86_64.tar.gz\n")
         (root / "release").mkdir()
         (root / "release" / "limits.txt").write_text(limits, encoding="utf-8")
-        for name in DOCUMENTS:
+        for name in documents("0.1.0"):
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(limits, encoding="utf-8")
+            path.write_text(version_text + limits, encoding="utf-8")
 
         notes = root / "notes.md"
         notes.write_text("SHA-256 (tarball): %s\n" % ("a" * 64), encoding="utf-8")
@@ -346,7 +368,7 @@ def self_test():
         check_tarball_name(tarball, "0.1.0")
         check_version(contents, "0.1.0", root)
         check_tag_format("v0.1.0", "0.1.0")
-        check_docs(root)
+        check_docs(root, "0.1.0")
         check_notes(notes)
 
         build = root / "build" / "virtuasaturn_libretro.so"
@@ -384,12 +406,22 @@ def self_test():
         check_sums(replaced_contents)
         expect_failure("build_so_mismatch", check_build_so, replaced_contents, build)
 
-        for name in DOCUMENTS:
+        for name in documents("0.1.0"):
             path = root / name
             original = path.read_text(encoding="utf-8")
             path.write_text(original.replace("Limit two\n", ""), encoding="utf-8")
-            expect_failure("limit_missing:" + name, check_docs, root)
+            expect_failure("limit_missing:" + name, check_docs, root, "0.1.0")
             path.write_text(original, encoding="utf-8")
+
+        readme = root / "README.md"
+        original_readme = readme.read_text(encoding="utf-8")
+        readme.write_text(original_readme.replace("v0.1.0", "v9.9.9"),
+                          encoding="utf-8")
+        expect_failure("readme_version_mismatch", check_version, contents,
+                       "0.1.0", root)
+        readme.write_text(original_readme, encoding="utf-8")
+        expect_failure("document_missing:docs/release-notes-v0.2.0.md",
+                       check_docs, root, "0.2.0")
 
         stale = dict(members)
         stale["virtuasaturn_libretro.info"] = b'display_version = "0.0.9"\n'
@@ -467,7 +499,8 @@ def main(argv=None):
             check_require_tag(args.repo, args.version)
             checks.append("require-tag")
         if args.docs_only:
-            check_docs(args.docs_root)
+            require(args.version is not None, "version_required")
+            check_docs(args.docs_root, args.version)
             checks.append("docs")
         if args.notes is not None:
             check_notes(args.notes)

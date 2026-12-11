@@ -48,12 +48,16 @@ it is never claimed before it happens.
 Change all of these together, then re-run the gate:
 
 - `VERSION` in `scripts/release.sh`
+- `MILESTONE_AUDIT` default and the tag message in `scripts/release.sh` (the milestone id, e.g. `v1.9`)
 - `display_version` in `virtuasaturn_libretro.info`
 - `library_version` in `src/libretro.c`
+- `INSTALL.md`, `README.md` and `docs/libretro-core.md` (the version string and tarball name)
 - the annotated tag (`git tag -a vX.Y.Z`)
-- the release notes (`docs/release-notes-vX.Y.Z.md`)
+- the release notes (`docs/release-notes-vX.Y.Z.md`; the verifier derives this name from `--version`)
 
-`scripts/verify_release.py` fails on any version drift.
+`scripts/verify_release.py --version` fails when the version drifts in the
+tarball name, the `.info`, `src/libretro.c`, `INSTALL.md`, `README.md` or
+`docs/libretro-core.md`.
 
 ## Authorized history scrub (first release only)
 
