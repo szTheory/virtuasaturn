@@ -3,34 +3,6 @@ phase: 43
 review: 43-REVIEW.md
 titles: json
 findings:
-  - id: CR-01
-    severity: critical
-    disposition: open
-    title: "`.dockerignore` omits the documented `build-libretro/` tree, so the documented Docker build hard-fails after a local build"
-  - id: WR-01
-    severity: warning
-    disposition: open
-    title: "Manual install puts the `.info` in the `cores/` directory instead of the Core Info directory"
-  - id: WR-02
-    severity: warning
-    disposition: open
-    title: "Docker smoke step can report success without running the smoke test"
-  - id: WR-03
-    severity: warning
-    disposition: open
-    title: "macOS build skips the version script, exporting the static library's `vs_*` symbols"
-  - id: WR-04
-    severity: warning
-    disposition: open
-    title: "`SET_PIXEL_FORMAT` result is ignored; RGB565 is presented even if rejected"
-  - id: WR-05
-    severity: warning
-    disposition: open
-    title: "`.info` description overstates Phase 43 capability"
-  - id: WR-06
-    severity: warning
-    disposition: open
-    title: "Docker apt packages are unpinned, so the build is not reproducible across rebuilds"
   - id: IN-01
     severity: info
     disposition: open
@@ -63,22 +35,47 @@ findings:
     severity: info
     disposition: open
     title: "`has_vsimg_suffix(NULL)` returning true is intentional but undocumented"
-open: 15
-total: 15
-recorded: 2026-12-11T00:50:43.726Z
+  - id: IN-09
+    severity: info
+    disposition: open
+    title: "The RGB565-rejection branch added by the WR-04 fix has no automated test"
+  - id: CR-01
+    severity: critical
+    disposition: fixed
+    title: "`.dockerignore` omitted the documented `build-libretro/` tree"
+  - id: WR-01
+    severity: warning
+    disposition: fixed
+    title: "Manual install put the `.info` in the `cores/` directory"
+  - id: WR-02
+    severity: warning
+    disposition: fixed
+    title: "Docker smoke step could pass without running the smoke test"
+  - id: WR-03
+    severity: warning
+    disposition: fixed
+    title: "macOS build skipped the version script and exported `vs_*` symbols"
+  - id: WR-04
+    severity: warning
+    disposition: fixed
+    title: "`SET_PIXEL_FORMAT` result was ignored"
+  - id: WR-05
+    severity: warning
+    disposition: fixed
+    title: "`.info` description overstated Phase 43 capability"
+  - id: WR-06
+    severity: warning
+    disposition: fixed
+    title: "Docker apt packages were unpinned"
+open: 9
+total: 16
+recorded: 2026-12-11T01:03:14.694Z
 ---
 
 # Phase 43: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | open | - |
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
-| WR-03 | warning | open | - |
-| WR-04 | warning | open | - |
-| WR-05 | warning | open | - |
-| WR-06 | warning | open | - |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
@@ -87,6 +84,14 @@ recorded: 2026-12-11T00:50:43.726Z
 | IN-06 | info | open | - |
 | IN-07 | info | open | - |
 | IN-08 | info | open | - |
+| IN-09 | info | open | - |
+| CR-01 | critical | fixed | 43-REVIEW-FIX.iter2.md (not in the current review) |
+| WR-01 | warning | fixed | 43-REVIEW-FIX.iter2.md (not in the current review) |
+| WR-02 | warning | fixed | 43-REVIEW-FIX.iter2.md (not in the current review) |
+| WR-03 | warning | fixed | 43-REVIEW-FIX.iter2.md (not in the current review) |
+| WR-04 | warning | fixed | 43-REVIEW-FIX.iter2.md (not in the current review) |
+| WR-05 | warning | fixed | 43-REVIEW-FIX.iter2.md (not in the current review) |
+| WR-06 | warning | fixed | 43-REVIEW-FIX.iter2.md (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
