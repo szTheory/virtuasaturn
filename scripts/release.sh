@@ -100,7 +100,12 @@ require_inputs() {
 }
 
 run_audit_gate() {
-    python3 -I "$AUDIT_SCRIPT" --repo "$PROJECT_ROOT" --report "$OUT/audit.txt"
+    # --base HEAD classifies every blob and message reachable from the release
+    # commit as public, so any finding in the history about to be pushed is
+    # blocking. Local-only objects on other refs stay classified local.
+    python3 -I "$AUDIT_SCRIPT" --repo "$PROJECT_ROOT" \
+        --base "$(git -C "$PROJECT_ROOT" rev-parse HEAD)" \
+        --report "$OUT/audit.txt"
     if grep -Eq 'public=[1-9]' "$OUT/audit.txt"; then
         fail "public-history audit reports public findings"
     fi
