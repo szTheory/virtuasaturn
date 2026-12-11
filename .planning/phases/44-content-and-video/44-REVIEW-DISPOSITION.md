@@ -3,22 +3,6 @@ phase: 44
 review: 44-REVIEW.md
 titles: json
 findings:
-  - id: WR-01
-    severity: warning
-    disposition: open
-    title: "Installed `.info` description still advertises the Phase 43 black-frame skeleton"
-  - id: WR-02
-    severity: warning
-    disposition: open
-    title: "Demo digest gate is configure-time only and is not a configure dependency"
-  - id: WR-03
-    severity: warning
-    disposition: open
-    title: "\"Advances exactly 269,312 ticks\" is unconditional in the docs and code comment"
-  - id: WR-04
-    severity: warning
-    disposition: open
-    title: "Smoke test no longer asserts that Phase 44 discards audio"
   - id: IN-01
     severity: info
     disposition: open
@@ -51,19 +35,35 @@ findings:
     severity: info
     disposition: open
     title: "Reference advance model diverges from the wrapper on `WAITING_FOR_INTERRUPT`"
-open: 12
-total: 12
-recorded: 2026-12-11T02:53:16.712Z
+  - id: IN-09
+    severity: info
+    disposition: open
+    title: "`.info` \"first frame is black\" is demo-specific, not a core property"
+  - id: WR-01
+    severity: warning
+    disposition: fixed
+    title: "Installed `.info` description still advertised the Phase 43 black-frame skeleton"
+  - id: WR-02
+    severity: warning
+    disposition: fixed
+    title: "Demo digest gate was configure-time only and not a configure dependency"
+  - id: WR-03
+    severity: warning
+    disposition: fixed
+    title: "\"Advances exactly 269,312 ticks\" was unconditional in docs and comments"
+  - id: WR-04
+    severity: warning
+    disposition: fixed
+    title: "Smoke test no longer asserted that Phase 44 discards audio"
+open: 9
+total: 13
+recorded: 2026-12-11T03:04:49.291Z
 ---
 
 # Phase 44: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
-| WR-03 | warning | open | - |
-| WR-04 | warning | open | - |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
@@ -72,6 +72,11 @@ recorded: 2026-12-11T02:53:16.712Z
 | IN-06 | info | open | - |
 | IN-07 | info | open | - |
 | IN-08 | info | open | - |
+| IN-09 | info | open | - |
+| WR-01 | warning | fixed | 44-REVIEW-FIX.iter2.md (not in the current review) |
+| WR-02 | warning | fixed | 44-REVIEW-FIX.iter2.md (not in the current review) |
+| WR-03 | warning | fixed | 44-REVIEW-FIX.iter2.md (not in the current review) |
+| WR-04 | warning | fixed | 44-REVIEW-FIX.iter2.md (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
