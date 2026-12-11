@@ -11,6 +11,9 @@ option(VS_ENABLE_APPKIT "Build the native macOS public consumer" ON)
 # Native tests start AppKit programs: registered, and the installed route given --native, only on request
 # (scripts/check.py --native passes ON on macOS); the app and test executables still build by default.
 option(VS_ENABLE_NATIVE_TESTS "Register native AppKit tests and run the installed route natively" OFF)
+# Optional Linux libretro core. Default OFF; the macOS headless gate and the
+# existing static library, CLI and AppKit targets are unchanged.
+option(VS_ENABLE_LIBRETRO "Build the libretro core" OFF)
 
 if(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
     add_compile_options(-Wall -Wextra -Wpedantic -Werror)
@@ -59,6 +62,34 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/VirtuaSaturnConfig.cmake"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/VirtuaSaturn")
 install(EXPORT VirtuaSaturnTargets NAMESPACE VirtuaSaturn::
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/VirtuaSaturn")
+
+if(VS_ENABLE_LIBRETRO)
+    if(NOT UNIX)
+        message(FATAL_ERROR "The libretro core target requires a Unix-like host")
+    endif()
+    # The static archive must be position-independent to link into a shared object.
+    set_target_properties(virtuasaturn PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+    add_library(virtuasaturn_libretro SHARED src/libretro.c)
+    target_link_libraries(virtuasaturn_libretro PRIVATE virtuasaturn)
+    target_include_directories(virtuasaturn_libretro SYSTEM PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro")
+    target_compile_options(virtuasaturn_libretro PRIVATE -fvisibility=hidden)
+
+    # RetroArch expects virtuasaturn_libretro.so, not a lib-prefixed or
+    # SOVERSIONed file; the linker version script exposes only retro_* symbols.
+    set_target_properties(virtuasaturn_libretro PROPERTIES
+        PREFIX ""
+        OUTPUT_NAME "virtuasaturn_libretro")
+
+    if(UNIX AND NOT APPLE)
+        target_link_options(virtuasaturn_libretro PRIVATE
+            "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/src/libretro.map")
+    endif()
+
+    install(TARGETS virtuasaturn_libretro LIBRARY
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/libretro")
+endif()
 
 add_executable(virtuasaturn-headless src/headless.c)
 target_link_libraries(virtuasaturn-headless PRIVATE virtuasaturn)
@@ -1017,6 +1048,21 @@ if(BUILD_TESTING)
         --work-dir .)
     set_tests_properties(headless_frame_artifact PROPERTIES TIMEOUT 30
         RESOURCE_LOCK vs_build_tree)
+
+    # Phase 43 libretro smoke test: registered only with the optional core
+    # target on a Linux host (the version script and Docker recipe are
+    # Linux-specific). It is not part of the macOS headless REQUIRED/HEADLESS
+    # selection in scripts/check.py; it runs in the pinned Docker build.
+    if(VS_ENABLE_LIBRETRO AND UNIX AND NOT APPLE)
+        add_executable(libretro_smoke tests/libretro_smoke.c)
+        target_include_directories(libretro_smoke SYSTEM PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro")
+        target_link_libraries(libretro_smoke PRIVATE ${CMAKE_DL_LIBS})
+        add_dependencies(libretro_smoke virtuasaturn_libretro)
+        add_test(NAME libretro_smoke COMMAND libretro_smoke
+            $<TARGET_FILE:virtuasaturn_libretro>)
+        set_tests_properties(libretro_smoke PROPERTIES TIMEOUT 10)
+    endif()
 
     # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report
     # in a test's output fails the test whatever its exit code. Patterns match report lines only, never this text.

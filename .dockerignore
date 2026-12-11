@@ -1,0 +1,5 @@
+.git/
+build/
+.planning/
+.claude/
+**/.DS_Store

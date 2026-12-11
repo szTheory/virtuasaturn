@@ -1,0 +1,29 @@
+# Pinned Debian x86_64 build for the optional libretro core.
+# Build from the repository root:
+#   docker buildx build --platform linux/amd64 \
+#     --build-arg SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) \
+#     -f Dockerfile.libretro -t virtuasaturn-libretro:local .
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+
+ARG SOURCE_DATE_EPOCH=0
+ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      build-essential cmake ca-certificates python3 file \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+COPY . .
+
+RUN cmake -S . -B build-libretro \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DVS_ENABLE_APPKIT=OFF \
+      -DVS_ENABLE_NATIVE_TESTS=OFF \
+      -DVS_ENABLE_LIBRETRO=ON \
+      -DBUILD_TESTING=ON \
+      -DCMAKE_C_FLAGS="-O2 -ffile-prefix-map=/src=." \
+      -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--build-id=none" \
+ && cmake --build build-libretro --target virtuasaturn_libretro libretro_smoke -j"$(nproc)" \
+ && ctest --test-dir build-libretro -R '^libretro_smoke$' --output-on-failure \
+ && echo 'libretro_smoke: PASS'
