@@ -46,6 +46,17 @@ MEMBERS = (
 )
 
 
+def info_display_version(docs_root):
+    """The `display_version` from the shipped `.info` at `docs_root`."""
+    path = Path(docs_root) / "virtuasaturn_libretro.info"
+    require(path.is_file(), "info_missing")
+    for line in path.read_text(encoding="utf-8").splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() == "display_version":
+            return value.strip().strip('"')
+    require(False, "info_version_missing")
+
+
 def documents(version):
     """The five documents gated against `release/limits.txt`."""
     return (
@@ -476,6 +487,14 @@ def main(argv=None):
     if args.self_test:
         self_test()
         return 0
+    if args.docs_only and args.version is None:
+        # Standalone `--docs-only` (the quick docs gate) has no tarball to read the
+        # version from, so take the shipped `.info` display_version as the expected
+        # value for the notes filename. A stale `.info` is still caught by the
+        # tarball/version check when a tarball is supplied.
+        docs_version = info_display_version(args.docs_root)
+    else:
+        docs_version = args.version
     try:
         checks = []
         contents = None
@@ -488,10 +507,12 @@ def main(argv=None):
             check_build_so(contents, args.build_so)
             checks.append("build-so")
         if args.version is not None:
-            require(contents is not None, "tarball_required")
-            check_tarball_name(args.tarball, args.version)
-            check_version(contents, args.version, ROOT)
-            checks.append("version")
+            if contents is not None:
+                check_tarball_name(args.tarball, args.version)
+                check_version(contents, args.version, ROOT)
+                checks.append("version")
+            elif not args.docs_only:
+                require(False, "tarball_required")
         if args.tag_format is not None:
             require(args.version is not None, "version_required")
             check_tag_format(args.tag_format, args.version)
@@ -501,8 +522,8 @@ def main(argv=None):
             check_require_tag(args.repo, args.version)
             checks.append("require-tag")
         if args.docs_only:
-            require(args.version is not None, "version_required")
-            check_docs(args.docs_root, args.version)
+            require(docs_version is not None, "version_required")
+            check_docs(args.docs_root, docs_version)
             checks.append("docs")
         if args.notes is not None:
             check_notes(args.notes)
