@@ -64,8 +64,11 @@ install(EXPORT VirtuaSaturnTargets NAMESPACE VirtuaSaturn::
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/VirtuaSaturn")
 
 if(VS_ENABLE_LIBRETRO)
-    if(NOT UNIX)
-        message(FATAL_ERROR "The libretro core target requires a Unix-like host")
+    # The core, its linker version script and the Docker recipe are Linux
+    # x86_64-specific. On macOS there is no version script, so the dylib would
+    # export every default-visibility vs_* symbol pulled from virtuasaturn.a.
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        message(FATAL_ERROR "VS_ENABLE_LIBRETRO requires a Linux host")
     endif()
     # The static archive must be position-independent to link into a shared object.
     set_target_properties(virtuasaturn PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -82,10 +85,8 @@ if(VS_ENABLE_LIBRETRO)
         PREFIX ""
         OUTPUT_NAME "virtuasaturn_libretro")
 
-    if(UNIX AND NOT APPLE)
-        target_link_options(virtuasaturn_libretro PRIVATE
-            "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/src/libretro.map")
-    endif()
+    target_link_options(virtuasaturn_libretro PRIVATE
+        "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/src/libretro.map")
 
     install(TARGETS virtuasaturn_libretro LIBRARY
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/libretro")
