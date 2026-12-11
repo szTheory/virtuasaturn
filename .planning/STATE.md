@@ -6,14 +6,14 @@ current_phase: 43
 current_phase_name: Input and audio
 current_plan: 2
 status: executing
-stopped_at: Phase 44 complete, ready to verify Phase 43
-last_updated: "2026-12-11T04:16:39.483Z"
-state_head: 7c8cd190050c9d2c2259bb0f36b992595bac4b82
+stopped_at: Completed 45-01-PLAN.md
+last_updated: "2026-12-11T04:33:06.061Z"
+state_head: adc707f711ec474ac88464f3293b76c6e3692875
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 7
-  completed_plans: 4
+  completed_plans: 5
   percent: 25
 last_activity: 2026-12-11
 last_activity_desc: Phase 44 execution started
@@ -27,9 +27,9 @@ See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIR
 **Core value:** Run Saturn software faithfully through one deterministic machine whose behavior and host integration can be independently verified. **Current focus:** Phase 45 — Input and audio (43 executed with one deferred human check; 44 complete).
 
 ## Current Position
-Current Plan: Not started
+Current Plan: 2
 Total Plans in Phase: 3
-Phase: 45 (Input and audio) — READY TO EXECUTE
+Phase: 45 (Input and audio) — EXECUTING
 Status: Ready to execute
 
 Progress: [███░░░░░░░] 25%
@@ -49,8 +49,8 @@ Linux x86_64 libretro core only. The deterministic machine stays untouched; RGB5
 - **Phase 44 shipped:** committed `demo.vsimg` (9,024 B, SHA-256 `0fad450b…`) with a CMake pin; profile-5 load, 269,312-tick chunked advance with per-chunk FIFO drain/discard, RGB565 conversion, one callback per run, reset reload, guest-fault keep-last. Verified 11/11; 9 Info review findings open (non-blocking).
 
 ## Session Continuity
-**Last session:** 2026-12-11T03:15:00.000Z
-**Stopped at:** Phase 44 complete and verified (11/11); Phase 45 next; Phase 43 human check deferred
+**Last session:** 2026-12-11T04:33:05.880Z
+**Stopped at:** Completed 45-01-PLAN.md
 **Resume file:** None
 
 ## Deferred Verification
@@ -71,8 +71,14 @@ None.
 
 ## Performance Metrics
 Phase 43: P01 ~20 min/9 files, P02 ~5 min/7 files. Phase 44: P01 7 min/2 tasks/5 files; P02 10 min/3 tasks/2 files.
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 45 P01 | 13 min | 3 tasks | 2 files |
 
 ## Decisions
 - [v1.9]: 4 phases, 43-46; libretro core over a separate SDL/ES-DE host; profile 5 first; RGB565; `526 * fps` audio; `.vsimg` only; no fake save states/memory/cheats; Apache-2.0 with MIT `libretro.h`; first `v0.1.0` release at milestone close. [Phase 43]: 43-01 vendored MIT `libretro.h` (commit `ae22debd...`, SHA-256 recorded); optional `VS_ENABLE_LIBRETRO` shared target OFF by default with `-fvisibility=hidden` and a Linux version script; all 25 `retro_*` exports; RGB565/320x224/59.83fps/526*fps; bounded `.vsimg` admission and two black frames proven by the pinned Docker dlopen smoke test. 43-02 added the `.info` (Apache-2.0, `vsimg` only, `need_fullpath=false`, no save states/cheats/memory descriptors), the MIT notice and pinned Debian provenance; the pinned Docker build is byte-reproducible across two clean trees, the artifact gate proves 25 exports/no `vs_*`/unversioned SONAME/libc-only, and `scripts/check.py` plus the 62-test macOS gate are unchanged.
 - [Phase 44]: 44-01: committed demo.vsimg (9,024 B, SHA-256 pinned) with a CMake digest gate; profile-5 load, 269,312-tick chunked advance with per-chunk FIFO drain, wrapper-local RGB555_BE->RGB565 proven against an independent lockstep reference, one callback per run, and IN-09 RGB565-rejection negative control.
 - [Phase 44]: 44-02: proved reset reload, no-new-composition duplication, one-shot guest-fault survival, the exact 269,312-tick/66-call pacing and the 32-undrained-chunk FIFO refusal; documented Phase 44 behavior and honest limits.
+- [Phase 45]: 45-01: input maps the 13 Saturn bits (Saturn A = RetroPad B), polls once and queries 13 ids per run, schedules one event at the machine's current total_ticks; audio drains per chunk into a 526-frame buffer and submits once via batch with per-sample/discard fallback; the smoke uses a bounded wait-until-record predicate because the demo first publishes in its second 269,312-tick run.
