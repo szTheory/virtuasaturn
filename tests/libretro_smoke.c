@@ -45,10 +45,8 @@ static unsigned g_pixel_format_calls;
 static bool g_pixel_format_rgb565;
 static unsigned g_input_descriptor_count;
 static unsigned g_video_frames;
+static unsigned g_video_shape_errors;
 static const void *g_last_video_data;
-static unsigned g_last_video_width;
-static unsigned g_last_video_height;
-static size_t g_last_video_pitch;
 static unsigned g_input_polls;
 static unsigned g_audio_samples;
 static unsigned g_audio_batch_calls;
@@ -99,10 +97,10 @@ static bool environment_callback(unsigned cmd, void *data)
 static void video_refresh_callback(const void *data, unsigned width, unsigned height, size_t pitch)
 {
     ++g_video_frames;
+    if (data == NULL || width != 320U || height != 224U || pitch != 640U) {
+        ++g_video_shape_errors;
+    }
     g_last_video_data = data;
-    g_last_video_width = width;
-    g_last_video_height = height;
-    g_last_video_pitch = pitch;
 }
 
 static void audio_sample_callback(int16_t left, int16_t right)
@@ -160,6 +158,58 @@ static int check_av_info(void)
     CHECK(info.geometry.aspect_ratio == 0.0f);
     CHECK(info.timing.fps == 59.83);
     CHECK(info.timing.sample_rate == 526.0 * 59.83);
+    return 0;
+}
+
+static int check_black_frame(const void *data)
+{
+    const uint16_t *pixels = (const uint16_t *)data;
+    size_t index;
+
+    if (pixels == NULL) {
+        return 1;
+    }
+    for (index = 0U; index < (size_t)320U * 224U; ++index) {
+        if (pixels[index] != 0U) {
+            (void)fprintf(stderr, "libretro_smoke: non-black pixel at %zu\n", index);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int check_admission_rejections(const struct retro_game_info *valid_game)
+{
+    static const uint8_t image[2] = {0x00U, 0x00U};
+    static uint8_t oversized[65537];
+    struct retro_game_info game;
+
+    CHECK(!p_retro_load_game(NULL));
+
+    (void)memset(&game, 0, sizeof game);
+    game.path = "smoke.vsimg";
+    game.data = NULL;
+    game.size = 2U;
+    CHECK(!p_retro_load_game(&game));
+
+    game.data = image;
+    game.size = 0U;
+    CHECK(!p_retro_load_game(&game));
+
+    game.data = oversized;
+    game.size = sizeof oversized;
+    CHECK(!p_retro_load_game(&game));
+
+    game.data = image;
+    game.size = 3U;
+    CHECK(!p_retro_load_game(&game));
+
+    game.data = image;
+    game.size = 2U;
+    game.path = "smoke.bin";
+    CHECK(!p_retro_load_game(&game));
+
+    CHECK(p_retro_load_game(valid_game));
     return 0;
 }
 
@@ -227,7 +277,10 @@ int main(int argc, char **argv)
     game.path = "smoke.vsimg";
     game.data = image;
     game.size = sizeof image;
-    CHECK(p_retro_load_game(&game));
+    if (check_admission_rejections(&game) != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
 
     CHECK(g_pixel_format_calls == 1U);
     CHECK(g_pixel_format_rgb565);
@@ -243,10 +296,23 @@ int main(int argc, char **argv)
     p_retro_set_controller_port_device(1U, RETRO_DEVICE_JOYPAD);
     p_retro_run();
     CHECK(g_video_frames == 1U);
-    CHECK(g_last_video_data != NULL);
-    CHECK(g_last_video_width == 320U);
-    CHECK(g_last_video_height == 224U);
-    CHECK(g_last_video_pitch == 640U);
+
+    g_video_frames = 0U;
+    g_video_shape_errors = 0U;
+    g_input_polls = 0U;
+    g_audio_samples = 0U;
+    g_audio_batch_calls = 0U;
+    p_retro_run();
+    p_retro_run();
+    CHECK(g_video_frames == 2U);
+    CHECK(g_video_shape_errors == 0U);
+    CHECK(g_input_polls >= 2U);
+    CHECK(g_audio_samples == 0U);
+    CHECK(g_audio_batch_calls == 0U);
+    if (check_black_frame(g_last_video_data) != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
 
     CHECK(p_retro_get_region() == RETRO_REGION_NTSC);
     CHECK(p_retro_serialize_size() == 0U);
@@ -259,6 +325,8 @@ int main(int argc, char **argv)
     p_retro_cheat_set(0U, true, "deadbeef");
 
     p_retro_unload_game();
+    p_retro_unload_game();
+    p_retro_deinit();
     p_retro_deinit();
 
     (void)dlclose(handle);

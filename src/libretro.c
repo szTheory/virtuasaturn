@@ -165,6 +165,33 @@ RETRO_API void retro_set_controller_port_device(unsigned port, unsigned device)
     }
 }
 
+static bool has_vsimg_suffix(const char *path)
+{
+    static const char suffix[] = ".vsimg";
+    const size_t suffix_length = sizeof suffix - 1U;
+    size_t length;
+    size_t index;
+
+    if (path == NULL) {
+        return true;
+    }
+    length = strlen(path);
+    if (length < suffix_length) {
+        return false;
+    }
+    for (index = 0U; index < suffix_length; ++index) {
+        char c = path[length - suffix_length + index];
+
+        if (c >= 'A' && c <= 'Z') {
+            c = (char)(c - 'A' + 'a');
+        }
+        if (c != suffix[index]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 RETRO_API bool retro_load_game(const struct retro_game_info *game)
 {
     if (game == NULL || game->data == NULL) {
@@ -173,6 +200,14 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
     }
     if (game->size == 0U || game->size > VS_DIRECT_LOAD_IMAGE_CAPACITY) {
         send_message("VirtuaSaturn: .vsimg size is outside the admitted range");
+        return false;
+    }
+    if ((game->size % 2U) != 0U) {
+        send_message("VirtuaSaturn: .vsimg size must be even");
+        return false;
+    }
+    if (!has_vsimg_suffix(game->path)) {
+        send_message("VirtuaSaturn: only .vsimg content is supported");
         return false;
     }
     (void)memcpy(g_image, game->data, game->size);
@@ -201,6 +236,9 @@ RETRO_API void retro_unload_game(void)
 
 RETRO_API void retro_run(void)
 {
+    if (g_input_poll != NULL) {
+        g_input_poll();
+    }
     if (g_video_refresh != NULL) {
         g_video_refresh(g_frame, VS_LIBRETRO_WIDTH, VS_LIBRETRO_HEIGHT, VS_LIBRETRO_PITCH);
     }
