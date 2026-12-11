@@ -30,6 +30,8 @@ RUN cmake --fresh -S . -B build-libretro \
  && cmake --build build-libretro --target virtuasaturn_libretro libretro_smoke -j"$(nproc)" \
  && ctest --test-dir build-libretro -R '^libretro_smoke$' --no-tests=error --output-on-failure \
  && echo 'libretro_smoke: PASS' \
+ && ctest --test-dir build-libretro -R '^libretro_determinism_scan$' --no-tests=error --output-on-failure \
+ && echo 'libretro_determinism_scan: PASS' \
  && cmake --fresh -S . -B build-repro \
       -DCMAKE_BUILD_TYPE=Release \
       -DVS_ENABLE_APPKIT=OFF \

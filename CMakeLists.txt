@@ -1109,6 +1109,14 @@ if(BUILD_TESTING)
             $<TARGET_FILE:virtuasaturn_libretro> "${VS_LIBRETRO_DEMO}" "${VS_LIBRETRO_WAV}"
             "${VS_LIBRETRO_INFO}")
         set_tests_properties(libretro_smoke PROPERTIES TIMEOUT 300)
+
+        # Phase 45 no-wall-clock scan: src/libretro.c must take every timestamp
+        # from the machine's synthetic tick counter. The scan self-tests itself
+        # on every invocation, then rejects sleep, clock and clock-header use.
+        add_test(NAME libretro_determinism_scan COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro_determinism_scan.py"
+            --source "${CMAKE_CURRENT_SOURCE_DIR}/src/libretro.c")
+        set_tests_properties(libretro_determinism_scan PROPERTIES TIMEOUT 15)
     endif()
 
     # Last statements of this block (D-09): registrations added later must go above them. A sanitizer report
