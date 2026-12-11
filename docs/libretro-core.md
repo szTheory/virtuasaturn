@@ -1,19 +1,20 @@
-# Libretro core: build, install and Phase 44 limits
+# Libretro core: build, install and Phase 45 input and audio
 
 The optional `VS_ENABLE_LIBRETRO` target builds `virtuasaturn_libretro.so`, a
 Linux x86_64 libretro core for RetroArch. It wraps the existing deterministic
 machine through the public C API; the machine, the CLI and the macOS targets
 are unchanged. The option defaults to `OFF`.
 
-Phase 44 loads an admitted `.vsimg` into a profile-5 instance and presents its
-guest-driven frames. Each `retro_run` budgets 269,312 synthetic ticks and
-advances them as 65 chunks of 4,096 plus one chunk of 3,072, drains the
-profile-5 audio FIFO after every chunk (discarding the samples until Phase 45),
-converts the machine's RGB555 big-endian frame to RGB565 in the wrapper, and
-presents exactly one 320x224 frame at pitch 640. The authored demo consumes the
-whole budget every run; a guest that waits for an interrupt with no playing
-audio slot stops its advance early (see the content and video notes). Input
-scheduling and audio submission land in Phase 45; packaging and release land in
+Phase 45 loads an admitted `.vsimg` into a profile-5 instance, runs it,
+presents its guest-driven frames, maps the Saturn pad to RetroPad and submits
+the machine's own audio samples. Each `retro_run` budgets 269,312 synthetic
+ticks and advances them as 65 chunks of 4,096 plus one chunk of 3,072, drains
+the profile-5 audio FIFO after every chunk into a 526-frame run buffer, submits
+that buffer once through `retro_audio_sample_batch`, converts the machine's
+RGB555 big-endian frame to RGB565 in the wrapper, and presents exactly one
+320x224 frame at pitch 640. The authored demo consumes the whole budget every
+run; a guest that waits for an interrupt with no playing audio slot stops its
+advance early (see the content and video notes). Packaging and release land in
 Phase 46.
 
 ## Build on Linux x86_64
@@ -33,8 +34,8 @@ ctest --test-dir build-libretro -R '^libretro_smoke$' --output-on-failure
 
 The macOS headless gate is separate and unchanged: `./scripts/check.sh
 --headless` configures the `build/headless` tree with `VS_ENABLE_LIBRETRO` off.
-`scripts/check.py` does not list `libretro_smoke` in its `REQUIRED`,
-`HEADLESS` or `NATIVE` sets.
+`scripts/check.py` does not list `libretro_smoke` or
+`libretro_determinism_scan` in its `REQUIRED`, `HEADLESS` or `NATIVE` sets.
 
 ## Build in the pinned Docker image
 
@@ -44,14 +45,15 @@ docker buildx build --platform linux/amd64 \
   -f Dockerfile.libretro -t virtuasaturn-libretro:local .
 ```
 
-The recipe pins `debian:bookworm-slim` by digest, runs the smoke test, builds a
-second clean tree with the same flags and `-Wl,--build-id=none`, strips both
-outputs and requires them to be byte-identical. The base image is pinned, but
-the apt packages are not version-pinned: they resolve from the live bookworm
+The recipe pins `debian:bookworm-slim` by digest, runs the smoke test and the
+no-wall-clock source scan as separate CTest selections, builds a second clean
+tree with the same flags and `-Wl,--build-id=none`, strips both outputs and
+requires them to be byte-identical. The base image is pinned, but the apt
+packages are not version-pinned: they resolve from the live bookworm
 repositories, so the two-build `cmp` proves reproducibility within a single
-build, not byte-identical output across rebuilds at different times. It then runs
-`scripts/verify_libretro_artifact.sh` on the stripped artifact and checks the
-installed tree. The script asserts an ELF 64-bit x86-64 shared object, the
+build, not byte-identical output across rebuilds at different times. It then
+runs `scripts/verify_libretro_artifact.sh` on the stripped artifact and checks
+the installed tree. The script asserts an ELF 64-bit x86-64 shared object, the
 unversioned SONAME `virtuasaturn_libretro.so`, exactly the 25 `retro_*`
 exports with no `vs_*` leakage, and a libc-plus-loader-only dependency set.
 
@@ -100,9 +102,9 @@ flatpak run org.libretro.RetroArch \
   cap. The authored demo uses the full budget every run. An admitted image that
   waits for an interrupt while no audio slot is playing stops the advance early:
   the unconsumed remainder is not carried, and the frontend's clock still
-  advances one frame. The 256-frame audio FIFO is drained after every chunk and
-  the samples are discarded until Phase 45, which replaces the discard with
-  `retro_audio_sample_batch` submission.
+  advances one frame. The 256-frame audio FIFO is drained after every chunk
+  into a static 526-frame run buffer and submitted once through
+  `retro_audio_sample_batch` (see the input and audio section).
 - After the advance the wrapper copies the latest completed composition,
   converts each big-endian RGB555 word (`B[14:10] G[9:5] R[4:0]`) to RGB565,
   and presents exactly one 320x224 frame at pitch 640 through
@@ -119,6 +121,51 @@ flatpak run org.libretro.RetroArch \
   tests and the macOS headless gate are unchanged; conversion and pacing live
   in the wrapper.
 
+## Input and audio (Phase 45)
+
+Input is sampled once per run and scheduled against the machine's own synthetic
+clock. The wrapper calls `retro_input_poll` once, queries the 13 mapped buttons
+with `retro_input_state(0, RETRO_DEVICE_JOYPAD, 0, id)` and builds the
+active-high 13-bit Saturn mask. It then schedules at most one `vs_input_event`
+at the machine's current `total_ticks` before advancing, and only when that
+tick advanced beyond the last scheduled one. A refused schedule reports once
+and continues without input rather than crashing. There are no wall-clock
+sleeps: every timestamp comes from the machine's synthetic tick counter.
+
+| Saturn | RetroPad | RetroPad id |
+|--------|----------|-------------|
+| Up | Up | `RETRO_DEVICE_ID_JOYPAD_UP` |
+| Down | Down | `RETRO_DEVICE_ID_JOYPAD_DOWN` |
+| Left | Left | `RETRO_DEVICE_ID_JOYPAD_LEFT` |
+| Right | Right | `RETRO_DEVICE_ID_JOYPAD_RIGHT` |
+| Start | Start | `RETRO_DEVICE_ID_JOYPAD_START` |
+| A | B | `RETRO_DEVICE_ID_JOYPAD_B` (id 0) |
+| B | A | `RETRO_DEVICE_ID_JOYPAD_A` |
+| C | R | `RETRO_DEVICE_ID_JOYPAD_R` |
+| X | Y | `RETRO_DEVICE_ID_JOYPAD_Y` |
+| Y | X | `RETRO_DEVICE_ID_JOYPAD_X` |
+| Z | L | `RETRO_DEVICE_ID_JOYPAD_L` |
+| L | L2 | `RETRO_DEVICE_ID_JOYPAD_L2` |
+| R | R2 | `RETRO_DEVICE_ID_JOYPAD_R2` |
+
+Saturn A is `RETRO_DEVICE_ID_JOYPAD_B` (id 0), not RetroPad A; the Saturn A/B
+and X/Y labels are intentionally swapped relative to the RetroPad letters.
+Only port 0 with `RETRO_DEVICE_JOYPAD` is accepted, and the input descriptors
+carry these labels.
+
+Audio is the machine's own samples, not a synthetic tone. The FIFO is drained
+after every at-most-4,096-tick chunk into a static 526-frame (2,104-byte) run
+buffer and submitted once per run through `retro_audio_sample_batch`. A full
+269,312-tick run produces exactly 526 S16 stereo frames (269,312 / 512); an
+early-stop run submits only the frames actually produced (0 to 526) and never
+fabricates samples. If the frontend supplied only `retro_audio_sample`, the
+wrapper falls back to per-frame submission; if neither callback is set, it
+drains and discards so the machine never blocks. The declared rate is the
+model-derived `526 * fps` (about 31,470.58 Hz at 59.83 fps), with no in-core
+resampler. The committed reference WAV's 44.1 kHz header is a playback label,
+not output timing; the smoke test compares its PCM bit-exactly without
+resampling.
+
 ## Content policy
 
 The only supported extension is `.vsimg`, a raw SH-2 WorkRAM-H direct-load
@@ -127,22 +174,29 @@ image of at most 65,536 bytes with an even length, loaded and entered at
 memory. The `.info` declares `supported_extensions = "vsimg"` and does not
 advertise `.cue`, `.bin`, `.chd` or any disc container.
 
-## Honest Phase 44 limits
+## Honest Phase 45 limits
 
+- No save states, rewind, run-ahead or netplay. These follow from the absent
+  save-state support: `retro_serialize_size` returns 0 and
+  `retro_serialize`/`retro_unserialize` return false, so a frontend has no
+  state to save, rewind or roll back. The `.info` declares
+  `savestate = "false"` and `libretro_saves = "false"`.
+- No cheats or memory search. Cheat calls are no-ops and
+  `retro_get_memory_data`/`retro_get_memory_size` return NULL/0 for every id;
+  the `.info` declares `cheats = "false"` and `memory_descriptors = "false"`.
 - No retail Saturn disc, BIOS, firmware or boot ROM. No commercial-game
   compatibility.
 - Profile 5 only in the planned machine path; profiles 6-9 are not part of
   this core.
-- No save states, rewind, run-ahead or netplay. No cheats or memory search.
-  The `.info` declares `savestate = "false"`, `cheats = "false"` and
-  `memory_descriptors = "false"`.
-- No SRAM or backup memory. One digital pad is planned; input scheduling and
-  audio submission are Phase 45. No analog, multitap, keyboard, mouse or light
-  gun.
+- No SRAM or backup memory. One digital pad on port 0. No analog, multitap,
+  keyboard, mouse or light gun.
+- The authored demo observes only Left, Right, Start and A. The other nine pad
+  bits are declared and mapped, but the demo does not read them, so they are
+  not guest-observable in the shipped fixture.
 - A guest that waits for an interrupt with no playing audio slot stops a run's
   advance early instead of consuming the full 269,312-tick budget; the
   frontend's clock still advances one frame and the remainder is not carried.
-- Synthetic model time, not Saturn hardware timing. The planned audio rate is
-  the model-derived `526 * fps` (about 31,470.58 Hz at 59.83 fps), not
-  44.1 kHz, and no in-core resampler ships in v1.9.
+- Synthetic model time, not Saturn hardware timing. The audio rate is the
+  model-derived `526 * fps` (about 31,470.58 Hz at 59.83 fps), not 44.1 kHz,
+  and no in-core resampler ships in v1.9.
 - Experimental: not a replacement for Beetle Saturn, Kronos or Ymir.

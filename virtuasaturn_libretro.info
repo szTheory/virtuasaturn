@@ -24,4 +24,4 @@ database = ""
 is_experimental = "true"
 needs_fullpath = "false"
 
-description = "VirtuaSaturn direct-load profile (Phase 44). Loads an authored .vsimg WorkRAM-H image into a profile-5 machine, runs it and presents its 320x224 guest-driven frames; the first frame is black. Input and audio submission are not yet wired. No retail discs, BIOS or firmware."
+description = "VirtuaSaturn direct-load profile (Phase 45). Loads an authored .vsimg WorkRAM-H image into a profile-5 machine, runs it and presents its 320x224 guest-driven frames; input maps the 13 Saturn pad bits to RetroPad and audio submits the machine's own samples. No retail discs, BIOS or firmware, and no save states, rewind or netplay."
