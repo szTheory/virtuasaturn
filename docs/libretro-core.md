@@ -6,12 +6,15 @@ machine through the public C API; the machine, the CLI and the macOS targets
 are unchanged. The option defaults to `OFF`.
 
 Phase 44 loads an admitted `.vsimg` into a profile-5 instance and presents its
-guest-driven frames. Each `retro_run` advances exactly 269,312 synthetic ticks
-as 65 chunks of 4,096 plus one chunk of 3,072, drains the profile-5 audio FIFO
-after every chunk (discarding the samples until Phase 45), converts the
-machine's RGB555 big-endian frame to RGB565 in the wrapper, and presents
-exactly one 320x224 frame at pitch 640. Input scheduling and audio submission
-land in Phase 45; packaging and release land in Phase 46.
+guest-driven frames. Each `retro_run` budgets 269,312 synthetic ticks and
+advances them as 65 chunks of 4,096 plus one chunk of 3,072, drains the
+profile-5 audio FIFO after every chunk (discarding the samples until Phase 45),
+converts the machine's RGB555 big-endian frame to RGB565 in the wrapper, and
+presents exactly one 320x224 frame at pitch 640. The authored demo consumes the
+whole budget every run; a guest that waits for an interrupt with no playing
+audio slot stops its advance early (see the content and video notes). Input
+scheduling and audio submission land in Phase 45; packaging and release land in
+Phase 46.
 
 ## Build on Linux x86_64
 
@@ -92,10 +95,13 @@ flatpak run org.libretro.RetroArch \
   profile-5 (`VS_PROFILE_DIRECT_LOAD_AUDIO`) instance and calls
   `vs_instance_load_direct`. A malformed or oversized image is refused with a
   message and no crash.
-- Each `retro_run` advances exactly 269,312 synthetic ticks as 65 chunks of
-  4,096 plus one chunk of 3,072, never above the API's 4,096-tick cap. The
-  256-frame audio FIFO is drained after every chunk and the samples are
-  discarded until Phase 45, which replaces the discard with
+- Each `retro_run` budgets 269,312 synthetic ticks and advances them as 65
+  chunks of 4,096 plus one chunk of 3,072, never above the API's 4,096-tick
+  cap. The authored demo uses the full budget every run. An admitted image that
+  waits for an interrupt while no audio slot is playing stops the advance early:
+  the unconsumed remainder is not carried, and the frontend's clock still
+  advances one frame. The 256-frame audio FIFO is drained after every chunk and
+  the samples are discarded until Phase 45, which replaces the discard with
   `retro_audio_sample_batch` submission.
 - After the advance the wrapper copies the latest completed composition,
   converts each big-endian RGB555 word (`B[14:10] G[9:5] R[4:0]`) to RGB565,
@@ -133,6 +139,9 @@ advertise `.cue`, `.bin`, `.chd` or any disc container.
 - No SRAM or backup memory. One digital pad is planned; input scheduling and
   audio submission are Phase 45. No analog, multitap, keyboard, mouse or light
   gun.
+- A guest that waits for an interrupt with no playing audio slot stops a run's
+  advance early instead of consuming the full 269,312-tick budget; the
+  frontend's clock still advances one frame and the remainder is not carried.
 - Synthetic model time, not Saturn hardware timing. The planned audio rate is
   the model-derived `526 * fps` (about 31,470.58 Hz at 59.83 fps), not
   44.1 kHz, and no in-core resampler ships in v1.9.

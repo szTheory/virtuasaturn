@@ -2,11 +2,12 @@
  * Libretro core wrapper for the VirtuaSaturn deterministic machine.
  *
  * Phase 44: retro_load_game admits and retains a .vsimg image, creates a
- * profile-5 instance and loads it; retro_run advances one 269,312-tick
- * synthetic frame in at-most-4,096-tick chunks, drains the profile-5 audio
- * FIFO, converts the machine's RGB555_BE frame to RGB565 and presents exactly
- * one 320x224 frame per run. Input scheduling and audio submission are Phase
- * 45. The machine sources are not changed; this wrapper owns the host ABI.
+ * profile-5 instance and loads it; retro_run budgets one 269,312-tick synthetic
+ * frame in at-most-4,096-tick chunks (a guest that sleeps with no playing audio
+ * slot can stop the advance early), drains the profile-5 audio FIFO, converts
+ * the machine's RGB555_BE frame to RGB565 and presents exactly one 320x224
+ * frame per run. Input scheduling and audio submission are Phase 45. The
+ * machine sources are not changed; this wrapper owns the host ABI.
  */
 
 #include "libretro.h"
@@ -23,7 +24,7 @@
 #define VS_LIBRETRO_PITCH (VS_LIBRETRO_WIDTH * 2U)
 #define VS_LIBRETRO_FPS 59.83
 #define VS_LIBRETRO_SAMPLE_RATE (526.0 * VS_LIBRETRO_FPS)
-/* One synthetic video frame: 65 * 4,096 + 3,072 ticks. */
+/* One synthetic video frame budget: 65 * 4,096 + 3,072 ticks. */
 #define VS_LIBRETRO_TICKS_PER_FRAME UINT64_C(269312)
 
 static retro_environment_t g_environment;
@@ -140,8 +141,10 @@ static int drain_audio_fifo(void)
     }
 }
 
-/* Advance exactly one synthetic video frame in <=4,096-tick chunks, draining
- * the FIFO after every chunk. Never sleeps or reads wall-clock time. */
+/* Advance up to one synthetic video frame (269,312 ticks) in <=4,096-tick
+ * chunks, draining the FIFO after every chunk. A guest that waits for an
+ * interrupt while no audio slot is playing stops the advance early and the
+ * unconsumed remainder is not carried. Never sleeps or reads wall-clock time. */
 static void advance_frame(void)
 {
     uint64_t remaining = VS_LIBRETRO_TICKS_PER_FRAME;
