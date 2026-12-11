@@ -2,7 +2,8 @@
 """No-wall-clock source scan for the libretro wrapper.
 
 `src/libretro.c` must derive every timestamp from the machine's synthetic tick
-counter, never from the host. A sleep, a clock read, or a clock/sleep header
+counter, never from the host. A sleep, a clock read (including the C11
+`timespec_get` facility), a `clock_t`/`CLOCK_*` name, or a clock/sleep header
 would couple a run to wall-clock time and break the determinism the core
 promises, so the wrapper is scanned for a fixed token list. The scan is
 registered as the `libretro_determinism_scan` CTest and runs in the pinned
@@ -27,6 +28,10 @@ TOKENS = (
     "nanosleep",
     "clock_gettime",
     "gettimeofday",
+    "timespec_get(",
+    "clock(",
+    "clock_t",
+    "CLOCK_",
     "time(",
     "<unistd.h>",
     "<time.h>",
@@ -39,6 +44,8 @@ SELF_TEST_CLEAN = (
     "}\n"
 )
 SELF_TEST_PLANTED = "for (;;) { usleep(1000); }\n"
+SELF_TEST_TIMESPEC = "t = timespec_get(&ts, TIME_UTC);\n"
+SELF_TEST_CLOCK_NAME = "if (id == CLOCK_MONOTONIC) return 1;\n"
 
 
 def line_token(line: str) -> str | None:
@@ -70,6 +77,14 @@ def self_test() -> None:
     planted = hits(SELF_TEST_PLANTED, "planted.c")
     require(len(planted) == 1, "self_test_planted:" + repr(planted))
     require(planted[0][2] == "usleep(", "self_test_token:" + planted[0][2])
+    timespec = hits(SELF_TEST_TIMESPEC, "timespec.c")
+    require(len(timespec) == 1, "self_test_timespec:" + repr(timespec))
+    require(timespec[0][2] == "timespec_get(",
+            "self_test_timespec_token:" + timespec[0][2])
+    clock_name = hits(SELF_TEST_CLOCK_NAME, "clock_name.c")
+    require(len(clock_name) == 1, "self_test_clock_name:" + repr(clock_name))
+    require(clock_name[0][2] == "CLOCK_",
+            "self_test_clock_name_token:" + clock_name[0][2])
 
 
 def main() -> int:

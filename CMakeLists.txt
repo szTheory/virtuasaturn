@@ -1112,7 +1112,8 @@ if(BUILD_TESTING)
 
         # Phase 45 no-wall-clock scan: src/libretro.c must take every timestamp
         # from the machine's synthetic tick counter. The scan self-tests itself
-        # on every invocation, then rejects sleep, clock and clock-header use.
+        # on every invocation, then rejects sleep, clock, clock-header and C11
+        # timespec_get use.
         add_test(NAME libretro_determinism_scan COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro_determinism_scan.py"
             --source "${CMAKE_CURRENT_SOURCE_DIR}/src/libretro.c")
