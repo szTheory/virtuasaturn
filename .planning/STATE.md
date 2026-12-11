@@ -72,13 +72,8 @@ None.
 
 ## Performance Metrics
 
-**Per-Plan Metrics:**
-
-| Plan | Duration | Tasks | Files |
-|------|----------|-------|-------|
-| Phase 43 P01 | ~20min | 3 tasks | 9 files |
+Phase 43 P01: ~20 min, 3 tasks, 9 files.
 
 ## Decisions
 
-- [v1.9]: 4 phases, 43-46; libretro core over a separate SDL/ES-DE host; profile 5 first; RGB565; `526 * fps` audio; `.vsimg` only; no fake save states/memory/cheats; Apache-2.0 with MIT `libretro.h`; first `v0.1.0` release at milestone close.
-- [Phase 43]: 43-01: vendored MIT libretro.h (commit ae22debd..., SHA-256 recorded); optional VS_ENABLE_LIBRETRO shared target OFF by default with -fvisibility=hidden and a Linux version script; all 25 retro_* exports; RGB565/320x224/59.83fps/526*fps; bounded .vsimg admission and two black frames proven by the pinned Docker dlopen smoke test; scripts/check.py and machine sources unchanged.
+- [v1.9]: 4 phases, 43-46; libretro core over a separate SDL/ES-DE host; profile 5 first; RGB565; `526 * fps` audio; `.vsimg` only; no fake save states/memory/cheats; Apache-2.0 with MIT `libretro.h`; first `v0.1.0` release at milestone close. [Phase 43]: 43-01 vendored MIT `libretro.h` (commit `ae22debd...`, SHA-256 recorded); optional `VS_ENABLE_LIBRETRO` shared target OFF by default with `-fvisibility=hidden` and a Linux version script; all 25 `retro_*` exports; RGB565/320x224/59.83fps/526*fps; bounded `.vsimg` admission and two black frames proven by the pinned Docker dlopen smoke test; `scripts/check.py` and machine sources unchanged.
