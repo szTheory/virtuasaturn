@@ -4,10 +4,15 @@
  * Phase 44: retro_load_game admits and retains a .vsimg image, creates a
  * profile-5 instance and loads it; retro_run budgets one 269,312-tick synthetic
  * frame in at-most-4,096-tick chunks (a guest that sleeps with no playing audio
- * slot can stop the advance early), drains the profile-5 audio FIFO, converts
- * the machine's RGB555_BE frame to RGB565 and presents exactly one 320x224
- * frame per run. Input scheduling and audio submission are Phase 45. The
- * machine sources are not changed; this wrapper owns the host ABI.
+ * slot can stop the advance early), converts the machine's RGB555_BE frame to
+ * RGB565 and presents exactly one 320x224 frame per run.
+ *
+ * Phase 45: retro_run polls input once, maps the 13 Saturn pad bits to RetroPad
+ * IDs, schedules one vs_input_event at the current synthetic tick, drains the
+ * profile-5 audio FIFO after every chunk into a 526-frame run buffer and
+ * submits the run's frames once through retro_audio_sample_batch (falling back
+ * to retro_audio_sample, then discard). The machine sources are not changed;
+ * this wrapper owns the host ABI.
  */
 
 #include "libretro.h"
@@ -26,6 +31,8 @@
 #define VS_LIBRETRO_SAMPLE_RATE (526.0 * VS_LIBRETRO_FPS)
 /* One synthetic video frame budget: 65 * 4,096 + 3,072 ticks. */
 #define VS_LIBRETRO_TICKS_PER_FRAME UINT64_C(269312)
+/* One synthetic audio frame is 269,312 / 512 ticks; a full run produces 526. */
+#define VS_LIBRETRO_AUDIO_FRAMES 526U
 
 static retro_environment_t g_environment;
 static retro_video_refresh_t g_video_refresh;
@@ -43,6 +50,18 @@ static uint8_t g_rgb555[VS_LIBRETRO_WIDTH * VS_LIBRETRO_HEIGHT * 2U];
 static int g_faulted;
 static int g_copy_reported;
 static char g_message[96];
+
+/* Input scheduling bookkeeping. total_ticks comes from the last successful
+ * advance result, never from the frontend or a host clock. */
+static uint64_t g_total_ticks;
+static uint64_t g_last_scheduled_tick;
+static int g_have_scheduled;
+static int g_input_reported;
+
+/* One run's audio: 526 interleaved S16 stereo frames, submitted once. */
+static int16_t g_audio_run[VS_LIBRETRO_AUDIO_FRAMES * 2U];
+static size_t g_audio_run_frames;
+static int g_audio_reported;
 
 static uint16_t g_frame[VS_LIBRETRO_WIDTH * VS_LIBRETRO_HEIGHT];
 
@@ -63,6 +82,28 @@ static struct retro_input_descriptor g_input_descriptors[] = {
     {0U, RETRO_DEVICE_JOYPAD, 0U, RETRO_DEVICE_ID_JOYPAD_L2, "L"},
     {0U, RETRO_DEVICE_JOYPAD, 0U, RETRO_DEVICE_ID_JOYPAD_R2, "R"},
     {0U, 0U, 0U, 0U, NULL}
+};
+
+/* One source of truth for the id/bit/label triples; g_input_descriptors above
+ * must stay in lockstep. Saturn A is RetroPad B (id 0) by design. */
+static const struct {
+    unsigned retro_id;
+    uint32_t saturn_bit;
+    const char *label;
+} g_pad_map[] = {
+    {RETRO_DEVICE_ID_JOYPAD_UP,    0U,  "Up"},
+    {RETRO_DEVICE_ID_JOYPAD_DOWN,  1U,  "Down"},
+    {RETRO_DEVICE_ID_JOYPAD_LEFT,  2U,  "Left"},
+    {RETRO_DEVICE_ID_JOYPAD_RIGHT, 3U,  "Right"},
+    {RETRO_DEVICE_ID_JOYPAD_START, 4U,  "Start"},
+    {RETRO_DEVICE_ID_JOYPAD_B,     5U,  "A"},   /* Saturn A */
+    {RETRO_DEVICE_ID_JOYPAD_A,     6U,  "B"},   /* Saturn B */
+    {RETRO_DEVICE_ID_JOYPAD_R,     7U,  "C"},
+    {RETRO_DEVICE_ID_JOYPAD_Y,     8U,  "X"},
+    {RETRO_DEVICE_ID_JOYPAD_X,     9U,  "Y"},
+    {RETRO_DEVICE_ID_JOYPAD_L,    10U,  "Z"},
+    {RETRO_DEVICE_ID_JOYPAD_L2,   11U,  "L"},
+    {RETRO_DEVICE_ID_JOYPAD_R2,   12U,  "R"},
 };
 
 static bool negotiate_environment(void)
@@ -91,6 +132,51 @@ static void send_message(const char *text)
     (void)g_environment(RETRO_ENVIRONMENT_SET_MESSAGE, &message);
 }
 
+/* Query exactly the 13 known RetroPad ids and build the active-high 13-bit
+ * Saturn mask. A nonzero frontend value is one bit; no frontend value is used
+ * as an index or length. */
+static uint32_t read_pad_mask(void)
+{
+    uint32_t mask = 0U;
+    size_t index;
+
+    if (g_input_state == NULL) {
+        return 0U;
+    }
+    for (index = 0U; index < sizeof g_pad_map / sizeof g_pad_map[0]; ++index) {
+        if (g_input_state(0U, RETRO_DEVICE_JOYPAD, 0U, g_pad_map[index].retro_id) != 0) {
+            mask |= UINT32_C(1) << g_pad_map[index].saturn_bit;
+        }
+    }
+    return mask & VS_SHARED_BUTTON_MASK;
+}
+
+/* Schedule at most one event per run at the machine's current synthetic tick,
+ * and only when the tick advanced beyond the last scheduled tick. A refused
+ * schedule reports once and continues without input. */
+static void schedule_input(uint32_t mask)
+{
+    vs_input_event event;
+
+    if (g_input_state == NULL) {
+        return;
+    }
+    if (g_have_scheduled && g_total_ticks <= g_last_scheduled_tick) {
+        return;
+    }
+    event.timestamp = g_total_ticks;
+    event.buttons = mask & VS_SHARED_BUTTON_MASK;
+    if (vs_instance_schedule_input(g_instance, &event, 1U) != VS_OK) {
+        if (!g_input_reported) {
+            send_message("VirtuaSaturn: input schedule refused");
+            g_input_reported = 1;
+        }
+        return;
+    }
+    g_last_scheduled_tick = g_total_ticks;
+    g_have_scheduled = 1;
+}
+
 /* Destroy the owned instance and clear all content state. Safe to call twice. */
 static void destroy_content(void)
 {
@@ -99,6 +185,12 @@ static void destroy_content(void)
     g_loaded = 0;
     g_faulted = 0;
     g_copy_reported = 0;
+    g_total_ticks = 0U;
+    g_last_scheduled_tick = 0U;
+    g_have_scheduled = 0;
+    g_input_reported = 0;
+    g_audio_run_frames = 0U;
+    g_audio_reported = 0;
     (void)memset(g_frame, 0, sizeof g_frame);
 }
 
@@ -120,8 +212,9 @@ static void rgb555be_to_rgb565(const uint8_t *src, uint16_t *dst, size_t pixels)
     }
 }
 
-/* Consume the profile-5 audio FIFO and discard the samples (Phase 45 submits
- * them instead). Returns 0 when a read fails; the caller ends the run. */
+/* Consume the profile-5 audio FIFO after every chunk and append the samples to
+ * the run buffer. Returns 0 when a read fails or the append would exceed 526
+ * frames; the caller ends the run and submits what was accumulated. */
 static int drain_audio_fifo(void)
 {
     static int16_t drain[VS_AUDIO_READ_FRAMES_PER_CALL * 2U];
@@ -135,10 +228,38 @@ static int drain_audio_fifo(void)
         if (info.frames == 0U) {
             return 1;
         }
+        if (g_audio_run_frames + info.frames > VS_LIBRETRO_AUDIO_FRAMES) {
+            if (!g_audio_reported) {
+                send_message("VirtuaSaturn: audio run buffer overflow");
+                g_audio_reported = 1;
+            }
+            return 0;
+        }
+        (void)memcpy(&g_audio_run[g_audio_run_frames * 2U], drain, info.frames * 4U);
+        g_audio_run_frames += info.frames;
         if (info.frames < VS_AUDIO_READ_FRAMES_PER_CALL) {
             return 1;
         }
     }
+}
+
+/* Submit the run's accumulated frames once: batch, then per-sample, then
+ * discard. A zero-frame run never calls a callback. */
+static void submit_audio(void)
+{
+    size_t index;
+
+    if (g_audio_run_frames == 0U) {
+        return;
+    }
+    if (g_audio_sample_batch != NULL) {
+        (void)g_audio_sample_batch(g_audio_run, g_audio_run_frames);
+    } else if (g_audio_sample != NULL) {
+        for (index = 0U; index < g_audio_run_frames; ++index) {
+            g_audio_sample(g_audio_run[2U * index], g_audio_run[2U * index + 1U]);
+        }
+    }
+    g_audio_run_frames = 0U;
 }
 
 /* Advance up to one synthetic video frame (269,312 ticks) in <=4,096-tick
@@ -164,6 +285,9 @@ static void advance_frame(void)
         if (status != VS_OK) {
             return;
         }
+        /* The machine's current synthetic tick, not the requested budget; an
+         * early stop consumes fewer ticks. Never read result after NOT_READY. */
+        g_total_ticks = result.total_ticks;
 
         if (result.consumed_ticks >= remaining) {
             remaining = 0U;
@@ -366,6 +490,7 @@ RETRO_API void retro_unload_game(void)
 
 RETRO_API void retro_run(void)
 {
+    g_audio_run_frames = 0U;
     if (g_input_poll != NULL) {
         g_input_poll();
     }
@@ -373,7 +498,11 @@ RETRO_API void retro_run(void)
         vs_video_frame_info info;
         vs_status copy_status;
 
+        /* Schedule before the advance so the event applies to the first tick
+         * of this run; submit after it so the run's frames go out once. */
+        schedule_input(read_pad_mask());
         advance_frame();
+        submit_audio();
         copy_status = vs_instance_copy_video_frame(g_instance, g_rgb555, sizeof g_rgb555, &info);
         if (copy_status == VS_OK) {
             rgb555be_to_rgb565(g_rgb555, g_frame, VS_LIBRETRO_WIDTH * VS_LIBRETRO_HEIGHT);
@@ -393,6 +522,12 @@ RETRO_API void retro_run(void)
 RETRO_API void retro_reset(void)
 {
     g_copy_reported = 0;
+    g_total_ticks = 0U;
+    g_last_scheduled_tick = 0U;
+    g_have_scheduled = 0;
+    g_input_reported = 0;
+    g_audio_run_frames = 0U;
+    g_audio_reported = 0;
     if (g_instance != NULL && g_image_size > 0U) {
         (void)vs_instance_reset(g_instance);
         if (vs_instance_load_direct(g_instance, g_image, g_image_size,

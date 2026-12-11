@@ -16,6 +16,8 @@
 #define VS_SMOKE_RGB555_BYTES (VS_SMOKE_PIXELS * 2U)
 #define VS_SMOKE_TICKS_PER_FRAME UINT64_C(269312)
 #define VS_SMOKE_FIXTURE_BYTES 9024U
+#define VS_SMOKE_AUDIO_FRAMES 526U
+#define VS_SMOKE_RECORD_ADDRESS UINT32_C(0x06020400)
 
 /* One synthetic frame is 65 chunks of 4,096 plus one chunk of 3,072 ticks. */
 _Static_assert(269312U == 65U * 4096U + 3072U, "frame quantum");
@@ -67,6 +69,38 @@ static unsigned g_audio_batch_calls;
 static unsigned g_message_count;
 static char g_last_message[256];
 
+/* Independent RetroPad-id -> Saturn-bit table, written from the documented
+ * mapping rather than read from the wrapper. Saturn A is RetroPad B (id 0). */
+static const struct {
+    unsigned retro_id;
+    uint32_t saturn_bit;
+} g_test_pad_map[] = {
+    {RETRO_DEVICE_ID_JOYPAD_UP,    0U},
+    {RETRO_DEVICE_ID_JOYPAD_DOWN,  1U},
+    {RETRO_DEVICE_ID_JOYPAD_LEFT,  2U},
+    {RETRO_DEVICE_ID_JOYPAD_RIGHT, 3U},
+    {RETRO_DEVICE_ID_JOYPAD_START, 4U},
+    {RETRO_DEVICE_ID_JOYPAD_B,     5U},  /* Saturn A */
+    {RETRO_DEVICE_ID_JOYPAD_A,     6U},  /* Saturn B */
+    {RETRO_DEVICE_ID_JOYPAD_R,     7U},
+    {RETRO_DEVICE_ID_JOYPAD_Y,     8U},
+    {RETRO_DEVICE_ID_JOYPAD_X,     9U},
+    {RETRO_DEVICE_ID_JOYPAD_L,    10U},
+    {RETRO_DEVICE_ID_JOYPAD_L2,   11U},
+    {RETRO_DEVICE_ID_JOYPAD_R2,   12U},
+};
+
+static uint32_t g_pad_mask;
+static unsigned g_input_state_calls;
+static unsigned g_input_shape_errors;
+static size_t g_audio_frames;
+static size_t g_audio_batch_frames;
+static int16_t g_audio_capture[VS_SMOKE_AUDIO_FRAMES * 2U];
+
+static unsigned g_descriptor_ids[13];
+static char g_descriptor_text[13][16];
+static uint64_t g_reference_tick;
+
 /* Each presented frame is copied here; g_previous_video holds the frame that
  * was presented before it, so a run can be checked for duplication. */
 static uint16_t g_video_snapshot[VS_SMOKE_PIXELS];
@@ -111,6 +145,7 @@ static bool environment_callback(unsigned cmd, void *data)
         const struct retro_input_descriptor *descriptors =
             (const struct retro_input_descriptor *)data;
         unsigned count = 0U;
+        unsigned index;
 
         if (descriptors == NULL) {
             return false;
@@ -119,6 +154,11 @@ static bool environment_callback(unsigned cmd, void *data)
             ++count;
         }
         g_input_descriptor_count = count;
+        for (index = 0U; index < count && index < 13U; ++index) {
+            g_descriptor_ids[index] = descriptors[index].id;
+            (void)snprintf(g_descriptor_text[index], sizeof g_descriptor_text[index],
+                           "%s", descriptors[index].description);
+        }
         return true;
     }
     if (cmd == RETRO_ENVIRONMENT_SET_MESSAGE) {
@@ -157,8 +197,12 @@ static void audio_sample_callback(int16_t left, int16_t right)
 
 static size_t audio_sample_batch_callback(const int16_t *data, size_t frames)
 {
-    (void)data;
     ++g_audio_batch_calls;
+    g_audio_frames += frames;
+    g_audio_batch_frames = frames;
+    if (data != NULL && frames <= VS_SMOKE_AUDIO_FRAMES) {
+        (void)memcpy(g_audio_capture, data, frames * 2U * sizeof(int16_t));
+    }
     return frames;
 }
 
@@ -169,10 +213,17 @@ static void input_poll_callback(void)
 
 static int16_t input_state_callback(unsigned port, unsigned device, unsigned index, unsigned id)
 {
-    (void)port;
-    (void)device;
-    (void)index;
-    (void)id;
+    size_t entry;
+
+    ++g_input_state_calls;
+    if (port != 0U || device != RETRO_DEVICE_JOYPAD || index != 0U) {
+        ++g_input_shape_errors;
+    }
+    for (entry = 0U; entry < sizeof g_test_pad_map / sizeof g_test_pad_map[0]; ++entry) {
+        if (g_test_pad_map[entry].retro_id == id) {
+            return (int16_t)((g_pad_mask >> g_test_pad_map[entry].saturn_bit) & 1U);
+        }
+    }
     return 0;
 }
 
@@ -295,9 +346,12 @@ static int load_fixture(const char *path)
     return 0;
 }
 
-static int reference_drain(vs_instance *instance)
+/* Drain the reference FIFO. out_frames, when non-NULL, receives this call's
+ * frame count so a control can accumulate per-chunk production. */
+static int reference_drain(vs_instance *instance, size_t *out_frames)
 {
     static int16_t drain[VS_AUDIO_READ_FRAMES_PER_CALL * 2U];
+    size_t total = 0U;
 
     for (;;) {
         vs_audio_read_info info;
@@ -306,9 +360,16 @@ static int reference_drain(vs_instance *instance)
             return 0;
         }
         if (info.frames == 0U) {
+            if (out_frames != NULL) {
+                *out_frames = total;
+            }
             return 1;
         }
+        total += info.frames;
         if (info.frames < VS_AUDIO_READ_FRAMES_PER_CALL) {
+            if (out_frames != NULL) {
+                *out_frames = total;
+            }
             return 1;
         }
     }
@@ -316,15 +377,18 @@ static int reference_drain(vs_instance *instance)
 
 /* Mirror the wrapper's one-frame advance so the reference instance stays in
  * lockstep with the core under test. The optional outputs expose the call and
- * tick totals for the pacing proof; a guest stop ends the loop with that stop
- * reason recorded. Returns non-zero only on an API or drain failure. */
+ * tick totals for the pacing proof and the machine's current tick for the next
+ * scheduled event; a guest stop ends the loop with that stop reason recorded.
+ * Returns non-zero only on an API or drain failure. */
 static int reference_advance_frame(vs_instance *instance,
                                    uint64_t *out_ticks,
                                    unsigned *out_calls,
-                                   vs_advance_stop_reason *out_stop)
+                                   vs_advance_stop_reason *out_stop,
+                                   uint64_t *out_total_ticks)
 {
     uint64_t remaining = VS_SMOKE_TICKS_PER_FRAME;
     uint64_t consumed_total = 0U;
+    uint64_t total_ticks = 0U;
     unsigned calls = 0U;
     vs_advance_stop_reason stop = VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
 
@@ -337,7 +401,7 @@ static int reference_advance_frame(vs_instance *instance,
         ++calls;
         status = vs_instance_advance(instance, chunk, &result);
         if (status == VS_NOT_READY) {
-            if (!reference_drain(instance)) {
+            if (!reference_drain(instance, NULL)) {
                 return 1;
             }
             status = vs_instance_advance(instance, chunk, &result);
@@ -345,6 +409,7 @@ static int reference_advance_frame(vs_instance *instance,
         if (status != VS_OK) {
             return 1;
         }
+        total_ticks = result.total_ticks;
         consumed_total += result.consumed_ticks;
         stop = result.stop_reason;
         if (result.consumed_ticks >= remaining) {
@@ -352,7 +417,7 @@ static int reference_advance_frame(vs_instance *instance,
         } else {
             remaining -= result.consumed_ticks;
         }
-        if (!reference_drain(instance)) {
+        if (!reference_drain(instance, NULL)) {
             return 1;
         }
         if (stop != VS_ADVANCE_STOP_BUDGET_EXHAUSTED || result.consumed_ticks == 0U) {
@@ -367,6 +432,87 @@ static int reference_advance_frame(vs_instance *instance,
     }
     if (out_stop != NULL) {
         *out_stop = stop;
+    }
+    if (out_total_ticks != NULL) {
+        *out_total_ticks = total_ticks;
+    }
+    return 0;
+}
+
+/* Schedule one logical event on the reference at the given tick, mirroring the
+ * wrapper's per-run rule. */
+static int reference_schedule(vs_instance *instance, uint32_t mask, uint64_t tick)
+{
+    vs_input_event event;
+
+    event.timestamp = tick;
+    event.buttons = mask & VS_SHARED_BUTTON_MASK;
+    return vs_instance_schedule_input(instance, &event, 1U) == VS_OK ? 0 : 1;
+}
+
+typedef struct {
+    uint32_t magic;
+    uint32_t one;
+    uint32_t cell;
+    uint32_t tokens;
+    uint32_t count;
+    uint32_t win;
+    uint32_t previous;
+    uint32_t publish;
+} demo_record;
+
+static uint32_t read_be32(const uint8_t *bytes)
+{
+    return ((uint32_t)bytes[0] << 24U) | ((uint32_t)bytes[1] << 16U) |
+           ((uint32_t)bytes[2] << 8U) | (uint32_t)bytes[3];
+}
+
+/* Read the demo's guest-visible record from the lockstep reference instance;
+ * the libretro ABI deliberately exposes no guest memory (LIB-07). */
+static int read_record(vs_instance *instance, demo_record *out)
+{
+    uint8_t bytes[32];
+
+    if (vs_instance_read_memory(instance, VS_SMOKE_RECORD_ADDRESS, bytes, sizeof bytes) != VS_OK) {
+        return 1;
+    }
+    out->magic = read_be32(&bytes[0]);
+    out->one = read_be32(&bytes[4]);
+    out->cell = read_be32(&bytes[8]);
+    out->tokens = read_be32(&bytes[12]);
+    out->count = read_be32(&bytes[16]);
+    out->win = read_be32(&bytes[20]);
+    out->previous = read_be32(&bytes[24]);
+    out->publish = read_be32(&bytes[28]);
+    return 0;
+}
+
+static int check_input_descriptors(void)
+{
+    static const struct {
+        unsigned id;
+        const char *text;
+    } expected[] = {
+        {RETRO_DEVICE_ID_JOYPAD_UP, "Up"},
+        {RETRO_DEVICE_ID_JOYPAD_DOWN, "Down"},
+        {RETRO_DEVICE_ID_JOYPAD_LEFT, "Left"},
+        {RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right"},
+        {RETRO_DEVICE_ID_JOYPAD_START, "Start"},
+        {RETRO_DEVICE_ID_JOYPAD_B, "A"},
+        {RETRO_DEVICE_ID_JOYPAD_A, "B"},
+        {RETRO_DEVICE_ID_JOYPAD_R, "C"},
+        {RETRO_DEVICE_ID_JOYPAD_Y, "X"},
+        {RETRO_DEVICE_ID_JOYPAD_X, "Y"},
+        {RETRO_DEVICE_ID_JOYPAD_L, "Z"},
+        {RETRO_DEVICE_ID_JOYPAD_L2, "L"},
+        {RETRO_DEVICE_ID_JOYPAD_R2, "R"},
+    };
+    size_t index;
+
+    CHECK(g_input_descriptor_count == 13U);
+    for (index = 0U; index < 13U; ++index) {
+        CHECK(g_descriptor_ids[index] == expected[index].id);
+        CHECK(strcmp(g_descriptor_text[index], expected[index].text) == 0);
     }
     return 0;
 }
@@ -446,7 +592,7 @@ static int check_drain_control(void)
         CHECK(vs_instance_advance(throwaway, VS_DIRECT_LOAD_TICKS_PER_CALL, &result) == VS_OK);
     }
     CHECK(vs_instance_advance(throwaway, VS_DIRECT_LOAD_TICKS_PER_CALL, &result) == VS_NOT_READY);
-    CHECK(reference_drain(throwaway) == 1);
+    CHECK(reference_drain(throwaway, NULL) == 1);
     CHECK(vs_instance_advance(throwaway, VS_DIRECT_LOAD_TICKS_PER_CALL, &result) == VS_OK);
     CHECK(vs_instance_destroy(&throwaway) == VS_OK);
     CHECK(throwaway == NULL);
@@ -458,8 +604,289 @@ static void reset_run_counters(void)
     g_video_frames = 0U;
     g_video_shape_errors = 0U;
     g_input_polls = 0U;
+    g_input_state_calls = 0U;
+    g_input_shape_errors = 0U;
     g_audio_samples = 0U;
     g_audio_batch_calls = 0U;
+    g_audio_frames = 0U;
+    g_audio_batch_frames = 0U;
+}
+
+static int record_matches(const demo_record *record, uint32_t cell, uint32_t tokens,
+                          uint32_t count, uint32_t win)
+{
+    return record->magic == UINT32_C(0x56534747) && record->cell == cell &&
+           record->tokens == tokens && record->count == count && record->win == win;
+}
+
+/* One core/reference lockstep run with the given logical mask, asserting the
+ * per-run poll, query and exact audio invariants. */
+static int run_lockstep_once(vs_instance *reference, uint32_t mask)
+{
+    reset_run_counters();
+    g_pad_mask = mask;
+    CHECK(reference_schedule(reference, mask, g_reference_tick) == 0);
+    p_retro_run();
+    CHECK(g_video_frames == 1U);
+    CHECK(g_video_shape_errors == 0U);
+    CHECK(g_input_polls == 1U);
+    CHECK(g_input_state_calls == 13U);
+    CHECK(g_input_shape_errors == 0U);
+    CHECK(g_audio_batch_calls == 1U);
+    CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
+    CHECK(g_audio_batch_frames == VS_SMOKE_AUDIO_FRAMES);
+    CHECK(g_audio_samples == 0U);
+    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
+    return 0;
+}
+
+/* Drive the core and reference in lockstep, holding mask until the reference
+ * record reaches the expected state or max_runs is exhausted. The demo's first
+ * publish lands in its second 269,312-tick run, so a bounded wait-until-record
+ * predicate is used instead of fixed run indices (RESEARCH assumption A1). */
+static int drive_until(vs_instance *reference, uint32_t mask, uint32_t cell,
+                       uint32_t tokens, uint32_t count, uint32_t win, unsigned max_runs)
+{
+    unsigned attempt;
+    demo_record record;
+
+    for (attempt = 0U; attempt < max_runs; ++attempt) {
+        if (run_lockstep_once(reference, mask) != 0) {
+            return 1;
+        }
+        if (read_record(reference, &record) != 0) {
+            return 1;
+        }
+        if (record_matches(&record, cell, tokens, count, win)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Hold a mask for a fixed number of runs and require the record to be
+ * unchanged, proving a non-observed alias does not alter the guest state. */
+static int drive_hold(vs_instance *reference, uint32_t mask, unsigned runs,
+                      uint32_t cell, uint32_t tokens, uint32_t count, uint32_t win)
+{
+    unsigned attempt;
+    demo_record record;
+
+    for (attempt = 0U; attempt < runs; ++attempt) {
+        if (run_lockstep_once(reference, mask) != 0) {
+            return 1;
+        }
+    }
+    if (read_record(reference, &record) != 0) {
+        return 1;
+    }
+    return record_matches(&record, cell, tokens, count, win) ? 0 : 1;
+}
+
+static int check_scheduling_limits(void)
+{
+    vs_instance *first = NULL;
+    vs_instance *second = NULL;
+    vs_input_event events[17];
+    vs_input_event duplicate;
+    size_t index;
+
+    /* Duplicate timestamp on an instance already holding the timestamp-0
+     * event: the machine rejects the second event at the same tick. */
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_AUDIO, &first) == VS_OK);
+    CHECK(first != NULL);
+    CHECK(vs_instance_load_direct(first, g_fixture, g_fixture_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    duplicate.timestamp = 0U;
+    duplicate.buttons = 0U;
+    CHECK(vs_instance_schedule_input(first, &duplicate, 1U) == VS_OK);
+    CHECK(vs_instance_schedule_input(first, &duplicate, 1U) == VS_INVALID_ARGUMENT);
+    CHECK(vs_instance_destroy(&first) == VS_OK);
+    CHECK(first == NULL);
+
+    /* A fresh empty queue accepts the 16-event capacity and refuses the 17th. */
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_AUDIO, &second) == VS_OK);
+    CHECK(second != NULL);
+    CHECK(vs_instance_load_direct(second, g_fixture, g_fixture_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    for (index = 0U; index < 16U; ++index) {
+        events[index].timestamp = (uint64_t)index;
+        events[index].buttons = 0U;
+    }
+    CHECK(vs_instance_schedule_input(second, events, 16U) == VS_OK);
+    events[16].timestamp = 16U;
+    events[16].buttons = 0U;
+    CHECK(vs_instance_schedule_input(second, &events[16], 1U) == VS_LIMIT_EXCEEDED);
+    CHECK(vs_instance_destroy(&second) == VS_OK);
+    CHECK(second == NULL);
+    return 0;
+}
+
+/* A waiting guest with a pending event consumes one tick per run, produces no
+ * audio and makes no batch call. */
+static int check_sleep_control(const struct retro_game_info *demo_game)
+{
+    static const uint8_t sleep_image[2] = {0x00U, 0x1BU};
+    struct retro_game_info sleep_game;
+    vs_instance *sleep_reference = NULL;
+    unsigned before;
+    int run;
+
+    (void)memset(&sleep_game, 0, sizeof sleep_game);
+    sleep_game.path = "sleep.vsimg";
+    sleep_game.data = sleep_image;
+    sleep_game.size = sizeof sleep_image;
+
+    CHECK(p_retro_load_game(&sleep_game));
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_AUDIO, &sleep_reference) == VS_OK);
+    CHECK(sleep_reference != NULL);
+    CHECK(vs_instance_load_direct(sleep_reference, sleep_image, sizeof sleep_image,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    g_reference_tick = 0U;
+    before = g_message_count;
+
+    for (run = 0; run < 2; ++run) {
+        uint64_t consumed = 0U;
+        vs_advance_stop_reason stop = VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
+
+        reset_run_counters();
+        g_pad_mask = 0U;
+        CHECK(reference_schedule(sleep_reference, 0U, g_reference_tick) == 0);
+        p_retro_run();
+        CHECK(g_video_frames == 1U);
+        CHECK(g_audio_frames == 0U);
+        CHECK(g_audio_batch_calls == 0U);
+        CHECK(g_audio_samples == 0U);
+        CHECK(reference_advance_frame(sleep_reference, &consumed, NULL, &stop,
+                                      &g_reference_tick) == 0);
+        CHECK(consumed == 1U);
+        CHECK(stop == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    }
+    CHECK(g_message_count == before);
+    CHECK(vs_instance_destroy(&sleep_reference) == VS_OK);
+    CHECK(sleep_reference == NULL);
+
+    /* Reload the demo: the next healthy run submits 526 frames (no residual). */
+    CHECK(p_retro_load_game(demo_game));
+    reset_run_counters();
+    g_pad_mask = 0U;
+    p_retro_run();
+    CHECK(g_audio_batch_calls == 1U);
+    CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
+    return 0;
+}
+
+/* The 66-chunk reference control: per-chunk drain produces exactly 526 frames
+ * and a final zero-frame read, proving the FIFO is empty after the run. */
+static int check_audio_pacing_control(void)
+{
+    vs_instance *throwaway = NULL;
+    vs_advance_result result;
+    size_t frames_total = 0U;
+    size_t call_frames = 0U;
+    int index;
+
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_AUDIO, &throwaway) == VS_OK);
+    CHECK(throwaway != NULL);
+    CHECK(vs_instance_load_direct(throwaway, g_fixture, g_fixture_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    for (index = 0; index < 65; ++index) {
+        CHECK(vs_instance_advance(throwaway, VS_DIRECT_LOAD_TICKS_PER_CALL, &result) == VS_OK);
+        CHECK(reference_drain(throwaway, &call_frames) == 1);
+        frames_total += call_frames;
+    }
+    CHECK(vs_instance_advance(throwaway,
+                              VS_SMOKE_TICKS_PER_FRAME - 65U * VS_DIRECT_LOAD_TICKS_PER_CALL,
+                              &result) == VS_OK);
+    CHECK(reference_drain(throwaway, &call_frames) == 1);
+    frames_total += call_frames;
+    CHECK(frames_total == VS_SMOKE_AUDIO_FRAMES);
+    call_frames = 99U;
+    CHECK(reference_drain(throwaway, &call_frames) == 1);
+    CHECK(call_frames == 0U);
+    CHECK(vs_instance_destroy(&throwaway) == VS_OK);
+    CHECK(throwaway == NULL);
+    return 0;
+}
+
+/* Batch missing -> per-sample; both missing -> discard without a crash or a
+ * message; restoring batch submits exactly 526 with no residual. */
+static int check_audio_fallback(vs_instance *reference)
+{
+    const unsigned messages_before = g_message_count;
+
+    p_retro_reset();
+    CHECK(vs_instance_reset(reference) == VS_OK);
+    CHECK(vs_instance_load_direct(reference, g_fixture, g_fixture_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    g_reference_tick = 0U;
+    g_pad_mask = 0U;
+
+    p_retro_set_audio_sample_batch(NULL);
+    reset_run_counters();
+    CHECK(reference_schedule(reference, 0U, g_reference_tick) == 0);
+    p_retro_run();
+    CHECK(g_audio_samples == VS_SMOKE_AUDIO_FRAMES);
+    CHECK(g_audio_batch_calls == 0U);
+    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
+
+    p_retro_set_audio_sample(NULL);
+    reset_run_counters();
+    CHECK(reference_schedule(reference, 0U, g_reference_tick) == 0);
+    p_retro_run();
+    CHECK(g_audio_samples == 0U);
+    CHECK(g_audio_batch_calls == 0U);
+    CHECK(g_message_count == messages_before);
+    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
+
+    p_retro_set_audio_sample(audio_sample_callback);
+    p_retro_set_audio_sample_batch(audio_sample_batch_callback);
+    reset_run_counters();
+    CHECK(reference_schedule(reference, 0U, g_reference_tick) == 0);
+    p_retro_run();
+    CHECK(g_audio_batch_calls == 1U);
+    CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
+    CHECK(g_audio_samples == 0U);
+    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
+    return 0;
+}
+
+/* Reload the demo and drive the documented cell/token/count/win progression
+ * with a bounded wait-until-record predicate per press. */
+static int drive_sequence(const struct retro_game_info *game, vs_instance *reference)
+{
+    const unsigned messages_before = g_message_count;
+
+    CHECK(p_retro_load_game(game));
+    CHECK(vs_instance_reset(reference) == VS_OK);
+    CHECK(vs_instance_load_direct(reference, g_fixture, g_fixture_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    g_reference_tick = 0U;
+    g_pad_mask = 0U;
+
+    if (drive_until(reference, 0U, 1U, 0U, 0U, 0U, 6U) != 0) return 1;
+    if (drive_until(reference, 8U, 2U, 0U, 0U, 0U, 6U) != 0) return 1;
+    if (drive_hold(reference, 0U, 1U, 2U, 0U, 0U, 0U) != 0) return 1;
+    if (drive_until(reference, 8U, 3U, 0U, 0U, 0U, 6U) != 0) return 1;
+    if (drive_until(reference, 32U, 3U, 8U, 1U, 0U, 6U) != 0) return 1;
+    if (drive_until(reference, 4U, 2U, 8U, 1U, 0U, 6U) != 0) return 1;
+    if (drive_until(reference, 32U, 2U, 12U, 2U, 0U, 6U) != 0) return 1;
+    if (drive_until(reference, 4U, 1U, 12U, 2U, 0U, 6U) != 0) return 1;
+    if (drive_hold(reference, 32U, 3U, 1U, 12U, 2U, 0U) != 0) return 1;
+    if (drive_until(reference, 4U, 0U, 12U, 2U, 0U, 6U) != 0) return 1;
+    if (drive_until(reference, 32U, 0U, 13U, 3U, 1U, 6U) != 0) return 1;
+    if (drive_until(reference, 16U, 1U, 0U, 0U, 0U, 6U) != 0) return 1;
+    if (drive_until(reference, 8U, 2U, 0U, 0U, 0U, 6U) != 0) return 1;
+
+    CHECK(g_message_count == messages_before);
+    g_pad_mask = 0U;
+    return 0;
 }
 
 int main(int argc, char **argv)
@@ -576,7 +1003,10 @@ int main(int argc, char **argv)
     CHECK(p_retro_load_game(&game));
     CHECK(g_pixel_format_calls == 2U);
     CHECK(g_pixel_format_rgb565);
-    CHECK(g_input_descriptor_count >= 13U);
+    if (check_input_descriptors() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
 
     /* The 65,536-byte admission boundary is accepted; unload is safe. */
     (void)memset(g_boundary_image, 0, sizeof g_boundary_image);
@@ -602,17 +1032,80 @@ int main(int argc, char **argv)
     p_retro_set_controller_port_device(0U, RETRO_DEVICE_ANALOG);
     p_retro_set_controller_port_device(1U, RETRO_DEVICE_JOYPAD);
 
+    /* Phase 45 tracer: a Right press moves the demo's cell from 1 to 2; every
+     * healthy run polls once, queries 13 buttons and submits exactly 526 frames
+     * in one batch call. The press is held until the record shows the move
+     * (the demo's first publish lands in its second run). */
+    {
+        const unsigned messages_before = g_message_count;
+        demo_record record;
+        int record_seen = 0;
+
+        g_reference_tick = 0U;
+        g_pad_mask = 8U;
+        found = 0;
+        for (run = 1; run <= 6; ++run) {
+            reset_run_counters();
+            CHECK(reference_schedule(reference, g_pad_mask, g_reference_tick) == 0);
+            p_retro_run();
+            CHECK(g_video_frames == 1U);
+            CHECK(g_video_shape_errors == 0U);
+            CHECK(g_input_polls == 1U);
+            CHECK(g_input_state_calls == 13U);
+            CHECK(g_input_shape_errors == 0U);
+            CHECK(g_audio_batch_calls == 1U);
+            CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
+            CHECK(g_audio_batch_frames == VS_SMOKE_AUDIO_FRAMES);
+            CHECK(g_audio_samples == 0U);
+            CHECK(reference_advance_frame(reference, NULL, NULL, NULL,
+                                          &g_reference_tick) == 0);
+            CHECK(read_record(reference, &record) == 0);
+            if (record.magic == UINT32_C(0x56534747) && record.cell == 2U) {
+                record_seen = 1;
+            }
+            if (found == 0 && frame_is_all_zero(g_video_snapshot) == 0) {
+                vs_video_frame_info info;
+                const vs_status copy_status = vs_instance_copy_video_frame(
+                    reference, g_reference_rgb555, sizeof g_reference_rgb555, &info);
+
+                CHECK(copy_status == VS_OK);
+                reference_rgb555be_to_rgb565(g_reference_rgb555, g_reference_rgb565,
+                                             VS_SMOKE_PIXELS);
+                CHECK(memcmp(g_video_snapshot, g_reference_rgb565,
+                             sizeof g_video_snapshot) == 0);
+                found = 1;
+            }
+        }
+        CHECK(record_seen == 1);
+        CHECK(found == 1);
+        CHECK(g_message_count == messages_before);
+        g_pad_mask = 0U;
+    }
+
+    /* Reset both sides so the retained Phase 44 blocks start from tick 0. */
+    p_retro_reset();
+    CHECK(vs_instance_reset(reference) == VS_OK);
+    CHECK(vs_instance_load_direct(reference, g_fixture, g_fixture_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    g_reference_tick = 0U;
+    found = 0;
+
     /* Run 1: no composition has completed yet, so the presented frame is black. */
     reset_run_counters();
     (void)memset(g_video_snapshot, 0, sizeof g_video_snapshot);
     p_retro_run();
     CHECK(g_video_frames == 1U);
     CHECK(g_video_shape_errors == 0U);
-    CHECK(g_input_polls >= 1U);
-    /* Phase 44 drains and discards the profile-5 audio FIFO: the wrapper must
-     * not submit audio through either callback until Phase 45 wires it up. */
+    CHECK(g_input_polls == 1U);
+    CHECK(g_input_state_calls == 13U);
+    CHECK(g_input_shape_errors == 0U);
+    /* Phase 45 submits the run's audio once: one batch call with 526 frames and
+     * no per-sample fallback. */
     CHECK(g_audio_samples == 0U);
-    CHECK(g_audio_batch_calls == 0U);
+    CHECK(g_audio_batch_calls == 1U);
+    CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
+    CHECK(g_audio_batch_frames == VS_SMOKE_AUDIO_FRAMES);
     if (check_black_frame(g_video_snapshot) != 0) {
         (void)dlclose(handle);
         return 1;
@@ -624,7 +1117,8 @@ int main(int argc, char **argv)
         unsigned measured_calls = 0U;
         vs_advance_stop_reason measured_stop = VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
         const int measured_rc = reference_advance_frame(reference, &measured_ticks,
-                                                        &measured_calls, &measured_stop);
+                                                        &measured_calls, &measured_stop,
+                                                        &g_reference_tick);
 
         if (measured_rc != 0 || measured_stop != VS_ADVANCE_STOP_BUDGET_EXHAUSTED) {
             (void)fprintf(stderr,
@@ -649,9 +1143,13 @@ int main(int argc, char **argv)
         p_retro_run();
         CHECK(g_video_frames == 1U);
         CHECK(g_video_shape_errors == 0U);
-        CHECK(g_input_polls >= 1U);
+        CHECK(g_input_polls == 1U);
+        CHECK(g_input_state_calls == 13U);
+        CHECK(g_input_shape_errors == 0U);
+        CHECK(g_audio_batch_calls == 1U);
+        CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
 
-        CHECK(reference_advance_frame(reference, NULL, NULL, NULL) == 0);
+        CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
         copy_status = vs_instance_copy_video_frame(reference, g_reference_rgb555,
                                                    sizeof g_reference_rgb555, &info);
         if (!found && frame_is_all_zero(g_video_snapshot) == 0) {
@@ -675,8 +1173,12 @@ int main(int argc, char **argv)
             p_retro_run();
             CHECK(g_video_frames == 1U);
             CHECK(g_video_shape_errors == 0U);
-            CHECK(g_input_polls >= 1U);
-            CHECK(reference_advance_frame(reference, NULL, NULL, NULL) == 0);
+            CHECK(g_input_polls == 1U);
+            CHECK(g_input_state_calls == 13U);
+            CHECK(g_input_shape_errors == 0U);
+            CHECK(g_audio_batch_calls == 1U);
+            CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
+            CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
             if (memcmp(g_video_snapshot, g_previous_video, sizeof g_video_snapshot) == 0) {
                 duplicate_seen = 1;
             }
@@ -699,7 +1201,9 @@ int main(int argc, char **argv)
     CHECK(g_video_frames == 1U);
     CHECK(g_video_shape_errors == 0U);
     CHECK(frame_is_all_zero(g_video_snapshot) == 1);
-    CHECK(reference_advance_frame(reference, NULL, NULL, NULL) == 0);
+    CHECK(g_audio_batch_calls == 1U);
+    CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
+    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
 
     found = 0;
     for (run = 0; run < 6; ++run) {
@@ -710,7 +1214,9 @@ int main(int argc, char **argv)
         p_retro_run();
         CHECK(g_video_frames == 1U);
         CHECK(g_video_shape_errors == 0U);
-        CHECK(reference_advance_frame(reference, NULL, NULL, NULL) == 0);
+        CHECK(g_audio_batch_calls == 1U);
+        CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
+        CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
         copy_status = vs_instance_copy_video_frame(reference, g_reference_rgb555,
                                                    sizeof g_reference_rgb555, &info);
         if (found == 0 && frame_is_all_zero(g_video_snapshot) == 0) {
@@ -722,6 +1228,19 @@ int main(int argc, char **argv)
         }
     }
     CHECK(found == 1);
+
+    /* Reset bookkeeping: a stale last_scheduled_tick would suppress the event
+     * after reset and leave the cell at 1. Drive a Right press from tick 0 and
+     * require the cell to reach 2. */
+    p_retro_reset();
+    CHECK(vs_instance_reset(reference) == VS_OK);
+    CHECK(vs_instance_load_direct(reference, g_fixture, g_fixture_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    g_reference_tick = 0U;
+    g_pad_mask = 0U;
+    CHECK(drive_until(reference, 8U, 2U, 0U, 0U, 0U, 6U) == 0);
+    g_pad_mask = 0U;
 
     /* Guest fault: a 2-byte zero image faults on its first instruction. The
      * first run presents one all-zero frame and one message; the second run
@@ -746,12 +1265,17 @@ int main(int argc, char **argv)
         CHECK(frame_is_all_zero(g_video_snapshot) == 1);
         CHECK(g_message_count == before + 1U);
         CHECK(strstr(g_last_message, "guest fault") != NULL);
+        CHECK(g_audio_frames == 0U);
+        CHECK(g_audio_batch_calls == 0U);
+        CHECK(g_audio_samples == 0U);
 
         reset_run_counters();
         p_retro_run();
         CHECK(g_video_frames == 1U);
         CHECK(g_video_shape_errors == 0U);
         CHECK(g_message_count == before + 1U);
+        CHECK(g_audio_frames == 0U);
+        CHECK(g_audio_batch_calls == 0U);
 
         before = g_message_count;
         p_retro_reset();
@@ -761,6 +1285,60 @@ int main(int argc, char **argv)
         CHECK(g_video_shape_errors == 0U);
         CHECK(g_message_count == before + 1U);
         CHECK(strstr(g_last_message, "guest fault") != NULL);
+        CHECK(g_audio_frames == 0U);
+        CHECK(g_audio_batch_calls == 0U);
+    }
+
+    /* Full input behavior: the documented cell/token/count/win progression,
+     * then the nine non-observed aliases (RetroPad A included) leave the record
+     * unchanged, proving Saturn A is RetroPad B. */
+    if (drive_sequence(&game, reference) != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    {
+        static const unsigned alias_ids[] = {
+            RETRO_DEVICE_ID_JOYPAD_UP, RETRO_DEVICE_ID_JOYPAD_DOWN,
+            RETRO_DEVICE_ID_JOYPAD_A, RETRO_DEVICE_ID_JOYPAD_R,
+            RETRO_DEVICE_ID_JOYPAD_Y, RETRO_DEVICE_ID_JOYPAD_X,
+            RETRO_DEVICE_ID_JOYPAD_L, RETRO_DEVICE_ID_JOYPAD_L2,
+            RETRO_DEVICE_ID_JOYPAD_R2,
+        };
+        size_t alias;
+
+        for (alias = 0U; alias < sizeof alias_ids / sizeof alias_ids[0]; ++alias) {
+            size_t entry;
+            uint32_t bit = 0U;
+
+            for (entry = 0U; entry < sizeof g_test_pad_map / sizeof g_test_pad_map[0]; ++entry) {
+                if (g_test_pad_map[entry].retro_id == alias_ids[alias]) {
+                    bit = UINT32_C(1) << g_test_pad_map[entry].saturn_bit;
+                    break;
+                }
+            }
+            CHECK(bit != 0U);
+            /* drive_sequence ends at cell 2 with no tokens; each alias alone
+             * must leave the record unchanged. */
+            CHECK(drive_hold(reference, bit, 3U, 2U, 0U, 0U, 0U) == 0);
+        }
+        g_pad_mask = 0U;
+    }
+
+    if (check_scheduling_limits() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_sleep_control(&game) != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_audio_pacing_control() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_audio_fallback(reference) != 0) {
+        (void)dlclose(handle);
+        return 1;
     }
 
     CHECK(p_retro_get_region() == RETRO_REGION_NTSC);
