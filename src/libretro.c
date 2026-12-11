@@ -53,13 +53,18 @@ static struct retro_input_descriptor g_input_descriptors[] = {
     {0U, 0U, 0U, 0U, NULL}
 };
 
-static void negotiate_environment(void)
+static bool negotiate_environment(void)
 {
     if (g_environment == NULL) {
-        return;
+        return true;
     }
-    (void)g_environment(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &g_pixel_format);
+    /* The frontend may reject RGB565; presenting RGB565 bytes as 0RGB1555
+     * would miscolor the frame, so refuse the load instead of ignoring it. */
+    if (!g_environment(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &g_pixel_format)) {
+        return false;
+    }
     (void)g_environment(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, g_input_descriptors);
+    return true;
 }
 
 static void send_message(const char *text)
@@ -210,11 +215,14 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
         send_message("VirtuaSaturn: only .vsimg content is supported");
         return false;
     }
+    if (!negotiate_environment()) {
+        send_message("VirtuaSaturn: frontend rejected the RGB565 pixel format");
+        return false;
+    }
     (void)memcpy(g_image, game->data, game->size);
     g_image_size = game->size;
     g_loaded = 1;
     (void)memset(g_frame, 0, sizeof g_frame);
-    negotiate_environment();
     return true;
 }
 
