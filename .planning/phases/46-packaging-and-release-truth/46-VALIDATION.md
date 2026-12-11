@@ -40,12 +40,17 @@ created: "2026-12-11"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 46-01-T1 | 01 | 1 | REL-03 | T-46-01 | `scripts/audit_public_history.py` read-only all-refs audit with public/local split and a self-test | unit | `python3 -I scripts/audit_public_history.py --self-test` | ❌ W0 | ⬜ pending |
-| 46-01-T2 | 01 | 1 | REL-02 | T-46-02 | `scripts/verify_release.py` tarball inventory, checksums, digest equality, version mapping, docs limits | unit | `python3 -I scripts/verify_release.py --self-test` | ❌ W0 | ⬜ pending |
-| 46-02-T1 | 02 | 2 | REL-02 | T-46-03 | `scripts/release.sh` two-stage build/assemble/verify/publish with gates | integration | `scripts/release.sh --check` | ❌ W0 | ⬜ pending |
-| 46-02-T2 | 02 | 2 | REL-01, REL-02 | T-46-03 | `INSTALL.md`, release notes, README and `.info` carry paths and every limit | docs gate | `python3 -I scripts/verify_release.py --docs-only` | ❌ W0 | ⬜ pending |
-| 46-03-T1 | 03 | 3 | REL-02 | T-46-04 | Full-history private-path scrub with backup; audit passes afterwards | integration | `python3 -I scripts/audit_public_history.py --repo .` exits 0 | ❌ W0 | ⬜ pending |
-| 46-03-T2 | 03 | 3 | REL-03 | T-46-04 | Release dry-run builds the pinned artifact and tarball; publish is gated | integration | `scripts/release.sh --check` | ❌ W0 | ⬜ pending |
+| 46-01-T1 | 01 | 1 | REL-01 | T-46-01 | Canonical limits and corrected native/Flatpak/ES-DE install truth | docs gate | `python3 -I scripts/verify_release.py --docs-only` | ❌ W0 | ⬜ pending |
+| 46-01-T2 | 01 | 1 | REL-02 | T-46-01 | Release notes, README, docs and `.info` carry every honest limit | docs gate | `python3 -I scripts/verify_release.py --docs-only` | ❌ W0 | ⬜ pending |
+| 46-01-T3 | 01 | 1 | REL-03 | T-46-01 | Release checklist and repeatable cadence recorded | docs gate | delta-anchored grep chain | ❌ W0 | ⬜ pending |
+| 46-02-T1 | 02 | 2 | REL-02 | T-46-02 | `verify_release.py` inventory, checksums, digest equality, version mapping | unit | `python3 -I scripts/verify_release.py --self-test` | ❌ W0 | ⬜ pending |
+| 46-02-T2 | 02 | 2 | REL-01, REL-02 | T-46-02 | Docs gate, notes digest and CMake install-layout check | unit | `python3 -I scripts/verify_release.py --docs-only` | ❌ W0 | ⬜ pending |
+| 46-02-T3 | 02 | 2 | REL-02, REL-03 | T-46-02 | `audit_public_history.py` read-only all-refs audit with public/local split and self-test | unit | `python3 -I scripts/audit_public_history.py --self-test` | ❌ W0 | ⬜ pending |
+| 46-03-T1 | 03 | 3 | REL-02, REL-03 | T-46-03 | `release.sh --check` builds the pinned artifact, assembles the tarball, verifies and audits | integration | `scripts/release.sh --check` | ❌ W0 | ⬜ pending |
+| 46-03-T2 | 03 | 3 | REL-03 | T-46-03 | Publish gate refuses dirty tree/tag/missing-or-failed audit/failed check; dry-run prints commands | integration | `scripts/release.sh --publish --dry-run` (fixtures) | ❌ W0 | ⬜ pending |
+| 46-04-T1 | 04 | 4 | REL-02 | T-46-04 | Sanitize all ten HEAD files; verified backup bundle outside the repo | integration | `git grep -nF "$HOME/" HEAD -- .` is empty | ❌ W0 | ⬜ pending |
+| 46-04-T2 | 04 | 4 | REL-02, REL-03 | T-46-04 | Owner-authorized scrub of `main`, re-audit to zero findings, origin preserved, publish gate proven | integration | `python3 -I scripts/audit_public_history.py --repo .` exits 0 | ❌ W0 | ⬜ pending |
+| 46-04-T3 | 04 | 4 | REL-01 | T-46-05 | Owner Deck gate records pass/fail with date, tarball digest and RetroArch version | manual + docs | checklist grep | ❌ W0 | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
