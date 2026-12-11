@@ -5,15 +5,15 @@ milestone_name: Libretro core and first public release
 current_phase: 43
 current_phase_name: Input and audio
 current_plan: 3
-status: executing
-stopped_at: Completed 45-02-PLAN.md
-last_updated: "2026-12-11T04:47:32.864Z"
-state_head: 6639956e15d5c4295841d1c9d38b842a73c2be0b
+status: verifying
+stopped_at: Completed 45-03-PLAN.md
+last_updated: "2026-12-11T04:58:18.811Z"
+state_head: 26d7e002e94d3138d77879ff92e02ed5c20d3ca1
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 7
-  completed_plans: 6
+  completed_plans: 7
   percent: 25
 last_activity: 2026-12-11
 last_activity_desc: Phase 44 execution started
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md), [ROADMAP.md](ROADMAP.md), [REQUIREMENTS.md](REQUIR
 Current Plan: 3
 Total Plans in Phase: 3
 Phase: 45 (Input and audio) — EXECUTING
-Status: Ready to execute
+Status: Phase complete — ready for verification
 
 Progress: [███░░░░░░░] 25%
 
@@ -49,15 +49,14 @@ Linux x86_64 libretro core only. The deterministic machine stays untouched; RGB5
 - **Phase 44 shipped:** committed `demo.vsimg` (9,024 B, SHA-256 `0fad450b…`) with a CMake pin; profile-5 load, 269,312-tick chunked advance with per-chunk FIFO drain/discard, RGB565 conversion, one callback per run, reset reload, guest-fault keep-last. Verified 11/11; 9 Info review findings open (non-blocking).
 
 ## Session Continuity
-**Last session:** 2026-12-11T04:47:32.690Z
-**Stopped at:** Completed 45-02-PLAN.md
+**Last session:** 2026-12-11T04:58:18.670Z
+**Stopped at:** Completed 45-03-PLAN.md
 **Resume file:** None
 
 ## Deferred Verification
 | Phase | State | Resume |
 |-------|-------|--------|
 | 43 | verification_deferred_human | /gsd-verify-work 43 |
-
 Deferred item: load the built core in a real RetroArch or Steam Deck; expect "VirtuaSaturn (direct-load)" and a black 320x224 frame. Owner deferred 2026-12-11; Phase 46's packaged release check re-covers it.
 
 ## Deferred Items
@@ -69,7 +68,7 @@ Deferred item: load the built core in a real RetroArch or Steam Deck; expect "Vi
 None.
 
 ## Performance Metrics
-Phase 43: P01 ~20 min/9 files, P02 ~5 min/7 files. Phase 44: P01 7 min/2 tasks/5 files; P02 10 min/3 tasks/2 files. Phase 45: P01 13 min/3 tasks/2 files; P02 19 min/2 tasks/4 files.
+Phase 43: P01 ~20 min/9 files, P02 ~5 min/7 files. Phase 44: P01 7 min/2 tasks/5 files; P02 10 min/3 tasks/2 files. Phase 45: P01 13 min/3 tasks/2 files; P02 19 min/2 tasks/4 files; P03 7 min/3 tasks/6 files.
 
 ## Decisions
 - [v1.9]: 4 phases, 43-46; libretro core over a separate SDL/ES-DE host; profile 5 first; RGB565; `526 * fps` audio; `.vsimg` only; no fake save states/memory/cheats; Apache-2.0 with MIT `libretro.h`; first `v0.1.0` release at milestone close. [Phase 43]: 43-01 vendored MIT `libretro.h` (commit `ae22debd...`, SHA-256 recorded); optional `VS_ENABLE_LIBRETRO` shared target OFF by default with `-fvisibility=hidden` and a Linux version script; all 25 `retro_*` exports; RGB565/320x224/59.83fps/526*fps; bounded `.vsimg` admission and two black frames proven by the pinned Docker dlopen smoke test. 43-02 added the `.info` (Apache-2.0, `vsimg` only, `need_fullpath=false`, no save states/cheats/memory descriptors), the MIT notice and pinned Debian provenance; the pinned Docker build is byte-reproducible across two clean trees, the artifact gate proves 25 exports/no `vs_*`/unversioned SONAME/libc-only, and `scripts/check.py` plus the 62-test macOS gate are unchanged.
@@ -77,3 +76,4 @@ Phase 43: P01 ~20 min/9 files, P02 ~5 min/7 files. Phase 44: P01 7 min/2 tasks/5
 - [Phase 44]: 44-02: proved reset reload, no-new-composition duplication, one-shot guest-fault survival, the exact 269,312-tick/66-call pacing and the 32-undrained-chunk FIFO refusal; documented Phase 44 behavior and honest limits.
 - [Phase 45]: 45-01: input maps the 13 Saturn bits (Saturn A = RetroPad B), polls once and queries 13 ids per run, schedules one event at the machine's current total_ticks; audio drains per chunk into a 526-frame buffer and submits once via batch with per-sample/discard fallback; the smoke uses a bounded wait-until-record predicate because the demo first publishes in its second 269,312-tick run.
 - [Phase 45]: 45-02: committed the 16-frame WAV reference (33,708 B, SHA-256 fc8a67f5...) with a CMake digest gate; the core's per-run sequence reproduces its 33,664-byte PCM chunk bit-exactly and the 44.1 kHz header is a playback label (no resampling).
+- [Phase 45]: 45-03: the smoke holds the runtime capability refusals to the committed `.info` line for line (serialize 0/false with an unchanged buffer, memory NULL/0 for all ids, no-op cheats), then still submits 526 frames; a self-tested no-wall-clock scan is registered as a 15 s CTest and the Docker build runs it beside the smoke; docs and `.info` carry the Phase 45 behavior and honest limits with every flag unchanged.

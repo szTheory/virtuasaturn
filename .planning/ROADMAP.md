@@ -80,7 +80,7 @@ v1.8 is paused, not closed. Phases 38-39 are complete and verified; Phase 40 (pe
   3. Each `retro_run` drains the FIFO after every at-most-4,096-tick advance and submits exactly 526 S16 stereo frames through `retro_audio_sample_batch`, while `retro_get_system_av_info` declares `526 * fps` (about 31,470.58 Hz at 59.83 fps).
   4. A 60-second run has no underrun or A/V desync, and the submitted audio matches the existing WAV reference bit-exactly (the WAV's 44.1 kHz header is a playback label over the synthetic cadence, not a resample target).
   5. `retro_serialize_size` returns 0, serialize/unserialize return false, memory data/size return NULL/0, and cheat calls are no-ops; save states, rewind, run-ahead and netplay are declared unavailable rather than faked.
-**Plans:** 2/3 plans executed
+**Plans:** 3/3 plans executed
 
 Plans:
 **Wave 1**
@@ -90,7 +90,7 @@ Plans:
 - [x] 45-02-PLAN.md — Pinned 16-frame WAV reference and 60-second soak
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 45-03-PLAN.md — Capability honesty, no-wall-clock scan and Phase 45 docs
+- [x] 45-03-PLAN.md — Capability honesty, no-wall-clock scan and Phase 45 docs
 
 ### Phase 46: Packaging and release truth
 
@@ -127,7 +127,7 @@ Plans:
 |-------|----------------|--------|-----------|
 | 43. Libretro API and build skeleton | 2/2 | In Progress | - |
 | 44. Content and video | 2/2 | Complete    | 2026-12-10 |
-| 45. Input and audio | 2/3 | In Progress | - |
+| 45. Input and audio | 3/3 | In Progress | - |
 | 46. Packaging and release truth | 0/TBD | Not started | - |
 
 **Coverage:** v1.9 — 11/11 requirements mapped to phases, 0 unmapped.
