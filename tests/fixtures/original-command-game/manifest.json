@@ -118,9 +118,9 @@
     ],
     "stack_bytes": 65536,
     "image_identity": {
-      "program_bin_bytes": 0,
-      "program_bin_sha256": "pending",
-      "program_elf_sha256": "pending"
+      "program_bin_bytes": 5320,
+      "program_bin_sha256": "c0aacb24a5bbb1e30f4d4bae2a8affcf72a6cd5c8237487f792cfe3f3a802d17",
+      "program_elf_sha256": "e7299801832a1a11384932910951cad15707ae6841a1f03801c465fd76095825"
     }
   },
   "command_tuple": {
