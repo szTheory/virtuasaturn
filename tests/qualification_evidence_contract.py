@@ -48,7 +48,7 @@ LOCK_GROUPS={
         "original_game_contract","appkit_background_smoke","qualification_evidence_contract",
         "installed_audio_contract","profile6_runner_contract","profile6_guest_proof",
         "profile6_interrupt_guest","profile6_mutant_contract","tile_mutant_contract",
-        "indexed_mutant_contract",
+        "indexed_mutant_contract","command_mutant_contract",
         "determinism_replay","headless_frame_artifact")),
     "vs_sh2_tracer":frozenset(("direct_load_assembled","sh2_tracer_fixture_contract","headless_tracer_record")),
     "vs_appkit_process":frozenset(("installed_consumer","appkit_audio_smoke")),
@@ -870,12 +870,12 @@ class HeadlessGate(unittest.TestCase):
         return str(caught.exception)
 
     def test_invariants_on_the_real_sets(self):
-        self.assertEqual(len(HEADLESS),64)
+        self.assertEqual(len(HEADLESS),65)
         self.assertTrue({"sanitizer_halt_contract","appkit_audio_runner_self_test","profile6_runner_contract",
                          "profile6_guest_proof","scu_raster_contract","profile6_interrupt_guest",
                          "profile6_mutant_contract","command_profile_contract",
                          "indexed_mutant_contract","original_command_game_contract",
-                         "command_oracle_self_check"}<=HEADLESS)
+                         "command_oracle_self_check","command_mutant_contract"}<=HEADLESS)
         self.assertTrue(HEADLESS.isdisjoint(NATIVE))
         self.assertEqual(set(HEADLESS)|set(NATIVE),set(REQUIRED))
         check_selection_sets(REQUIRED,HEADLESS,NATIVE)

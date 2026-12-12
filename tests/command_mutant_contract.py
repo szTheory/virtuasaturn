@@ -53,7 +53,23 @@ COPY_HEADERS = (
 )
 
 # (name, file, old literal, new literal, expected occurrences, owning TAP case)
+#
+# One row per named profile-9 rule (38-GATE.md rows 1-17). Each row changes
+# exactly one literal with an exact occurrence count, and the owning TAP case
+# must fail. Gate rows 18-19 (8bpp, call/return) are out of profile 9 and are not
+# mutated; row 19's refusal is falsified by jp_admission.
 MUTANTS = (
+    # Row 6/19: JP admission admits only 0/1/4/5; admitting JP=6 (jump call) lets
+    # a refused record draw and reach the END instead of faulting.
+    (
+        "jp_admission",
+        "src/core.c",
+        "!(jp==0U||jp==1U||jp==4U||jp==5U)",
+        "!(jp==0U||jp==1U||jp==4U||jp==5U||jp==6U)",
+        1,
+        "jp_call_rejected",
+    ),
+    # Row 7: jump next advances +0x20 and ignores CMDLINK.
     (
         "jump_next_step",
         "src/core.c",
@@ -61,6 +77,169 @@ MUTANTS = (
         "next=w->command_address+16U;",
         1,
         "jump_next_ignores_link",
+    ),
+    # Row 12: CMDLINK is a VRAM address divided by 8.
+    (
+        "cmdlink_divisor",
+        "src/core.c",
+        "(uint32_t)c[1]*8U",
+        "(uint32_t)c[1]*4U",
+        1,
+        "jump_assign",
+    ),
+    # Row 12: the command table is 0x20-aligned; a stricter 0x3F mask wrongly
+    # rejects the valid 32-aligned 0x05c00020 target.
+    (
+        "alignment_mask",
+        "src/core.c",
+        "(target&UINT32_C(0x1F))!=0U",
+        "(target&UINT32_C(0x3F))!=0U",
+        1,
+        "invalid_link_strict_alignment",
+    ),
+    # Rows 13/14: a sequential advance from 0x7FFE0 lands at 0x80000 and faults;
+    # a smaller bound wrongly faults the valid 0x7FFE0 record.
+    (
+        "sequential_overflow_bound",
+        "src/core.c",
+        "(next-UINT32_C(0x05C00000))>UINT32_C(0x7FFE0)",
+        "(next-UINT32_C(0x05C00000))>UINT32_C(0x7FFC0)",
+        1,
+        "sequential_overflow",
+    ),
+    # Rows 9/10: skip-next and skip-assign never draw; letting JP=5 draw breaks
+    # skip-assign.
+    (
+        "skip_modes_draw",
+        "src/core.c",
+        "if (jp==4U||jp==5U)",
+        "if (jp==4U)",
+        1,
+        "skip_assign",
+    ),
+    # Rows 6/13: END exactness requires a zero payload at every word, not only
+    # CMDLINK at i=1.
+    (
+        "end_payload_exactness",
+        "src/core.c",
+        "if (c[i]) goto command_fault;",
+        "if (c[i] && i==1) goto command_fault;",
+        1,
+        "end_payload_after_link_rejected",
+    ),
+    # Row 15: the 4096-word fetched-word cap is the sole enforced list bound.
+    (
+        "fetch_word_cap",
+        "include/virtuasaturn/core.h",
+        "VS_GRAPHICS_COMMAND_WORDS_PER_LIST UINT64_C(4096)",
+        "VS_GRAPHICS_COMMAND_WORDS_PER_LIST UINT64_C(8192)",
+        1,
+        "list_exhausted",
+    ),
+    # Row 1: SPTYPE 0 reads PR1-PR0 from bits 15-14, not 14-13.
+    (
+        "sptype0_pr_bits",
+        "src/core.c",
+        "((uint32_t)sprite >> 14U) & UINT32_C(0x3)",
+        "((uint32_t)sprite >> 13U) & UINT32_C(0x3)",
+        1,
+        "priority_type0_narrow_bits",
+    ),
+    # Row 2: SPTYPE 1 reads PR2-PR0 from bits 15-13, not 15-14.
+    (
+        "sptype1_pr_bits",
+        "src/core.c",
+        "((uint32_t)sprite >> 13U) & UINT32_C(0x7)",
+        "((uint32_t)sprite >> 14U) & UINT32_C(0x7)",
+        1,
+        "priority_type1_same_word_differs",
+    ),
+    # Row 5: PR2-PR0 select registers 0-7 at 0x0f0 + (pr>>1)*2.
+    (
+        "pr_index_register",
+        "src/core.c",
+        "0x0f0U + (size_t)(pr >> 1U) * 2U",
+        "(pr >> 2U)",
+        1,
+        "priority_prisd_high",
+    ),
+    # Rows 4/5: an odd PR index reads the high 3-bit field (shift 8).
+    (
+        "pr_field_shift",
+        "src/core.c",
+        "(pr & 1U) ? 8U : 0U",
+        "(pr & 1U) ? 0U : 8U",
+        1,
+        "priority_prisc_high",
+    ),
+    # Row 3: only SPTYPE 0 and 1 are admitted; admitting types 2-7 breaks the
+    # refusal at the FBCR=3 trigger.
+    (
+        "sptype_admission",
+        "src/core.c",
+        "spctl <= UINT16_C(0x0001)",
+        "spctl <= UINT16_C(0x0007)",
+        1,
+        "sptype_fault",
+    ),
+    # Row 16: the larger priority wins; a strict > loses the sprite tie.
+    (
+        "priority_larger_wins",
+        "src/vdp2.c",
+        "return sprite_field >= nbg0_field;",
+        "return sprite_field > nbg0_field;",
+        1,
+        "priority_tie_sprite",
+    ),
+    # Row 16: sprite priority 0 is transparent even when the sprite is opaque.
+    (
+        "sprite_priority_zero",
+        "src/vdp2.c",
+        "sprite_opaque != 0 && sprite_field != 0U",
+        "sprite_opaque != 0",
+        1,
+        "priority_zero_tie_transparent",
+    ),
+    # Row 16: NBG0 priority 0 is transparent; dropping the field test publishes
+    # the tile.
+    (
+        "nbg0_priority_zero",
+        "src/core.c",
+        "else if (nbg0_raw_opaque && nbg0_priority != 0U) {",
+        "else if (nbg0_raw_opaque) {",
+        1,
+        "priority_zero_tie_transparent",
+    ),
+    # Row 17: CMDCOLR carries no priority; the profile-9 mask still refuses CC
+    # bits 12-11 and low bits 3-0.
+    (
+        "cmdcolr_mask",
+        "src/core.c",
+        "(c[3] & UINT16_C(0x180F)) != 0",
+        "(c[3] & UINT16_C(0x100F)) != 0",
+        1,
+        "cmdcolr_reserved_refused",
+    ),
+)
+
+# Provably equivalent mutants are excluded from the kill count, never silently
+# counted as passes. Both are upper bounds subsumed by an earlier check.
+EQUIVALENT_MUTANTS = (
+    (
+        "jump_assign_target_bound",
+        "src/core.c",
+        "target>UINT32_C(0x7FFE0)",
+        "Subsumed by the 0x20 alignment check for a 16-bit CMDLINK: the largest "
+        "aligned representable target is 0x7FFE0, so any target above it is also "
+        "misaligned. A changed bound cannot be isolated by a 16-bit CMDLINK value.",
+    ),
+    (
+        "fetch_site_bound",
+        "src/core.c",
+        "offset > UINT32_C(0x7FFE0)",
+        "The fetch-site guard is reached only after decode-time validation, so "
+        "the jump-assign and sequential-advance checks always admit a target "
+        "below 0x7FFE0 first. A changed fetch-site bound is unreachable.",
     ),
 )
 
@@ -246,9 +425,11 @@ def main() -> int:
                 if not owning_case_failed(stdout, stderr, owning):
                     raise ContractFailure(name + ":wrong_assertion")
 
-        if len(MUTANTS) != 1:
+        if len(MUTANTS) != 17 or len(EQUIVALENT_MUTANTS) != 2:
             raise ContractFailure("mutant_count")
-        print("command_mutant_contract: PASS baseline, 1 mutant and compile-failure control")
+        print("command_mutant_contract: PASS baseline, 17 mutants and compile-failure control")
+        print("command_mutant_contract: 2 equivalent mutants excluded: " +
+              ", ".join(name for name, _, _, _ in EQUIVALENT_MUTANTS))
         return 0
     except (ContractFailure, OSError, UnicodeError, ValueError) as error:
         code = str(error) if isinstance(error, ContractFailure) else type(error).__name__

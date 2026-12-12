@@ -277,6 +277,25 @@ static int check_priority_type0_extraction(void)
     return 1;
 }
 
+/* SPTYPE 0 reads only PR1-PR0 from bits 15-14 and ignores bit 13. CMDCOLR
+ * 0x8010 builds the surface word 0x8011, whose bits 15-14 are 2 and bits 14-13
+ * are 0, so a >>13 extraction would read PRISA low (0, transparent) and publish
+ * 0x03E0; the correct extraction reads PRISB low (3) and wins. */
+static int check_priority_type0_narrow_bits(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t cmdcolr[1] = {0x8010};
+    static const uint16_t x[1] = {0};
+    static const uint16_t y[1] = {0};
+    vs_video_frame_info info;
+
+    CHECK(run_priority_scene(0x0000, 1, 0, 0x0003, 0, 0, 1, cmdcolr, x, y,
+                             pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* PR index 2 -> PRISB low 3 wins */
+    return 1;
+}
+
 /* SPTYPE 1 reads PR2-PR0 from bits 15-13: the same CMDCOLR 0xE010 selects PR
  * index 7 (PRISD high field 0, transparent). A wrong type-0 extraction would
  * select PR index 3 and publish the sprite instead. */
@@ -822,6 +841,24 @@ static int check_invalid_link(void)
     CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
 }
 
+/* A valid 32-byte-aligned jump-assign target (0x05c00020) is admitted. A
+ * stricter-than-0x1F alignment mask (0x3F) would wrongly reject it with
+ * LINK_TARGET, so this case isolates the 0x20 alignment rule from the fetch-site
+ * guard that repeats the 0x1F mask. */
+static int check_invalid_link_strict_alignment(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;vs_graphics_work_info w;
+    gp=0;
+    sprite9(0,0x1000,0x0004,0x40,0x0101);   /* jump assign -> 0x05c00020, 32-aligned */
+    put(0x05c00020,0x8000,1);               /* END at the link target */
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_graphics_work_get(m,&w)==VS_OK && w.command_records==2 && w.edsr==2);
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
 /* The largest valid 32-byte-aligned target (0x7FFE0) is admitted and its
  * 16-word record fetch fits inside vdp1_vram. */
 static int check_max_target(void)
@@ -939,12 +976,44 @@ static int check_end_payload_rejected(void)
     CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
 }
 
+/* END exactness covers the whole payload: a nonzero word at i>=2 (not only
+ * CMDLINK at i=1) is a command fault. sprite9 places the source at i=4 and the
+ * size at i=5 with a zero CMDLINK, so a check restricted to i==1 would let this
+ * END terminate normally. */
+static int check_end_payload_after_link_rejected(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;
+    gp=0;
+    sprite9(0,0x8000,0x0000,0x40,0x0101);   /* END with payload at i=4/5, not CMDLINK */
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_COMMAND);
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
 /* A skip record validates only CMDCTRL; a nonzero low CMD (0x4001) faults. */
 static int check_skip_cmd_rejected(void)
 {
     vs_instance *m=NULL;vs_advance_result r;
     gp=0;
     sprite9(0,0x4001,0x0000,0x40,0x0101);
+    put(0x05d00004,1,1);op(0x001b);
+    CHECK(launch(&m) && drain(m,4096,&r));
+    CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_COMMAND);
+    CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
+/* Jump-call (JP=6) is out of profile 9 (38-GATE row 19) and is refused at decode
+ * with GRAPHICS_COMMAND. An admission set widened to include JP=6 would draw the
+ * record and reach the END at +0x20 instead of faulting. */
+static int check_jp_call_rejected(void)
+{
+    vs_instance *m=NULL;vs_advance_result r;
+    gp=0;
+    sprite9(0,0x6000,0x0000,0x40,0x0101);   /* JP=6 jump call, out of profile 9 */
+    put(0x05c00020,0x8000,1);               /* END at +0x20 */
     put(0x05d00004,1,1);op(0x001b);
     CHECK(launch(&m) && drain(m,4096,&r));
     CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
@@ -1051,6 +1120,7 @@ int main(void)
         {"preservation_digest", check_preservation_digest},
         {"jump_assign", check_jump_assign},
         {"invalid_link", check_invalid_link},
+        {"invalid_link_strict_alignment", check_invalid_link_strict_alignment},
         {"max_target", check_max_target},
         {"sequential_overflow", check_sequential_overflow},
         {"skip_next", check_skip_next},
@@ -1058,7 +1128,9 @@ int main(void)
         {"jump_next_ignores_link", check_jump_next_ignores_link},
         {"end_jp_rejected", check_end_jp_rejected},
         {"end_payload_rejected", check_end_payload_rejected},
+        {"end_payload_after_link_rejected", check_end_payload_after_link_rejected},
         {"skip_cmd_rejected", check_skip_cmd_rejected},
+        {"jp_call_rejected", check_jp_call_rejected},
         {"profile8_preservation", check_profile8_preservation},
         {"list_exhausted", check_list_exhausted},
         {"non_fetch_cap", check_non_fetch_cap},
@@ -1074,6 +1146,7 @@ int main(void)
         {"priority_prisd_low", check_priority_prisd_low},
         {"priority_prisd_high", check_priority_prisd_high},
         {"priority_type0_extraction", check_priority_type0_extraction},
+        {"priority_type0_narrow_bits", check_priority_type0_narrow_bits},
         {"priority_type1_same_word_differs", check_priority_type1_same_word_differs},
         {"sptype_fault", check_sptype_fault},
         {"prisa_prisd_admission", check_prisa_prisd_admission},

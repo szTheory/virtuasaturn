@@ -1038,6 +1038,23 @@ if(BUILD_TESTING)
     set_tests_properties(indexed_mutant_contract PROPERTIES TIMEOUT 65
         RESOURCE_LOCK vs_build_tree)
 
+    # Phase 48 registered profile-9 command copy-tree mutation harness (Plan 48-03): the command
+    # profile contract links the library sources, so the harness copies the contract, the six
+    # sources, the private headers and include/ into a scratch tree, applies one literal per named
+    # 38-GATE row 1-17 rule, and requires the owning TAP case to fail. TIMEOUT 55 s is 3x the
+    # measured slowest full ladder (plain 8.64 s, sanitized 16.92 s); no existing bound changes.
+    set(VS_COMMAND_MUTANT_SANITIZER_ARGUMENT "")
+    if(VS_ENABLE_SANITIZERS)
+        set(VS_COMMAND_MUTANT_SANITIZER_ARGUMENT --sanitize)
+    endif()
+    add_test(NAME command_mutant_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/command_mutant_contract.py"
+        --work-dir ${CMAKE_CURRENT_BINARY_DIR}
+        --compiler /usr/bin/cc
+        ${VS_COMMAND_MUTANT_SANITIZER_ARGUMENT})
+    set_tests_properties(command_mutant_contract PROPERTIES TIMEOUT 55
+        RESOURCE_LOCK vs_build_tree)
+
     # Phase 32 determinism floor: the tile, audio and interrupt public contracts
     # each run twice in fresh processes; raw stdout and the four digests must
     # match and a one-byte mutation twin must be rejected. Registered with no
