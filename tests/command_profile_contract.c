@@ -241,6 +241,25 @@ static int check_priority_zero_transparent(void)
     return 1;
 }
 
+/* Both layers at priority 0: the sprite is transparent and NBG0 at priority 0
+ * is not published, so the frame is black. Catches a missing priority-0
+ * transparency clause: without it the equal-priority tie gives the sprite and
+ * this frame publishes 0x7C1F instead of 0x0000. */
+static int check_priority_zero_tie_transparent(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t cmdcolr[1] = {0x0010};
+    static const uint16_t x[1] = {0};
+    static const uint16_t y[1] = {0};
+    vs_video_frame_info info;
+
+    CHECK(run_priority_scene(0x0001, 0, 0, 0, 0, 0, 1, cmdcolr, x, y,
+                             pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x0000)); /* both priority 0: black */
+    return 1;
+}
+
 /* SPTYPE 0 reads PR1-PR0 from bits 15-14 and ignores bit 13: CMDCOLR 0xE010
  * selects PR index 3 (PRISB high field 3), not index 7. */
 static int check_priority_type0_extraction(void)
@@ -273,6 +292,96 @@ static int check_priority_type1_same_word_differs(void)
                              pixels, &info));
     CHECK(info.frame_id == 1U);
     CHECK(frame_word(pixels, 0U, 0U, 0x03E0)); /* PR index 7 is transparent */
+    return 1;
+}
+
+/* PR index 0 reads the PRISA LOW field. Target low = 3, sibling high = 1,
+ * PRINA = 2: reading the right field wins, reading PRISA high (1) loses.
+ * Catches a mapping that routes index 0 to the high half. */
+static int check_priority_prisa_low(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t cmdcolr[1] = {0x0010};
+    static const uint16_t x[1] = {0};
+    static const uint16_t y[1] = {0};
+    vs_video_frame_info info;
+
+    CHECK(run_priority_scene(0x0001, 2, 0x0103, 0, 0, 0, 1, cmdcolr, x, y,
+                             pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* PRISA low field 3 wins */
+    return 1;
+}
+
+/* PR index 4 reads the PRISC LOW field. Target low = 3, sibling high = 1,
+ * PRINA = 2. PRISC was never selected before this case. Catches a mapping that
+ * routes index 4 to PRISB or to the high half. */
+static int check_priority_prisc_low(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t cmdcolr[1] = {0x8010};
+    static const uint16_t x[1] = {0};
+    static const uint16_t y[1] = {0};
+    vs_video_frame_info info;
+
+    CHECK(run_priority_scene(0x0001, 2, 0, 0, 0x0103, 0, 1, cmdcolr, x, y,
+                             pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* PRISC low field 3 wins */
+    return 1;
+}
+
+/* PR index 5 reads the PRISC HIGH field. Target high = 3, sibling low = 1,
+ * PRINA = 2. Catches a mapping that routes index 5 to the low half or PRISD. */
+static int check_priority_prisc_high(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t cmdcolr[1] = {0xA010};
+    static const uint16_t x[1] = {0};
+    static const uint16_t y[1] = {0};
+    vs_video_frame_info info;
+
+    CHECK(run_priority_scene(0x0001, 2, 0, 0, 0x0301, 0, 1, cmdcolr, x, y,
+                             pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* PRISC high field 3 wins */
+    return 1;
+}
+
+/* PR index 6 reads the PRISD LOW field. Target low = 3, sibling high = 1,
+ * PRINA = 2. PRISD low was never selected before this case. Catches a mapping
+ * that routes index 6 to PRISC. */
+static int check_priority_prisd_low(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t cmdcolr[1] = {0xC010};
+    static const uint16_t x[1] = {0};
+    static const uint16_t y[1] = {0};
+    vs_video_frame_info info;
+
+    CHECK(run_priority_scene(0x0001, 2, 0, 0, 0, 0x0103, 1, cmdcolr, x, y,
+                             pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* PRISD low field 3 wins */
+    return 1;
+}
+
+/* PR index 7 reads the PRISD HIGH field, distinct from PRISC. Target high = 3,
+ * sibling low = 1, PRISC low = 1, PRINA = 2. Previously index 7 was asserted
+ * only with PRISD = 0, so a mapping that read PRISC would also pass. Catches
+ * that swap now. */
+static int check_priority_prisd_high(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    static const uint16_t cmdcolr[1] = {0xE010};
+    static const uint16_t x[1] = {0};
+    static const uint16_t y[1] = {0};
+    vs_video_frame_info info;
+
+    CHECK(run_priority_scene(0x0001, 2, 0, 0, 0x0001, 0x0301, 1, cmdcolr, x, y,
+                             pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* PRISD high field 3 wins */
     return 1;
 }
 
@@ -958,6 +1067,12 @@ int main(void)
         {"priority_above_below_same_frame", check_priority_above_below_same_frame},
         {"priority_tie_sprite", check_priority_tie_sprite},
         {"priority_zero_transparent", check_priority_zero_transparent},
+        {"priority_zero_tie_transparent", check_priority_zero_tie_transparent},
+        {"priority_prisa_low", check_priority_prisa_low},
+        {"priority_prisc_low", check_priority_prisc_low},
+        {"priority_prisc_high", check_priority_prisc_high},
+        {"priority_prisd_low", check_priority_prisd_low},
+        {"priority_prisd_high", check_priority_prisd_high},
         {"priority_type0_extraction", check_priority_type0_extraction},
         {"priority_type1_same_word_differs", check_priority_type1_same_word_differs},
         {"sptype_fault", check_sptype_fault},

@@ -477,7 +477,7 @@ priority 0 as transparent.
 | 1 | 1 (`0x2000`) | 2 | sprite below | NBG0 priority wins |
 | 1 | 2 (`0x4000`) | 2 | sprite above | tie gives the sprite |
 | 1 | 0 (`0x0000`) | 1 | NBG0 shows | priority 0 is transparent |
-| 0 | 3 (`0x6000`) | 1 | sprite above | type 0 reads bits 15-14 |
+| 0 | 3 (`0xE010`) | 1 | sprite above | type 0 reads bits 15-14 (bit 13 ignored) |
 
 The frames are executable in `command_profile_contract`.
 
