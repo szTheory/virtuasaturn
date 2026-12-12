@@ -19,12 +19,14 @@ fails the gate.
 every negative control: a missing member, a corrupted member, a wrong `.so`
 digest, a missing limit line in each document, a stale `.info` version, a stale
 source version, a malformed tag name, a missing tag, a lightweight tag where an
-annotated tag is required, a notes placeholder, a malformed notes digest, a
+annotated tag is required, a notes placeholder, a malformed notes digest, an
+absolute, `..`, symlink, hardlink, directory, device or duplicate member, a
 missing install-layout file and an install-layout drift.
 """
 import argparse
 import gzip
 import hashlib
+import io
 from pathlib import Path
 import subprocess
 import sys
@@ -82,21 +84,25 @@ def sha256(data):
 
 
 def read_members(path):
-    """Validate the archive and return {member name: bytes}.
+    """Validate every member name and type, then read the archive.
 
-    Absolute names, `..` components, links, devices and directories are all
-    refused before any member is read.
+    Pass 1 refuses an absolute name, a `..` component and every non-regular
+    member (links, devices, directories) before any member content is read.
+    Pass 2 reads only after every name and type has passed.
     """
     with tarfile.open(path, "r:gz") as archive:
         members = archive.getmembers()
-        names = [member.name for member in members]
-        require(len(names) == len(set(names)), "inventory_duplicate")
-        require(set(names) == set(MEMBERS), "inventory_mismatch")
-        contents = {}
+        # Pass 1: refuse an unsafe name or non-regular member before any read.
         for member in members:
             require(member.isfile(), "unsafe_member:" + member.name)
             require(not member.name.startswith("/"), "unsafe_member:" + member.name)
             require(".." not in Path(member.name).parts, "unsafe_member:" + member.name)
+        names = [member.name for member in members]
+        require(len(names) == len(set(names)), "inventory_duplicate")
+        require(set(names) == set(MEMBERS), "inventory_mismatch")
+        # Pass 2: read only after every name and type has passed.
+        contents = {}
+        for member in members:
             handle = archive.extractfile(member)
             require(handle is not None, "member_unreadable:" + member.name)
             contents[member.name] = handle.read()
@@ -318,6 +324,41 @@ def write_tarball(path, members):
                             archive.addfile(info, handle)
 
 
+def crafted_entries(members):
+    """Explicit regular TarInfo entries for every tarball member present."""
+    return [{"name": name, "kind": tarfile.REGTYPE, "data": data}
+            for name, data in members.items() if name in MEMBERS]
+
+
+def write_crafted_tarball(path, entries):
+    """Write a deterministic tar of explicit TarInfo entries.
+
+    Unlike `write_tarball`, this writes each member's type and name verbatim so
+    the self-test can plant symlinks, hardlinks, directories, devices, absolute
+    names, `..` components and duplicate names.
+    """
+    with open(path, "wb") as raw:
+        with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as compressed:
+            with tarfile.open(fileobj=compressed, mode="w") as archive:
+                for entry in entries:
+                    info = tarfile.TarInfo(entry["name"])
+                    info.type = entry.get("kind", tarfile.REGTYPE)
+                    info.mtime = 0
+                    info.uid = 0
+                    info.gid = 0
+                    info.uname = ""
+                    info.gname = ""
+                    if "linkname" in entry:
+                        info.linkname = entry["linkname"]
+                    if info.type == tarfile.REGTYPE:
+                        data = entry.get("data", b"")
+                        info.size = len(data)
+                        archive.addfile(info, io.BytesIO(data))
+                    else:
+                        info.size = 0
+                        archive.addfile(info)
+
+
 def expect_failure(code_prefix, function, *args):
     try:
         function(*args)
@@ -471,6 +512,56 @@ def self_test():
         (partial / "lib" / "libretro" / "virtuasaturn_libretro.so").write_bytes(
             members["virtuasaturn_libretro.so"])
         expect_failure("install_layout_missing:", check_install_layout, partial)
+
+        crafted = root / "crafted"
+        crafted.mkdir()
+
+        absolute = crafted_entries(members)
+        absolute.append({"name": "/etc/passwd", "kind": tarfile.REGTYPE,
+                         "data": b"root\n"})
+        absolute_tar = crafted / "absolute.tar.gz"
+        write_crafted_tarball(absolute_tar, absolute)
+        expect_failure("unsafe_member:/etc/passwd", read_members, absolute_tar)
+
+        dotdot = crafted_entries(members)
+        dotdot.append({"name": "../escape", "kind": tarfile.REGTYPE,
+                       "data": b"escape\n"})
+        dotdot_tar = crafted / "dotdot.tar.gz"
+        write_crafted_tarball(dotdot_tar, dotdot)
+        expect_failure("unsafe_member:../escape", read_members, dotdot_tar)
+
+        def license_as(kind, linkname=None):
+            entries = crafted_entries(members)
+            for entry in entries:
+                if entry["name"] == "LICENSE":
+                    entry["kind"] = kind
+                    entry.pop("data", None)
+                    if linkname is not None:
+                        entry["linkname"] = linkname
+            return entries
+
+        symlink_tar = crafted / "license-symlink.tar.gz"
+        write_crafted_tarball(symlink_tar, license_as(tarfile.SYMTYPE, "NOTICE"))
+        expect_failure("unsafe_member:LICENSE", read_members, symlink_tar)
+
+        hardlink_tar = crafted / "license-hardlink.tar.gz"
+        write_crafted_tarball(hardlink_tar, license_as(tarfile.LNKTYPE, "NOTICE"))
+        expect_failure("unsafe_member:LICENSE", read_members, hardlink_tar)
+
+        directory_tar = crafted / "license-directory.tar.gz"
+        write_crafted_tarball(directory_tar, license_as(tarfile.DIRTYPE))
+        expect_failure("unsafe_member:LICENSE", read_members, directory_tar)
+
+        device_tar = crafted / "license-device.tar.gz"
+        write_crafted_tarball(device_tar, license_as(tarfile.CHRTYPE))
+        expect_failure("unsafe_member:LICENSE", read_members, device_tar)
+
+        duplicate = crafted_entries(members)
+        duplicate.append({"name": "LICENSE", "kind": tarfile.REGTYPE,
+                          "data": b"Apache License 2.0\n"})
+        duplicate_tar = crafted / "duplicate.tar.gz"
+        write_crafted_tarball(duplicate_tar, duplicate)
+        expect_failure("inventory_duplicate", read_members, duplicate_tar)
     print("verify_release: self-test PASS")
 
 
