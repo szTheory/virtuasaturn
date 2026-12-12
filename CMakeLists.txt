@@ -953,6 +953,44 @@ if(BUILD_TESTING)
         --capture-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/original-indexed-game-oracle")
     set_tests_properties(indexed_oracle_self_check PROPERTIES TIMEOUT 30)
 
+    # Phase 48 original profile-9 command-list/priority guest. The public-API
+    # contract and the regenerated fixture live under one build directory; the
+    # builder assembles the guest twice, runs the contract and publishes
+    # build-evidence.json. No committed binary.
+    add_executable(original_command_game_contract tests/original_command_game_contract.c)
+    target_link_libraries(original_command_game_contract PRIVATE virtuasaturn)
+    set(ORIGINAL_COMMAND_GAME_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/original-command-game")
+    add_custom_command(
+        OUTPUT "${ORIGINAL_COMMAND_GAME_FIXTURE_DIR}/program.bin"
+               "${ORIGINAL_COMMAND_GAME_FIXTURE_DIR}/build-evidence.json"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"
+            --output-dir "${ORIGINAL_COMMAND_GAME_FIXTURE_DIR}" --verify-original-command-game
+            --contract $<TARGET_FILE:original_command_game_contract>
+            --host-cc ${CMAKE_C_COMPILER}
+        DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/sh2_admission.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-command-game/program.s"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-command-game/manifest.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-command-game/expected.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/workram-h.ld"
+            ${SH2_TRACER_TOOL_DEPENDENCIES}
+        VERBATIM)
+    add_custom_target(original_command_game_fixture DEPENDS
+        "${ORIGINAL_COMMAND_GAME_FIXTURE_DIR}/program.bin"
+        "${ORIGINAL_COMMAND_GAME_FIXTURE_DIR}/build-evidence.json")
+    add_dependencies(original_command_game_fixture original_command_game_contract)
+    add_dependencies(virtuasaturn-headless original_command_game_fixture)
+
+    add_test(NAME original_command_game_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/original_command_game_runner.py"
+        --runner $<TARGET_FILE:original_command_game_contract>
+        --fixture "${ORIGINAL_COMMAND_GAME_FIXTURE_DIR}/program.bin"
+        --manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-command-game/manifest.json"
+        --admission "${ORIGINAL_COMMAND_GAME_FIXTURE_DIR}/build-evidence.json"
+        --capture-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/original-command-game")
+    set_tests_properties(original_command_game_contract PROPERTIES TIMEOUT 30)
+
     # Copy-tree tile mutation harness (QUAL-02, Phase 31): tile_plane_contract.c links the library
     # sources, so the harness copies the contract and the six sources into a scratch tree, patches the
     # copy, and requires the owning TAP case to fail. TIMEOUT 90 s is a new test bound finalized from the
