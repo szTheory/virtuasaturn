@@ -8,19 +8,19 @@ the tarball `.so` digest to the pinned build artifact, maps the version across
 the tarball name, the `.info` `display_version` and `src/libretro.c`
 `library_version`, and validates the planned tag name (and, only after tag
 creation, an existing annotated tag). Later flags gate the five documents
-against `release/limits.txt`, the release-notes digest line and a modeled
-install layout. The install-layout gate copies the tarball bytes into the
-expected `${CMAKE_INSTALL_LIBDIR}/libretro` and
-`${CMAKE_INSTALL_DATADIR}/libretro/info` destinations under a caller-supplied
-prefix; it is a destination model, not a run of `cmake --install`, so it cannot
-detect a layout drift in the CMake recipe itself.
+against `release/limits.txt`, the release-notes digest line and a real
+`cmake --install` tree. The install-layout gate asserts the exact
+`lib/libretro/virtuasaturn_libretro.so` and
+`share/libretro/info/virtuasaturn_libretro.info` paths in a tree copied out of
+the build container; it never models destinations, so a drifted CMake recipe
+fails the gate.
 
 `--self-test` builds a throwaway fixture tree and proves the happy path plus
 every negative control: a missing member, a corrupted member, a wrong `.so`
 digest, a missing limit line in each document, a stale `.info` version, a stale
 source version, a malformed tag name, a missing tag, a lightweight tag where an
-annotated tag is required, a notes placeholder, a malformed notes digest and a
-missing install-layout file.
+annotated tag is required, a notes placeholder, a malformed notes digest, a
+missing install-layout file and an install-layout drift.
 """
 import argparse
 import gzip
@@ -241,25 +241,24 @@ def check_notes(path):
             "notes_digest_malformed")
 
 
-def model_install_layout(contents, prefix):
-    """Write the modeled CMake install destinations under a non-/usr prefix.
+def stage_install_tree(contents, prefix):
+    """Write the two expected files at the exact install paths under `prefix`.
 
-    This does not invoke CMake; it proves the verifier can place the tarball
-    bytes at the expected destinations, and `check_install_layout` then reads
-    them back. Writes only under the caller-supplied prefix.
+    The self-test uses this to stage a prefix shaped like a real
+    `cmake --install` tree; the production path never writes the tree, it
+    asserts one copied out of the build container.
     """
     prefix = Path(prefix)
-    lib = prefix / "lib" / "libretro"
-    info = prefix / "share" / "libretro" / "info"
-    lib.mkdir(parents=True, exist_ok=True)
-    info.mkdir(parents=True, exist_ok=True)
-    (lib / "virtuasaturn_libretro.so").write_bytes(contents["virtuasaturn_libretro.so"])
-    (info / "virtuasaturn_libretro.info").write_bytes(
-        contents["virtuasaturn_libretro.info"])
+    core = prefix / "lib" / "libretro" / "virtuasaturn_libretro.so"
+    info = prefix / "share" / "libretro" / "info" / "virtuasaturn_libretro.info"
+    core.parent.mkdir(parents=True, exist_ok=True)
+    info.parent.mkdir(parents=True, exist_ok=True)
+    core.write_bytes(contents["virtuasaturn_libretro.so"])
+    info.write_bytes(contents["virtuasaturn_libretro.info"])
 
 
 def check_install_layout(prefix, contents=None):
-    """Require both installed files in the modeled layout, matching bytes."""
+    """Require the exact two installed paths, matching bytes when given."""
     prefix = Path(prefix)
     core = prefix / "lib" / "libretro" / "virtuasaturn_libretro.so"
     info = prefix / "share" / "libretro" / "info" / "virtuasaturn_libretro.info"
@@ -390,8 +389,15 @@ def self_test():
         check_build_so(contents, build)
 
         prefix = root / "prefix"
-        model_install_layout(contents, prefix)
+        stage_install_tree(contents, prefix)
         check_install_layout(prefix, contents)
+
+        drift = root / "drift-prefix"
+        stage_install_tree(contents, drift)
+        (drift / "lib" / "libretro" / "virtuasaturn_libretro.so").write_bytes(
+            b"\x7fELF drifted core\n")
+        expect_failure("install_layout_drift:", check_install_layout, drift,
+                       contents)
 
         repo = root / "repo"
         fixture_git_repo(repo)
@@ -481,8 +487,9 @@ def main(argv=None):
     parser.add_argument("--docs-root", type=Path, default=ROOT)
     parser.add_argument("--notes", type=Path)
     parser.add_argument("--install-layout", type=Path,
-                        help="model the expected install destinations under this "
-                             "prefix; does not run cmake --install")
+                        help="assert a real `cmake --install` tree under this "
+                             "prefix at the exact two libretro paths; does not "
+                             "model destinations")
     args = parser.parse_args(argv)
     if args.self_test:
         self_test()
@@ -529,11 +536,7 @@ def main(argv=None):
             check_notes(args.notes)
             checks.append("notes")
         if args.install_layout is not None:
-            if contents is None:
-                check_install_layout(args.install_layout)
-            else:
-                model_install_layout(contents, args.install_layout)
-                check_install_layout(args.install_layout, contents)
+            check_install_layout(args.install_layout, contents)
             checks.append("install-layout")
         require(checks, "no_checks")
         print("verify_release: PASS (%s)" % ", ".join(checks))

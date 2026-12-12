@@ -147,6 +147,11 @@ run_check() {
     trap cleanup_container EXIT INT TERM
     docker cp "$CONTAINER:/src/build-libretro/virtuasaturn_libretro.so" \
         "$OUT/virtuasaturn_libretro.so"
+    # Copy the real `cmake --install` tree out of the image before the container
+    # is removed; the verifier asserts it at the exact two libretro paths.
+    rm -rf "$OUT/install"
+    mkdir -p "$OUT/install"
+    docker cp "$CONTAINER:/tmp/vs-install/." "$OUT/install"
     cleanup_container
     trap - EXIT INT TERM
 
@@ -190,11 +195,8 @@ run_check() {
     sed "s/{{TARBALL_SHA256}}/$TARBALL_DIGEST/g" "$NOTES_SOURCE" \
         > "$OUT/RELEASE-NOTES-v${VERSION}.md"
 
-    # The verifier models the expected install destinations from the tarball
-    # contents. It does not run `cmake --install`, so this is a destination
-    # model, not a proof that the CMake recipe installs to these paths.
-    rm -rf "$OUT/install"
-
+    # The verifier asserts the real `cmake --install` tree copied from the image
+    # at the exact two libretro paths; a drifted CMake destination fails here.
     python3 -I "$PROJECT_ROOT/scripts/verify_release.py" \
         --tarball "$OUT/$TARBALL" \
         --build-so "$OUT/virtuasaturn_libretro.so" \

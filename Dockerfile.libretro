@@ -47,6 +47,8 @@ RUN cmake --fresh -S . -B build-libretro \
  && echo 'reproducible build: PASS' \
  && sh scripts/verify_libretro_artifact.sh build-libretro/virtuasaturn_libretro.so \
  && cmake --install build-libretro --prefix /tmp/vs-install \
- && test -n "$(find /tmp/vs-install -name virtuasaturn_libretro.so -print -quit)" \
- && test -n "$(find /tmp/vs-install -name virtuasaturn_libretro.info -print -quit)" \
+ && test -f /tmp/vs-install/lib/libretro/virtuasaturn_libretro.so \
+ && test -f /tmp/vs-install/share/libretro/info/virtuasaturn_libretro.info \
+ && test "$(find /tmp/vs-install -name virtuasaturn_libretro.so | wc -l)" -eq 1 \
+ && test "$(find /tmp/vs-install -name virtuasaturn_libretro.info | wc -l)" -eq 1 \
  && echo 'install layout: PASS'
