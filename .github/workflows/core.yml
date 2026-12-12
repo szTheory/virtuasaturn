@@ -27,8 +27,8 @@ jobs:
         sanitizers: [OFF, ON]
     steps:
       - uses: actions/checkout@v4
-      - name: Install Clang
-        run: sudo apt-get update && sudo apt-get install -y clang
+      - name: Install Clang and CMake
+        run: sudo apt-get update && sudo apt-get install -y clang cmake
       - name: Configure
         run: >
           cmake -G "Unix Makefiles" -S . -B build/core
@@ -52,8 +52,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Install Clang
-        run: sudo apt-get update && sudo apt-get install -y clang
+      - name: Install Clang and CMake
+        run: sudo apt-get update && sudo apt-get install -y clang cmake
       - name: Configure libretro core
         run: >
           cmake -G "Unix Makefiles" -S . -B build/libretro
