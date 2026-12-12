@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "guest_source": "tests/fixtures/original-command-game/program.s",
-  "guest_source_sha256": "8cc842a4831a8e7cfe50540619749d115a27043aadbb1a52ea7fd39c34549c77",
+  "guest_source_sha256": "42b5f677784da1b806ed7ea3b4870141d36f482d6248814467e5dc50c75af577",
   "source_references": {
     "guest_origin": "Original, rights-cleared SH-2 assembly authored for Phase 48; no protected asset and no third-party guest program.",
     "command_control": "38-GATE.md rows 6-13: JP is CMDCTRL bits 14-12; jump next (000) advances +0x20 and ignores CMDLINK; jump assign (001) targets CMDLINK*8; skip-next (100) and skip-assign (101) draw nothing; the record is 32 bytes; END is bit 15 with exactly 0x8000 and a zero payload.",
@@ -43,14 +43,197 @@
       "spctl": "0x0001",
       "prina": "0x0000",
       "prisa": "0x0100",
+      "prisb": "0x0000",
+      "prisc": "0x0000",
+      "prisd": "0x0000",
       "cmdcolr": "0x2010",
       "cmdsrca": "0x0100",
       "cmdsize": "0x0101",
-      "sprite_x": [0, 8, 16],
-      "sprite_codes": [1, 0, 1, 1, 0, 0, 0, 0],
-      "command_flow": ["jump_next", "skip_next", "jump_assign", "skip_assign", "jump_next", "end"],
-      "work": {"command_records": 6, "command_words": 96, "source_reads": 24,
-               "drawing_writes": 9, "edsr": 2}
+      "sprite_x": [
+        0,
+        8,
+        16
+      ],
+      "sprite_codes": [
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "command_flow": [
+        "jump_next",
+        "skip_next",
+        "jump_assign",
+        "skip_assign",
+        "jump_next",
+        "end"
+      ],
+      "work": {
+        "command_records": 6,
+        "command_words": 96,
+        "source_reads": 24,
+        "drawing_writes": 9,
+        "edsr": 2
+      }
+    },
+    "priority_type0": {
+      "spctl": "0x0000",
+      "prina": "0x0001",
+      "prisa": "0x0000",
+      "prisb": "0x0300",
+      "prisc": "0x0000",
+      "prisd": "0x0000",
+      "cmdcolr": "0xE010",
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [
+        0
+      ],
+      "sprite_codes": [
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "work": {
+        "command_records": 2,
+        "command_words": 32,
+        "source_reads": 8,
+        "drawing_writes": 3,
+        "edsr": 3
+      }
+    },
+    "priority_type1": {
+      "spctl": "0x0001",
+      "prina": "0x0001",
+      "prisa": "0x0000",
+      "prisb": "0x0000",
+      "prisc": "0x0000",
+      "prisd": "0x0000",
+      "cmdcolr": "0xE010",
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [
+        0
+      ],
+      "sprite_codes": [
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "work": {
+        "command_records": 2,
+        "command_words": 32,
+        "source_reads": 8,
+        "drawing_writes": 3,
+        "edsr": 3
+      }
+    },
+    "compare_larger": {
+      "spctl": "0x0001",
+      "prina": "0x0001",
+      "prisa": "0x0300",
+      "prisb": "0x0000",
+      "prisc": "0x0000",
+      "prisd": "0x0000",
+      "cmdcolr": "0x2010",
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [
+        0
+      ],
+      "sprite_codes": [
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "work": {
+        "command_records": 2,
+        "command_words": 32,
+        "source_reads": 8,
+        "drawing_writes": 3,
+        "edsr": 3
+      }
+    },
+    "compare_tie": {
+      "spctl": "0x0001",
+      "prina": "0x0002",
+      "prisa": "0x0000",
+      "prisb": "0x0002",
+      "prisc": "0x0000",
+      "prisd": "0x0000",
+      "cmdcolr": "0x4010",
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [
+        0
+      ],
+      "sprite_codes": [
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "work": {
+        "command_records": 2,
+        "command_words": 32,
+        "source_reads": 8,
+        "drawing_writes": 3,
+        "edsr": 3
+      }
+    },
+    "compare_transparent": {
+      "spctl": "0x0001",
+      "prina": "0x0000",
+      "prisa": "0x0000",
+      "prisb": "0x0000",
+      "prisc": "0x0000",
+      "prisd": "0x0000",
+      "cmdcolr": "0x0010",
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [
+        0
+      ],
+      "sprite_codes": [
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "work": {
+        "command_records": 2,
+        "command_words": 32,
+        "source_reads": 8,
+        "drawing_writes": 3,
+        "edsr": 3
+      }
     }
   },
   "layout": {
@@ -60,10 +243,73 @@
     {
       "frame_id": 1,
       "scene": "control",
-      "row0": ["0x7c00", "0x0000", "0x7c00", "0x7c00"]
+      "row0": [
+        "0x7c00",
+        "0x0000",
+        "0x7c00",
+        "0x7c00"
+      ]
+    },
+    {
+      "frame_id": 2,
+      "scene": "priority_type0",
+      "row0": [
+        "0x7c00",
+        "0x001f",
+        "0x7c00",
+        "0x7c00"
+      ]
+    },
+    {
+      "frame_id": 3,
+      "scene": "priority_type1",
+      "row0": [
+        "0x0000",
+        "0x001f",
+        "0x0000",
+        "0x03e0"
+      ]
+    },
+    {
+      "frame_id": 4,
+      "scene": "compare_larger",
+      "row0": [
+        "0x7c00",
+        "0x001f",
+        "0x7c00",
+        "0x7c00"
+      ]
+    },
+    {
+      "frame_id": 5,
+      "scene": "compare_tie",
+      "row0": [
+        "0x7c00",
+        "0x001f",
+        "0x7c00",
+        "0x7c00"
+      ]
+    },
+    {
+      "frame_id": 6,
+      "scene": "compare_transparent",
+      "row0": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ]
     }
   ],
   "observed_measurements": {
-    "first_frame_tick": 401408
+    "first_frame_tick": 401408,
+    "scene_ticks": [
+      401408,
+      483328,
+      569344,
+      651264,
+      733184,
+      815104
+    ]
   }
 }

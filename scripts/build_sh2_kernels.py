@@ -479,6 +479,7 @@ ORIGINAL_COMMAND_GAME_TUPLE = {
 ORIGINAL_COMMAND_GAME_SCENES = {
     "control": {
         "spctl": "0x0001", "prina": "0x0000", "prisa": "0x0100",
+        "prisb": "0x0000", "prisc": "0x0000", "prisd": "0x0000",
         "cmdcolr": "0x2010", "cmdsrca": "0x0100", "cmdsize": "0x0101",
         "sprite_x": [0, 8, 16], "sprite_codes": [1, 0, 1, 1, 0, 0, 0, 0],
         "command_flow": ["jump_next", "skip_next", "jump_assign", "skip_assign",
@@ -486,19 +487,86 @@ ORIGINAL_COMMAND_GAME_SCENES = {
         "work": {"command_records": 6, "command_words": 96, "source_reads": 24,
                  "drawing_writes": 9, "edsr": 2},
     },
+    "priority_type0": {
+        "spctl": "0x0000", "prina": "0x0001", "prisa": "0x0000",
+        "prisb": "0x0300", "prisc": "0x0000", "prisd": "0x0000",
+        "cmdcolr": "0xE010", "cmdsrca": "0x0100", "cmdsize": "0x0101",
+        "sprite_x": [0], "sprite_codes": [1, 0, 1, 1, 0, 0, 0, 0],
+        "work": {"command_records": 2, "command_words": 32, "source_reads": 8,
+                 "drawing_writes": 3, "edsr": 3},
+    },
+    "priority_type1": {
+        "spctl": "0x0001", "prina": "0x0001", "prisa": "0x0000",
+        "prisb": "0x0000", "prisc": "0x0000", "prisd": "0x0000",
+        "cmdcolr": "0xE010", "cmdsrca": "0x0100", "cmdsize": "0x0101",
+        "sprite_x": [0], "sprite_codes": [1, 0, 1, 1, 0, 0, 0, 0],
+        "work": {"command_records": 2, "command_words": 32, "source_reads": 8,
+                 "drawing_writes": 3, "edsr": 3},
+    },
+    "compare_larger": {
+        "spctl": "0x0001", "prina": "0x0001", "prisa": "0x0300",
+        "prisb": "0x0000", "prisc": "0x0000", "prisd": "0x0000",
+        "cmdcolr": "0x2010", "cmdsrca": "0x0100", "cmdsize": "0x0101",
+        "sprite_x": [0], "sprite_codes": [1, 0, 1, 1, 0, 0, 0, 0],
+        "work": {"command_records": 2, "command_words": 32, "source_reads": 8,
+                 "drawing_writes": 3, "edsr": 3},
+    },
+    "compare_tie": {
+        "spctl": "0x0001", "prina": "0x0002", "prisa": "0x0000",
+        "prisb": "0x0002", "prisc": "0x0000", "prisd": "0x0000",
+        "cmdcolr": "0x4010", "cmdsrca": "0x0100", "cmdsize": "0x0101",
+        "sprite_x": [0], "sprite_codes": [1, 0, 1, 1, 0, 0, 0, 0],
+        "work": {"command_records": 2, "command_words": 32, "source_reads": 8,
+                 "drawing_writes": 3, "edsr": 3},
+    },
+    "compare_transparent": {
+        "spctl": "0x0001", "prina": "0x0000", "prisa": "0x0000",
+        "prisb": "0x0000", "prisc": "0x0000", "prisd": "0x0000",
+        "cmdcolr": "0x0010", "cmdsrca": "0x0100", "cmdsize": "0x0101",
+        "sprite_x": [0], "sprite_codes": [1, 0, 1, 1, 0, 0, 0, 0],
+        "work": {"command_records": 2, "command_words": 32, "source_reads": 8,
+                 "drawing_writes": 3, "edsr": 3},
+    },
 }
 ORIGINAL_COMMAND_GAME_FRAMES = (
     {"frame_id": 1, "scene": "control",
      "row0": ["0x7c00", "0x0000", "0x7c00", "0x7c00"]},
+    {"frame_id": 2, "scene": "priority_type0",
+     "row0": ["0x7c00", "0x001f", "0x7c00", "0x7c00"]},
+    {"frame_id": 3, "scene": "priority_type1",
+     "row0": ["0x0000", "0x001f", "0x0000", "0x03e0"]},
+    {"frame_id": 4, "scene": "compare_larger",
+     "row0": ["0x7c00", "0x001f", "0x7c00", "0x7c00"]},
+    {"frame_id": 5, "scene": "compare_tie",
+     "row0": ["0x7c00", "0x001f", "0x7c00", "0x7c00"]},
+    {"frame_id": 6, "scene": "compare_transparent",
+     "row0": ["0x0000", "0x0000", "0x0000", "0x0000"]},
 )
 ORIGINAL_COMMAND_GAME_WORK = (
     {"command_records": 6, "command_words": 96, "source_reads": 24,
      "drawing_writes": 9, "edsr": 2},
+    {"command_records": 2, "command_words": 32, "source_reads": 8,
+     "drawing_writes": 3, "edsr": 3},
+    {"command_records": 2, "command_words": 32, "source_reads": 8,
+     "drawing_writes": 3, "edsr": 3},
+    {"command_records": 2, "command_words": 32, "source_reads": 8,
+     "drawing_writes": 3, "edsr": 3},
+    {"command_records": 2, "command_words": 32, "source_reads": 8,
+     "drawing_writes": 3, "edsr": 3},
+    {"command_records": 2, "command_words": 32, "source_reads": 8,
+     "drawing_writes": 3, "edsr": 3},
 )
-# Filled from the public-API observation run in plan 48-01 Task 1; the builder
+# Filled from the public-API observation run in plan 48-01 Task 2; the builder
 # and the Python runner pin the same values.
-ORIGINAL_COMMAND_GAME_MEASUREMENTS: dict[str, int] = {
+ORIGINAL_COMMAND_GAME_MEASUREMENTS: dict[str, object] = {
     "first_frame_tick": 401408,
+    "scene_ticks": [401408, 483328, 569344, 651264, 733184, 815104],
+}
+# The negative scene's jump-call record (JP=2) stops the machine with
+# VS_GUEST_FAULT_GRAPHICS_COMMAND at the command address.
+ORIGINAL_COMMAND_GAME_REFUSAL = {
+    "present": 1, "kind": 8, "stop_reason": 3, "address": 0x05C00000,
+    "address_valid": 1, "pc_valid": 0,
 }
 ORIGINAL_COMMAND_GAME_RECIPE = {
     "assembler": [
@@ -3445,7 +3513,7 @@ def build_original_command_game_assembly_twice(output: Path, tools: Toolset,
 def validate_original_command_game_contract_result(result: object) -> dict[str, object]:
     """Check the exact one-line public-API contract record."""
     if not isinstance(result, dict) or set(result) != {
-            "status", "frames", "scenes", "first_frame_tick"}:
+            "status", "frames", "scenes", "first_frame_tick", "refusal"}:
         raise ValueError("original_command_game_result_schema")
     if result["status"] != "pass":
         raise ValueError("original_command_game_result_status")
@@ -3461,6 +3529,7 @@ def validate_original_command_game_contract_result(result: object) -> dict[str, 
         if not isinstance(digest, str) or HEX64.fullmatch(digest) is None:
             raise ValueError("original_command_game_result_frame_digest")
     scenes = result["scenes"]
+    scene_ticks = ORIGINAL_COMMAND_GAME_MEASUREMENTS["scene_ticks"]
     if not isinstance(scenes, list) or len(scenes) != len(ORIGINAL_COMMAND_GAME_WORK):
         raise ValueError("original_command_game_result_scenes")
     for index, scene in enumerate(scenes):
@@ -3471,16 +3540,18 @@ def validate_original_command_game_contract_result(result: object) -> dict[str, 
             raise ValueError("original_command_game_result_frame_id")
         if not _is_int(scene["capture_index"]) or scene["capture_index"] != index:
             raise ValueError("original_command_game_result_capture_index")
-        if not _is_int(scene["tick"]) or scene["tick"] < 1:
+        if not _is_int(scene["tick"]) or scene["tick"] != scene_ticks[index]:
             raise ValueError("original_command_game_result_tick")
         if scene["work"] != ORIGINAL_COMMAND_GAME_WORK[index]:
             raise ValueError("original_command_game_result_work")
-    if not _is_int(result["first_frame_tick"]) or result["first_frame_tick"] < 1:
-        raise ValueError("original_command_game_result_first_tick")
-    if result["first_frame_tick"] != ORIGINAL_COMMAND_GAME_MEASUREMENTS["first_frame_tick"]:
+    if not _is_int(result["first_frame_tick"]) or \
+            result["first_frame_tick"] != ORIGINAL_COMMAND_GAME_MEASUREMENTS["first_frame_tick"]:
         raise ValueError("original_command_game_result_first_tick")
     if scenes[0]["tick"] != result["first_frame_tick"]:
         raise ValueError("original_command_game_result_first_tick")
+    refusal = result["refusal"]
+    if not isinstance(refusal, dict) or refusal != ORIGINAL_COMMAND_GAME_REFUSAL:
+        raise ValueError("original_command_game_result_refusal")
     return result
 
 

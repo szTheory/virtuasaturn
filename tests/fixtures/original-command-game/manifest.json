@@ -4,7 +4,7 @@
   "scope": "Original SH-2 assembly profile-9 command-list control and per-sprite priority guest; direct-load profile-9 software evidence only",
   "source_identity": {
     "program": "tests/fixtures/original-command-game/program.s",
-    "program_sha256": "8cc842a4831a8e7cfe50540619749d115a27043aadbb1a52ea7fd39c34549c77",
+    "program_sha256": "42b5f677784da1b806ed7ea3b4870141d36f482d6248814467e5dc50c75af577",
     "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
     "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
     "authorship": "Original assembly, register tuple and literal pixel values authored for this project; no SDK, firmware, retail disc, save, or third-party fixture content is included.",
@@ -157,25 +157,271 @@
       "spctl": "0x0001",
       "prina": "0x0000",
       "prisa": "0x0100",
+      "prisb": "0x0000",
+      "prisc": "0x0000",
+      "prisd": "0x0000",
       "cmdcolr": "0x2010",
       "cmdsrca": "0x0100",
       "cmdsize": "0x0101",
-      "sprite_x": [0, 8, 16],
-      "sprite_codes": [1, 0, 1, 1, 0, 0, 0, 0],
-      "command_flow": ["jump_next", "skip_next", "jump_assign", "skip_assign", "jump_next", "end"],
-      "work": {"command_records": 6, "command_words": 96, "source_reads": 24,
-               "drawing_writes": 9, "edsr": 2}
+      "sprite_x": [
+        0,
+        8,
+        16
+      ],
+      "sprite_codes": [
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "command_flow": [
+        "jump_next",
+        "skip_next",
+        "jump_assign",
+        "skip_assign",
+        "jump_next",
+        "end"
+      ],
+      "work": {
+        "command_records": 6,
+        "command_words": 96,
+        "source_reads": 24,
+        "drawing_writes": 9,
+        "edsr": 2
+      }
+    },
+    "priority_type0": {
+      "spctl": "0x0000",
+      "prina": "0x0001",
+      "prisa": "0x0000",
+      "prisb": "0x0300",
+      "prisc": "0x0000",
+      "prisd": "0x0000",
+      "cmdcolr": "0xE010",
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [
+        0
+      ],
+      "sprite_codes": [
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "work": {
+        "command_records": 2,
+        "command_words": 32,
+        "source_reads": 8,
+        "drawing_writes": 3,
+        "edsr": 3
+      }
+    },
+    "priority_type1": {
+      "spctl": "0x0001",
+      "prina": "0x0001",
+      "prisa": "0x0000",
+      "prisb": "0x0000",
+      "prisc": "0x0000",
+      "prisd": "0x0000",
+      "cmdcolr": "0xE010",
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [
+        0
+      ],
+      "sprite_codes": [
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "work": {
+        "command_records": 2,
+        "command_words": 32,
+        "source_reads": 8,
+        "drawing_writes": 3,
+        "edsr": 3
+      }
+    },
+    "compare_larger": {
+      "spctl": "0x0001",
+      "prina": "0x0001",
+      "prisa": "0x0300",
+      "prisb": "0x0000",
+      "prisc": "0x0000",
+      "prisd": "0x0000",
+      "cmdcolr": "0x2010",
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [
+        0
+      ],
+      "sprite_codes": [
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "work": {
+        "command_records": 2,
+        "command_words": 32,
+        "source_reads": 8,
+        "drawing_writes": 3,
+        "edsr": 3
+      }
+    },
+    "compare_tie": {
+      "spctl": "0x0001",
+      "prina": "0x0002",
+      "prisa": "0x0000",
+      "prisb": "0x0002",
+      "prisc": "0x0000",
+      "prisd": "0x0000",
+      "cmdcolr": "0x4010",
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [
+        0
+      ],
+      "sprite_codes": [
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "work": {
+        "command_records": 2,
+        "command_words": 32,
+        "source_reads": 8,
+        "drawing_writes": 3,
+        "edsr": 3
+      }
+    },
+    "compare_transparent": {
+      "spctl": "0x0001",
+      "prina": "0x0000",
+      "prisa": "0x0000",
+      "prisb": "0x0000",
+      "prisc": "0x0000",
+      "prisd": "0x0000",
+      "cmdcolr": "0x0010",
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [
+        0
+      ],
+      "sprite_codes": [
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "work": {
+        "command_records": 2,
+        "command_words": 32,
+        "source_reads": 8,
+        "drawing_writes": 3,
+        "edsr": 3
+      }
     }
   },
   "frames": [
     {
       "frame_id": 1,
       "scene": "control",
-      "row0": ["0x7c00", "0x0000", "0x7c00", "0x7c00"]
+      "row0": [
+        "0x7c00",
+        "0x0000",
+        "0x7c00",
+        "0x7c00"
+      ]
+    },
+    {
+      "frame_id": 2,
+      "scene": "priority_type0",
+      "row0": [
+        "0x7c00",
+        "0x001f",
+        "0x7c00",
+        "0x7c00"
+      ]
+    },
+    {
+      "frame_id": 3,
+      "scene": "priority_type1",
+      "row0": [
+        "0x0000",
+        "0x001f",
+        "0x0000",
+        "0x03e0"
+      ]
+    },
+    {
+      "frame_id": 4,
+      "scene": "compare_larger",
+      "row0": [
+        "0x7c00",
+        "0x001f",
+        "0x7c00",
+        "0x7c00"
+      ]
+    },
+    {
+      "frame_id": 5,
+      "scene": "compare_tie",
+      "row0": [
+        "0x7c00",
+        "0x001f",
+        "0x7c00",
+        "0x7c00"
+      ]
+    },
+    {
+      "frame_id": 6,
+      "scene": "compare_transparent",
+      "row0": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ]
     }
   ],
   "observed_measurements": {
-    "first_frame_tick": 401408
+    "first_frame_tick": 401408,
+    "scene_ticks": [
+      401408,
+      483328,
+      569344,
+      651264,
+      733184,
+      815104
+    ]
   },
   "measurement_scope": "Regular 4096-tick observation boundaries: each value is the first chunk boundary at which the public consumer observed that published frame, so each is quantized by at most 4095 ticks. Software-model observations, not hardware timing.",
   "components": [
@@ -202,5 +448,11 @@
     "Literal public pixel checks and full-frame equality establish observed software behavior only.",
     "Source/product hashes identify bytes, not rights or correctness; original project-authored content is Apache-2.0 licensed, but a hash grants no rights and is not legal clearance or proof of ownership.",
     "No protected assets, hardware, firmware, native or installed qualification."
-  ]
+  ],
+  "negative_scene": {
+    "cmdctrl": "0x2000",
+    "jp": "jump_call",
+    "expect_fault": "VS_GUEST_FAULT_GRAPHICS_COMMAND",
+    "out_of_profile": "38-GATE.md row 19: call/return and skip-call/skip-return are out of profile 9; the guest asserts the refusal instead of exercising it."
+  }
 }

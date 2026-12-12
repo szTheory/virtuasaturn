@@ -15,15 +15,35 @@ from interaction_record import collect, bounded_read
 from vdp1_diagnostic_contract_runner import Rejected, require, validate_process, expect_rejected
 
 FRAME_BYTES = 143360
-SCENES = 1
+SCENES = 6
 LITERAL_ROWS = (0, 1, 100, 223)
 # Measured from the first successful regular observation run; the builder and the
-# fixture manifest pin the same value.
+# fixture manifest pin the same values.
 FIRST_FRAME_TICK = 401408
-# The command-list control work info: six fetched records (jump next, skip-next,
-# jump assign, skip assign, jump next, END), three drawn 8x1 sprites.
-WORK = [{"command_records": 6, "command_words": 96, "source_reads": 24,
-         "drawing_writes": 9, "edsr": 2}]
+FRAME_TICKS = [401408, 483328, 569344, 651264, 733184, 815104]
+# Per-scene work info.  Scene 0 is the command-list control (six fetched
+# records, three drawn 8x1 sprites); scenes 1-5 are one drawn 8x1 sprite plus
+# END.  The EDSR bit-1 reset preserves the prior latch as bit 0, so every scene
+# after the first reports edsr 3.
+WORK = [
+    {"command_records": 6, "command_words": 96, "source_reads": 24,
+     "drawing_writes": 9, "edsr": 2},
+    {"command_records": 2, "command_words": 32, "source_reads": 8,
+     "drawing_writes": 3, "edsr": 3},
+    {"command_records": 2, "command_words": 32, "source_reads": 8,
+     "drawing_writes": 3, "edsr": 3},
+    {"command_records": 2, "command_words": 32, "source_reads": 8,
+     "drawing_writes": 3, "edsr": 3},
+    {"command_records": 2, "command_words": 32, "source_reads": 8,
+     "drawing_writes": 3, "edsr": 3},
+    {"command_records": 2, "command_words": 32, "source_reads": 8,
+     "drawing_writes": 3, "edsr": 3},
+]
+MEASUREMENTS = {"first_frame_tick": FIRST_FRAME_TICK, "scene_ticks": FRAME_TICKS}
+# The negative scene's jump-call record (JP=2) stops the machine with
+# VS_GUEST_FAULT_GRAPHICS_COMMAND at the command address.
+REFUSAL = {"present": 1, "kind": 8, "stop_reason": 3, "address": 0x05C00000,
+           "address_valid": 1, "pc_valid": 0}
 ADMISSION_CONTROLS = {
     "reject_changed_source",
     "reject_changed_linker",
@@ -69,20 +89,32 @@ def word(data: bytes, x: int, y: int) -> int:
 def literal_pixel(x: int, y: int, scene: int) -> int:
     """Independent literal arithmetic from the frozen Phase 38 gate record.
 
-    Control scene: PRINA=0 (NBG0 transparent), SPTYPE 1, PRISA register 1 =
-    priority 1.  Three 8x1 indexed sprites at x=0, 8, 16 on row 0 with source
-    codes 1,0,1,1 (high nibble left).  CMDCOLR 0x2010 is PR index 1, palette 1;
-    CRAM[1*16+1]=CRAM[17]=0x7c00.  Code 0 is transparent and the transparent
-    NBG0 contributes nothing, so every other pixel is 0x0000.
+    Scene 0 (control): PRINA=0, SPTYPE 1, PRISA register 1 = priority 1.  Three
+    8x1 indexed sprites at x=0, 8, 16 on row 0 with source codes 1,0,1,1;
+    CMDCOLR 0x2010 resolves CRAM[17]=0x7c00.  Scenes 1-5 latch the same tile
+    (row-0 dots 1,2,0,3 resolve CRAM[1]=0x0000, CRAM[2]=0x001f, transparent,
+    CRAM[3]=0x03e0) and one 8x1 sprite (codes 1,0,1,1, palette 1 =
+    CRAM[17]=0x7c00).  The first four row-0 pixels are the pinned literals below;
+    every other pixel is transparent.
     """
-    if y != 0:
+    if y != 0 or not 0 <= scene < SCENES:
         return 0
-    codes = (1, 0, 1, 1, 0, 0, 0, 0)
-    if x < 24:
-        base = (x // 8) * 8
-        if codes[x - base]:
-            return 0x7C00
-    return 0
+    if scene == 0:
+        codes = (1, 0, 1, 1, 0, 0, 0, 0)
+        if x < 24:
+            base = (x // 8) * 8
+            if codes[x - base]:
+                return 0x7C00
+        return 0
+    row0 = (
+        (0x7C00, 0x0000, 0x7C00, 0x7C00),
+        (0x7C00, 0x001F, 0x7C00, 0x7C00),
+        (0x0000, 0x001F, 0x0000, 0x03E0),
+        (0x7C00, 0x001F, 0x7C00, 0x7C00),
+        (0x7C00, 0x001F, 0x7C00, 0x7C00),
+        (0x0000, 0x0000, 0x0000, 0x0000),
+    )
+    return row0[scene][x] if x < 4 else 0
 
 
 def record(process: dict) -> dict:
@@ -101,7 +133,7 @@ def validate_scenes(r: dict) -> None:
                 "original_command_game_scene_schema")
         integer(scene.get("frame_id"), index + 1)
         integer(scene.get("capture_index"), index)
-        integer(scene.get("tick"))
+        integer(scene.get("tick"), FRAME_TICKS[index])
         work = scene.get("work")
         require(isinstance(work, dict) and
                 set(work) == {"command_records", "command_words", "source_reads",
@@ -111,6 +143,15 @@ def validate_scenes(r: dict) -> None:
     for index in range(1, SCENES):
         require(scenes[index]["tick"] > scenes[index - 1]["tick"],
                 "original_command_game_tick_order")
+
+
+def validate_refusal(r: dict) -> None:
+    refusal = r.get("refusal")
+    require(isinstance(refusal, dict) and
+            set(refusal) == {"present", "kind", "stop_reason", "address",
+                             "address_valid", "pc_valid"},
+            "original_command_game_refusal_schema")
+    require(refusal == REFUSAL, "original_command_game_refusal")
 
 
 def validate_record(r: dict, manifest: dict) -> None:
@@ -127,12 +168,10 @@ def validate_record(r: dict, manifest: dict) -> None:
                 all(character in "0123456789abcdef" for character in digest),
                 "original_command_game_frame_digest")
     validate_scenes(r)
+    validate_refusal(r)
     integer(r.get("first_frame_tick"), FIRST_FRAME_TICK)
     observed = manifest.get("observed_measurements")
-    require(isinstance(observed, dict) and
-            observed.get("first_frame_tick") == FIRST_FRAME_TICK and
-            all(type(value) is int for value in observed.values()),
-            "manifest_measurements")
+    require(observed == MEASUREMENTS, "manifest_measurements")
 
 
 def validate_captures(captures: dict[int, bytes], r: dict) -> None:
@@ -205,6 +244,11 @@ def controls(correct: dict, r: dict, captures: dict[int, bytes], manifest: dict,
     expect_rejected(lambda: validate_contract(altered, captures, manifest),
                     "original_command_game_work")
 
+    altered = copy.deepcopy(r)
+    altered["refusal"]["kind"] = 1
+    expect_rejected(lambda: validate_contract(altered, captures, manifest),
+                    "original_command_game_refusal")
+
     mutated_manifest = copy.deepcopy(manifest)
     mutated_manifest["observed_measurements"] = {"first_frame_tick": 1}
     expect_rejected(lambda: validate_contract(r, captures, mutated_manifest),
@@ -248,8 +292,8 @@ def main() -> int:
         admission = decode(bounded_read(args.admission, 65536))
         fixture = bounded_read(args.fixture, 65536)
         validate_admission(admission, manifest, fixture)
-        require(manifest.get("observed_measurements") ==
-                {"first_frame_tick": FIRST_FRAME_TICK}, "manifest_measurements")
+        require(manifest.get("observed_measurements") == MEASUREMENTS,
+                "manifest_measurements")
         args.capture_dir.mkdir(parents=True, exist_ok=True)
         child_start = time.monotonic()
         correct = collect([args.runner, "--fixture", str(args.fixture),

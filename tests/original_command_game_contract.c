@@ -8,7 +8,10 @@
  * skip-next, jump-assign and skip-assign command-list walk, the sprite overlay
  * and the per-sprite priority comparator.  It also reads the public work info
  * (command_records, command_words, source_reads, drawing_writes, edsr) that the
- * command-list control produces.  Emits exactly one JSON line.  This is a
+ * command-list control produces.  The negative scene's jump-call record (JP=2)
+ * is out of profile 9 and must stop the machine with
+ * VS_GUEST_FAULT_GRAPHICS_COMMAND; the contract reports that refusal while the
+ * positive scenes still pass.  Emits exactly one JSON line.  This is a
  * software-model observation, not Saturn hardware evidence.
  */
 #define _POSIX_C_SOURCE 200809L
@@ -30,9 +33,8 @@
 #define CHUNK_TICKS UINT64_C(4096)
 #define IMAGE_BASE UINT32_C(0x06004000)
 
-/* Number of positive scenes the guest publishes.  Task 1 registers the control
- * scene only; Task 2 extends this and the scene table. */
-#define SCENE_COUNT 1U
+/* Number of positive scenes the guest publishes before the negative scene. */
+#define SCENE_COUNT 6U
 
 enum { PARTITION_REGULAR, PARTITION_IRREGULAR };
 
@@ -163,26 +165,41 @@ static void sha256_hex(const uint8_t *data, size_t size, char out[65])
 
 /* ---- Hand-authored literal frames (Phase 38 gate record) ---- */
 
-/* One output pixel from the pinned profile-9 rules.  The control scene latches
- * PRINA=0 (NBG0 transparent), SPTYPE 1 and PRISA register 1 = priority 1.  Three
- * 8x1 indexed sprites draw at x=0, 8 and 16 on row 0, each with source codes
- * 1,0,1,1 (high nibble left).  CMDCOLR 0x2010 is PR index 1 and palette 1, so
- * an opaque sprite pixel resolves CRAM[1*16+1] = CRAM[17] = 0x7c00 (blue).  A
- * code-0 pixel is transparent and the transparent NBG0 contributes nothing, so
- * every other pixel is 0x0000. */
+/* One output pixel from the pinned profile-9 rules.
+ *
+ * Scene 0 (control): PRINA=0 (NBG0 transparent), SPTYPE 1, PRISA register 1 =
+ * priority 1.  Three 8x1 indexed sprites draw at x=0, 8 and 16 on row 0 with
+ * source codes 1,0,1,1; CMDCOLR 0x2010 resolves CRAM[17]=0x7c00.
+ *
+ * Scenes 1-5 latch the same tile (character 0x100 word 0 = 0x1203, so row-0
+ * dots 1,2,0,3 resolve CRAM[1]=0x0000, CRAM[2]=0x001f, transparent, CRAM[3] =
+ * 0x03e0) and one 8x1 sprite (codes 1,0,1,1, palette 1 = CRAM[17]=0x7c00).  The
+ * first four row-0 pixels are the pinned literals below; every other pixel is
+ * transparent (0x0000). */
 static uint16_t authored_pixel(unsigned x, unsigned y, unsigned scene)
 {
     static const unsigned starts[3] = {0U, 8U, 16U};
     static const unsigned codes[8] = {1U, 0U, 1U, 1U, 0U, 0U, 0U, 0U};
+    static const uint16_t row0[SCENE_COUNT][4] = {
+        {UINT16_C(0x7c00), UINT16_C(0x0000), UINT16_C(0x7c00), UINT16_C(0x7c00)},
+        {UINT16_C(0x7c00), UINT16_C(0x001f), UINT16_C(0x7c00), UINT16_C(0x7c00)},
+        {UINT16_C(0x0000), UINT16_C(0x001f), UINT16_C(0x0000), UINT16_C(0x03e0)},
+        {UINT16_C(0x7c00), UINT16_C(0x001f), UINT16_C(0x7c00), UINT16_C(0x7c00)},
+        {UINT16_C(0x7c00), UINT16_C(0x001f), UINT16_C(0x7c00), UINT16_C(0x7c00)},
+        {UINT16_C(0x0000), UINT16_C(0x0000), UINT16_C(0x0000), UINT16_C(0x0000)}
+    };
 
-    (void)scene;
-    if (y != 0U) return UINT16_C(0x0000);
-    for (unsigned sprite = 0U; sprite < 3U; ++sprite) {
-        if (x >= starts[sprite] && x < starts[sprite] + 8U) {
-            const unsigned sx = x - starts[sprite];
-            if (codes[sx] != 0U) return UINT16_C(0x7c00);
+    if (scene >= SCENE_COUNT || y != 0U) return UINT16_C(0x0000);
+    if (scene == 0U) {
+        for (unsigned sprite = 0U; sprite < 3U; ++sprite) {
+            if (x >= starts[sprite] && x < starts[sprite] + 8U) {
+                const unsigned sx = x - starts[sprite];
+                if (codes[sx] != 0U) return UINT16_C(0x7c00);
+            }
         }
+        return UINT16_C(0x0000);
     }
+    if (x < 4U) return row0[scene][x];
     return UINT16_C(0x0000);
 }
 
@@ -285,13 +302,22 @@ typedef struct {
     uint64_t edsr;
 } scene_work;
 
-/* Advance to the published scenes through the public API.  Each observed tick
- * is the first chunk boundary at which that frame was seen; the work info is
- * read at the same boundary, after the composition has completed and before the
- * guest starts the next scene. */
+typedef struct {
+    int present;
+    uint32_t kind;
+    uint32_t stop_reason;
+    uint32_t address;
+    uint32_t address_valid;
+    uint32_t pc_valid;
+} refusal_info;
+
+/* Advance to the published scenes and then the expected negative refusal through
+ * the public API.  Each observed tick is the first chunk boundary at which that
+ * frame was seen; the work info is read at the same boundary, after the
+ * composition has completed and before the guest starts the next scene. */
 static int run_to_scenes(vs_instance *m, int partition, uint8_t *frame,
                          char digests[SCENE_COUNT][65], scene_work scenes[SCENE_COUNT],
-                         uint64_t *first_tick)
+                         uint64_t *first_tick, refusal_info *refusal)
 {
     vs_advance_result result;
     vs_video_frame_info info;
@@ -302,15 +328,24 @@ static int run_to_scenes(vs_instance *m, int partition, uint8_t *frame,
     uint64_t last_frame_id = 0U;
     unsigned captured = 0U;
 
+    refusal->present = 0;
     while (tick < TICK_LIMIT) {
         if (vs_instance_advance(m, chunk_ticks(partition, calls++), &result) != VS_OK) return 0;
         tick = result.total_ticks;
         if (result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT) {
-            fprintf(stderr,
-                    "original_command_game_contract: unexpected fault kind=%u pc=%08x address=%08x tick=%" PRIu64 "\n",
-                    (unsigned)result.fault_kind, (unsigned)result.fault_pc,
-                    (unsigned)result.fault_address, result.total_ticks);
-            return 0;
+            if (captured != SCENE_COUNT) {
+                fprintf(stderr,
+                        "original_command_game_contract: fault before all scenes kind=%u tick=%" PRIu64 "\n",
+                        (unsigned)result.fault_kind, result.total_ticks);
+                return 0;
+            }
+            refusal->present = 1;
+            refusal->kind = (uint32_t)result.fault_kind;
+            refusal->stop_reason = (uint32_t)result.stop_reason;
+            refusal->address = (uint32_t)result.fault_address;
+            refusal->address_valid = (uint32_t)result.fault_address_valid;
+            refusal->pc_valid = (uint32_t)result.fault_pc_valid;
+            return 1;
         }
         if (tick == last_tick) {
             fprintf(stderr, "original_command_game_contract: no progress at tick=%" PRIu64
@@ -318,9 +353,9 @@ static int run_to_scenes(vs_instance *m, int partition, uint8_t *frame,
             return 0;
         }
         last_tick = tick;
+        if (captured >= SCENE_COUNT) continue;
         if (vs_instance_copy_video_frame(m, frame, FRAME_BYTES, &info) != VS_OK) continue;
         if (info.frame_id == last_frame_id + 1U) {
-            if (captured >= SCENE_COUNT) return 0;
             if (info.width != 320U || info.height != 224U || info.row_stride_bytes != 640U) {
                 fprintf(stderr, "original_command_game_contract: frame geometry\n");
                 return 0;
@@ -350,14 +385,13 @@ static int run_to_scenes(vs_instance *m, int partition, uint8_t *frame,
             }
             last_frame_id = info.frame_id;
             ++captured;
-            if (captured == SCENE_COUNT) return 1;
         } else if (info.frame_id > last_frame_id + 1U) {
             fprintf(stderr, "original_command_game_contract: missed frame %" PRIu64 " -> %" PRIu64 "\n",
                     last_frame_id, info.frame_id);
             return 0;
         }
     }
-    fprintf(stderr, "original_command_game_contract: no %u scenes within %" PRIu64 " ticks\n",
+    fprintf(stderr, "original_command_game_contract: no %u scenes and refusal within %" PRIu64 " ticks\n",
             SCENE_COUNT, TICK_LIMIT);
     return 0;
 }
@@ -368,6 +402,7 @@ int main(int argc, char **argv)
     static uint8_t frame[FRAME_BYTES];
     static char digests[SCENE_COUNT][65];
     scene_work scenes[SCENE_COUNT];
+    refusal_info refusal;
     vs_instance *m = NULL;
     struct stat st;
     const char *failure = "none";
@@ -432,7 +467,7 @@ int main(int argc, char **argv)
         failure = "load";
         goto done;
     }
-    if (!run_to_scenes(m, partition, frame, digests, scenes, &first_tick)) {
+    if (!run_to_scenes(m, partition, frame, digests, scenes, &first_tick, &refusal)) {
         failure = "scenes_unavailable";
         goto done;
     }
@@ -449,7 +484,11 @@ int main(int argc, char **argv)
                scenes[i].command_words, scenes[i].source_reads, scenes[i].drawing_writes,
                scenes[i].edsr);
     }
-    printf("],\"first_frame_tick\":%" PRIu64 "}\n", first_tick);
+    printf("],\"first_frame_tick\":%" PRIu64 ","
+           "\"refusal\":{\"present\":%d,\"kind\":%u,\"stop_reason\":%u,"
+           "\"address\":%u,\"address_valid\":%u,\"pc_valid\":%u}}\n",
+           first_tick, refusal.present ? 1 : 0, refusal.kind, refusal.stop_reason,
+           refusal.address, refusal.address_valid, refusal.pc_valid);
     ok = 1;
 
 done:
