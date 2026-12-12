@@ -16,7 +16,7 @@ query and destroy support all profiles.
 
 | Declaration | Status | Contract |
 |---|---|---|
-| `vs_instance_create` | Implemented | Creates one independent opaque lifecycle handle for `VS_PROFILE_DIRECT_DIAGNOSTIC`, `VS_PROFILE_SHARED_DIAGNOSTIC`, `VS_PROFILE_DIRECT_LOAD`, `VS_PROFILE_DIRECT_LOAD_GRAPHICS`, `VS_PROFILE_DIRECT_LOAD_AUDIO`, the provisional `VS_PROFILE_DIRECT_LOAD_SH2` (profile 6, see [Profile 6](#profile-6-provisional-phase-20)), `VS_PROFILE_DIRECT_LOAD_SH2_TILE` (profile 7), `VS_PROFILE_DIRECT_LOAD_SH2_INDEXED` (profile 8), or `VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY` (profile 9). `out_instance` must be writable and initially `NULL`. A null output pointer or occupied slot returns `VS_INVALID_ARGUMENT`; an unknown profile returns `VS_UNSUPPORTED`; allocation failure returns `VS_OUT_OF_MEMORY`. Every refusal leaves the output slot unchanged. Success publishes the handle only after initialization. |
+| `vs_instance_create` | Implemented | Creates one independent opaque lifecycle handle for `VS_PROFILE_DIRECT_DIAGNOSTIC`, `VS_PROFILE_SHARED_DIAGNOSTIC`, `VS_PROFILE_DIRECT_LOAD`, `VS_PROFILE_DIRECT_LOAD_GRAPHICS`, `VS_PROFILE_DIRECT_LOAD_AUDIO`, the provisional `VS_PROFILE_DIRECT_LOAD_SH2` (profile 6, see [Profile 6](#profile-6-provisional)), `VS_PROFILE_DIRECT_LOAD_SH2_TILE` (profile 7), `VS_PROFILE_DIRECT_LOAD_SH2_INDEXED` (profile 8), or `VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY` (profile 9). `out_instance` must be writable and initially `NULL`. A null output pointer or occupied slot returns `VS_INVALID_ARGUMENT`; an unknown profile returns `VS_UNSUPPORTED`; allocation failure returns `VS_OUT_OF_MEMORY`. Every refusal leaves the output slot unchanged. Success publishes the handle only after initialization. |
 | `vs_instance_reset` | Implemented | A live handle clears the active profile's memory, registers, PC, loaded-image state, wait/fault/delay state and execution counters, then increments `reset_generation`. A null handle returns `VS_INVALID_ARGUMENT` and changes nothing. The unsigned generation counter wraps modulo 2^64; it is lifecycle metadata, not guest time. |
 | `vs_instance_get_state` | Implemented | Copies lifecycle metadata to caller-owned writable storage. A null handle or output pointer returns `VS_INVALID_ARGUMENT`; the output is unchanged on refusal. |
 | `vs_instance_get_cpu_state` | Implemented | Available on profiles 6-9 (profiles 1–5 unsupported): copies R0–R15, PC, PR, SR, GBR, VBR, MACH, MACL and the modeled pending delay flag/target for the master SH-2. Null arguments return `VS_INVALID_ARGUMENT` before profile admission; profiles 1–5 return `VS_UNSUPPORTED`. Refusal preserves the output; success advances no time and changes no machine state. Interrupt-inhibit and interrupt-wait bookkeeping remain private. |
@@ -836,7 +836,7 @@ for its lifecycle cases. Its arguments, output files, `audio-digest.json`
 fields and the WAV header-rate convention are documented once, in
 [Original audible four-cell game](original-audio-game.md), which Phase 18 reuses.
 
-## Profile 6 (Phase 20, provisional)
+## Profile 6 (provisional)
 
 `VS_PROFILE_DIRECT_LOAD_SH2` (enum value 6, name `direct-load-sh2-provisional`)
 is a provisional profile built on profile 4: the same direct-load image,

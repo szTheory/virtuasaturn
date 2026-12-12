@@ -1,11 +1,11 @@
-# Libretro core: build, install and Phase 45 input and audio
+# Libretro core: build, install, input and audio
 
 The optional `VS_ENABLE_LIBRETRO` target builds `virtuasaturn_libretro.so`, a
 Linux x86_64 libretro core for RetroArch. It wraps the existing deterministic
 machine through the public C API; the machine, the CLI and the macOS targets
 are unchanged. The option defaults to `OFF`.
 
-Phase 45 loads an admitted `.vsimg` into a profile-5 instance, runs it,
+The core loads an admitted `.vsimg` into a profile-5 instance, runs it,
 presents its guest-driven frames, maps the Saturn pad to RetroPad and submits
 the machine's own audio samples. Each `retro_run` budgets 269,312 synthetic
 ticks and advances them as 65 chunks of 4,096 plus one chunk of 3,072, drains
@@ -15,8 +15,8 @@ the unaccepted tail a bounded number of times), converts the machine's
 RGB555 big-endian frame to RGB565 in the wrapper, and presents exactly one
 320x224 frame at pitch 640. The authored demo consumes the whole budget every
 run; a guest that waits for an interrupt with no playing audio slot stops its
-advance early (see the content and video notes). Packaging and release land in
-Phase 46.
+advance early (see the content and video notes).
+Packaging and release are covered in `release/CHECKLIST.md`.
 
 ## Build on Linux x86_64
 
@@ -125,7 +125,7 @@ Add a custom entry at `~/ES-DE/custom_systems/es_systems.xml`:
 ES-DE already searches the Flatpak Cores directory, so `.vsimg` files under
 `%ROMPATH%/virtuasaturn` launch through RetroArch with the VirtuaSaturn core.
 
-## Content and video (Phase 44)
+## Content and video
 
 - `retro_load_game` admits a `.vsimg` of at most 64 KiB with an even length and
   a load and entry address of `0x06004000`, retains the bytes, creates a
@@ -157,7 +157,7 @@ ES-DE already searches the Flatpak Cores directory, so `.vsimg` files under
   tests and the macOS headless gate are unchanged; conversion and pacing live
   in the wrapper.
 
-## Input and audio (Phase 45)
+## Input and audio
 
 Input is sampled once per run and scheduled against the machine's own synthetic
 clock. The wrapper calls `retro_input_poll` once, queries the 13 mapped buttons

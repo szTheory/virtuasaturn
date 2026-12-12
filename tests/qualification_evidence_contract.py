@@ -1898,5 +1898,31 @@ class CILibretroJob(unittest.TestCase):
                               "CI workflow lost the portable core fact: %s" % label)
 
 
+PHASE_NUMBER_RE = re.compile(r"\b[Pp]hase[-_ ]?\d+\b")
+PUBLIC_ARTIFACT_FILES = (
+    "virtuasaturn_libretro.info",
+    "README.md",
+    "docs/libretro-core.md",
+)
+
+
+class PublicArtifactPhaseNumbers(unittest.TestCase):
+    """REL-06: no internal GSD phase number in a named public artifact."""
+
+    def test_named_artifacts_have_no_phase_numbers(self):
+        paths = [installed.ROOT / name for name in PUBLIC_ARTIFACT_FILES]
+        paths += sorted((installed.ROOT / "docs").glob("release-notes-v*.md"))
+        for path in paths:
+            with self.subTest(path=path.relative_to(installed.ROOT)):
+                hits = PHASE_NUMBER_RE.findall(path.read_text(encoding="utf-8"))
+                self.assertEqual(hits, [], "%s names an internal phase: %s"
+                                 % (path.relative_to(installed.ROOT), hits))
+
+    def test_scan_self_test(self):
+        self.assertEqual(PHASE_NUMBER_RE.findall("The input and audio layer."), [])
+        self.assertEqual(PHASE_NUMBER_RE.findall("Phase 45 input"), ["Phase 45"])
+        self.assertEqual(PHASE_NUMBER_RE.findall("phase-20 provisional"), ["phase-20"])
+
+
 if __name__=="__main__":
     unittest.main(argv=[sys.argv[0]])

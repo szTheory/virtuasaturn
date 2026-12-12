@@ -9,7 +9,7 @@ The host presents copied 320×224 RGB555 frames and supplies logical input.
 Profile 6, `direct-load-sh2-provisional`, is a provisional profile built on
 profile 4 (graphics, no audio) for the all-instructions CPU work; its
 interrupts and timing are unavailable and its hardware is unqualified. See the
-[API contract](docs/api-contract.md#profile-6-provisional-phase-20).
+[API contract](docs/api-contract.md#profile-6-provisional).
 
 Separate direct/shared diagnostic profiles retain bounded SH-2 execution,
 dual-context/SCU interaction and a host-native authored-sector channel. The
