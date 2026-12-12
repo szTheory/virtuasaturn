@@ -1869,5 +1869,34 @@ class ContractTruthUp(unittest.TestCase):
                           "same-cycle cross-device questions are not labelled [u]")
 
 
+class CILibretroJob(unittest.TestCase):
+    """REL-04: the CI workflow keeps the separate libretro job wired."""
+
+    def test_workflow_keeps_the_libretro_job(self):
+        workflow = (installed.ROOT / ".github" / "workflows" / "core.yml").read_text(
+            encoding="utf-8")
+        required = (
+            ("libretro job", "\n  libretro:"),
+            ("libretro option", "-DVS_ENABLE_LIBRETRO=ON"),
+            ("testing registration", "-DBUILD_TESTING=ON"),
+            ("libretro targets", "--target virtuasaturn_libretro libretro_smoke"),
+            ("check selection", "libretro_smoke|libretro_determinism_scan"),
+            ("missing-test failure", "--no-tests=error"),
+        )
+        for label, text in required:
+            with self.subTest(fact=label):
+                self.assertIn(text, workflow,
+                              "CI workflow lost the libretro job fact: %s" % label)
+
+        core_facts = (
+            ("portable core stays BUILD_TESTING=OFF", "-DBUILD_TESTING=OFF"),
+            ("portable core sanitizer matrix", "sanitizers: [OFF, ON]"),
+        )
+        for label, text in core_facts:
+            with self.subTest(fact=label):
+                self.assertIn(text, workflow,
+                              "CI workflow lost the portable core fact: %s" % label)
+
+
 if __name__=="__main__":
     unittest.main(argv=[sys.argv[0]])
