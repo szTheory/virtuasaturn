@@ -1817,7 +1817,7 @@ class ContractTruthUp(unittest.TestCase):
     def test_contract_truth_up(self):
         readme = self._normalized("README.md")
         with self.subTest(document="README.md"):
-            self.assertIn("62 tests", readme, "README no longer names the 62-test headless gate")
+            self.assertIn("65 tests", readme, "README no longer names the 65-test headless gate")
             self.assertNotIn("57 tests", readme, "README still names the stale 57-test count")
 
         qualification = self._normalized("docs/qualification.md")
@@ -1872,30 +1872,66 @@ class ContractTruthUp(unittest.TestCase):
 class CILibretroJob(unittest.TestCase):
     """REL-04: the CI workflow keeps the separate libretro job wired."""
 
+    @staticmethod
+    def _job_block(workflow, name):
+        """Slice one top-level job block out of the workflow text."""
+        lines = workflow.splitlines()
+        start = None
+        for index, line in enumerate(lines):
+            if re.match(r"^  %s:\s*$" % re.escape(name), line):
+                start = index + 1
+                break
+        if start is None:
+            return ""
+        body = []
+        for line in lines[start:]:
+            if re.match(r"^  [A-Za-z0-9_-]+:\s*$", line):
+                break
+            if line.lstrip().startswith("#"):
+                continue
+            body.append(line)
+        return "\n".join(body)
+
     def test_workflow_keeps_the_libretro_job(self):
         workflow = (installed.ROOT / ".github" / "workflows" / "core.yml").read_text(
             encoding="utf-8")
+        libretro = self._job_block(workflow, "libretro")
+        self.assertTrue(libretro, "CI workflow has no libretro job block")
         required = (
-            ("libretro job", "\n  libretro:"),
             ("libretro option", "-DVS_ENABLE_LIBRETRO=ON"),
             ("testing registration", "-DBUILD_TESTING=ON"),
             ("libretro targets", "--target virtuasaturn_libretro libretro_smoke"),
-            ("check selection", "libretro_smoke|libretro_determinism_scan"),
-            ("missing-test failure", "--no-tests=error"),
+            ("runner", "runs-on:"),
+            ("job timeout", "timeout-minutes:"),
         )
         for label, text in required:
             with self.subTest(fact=label):
-                self.assertIn(text, workflow,
-                              "CI workflow lost the libretro job fact: %s" % label)
+                self.assertIn(text, libretro,
+                              "libretro job lost the wiring fact: %s" % label)
 
+        self.assertNotIn("-DBUILD_TESTING=OFF", libretro,
+                         "libretro job regressed to BUILD_TESTING=OFF")
+
+        ctest_runs = [line for line in libretro.splitlines()
+                      if re.search(r"\brun:\s*.*\bctest\b", line)]
+        self.assertTrue(ctest_runs, "libretro job has no ctest run step")
+        self.assertTrue(
+            any("libretro_smoke|libretro_determinism_scan" in line
+                and "--no-tests=error" in line for line in ctest_runs),
+            "libretro job does not run both checks with --no-tests=error")
+
+        core = self._job_block(workflow, "core")
+        self.assertTrue(core, "CI workflow has no core job block")
         core_facts = (
             ("portable core stays BUILD_TESTING=OFF", "-DBUILD_TESTING=OFF"),
             ("portable core sanitizer matrix", "sanitizers: [OFF, ON]"),
         )
         for label, text in core_facts:
             with self.subTest(fact=label):
-                self.assertIn(text, workflow,
+                self.assertIn(text, core,
                               "CI workflow lost the portable core fact: %s" % label)
+        self.assertNotIn("-DVS_ENABLE_LIBRETRO=ON", core,
+                         "portable core job gained the libretro option")
 
 
 PHASE_NUMBER_RE = re.compile(r"\b[Pp]hase[-_ ]?\d+\b")
@@ -1922,6 +1958,21 @@ class PublicArtifactPhaseNumbers(unittest.TestCase):
         self.assertEqual(PHASE_NUMBER_RE.findall("The input and audio layer."), [])
         self.assertEqual(PHASE_NUMBER_RE.findall("Phase 45 input"), ["Phase 45"])
         self.assertEqual(PHASE_NUMBER_RE.findall("phase-20 provisional"), ["phase-20"])
+
+    def test_profile6_heading_and_anchor_are_phase_free(self):
+        """The api-contract heading rename and README anchor cannot regress."""
+        api = (installed.ROOT / "docs" / "api-contract.md").read_text(encoding="utf-8")
+        readme = (installed.ROOT / "README.md").read_text(encoding="utf-8")
+        with self.subTest(document="docs/api-contract.md"):
+            self.assertIn("## Profile 6 (provisional)", api,
+                          "api-contract lost the phase-free Profile 6 heading")
+            self.assertNotIn("#profile-6-provisional-phase-20", api,
+                             "api-contract still carries the phase-token anchor")
+        with self.subTest(document="README.md"):
+            self.assertIn("#profile-6-provisional)", readme,
+                          "README lost the phase-free Profile 6 anchor")
+            self.assertNotIn("#profile-6-provisional-phase-20", readme,
+                             "README still links the phase-token anchor")
 
 
 if __name__=="__main__":

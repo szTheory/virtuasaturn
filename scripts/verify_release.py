@@ -562,6 +562,26 @@ def self_test():
         duplicate_tar = crafted / "duplicate.tar.gz"
         write_crafted_tarball(duplicate_tar, duplicate)
         expect_failure("inventory_duplicate", read_members, duplicate_tar)
+
+        # Ordering control: every member must be validated before ANY is read.
+        # A per-member validate-then-read implementation reads the first safe
+        # member before it reaches the unsafe one, so the patched reader raises
+        # and the self-test fails loudly instead of accepting that shape.
+        ordering = crafted_entries(members)
+        ordering.append({"name": "/etc/passwd", "kind": tarfile.REGTYPE,
+                         "data": b"root\n"})
+        ordering_tar = crafted / "ordering.tar.gz"
+        write_crafted_tarball(ordering_tar, ordering)
+        original_extractfile = tarfile.TarFile.extractfile
+
+        def refuse_extractfile(self, member, *args, **kwargs):
+            raise AssertionError("read_members read a member before validating all")
+
+        tarfile.TarFile.extractfile = refuse_extractfile
+        try:
+            expect_failure("unsafe_member:/etc/passwd", read_members, ordering_tar)
+        finally:
+            tarfile.TarFile.extractfile = original_extractfile
     print("verify_release: self-test PASS")
 
 
