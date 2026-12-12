@@ -40,7 +40,7 @@ REQUIRED.update({"profile6_contract","cpu_classification_sweep","sh2_decode_orac
           "command_profile_contract",
           "indexed_mutant_contract",
           "original_indexed_game_contract","indexed_oracle_self_check",
-          "original_command_game_contract",
+          "original_command_game_contract","command_oracle_self_check",
           "determinism_replay","core_determinism_lint","fault_history_contract",
           "launch_guard_self_test","process_brakes_contract","headless_frame_artifact"})
 APPKIT_TESTS=frozenset(("appkit_background_smoke","appkit_audio_smoke"))
@@ -72,7 +72,7 @@ HEADLESS={"headless_interaction_record","lifecycle_headless","headless_diagnosti
     "command_profile_contract",
     "indexed_mutant_contract",
     "indexed_oracle_self_check",
-    "original_command_game_contract",
+    "original_command_game_contract","command_oracle_self_check",
     "determinism_replay",
     "core_determinism_lint","fault_history_contract","launch_guard_self_test",
     "process_brakes_contract","headless_frame_artifact"}
@@ -499,7 +499,7 @@ def main():
                "tests/tile_mutant_contract.py",
                "tests/indexed_mutant_contract.py",
                "tests/original_indexed_game_runner.py","tests/indexed_oracle_self_check.py",
-               "tests/original_command_game_runner.py",
+               "tests/original_command_game_runner.py","tests/command_oracle_self_check.py",
                "tests/kernels/profile6_interrupt.c",
                "tests/kernel_runner.c","tests/profile6_contract.c","tests/profile6_runner_contract.py",
                "src/sh2_run.c","tests/cpu_classify_sweep.c",
