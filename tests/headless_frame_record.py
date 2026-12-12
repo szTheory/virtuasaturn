@@ -81,6 +81,15 @@ def run_failure(argv):
     return one_line(process)
 
 
+def run_usage_refusal(argv):
+    """Require a typed usage refusal: exit 2, empty stdout and usage on stderr."""
+    process = collect(argv)
+    require(process["return_code"] == 2, "usage_exit")
+    require(process["stdout"] == b"", "usage_stdout")
+    require(b"usage:" in process["stderr"], "usage_stderr")
+    return process
+
+
 def git(argv):
     """Return (return_code, stdout bytes) for one bounded git command."""
     process = collect(["git", *argv])
@@ -226,6 +235,19 @@ def run_all(args):
                 "profile9_sidecar")
         require(hashlib.sha256(rgb555_from_ppm(profile9_data)).hexdigest() ==
                 CONTROL_CAPTURE_SHA256, "profile9_oracle")
+        # Profile 9 is graphics-only: the summary is the non-audio shape.
+        require("frames" not in profile9_record and "wav_bytes" not in profile9_record,
+                "profile9_non_audio")
+        # Admission is the explicit set {5,6,7,9}; profile 8 stays refused.
+        run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
+                           "--profile", "8", "--out", str(temporary / "profile8.ppm")])
+        # --wav and the input flags remain profile-5-only under profile 9.
+        run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
+                           "--profile", "9", "--wav", str(temporary / "profile9.wav"),
+                           "--out", str(temporary / "profile9-wav.ppm")])
+        run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
+                           "--profile", "9", "--buttons", "1",
+                           "--out", str(temporary / "profile9-input.ppm")])
         check_artifact(profile9_ppm, work_root, root)
 
         passed = run_record([args.contract, "--fixture", str(args.fixture),
