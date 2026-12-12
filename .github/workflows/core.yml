@@ -40,3 +40,30 @@ jobs:
           -DVS_ENABLE_SANITIZERS=${{ matrix.sanitizers }}
       - name: Build core
         run: cmake --build build/core --target virtuasaturn --parallel
+
+  # The optional Linux libretro core, exercised separately from the portable
+  # core above. BUILD_TESTING=ON is mandatory: the two libretro checks register
+  # inside if(BUILD_TESTING) and if(VS_ENABLE_LIBRETRO AND UNIX AND NOT APPLE).
+  # Only the libretro targets are built, so the headless suite's sh-elf fixtures
+  # (not provisioned on hosted runners) stay out of CI. Release keeps the
+  # 3,590-run smoke soak inside the 300 s CTest timeout and the job timeout.
+  libretro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Clang
+        run: sudo apt-get update && sudo apt-get install -y clang
+      - name: Configure libretro core
+        run: >
+          cmake -G "Unix Makefiles" -S . -B build/libretro
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER=clang
+          -DBUILD_TESTING=ON
+          -DVS_ENABLE_APPKIT=OFF
+          -DVS_ENABLE_NATIVE_TESTS=OFF
+          -DVS_ENABLE_LIBRETRO=ON
+      - name: Build core and smoke test
+        run: cmake --build build/libretro --target virtuasaturn_libretro libretro_smoke --parallel
+      - name: Run libretro checks
+        run: ctest --test-dir build/libretro -R '^(libretro_smoke|libretro_determinism_scan)$' --no-tests=error --output-on-failure
