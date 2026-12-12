@@ -433,9 +433,10 @@ def compute_frame(scene, data=None, rules=None):
     for y in range(HEIGHT):
         row = []
         for x in range(WIDTH):
-            index = (y * WIDTH + x) * 2
-            surface = (sprite_surface[index] << 8) | sprite_surface[index + 1]
-            nbg0_word = (tile_frame[index] << 8) | tile_frame[index + 1]
+            sprite_index = (y * SURFACE_WIDTH + x) * 2
+            tile_index = (y * WIDTH + x) * 2
+            surface = (sprite_surface[sprite_index] << 8) | sprite_surface[sprite_index + 1]
+            nbg0_word = (tile_frame[tile_index] << 8) | tile_frame[tile_index + 1]
             sprite_priority = priority_from_surface(surface, sptype, record_scene, rules)
             sprite_visible = (surface & 0x000F) != 0 and sprite_priority != 0
             nbg0_visible = (nbg0_word & 0x8000) != 0 and prina != 0
@@ -604,6 +605,19 @@ def check_literals():
     require(tie[0][:4] == [0x7C00, 0x001F, 0x7C00, 0x7C00], "literal_tie")
     transparent = compute_frame("compare_transparent")
     require(transparent[0][:4] == [0x0000, 0x0000, 0x0000, 0x0000], "literal_transparent")
+    # Every pinned scene places its sprites at y=0, where the 512-wide sprite
+    # surface and the 320-wide tile frame share a stride.  Move the type-0
+    # sprite to y=1 so the two strides disagree: the sprite source publishes
+    # codes 1, 0, 1, 1, so row 1 carries the sprite at x=0, 2 and 3 while the
+    # tile cell's second row is empty, and a 320-stride sprite read would lose
+    # the sprite entirely.
+    shifted = copy_input()
+    for scene in shifted["scenes"]:
+        if scene["name"] == "priority_type0":
+            scene["command_words"][0][7] = 1
+    sprite_row = compute_frame("priority_type0", shifted)
+    require(sprite_row[0][:4] == [0x0000, 0x001F, 0x0000, 0x03E0], "literal_sprite_above_y0")
+    require(sprite_row[1][:4] == [0x7C00, 0x0000, 0x7C00, 0x7C00], "literal_sprite_at_y1")
     for name in SCENES:
         frame = compute_frame(name)
         for y in (1, 100, 223):
