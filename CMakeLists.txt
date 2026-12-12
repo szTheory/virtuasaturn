@@ -1117,6 +1117,7 @@ if(BUILD_TESTING)
         --contract ./$<TARGET_FILE_NAME:frame_artifact_contract>
         --fixture fixtures/original-tile-game/program.bin
         --audio-fixture fixtures/audio-four-cell-game/program.bin
+        --command-fixture fixtures/original-command-game/program.bin
         --work-dir .)
     set_tests_properties(headless_frame_artifact PROPERTIES TIMEOUT 30
         RESOURCE_LOCK vs_build_tree)

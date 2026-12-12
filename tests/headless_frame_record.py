@@ -11,6 +11,7 @@ Standard library only; child processes go through bounded_process.collect with
 an explicit 20 s deadline (under the CTest TIMEOUT 30).
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -43,6 +44,10 @@ SIDECAR_KEYS = {
     "release_claim",
 }
 RULE = "r8=(r5<<3)|(r5>>2); g8=(g5<<3)|(g5>>2); b8=(b5<<3)|(b5>>2)"
+PROFILE9_TICK = 401408
+PROFILE9_FRAME_ID = 1
+PROFILE9_PPM_SHA256 = "8164fb9791615f8961dc7efaa3edac7b1e1179626a41fcb2ad560306f7d72db5"
+CONTROL_CAPTURE_SHA256 = "3a899c3f5e41749eeaf7e3a75df9684374f9da31f2b45350533188df30831cfa"
 
 
 def require(condition, code):
@@ -106,11 +111,12 @@ def validate_ppm(path):
     return data
 
 
-def validate_sidecar(path):
+def validate_sidecar(path, expected_profile=7):
     raw = bounded_process.bounded_read(path, SIDECAR_LIMIT)
     sidecar = json.loads(raw)
     require(set(sidecar) == SIDECAR_KEYS, "sidecar_keys")
-    require(sidecar["schema_version"] == 1 and sidecar["profile"] == 7, "sidecar_identity")
+    require(sidecar["schema_version"] == 1 and sidecar["profile"] == expected_profile,
+            "sidecar_identity")
     require(sidecar["tick"] > 0 and sidecar["frame_id"] > 0, "sidecar_observation")
     require(sidecar["width"] == WIDTH and sidecar["height"] == HEIGHT and
             sidecar["stride"] == 640 and sidecar["ppm_row_bytes"] == WIDTH * 3 and
@@ -122,6 +128,24 @@ def validate_sidecar(path):
     require(sidecar["presentation_only"] is True and sidecar["release_claim"] is False,
             "sidecar_nonclaim")
     return sidecar
+
+
+def rgb555_from_ppm(data):
+    """Invert the pinned bit-replication PPM back to big-endian RGB555.
+
+    Bit replication c8 = (c5 << 3) | (c5 >> 2) is injective on 5-bit values, so
+    c5 = c8 >> 3 recovers the original channel exactly.
+    """
+    payload = data[len(PPM_HEADER):]
+    out = bytearray(WIDTH * HEIGHT * 2)
+    for pixel in range(WIDTH * HEIGHT):
+        r5 = payload[pixel * 3] >> 3
+        g5 = payload[pixel * 3 + 1] >> 3
+        b5 = payload[pixel * 3 + 2] >> 3
+        word = (b5 << 10) | (g5 << 5) | r5
+        out[pixel * 2] = word >> 8
+        out[pixel * 2 + 1] = word & 0xff
+    return bytes(out)
 
 
 def validate_wav(path, record):
@@ -173,6 +197,36 @@ def run_all(args):
         sidecar = validate_sidecar(sidecar_path)
         require(sidecar["tick"] == record["tick"] and
                 sidecar["frame_id"] == record["frame_id"], "sidecar_cli_match")
+
+        # Profile 9 (Phase 48 original command guest): the CLI frames the guest's
+        # control scene and the artifact is pinned by digest. The independent
+        # inversion ties the PPM back to the oracle's control capture literal.
+        profile9_ppm = temporary / "profile9.ppm"
+        profile9_sidecar = Path(str(profile9_ppm) + ".json")
+        profile9_record = run_record([args.runner, "--frame", str(args.command_fixture),
+                                      "--profile", "9", "--ticks", "1048576",
+                                      "--out", str(profile9_ppm)])
+        require(profile9_record["status"] == "pass" and
+                profile9_record["profile"] == 9 and
+                profile9_record["tick"] == PROFILE9_TICK and
+                profile9_record["frame_id"] == PROFILE9_FRAME_ID and
+                profile9_record["format"] == "P6" and
+                profile9_record["stride"] == 640 and
+                profile9_record["ppm_row_bytes"] == WIDTH * 3 and
+                profile9_record["pixel_payload_bytes"] == PIXEL_PAYLOAD_BYTES and
+                profile9_record["total_bytes"] == PPM_TOTAL_BYTES, "profile9_record")
+        require(profile9_record["out"] == str(profile9_ppm) and
+                profile9_record["sidecar"] == str(profile9_sidecar), "profile9_paths")
+        profile9_data = validate_ppm(profile9_ppm)
+        require(hashlib.sha256(profile9_data).hexdigest() == PROFILE9_PPM_SHA256,
+                "profile9_ppm")
+        profile9_sidecar_record = validate_sidecar(profile9_sidecar, expected_profile=9)
+        require(profile9_sidecar_record["tick"] == PROFILE9_TICK and
+                profile9_sidecar_record["frame_id"] == PROFILE9_FRAME_ID,
+                "profile9_sidecar")
+        require(hashlib.sha256(rgb555_from_ppm(profile9_data)).hexdigest() ==
+                CONTROL_CAPTURE_SHA256, "profile9_oracle")
+        check_artifact(profile9_ppm, work_root, root)
 
         passed = run_record([args.contract, "--fixture", str(args.fixture),
                              "--ppm", str(ppm_path), "--control", "none"])
@@ -298,6 +352,7 @@ def main():
     parser.add_argument("--contract", required=True)
     parser.add_argument("--fixture", type=Path, required=True)
     parser.add_argument("--audio-fixture", type=Path, required=True)
+    parser.add_argument("--command-fixture", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True)
     args = parser.parse_args()
     try:
