@@ -1822,10 +1822,14 @@ class ContractTruthUp(unittest.TestCase):
 
         qualification = self._normalized("docs/qualification.md")
         with self.subTest(document="docs/qualification.md"):
-            self.assertIn("--profile 5|6|7", qualification,
-                          "qualification --frame profile list is not 5|6|7")
+            self.assertIn("--profile 5|6|7|9", qualification,
+                          "qualification --frame profile list is not 5|6|7|9")
+            self.assertNotIn("--profile 5|6|7 ", qualification,
+                             "qualification still names the pre-profile-9 5|6|7 list")
             self.assertNotIn("--profile 6|7", qualification,
                              "qualification still names the stale --profile 6|7 list")
+            self.assertIn("profile 8 remains unadmitted", qualification,
+                          "qualification no longer states that profile 8 remains unadmitted")
 
         header = self._normalized("include/virtuasaturn/core.h")
         stale = ("profile-6 master sh-2", "profiles 4 and 5", "profiles 6 and 7",
