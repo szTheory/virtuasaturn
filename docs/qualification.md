@@ -2415,16 +2415,16 @@ model, and a bounded fault stage/event ring. All evidence is headless and non-ca
 ## Phase 33 visible frame artifact delta
 
 The v1.7 visible frame artifact is a build-tree headless observation. A developer
-runs `virtuasaturn-headless --frame IMAGE --profile 5|6|7 --ticks N --out PPM` to
+runs `virtuasaturn-headless --frame IMAGE --profile 5|6|7|9 --ticks N --out PPM` to
 write a 215,055-byte PPM P6 (the 15-byte `P6\n320 224\n255\n` header plus a
 215,040-byte RGB24 payload) with a sidecar of at most 4,096 bytes. The sidecar
 records `stride` as the source RGB555 row stride (640) and `ppm_row_bytes` as the
 tightly packed P6 row (960 = width*3). An optional
 `--wav WAV --profile 5` path writes S16 stereo at the existing 44,100 Hz host
-label with the PCM data bounded at 65,536 bytes. Profile 8 is not admitted by
-the `--frame` CLI: the parser at `src/headless.c:1517` accepts only 5, 6 or 7,
-and the usage strings at `src/headless.c:1163` and `src/headless.c:1957` name
-`5|6|7`. All evidence is headless and non-canonical.
+label with the PCM data bounded at 65,536 bytes. The `--frame` CLI parser at
+`src/headless.c:1517` now accepts 5, 6, 7 or 9, and the usage strings at
+`src/headless.c:1163` and `src/headless.c:1957` name `5|6|7|9`; profile 8 remains unadmitted.
+All evidence is headless and non-canonical.
 
 - Headless count: 57. `headless_frame_artifact` runs the CLI PPM path, the
   independent `frame_artifact_contract` comparator, the three typed controls and
@@ -2774,3 +2774,46 @@ canonical deadline and every per-test CTest timeout are unchanged.
 
 The unobserved boundary remains native/AppKit behavior, Saturn hardware timing,
 retail/firmware/disc boot, and other hosts and host loads.
+
+## Phase 49 proof and closure delta
+
+Phase 49 admits profile 9 to the build-tree `--frame` CLI and closes the v1.8
+profile-9 work. The phase-local
+[49-PROOF.md](../.planning/phases/49-proof-and-closure/49-PROOF.md) indexes the
+Phase 48 guest, the independent oracle and its self-check, the 17-row mutant
+ladder with its two recorded equivalents, and the Phase 49 frame against the
+frozen `38-GATE.md` rows 1-17. No machine capability is added, profiles 1-8 are
+untouched, and no bound is raised. All evidence is headless and non-canonical.
+
+- **Frame identity.** `virtuasaturn-headless --frame
+  <fixture>/program.bin --profile 9 --out <PPM>` publishes the guest's `control`
+  scene at tick **401408**, frame_id **1**, as a **215,055-byte** PPM (15-byte
+  `P6\n320 224\n255\n` header plus a 215,040-byte RGB24 payload) with SHA-256
+  `8164fb9791615f8961dc7efaa3edac7b1e1179626a41fcb2ad560306f7d72db5`. The
+  143,360-byte RGB555 capture has SHA-256
+  `3a899c3f5e41749eeaf7e3a75df9684374f9da31f2b45350533188df30831cfa`, the same
+  digest as the oracle's `control` vector; the registered `headless_frame_artifact`
+  test independently inverts the PPM back to RGB555 and compares that digest.
+- **Frame scope.** `--frame --profile 9` pins only the `control` scene; scenes
+  2-6 are covered by `original_command_game_contract` and
+  `command_oracle_self_check`, not by `--frame`.
+- **Headless count: 65.** The admission extends the existing
+  `headless_frame_artifact` registration; no new test is registered and the
+  normalized CTest registry is unchanged. The 300 s headless deadline, the 58 s
+  canonical deadline and every per-test CTest timeout are unchanged.
+- **Refusals preserved.** Profile 8, `--wav` with profile 9 and the input flags
+  with profile 9 each exit 2 with usage; profiles 1-8 behavior is unchanged.
+- **Installed budget.** The installed inventory is measured read-only
+  (`--inventory-only`, no child, no install) on `build/headless` and
+  `build/headless-sanitize`; both report **actual 221,370 B** of the
+  **262,144 B** cap, leaving **free 40,774 B** and **774 B guard slack** against
+  the **40,000 B** guard. The headless CLI is not in `COPY_MANIFEST` and is not
+  an `install(TARGETS ...)` member, and the command fixture is not installed, so
+  the profile-9 admission consumes **zero** installed slack. Adding the 5,320 B
+  `program.bin` to the manifest would project **226,690 B actual**, **35,454 B
+  free** and a **4,546 B shortfall**; that addition is not taken and is the
+  recorded measured de-scope. The 262,144 B cap and the 40,000 B guard are
+  unchanged. The Phase 37 figure of 221,037 B / 1,107 B slack is superseded.
+- **Unobserved boundary.** Native/AppKit behavior, Saturn hardware timing,
+  retail/firmware/disc boot, and other hosts and host loads are not observed.
+  No claim is made for any of them, and the evidence above is non-canonical.
