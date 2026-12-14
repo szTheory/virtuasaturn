@@ -1352,7 +1352,9 @@ static int check_profile7_fixture(void)
     int run;
 
     if (!g_fixture7_supplied) {
-        (void)fprintf(stderr, "libretro_smoke: profile 7 fixture not supplied; skipped\n");
+        (void)fprintf(stderr,
+                      "libretro_smoke: profile 7 fixture not supplied "
+                      "(pass --fixture 7 <original-tile-game/program.bin>); skipped\n");
         return 0;
     }
     g_option_found = 1;
@@ -1405,7 +1407,9 @@ static int check_profile6_fixture(void)
     int run;
 
     if (!g_fixture6_supplied) {
-        (void)fprintf(stderr, "libretro_smoke: profile 6 fixture not supplied; skipped\n");
+        (void)fprintf(stderr,
+                      "libretro_smoke: profile 6 fixture not supplied "
+                      "(pass --fixture 6 <profile6_interrupt_c.bin>); skipped\n");
         return 0;
     }
     g_option_found = 1;
@@ -1450,7 +1454,9 @@ static int check_profile8_fixture(void)
     int run;
 
     if (!g_fixture8_supplied) {
-        (void)fprintf(stderr, "libretro_smoke: profile 8 fixture not supplied; skipped\n");
+        (void)fprintf(stderr,
+                      "libretro_smoke: profile 8 fixture not supplied "
+                      "(pass --fixture 8 <original-indexed-game/program.bin>); skipped\n");
         return 0;
     }
     g_option_found = 1;
