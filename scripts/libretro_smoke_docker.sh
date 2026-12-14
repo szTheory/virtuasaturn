@@ -10,6 +10,12 @@
 #            [--fixture <6|7|8> <host-path>]... [--demo9 <host-path>]
 set -eu
 
+# Resolve the repository root from this script's own location so --build works
+# from any working directory: the Dockerfile and build context belong to the
+# project, not the caller's cwd.
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+PROJECT_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
+
 usage() {
     printf '%s\n' \
         "usage: $0 --image <tag> [--build] [--fixture <6|7|8> <host-path>]... [--demo9 <host-path>]" \
@@ -100,7 +106,8 @@ if [ "$do_build" -eq 1 ]; then
     # --load is required so the image lands in the local daemon the following
     # docker run uses; a docker-container or remote builder otherwise leaves it
     # out.
-    docker buildx build --platform linux/amd64 --load -f Dockerfile.libretro -t "$image" .
+    docker buildx build --platform linux/amd64 --load \
+        -f "$PROJECT_ROOT/Dockerfile.libretro" -t "$image" "$PROJECT_ROOT"
 else
     if ! docker image inspect "$image" >/dev/null 2>&1; then
         printf '%s\n' "$0: image $image not found; pass --build" >&2
