@@ -1180,11 +1180,26 @@ if(BUILD_TESTING)
             "${VS_COMMAND_DEMO_MANIFEST_JSON}" source_identity program_sha256)
         string(JSON VS_COMMAND_DEMO_MANIFEST_IMAGE_SHA256 GET
             "${VS_COMMAND_DEMO_MANIFEST_JSON}" memory_contract image_identity program_bin_sha256)
+        string(JSON VS_COMMAND_DEMO_MANIFEST_LINKER GET
+            "${VS_COMMAND_DEMO_MANIFEST_JSON}" source_identity linker_script)
+        string(JSON VS_COMMAND_DEMO_MANIFEST_LINKER_SHA256 GET
+            "${VS_COMMAND_DEMO_MANIFEST_JSON}" source_identity linker_script_sha256)
+        set(VS_COMMAND_DEMO_LINKER
+            "${CMAKE_CURRENT_SOURCE_DIR}/${VS_COMMAND_DEMO_MANIFEST_LINKER}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${VS_COMMAND_DEMO_LINKER}")
+        file(SHA256 "${VS_COMMAND_DEMO_LINKER}" VS_COMMAND_DEMO_LINKER_ACTUAL_SHA256)
         if(NOT VS_COMMAND_DEMO_SOURCE_ACTUAL_SHA256 STREQUAL VS_COMMAND_DEMO_MANIFEST_SOURCE_SHA256)
             message(FATAL_ERROR
                 "command-demo manifest program_sha256 does not match program.s: "
                 "manifest ${VS_COMMAND_DEMO_MANIFEST_SOURCE_SHA256}, "
                 "source ${VS_COMMAND_DEMO_SOURCE_ACTUAL_SHA256}")
+        endif()
+        if(NOT VS_COMMAND_DEMO_LINKER_ACTUAL_SHA256 STREQUAL VS_COMMAND_DEMO_MANIFEST_LINKER_SHA256)
+            message(FATAL_ERROR
+                "command-demo manifest linker_script_sha256 does not match ${VS_COMMAND_DEMO_MANIFEST_LINKER}: "
+                "manifest ${VS_COMMAND_DEMO_MANIFEST_LINKER_SHA256}, "
+                "script ${VS_COMMAND_DEMO_LINKER_ACTUAL_SHA256}")
         endif()
         if(NOT VS_LIBRETRO_COMMAND_DEMO_ACTUAL_SHA256 STREQUAL VS_COMMAND_DEMO_MANIFEST_IMAGE_SHA256)
             message(FATAL_ERROR

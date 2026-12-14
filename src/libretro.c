@@ -571,10 +571,12 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
         vs_instance_load_direct(g_instance, g_image, g_image_size,
                                 VS_DIRECT_LOAD_DEFAULT_ADDRESS,
                                 VS_DIRECT_LOAD_DEFAULT_ADDRESS) != VS_OK) {
+        const unsigned selected = (unsigned)g_profile;
+
         destroy_content();
         (void)snprintf(g_message, sizeof g_message,
                        "VirtuaSaturn: content load refused for profile %u",
-                       (unsigned)g_profile);
+                       selected);
         send_message(g_message);
         return false;
     }

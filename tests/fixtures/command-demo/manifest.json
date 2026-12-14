@@ -4,7 +4,7 @@
   "scope": "Shipped profile-9 command-list demo: one VDP1 sprite crossing a tiled NBG0 background, a vertical progress bar and D-pad Left/Right movement; direct-load profile-9 software evidence only, not hardware timing or console fidelity",
   "source_identity": {
     "program": "tests/fixtures/command-demo/program.s",
-    "program_sha256": "bcb23c48a5e91b1fcf230e031adb60f49728e4b41f13a1f0c6cea7c7beab5a1f",
+    "program_sha256": "5c8a36805610762d10d849edcc209e7b1be5dabf6c55b64058ac35cae4cb7b42",
     "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
     "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
     "authorship": "Original assembly, register tuple, colour literals, cell/PNT patterns and record layout authored for this project; no SDK, firmware, retail disc, save, sound driver, sample or third-party fixture content is included.",

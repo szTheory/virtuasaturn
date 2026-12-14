@@ -148,8 +148,8 @@ _start:
 	/* Clear the VDP1 command VRAM (128 longwords). */
 	clear_cmd
 
-	/* Character 0x100 (0x05e02000): checkerboard dots 1/2.  Rows 0-7 use
-	 * 0x1212, rows 8-15 use 0x2121. */
+	/* Character 0x100 (0x05e02000): checkerboard dots 1/2.  An 8x8 4bpp cell
+	 * is two words per row: rows 0-3 use 0x1212, rows 4-7 use 0x2121. */
 	immediate r1,0x05e02000
 	immediate r0,0x1212
 	immediate r3,8
