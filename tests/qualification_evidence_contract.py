@@ -1876,6 +1876,11 @@ class ContractTruthUp(unittest.TestCase):
                 self.assertIn(phrase, contract,
                               f"address-error contract lost required phrase: {phrase}")
 
+        api_contract = self._normalized("docs/api-contract.md")
+        with self.subTest(document="docs/api-contract.md"):
+            self.assertIn("address-error-contract.md", api_contract,
+                          "api-contract no longer cross-references the address-error contract")
+
     def test_same_cycle_ordering_doc(self):
         qualification = self._normalized("docs/qualification.md")
         with self.subTest(section="same-cycle ordering"):

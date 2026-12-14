@@ -128,29 +128,32 @@ static int is_sh2_profile(vs_profile_id profile_id)
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR;
 }
 
-/* Profiles 7, 8 and 9 own the colour-RAM window; this is the tile gate, not the
- * profile-6 inheritance predicate. */
+/* Profiles 7, 8, 9 and 10 own the colour-RAM window; this is the tile gate, not
+ * the profile-6 inheritance predicate. */
 static int is_tile_profile(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_TILE ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ||
-           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY;
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR;
 }
 
-/* Profiles 8 and 9 are the indexed-sprite profiles. The command admission, 4bpp
- * source decode, raw-word surface and live-CRAM composition branches are gated
- * on this predicate so profiles 1-7 keep their RGB555 draw behavior. */
+/* Profiles 8, 9 and 10 are the indexed-sprite profiles. The command admission,
+ * 4bpp source decode, raw-word surface and live-CRAM composition branches are
+ * gated on this predicate so profiles 1-7 keep their RGB555 draw behavior. */
 static int is_indexed_profile(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ||
-           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY;
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR;
 }
 
-/* Profile 9 only: admits the JP control flow, CMDLINK and the decode-time
+/* Profiles 9 and 10: admit the JP control flow, CMDLINK and the decode-time
  * next-command address. Profiles 1-8 keep the flat single-list behavior. */
 static int is_command_profile(vs_profile_id profile_id)
 {
-    return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY;
+    return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR;
 }
 
 /* Profile 5 is profile 4 plus the SCSP stream seam, so it shares every graphics path. */

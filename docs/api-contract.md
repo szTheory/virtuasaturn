@@ -906,6 +906,10 @@ SR-then-PC write order. Successful `RTE` reads PC then SR and commits the
 restored stack, status, and delay target only after both reads succeed. These
 stopped-state guarantees are the selected profile's refusal policy.
 
+The address-error contract is pinned in `address-error-contract.md`; profile 10
+adds the append-only identity built on profile 9; recoverable address-error
+delivery remains unimplemented for profiles 1-10 until Phase 53.
+
 Each attempted instruction or exception entry consumes one synthetic
 dispatch tick. This number is a project accounting unit, not an SH-2 cycle or
 Saturn timing claim. A refused fetch, data access, alignment, exception-stack

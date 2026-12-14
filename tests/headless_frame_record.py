@@ -238,9 +238,11 @@ def run_all(args):
         # Profile 9 is graphics-only: the summary is the non-audio shape.
         require("frames" not in profile9_record and "wav_bytes" not in profile9_record,
                 "profile9_non_audio")
-        # Admission is the explicit set {5,6,7,9}; profile 8 stays refused.
+        # Admission is the explicit set {5,6,7,9}; profiles 8 and 10 stay refused.
         run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
                            "--profile", "8", "--out", str(temporary / "profile8.ppm")])
+        run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
+                           "--profile", "10", "--out", str(temporary / "profile10.ppm")])
         # --wav and the input flags remain profile-5-only under profile 9.
         run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
                            "--profile", "9", "--wav", str(temporary / "profile9.wav"),
