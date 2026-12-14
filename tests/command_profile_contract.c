@@ -622,7 +622,7 @@ static int check_query_contract(void)
           VS_INVALID_ARGUMENT);
     CHECK(vs_vdp1_command_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_INDEXED, NULL) ==
           VS_INVALID_ARGUMENT);
-    CHECK(vs_vdp1_command_profile_get((vs_profile_id)10, NULL) == VS_INVALID_ARGUMENT);
+    CHECK(vs_vdp1_command_profile_get((vs_profile_id)11, NULL) == VS_INVALID_ARGUMENT);
 
     memset(&info, 0xa5, sizeof info);
     memcpy(&before, &info, sizeof info);
@@ -631,7 +631,7 @@ static int check_query_contract(void)
 
     memset(&info, 0xa5, sizeof info);
     memcpy(&before, &info, sizeof info);
-    CHECK(vs_vdp1_command_profile_get((vs_profile_id)10, &info) == VS_UNSUPPORTED);
+    CHECK(vs_vdp1_command_profile_get((vs_profile_id)11, &info) == VS_UNSUPPORTED);
     CHECK(memcmp(&info, &before, sizeof info) == 0);
 
     memset(&info, 0xa5, sizeof info);
