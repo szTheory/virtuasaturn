@@ -64,6 +64,11 @@ FIXTURE_SPECS = {
         "directory": ROOT / "tests/fixtures/vdp2-frame",
         "linker": LD,
     },
+    "command-demo": {
+        "directory": ROOT / "tests/fixtures/command-demo",
+        "linker": LD,
+        "admission": ("sh2_command_demo_admission", "command_demo"),
+    },
 }
 SCRIPT = FIXTURE_SPECS["sh2-tracer"]["directory"]
 MANIFEST_PATH = SCRIPT / "manifest.json"
@@ -857,7 +862,10 @@ def main(argv: list[str] | None = None) -> int:
         manifest_bytes = bounded_read(manifest_path, INPUT_LIMIT)
         manifest = parse_manifest(manifest_bytes)
         validate_manifest(manifest, source, linker, args.fixture)
-        observed = observed_tool_hashes(manifest, required=(args.fixture in ("original-game", "original-four-cell-graphics", "vdp1-diagnostic") or args.fixture.startswith("audio-")))
+        observed = observed_tool_hashes(manifest, required=(
+            args.fixture in ("original-game", "original-four-cell-graphics",
+                             "vdp1-diagnostic", "command-demo") or
+            args.fixture.startswith("audio-")))
         versions, tool_identities = inspect_tools(paths, observed)
         build_once(output, paths, args.fixture)
         first = verify_product(output, manifest, versions, args.fixture) if args.verify else None

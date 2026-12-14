@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "fixture_name": "command-demo",
+  "scope": "Shipped profile-9 command-list demo: one VDP1 sprite crossing a tiled NBG0 background, a vertical progress bar and D-pad Left/Right movement; direct-load profile-9 software evidence only, not hardware timing or console fidelity",
+  "source_identity": {
+    "program": "tests/fixtures/command-demo/program.s",
+    "program_sha256": "bcb23c48a5e91b1fcf230e031adb60f49728e4b41f13a1f0c6cea7c7beab5a1f",
+    "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
+    "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
+    "authorship": "Original assembly, register tuple, colour literals, cell/PNT patterns and record layout authored for this project; no SDK, firmware, retail disc, save, sound driver, sample or third-party fixture content is included.",
+    "local_use_authority": "Project owner authorized local development and verification use in this repository.",
+    "rights_status": "Original project-authored fixtures, generated images and source are licensed under Apache-2.0 (see LICENSE and NOTICE). This statement is not legal clearance or proof of ownership.",
+    "redistribution": "Original project-authored fixtures and generated images are licensed under Apache-2.0 (see LICENSE and NOTICE); this record is not legal clearance or proof of ownership and grants no rights in third-party material."
+  },
+  "toolchain_provenance": {
+    "name": "GNU Binutils sh-elf",
+    "version": "2.47.20260726",
+    "source_archive": "binutils-2.47.tar.xz",
+    "archive_url": "https://sourceware.org/pub/binutils/releases/binutils-2.47.tar.xz",
+    "archive_sha256": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+    "signature_trust": {
+      "detached_signature": "Verified locally against the GNU keyring used by the recorded tool research.",
+      "signer_fingerprint": "3A24BC1E8FB409FA9F14371813FCEF89DD9E3C4F",
+      "local_key_trust": "unknown"
+    },
+    "local_use": "Reuses the already-built repository-local tools. The builder performs no network access, download, install, or fallback assembler selection.",
+    "local_executable_identity_scope": "Historical observed local executable bytes, not universal portability pins. Rebuilt executables can differ with host, compiler and build paths. Build evidence measures each selected regular file before invocation and records its size, SHA-256 and comparison with this set; a different hash is a different selected identity, even with the same version.",
+    "admission_policy": "Expected tool version and declared source/recipe, plus verified emitted image/ELF identities, maps and repeat-build reproducibility. Historical executable hashes are compared and reported, not enforced as portable admission gates.",
+    "identity_trust_limits": "An exact local-profile match establishes equality with these observed bytes only. Selected-file hashes do not authenticate source/archive correspondence, invoked libraries or delegated tools, prevent concurrent replacement, establish security isolation or change the unknown local key trust recorded above.",
+    "local_executable_sha256": {
+      "gas/as-new": "2f88584bb41ed4912935835042bacd94d48e24c7003dc37e3a358179881293e9",
+      "ld/ld-new": "d5859f8bbef420127f54af0f79ab647284023ae757f1d1d2087a2ae112793e06",
+      "binutils/objcopy": "08fcbfcfb36f4568ee2848df541ee5bb41922f753bdccf5f09fd0b8a129fcd22",
+      "binutils/objdump": "1ee49a9424e01de6ef92f58539109383bc9bb931ba616ba8a1f2dc8083505bbb",
+      "binutils/readelf": "87c644b02e7ab1d5ac81b4e77a8aa262f149e3cec652a7dcb7a6aa64aae66d90"
+    }
+  },
+  "recipe": {
+    "assembler": [
+      "as-new",
+      "--big",
+      "--isa=sh2",
+      "-o",
+      "program.o",
+      "program.s"
+    ],
+    "linker": [
+      "ld-new",
+      "-EB",
+      "--build-id=none",
+      "-T",
+      "tests/fixtures/sh2-tracer/workram-h.ld",
+      "-Map=program.map",
+      "-o",
+      "program.elf",
+      "program.o"
+    ],
+    "raw_image": [
+      "objcopy",
+      "-O",
+      "binary",
+      "-S",
+      "program.elf",
+      "program.bin"
+    ],
+    "inspection": [
+      "objdump -h -d",
+      "readelf -h -l -r -s"
+    ],
+    "offline_reproducibility": "The builder assembles and links twice in separate output subdirectories and requires identical ELF and raw-image digests."
+  },
+  "memory_contract": {
+    "elf_entry": "0x06004000",
+    "image_region_start": "0x06004000",
+    "image_capacity_bytes": 65536,
+    "stack_range": [
+      "0x060f0000",
+      "0x06100000"
+    ],
+    "semantic_record": "0x06020400",
+    "image_identity": {
+      "program_bin_bytes": 2144,
+      "program_bin_sha256": "79505e9c4709822425137d4449ea6b7f7ebf8d671721a8d79e690db6799e20a5",
+      "program_elf_sha256": "4ed637eecaefbe160ac5d8837752a538b46b491bb16e5fee620dbd33412d6322"
+    }
+  },
+  "demo_layout": {
+    "sprite_source_address": "0x05c00800",
+    "sprite_source_codes": [
+      1,
+      2,
+      3,
+      4,
+      2,
+      1,
+      4,
+      3
+    ],
+    "sprite_cmdcolr": "0x2010",
+    "sprite_initial_x": 40,
+    "sprite_initial_y": 100,
+    "sprite_step_x": 8,
+    "sprite_x_clamp": 200,
+    "bar_column_cell_x": 38,
+    "bar_first_cell_y": 4,
+    "bar_cell_count": 16,
+    "background_sample": {
+      "x": 200,
+      "y": 200
+    },
+    "sprite_sample": {
+      "x": 44,
+      "y": 100
+    },
+    "bar_sample": {
+      "x": 305,
+      "y": 128
+    },
+    "record_address": "0x06020400",
+    "record_fields": [
+      "magic",
+      "sprite_x",
+      "progress_step",
+      "loop_count"
+    ]
+  },
+  "observed_measurements": {
+    "label": "Observed through the libretro smoke paired run and the headless first-frame route (profile 9, silent); software-model observations, not hardware timing.",
+    "first_frame_run": 2,
+    "first_frame_tick": 413696,
+    "paired_runs": 4,
+    "progress_runs": 10,
+    "no_input_sprite_x": 40,
+    "right_sprite_x": 120,
+    "no_input_progress_step": 10,
+    "progress_run_step": 16,
+    "sprite_sample_rgb565": {
+      "no_input": 65504,
+      "right": 63488
+    },
+    "background_sample_rgb565": {
+      "no_input": 63488,
+      "right": 63488
+    },
+    "bar_sample_rgb565": {
+      "four_runs": 31,
+      "ten_runs": 65535
+    }
+  },
+  "evidence_limits": [
+    "Synthetic ticks, charged work and fixed input cadence are software-model policy, not hardware timing.",
+    "Literal public pixel checks and full-frame equality establish observed software behavior only.",
+    "Source/product hashes identify bytes, not rights or correctness; original project-authored content is Apache-2.0 licensed, but a hash grants no rights and is not legal clearance or proof of ownership.",
+    "No protected assets, hardware, firmware, native or installed qualification."
+  ]
+}

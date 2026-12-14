@@ -1145,6 +1145,23 @@ if(BUILD_TESTING)
                 "got ${VS_LIBRETRO_DEMO_ACTUAL_SHA256}")
         endif()
 
+        # The shipped profile-9 command demo is a second committed .vsimg: the
+        # smoke test loads it through the selector and proves its visible
+        # progress and Right response. Pin its digest with the same
+        # configure-depend gate as the profile-5 demo.
+        set(VS_LIBRETRO_COMMAND_DEMO
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/command-demo/command-demo.vsimg")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${VS_LIBRETRO_COMMAND_DEMO}")
+        set(VS_LIBRETRO_COMMAND_DEMO_SHA256
+            "79505e9c4709822425137d4449ea6b7f7ebf8d671721a8d79e690db6799e20a5")
+        file(SHA256 "${VS_LIBRETRO_COMMAND_DEMO}" VS_LIBRETRO_COMMAND_DEMO_ACTUAL_SHA256)
+        if(NOT VS_LIBRETRO_COMMAND_DEMO_ACTUAL_SHA256 STREQUAL VS_LIBRETRO_COMMAND_DEMO_SHA256)
+            message(FATAL_ERROR
+                "command-demo.vsimg digest mismatch: expected ${VS_LIBRETRO_COMMAND_DEMO_SHA256}, "
+                "got ${VS_LIBRETRO_COMMAND_DEMO_ACTUAL_SHA256}")
+        endif()
+
         # The committed 16-frame WAV is the audio reference: the smoke test
         # drives the same sequence through the core and compares the submitted
         # PCM bit for bit. Pin the digest so a changed binary is a deliberate,
