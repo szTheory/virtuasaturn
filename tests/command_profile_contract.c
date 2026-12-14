@@ -646,6 +646,7 @@ static int check_query_contract(void)
 static int check_identity(void)
 {
     vs_profile_info p9;
+    vs_profile_info p10;
     vs_vdp1_sprite_profile_info sprite;
     vs_vdp2_tile_profile_info tile;
     vs_raster_profile_info raster;
@@ -664,6 +665,17 @@ static int check_identity(void)
     CHECK(p9.machine != NULL &&
           strstr(p9.machine, "implements per-sprite priority (SPTYPE 0/1, PRISA-PRISD, per-pixel comparison against NBG0)") != NULL);
     CHECK(!p9.retail_ipl_available && !p9.firmware_boot_available && !p9.disc_boot_available);
+
+    /* Profile 10 is an append-only identity built on profile 9. */
+    CHECK(VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR == 10);
+    CHECK(vs_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR, &p10) == VS_OK);
+    CHECK(p10.name != NULL &&
+          strcmp(p10.name, "direct-load-sh2-address-error-provisional") == 0);
+    CHECK(p10.machine != NULL && strstr(p10.machine, "built on profile 9") != NULL);
+    CHECK(p10.machine != NULL &&
+          strstr(p10.machine, "recoverable routing not implemented") != NULL);
+    CHECK(!p10.retail_ipl_available && !p10.firmware_boot_available &&
+          !p10.disc_boot_available);
 
     /* The profile-8 sprite query stays exact-equality 8. */
     CHECK(vs_vdp1_sprite_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY, &sprite) ==

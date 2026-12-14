@@ -118,13 +118,14 @@ static int is_audio_profile(vs_profile_id profile_id)
 /* Profile 6 is provisional and built on profile 4: every graphics path, no audio.
  * Profile 7 is built on profile 6, so it inherits every profile-6 path. Profile 8
  * is built on profile 7, and profile 9 on profile 8, so each inherits every path
- * of the profile below it. */
+ * of the profile below it. Profile 10 is built on profile 9. */
 static int is_sh2_profile(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_LOAD_SH2 ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_TILE ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ||
-           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY;
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR;
 }
 
 /* Profiles 7, 8 and 9 own the colour-RAM window; this is the tile gate, not the
@@ -722,12 +723,18 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
         out_info->media = "bounded copied authored blocks through native API; no guest CD device or disc boot";
     } else if (is_direct_load_profile(profile_id)) {
         out_info->name = profile_id == VS_PROFILE_DIRECT_LOAD ? "direct-load-sh2-tracer" :
+            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ? "direct-load-sh2-address-error-provisional" :
             profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ? "direct-load-sh2-command-priority-provisional" :
             profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ? "direct-load-sh2-indexed-provisional" :
             is_tile_profile(profile_id) ? "direct-load-sh2-tile-provisional" :
             is_sh2_profile(profile_id) ? "direct-load-sh2-provisional" :
             is_audio_profile(profile_id) ? "direct-load-scsp-audio" : "direct-load-vdp1-graphics";
-        out_info->machine = profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ?
+        out_info->machine = profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ?
+            "Sega Saturn target; provisional master SH-2 profile built on profile 9; graphics, no audio; "
+            "interrupts available; colour RAM and the tile plane render available; 4bpp indexed colour-bank "
+            "sprites; VDP1 command-list control and per-sprite priority; SH-2 address-error contract pinned; "
+            "recoverable routing not implemented; hardware timing unavailable; hardware unqualified" :
+            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ?
             "Sega Saturn target; provisional master SH-2 profile built on profile 8; graphics, no audio; "
             "interrupts available; colour RAM and the tile plane render available; 4bpp indexed colour-bank "
             "sprites; implements the Phase 39 VDP1 command-list control (JP next/assign/"

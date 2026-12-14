@@ -243,7 +243,13 @@ typedef enum {
     /* Provisional: built on profile 8; implements the Phase 39 VDP1 command-list
      * control, with per-sprite priority implemented in Phase 40.
      * Hardware timing is unavailable and the hardware is unqualified. */
-    VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY = 9
+    VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY = 9,
+    /* Provisional: append-only identity built on profile 9. The SH-2
+     * address-error contract is pinned (see docs/address-error-contract.md),
+     * but recoverable address-error routing is not implemented until Phase 53.
+     * Profile 10 is not admitted to --frame or the libretro selector.
+     * Hardware timing is unavailable and the hardware is unqualified. */
+    VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR = 10
 } vs_profile_id;
 
 typedef enum { VS_GRAPHICS_STAGE_BASELINE = 0, VS_GRAPHICS_STAGE_DRAWING = 1,

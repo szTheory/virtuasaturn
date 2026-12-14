@@ -1854,6 +1854,28 @@ class ContractTruthUp(unittest.TestCase):
             self.assertIn("profile 8 only: copies the pinned indexed-sprite contract", contract,
                           "api-contract lost the profile-8 sprite row")
 
+    def test_address_error_contract(self):
+        """EXC-01: the pinned address-error record keeps every required fact."""
+        contract = self._normalized("docs/address-error-contract.md")
+        phrases = (
+            "label key", "[s]", "[p]", "[u]", "project model policy",
+            "vbr + 4 x vector", "vector 9", "vbr+0x24", "vector 10", "vbr+0x28",
+            "saved pc", "faulting instruction", "faulting fetch address",
+            "latched branch target", "sp-4", "sp-8", "sr-then-pc",
+            "no address error is accepted between a delayed branch and its slot",
+            "saves sr as-is", "sets s=1", "clears t", "leaves imask unchanged",
+            "never commits", "destination register and memory are unchanged",
+            "resumes from the faulting instruction", "unrouted", "hardware timing",
+            "sh7095", "sh7604", "not-taken", "applies only on address-error entry",
+            "shared illegal, slot-illegal, trapa and interrupt entry paths keep sr unchanged",
+            "--frame", "libretro selector", "profile 10", "phase 53",
+            "profiles 1-9", "terminal-fault",
+        )
+        for phrase in phrases:
+            with self.subTest(document="docs/address-error-contract.md", phrase=phrase):
+                self.assertIn(phrase, contract,
+                              f"address-error contract lost required phrase: {phrase}")
+
     def test_same_cycle_ordering_doc(self):
         qualification = self._normalized("docs/qualification.md")
         with self.subTest(section="same-cycle ordering"):
