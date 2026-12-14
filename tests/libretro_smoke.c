@@ -1509,9 +1509,10 @@ static int check_profile8_fixture(void)
 #define VS_SMOKE_DEMO9_BACKGROUND_PIXEL (200U * VS_SMOKE_WIDTH + 200U)
 #define VS_SMOKE_DEMO9_BAR_PIXEL (128U * VS_SMOKE_WIDTH + 305U)
 /* observed_measurements.sprite_sample_rgb565 pins these exact samples: the
- * no-input baseline is bright and the Right-shifted sprite is red. */
+ * no-input baseline is the bright sprite and the Right-shifted sprite reveals
+ * the checkerboard cell beneath it. */
 #define VS_SMOKE_DEMO9_SPRITE_RGB565_NO_INPUT 65504U
-#define VS_SMOKE_DEMO9_SPRITE_RGB565_RIGHT 63488U
+#define VS_SMOKE_DEMO9_SPRITE_RGB565_RIGHT 2016U
 
 /* Reload the demo into the wrapper and the lockstep reference at tick 0. The
  * reference is created once and reset on later calls. */

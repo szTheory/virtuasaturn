@@ -136,7 +136,7 @@
     "progress_run_step": 16,
     "sprite_sample_rgb565": {
       "no_input": 65504,
-      "right": 63488
+      "right": 2016
     },
     "background_sample_rgb565": {
       "no_input": 63488,
