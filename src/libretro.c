@@ -572,7 +572,10 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
                                 VS_DIRECT_LOAD_DEFAULT_ADDRESS,
                                 VS_DIRECT_LOAD_DEFAULT_ADDRESS) != VS_OK) {
         destroy_content();
-        send_message("VirtuaSaturn: profile-5 content load refused");
+        (void)snprintf(g_message, sizeof g_message,
+                       "VirtuaSaturn: content load refused for profile %u",
+                       (unsigned)g_profile);
+        send_message(g_message);
         return false;
     }
     /* Gate the audio path on the machine's own capability query: only profile 5
