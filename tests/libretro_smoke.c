@@ -1508,6 +1508,10 @@ static int check_profile8_fixture(void)
 #define VS_SMOKE_DEMO9_SPRITE_PIXEL (100U * VS_SMOKE_WIDTH + 44U)
 #define VS_SMOKE_DEMO9_BACKGROUND_PIXEL (200U * VS_SMOKE_WIDTH + 200U)
 #define VS_SMOKE_DEMO9_BAR_PIXEL (128U * VS_SMOKE_WIDTH + 305U)
+/* observed_measurements.sprite_sample_rgb565 pins these exact samples: the
+ * no-input baseline is bright and the Right-shifted sprite is red. */
+#define VS_SMOKE_DEMO9_SPRITE_RGB565_NO_INPUT 65504U
+#define VS_SMOKE_DEMO9_SPRITE_RGB565_RIGHT 63488U
 
 /* Reload the demo into the wrapper and the lockstep reference at tick 0. The
  * reference is created once and reset on later calls. */
@@ -1583,6 +1587,10 @@ static int check_demo9_paired_run(void)
     CHECK(record.magic == UINT32_C(0x56534747));
     right_x = record.one;
     CHECK(right_x > no_input_x);
+    CHECK(no_input[VS_SMOKE_DEMO9_SPRITE_PIXEL] ==
+          VS_SMOKE_DEMO9_SPRITE_RGB565_NO_INPUT);
+    CHECK(g_video_snapshot[VS_SMOKE_DEMO9_SPRITE_PIXEL] ==
+          VS_SMOKE_DEMO9_SPRITE_RGB565_RIGHT);
     CHECK(g_video_snapshot[VS_SMOKE_DEMO9_SPRITE_PIXEL] !=
           no_input[VS_SMOKE_DEMO9_SPRITE_PIXEL]);
     CHECK(g_video_snapshot[VS_SMOKE_DEMO9_BACKGROUND_PIXEL] ==
