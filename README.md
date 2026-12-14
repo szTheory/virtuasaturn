@@ -184,7 +184,10 @@ original fixture has local execution authority.
 The first public preview is a Linux x86_64 libretro core for RetroArch (the
 Steam Deck route), released as `virtuasaturn-v0.1.0-linux-x86_64.tar.gz` with
 the `.so`, `.info`, `LICENSE`, `NOTICE`, the MIT `libretro.h` license, the
-authored `demo.vsimg`, an `INSTALL.md` and `SHA256SUMS`. Install and launch
+authored `demo.vsimg` and `command-demo.vsimg`, an `INSTALL.md` and
+`SHA256SUMS`. The core selects profiles 5-9 with the `virtuasaturn_profile`
+option (default 5): `demo.vsimg` is the profile-5 audio demo and
+`command-demo.vsimg` is the profile-9 command demo. Install and launch
 instructions for native Linux, Flatpak and ES-DE are in
 [INSTALL.md](INSTALL.md); release notes are in
 [docs/release-notes-v0.1.0.md](docs/release-notes-v0.1.0.md). The tarball digest
@@ -196,19 +199,20 @@ The preview states every known limit:
 
 - No retail Saturn disc, BIOS, firmware or boot ROM
 - No commercial-game compatibility
-- Profile-5 graphics only
+- Profiles 5-9 selectable, default 5
 - Synthetic model time, not Saturn hardware timing
 - No save states, rewind, run-ahead or netplay
 - No cheats or memory search
 - One digital pad
 - NTSC only
-- Model-derived 526 * fps audio rate
+- Model-derived 526 * fps audio rate, silent for profiles 6-9
 - Real-time performance is unmeasured
 - Experimental
 
-The audio rate is the model-derived `526 * fps`, not 44.1 kHz; the reference
-WAV's 44.1 kHz header is a playback label over the synthetic cadence. The
-bundled demo is the authored `demo.vsimg`, not a retail game.
+The audio rate is the model-derived `526 * fps`, not 44.1 kHz, and only profile
+5 submits audio; profiles 6-9 submit zero frames. The reference WAV's 44.1 kHz
+header is a playback label over the synthetic cadence. The bundled demos are
+the authored `demo.vsimg` and `command-demo.vsimg`, not retail games.
 
 ## License
 

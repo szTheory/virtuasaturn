@@ -1,21 +1,23 @@
 # Install VirtuaSaturn v0.1.0
 
-VirtuaSaturn v0.1.0 is a Linux x86_64 libretro core for RetroArch. It runs only
-the authored direct-load demo (`demo.vsimg`); it does not load retail Saturn
-discs, BIOS, firmware or commercial games. This file ships inside
+VirtuaSaturn v0.1.0 is a Linux x86_64 libretro core for RetroArch. It runs
+authored direct-load demos selected with the `virtuasaturn_profile` core option
+(profiles 5-9, default profile 5); it does not load retail Saturn discs, BIOS,
+firmware or commercial games. This file ships inside
 `virtuasaturn-v0.1.0-linux-x86_64.tar.gz` and lists the manual install and launch
 steps for native Linux, Flatpak (Steam Deck) and ES-DE.
 
 ## Tarball contents
 
-The tarball carries eight members:
+The tarball carries nine members:
 
 - `virtuasaturn_libretro.so` — the core
 - `virtuasaturn_libretro.info` — the RetroArch metadata file
 - `LICENSE` — the Apache License 2.0
 - `NOTICE` — the attribution and MIT `libretro.h` notice
 - `LICENSE-libretro` — the vendored MIT license text for `libretro.h`
-- `demo.vsimg` — the bundled authored demo image
+- `demo.vsimg` — the bundled profile-5 audio demo image
+- `command-demo.vsimg` — the bundled profile-9 command demo image
 - `INSTALL.md` — this file
 - `SHA256SUMS` — SHA-256 digests of every other member
 
@@ -128,20 +130,21 @@ This release states every known limit. Read these before installing.
 
 - No retail Saturn disc, BIOS, firmware or boot ROM
 - No commercial-game compatibility
-- Profile-5 graphics only
+- Profiles 5-9 selectable, default 5
 - Synthetic model time, not Saturn hardware timing
 - No save states, rewind, run-ahead or netplay
 - No cheats or memory search
 - One digital pad
 - NTSC only
-- Model-derived 526 * fps audio rate
+- Model-derived 526 * fps audio rate, silent for profiles 6-9
 - Real-time performance is unmeasured
 - Experimental
 
 The audio rate is the model-derived `526 * fps` (about 31,470.58 Hz at 59.83
-fps), not 44.1 kHz. The committed reference WAV's 44.1 kHz header is a playback
-label over the synthetic cadence, not a resample target; no in-core resampler
-ships in v0.1.0.
+fps), not 44.1 kHz, and only profile 5 submits audio: profiles 6-9 submit zero
+audio frames. The committed reference WAV's 44.1 kHz header is a playback label
+over the synthetic cadence, not a resample target; no in-core resampler ships
+in v0.1.0.
 
 ## Reproducibility caveat
 

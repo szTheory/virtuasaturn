@@ -1,11 +1,11 @@
 No retail Saturn disc, BIOS, firmware or boot ROM
 No commercial-game compatibility
-Profile-5 graphics only
+Profiles 5-9 selectable, default 5
 Synthetic model time, not Saturn hardware timing
 No save states, rewind, run-ahead or netplay
 No cheats or memory search
 One digital pad
 NTSC only
-Model-derived 526 * fps audio rate
+Model-derived 526 * fps audio rate, silent for profiles 6-9
 Real-time performance is unmeasured
 Experimental

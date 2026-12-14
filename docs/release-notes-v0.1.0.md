@@ -1,9 +1,10 @@
 # VirtuaSaturn v0.1.0
 
 VirtuaSaturn v0.1.0 is the first public preview: a Linux x86_64 libretro core
-for RetroArch (including the Flatpak install on Steam Deck). It runs only the
-authored direct-load demo; it is not a Saturn replacement and it does not load
-retail discs, BIOS, firmware or commercial games.
+for RetroArch (including the Flatpak install on Steam Deck). It runs authored
+direct-load demos, selecting the machine profile with the `virtuasaturn_profile`
+core option (profiles 5-9, default 5); it is not a Saturn replacement and it
+does not load retail discs, BIOS, firmware or commercial games.
 
 Release `v0.1.0` is a software version, separate from the GSD milestone id. It
 maps to milestone **v1.9**, "Libretro core and first public release".
@@ -19,9 +20,9 @@ tracked file is the template; the release's generated notes and the attached
 `.sha256` asset carry the digest of the exact tarball that was published.
 
 The tarball contains `virtuasaturn_libretro.so`, `virtuasaturn_libretro.info`,
-`LICENSE`, `NOTICE`, `LICENSE-libretro`, `demo.vsimg`, `INSTALL.md` and
-`SHA256SUMS`. Verify with `sha256sum -c SHA256SUMS` after extracting, then check
-the archive against the attached `.sha256` file.
+`LICENSE`, `NOTICE`, `LICENSE-libretro`, `demo.vsimg`, `command-demo.vsimg`,
+`INSTALL.md` and `SHA256SUMS`. Verify with `sha256sum -c SHA256SUMS` after
+extracting, then check the archive against the attached `.sha256` file.
 
 ## Install and launch
 
@@ -33,10 +34,15 @@ default `/app/share/libretro/info` is read-only, so point **Settings -> Director
 -> Core Info** at a writable directory. ES-DE needs a custom
 `es_systems.xml` entry; it does not read the `.info`.
 
-The bundled demo is the authored `demo.vsimg` direct-load image (9,024 bytes),
-not a retail game. It presents a silent collection game: move with Left/Right,
-collect tokens with the button RetroArch labels **A** (libretro id **B**, since
-Saturn A is libretro button 0), restart with Start. The full 13-button map is in
+The bundled demos are authored direct-load images, not retail games.
+`demo.vsimg` (9,024 bytes) is the profile-5 audio demo: a silent collection
+game where you move with Left/Right, collect tokens with the button RetroArch
+labels **A** (libretro id **B**, since Saturn A is libretro button 0), and
+restart with Start. `command-demo.vsimg` (2,144 bytes) is the profile-9 command
+demo: a sprite crosses a tiled background and fills a progress bar as the run
+advances, moving with Left/Right. Select the profile with the
+`virtuasaturn_profile` core option; the default stays profile 5, and profiles
+6-9 are silent. The full 13-button map is in
 [libretro-core.md](libretro-core.md).
 
 ## Honest limits
@@ -45,21 +51,22 @@ This preview states every known limit:
 
 - No retail Saturn disc, BIOS, firmware or boot ROM
 - No commercial-game compatibility
-- Profile-5 graphics only
+- Profiles 5-9 selectable, default 5
 - Synthetic model time, not Saturn hardware timing
 - No save states, rewind, run-ahead or netplay
 - No cheats or memory search
 - One digital pad
 - NTSC only
-- Model-derived 526 * fps audio rate
+- Model-derived 526 * fps audio rate, silent for profiles 6-9
 - Real-time performance is unmeasured
 - Experimental
 
 The audio rate is the model-derived `526 * fps` (about 31,470.58 Hz at 59.83
-fps), not 44.1 kHz. The committed reference WAV's 44.1 kHz header is a playback
-label over the synthetic cadence, not a resample target; no in-core resampler
-ships in v0.1.0. Real-time performance has not been measured against any
-hardware reference.
+fps), not 44.1 kHz, and only profile 5 submits audio: profiles 6-9 submit zero
+audio frames. The committed reference WAV's 44.1 kHz header is a playback label
+over the synthetic cadence, not a resample target; no in-core resampler ships
+in v0.1.0. Real-time performance has not been measured against any hardware
+reference.
 
 ## Reproducibility
 

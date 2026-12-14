@@ -111,6 +111,7 @@ require_inputs() {
         "$PROJECT_ROOT/NOTICE" \
         "$PROJECT_ROOT/third_party/libretro/LICENSE" \
         "$PROJECT_ROOT/tests/fixtures/audio-four-cell-game/demo.vsimg" \
+        "$PROJECT_ROOT/tests/fixtures/command-demo/command-demo.vsimg" \
         "$PROJECT_ROOT/INSTALL.md" \
         "$NOTES_SOURCE"; do
         [ -f "$input" ] || fail "release input missing: $input"
@@ -166,11 +167,14 @@ run_check() {
     cp "$PROJECT_ROOT/third_party/libretro/LICENSE" "$STAGE/LICENSE-libretro"
     cp "$PROJECT_ROOT/tests/fixtures/audio-four-cell-game/demo.vsimg" \
         "$STAGE/demo.vsimg"
+    cp "$PROJECT_ROOT/tests/fixtures/command-demo/command-demo.vsimg" \
+        "$STAGE/command-demo.vsimg"
     cp "$PROJECT_ROOT/INSTALL.md" "$STAGE/INSTALL.md"
     (
         cd "$STAGE"
         sha256sum virtuasaturn_libretro.so virtuasaturn_libretro.info \
-            LICENSE NOTICE LICENSE-libretro demo.vsimg INSTALL.md > SHA256SUMS
+            LICENSE NOTICE LICENSE-libretro demo.vsimg command-demo.vsimg \
+            INSTALL.md > SHA256SUMS
     )
 
     docker run --rm \
@@ -182,7 +186,7 @@ run_check() {
         sh -c 'cd /stage && tar --sort=name --mtime="@${SOURCE_DATE_EPOCH}" \
             --owner=0 --group=0 --numeric-owner -cf - \
             virtuasaturn_libretro.so virtuasaturn_libretro.info LICENSE NOTICE \
-            LICENSE-libretro demo.vsimg INSTALL.md SHA256SUMS \
+            LICENSE-libretro demo.vsimg command-demo.vsimg INSTALL.md SHA256SUMS \
             | gzip -n > "/out/${TARBALL}"'
 
     TARBALL_DIGEST=$(sha256sum "$OUT/$TARBALL" | awk '{print $1}')

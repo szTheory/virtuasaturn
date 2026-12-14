@@ -2,8 +2,8 @@
 """Read-only verifier for the VirtuaSaturn release tarball and its documentation.
 
 The verifier never writes a tracked file and never calls Docker. It checks the
-exact eight-member tarball inventory, rejects unsafe member names, verifies the
-inner `SHA256SUMS` over the seven other members with `hashlib.sha256`, compares
+exact nine-member tarball inventory, rejects unsafe member names, verifies the
+inner `SHA256SUMS` over the eight other members with `hashlib.sha256`, compares
 the tarball `.so` digest to the pinned build artifact, maps the version across
 the tarball name, the `.info` `display_version` and `src/libretro.c`
 `library_version`, and validates the planned tag name (and, only after tag
@@ -43,6 +43,7 @@ MEMBERS = (
     "NOTICE",
     "LICENSE-libretro",
     "demo.vsimg",
+    "command-demo.vsimg",
     "INSTALL.md",
     "SHA256SUMS",
 )
@@ -110,7 +111,7 @@ def read_members(path):
 
 
 def check_sums(contents):
-    """Require SHA256SUMS to list exactly the seven other members once each."""
+    """Require SHA256SUMS to list exactly the eight other members once each."""
     expected = set(MEMBERS) - {"SHA256SUMS"}
     seen = set()
     text = contents["SHA256SUMS"].decode("ascii", "replace")
@@ -286,6 +287,7 @@ def fixture_members():
         "NOTICE": b"Notice\n",
         "LICENSE-libretro": b"MIT License\n",
         "demo.vsimg": b"\x00\x01\x02 authored demo\n",
+        "command-demo.vsimg": b"\x00\x02 authored command demo\n",
         "INSTALL.md": (b"Install v0.1.0\n"
                        b"virtuasaturn-v0.1.0-linux-x86_64.tar.gz\n"),
     }
@@ -449,6 +451,12 @@ def self_test():
         missing_tar = root / "missing.tar.gz"
         write_tarball(missing_tar, missing)
         expect_failure("inventory_mismatch", read_members, missing_tar)
+
+        missing_command = dict(members)
+        del missing_command["command-demo.vsimg"]
+        missing_command_tar = root / "missing-command.tar.gz"
+        write_tarball(missing_command_tar, missing_command)
+        expect_failure("inventory_mismatch", read_members, missing_command_tar)
 
         corrupt = dict(members)
         corrupt["LICENSE"] = b"tampered license\n"
