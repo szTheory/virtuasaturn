@@ -20,7 +20,7 @@ digest with `file(SHA256 ...)` and fails configuration on a mismatch.
 ## Source and recipe
 
 - Source: `tests/fixtures/command-demo/program.s` (project-authored assembly;
-  SHA-256 `bcb23c48a5e91b1fcf230e031adb60f49728e4b41f13a1f0c6cea7c7beab5a1f`).
+  SHA-256 `5c8a36805610762d10d849edcc209e7b1be5dabf6c55b64058ac35cae4cb7b42`).
 - Manifest: `tests/fixtures/command-demo/manifest.json` records the source
   identity, toolchain, recipe, image identity and the `demo_layout` samples the
   smoke test asserts.
