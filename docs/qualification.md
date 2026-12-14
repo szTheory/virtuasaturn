@@ -2817,3 +2817,38 @@ untouched, and no bound is raised. All evidence is headless and non-canonical.
 - **Unobserved boundary.** Native/AppKit behavior, Saturn hardware timing,
   retail/firmware/disc boot, and other hosts and host loads are not observed.
   No claim is made for any of them, and the evidence above is non-canonical.
+
+## Phase 51 core reach delta
+
+Phase 51 admits profiles 6-9 to the shipped Linux x86_64 libretro core behind the
+`virtuasaturn_profile` core option (values `5`-`9`, default profile 5), ships the
+profile-9 `command-demo.vsimg` in the tarball, and updates the five-document
+limits contract. No machine capability changes and profiles 1-10 keep their
+behavior; the libretro core is Linux-only and is exercised by the pinned Docker
+smoke, not the canonical headless selection.
+
+- **Headless gate.** `./scripts/check.sh --headless` passed (configure **0.36 s**,
+  build **1.34 s**, CTest **65.58 s**, 65 tests). This phase registers no new
+  canonical test. The 300 s headless deadline, the 58 s canonical deadline and
+  every per-test CTest timeout are unchanged.
+- **Installed budget.** The installed inventory is measured read-only
+  (`--inventory-only`, no child, no install) on `build/headless`; it reports
+  **actual 221,370 B** of the **262,144 B** cap, leaving **free 40,774 B** and
+  **774 B guard slack** against the **40,000 B** guard. The second demo
+  `command-demo.vsimg` (2,144 B) and the profile 6-8 fixtures are not in
+  `COPY_MANIFEST` and are not installed, so the demo consumes **zero** installed
+  slack. The 262,144 B cap and the 40,000 B guard are unchanged, and the Phase 49
+  figures (221,370 B actual / 40,774 B free / 774 B slack) still hold.
+- **Sanitizer measurement.** The canonical sanitizer route is not run (no native
+  authority), and this phase adds no canonical test, so the canonical selection
+  composition is unchanged. The present `build/headless-sanitize` tree was
+  measured with `./scripts/check.sh --headless --sanitize`: its CTest stage was
+  **77.61 s** then **94.38 s** across two invocations, each failing one
+  pre-existing load-sensitive test under parallel CTest
+  (`qualification_evidence_contract` `copy_changed` on `CMakeCache.txt`, then
+  `original_graphics_game_contract` `child_timeout`); both pass in isolation.
+  These are non-canonical measurements, and the 58 s canonical deadline is not
+  re-baselined here.
+- **Unobserved boundary.** Native/AppKit behavior, Saturn hardware timing,
+  retail/firmware/disc boot, and other hosts and host loads are not observed.
+  No claim is made for any of them, and the evidence above is non-canonical.
