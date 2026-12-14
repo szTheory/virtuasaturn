@@ -1652,6 +1652,7 @@ static int check_demo9_mismatch(void)
     p_retro_run();
     CHECK(g_video_frames == 1U);
     CHECK(g_video_shape_errors == 0U);
+    CHECK(g_input_state_calls == 0U);   /* pad query skipped once faulted */
     CHECK(g_message_count == before + 1U);
     CHECK(g_audio_batch_calls == 0U);
     CHECK(g_audio_frames == 0U);
