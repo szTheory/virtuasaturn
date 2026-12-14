@@ -1162,6 +1162,37 @@ if(BUILD_TESTING)
                 "got ${VS_LIBRETRO_COMMAND_DEMO_ACTUAL_SHA256}")
         endif()
 
+        # Cross-check the committed admission records at configure time without
+        # the sh-elf toolchain (the pinned image does not carry it): the
+        # manifest's program digest must match the tracked program.s, and its
+        # image digest must match the committed .vsimg. The pin above compares
+        # the image only with itself, so it cannot catch a source/manifest/image
+        # drift; this gate can, on every configured libretro build.
+        set(VS_COMMAND_DEMO_SOURCE
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/command-demo/program.s")
+        set(VS_COMMAND_DEMO_MANIFEST
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/command-demo/manifest.json")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${VS_COMMAND_DEMO_SOURCE}" "${VS_COMMAND_DEMO_MANIFEST}")
+        file(SHA256 "${VS_COMMAND_DEMO_SOURCE}" VS_COMMAND_DEMO_SOURCE_ACTUAL_SHA256)
+        file(READ "${VS_COMMAND_DEMO_MANIFEST}" VS_COMMAND_DEMO_MANIFEST_JSON)
+        string(JSON VS_COMMAND_DEMO_MANIFEST_SOURCE_SHA256 GET
+            "${VS_COMMAND_DEMO_MANIFEST_JSON}" source_identity program_sha256)
+        string(JSON VS_COMMAND_DEMO_MANIFEST_IMAGE_SHA256 GET
+            "${VS_COMMAND_DEMO_MANIFEST_JSON}" memory_contract image_identity program_bin_sha256)
+        if(NOT VS_COMMAND_DEMO_SOURCE_ACTUAL_SHA256 STREQUAL VS_COMMAND_DEMO_MANIFEST_SOURCE_SHA256)
+            message(FATAL_ERROR
+                "command-demo manifest program_sha256 does not match program.s: "
+                "manifest ${VS_COMMAND_DEMO_MANIFEST_SOURCE_SHA256}, "
+                "source ${VS_COMMAND_DEMO_SOURCE_ACTUAL_SHA256}")
+        endif()
+        if(NOT VS_LIBRETRO_COMMAND_DEMO_ACTUAL_SHA256 STREQUAL VS_COMMAND_DEMO_MANIFEST_IMAGE_SHA256)
+            message(FATAL_ERROR
+                "command-demo manifest program_bin_sha256 does not match command-demo.vsimg: "
+                "manifest ${VS_COMMAND_DEMO_MANIFEST_IMAGE_SHA256}, "
+                "image ${VS_LIBRETRO_COMMAND_DEMO_ACTUAL_SHA256}")
+        endif()
+
         # The committed 16-frame WAV is the audio reference: the smoke test
         # drives the same sequence through the core and compares the submitted
         # PCM bit for bit. Pin the digest so a changed binary is a deliberate,
