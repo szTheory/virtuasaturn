@@ -25,6 +25,7 @@ usage() {
 
 image=""
 do_build=0
+demo9_supplied=0
 mounts=""
 extra=""
 
@@ -65,6 +66,7 @@ add_demo9() {
     base=$(basename -- "$host_path")
     mounts="$mounts -v $host_dir:/demo9:ro"
     extra="$extra --demo9 /demo9/$base"
+    demo9_supplied=1
 }
 
 while [ $# -gt 0 ]; do
@@ -112,6 +114,16 @@ else
     if ! docker image inspect "$image" >/dev/null 2>&1; then
         printf '%s\n' "$0: image $image not found; pass --build" >&2
         exit 1
+    fi
+fi
+
+# Exercise the committed profile-9 demo by default: the image already carries
+# it, so the only missing input was a host path. An explicit --demo9 overrides
+# this. The probe runs the image's own `test`, so the pinned image decides.
+if [ "$demo9_supplied" -eq 0 ]; then
+    image_demo9=/src/tests/fixtures/command-demo/command-demo.vsimg
+    if docker run --rm "$image" test -f "$image_demo9" >/dev/null 2>&1; then
+        extra="$extra --demo9 $image_demo9"
     fi
 fi
 
