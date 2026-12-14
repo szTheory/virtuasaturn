@@ -63,6 +63,11 @@ LAYOUT = {
     "record_address": "0x06020400",
     "record_fields": ["magic", "sprite_x", "progress_step", "loop_count"],
 }
+# The smoke contract's run counts. tests/libretro_smoke.c defines
+# VS_SMOKE_DEMO9_PAIRED_RUNS and VS_SMOKE_DEMO9_PROGRESS_RUNS with these values;
+# a change on either side must be mirrored in the other.
+PAIRED_RUNS = 4
+PROGRESS_RUNS = 10
 
 
 def validate_command_demo_manifest(manifest: dict[str, object], source: bytes,
@@ -99,8 +104,11 @@ def validate_command_demo_manifest(manifest: dict[str, object], source: bytes,
             for key in ("program_bin_sha256", "program_elf_sha256")),
         "command_demo_product_fields")
     require(manifest.get("demo_layout") == LAYOUT, "command_demo_layout")
-    require(isinstance(manifest.get("observed_measurements"), dict),
-            "command_demo_measurements")
+    measurements = manifest.get("observed_measurements")
+    require(isinstance(measurements, dict) and
+            measurements.get("paired_runs") == PAIRED_RUNS and
+            measurements.get("progress_runs") == PROGRESS_RUNS,
+            "command_demo_run_counts")
     require(isinstance(manifest.get("evidence_limits"), list) and manifest["evidence_limits"],
             "command_demo_limits")
 
@@ -153,12 +161,22 @@ class CommandDemoAdmissionSelfTests(unittest.TestCase):
 
     def test_rejects_changed_memory_contract(self) -> None:
         mutated = json.loads(json.dumps(ACTIVE_MANIFEST))
-        mutated["memory_contract"] = None
+        mutated["memory_contract"]["semantic_record"] = "0x06020500"
+        self._reject(mutated)
+
+    def test_rejects_changed_stack_range(self) -> None:
+        mutated = json.loads(json.dumps(ACTIVE_MANIFEST))
+        mutated["memory_contract"]["stack_range"] = ["0x060f0000", "0x060f8000"]
         self._reject(mutated)
 
     def test_rejects_changed_recipe(self) -> None:
         mutated = json.loads(json.dumps(ACTIVE_MANIFEST))
-        mutated["recipe"] = None
+        mutated["recipe"]["assembler"][1] = "--little"
+        self._reject(mutated)
+
+    def test_rejects_changed_run_counts(self) -> None:
+        mutated = json.loads(json.dumps(ACTIVE_MANIFEST))
+        mutated["observed_measurements"]["paired_runs"] = PAIRED_RUNS + 1
         self._reject(mutated)
 
     def test_rejects_changed_demo_layout(self) -> None:
@@ -192,7 +210,9 @@ def run_command_demo_self_tests(manifest: dict[str, object], source: bytes, link
         "test_rejects_changed_source_identity",
         "test_rejects_changed_linker_identity",
         "test_rejects_changed_memory_contract",
+        "test_rejects_changed_stack_range",
         "test_rejects_changed_recipe",
+        "test_rejects_changed_run_counts",
         "test_rejects_changed_demo_layout",
         "test_rejects_changed_product_identity",
     ]
