@@ -1194,7 +1194,7 @@ if(BUILD_TESTING)
         add_dependencies(libretro_smoke virtuasaturn_libretro)
         add_test(NAME libretro_smoke COMMAND libretro_smoke
             $<TARGET_FILE:virtuasaturn_libretro> "${VS_LIBRETRO_DEMO}" "${VS_LIBRETRO_WAV}"
-            "${VS_LIBRETRO_INFO}")
+            "${VS_LIBRETRO_INFO}" --demo9 "${VS_LIBRETRO_COMMAND_DEMO}")
         set_tests_properties(libretro_smoke PROPERTIES TIMEOUT 300)
 
         # Phase 45 no-wall-clock scan: src/libretro.c must take every timestamp

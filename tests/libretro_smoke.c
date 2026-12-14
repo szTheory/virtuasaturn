@@ -1491,6 +1491,173 @@ static int check_profile8_fixture(void)
     return 0;
 }
 
+/* Paired profile-9 run lengths. The demo's first frame composes during its
+ * second run and each later run adds about three 81,400-tick loop iterations,
+ * so four runs leave the upper bar cells empty and ten runs fill the bar. */
+#define VS_SMOKE_DEMO9_PAIRED_RUNS 4U
+#define VS_SMOKE_DEMO9_PROGRESS_RUNS 10U
+/* demo_layout samples from tests/fixtures/command-demo/manifest.json: the
+ * sprite row at y=100, the background far from the sprite path, and the bar
+ * column at cell x=38 (pixels 304-311). */
+#define VS_SMOKE_DEMO9_SPRITE_PIXEL (100U * VS_SMOKE_WIDTH + 44U)
+#define VS_SMOKE_DEMO9_BACKGROUND_PIXEL (200U * VS_SMOKE_WIDTH + 200U)
+#define VS_SMOKE_DEMO9_BAR_PIXEL (128U * VS_SMOKE_WIDTH + 305U)
+
+/* Reload the demo into the wrapper and the lockstep reference at tick 0. The
+ * reference is created once and reset on later calls. */
+static int load_demo9(const struct retro_game_info *game, vs_instance **reference,
+                      vs_profile_id profile)
+{
+    CHECK(p_retro_load_game(game));
+    if (*reference == NULL) {
+        CHECK(vs_instance_create(profile, reference) == VS_OK);
+        CHECK(*reference != NULL);
+    } else {
+        CHECK(vs_instance_reset(*reference) == VS_OK);
+    }
+    CHECK(vs_instance_load_direct(*reference, g_demo9, g_demo9_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    g_reference_tick = 0U;
+    g_pad_mask = 0U;
+    return 0;
+}
+
+/* Prove the shipped profile-9 demo's visible input response and progress: a
+ * no-input baseline, the same run count with Right held, and a longer no-input
+ * run. The sprite sample must differ under Right, the background sample must
+ * be identical, and the bar sample must fill over the longer run. */
+static int check_demo9_paired_run(void)
+{
+    struct retro_game_info fixture_game;
+    vs_instance *reference = NULL;
+    static uint16_t no_input[VS_SMOKE_PIXELS];
+    demo_record record;
+    uint32_t no_input_x;
+    uint32_t no_input_progress;
+    uint32_t right_x;
+    uint32_t later_progress;
+    unsigned run;
+    int found = 0;
+
+    if (!g_demo9_supplied) {
+        (void)fprintf(stderr, "libretro_smoke: profile 9 demo not supplied; paired run skipped\n");
+        return 0;
+    }
+    g_option_found = 1;
+    g_option_value = "9";
+    make_fixture_game(&fixture_game, g_demo9, g_demo9_size);
+
+    if (load_demo9(&fixture_game, &reference,
+                   VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY) != 0) {
+        return 1;
+    }
+    for (run = 0U; run < VS_SMOKE_DEMO9_PAIRED_RUNS; ++run) {
+        CHECK(run_lockstep_silent(reference, 0U) == 0);
+        if (found == 0 && frame_is_all_zero(g_video_snapshot) == 0) {
+            found = 1;
+        }
+    }
+    CHECK(found == 1);
+    (void)memcpy(no_input, g_video_snapshot, sizeof no_input);
+    CHECK(read_record(reference, &record) == 0);
+    CHECK(record.magic == UINT32_C(0x56534747));
+    no_input_x = record.one;
+    no_input_progress = record.cell;
+    CHECK(no_input_x == 40U);
+
+    if (load_demo9(&fixture_game, &reference,
+                   VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY) != 0) {
+        return 1;
+    }
+    for (run = 0U; run < VS_SMOKE_DEMO9_PAIRED_RUNS; ++run) {
+        CHECK(run_lockstep_silent(reference, 8U) == 0);
+    }
+    CHECK(read_record(reference, &record) == 0);
+    CHECK(record.magic == UINT32_C(0x56534747));
+    right_x = record.one;
+    CHECK(right_x > no_input_x);
+    CHECK(g_video_snapshot[VS_SMOKE_DEMO9_SPRITE_PIXEL] !=
+          no_input[VS_SMOKE_DEMO9_SPRITE_PIXEL]);
+    CHECK(g_video_snapshot[VS_SMOKE_DEMO9_BACKGROUND_PIXEL] ==
+          no_input[VS_SMOKE_DEMO9_BACKGROUND_PIXEL]);
+
+    if (load_demo9(&fixture_game, &reference,
+                   VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY) != 0) {
+        return 1;
+    }
+    for (run = 0U; run < VS_SMOKE_DEMO9_PROGRESS_RUNS; ++run) {
+        CHECK(run_lockstep_silent(reference, 0U) == 0);
+    }
+    CHECK(read_record(reference, &record) == 0);
+    CHECK(record.magic == UINT32_C(0x56534747));
+    later_progress = record.cell;
+    CHECK(later_progress > no_input_progress);
+    CHECK(g_video_snapshot[VS_SMOKE_DEMO9_BAR_PIXEL] !=
+          no_input[VS_SMOKE_DEMO9_BAR_PIXEL]);
+
+    CHECK(vs_instance_destroy(&reference) == VS_OK);
+    CHECK(reference == NULL);
+    g_option_found = 0;
+    g_option_value = NULL;
+    g_pad_mask = 0U;
+    return 0;
+}
+
+/* Mismatch control: the profile-9 demo loaded as profile 6 faults at the first
+ * tile-only register store inside its first run. Assert the observable
+ * contract (one "guest fault" message, one presented frame, zero audio, no
+ * crash), then a raw second run adds no message because the wrapper skips the
+ * pad query once faulted. */
+static int check_demo9_mismatch(void)
+{
+    struct retro_game_info fixture_game;
+    vs_instance *reference = NULL;
+    unsigned before;
+
+    if (!g_demo9_supplied) {
+        (void)fprintf(stderr, "libretro_smoke: profile 9 demo not supplied; mismatch skipped\n");
+        return 0;
+    }
+    g_option_found = 1;
+    g_option_value = "6";
+    make_fixture_game(&fixture_game, g_demo9, g_demo9_size);
+
+    CHECK(p_retro_load_game(&fixture_game));
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &reference) == VS_OK);
+    CHECK(reference != NULL);
+    CHECK(vs_instance_load_direct(reference, g_demo9, g_demo9_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    g_reference_tick = 0U;
+    g_pad_mask = 0U;
+
+    before = g_message_count;
+    CHECK(run_lockstep_silent(reference, 0U) == 0);
+    CHECK(g_message_count == before + 1U);
+    CHECK(strstr(g_last_message, "guest fault") != NULL);
+    CHECK(g_video_frames == 1U);
+    CHECK(g_audio_batch_calls == 0U);
+    CHECK(g_audio_frames == 0U);
+
+    /* Post-fault raw run: the wrapper no longer queries the pad, so the
+     * lockstep wrapper is not used here. One frame, no new message. */
+    reset_run_counters();
+    p_retro_run();
+    CHECK(g_video_frames == 1U);
+    CHECK(g_video_shape_errors == 0U);
+    CHECK(g_message_count == before + 1U);
+    CHECK(g_audio_batch_calls == 0U);
+    CHECK(g_audio_frames == 0U);
+
+    CHECK(vs_instance_destroy(&reference) == VS_OK);
+    CHECK(reference == NULL);
+    g_option_found = 0;
+    g_option_value = NULL;
+    g_pad_mask = 0U;
+    return 0;
+}
+
 /* Profile 9 registers only when its demo is supplied (committed in Plan
  * 51-02): one silent run presents one frame and submits zero audio. */
 static int check_profile9_demo(void)
@@ -2135,6 +2302,14 @@ int main(int argc, char **argv)
         return 1;
     }
     if (check_profile9_demo() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_demo9_paired_run() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_demo9_mismatch() != 0) {
         (void)dlclose(handle);
         return 1;
     }
