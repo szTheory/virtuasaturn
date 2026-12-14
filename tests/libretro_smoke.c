@@ -81,6 +81,12 @@ static unsigned g_audio_batch_calls;
 static unsigned g_message_count;
 static char g_last_message[256];
 
+/* Core-option stub state: the captured V2 definitions and a controllable
+ * GET_VARIABLE answer. g_option_found == 0 models an unset option. */
+static const struct retro_core_options_v2 *g_captured_options;
+static const char *g_option_value;
+static int g_option_found;
+
 /* Independent RetroPad-id -> Saturn-bit table, written from the documented
  * mapping rather than read from the wrapper. Saturn A is RetroPad B (id 0). */
 static const struct {
@@ -142,6 +148,22 @@ static uint16_t g_previous_video[VS_SMOKE_PIXELS];
 
 static uint8_t g_fixture[VS_DIRECT_LOAD_IMAGE_CAPACITY];
 static size_t g_fixture_size;
+
+/* Optional build-tree fixtures for profiles 6-8 and the optional profile-9
+ * demo. Each has its own buffer so the profile-5 demo bytes are never
+ * overwritten by another profile's content. */
+static uint8_t g_fixture6[VS_DIRECT_LOAD_IMAGE_CAPACITY];
+static size_t g_fixture6_size;
+static int g_fixture6_supplied;
+static uint8_t g_fixture7[VS_DIRECT_LOAD_IMAGE_CAPACITY];
+static size_t g_fixture7_size;
+static int g_fixture7_supplied;
+static uint8_t g_fixture8[VS_DIRECT_LOAD_IMAGE_CAPACITY];
+static size_t g_fixture8_size;
+static int g_fixture8_supplied;
+static uint8_t g_demo9[VS_DIRECT_LOAD_IMAGE_CAPACITY];
+static size_t g_demo9_size;
+static int g_demo9_supplied;
 
 /* Bounded copy of the committed .info text; always null-terminated. */
 static char g_info_text[VS_SMOKE_INFO_BYTES];
@@ -207,6 +229,26 @@ static bool environment_callback(unsigned cmd, void *data)
             (void)snprintf(g_last_message, sizeof g_last_message, "%s", message->msg);
         }
         return true;
+    }
+    if (cmd == RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION) {
+        if (data == NULL) {
+            return false;
+        }
+        *(unsigned *)data = 2U;
+        return true;
+    }
+    if (cmd == RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2) {
+        g_captured_options = (const struct retro_core_options_v2 *)data;
+        return g_captured_options != NULL;
+    }
+    if (cmd == RETRO_ENVIRONMENT_GET_VARIABLE) {
+        struct retro_variable *var = (struct retro_variable *)data;
+
+        if (var == NULL) {
+            return false;
+        }
+        var->value = g_option_value;
+        return g_option_found != 0;
     }
     return false;
 }
@@ -380,7 +422,12 @@ static int check_reference_literals(void)
     return 0;
 }
 
-static int load_fixture(const char *path)
+/* Bounded fixture read into a caller buffer. expected_size == 0 admits any
+ * nonempty even size within capacity; a nonzero expected size is exact. A
+ * supplied path that cannot be read or validated is an error the caller turns
+ * into a failure (never a skip). */
+static int load_fixture_into(const char *path, uint8_t *buffer, size_t capacity,
+                             size_t expected_size, size_t *out_size)
 {
     FILE *file;
     size_t read;
@@ -390,17 +437,30 @@ static int load_fixture(const char *path)
         (void)fprintf(stderr, "libretro_smoke: could not open fixture %s\n", path);
         return 1;
     }
-    read = fread(g_fixture, 1U, sizeof g_fixture, file);
+    read = fread(buffer, 1U, capacity, file);
     if (ferror(file) != 0 || fgetc(file) != EOF) {
         (void)fclose(file);
         (void)fprintf(stderr, "libretro_smoke: fixture read failed or is too large\n");
         return 1;
     }
     (void)fclose(file);
-    g_fixture_size = read;
-    CHECK(g_fixture_size == VS_SMOKE_FIXTURE_BYTES);
-    CHECK((g_fixture_size % 2U) == 0U);
+    if (read == 0U || read > capacity || (read % 2U) != 0U) {
+        (void)fprintf(stderr, "libretro_smoke: fixture %s is empty, odd or too large\n", path);
+        return 1;
+    }
+    if (expected_size != 0U && read != expected_size) {
+        (void)fprintf(stderr, "libretro_smoke: fixture %s has %zu bytes, expected %zu\n",
+                      path, read, expected_size);
+        return 1;
+    }
+    *out_size = read;
     return 0;
+}
+
+static int load_fixture(const char *path)
+{
+    return load_fixture_into(path, g_fixture, sizeof g_fixture,
+                             VS_SMOKE_FIXTURE_BYTES, &g_fixture_size);
 }
 
 static uint16_t read_le16(const uint8_t *bytes)
@@ -533,7 +593,8 @@ static int reference_advance_frame(vs_instance *instance,
                                    uint64_t *out_ticks,
                                    unsigned *out_calls,
                                    vs_advance_stop_reason *out_stop,
-                                   uint64_t *out_total_ticks)
+                                   uint64_t *out_total_ticks,
+                                   int audio_available)
 {
     uint64_t remaining = VS_SMOKE_TICKS_PER_FRAME;
     uint64_t consumed_total = 0U;
@@ -550,7 +611,7 @@ static int reference_advance_frame(vs_instance *instance,
         ++calls;
         status = vs_instance_advance(instance, chunk, &result);
         if (status == VS_NOT_READY) {
-            if (!reference_drain(instance, NULL)) {
+            if (audio_available && !reference_drain(instance, NULL)) {
                 return 1;
             }
             status = vs_instance_advance(instance, chunk, &result);
@@ -566,11 +627,24 @@ static int reference_advance_frame(vs_instance *instance,
         } else {
             remaining -= result.consumed_ticks;
         }
-        if (!reference_drain(instance, NULL)) {
+        if (audio_available && !reference_drain(instance, NULL)) {
             return 1;
         }
-        if (stop != VS_ADVANCE_STOP_BUDGET_EXHAUSTED || result.consumed_ticks == 0U) {
-            break;
+        if (audio_available) {
+            /* Profile 5 keeps the original early-stop semantics: a sleeping
+             * guest ends the reference run at the first waiting stop. */
+            if (stop != VS_ADVANCE_STOP_BUDGET_EXHAUSTED || result.consumed_ticks == 0U) {
+                break;
+            }
+        } else {
+            /* Silent profiles mirror the wrapper's advance_frame: only a guest
+             * fault, a missing image or zero progress ends the run early, so a
+             * masked sleeping guest still consumes its full frame budget. */
+            if (stop == VS_ADVANCE_STOP_GUEST_FAULT ||
+                stop == VS_ADVANCE_STOP_NO_IMAGE ||
+                result.consumed_ticks == 0U) {
+                break;
+            }
         }
     }
     if (out_ticks != NULL) {
@@ -787,7 +861,28 @@ static int run_lockstep_once(vs_instance *reference, uint32_t mask)
     CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
     CHECK(g_audio_batch_frames == VS_SMOKE_AUDIO_FRAMES);
     CHECK(g_audio_samples == 0U);
-    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
+    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick, 1) == 0);
+    return 0;
+}
+
+/* One core/reference lockstep run for a silent profile: one video frame, one
+ * poll, 13 queries, zero audio callbacks, and the reference advanced with the
+ * audio drain disabled exactly as the wrapper does. */
+static int run_lockstep_silent(vs_instance *reference, uint32_t mask)
+{
+    reset_run_counters();
+    g_pad_mask = mask;
+    CHECK(reference_schedule(reference, mask, g_reference_tick) == 0);
+    p_retro_run();
+    CHECK(g_video_frames == 1U);
+    CHECK(g_video_shape_errors == 0U);
+    CHECK(g_input_polls == 1U);
+    CHECK(g_input_state_calls == 13U);
+    CHECK(g_input_shape_errors == 0U);
+    CHECK(g_audio_batch_calls == 0U);
+    CHECK(g_audio_frames == 0U);
+    CHECK(g_audio_samples == 0U);
+    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick, 0) == 0);
     return 0;
 }
 
@@ -912,7 +1007,7 @@ static int check_sleep_control(const struct retro_game_info *demo_game)
         CHECK(g_audio_batch_calls == 0U);
         CHECK(g_audio_samples == 0U);
         CHECK(reference_advance_frame(sleep_reference, &consumed, NULL, &stop,
-                                      &g_reference_tick) == 0);
+                                      &g_reference_tick, 1) == 0);
         CHECK(consumed == 1U);
         CHECK(stop == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
     }
@@ -991,7 +1086,7 @@ static int check_audio_fallback(vs_instance *reference)
      * frames are this run's audio (mask 0 from a fresh machine), so a channel
      * swap, a wrong offset or a wrong frame fails here. */
     CHECK(memcmp(g_audio_capture, g_wav_data, VS_SMOKE_AUDIO_FRAMES * 4U) == 0);
-    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
+    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick, 1) == 0);
 
     p_retro_set_audio_sample(NULL);
     reset_run_counters();
@@ -1000,7 +1095,7 @@ static int check_audio_fallback(vs_instance *reference)
     CHECK(g_audio_samples == 0U);
     CHECK(g_audio_batch_calls == 0U);
     CHECK(g_message_count == messages_before);
-    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
+    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick, 1) == 0);
 
     p_retro_set_audio_sample(audio_sample_callback);
     p_retro_set_audio_sample_batch(audio_sample_batch_callback);
@@ -1010,7 +1105,7 @@ static int check_audio_fallback(vs_instance *reference)
     CHECK(g_audio_batch_calls == 1U);
     CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
     CHECK(g_audio_samples == 0U);
-    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
+    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick, 1) == 0);
     return 0;
 }
 
@@ -1048,7 +1143,7 @@ static int check_audio_short_accept(vs_instance *reference)
     CHECK(g_audio_total_bytes == VS_SMOKE_AUDIO_FRAMES * 4U);
     CHECK(memcmp(g_audio_total, g_wav_data, VS_SMOKE_AUDIO_FRAMES * 4U) == 0);
     CHECK(g_message_count == messages_before);
-    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
+    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick, 1) == 0);
     return 0;
 }
 
@@ -1109,6 +1204,8 @@ static int check_capability_refusals(const struct retro_game_info *game)
     CHECK(info_has_line("libretro_saves = \"false\""));
     CHECK(info_has_line("supports_no_game = \"false\""));
     CHECK(info_has_line("input_descriptors = \"true\""));
+    CHECK(info_has_line("core_options = \"true\""));
+    CHECK(info_has_line("core_options_version = \"2.0\""));
     CHECK(info_has_line("is_experimental = \"true\""));
 
     /* The runtime: no save-state claim. A real 64-byte buffer must come back
@@ -1171,6 +1268,260 @@ static int drive_sequence(const struct retro_game_info *game, vs_instance *refer
     return 0;
 }
 
+/* Build a retro_game_info for an optional fixture. The path must carry the
+ * .vsimg suffix (retro_load_game refuses anything else); the bytes are what
+ * matter. */
+static void make_fixture_game(struct retro_game_info *game, uint8_t *data, size_t size)
+{
+    (void)memset(game, 0, sizeof *game);
+    game->path = "fixture.vsimg";
+    game->data = data;
+    game->size = size;
+}
+
+/* Assert the advertised V2 option: key, five values in order, default "5",
+ * non-empty labels, and the zeroed terminator the API requires. */
+static int check_option_definitions(void)
+{
+    static const char *const expected_values[5] = {"5", "6", "7", "8", "9"};
+    const struct retro_core_options_v2 *options = g_captured_options;
+    const struct retro_core_option_v2_definition *definition;
+    size_t index;
+
+    CHECK(options != NULL);
+    CHECK(options->definitions != NULL);
+    definition = &options->definitions[0];
+    CHECK(definition->key != NULL && strcmp(definition->key, "virtuasaturn_profile") == 0);
+    CHECK(definition->desc != NULL && definition->desc[0] != '\0');
+    CHECK(definition->info != NULL && definition->info[0] != '\0');
+    CHECK(definition->default_value != NULL &&
+          strcmp(definition->default_value, "5") == 0);
+    for (index = 0U; index < 5U; ++index) {
+        CHECK(definition->values[index].value != NULL);
+        CHECK(strcmp(definition->values[index].value, expected_values[index]) == 0);
+        CHECK(definition->values[index].label != NULL);
+        CHECK(definition->values[index].label[0] != '\0');
+    }
+    CHECK(definition->values[5].value == NULL);
+    CHECK(options->definitions[1].key == NULL);
+    return 0;
+}
+
+/* Unset, unknown, malformed and explicit "5" all fall back to profile 5: the
+ * load succeeds and one run submits exactly 526 frames in one batch call. */
+static int check_profile_fallbacks(const struct retro_game_info *demo_game)
+{
+    static const struct {
+        const char *value;
+        int found;
+    } cases[] = {
+        {NULL, 0},
+        {"99", 1},
+        {"5x", 1},
+        {"5", 1},
+    };
+    size_t index;
+
+    for (index = 0U; index < sizeof cases / sizeof cases[0]; ++index) {
+        g_option_value = cases[index].value;
+        g_option_found = cases[index].found;
+        CHECK(p_retro_load_game(demo_game));
+        reset_run_counters();
+        g_pad_mask = 0U;
+        p_retro_run();
+        CHECK(g_video_frames == 1U);
+        CHECK(g_video_shape_errors == 0U);
+        CHECK(g_audio_batch_calls == 1U);
+        CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
+        CHECK(g_audio_samples == 0U);
+    }
+    g_option_found = 0;
+    g_option_value = NULL;
+    return 0;
+}
+
+/* Profile 7 through the real core: the tile fixture composes its first frame
+ * after the first 269,312-tick run. Each silent run presents one frame and
+ * zero audio; the presented frame must be non-black and byte-equal to the
+ * lockstep reference's composed frame. */
+static int check_profile7_fixture(void)
+{
+    struct retro_game_info fixture_game;
+    vs_instance *reference = NULL;
+    int found = 0;
+    int run;
+
+    if (!g_fixture7_supplied) {
+        (void)fprintf(stderr, "libretro_smoke: profile 7 fixture not supplied; skipped\n");
+        return 0;
+    }
+    g_option_found = 1;
+    g_option_value = "7";
+    make_fixture_game(&fixture_game, g_fixture7, g_fixture7_size);
+    CHECK(p_retro_load_game(&fixture_game));
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_TILE, &reference) == VS_OK);
+    CHECK(reference != NULL);
+    CHECK(vs_instance_load_direct(reference, g_fixture7, g_fixture7_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    g_reference_tick = 0U;
+    g_pad_mask = 0U;
+    for (run = 0; run < 6 && found == 0; ++run) {
+        vs_video_frame_info info;
+        vs_status copy_status;
+
+        CHECK(run_lockstep_silent(reference, 0U) == 0);
+        copy_status = vs_instance_copy_video_frame(reference, g_reference_rgb555,
+                                                   sizeof g_reference_rgb555, &info);
+        if (copy_status == VS_OK) {
+            reference_rgb555be_to_rgb565(g_reference_rgb555, g_reference_rgb565,
+                                         VS_SMOKE_PIXELS);
+            if (frame_is_all_zero(g_reference_rgb565) == 0) {
+                CHECK(frame_is_all_zero(g_video_snapshot) == 0);
+                CHECK(memcmp(g_video_snapshot, g_reference_rgb565,
+                             sizeof g_video_snapshot) == 0);
+                found = 1;
+            }
+        }
+    }
+    CHECK(found == 1);
+    CHECK(vs_instance_destroy(&reference) == VS_OK);
+    CHECK(reference == NULL);
+    g_option_found = 0;
+    g_option_value = NULL;
+    g_pad_mask = 0U;
+    return 0;
+}
+
+/* Profile 6 through the real core: the interrupt guest writes no VDP state, so
+ * the wrapper keeps presenting its black frame. The reference's done word must
+ * reach 1, proving the silent advance was not truncated after one chunk. */
+static int check_profile6_fixture(void)
+{
+    struct retro_game_info fixture_game;
+    vs_instance *reference = NULL;
+    uint8_t done_bytes[4];
+    uint32_t done = 0U;
+    int run;
+
+    if (!g_fixture6_supplied) {
+        (void)fprintf(stderr, "libretro_smoke: profile 6 fixture not supplied; skipped\n");
+        return 0;
+    }
+    g_option_found = 1;
+    g_option_value = "6";
+    make_fixture_game(&fixture_game, g_fixture6, g_fixture6_size);
+    CHECK(p_retro_load_game(&fixture_game));
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &reference) == VS_OK);
+    CHECK(reference != NULL);
+    CHECK(vs_instance_load_direct(reference, g_fixture6, g_fixture6_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    g_reference_tick = 0U;
+    g_pad_mask = 0U;
+    for (run = 0; run < 8; ++run) {
+        CHECK(run_lockstep_silent(reference, 0U) == 0);
+        CHECK(frame_is_all_zero(g_video_snapshot) == 1);
+        done = 0U;
+        if (vs_instance_read_memory(reference, UINT32_C(0x06020010), done_bytes,
+                                    sizeof done_bytes) == VS_OK) {
+            done = read_be32(done_bytes);
+        }
+        if (done == 1U) {
+            break;
+        }
+    }
+    CHECK(done == 1U);
+    CHECK(vs_instance_destroy(&reference) == VS_OK);
+    CHECK(reference == NULL);
+    g_option_found = 0;
+    g_option_value = NULL;
+    g_pad_mask = 0U;
+    return 0;
+}
+
+/* Profile 8 through the real core: the indexed guest composes, so the
+ * presented frame is non-black and byte-equal to the lockstep reference. */
+static int check_profile8_fixture(void)
+{
+    struct retro_game_info fixture_game;
+    vs_instance *reference = NULL;
+    int found = 0;
+    int run;
+
+    if (!g_fixture8_supplied) {
+        (void)fprintf(stderr, "libretro_smoke: profile 8 fixture not supplied; skipped\n");
+        return 0;
+    }
+    g_option_found = 1;
+    g_option_value = "8";
+    make_fixture_game(&fixture_game, g_fixture8, g_fixture8_size);
+    CHECK(p_retro_load_game(&fixture_game));
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_INDEXED, &reference) == VS_OK);
+    CHECK(reference != NULL);
+    CHECK(vs_instance_load_direct(reference, g_fixture8, g_fixture8_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    g_reference_tick = 0U;
+    g_pad_mask = 0U;
+    for (run = 0; run < 6 && found == 0; ++run) {
+        vs_video_frame_info info;
+        vs_status copy_status;
+
+        CHECK(run_lockstep_silent(reference, 0U) == 0);
+        copy_status = vs_instance_copy_video_frame(reference, g_reference_rgb555,
+                                                   sizeof g_reference_rgb555, &info);
+        if (copy_status == VS_OK) {
+            reference_rgb555be_to_rgb565(g_reference_rgb555, g_reference_rgb565,
+                                         VS_SMOKE_PIXELS);
+            if (frame_is_all_zero(g_reference_rgb565) == 0) {
+                CHECK(frame_is_all_zero(g_video_snapshot) == 0);
+                CHECK(memcmp(g_video_snapshot, g_reference_rgb565,
+                             sizeof g_video_snapshot) == 0);
+                found = 1;
+            }
+        }
+    }
+    CHECK(found == 1);
+    CHECK(vs_instance_destroy(&reference) == VS_OK);
+    CHECK(reference == NULL);
+    g_option_found = 0;
+    g_option_value = NULL;
+    g_pad_mask = 0U;
+    return 0;
+}
+
+/* Profile 9 registers only when its demo is supplied (committed in Plan
+ * 51-02): one silent run presents one frame and submits zero audio. */
+static int check_profile9_demo(void)
+{
+    struct retro_game_info fixture_game;
+    vs_instance *reference = NULL;
+
+    if (!g_demo9_supplied) {
+        (void)fprintf(stderr, "libretro_smoke: profile 9 demo not supplied; skipped\n");
+        return 0;
+    }
+    g_option_found = 1;
+    g_option_value = "9";
+    make_fixture_game(&fixture_game, g_demo9, g_demo9_size);
+    CHECK(p_retro_load_game(&fixture_game));
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY, &reference) == VS_OK);
+    CHECK(reference != NULL);
+    CHECK(vs_instance_load_direct(reference, g_demo9, g_demo9_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    g_reference_tick = 0U;
+    g_pad_mask = 0U;
+    CHECK(run_lockstep_silent(reference, 0U) == 0);
+    CHECK(vs_instance_destroy(&reference) == VS_OK);
+    CHECK(reference == NULL);
+    g_option_found = 0;
+    g_option_value = NULL;
+    g_pad_mask = 0U;
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     struct retro_game_info game;
@@ -1178,14 +1529,16 @@ int main(int argc, char **argv)
     void *handle;
     int run;
     int found = 0;
+    int index;
 
     _Static_assert(sizeof(void *) == sizeof(p_retro_init),
                    "function and object pointers must be the same size");
 
-    if (argc != 5) {
+    if (argc < 5) {
         (void)fprintf(stderr,
                       "usage: %s <path-to-virtuasaturn_libretro.so> <demo.vsimg> "
-                      "<reference.wav> <virtuasaturn_libretro.info>\n",
+                      "<reference.wav> <virtuasaturn_libretro.info> "
+                      "[--fixture <6|7|8> <path>]... [--demo9 <path>]\n",
                       argv[0]);
         return 2;
     }
@@ -1198,6 +1551,60 @@ int main(int argc, char **argv)
     }
     if (load_info(argv[4]) != 0) {
         return 1;
+    }
+
+    /* Bounded optional-argument parser: the base five arguments are fixed and
+     * every extra flag consumes a fixed number of following arguments. A
+     * supplied path that cannot be read fails the run; only an absent flag is
+     * a printed skip. */
+    for (index = 5; index < argc;) {
+        if (strcmp(argv[index], "--fixture") == 0) {
+            const char *profile;
+
+            if (index + 2 >= argc) {
+                (void)fprintf(stderr, "libretro_smoke: --fixture needs <profile> <path>\n");
+                return 2;
+            }
+            profile = argv[index + 1];
+            if (strcmp(profile, "6") == 0) {
+                if (load_fixture_into(argv[index + 2], g_fixture6, sizeof g_fixture6,
+                                      0U, &g_fixture6_size) != 0) {
+                    return 1;
+                }
+                g_fixture6_supplied = 1;
+            } else if (strcmp(profile, "7") == 0) {
+                if (load_fixture_into(argv[index + 2], g_fixture7, sizeof g_fixture7,
+                                      0U, &g_fixture7_size) != 0) {
+                    return 1;
+                }
+                g_fixture7_supplied = 1;
+            } else if (strcmp(profile, "8") == 0) {
+                if (load_fixture_into(argv[index + 2], g_fixture8, sizeof g_fixture8,
+                                      0U, &g_fixture8_size) != 0) {
+                    return 1;
+                }
+                g_fixture8_supplied = 1;
+            } else {
+                (void)fprintf(stderr, "libretro_smoke: unknown fixture profile %s\n",
+                              profile);
+                return 2;
+            }
+            index += 3;
+        } else if (strcmp(argv[index], "--demo9") == 0) {
+            if (index + 1 >= argc) {
+                (void)fprintf(stderr, "libretro_smoke: --demo9 needs <path>\n");
+                return 2;
+            }
+            if (load_fixture_into(argv[index + 1], g_demo9, sizeof g_demo9,
+                                  0U, &g_demo9_size) != 0) {
+                return 1;
+            }
+            g_demo9_supplied = 1;
+            index += 2;
+        } else {
+            (void)fprintf(stderr, "libretro_smoke: unknown argument %s\n", argv[index]);
+            return 2;
+        }
     }
 
     handle = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
@@ -1250,6 +1657,10 @@ int main(int argc, char **argv)
         return 1;
     }
     if (check_reference_literals() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_option_definitions() != 0) {
         (void)dlclose(handle);
         return 1;
     }
@@ -1347,7 +1758,7 @@ int main(int argc, char **argv)
             CHECK(g_audio_batch_frames == VS_SMOKE_AUDIO_FRAMES);
             CHECK(g_audio_samples == 0U);
             CHECK(reference_advance_frame(reference, NULL, NULL, NULL,
-                                          &g_reference_tick) == 0);
+                                          &g_reference_tick, 1) == 0);
             CHECK(read_record(reference, &record) == 0);
             if (record.magic == UINT32_C(0x56534747) && record.cell == 2U) {
                 record_seen = 1;
@@ -1405,7 +1816,7 @@ int main(int argc, char **argv)
             CHECK(g_audio_batch_frames == VS_SMOKE_AUDIO_FRAMES);
             video_total += g_video_frames;
             CHECK(reference_advance_frame(reference, NULL, NULL, NULL,
-                                          &g_reference_tick) == 0);
+                                          &g_reference_tick, 1) == 0);
         }
 
         g_capture_total = 0;
@@ -1453,7 +1864,7 @@ int main(int argc, char **argv)
         vs_advance_stop_reason measured_stop = VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
         const int measured_rc = reference_advance_frame(reference, &measured_ticks,
                                                         &measured_calls, &measured_stop,
-                                                        &g_reference_tick);
+                                                        &g_reference_tick, 1);
 
         if (measured_rc != 0 || measured_stop != VS_ADVANCE_STOP_BUDGET_EXHAUSTED) {
             (void)fprintf(stderr,
@@ -1484,7 +1895,7 @@ int main(int argc, char **argv)
         CHECK(g_audio_batch_calls == 1U);
         CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
 
-        CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
+        CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick, 1) == 0);
         copy_status = vs_instance_copy_video_frame(reference, g_reference_rgb555,
                                                    sizeof g_reference_rgb555, &info);
         if (!found && frame_is_all_zero(g_video_snapshot) == 0) {
@@ -1513,7 +1924,7 @@ int main(int argc, char **argv)
             CHECK(g_input_shape_errors == 0U);
             CHECK(g_audio_batch_calls == 1U);
             CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
-            CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
+            CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick, 1) == 0);
             if (memcmp(g_video_snapshot, g_previous_video, sizeof g_video_snapshot) == 0) {
                 duplicate_seen = 1;
             }
@@ -1538,7 +1949,7 @@ int main(int argc, char **argv)
     CHECK(frame_is_all_zero(g_video_snapshot) == 1);
     CHECK(g_audio_batch_calls == 1U);
     CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
-    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
+    CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick, 1) == 0);
 
     found = 0;
     for (run = 0; run < 6; ++run) {
@@ -1551,7 +1962,7 @@ int main(int argc, char **argv)
         CHECK(g_video_shape_errors == 0U);
         CHECK(g_audio_batch_calls == 1U);
         CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
-        CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick) == 0);
+        CHECK(reference_advance_frame(reference, NULL, NULL, NULL, &g_reference_tick, 1) == 0);
         copy_status = vs_instance_copy_video_frame(reference, g_reference_rgb555,
                                                    sizeof g_reference_rgb555, &info);
         if (found == 0 && frame_is_all_zero(g_video_snapshot) == 0) {
@@ -1703,6 +2114,30 @@ int main(int argc, char **argv)
     CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
     CHECK(g_audio_batch_frames == VS_SMOKE_AUDIO_FRAMES);
     CHECK(g_audio_samples == 0U);
+
+    /* Selector matrix: the default/fallback route, then each optional profile
+     * fixture. A profile whose path was not supplied prints a skip; a supplied
+     * path that fails to load already failed above. */
+    if (check_profile_fallbacks(&game) != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_profile7_fixture() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_profile6_fixture() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_profile8_fixture() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_profile9_demo() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
 
     p_retro_unload_game();
 
