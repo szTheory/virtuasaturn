@@ -1,0 +1,120 @@
+#!/bin/sh
+# Run the pinned-image libretro smoke, optionally bind-mounting host-built
+# fixtures for profiles 6-8 and the optional profile-9 demo.
+#
+# The pinned image has no sh-elf toolchain and .dockerignore excludes build*/,
+# so per-profile fixtures are built on the host and mounted read-only. This
+# script never writes into the repository.
+#
+# Usage: scripts/libretro_smoke_docker.sh --image <tag> [--build]
+#            [--fixture <6|7|8> <host-path>]... [--demo9 <host-path>]
+set -eu
+
+usage() {
+    printf '%s\n' \
+        "usage: $0 --image <tag> [--build] [--fixture <6|7|8> <host-path>]... [--demo9 <host-path>]" \
+        >&2
+    exit 2
+}
+
+image=""
+do_build=0
+mounts=""
+extra=""
+
+require_no_whitespace() {
+    case "$1" in
+        *[[:space:]]*)
+            printf '%s\n' "$0: paths containing whitespace are not supported: $1" >&2
+            exit 2
+            ;;
+    esac
+}
+
+add_fixture() {
+    profile=$1
+    host_path=$2
+
+    require_no_whitespace "$host_path"
+    if [ ! -f "$host_path" ]; then
+        printf '%s\n' "$0: fixture path does not exist: $host_path" >&2
+        exit 1
+    fi
+    # docker run -v rejects a relative source, so resolve the parent directory.
+    host_dir=$(CDPATH= cd -- "$(dirname -- "$host_path")" && pwd)
+    base=$(basename -- "$host_path")
+    mounts="$mounts -v $host_dir:/fixtures/$profile:ro"
+    extra="$extra --fixture $profile /fixtures/$profile/$base"
+}
+
+add_demo9() {
+    host_path=$1
+
+    require_no_whitespace "$host_path"
+    if [ ! -f "$host_path" ]; then
+        printf '%s\n' "$0: demo9 path does not exist: $host_path" >&2
+        exit 1
+    fi
+    host_dir=$(CDPATH= cd -- "$(dirname -- "$host_path")" && pwd)
+    base=$(basename -- "$host_path")
+    mounts="$mounts -v $host_dir:/demo9:ro"
+    extra="$extra --demo9 /demo9/$base"
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --image)
+            [ $# -ge 2 ] || usage
+            image=$2
+            shift 2
+            ;;
+        --build)
+            do_build=1
+            shift
+            ;;
+        --fixture)
+            [ $# -ge 3 ] || usage
+            case "$2" in
+                6|7|8) ;;
+                *) usage ;;
+            esac
+            add_fixture "$2" "$3"
+            shift 3
+            ;;
+        --demo9)
+            [ $# -ge 2 ] || usage
+            add_demo9 "$2"
+            shift 2
+            ;;
+        *)
+            usage
+            ;;
+    esac
+done
+
+if [ -z "$image" ]; then
+    usage
+fi
+
+if [ "$do_build" -eq 1 ]; then
+    # --load is required so the image lands in the local daemon the following
+    # docker run uses; a docker-container or remote builder otherwise leaves it
+    # out.
+    docker buildx build --platform linux/amd64 --load -f Dockerfile.libretro -t "$image" .
+else
+    if ! docker image inspect "$image" >/dev/null 2>&1; then
+        printf '%s\n' "$0: image $image not found; pass --build" >&2
+        exit 1
+    fi
+fi
+
+# Unquoted $mounts/$extra are intentional word splits; whitespace paths are
+# rejected above.
+# shellcheck disable=SC2086
+docker run --rm $mounts "$image" \
+    /src/build-libretro/libretro_smoke \
+    /src/build-libretro/virtuasaturn_libretro.so \
+    /src/tests/fixtures/audio-four-cell-game/demo.vsimg \
+    /src/tests/fixtures/audio-four-cell-game/reference-16-frame.wav \
+    /src/virtuasaturn_libretro.info \
+    $extra

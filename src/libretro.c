@@ -51,6 +51,12 @@ static uint8_t g_image[VS_DIRECT_LOAD_IMAGE_CAPACITY];
 static size_t g_image_size;
 static int g_loaded;
 
+/* The profile is read once per load from the frontend core option. The audio
+ * capability is queried from the machine (vs_audio_profile_get), never
+ * duplicated as a profile-number comparison. */
+static vs_profile_id g_profile = VS_PROFILE_DIRECT_LOAD_AUDIO;
+static int g_audio_available;
+
 static vs_instance *g_instance;
 static uint8_t g_rgb555[VS_LIBRETRO_WIDTH * VS_LIBRETRO_HEIGHT * 2U];
 static int g_faulted;
@@ -111,6 +117,60 @@ static const struct {
     {RETRO_DEVICE_ID_JOYPAD_L2,   11U,  "L"},
     {RETRO_DEVICE_ID_JOYPAD_R2,   12U,  "R"},
 };
+
+/* One option definition, zero-terminated as the V2 API requires. The values
+ * list every implemented direct-load profile; the default keeps the profile-5
+ * audio demo. Labels name the capability, not the internal profile number. */
+static struct retro_core_option_v2_definition g_profile_definitions[] = {
+    {
+        "virtuasaturn_profile",
+        "Profile",
+        NULL,
+        "Selects the direct-load machine profile. The default 5 keeps the audio demo.",
+        NULL,
+        NULL,
+        {
+            {"5", "5 - Audio demo (default)"},
+            {"6", "6 - SH-2"},
+            {"7", "7 - Tile"},
+            {"8", "8 - Indexed sprite"},
+            {"9", "9 - Command / priority"},
+            {NULL, NULL}
+        },
+        "5"
+    },
+    {0}
+};
+
+static struct retro_core_options_v2 g_options = { NULL, g_profile_definitions };
+
+/* Read the selector once at load. An unset, unknown or malformed value falls
+ * back to profile 5 without failing the load. Compare the exact strings only:
+ * a decimal conversion would accept trailing junk such as "5x". */
+static vs_profile_id read_profile_option(void)
+{
+    struct retro_variable var = {"virtuasaturn_profile", NULL};
+
+    if (g_environment == NULL ||
+        !g_environment(RETRO_ENVIRONMENT_GET_VARIABLE, &var) ||
+        var.value == NULL) {
+        return VS_PROFILE_DIRECT_LOAD_AUDIO;
+    }
+    if (strcmp(var.value, "6") == 0) {
+        return VS_PROFILE_DIRECT_LOAD_SH2;
+    }
+    if (strcmp(var.value, "7") == 0) {
+        return VS_PROFILE_DIRECT_LOAD_SH2_TILE;
+    }
+    if (strcmp(var.value, "8") == 0) {
+        return VS_PROFILE_DIRECT_LOAD_SH2_INDEXED;
+    }
+    if (strcmp(var.value, "9") == 0) {
+        return VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY;
+    }
+    /* "5", an unknown value or malformed text. */
+    return VS_PROFILE_DIRECT_LOAD_AUDIO;
+}
 
 static bool negotiate_environment(void)
 {
@@ -197,6 +257,8 @@ static void destroy_content(void)
     g_input_reported = 0;
     g_audio_run_frames = 0U;
     g_audio_reported = 0;
+    g_audio_available = 0;
+    g_profile = VS_PROFILE_DIRECT_LOAD_AUDIO;
     (void)memset(g_frame, 0, sizeof g_frame);
 }
 
@@ -293,9 +355,12 @@ static void submit_audio(void)
 }
 
 /* Advance up to one synthetic video frame (269,312 ticks) in <=4,096-tick
- * chunks, draining the FIFO after every chunk. A guest that waits for an
- * interrupt while no audio slot is playing stops the advance early and the
- * unconsumed remainder is not carried. Never sleeps or reads wall-clock time. */
+ * chunks. The profile-5 audio FIFO is drained after every chunk only when the
+ * selected profile advertises audio; silent profiles skip the drain entirely
+ * (vs_instance_audio_read is VS_UNSUPPORTED for them, so an ungated drain would
+ * truncate the advance after one chunk). A guest that waits for an interrupt
+ * while no audio slot is playing stops the advance early and the unconsumed
+ * remainder is not carried. Never sleeps or reads wall-clock time. */
 static void advance_frame(void)
 {
     uint64_t remaining = VS_LIBRETRO_TICKS_PER_FRAME;
@@ -307,7 +372,7 @@ static void advance_frame(void)
         vs_status status = vs_instance_advance(g_instance, chunk, &result);
 
         if (status == VS_NOT_READY) {
-            if (!drain_audio_fifo()) {
+            if (g_audio_available && !drain_audio_fifo()) {
                 return;
             }
             status = vs_instance_advance(g_instance, chunk, &result);
@@ -324,7 +389,7 @@ static void advance_frame(void)
         } else {
             remaining -= result.consumed_ticks;
         }
-        if (!drain_audio_fifo()) {
+        if (g_audio_available && !drain_audio_fifo()) {
             return;
         }
         if (result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT) {
@@ -397,7 +462,17 @@ RETRO_API void retro_get_system_av_info(struct retro_system_av_info *info)
 
 RETRO_API void retro_set_environment(retro_environment_t cb)
 {
+    unsigned version = 0U;
+
     g_environment = cb;
+    /* Advertise the profile selector through the V2 core-options API when the
+     * frontend supports it. Older APIs are deliberately not emitted: the
+     * target frontend supports V2 and GET_VARIABLE is version-independent. */
+    if (g_environment != NULL &&
+        g_environment(RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION, &version) &&
+        version >= 2U) {
+        (void)g_environment(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &g_options);
+    }
 }
 
 RETRO_API void retro_set_video_refresh(retro_video_refresh_t cb)
@@ -462,6 +537,8 @@ static bool has_vsimg_suffix(const char *path)
 
 RETRO_API bool retro_load_game(const struct retro_game_info *game)
 {
+    vs_audio_profile_info audio_info;
+
     if (game == NULL || game->data == NULL) {
         send_message("VirtuaSaturn: no .vsimg data supplied");
         return false;
@@ -488,7 +565,8 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
     destroy_content();
     (void)memcpy(g_image, game->data, game->size);
     g_image_size = game->size;
-    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_AUDIO, &g_instance) != VS_OK ||
+    g_profile = read_profile_option();
+    if (vs_instance_create(g_profile, &g_instance) != VS_OK ||
         g_instance == NULL ||
         vs_instance_load_direct(g_instance, g_image, g_image_size,
                                 VS_DIRECT_LOAD_DEFAULT_ADDRESS,
@@ -497,6 +575,9 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
         send_message("VirtuaSaturn: profile-5 content load refused");
         return false;
     }
+    /* Gate the audio path on the machine's own capability query: only profile 5
+     * advertises audio, so profiles 6-9 submit zero frames. */
+    g_audio_available = (vs_audio_profile_get(g_profile, &audio_info) == VS_OK);
     g_loaded = 1;
     g_faulted = 0;
     g_copy_reported = 0;
