@@ -30,6 +30,13 @@ the tarball, writes `SHA256SUMS`, runs `scripts/verify_release.py` and
 scripts/release.sh --check
 ```
 
+To assert the install layout directly, pass both the tarball and the copied
+install tree; `--install-layout` refuses without `--tarball` (`tarball_required`):
+
+```sh
+python3 -I scripts/verify_release.py --tarball build/release/<tarball> --install-layout build/release/install
+```
+
 ## Owner Deck check
 
 - [ ] A fresh Steam Deck installs the tarball and runs the bundled demo with sound and controls.

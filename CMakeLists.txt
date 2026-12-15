@@ -881,6 +881,10 @@ if(BUILD_TESTING)
     add_executable(frame_artifact_contract tests/frame_artifact_contract.c)
     target_link_libraries(frame_artifact_contract PRIVATE virtuasaturn)
     add_dependencies(frame_artifact_contract original_tile_game_fixture audio_game_fixture)
+    # W6: headless_frame_artifact reads the command-demo program.bin; the test
+    # name is not a target, so declare the fixture dependency on the contract
+    # executable that the test invokes.
+    add_dependencies(frame_artifact_contract original_command_game_fixture)
 
     # Phase 30 registered tests (Plan 30-02): the public-API tile contract through
     # the bounded Python runner and the independent oracle self-check. Both are

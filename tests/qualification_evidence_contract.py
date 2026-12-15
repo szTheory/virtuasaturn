@@ -2138,6 +2138,31 @@ class ReleaseGateContract(unittest.TestCase):
                 for line in shell_function(mutated, "run_publish")),
             "negative control: an injected run_check call was not detected")
 
+    def test_command_fixture_dependency(self):
+        cmake = (installed.ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+        line = "add_dependencies(frame_artifact_contract original_command_game_fixture)"
+        self.assertIn(line, [l.strip() for l in cmake.splitlines()],
+                      "frame_artifact_contract does not depend on the command fixture")
+        mutated = "\n".join(l for l in cmake.splitlines() if l.strip() != line)
+        self.assertNotIn(line, [l.strip() for l in mutated.splitlines()],
+                         "negative control: dropping the dependency line was not detected")
+
+    def test_install_layout_requires_tarball(self):
+        source = (installed.ROOT / "scripts" / "verify_release.py").read_text(
+            encoding="utf-8")
+        guard = 'require(contents is not None, "tarball_required")'
+        lines, start, end = python_function_bounds(
+            source, "check_install_layout_requires")
+        self.assertTrue(any(guard in line for line in lines[start:end]),
+                        "check_install_layout_requires lacks the tarball guard")
+        mutated = "\n".join(lines[:start]
+                            + [l for l in lines[start:end] if guard not in l]
+                            + lines[end:]) + "\n"
+        _, mstart, mend = python_function_bounds(
+            mutated, "check_install_layout_requires")
+        self.assertFalse(any(guard in line for line in mutated.splitlines()[mstart:mend]),
+                         "negative control: removing the tarball guard was not detected")
+
 
 PRIVATE_PATH_RE = re.compile(r"\.planning/|/Users/|/home/")
 # release/CHECKLIST.md:76,79,89 carry approved `/Users/example/` scrub

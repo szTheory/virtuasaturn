@@ -278,6 +278,12 @@ def check_install_layout(prefix, contents=None):
                 "install_layout_drift:" + info.as_posix())
 
 
+def check_install_layout_requires(prefix, contents):
+    """`--install-layout` asserts installed bytes, so it requires a tarball."""
+    require(contents is not None, "tarball_required")
+    check_install_layout(prefix, contents)
+
+
 def fixture_members():
     members = {
         "virtuasaturn_libretro.so": b"\x7fELF fake libretro core\n",
@@ -466,6 +472,9 @@ def self_test():
         expect_failure_detail("install_layout_drift:",
                               "virtuasaturn_libretro.info",
                               check_install_layout, info_drift, contents)
+
+        expect_failure("tarball_required", check_install_layout_requires,
+                       prefix, None)
 
         repo = root / "repo"
         fixture_git_repo(repo)
@@ -680,7 +689,7 @@ def main(argv=None):
             check_notes(args.notes)
             checks.append("notes")
         if args.install_layout is not None:
-            check_install_layout(args.install_layout, contents)
+            check_install_layout_requires(args.install_layout, contents)
             checks.append("install-layout")
         require(checks, "no_checks")
         print("verify_release: PASS (%s)" % ", ".join(checks))
