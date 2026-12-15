@@ -196,7 +196,7 @@ def tag_kind(repo, tag):
             ["git", "-C", str(repo), "cat-file", "-t", tag],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False,
         )
-    except OSError as error:
+    except (OSError, subprocess.TimeoutExpired) as error:
         raise ValueError("git_unavailable") from error
     if process.returncode != 0:
         return None
@@ -561,6 +561,18 @@ def self_test():
         expect_failure("tag_missing:", check_require_tag, repo, "0.1.2")
         expect_failure("tag_not_annotated:", check_require_tag, repo, "0.1.1")
 
+        # IN-06: a subprocess timeout is a typed `git_unavailable` refusal.
+        original_run = subprocess.run
+
+        def timed_out(*args, **kwargs):
+            raise subprocess.TimeoutExpired("git", 30)
+
+        subprocess.run = timed_out
+        try:
+            expect_failure("git_unavailable", tag_kind, repo, "v0.1.0")
+        finally:
+            subprocess.run = original_run
+
         notes.write_text("SHA-256 (tarball): {{TARBALL_SHA256}}\n", encoding="utf-8")
         expect_failure("notes_placeholder", check_notes, notes)
         notes.write_text("SHA-256 (tarball): abc\n", encoding="utf-8")
@@ -711,7 +723,8 @@ def main(argv=None):
         require(checks, "no_checks")
         print("verify_release: PASS (%s)" % ", ".join(checks))
         return 0
-    except (ValueError, OSError, UnicodeError, tarfile.TarError) as error:
+    except (ValueError, OSError, UnicodeError, subprocess.SubprocessError,
+            tarfile.TarError) as error:
         print("verify_release: " + str(error), file=sys.stderr)
         return 1
 

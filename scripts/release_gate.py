@@ -281,7 +281,7 @@ def git_output(repo, args):
             ["git", "-C", str(repo)] + args,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, check=False,
         )
-    except OSError as error:
+    except (OSError, subprocess.TimeoutExpired) as error:
         raise ValueError("git_unavailable") from error
     require(process.returncode == 0, "git_unavailable")
     return process.stdout.decode("utf-8", "replace")
@@ -677,6 +677,19 @@ def self_test():
         expect_failure("manifest_missing", verify_manifest, root / "absent.txt",
                        tarball, repo)
 
+        # IN-06: a subprocess timeout is a typed `git_unavailable` refusal.
+        original_run = subprocess.run
+
+        def timed_out(*args, **kwargs):
+            raise subprocess.TimeoutExpired("git", 60)
+
+        subprocess.run = timed_out
+        try:
+            expect_failure("git_unavailable", git_output, repo,
+                           ["rev-parse", "HEAD"])
+        finally:
+            subprocess.run = original_run
+
         # WR-03: the recorded identity must equal the caller's identity.
         expect_failure("manifest_version_mismatch", verify_manifest, manifest,
                        tarball, repo, "v1.11", "0.2.0")
@@ -790,7 +803,7 @@ def main(argv=None):
         require(checks, "no_checks")
         print("release_gate: PASS (%s)" % ", ".join(checks))
         return 0
-    except (ValueError, OSError, UnicodeError) as error:
+    except (ValueError, OSError, UnicodeError, subprocess.SubprocessError) as error:
         print("release_gate: " + str(error), file=sys.stderr)
         return 1
 
