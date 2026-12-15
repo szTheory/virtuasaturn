@@ -52,7 +52,8 @@ it. Then add the ES-DE custom-system entry from
 
 - A tiled checkerboard background fills the screen.
 - One sprite is visible near the left, starting at x=40.
-- A vertical progress bar fills one cell per run and stays full once complete.
+- A vertical progress bar fills progressively over roughly ten runs and stays
+  full once complete.
 - D-pad Right moves the sprite right in 8-pixel steps and stops at x=200.
 - D-pad Left moves the sprite left in 8-pixel steps and stops at x=0. This is a
   diagnostic check only and is outside the six recorded observables.
