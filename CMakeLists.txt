@@ -70,9 +70,10 @@ if(VS_ENABLE_LIBRETRO)
     if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
         message(FATAL_ERROR "VS_ENABLE_LIBRETRO requires a Linux host")
     endif()
-    # 45 IN-06: the smoke test compares the committed reference WAV's PCM bytes
-    # to the machine's native-endian S16 samples, so a big-endian host would
-    # configure and then fail the comparison. Refuse it at configure time.
+    # 45 IN-06: the wrapper submits the machine's native-endian S16 samples and
+    # the smoke test compares the committed reference WAV's little-endian PCM
+    # bytes, so a big-endian host would fail. Refuse it at configure time even
+    # with BUILD_TESTING=OFF: the shipped artifact is qualified little-endian.
     include(TestBigEndian)
     test_big_endian(VS_BIG_ENDIAN)
     if(VS_BIG_ENDIAN)

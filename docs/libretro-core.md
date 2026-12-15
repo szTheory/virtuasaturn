@@ -22,9 +22,11 @@ Packaging and release are covered in the release notes (`docs/release-notes-v0.1
 
 ## Build on Linux x86_64
 
-The core requires a little-endian x86_64 host. The smoke test compares the
-committed reference WAV's PCM byte-for-byte, which assumes little-endian S16
-samples, so a big-endian Linux host is refused at configure time.
+The core requires a little-endian x86_64 host. The wrapper submits the
+machine's native-endian S16 audio samples and the smoke test compares the
+committed reference WAV's little-endian PCM byte-for-byte, so the configure
+step refuses a big-endian host whenever `VS_ENABLE_LIBRETRO` is on, even with
+`BUILD_TESTING=OFF`.
 
 ```sh
 cmake -S . -B build-libretro -DVS_ENABLE_LIBRETRO=ON -DBUILD_TESTING=ON \
