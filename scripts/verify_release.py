@@ -19,9 +19,10 @@ fails the gate.
 every negative control: a missing member, a corrupted member, a wrong `.so`
 digest, a missing limit line in each document, a stale `.info` version, a stale
 source version, a malformed tag name, a missing tag, a lightweight tag where an
-annotated tag is required, a notes placeholder, a malformed notes digest, an
-absolute, `..`, symlink, hardlink, directory, device or duplicate member, a
-missing install-layout file and an install-layout drift.
+annotated tag is required, a notes placeholder, a malformed notes digest, a
+notes digest that is not the tarball digest, an absolute, `..`, symlink,
+hardlink, directory, device or duplicate member, a missing install-layout file
+and an install-layout drift.
 """
 import argparse
 import gzip
@@ -228,8 +229,12 @@ def check_docs(docs_root, version):
     return len(phrases), len(names)
 
 
-def check_notes(path):
-    """Require a 64-lowercase-hex tarball digest and no remaining placeholder."""
+def check_notes(path, tarball=None):
+    """Require a 64-lowercase-hex tarball digest and no remaining placeholder.
+
+    When `tarball` is supplied the digest must equal the SHA-256 of its bytes;
+    a standalone `--notes` check (no tarball) stays format-only.
+    """
     path = Path(path)
     require(path.is_file(), "notes_missing")
     text = path.read_text(encoding="utf-8")
@@ -246,6 +251,9 @@ def check_notes(path):
     require(digest is not None, "notes_digest_missing")
     require(len(digest) == 64 and all(c in HEX for c in digest),
             "notes_digest_malformed")
+    if tarball is not None:
+        require(digest == sha256(Path(tarball).read_bytes()),
+                "notes_digest_mismatch")
 
 
 def stage_install_tree(contents, prefix):
@@ -447,6 +455,15 @@ def self_test():
         check_version(contents, "0.1.0", root)
         check_tag_format("v0.1.0", "0.1.0")
         check_docs(root, "0.1.0")
+        check_notes(notes)
+
+        # 46 IN-04: a well-formed digest that is not the tarball digest fails
+        # when the tarball is supplied; a notes-only check stays format-only.
+        notes.write_text("SHA-256 (tarball): %s\n" % ("c" * 64), encoding="utf-8")
+        expect_failure("notes_digest_mismatch", check_notes, notes, tarball)
+        notes.write_text("SHA-256 (tarball): %s\n"
+                         % sha256(tarball.read_bytes()), encoding="utf-8")
+        check_notes(notes, tarball)
         check_notes(notes)
 
         build = root / "build" / "virtuasaturn_libretro.so"
@@ -686,7 +703,7 @@ def main(argv=None):
             check_docs(args.docs_root, docs_version)
             checks.append("docs")
         if args.notes is not None:
-            check_notes(args.notes)
+            check_notes(args.notes, args.tarball)
             checks.append("notes")
         if args.install_layout is not None:
             check_install_layout_requires(args.install_layout, contents)

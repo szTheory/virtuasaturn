@@ -85,6 +85,20 @@ require_tag_absent() {
     fi
 }
 
+require_tag_state() {
+    # 46 IN-11: a failed publish may leave the tag behind. Accept an existing
+    # tag only when it points at the manifest commit, so a re-run resumes
+    # instead of refusing; a foreign tag still fails loudly.
+    manifest_commit=$(python3 -I "$GATE_SCRIPT" --manifest-field \
+        "$OUT/release-manifest.txt" commit)
+    if git -C "$PROJECT_ROOT" rev-parse --verify --quiet "refs/tags/v${VERSION}" \
+            >/dev/null 2>&1; then
+        tag_commit=$(git -C "$PROJECT_ROOT" rev-parse "refs/tags/v${VERSION}^{commit}")
+        [ "$tag_commit" = "$manifest_commit" ] \
+            || fail "tag v${VERSION} points at $tag_commit, not the manifest commit $manifest_commit"
+    fi
+}
+
 require_publish_branch() {
     current_branch=$(git -C "$PROJECT_ROOT" symbolic-ref --short HEAD 2>/dev/null || true)
     [ "$current_branch" = main ] \
@@ -189,11 +203,11 @@ run_check() {
         -v "$STAGE:/stage:ro" \
         -v "$OUT:/out" \
         "$BASE_IMAGE" \
-        sh -c 'cd /stage && tar --sort=name --mtime="@${SOURCE_DATE_EPOCH}" \
-            --owner=0 --group=0 --numeric-owner -cf - \
+        sh -c 'set -eu; cd /stage && tar --sort=name --mtime="@${SOURCE_DATE_EPOCH}" \
+            --owner=0 --group=0 --numeric-owner -cf "/out/${TARBALL%.tar.gz}.tar" \
             virtuasaturn_libretro.so virtuasaturn_libretro.info LICENSE NOTICE \
             LICENSE-libretro demo.vsimg command-demo.vsimg INSTALL.md SHA256SUMS \
-            | gzip -n > "/out/${TARBALL}"'
+            && gzip -n -f "/out/${TARBALL%.tar.gz}.tar"'
 
     TARBALL_DIGEST=$(sha256sum "$OUT/$TARBALL" | awk '{print $1}')
     printf '%s  %s\n' "$TARBALL_DIGEST" "$TARBALL" > "$OUT/$TARBALL.sha256"
@@ -244,7 +258,7 @@ run_publish_gates() {
     python3 -I "$GATE_SCRIPT" --verify-manifest "$OUT/release-manifest.txt" \
         --tarball "$OUT/$TARBALL" \
         --repo "$PROJECT_ROOT"
-    require_tag_absent
+    require_tag_state
     require_milestone_audit
     "$CHECK_SCRIPT" --headless
     run_audit_gate
@@ -268,24 +282,42 @@ generate_notes() {
 run_publish() {
     run_publish_gates
     generate_notes
-    git -C "$PROJECT_ROOT" tag -a "v${VERSION}" \
-        -m "VirtuaSaturn v${VERSION} (milestone ${MILESTONE})"
+    # 46 IN-11: resume instead of refusing when an earlier publish stopped after
+    # tagging. require_tag_state has already proved any existing tag is ours.
+    if ! git -C "$PROJECT_ROOT" rev-parse --verify --quiet "refs/tags/v${VERSION}" \
+            >/dev/null 2>&1; then
+        git -C "$PROJECT_ROOT" tag -a "v${VERSION}" \
+            -m "VirtuaSaturn v${VERSION} (milestone ${MILESTONE})"
+    fi
     python3 -I "$PROJECT_ROOT/scripts/verify_release.py" \
         --tarball "$OUT/$TARBALL" \
         --build-so "$OUT/virtuasaturn_libretro.so" \
         --version "$VERSION" \
         --require-tag \
         --repo "$PROJECT_ROOT"
+    gh auth status >/dev/null 2>&1 \
+        || fail "gh is not authenticated; run gh auth login before publishing"
     git -C "$PROJECT_ROOT" push origin main
     git -C "$PROJECT_ROOT" push origin "v${VERSION}"
-    (
-        cd "$PROJECT_ROOT"
-        gh release create "v${VERSION}" \
-            "$OUT/$TARBALL" "$OUT/$TARBALL.sha256" \
-            --title "VirtuaSaturn v${VERSION}" \
-            --notes-file "$OUT/RELEASE-NOTES-v${VERSION}.md" \
-            --verify-tag --latest
-    )
+    # 46 IN-11: reuse an existing release only when its assets are exactly the
+    # tarball and its .sha256; a partial or foreign release fails loudly.
+    if (cd "$PROJECT_ROOT" && gh release view "v${VERSION}" >/dev/null 2>&1); then
+        release_assets=$(cd "$PROJECT_ROOT" && gh release view "v${VERSION}" \
+            --json assets --jq '.assets[].name')
+        expected_assets=$(printf '%s\n%s\n' "$TARBALL" "$TARBALL.sha256" | sort)
+        actual_assets=$(printf '%s\n' "$release_assets" | sort)
+        [ "$actual_assets" = "$expected_assets" ] \
+            || fail "release v${VERSION} assets are not exactly $TARBALL and $TARBALL.sha256"
+    else
+        (
+            cd "$PROJECT_ROOT"
+            gh release create "v${VERSION}" \
+                "$OUT/$TARBALL" "$OUT/$TARBALL.sha256" \
+                --title "VirtuaSaturn v${VERSION}" \
+                --notes-file "$OUT/RELEASE-NOTES-v${VERSION}.md" \
+                --verify-tag --latest
+        )
+    fi
     printf '%s\n' "release: PASS (publish)"
 }
 
@@ -302,10 +334,12 @@ run_publish_dry_run() {
     printf '%s\n' "  digest source: $OUT/$TARBALL sha256 = $MANIFEST_DIGEST"
     printf '%s\n' "  accepted debt: $DEBT_COUNT item(s) in $OUT/accepted-debt.txt"
     printf '%s\n' "  generate notes: $OUT/RELEASE-NOTES-v${VERSION}.md from $NOTES_SOURCE plus accepted debt"
-    printf '%s\n' "  git tag -a v${VERSION} -m \"VirtuaSaturn v${VERSION} (milestone ${MILESTONE})\""
+    printf '%s\n' "  tag state: create v${VERSION} only when absent; an existing tag must point at the manifest commit"
+    printf '%s\n' "  gh auth status"
+    printf '%s\n' "  release state: reuse v${VERSION} only when its assets are exactly $TARBALL and $TARBALL.sha256"
     printf '%s\n' "  git push origin main"
     printf '%s\n' "  git push origin v${VERSION}"
-    printf '%s\n' "  gh release create v${VERSION} \"$OUT/$TARBALL\" \"$OUT/$TARBALL.sha256\" --title \"VirtuaSaturn v${VERSION}\" --notes-file \"$OUT/RELEASE-NOTES-v${VERSION}.md\" --verify-tag --latest"
+    printf '%s\n' "  gh release create v${VERSION} \"$OUT/$TARBALL\" \"$OUT/$TARBALL.sha256\" --title \"VirtuaSaturn v${VERSION}\" --notes-file \"$OUT/RELEASE-NOTES-v${VERSION}.md\" --verify-tag --latest (only when the release is absent)"
     printf '%s\n' "release: PASS (publish dry-run)"
 }
 

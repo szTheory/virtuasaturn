@@ -2050,6 +2050,19 @@ def python_function_bounds(text, name):
     raise AssertionError("python function missing: %s" % name)
 
 
+def shell_sh_c_block(text):
+    """The lines of the single-quoted `sh -c '...'` block in a shell script."""
+    lines = text.splitlines()
+    starts = [index for index, line in enumerate(lines) if "sh -c '" in line]
+    if len(starts) != 1:
+        raise AssertionError("expected one sh -c block, found %d" % len(starts))
+    start = starts[0]
+    for end in range(start, len(lines)):
+        if lines[end].rstrip().endswith("'"):
+            return lines[start:end + 1]
+    raise AssertionError("unterminated sh -c block")
+
+
 class PublicArtifactPhaseNumbers(unittest.TestCase):
     """REL-06: no internal GSD phase number in a named public artifact."""
 
@@ -2162,6 +2175,62 @@ class ReleaseGateContract(unittest.TestCase):
             mutated, "check_install_layout_requires")
         self.assertFalse(any(guard in line for line in mutated.splitlines()[mstart:mend]),
                          "negative control: removing the tarball guard was not detected")
+
+    def test_main_ties_notes_digest_to_tarball(self):
+        """46 IN-04: the notes digest is compared to the tarball bytes."""
+        source = (installed.ROOT / "scripts" / "verify_release.py").read_text(
+            encoding="utf-8")
+        call = "check_notes(args.notes, args.tarball)"
+
+        def ties_notes(text):
+            lines, start, end = python_function_bounds(text, "main")
+            return any(call in line for line in lines[start:end])
+
+        self.assertTrue(ties_notes(source),
+                        "main does not pass the tarball to check_notes")
+        mutated = source.replace(call, "check_notes(args.notes)")
+        self.assertNotEqual(source, mutated)
+        self.assertFalse(ties_notes(mutated),
+                         "negative control: a notes-only check_notes call was "
+                         "not detected")
+
+    def test_tarball_pipeline_has_no_pipe(self):
+        """46 IN-08: the tar/gzip step is `&&`-chained, never a masked pipe."""
+        block = shell_sh_c_block(self.shell)
+        self.assertFalse([line for line in block if "| gzip" in line],
+                         "the docker tar step pipes into gzip, masking tar failure")
+        self.assertTrue([line for line in block if "&& gzip" in line],
+                        "the docker tar step does not chain gzip with &&")
+        mutated = self.shell.replace(
+            '&& gzip -n -f "/out/${TARBALL%.tar.gz}.tar"',
+            '| gzip -n > "/out/${TARBALL}"')
+        self.assertNotEqual(self.shell, mutated)
+        self.assertTrue(
+            [line for line in shell_sh_c_block(mutated) if "| gzip" in line],
+            "negative control: restoring the piped tar step was not detected")
+
+    def test_publish_accepts_manifest_tag(self):
+        """46 IN-11: an existing tag is accepted only at the manifest commit."""
+        names = [line.split("(")[0] for line in self.shell.splitlines()
+                 if re.match(r"^[A-Za-z_]\w*\(\) \{", line)]
+        self.assertIn("require_tag_state", names,
+                      "require_tag_state is not defined")
+        renamed = self.shell.replace("require_tag_state", "require_tag_state_gone")
+        mutated_names = [line.split("(")[0] for line in renamed.splitlines()
+                         if re.match(r"^[A-Za-z_]\w*\(\) \{", line)]
+        self.assertNotIn("require_tag_state", mutated_names,
+                         "negative control: a missing require_tag_state was not "
+                         "detected")
+        self.assert_shell_function_has("run_publish_gates", "require_tag_state")
+
+    def test_publish_resumes_existing_release(self):
+        """46 IN-11: gh auth is checked and an existing release is validated."""
+        self.assert_shell_function_has("run_publish", "gh auth status")
+        self.assert_shell_function_has("run_publish", "gh release view")
+        self.assert_shell_function_has(
+            "run_publish", "--json assets --jq '.assets[].name'")
+        self.assert_shell_function_has(
+            "run_publish", '[ "$actual_assets" = "$expected_assets" ]')
 
 
 PRIVATE_PATH_RE = re.compile(r"\.planning/|/Users/|/home/")
