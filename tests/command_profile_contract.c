@@ -647,7 +647,7 @@ static int check_identity(void)
 {
     vs_profile_info p9;
     vs_profile_info p10;
-    vs_vdp1_sprite_profile_info sprite;
+    vs_vdp1_sprite_profile_info sprite, sprite_sentinel;
     vs_vdp1_command_profile_info command, command_sentinel;
     vs_vdp2_tile_profile_info tile;
     vs_raster_profile_info raster;
@@ -713,8 +713,11 @@ static int check_identity(void)
 
     /* The exact-equality sprite (8) and command (9) queries refuse profile 10 and
      * preserve caller storage. */
+    memset(&sprite, 0xa5, sizeof sprite);
+    memcpy(&sprite_sentinel, &sprite, sizeof sprite);
     CHECK(vs_vdp1_sprite_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR, &sprite) ==
           VS_UNSUPPORTED);
+    CHECK(memcmp(&sprite, &sprite_sentinel, sizeof sprite) == 0);
     memset(&command, 0xa5, sizeof command);
     memcpy(&command_sentinel, &command, sizeof command);
     CHECK(vs_vdp1_command_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR, &command) ==
