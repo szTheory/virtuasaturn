@@ -379,6 +379,8 @@ def check_release_shell(text):
     audit = shell_function(text, "require_milestone_audit")
     require(not re.search(r"^\s*run_check(\s|$)", publish, re.MULTILINE),
             "release_shell_publish_rebuilds")
+    require(re.search(r"^\s*run_publish_gates(\s|$)", publish, re.MULTILINE),
+            "release_shell_publish_no_gates")
     require("--write-manifest" in check, "release_shell_check_no_manifest")
     require("sha256_of" in check, "release_shell_check_no_digest_helper")
     require("--verify-manifest" in gates, "release_shell_gates_no_verify")
@@ -481,6 +483,8 @@ def self_test():
         rebuild = real.replace("    run_publish_gates\n",
                                "    run_publish_gates\n    run_check\n", 1)
         expect_failure("release_shell_publish_rebuilds", check_release_shell, rebuild)
+        no_gates = real.replace("    run_publish_gates\n", "", 1)
+        expect_failure("release_shell_publish_no_gates", check_release_shell, no_gates)
         no_manifest = real.replace("--write-manifest", "--write-manifesX", 1)
         expect_failure("release_shell_check_no_manifest", check_release_shell,
                        no_manifest)

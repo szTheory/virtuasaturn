@@ -2163,6 +2163,10 @@ class ReleaseGateContract(unittest.TestCase):
     def test_milestone_audit_gate(self):
         self.assert_shell_function_has("require_milestone_audit", "--audit")
 
+    def test_publish_calls_publish_gates(self):
+        """WR-07: deleting the gates call must not leave every control green."""
+        self.assert_shell_function_has("run_publish", "run_publish_gates")
+
     def test_publish_never_rebuilds(self):
         body = shell_function(self.shell, "run_publish")
         self.assertFalse([line for line in body if line.strip() == "run_check"],
