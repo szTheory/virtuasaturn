@@ -41,7 +41,9 @@ GAP_KEYS = ("requirements", "integration", "flows")
 MANIFEST_KEYS = ("commit", "milestone", "sha256", "source_epoch", "tarball", "version")
 VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 MILESTONE_RE = re.compile(r"^v[0-9]+\.[0-9]+$")
-BLOCKING_RE = re.compile(r"(?i)(\bW\d+\b|\bWR-?\d+\b|\bcritical\b|\bhigh\b|\bblocking\b)")
+# A blocking label must LEAD a debt item; negated/resolved prose such as
+# "no Critical or Warning open" or "was resolved" is not a label.
+BLOCKING_RE = re.compile(r"(?i)^(?:W\d+|WR-?\d+|critical|high|blocking)\b")
 PRIVATE_MARKERS = (".planning/", "/Users/", "/home/")
 
 
@@ -542,6 +544,15 @@ def self_test():
                      "high: something", "blocking: something"):
             expect_failure("audit_debt_blocking:0", decide,
                            audit_document("tech_debt", debt_items=[item]))
+        # WR-02: negated/resolved prose is accepted (the archived audits' wording).
+        for item in (
+            "9 open Info code-review findings (no Critical or Warning open).",
+            "Info: no high-severity findings remain.",
+            "The blocking issue was resolved in phase 54.",
+            "Info: 3 open findings, none critical.",
+        ):
+            require(decide(audit_document("tech_debt", debt_items=[item])) == [item],
+                    "self_test_negated_debt_refused")
         expect_failure("audit_debt_private:0", decide,
                        audit_document("tech_debt",
                                       debt_items=["See .planning/notes.md"]))
