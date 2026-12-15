@@ -2504,18 +2504,17 @@ class ReleaseHonestyContract(unittest.TestCase):
 
 PRIVATE_PATH_RE = re.compile(r"\.planning/|/Users/|/home/")
 # release/CHECKLIST.md:76,79,89 carry approved `/Users/example/` scrub
-# instructions; strip only that exact placeholder so a line that also carries a
-# real `/Users/<name>/` path still fails.
-SCRUB_PLACEHOLDERS = ("/Users/example/", "/home/example/")
+# instructions. Strip the placeholder only when it is the whole path segment: a
+# following `..` or another path component means it is not the placeholder, so
+# a real path that merely starts with it still fails.
+SCRUB_PLACEHOLDER_RE = re.compile(r"/(?:Users|home)/example/(?![\w./-])")
 
 
 class PublicArtifactPrivatePaths(unittest.TestCase):
     """T-55-07: no private planning path or real home path in a public artifact."""
 
     def scan(self, text):
-        for placeholder in SCRUB_PLACEHOLDERS:
-            text = text.replace(placeholder, "")
-        return PRIVATE_PATH_RE.findall(text)
+        return PRIVATE_PATH_RE.findall(SCRUB_PLACEHOLDER_RE.sub("", text))
 
     def test_public_artifacts_have_no_private_paths(self):
         paths = [installed.ROOT / name for name in PUBLIC_ARTIFACT_FILES]
@@ -2540,6 +2539,12 @@ class PublicArtifactPrivatePaths(unittest.TestCase):
             self.scan("/Users/example/ then /Users/owner-name/secret"),
             ["/Users/"],
             "a real path sharing a line with the scrub placeholder must fail")
+        self.assertEqual(
+            self.scan("/Users/example/../owner/secret"), ["/Users/"],
+            "a placeholder prefix with a `..` component must fail")
+        self.assertEqual(
+            self.scan("/Users/example/secret"), ["/Users/"],
+            "a real home named `example` with a child path must fail")
 
 
 if __name__=="__main__":
