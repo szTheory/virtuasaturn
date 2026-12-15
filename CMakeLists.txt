@@ -70,6 +70,14 @@ if(VS_ENABLE_LIBRETRO)
     if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
         message(FATAL_ERROR "VS_ENABLE_LIBRETRO requires a Linux host")
     endif()
+    # 45 IN-06: the smoke test compares the committed reference WAV's PCM bytes
+    # to the machine's native-endian S16 samples, so a big-endian host would
+    # configure and then fail the comparison. Refuse it at configure time.
+    include(TestBigEndian)
+    test_big_endian(VS_BIG_ENDIAN)
+    if(VS_BIG_ENDIAN)
+        message(FATAL_ERROR "VS_ENABLE_LIBRETRO requires a little-endian host")
+    endif()
     # The static archive must be position-independent to link into a shared object.
     set_target_properties(virtuasaturn PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

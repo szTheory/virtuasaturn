@@ -2063,6 +2063,24 @@ def shell_sh_c_block(text):
     raise AssertionError("unterminated sh -c block")
 
 
+def c_function_bounds(text, name):
+    """Return (lines, start, end) for a column-0 C function `name`."""
+    lines = text.splitlines()
+    pattern = re.compile(
+        r"^(?:static\s+)?[A-Za-z_][A-Za-z0-9_\s\*]*\b%s\s*\(" % re.escape(name))
+    start = None
+    for index, line in enumerate(lines):
+        if pattern.match(line):
+            start = index
+            break
+    if start is None:
+        raise AssertionError("C function missing: %s" % name)
+    for index in range(start + 1, len(lines)):
+        if lines[index] == "}":
+            return lines, start, index
+    raise AssertionError("unterminated C function: %s" % name)
+
+
 class PublicArtifactPhaseNumbers(unittest.TestCase):
     """REL-06: no internal GSD phase number in a named public artifact."""
 
@@ -2231,6 +2249,100 @@ class ReleaseGateContract(unittest.TestCase):
             "run_publish", "--json assets --jq '.assets[].name'")
         self.assert_shell_function_has(
             "run_publish", '[ "$actual_assets" = "$expected_assets" ]')
+
+    def test_core_requires_little_endian_host(self):
+        """45 IN-06: CMake refuses a big-endian host."""
+        cmake = (installed.ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+        guard = (
+            "include(TestBigEndian)",
+            "test_big_endian(VS_BIG_ENDIAN)",
+            "if(VS_BIG_ENDIAN)",
+            'message(FATAL_ERROR "VS_ENABLE_LIBRETRO requires a little-endian host")',
+        )
+        stripped = [line.strip() for line in cmake.splitlines()]
+        for line in guard:
+            self.assertIn(line, stripped,
+                          "CMake lacks the little-endian guard: %s" % line)
+        mutated = [line.strip() for line in cmake.splitlines()
+                   if line.strip() not in guard]
+        self.assertFalse([line for line in guard if line in mutated],
+                         "negative control: removing the little-endian guard "
+                         "was not detected")
+
+    def test_little_endian_documented(self):
+        """45 IN-06: the core doc states the little-endian requirement."""
+        doc = (installed.ROOT / "docs" / "libretro-core.md").read_text(
+            encoding="utf-8")
+        sentence = "The core requires a little-endian x86_64 host."
+        self.assertIn(sentence, doc,
+                      "docs/libretro-core.md lacks the little-endian sentence")
+        mutated = doc.replace(sentence, "The core requires an x86_64 host.")
+        self.assertNotEqual(doc, mutated)
+        self.assertNotIn(sentence, mutated,
+                         "negative control: dropping the little-endian sentence "
+                         "was not detected")
+
+    def test_reference_advance_mirrors_stop_handling(self):
+        """44 IN-08: the reference continues on a waiting stop with progress."""
+        source = (installed.ROOT / "tests" / "libretro_smoke.c").read_text(
+            encoding="utf-8")
+        lines, start, end = c_function_bounds(source, "reference_advance_frame")
+        body = lines[start:end]
+        forbidden = (
+            "audio_available) {",
+            "stop != VS_ADVANCE_STOP_BUDGET_EXHAUSTED",
+        )
+        for needle in forbidden:
+            self.assertFalse([line for line in body if needle in line],
+                             "reference_advance_frame keeps the divergent "
+                             "early break: %s" % needle)
+        injected = [
+            "        if (audio_available) {",
+            "            if (stop != VS_ADVANCE_STOP_BUDGET_EXHAUSTED || result.consumed_ticks == 0U) {",
+            "                break;",
+            "            }",
+            "        }",
+        ]
+        mutated = "\n".join(lines[:end] + injected + lines[end:]) + "\n"
+        mlines, mstart, mend = c_function_bounds(mutated, "reference_advance_frame")
+        mbody = mlines[mstart:mend]
+        self.assertTrue([line for line in mbody if "audio_available) {" in line],
+                        "negative control: restoring the early break was not "
+                        "detected")
+
+    def test_waiting_drain_control_called_from_main(self):
+        """44 IN-07: the loaded core's waiting drain has a focused control."""
+        source = (installed.ROOT / "tests" / "libretro_smoke.c").read_text(
+            encoding="utf-8")
+        lines, start, end = c_function_bounds(source, "main")
+        self.assertTrue(
+            any("check_waiting_drain_control" in line for line in lines[start:end]),
+            "main does not call check_waiting_drain_control")
+        mutated = "\n".join(
+            line for line in source.splitlines()
+            if "check_waiting_drain_control(&game)" not in line) + "\n"
+        mlines, mstart, mend = c_function_bounds(mutated, "main")
+        self.assertFalse(
+            any("check_waiting_drain_control" in line for line in mlines[mstart:mend]),
+            "negative control: dropping the waiting-path control call was not "
+            "detected")
+
+    def test_pacing_comment_is_reference_scoped(self):
+        """44 IN-07: the comment names the reference mirror, not the core."""
+        source = (installed.ROOT / "tests" / "libretro_smoke.c").read_text(
+            encoding="utf-8")
+        lines, start, end = c_function_bounds(source, "main")
+        body = "\n".join(lines[start:end])
+        self.assertIn("/* Reference pacing proof:", body,
+                      "main lacks the reference-scoped pacing comment")
+        self.assertNotIn("/* Pacing proof:", source,
+                         "the overstating pacing comment remains")
+        mutated = source.replace("/* Reference pacing proof:", "/* Pacing proof:")
+        self.assertNotEqual(source, mutated)
+        mlines, mstart, mend = c_function_bounds(mutated, "main")
+        self.assertNotIn(
+            "/* Reference pacing proof:", "\n".join(mlines[mstart:mend]),
+            "negative control: reverting the pacing comment was not detected")
 
 
 PRIVATE_PATH_RE = re.compile(r"\.planning/|/Users/|/home/")

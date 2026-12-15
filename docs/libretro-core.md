@@ -22,6 +22,10 @@ Packaging and release are covered in the release notes (`docs/release-notes-v0.1
 
 ## Build on Linux x86_64
 
+The core requires a little-endian x86_64 host. The smoke test compares the
+committed reference WAV's PCM byte-for-byte, which assumes little-endian S16
+samples, so a big-endian Linux host is refused at configure time.
+
 ```sh
 cmake -S . -B build-libretro -DVS_ENABLE_LIBRETRO=ON -DBUILD_TESTING=ON \
   -DVS_ENABLE_APPKIT=OFF -DVS_ENABLE_NATIVE_TESTS=OFF
@@ -30,7 +34,6 @@ cmake --build build-libretro --target virtuasaturn_libretro
 
 The smoke test (`tests/libretro_smoke.c`) is registered only with
 `VS_ENABLE_LIBRETRO=ON` on a Linux host:
-
 ```sh
 ctest --test-dir build-libretro -R '^libretro_smoke$' --output-on-failure
 ```

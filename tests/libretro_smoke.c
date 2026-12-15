@@ -584,10 +584,11 @@ static int reference_drain(vs_instance *instance, size_t *out_frames)
     }
 }
 
-/* Mirror the wrapper's one-frame advance so the reference instance stays in
- * lockstep with the core under test. The optional outputs expose the call and
- * tick totals for the pacing proof and the machine's current tick for the next
- * scheduled event; a guest stop ends the loop with that stop reason recorded.
+/* Mirror the wrapper's one-frame advance, including its stop handling, so the
+ * reference instance stays in lockstep with the core under test. The optional
+ * outputs expose the call and tick totals for the pacing proof and the
+ * machine's current tick for the next scheduled event; a guest stop ends the
+ * loop with that stop reason recorded.
  * Returns non-zero only on an API or drain failure. */
 static int reference_advance_frame(vs_instance *instance,
                                    uint64_t *out_ticks,
@@ -630,21 +631,14 @@ static int reference_advance_frame(vs_instance *instance,
         if (audio_available && !reference_drain(instance, NULL)) {
             return 1;
         }
-        if (audio_available) {
-            /* Profile 5 keeps the original early-stop semantics: a sleeping
-             * guest ends the reference run at the first waiting stop. */
-            if (stop != VS_ADVANCE_STOP_BUDGET_EXHAUSTED || result.consumed_ticks == 0U) {
-                break;
-            }
-        } else {
-            /* Silent profiles mirror the wrapper's advance_frame: only a guest
-             * fault, a missing image or zero progress ends the run early, so a
-             * masked sleeping guest still consumes its full frame budget. */
-            if (stop == VS_ADVANCE_STOP_GUEST_FAULT ||
-                stop == VS_ADVANCE_STOP_NO_IMAGE ||
-                result.consumed_ticks == 0U) {
-                break;
-            }
+        /* Mirror src/libretro.c:404-411 exactly for every profile: only a guest
+         * fault, a missing image or zero progress ends the run early; a waiting
+         * stop with consumed ticks continues, so the oracle cannot silently
+         * diverge from the wrapper if the guest ever waits mid-frame. */
+        if (stop == VS_ADVANCE_STOP_GUEST_FAULT ||
+            stop == VS_ADVANCE_STOP_NO_IMAGE ||
+            result.consumed_ticks == 0U) {
+            break;
         }
     }
     if (out_ticks != NULL) {
@@ -1014,6 +1008,62 @@ static int check_sleep_control(const struct retro_game_info *demo_game)
     CHECK(g_message_count == before);
     CHECK(vs_instance_destroy(&sleep_reference) == VS_OK);
     CHECK(sleep_reference == NULL);
+
+    /* Reload the demo: the next healthy run submits 526 frames (no residual). */
+    CHECK(p_retro_load_game(demo_game));
+    reset_run_counters();
+    g_pad_mask = 0U;
+    p_retro_run();
+    CHECK(g_audio_batch_calls == 1U);
+    CHECK(g_audio_frames == VS_SMOKE_AUDIO_FRAMES);
+    return 0;
+}
+
+/* 44 IN-07: the loaded core submits no audio for a waiting guest, and the
+ * reference mirror continues past the first waiting stop with consumed > 0
+ * (two calls) exactly as the wrapper does. */
+static int check_waiting_drain_control(const struct retro_game_info *demo_game)
+{
+    static const uint8_t sleep_image[2] = {0x00U, 0x1BU};
+    struct retro_game_info sleep_game;
+    vs_instance *reference = NULL;
+    uint64_t consumed = 0U;
+    unsigned calls = 0U;
+    vs_advance_stop_reason stop = VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
+    size_t drained = 99U;
+
+    (void)memset(&sleep_game, 0, sizeof sleep_game);
+    sleep_game.path = "waiting.vsimg";
+    sleep_game.data = sleep_image;
+    sleep_game.size = sizeof sleep_image;
+
+    /* The loaded core: one waiting frame presents one video frame and no audio. */
+    CHECK(p_retro_load_game(&sleep_game));
+    reset_run_counters();
+    g_pad_mask = 0U;
+    p_retro_run();
+    CHECK(g_video_frames == 1U);
+    CHECK(g_audio_frames == 0U);
+    CHECK(g_audio_batch_calls == 0U);
+
+    /* The reference mirror: the first waiting stop consumes one tick, the loop
+     * continues, and the second call makes no progress; the stop is waiting. */
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_AUDIO, &reference) == VS_OK);
+    CHECK(reference != NULL);
+    CHECK(vs_instance_load_direct(reference, sleep_image, sizeof sleep_image,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    g_reference_tick = 0U;
+    CHECK(reference_schedule(reference, 0U, g_reference_tick) == 0);
+    CHECK(reference_advance_frame(reference, &consumed, &calls, &stop,
+                                  &g_reference_tick, 1) == 0);
+    CHECK(consumed == 1U);
+    CHECK(calls == 2U);
+    CHECK(stop == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(reference_drain(reference, &drained) == 1);
+    CHECK(drained == 0U);
+    CHECK(vs_instance_destroy(&reference) == VS_OK);
+    CHECK(reference == NULL);
 
     /* Reload the demo: the next healthy run submits 526 frames (no residual). */
     CHECK(p_retro_load_game(demo_game));
@@ -2039,11 +2089,12 @@ int main(int argc, char **argv)
         (void)dlclose(handle);
         return 1;
     }
-    /* Pacing proof: the first healthy frame consumes exactly 269,312 ticks in
-     * exactly 66 advance calls (65 x 4,096 plus one 3,072). */
+    /* Reference pacing proof: the reference mirror's first healthy frame
+     * consumes exactly 269,312 ticks in exactly 66 advance calls (65 x 4,096
+     * plus one 3,072); the loaded core's internal advance calls are not
+     * observable from the libretro API. */
     {
-        uint64_t measured_ticks = 0U;
-        unsigned measured_calls = 0U;
+        uint64_t measured_ticks = 0U;        unsigned measured_calls = 0U;
         vs_advance_stop_reason measured_stop = VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
         const int measured_rc = reference_advance_frame(reference, &measured_ticks,
                                                         &measured_calls, &measured_stop,
@@ -2258,6 +2309,10 @@ int main(int argc, char **argv)
         return 1;
     }
     if (check_sleep_control(&game) != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_waiting_drain_control(&game) != 0) {
         (void)dlclose(handle);
         return 1;
     }
