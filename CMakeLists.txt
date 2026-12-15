@@ -1005,6 +1005,36 @@ if(BUILD_TESTING)
         --capture-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/original-command-game-oracle")
     set_tests_properties(command_oracle_self_check PROPERTIES TIMEOUT 30)
 
+    # Phase 53 original profile-10 address-error guest. The public-API contract and
+    # the regenerated fixture live under one build directory; the builder assembles
+    # the guest twice, runs the contract and publishes build-evidence.json. No
+    # committed binary. The fixture is a build dependency of virtuasaturn-headless
+    # so a clean default build produces it; CTest registration follows in Plan 53-03.
+    add_executable(original_address_error_contract tests/original_address_error_contract.c)
+    target_link_libraries(original_address_error_contract PRIVATE virtuasaturn)
+    set(ORIGINAL_ADDRESS_ERROR_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/original-address-error")
+    add_custom_command(
+        OUTPUT "${ORIGINAL_ADDRESS_ERROR_FIXTURE_DIR}/program.bin"
+               "${ORIGINAL_ADDRESS_ERROR_FIXTURE_DIR}/build-evidence.json"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"
+            --output-dir "${ORIGINAL_ADDRESS_ERROR_FIXTURE_DIR}" --verify-original-address-error
+            --contract $<TARGET_FILE:original_address_error_contract>
+            --host-cc ${CMAKE_C_COMPILER}
+        DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/sh2_admission.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-address-error/program.s"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-address-error/manifest.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-address-error/expected.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/workram-h.ld"
+            ${SH2_TRACER_TOOL_DEPENDENCIES}
+        VERBATIM)
+    add_custom_target(original_address_error_fixture DEPENDS
+        "${ORIGINAL_ADDRESS_ERROR_FIXTURE_DIR}/program.bin"
+        "${ORIGINAL_ADDRESS_ERROR_FIXTURE_DIR}/build-evidence.json")
+    add_dependencies(original_address_error_fixture original_address_error_contract)
+    add_dependencies(virtuasaturn-headless original_address_error_fixture)
+
     # Copy-tree tile mutation harness (QUAL-02, Phase 31): tile_plane_contract.c links the library
     # sources, so the harness copies the contract and the six sources into a scratch tree, patches the
     # copy, and requires the owning TAP case to fail. TIMEOUT 90 s is a new test bound finalized from the

@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "guest_source": "tests/fixtures/original-address-error/program.s",
+  "guest_source_sha256": "dc5a7912b0af75a652529ad695388f31dd7563f0d52cdad6f099510206738337",
+  "source_references": {
+    "guest_origin": "Original, rights-cleared SH-2 assembly authored for Phase 53; no protected asset and no third-party guest program.",
+    "vectors": "docs/address-error-contract.md: the vector table address is VBR + 4 x vector; vector 9 (CPU address error) is VBR+0x24; vector 10 (DMA address error) stays unrouted.",
+    "saved_pc": "docs/address-error-contract.md: a data fault saves the faulting instruction address; a fetch fault saves the faulting fetch address; a fault in a delay slot saves the latched branch target.",
+    "stack_frame": "docs/address-error-contract.md: SR at SP-4, PC at SP-8, final SP = SP-8, modeled write order SR-then-PC.",
+    "sr_policy": "docs/address-error-contract.md: address-error entry saves SR as-is, sets S=1, clears T and leaves IMASK unchanged.",
+    "evidence_kind": "Sentinels, the frame digest and the stop reason are software-model observations through the public API, not Saturn hardware observations."
+  },
+  "input": {
+    "vbr": "0x060e0100",
+    "stack_pointer": "0x060f8000",
+    "initial_sr": "0x000000f0",
+    "sentinels": {
+      "scene": "0x060e0000",
+      "progress": "0x060e0002",
+      "records": [
+        "0x060e0010",
+        "0x060e0020",
+        "0x060e0030"
+      ],
+      "vector": "0x060e0124"
+    },
+    "scenes": [
+      {
+        "name": "data_alignment",
+        "kind": 1,
+        "fault": "data",
+        "saved_pc": "0x0600409c",
+        "delay_slot": false
+      },
+      {
+        "name": "data_range",
+        "kind": 2,
+        "fault": "data",
+        "saved_pc": "0x060040bc",
+        "delay_slot": false
+      },
+      {
+        "name": "fetch",
+        "kind": 3,
+        "fault": "fetch",
+        "saved_pc": "0x060040e1",
+        "delay_slot": false,
+        "delayed_branch": true,
+        "latched_target": "0x060040e1",
+        "aligned_instruction": "0x060040e0"
+      }
+    ]
+  },
+  "layout": {
+    "_start": "0x06004000",
+    "_scene0_fault": "0x0600409c",
+    "_scene1_fault": "0x060040bc",
+    "_fetch_recovery": "0x060040e0"
+  },
+  "vector_address": "0x060e0124",
+  "stacked_sr": "0x000000f0",
+  "live_sr": "0x000000f2",
+  "frame_marker": {
+    "width": 320,
+    "height": 224,
+    "row_stride_bytes": 640,
+    "rgb555_sha256": "a86ec569c1f0a83ad0e5961bc6e3a3da5068765d59d4c1e51dcc30f7d3fb39e1",
+    "row0": [
+      "0x0000",
+      "0x001f",
+      "0x0000",
+      "0x03e0"
+    ]
+  },
+  "observed_measurements": {
+    "frame_id": 1
+  }
+}

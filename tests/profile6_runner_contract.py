@@ -23,7 +23,7 @@ def cache_flag(cache_text, name):
     require(len(lines) == 1 and lines[0] == name + ":BOOL=OFF", "cache_not_headless")
 
 
-def invoke(runner, args, expected_error=None):
+def invoke(runner, args, expected_error=None, expected_profile=6):
     record = collect([str(runner), *[str(value) for value in args]], deadline=2)
     require(record["reaped"] and not record["timed_out"] and record["error"] is None,
             "child_not_clean")
@@ -43,7 +43,8 @@ def invoke(runner, args, expected_error=None):
         "stop_reason", "fault", "cpu", "memory"}, "result_schema")
     for field in ("schema_version", "profile", "ticks_requested", "ticks_consumed", "instructions"):
         require(type(result[field]) is int, "result_integer_" + field)
-    require(result["schema_version"] == 1 and result["profile"] == 6, "result_identity")
+    require(result["schema_version"] == 1 and result["profile"] == expected_profile,
+            "result_identity")
     require(result["stop_reason"] in {
         "budget_exhausted", "waiting_for_interrupt", "guest_fault", "no_image"}, "stop_reason")
     fault = result["fault"]
@@ -174,6 +175,18 @@ def run_contract(runner, binary_dir):
         for memory in ("0x060fffff:2", "0xffffffff:1"):
             expect_refusal(runner, ["--image", sleeper], ["--ticks", "1"], "memory_range",
                            ("--memory", memory))
+
+        # --profile generalization (Phase 53, D-07): profile 10 runs the original
+        # address-error guest and prints the selected id; an out-of-set id is
+        # refused with the usage diagnostic, so a parser that only accepts the
+        # default 6 fails here.
+        address_error = binary_dir / "fixtures" / "original-address-error" / "program.bin"
+        require(address_error.is_file(), "address_error_fixture")
+        addressed = invoke(runner, ["--profile", "10", "--image", address_error,
+                                    "--ticks", str(TICK_LIMIT)], expected_profile=10)
+        require(addressed["stop_reason"] in {"budget_exhausted", "waiting_for_interrupt"},
+                "profile10_stop")
+        expect_refusal(runner, ["--profile", "11", "--image", branch], ["--ticks", "1"], "profile")
 
 
 def main():

@@ -45,9 +45,11 @@ typedef struct {
     uint64_t ticks;
     uint32_t memory_address;
     size_t memory_length;
+    uint32_t profile_id;
     int has_image;
     int has_ticks;
     int has_memory;
+    int has_profile;
 } run_options;
 
 static int refuse(const char *identifier)
@@ -119,6 +121,7 @@ static int parse_arguments(int argc, char **argv, run_options *out_options,
 {
     run_options options = {0};
 
+    options.profile_id = 6U;
     for (int index = 1; index < argc; ++index) {
         const char *flag = argv[index];
         const char *value;
@@ -149,6 +152,18 @@ static int parse_arguments(int argc, char **argv, run_options *out_options,
                 return 0;
             }
             options.has_memory = 1;
+            ++index;
+        } else if (strcmp(flag, "--profile") == 0) {
+            uint64_t profile;
+            if (options.has_profile || index + 1 >= argc ||
+                !parse_decimal(argv[index + 1], &profile) ||
+                !(profile == 6U || profile == 7U || profile == 8U ||
+                  profile == 9U || profile == 10U)) {
+                *out_error = "profile";
+                return 0;
+            }
+            options.profile_id = (uint32_t)profile;
+            options.has_profile = 1;
             ++index;
         } else {
             *out_error = "arguments";
@@ -302,15 +317,15 @@ static void print_optional_u32(uint32_t value, uint32_t valid)
 static int print_result(uint64_t ticks_requested, uint64_t ticks_consumed,
                         const vs_advance_result *advance, const vs_cpu_state *cpu,
                         uint32_t memory_address, const uint8_t *memory_bytes,
-                        size_t memory_length, int has_memory)
+                        size_t memory_length, int has_memory, uint32_t profile_id)
 {
     const char *stop = stop_name(advance->stop_reason);
 
     if (stop == NULL) return 0;
-    if (printf("{\"schema_version\":1,\"profile\":6,\"ticks_requested\":%" PRIu64
+    if (printf("{\"schema_version\":1,\"profile\":%" PRIu32 ",\"ticks_requested\":%" PRIu64
                ",\"ticks_consumed\":%" PRIu64 ",\"instructions\":%" PRIu64
                ",\"stop_reason\":\"%s\",\"fault\":{\"kind\":%u,\"pc\":",
-               ticks_requested, ticks_consumed, advance->total_instructions, stop,
+               profile_id, ticks_requested, ticks_consumed, advance->total_instructions, stop,
                (unsigned int)advance->fault_kind) < 0) return 0;
     print_optional_u32(advance->fault_pc, advance->fault_pc_valid);
     if (fputs(",\"opcode\":", stdout) == EOF) return 0;
@@ -365,7 +380,7 @@ int main(int argc, char **argv)
         error = "unsupported_image";
         goto done;
     }
-    if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &instance) != VS_OK) {
+    if (vs_instance_create((vs_profile_id)options.profile_id, &instance) != VS_OK) {
         error = "core_create";
         goto done;
     }
@@ -409,7 +424,7 @@ int main(int argc, char **argv)
     }
     if (!print_result(options.ticks, ticks_consumed, &last_result, &cpu_state,
                       options.memory_address, memory_bytes, options.memory_length,
-                      options.has_memory)) {
+                      options.has_memory, options.profile_id)) {
         error = "output";
         goto done;
     }
