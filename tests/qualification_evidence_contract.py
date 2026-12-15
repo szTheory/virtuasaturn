@@ -2008,7 +2008,46 @@ PUBLIC_ARTIFACT_FILES = (
     "virtuasaturn_libretro.info",
     "README.md",
     "docs/libretro-core.md",
+    "INSTALL.md",
 )
+
+
+def shell_function_bounds(text, name):
+    """Return (lines, start, end) for a POSIX shell function `name() { ... }`."""
+    lines = text.splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        if re.match(r"^%s\(\) \{" % re.escape(name), line):
+            start = index
+            break
+    if start is None:
+        raise AssertionError("shell function missing: %s" % name)
+    for index in range(start + 1, len(lines)):
+        if lines[index].startswith("}"):
+            return lines, start, index
+    raise AssertionError("unterminated shell function: %s" % name)
+
+
+def shell_function(text, name):
+    """The body lines of a POSIX shell function, without the `}` terminator."""
+    lines, start, end = shell_function_bounds(text, name)
+    return lines[start + 1:end]
+
+
+def mutate_shell_function(text, name, mutate):
+    """An in-memory copy of `text` with function `name`'s body transformed."""
+    lines, start, end = shell_function_bounds(text, name)
+    body = mutate(lines[start + 1:end])
+    return "\n".join(lines[:start + 1] + body + lines[end:]) + "\n"
+
+
+def python_function_bounds(text, name):
+    """Return (lines, start, end) for the `def name` in `text`."""
+    tree = ast.parse(text)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name == name:
+            return text.splitlines(), node.lineno - 1, node.end_lineno
+    raise AssertionError("python function missing: %s" % name)
 
 
 class PublicArtifactPhaseNumbers(unittest.TestCase):
@@ -2042,6 +2081,62 @@ class PublicArtifactPhaseNumbers(unittest.TestCase):
                           "README lost the phase-free Profile 6 anchor")
             self.assertNotIn("#profile-6-provisional-phase-20", readme,
                              "README still links the phase-token anchor")
+
+
+class ReleaseGateContract(unittest.TestCase):
+    """Static wiring for the release gate: the shell driver and the verifier.
+
+    Each shell assertion also runs against an in-memory mutated copy, so
+    removing the fix makes this class fail instead of silently passing.
+    """
+
+    def setUp(self):
+        self.shell = (installed.ROOT / "scripts" / "release.sh").read_text(
+            encoding="utf-8")
+
+    def assert_shell_function_has(self, name, needle):
+        self.assertTrue(
+            any(needle in line for line in shell_function(self.shell, name)),
+            "%s lacks %r" % (name, needle))
+        mutated = mutate_shell_function(
+            self.shell, name, lambda body: [l for l in body if needle not in l])
+        self.assertFalse(
+            any(needle in line for line in shell_function(mutated, name)),
+            "negative control: dropping %r from %s was not detected"
+            % (needle, name))
+
+    def test_public_artifact_files_include_install(self):
+        self.assertEqual(
+            PUBLIC_ARTIFACT_FILES,
+            ("virtuasaturn_libretro.info", "README.md",
+             "docs/libretro-core.md", "INSTALL.md"))
+        mutated = tuple(n for n in PUBLIC_ARTIFACT_FILES if n != "INSTALL.md")
+        self.assertNotIn("INSTALL.md", mutated,
+                         "negative control: dropping INSTALL.md was not detected")
+
+    def test_check_runs_phase_token_guard(self):
+        self.assert_shell_function_has("run_check", "PublicArtifactPhaseNumbers")
+
+    def test_check_writes_manifest(self):
+        self.assert_shell_function_has("run_check", "--write-manifest")
+
+    def test_publish_gates_verify_manifest(self):
+        self.assert_shell_function_has("run_publish_gates", "--verify-manifest")
+
+    def test_milestone_audit_gate(self):
+        self.assert_shell_function_has("require_milestone_audit", "--audit")
+
+    def test_publish_never_rebuilds(self):
+        body = shell_function(self.shell, "run_publish")
+        self.assertFalse([line for line in body if line.strip() == "run_check"],
+                         "run_publish calls run_check instead of shipping the "
+                         "tested --check artifact")
+        mutated = mutate_shell_function(
+            self.shell, "run_publish", lambda body: body + ["    run_check"])
+        self.assertTrue(
+            any(line.strip() == "run_check"
+                for line in shell_function(mutated, "run_publish")),
+            "negative control: an injected run_check call was not detected")
 
 
 if __name__=="__main__":

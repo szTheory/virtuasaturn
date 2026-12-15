@@ -218,6 +218,11 @@ run_check() {
         --install-layout "$OUT/install"
 
     run_audit_gate
+    # REL-06/W2: run the public-artifact phase-token guard in --check too, so an
+    # internal phase token in a shipped public file blocks before --publish.
+    python3 -B -m unittest discover -s "$PROJECT_ROOT/tests" \
+        -p 'qualification_evidence_contract.py' -k PublicArtifactPhaseNumbers \
+        || fail "public-artifact phase-token guard failed"
     # Record the exact artifact --publish must ship: digest, version, milestone,
     # commit and source epoch. build/ is gitignored, so this never dirties the
     # tree the publish gate checks.
