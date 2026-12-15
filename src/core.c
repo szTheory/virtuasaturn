@@ -2033,10 +2033,12 @@ typedef struct {
  * ordinary guest stores and exception-frame preflight use this policy so a
  * frame cannot pass an address/value check that a normal store would refuse. */
 static int prepare_passive_guest_write(vs_instance *instance, uint32_t address, size_t size,
-                                       uint32_t value, core_passive_write *out_write)
+                                       uint32_t value, core_passive_write *out_write,
+                                       vs_guest_fault_kind *out_refusal_kind)
 {
     const uint8_t *checked_pointer;
 
+    if (out_refusal_kind != NULL) *out_refusal_kind = VS_GUEST_FAULT_NONE;
     if (out_write == NULL) return 0;
     out_write->destination = NULL;
     out_write->size = size;
@@ -2084,6 +2086,11 @@ static int prepare_passive_guest_write(vs_instance *instance, uint32_t address, 
                                       (half == 0U ? (uint16_t)(value >> 16U) : (uint16_t)value);
                 if (!vdp2_register_write_mask(instance, offset + half, &mask) ||
                     (word & (uint16_t)~mask) != 0U) {
+                    /* A reserved value bit is a device admission refusal, not an
+                     * address fault: type it so the profile-10 divert keeps it
+                     * terminal instead of entering the vector-9 handler. */
+                    if (out_refusal_kind != NULL)
+                        *out_refusal_kind = VS_GUEST_FAULT_DATA_RANGE;
                     return 0;
                 }
             }
@@ -2121,11 +2128,12 @@ static void commit_passive_guest_write(const core_passive_write *write, uint32_t
     }
 }
 
-static int write_guest_data(vs_instance *instance, uint32_t address, size_t size,
-                            uint32_t value)
+static int write_guest_data_ex(vs_instance *instance, uint32_t address, size_t size,
+                               uint32_t value, vs_guest_fault_kind *out_refusal_kind)
 {
     core_passive_write write;
 
+    if (out_refusal_kind != NULL) *out_refusal_kind = VS_GUEST_FAULT_NONE;
     if (is_direct_load_profile(instance->profile_id)) {
         if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {
             uint32_t fault_address;
@@ -2165,14 +2173,22 @@ static int write_guest_data(vs_instance *instance, uint32_t address, size_t size
             if (address >= 0x05d00000 && address < 0x05d00100)
                 return graphics_register_write(instance,address,size,value);
         }
-        if (address >= UINT32_C(0x20100000) && address <= UINT32_C(0x201000ff))
-            return smpc_write(instance, address, size, value);
-        if (!prepare_passive_guest_write(instance, address, size, value, &write)) return 0;
+        if (address >= UINT32_C(0x20100000) && address <= UINT32_C(0x201000ff)) {
+            if (smpc_write(instance, address, size, value)) return 1;
+            /* An SMPC protocol refusal is a device admission failure, not an
+             * address fault: type it so the profile-10 divert keeps it terminal
+             * instead of entering the vector-9 handler. */
+            if (out_refusal_kind != NULL) *out_refusal_kind = VS_GUEST_FAULT_DATA_RANGE;
+            return 0;
+        }
+        if (!prepare_passive_guest_write(instance, address, size, value, &write,
+                                         out_refusal_kind)) return 0;
         commit_passive_guest_write(&write, value);
         return 1;
     }
 
-    if (!prepare_passive_guest_write(instance, address, size, value, &write)) return 0;
+    if (!prepare_passive_guest_write(instance, address, size, value, &write,
+                                     out_refusal_kind)) return 0;
     commit_passive_guest_write(&write, value);
     return 1;
 }
@@ -2337,7 +2353,15 @@ int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t
 
 int vs_core_write(vs_instance *instance, uint32_t address, size_t width, uint32_t value)
 {
-    return write_guest_data(instance, address, width, value);
+    vs_guest_fault_kind refusal = VS_GUEST_FAULT_NONE;
+    if (write_guest_data_ex(instance, address, width, value, &refusal)) return 1;
+    /* A typed device refusal (SMPC protocol, VDP2 reserved value bits) is
+     * recorded here so range_fault keeps it terminal on every profile, including
+     * profile 10. The low-level helper stays side-effect-free on these refusals
+     * when no out-parameter is requested, so its atomicity contract is unchanged. */
+    if (refusal != VS_GUEST_FAULT_NONE)
+        set_data_fault(instance, refusal, address);
+    return 0;
 }
 
 static vs_guest_fault_kind exception_frame_write_refusal_kind(const vs_instance *instance,
@@ -2381,7 +2405,7 @@ int vs_core_exception_frame(vs_instance *instance, uint32_t stack_pointer,
         *out_fault_address = sr_address;
         return 0;
     }
-    if (!prepare_passive_guest_write(instance, sr_address, 4U, saved_sr, &sr_write)) {
+    if (!prepare_passive_guest_write(instance, sr_address, 4U, saved_sr, &sr_write, NULL)) {
         *out_fault_kind = exception_frame_write_refusal_kind(instance, sr_address, 4U);
         *out_fault_address = sr_address;
         return 0;
@@ -2391,7 +2415,7 @@ int vs_core_exception_frame(vs_instance *instance, uint32_t stack_pointer,
         *out_fault_address = pc_address;
         return 0;
     }
-    if (!prepare_passive_guest_write(instance, pc_address, 4U, saved_pc, &pc_write)) {
+    if (!prepare_passive_guest_write(instance, pc_address, 4U, saved_pc, &pc_write, NULL)) {
         *out_fault_kind = exception_frame_write_refusal_kind(instance, pc_address, 4U);
         *out_fault_address = pc_address;
         return 0;

@@ -66,33 +66,33 @@ static int run_literal(uint32_t buttons) {
     vs_instance_destroy(&machine); return 1;
 }
 static int issue(vs_instance *m) {
-    return write_guest_data(m,0x20100063,1,1) && write_guest_data(m,0x20100001,1,0) &&
-           write_guest_data(m,0x20100003,1,0xca) && write_guest_data(m,0x20100005,1,0xf0) &&
-           write_guest_data(m,0x2010001f,1,0x10);
+    return write_guest_data_ex(m,0x20100063,1,1,NULL) && write_guest_data_ex(m,0x20100001,1,0,NULL) &&
+           write_guest_data_ex(m,0x20100003,1,0xca,NULL) && write_guest_data_ex(m,0x20100005,1,0xf0,NULL) &&
+           write_guest_data_ex(m,0x2010001f,1,0x10,NULL);
 }
 static int access_refusals(void) {
     vs_instance *m=NULL,*before=malloc(sizeof *before); CHECK(before!=NULL);
     CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD,&m)==VS_OK);
     const uint32_t addresses[]={0x00100063,0x20100000,0x20100002,0x20100007,0x20100021,0x20100061,0x201000ff};
     for(size_t i=0;i<sizeof addresses/sizeof addresses[0];++i) {
-        *before=*m; CHECK(!write_guest_data(m,addresses[i],1,1)); CHECK(memcmp(before,m,sizeof *m)==0);
+        *before=*m; CHECK(!write_guest_data_ex(m,addresses[i],1,1,NULL)); CHECK(memcmp(before,m,sizeof *m)==0);
     }
     const uint32_t rejected[][3]={{0x20100063,2,1},{0x20100060,4,1},{0x20100063,1,3},
         {0x2010001f,1,0x10},{0x20100003,1,0xca}};
     for(size_t i=0;i<sizeof rejected/sizeof rejected[0];++i) {
-        *before=*m; CHECK(!write_guest_data(m,rejected[i][0],rejected[i][1],rejected[i][2]));
+        *before=*m; CHECK(!write_guest_data_ex(m,rejected[i][0],rejected[i][1],rejected[i][2],NULL));
         CHECK(memcmp(before,m,sizeof *m)==0);
     }
-    CHECK(write_guest_data(m,0x20100063,1,1));
+    CHECK(write_guest_data_ex(m,0x20100063,1,1,NULL));
     const uint32_t unsupported[][2]={{0x20100001,0x80},{0x20100001,0x40},{0x20100001,0xc0},
         {0x20100003,0xcb},{0x20100005,0},{0x2010001f,0x11},{0x2010001f,0x10}};
     for(size_t i=0;i<sizeof unsupported/sizeof unsupported[0];++i) {
-        *before=*m; CHECK(!write_guest_data(m,unsupported[i][0],1,unsupported[i][1]));
+        *before=*m; CHECK(!write_guest_data_ex(m,unsupported[i][0],1,unsupported[i][1],NULL));
         CHECK(memcmp(before,m,sizeof *m)==0);
     }
     CHECK(vs_instance_reset(m)==VS_OK); m->logical_buttons=1U<<5; CHECK(issue(m));
     for(uint32_t address=0x20100001;address<=0x20100063;address+=2) {
-        *before=*m; CHECK(!write_guest_data(m,address,1,0)); CHECK(memcmp(before,m,sizeof *m)==0);
+        *before=*m; CHECK(!write_guest_data_ex(m,address,1,0,NULL)); CHECK(memcmp(before,m,sizeof *m)==0);
     }
     CHECK(smpc_read(m,0x20100001,1)==NULL && smpc_read(m,0x2010001f,1)==NULL);
     CHECK(smpc_read(m,0x20100021,2)==NULL && smpc_read(m,0x20100028,1)==NULL);
@@ -216,7 +216,7 @@ static int terminal_issue(void) {
     /* SF/parameter writes are earlier operations. Refuse only COMREG, atomically. */
     for(unsigned end=0;end<2;++end) {
         m->diagnostic_ticks=UINT64_MAX-end; *before=*m;
-        CHECK(!write_guest_data(m,0x2010001f,1,0x10));
+        CHECK(!write_guest_data_ex(m,0x2010001f,1,0x10,NULL));
         CHECK(memcmp(m,before,sizeof *m)==0);
     }
     vs_input_event press={UINT64_MAX-1,1U<<5};

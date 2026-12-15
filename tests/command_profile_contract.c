@@ -1606,6 +1606,65 @@ static int check_address_error_device_kind_terminal(void)
     return 1;
 }
 
+/* Device admission refusals that set no typed kind in the write path (a VDP2
+ * reserved value bit and an SMPC protocol error) stay terminal on profile 10:
+ * they record exactly one typed DATA_RANGE fault and never enter the vector-9
+ * handler. Without the typed refusal the profile-10 divert would treat them as
+ * recoverable address errors and the fixing handler would retry the store. */
+static int check_address_error_device_refusal_terminal(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_fault_history h;
+    uint8_t word[4];
+    uint32_t fault_pc;
+
+    /* VDP2 PRISA reserved bit 11 (0x0808) is a device admission refusal. */
+    gp = 0;
+    (void)memset(guest + 0x300, 0, 0x10);
+    ae_prologue_at(UINT32_C(0x24), AE_HANDLER);
+    imm(15, AE_PRE_FAULT_SP);
+    imm(1, REG + 0x0f0U);
+    imm(0, UINT32_C(0x0808));
+    fault_pc = BASE + (uint32_t)gp;
+    op(0x2101); /* MOV.W R0,@R1 -> VDP2 register reserved value */
+    op(0x001b);
+    ae_finish();
+
+    CHECK(launch_profile10(&m) && drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_DATA_RANGE);
+    CHECK(r.fault_pc == fault_pc && r.fault_pc_valid == 1U);
+    CHECK(r.fault_address == (REG + 0x0f0U) && r.fault_address_valid == 1U);
+    CHECK(vs_instance_fault_history_get(m, &h) == VS_OK && h.count == 1U);
+    CHECK(vs_instance_read_memory(m, AE_SENTINEL, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == 0U); /* the address-error handler did not run */
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+
+    /* An SMPC COMREG byte other than 0x10 is a protocol refusal. */
+    gp = 0;
+    (void)memset(guest + 0x300, 0, 0x10);
+    ae_prologue_at(UINT32_C(0x24), AE_HANDLER);
+    imm(15, AE_PRE_FAULT_SP);
+    imm(1, UINT32_C(0x2010001f));
+    imm(0, UINT32_C(0x11));
+    fault_pc = BASE + (uint32_t)gp;
+    op(0x2100); /* MOV.B R0,@R1 -> SMPC protocol refusal */
+    op(0x001b);
+    ae_finish();
+
+    CHECK(launch_profile10(&m) && drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_DATA_RANGE);
+    CHECK(r.fault_pc == fault_pc && r.fault_pc_valid == 1U);
+    CHECK(r.fault_address == UINT32_C(0x2010001f) && r.fault_address_valid == 1U);
+    CHECK(vs_instance_fault_history_get(m, &h) == VS_OK && h.count == 1U);
+    CHECK(vs_instance_read_memory(m, AE_SENTINEL, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == 0U); /* the address-error handler did not run */
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
 /* The address-error S=1/T=0 transform must not leak into the shared illegal
  * entry path: a profile-9 illegal instruction enters VBR+0x10 with SR unchanged. */
 static int shared_entry_sr_unchanged(void)
@@ -1770,6 +1829,7 @@ int main(void)
         {"address_error_delay_slot_target", check_address_error_delay_slot_target},
         {"address_error_failed_delivery_terminal", check_address_error_failed_delivery_terminal},
         {"address_error_device_kind_terminal", check_address_error_device_kind_terminal},
+        {"address_error_device_refusal_terminal", check_address_error_device_refusal_terminal},
         {"shared_entry_sr_unchanged", shared_entry_sr_unchanged},
         {"address_error_preservation_profiles_1_9", check_address_error_preservation_profiles_1_9},
     };
