@@ -380,6 +380,7 @@ def check_release_shell(text):
     require(not re.search(r"^\s*run_check(\s|$)", publish, re.MULTILINE),
             "release_shell_publish_rebuilds")
     require("--write-manifest" in check, "release_shell_check_no_manifest")
+    require("sha256_of" in check, "release_shell_check_no_digest_helper")
     require("--verify-manifest" in gates, "release_shell_gates_no_verify")
     require("--milestone" in gates, "release_shell_gates_no_milestone")
     require("--version" in gates, "release_shell_gates_no_version")
@@ -483,6 +484,11 @@ def self_test():
         no_manifest = real.replace("--write-manifest", "--write-manifesX", 1)
         expect_failure("release_shell_check_no_manifest", check_release_shell,
                        no_manifest)
+        piped_digest = real.replace(
+            'TARBALL_DIGEST=$(sha256_of "$OUT/$TARBALL")',
+            "TARBALL_DIGEST=$(sha256sum \"$OUT/$TARBALL\" | awk '{print $1}')", 1)
+        expect_failure("release_shell_check_no_digest_helper", check_release_shell,
+                       piped_digest)
         no_verify = real.replace("--verify-manifest", "--verify-manifesX", 1)
         expect_failure("release_shell_gates_no_verify", check_release_shell, no_verify)
         no_audit = real.replace("--audit", "--audiX", 1)

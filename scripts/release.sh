@@ -72,6 +72,18 @@ fail() {
     exit 1
 }
 
+sha256_of() {
+    # WR-06: no `sha256sum | awk` pipe, so `set -e` sees sha256sum's status; the
+    # result must be one non-empty 64-character lowercase hex digest.
+    digest=$(sha256sum "$1") || fail "sha256sum failed for $1"
+    digest=${digest%% *}
+    case "$digest" in
+        ""|*[!0-9a-f]*) fail "sha256sum produced a malformed digest for $1" ;;
+    esac
+    [ "${#digest}" -eq 64 ] || fail "sha256sum produced a malformed digest for $1"
+    printf '%s\n' "$digest"
+}
+
 require_clean_tree() {
     if [ -n "$(git -C "$PROJECT_ROOT" status --porcelain)" ]; then
         fail "dirty tree; commit the release changes before releasing"
@@ -209,11 +221,8 @@ run_check() {
             LICENSE-libretro demo.vsimg command-demo.vsimg INSTALL.md SHA256SUMS \
             && gzip -n -f "/out/${TARBALL%.tar.gz}.tar"'
 
-    TARBALL_DIGEST=$(sha256sum "$OUT/$TARBALL" | awk '{print $1}')
+    TARBALL_DIGEST=$(sha256_of "$OUT/$TARBALL")
     printf '%s  %s\n' "$TARBALL_DIGEST" "$TARBALL" > "$OUT/$TARBALL.sha256"
-    OUTER_DIGEST=$(awk '{print $1}' "$OUT/$TARBALL.sha256")
-    [ "$OUTER_DIGEST" = "$TARBALL_DIGEST" ] \
-        || fail "outer checksum does not match the tarball"
 
     [ -f "$NOTES_SOURCE" ] || fail "release notes source missing: $NOTES_SOURCE"
     sed "s/{{TARBALL_SHA256}}/$TARBALL_DIGEST/g" "$NOTES_SOURCE" \

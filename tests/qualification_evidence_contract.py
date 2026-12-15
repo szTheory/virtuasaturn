@@ -2151,6 +2151,12 @@ class ReleaseGateContract(unittest.TestCase):
     def test_check_writes_manifest(self):
         self.assert_shell_function_has("run_check", "--write-manifest")
 
+    def test_check_has_pipe_free_digest(self):
+        """WR-06: the tarball digest is computed without a masking pipe."""
+        self.assertNotIn("| awk '{print $1}'", self.shell,
+                         "the tarball digest is computed through a masking pipe")
+        self.assert_shell_function_has("run_check", "sha256_of")
+
     def test_publish_gates_verify_manifest(self):
         self.assert_shell_function_has("run_publish_gates", "--verify-manifest")
 
