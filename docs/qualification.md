@@ -2936,21 +2936,32 @@ no shipped limit changes.
   `grep -v '^#' src/sh2.c | grep -c '0x28'` is 0 at HEAD, and changing the
   helper's `UINT32_C(0x24)` to `UINT32_C(0x28)` makes the count 1 and turns the
   gate red.
-- **Headless gate.** `./scripts/check.sh --headless` passed the 68 tests of the
-  headless selection (measured in Task 2) within the unchanged 300 s headless
-  deadline. The 58 s canonical deadline and every per-test CTest timeout are
-  unchanged.
+- **Headless gate.** `./scripts/check.sh --headless` passed all 68 tests (configure
+  **0.77 s**, build **3.42 s**, CTest **133.72 s** of the 300 s headless
+  deadline; a prior run on the same tree measured **164.20 s**). The 58 s
+  canonical deadline and every per-test CTest timeout are unchanged.
 - **Installed budget.** The installed inventory is measured read-only
   (`--inventory-only`, no child, no install) on `build/headless` and
-  `build/headless-sanitize`; both report the measured copy-set actual against
-  the unchanged **262,144 B** cap and **40,000 B** guard (measured in Task 2).
-  The expected delta is **0 B** from the **221,370 B** baseline because
-  `COPY_MANIFEST` is a fixed allow-list and the new sources, tests and fixtures
-  are outside it.
-- **Canonical sanitizer composition.** The canonical sanitizer composition is
-  measured in Task 2 through the project's recorded canonical route; where that
-  route is unavailable it is recorded as unobserved rather than raised. No cap,
-  guard or deadline is raised.
+  `build/headless-sanitize`; both report **actual 221,370 B** of the unchanged
+  **262,144 B** cap, leaving **free 40,774 B** and **774 B guard slack** against
+  the **40,000 B** guard. The delta is **0 B** from the **221,370 B** baseline
+  because `COPY_MANIFEST` is a fixed allow-list and the new sources, tests and
+  fixtures are outside it.
+
+Actual: 221,370 B
+Free: 40,774 B
+Guard slack: 774 B
+
+- **Canonical sanitizer composition.** The canonical sanitizer composition
+  (non-headless `--sanitize`) is unobserved: on this Darwin host the canonical
+  route needs current native authority, which is not claimed, so no canonical
+  measurement is made and no bound is raised. The authorized headless sanitizer
+  `./scripts/check.sh --headless --sanitize` is a non-canonical measurement: it
+  configured in **0.81 s**, built in **19.55 s**, and ran CTest in **269.88 s**
+  of the unchanged 300 s headless deadline with 67 of 68 tests passing.
+  `original_graphics_game_contract` hit `child_timeout` under sanitize on this
+  loaded host; it passes in the non-sanitize headless selection. No cap, guard
+  or deadline is raised.
 - **Unobserved boundary.** Native/AppKit behavior, Saturn hardware timing, DMA
   address-error delivery at vector 10, SH7095 versus SH7604 differences, the
   slot rule after a not-taken BF/S or BT/S, retail/firmware/disc boot, and other
