@@ -1867,7 +1867,9 @@ class ContractTruthUp(unittest.TestCase):
             "never commits", "destination register and memory are unchanged",
             "resumes from the faulting instruction", "unrouted", "hardware timing",
             "sh7095", "sh7604", "not-taken", "applies only on address-error entry",
-            "shared illegal, slot-illegal, trapa and interrupt entry paths keep sr unchanged",
+            "illegal, slot-illegal and trapa leave sr unchanged",
+            "interrupt entry still sets the sr i field to the accepted level",
+            "must not be applied to any of these paths",
             "--frame", "libretro selector", "profile 10", "phase 53",
             "profiles 1-9", "terminal-fault",
         )

@@ -63,9 +63,12 @@ Table 4.10 p.63). A fault in the slot saves the latched branch target.
 ## Exception-entry SR policy
 
 The S=1 / T=0 policy applies only on address-error entry: entry saves SR as-is,
-sets S=1, clears T and leaves IMASK unchanged [P]. The shared illegal,
-slot-illegal, TRAPA and interrupt entry paths keep SR unchanged. IMASK is model
-policy where the recorded primary source is not pinned.
+sets S=1, clears T and leaves IMASK unchanged [P]. The shared entry primitive
+does not modify SR. Illegal, slot-illegal and TRAPA leave SR unchanged;
+interrupt entry still sets the SR I field to the accepted level, as
+`sh2_enter_interrupt_common` does and `docs/api-contract.md` documents. The
+address-error S=1 / T=0 transform must not be applied to any of these paths.
+IMASK is model policy where the recorded primary source is not pinned.
 
 ## Failing-access policy
 
