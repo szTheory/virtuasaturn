@@ -174,6 +174,16 @@ static int profile_exists(vs_profile_id profile_id)
            profile_id == VS_PROFILE_SHARED_DIAGNOSTIC || is_direct_load_profile(profile_id);
 }
 
+/* Profile-10-only routing gate: the four SH-2 data/fetch alignment and range
+ * faults are delivered to the vector-9 address-error handler (VBR+0x24) only on
+ * profile 10. Profiles 1-9 keep their typed terminal fault. Vector 10 stays
+ * unrouted (D-01, D-11). */
+int vs_core_address_error_routing(const vs_instance *instance)
+{
+    return instance != NULL &&
+           instance->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR;
+}
+
 static void clear_media_work(vs_instance *instance)
 {
     instance->media_pending = 0;

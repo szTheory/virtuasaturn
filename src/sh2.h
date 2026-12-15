@@ -90,6 +90,11 @@ int vs_core_exception_frame(vs_instance *instance, uint32_t stack_pointer,
                             vs_guest_fault_kind *out_fault_kind,
                             uint32_t *out_fault_address);
 
+/* Profile-10-only address-error routing gate. Returns 1 only for profile 10, so
+ * the four data/fetch alignment and range faults divert to VBR+0x24 there and
+ * stay terminal on profiles 1-9. */
+int vs_core_address_error_routing(const vs_instance *instance);
+
 /* Record the guest fault for the current tick. */
 void vs_core_record_fault(vs_instance *instance, vs_guest_fault_kind kind, uint32_t pc,
                           uint32_t opcode, uint32_t opcode_valid, uint32_t address,

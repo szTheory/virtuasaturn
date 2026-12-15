@@ -436,6 +436,27 @@ static int sh2_enter_exception(vs_instance *instance, vs_cpu *cpu,
     return 1;
 }
 
+/* Route one of the four data/fetch alignment/range faults to the vector-9
+ * address-error handler on profile 10 only (D-01). Returns 0 when the profile
+ * gate is closed, so the caller records its typed terminal fault. Returns 1 when
+ * the fault is handled: either the entry succeeded and the address-error S=1/T=0
+ * transform was applied, or the entry was refused and sh2_enter_exception has
+ * already recorded exactly one typed fault, so the caller must not record a
+ * second (D-02). This helper is the only new S=1/T=0 writer and leaves IMASK
+ * untouched (D-03). */
+static int sh2_try_address_error(vs_instance *instance, vs_cpu *cpu, uint32_t saved_pc,
+                                 uint32_t source_pc, uint16_t source_opcode,
+                                 uint32_t source_opcode_valid)
+{
+    if (!vs_core_address_error_routing(instance)) return 0;
+    if (!sh2_enter_exception(instance, cpu, saved_pc, source_pc, source_opcode,
+                             source_opcode_valid, cpu->vbr + UINT32_C(0x24))) {
+        return 1;
+    }
+    cpu->sr = (cpu->sr | VS_SH2_SR_S) & ~VS_SH2_SR_T;
+    return 1;
+}
+
 /* Shared entry body. allow_waiting = 0 keeps the test-injected seam's refusal
  * of a waiting CPU; allow_waiting = 1 is the profile-6 SLEEP wake path. All
  * other checks, the stacked frame and the SR write are identical. */
@@ -503,12 +524,15 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
     int in_delay_slot = direct_load && cpu->delay_pending != 0U;
 
     if (pc & UINT32_C(1)) {
+        if (sh2_try_address_error(instance, cpu, pc, pc, UINT16_C(0), UINT32_C(0))) return;
         vs_core_record_fault(instance, VS_GUEST_FAULT_FETCH_ALIGNMENT, pc, 0, 0, 0, 0);
         return;
     }
     /* Only the direct-load profile fetches through the admitted WorkRAM-H bus.
      * The diagnostic profiles retain their original low-image fetch window. */
     if (!vs_core_fetch16(instance, pc, &opcode)) {
+        if (sh2_try_address_error(instance, cpu, in_delay_slot ? latched_target : pc, pc,
+                                  UINT16_C(0), UINT32_C(0))) return;
         vs_core_record_fault(instance, VS_GUEST_FAULT_FETCH_RANGE, pc, 0, 0, pc, 1);
         return;
     }
@@ -1304,6 +1328,8 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
     return;
 
 alignment_fault:
+    if (sh2_try_address_error(instance, cpu, in_delay_slot ? latched_target : pc, pc, opcode, 1U))
+        return;
     vs_core_record_fault(instance, VS_GUEST_FAULT_DATA_ALIGNMENT, pc, opcode, 1, address, 1);
     return;
 range_fault:
@@ -1312,6 +1338,8 @@ range_fault:
         const vs_guest_fault_kind kind = vs_core_data_fault(instance, &fault_address);
         if (kind != VS_GUEST_FAULT_NONE)
             vs_core_record_fault(instance, kind, pc, opcode, 1, fault_address, 1);
+        else if (sh2_try_address_error(instance, cpu, in_delay_slot ? latched_target : pc, pc, opcode, 1U))
+            return;
         else
             vs_core_record_fault(instance, VS_GUEST_FAULT_DATA_RANGE, pc, opcode, 1, address, 1);
     }
