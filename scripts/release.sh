@@ -244,8 +244,24 @@ run_publish_gates() {
     run_audit_gate
 }
 
+generate_notes() {
+    # Regenerate the notes from the manifest digest so --publish ships the exact
+    # --check artifact, then append the accepted debt verbatim. --check keeps
+    # its own measured-digest notes and never requires the audit.
+    MANIFEST_DIGEST=$(python3 -I "$GATE_SCRIPT" --manifest-field \
+        "$OUT/release-manifest.txt" sha256)
+    [ -f "$NOTES_SOURCE" ] || fail "release notes source missing: $NOTES_SOURCE"
+    sed "s/{{TARBALL_SHA256}}/$MANIFEST_DIGEST/g" "$NOTES_SOURCE" \
+        > "$OUT/RELEASE-NOTES-v${VERSION}.md"
+    if [ -s "$OUT/accepted-debt.txt" ]; then
+        printf '\n' >> "$OUT/RELEASE-NOTES-v${VERSION}.md"
+        cat "$OUT/accepted-debt.txt" >> "$OUT/RELEASE-NOTES-v${VERSION}.md"
+    fi
+}
+
 run_publish() {
     run_publish_gates
+    generate_notes
     git -C "$PROJECT_ROOT" tag -a "v${VERSION}" \
         -m "VirtuaSaturn v${VERSION} (milestone v1.9)"
     python3 -I "$PROJECT_ROOT/scripts/verify_release.py" \
@@ -269,8 +285,17 @@ run_publish() {
 
 run_publish_dry_run() {
     run_publish_gates
+    MANIFEST_DIGEST=$(python3 -I "$GATE_SCRIPT" --manifest-field \
+        "$OUT/release-manifest.txt" sha256)
+    DEBT_COUNT=0
+    if [ -s "$OUT/accepted-debt.txt" ]; then
+        DEBT_COUNT=$(grep -c '^- ' "$OUT/accepted-debt.txt" || true)
+    fi
     printf '%s\n' "release: publish dry-run; would run:"
-    printf '%s\n' "  manifest: $OUT/release-manifest.txt (digest source: the --check tarball sha256)"
+    printf '%s\n' "  manifest: $OUT/release-manifest.txt"
+    printf '%s\n' "  digest source: $OUT/$TARBALL sha256 = $MANIFEST_DIGEST"
+    printf '%s\n' "  accepted debt: $DEBT_COUNT item(s) in $OUT/accepted-debt.txt"
+    printf '%s\n' "  generate notes: $OUT/RELEASE-NOTES-v${VERSION}.md from $NOTES_SOURCE plus accepted debt"
     printf '%s\n' "  git tag -a v${VERSION} -m \"VirtuaSaturn v${VERSION} (milestone v1.9)\""
     printf '%s\n' "  git push origin main"
     printf '%s\n' "  git push origin v${VERSION}"

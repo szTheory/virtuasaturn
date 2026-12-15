@@ -24,7 +24,9 @@ and proves the accept/refuse cases, every manifest mismatch and the
 prints `release_gate: <code>` to stderr and exits 1.
 """
 import argparse
+import contextlib
 import hashlib
+import io
 from pathlib import Path
 import re
 import subprocess
@@ -318,6 +320,11 @@ def check_release_shell(text):
     require("--write-manifest" in check, "release_shell_check_no_manifest")
     require("--verify-manifest" in gates, "release_shell_gates_no_verify")
     require("--audit" in audit, "release_shell_audit_no_gate")
+    require(re.search(r"^\s*generate_notes(\s|$)", publish, re.MULTILINE),
+            "release_shell_publish_no_notes")
+    notes = shell_function(text, "generate_notes")
+    require("--manifest-field" in notes, "release_shell_notes_no_manifest_field")
+    require(not re.search(r"--audit", check), "release_shell_check_requires_audit")
 
 
 # --- self-test --------------------------------------------------------------
@@ -398,6 +405,14 @@ def self_test():
         expect_failure("release_shell_gates_no_verify", check_release_shell, no_verify)
         no_audit = real.replace("--audit", "--audiX", 1)
         expect_failure("release_shell_audit_no_gate", check_release_shell, no_audit)
+        no_notes = real.replace("    generate_notes\n", "", 1)
+        expect_failure("release_shell_publish_no_notes", check_release_shell, no_notes)
+        no_field = real.replace("--manifest-field", "--manifest-fielX", 1)
+        expect_failure("release_shell_notes_no_manifest_field", check_release_shell,
+                       no_field)
+        check_audit = real.replace("run_check() {\n", "run_check() {\n    --audit\n", 1)
+        expect_failure("release_shell_check_requires_audit", check_release_shell,
+                       check_audit)
 
         require(decide(audit_document("passed")) == [], "self_test_passed_refused")
         accepted = audit_document("tech_debt", debt_items=["Info: a harmless note."])
@@ -484,6 +499,38 @@ def self_test():
         write_debt(debt_out, decide(audit_document("passed")))
         require(debt_out.read_text(encoding="utf-8") == "",
                 "self_test_debt_empty")
+
+        cli_audit = root / "cli-audit.md"
+        cli_audit.write_text(accepted, encoding="utf-8")
+        cli_debt = root / "cli-debt.txt"
+        with contextlib.redirect_stdout(io.StringIO()):
+            require(main(["--audit", str(cli_audit), "--debt-out", str(cli_debt)]) == 0,
+                    "self_test_cli_audit")
+        require(cli_debt.read_text(encoding="utf-8")
+                == "## Accepted tech debt\n- Info: a harmless note.\n",
+                "self_test_cli_debt_output")
+
+        passed_audit = root / "passed-audit.md"
+        passed_audit.write_text(audit_document("passed"), encoding="utf-8")
+        passed_debt = root / "passed-debt.txt"
+        with contextlib.redirect_stdout(io.StringIO()):
+            require(main(["--audit", str(passed_audit),
+                          "--debt-out", str(passed_debt)]) == 0,
+                    "self_test_cli_passed")
+        require(passed_debt.read_text(encoding="utf-8") == "",
+                "self_test_cli_debt_empty")
+
+        private_audit = root / "private-audit.md"
+        private_audit.write_text(
+            audit_document("tech_debt", debt_items=["See .planning/notes.md"]),
+            encoding="utf-8")
+        private_debt = root / "private-debt.txt"
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            status = main(["--audit", str(private_audit),
+                           "--debt-out", str(private_debt)])
+        require(status == 1, "self_test_private_cli_exit")
+        require(not private_debt.exists(), "self_test_debt_written_on_refusal")
     print("release_gate: self-test PASS")
 
 
