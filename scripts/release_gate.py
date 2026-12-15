@@ -11,12 +11,15 @@ artifact to `--publish`:
 
 `--audit PATH [--debt-out PATH]` accepts a `passed` audit or a `tech_debt` audit
 only when every score row is full (`N/N`, `N > 0`), the three gap lists are
-empty, and no debt item is labelled `W`/`WR-` or contains `critical`/`high`/
-`blocking`; accepted debt is written verbatim under `## Accepted tech debt`.
+empty, and no debt item leads with a `W`/`WR-` label or `critical`/`high`/
+`blocking` severity and carries no private path or URL; the parser fails closed
+on duplicate keys, nested gap lists and any debt shape other than `- phase:` +
+`items:`. Accepted debt is written verbatim under `## Accepted tech debt`.
 `--write-manifest` records the tarball digest, version, milestone, commit and
 source epoch; `--verify-manifest` recomputes the digest, requires the exact
-computed tarball name, and requires the manifest commit to equal `HEAD` with a
-clean tree. `--manifest-field PATH KEY` prints one value for the shell.
+computed tarball name and, when supplied, the caller's milestone and version,
+and requires the manifest commit to equal `HEAD` with a clean tree.
+`--manifest-field PATH KEY` prints one value for the shell.
 
 `--self-test` builds throwaway audits, a fixture git repository and a tarball,
 and proves the accept/refuse cases, every manifest mismatch and the
@@ -44,7 +47,19 @@ MILESTONE_RE = re.compile(r"^v[0-9]+\.[0-9]+$")
 # A blocking label must LEAD a debt item; negated/resolved prose such as
 # "no Critical or Warning open" or "was resolved" is not a label.
 BLOCKING_RE = re.compile(r"(?i)^(?:W\d+|WR-?\d+|critical|high|blocking)\b")
-PRIVATE_MARKERS = (".planning/", "/Users/", "/home/")
+PRIVATE_MARKERS = (
+    ".planning/",
+    "/Users/",
+    "/home/",
+    "~/",
+    "C:\\Users\\",
+    "file://",
+)
+# A URL to a local or private host is as private as a home path; a public URL
+# stays acceptable so ordinary prose is not refused.
+PRIVATE_URL_RE = re.compile(
+    r"(?i)https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|10\.\d+\.\d+\.\d+"
+    r"|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)")
 
 
 def require(condition, code):
@@ -228,7 +243,8 @@ def decide(text):
         if BLOCKING_RE.search(item):
             raise ValueError("audit_debt_blocking:%d" % index)
     for index, item in enumerate(debt):
-        if any(marker in item for marker in PRIVATE_MARKERS):
+        if (any(marker in item for marker in PRIVATE_MARKERS)
+                or PRIVATE_URL_RE.search(item) is not None):
             raise ValueError("audit_debt_private:%d" % index)
     return debt
 
@@ -587,6 +603,17 @@ def self_test():
         expect_failure("audit_debt_private:0", decide,
                        audit_document("tech_debt",
                                       debt_items=["See .planning/notes.md"]))
+        # WR-10: a home path, a Windows home path, a file URL or a private-host
+        # URL is private; a public URL stays acceptable.
+        for item in ("See ~/notes.md", "See C:\\Users\\owner\\notes.md",
+                     "See file:///tmp/notes.md",
+                     "See http://localhost:8080/notes"):
+            expect_failure("audit_debt_private:0", decide,
+                           audit_document("tech_debt", debt_items=[item]))
+        require(decide(audit_document(
+                    "tech_debt", debt_items=["Info: see https://example.org/docs"]))
+                == ["Info: see https://example.org/docs"],
+                "self_test_public_url_refused")
         # WR-01: a debt entry outside the `items:` shape is refused, not dropped.
         drifted_debt = (
             "---\nmilestone: v1.11\nstatus: tech_debt\n" + scores_block +
