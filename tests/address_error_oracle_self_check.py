@@ -37,8 +37,8 @@ SELF_CHECK_DEADLINE = 10
 CONTRACT_DEADLINE = 10
 PASS_LINE = "# address error oracle self-check: PASS"
 SCENES = ("data_alignment", "data_range", "fetch")
-INTERFACE = ("walk", "compute_scene", "build_vectors", "vectors_text", "check_vectors_file",
-             "parse_json", "self_check", "check_mutation")
+INTERFACE = ("walk", "compute_scene", "build_vectors", "vectors_text", "dump_json",
+             "check_vectors_file", "parse_json", "self_check", "check_mutation")
 ROW0 = (0x0000, 0x001F, 0x0000, 0x03E0)
 
 
@@ -147,7 +147,10 @@ def mutation_controls(oracle, vectors: Path) -> int:
         data = json.loads(bounded_read(vectors, VECTORS_LIMIT))
         data["scenes"][0]["saved_pc"] ^= 1
         stale = Path(directory) / "stale-vectors.json"
-        stale.write_text(json.dumps(data) + "\n", encoding="utf-8")
+        # Serialize through the oracle's own formatter with only the literal
+        # changed, so the control is sensitive to the oracle's use of
+        # scenes[0].saved_pc instead of tripping on a serialization mismatch.
+        stale.write_text(oracle.dump_json(data) + "\n", encoding="utf-8")
         require(oracle.check_vectors_file(stale) is not None, "control_stale_vectors")
     return 8
 
