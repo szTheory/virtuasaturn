@@ -2137,12 +2137,16 @@ class ReleaseGateContract(unittest.TestCase):
             % (needle, name))
 
     def test_public_artifact_files_include_install(self):
-        self.assertEqual(
-            PUBLIC_ARTIFACT_FILES,
-            ("virtuasaturn_libretro.info", "README.md",
-             "docs/libretro-core.md", "INSTALL.md"))
-        mutated = tuple(n for n in PUBLIC_ARTIFACT_FILES if n != "INSTALL.md")
-        self.assertNotIn("INSTALL.md", mutated,
+        expected = ("virtuasaturn_libretro.info", "README.md",
+                    "docs/libretro-core.md", "INSTALL.md")
+
+        def matches(files):
+            return tuple(files) == expected
+
+        self.assertTrue(matches(PUBLIC_ARTIFACT_FILES),
+                        "PUBLIC_ARTIFACT_FILES lost INSTALL.md")
+        mutated = tuple(name for name in expected if name != "INSTALL.md")
+        self.assertFalse(matches(mutated),
                          "negative control: dropping INSTALL.md was not detected")
 
     def test_check_runs_phase_token_guard(self):
@@ -2182,26 +2186,34 @@ class ReleaseGateContract(unittest.TestCase):
     def test_command_fixture_dependency(self):
         cmake = (installed.ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
         line = "add_dependencies(frame_artifact_contract original_command_game_fixture)"
-        self.assertIn(line, [l.strip() for l in cmake.splitlines()],
-                      "frame_artifact_contract does not depend on the command fixture")
+
+        def depends(text):
+            return line in [l.strip() for l in text.splitlines()]
+
+        self.assertTrue(depends(cmake),
+                        "frame_artifact_contract does not depend on the command fixture")
         mutated = "\n".join(l for l in cmake.splitlines() if l.strip() != line)
-        self.assertNotIn(line, [l.strip() for l in mutated.splitlines()],
+        self.assertFalse(depends(mutated),
                          "negative control: dropping the dependency line was not detected")
 
     def test_install_layout_requires_tarball(self):
         source = (installed.ROOT / "scripts" / "verify_release.py").read_text(
             encoding="utf-8")
         guard = 'require(contents is not None, "tarball_required")'
+
+        def has_guard(text):
+            lines, start, end = python_function_bounds(
+                text, "check_install_layout_requires")
+            return any(guard in line for line in lines[start:end])
+
+        self.assertTrue(has_guard(source),
+                        "check_install_layout_requires lacks the tarball guard")
         lines, start, end = python_function_bounds(
             source, "check_install_layout_requires")
-        self.assertTrue(any(guard in line for line in lines[start:end]),
-                        "check_install_layout_requires lacks the tarball guard")
         mutated = "\n".join(lines[:start]
                             + [l for l in lines[start:end] if guard not in l]
                             + lines[end:]) + "\n"
-        _, mstart, mend = python_function_bounds(
-            mutated, "check_install_layout_requires")
-        self.assertFalse(any(guard in line for line in mutated.splitlines()[mstart:mend]),
+        self.assertFalse(has_guard(mutated),
                          "negative control: removing the tarball guard was not detected")
 
     def test_main_ties_notes_digest_to_tarball(self):
@@ -2272,13 +2284,15 @@ class ReleaseGateContract(unittest.TestCase):
             "if(VS_BIG_ENDIAN)",
             'message(FATAL_ERROR "VS_ENABLE_LIBRETRO requires a little-endian host")',
         )
-        stripped = [line.strip() for line in cmake.splitlines()]
-        for line in guard:
-            self.assertIn(line, stripped,
-                          "CMake lacks the little-endian guard: %s" % line)
-        mutated = [line.strip() for line in cmake.splitlines()
-                   if line.strip() not in guard]
-        self.assertFalse([line for line in guard if line in mutated],
+        def has_guard(text):
+            stripped = [line.strip() for line in text.splitlines()]
+            return all(line in stripped for line in guard)
+
+        self.assertTrue(has_guard(cmake),
+                        "CMake lacks the little-endian guard")
+        mutated = "\n".join(line for line in cmake.splitlines()
+                            if line.strip() not in guard)
+        self.assertFalse(has_guard(mutated),
                          "negative control: removing the little-endian guard "
                          "was not detected")
 
@@ -2287,11 +2301,15 @@ class ReleaseGateContract(unittest.TestCase):
         doc = (installed.ROOT / "docs" / "libretro-core.md").read_text(
             encoding="utf-8")
         sentence = "The core requires a little-endian x86_64 host."
-        self.assertIn(sentence, doc,
-                      "docs/libretro-core.md lacks the little-endian sentence")
+
+        def documents(text):
+            return sentence in text
+
+        self.assertTrue(documents(doc),
+                        "docs/libretro-core.md lacks the little-endian sentence")
         mutated = doc.replace(sentence, "The core requires an x86_64 host.")
         self.assertNotEqual(doc, mutated)
-        self.assertNotIn(sentence, mutated,
+        self.assertFalse(documents(mutated),
                          "negative control: dropping the little-endian sentence "
                          "was not detected")
 
@@ -2419,10 +2437,14 @@ class ReleaseHonestyContract(unittest.TestCase):
         cmake = (installed.ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
         line = ('--command-vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/'
                 'original-command-game/expected-vectors.json"')
-        self.assertIn(line, [l.strip() for l in cmake.splitlines()],
-                      "headless_frame_artifact omits --command-vectors")
+
+        def passes_vectors(text):
+            return line in [l.strip() for l in text.splitlines()]
+
+        self.assertTrue(passes_vectors(cmake),
+                        "headless_frame_artifact omits --command-vectors")
         mutated = "\n".join(l for l in cmake.splitlines() if l.strip() != line)
-        self.assertNotIn(line, [l.strip() for l in mutated.splitlines()],
+        self.assertFalse(passes_vectors(mutated),
                          "negative control: dropping --command-vectors was not "
                          "detected")
 
@@ -2431,13 +2453,17 @@ class ReleaseHonestyContract(unittest.TestCase):
         notes = (installed.ROOT / "docs" / "release-notes-v0.1.0.md").read_text(
             encoding="utf-8")
         mapping = "maps to milestones **v1.9-v1.11**"
-        self.assertIn(mapping, notes,
-                      "the release notes do not state the v1.9-v1.11 mapping")
+
+        def maps_milestones(text):
+            return mapping in text
+
+        self.assertTrue(maps_milestones(notes),
+                        "the release notes do not state the v1.9-v1.11 mapping")
         mutated = notes.replace(
             mapping,
             'maps to milestone **v1.9**, "Libretro core and first public release"')
         self.assertNotEqual(notes, mutated)
-        self.assertNotIn(mapping, mutated,
+        self.assertFalse(maps_milestones(mutated),
                          "negative control: reverting the milestone mapping was "
                          "not detected")
 
