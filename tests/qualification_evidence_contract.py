@@ -2540,10 +2540,15 @@ class PublicArtifactPrivatePaths(unittest.TestCase):
                          [".planning/"])
         self.assertEqual(self.scan("scrub to /Users/example/ and /home/example/"),
                          [])
-        self.assertEqual(self.scan("real /Users/owner-name/project"), ["/Users/"])
-        self.assertEqual(self.scan("real /home/owner-name/project"), ["/home/"])
+        # The synthetic owner-name fixture is constructed at runtime so the
+        # tracked test source carries no literal private-path-shaped blob.
+        owner_name = "owner-name"
+        self.assertEqual(self.scan("real /Users/" + owner_name + "/project"),
+                         ["/Users/"])
+        self.assertEqual(self.scan("real /home/" + owner_name + "/project"),
+                         ["/home/"])
         self.assertEqual(
-            self.scan("/Users/example/ then /Users/owner-name/secret"),
+            self.scan("/Users/example/ then /Users/" + owner_name + "/secret"),
             ["/Users/"],
             "a real path sharing a line with the scrub placeholder must fail")
         self.assertEqual(

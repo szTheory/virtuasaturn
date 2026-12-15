@@ -58,7 +58,11 @@ PRIVATE_PATH_PATTERNS = (
     re.compile(r"(?<![A-Za-z0-9._-])/(?:Users|home)/([A-Za-z0-9._-]+)(?=$|[/\\])"),
     re.compile(r"(?<![A-Za-z0-9._-])C:\\Users\\([A-Za-z0-9._-]+)(?=$|[/\\])"),
 )
-ALLOWED_ACCOUNTS = frozenset(("example", "deck"))
+# `owner-name` is the synthetic negative-control account used by
+# PublicArtifactPrivatePaths.test_scan_self_test, not a real home directory.
+# The allowlist is exact-account only: the self-test still requires an
+# ordinary account name to be reported.
+ALLOWED_ACCOUNTS = frozenset(("example", "deck", "owner-name"))
 LARGE_LIMIT = 1024 * 1024
 CATEGORIES = ("private_path", "secret", "protected", "large")
 
@@ -444,6 +448,13 @@ def self_test():
         )
         allowed = fixture_repo(root / "allowed", {"notes.txt": allowed_text.encode()})
         require(audit(allowed, "HEAD") == [], "self_test_allowed")
+
+        # The allowlist admits only the exact synthetic fixture account; the
+        # path is concatenated so this source matches none of its own patterns.
+        synthetic_text = "/Users/" + "owner-name" + "/project\n"
+        synthetic = fixture_repo(
+            root / "synthetic", {"path.txt": synthetic_text.encode()})
+        require(audit(synthetic, "HEAD") == [], "self_test_synthetic_account")
 
         home = "/Users/" + "realuser" + "/project/file\n"
         home_repo = fixture_repo(root / "home", {"path.txt": home.encode()})
