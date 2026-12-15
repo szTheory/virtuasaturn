@@ -524,7 +524,12 @@ void vs_sh2_step(vs_instance *instance, vs_cpu *cpu)
     int in_delay_slot = direct_load && cpu->delay_pending != 0U;
 
     if (pc & UINT32_C(1)) {
-        if (sh2_try_address_error(instance, cpu, pc, pc, UINT16_C(0), UINT32_C(0))) return;
+        /* A delay-slot PC is always even: sh2_latch_delayed_branch adds 2 to an
+         * even PC, so this site is unreachable in a delay slot today. The ternary
+         * mirrors the other three divert sites and keeps the saved-PC rule uniform
+         * if a future latching form ever allowed an odd delay-slot PC. */
+        if (sh2_try_address_error(instance, cpu, in_delay_slot ? latched_target : pc, pc,
+                                  UINT16_C(0), UINT32_C(0))) return;
         vs_core_record_fault(instance, VS_GUEST_FAULT_FETCH_ALIGNMENT, pc, 0, 0, 0, 0);
         return;
     }
