@@ -1878,6 +1878,19 @@ class ContractTruthUp(unittest.TestCase):
                 self.assertIn(phrase, contract,
                               f"address-error contract lost required phrase: {phrase}")
 
+        # Pin the load-bearing associations, not just the individual tokens: a
+        # swapped vector/address or register/offset mapping must fail the gate.
+        associations = (
+            "vector 9, cpu address error | `vbr + 4 x vector` computes to `vbr+0x24`",
+            "vector 10, dma address error | `vbr + 4 x vector` computes to `vbr+0x28`",
+            "stores sr at `sp-4` and pc at `sp-8`",
+            "sr at sp-4, pc at sp-8",
+        )
+        for phrase in associations:
+            with self.subTest(document="docs/address-error-contract.md", association=phrase):
+                self.assertIn(phrase, contract,
+                              f"address-error contract lost required association: {phrase}")
+
         api_contract = self._normalized("docs/api-contract.md")
         with self.subTest(document="docs/api-contract.md"):
             self.assertIn("address-error-contract.md", api_contract,

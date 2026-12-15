@@ -2864,10 +2864,12 @@ no canonical test (the headless count stays 65).
 
 - **Contract gate.** `tests/qualification_evidence_contract.py`'s
   `test_address_error_contract` pins the record's `[S]`/`[P]`/`[U]` labels and its
-  facts, including the vector 9 address `VBR+0x24` and the vector 10 address
-  `VBR+0x28`, the SP-4/SP-8 SR-then-PC frame, the delay-slot rule, the
-  address-error-only SR policy and the unobserved rows. `docs/api-contract.md`
-  cross-references the record without losing its pinned phrases.
+  facts, including the vector 9 → `VBR+0x24` and vector 10 → `VBR+0x28`
+  associations, the SR-at-`SP-4`/PC-at-`SP-8` frame association with SR-then-PC
+  write order, the delay-slot rule, the address-error-only SR policy (with
+  interrupt entry setting the SR I field) and the unobserved rows.
+  `docs/api-contract.md` cross-references the record without losing its pinned
+  phrases.
 - **Profile-10 identity.** Profile 10 resolves as
   `direct-load-sh2-address-error-provisional` through the public header, core and C
   test, inherits profile 9 through the tile/indexed/command predicates, and is still
