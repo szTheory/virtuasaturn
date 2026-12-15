@@ -653,6 +653,15 @@ def self_test():
             expect_failure("unsafe_member:/etc/passwd", read_members, ordering_tar)
         finally:
             tarfile.TarFile.extractfile = original_extractfile
+
+        # WR-11: standalone --docs-only on a missing/unreadable docs root is a
+        # typed `info_missing` refusal (exit 1), never an uncaught traceback.
+        missing_root = root / "no-such-docs-root"
+        try:
+            missing_rc = main(["--docs-only", "--docs-root", str(missing_root)])
+        except Exception as error:  # noqa: BLE001 - the test asserts no raise
+            raise ValueError("self_test_info_missing_raised:" + type(error).__name__)
+        require(missing_rc == 1, "self_test_info_missing_exit")
     print("verify_release: self-test PASS")
 
 
@@ -676,15 +685,19 @@ def main(argv=None):
     if args.self_test:
         self_test()
         return 0
-    if args.docs_only and args.version is None:
-        # Standalone `--docs-only` (the quick docs gate) has no tarball to read the
-        # version from, so take the shipped `.info` display_version as the expected
-        # value for the notes filename. A stale `.info` is still caught by the
-        # tarball/version check when a tarball is supplied.
-        docs_version = info_display_version(args.docs_root)
-    else:
-        docs_version = args.version
+    # Standalone `--docs-only` (the quick docs gate) has no tarball to read the
+    # version from, so take the shipped `.info` display_version as the expected
+    # value for the notes filename. A stale `.info` is still caught by the
+    # tarball/version check when a tarball is supplied. The read stays inside the
+    # try so a missing/unreadable `.info` is a typed `info_missing` refusal,
+    # never an uncaught traceback.
+    docs_version = args.version
     try:
+        if args.docs_only and args.version is None:
+            try:
+                docs_version = info_display_version(args.docs_root)
+            except (ValueError, OSError, UnicodeError) as error:
+                require(False, "info_missing:%s" % error)
         checks = []
         contents = None
         if args.tarball is not None:

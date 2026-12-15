@@ -403,6 +403,8 @@ def check_release_shell(text):
     require("PublicArtifactPrivatePaths" in check,
             "release_shell_check_no_private_scan")
     require("--verify-manifest" in gates, "release_shell_gates_no_verify")
+    require(publish.count("--verify-manifest") >= 1,
+            "release_shell_publish_no_reverify")
     require("--milestone" in gates, "release_shell_gates_no_milestone")
     require("--version" in gates, "release_shell_gates_no_version")
     require("--audit" in audit, "release_shell_audit_no_gate")
@@ -440,18 +442,6 @@ def expect_failure(code_prefix, function, *args):
     except ValueError as error:
         require(str(error).startswith(code_prefix),
                 "self_test_wrong_code:%s!=%s" % (code_prefix, error))
-    else:
-        raise ValueError("self_test_expected_failure:" + code_prefix)
-
-
-def expect_detail(code_prefix, needle, function, *args):
-    try:
-        function(*args)
-    except ValueError as error:
-        message = str(error)
-        require(message.startswith(code_prefix),
-                "self_test_wrong_code:%s!=%s" % (code_prefix, message))
-        require(needle in message, "self_test_missing_detail:" + needle)
     else:
         raise ValueError("self_test_expected_failure:" + code_prefix)
 
