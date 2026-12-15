@@ -13,6 +13,8 @@ policy, or an unobserved question.
 - **[P]** — project model policy, settled for this project but not pinned by the
   recorded primary source.
 - **[U]** — unknown or not observed; the model makes no claim.
+- **[S]/[P]** — the rule is explicit in the primary source; the exact modeled
+  form is project policy.
 
 Citations are to the Renesas SH-2 hardware manual (HW) and the SH-1/SH-2/SH-DSP
 software manual (SW): HW §4.1.3 pp.55-56, §4.3 pp.59-60, §4.5 Table 4.11
