@@ -284,6 +284,10 @@ generate_notes() {
 run_publish() {
     run_publish_gates
     generate_notes
+    # WR-04: the generated notes must name the bytes that will be uploaded.
+    python3 -I "$PROJECT_ROOT/scripts/verify_release.py" \
+        --tarball "$OUT/$TARBALL" \
+        --notes "$OUT/RELEASE-NOTES-v${VERSION}.md"
     # 46 IN-11: resume instead of refusing when an earlier publish stopped after
     # tagging. require_tag_state has already proved any existing tag is ours.
     if ! git -C "$PROJECT_ROOT" rev-parse --verify --quiet "refs/tags/v${VERSION}" \
@@ -301,6 +305,14 @@ run_publish() {
         || fail "gh is not authenticated; run gh auth login before publishing"
     git -C "$PROJECT_ROOT" push origin main
     git -C "$PROJECT_ROOT" push origin "v${VERSION}"
+    # WR-04: the gates above ran for minutes; re-prove the exact artifact, the
+    # manifest identity and the clean tree immediately before upload so a
+    # concurrent writer cannot ship unverified bytes.
+    python3 -I "$GATE_SCRIPT" --verify-manifest "$OUT/release-manifest.txt" \
+        --tarball "$OUT/$TARBALL" \
+        --repo "$PROJECT_ROOT" \
+        --milestone "$MILESTONE" \
+        --version "$VERSION"
     # 46 IN-11: reuse an existing release only when its assets are exactly the
     # tarball and its .sha256; a partial or foreign release fails loudly.
     if (cd "$PROJECT_ROOT" && gh release view "v${VERSION}" >/dev/null 2>&1); then
