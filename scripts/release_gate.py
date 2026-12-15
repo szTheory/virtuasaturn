@@ -165,22 +165,43 @@ def unquote(value):
 
 
 def parse_debt(lines):
-    """Capture every `items:` string verbatim, in order."""
+    """Capture the `items:` strings under `tech_debt`, failing closed on drift.
+
+    The only accepted shape is:
+
+        tech_debt:
+          - phase: <label>
+            items:
+              - "<debt>"
+
+    Every line is matched against it. An unrecognized line (for example a
+    `summary:` beside the phase instead of an `items:` list) is an
+    `audit_parse_error`, never silently dropped, so format drift or a hand edit
+    cannot hide blocking debt. An empty `tech_debt:` section is an empty list.
+    """
     items = []
     if lines is None:
         return items
-    in_items = False
+    state = "entry"
     for raw in lines:
         stripped = raw.strip()
+        if not stripped:
+            continue
         indent = len(raw) - len(raw.lstrip(" "))
-        if indent == 2 and stripped.startswith("- "):
-            in_items = False
-            continue
-        if indent == 4 and stripped.startswith("items:"):
-            in_items = True
-            continue
-        if in_items and stripped.startswith("- "):
+        if state == "entry":
+            require(indent == 2 and stripped.startswith("- phase:"),
+                    "audit_parse_error")
+            state = "items-key"
+        elif state == "items-key":
+            require(indent == 4 and stripped == "items:", "audit_parse_error")
+            state = "item"
+        else:
+            if indent == 2 and stripped.startswith("- phase:"):
+                state = "items-key"
+                continue
+            require(indent >= 6 and stripped.startswith("- "), "audit_parse_error")
             items.append(unquote(stripped[2:].strip()))
+    require(state != "items-key", "audit_parse_error")
     return items
 
 
@@ -524,6 +545,20 @@ def self_test():
         expect_failure("audit_debt_private:0", decide,
                        audit_document("tech_debt",
                                       debt_items=["See .planning/notes.md"]))
+        # WR-01: a debt entry outside the `items:` shape is refused, not dropped.
+        drifted_debt = (
+            "---\nmilestone: v1.11\nstatus: tech_debt\n" + scores_block +
+            "gaps: {}\ntech_debt:\n  - phase: 50\n"
+            "    summary: \"W2 critical blocker\"\n---\n")
+        expect_failure("audit_parse_error", decide, drifted_debt)
+        bare_list_debt = (
+            "---\nmilestone: v1.11\nstatus: tech_debt\n" + scores_block +
+            "gaps: {}\ntech_debt:\n  - \"W2: critical blocker\"\n---\n")
+        expect_failure("audit_parse_error", decide, bare_list_debt)
+        empty_debt = (
+            "---\nmilestone: v1.11\nstatus: tech_debt\n" + scores_block +
+            "gaps: {}\ntech_debt:\n---\n")
+        require(decide(empty_debt) == [], "self_test_empty_debt_refused")
         expect_failure("audit_parse_error", decide,
                        "---\nmilestone: v1.11\n---\n")
 
