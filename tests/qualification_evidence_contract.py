@@ -2139,5 +2139,45 @@ class ReleaseGateContract(unittest.TestCase):
             "negative control: an injected run_check call was not detected")
 
 
+PRIVATE_PATH_RE = re.compile(r"\.planning/|/Users/|/home/")
+# release/CHECKLIST.md:76,79,89 carry approved `/Users/example/` scrub
+# instructions; strip only that exact placeholder so a line that also carries a
+# real `/Users/<name>/` path still fails.
+SCRUB_PLACEHOLDERS = ("/Users/example/", "/home/example/")
+
+
+class PublicArtifactPrivatePaths(unittest.TestCase):
+    """T-55-07: no private planning path or real home path in a public artifact."""
+
+    def scan(self, text):
+        for placeholder in SCRUB_PLACEHOLDERS:
+            text = text.replace(placeholder, "")
+        return PRIVATE_PATH_RE.findall(text)
+
+    def test_public_artifacts_have_no_private_paths(self):
+        paths = [installed.ROOT / name for name in PUBLIC_ARTIFACT_FILES]
+        paths += sorted((installed.ROOT / "docs").glob("release-notes-v*.md"))
+        paths.append(installed.ROOT / "release" / "CHECKLIST.md")
+        for path in paths:
+            with self.subTest(path=path.relative_to(installed.ROOT)):
+                hits = self.scan(path.read_text(encoding="utf-8"))
+                self.assertEqual(
+                    hits, [], "%s names a private path: %s"
+                    % (path.relative_to(installed.ROOT), hits))
+
+    def test_scan_self_test(self):
+        self.assertEqual(self.scan("no private paths here"), [])
+        self.assertEqual(self.scan("see .planning/milestones/x.md"),
+                         [".planning/"])
+        self.assertEqual(self.scan("scrub to /Users/example/ and /home/example/"),
+                         [])
+        self.assertEqual(self.scan("real /Users/owner-name/project"), ["/Users/"])
+        self.assertEqual(self.scan("real /home/owner-name/project"), ["/home/"])
+        self.assertEqual(
+            self.scan("/Users/example/ then /Users/owner-name/secret"),
+            ["/Users/"],
+            "a real path sharing a line with the scrub placeholder must fail")
+
+
 if __name__=="__main__":
     unittest.main(argv=[sys.argv[0]])

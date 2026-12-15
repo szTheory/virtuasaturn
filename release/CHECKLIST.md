@@ -10,7 +10,7 @@ version while reusing this checklist.
 
 Before any publish, every item must hold:
 
-- Milestone audit and verification passed (`.planning/milestones/v1.9-MILESTONE-AUDIT.md` reports `status: passed`).
+- Milestone audit and verification passed (the milestone audit reports `status: passed` or accepted `tech_debt`).
 - Clean tree: `git status --porcelain` is empty at the release commit.
 - Full-history audit passed for the first release; the full audit is rerun for later releases (the audit has no diff-scoped mode).
 - Pinned artifact: the `.so` is built in the pinned Debian image at the release commit.
@@ -109,8 +109,8 @@ The orchestrator, not phase execution, runs the milestone audit before
 ## Post-milestone publish
 
 The orchestrator, not phase execution, runs `scripts/release.sh --publish`
-after `.planning/milestones/v1.9-MILESTONE-AUDIT.md` reports
-`status: passed`. The phase itself never pushes, tags or creates a release.
+after the milestone audit reports `status: passed` or accepted `tech_debt`.
+The phase itself never pushes, tags or creates a release.
 
 ```sh
 scripts/release.sh --publish

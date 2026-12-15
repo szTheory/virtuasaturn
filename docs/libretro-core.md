@@ -18,7 +18,7 @@ frames. The wrapper converts the machine's RGB555 big-endian frame to RGB565 and
 presents exactly one 320x224 frame at pitch 640. The authored demo consumes the
 whole budget every run; a guest that waits for an interrupt with no playing
 audio slot stops its advance early (see the content and video notes).
-Packaging and release are covered in `release/CHECKLIST.md`.
+Packaging and release are covered in the release notes (`docs/release-notes-v0.1.0.md`).
 
 ## Build on Linux x86_64
 

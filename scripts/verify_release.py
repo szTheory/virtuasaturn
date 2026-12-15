@@ -371,6 +371,23 @@ def expect_failure(code_prefix, function, *args):
         raise ValueError("self_test_expected_failure:" + code_prefix)
 
 
+def expect_failure_detail(code_prefix, needle, function, *args):
+    """Like expect_failure, but the message must also name `needle`.
+
+    The install-layout drift code is shared by the `.so` and `.info` branches,
+    so the path in the message is what proves the intended branch ran.
+    """
+    try:
+        function(*args)
+    except ValueError as error:
+        require(str(error).startswith(code_prefix),
+                "self_test_wrong_code:%s!=%s" % (code_prefix, error))
+        require(needle in str(error),
+                "self_test_wrong_detail:%s!=%s" % (needle, error))
+    else:
+        raise ValueError("self_test_expected_failure:" + code_prefix)
+
+
 def fixture_git_repo(repo):
     repo.mkdir(parents=True)
     (repo / "README").write_text("fixture\n", encoding="utf-8")
@@ -441,6 +458,14 @@ def self_test():
             b"\x7fELF drifted core\n")
         expect_failure("install_layout_drift:", check_install_layout, drift,
                        contents)
+
+        info_drift = root / "info-drift-prefix"
+        stage_install_tree(contents, info_drift)
+        (info_drift / "share" / "libretro" / "info"
+         / "virtuasaturn_libretro.info").write_bytes(b"drifted info\n")
+        expect_failure_detail("install_layout_drift:",
+                              "virtuasaturn_libretro.info",
+                              check_install_layout, info_drift, contents)
 
         repo = root / "repo"
         fixture_git_repo(repo)
