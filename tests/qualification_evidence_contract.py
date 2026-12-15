@@ -1838,13 +1838,17 @@ class ContractTruthUp(unittest.TestCase):
                  "profile 7 only",
                  "direct-load profiles 3, 4, 5 and provisional profile 6",
                  "profiles 2 to 5", "profiles 3 to 5",
-                 "profile-3, 4 or 5 frame", "profiles 4 and 5 increment")
+                 "profile-3, 4 or 5 frame", "profiles 4 and 5 increment",
+                 "profiles 6-9", "profiles 4-9", "profiles 7-9", "profiles 3-9",
+                 "profiles 2-9", "profile-3 through profile-9 frame",
+                 "profiles 4-9 increment")
         for phrase in stale:
             with self.subTest(header="stale", phrase=phrase):
                 self.assertNotIn(phrase, header, f"stale header phrase returned: {phrase}")
-        corrected = ("profiles 7-9", "profiles 6-9", "profiles 2-9", "profiles 3-9",
-                     "profile-3 through profile-9 frame", "profiles 4-9 increment",
-                     "profile 8 only")
+        corrected = ("profiles 6-10", "profiles 7-10", "profiles 4-10",
+                     "profiles 3-10", "profiles 2-10",
+                     "profile-3 through profile-10 frame",
+                     "profiles 4-10 increment", "profile 8 only")
         for phrase in corrected:
             with self.subTest(header="corrected", phrase=phrase):
                 self.assertIn(phrase, header, f"corrected header phrase missing: {phrase}")
@@ -1855,6 +1859,11 @@ class ContractTruthUp(unittest.TestCase):
                           "api-contract lacks the profile-9 command query row")
             self.assertIn("profile 8 only: copies the pinned indexed-sprite contract", contract,
                           "api-contract lost the profile-8 sprite row")
+            self.assertIn("sr = 0x000000f0", contract,
+                          "api-contract no longer states the profiles 6-10 SR default")
+            self.assertIn("refuse profiles outside 6-10", contract,
+                          "api-contract still claims the raster/interrupt queries "
+                          "refuse every profile except 6")
 
     def test_address_error_contract(self):
         """EXC-01: the pinned address-error record keeps every required fact."""
