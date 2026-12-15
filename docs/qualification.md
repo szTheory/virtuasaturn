@@ -2916,7 +2916,9 @@ no shipped limit changes.
   fault sites divert to `sh2_try_address_error`, which enters `VBR+0x24`, applies
   the address-error `S=1`/`T=0` transform only after a successful entry, and
   returns without recording a second fault when delivery is refused.
-  Device-specific data kinds stay terminal.
+  Device-specific data refusals (the VDP2 reserved-value mask and SMPC protocol
+  errors) are typed `DATA_RANGE`, so they stay terminal instead of entering the
+  vector-9 handler.
 - **Contract rules.** The faulting access never commits; a data fault saves the
   faulting instruction address, a fetch fault saves the faulting fetch address,
   and a fault in a delay slot saves the latched branch target; the frame stores
@@ -2926,16 +2928,18 @@ no shipped limit changes.
   `tests/fixtures/original-address-error/` recovers from data alignment, data
   range and fetch faults and renders a post-recovery tile frame; an independent
   manual-derived Python oracle pins the vector, saved PC, stack order and
-  delay-slot target; and a six-mutant ladder kills each named rule on its owning
+  delay-slot target; and a seven-mutant ladder kills each named rule on its owning
   TAP case. `address_error_guest_proof`, `address_error_oracle_self_check` and
   `address_error_mutant_contract` are registered CTests.
 - **Preservation anchors.** The profiles 1-7 preservation digest stays
-  `0x13d34bad`; profiles 1-9 keep their terminal-fault behavior; the vector-10
-  offset literal `0x28` does not appear in `src/sh2.c`, so vector 10 stays
-  unrouted. The preservation gate baseline is `[HEAD=0 EXPECT==0]`:
+  `0x13d34bad`; profiles 1-9 keep their terminal-fault behavior; and the
+  automated `vector_address` mutant (VBR+`0x24` -> VBR+`0x20`) enforces the
+  vector-9 delivery address by failing its owning TAP case. Vector 10 stays
+  unrouted: the `0x28` offset literal is absent from `src/sh2.c`, but that is a
+  manual pre-merge check, not a CTest gate. Its baseline is `[HEAD=0 EXPECT==0]`:
   `grep -v '^#' src/sh2.c | grep -c '0x28'` is 0 at HEAD, and changing the
   helper's `UINT32_C(0x24)` to `UINT32_C(0x28)` makes the count 1 and turns the
-  gate red.
+  manual check red.
 - **Headless gate.** `./scripts/check.sh --headless` passed all 68 tests (configure
   **0.77 s**, build **3.42 s**, CTest **133.72 s** of the 300 s headless
   deadline; a prior run on the same tree measured **164.20 s**). The 58 s
