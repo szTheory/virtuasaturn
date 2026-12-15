@@ -96,5 +96,6 @@ through the shared predicates. The exact-equality sprite query stays profile 8
 and the exact-equality command query stays profile 9; both refuse profile 10.
 Profile 10 is not admitted to `--frame` or the libretro selector. Recoverable
 address-error routing is not implemented in Phase 52; Phase 53 routes vector 9
-to `VBR+0x24`. Profiles 1-9 keep their recorded digests and terminal-fault
-behavior.
+to `VBR+0x24`. Profiles 1-7 keep their recorded preservation digest; profiles
+8-9 keep their exact-field contract assertions; all of profiles 1-9 keep their
+terminal-fault behavior.

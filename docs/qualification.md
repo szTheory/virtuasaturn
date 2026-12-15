@@ -2858,9 +2858,10 @@ smoke, not the canonical headless selection.
 Phase 52 pins the SH-2 address-error contract in
 [address-error-contract.md](address-error-contract.md) and appends profile 10 as an
 identity-only profile built on profile 9. No fault routing is implemented; Phase 53
-routes vector 9. Profiles 1-9 keep their recorded digests and terminal-fault behavior,
-and the canonical sanitizer selection composition is unchanged because this phase adds
-no canonical test (the headless count stays 65).
+routes vector 9. Profiles 1-7 keep their recorded preservation digest, profiles 8-9
+keep their exact-field assertions, and all of profiles 1-9 keep their terminal-fault
+behavior; the canonical sanitizer selection composition is unchanged because this
+phase adds no canonical test (the headless count stays 65).
 
 - **Contract gate.** `tests/qualification_evidence_contract.py`'s
   `test_address_error_contract` pins the record's `[S]`/`[P]`/`[U]` labels and its
