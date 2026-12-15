@@ -153,7 +153,7 @@ def read_captures(directory: Path) -> dict[int, bytes]:
     return {0: bounded_read(directory / "frame0.rgb555", FRAME_BYTES)}
 
 
-def controls(correct: dict, r: dict, captures: dict[int, bytes], manifest: dict,
+def controls(r: dict, captures: dict[int, bytes], manifest: dict,
              admission: dict) -> None:
     altered = copy.deepcopy(r)
     altered["status"] = "fail"
@@ -244,7 +244,7 @@ def main() -> int:
         r = decode(correct["stdout"])
         captures = read_captures(args.capture_dir)
         validate_contract(r, captures, manifest)
-        controls(correct, r, captures, manifest, admission)
+        controls(r, captures, manifest, admission)
         evidence = dict(schema_version=1, status="pass",
                         measurements=manifest["observed_measurements"],
                         successful_child_seconds=child_seconds,
