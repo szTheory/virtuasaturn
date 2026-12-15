@@ -2885,7 +2885,7 @@ no canonical test (the headless count stays 65).
   canonical deadline and every per-test CTest timeout are unchanged.
 - **Installed budget.** The installed inventory is measured read-only
   (`--inventory-only`, no child, no install) on `build/headless`. It reports the
-  measured copy-set actual of the **262,144 B** cap, against the unchanged
+  measured copy-set actual against the **262,144 B** cap, with the unchanged
   **40,000 B** guard. The copy-set actual is unchanged from the **221,370 B**
   baseline (delta **0 B**) because no `COPY_MANIFEST` file changed; `src/core.c`,
   `include/virtuasaturn/core.h` and the C tests are outside the copy set. The
