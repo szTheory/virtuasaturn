@@ -245,9 +245,10 @@ typedef enum {
      * Hardware timing is unavailable and the hardware is unqualified. */
     VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY = 9,
     /* Provisional: append-only identity built on profile 9. The SH-2
-     * address-error contract is pinned (see docs/address-error-contract.md),
-     * but recoverable address-error routing is not implemented until Phase 53.
-     * Profile 10 is not admitted to --frame or the libretro selector.
+     * address-error contract is pinned (see docs/address-error-contract.md).
+     * Phase 53 routes the four data/fetch alignment and range faults to
+     * VBR+0x24 (vector 9); profiles 1-9 keep the typed terminal fault. Profile
+     * 10 is admitted to --frame and still refused by the libretro selector.
      * Hardware timing is unavailable and the hardware is unqualified. */
     VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR = 10
 } vs_profile_id;

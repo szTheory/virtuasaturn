@@ -49,21 +49,32 @@ static int launch_profile10(vs_instance **m)
     CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR,m)==VS_OK);
     CHECK(vs_instance_load_direct(*m,guest,gp,BASE,BASE)==VS_OK);return 1;
 }
+static int launch_id(vs_profile_id id, vs_instance **m)
+{
+    CHECK(gp<=sizeof guest);
+    CHECK(vs_instance_create(id,m)==VS_OK);
+    CHECK(vs_instance_load_direct(*m,guest,gp,BASE,BASE)==VS_OK);return 1;
+}
 
 /* --- Phase 53 address-error guest helpers -----------------------------------
- * A tiny guest installs its vector-9 handler word, sets VBR, SR and SP, then
- * takes one fault. The handler is built at a fixed image offset so the main code
- * can name its address before the handler bytes are emitted. The scratch words
- * below sit in the unused gap between the main code and the handler. */
+ * A tiny guest installs its vector handler word, sets VBR, SR and SP, then takes
+ * one fault. The handler is built at a fixed image offset so the main code can
+ * name its address before the handler bytes are emitted. The scratch words below
+ * sit in the unused gap between the main code and the handler. */
 #define AE_VECTOR_TABLE (BASE + UINT32_C(0x400))
 #define AE_HANDLER      (BASE + UINT32_C(0x800))
 #define AE_SENTINEL     (BASE + UINT32_C(0x300))
 #define AE_STACK_PC     (BASE + UINT32_C(0x304))
 #define AE_LIVE_SR      (BASE + UINT32_C(0x308))
-#define AE_STACK_SR     (BASE + UINT32_C(0x30c))
+#define AE_OBSERVED_SP  (BASE + UINT32_C(0x30c))
 #define AE_FIXED_ADDR   (BASE + UINT32_C(0x380))
 #define AE_ODD_ADDR     (BASE + UINT32_C(0x381))
+#define AE_SLOT_TARGET  (BASE + UINT32_C(0x940))
+#define AE_FETCH_RANGE_MARKER (BASE + UINT32_C(0x920))
+#define AE_FETCH_SLOT_BRANCH  UINT32_C(0x060FFFFE)
+#define AE_FETCH_SLOT_TARGET  UINT32_C(0x060FF002)
 #define AE_PRE_FAULT_SP UINT32_C(0x060F0000)
+#define AE_SENTINEL_WORD UINT32_C(0x53454e54)
 
 /* Store R0 to an absolute address through R1 without clobbering R0. */
 static void st_r0(uint32_t address, unsigned width)
@@ -72,18 +83,22 @@ static void st_r0(uint32_t address, unsigned width)
     op((uint16_t)(0x2100U | width)); /* MOV.{B/W/L} R0,@R1 */
 }
 
-/* Install the vector-9 handler word and set VBR to the table base. */
-static void ae_prologue(uint32_t handler)
+/* Install a handler word at VBR + vector_offset and set VBR. */
+static void ae_prologue_at(uint32_t vector_offset, uint32_t handler)
 {
-    put(AE_VECTOR_TABLE + UINT32_C(0x24), handler, 2); /* vector-9 handler word */
+    put(AE_VECTOR_TABLE + vector_offset, handler, 2);
     imm(0, AE_VECTOR_TABLE);
     op(0x402e); /* LDC R0,VBR */
+}
+static void ae_prologue(uint32_t handler)
+{
+    ae_prologue_at(UINT32_C(0x24), handler);
 }
 
 /* Standard handler: sentinel, stacked PC, live SR, fix the faulting R1, RTE. */
 static void ae_standard_handler(void)
 {
-    put(AE_SENTINEL, UINT32_C(0x53454e54), 2);
+    put(AE_SENTINEL, AE_SENTINEL_WORD, 2);
     op(0x60f2);            /* MOV.L @R15,R0 -> stacked PC */
     st_r0(AE_STACK_PC, 2);
     op(0x0002);            /* STC SR,R0 -> live SR at handler entry */
@@ -93,12 +108,69 @@ static void ae_standard_handler(void)
     op(0x0009);            /* RTE delay slot */
 }
 
-/* Build the standard handler at the fixed offset and extend the image over it. */
-static void ae_finish(void)
+/* Fetch-alignment handler: record the stacked PC, add 1 to it, RTE. */
+static void ae_handler_add_one_pc(void)
+{
+    put(AE_SENTINEL, AE_SENTINEL_WORD, 2);
+    op(0x60f2);            /* MOV.L @R15,R0 -> stacked PC */
+    st_r0(AE_STACK_PC, 2);
+    op(0x7001);            /* ADD #1,R0 */
+    op(0x2f02);            /* MOV.L R0,@R15 */
+    op(0x002b);            /* RTE */
+    op(0x0009);
+}
+
+/* Fetch-range handler: record the stacked PC, rewrite it to the marker, RTE. */
+static void ae_handler_set_marker_pc(void)
+{
+    put(AE_SENTINEL, AE_SENTINEL_WORD, 2);
+    op(0x60f2);
+    st_r0(AE_STACK_PC, 2);
+    imm(0, AE_FETCH_RANGE_MARKER);
+    op(0x2f02);            /* MOV.L R0,@R15 */
+    op(0x002b);
+    op(0x0009);
+}
+
+/* Shared-entry handler: record live SR and stop without transforming SR. */
+static void ae_handler_record_sr_sleep(void)
+{
+    put(AE_SENTINEL, AE_SENTINEL_WORD, 2);
+    op(0x0002);            /* STC SR,R0 */
+    st_r0(AE_LIVE_SR, 2);
+    op(0x001b);            /* SLEEP */
+}
+
+/* Stack-order handler: record the stacked PC, live SR and the handler SP. */
+static void ae_handler_stack_order(void)
+{
+    put(AE_SENTINEL, AE_SENTINEL_WORD, 2);
+    op(0x60f2);
+    st_r0(AE_STACK_PC, 2);
+    op(0x0002);
+    st_r0(AE_LIVE_SR, 2);
+    imm(1, AE_OBSERVED_SP);
+    op(0x21f2);            /* MOV.L R15,@R1 -> handler SP */
+    imm(1, AE_FIXED_ADDR);
+    op(0x002b);
+    op(0x0009);
+}
+
+/* Build a handler at the fixed offset; the main code always ends below it. */
+static void ae_finish_with(void (*emit)(void))
 {
     gp = 0x800U;
-    ae_standard_handler();
-    /* The main code always ends below 0x800, so the handler end is the image end. */
+    emit();
+}
+static void ae_finish(void)
+{
+    ae_finish_with(ae_standard_handler);
+}
+
+static uint32_t ae_u32(const uint8_t *p)
+{
+    return ((uint32_t)p[0] << 24U) | ((uint32_t)p[1] << 16U) |
+           ((uint32_t)p[2] << 8U) | (uint32_t)p[3];
 }
 
 static int drain(vs_instance *m,unsigned chunk,vs_advance_result *r)
@@ -732,7 +804,9 @@ static int check_identity(void)
           strcmp(p10.name, "direct-load-sh2-address-error-provisional") == 0);
     CHECK(p10.machine != NULL && strstr(p10.machine, "built on profile 9") != NULL);
     CHECK(p10.machine != NULL &&
-          strstr(p10.machine, "recoverable routing not implemented") != NULL);
+          strstr(p10.machine, "Phase 53 vector 9 data/fetch alignment and range delivery to VBR+0x24") != NULL);
+    CHECK(p10.machine != NULL &&
+          strstr(p10.machine, "profiles 1-9 keep the typed terminal fault") != NULL);
     CHECK(!p10.retail_ipl_available && !p10.firmware_boot_available &&
           !p10.disc_boot_available);
 
@@ -1206,12 +1280,6 @@ static int check_non_fetch_cap(void)
     CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
 }
 
-static uint32_t ae_u32(const uint8_t *p)
-{
-    return ((uint32_t)p[0] << 24U) | ((uint32_t)p[1] << 16U) |
-           ((uint32_t)p[2] << 8U) | (uint32_t)p[3];
-}
-
 /* Phase 53 tracer: profile 10 routes a data alignment fault to VBR+0x24, the
  * handler observes the faulting instruction address and S=1/T=0, RTE resumes the
  * guest, and it reaches the post-recovery SLEEP marker. Profile 9 stays terminal
@@ -1289,6 +1357,369 @@ static int check_address_error_data_alignment_recovery(void)
     return 1;
 }
 
+/* Fetch alignment: JSR to an odd fetch address; the handler adds 1 to the
+ * stacked PC, RTE resumes at the even address and the guest reaches SLEEP. */
+static int check_address_error_fetch_alignment_recovery(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_cpu_state cpu;
+    uint8_t word[4];
+    const uint32_t odd_target = BASE + UINT32_C(0x901);
+
+    gp = 0;
+    ae_prologue_at(UINT32_C(0x24), AE_HANDLER);
+    imm(15, AE_PRE_FAULT_SP);
+    put(BASE + UINT32_C(0x902), 0x001b, 1); /* SLEEP at the even resume address */
+    imm(0, odd_target);
+    op(0x400b); /* JSR @R0 -> odd fetch target */
+    op(0x0009);
+    ae_finish_with(ae_handler_add_one_pc);
+
+    CHECK(launch_profile10(&m) && drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_get_cpu_state(m, &cpu) == VS_OK && cpu.pc == odd_target + 3U);
+    CHECK(vs_instance_read_memory(m, AE_STACK_PC, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == odd_target);
+    CHECK(vs_instance_read_memory(m, AE_SENTINEL, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == AE_SENTINEL_WORD);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* Fetch range: JSR outside the admitted window; the handler rewrites the stacked
+ * PC to a marker, RTE resumes there and the guest reaches SLEEP. */
+static int check_address_error_fetch_range_recovery(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_cpu_state cpu;
+    uint8_t word[4];
+    const uint32_t out_of_range = UINT32_C(0x06200000);
+
+    gp = 0;
+    ae_prologue_at(UINT32_C(0x24), AE_HANDLER);
+    imm(15, AE_PRE_FAULT_SP);
+    put(AE_FETCH_RANGE_MARKER, 0x001b, 1);
+    imm(0, out_of_range);
+    op(0x400b); /* JSR @R0 -> out-of-range fetch target */
+    op(0x0009);
+    ae_finish_with(ae_handler_set_marker_pc);
+
+    CHECK(launch_profile10(&m) && drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_get_cpu_state(m, &cpu) == VS_OK && cpu.pc == AE_FETCH_RANGE_MARKER + 2U);
+    CHECK(vs_instance_read_memory(m, AE_STACK_PC, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == out_of_range);
+    CHECK(vs_instance_read_memory(m, AE_SENTINEL, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == AE_SENTINEL_WORD);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* Data range: load from an out-of-range address; the handler fixes the register
+ * and RTE resumes the faulting instruction to the SLEEP marker. */
+static int check_address_error_data_range_recovery(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    uint8_t word[4];
+    const uint32_t out_of_range = UINT32_C(0x06200000);
+    uint32_t fault_pc;
+
+    gp = 0;
+    ae_prologue_at(UINT32_C(0x24), AE_HANDLER);
+    imm(15, AE_PRE_FAULT_SP);
+    imm(1, out_of_range); /* even, outside the admitted window */
+    fault_pc = BASE + (uint32_t)gp;
+    op(0x6011); /* MOV.W @R1,R0 -> data range */
+    op(0x001b);
+    ae_finish();
+
+    CHECK(launch_profile10(&m) && drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_read_memory(m, AE_STACK_PC, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == fault_pc);
+    CHECK(vs_instance_read_memory(m, AE_SENTINEL, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == AE_SENTINEL_WORD);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* Saved PC, stack order, SR policy and handler SP, all in one non-slot data
+ * alignment fault. The pre-fault SR carries T=1 and IMASK=3. */
+static int check_address_error_saved_pc_and_stack_order(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_cpu_state cpu;
+    uint8_t word[4];
+    uint32_t fault_pc;
+
+    gp = 0;
+    ae_prologue_at(UINT32_C(0x24), AE_HANDLER);
+    imm(0, UINT32_C(0x0031)); /* IMASK=3, T=1 */
+    op(0x400e);
+    imm(15, AE_PRE_FAULT_SP);
+    imm(1, AE_ODD_ADDR);
+    fault_pc = BASE + (uint32_t)gp;
+    op(0x6011);
+    op(0x001b);
+    ae_finish_with(ae_handler_stack_order);
+
+    CHECK(launch_profile10(&m) && drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_get_cpu_state(m, &cpu) == VS_OK && cpu.pc == fault_pc + 4U);
+    CHECK(vs_instance_read_memory(m, AE_STACK_PC, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == fault_pc);
+    CHECK(vs_instance_read_memory(m, AE_LIVE_SR, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == UINT32_C(0x0032)); /* S=1, T=0, IMASK 3 unchanged */
+    CHECK(vs_instance_read_memory(m, AE_OBSERVED_SP, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == AE_PRE_FAULT_SP - UINT32_C(8));
+    CHECK(vs_instance_read_memory(m, AE_PRE_FAULT_SP - UINT32_C(8), word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == fault_pc); /* PC at SP-8 */
+    CHECK(vs_instance_read_memory(m, AE_PRE_FAULT_SP - UINT32_C(4), word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == UINT32_C(0x0031)); /* SR at SP-4, saved before the transform */
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* Delay-slot precedence: a data and a fetch fault in the slot both save the
+ * latched branch target, not the slot address. */
+static int check_address_error_delay_slot_target(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_cpu_state cpu;
+    uint8_t word[4];
+    uint32_t p;
+    int32_t disp;
+
+    /* Data fault in the delay slot. */
+    gp = 0;
+    ae_prologue_at(UINT32_C(0x24), AE_HANDLER);
+    imm(15, AE_PRE_FAULT_SP);
+    put(AE_SLOT_TARGET, 0x001b, 1); /* SLEEP at the branch target */
+    imm(1, AE_ODD_ADDR);
+    p = BASE + (uint32_t)gp;
+    disp = ((int32_t)AE_SLOT_TARGET - (int32_t)(p + UINT32_C(4))) / 2;
+    CHECK(disp >= -2048 && disp <= 2047);
+    op((uint16_t)(UINT16_C(0xa000) | (uint16_t)(disp & 0x0fff))); /* BRA target */
+    op(0x6011); /* delay slot: MOV.W @R1,R0 -> data alignment */
+    ae_finish();
+
+    CHECK(launch_profile10(&m) && drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_get_cpu_state(m, &cpu) == VS_OK && cpu.pc == AE_SLOT_TARGET + 2U);
+    CHECK(vs_instance_read_memory(m, AE_STACK_PC, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == AE_SLOT_TARGET);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+
+    /* Fetch fault in the delay slot: a BRA at the top of WorkRAM-H whose slot is
+     * the first out-of-range address. The saved PC is the latched target. */
+    gp = 0;
+    ae_prologue_at(UINT32_C(0x24), AE_HANDLER);
+    imm(15, AE_PRE_FAULT_SP);
+    put(AE_FETCH_SLOT_BRANCH, 0xa800, 1); /* BRA -2048 at 0x060FFFFE */
+    put(AE_FETCH_SLOT_TARGET, 0x001b, 1); /* SLEEP at the branch target */
+    imm(0, AE_FETCH_SLOT_BRANCH);
+    op(0x400b); /* JSR @R0 -> branch at the top of WorkRAM-H */
+    op(0x0009);
+    ae_finish();
+
+    CHECK(launch_profile10(&m) && drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_get_cpu_state(m, &cpu) == VS_OK && cpu.pc == AE_FETCH_SLOT_TARGET + 2U);
+    CHECK(vs_instance_read_memory(m, AE_STACK_PC, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == AE_FETCH_SLOT_TARGET);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* Refused delivery: an odd SP makes the frame write fail. Exactly one terminal
+ * fault is recorded and the handler never runs. */
+static int check_address_error_failed_delivery_terminal(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_fault_history h;
+    uint8_t word[4];
+    uint32_t fault_pc;
+
+    gp = 0;
+    (void)memset(guest + 0x300, 0, 0x10);
+    ae_prologue_at(UINT32_C(0x24), AE_HANDLER);
+    imm(15, AE_PRE_FAULT_SP + UINT32_C(1)); /* odd SP */
+    imm(1, AE_ODD_ADDR);
+    fault_pc = BASE + (uint32_t)gp;
+    op(0x6011);
+    op(0x001b);
+    ae_finish();
+
+    CHECK(launch_profile10(&m) && drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_DATA_ALIGNMENT);
+    CHECK(r.fault_pc == fault_pc && r.fault_pc_valid == 1U);
+    CHECK(vs_instance_fault_history_get(m, &h) == VS_OK && h.count == 1U);
+    CHECK(vs_instance_read_memory(m, AE_SENTINEL, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == 0U); /* the handler did not run */
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* A device-kind data fault (long store to the VDP1 register window) stays
+ * terminal on profile 10; the divert helper does not route it. */
+static int check_address_error_device_kind_terminal(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_fault_history h;
+    uint8_t word[4];
+    uint32_t fault_pc;
+
+    gp = 0;
+    (void)memset(guest + 0x300, 0, 0x10);
+    ae_prologue_at(UINT32_C(0x24), AE_HANDLER);
+    imm(15, AE_PRE_FAULT_SP);
+    imm(1, UINT32_C(0x05d00000));
+    imm(0, UINT32_C(0x12345678));
+    fault_pc = BASE + (uint32_t)gp;
+    op(0x2102); /* MOV.L R0,@R1 -> VDP1 register-window long store */
+    op(0x001b);
+    ae_finish();
+
+    CHECK(launch_profile10(&m) && drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_CONFIGURATION);
+    CHECK(r.fault_pc == fault_pc && r.fault_pc_valid == 1U);
+    CHECK(r.fault_address == UINT32_C(0x05d00000) && r.fault_address_valid == 1U);
+    CHECK(vs_instance_fault_history_get(m, &h) == VS_OK && h.count == 1U);
+    CHECK(vs_instance_read_memory(m, AE_SENTINEL, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == 0U); /* the divert helper did not route it */
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* The address-error S=1/T=0 transform must not leak into the shared illegal
+ * entry path: a profile-9 illegal instruction enters VBR+0x10 with SR unchanged. */
+static int shared_entry_sr_unchanged(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_fault_history h;
+    uint8_t word[4];
+
+    gp = 0;
+    ae_prologue_at(UINT32_C(0x10), AE_HANDLER); /* general-illegal vector */
+    imm(0, UINT32_C(0x0031)); /* IMASK=3, T=1 */
+    op(0x400e);
+    imm(15, AE_PRE_FAULT_SP);
+    op(0xffff); /* invalid opcode -> general illegal on profile 9 */
+    op(0x001b);
+    ae_finish_with(ae_handler_record_sr_sleep);
+
+    CHECK(launch(&m) && drain(m, 4096, &r)); /* profile 9 */
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_read_memory(m, AE_LIVE_SR, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == UINT32_C(0x0031)); /* unchanged: S=0, T=1 */
+    CHECK(vs_instance_read_memory(m, AE_SENTINEL, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == AE_SENTINEL_WORD);
+    CHECK(vs_instance_fault_history_get(m, &h) == VS_OK && h.count == 0U);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* The four terminal fault kinds under profiles 3, 6 and 9. JSR is enabled on
+ * both the direct and profile-6 rules, so one guest shape covers all three. */
+static uint32_t ae_build_fetch_alignment_terminal(void)
+{
+    const uint32_t odd_target = BASE + UINT32_C(0x901);
+    gp = 0;
+    imm(15, AE_PRE_FAULT_SP);
+    imm(0, odd_target);
+    op(0x400b); /* JSR @R0 */
+    op(0x0009);
+    return odd_target;
+}
+static uint32_t ae_build_fetch_range_terminal(void)
+{
+    const uint32_t out_of_range = UINT32_C(0x06200000);
+    gp = 0;
+    imm(15, AE_PRE_FAULT_SP);
+    imm(0, out_of_range);
+    op(0x400b); /* JSR @R0 */
+    op(0x0009);
+    return out_of_range;
+}
+static uint32_t ae_build_data_alignment_terminal(void)
+{
+    uint32_t fault_pc;
+    gp = 0;
+    imm(15, AE_PRE_FAULT_SP);
+    imm(1, AE_ODD_ADDR);
+    fault_pc = BASE + (uint32_t)gp;
+    op(0x6011);
+    op(0x001b);
+    return fault_pc;
+}
+static uint32_t ae_build_data_range_terminal(void)
+{
+    uint32_t fault_pc;
+    gp = 0;
+    imm(15, AE_PRE_FAULT_SP);
+    imm(1, UINT32_C(0x06200000));
+    fault_pc = BASE + (uint32_t)gp;
+    op(0x6011);
+    op(0x001b);
+    return fault_pc;
+}
+
+static int run_expect_terminal(vs_profile_id id, vs_guest_fault_kind kind,
+                               uint32_t pc, uint32_t address, uint32_t address_valid)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    int ok;
+    CHECK(launch_id(id, &m));
+    ok = drain(m, 4096, &r);
+    if (ok) {
+        ok = r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+             r.fault_kind == kind && r.fault_pc == pc && r.fault_pc_valid == 1U &&
+             r.fault_address == address && r.fault_address_valid == address_valid;
+    }
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return ok;
+}
+
+static int check_address_error_preservation_profiles_1_9(void)
+{
+    static const vs_profile_id ids[] = {
+        VS_PROFILE_DIRECT_LOAD,                     /* profile 3 */
+        VS_PROFILE_DIRECT_LOAD_SH2,                 /* profile 6 */
+        VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY /* profile 9 */
+    };
+    for (size_t i = 0U; i < sizeof ids / sizeof ids[0]; ++i) {
+        uint32_t pc;
+        pc = ae_build_fetch_alignment_terminal();
+        CHECK(run_expect_terminal(ids[i], VS_GUEST_FAULT_FETCH_ALIGNMENT, pc, 0U, 0U));
+        pc = ae_build_fetch_range_terminal();
+        CHECK(run_expect_terminal(ids[i], VS_GUEST_FAULT_FETCH_RANGE, pc, pc, 1U));
+        pc = ae_build_data_alignment_terminal();
+        CHECK(run_expect_terminal(ids[i], VS_GUEST_FAULT_DATA_ALIGNMENT, pc, AE_ODD_ADDR, 1U));
+        pc = ae_build_data_range_terminal();
+        CHECK(run_expect_terminal(ids[i], VS_GUEST_FAULT_DATA_RANGE, pc,
+                                  UINT32_C(0x06200000), 1U));
+    }
+    return 1;
+}
+
 typedef struct { const char *name; int (*run)(void); } check_case;
 
 int main(void)
@@ -1332,6 +1763,15 @@ int main(void)
         {"cmdcolr_reserved_refused", check_cmdcolr_reserved_refused},
         {"profile8_cmdcolr_preservation", check_profile8_cmdcolr_preservation},
         {"address_error_data_alignment_recovery", check_address_error_data_alignment_recovery},
+        {"address_error_fetch_alignment_recovery", check_address_error_fetch_alignment_recovery},
+        {"address_error_fetch_range_recovery", check_address_error_fetch_range_recovery},
+        {"address_error_data_range_recovery", check_address_error_data_range_recovery},
+        {"address_error_saved_pc_and_stack_order", check_address_error_saved_pc_and_stack_order},
+        {"address_error_delay_slot_target", check_address_error_delay_slot_target},
+        {"address_error_failed_delivery_terminal", check_address_error_failed_delivery_terminal},
+        {"address_error_device_kind_terminal", check_address_error_device_kind_terminal},
+        {"shared_entry_sr_unchanged", shared_entry_sr_unchanged},
+        {"address_error_preservation_profiles_1_9", check_address_error_preservation_profiles_1_9},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;

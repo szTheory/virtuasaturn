@@ -746,7 +746,8 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
             "Sega Saturn target; provisional master SH-2 profile built on profile 9; graphics, no audio; "
             "interrupts available; colour RAM and the tile plane render available; 4bpp indexed colour-bank "
             "sprites; VDP1 command-list control and per-sprite priority; SH-2 address-error contract pinned; "
-            "recoverable routing not implemented; hardware timing unavailable; hardware unqualified" :
+            "Phase 53 vector 9 data/fetch alignment and range delivery to VBR+0x24; profiles 1-9 keep "
+            "the typed terminal fault; hardware timing unavailable; hardware unqualified" :
             profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ?
             "Sega Saturn target; provisional master SH-2 profile built on profile 8; graphics, no audio; "
             "interrupts available; colour RAM and the tile plane render available; 4bpp indexed colour-bank "
