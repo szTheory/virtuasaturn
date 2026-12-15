@@ -2189,6 +2189,11 @@ class ReleaseGateContract(unittest.TestCase):
         """WR-07: deleting the gates call must not leave every control green."""
         self.assert_shell_function_has("run_publish", "run_publish_gates")
 
+    def test_owner_record_required(self):
+        """T-56-03: publish refuses without the untracked owner record."""
+        self.assert_shell_function_has("run_publish", "require_owner_record")
+        self.assert_shell_function_has("generate_notes", "owner-deck-record.txt")
+
     def test_publish_never_rebuilds(self):
         body = shell_function(self.shell, "run_publish")
         self.assertFalse([line for line in body if line.strip() == "run_check"],

@@ -120,6 +120,13 @@ require_publish_branch() {
         || fail "HEAD does not match refs/heads/main"
 }
 
+require_owner_record() {
+    # The owner record is produced after --check, so it stays untracked; a
+    # tracked commit would break the manifest commit/clean-tree gate.
+    [ -s "$OUT/owner-deck-record.txt" ] \
+        || fail "owner Deck record missing or empty: $OUT/owner-deck-record.txt"
+}
+
 require_milestone_audit() {
     # The audit lives beside the roadmap while the milestone is open and moves
     # into milestones/ when it is archived, so resolve either location before
@@ -289,6 +296,8 @@ generate_notes() {
     # Regenerate the notes from the manifest digest so --publish ships the exact
     # --check artifact, then append the accepted debt verbatim. --check keeps
     # its own measured-digest notes and never requires the audit.
+    # Each manifest-field capture is one line: the gate prints only the value,
+    # never a PASS banner.
     MANIFEST_DIGEST=$(python3 -I "$GATE_SCRIPT" --manifest-field \
         "$OUT/release-manifest.txt" sha256)
     [ -f "$NOTES_SOURCE" ] || fail "release notes source missing: $NOTES_SOURCE"
@@ -298,10 +307,15 @@ generate_notes() {
         printf '\n' >> "$OUT/RELEASE-NOTES-v${VERSION}.md"
         cat "$OUT/accepted-debt.txt" >> "$OUT/RELEASE-NOTES-v${VERSION}.md"
     fi
+    # The owner record is untracked and produced after --check; append it once.
+    require_owner_record
+    printf '\n' >> "$OUT/RELEASE-NOTES-v${VERSION}.md"
+    cat "$OUT/owner-deck-record.txt" >> "$OUT/RELEASE-NOTES-v${VERSION}.md"
 }
 
 run_publish() {
     run_publish_gates
+    require_owner_record
     generate_notes
     # WR-04: the generated notes must name the bytes that will be uploaded.
     python3 -I "$PROJECT_ROOT/scripts/verify_release.py" \
@@ -380,11 +394,17 @@ run_publish_dry_run() {
     if [ -s "$OUT/accepted-debt.txt" ]; then
         DEBT_COUNT=$(grep -c '^- ' "$OUT/accepted-debt.txt" || true)
     fi
+    if [ -s "$OUT/owner-deck-record.txt" ]; then
+        OWNER_RECORD_STATE="present at $OUT/owner-deck-record.txt"
+    else
+        OWNER_RECORD_STATE="absent at $OUT/owner-deck-record.txt; a real publish will refuse without it"
+    fi
     printf '%s\n' "release: publish dry-run; would run:"
     printf '%s\n' "  manifest: $OUT/release-manifest.txt"
     printf '%s\n' "  digest source: $OUT/$TARBALL sha256 = $MANIFEST_DIGEST"
     printf '%s\n' "  accepted debt: $DEBT_COUNT item(s) in $OUT/accepted-debt.txt"
-    printf '%s\n' "  generate notes: $OUT/RELEASE-NOTES-v${VERSION}.md from $NOTES_SOURCE plus accepted debt"
+    printf '%s\n' "  owner Deck record: $OWNER_RECORD_STATE"
+    printf '%s\n' "  generate notes: $OUT/RELEASE-NOTES-v${VERSION}.md from $NOTES_SOURCE plus accepted debt and the owner record"
     printf '%s\n' "  tag state: create v${VERSION} only when absent; an existing tag must point at the manifest commit"
     printf '%s\n' "  git tag -a v${VERSION} -m \"VirtuaSaturn v${VERSION} (milestone ${MILESTONE})\" (only when the tag is absent)"
     printf '%s\n' "  gh auth status"

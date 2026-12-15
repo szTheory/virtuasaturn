@@ -19,7 +19,7 @@ on duplicate keys, nested gap lists and any debt shape other than `- phase:` +
 source epoch; `--verify-manifest` recomputes the digest, requires the exact
 computed tarball name and, when supplied, the caller's milestone and version,
 and requires the manifest commit to equal `HEAD` with a clean tree.
-`--manifest-field PATH KEY` prints one value for the shell.
+`--manifest-field PATH KEY` prints exactly one line: the value.
 
 `--self-test` builds throwaway audits, a fixture git repository and a tarball,
 and proves the accept/refuse cases, every manifest mismatch and the
@@ -410,8 +410,12 @@ def check_release_shell(text):
     require("--audit" in audit, "release_shell_audit_no_gate")
     require(re.search(r"^\s*generate_notes(\s|$)", publish, re.MULTILINE),
             "release_shell_publish_no_notes")
+    require("require_owner_record" in publish,
+            "release_shell_publish_no_owner_record")
     notes = shell_function(text, "generate_notes")
     require("--manifest-field" in notes, "release_shell_notes_no_manifest_field")
+    require("owner-deck-record.txt" in notes,
+            "release_shell_notes_no_owner_record")
     require(not re.search(r"--audit", check), "release_shell_check_requires_audit")
     require("VERSION=${VERSION:-0.1.0}" in text, "missing_default:VERSION")
     require("MILESTONE=${MILESTONE:-v1.11}" in text, "missing_default:MILESTONE")
@@ -521,6 +525,17 @@ def self_test():
                 "--manifest-field", "--manifest-fielX", 1), 1)
         expect_failure("release_shell_notes_no_manifest_field", check_release_shell,
                        no_field)
+        publish_fn = shell_function(real, "run_publish")
+        no_owner_record = real.replace(
+            publish_fn, publish_fn.replace("    require_owner_record\n", "", 1), 1)
+        expect_failure("release_shell_publish_no_owner_record",
+                       check_release_shell, no_owner_record)
+        no_owner_in_notes = real.replace(
+            shell_function(real, "generate_notes"),
+            shell_function(real, "generate_notes").replace(
+                "owner-deck-record.txt", "owner-deck-recordX.txt"), 1)
+        expect_failure("release_shell_notes_no_owner_record", check_release_shell,
+                       no_owner_in_notes)
         check_audit = real.replace("run_check() {\n", "run_check() {\n    --audit\n", 1)
         expect_failure("release_shell_check_requires_audit", check_release_shell,
                        check_audit)
@@ -638,6 +653,13 @@ def self_test():
         require(manifest_field(manifest, "sha256")
                 == hashlib.sha256(b"artifact bytes\n").hexdigest(),
                 "self_test_manifest_field")
+        # The CLI contract is exactly one line: the value plus one newline.
+        with contextlib.redirect_stdout(io.StringIO()) as captured:
+            require(main(["--manifest-field", str(manifest), "sha256"]) == 0,
+                    "self_test_manifest_field_exit")
+        require(captured.getvalue()
+                == hashlib.sha256(b"artifact bytes\n").hexdigest() + "\n",
+                "self_test_manifest_field_single_line")
 
         tampered = root / "tampered" / tarball_name("0.1.0")
         tampered.parent.mkdir()
@@ -765,6 +787,12 @@ def main(argv=None):
         self_test()
         return 0
     try:
+        # A field capture is a strict single-line contract: print the value and
+        # nothing else, so a shell `$(...)` never captures a PASS banner.
+        if args.manifest_field is not None:
+            path, key = args.manifest_field
+            print(manifest_field(path, key))
+            return 0
         checks = []
         if args.audit is not None:
             text = Path(args.audit).read_text(encoding="utf-8")
@@ -786,10 +814,6 @@ def main(argv=None):
             verify_manifest(args.verify_manifest, args.tarball, args.repo,
                             args.milestone, args.version)
             checks.append("verify-manifest")
-        if args.manifest_field is not None:
-            path, key = args.manifest_field
-            print(manifest_field(path, key))
-            checks.append("manifest-field")
         require(checks, "no_checks")
         print("release_gate: PASS (%s)" % ", ".join(checks))
         return 0
