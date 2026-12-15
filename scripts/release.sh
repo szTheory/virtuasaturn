@@ -6,13 +6,16 @@
 #
 # --check builds the pinned linux/amd64 core, extracts the exact stripped
 # artifact, assembles and verifies the release tarball, writes the inner
-# SHA256SUMS, the outer .sha256 and the generated notes, runs the docs and
-# install-layout gates and the read-only public-history audit. It never pushes,
-# tags or creates a GitHub release.
+# SHA256SUMS, the outer .sha256, the generated notes and the release manifest
+# (tarball digest, version, milestone, commit and source epoch), runs the docs
+# and install-layout gates and the read-only public-history audit. It never
+# pushes, tags or creates a GitHub release.
 #
-# --publish runs the same gates, requires a passed milestone audit and a clean
-# tree, creates the explicit annotated v<version> tag, proves it with the
-# verifier, then pushes main, pushes the tag and creates the GitHub release.
+# --publish runs the same gates, verifies the manifest written by --check so it
+# ships that exact artifact without rebuilding, requires an accepted milestone
+# audit (passed or non-blocking tech_debt) and a clean tree, creates the
+# explicit annotated v<version> tag, proves it with the verifier, then pushes
+# main, pushes the tag and creates the GitHub release.
 # --dry-run runs the publish gates and prints those commands without executing
 # them. The milestone audit is the orchestrator's post-phase step, not phase
 # execution.
@@ -22,12 +25,14 @@ SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
 PROJECT_ROOT=$(CDPATH= cd "$SCRIPT_DIR/.." && pwd)
 
 VERSION=${VERSION:-0.1.0}
+MILESTONE=${MILESTONE:-v1.11}
 TARBALL="virtuasaturn-v${VERSION}-linux-x86_64.tar.gz"
 OUT="$PROJECT_ROOT/build/release"
 MILESTONE_AUDIT_OVERRIDE=${MILESTONE_AUDIT:-}
 MILESTONE_AUDIT=${MILESTONE_AUDIT:-$PROJECT_ROOT/.planning/milestones/v1.9-MILESTONE-AUDIT.md}
 CHECK_SCRIPT=${CHECK_SCRIPT:-$SCRIPT_DIR/check.sh}
 AUDIT_SCRIPT=${AUDIT_SCRIPT:-$SCRIPT_DIR/audit_public_history.py}
+GATE_SCRIPT=${GATE_SCRIPT:-$SCRIPT_DIR/release_gate.py}
 BASE_IMAGE="debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e"
 BUILD_IMAGE="virtuasaturn-libretro:${VERSION}"
 NOTES_SOURCE="$PROJECT_ROOT/docs/release-notes-v${VERSION}.md"
@@ -98,10 +103,10 @@ require_milestone_audit() {
         fi
     fi
     [ -f "$MILESTONE_AUDIT" ] || fail "milestone audit missing: $MILESTONE_AUDIT"
-    if ! grep -Eq '^[[:space:]]*status:[[:space:]]*passed[[:space:]]*$' \
-            "$MILESTONE_AUDIT"; then
-        fail "milestone audit status is not passed: $MILESTONE_AUDIT"
-    fi
+    mkdir -p "$OUT"
+    python3 -I "$GATE_SCRIPT" --audit "$MILESTONE_AUDIT" \
+        --debt-out "$OUT/accepted-debt.txt" \
+        || fail "milestone audit refused: $MILESTONE_AUDIT"
 }
 
 require_inputs() {
@@ -212,12 +217,27 @@ run_check() {
         --install-layout "$OUT/install"
 
     run_audit_gate
+    # Record the exact artifact --publish must ship: digest, version, milestone,
+    # commit and source epoch. build/ is gitignored, so this never dirties the
+    # tree the publish gate checks.
+    python3 -I "$GATE_SCRIPT" --write-manifest "$OUT/release-manifest.txt" \
+        --tarball "$OUT/$TARBALL" \
+        --version "$VERSION" \
+        --milestone "$MILESTONE" \
+        --commit "$(git -C "$PROJECT_ROOT" rev-parse HEAD)" \
+        --source-epoch "$SOURCE_DATE_EPOCH"
     printf '%s\n' "release: PASS (check)"
 }
 
 run_publish_gates() {
     require_clean_tree
     require_publish_branch
+    mkdir -p "$OUT"
+    # Ship the exact --check artifact: the manifest digest, commit and clean
+    # tree must match before any tag or push.
+    python3 -I "$GATE_SCRIPT" --verify-manifest "$OUT/release-manifest.txt" \
+        --tarball "$OUT/$TARBALL" \
+        --repo "$PROJECT_ROOT"
     require_tag_absent
     require_milestone_audit
     "$CHECK_SCRIPT" --headless
@@ -226,7 +246,6 @@ run_publish_gates() {
 
 run_publish() {
     run_publish_gates
-    run_check
     git -C "$PROJECT_ROOT" tag -a "v${VERSION}" \
         -m "VirtuaSaturn v${VERSION} (milestone v1.9)"
     python3 -I "$PROJECT_ROOT/scripts/verify_release.py" \
@@ -251,6 +270,7 @@ run_publish() {
 run_publish_dry_run() {
     run_publish_gates
     printf '%s\n' "release: publish dry-run; would run:"
+    printf '%s\n' "  manifest: $OUT/release-manifest.txt (digest source: the --check tarball sha256)"
     printf '%s\n' "  git tag -a v${VERSION} -m \"VirtuaSaturn v${VERSION} (milestone v1.9)\""
     printf '%s\n' "  git push origin main"
     printf '%s\n' "  git push origin v${VERSION}"

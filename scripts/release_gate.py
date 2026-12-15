@@ -1,0 +1,542 @@
+#!/usr/bin/env python3
+"""Release-gate truth for VirtuaSaturn: audit decision and exact-artifact manifest.
+
+The gate never writes a tracked file and never calls Docker. It parses the
+milestone-audit frontmatter without a YAML dependency, decides whether a
+`passed` or a non-blocking `tech_debt` audit may publish, and writes or verifies
+the `key=value` release manifest that bridges the owner-tested `--check`
+artifact to `--publish`:
+
+  commit, milestone, sha256, source_epoch, tarball, version
+
+`--audit PATH [--debt-out PATH]` accepts a `passed` audit or a `tech_debt` audit
+only when every score row is full (`N/N`, `N > 0`), the three gap lists are
+empty, and no debt item is labelled `W`/`WR-` or contains `critical`/`high`/
+`blocking`; accepted debt is written verbatim under `## Accepted tech debt`.
+`--write-manifest` records the tarball digest, version, milestone, commit and
+source epoch; `--verify-manifest` recomputes the digest, requires the exact
+computed tarball name, and requires the manifest commit to equal `HEAD` with a
+clean tree. `--manifest-field PATH KEY` prints one value for the shell.
+
+`--self-test` builds throwaway audits, a fixture git repository and a tarball,
+and proves the accept/refuse cases, every manifest mismatch and the
+`scripts/release.sh` wiring contract. Every refusal is a typed code; the driver
+prints `release_gate: <code>` to stderr and exits 1.
+"""
+import argparse
+import hashlib
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[1]
+
+SCORE_KEYS = ("requirements", "phases", "integration", "flows")
+GAP_KEYS = ("requirements", "integration", "flows")
+MANIFEST_KEYS = ("commit", "milestone", "sha256", "source_epoch", "tarball", "version")
+VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
+MILESTONE_RE = re.compile(r"^v[0-9]+\.[0-9]+$")
+BLOCKING_RE = re.compile(r"(?i)(\bW\d+\b|\bWR-?\d+\b|\bcritical\b|\bhigh\b|\bblocking\b)")
+PRIVATE_MARKERS = (".planning/", "/Users/", "/home/")
+
+
+def require(condition, code):
+    if not condition:
+        raise ValueError(code)
+
+
+# --- audit parser -----------------------------------------------------------
+
+
+def extract_frontmatter(text):
+    """Return the lines between the first and a later closing `---`."""
+    lines = text.splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        if line.strip():
+            start = index
+            break
+    require(start is not None and lines[start].strip() == "---", "audit_parse_error")
+    end = None
+    for index in range(start + 1, len(lines)):
+        if lines[index].strip() == "---":
+            end = index
+            break
+    require(end is not None, "audit_parse_error")
+    return lines[start + 1:end]
+
+
+def split_top_level(lines):
+    """Split frontmatter into column-0 scalars and indented section bodies."""
+    scalars = {}
+    sections = {}
+    current = None
+    for raw in lines:
+        if not raw.strip():
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        if indent == 0:
+            match = re.match(r"^([A-Za-z0-9_]+):(.*)$", raw)
+            require(match is not None, "audit_parse_error")
+            key = match.group(1)
+            rest = match.group(2).strip()
+            if rest:
+                scalars[key] = rest
+                current = None
+            else:
+                current = key
+                sections.setdefault(key, [])
+        else:
+            require(current is not None, "audit_parse_error")
+            sections[current].append(raw)
+    return scalars, sections
+
+
+def section_values(lines):
+    """The `key: value` pairs at exactly two-space indent in a section."""
+    values = {}
+    if lines is None:
+        return values
+    for raw in lines:
+        match = re.match(r"^  ([A-Za-z0-9_]+):\s*(.*)$", raw)
+        if match:
+            values[match.group(1)] = match.group(2).strip()
+    return values
+
+
+def parse_scores(lines):
+    """Require the four score rows and a full `N/N` (N > 0) for each."""
+    values = section_values(lines)
+    require(len(values) > 0, "audit_parse_error")
+    for key in SCORE_KEYS:
+        require(key in values, "audit_parse_error")
+        match = re.match(r"^(\d+)/(\d+)", values[key])
+        require(match is not None, "audit_parse_error")
+        numerator = int(match.group(1))
+        denominator = int(match.group(2))
+        require(numerator == denominator > 0, "audit_score_incomplete:" + key)
+
+
+def parse_gaps(scalar, lines):
+    """Require the three gap lists to be empty; `gaps: {}` means all empty."""
+    if scalar is not None and scalar.strip() == "{}":
+        return
+    values = section_values(lines)
+    for key in GAP_KEYS:
+        require(key in values, "audit_parse_error")
+        if values[key] in ("", "[]", "{}"):
+            continue
+        raise ValueError("audit_gap_nonempty:" + key)
+
+
+def unquote(value):
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+        return value[1:-1]
+    return value
+
+
+def parse_debt(lines):
+    """Capture every `items:` string verbatim, in order."""
+    items = []
+    if lines is None:
+        return items
+    in_items = False
+    for raw in lines:
+        stripped = raw.strip()
+        indent = len(raw) - len(raw.lstrip(" "))
+        if indent == 2 and stripped.startswith("- "):
+            in_items = False
+            continue
+        if indent == 4 and stripped.startswith("items:"):
+            in_items = True
+            continue
+        if in_items and stripped.startswith("- "):
+            items.append(unquote(stripped[2:].strip()))
+    return items
+
+
+def parse_audit(text):
+    """Return `(status, debt_items)` or raise a typed `audit_*` refusal."""
+    scalars, sections = split_top_level(extract_frontmatter(text))
+    require("status" in scalars, "audit_parse_error")
+    parse_scores(sections.get("scores"))
+    parse_gaps(scalars.get("gaps"), sections.get("gaps"))
+    debt = parse_debt(sections.get("tech_debt"))
+    return scalars["status"], debt
+
+
+def decide(text):
+    """Return the accepted debt items, or raise a typed refusal."""
+    status, debt = parse_audit(text)
+    if status == "passed":
+        return []
+    if status != "tech_debt":
+        raise ValueError("audit_status_refused:" + status)
+    for index, item in enumerate(debt):
+        if BLOCKING_RE.search(item):
+            raise ValueError("audit_debt_blocking:%d" % index)
+    for index, item in enumerate(debt):
+        if any(marker in item for marker in PRIVATE_MARKERS):
+            raise ValueError("audit_debt_private:%d" % index)
+    return debt
+
+
+def write_debt(path, items):
+    """Write the accepted-debt section (empty file when there is no debt)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if items:
+        text = "## Accepted tech debt\n" + "".join("- %s\n" % item for item in items)
+    else:
+        text = ""
+    path.write_text(text, encoding="utf-8")
+
+
+# --- manifest ---------------------------------------------------------------
+
+
+def tarball_name(version):
+    return "virtuasaturn-v%s-linux-x86_64.tar.gz" % version
+
+
+def require_positive_int(value, code):
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise ValueError(code)
+    require(number > 0, code)
+
+
+def git_output(repo, args):
+    try:
+        process = subprocess.run(
+            ["git", "-C", str(repo)] + args,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, check=False,
+        )
+    except OSError as error:
+        raise ValueError("git_unavailable") from error
+    require(process.returncode == 0, "git_unavailable")
+    return process.stdout.decode("utf-8", "replace")
+
+
+def write_manifest(path, tarball, version, milestone, commit, source_epoch):
+    """Write exactly six sorted `key=value` lines for the exact artifact."""
+    require(VERSION_RE.match(version) is not None, "manifest_version_invalid")
+    require(MILESTONE_RE.match(milestone) is not None, "manifest_milestone_invalid")
+    require_positive_int(source_epoch, "manifest_source_epoch_invalid")
+    tarball_path = Path(tarball)
+    digest = hashlib.sha256(tarball_path.read_bytes()).hexdigest()
+    fields = {
+        "commit": commit,
+        "milestone": milestone,
+        "sha256": digest,
+        "source_epoch": str(int(source_epoch)),
+        "tarball": tarball_path.name,
+        "version": version,
+    }
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join("%s=%s\n" % (key, fields[key])
+                            for key in MANIFEST_KEYS), encoding="utf-8")
+
+
+def read_manifest(path):
+    """Parse the manifest and require exactly the six keys once each."""
+    path = Path(path)
+    require(path.is_file(), "manifest_missing")
+    fields = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        key, separator, value = line.partition("=")
+        require(separator == "=", "manifest_parse_error")
+        require(key in MANIFEST_KEYS, "manifest_parse_error")
+        require(key not in fields, "manifest_parse_error")
+        fields[key] = value
+    for key in MANIFEST_KEYS:
+        require(key in fields, "manifest_key_missing:" + key)
+    return fields
+
+
+def verify_manifest(path, tarball, repo):
+    """Recompute the digest and require the name, commit and clean tree to match."""
+    fields = read_manifest(path)
+    version = fields["version"]
+    require(VERSION_RE.match(version) is not None, "manifest_tarball_mismatch")
+    require(fields["tarball"] == tarball_name(version), "manifest_tarball_mismatch")
+    tarball_path = Path(tarball)
+    require(tarball_path.is_file(), "manifest_missing")
+    require(tarball_path.name == tarball_name(version), "manifest_tarball_mismatch")
+    digest = hashlib.sha256(tarball_path.read_bytes()).hexdigest()
+    require(fields["sha256"] == digest, "manifest_digest_mismatch")
+    commit = git_output(repo, ["rev-parse", "HEAD"]).strip()
+    require(fields["commit"] == commit, "manifest_commit_mismatch")
+    require(git_output(repo, ["status", "--porcelain"]).strip() == "",
+            "manifest_tree_dirty")
+    require_positive_int(fields["source_epoch"], "manifest_source_epoch_invalid")
+
+
+def manifest_field(path, key):
+    fields = read_manifest(path)
+    require(key in fields, "manifest_key_missing:" + key)
+    return fields[key]
+
+
+# --- shell wiring contract --------------------------------------------------
+
+
+def shell_function(text, name):
+    """Return the body of a POSIX shell function `name() { ... }`."""
+    lines = text.splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        if re.match(r"^\s*" + re.escape(name) + r"\(\)\s*\{", line):
+            start = index
+            break
+    require(start is not None, "release_shell_function_missing:" + name)
+    depth = 0
+    body = []
+    for line in lines[start:]:
+        body.append(line)
+        depth += line.count("{") - line.count("}")
+        if depth <= 0 and len(body) > 1:
+            break
+    return "\n".join(body)
+
+
+def check_release_shell(text):
+    """Assert the two-stage release driver wires the gate and never rebuilds."""
+    publish = shell_function(text, "run_publish")
+    check = shell_function(text, "run_check")
+    gates = shell_function(text, "run_publish_gates")
+    audit = shell_function(text, "require_milestone_audit")
+    require(not re.search(r"^\s*run_check(\s|$)", publish, re.MULTILINE),
+            "release_shell_publish_rebuilds")
+    require("--write-manifest" in check, "release_shell_check_no_manifest")
+    require("--verify-manifest" in gates, "release_shell_gates_no_verify")
+    require("--audit" in audit, "release_shell_audit_no_gate")
+
+
+# --- self-test --------------------------------------------------------------
+
+
+def expect_failure(code_prefix, function, *args):
+    try:
+        function(*args)
+    except ValueError as error:
+        require(str(error).startswith(code_prefix),
+                "self_test_wrong_code:%s!=%s" % (code_prefix, error))
+    else:
+        raise ValueError("self_test_expected_failure:" + code_prefix)
+
+
+def expect_detail(code_prefix, needle, function, *args):
+    try:
+        function(*args)
+    except ValueError as error:
+        message = str(error)
+        require(message.startswith(code_prefix),
+                "self_test_wrong_code:%s!=%s" % (code_prefix, message))
+        require(needle in message, "self_test_missing_detail:" + needle)
+    else:
+        raise ValueError("self_test_expected_failure:" + code_prefix)
+
+
+def fixture_git_repo(repo):
+    repo.mkdir(parents=True)
+    (repo / "README").write_text("fixture\n", encoding="utf-8")
+    identity = ["-c", "user.name=Self Test", "-c", "user.email=self@example.invalid"]
+    commands = [
+        ["init", "-q"],
+        ["add", "README"],
+        identity + ["commit", "-q", "-m", "fixture"],
+    ]
+    for args in commands:
+        argv = ["git", "-C", str(repo)] + args
+        process = subprocess.run(argv, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, timeout=30, check=False)
+        require(process.returncode == 0, "self_test_git_failed:" + " ".join(args))
+
+
+def audit_document(status, scores=None, gaps_block=None, debt_items=None):
+    scores = scores or {}
+    lines = ["---", "milestone: v1.11", "status: " + status, "scores:"]
+    for key in SCORE_KEYS:
+        lines.append("  %s: %s" % (key, scores.get(key, "6/6")))
+    if gaps_block is None:
+        lines.append("gaps: {}")
+    else:
+        lines.append("gaps:")
+        for key in GAP_KEYS:
+            lines.append("  %s: %s" % (key, gaps_block.get(key, "[]")))
+    if debt_items is not None:
+        lines.append("tech_debt:")
+        lines.append("  - phase: 50-release-gate-hardening")
+        lines.append("    items:")
+        for item in debt_items:
+            lines.append('      - "%s"' % item)
+    lines.append("---")
+    return "\n".join(lines) + "\n"
+
+
+def self_test():
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+
+        real = (ROOT / "scripts" / "release.sh").read_text(encoding="utf-8")
+        check_release_shell(real)
+        rebuild = real.replace("    run_publish_gates\n",
+                               "    run_publish_gates\n    run_check\n", 1)
+        expect_failure("release_shell_publish_rebuilds", check_release_shell, rebuild)
+        no_manifest = real.replace("--write-manifest", "--write-manifesX", 1)
+        expect_failure("release_shell_check_no_manifest", check_release_shell,
+                       no_manifest)
+        no_verify = real.replace("--verify-manifest", "--verify-manifesX", 1)
+        expect_failure("release_shell_gates_no_verify", check_release_shell, no_verify)
+        no_audit = real.replace("--audit", "--audiX", 1)
+        expect_failure("release_shell_audit_no_gate", check_release_shell, no_audit)
+
+        require(decide(audit_document("passed")) == [], "self_test_passed_refused")
+        accepted = audit_document("tech_debt", debt_items=["Info: a harmless note."])
+        require(decide(accepted) == ["Info: a harmless note."],
+                "self_test_tech_debt_refused")
+        expect_failure("audit_status_refused:gaps_found", decide,
+                       audit_document("gaps_found"))
+        for key in GAP_KEYS:
+            expect_failure("audit_gap_nonempty:" + key, decide,
+                           audit_document("tech_debt", gaps_block={key: "[REL-01]"}))
+        expect_failure("audit_score_incomplete:integration", decide,
+                       audit_document("tech_debt", scores={"integration": "10/12"}))
+        for item in ("W2: something", "WR-03: something", "critical: something",
+                     "high: something", "blocking: something"):
+            expect_failure("audit_debt_blocking:0", decide,
+                           audit_document("tech_debt", debt_items=[item]))
+        expect_failure("audit_debt_private:0", decide,
+                       audit_document("tech_debt",
+                                      debt_items=["See .planning/notes.md"]))
+        expect_failure("audit_parse_error", decide,
+                       "---\nmilestone: v1.11\n---\n")
+
+        repo = root / "repo"
+        fixture_git_repo(repo)
+        tarball = root / tarball_name("0.1.0")
+        tarball.write_bytes(b"artifact bytes\n")
+        manifest = root / "release-manifest.txt"
+        commit = git_output(repo, ["rev-parse", "HEAD"]).strip()
+        write_manifest(manifest, tarball, "0.1.0", "v1.11", commit, "1700000000")
+        verify_manifest(manifest, tarball, repo)
+        require(manifest_field(manifest, "sha256")
+                == hashlib.sha256(b"artifact bytes\n").hexdigest(),
+                "self_test_manifest_field")
+
+        tampered = root / "tampered" / tarball_name("0.1.0")
+        tampered.parent.mkdir()
+        tampered.write_bytes(b"tampered\n")
+        expect_failure("manifest_digest_mismatch", verify_manifest, manifest,
+                       tampered, repo)
+
+        wrong_commit = root / "wrong-commit.txt"
+        write_manifest(wrong_commit, tarball, "0.1.0", "v1.11", "deadbeef",
+                       "1700000000")
+        expect_failure("manifest_commit_mismatch", verify_manifest, wrong_commit,
+                       tarball, repo)
+
+        dirty = repo / "dirty.txt"
+        dirty.write_text("dirty\n", encoding="utf-8")
+        expect_failure("manifest_tree_dirty", verify_manifest, manifest, tarball,
+                       repo)
+        dirty.unlink()
+
+        missing_key = root / "missing-key.txt"
+        missing_key.write_text(
+            "".join(line + "\n" for line in manifest.read_text(encoding="utf-8").splitlines()
+                    if not line.startswith("commit=")), encoding="utf-8")
+        expect_failure("manifest_key_missing:commit", verify_manifest, missing_key,
+                       tarball, repo)
+
+        expect_failure("manifest_missing", verify_manifest, root / "absent.txt",
+                       tarball, repo)
+
+        wrong_version = root / "wrong-version.txt"
+        write_manifest(wrong_version, tarball, "9.9.9", "v1.11", commit,
+                       "1700000000")
+        expect_failure("manifest_tarball_mismatch", verify_manifest, wrong_version,
+                       tarball, repo)
+
+        expect_failure("manifest_source_epoch_invalid", write_manifest,
+                       root / "bad-epoch.txt", tarball, "0.1.0", "v1.11", commit,
+                       "0")
+        bad_epoch_manifest = root / "bad-epoch-verify.txt"
+        bad_epoch_manifest.write_text(
+            manifest.read_text(encoding="utf-8").replace(
+                "source_epoch=1700000000", "source_epoch=0"), encoding="utf-8")
+        expect_failure("manifest_source_epoch_invalid", verify_manifest,
+                       bad_epoch_manifest, tarball, repo)
+
+        debt_out = root / "accepted-debt.txt"
+        write_debt(debt_out, decide(accepted))
+        require(debt_out.read_text(encoding="utf-8")
+                == "## Accepted tech debt\n- Info: a harmless note.\n",
+                "self_test_debt_output")
+        write_debt(debt_out, decide(audit_document("passed")))
+        require(debt_out.read_text(encoding="utf-8") == "",
+                "self_test_debt_empty")
+    print("release_gate: self-test PASS")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(allow_abbrev=False, description=__doc__)
+    parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--audit", type=Path)
+    parser.add_argument("--debt-out", type=Path)
+    parser.add_argument("--write-manifest", type=Path, metavar="PATH")
+    parser.add_argument("--tarball", type=Path)
+    parser.add_argument("--version")
+    parser.add_argument("--milestone")
+    parser.add_argument("--commit")
+    parser.add_argument("--source-epoch")
+    parser.add_argument("--verify-manifest", type=Path, metavar="PATH")
+    parser.add_argument("--repo", type=Path, default=ROOT)
+    parser.add_argument("--manifest-field", nargs=2, metavar=("PATH", "KEY"))
+    args = parser.parse_args(argv)
+    if args.self_test:
+        self_test()
+        return 0
+    try:
+        checks = []
+        if args.audit is not None:
+            text = Path(args.audit).read_text(encoding="utf-8")
+            items = decide(text)
+            if args.debt_out is not None:
+                write_debt(args.debt_out, items)
+            checks.append("audit")
+        if args.write_manifest is not None:
+            require(args.tarball is not None, "tarball_required")
+            require(args.version is not None, "version_required")
+            require(args.milestone is not None, "milestone_required")
+            require(args.commit is not None, "commit_required")
+            require(args.source_epoch is not None, "source_epoch_required")
+            write_manifest(args.write_manifest, args.tarball, args.version,
+                           args.milestone, args.commit, args.source_epoch)
+            checks.append("write-manifest")
+        if args.verify_manifest is not None:
+            require(args.tarball is not None, "tarball_required")
+            verify_manifest(args.verify_manifest, args.tarball, args.repo)
+            checks.append("verify-manifest")
+        if args.manifest_field is not None:
+            path, key = args.manifest_field
+            print(manifest_field(path, key))
+            checks.append("manifest-field")
+        require(checks, "no_checks")
+        print("release_gate: PASS (%s)" % ", ".join(checks))
+        return 0
+    except (ValueError, OSError, UnicodeError) as error:
+        print("release_gate: " + str(error), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
