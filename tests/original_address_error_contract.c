@@ -14,6 +14,7 @@
 #endif
 #include "virtuasaturn/core.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -251,6 +252,7 @@ int main(int argc, char **argv)
     size = (size_t)st.st_size;
     for (size_t n = 0U; n < size;) {
         const ssize_t count = read(fd, image + n, size - n);
+        if (count < 0 && errno == EINTR) continue;
         if (count <= 0) {
             failure = "image_read";
             goto done;
@@ -259,7 +261,13 @@ int main(int argc, char **argv)
     }
     {
         uint8_t extra;
-        if (read(fd, &extra, 1) != 0) {
+        ssize_t count;
+        for (;;) {
+            count = read(fd, &extra, 1);
+            if (count < 0 && errno == EINTR) continue;
+            break;
+        }
+        if (count != 0) {
             failure = "image_changed";
             goto done;
         }
