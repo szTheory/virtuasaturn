@@ -47,6 +47,11 @@ RULE = "r8=(r5<<3)|(r5>>2); g8=(g5<<3)|(g5>>2); b8=(b5<<3)|(b5>>2)"
 PROFILE9_TICK = 401408
 PROFILE9_FRAME_ID = 1
 PROFILE9_PPM_SHA256 = "8164fb9791615f8961dc7efaa3edac7b1e1179626a41fcb2ad560306f7d72db5"
+# Profile 10 on the original address-error guest: the post-recovery tile frame
+# pinned from the first successful recovery run, tied back to the fixture's
+# expected.json frame marker by the independent RGB555 inversion.
+PROFILE10_PPM_SHA256 = "c583bd5243d6b0457d984bb690b790c369c102b57b9367e2e57f1c5029edc995"
+RECOVERY_RGB555_SHA256 = "a86ec569c1f0a83ad0e5961bc6e3a3da5068765d59d4c1e51dcc30f7d3fb39e1"
 CONTROL_CAPTURE_SHA256 = "3a899c3f5e41749eeaf7e3a75df9684374f9da31f2b45350533188df30831cfa"
 
 
@@ -241,10 +246,13 @@ def run_all(args):
         # Admission is the explicit set {5,6,7,9,10}; profile 8 stays refused.
         run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
                            "--profile", "8", "--out", str(temporary / "profile8.ppm")])
-        # Profile 10 (Phase 53) inherits profile 9's first frame.
+        # Profile 10 (Phase 53) renders the original address-error guest's
+        # post-recovery frame. The digest is pinned from the first successful
+        # recovery run and the independent inversion ties the PPM back to the
+        # fixture's pinned RGB555 frame marker.
         profile10_ppm = temporary / "profile10.ppm"
         profile10_sidecar = Path(str(profile10_ppm) + ".json")
-        profile10_record = run_record([args.runner, "--frame", str(args.command_fixture),
+        profile10_record = run_record([args.runner, "--frame", str(args.address_error_fixture),
                                        "--profile", "10", "--ticks", "1048576",
                                        "--out", str(profile10_ppm)])
         require(profile10_record["status"] == "pass" and
@@ -259,12 +267,14 @@ def run_all(args):
         require(profile10_record["out"] == str(profile10_ppm) and
                 profile10_record["sidecar"] == str(profile10_sidecar), "profile10_paths")
         profile10_data = validate_ppm(profile10_ppm)
-        require(hashlib.sha256(profile10_data).hexdigest() == PROFILE9_PPM_SHA256,
+        require(hashlib.sha256(profile10_data).hexdigest() == PROFILE10_PPM_SHA256,
                 "profile10_ppm")
         profile10_sidecar_record = validate_sidecar(profile10_sidecar, expected_profile=10)
         require(profile10_sidecar_record["tick"] == profile10_record["tick"] and
                 profile10_sidecar_record["frame_id"] == profile10_record["frame_id"],
                 "profile10_sidecar")
+        require(hashlib.sha256(rgb555_from_ppm(profile10_data)).hexdigest() ==
+                RECOVERY_RGB555_SHA256, "profile10_oracle")
         # Profile 10 is graphics-only: the summary is the non-audio shape.
         require("frames" not in profile10_record and "wav_bytes" not in profile10_record,
                 "profile10_non_audio")
@@ -408,6 +418,7 @@ def main():
     parser.add_argument("--fixture", type=Path, required=True)
     parser.add_argument("--audio-fixture", type=Path, required=True)
     parser.add_argument("--command-fixture", type=Path, required=True)
+    parser.add_argument("--address-error-fixture", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True)
     args = parser.parse_args()
     try:

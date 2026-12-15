@@ -1009,7 +1009,7 @@ if(BUILD_TESTING)
     # the regenerated fixture live under one build directory; the builder assembles
     # the guest twice, runs the contract and publishes build-evidence.json. No
     # committed binary. The fixture is a build dependency of virtuasaturn-headless
-    # so a clean default build produces it; CTest registration follows in Plan 53-03.
+    # so a clean default build produces it before the Plan 53-03 CTest registrations.
     add_executable(original_address_error_contract tests/original_address_error_contract.c)
     target_link_libraries(original_address_error_contract PRIVATE virtuasaturn)
     set(ORIGINAL_ADDRESS_ERROR_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/original-address-error")
@@ -1035,9 +1035,9 @@ if(BUILD_TESTING)
     add_dependencies(original_address_error_fixture original_address_error_contract)
     add_dependencies(virtuasaturn-headless original_address_error_fixture)
 
-    # Phase 53 address-error oracle self-check. No CTest registration here; Plan
-    # 53-03 owns the registrations and count literals. The target depends on the
-    # fixture and contract so both are built before the independent oracle runs.
+    # Phase 53 address-error oracle self-check. The target depends on the fixture
+    # and contract so both are built before the independent oracle runs; the
+    # registered CTest below (Plan 53-03) uses the same arguments.
     add_custom_target(original_address_error_oracle
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/address_error_oracle_self_check.py"
             --oracle "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-address-error/oracle.py"
@@ -1050,6 +1050,50 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-address-error/oracle.py"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-address-error/expected-vectors.json"
         VERBATIM)
+
+    # Phase 53 registered original profile-10 address-error guest proof (Plan
+    # 53-03): the bounded public runner validates admission, the three recovered
+    # faults, the sentinels and the post-recovery frame. TIMEOUT 30 matches the
+    # Phase 48 guest proof.
+    add_test(NAME address_error_guest_proof COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/original_address_error_runner.py"
+        --runner $<TARGET_FILE:original_address_error_contract>
+        --fixture "${ORIGINAL_ADDRESS_ERROR_FIXTURE_DIR}/program.bin"
+        --manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-address-error/manifest.json"
+        --admission "${ORIGINAL_ADDRESS_ERROR_FIXTURE_DIR}/build-evidence.json"
+        --capture-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/original-address-error")
+    set_tests_properties(address_error_guest_proof PROPERTIES TIMEOUT 30)
+
+    # Phase 53 registered address-error oracle self-check (Plan 53-03): the
+    # independent manual-derived oracle recomputes every scene, the committed
+    # vectors and the frame marker, then applies seven rule mutations and the
+    # stale-vector control. TIMEOUT 30 matches the Phase 48 oracle.
+    add_test(NAME address_error_oracle_self_check COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/address_error_oracle_self_check.py"
+        --oracle "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-address-error/oracle.py"
+        --vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-address-error/expected-vectors.json"
+        --runner $<TARGET_FILE:original_address_error_contract>
+        --fixture "${ORIGINAL_ADDRESS_ERROR_FIXTURE_DIR}/program.bin"
+        --capture-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/original-address-error-oracle")
+    set_tests_properties(address_error_oracle_self_check PROPERTIES TIMEOUT 30)
+
+    # Phase 53 registered address-error copy-tree mutation harness (Plan 53-03):
+    # the command profile contract links the library sources, so the harness
+    # copies the contract, the six sources, the private headers and include/ into
+    # a scratch tree, applies one literal per named address-error rule, and
+    # requires the owning TAP case to fail. TIMEOUT 65 s is 3x the measured
+    # slowest full ladder; no existing bound changes.
+    set(VS_ADDRESS_ERROR_MUTANT_SANITIZER_ARGUMENT "")
+    if(VS_ENABLE_SANITIZERS)
+        set(VS_ADDRESS_ERROR_MUTANT_SANITIZER_ARGUMENT --sanitize)
+    endif()
+    add_test(NAME address_error_mutant_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/address_error_mutant_contract.py"
+        --work-dir ${CMAKE_CURRENT_BINARY_DIR}
+        --compiler /usr/bin/cc
+        ${VS_ADDRESS_ERROR_MUTANT_SANITIZER_ARGUMENT})
+    set_tests_properties(address_error_mutant_contract PROPERTIES TIMEOUT 65
+        RESOURCE_LOCK vs_build_tree)
 
     # Copy-tree tile mutation harness (QUAL-02, Phase 31): tile_plane_contract.c links the library
     # sources, so the harness copies the contract and the six sources into a scratch tree, patches the
@@ -1164,6 +1208,7 @@ if(BUILD_TESTING)
         --fixture fixtures/original-tile-game/program.bin
         --audio-fixture fixtures/audio-four-cell-game/program.bin
         --command-fixture fixtures/original-command-game/program.bin
+        --address-error-fixture fixtures/original-address-error/program.bin
         --work-dir .)
     set_tests_properties(headless_frame_artifact PROPERTIES TIMEOUT 30
         RESOURCE_LOCK vs_build_tree)
