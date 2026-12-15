@@ -2852,3 +2852,49 @@ smoke, not the canonical headless selection.
 - **Unobserved boundary.** Native/AppKit behavior, Saturn hardware timing,
   retail/firmware/disc boot, and other hosts and host loads are not observed.
   No claim is made for any of them, and the evidence above is non-canonical.
+
+## Phase 52 address-error contract delta
+
+Phase 52 pins the SH-2 address-error contract in
+[address-error-contract.md](address-error-contract.md) and appends profile 10 as an
+identity-only profile built on profile 9. No fault routing is implemented; Phase 53
+routes vector 9. Profiles 1-9 keep their recorded digests and terminal-fault behavior,
+and the canonical sanitizer selection composition is unchanged because this phase adds
+no canonical test (the headless count stays 65).
+
+- **Contract gate.** `tests/qualification_evidence_contract.py`'s
+  `test_address_error_contract` pins the record's `[S]`/`[P]`/`[U]` labels and its
+  facts, including the vector 9 address `VBR+0x24` and the vector 10 address
+  `VBR+0x28`, the SP-4/SP-8 SR-then-PC frame, the delay-slot rule, the
+  address-error-only SR policy and the unobserved rows. `docs/api-contract.md`
+  cross-references the record without losing its pinned phrases.
+- **Profile-10 identity.** Profile 10 resolves as
+  `direct-load-sh2-address-error-provisional` through the public header, core and C
+  test, inherits profile 9 through the tile/indexed/command predicates, and is still
+  refused by the exact-8 sprite and exact-9 command queries with caller storage
+  preserved. Every unknown-id test literal moved from 10 to 11 (in
+  `tests/profile6_contract.c` `p6_unknown_ids` and
+  `tests/command_profile_contract.c` `check_query_contract`); literal 99 stays.
+- **Preservation anchors.** The profiles 1-7 preservation digest stays `0x13d34bad`
+  and the terminal-fault tests stay green.
+- **Headless gate.** `./scripts/check.sh --headless` passed 65 of 65 tests (configure
+  **0.79 s**, build **3.58 s**, CTest **107.43 s** of the 300 s headless deadline).
+  This phase registers no new canonical test. The 300 s headless deadline, the 58 s
+  canonical deadline and every per-test CTest timeout are unchanged.
+- **Installed budget.** The installed inventory is measured read-only
+  (`--inventory-only`, no child, no install) on `build/headless`. It reports the
+  measured copy-set actual of the **262,144 B** cap, against the unchanged
+  **40,000 B** guard. The copy-set actual is unchanged from the **221,370 B**
+  baseline (delta **0 B**) because no `COPY_MANIFEST` file changed; `src/core.c`,
+  `include/virtuasaturn/core.h` and the C tests are outside the copy set. The
+  262,144 B cap and the 40,000 B guard are unchanged and are not raised.
+
+Actual: 221,370 B
+Free: 40,774 B
+Guard slack: 774 B
+
+- **Unobserved boundary.** Native/AppKit behavior, Saturn hardware timing, DMA
+  address-error delivery at vector 10, SH7095 versus SH7604 differences, the
+  slot rule after a not-taken BF/S or BT/S, retail/firmware/disc boot, and other
+  hosts and host loads are not observed. No claim is made for any of them, and the
+  evidence above is non-canonical.
