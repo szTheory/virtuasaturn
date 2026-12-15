@@ -507,6 +507,8 @@ def main():
                "tests/original_indexed_game_runner.py","tests/indexed_oracle_self_check.py",
                "tests/original_command_game_runner.py","tests/command_oracle_self_check.py",
                "tests/command_mutant_contract.py",
+               "tests/original_address_error_runner.py","tests/address_error_oracle_self_check.py",
+               "tests/address_error_mutant_contract.py","tests/headless_frame_record.py",
                "tests/kernels/profile6_interrupt.c",
                "tests/kernel_runner.c","tests/profile6_contract.c","tests/profile6_runner_contract.py",
                "src/sh2_run.c","tests/cpu_classify_sweep.c",
@@ -517,7 +519,8 @@ def main():
                "tests/kernels/expected-vectors.json","tests/kernels/host_main.c","tests/kernels/kernel.h",
                "tests/kernels/multiply_divide.c","tests/kernels/narrow_memory.c",
                "tests/kernels/noncontrol_results.c","tests/kernels/probe/ub_probe.c",
-               "tests/kernels/provenance.json","tests/kernels/shifts_rotates.c","docs/tile-profile.md"]
+               "tests/kernels/provenance.json","tests/kernels/shifts_rotates.c","docs/tile-profile.md",
+               "docs/address-error-contract.md"]
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests").glob("*.c"))
         files+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/"tests/fixtures").glob("*/*") if p.is_file())
         report["identities"]={name:sha(ROOT/name) for name in files}

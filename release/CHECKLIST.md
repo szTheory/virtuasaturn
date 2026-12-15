@@ -63,6 +63,7 @@ Change all of these together, then re-run the gate:
 - `VERSION` and `MILESTONE` in `scripts/release.sh` (for example `0.1.0` and `v1.11`)
 - `display_version` in `virtuasaturn_libretro.info`
 - `library_version` in `src/libretro.c`
+- `library_version` in `tests/libretro_smoke.c` (the smoke test's hardcoded assertion)
 - `INSTALL.md`, `README.md` and `docs/libretro-core.md` (the version string and tarball name)
 - the annotated tag (`git tag -a vX.Y.Z`)
 - the release notes (`docs/release-notes-vX.Y.Z.md`; the verifier derives this name from `--version`)

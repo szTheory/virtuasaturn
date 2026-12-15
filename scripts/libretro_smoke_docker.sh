@@ -9,6 +9,10 @@
 # Usage: scripts/libretro_smoke_docker.sh --image <tag> [--build]
 #            [--fixture <6|7|8> <host-path>]... [--demo9 <host-path>]
 set -eu
+# Disable pathname expansion: the intentional unquoted $mounts/$extra
+# expansions must word-split without glob-expanding a fixture or demo path
+# that contains * ? or [ into unrelated filenames.
+set -f
 
 # Resolve the repository root from this script's own location so --build works
 # from any working directory: the Dockerfile and build context belong to the
