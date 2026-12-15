@@ -2415,15 +2415,15 @@ model, and a bounded fault stage/event ring. All evidence is headless and non-ca
 ## Phase 33 visible frame artifact delta
 
 The v1.7 visible frame artifact is a build-tree headless observation. A developer
-runs `virtuasaturn-headless --frame IMAGE --profile 5|6|7|9 --ticks N --out PPM` to
+runs `virtuasaturn-headless --frame IMAGE --profile 5|6|7|9|10 --ticks N --out PPM` to
 write a 215,055-byte PPM P6 (the 15-byte `P6\n320 224\n255\n` header plus a
 215,040-byte RGB24 payload) with a sidecar of at most 4,096 bytes. The sidecar
 records `stride` as the source RGB555 row stride (640) and `ppm_row_bytes` as the
 tightly packed P6 row (960 = width*3). An optional
 `--wav WAV --profile 5` path writes S16 stereo at the existing 44,100 Hz host
 label with the PCM data bounded at 65,536 bytes. The `--frame` CLI parser at
-`src/headless.c:1517` now accepts 5, 6, 7 or 9, and the usage strings at
-`src/headless.c:1163` and `src/headless.c:1957` name `5|6|7|9`; profile 8 remains unadmitted.
+`src/headless.c:1517` now accepts 5, 6, 7, 9 or 10, and the usage strings at
+`src/headless.c:1163` and `src/headless.c:1957` name `5|6|7|9|10`; profile 8 remains unadmitted.
 All evidence is headless and non-canonical.
 
 - Headless count: 57. `headless_frame_artifact` runs the CLI PPM path, the
@@ -2901,3 +2901,58 @@ Guard slack: 774 B
   slot rule after a not-taken BF/S or BT/S, retail/firmware/disc boot, and other
   hosts and host loads are not observed. No claim is made for any of them, and the
   evidence above is non-canonical.
+
+## Phase 53 address-error delivery delta
+
+Phase 53 implements the recoverable address-error routing the Phase 52 contract
+pinned. Profile 10 delivers the SH-2 address-error vector 9 at `VBR+0x24` for
+the four data and fetch alignment and range kinds; profiles 1-9 keep their typed
+terminal fault, and vector 10 (DMA address error) stays recorded and unrouted.
+Profile 10 is admitted to `--frame`; the libretro selector stays profiles 5-9 and
+no shipped limit changes.
+
+- **Routing.** `vs_core_address_error_routing` opens only for
+  `VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR` (profile 10). The four `src/sh2.c`
+  fault sites divert to `sh2_try_address_error`, which enters `VBR+0x24`, applies
+  the address-error `S=1`/`T=0` transform only after a successful entry, and
+  returns without recording a second fault when delivery is refused.
+  Device-specific data kinds stay terminal.
+- **Contract rules.** The faulting access never commits; a data fault saves the
+  faulting instruction address, a fetch fault saves the faulting fetch address,
+  and a fault in a delay slot saves the latched branch target; the frame stores
+  SR at `SP-4` and PC at `SP-8` with SR-then-PC write order; `RTE` restores the
+  saved PC so a fixing handler retries the instruction.
+- **Proof.** An original profile-10 guest at
+  `tests/fixtures/original-address-error/` recovers from data alignment, data
+  range and fetch faults and renders a post-recovery tile frame; an independent
+  manual-derived Python oracle pins the vector, saved PC, stack order and
+  delay-slot target; and a six-mutant ladder kills each named rule on its owning
+  TAP case. `address_error_guest_proof`, `address_error_oracle_self_check` and
+  `address_error_mutant_contract` are registered CTests.
+- **Preservation anchors.** The profiles 1-7 preservation digest stays
+  `0x13d34bad`; profiles 1-9 keep their terminal-fault behavior; the vector-10
+  offset literal `0x28` does not appear in `src/sh2.c`, so vector 10 stays
+  unrouted. The preservation gate baseline is `[HEAD=0 EXPECT==0]`:
+  `grep -v '^#' src/sh2.c | grep -c '0x28'` is 0 at HEAD, and changing the
+  helper's `UINT32_C(0x24)` to `UINT32_C(0x28)` makes the count 1 and turns the
+  gate red.
+- **Headless gate.** `./scripts/check.sh --headless` passed the 68 tests of the
+  headless selection (measured in Task 2) within the unchanged 300 s headless
+  deadline. The 58 s canonical deadline and every per-test CTest timeout are
+  unchanged.
+- **Installed budget.** The installed inventory is measured read-only
+  (`--inventory-only`, no child, no install) on `build/headless` and
+  `build/headless-sanitize`; both report the measured copy-set actual against
+  the unchanged **262,144 B** cap and **40,000 B** guard (measured in Task 2).
+  The expected delta is **0 B** from the **221,370 B** baseline because
+  `COPY_MANIFEST` is a fixed allow-list and the new sources, tests and fixtures
+  are outside it.
+- **Canonical sanitizer composition.** The canonical sanitizer composition is
+  measured in Task 2 through the project's recorded canonical route; where that
+  route is unavailable it is recorded as unobserved rather than raised. No cap,
+  guard or deadline is raised.
+- **Unobserved boundary.** Native/AppKit behavior, Saturn hardware timing, DMA
+  address-error delivery at vector 10, SH7095 versus SH7604 differences, the
+  slot rule after a not-taken BF/S or BT/S, retail/firmware/disc boot, and other
+  hosts and host loads are not observed. No claim is made for any of them, and
+  the evidence above is non-canonical.

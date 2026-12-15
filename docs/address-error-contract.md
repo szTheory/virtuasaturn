@@ -94,8 +94,8 @@ project accounting unit, not an SH-2 cycle or Saturn timing claim.
 Profile 10 is an append-only identity built on profile 9 and inherits profile 9
 through the shared predicates. The exact-equality sprite query stays profile 8
 and the exact-equality command query stays profile 9; both refuse profile 10.
-Profile 10 is not admitted to `--frame` or the libretro selector. Recoverable
-address-error routing is not implemented in Phase 52; Phase 53 routes vector 9
-to `VBR+0x24`. Profiles 1-7 keep their recorded preservation digest; profiles
-8-9 keep their exact-field contract assertions; all of profiles 1-9 keep their
-terminal-fault behavior.
+Profile 10 is admitted to `--frame` and routes vector 9 to `VBR+0x24`; the
+libretro selector stays profiles 5-9. Vector 10 (DMA address error) stays
+recorded and unrouted. Profiles 1-7 keep their recorded preservation digest;
+profiles 8-9 keep their exact-field contract assertions; all of profiles 1-9
+keep their terminal-fault behavior, as Phase 53 implements.

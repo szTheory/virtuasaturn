@@ -1823,8 +1823,8 @@ class ContractTruthUp(unittest.TestCase):
 
         qualification = self._normalized("docs/qualification.md")
         with self.subTest(document="docs/qualification.md"):
-            self.assertIn("--profile 5|6|7|9", qualification,
-                          "qualification --frame profile list is not 5|6|7|9")
+            self.assertIn("--profile 5|6|7|9|10", qualification,
+                          "qualification --frame profile list is not 5|6|7|9|10")
             self.assertNotIn("--profile 5|6|7 ", qualification,
                              "qualification still names the pre-profile-9 5|6|7 list")
             self.assertNotIn("--profile 6|7", qualification,
@@ -1896,6 +1896,32 @@ class ContractTruthUp(unittest.TestCase):
         with self.subTest(document="docs/api-contract.md"):
             self.assertIn("address-error-contract.md", api_contract,
                           "api-contract no longer cross-references the address-error contract")
+
+    def test_phase_53_delta(self):
+        """EXC-02: the Phase 53 delivery delta and its measured budgets are pinned."""
+        qualification = self._normalized("docs/qualification.md")
+        with self.subTest(document="docs/qualification.md", phrase="delta heading"):
+            self.assertIn("## phase 53 address-error delivery delta", qualification,
+                          "qualification lost the Phase 53 address-error delivery delta heading")
+        with self.subTest(phrase="profile-10 delivery"):
+            self.assertIn("profile 10 delivers the sh-2 address-error vector 9 at `vbr+0x24`",
+                          qualification,
+                          "qualification lost the profile-10 vector-9 delivery statement")
+        with self.subTest(phrase="vector 10 unrouted"):
+            self.assertIn("vector 10 (dma address error) stays recorded and unrouted",
+                          qualification,
+                          "qualification lost the unrouted vector-10 statement")
+        with self.subTest(phrase="profiles 1-9 terminal"):
+            self.assertIn("profiles 1-9 keep their terminal-fault behavior", qualification,
+                          "qualification lost the profiles 1-9 terminal-fault statement")
+        with self.subTest(phrase="68-test count"):
+            self.assertIn("68 tests", qualification,
+                          "qualification no longer names the 68-test headless gate")
+        with self.subTest(phrase="canonical sanitizer composition"):
+            self.assertIn("canonical sanitizer composition", qualification,
+                          "qualification lost the canonical sanitizer composition record")
+            self.assertTrue(re.search(r"\b\d+\.\d+\s*s\b", qualification) or "unobserved" in qualification,
+                            "the canonical sanitizer composition is neither measured nor unobserved")
 
     def test_same_cycle_ordering_doc(self):
         qualification = self._normalized("docs/qualification.md")
