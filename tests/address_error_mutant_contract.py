@@ -11,11 +11,11 @@ copied sources under -Werror, runs the contract, and requires the owning TAP
 case to fail. The unpatched copy must pass first. A mutant that fails to compile,
 or a child that times out, is a ladder failure, never a pass.
 
-The six named rules are the Phase 53 contract rows: the vector-9 address
+The seven named rules are the Phase 53 contract rows: the vector-9 address
 (VBR+0x24), the non-slot data saved PC, the SR-then-PC stack order, the
-delay-slot latched target, the failing-access refusal on the word-load path and
-the shared-entry SR policy. Every row changes behavior on the owning case's
-actual execution path.
+delay-slot latched target at both the data and the fetch sites, the
+failing-access refusal on the word-load path and the shared-entry SR policy.
+Every row changes behavior on the owning case's actual execution path.
 """
 
 from __future__ import annotations
@@ -59,8 +59,10 @@ COPY_HEADERS = (
 # One row per named Phase 53 address-error rule. Each row changes exactly one
 # literal with an exact occurrence count, and the owning TAP case must fail. The
 # saved-PC text is shared by both data sites (alignment and range), so rows 2 and
-# 4 record two occurrences; the fetch sites use `..., pc, 0, 0U` and are not
-# touched. A mutant that fails to compile or times out is a ladder failure.
+# 4 record two occurrences. The fetch-in-delay-slot row anchors on the fetch16
+# guard so it targets only the reachable fetch site (a delay-slot PC is always
+# even, so the fetch-alignment site cannot be the one under test). A mutant that
+# fails to compile or times out is a ladder failure.
 MUTANTS = (
     # Vector 9 is VBR+4*9 = VBR+0x24. Reading VBR+0x20 enters vector 8, so the
     # handler is never installed where the guest put it.
@@ -128,6 +130,24 @@ MUTANTS = (
         "cpu->pc = handler; cpu->sr = (cpu->sr | VS_SH2_SR_S) & ~VS_SH2_SR_T;",
         1,
         "shared_entry_sr_unchanged",
+    ),
+    # A fetch fault in a delay slot saves the latched branch target, not the slot
+    # fetch address. The fetch-range site is the reachable one (a delay-slot PC is
+    # always even, so the fetch-alignment site cannot be the one under test); the
+    # anchor includes the fetch16 guard so it stays unique now that the
+    # fetch-alignment site mirrors the ternary. The owning case's fetch-half
+    # stacked-PC assertion fails.
+    (
+        "fetch_delay_slot_target",
+        "src/sh2.c",
+        "    if (!vs_core_fetch16(instance, pc, &opcode)) {\n"
+        "        if (sh2_try_address_error(instance, cpu, in_delay_slot ? latched_target : pc, pc,\n"
+        "                                  UINT16_C(0), UINT32_C(0))) return;",
+        "    if (!vs_core_fetch16(instance, pc, &opcode)) {\n"
+        "        if (sh2_try_address_error(instance, cpu, pc, pc,\n"
+        "                                  UINT16_C(0), UINT32_C(0))) return;",
+        1,
+        "address_error_delay_slot_target",
     ),
 )
 
@@ -313,9 +333,9 @@ def main() -> int:
                 if not owning_case_failed(stdout, stderr, owning):
                     raise ContractFailure(name + ":wrong_assertion")
 
-        if len(MUTANTS) != 6:
+        if len(MUTANTS) != 7:
             raise ContractFailure("mutant_count")
-        print("address_error_mutant_contract: PASS baseline, 6 mutants and compile-failure control")
+        print("address_error_mutant_contract: PASS baseline, 7 mutants and compile-failure control")
         return 0
     except (ContractFailure, OSError, UnicodeError, ValueError) as error:
         code = str(error) if isinstance(error, ContractFailure) else type(error).__name__
