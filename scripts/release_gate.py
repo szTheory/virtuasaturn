@@ -72,9 +72,17 @@ def extract_frontmatter(text):
 
 
 def split_top_level(lines):
-    """Split frontmatter into column-0 scalars and indented section bodies."""
+    """Split frontmatter into column-0 scalars and indented section bodies.
+
+    Fail closed on a repeated top-level key. A duplicate `status:`, `gaps:`,
+    `scores:` or `tech_debt:` would otherwise let the later value mask the
+    earlier one (last-wins), so an audit that declares a gap or a partial score
+    could be accepted. A scalar and a same-name section (for example `gaps: {}`
+    followed by a non-empty `gaps:` block) are also a duplicate key.
+    """
     scalars = {}
     sections = {}
+    seen = set()
     current = None
     for raw in lines:
         if not raw.strip():
@@ -84,13 +92,15 @@ def split_top_level(lines):
             match = re.match(r"^([A-Za-z0-9_]+):(.*)$", raw)
             require(match is not None, "audit_parse_error")
             key = match.group(1)
+            require(key not in seen, "audit_parse_error")
+            seen.add(key)
             rest = match.group(2).strip()
             if rest:
                 scalars[key] = rest
                 current = None
             else:
                 current = key
-                sections.setdefault(key, [])
+                sections[key] = []
         else:
             require(current is not None, "audit_parse_error")
             sections[current].append(raw)
@@ -98,14 +108,25 @@ def split_top_level(lines):
 
 
 def section_values(lines):
-    """The `key: value` pairs at exactly two-space indent in a section."""
+    """The `key: value` pairs at exactly two-space indent in a section.
+
+    Fail closed on every other shape. A duplicate key is an `audit_parse_error`
+    (last-wins would mask an incomplete score or a non-empty gap list), and a
+    nested line under a key (ordinary YAML block-sequence style such as
+    `requirements:` followed by `- REL-01`) is refused rather than recorded as
+    an empty value.
+    """
     values = {}
     if lines is None:
         return values
     for raw in lines:
+        if not raw.strip():
+            continue
         match = re.match(r"^  ([A-Za-z0-9_]+):\s*(.*)$", raw)
-        if match:
-            values[match.group(1)] = match.group(2).strip()
+        require(match is not None, "audit_parse_error")
+        key = match.group(1)
+        require(key not in values, "audit_parse_error")
+        values[key] = match.group(2).strip()
     return values
 
 
@@ -125,6 +146,9 @@ def parse_scores(lines):
 def parse_gaps(scalar, lines):
     """Require the three gap lists to be empty; `gaps: {}` means all empty."""
     if scalar is not None and scalar.strip() == "{}":
+        # `gaps: {}` is only valid as the whole section; a same-name section is
+        # already refused as a duplicate top-level key, but keep the guard.
+        require(not lines, "audit_parse_error")
         return
     values = section_values(lines)
     for key in GAP_KEYS:
@@ -462,6 +486,35 @@ def self_test():
         for key in GAP_KEYS:
             expect_failure("audit_gap_nonempty:" + key, decide,
                            audit_document("tech_debt", gaps_block={key: "[REL-01]"}))
+        # CR-01: fail closed on every shape the parser does not fully understand.
+        scores_block = (
+            "scores:\n"
+            "  requirements: 6/6\n  phases: 6/6\n  integration: 6/6\n  flows: 6/6\n")
+        block_gaps = (
+            "---\nmilestone: v1.11\nstatus: tech_debt\n" + scores_block +
+            "gaps:\n  requirements:\n    - REL-01\n"
+            "  integration: []\n  flows: []\n---\n")
+        expect_failure("audit_parse_error", decide, block_gaps)
+        duplicate_gap = (
+            "---\nmilestone: v1.11\nstatus: tech_debt\n" + scores_block +
+            "gaps:\n  requirements: [REL-01]\n  requirements: []\n"
+            "  integration: []\n  flows: []\n---\n")
+        expect_failure("audit_parse_error", decide, duplicate_gap)
+        duplicate_score = (
+            "---\nmilestone: v1.11\nstatus: tech_debt\n"
+            "scores:\n  requirements: 1/9\n  requirements: 6/6\n"
+            "  phases: 6/6\n  integration: 6/6\n  flows: 6/6\n"
+            "gaps: {}\n---\n")
+        expect_failure("audit_parse_error", decide, duplicate_score)
+        scalar_and_section = (
+            "---\nmilestone: v1.11\nstatus: tech_debt\n" + scores_block +
+            "gaps: {}\ngaps:\n  requirements: [REL-01]\n"
+            "  integration: []\n  flows: []\n---\n")
+        expect_failure("audit_parse_error", decide, scalar_and_section)
+        duplicate_status = (
+            "---\nmilestone: v1.11\nstatus: passed\nstatus: tech_debt\n" +
+            scores_block + "gaps: {}\n---\n")
+        expect_failure("audit_parse_error", decide, duplicate_status)
         expect_failure("audit_score_incomplete:integration", decide,
                        audit_document("tech_debt", scores={"integration": "10/12"}))
         for item in ("W2: something", "WR-03: something", "critical: something",
