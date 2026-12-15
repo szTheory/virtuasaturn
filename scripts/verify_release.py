@@ -686,7 +686,7 @@ def main(argv=None):
         if args.version is not None:
             if contents is not None:
                 check_tarball_name(args.tarball, args.version)
-                check_version(contents, args.version, ROOT)
+                check_version(contents, args.version, args.docs_root)
                 checks.append("version")
             elif not args.docs_only:
                 require(False, "tarball_required")

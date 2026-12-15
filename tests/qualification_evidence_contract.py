@@ -2232,6 +2232,24 @@ class ReleaseGateContract(unittest.TestCase):
         self.assertFalse(has_guard(mutated),
                          "negative control: removing the tarball guard was not detected")
 
+    def test_version_check_uses_docs_root(self):
+        """IN-02: `--docs-root` scopes the version check, not just the docs."""
+        source = (installed.ROOT / "scripts" / "verify_release.py").read_text(
+            encoding="utf-8")
+        call = "check_version(contents, args.version, args.docs_root)"
+
+        def uses_docs_root(text):
+            lines, start, end = python_function_bounds(text, "main")
+            return any(call in line for line in lines[start:end])
+
+        self.assertTrue(uses_docs_root(source),
+                        "main checks the version against the repository root")
+        mutated = source.replace(call, "check_version(contents, args.version, ROOT)")
+        self.assertNotEqual(source, mutated)
+        self.assertFalse(uses_docs_root(mutated),
+                         "negative control: a repo-rooted version check was not "
+                         "detected")
+
     def test_main_ties_notes_digest_to_tarball(self):
         """46 IN-04: the notes digest is compared to the tarball bytes."""
         source = (installed.ROOT / "scripts" / "verify_release.py").read_text(
