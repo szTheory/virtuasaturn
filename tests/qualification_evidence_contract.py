@@ -2255,6 +2255,9 @@ class ReleaseGateContract(unittest.TestCase):
             "run_publish", "--json assets --jq '.assets[].name'")
         self.assert_shell_function_has(
             "run_publish", '[ "$actual_assets" = "$expected_assets" ]')
+        self.assert_shell_function_has("run_publish", "gh release download")
+        self.assert_shell_function_has(
+            "run_publish", "does not match the manifest digest")
 
     def test_core_requires_little_endian_host(self):
         """45 IN-06: CMake refuses a big-endian host."""

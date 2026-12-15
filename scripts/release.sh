@@ -331,6 +331,24 @@ run_publish() {
         actual_assets=$(printf '%s\n' "$release_assets" | sort)
         [ "$actual_assets" = "$expected_assets" ] \
             || fail "release v${VERSION} assets are not exactly $TARBALL and $TARBALL.sha256"
+        # WR-05: matching names are not enough. The published bytes must match
+        # the manifest artifact before an existing release is reused.
+        MANIFEST_DIGEST=$(python3 -I "$GATE_SCRIPT" --manifest-field \
+            "$OUT/release-manifest.txt" sha256)
+        RESUME_DIR="$OUT/resume-verify"
+        rm -rf "$RESUME_DIR"
+        mkdir -p "$RESUME_DIR"
+        (cd "$PROJECT_ROOT" && gh release download "v${VERSION}" \
+            --dir "$RESUME_DIR") \
+            || fail "could not download the existing release assets to verify them"
+        RESUME_DIGEST=$(sha256_of "$RESUME_DIR/$TARBALL")
+        [ "$RESUME_DIGEST" = "$MANIFEST_DIGEST" ] \
+            || fail "existing release $TARBALL does not match the manifest digest; delete the release or publish a new version"
+        RESUME_OUTER=$(awk '{print $1; exit}' "$RESUME_DIR/$TARBALL.sha256") \
+            || fail "existing release $TARBALL.sha256 is unreadable"
+        [ "$RESUME_OUTER" = "$MANIFEST_DIGEST" ] \
+            || fail "existing release $TARBALL.sha256 does not match the manifest digest; delete the release or publish a new version"
+        rm -rf "$RESUME_DIR"
     else
         (
             cd "$PROJECT_ROOT"
@@ -360,7 +378,7 @@ run_publish_dry_run() {
     printf '%s\n' "  tag state: create v${VERSION} only when absent; an existing tag must point at the manifest commit"
     printf '%s\n' "  git tag -a v${VERSION} -m \"VirtuaSaturn v${VERSION} (milestone ${MILESTONE})\" (only when the tag is absent)"
     printf '%s\n' "  gh auth status"
-    printf '%s\n' "  release state: reuse v${VERSION} only when its assets are exactly $TARBALL and $TARBALL.sha256"
+    printf '%s\n' "  release state: reuse v${VERSION} only when its assets are exactly $TARBALL and $TARBALL.sha256 and both match the manifest digest"
     printf '%s\n' "  git push origin main"
     printf '%s\n' "  git push origin v${VERSION}"
     printf '%s\n' "  gh release create v${VERSION} \"$OUT/$TARBALL\" \"$OUT/$TARBALL.sha256\" --title \"VirtuaSaturn v${VERSION}\" --notes-file \"$OUT/RELEASE-NOTES-v${VERSION}.md\" --verify-tag --latest (only when the release is absent)"
