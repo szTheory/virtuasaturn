@@ -400,6 +400,8 @@ def check_release_shell(text):
     require("--write-manifest" in check, "release_shell_check_no_manifest")
     require("sha256_of" in check, "release_shell_check_no_digest_helper")
     require("--self-test" in check, "release_shell_check_no_self_test")
+    require("PublicArtifactPrivatePaths" in check,
+            "release_shell_check_no_private_scan")
     require("--verify-manifest" in gates, "release_shell_gates_no_verify")
     require("--milestone" in gates, "release_shell_gates_no_milestone")
     require("--version" in gates, "release_shell_gates_no_version")
@@ -513,6 +515,10 @@ def self_test():
         no_self_test = real.replace("--self-test", "--self-tesX")
         expect_failure("release_shell_check_no_self_test", check_release_shell,
                        no_self_test)
+        no_private_scan = real.replace("PublicArtifactPrivatePaths",
+                                       "PublicArtifactPrivatePathX", 1)
+        expect_failure("release_shell_check_no_private_scan", check_release_shell,
+                       no_private_scan)
         no_verify = real.replace("--verify-manifest", "--verify-manifesX", 1)
         expect_failure("release_shell_gates_no_verify", check_release_shell, no_verify)
         no_audit = real.replace("--audit", "--audiX", 1)

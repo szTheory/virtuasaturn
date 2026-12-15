@@ -2150,8 +2150,9 @@ class ReleaseGateContract(unittest.TestCase):
         self.assertFalse(matches(mutated),
                          "negative control: dropping INSTALL.md was not detected")
 
-    def test_check_runs_phase_token_guard(self):
+    def test_check_runs_public_artifact_guards(self):
         self.assert_shell_function_has("run_check", "PublicArtifactPhaseNumbers")
+        self.assert_shell_function_has("run_check", "PublicArtifactPrivatePaths")
 
     def test_check_writes_manifest(self):
         self.assert_shell_function_has("run_check", "--write-manifest")
