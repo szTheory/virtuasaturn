@@ -238,11 +238,41 @@ def run_all(args):
         # Profile 9 is graphics-only: the summary is the non-audio shape.
         require("frames" not in profile9_record and "wav_bytes" not in profile9_record,
                 "profile9_non_audio")
-        # Admission is the explicit set {5,6,7,9}; profiles 8 and 10 stay refused.
+        # Admission is the explicit set {5,6,7,9,10}; profile 8 stays refused.
         run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
                            "--profile", "8", "--out", str(temporary / "profile8.ppm")])
-        run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
-                           "--profile", "10", "--out", str(temporary / "profile10.ppm")])
+        # Profile 10 (Phase 53) inherits profile 9's first frame.
+        profile10_ppm = temporary / "profile10.ppm"
+        profile10_sidecar = Path(str(profile10_ppm) + ".json")
+        profile10_record = run_record([args.runner, "--frame", str(args.command_fixture),
+                                       "--profile", "10", "--ticks", "1048576",
+                                       "--out", str(profile10_ppm)])
+        require(profile10_record["status"] == "pass" and
+                profile10_record["profile"] == 10 and
+                profile10_record["tick"] > 0 and
+                profile10_record["frame_id"] > 0 and
+                profile10_record["format"] == "P6" and
+                profile10_record["stride"] == 640 and
+                profile10_record["ppm_row_bytes"] == WIDTH * 3 and
+                profile10_record["pixel_payload_bytes"] == PIXEL_PAYLOAD_BYTES and
+                profile10_record["total_bytes"] == PPM_TOTAL_BYTES, "profile10_record")
+        require(profile10_record["out"] == str(profile10_ppm) and
+                profile10_record["sidecar"] == str(profile10_sidecar), "profile10_paths")
+        profile10_data = validate_ppm(profile10_ppm)
+        require(hashlib.sha256(profile10_data).hexdigest() == PROFILE9_PPM_SHA256,
+                "profile10_ppm")
+        profile10_sidecar_record = validate_sidecar(profile10_sidecar, expected_profile=10)
+        require(profile10_sidecar_record["tick"] == profile10_record["tick"] and
+                profile10_sidecar_record["frame_id"] == profile10_record["frame_id"],
+                "profile10_sidecar")
+        # Profile 10 is graphics-only: the summary is the non-audio shape.
+        require("frames" not in profile10_record and "wav_bytes" not in profile10_record,
+                "profile10_non_audio")
+        # An out-of-set profile is refused and the usage string names the set.
+        profile11_refusal = run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
+                                               "--profile", "11",
+                                               "--out", str(temporary / "profile11.ppm")])
+        require(b"--profile 5|6|7|9|10" in profile11_refusal["stderr"], "profile11_usage")
         # --wav and the input flags remain profile-5-only under profile 9.
         run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
                            "--profile", "9", "--wav", str(temporary / "profile9.wav"),
@@ -251,6 +281,7 @@ def run_all(args):
                            "--profile", "9", "--buttons", "1",
                            "--out", str(temporary / "profile9-input.ppm")])
         check_artifact(profile9_ppm, work_root, root)
+        check_artifact(profile10_ppm, work_root, root)
 
         passed = run_record([args.contract, "--fixture", str(args.fixture),
                              "--ppm", str(ppm_path), "--control", "none"])
