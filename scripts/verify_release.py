@@ -2,8 +2,8 @@
 """Read-only verifier for the VirtuaSaturn release tarball and its documentation.
 
 The verifier never writes a tracked file and never calls Docker. It checks the
-exact nine-member tarball inventory, rejects unsafe member names, verifies the
-inner `SHA256SUMS` over the eight other members with `hashlib.sha256`, compares
+exact ten-member tarball inventory, rejects unsafe member names, verifies the
+inner `SHA256SUMS` over the nine other members with `hashlib.sha256`, compares
 the tarball `.so` digest to the pinned build artifact, maps the version across
 the tarball name, the `.info` `display_version` and `src/libretro.c`
 `library_version`, and validates the planned tag name (and, only after tag
@@ -46,6 +46,7 @@ MEMBERS = (
     "demo.vsimg",
     "command-demo.vsimg",
     "INSTALL.md",
+    "docs/es-de-route.md",
     "SHA256SUMS",
 )
 
@@ -112,7 +113,7 @@ def read_members(path):
 
 
 def check_sums(contents):
-    """Require SHA256SUMS to list exactly the eight other members once each."""
+    """Require SHA256SUMS to list exactly the nine other members once each."""
     expected = set(MEMBERS) - {"SHA256SUMS"}
     seen = set()
     text = contents["SHA256SUMS"].decode("ascii", "replace")
@@ -304,6 +305,7 @@ def fixture_members():
         "command-demo.vsimg": b"\x00\x02 authored command demo\n",
         "INSTALL.md": (b"Install v0.1.0\n"
                        b"virtuasaturn-v0.1.0-linux-x86_64.tar.gz\n"),
+        "docs/es-de-route.md": b"# ES-DE route v0.1.0\n",
     }
     members["SHA256SUMS"] = fixture_sums(members).encode("ascii")
     return members
@@ -323,7 +325,9 @@ def write_tarball(path, members):
     with tempfile.TemporaryDirectory() as staging_name:
         staging = Path(staging_name)
         for name, data in members.items():
-            (staging / name).write_bytes(data)
+            target = staging / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
         with open(path, "wb") as raw:
             with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as compressed:
                 with tarfile.open(fileobj=compressed, mode="w") as archive:

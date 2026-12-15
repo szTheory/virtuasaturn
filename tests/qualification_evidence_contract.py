@@ -2010,6 +2010,7 @@ PUBLIC_ARTIFACT_FILES = (
     "README.md",
     "docs/libretro-core.md",
     "INSTALL.md",
+    "docs/es-de-route.md",
 )
 
 
@@ -2139,16 +2140,17 @@ class ReleaseGateContract(unittest.TestCase):
 
     def test_public_artifact_files_include_install(self):
         expected = ("virtuasaturn_libretro.info", "README.md",
-                    "docs/libretro-core.md", "INSTALL.md")
+                    "docs/libretro-core.md", "INSTALL.md",
+                    "docs/es-de-route.md")
 
         def matches(files):
             return tuple(files) == expected
 
         self.assertTrue(matches(PUBLIC_ARTIFACT_FILES),
-                        "PUBLIC_ARTIFACT_FILES lost INSTALL.md")
-        mutated = tuple(name for name in expected if name != "INSTALL.md")
+                        "PUBLIC_ARTIFACT_FILES lost INSTALL.md or the ES-DE route")
+        mutated = tuple(name for name in expected if name != "docs/es-de-route.md")
         self.assertFalse(matches(mutated),
-                         "negative control: dropping INSTALL.md was not detected")
+                         "negative control: dropping the ES-DE route was not detected")
 
     def test_check_runs_public_artifact_guards(self):
         self.assert_shell_function_has("run_check", "PublicArtifactPhaseNumbers")

@@ -110,7 +110,8 @@ flatpak run org.libretro.RetroArch \
 
 The `v0.1.0` preview tarball ships the `.so`, `.info`, `LICENSE`, `NOTICE`, the
 MIT `libretro.h` license, the authored `demo.vsimg`, the profile-9
-`command-demo.vsimg`, an `INSTALL.md` and `SHA256SUMS`; see the release notes in
+`command-demo.vsimg`, an `INSTALL.md`, the short Steam Deck acceptance route at
+`docs/es-de-route.md` and `SHA256SUMS`; see the release notes in
 `docs/release-notes-v0.1.0.md`.
 
 ### ES-DE
@@ -134,6 +135,8 @@ Add a custom entry at `~/ES-DE/custom_systems/es_systems.xml`:
 
 ES-DE already searches the Flatpak Cores directory, so `.vsimg` files under
 `%ROMPATH%/virtuasaturn` launch through RetroArch with the VirtuaSaturn core.
+The short profile-9 Deck acceptance pass is
+[docs/es-de-route.md](es-de-route.md).
 
 ## Core options
 

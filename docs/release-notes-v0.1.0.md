@@ -21,8 +21,10 @@ tracked file is the template; the release's generated notes and the attached
 
 The tarball contains `virtuasaturn_libretro.so`, `virtuasaturn_libretro.info`,
 `LICENSE`, `NOTICE`, `LICENSE-libretro`, `demo.vsimg`, `command-demo.vsimg`,
-`INSTALL.md` and `SHA256SUMS`. Verify with `sha256sum -c SHA256SUMS` after
-extracting, then check the archive against the attached `.sha256` file.
+`INSTALL.md`, `docs/es-de-route.md` and `SHA256SUMS`. Verify with
+`sha256sum -c SHA256SUMS` after extracting, then check the archive against the
+attached `.sha256` file. The short Steam Deck acceptance route for the
+profile-9 demo is [docs/es-de-route.md](es-de-route.md).
 
 ## Install and launch
 
