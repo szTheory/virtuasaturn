@@ -166,6 +166,10 @@ run_check() {
     SOURCE_DATE_EPOCH=$(git -C "$PROJECT_ROOT" log -1 --format=%ct)
     mkdir -p "$OUT"
     require_inputs
+    # WR-09: execute both gate self-tests before the long Docker build, so a
+    # regression in the parser, the debt rule or the verifier blocks early.
+    python3 -I "$GATE_SCRIPT" --self-test
+    python3 -I "$PROJECT_ROOT/scripts/verify_release.py" --self-test
 
     printf '%s\n' "release: building the pinned linux/amd64 core"
     docker buildx build --platform linux/amd64 --load \

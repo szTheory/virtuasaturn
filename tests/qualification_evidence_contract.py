@@ -18,6 +18,7 @@ import platform
 import re
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -2154,6 +2155,20 @@ class ReleaseGateContract(unittest.TestCase):
 
     def test_check_writes_manifest(self):
         self.assert_shell_function_has("run_check", "--write-manifest")
+
+    def test_gate_self_tests_run(self):
+        """WR-09: both gate self-tests execute in the automated path."""
+        for script in ("release_gate.py", "verify_release.py"):
+            with self.subTest(script=script):
+                process = subprocess.run(
+                    [sys.executable, "-I",
+                     str(installed.ROOT / "scripts" / script), "--self-test"],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    timeout=120, check=False)
+                self.assertEqual(
+                    process.returncode, 0,
+                    "%s --self-test failed:\n%s" % (
+                        script, process.stderr.decode("utf-8", "replace")))
 
     def test_check_has_pipe_free_digest(self):
         """WR-06: the tarball digest is computed without a masking pipe."""
