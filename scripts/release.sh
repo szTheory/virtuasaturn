@@ -8,8 +8,9 @@
 # artifact, assembles and verifies the release tarball, writes the inner
 # SHA256SUMS, the outer .sha256, the generated notes and the release manifest
 # (tarball digest, version, milestone, commit and source epoch), runs the docs
-# and install-layout gates and the read-only public-history audit. It never
-# pushes, tags or creates a GitHub release.
+# and install-layout gates, the REL-06 public-artifact token guard and the
+# read-only public-history audit. It never pushes, tags or creates a GitHub
+# release.
 #
 # --publish runs the same gates, verifies the manifest written by --check so it
 # ships that exact artifact without rebuilding, requires an accepted milestone
@@ -29,7 +30,7 @@ MILESTONE=${MILESTONE:-v1.11}
 TARBALL="virtuasaturn-v${VERSION}-linux-x86_64.tar.gz"
 OUT="$PROJECT_ROOT/build/release"
 MILESTONE_AUDIT_OVERRIDE=${MILESTONE_AUDIT:-}
-MILESTONE_AUDIT=${MILESTONE_AUDIT:-$PROJECT_ROOT/.planning/milestones/v1.9-MILESTONE-AUDIT.md}
+MILESTONE_AUDIT=${MILESTONE_AUDIT:-$PROJECT_ROOT/.planning/milestones/${MILESTONE}-MILESTONE-AUDIT.md}
 CHECK_SCRIPT=${CHECK_SCRIPT:-$SCRIPT_DIR/check.sh}
 AUDIT_SCRIPT=${AUDIT_SCRIPT:-$SCRIPT_DIR/audit_public_history.py}
 GATE_SCRIPT=${GATE_SCRIPT:-$SCRIPT_DIR/release_gate.py}
@@ -98,8 +99,8 @@ require_milestone_audit() {
     # into milestones/ when it is archived, so resolve either location before
     # giving up. MILESTONE_AUDIT overrides both.
     if [ ! -f "$MILESTONE_AUDIT" ] && [ -z "${MILESTONE_AUDIT_OVERRIDE:-}" ]; then
-        if [ -f "$PROJECT_ROOT/.planning/v1.9-MILESTONE-AUDIT.md" ]; then
-            MILESTONE_AUDIT="$PROJECT_ROOT/.planning/v1.9-MILESTONE-AUDIT.md"
+        if [ -f "$PROJECT_ROOT/.planning/${MILESTONE}-MILESTONE-AUDIT.md" ]; then
+            MILESTONE_AUDIT="$PROJECT_ROOT/.planning/${MILESTONE}-MILESTONE-AUDIT.md"
         fi
     fi
     [ -f "$MILESTONE_AUDIT" ] || fail "milestone audit missing: $MILESTONE_AUDIT"
@@ -263,7 +264,7 @@ run_publish() {
     run_publish_gates
     generate_notes
     git -C "$PROJECT_ROOT" tag -a "v${VERSION}" \
-        -m "VirtuaSaturn v${VERSION} (milestone v1.9)"
+        -m "VirtuaSaturn v${VERSION} (milestone ${MILESTONE})"
     python3 -I "$PROJECT_ROOT/scripts/verify_release.py" \
         --tarball "$OUT/$TARBALL" \
         --build-so "$OUT/virtuasaturn_libretro.so" \
@@ -296,12 +297,22 @@ run_publish_dry_run() {
     printf '%s\n' "  digest source: $OUT/$TARBALL sha256 = $MANIFEST_DIGEST"
     printf '%s\n' "  accepted debt: $DEBT_COUNT item(s) in $OUT/accepted-debt.txt"
     printf '%s\n' "  generate notes: $OUT/RELEASE-NOTES-v${VERSION}.md from $NOTES_SOURCE plus accepted debt"
-    printf '%s\n' "  git tag -a v${VERSION} -m \"VirtuaSaturn v${VERSION} (milestone v1.9)\""
+    printf '%s\n' "  git tag -a v${VERSION} -m \"VirtuaSaturn v${VERSION} (milestone ${MILESTONE})\""
     printf '%s\n' "  git push origin main"
     printf '%s\n' "  git push origin v${VERSION}"
     printf '%s\n' "  gh release create v${VERSION} \"$OUT/$TARBALL\" \"$OUT/$TARBALL.sha256\" --title \"VirtuaSaturn v${VERSION}\" --notes-file \"$OUT/RELEASE-NOTES-v${VERSION}.md\" --verify-tag --latest"
     printf '%s\n' "release: PASS (publish dry-run)"
 }
+
+validate_identity() {
+    # Fail before Docker or git when the caller supplies an unsafe identity.
+    printf '%s\n' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
+        || fail "invalid VERSION: $VERSION"
+    printf '%s\n' "$MILESTONE" | grep -Eq '^v[0-9]+\.[0-9]+$' \
+        || fail "invalid MILESTONE: $MILESTONE"
+}
+
+validate_identity
 
 case "$MODE" in
     --check)

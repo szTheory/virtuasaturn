@@ -47,8 +47,7 @@ it is never claimed before it happens.
 
 Change all of these together, then re-run the gate:
 
-- `VERSION` in `scripts/release.sh`
-- `MILESTONE_AUDIT` default and the tag message in `scripts/release.sh` (the milestone id, e.g. `v1.9`)
+- `VERSION` and `MILESTONE` in `scripts/release.sh` (for example `0.1.0` and `v1.11`)
 - `display_version` in `virtuasaturn_libretro.info`
 - `library_version` in `src/libretro.c`
 - `INSTALL.md`, `README.md` and `docs/libretro-core.md` (the version string and tarball name)

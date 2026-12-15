@@ -325,6 +325,24 @@ def check_release_shell(text):
     notes = shell_function(text, "generate_notes")
     require("--manifest-field" in notes, "release_shell_notes_no_manifest_field")
     require(not re.search(r"--audit", check), "release_shell_check_requires_audit")
+    require("VERSION=${VERSION:-0.1.0}" in text, "missing_default:VERSION")
+    require("MILESTONE=${MILESTONE:-v1.11}" in text, "missing_default:MILESTONE")
+    require("milestones/${MILESTONE}-MILESTONE-AUDIT.md" in text,
+            "missing_audit_parameter")
+    require(text.count("(milestone ${MILESTONE})") >= 2, "missing_tag_parameter")
+    require("invalid VERSION: $VERSION" in text, "missing_validation:VERSION")
+    require("invalid MILESTONE: $MILESTONE" in text, "missing_validation:MILESTONE")
+    require("'^[0-9]+\\.[0-9]+\\.[0-9]+$'" in text,
+            "missing_validation_regex:VERSION")
+    require("'^v[0-9]+\\.[0-9]+$'" in text, "missing_validation_regex:MILESTONE")
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped == "MILESTONE=${MILESTONE:-v1.11}":
+            continue
+        require(re.search(r"\bv[0-9]+\.[0-9]+\b", stripped) is None,
+                "hardcoded_milestone_literal:" + stripped)
 
 
 # --- self-test --------------------------------------------------------------
@@ -413,6 +431,24 @@ def self_test():
         check_audit = real.replace("run_check() {\n", "run_check() {\n    --audit\n", 1)
         expect_failure("release_shell_check_requires_audit", check_release_shell,
                        check_audit)
+        no_version_default = real.replace("VERSION=${VERSION:-0.1.0}",
+                                          "VERSION=${VERSION:-0.0.1}", 1)
+        expect_failure("missing_default:VERSION", check_release_shell,
+                       no_version_default)
+        no_milestone_default = real.replace("MILESTONE=${MILESTONE:-v1.11}",
+                                            "MILESTONE=${MILESTONE:-v1.10}", 1)
+        expect_failure("missing_default:MILESTONE", check_release_shell,
+                       no_milestone_default)
+        hardcoded = real.replace(
+            "MILESTONE=${MILESTONE:-v1.11}\n",
+            "MILESTONE=${MILESTONE:-v1.11}\n"
+            "MILESTONE_AUDIT=\"$PROJECT_ROOT/.planning/milestones/v1.9-MILESTONE-AUDIT.md\"\n",
+            1)
+        expect_failure("hardcoded_milestone_literal:", check_release_shell, hardcoded)
+        no_version_validation = real.replace("invalid VERSION: $VERSION",
+                                             "invalid VERSIONX: $VERSION", 1)
+        expect_failure("missing_validation:VERSION", check_release_shell,
+                       no_version_validation)
 
         require(decide(audit_document("passed")) == [], "self_test_passed_refused")
         accepted = audit_document("tech_debt", debt_items=["Info: a harmless note."])
