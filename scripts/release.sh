@@ -257,7 +257,9 @@ run_publish_gates() {
     # tree must match before any tag or push.
     python3 -I "$GATE_SCRIPT" --verify-manifest "$OUT/release-manifest.txt" \
         --tarball "$OUT/$TARBALL" \
-        --repo "$PROJECT_ROOT"
+        --repo "$PROJECT_ROOT" \
+        --milestone "$MILESTONE" \
+        --version "$VERSION"
     require_tag_state
     require_milestone_audit
     "$CHECK_SCRIPT" --headless

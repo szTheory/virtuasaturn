@@ -310,15 +310,30 @@ def read_manifest(path):
     return fields
 
 
-def verify_manifest(path, tarball, repo):
-    """Recompute the digest and require the name, commit and clean tree to match."""
+def verify_manifest(path, tarball, repo, milestone=None, version=None):
+    """Recompute the digest and require the name, commit and clean tree to match.
+
+    When the caller supplies the expected `version`/`milestone`, the manifest
+    must record exactly those values. A mismatch is a typed refusal, so a
+    `--publish` at a different identity cannot ship an artifact tested under
+    another version or milestone.
+    """
     fields = read_manifest(path)
-    version = fields["version"]
-    require(VERSION_RE.match(version) is not None, "manifest_tarball_mismatch")
-    require(fields["tarball"] == tarball_name(version), "manifest_tarball_mismatch")
+    recorded_version = fields["version"]
+    require(VERSION_RE.match(recorded_version) is not None,
+            "manifest_version_invalid")
+    if version is not None:
+        require(recorded_version == version, "manifest_version_mismatch")
+    require(MILESTONE_RE.match(fields["milestone"]) is not None,
+            "manifest_milestone_invalid")
+    if milestone is not None:
+        require(fields["milestone"] == milestone, "manifest_milestone_mismatch")
+    require(fields["tarball"] == tarball_name(recorded_version),
+            "manifest_tarball_mismatch")
     tarball_path = Path(tarball)
     require(tarball_path.is_file(), "manifest_missing")
-    require(tarball_path.name == tarball_name(version), "manifest_tarball_mismatch")
+    require(tarball_path.name == tarball_name(recorded_version),
+            "manifest_tarball_mismatch")
     digest = hashlib.sha256(tarball_path.read_bytes()).hexdigest()
     require(fields["sha256"] == digest, "manifest_digest_mismatch")
     commit = git_output(repo, ["rev-parse", "HEAD"]).strip()
@@ -366,6 +381,8 @@ def check_release_shell(text):
             "release_shell_publish_rebuilds")
     require("--write-manifest" in check, "release_shell_check_no_manifest")
     require("--verify-manifest" in gates, "release_shell_gates_no_verify")
+    require("--milestone" in gates, "release_shell_gates_no_milestone")
+    require("--version" in gates, "release_shell_gates_no_version")
     require("--audit" in audit, "release_shell_audit_no_gate")
     require(re.search(r"^\s*generate_notes(\s|$)", publish, re.MULTILINE),
             "release_shell_publish_no_notes")
@@ -613,6 +630,13 @@ def self_test():
         expect_failure("manifest_missing", verify_manifest, root / "absent.txt",
                        tarball, repo)
 
+        # WR-03: the recorded identity must equal the caller's identity.
+        expect_failure("manifest_version_mismatch", verify_manifest, manifest,
+                       tarball, repo, "v1.11", "0.2.0")
+        expect_failure("manifest_milestone_mismatch", verify_manifest, manifest,
+                       tarball, repo, "v1.12", "0.1.0")
+        verify_manifest(manifest, tarball, repo, "v1.11", "0.1.0")
+
         wrong_version = root / "wrong-version.txt"
         write_manifest(wrong_version, tarball, "9.9.9", "v1.11", commit,
                        "1700000000")
@@ -709,7 +733,8 @@ def main(argv=None):
             checks.append("write-manifest")
         if args.verify_manifest is not None:
             require(args.tarball is not None, "tarball_required")
-            verify_manifest(args.verify_manifest, args.tarball, args.repo)
+            verify_manifest(args.verify_manifest, args.tarball, args.repo,
+                            args.milestone, args.version)
             checks.append("verify-manifest")
         if args.manifest_field is not None:
             path, key = args.manifest_field
