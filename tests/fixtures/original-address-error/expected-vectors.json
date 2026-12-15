@@ -1,0 +1,204 @@
+{
+  "schema_version": 1,
+  "fixture": "original-address-error",
+  "generator": "tests/fixtures/original-address-error/oracle.py",
+  "model": "independent address-error arithmetic from the pinned contract; no emulator import and no C implementation",
+  "capture": {
+    "width": 320,
+    "height": 224,
+    "row_stride_bytes": 640,
+    "bytes": 143360,
+    "pixel_format": "big-endian RGB555 with bit 15 clear"
+  },
+  "input": {
+    "vbr": 101581056,
+    "stack_pointer": 101679104,
+    "initial_sr": 240,
+    "scenes": [
+      {
+        "name": "data_alignment",
+        "kind": 1,
+        "fault": "data",
+        "saved_pc": 100679836,
+        "delay_slot": false,
+        "latched_target": 100679836
+      },
+      {
+        "name": "data_range",
+        "kind": 2,
+        "fault": "data",
+        "saved_pc": 100679868,
+        "delay_slot": false,
+        "latched_target": 100679868
+      },
+      {
+        "name": "fetch",
+        "kind": 3,
+        "fault": "fetch",
+        "saved_pc": 100679905,
+        "delay_slot": false,
+        "latched_target": 100679905,
+        "aligned_instruction": 100679904
+      }
+    ],
+    "delay_slot_scene": {
+      "name": "delay_slot_data",
+      "kind": 4,
+      "fault": "data",
+      "saved_pc": 100679936,
+      "delay_slot": true,
+      "latched_target": 100680192
+    }
+  },
+  "scenes": [
+    {
+      "name": "data_alignment",
+      "kind": 1,
+      "fault": "data",
+      "vector_address": 101581092,
+      "saved_pc": 100679836,
+      "stacked_sr": 240,
+      "live_sr": 242,
+      "stack_pc_address": 101679096,
+      "stack_sr_address": 101679100,
+      "final_sp": 101679096,
+      "delay_slot_target": 100679836,
+      "write_order": [
+        "sr",
+        "pc"
+      ],
+      "write_trace": [
+        [101679100, 240],
+        [101679096, 100679836]
+      ]
+    },
+    {
+      "name": "data_range",
+      "kind": 2,
+      "fault": "data",
+      "vector_address": 101581092,
+      "saved_pc": 100679868,
+      "stacked_sr": 240,
+      "live_sr": 242,
+      "stack_pc_address": 101679096,
+      "stack_sr_address": 101679100,
+      "final_sp": 101679096,
+      "delay_slot_target": 100679868,
+      "write_order": [
+        "sr",
+        "pc"
+      ],
+      "write_trace": [
+        [101679100, 240],
+        [101679096, 100679868]
+      ]
+    },
+    {
+      "name": "fetch",
+      "kind": 3,
+      "fault": "fetch",
+      "vector_address": 101581092,
+      "saved_pc": 100679905,
+      "stacked_sr": 240,
+      "live_sr": 242,
+      "stack_pc_address": 101679096,
+      "stack_sr_address": 101679100,
+      "final_sp": 101679096,
+      "delay_slot_target": 100679905,
+      "write_order": [
+        "sr",
+        "pc"
+      ],
+      "write_trace": [
+        [101679100, 240],
+        [101679096, 100679905]
+      ]
+    }
+  ],
+  "delay_slot": {
+    "name": "delay_slot_data",
+    "kind": 4,
+    "fault": "data",
+    "vector_address": 101581092,
+    "saved_pc": 100680192,
+    "stacked_sr": 240,
+    "live_sr": 242,
+    "stack_pc_address": 101679096,
+    "stack_sr_address": 101679100,
+    "final_sp": 101679096,
+    "delay_slot_target": 100680192,
+    "write_order": [
+      "sr",
+      "pc"
+    ],
+    "write_trace": [
+      [101679100, 240],
+      [101679096, 100680192]
+    ]
+  },
+  "frame_marker": {
+    "width": 320,
+    "height": 224,
+    "row_stride_bytes": 640,
+    "rgb555_sha256": "a86ec569c1f0a83ad0e5961bc6e3a3da5068765d59d4c1e51dcc30f7d3fb39e1",
+    "row0": [0, 31, 0, 992]
+  },
+  "relations": {
+    "vector_address": "every scene enters at VBR+0x24 = 0x060e0124",
+    "data_saved_pc": "a faulting data access saves the faulting instruction address",
+    "fetch_saved_pc": "a faulting fetch saves the faulting fetch address",
+    "delay_slot": "a fault in a delay slot saves the latched branch target",
+    "stack_frame": "SR at SP-4, PC at SP-8, final SP = SP-8, write order SR-then-PC",
+    "sr_policy": "address-error entry saves SR as-is, sets S=1 and clears T"
+  },
+  "mutation_control": {
+    "vector_offset": {
+      "rule": "vector_offset",
+      "original": 36,
+      "mutated": 32,
+      "expect": "vector address differs"
+    },
+    "data_saved_pc": {
+      "rule": "data_saved_pc",
+      "original": "instruction",
+      "mutated": "next",
+      "expect": "data saved PC differs"
+    },
+    "fetch_saved_pc": {
+      "rule": "fetch_saved_pc",
+      "original": "fetch_address",
+      "mutated": "next",
+      "expect": "fetch saved PC differs"
+    },
+    "delay_slot_precedence": {
+      "rule": "delay_slot_precedence",
+      "original": true,
+      "mutated": false,
+      "expect": "delay-slot saved PC differs"
+    },
+    "stack_offsets": {
+      "rule": "sr_offset",
+      "original": 4,
+      "mutated": 8,
+      "expect": "stack address differs"
+    },
+    "write_order": {
+      "rule": "write_order",
+      "original": [
+        "sr",
+        "pc"
+      ],
+      "mutated": [
+        "pc",
+        "sr"
+      ],
+      "expect": "write trace differs"
+    },
+    "sr_transform": {
+      "rule": "sr_set_s",
+      "original": true,
+      "mutated": false,
+      "expect": "live SR differs"
+    }
+  }
+}

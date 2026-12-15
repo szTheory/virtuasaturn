@@ -1035,6 +1035,22 @@ if(BUILD_TESTING)
     add_dependencies(original_address_error_fixture original_address_error_contract)
     add_dependencies(virtuasaturn-headless original_address_error_fixture)
 
+    # Phase 53 address-error oracle self-check. No CTest registration here; Plan
+    # 53-03 owns the registrations and count literals. The target depends on the
+    # fixture and contract so both are built before the independent oracle runs.
+    add_custom_target(original_address_error_oracle
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/address_error_oracle_self_check.py"
+            --oracle "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-address-error/oracle.py"
+            --vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-address-error/expected-vectors.json"
+            --runner $<TARGET_FILE:original_address_error_contract>
+            --fixture "${ORIGINAL_ADDRESS_ERROR_FIXTURE_DIR}/program.bin"
+            --capture-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/original-address-error-oracle"
+        DEPENDS original_address_error_fixture original_address_error_contract
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/address_error_oracle_self_check.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-address-error/oracle.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-address-error/expected-vectors.json"
+        VERBATIM)
+
     # Copy-tree tile mutation harness (QUAL-02, Phase 31): tile_plane_contract.c links the library
     # sources, so the harness copies the contract and the six sources into a scratch tree, patches the
     # copy, and requires the owning TAP case to fail. TIMEOUT 90 s is a new test bound finalized from the
