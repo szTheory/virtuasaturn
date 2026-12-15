@@ -7,7 +7,7 @@ core option (profiles 5-9, default 5); it is not a Saturn replacement and it
 does not load retail discs, BIOS, firmware or commercial games.
 
 Release `v0.1.0` is a software version, separate from the GSD milestone id. It
-maps to milestone **v1.9**, "Libretro core and first public release".
+maps to milestones **v1.9-v1.11**.
 
 ## Download
 

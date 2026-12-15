@@ -2345,6 +2345,90 @@ class ReleaseGateContract(unittest.TestCase):
             "negative control: reverting the pacing comment was not detected")
 
 
+CONTROL_CAPTURE_RE = re.compile(
+    r'^CONTROL_CAPTURE_SHA256\s*=\s*"[0-9a-f]{64}"', re.MULTILINE)
+
+
+class ReleaseHonestyContract(unittest.TestCase):
+    """Static pins for the release-honesty residuals (43 IN-09, 49 W1, docs).
+
+    Each assertion also runs against an in-memory mutated copy that
+    reintroduces the defect, so removing the fix makes this class fail.
+    """
+
+    def test_rgb565_rejection_control_pinned(self):
+        """43 IN-09: the runtime RGB565-rejection control cannot vanish."""
+        source = (installed.ROOT / "tests" / "libretro_smoke.c").read_text(
+            encoding="utf-8")
+        lines, start, end = c_function_bounds(source, "main")
+        body = lines[start:end]
+        needles = (
+            "g_reject_pixel_format = true",
+            "CHECK(!p_retro_load_game(&game));",
+            'strstr(g_last_message, "RGB565")',
+        )
+        for needle in needles:
+            self.assertTrue([line for line in body if needle in line],
+                            "the RGB565-rejection control lost: %s" % needle)
+        mutated = "\n".join(
+            line for line in source.splitlines()
+            if not any(needle in line for needle in needles)) + "\n"
+        mlines, mstart, mend = c_function_bounds(mutated, "main")
+        mbody = mlines[mstart:mend]
+        self.assertFalse(
+            [needle for needle in needles
+             if any(needle in line for line in mbody)],
+            "negative control: removing the RGB565-rejection control was not "
+            "detected")
+
+    def test_control_digest_is_read_from_vectors(self):
+        """49 W1: no hardcoded control digest; the vector source supplies it."""
+        harness = (installed.ROOT / "tests" / "headless_frame_record.py").read_text(
+            encoding="utf-8")
+        self.assertIsNone(CONTROL_CAPTURE_RE.search(harness),
+                          "the harness still hardcodes CONTROL_CAPTURE_SHA256")
+        # The scoped regex must not be overbroad: the three unrelated 64-hex
+        # constants stay, and only the control assignment is forbidden.
+        for name in ("PROFILE9_PPM_SHA256", "PROFILE10_PPM_SHA256",
+                     "RECOVERY_RGB555_SHA256"):
+            self.assertRegex(harness, r"%s\s*=\s*\"[0-9a-f]{64}\"" % name,
+                             "the control regex would also trip %s" % name)
+        self.assertIn("control_capture_digest(args.command_vectors)", harness,
+                      "the harness does not read the control digest")
+        mutated = harness + (
+            '\nCONTROL_CAPTURE_SHA256 = "%s"\n' % ("0" * 64))
+        self.assertIsNotNone(CONTROL_CAPTURE_RE.search(mutated),
+                             "negative control: reintroducing the hardcoded "
+                             "control digest was not detected")
+
+    def test_cmake_passes_command_vectors(self):
+        """49 W1: the CTest command supplies the vector source."""
+        cmake = (installed.ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+        line = ('--command-vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/'
+                'original-command-game/expected-vectors.json"')
+        self.assertIn(line, [l.strip() for l in cmake.splitlines()],
+                      "headless_frame_artifact omits --command-vectors")
+        mutated = "\n".join(l for l in cmake.splitlines() if l.strip() != line)
+        self.assertNotIn(line, [l.strip() for l in mutated.splitlines()],
+                         "negative control: dropping --command-vectors was not "
+                         "detected")
+
+    def test_release_notes_milestone_mapping(self):
+        """The v0.1.0 notes stay true at MILESTONE=v1.11."""
+        notes = (installed.ROOT / "docs" / "release-notes-v0.1.0.md").read_text(
+            encoding="utf-8")
+        mapping = "maps to milestones **v1.9-v1.11**"
+        self.assertIn(mapping, notes,
+                      "the release notes do not state the v1.9-v1.11 mapping")
+        mutated = notes.replace(
+            mapping,
+            'maps to milestone **v1.9**, "Libretro core and first public release"')
+        self.assertNotEqual(notes, mutated)
+        self.assertNotIn(mapping, mutated,
+                         "negative control: reverting the milestone mapping was "
+                         "not detected")
+
+
 PRIVATE_PATH_RE = re.compile(r"\.planning/|/Users/|/home/")
 # release/CHECKLIST.md:76,79,89 carry approved `/Users/example/` scrub
 # instructions; strip only that exact placeholder so a line that also carries a

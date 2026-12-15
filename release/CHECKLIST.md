@@ -3,8 +3,8 @@
 Repeatable release cadence for every milestone close. The first release is
 special (LICENSE/NOTICE, full-history audit, first libretro core); later
 releases are incremental. The software version is separate from the GSD
-milestone id: `v0.1.0` maps to milestone v1.9, and later milestones bump the
-version while reusing this checklist.
+milestone id: `v0.1.0` maps to milestones v1.9-v1.11, and later milestones bump
+the version while reusing this checklist.
 
 ## Release gate
 

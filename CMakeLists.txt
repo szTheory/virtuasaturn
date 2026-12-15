@@ -1220,6 +1220,7 @@ if(BUILD_TESTING)
         --fixture fixtures/original-tile-game/program.bin
         --audio-fixture fixtures/audio-four-cell-game/program.bin
         --command-fixture fixtures/original-command-game/program.bin
+        --command-vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-command-game/expected-vectors.json"
         --address-error-fixture fixtures/original-address-error/program.bin
         --work-dir .)
     set_tests_properties(headless_frame_artifact PROPERTIES TIMEOUT 30

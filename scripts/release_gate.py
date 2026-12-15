@@ -425,7 +425,10 @@ def self_test():
         expect_failure("release_shell_audit_no_gate", check_release_shell, no_audit)
         no_notes = real.replace("    generate_notes\n", "", 1)
         expect_failure("release_shell_publish_no_notes", check_release_shell, no_notes)
-        no_field = real.replace("--manifest-field", "--manifest-fielX", 1)
+        no_field = real.replace(
+            shell_function(real, "generate_notes"),
+            shell_function(real, "generate_notes").replace(
+                "--manifest-field", "--manifest-fielX", 1), 1)
         expect_failure("release_shell_notes_no_manifest_field", check_release_shell,
                        no_field)
         check_audit = real.replace("run_check() {\n", "run_check() {\n    --audit\n", 1)

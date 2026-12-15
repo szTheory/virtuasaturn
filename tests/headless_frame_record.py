@@ -8,7 +8,9 @@ schedule and the zero-budget failure. Every produced artifact must stay under
 not correctness: this harness makes no release claim.
 
 Standard library only; child processes go through bounded_process.collect with
-an explicit 20 s deadline (under the CTest TIMEOUT 30).
+an explicit 20 s deadline (under the CTest TIMEOUT 30). The profile-9 oracle
+digest is read from the committed `expected-vectors.json` (`--command-vectors`),
+not hardcoded, so the fixture and the harness share one literal.
 """
 import argparse
 import hashlib
@@ -52,12 +54,30 @@ PROFILE9_PPM_SHA256 = "8164fb9791615f8961dc7efaa3edac7b1e1179626a41fcb2ad560306f
 # expected.json frame marker by the independent RGB555 inversion.
 PROFILE10_PPM_SHA256 = "c583bd5243d6b0457d984bb690b790c369c102b57b9367e2e57f1c5029edc995"
 RECOVERY_RGB555_SHA256 = "a86ec569c1f0a83ad0e5961bc6e3a3da5068765d59d4c1e51dcc30f7d3fb39e1"
-CONTROL_CAPTURE_SHA256 = "3a899c3f5e41749eeaf7e3a75df9684374f9da31f2b45350533188df30831cfa"
 
 
 def require(condition, code):
     if not condition:
         raise ValueError(code)
+
+
+def control_capture_digest(path):
+    """Read the single `control` frame digest from the committed vector source.
+
+    49 W1: the profile-9 oracle digest lives in expected-vectors.json, so a
+    guest or oracle change updates one literal instead of two.
+    """
+    record = json.loads(Path(path).read_text(encoding="utf-8"))
+    frames = record.get("frames")
+    require(isinstance(frames, list), "control_vectors_frames")
+    control = [frame for frame in frames
+               if isinstance(frame, dict) and frame.get("name") == "control"]
+    require(len(control) == 1, "control_vectors_count")
+    digest = control[0].get("sha256")
+    require(isinstance(digest, str) and len(digest) == 64 and
+            all(character in "0123456789abcdef" for character in digest),
+            "control_vectors_digest")
+    return digest
 
 
 def collect(argv):
@@ -197,6 +217,7 @@ def run_all(args):
         sidecar_path = Path(str(ppm_path) + ".json")
         wav_path = temporary / "audio.wav"
         zero_path = temporary / "zero.ppm"
+        control_digest = control_capture_digest(args.command_vectors)
 
         record = run_record([args.runner, "--frame", str(args.fixture), "--profile", "7",
                              "--ticks", "1048576", "--out", str(ppm_path)])
@@ -214,7 +235,8 @@ def run_all(args):
 
         # Profile 9 (Phase 48 original command guest): the CLI frames the guest's
         # control scene and the artifact is pinned by digest. The independent
-        # inversion ties the PPM back to the oracle's control capture literal.
+        # inversion ties the PPM back to the control digest in the committed
+        # expected-vectors.json (49 W1: read, not hardcoded).
         profile9_ppm = temporary / "profile9.ppm"
         profile9_sidecar = Path(str(profile9_ppm) + ".json")
         profile9_record = run_record([args.runner, "--frame", str(args.command_fixture),
@@ -239,7 +261,7 @@ def run_all(args):
                 profile9_sidecar_record["frame_id"] == PROFILE9_FRAME_ID,
                 "profile9_sidecar")
         require(hashlib.sha256(rgb555_from_ppm(profile9_data)).hexdigest() ==
-                CONTROL_CAPTURE_SHA256, "profile9_oracle")
+                control_digest, "profile9_oracle")
         # Profile 9 is graphics-only: the summary is the non-audio shape.
         require("frames" not in profile9_record and "wav_bytes" not in profile9_record,
                 "profile9_non_audio")
@@ -418,6 +440,7 @@ def main():
     parser.add_argument("--fixture", type=Path, required=True)
     parser.add_argument("--audio-fixture", type=Path, required=True)
     parser.add_argument("--command-fixture", type=Path, required=True)
+    parser.add_argument("--command-vectors", type=Path, required=True)
     parser.add_argument("--address-error-fixture", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True)
     args = parser.parse_args()

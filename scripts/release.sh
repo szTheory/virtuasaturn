@@ -335,6 +335,7 @@ run_publish_dry_run() {
     printf '%s\n' "  accepted debt: $DEBT_COUNT item(s) in $OUT/accepted-debt.txt"
     printf '%s\n' "  generate notes: $OUT/RELEASE-NOTES-v${VERSION}.md from $NOTES_SOURCE plus accepted debt"
     printf '%s\n' "  tag state: create v${VERSION} only when absent; an existing tag must point at the manifest commit"
+    printf '%s\n' "  git tag -a v${VERSION} -m \"VirtuaSaturn v${VERSION} (milestone ${MILESTONE})\" (only when the tag is absent)"
     printf '%s\n' "  gh auth status"
     printf '%s\n' "  release state: reuse v${VERSION} only when its assets are exactly $TARBALL and $TARBALL.sha256"
     printf '%s\n' "  git push origin main"
