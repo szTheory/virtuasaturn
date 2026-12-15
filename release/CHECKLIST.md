@@ -39,16 +39,22 @@ python3 -I scripts/verify_release.py --tarball build/release/<tarball> --install
 
 ## Owner Deck check
 
-- [ ] A fresh Steam Deck installs the tarball and runs the bundled demo with sound and controls.
+The single Deck pass covers the profile-9 command demo only; profile-5 audio
+was tested for the earlier preview and is not re-tested. Follow
+[docs/es-de-route.md](../docs/es-de-route.md) on the exact `--check` tarball and
+record each observable:
 
-Owner Deck check result: pass
-Owner Deck check date: 2026-12-11
-Owner Deck check tarball SHA-256: 9ce629f7f00c3c8d9f2f83a4daf3e4a015ecad71147d10e72d3ecc20433db2e9
-Owner Deck check RetroArch version: 1.22.2
-Owner Deck check note: the owner observed an overall demo pass on a fresh Steam Deck by launching the verified v0.1.0 tarball through ES-DE -> VirtuaSaturn Preview with RetroArch 1.22.2; sound, movement, collect and restart were not separately recorded.
+| Observable | Result | Tarball SHA-256 | Date | RetroArch version |
+|------------|--------|-----------------|------|-------------------|
+| Boots to ES-DE | pending | pending | pending | pending |
+| launches the package as VirtuaSaturn (direct-load) | pending | pending | pending | pending |
+| profile-9 demo progress (sprite and bar) | pending | pending | pending | pending |
+| D-pad Right moves the sprite | pending | pending | pending | pending |
+| silence is the expected observation | pending | pending | pending | pending |
+| clean return to ES-DE | pending | pending | pending | pending |
 
-The result is recorded from the owner's end-of-phase gate report in Plan 46-04;
-it is never claimed before it happens.
+The published per-item record is the release notes' Owner Deck check section;
+this checklist row is updated after publication.
 
 ## Version bump for later milestones
 

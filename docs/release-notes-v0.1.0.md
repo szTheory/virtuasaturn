@@ -83,14 +83,3 @@ VirtuaSaturn is licensed under the Apache License 2.0 (see `LICENSE`). The
 vendored `libretro.h` is MIT-licensed; see `NOTICE` and `LICENSE-libretro`. No
 Sega firmware, boot ROMs, retail discs, cartridge dumps or SDK material is
 included or redistributed.
-
-## Owner Deck check
-
-The fresh Steam Deck install/launch/sound/controls check is an owner gate. The
-owner recorded an overall demo pass on a fresh Steam Deck on 2026-12-11 by
-launching the verified v0.1.0 tarball (SHA-256
-`9ce629f7f00c3c8d9f2f83a4daf3e4a015ecad71147d10e72d3ecc20433db2e9`) through
-ES-DE -> VirtuaSaturn Preview with RetroArch 1.22.2. Sound, movement, collect
-and restart were not separately recorded. The full owner record and caveats
-are published with this release; the Download section above carries the digest
-of the artifact attached to this release.
