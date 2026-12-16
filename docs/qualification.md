@@ -2911,8 +2911,9 @@ terminal fault, and vector 10 (DMA address error) stays recorded and unrouted.
 Profile 10 is admitted to `--frame`; the libretro selector stays profiles 5-9 and
 no shipped limit changes.
 
-- **Routing.** `vs_core_address_error_routing` opens only for
-  `VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR` (profile 10). The four `src/sh2.c`
+- **Routing.** At the Phase 53 delta, `vs_core_address_error_routing` opened only
+  for `VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR` (profile 10); Phase 58 extends it
+  to profile 11 (see the Phase 58 delta). The four `src/sh2.c`
   fault sites divert to `sh2_try_address_error`, which enters `VBR+0x24`, applies
   the address-error `S=1`/`T=0` transform only after a successful entry, and
   returns without recording a second fault when delivery is refused.

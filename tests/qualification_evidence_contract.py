@@ -1942,13 +1942,18 @@ class ContractTruthUp(unittest.TestCase):
             "zmxin1", "zmxdn1", "zmyin1", "zmydn1",
             "prina", "prinb", "prir", "n1on", "n1tpon",
             "0x2000", "0x0415", "0xefff",
-            "src/core.c:1516", "dual-plane", "profiles 8/9",
+            "graphics_composition_admitted", "dual-plane", "profiles 8/9",
             "16-colour", "tie order",
         )
         for phrase in phrases:
             with self.subTest(document="docs/nbg1-profile.md", phrase=phrase):
                 self.assertIn(phrase, contract,
                               f"nbg1 contract lost required phrase: {phrase}")
+        raw = (installed.ROOT / "docs" / "nbg1-profile.md").read_text(encoding="utf-8")
+        self.assertIsNone(PHASE_NUMBER_RE.search(raw),
+                          "nbg1 contract names an internal phase")
+        for marker in ("/Users/", "/home/"):
+            self.assertNotIn(marker, raw, "nbg1 contract carries a private path")
 
         # Pin the load-bearing associations, not just the individual tokens: a
         # swapped field, bit range, register offset or value must fail the gate.
@@ -2105,6 +2110,7 @@ PUBLIC_ARTIFACT_FILES = (
     "virtuasaturn_libretro.info",
     "README.md",
     "docs/libretro-core.md",
+    "docs/nbg1-profile.md",
     "INSTALL.md",
     "docs/es-de-route.md",
 )
@@ -2236,8 +2242,8 @@ class ReleaseGateContract(unittest.TestCase):
 
     def test_public_artifact_files_include_install(self):
         expected = ("virtuasaturn_libretro.info", "README.md",
-                    "docs/libretro-core.md", "INSTALL.md",
-                    "docs/es-de-route.md")
+                    "docs/libretro-core.md", "docs/nbg1-profile.md",
+                    "INSTALL.md", "docs/es-de-route.md")
 
         def matches(files):
             return tuple(files) == expected

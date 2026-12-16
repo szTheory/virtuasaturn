@@ -5,7 +5,8 @@ Profile 11 (`VS_PROFILE_DIRECT_LOAD_SH2_NBG1`), named
 profile 10. The identity is append-only: the profile enum appends `11` after
 profile 10, profile 11 joins the shared SH-2, tile, indexed and command
 predicates, and it inherits the profile-10 vector-9 address-error routing. No
-existing struct, enum or function signature changes to add it.
+existing struct or function signature changes to add it; the profile enum
+appends one member, which is the identity itself.
 
 This document pins the NBG1 16-colour cell-plane contract **before any oracle
 exists**. It fixes the row set that a later renderer and its independent oracle
@@ -18,9 +19,9 @@ Hardware timing remains unqualified and the hardware is unobserved.
 ## Label key
 
 - **[S]** — explicit in the recorded primary scan, with the printed
-  page/section cited. These facts were re-fetched from the primary source and
-  are carried here with their original label; they are not observations of
-  Saturn hardware.
+  page/section cited. A row is either re-fetched from the primary source or
+  carried from the same-day recorded scan, and the row says which; an `[S]` fact
+  is not an observation of Saturn hardware.
 - **[I]** — inference or project model policy, settled for this project but not
   pinned by the recorded primary source.
 - **[U]** — unknown or not observed; the model makes no claim.
@@ -36,7 +37,7 @@ page/section references are reproduced here.
 | NBG1 bitmap size | bits 11-10 `N1BMSZ=00` | [S] | §4.5 p04_50 |
 | NBG1 bitmap enable | bit 9 `N1BMEN=0` (cell mode) | [S] | §4.5 p04_50 |
 | NBG1 character size | bit 8 `N1CHSZ=0` (1x1) | [S] | §4.5 p04_50 |
-| CHCTLB `0x02A` | not NBG1; it carries the NBG2/3 and RBG0 fields | [S] | §4.5 |
+| CHCTLB `0x02A` | not NBG1; it carries the NBG2/3 and RBG0 fields | [S] | §4.5 p04_50 |
 
 Only the 16-colour cell form above is admitted. CHCTLB `0x02A` is not an NBG1
 register and is never consulted for this plane.
@@ -94,8 +95,8 @@ N1ON is BGON bit 1. N1TPON is BGON bit 9.
 | Fact | Value | Label | Citation |
 |------|-------|-------|----------|
 | Access command codes | `0001` NBG1 PN, `0101` NBG1 CG; NBG0 `0000`/`0100`; CPU `1110`; no access `1111` | [S] | Tables 3.2-3.5 (carried; the table page was not re-fetched) |
-| Cycle order | PN at T2 permits CG at T3 | [S] | Table 3.4 |
-| Candidate tuple | CYCA0L `0x0415`, CYCA0U `0xEFFF`: T0 NBG0 PN, T1 NBG0 CG, T2 NBG1 PN, T3 NBG1 CG, T4 CPU, T5-7 no access; CYCB0L/U `FFFF` | [S] codes; [I] placement | Tables 3.2-3.5; `src/core.c:458-461` current nibble order |
+| Cycle order | PN at T2 permits CG at T3 | [S] | Table 3.4 (carried; not re-fetched) |
+| Candidate tuple | CYCA0L `0x0415`, CYCA0U `0xEFFF`: T0 NBG0 PN, T1 NBG0 CG, T2 NBG1 PN, T3 NBG1 CG, T4 CPU, T5-7 no access; CYCB0L/U `FFFF` | [S] codes; [I] placement | Tables 3.2-3.5; `src/core.c:465-468` current nibble order |
 | Hardware behavior of the candidate tuple, and undivided-VRAM scheduling | unknown | [U] | — |
 
 The `0x0415`/`0xEFFF` pair is a candidate. Its command codes are carried source
@@ -139,8 +140,8 @@ Profile 11 is an append-only identity built on profile 10 and inherits profile
 address-error routing (`VBR+0x24`). Profile 11 is admitted to `--frame` and the
 libretro selector is refused until a later admission; the selector stays
 profiles 5-9. Profiles 1-7 keep their recorded preservation digest, profiles
-8/9 keep their exact-field contract assertions, and profiles 1-9 keep their
-terminal-fault behavior.
+8/9/10 keep their exact-field contract assertions (and profile 10 its recorded
+PPM), and profiles 1-9 keep their terminal-fault behavior.
 
 ## Deferred to later work
 

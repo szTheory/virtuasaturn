@@ -437,7 +437,7 @@ static int sh2_enter_exception(vs_instance *instance, vs_cpu *cpu,
 }
 
 /* Route one of the four data/fetch alignment/range faults to the vector-9
- * address-error handler on profile 10 only (D-01). Returns 0 when the profile
+ * address-error handler on profiles 10 and 11 (D-01). Returns 0 when the profile
  * gate is closed, so the caller records its typed terminal fault. Returns 1 when
  * the fault is handled: either the entry succeeded and the address-error S=1/T=0
  * transform was applied, or the entry was refused and sh2_enter_exception has

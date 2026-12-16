@@ -1653,7 +1653,7 @@ static int check_address_error_failed_delivery_terminal(void)
 }
 
 /* A device-kind data fault (long store to the VDP1 register window) stays
- * terminal on profile 10; the divert helper does not route it. */
+ * terminal on profiles 10 and 11; the divert helper does not route it. */
 static int check_address_error_device_kind_terminal(void)
 {
     vs_instance *m = NULL;
@@ -1686,7 +1686,7 @@ static int check_address_error_device_kind_terminal(void)
 }
 
 /* Device admission refusals that set no typed kind in the write path (a VDP2
- * reserved value bit and an SMPC protocol error) stay terminal on profile 10:
+ * reserved value bit and an SMPC protocol error) stay terminal on profiles 10 and 11:
  * they record exactly one typed DATA_RANGE fault and never enter the vector-9
  * handler. Without the typed refusal the profile-10 divert would treat them as
  * recoverable address errors and the fixing handler would retry the store. */
