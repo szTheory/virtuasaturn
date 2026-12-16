@@ -265,7 +265,7 @@ def run_all(args):
         # Profile 9 is graphics-only: the summary is the non-audio shape.
         require("frames" not in profile9_record and "wav_bytes" not in profile9_record,
                 "profile9_non_audio")
-        # Admission is the explicit set {5,6,7,9,10}; profile 8 stays refused.
+        # Admission is the explicit set {5,6,7,9,10,11}; profile 8 stays refused.
         run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
                            "--profile", "8", "--out", str(temporary / "profile8.ppm")])
         # Profile 10 (Phase 53) renders the original address-error guest's
@@ -300,11 +300,36 @@ def run_all(args):
         # Profile 10 is graphics-only: the summary is the non-audio shape.
         require("frames" not in profile10_record and "wav_bytes" not in profile10_record,
                 "profile10_non_audio")
+        # Profile 11 is a --frame-only identity built on profile 10: it renders the
+        # same post-recovery frame, so the PPM bytes are identical while the sidecar
+        # records profile 11. No new digest is introduced.
+        profile11_ppm = temporary / "profile11.ppm"
+        profile11_sidecar = Path(str(profile11_ppm) + ".json")
+        profile11_record = run_record([args.runner, "--frame", str(args.address_error_fixture),
+                                       "--profile", "11", "--ticks", "1048576",
+                                       "--out", str(profile11_ppm)])
+        require(profile11_record["status"] == "pass" and
+                profile11_record["profile"] == 11 and
+                profile11_record["tick"] > 0 and
+                profile11_record["frame_id"] > 0 and
+                profile11_record["format"] == "P6" and
+                profile11_record["stride"] == 640 and
+                profile11_record["ppm_row_bytes"] == WIDTH * 3 and
+                profile11_record["pixel_payload_bytes"] == PIXEL_PAYLOAD_BYTES and
+                profile11_record["total_bytes"] == PPM_TOTAL_BYTES, "profile11_record")
+        require(profile11_record["out"] == str(profile11_ppm) and
+                profile11_record["sidecar"] == str(profile11_sidecar), "profile11_paths")
+        profile11_data = validate_ppm(profile11_ppm)
+        require(profile11_data == profile10_data, "profile11_ppm")
+        profile11_sidecar_record = validate_sidecar(profile11_sidecar, expected_profile=11)
+        require(profile11_sidecar_record["tick"] == profile11_record["tick"] and
+                profile11_sidecar_record["frame_id"] == profile11_record["frame_id"],
+                "profile11_sidecar")
         # An out-of-set profile is refused and the usage string names the set.
-        profile11_refusal = run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
-                                               "--profile", "11",
-                                               "--out", str(temporary / "profile11.ppm")])
-        require(b"--profile 5|6|7|9|10" in profile11_refusal["stderr"], "profile11_usage")
+        profile12_refusal = run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
+                                               "--profile", "12",
+                                               "--out", str(temporary / "profile12.ppm")])
+        require(b"--profile 5|6|7|9|10|11" in profile12_refusal["stderr"], "profile12_usage")
         # --wav and the input flags remain profile-5-only under profile 9.
         run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
                            "--profile", "9", "--wav", str(temporary / "profile9.wav"),
