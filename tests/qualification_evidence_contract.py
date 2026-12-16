@@ -1902,6 +1902,8 @@ class ContractTruthUp(unittest.TestCase):
             "must not be applied to any of these paths",
             "--frame", "libretro selector", "profile 10", "phase 53",
             "profiles 1-9", "terminal-fault",
+            "profile-11 boundary", "profiles 10 and 11 route", "profile 11",
+            "profiles 8-10",
         )
         for phrase in phrases:
             with self.subTest(document="docs/address-error-contract.md", phrase=phrase):
