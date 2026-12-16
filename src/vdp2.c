@@ -133,6 +133,27 @@ int vs_vdp2_priority_sprite_wins(uint32_t sprite_priority, int sprite_opaque,
     return sprite_field >= nbg0_field;
 }
 
+vs_vdp2_layer vs_vdp2_priority_pick_three(uint32_t sprite_priority, int sprite_opaque,
+                                          uint32_t nbg0_priority, int nbg0_opaque,
+                                          uint32_t nbg1_priority, int nbg1_opaque)
+{
+    const uint32_t sprite_pr = sprite_priority & 7U;
+    const uint32_t nbg0_pr = nbg0_priority & 7U;
+    const uint32_t nbg1_pr = nbg1_priority & 7U;
+    const int sprite_visible = sprite_opaque != 0 && sprite_pr != 0U;
+    const int nbg0_visible = nbg0_opaque != 0 && nbg0_pr != 0U;
+    const int nbg1_visible = nbg1_opaque != 0 && nbg1_pr != 0U;
+
+    /* The larger 3-bit priority wins; an equal priority follows the pinned
+     * order Sprite > NBG0 > NBG1, so every comparison is >= down the order. */
+    if (sprite_visible && (!nbg0_visible || sprite_pr >= nbg0_pr) &&
+        (!nbg1_visible || sprite_pr >= nbg1_pr))
+        return VS_VDP2_LAYER_SPRITE;
+    if (nbg0_visible && (!nbg1_visible || nbg0_pr >= nbg1_pr)) return VS_VDP2_LAYER_NBG0;
+    if (nbg1_visible) return VS_VDP2_LAYER_NBG1;
+    return VS_VDP2_LAYER_NONE;
+}
+
 /* Big-endian 16-bit word from a byte stream (the VDP2 VRAM/PNT layout). */
 static uint32_t vdp2_word_be(const uint8_t *p)
 {

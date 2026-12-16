@@ -500,6 +500,16 @@ static int vdp2_tile_configuration_admitted(const vs_instance *instance)
     return 1;
 }
 
+/* Profile 11's NBG1 plane-A PNT base: the 6-bit MPABN1 map number plus the
+ * 3-bit MPOFN NBG1 offset, times the 0x2000 map unit (1x1 page, one-word PNT,
+ * 1x1 cells). The render's vram_capacity check stays the backstop. */
+static uint32_t nbg1_pnt_base(const vs_instance *m)
+{
+    const uint32_t map = (uint32_t)(vdp2_register_word(m, 0x044U) & UINT16_C(0x3f));
+    const uint32_t offset = (uint32_t)((vdp2_register_word(m, 0x03cU) >> 4U) & UINT16_C(0x7));
+    return (map + offset) * UINT32_C(0x2000);
+}
+
 /* Profile 11's dual-plane tuple: N1ON=1 requires the candidate NBG1 cycle codes
  * (CYCA0L 0x0415 / CYCA0U 0xEFFF) and the full two-plane register set. MPABN1 is
  * the plane's own PNT base, so it stays free; MPOFN is pinned 0 because the map
@@ -519,7 +529,7 @@ static int vdp2_nbg1_dual_plane_configuration_admitted(const vs_instance *m)
         {0x028U, UINT16_C(0x0000)}, /* CHCTLA: 16-colour cell, 1x1 */
         {0x030U, VS_VDP2_ADMITTED_PNCN0}, /* PNCN0: one word */
         {0x032U, VS_VDP2_ADMITTED_PNCN0}, /* PNCN1: one word */
-        {0x03aU, UINT16_C(0x0000)}, /* PLSZ: 1x1 page */
+        {0x03aU, UINT16_C(0x0000)}, /* PLSZ: 1x1 page on both planes */
         {0x03cU, UINT16_C(0x0000)}, /* MPOFN: offset 0 */
         {0x040U, UINT16_C(0x0000)}, /* MPABN0: plane A map 0 */
         {0x042U, UINT16_C(0x0000)}, /* MPCDN0 */
@@ -1706,6 +1716,13 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
              * change the priority of the remaining pixels; the latched word was
              * validated as 0..7 by graphics_composition_admitted above. */
             m->graphics_prina = vdp2_register_word(m, 0x0f8U) & UINT16_C(7);
+            /* Profile 11 latches the NBG1 enable and its PRINA field (bits 10-8)
+             * with the rest of the frame state, so a mid-composition write
+             * cannot switch the second plane under the compositor. */
+            m->graphics_background_nbg1 =
+                (uint32_t)((vdp2_register_word(m, 0x020U) & UINT16_C(0x0002)) != 0U);
+            m->graphics_prina_nbg1 =
+                (uint32_t)((vdp2_register_word(m, 0x0f8U) >> 8U) & UINT16_C(7));
             /* Profile 9 latches SPTYPE with the rest of the admitted frame state
              * so a mid-composition SPCTL write cannot change the PR bit width
              * under the pre-render. */
@@ -1733,6 +1750,23 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
                         vdp2_register_word(m, 0x070U), vdp2_register_word(m, 0x074U),
                         vdp2_register_word(m, 0x020U),
                         m->graphics_frames[m->graphics_published ^ 1U]);
+                if (kf != VS_GUEST_FAULT_NONE) {
+                    graphics_fault(m, kf, UINT32_C(0x05e00000), 0);
+                    w->job = VS_GRAPHICS_JOB_CHANGED;
+                    return 1;
+                }
+            }
+            /* Profile 11's NBG1 pre-render: the plane renders from its own PNT
+             * base with independent SCXIN1/SCYIN1 into the third buffer. The
+             * fraction words are never read (11.8 with the fraction dropped).
+             * On an out-of-range fetch the frame is never flipped, so the last
+             * good published frame is retained. */
+            if (m->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 &&
+                m->graphics_tile_mode && m->graphics_background_nbg1) {
+                const vs_guest_fault_kind kf = vs_vdp2_nbg1_render_marked(
+                    &m->vdp2, m->vdp2_vram, sizeof m->vdp2_vram, nbg1_pnt_base(m),
+                    vdp2_register_word(m, 0x080U), vdp2_register_word(m, 0x084U),
+                    vdp2_register_word(m, 0x020U), m->graphics_nbg1_plane);
                 if (kf != VS_GUEST_FAULT_NONE) {
                     graphics_fault(m, kf, UINT32_C(0x05e00000), 0);
                     w->job = VS_GRAPHICS_JOB_CHANGED;
@@ -1916,12 +1950,36 @@ static void graphics_step(vs_instance *m)
                         nbg0_raw_opaque = 1;
                     }
                 }
-                if (vs_vdp2_priority_sprite_wins(sprite_priority, sprite_opaque,
-                                                 nbg0_priority, nbg0_raw_opaque)) {
-                    /* Code is nonzero here; decode live through
-                     * CRAM[palette*16+code] (palette 7 bits, code 4 bits). */
-                    color = m->vdp2.cram[((sprite >> 4U) & UINT16_C(0x007F)) * 16U +
-                                         (sprite & UINT16_C(0x000F))];
+                /* Decode the sprite CRAM entry once: the profile-11 three-layer
+                 * branch and the legacy two-layer branch both publish it. */
+                const uint16_t sprite_color =
+                    m->vdp2.cram[((sprite >> 4U) & UINT16_C(0x007F)) * 16U +
+                                 (sprite & UINT16_C(0x000F))];
+                if (m->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1) {
+                    /* The NBG1 plane is read only when its latched enable is set;
+                     * the pick reduces to the two-layer result when it is off or
+                     * its priority is 0, so the profile-11 single-plane frame is
+                     * byte-identical to profile 10. */
+                    uint16_t nbg1_word = 0U;
+                    int nbg1_raw_opaque = 0;
+                    if (m->graphics_background_nbg1) {
+                        nbg1_word = read_u16_be(m->graphics_nbg1_plane + p * 2U);
+                        nbg1_raw_opaque = (nbg1_word & UINT16_C(0x8000)) != 0U;
+                    }
+                    switch (vs_vdp2_priority_pick_three(sprite_priority, sprite_opaque,
+                                                        nbg0_priority, nbg0_raw_opaque,
+                                                        m->graphics_prina_nbg1,
+                                                        nbg1_raw_opaque)) {
+                    case VS_VDP2_LAYER_SPRITE: color = sprite_color; break;
+                    case VS_VDP2_LAYER_NBG0:
+                        color = (uint16_t)(nbg0_word & UINT16_C(0x7fff)); break;
+                    case VS_VDP2_LAYER_NBG1:
+                        color = (uint16_t)(nbg1_word & UINT16_C(0x7fff)); break;
+                    default: color = 0U; break;
+                    }
+                } else if (vs_vdp2_priority_sprite_wins(sprite_priority, sprite_opaque,
+                                                        nbg0_priority, nbg0_raw_opaque)) {
+                    color = sprite_color;
                 } else if (nbg0_raw_opaque && nbg0_priority != 0U) {
                     color = (uint16_t)(nbg0_word & UINT16_C(0x7fff));
                 } else {

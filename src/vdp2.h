@@ -75,6 +75,25 @@ uint32_t vs_vdp2_palette_index(uint32_t palette, uint32_t dot);
 int vs_vdp2_priority_sprite_wins(uint32_t sprite_priority, int sprite_opaque,
                                  uint32_t nbg0_priority, int nbg0_opaque);
 
+/* Winning layer of the three-layer Sprite > NBG0 > NBG1 pick. */
+typedef enum {
+    VS_VDP2_LAYER_NONE = 0,
+    VS_VDP2_LAYER_SPRITE,
+    VS_VDP2_LAYER_NBG0,
+    VS_VDP2_LAYER_NBG1
+} vs_vdp2_layer;
+
+/* Pure three-layer comparator. A layer is visible only when its raw opacity flag
+ * is set and its 3-bit priority is nonzero; the largest priority wins and ties
+ * resolve Sprite > NBG0 > NBG1 (the sprite comparison is >= against both planes
+ * and NBG0 vs NBG1 is >=). With NBG1 invisible it reduces exactly to
+ * vs_vdp2_priority_sprite_wins, so the profile-11 single-plane path and the
+ * profiles 8/9 two-layer path stay byte-identical. No instance state, allocation
+ * or timing. */
+vs_vdp2_layer vs_vdp2_priority_pick_three(uint32_t sprite_priority, int sprite_opaque,
+                                          uint32_t nbg0_priority, int nbg0_opaque,
+                                          uint32_t nbg1_priority, int nbg1_opaque);
+
 /* Pure 4bpp cell dot: a 16-colour cell is 32 bytes / 16 words on a 20H boundary,
  * row-major with the high nibble leftmost. x and y are 0..7; dot (0,0) is bits
  * 15-12 of the word at +00H, dot (3,0) is bits 3-0, and row 1 starts at +04H.

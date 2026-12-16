@@ -20,6 +20,7 @@
 #define FRAME_CAPACITY ((size_t)320U * (size_t)224U * 2U)
 #define BASE UINT32_C(0x06004000)
 #define IDX VS_PROFILE_DIRECT_LOAD_SH2_INDEXED
+#define NBG1 VS_PROFILE_DIRECT_LOAD_SH2_NBG1
 #define REG UINT32_C(0x05f80000)
 #define VRAM UINT32_C(0x05e00000)
 #define CRAM UINT32_C(0x25f00000)
@@ -1349,6 +1350,355 @@ static int check_indexed_priority_midcomposition_prina(void)
     return ok;
 }
 
+/* Profile-11 dual-plane tuple: RAMCTL unsplit, the candidate NBG1 cycle codes
+ * (CYCA0L 0x0415 / CYCA0U 0xEFFF), BGON N0ON+N1ON, both one-word PNTs, MPABN1
+ * map 1 (0x2000) with MPOFN 0, zoom 1.0 on both planes and PRINA 0x0101. */
+static void write_nbg1_dual_plane_tuple(void)
+{
+    store(REG + 0x000U, 0x8000, W_WORD); /* TVMD: display on */
+    store(REG + 0x00eU, 0x0000, W_WORD); /* RAMCTL: unsplit A/B */
+    store(REG + 0x010U, 0x0415, W_WORD); /* CYCA0L: NBG0 PN/CG, NBG1 PN/CG */
+    store(REG + 0x012U, 0xefff, W_WORD); /* CYCA0U */
+    store(REG + 0x018U, 0xffff, W_WORD); /* CYCB0L */
+    store(REG + 0x01aU, 0xffff, W_WORD); /* CYCB0U */
+    store(REG + 0x020U, 0x0003, W_WORD); /* BGON: N0ON + N1ON */
+    store(REG + 0x028U, 0x0000, W_WORD); /* CHCTLA: 16-colour cell, 1x1 */
+    store(REG + 0x030U, 0x8000, W_WORD); /* PNCN0: one word */
+    store(REG + 0x032U, 0x8000, W_WORD); /* PNCN1: one word */
+    store(REG + 0x03aU, 0x0000, W_WORD); /* PLSZ: 1x1 page */
+    store(REG + 0x03cU, 0x0000, W_WORD); /* MPOFN */
+    store(REG + 0x040U, 0x0000, W_WORD); /* MPABN0: plane A map 0 */
+    store(REG + 0x042U, 0x0000, W_WORD); /* MPCDN0 */
+    store(REG + 0x044U, 0x0001, W_WORD); /* MPABN1: plane A map 1 (0x2000) */
+    store(REG + 0x046U, 0x0000, W_WORD); /* MPCDN1 */
+    store(REG + 0x070U, 0x0000, W_WORD); /* SCXIN0 */
+    store(REG + 0x074U, 0x0000, W_WORD); /* SCYIN0 */
+    store(REG + 0x078U, 0x0001, W_WORD); /* ZMXIN0 */
+    store(REG + 0x07aU, 0x0000, W_WORD); /* ZMXDN0 */
+    store(REG + 0x07cU, 0x0001, W_WORD); /* ZMYIN0 */
+    store(REG + 0x07eU, 0x0000, W_WORD); /* ZMYDN0 */
+    store(REG + 0x080U, 0x0000, W_WORD); /* SCXIN1 */
+    store(REG + 0x082U, 0x0000, W_WORD); /* SCXDN1 */
+    store(REG + 0x084U, 0x0000, W_WORD); /* SCYIN1 */
+    store(REG + 0x086U, 0x0000, W_WORD); /* SCYDN1 */
+    store(REG + 0x088U, 0x0001, W_WORD); /* ZMXIN1 */
+    store(REG + 0x08aU, 0x0000, W_WORD); /* ZMXDN1 */
+    store(REG + 0x08cU, 0x0001, W_WORD); /* ZMYIN1 */
+    store(REG + 0x08eU, 0x0000, W_WORD); /* ZMYDN1 */
+    store(REG + 0x0e4U, 0x0000, W_WORD); /* CRAOFA */
+    store(REG + 0x0f8U, 0x0101, W_WORD); /* PRINA: NBG1=1, NBG0=1 */
+    store(REG + 0x0e0U, 0x0000, W_WORD); /* SPCTL: SPTYPE 0 */
+    store(REG + 0x0f0U, 0x0002, W_WORD); /* PRISA */
+    store(REG + 0x0ecU, 0x0000, W_WORD); /* CCCTL */
+}
+
+/* Drive the dual-plane scene to ERASED without triggering composition. The
+ * NBG0 cell 0 (map 0) uses character 0x200 (dots 0..3 = 1,2,0,3); the NBG1 cell
+ * 0 (map 1, 0x2000) uses character 0x201 palette 1 (dots 0..3 = 0,2,2,0). The
+ * 8x1 sprite is transparent, so only the two planes compete. */
+static void arm_nbg1_dual_plane(void)
+{
+    begin();
+    write_nbg1_dual_plane_tuple();
+    store(CRAM + 2U, 0x001F, W_WORD);  /* CRAM[1] red */
+    store(CRAM + 4U, 0x03E0, W_WORD);  /* CRAM[2] green */
+    store(CRAM + 6U, 0x7C00, W_WORD);  /* CRAM[3] blue */
+    store(CRAM + 36U, 0x03FF, W_WORD); /* CRAM[18] cyan: NBG1 palette 1 code 2 */
+    store(VRAM + 0x4000U, 0x1203, W_WORD); /* char 0x200 dots 0..3 = 1,2,0,3 */
+    store(VRAM + 0x4020U, 0x0220, W_WORD); /* char 0x201 dots 0..3 = 0,2,2,0 */
+    store(VRAM + 0x00U, 0x0200, W_WORD);   /* NBG0 PNT cell 0: char 0x200 */
+    store(VRAM + 0x2000U, 0x1201, W_WORD); /* NBG1 PNT cell 0: palette 1, char 0x201 */
+    write_indexed_sprite_command(0x0010, 0x0000, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, 0x0000, W_WORD); /* transparent sprite codes */
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+}
+
+/* Run one dual-plane frame; prina and the four scroll words are stored after the
+ * tuple so the caller varies exactly one input. */
+static int run_nbg1_dual_plane_frame(uint16_t prina, uint16_t scxin0, uint16_t scxin1,
+                                     uint16_t scxdn1, uint16_t scydn1,
+                                     uint8_t *pixels, vs_video_frame_info *info)
+{
+    vs_instance *m = NULL;
+    int ok = 0;
+
+    arm_nbg1_dual_plane();
+    store(REG + 0x0f8U, prina, W_WORD);  /* override PRINA after the tuple */
+    store(REG + 0x070U, scxin0, W_WORD); /* SCXIN0 */
+    store(REG + 0x080U, scxin1, W_WORD); /* SCXIN1 */
+    store(REG + 0x082U, scxdn1, W_WORD); /* SCXDN1 */
+    store(REG + 0x086U, scydn1, W_WORD); /* SCYDN1 */
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* trigger composition */
+    nops(4U);
+    CHECK(vs_instance_create(NBG1, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, info)) ok = 1;
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* Profile-11 scroll-source row: the NBG1 plane has content only in plane cell 1
+ * (PNT at 0x2002, character 0x201 palette 1 with dot 2 everywhere). With
+ * SCXIN1=0 output x=2 reads plane dot 2 (NBG1 cell 0, transparent); with
+ * SCXIN1=8 it reads plane dot 10 (NBG1 cell 1, opaque). SCXIN0 stays 0, so a
+ * pre-render that read NBG0's 0x070/0x074 instead of NBG1's 0x080/0x084 would
+ * show no shift. */
+static int run_nbg1_scroll_frame(uint16_t scxin0, uint16_t scxin1, uint16_t scxdn1,
+                                 uint16_t scydn1, uint8_t *pixels, vs_video_frame_info *info)
+{
+    vs_instance *m = NULL;
+    int ok = 0;
+
+    begin();
+    write_nbg1_dual_plane_tuple();
+    store(CRAM + 2U, 0x001F, W_WORD);      /* CRAM[1] red */
+    store(CRAM + 4U, 0x03E0, W_WORD);      /* CRAM[2] green */
+    store(CRAM + 6U, 0x7C00, W_WORD);      /* CRAM[3] blue */
+    store(CRAM + 36U, 0x03FF, W_WORD);     /* CRAM[18] cyan */
+    store(VRAM + 0x4000U, 0x1203, W_WORD); /* char 0x200 dots 0..3 = 1,2,0,3 */
+    store(VRAM + 0x4020U, 0x2222, W_WORD); /* char 0x201 dot 2 everywhere */
+    store(VRAM + 0x00U, 0x0200, W_WORD);   /* NBG0 PNT cell 0 */
+    store(VRAM + 0x2002U, 0x1201, W_WORD); /* NBG1 PNT cell 1 only */
+    write_indexed_sprite_command(0x0010, 0x0000, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, 0x0000, W_WORD);
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(REG + 0x070U, scxin0, W_WORD);
+    store(REG + 0x080U, scxin1, W_WORD);
+    store(REG + 0x082U, scxdn1, W_WORD);
+    store(REG + 0x086U, scydn1, W_WORD);
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD);
+    nops(4U);
+    CHECK(vs_instance_create(NBG1, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, info)) ok = 1;
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* The dual-plane literal frame: an NBG1 pixel from map 0x2000 whose colour is
+ * distinct from NBG0, the PRINA field split (bits 10-8 NBG1, 2-0 NBG0) and the
+ * pinned tie order. Coordinates (0..3, 0): NBG0 codes 1,2,0,3 and NBG1 codes
+ * 0,2,2,0, so x=2 is NBG1-only and x=1 is opaque on both planes. */
+static int check_nbg1_dual_plane_literal(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+
+    /* PRINA 0x0101: equal priority; the tie order gives NBG0 the overlap. */
+    CHECK(run_nbg1_dual_plane_frame(0x0101U, 0U, 0U, 0U, 0U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x001F)); /* NBG0 red */
+    CHECK(frame_word(pixels, 1U, 0U, 0x03E0)); /* both opaque: NBG0 wins the tie */
+    CHECK(frame_word(pixels, 2U, 0U, 0x03FF)); /* NBG1 only: cyan from map 0x2000 */
+    CHECK(frame_word(pixels, 3U, 0U, 0x7C00)); /* NBG0 blue */
+    CHECK(frame_word(pixels, 4U, 0U, 0x0000));
+    CHECK(!frame_word(pixels, 2U, 0U, 0x001F)); /* the NBG1 colour is distinct */
+    CHECK(frame_has_bit15_clear(pixels));
+
+    /* PRINA 0x0201: the NBG1 field (bits 10-8) is higher, so NBG1 wins the
+     * overlap at x=1 while the NBG0-only pixels are unchanged. */
+    CHECK(run_nbg1_dual_plane_frame(0x0201U, 0U, 0U, 0U, 0U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x001F));
+    CHECK(frame_word(pixels, 1U, 0U, 0x03FF)); /* NBG1 priority 2 beats NBG0 1 */
+    CHECK(frame_word(pixels, 2U, 0U, 0x03FF));
+    CHECK(frame_word(pixels, 3U, 0U, 0x7C00));
+
+    /* PRINA 0x0001: the NBG1 priority is 0, so the plane is transparent and the
+     * pick reduces to the two-layer result (x=2 is empty). */
+    CHECK(run_nbg1_dual_plane_frame(0x0001U, 0U, 0U, 0U, 0U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 1U, 0U, 0x03E0));
+    CHECK(frame_word(pixels, 2U, 0U, 0x0000)); /* zero NBG1 priority: transparent */
+    return 1;
+}
+
+/* The 11.8 fraction words are never read by the pre-render: a nonzero SCXDN1/
+ * SCYDN1 leaves the copied frame byte-identical to the zero-fraction run. */
+static int check_nbg1_fraction_dropped(void)
+{
+    static uint8_t zero_fraction[FRAME_CAPACITY];
+    static uint8_t nonzero_fraction[FRAME_CAPACITY];
+    vs_video_frame_info info;
+
+    CHECK(run_nbg1_dual_plane_frame(0x0101U, 0U, 0U, 0U, 0U, zero_fraction, &info));
+    CHECK(frame_word(zero_fraction, 2U, 0U, 0x03FF)); /* a real dual-plane frame */
+    CHECK(run_nbg1_dual_plane_frame(0x0101U, 0U, 0U, 0x00FFU, 0x00FFU, nonzero_fraction, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(memcmp(nonzero_fraction, zero_fraction, FRAME_CAPACITY) == 0);
+    return 1;
+}
+
+/* The pre-render reads SCXIN1/SCYIN1, not SCXIN0/SCYIN0: SCXIN1=8 shifts the
+ * NBG1 plane one cell while SCXIN0=0 leaves NBG0 in place. */
+static int check_nbg1_independent_scroll(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+
+    CHECK(run_nbg1_scroll_frame(0U, 0U, 0U, 0U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x001F)); /* NBG0 red */
+    CHECK(frame_word(pixels, 1U, 0U, 0x03E0)); /* NBG0 green */
+    CHECK(frame_word(pixels, 2U, 0U, 0x0000)); /* NBG1 cell 0: transparent */
+
+    CHECK(run_nbg1_scroll_frame(0U, 8U, 0U, 0U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x001F)); /* NBG0 unchanged */
+    CHECK(frame_word(pixels, 1U, 0U, 0x03E0)); /* NBG0 unchanged */
+    CHECK(frame_word(pixels, 2U, 0U, 0x03FF)); /* NBG1 cell 1 now under x=2 */
+    return 1;
+}
+
+/* The pure three-layer comparator: a larger 3-bit priority wins, ties follow
+ * Sprite > NBG0 > NBG1, priority 0 is transparent, and an invisible NBG1
+ * reduces to the two-layer result. */
+static int check_priority_three_truth_table(void)
+{
+    /* Larger priority wins across all three layers. */
+    CHECK(vs_vdp2_priority_pick_three(2U, 1, 1U, 1, 1U, 1) == VS_VDP2_LAYER_SPRITE);
+    CHECK(vs_vdp2_priority_pick_three(1U, 1, 2U, 1, 1U, 1) == VS_VDP2_LAYER_NBG0);
+    CHECK(vs_vdp2_priority_pick_three(1U, 1, 1U, 1, 2U, 1) == VS_VDP2_LAYER_NBG1);
+    /* Equal priorities follow the pinned tie order. */
+    CHECK(vs_vdp2_priority_pick_three(2U, 1, 2U, 1, 2U, 1) == VS_VDP2_LAYER_SPRITE);
+    CHECK(vs_vdp2_priority_pick_three(0U, 0, 2U, 1, 2U, 1) == VS_VDP2_LAYER_NBG0);
+    CHECK(vs_vdp2_priority_pick_three(0U, 0, 0U, 0, 2U, 1) == VS_VDP2_LAYER_NBG1);
+    /* Priority 0 is transparent even when the raw opacity flag is set. */
+    CHECK(vs_vdp2_priority_pick_three(0U, 1, 0U, 1, 1U, 1) == VS_VDP2_LAYER_NBG1);
+    CHECK(vs_vdp2_priority_pick_three(0U, 1, 0U, 1, 0U, 1) == VS_VDP2_LAYER_NONE);
+    CHECK(vs_vdp2_priority_pick_three(0U, 0, 0U, 0, 0U, 0) == VS_VDP2_LAYER_NONE);
+    /* An invisible NBG1 reduces to the two-layer helper's answer. */
+    CHECK(vs_vdp2_priority_pick_three(1U, 1, 1U, 1, 7U, 0) == VS_VDP2_LAYER_SPRITE);
+    CHECK(vs_vdp2_priority_pick_three(1U, 1, 2U, 1, 7U, 0) == VS_VDP2_LAYER_NBG0);
+    CHECK(vs_vdp2_priority_pick_three(0U, 0, 2U, 1, 7U, 0) == VS_VDP2_LAYER_NBG0);
+    return 1;
+}
+
+/* N1ON=0 suppresses the plane and its pre-render: an out-of-range MPABN1 is
+ * never read, the single-plane tuple composes without a fault, and no NBG1
+ * pixel appears. */
+static int check_nbg1_n1on_off_no_fault(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_instance *m = NULL;
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_indexed_tile_tuple();
+    store(REG + 0x044U, 0x003FU, W_WORD); /* MPABN1 out of range: never read */
+    store(CRAM + 2U, 0x001F, W_WORD);     /* CRAM[1] red */
+    store(CRAM + 4U, 0x03E0, W_WORD);     /* CRAM[2] green */
+    store(CRAM + 6U, 0x7C00, W_WORD);     /* CRAM[3] blue */
+    store(VRAM + 0x4000U, 0x1203, W_WORD); /* char 0x200 dots 0..3 = 1,2,0,3 */
+    store(VRAM + 0x20U, 0x0200, W_WORD);   /* NBG0 PNT cell 16 (SCXIN0=128) */
+    write_indexed_sprite_command(0x0010, 0x0000, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, 0x0000, W_WORD);
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD);
+    nops(4U);
+    CHECK(vs_instance_create(NBG1, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U &&
+             frame_word(pixels, 0U, 0U, 0x001F) && /* NBG0 only */
+             frame_word(pixels, 1U, 0U, 0x03E0) &&
+             frame_word(pixels, 2U, 0U, 0x0000) && /* no NBG1 plane */
+             frame_word(pixels, 3U, 0U, 0x7C00);
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* An unsupported NBG1 mode or a display conflict is a typed refusal at the
+ * FBCR=3 trigger (0x05d00002): the job stays ERASED, no frame is exposed, and
+ * the fault history records exactly one GRAPHICS-stage event of that kind. */
+static int expect_nbg1_refusal(uint16_t offset, uint16_t value, vs_guest_fault_kind expected)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info work;
+    vs_fault_history history;
+    uint8_t frame[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    int ok = 0;
+
+    arm_nbg1_dual_plane();
+    store(REG + offset, value, W_WORD);          /* unsupported override */
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* trigger: refused */
+    nops(8U);
+    CHECK(vs_instance_create(NBG1, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_stop(m, &r, 64U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+        r.fault_kind == expected && r.fault_address == UINT32_C(0x05d00002) &&
+        vs_instance_graphics_work_get(m, &work) == VS_OK &&
+        work.job == VS_GRAPHICS_JOB_ERASED) {
+        ok = vs_instance_copy_video_frame(m, frame, FRAME_CAPACITY, &info) == VS_NOT_READY &&
+             vs_instance_fault_history_get(m, &history) == VS_OK && history.count == 1U &&
+             history.events[0].stage == VS_FAULT_STAGE_GRAPHICS &&
+             history.events[0].kind == expected;
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+static int check_nbg1_mode_refusals(void)
+{
+    static const uint16_t chctla_values[] = {0x0100U, 0x0200U, 0x0400U, 0x1000U};
+
+    /* N1TPON=1 (BGON bit 9) is an unsupported NBG1 mode. */
+    CHECK(expect_nbg1_refusal(0x020U, 0x0202U, VS_GUEST_FAULT_GRAPHICS_NBG1_MODE));
+    /* A nonzero NBG1 CHCTLA field selects an unadmitted colour/size mode. */
+    for (size_t i = 0; i < sizeof chctla_values / sizeof chctla_values[0]; ++i) {
+        CHECK(expect_nbg1_refusal(0x028U, chctla_values[i],
+                                  VS_GUEST_FAULT_GRAPHICS_NBG1_MODE));
+    }
+    return 1;
+}
+
+static int check_nbg1_conflict_refusal(void)
+{
+    /* CHCTLA bits 5-4 = 11 is a 16.77M-colour NBG0, which makes NBG1
+     * undisplayable: a distinct conflict kind, not a mode or configuration one. */
+    return expect_nbg1_refusal(0x028U, 0x0030U, VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT);
+}
+
+/* After a good dual-plane frame A, a conflict trigger refuses and the public
+ * copy still returns frame A byte-for-byte. */
+static int check_nbg1_conflict_retains_frame(void)
+{
+    static uint8_t reference[FRAME_CAPACITY];
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_video_frame_info info;
+    int ok = 0;
+
+    CHECK(run_nbg1_dual_plane_frame(0x0101U, 0U, 0U, 0U, 0U, reference, &info));
+    arm_nbg1_dual_plane();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* frame A composes */
+    bounded_wait(32000U);                        /* ~96000 ticks: composition done */
+    store(REG + 0x028U, 0x0030U, W_WORD);        /* 16.77M-colour NBG0: conflict */
+    drive_fetch_erase_wait();                    /* re-arm FETCH/ERASE */
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* trigger: refused */
+    nops(8U);
+    CHECK(vs_instance_create(NBG1, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info) && info.frame_id == 1U &&
+        memcmp(pixels, reference, FRAME_CAPACITY) == 0) {
+        ok = run_to_stop(m, &r, 64U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+             r.fault_kind == VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT &&
+             r.fault_address == UINT32_C(0x05d00002) &&
+             vs_instance_copy_video_frame(m, pixels, FRAME_CAPACITY, &info) == VS_OK &&
+             info.frame_id == 1U && memcmp(pixels, reference, FRAME_CAPACITY) == 0;
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
 /* A profile-8 sprite with arbitrary signed CMDXA/CMDYA and size, driven through
  * ERASED so the raw drawing surface can be read before FBCR=3. raw_offsets are
  * 512x256 word indices; the raw surface words and the published frame are
@@ -1879,6 +2229,14 @@ int main(void)
          check_indexed_sprites_only_reserved_prina_fault},
         {"indexed_priority_literals", check_indexed_priority_literals},
         {"indexed_priority_midcomposition_prina", check_indexed_priority_midcomposition_prina},
+        {"nbg1_dual_plane_literal", check_nbg1_dual_plane_literal},
+        {"nbg1_fraction_dropped", check_nbg1_fraction_dropped},
+        {"nbg1_independent_scroll", check_nbg1_independent_scroll},
+        {"priority_three_truth_table", check_priority_three_truth_table},
+        {"nbg1_n1on_off_no_fault", check_nbg1_n1on_off_no_fault},
+        {"nbg1_mode_refusals", check_nbg1_mode_refusals},
+        {"nbg1_conflict_refusal", check_nbg1_conflict_refusal},
+        {"nbg1_conflict_retains_frame", check_nbg1_conflict_retains_frame},
         {"indexed_clip_negative", check_indexed_clip_negative},
         {"indexed_clip_oversurface", check_indexed_clip_oversurface},
         {"indexed_clip_vertical", check_indexed_clip_vertical},
