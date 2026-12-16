@@ -123,7 +123,9 @@ def read_block_list(lines):
     values = []
     for line in lines:
         stripped = line.strip()
-        if not stripped:
+        if not stripped or stripped.startswith("#"):
+            # A blank or comment line inside the sequence does not end it; a
+            # comment between the key and its items must not hide them.
             continue
         if not stripped.startswith("- "):
             break
@@ -167,19 +169,24 @@ def read_covered_files(path):
     if end is None:
         raise ValueError("covered_files_missing")
     text = "\n".join(lines[start + 1:end])
-    key = text.find("covered_files:")
-    if key < 0:
+    # Line-anchored key lookup: a comment or string value that merely mentions
+    # `covered_files:` earlier in the frontmatter must not be mistaken for the key.
+    key_line = None
+    for index, line in enumerate(text.splitlines()):
+        if line.strip().startswith("covered_files:"):
+            key_line = index
+            break
+    if key_line is None:
         raise ValueError("covered_files_missing")
-    line_end = text.find("\n", key)
-    if line_end < 0:
-        line_end = len(text)
-    after = text[key + len("covered_files:"):line_end].strip()
+    key_lines = text.splitlines()
+    after = key_lines[key_line].strip()[len("covered_files:"):].strip()
     if after == "":
         # Block-style YAML sequence: the value lives on the following indented
         # `- path` lines, not at the first later `[`.
-        return read_block_list(text[line_end + 1:].splitlines())
+        return read_block_list(key_lines[key_line + 1:])
     if not after.startswith("["):
         raise ValueError("covered_files_parse")
+    key = sum(len(line) + 1 for line in key_lines[:key_line])
     open_at = text.find("[", key)
     if open_at < 0:
         raise ValueError("covered_files_parse")
@@ -401,6 +408,31 @@ def self_test():
             "---\n")
         assert declaration_violations(read_covered_files(block_behavior)) == [], \
             "block-style behavior declaration was refused"
+
+        # WR-R1: a comment between the key and its items must not end the block.
+        commented_block = root / "57-08-VERIFICATION.md"
+        commented_block.write_text(
+            "---\n"
+            "covered_files:\n"
+            "  # files touched\n"
+            '  - "README.md"\n'
+            "---\n")
+        commented_declared = read_covered_files(commented_block)
+        assert commented_declared == ["README.md"], \
+            "a comment hid the block items: " + repr(commented_declared)
+        assert declaration_violations(commented_declared) == ["README.md"], \
+            "a comment let a block-style prose declaration through"
+
+        # IN-R1: a comment that merely mentions the key must not be read as it.
+        commented_key = root / "57-09-VERIFICATION.md"
+        commented_key.write_text(
+            "---\n"
+            "# covered_files: []\n"
+            "covered_files:\n"
+            '  - "README.md"\n'
+            "---\n")
+        assert declaration_violations(read_covered_files(commented_key)) == ["README.md"], \
+            "a comment mentioning the key was read as the declaration"
 
         non_string = root / "57-07-VERIFICATION.md"
         non_string.write_text("---\ncovered_files: [123, \"src/x.c\"]\n---\n")
