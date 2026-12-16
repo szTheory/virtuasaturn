@@ -25,9 +25,14 @@ def check(condition, label):
     print("PASS " + label)
 
 
-def run_self_test(name):
-    result = subprocess.run([sys.executable, "-B", str(ROOT / "scripts" / name), "--self-test"],
-                            capture_output=True, timeout=4)
+def run_self_test(name, timeout):
+    """Run a self-test child; a timeout is a clean FAIL rather than a traceback."""
+    try:
+        result = subprocess.run(
+            [sys.executable, "-B", str(ROOT / "scripts" / name), "--self-test"],
+            capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return False, "timed out after %d s" % timeout
     output = (result.stdout + result.stderr).decode("utf-8", "replace").strip()
     return result.returncode == 0 and "self-test: pass" in output, output
 
@@ -79,15 +84,21 @@ def main():
     check(len(state.splitlines()) < 80, "STATE is under 80 lines")
     check("milestones/state-archive-2026-12.md" in state, "STATE links the archived history")
 
-    ok, output = run_self_test("verification_fingerprint.py")
+    ok, output = run_self_test("verification_fingerprint.py", timeout=3)
     check(ok, "verification_fingerprint self-test: " + output)
-    scan = subprocess.run(
-        [sys.executable, "-B", str(ROOT / "scripts" / "verification_fingerprint.py"),
-         "--check-declarations", str(ROOT / ".planning" / "phases")],
-        capture_output=True, timeout=4)
+    # The three children stay under the unchanged 10 s CTest budget even at
+    # their individual bounds: 3 s + 3 s + 2 s = 8 s. A host-contention kill of
+    # one child would otherwise surface as an uncaught TimeoutExpired traceback.
+    try:
+        scan = subprocess.run(
+            [sys.executable, "-B", str(ROOT / "scripts" / "verification_fingerprint.py"),
+             "--check-declarations", str(ROOT / ".planning" / "phases")],
+            capture_output=True, timeout=3)
+    except subprocess.TimeoutExpired:
+        check(False, "live verification declarations: timed out after 3 s")
     scan_output = (scan.stdout + scan.stderr).decode("utf-8", "replace").strip()
     check(scan.returncode == 0, "live verification declarations: " + scan_output)
-    ok, output = run_self_test("bookkeeping_ratio.py")
+    ok, output = run_self_test("bookkeeping_ratio.py", timeout=2)
     check(ok, "bookkeeping_ratio self-test: " + output)
 
     gate = (ROOT / "scripts" / "check.py").read_text()
