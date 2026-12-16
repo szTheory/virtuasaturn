@@ -1836,8 +1836,8 @@ class ContractTruthUp(unittest.TestCase):
 
         qualification = self._normalized("docs/qualification.md")
         with self.subTest(document="docs/qualification.md"):
-            self.assertIn("--profile 5|6|7|9|10", qualification,
-                          "qualification --frame profile list is not 5|6|7|9|10")
+            self.assertIn("--profile 5|6|7|9|10|11", qualification,
+                          "qualification --frame profile list is not 5|6|7|9|10|11")
             self.assertNotIn("--profile 5|6|7 ", qualification,
                              "qualification still names the pre-profile-9 5|6|7 list")
             self.assertNotIn("--profile 6|7", qualification,
@@ -1860,14 +1860,18 @@ class ContractTruthUp(unittest.TestCase):
                  "profile-3, 4 or 5 frame", "profiles 4 and 5 increment",
                  "profiles 6-9", "profiles 4-9", "profiles 7-9", "profiles 3-9",
                  "profiles 2-9", "profile-3 through profile-9 frame",
-                 "profiles 4-9 increment")
+                 "profiles 4-9 increment",
+                 "profiles 6-10", "profiles 7-10", "profiles 4-10",
+                 "profiles 3-10", "profiles 2-10",
+                 "profile-3 through profile-10 frame",
+                 "profiles 4-10 increment")
         for phrase in stale:
             with self.subTest(header="stale", phrase=phrase):
                 self.assertNotIn(phrase, header, f"stale header phrase returned: {phrase}")
-        corrected = ("profiles 6-10", "profiles 7-10", "profiles 4-10",
-                     "profiles 3-10", "profiles 2-10",
-                     "profile-3 through profile-10 frame",
-                     "profiles 4-10 increment", "profile 8 only")
+        corrected = ("profiles 6-11", "profiles 7-11", "profiles 4-11",
+                     "profiles 3-11", "profiles 2-11",
+                     "profile-3 through profile-11 frame",
+                     "profiles 4-11 increment", "profile 8 only")
         for phrase in corrected:
             with self.subTest(header="corrected", phrase=phrase):
                 self.assertIn(phrase, header, f"corrected header phrase missing: {phrase}")
@@ -1879,8 +1883,8 @@ class ContractTruthUp(unittest.TestCase):
             self.assertIn("profile 8 only: copies the pinned indexed-sprite contract", contract,
                           "api-contract lost the profile-8 sprite row")
             self.assertIn("sr = 0x000000f0", contract,
-                          "api-contract no longer states the profiles 6-10 SR default")
-            self.assertIn("refuse profiles outside 6-10", contract,
+                          "api-contract no longer states the profiles 6-11 SR default")
+            self.assertIn("refuse profiles outside 6-11", contract,
                           "api-contract still claims the raster/interrupt queries "
                           "refuse every profile except 6")
 
