@@ -1926,6 +1926,43 @@ class ContractTruthUp(unittest.TestCase):
             self.assertIn("address-error-contract.md", api_contract,
                           "api-contract no longer cross-references the address-error contract")
 
+    def test_nbg1_contract(self):
+        """PLANE-01: the pinned NBG1 contract keeps every required fact."""
+        contract = self._normalized("docs/nbg1-profile.md")
+        phrases = (
+            "label key", "[s]", "[i]", "[u]",
+            "chctla", "chctlb", "pncn1", "mpabn1", "mpcdn1", "mpofn",
+            "scxin1", "scxdn1", "scyin1", "scydn1",
+            "zmxin1", "zmxdn1", "zmyin1", "zmydn1",
+            "prina", "prinb", "prir", "n1on", "n1tpon",
+            "0x2000", "0x0415", "0xefff",
+            "src/core.c:1502", "dual-plane", "profiles 8/9",
+            "16-colour", "tie order",
+        )
+        for phrase in phrases:
+            with self.subTest(document="docs/nbg1-profile.md", phrase=phrase):
+                self.assertIn(phrase, contract,
+                              f"nbg1 contract lost required phrase: {phrase}")
+
+        # Pin the load-bearing associations, not just the individual tokens: a
+        # swapped field, bit range, register offset or value must fail the gate.
+        associations = (
+            "n1on is bgon bit 1",
+            "n1tpon is bgon bit 9",
+            "prina bits 10-8 carry the nbg1 priority and bits 2-0 carry the nbg0 priority",
+            "sprite > rbg0 > nbg0 > nbg1 > nbg2 > nbg3",
+            "the map unit is 0x2000 for a 1x1 page with a one-word pnt and 1x1 cells",
+            "bits 13-12 `n1chcn=00` (16 colours)",
+            "map number x `0x2000`",
+            "cyca0l `0x0415`, cyca0u `0xefff`",
+            "scxin1 `0x080`, scxdn1 `0x082`, scyin1 `0x084`, scydn1 `0x086`",
+            "bit 9 `n1tpon=0` makes dot 0 transparent",
+        )
+        for phrase in associations:
+            with self.subTest(document="docs/nbg1-profile.md", association=phrase):
+                self.assertIn(phrase, contract,
+                              f"nbg1 contract lost required association: {phrase}")
+
     def test_phase_53_delta(self):
         """EXC-02: the Phase 53 delivery delta and its measured budgets are pinned."""
         qualification = self._normalized("docs/qualification.md")
