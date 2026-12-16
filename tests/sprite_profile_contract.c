@@ -1638,6 +1638,39 @@ static int check_nbg1_independent_scroll(void)
     return 1;
 }
 
+/* 32-bit FNV-1a over a copied frame (offset basis 2166136261, prime 16777619). */
+static uint32_t frame_digest(const uint8_t *pixels)
+{
+    uint32_t hash = UINT32_C(2166136261);
+    for (size_t i = 0; i < FRAME_CAPACITY; ++i) {
+        hash ^= pixels[i];
+        hash *= UINT32_C(16777619);
+    }
+    return hash;
+}
+
+/* The copied profile-11 dual-plane frame is recorded as a deterministic FNV-1a
+ * literal over the full 143,360-byte frame. The literal pixels in
+ * check_nbg1_dual_plane_literal remain the independent anchors; this digest is a
+ * regression guard and is asserted across two independent runs. */
+static int check_profile11_frame_digest(void)
+{
+    static uint8_t first_frame[FRAME_CAPACITY];
+    static uint8_t second_frame[FRAME_CAPACITY];
+    vs_video_frame_info first_info, second_info;
+    uint32_t first, second;
+
+    CHECK(run_nbg1_dual_plane_frame(0x0101U, 0U, 0U, 0U, 0U, first_frame, &first_info));
+    CHECK(first_info.frame_id == 1U);
+    CHECK(run_nbg1_dual_plane_frame(0x0101U, 0U, 0U, 0U, 0U, second_frame, &second_info));
+    CHECK(second_info.frame_id == 1U);
+    first = frame_digest(first_frame);
+    second = frame_digest(second_frame);
+    CHECK(first == UINT32_C(0x0dd5e4ea));
+    CHECK(second == first);
+    return 1;
+}
+
 /* The pure three-layer comparator: a larger 3-bit priority wins, ties follow
  * Sprite > NBG0 > NBG1, priority 0 is transparent, and an invisible NBG1
  * reduces to the two-layer result. */
@@ -2440,6 +2473,7 @@ int main(void)
         {"nbg1_priority_literals", check_nbg1_priority_literals},
         {"nbg1_fraction_dropped", check_nbg1_fraction_dropped},
         {"nbg1_independent_scroll", check_nbg1_independent_scroll},
+        {"profile11_frame_digest", check_profile11_frame_digest},
         {"priority_three_truth_table", check_priority_three_truth_table},
         {"priority_pick_three_truth_table", check_priority_pick_three_truth_table},
         {"nbg1_n1on_off_no_fault", check_nbg1_n1on_off_no_fault},
