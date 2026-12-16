@@ -488,6 +488,9 @@ def check_release_shell(text):
     require("--milestone" in gates, "release_shell_gates_no_milestone")
     require("--version" in gates, "release_shell_gates_no_version")
     require("--audit" in audit, "release_shell_audit_no_gate")
+    require("--milestone" in audit, "release_shell_audit_no_milestone")
+    owner = shell_function(text, "require_owner_record")
+    require("--owner-record" in owner, "release_shell_owner_record_no_digest")
     require(re.search(r"^\s*generate_notes(\s|$)", publish, re.MULTILINE),
             "release_shell_publish_no_notes")
     require("require_owner_record" in publish,
@@ -599,6 +602,18 @@ def self_test():
         expect_failure("release_shell_gates_no_verify", check_release_shell, no_verify)
         no_audit = real.replace("--audit", "--audiX", 1)
         expect_failure("release_shell_audit_no_gate", check_release_shell, no_audit)
+        # REL-11: mutate the exact function bodies, never a bare string replace,
+        # so a `--milestone` elsewhere in the driver cannot satisfy the control.
+        audit_fn = shell_function(real, "require_milestone_audit")
+        no_milestone = real.replace(
+            audit_fn, audit_fn.replace('--milestone "$MILESTONE"', "", 1), 1)
+        expect_failure("release_shell_audit_no_milestone", check_release_shell,
+                       no_milestone)
+        owner_fn = shell_function(real, "require_owner_record")
+        no_owner_digest = real.replace(
+            owner_fn, owner_fn.replace("--owner-record", "", 1), 1)
+        expect_failure("release_shell_owner_record_no_digest", check_release_shell,
+                       no_owner_digest)
         no_notes = real.replace("    generate_notes\n", "", 1)
         expect_failure("release_shell_publish_no_notes", check_release_shell, no_notes)
         no_field = real.replace(

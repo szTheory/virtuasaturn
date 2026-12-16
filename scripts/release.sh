@@ -143,9 +143,13 @@ require_publish_branch() {
 
 require_owner_record() {
     # The owner record is produced after --check, so it stays untracked; a
-    # tracked commit would break the manifest commit/clean-tree gate.
+    # tracked commit would break the manifest commit/clean-tree gate. The gate
+    # binds the record to the exact manifest digest as a whole token.
     [ -s "$OUT/owner-deck-record.txt" ] \
         || fail "owner Deck record missing or empty: $OUT/owner-deck-record.txt"
+    python3 -I "$GATE_SCRIPT" --owner-record "$OUT/owner-deck-record.txt" \
+        --manifest "$OUT/release-manifest.txt" \
+        || fail "owner Deck record does not bind the manifest digest: $OUT/owner-deck-record.txt"
 }
 
 require_milestone_audit() {
@@ -160,6 +164,7 @@ require_milestone_audit() {
     [ -f "$MILESTONE_AUDIT" ] || fail "milestone audit missing: $MILESTONE_AUDIT"
     mkdir -p "$OUT"
     python3 -I "$GATE_SCRIPT" --audit "$MILESTONE_AUDIT" \
+        --milestone "$MILESTONE" \
         --debt-out "$OUT/accepted-debt.txt" \
         || fail "milestone audit refused: $MILESTONE_AUDIT"
 }
