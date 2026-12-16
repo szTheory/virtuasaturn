@@ -49,6 +49,12 @@ static int launch_profile10(vs_instance **m)
     CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR,m)==VS_OK);
     CHECK(vs_instance_load_direct(*m,guest,gp,BASE,BASE)==VS_OK);return 1;
 }
+static int launch_profile11(vs_instance **m)
+{
+    CHECK(gp<=sizeof guest);
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_NBG1,m)==VS_OK);
+    CHECK(vs_instance_load_direct(*m,guest,gp,BASE,BASE)==VS_OK);return 1;
+}
 static int launch_id(vs_profile_id id, vs_instance **m)
 {
     CHECK(gp<=sizeof guest);
@@ -1364,6 +1370,38 @@ static int check_address_error_data_alignment_recovery(void)
     CHECK(vs_instance_read_memory(m, AE_PRE_FAULT_SP - UINT32_C(4), word, sizeof word) == VS_OK);
     CHECK(ae_u32(word) == UINT32_C(0x0031));
     /* A successful entry records no terminal fault. */
+    CHECK(vs_instance_fault_history_get(m, &h) == VS_OK && h.count == 0U);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+
+    /* Profile 11 inherits the same vector-9 recovery from profile 10. Clear the
+     * handler scratch words so only a real handler entry can produce them. */
+    gp = 0;
+    (void)memset(guest + 0x300, 0, 0x10);
+    ae_prologue(AE_HANDLER);
+    imm(0, UINT32_C(0x0031)); /* IMASK=3, T=1 */
+    op(0x400e);               /* LDC R0,SR */
+    imm(15, AE_PRE_FAULT_SP); /* SP */
+    imm(1, AE_ODD_ADDR);      /* R1 = odd word address */
+    fault_pc = BASE + (uint32_t)gp;
+    op(0x6011);               /* MOV.W @R1,R0 -> data alignment fault */
+    op(0x001b);               /* post-recovery SLEEP marker */
+    ae_finish();
+
+    CHECK(launch_profile11(&m) && drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_get_cpu_state(m, &cpu) == VS_OK);
+    CHECK(cpu.pc == fault_pc + 4U); /* SLEEP executed, pc advanced past it */
+    CHECK(vs_instance_read_memory(m, AE_SENTINEL, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == UINT32_C(0x53454e54));
+    CHECK(vs_instance_read_memory(m, AE_STACK_PC, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == fault_pc);
+    CHECK(vs_instance_read_memory(m, AE_LIVE_SR, word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == UINT32_C(0x0032));
+    CHECK(vs_instance_read_memory(m, AE_PRE_FAULT_SP - UINT32_C(8), word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == fault_pc);
+    CHECK(vs_instance_read_memory(m, AE_PRE_FAULT_SP - UINT32_C(4), word, sizeof word) == VS_OK);
+    CHECK(ae_u32(word) == UINT32_C(0x0031));
     CHECK(vs_instance_fault_history_get(m, &h) == VS_OK && h.count == 0U);
     CHECK(vs_instance_destroy(&m) == VS_OK);
 
