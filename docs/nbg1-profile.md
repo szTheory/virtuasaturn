@@ -9,8 +9,9 @@ existing struct or function signature changes to add it; the profile enum
 appends one member, which is the identity itself.
 
 This document pins the NBG1 16-colour cell-plane contract **before any oracle
-exists**. It fixes the row set that a later renderer and its independent oracle
-consume; it does not implement rendering. The contract covers the CHCTLA NBG1
+exists**. The profile-11 renderer implements the 16-colour cell plane and the
+dual-plane admission described here; the independent oracle remains later work.
+The contract covers the CHCTLA NBG1
 fields, the PNCN1 pattern-name table, the MPABN1/MPCDN1/MPOFN map base, the
 11.8 scroll and zoom registers, the PRINA field split, the BGON enable and
 transparency bits, the cycle tuple, the tie order and the display conflicts.
@@ -49,6 +50,7 @@ register and is never consulted for this plane.
 | 16.77M-colour NBG0 | makes NBG1/2/3 undisplayable | [S] | §4.5 p04_50 |
 | NBG1 at 2048 or 32768 colours | blocks NBG3 | [S] | §4.5 p04_50 |
 | NBG1 at 16 colours | the display conflict is inert | [S] | §4.5 p04_50 |
+| NBG0 16.77M-colour CHCTLA encoding | bits 5-4 = 11 | [I] | model policy: the 16.77M-colour encoding is not pinned in the repo (only CHCTLA 0x0000 at docs/tile-profile.md:70); re-check against §4.5 p04_50 before any hardware claim |
 
 ## Pattern-name table and map base
 
@@ -120,9 +122,14 @@ scheduled remain unobserved. Nothing below depends on that behaviour.
   good frame.
 - The whole-word `PRINA > 7` refusal in `graphics_composition_admitted`
   (`src/core.c:1516`) is excepted only for an admitted dual-plane word on
-  profile 11. Profiles 8/9 keep the whole-word rule. The exception site is named
-  here so the later dual-plane admission cannot drift; this contract implements
-  no exception while profile 11 renders no NBG1 plane.
+  profile 11, where the admitted word satisfies `(word & ~0x0707U) == 0`.
+  Profiles 8/9 keep the whole-word rule. The implemented profile-11 dual-plane
+  admission requires `N1ON=1` with the CYCA0L `0x0415`/CYCA0U `0xEFFF` tuple and
+  `BGON` `0x0002`/`0x0003`. The unsupported NBG1 mode and the 16.77M-colour
+  display conflict are typed refusals named
+  `VS_GUEST_FAULT_GRAPHICS_NBG1_MODE` and
+  `VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT`, reported at the composition trigger
+  with the last good frame retained.
 
 ## Unobserved
 
@@ -145,6 +152,5 @@ PPM), and profiles 1-9 keep their terminal-fault behavior.
 
 ## Deferred to later work
 
-- NBG1 rendering, the three-layer comparator and the proof ladder.
-- The dual-plane admission that would exercise the `PRINA > 7` exception.
+- The proof ladder and the marked-frame oracle.
 - Hardware timing qualification and any observation of the candidate tuple.

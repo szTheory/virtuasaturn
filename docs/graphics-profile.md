@@ -486,6 +486,37 @@ Deferred with their blockers recorded in 38-GATE.md: 8bpp/256-colour sprites
 (return-target storage and depth are unknown), and sprite-vs-sprite priority (not
 a hardware field).
 
+### Profile-11 NBG1 dual-plane composition
+
+Profile 11 (`VS_PROFILE_DIRECT_LOAD_SH2_NBG1 = 11`) is built on profile 10 and
+adds an NBG1 16-colour cell plane. At the `FBCR=3` trigger the NBG1 plane is
+pre-rendered into a fixed third marked buffer from its own PNT base
+(`((MPABN1 & 0x3F) + ((MPOFN >> 4) & 7)) * 0x2000`, so map 1 reads `0x2000`),
+with independent 11.8 scroll from `SCXIN1`/`SCYIN1` and the 511-dot wrap. The
+pre-render reads the NBG1 scroll words, not `SCXIN0`/`SCYIN0`, so the two planes
+scroll independently.
+
+Composition picks `Sprite > NBG0 > NBG1`: the larger 3-bit priority wins, an
+equal priority keeps the earlier plane, and priority 0 is transparent. The
+`PRINA` field split is bits 10-8 for NBG1 and bits 2-0 for NBG0; the two fields
+are compared individually and the whole word is never compared. The pick reduces
+to the two-layer result when `N1ON` is off or the NBG1 priority is 0, so the
+Phase 58 profile-11 frame stays equal to profile 10.
+
+The profile-11 dual-plane admission requires `N1ON=1` with the CYCA0L
+`0x0415`/CYCA0U `0xEFFF` tuple and `BGON` `0x0002`/`0x0003`. The admitted
+dual-plane `PRINA` word satisfies `(word & ~0x0707U) == 0`; profiles 8/9 keep the
+two-layer helper and the whole-word `PRINA > 7` refusal. Two fault kinds are
+appended after value 24 without renumbering, both at stage `GRAPHICS`:
+`VS_GUEST_FAULT_GRAPHICS_NBG1_MODE` (value 25) for an unsupported NBG1 mode and
+`VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT` (value 26) for the 16.77M-colour NBG0
+display conflict. Both are reported at the composition trigger with the last
+good frame retained, and the JSON consumer names them `graphics_nbg1_mode` and
+`graphics_nbg1_conflict`. The literal dual-plane frame, the PRINA field split,
+the independent scroll and the refusals are executable in
+`sprite_profile_contract`; the CPU sweep keeps the third buffer in its big-state
+skip list.
+
 ## Executable preservation map
 
 Rows name actual headless CTest owners; no old fixture or independent oracle is

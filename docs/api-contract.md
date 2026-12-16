@@ -1169,3 +1169,32 @@ The automatic local verification route is
 [`./scripts/check.sh --headless`](../scripts/check.sh). It uses the project's
 fixture-free headless selection and reports non-canonical software evidence;
 review the exact new launch and CTest selection before its first execution.
+
+## Profile 11 NBG1 plane (Phase 59)
+
+Profile 11 (`VS_PROFILE_DIRECT_LOAD_SH2_NBG1`) adds the NBG1 16-colour cell
+plane on top of profile 10. The VDP2 register mask admits `PNCN1` (`0x032`),
+`MPABN1` (`0x044`), `MPCDN1` (`0x046`) and the 11.8 scroll/zoom words
+`SCXIN1`/`SCXDN1`/`SCYIN1`/`SCYDN1`/`ZMXIN1`/`ZMXDN1`/`ZMYIN1`/`ZMYDN1`
+(`0x080`-`0x08E`) for store and read on exact profile 11 only; profiles 7-10
+keep their store and read refusals. The NBG1 map base is
+`((MPABN1 & 0x3F) + ((MPOFN >> 4) & 7)) * 0x2000`, so the default
+`MPABN1 = 0x0001` reads map 1 at `0x2000`.
+
+The dual-plane composition tuple requires `CYCA0L` `0x0415` and `CYCA0U` `0xEFFF`
+with `BGON` `0x0002`/`0x0003` when `N1ON=1`; the inherited single-plane tuple is
+unchanged. The admitted dual-plane `PRINA` word satisfies
+`(word & ~0x0707U) == 0`, and the `Sprite > NBG0 > NBG1` pick compares the NBG1
+priority in bits 10-8 against the NBG0 priority in bits 2-0. Profiles 8/9 keep
+the two-layer helper and the whole-word `PRINA > 7` refusal.
+
+Two fault kinds are appended after `VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED`
+(24) without renumbering, both at stage `GRAPHICS`:
+
+| Kind | Value | Raised for |
+|---|---:|---|
+| `VS_GUEST_FAULT_GRAPHICS_NBG1_MODE` | 25 | an unsupported NBG1 mode (`N1TPON=1` or a nonzero NBG1 CHCTLA field) at the composition trigger |
+| `VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT` | 26 | a 16.77M-colour NBG0 display conflict at the composition trigger |
+
+Both are reported at the composition trigger with the last good frame retained;
+the JSON consumer names them `graphics_nbg1_mode` and `graphics_nbg1_conflict`.
