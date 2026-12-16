@@ -118,7 +118,7 @@ scheduled remain unobserved. Nothing below depends on that behaviour.
   mask: the write or the composition reports a typed fault and retains the last
   good frame.
 - The whole-word `PRINA > 7` refusal in `graphics_composition_admitted`
-  (`src/core.c:1502`) is excepted only for an admitted dual-plane word on
+  (`src/core.c:1516`) is excepted only for an admitted dual-plane word on
   profile 11. Profiles 8/9 keep the whole-word rule. The exception site is named
   here so the later dual-plane admission cannot drift; this contract implements
   no exception while profile 11 renders no NBG1 plane.

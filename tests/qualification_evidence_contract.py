@@ -1938,7 +1938,7 @@ class ContractTruthUp(unittest.TestCase):
             "zmxin1", "zmxdn1", "zmyin1", "zmydn1",
             "prina", "prinb", "prir", "n1on", "n1tpon",
             "0x2000", "0x0415", "0xefff",
-            "src/core.c:1502", "dual-plane", "profiles 8/9",
+            "src/core.c:1516", "dual-plane", "profiles 8/9",
             "16-colour", "tie order",
         )
         for phrase in phrases:
