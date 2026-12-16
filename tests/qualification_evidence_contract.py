@@ -50,7 +50,8 @@ LOCK_GROUPS={
         "installed_audio_contract","profile6_runner_contract","profile6_guest_proof",
         "profile6_interrupt_guest","profile6_mutant_contract","tile_mutant_contract",
         "indexed_mutant_contract","command_mutant_contract",
-        "determinism_replay","headless_frame_artifact","address_error_mutant_contract")),
+        "determinism_replay","headless_frame_artifact","address_error_mutant_contract",
+        "original_graphics_game_contract")),
     "vs_sh2_tracer":frozenset(("direct_load_assembled","sh2_tracer_fixture_contract","headless_tracer_record")),
     "vs_appkit_process":frozenset(("installed_consumer","appkit_audio_smoke")),
 }

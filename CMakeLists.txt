@@ -525,7 +525,7 @@ if(BUILD_TESTING)
         --manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-four-cell-graphics/manifest.json"
         --admission "${ORIGINAL_GRAPHICS_GAME_FIXTURE_DIR}/build-evidence.json"
         --capture-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/original-four-cell-graphics")
-    set_tests_properties(original_graphics_game_contract PROPERTIES TIMEOUT 30)
+    set_tests_properties(original_graphics_game_contract PROPERTIES TIMEOUT 30 RESOURCE_LOCK vs_build_tree)
     # Test-only public-API consumer of the audible fork (profile 5): schedule, advance, drain, WAV.
     add_executable(original_audio_game_consumer tests/original_audio_game_consumer.c)
     target_link_libraries(original_audio_game_consumer PRIVATE virtuasaturn)
