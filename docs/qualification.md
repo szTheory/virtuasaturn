@@ -2988,7 +2988,7 @@ headless count stays 68, and no bound is raised.
   CHCTLB exclusion, the display conflicts, PNCN1, MPABN1/MPCDN1/MPOFN, the
   `0x2000` map unit, the shared NBG0 character base, the 11.8 scroll, zoom
   pinned at 1.0, the PRINA field split, the tie order, `BGON` `N1ON`/`N1TPON`,
-  the cycle codes and candidate tuple, the `src/core.c:1516` `PRINA > 7`
+  the cycle codes and candidate tuple, the `src/core.c:1612` `PRINA > 7`
   exception site (named, not implemented), and the typed refusals. The candidate
   tuple's hardware behaviour is `[U]`. `test_nbg1_contract` inside the existing
   `qualification_evidence_contract` CTest pins the required tokens and
@@ -3065,8 +3065,8 @@ bound is raised.
   dual-plane `PRINA` word satisfies `(word & ~0x0707) == 0` on profile 11 only;
   profiles 8/9 keep the two-layer helper and the whole-word `PRINA > 7` refusal.
   The two appended fault kinds are values 25/26 at stage `GRAPHICS`, named
-  `nbg1_mode` and `nbg1_conflict`, reported at the composition trigger with the
-  last good frame retained.
+  `graphics_nbg1_mode` and `graphics_nbg1_conflict`, reported at the composition
+  trigger with the last good frame retained.
 - **Preservation.** The profiles 1-7 preservation digest stays `0x13d34bad`;
   profile 8 is preserved by its literal frames and the whole-word `PRINA`
   refusal, profile 10 keeps its recorded PPM, and the profile-11 PPM remains

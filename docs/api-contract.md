@@ -1178,8 +1178,9 @@ plane on top of profile 10. The VDP2 register mask admits `PNCN1` (`0x032`),
 `SCXIN1`/`SCXDN1`/`SCYIN1`/`SCYDN1`/`ZMXIN1`/`ZMXDN1`/`ZMYIN1`/`ZMYDN1`
 (`0x080`-`0x08E`) for store and read on exact profile 11 only; profiles 7-10
 keep their store and read refusals. The NBG1 map base is
-`((MPABN1 & 0x3F) + ((MPOFN >> 4) & 7)) * 0x2000`, so the default
-`MPABN1 = 0x0001` reads map 1 at `0x2000`.
+`((MPABN1 & 0x3F) + ((MPOFN >> 4) & 7)) * 0x2000`; the reset value
+`MPABN1 = 0x0000` reads map 0 at `0x0000`, and a guest writes `0x0001` to
+read map 1 at `0x2000`.
 
 The dual-plane composition tuple requires `CYCA0L` `0x0415` and `CYCA0U` `0xEFFF`
 with `BGON` `0x0002`/`0x0003` when `N1ON=1`; the inherited single-plane tuple is

@@ -50,7 +50,7 @@ register and is never consulted for this plane.
 | 16.77M-colour NBG0 | makes NBG1/2/3 undisplayable | [S] | §4.5 p04_50 |
 | NBG1 at 2048 or 32768 colours | blocks NBG3 | [S] | §4.5 p04_50 |
 | NBG1 at 16 colours | the display conflict is inert | [S] | §4.5 p04_50 |
-| NBG0 16.77M-colour CHCTLA encoding | bits 5-4 = 11 | [I] | model policy: the 16.77M-colour encoding is not pinned in the repo (only CHCTLA 0x0000 at docs/tile-profile.md:70); re-check against §4.5 p04_50 before any hardware claim |
+| NBG0 16.77M-colour CHCTLA encoding | not pinned in the repo | [U] | `docs/tile-profile.md:70` pins only the 16-colour cell form `0x0000`; the inherited RGB555 bitmap tuple `0x0032` also carries bits 5-4, so those bits cannot identify 16.77M colour. The model reports `graphics_nbg1_conflict` for a non-cell, non-bitmap NBG0 mode with `N1ON` set — an [I] policy, not a source fact; re-check §4.5 p04_50 before any hardware claim |
 
 ## Pattern-name table and map base
 
@@ -121,7 +121,7 @@ scheduled remain unobserved. Nothing below depends on that behaviour.
   mask: the write or the composition reports a typed fault and retains the last
   good frame.
 - The whole-word `PRINA > 7` refusal in `graphics_composition_admitted`
-  (`src/core.c:1516`) is excepted only for an admitted dual-plane word on
+  (`src/core.c:1612`) is excepted only for an admitted dual-plane word on
   profile 11, where the admitted word satisfies `(word & ~0x0707U) == 0`.
   Profiles 8/9 keep the whole-word rule. The implemented profile-11 dual-plane
   admission requires `N1ON=1` with the CYCA0L `0x0415`/CYCA0U `0xEFFF` tuple and

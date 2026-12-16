@@ -1944,7 +1944,7 @@ class ContractTruthUp(unittest.TestCase):
             "0x2000", "0x0415", "0xefff",
             "graphics_composition_admitted", "dual-plane", "profiles 8/9",
             "16-colour", "tie order",
-            "bits 5-4 = 11", "16.77m-colour encoding is not pinned in the repo",
+            "16.77m-colour chctla encoding", "not pinned in the repo",
         )
         for phrase in phrases:
             with self.subTest(document="docs/nbg1-profile.md", phrase=phrase):

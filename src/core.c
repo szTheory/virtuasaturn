@@ -1626,6 +1626,13 @@ static vs_guest_fault_kind graphics_composition_admitted(const vs_instance *m)
         (bg & UINT16_C(0x0002)) != 0U) {
         if ((bg & UINT16_C(0x0200)) != 0U || (chctla & UINT16_C(0x3f00)) != 0U)
             return VS_GUEST_FAULT_GRAPHICS_NBG1_MODE;
+        /* The pinned RGB555 bitmap tuple (0x0032) is a legitimate single-plane
+         * NBG0 mode; with N1ON set it is an unsupported combination, not a
+         * display conflict. The 16.77M-colour encoding is not pinned in the
+         * repo, so the conflict kind is reserved for a non-cell, non-bitmap
+         * mode and recorded as [I] policy. */
+        if (chctla == UINT16_C(0x0032))
+            return VS_GUEST_FAULT_GRAPHICS_NBG1_MODE;
         if ((chctla & UINT16_C(0x0030)) == UINT16_C(0x0030))
             return VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT;
         if (chctla != 0x0000U || !vdp2_nbg1_dual_plane_configuration_admitted(m))
@@ -1714,7 +1721,8 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
             m->graphics_display = vdp2_register_word(m, 0) == 0x8000;
             /* Latch PRINA at the trigger so a mid-composition PRINA write cannot
              * change the priority of the remaining pixels; the latched word was
-             * validated as 0..7 by graphics_composition_admitted above. */
+             * validated by graphics_composition_admitted above (0..7, or the
+             * admitted dual-plane word on profile 11). */
             m->graphics_prina = vdp2_register_word(m, 0x0f8U) & UINT16_C(7);
             /* Profile 11 latches the NBG1 enable and its PRINA field (bits 10-8)
              * with the rest of the frame state, so a mid-composition write

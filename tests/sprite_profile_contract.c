@@ -1853,9 +1853,16 @@ static int check_nbg1_mode_refusals(void)
 
 static int check_nbg1_conflict_refusal(void)
 {
-    /* CHCTLA bits 5-4 = 11 is a 16.77M-colour NBG0, which makes NBG1
-     * undisplayable: a distinct conflict kind, not a mode or configuration one. */
+    /* A non-cell, non-bitmap NBG0 mode with N1ON set is a display conflict: a
+     * distinct conflict kind, not a mode or configuration one. */
     return expect_nbg1_refusal(0x028U, 0x0030U, VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT);
+}
+
+/* The pinned RGB555 bitmap tuple (CHCTLA 0x0032) is a legitimate single-plane
+ * mode, so N1ON over it is an unsupported combination (mode), never a conflict. */
+static int check_nbg1_bitmap_is_mode_not_conflict(void)
+{
+    return expect_nbg1_refusal(0x028U, 0x0032U, VS_GUEST_FAULT_GRAPHICS_NBG1_MODE);
 }
 
 /* After a good dual-plane frame A, a conflict trigger refuses and the public
@@ -2479,6 +2486,7 @@ int main(void)
         {"nbg1_n1on_off_no_fault", check_nbg1_n1on_off_no_fault},
         {"nbg1_mode_refusals", check_nbg1_mode_refusals},
         {"nbg1_conflict_refusal", check_nbg1_conflict_refusal},
+        {"nbg1_bitmap_is_mode_not_conflict", check_nbg1_bitmap_is_mode_not_conflict},
         {"nbg1_conflict_retains_frame", check_nbg1_conflict_retains_frame},
         {"nbg1_prina_admission", check_nbg1_prina_admission},
         {"indexed_prina_whole_word_preserved", check_indexed_prina_whole_word_preserved},
