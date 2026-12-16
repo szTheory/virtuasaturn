@@ -8,12 +8,19 @@ behavior paths are under `src/`, `include/`, `tests/` or `scripts/`, or are name
 `CMakeLists.txt`; every other covered path is prose. An empty subset is `None`, never a
 constant digest. `behavior_files` and `docs_files` name the entries behind each digest.
 
+`read_covered_files` parses a VERIFICATION.md's `covered_files` array without YAML, and
+`declaration_violations` names the prose paths a report declares. The
+`--check-declarations PATH...` flag scans live reports and refuses a scan root outside the
+repository, so a prose path cannot enter the freshness fingerprint.
+
 A planning path passed explicitly is refused; a `.planning/` directory reached by walking
 a covered directory is skipped. Self-test proves each digest moves only with its own
 inputs without touching the repository.
 """
 import argparse
+import contextlib
 import hashlib
+import io
 import json
 from pathlib import Path
 import sys
@@ -105,6 +112,91 @@ def plan_entries(phase_dir):
     return [(display_path(path), path.read_bytes()) for path in files]
 
 
+def read_covered_files(path):
+    """The `covered_files` array of a VERIFICATION.md, parsed without YAML.
+
+    The array is read from the frontmatter between the first two `---` lines, located
+    after the `covered_files:` key, scanned with bracket balance and parsed by `json`.
+    A missing key is `covered_files_missing`; a malformed array is `covered_files_parse`.
+    """
+    lines = Path(path).read_text(encoding="utf-8").splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        if line.strip() == "---":
+            start = index
+            break
+    if start is None:
+        raise ValueError("covered_files_missing")
+    end = None
+    for index in range(start + 1, len(lines)):
+        if lines[index].strip() == "---":
+            end = index
+            break
+    if end is None:
+        raise ValueError("covered_files_missing")
+    text = "\n".join(lines[start + 1:end])
+    key = text.find("covered_files:")
+    if key < 0:
+        raise ValueError("covered_files_missing")
+    open_at = text.find("[", key)
+    if open_at < 0:
+        raise ValueError("covered_files_parse")
+    depth = 0
+    for index in range(open_at, len(text)):
+        depth += {"[": 1, "]": -1}.get(text[index], 0)
+        if depth == 0:
+            try:
+                return json.loads(text[open_at:index + 1])
+            except json.JSONDecodeError:
+                raise ValueError("covered_files_parse")
+    raise ValueError("covered_files_parse")
+
+
+def declaration_violations(paths):
+    """The refused declarations: paths that are neither behavior nor planning."""
+    return [path for path in paths if not is_behavior(path) and not is_planning(path)]
+
+
+def resolve_scan_root(path):
+    """Resolve a declaration scan root and refuse one outside the repository."""
+    resolved = Path(path).resolve()
+    try:
+        resolved.relative_to(ROOT.resolve())
+    except ValueError:
+        raise ValueError("declaration_path_escape")
+    return resolved
+
+
+def scan_declarations(root):
+    """The refused prose declarations in the VERIFICATION.md reports under one root."""
+    root = resolve_scan_root(root)
+    if root.is_dir():
+        reports = sorted(root.rglob("*-VERIFICATION.md"))
+    elif root.is_file() and root.name.endswith("-VERIFICATION.md"):
+        reports = [root]
+    else:
+        reports = []
+    violations = []
+    for report in reports:
+        violations.extend(declaration_violations(read_covered_files(report)))
+    return violations
+
+
+def report_violations(violations):
+    """Print each refused declaration to stderr and return the process status."""
+    for path in violations:
+        print("prose path declared: " + str(path), file=sys.stderr)
+    return 1 if violations else 0
+
+
+def check_declarations(roots):
+    """Scan roots; print every prose declaration and return 1 when any exists."""
+    violations = []
+    for root in roots:
+        violations.extend(scan_declarations(root))
+    return report_violations(violations)
+
+
 def compute(covered, phase_dir):
     """The covered and plan digests plus the file lists that produced them."""
     covered = list(covered)
@@ -193,6 +285,57 @@ def self_test():
             assert "planning" in str(error), "wrong refusal: " + str(error)
         else:
             raise AssertionError("planning path was accepted")
+
+        pass_report = root / "57-01-VERIFICATION.md"
+        pass_report.write_text(
+            "---\n"
+            "phase: 57-x\n"
+            'covered_files: ["src/x.c", ".planning/phases/57-x/57-01-PLAN.md"]\n'
+            "---\n"
+            "report\n")
+        declared = read_covered_files(pass_report)
+        assert declared == ["src/x.c", ".planning/phases/57-x/57-01-PLAN.md"], \
+            "wrong covered_files: " + repr(declared)
+        assert declaration_violations(declared) == [], "behavior/planning declaration was refused"
+
+        prose_report = root / "57-02-VERIFICATION.md"
+        prose_report.write_text(
+            "---\n"
+            'covered_files: ["src/x.c", "README.md"]\n'
+            "---\n")
+        prose = declaration_violations(read_covered_files(prose_report))
+        assert prose == ["README.md"], "prose declaration was accepted: " + repr(prose)
+        buffer = io.StringIO()
+        with contextlib.redirect_stderr(buffer):
+            status = report_violations(prose)
+        assert status == 1, "a prose declaration did not fail"
+        assert "prose path declared: README.md" in buffer.getvalue(), \
+            "wrong refusal message: " + buffer.getvalue()
+
+        missing = root / "57-03-VERIFICATION.md"
+        missing.write_text("---\nphase: 57-x\n---\n")
+        try:
+            read_covered_files(missing)
+        except ValueError as error:
+            assert str(error) == "covered_files_missing", "wrong code: " + str(error)
+        else:
+            raise AssertionError("a missing covered_files key was accepted")
+
+        malformed = root / "57-04-VERIFICATION.md"
+        malformed.write_text("---\ncovered_files: [src/x.c]\n---\n")
+        try:
+            read_covered_files(malformed)
+        except ValueError as error:
+            assert str(error) == "covered_files_parse", "wrong code: " + str(error)
+        else:
+            raise AssertionError("a malformed covered_files array was accepted")
+
+        try:
+            resolve_scan_root(root)
+        except ValueError as error:
+            assert str(error) == "declaration_path_escape", "wrong code: " + str(error)
+        else:
+            raise AssertionError("a scan root outside the repository was accepted")
     print("self-test: pass")
 
 
@@ -200,11 +343,18 @@ def main(argv=None):
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--phase-dir", type=Path)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--check-declarations", nargs="+", type=Path, metavar="PATH")
     parser.add_argument("covered", nargs="*", type=Path)
     args = parser.parse_args(argv)
     if args.self_test:
         self_test()
         return 0
+    if args.check_declarations is not None:
+        try:
+            return check_declarations(args.check_declarations)
+        except ValueError as error:
+            print(str(error), file=sys.stderr)
+            return 1
     if args.phase_dir is None or not args.covered:
         parser.error("--phase-dir and at least one covered path are required")
     try:
