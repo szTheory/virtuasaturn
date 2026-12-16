@@ -248,6 +248,26 @@ def parse_audit(text):
     return scalars["status"], debt
 
 
+def audit_milestone(text):
+    """Return the audit's `milestone:` scalar or raise a typed refusal.
+
+    `parse_audit` never reads the scalar, so a `v1.11` audit could be accepted
+    for a `v1.12` release. The field is required, unquoted, stripped and must
+    match `MILESTONE_RE`; `require_audit_milestone` compares it to the caller's
+    requested milestone.
+    """
+    scalars, _ = split_top_level(extract_frontmatter(text))
+    require("milestone" in scalars, "audit_milestone_missing")
+    value = unquote(scalars["milestone"]).strip()
+    require(MILESTONE_RE.match(value) is not None, "audit_milestone_invalid")
+    return value
+
+
+def require_audit_milestone(text, milestone):
+    """Refuse an audit whose milestone differs from the requested one."""
+    require(audit_milestone(text) == milestone, "audit_milestone_mismatch")
+
+
 def decide(text):
     """Return the accepted debt items, or raise a typed refusal."""
     status, debt = parse_audit(text)
@@ -805,7 +825,8 @@ def self_test():
         cli_audit.write_text(accepted, encoding="utf-8")
         cli_debt = root / "cli-debt.txt"
         with contextlib.redirect_stdout(io.StringIO()):
-            require(main(["--audit", str(cli_audit), "--debt-out", str(cli_debt)]) == 0,
+            require(main(["--audit", str(cli_audit), "--milestone", "v1.11",
+                          "--debt-out", str(cli_debt)]) == 0,
                     "self_test_cli_audit")
         require(cli_debt.read_text(encoding="utf-8")
                 == "## Accepted tech debt\n- Info: a harmless note.\n",
@@ -815,7 +836,7 @@ def self_test():
         passed_audit.write_text(audit_document("passed"), encoding="utf-8")
         passed_debt = root / "passed-debt.txt"
         with contextlib.redirect_stdout(io.StringIO()):
-            require(main(["--audit", str(passed_audit),
+            require(main(["--audit", str(passed_audit), "--milestone", "v1.11",
                           "--debt-out", str(passed_debt)]) == 0,
                     "self_test_cli_passed")
         require(passed_debt.read_text(encoding="utf-8") == "",
@@ -828,10 +849,31 @@ def self_test():
         private_debt = root / "private-debt.txt"
         with contextlib.redirect_stdout(io.StringIO()), \
                 contextlib.redirect_stderr(io.StringIO()):
-            status = main(["--audit", str(private_audit),
+            status = main(["--audit", str(private_audit), "--milestone", "v1.11",
                            "--debt-out", str(private_debt)])
         require(status == 1, "self_test_private_cli_exit")
         require(not private_debt.exists(), "self_test_debt_written_on_refusal")
+
+        # REL-11: the audit's milestone binds the release identity. A correct
+        # pair passes; a wrong, missing or invalid milestone is a typed refusal
+        # and the CLI cannot skip the binding by omitting --milestone.
+        require_audit_milestone(audit_document("passed"), "v1.11")
+        expect_failure("audit_milestone_mismatch", require_audit_milestone,
+                       audit_document("passed"), "v1.12")
+        expect_failure("audit_milestone_missing", require_audit_milestone,
+                       audit_document("passed").replace(
+                           "milestone: v1.11\n", "", 1), "v1.11")
+        expect_failure("audit_milestone_invalid", require_audit_milestone,
+                       audit_document("passed").replace(
+                           "milestone: v1.11", "milestone: 1.12", 1), "v1.12")
+        unbound_audit = root / "unbound-audit.md"
+        unbound_audit.write_text(audit_document("passed"), encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()) as captured_error:
+            status = main(["--audit", str(unbound_audit)])
+        require(status == 1, "self_test_audit_no_milestone_exit")
+        require("release_gate: milestone_required" in captured_error.getvalue(),
+                "self_test_audit_no_milestone_stderr")
 
         # WR-03: the assembled notes are scanned after the debt/owner append.
         public_notes = root / "public-notes.md"
@@ -877,6 +919,10 @@ def main(argv=None):
         checks = []
         if args.audit is not None:
             text = Path(args.audit).read_text(encoding="utf-8")
+            # REL-11: an audit is only accepted when it is bound to the
+            # requested milestone; the flag cannot be omitted to skip it.
+            require(args.milestone is not None, "milestone_required")
+            require_audit_milestone(text, args.milestone)
             items = decide(text)
             if args.debt_out is not None:
                 write_debt(args.debt_out, items)
