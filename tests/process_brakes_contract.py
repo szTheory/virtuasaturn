@@ -2,11 +2,11 @@
 """Observable process-brake contract.
 
 Checks the short STATE digest and its archive link, the planning-prose digest exclusion
-and the bookkeeping measurement (through their own self-tests), the diagnosis-bounded
-retry policy, the gate record's opaque run identity, and the Phase 32 documentary
-evidence (v1.6 audit closure, baseline bounds, profile-7 contract rows, LibFuturo fit).
-Only the two self-tests launch children, and they write solely under their own
-temporary directories.
+and the bookkeeping measurement (through their own self-tests), the live verification
+declaration scan, the diagnosis-bounded retry policy, the gate record's opaque run
+identity, and the Phase 32 documentary evidence (v1.6 audit closure, baseline bounds,
+profile-7 contract rows, LibFuturo fit). The two self-tests and the declaration scan
+launch children; the self-tests write solely under their own temporary directories.
 """
 import subprocess
 import sys
@@ -81,6 +81,12 @@ def main():
 
     ok, output = run_self_test("verification_fingerprint.py")
     check(ok, "verification_fingerprint self-test: " + output)
+    scan = subprocess.run(
+        [sys.executable, "-B", str(ROOT / "scripts" / "verification_fingerprint.py"),
+         "--check-declarations", str(ROOT / ".planning" / "phases")],
+        capture_output=True, timeout=4)
+    scan_output = (scan.stdout + scan.stderr).decode("utf-8", "replace").strip()
+    check(scan.returncode == 0, "live verification declarations: " + scan_output)
     ok, output = run_self_test("bookkeeping_ratio.py")
     check(ok, "bookkeeping_ratio self-test: " + output)
 
