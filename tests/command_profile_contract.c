@@ -777,6 +777,7 @@ static int check_identity(void)
 {
     vs_profile_info p9;
     vs_profile_info p10;
+    vs_profile_info p11;
     vs_vdp1_sprite_profile_info sprite, sprite_sentinel;
     vs_vdp1_command_profile_info command, command_sentinel;
     vs_vdp2_tile_profile_info tile;
@@ -857,6 +858,46 @@ static int check_identity(void)
     CHECK(memcmp(&command, &command_sentinel, sizeof command) == 0);
 
     CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR, &slot) == VS_OK);
+    CHECK(vs_instance_destroy(&slot) == VS_OK);
+
+    /* Profile 11 is an append-only identity built on profile 10. */
+    CHECK(VS_PROFILE_DIRECT_LOAD_SH2_NBG1 == 11);
+    CHECK(vs_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_NBG1, &p11) == VS_OK);
+    CHECK(p11.name != NULL &&
+          strcmp(p11.name, "direct-load-sh2-nbg1-provisional") == 0);
+    CHECK(p11.machine != NULL && strstr(p11.machine, "built on profile 10") != NULL);
+    CHECK(p11.machine != NULL &&
+          strstr(p11.machine,
+                 "vector 9 data/fetch alignment and range delivery to VBR+0x24 inherited from profile 10") != NULL);
+    CHECK(!p11.retail_ipl_available && !p11.firmware_boot_available &&
+          !p11.disc_boot_available);
+
+    /* Profile 11 is a true profile-10 superset through the shared predicates. */
+    CHECK(vs_vdp2_tile_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_NBG1, &tile) == VS_OK);
+    CHECK(tile.tile_plane_available == 1 && tile.color_ram_available == 1);
+    CHECK(vs_raster_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_NBG1, &raster) == VS_OK);
+    CHECK(raster.time_policy == VS_RASTER_TIME_SYNTHETIC);
+    CHECK(raster.source_policy == VS_INTERRUPT_SOURCE_POLICY_HIGHEST_LEVEL_FIXED_ORDER);
+    CHECK(vs_graphics_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_NBG1, &graphics) == VS_OK);
+    CHECK(graphics.interrupts_available == 1);
+    CHECK(vs_video_capability(VS_PROFILE_DIRECT_LOAD_SH2_NBG1, &video) == VS_OK);
+    CHECK(video.available == 1 && video.format == VS_VIDEO_FORMAT_RGB555_BE &&
+          video.width == 320 && video.height == 224);
+
+    /* The exact-equality sprite (8) and command (9) queries refuse profile 11 and
+     * preserve caller storage. */
+    memset(&sprite, 0xa5, sizeof sprite);
+    memcpy(&sprite_sentinel, &sprite, sizeof sprite);
+    CHECK(vs_vdp1_sprite_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_NBG1, &sprite) ==
+          VS_UNSUPPORTED);
+    CHECK(memcmp(&sprite, &sprite_sentinel, sizeof sprite) == 0);
+    memset(&command, 0xa5, sizeof command);
+    memcpy(&command_sentinel, &command, sizeof command);
+    CHECK(vs_vdp1_command_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_NBG1, &command) ==
+          VS_UNSUPPORTED);
+    CHECK(memcmp(&command, &command_sentinel, sizeof command) == 0);
+
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_NBG1, &slot) == VS_OK);
     CHECK(vs_instance_destroy(&slot) == VS_OK);
     return 1;
 }

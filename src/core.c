@@ -130,32 +130,36 @@ static int is_sh2_profile(vs_profile_id profile_id)
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1;
 }
 
-/* Profiles 7, 8, 9 and 10 own the colour-RAM window; this is the tile gate, not
- * the profile-6 inheritance predicate. */
+/* Profiles 7, 8, 9, 10 and 11 own the colour-RAM window; this is the tile gate,
+ * not the profile-6 inheritance predicate. */
 static int is_tile_profile(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_TILE ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ||
-           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR;
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1;
 }
 
-/* Profiles 8, 9 and 10 are the indexed-sprite profiles. The command admission,
- * 4bpp source decode, raw-word surface and live-CRAM composition branches are
- * gated on this predicate so profiles 1-7 keep their RGB555 draw behavior. */
+/* Profiles 8, 9, 10 and 11 are the indexed-sprite profiles. The command
+ * admission, 4bpp source decode, raw-word surface and live-CRAM composition
+ * branches are gated on this predicate so profiles 1-7 keep their RGB555 draw
+ * behavior. */
 static int is_indexed_profile(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ||
-           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR;
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1;
 }
 
-/* Profiles 9 and 10: admit the JP control flow, CMDLINK and the decode-time
+/* Profiles 9, 10 and 11: admit the JP control flow, CMDLINK and the decode-time
  * next-command address. Profiles 1-8 keep the flat single-list behavior. */
 static int is_command_profile(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ||
-           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR;
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1;
 }
 
 /* Profile 5 is profile 4 plus the SCSP stream seam, so it shares every graphics path. */
@@ -176,14 +180,15 @@ static int profile_exists(vs_profile_id profile_id)
            profile_id == VS_PROFILE_SHARED_DIAGNOSTIC || is_direct_load_profile(profile_id);
 }
 
-/* Profile-10-only routing gate: the four SH-2 data/fetch alignment and range
- * faults are delivered to the vector-9 address-error handler (VBR+0x24) only on
- * profile 10. Profiles 1-9 keep their typed terminal fault. Vector 10 stays
- * unrouted (D-01, D-11). */
+/* Profiles 10 and 11 routing gate: the four SH-2 data/fetch alignment and range
+ * faults are delivered to the vector-9 address-error handler (VBR+0x24) on
+ * profiles 10 and 11 only. Profiles 1-9 keep their typed terminal fault. Vector
+ * 10 stays unrouted (D-01, D-11). */
 int vs_core_address_error_routing(const vs_instance *instance)
 {
     return instance != NULL &&
-           instance->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR;
+           (instance->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ||
+            instance->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1);
 }
 
 static void clear_media_work(vs_instance *instance)
