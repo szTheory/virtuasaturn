@@ -157,13 +157,18 @@ void vs_vdp2_pnt_decode(uint16_t pnt, uint16_t pncn0, uint32_t *out_palette,
         *out_character = ((uint32_t)pnt & 0x3ffU) | (((uint32_t)pncn0 & 0x1fU) << 10U);
 }
 
-/* Shared 16-colour cell-plane render. The marked variant ORs an internal
- * bit-15 opacity marker onto an opaque pixel so an opaque-black CRAM entry is
- * distinguishable from a transparent one; the unmarked variant keeps the exact
- * profile-7 output (bit 15 clear). */
+/* Shared 16-colour cell-plane render. Every plane instantiation supplies its
+ * own PNT base (NBG0 map 0 at 0, NBG1 map 1 at 0x2000) and its own BGON enable
+ * mask (bit 0 N0ON, bit 1 N1ON), so there is exactly one cell/PNT/CRAM/flip/
+ * dot-0 decode. The marked variant ORs an internal bit-15 opacity marker onto an
+ * opaque pixel so an opaque-black CRAM entry is distinguishable from a
+ * transparent one; the unmarked variant keeps the exact profile-7 output (bit 15
+ * clear). */
 static vs_guest_fault_kind vdp2_tile_render_internal(const vs_vdp2 *cram_state, const uint8_t *vram,
-                                                     size_t vram_capacity, uint16_t scx, uint16_t scy,
-                                                     uint16_t bgon, int marked, uint8_t *out_frame)
+                                                     size_t vram_capacity, uint32_t pnt_base,
+                                                     uint16_t scx, uint16_t scy, uint16_t bgon,
+                                                     uint16_t enable_mask, int marked,
+                                                     uint8_t *out_frame)
 {
     for (uint32_t y = 0U; y < 224U; ++y) {
         for (uint32_t x = 0U; x < 320U; ++x) {
@@ -171,7 +176,7 @@ static vs_guest_fault_kind vdp2_tile_render_internal(const vs_vdp2 *cram_state, 
             const uint32_t py = ((uint32_t)scy + y) & 511U;
             const uint32_t cx = px >> 3U, cy = py >> 3U;
             uint32_t dx = px & 7U, dy = py & 7U;
-            const size_t pnt_offset = ((size_t)cy * 64U + (size_t)cx) * 2U;
+            const size_t pnt_offset = (size_t)pnt_base + ((size_t)cy * 64U + (size_t)cx) * 2U;
             uint32_t palette = 0U, hflip = 0U, vflip = 0U, character = 0U, dot = 0U;
             uint16_t pnt, rgb = 0U;
             uint8_t *out;
@@ -186,9 +191,9 @@ static vs_guest_fault_kind vdp2_tile_render_internal(const vs_vdp2 *cram_state, 
             if ((size_t)character * 0x20U + 32U > vram_capacity)
                 return VS_GUEST_FAULT_GRAPHICS_RANGE;
             dot = vs_vdp2_cell_nibble(vram + (size_t)character * 0x20U, dx, dy);
-            /* N0ON clear makes the plane transparent; dot 0 is the N0TPON=0
-             * transparent code. */
-            if ((bgon & 1U) != 0U && dot != 0U) {
+            /* The plane's own enable bit clear makes it transparent; dot 0 is
+             * the N0TPON=0/N1TPON=0 transparent code. */
+            if ((bgon & enable_mask) != 0U && dot != 0U) {
                 uint32_t b, g, r;
                 vs_vdp2_cram_decode(cram_state->cram[vs_vdp2_palette_index(palette, dot)],
                                     NULL, &b, &g, &r);
@@ -207,13 +212,24 @@ vs_guest_fault_kind vs_vdp2_tile_render(const vs_vdp2 *cram_state, const uint8_t
                                         size_t vram_capacity, uint16_t scx, uint16_t scy,
                                         uint16_t bgon, uint8_t *out_frame)
 {
-    return vdp2_tile_render_internal(cram_state, vram, vram_capacity, scx, scy, bgon, 0, out_frame);
+    return vdp2_tile_render_internal(cram_state, vram, vram_capacity, 0U, scx, scy, bgon,
+                                     UINT16_C(0x0001), 0, out_frame);
 }
 
 vs_guest_fault_kind vs_vdp2_tile_render_marked(const vs_vdp2 *cram_state, const uint8_t *vram,
                                                size_t vram_capacity, uint16_t scx, uint16_t scy,
                                                uint16_t bgon, uint8_t *out_frame)
 {
-    return vdp2_tile_render_internal(cram_state, vram, vram_capacity, scx, scy, bgon, 1, out_frame);
+    return vdp2_tile_render_internal(cram_state, vram, vram_capacity, 0U, scx, scy, bgon,
+                                     UINT16_C(0x0001), 1, out_frame);
+}
+
+vs_guest_fault_kind vs_vdp2_nbg1_render_marked(const vs_vdp2 *cram_state, const uint8_t *vram,
+                                               size_t vram_capacity, uint32_t pnt_base,
+                                               uint16_t scx, uint16_t scy, uint16_t bgon,
+                                               uint8_t *out_frame)
+{
+    return vdp2_tile_render_internal(cram_state, vram, vram_capacity, pnt_base, scx, scy, bgon,
+                                     UINT16_C(0x0002), 1, out_frame);
 }
 

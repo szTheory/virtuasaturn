@@ -705,6 +705,67 @@ static int check_render_scroll(void)
     return 1;
 }
 
+/* NBG1 instantiation of the shared decode: the PNT base is added to the cell
+ * offset, so map 1 (0x2000) reads its own pattern-name table; the plane's own
+ * enable bit (BGON bit 1) is the opacity gate; scroll wraps modulo 512 and a
+ * value past the plane repeats it. The NBG0 PNT at map 0 deliberately selects a
+ * different character, so a render that ignored pnt_base would publish 0x8401
+ * instead of 0x8402. */
+static int check_nbg1_render(void)
+{
+    static vs_vdp2 state;
+    static uint8_t vram[0x40000];
+    static uint8_t out[320U * 224U * 2U];
+
+    vs_vdp2_reset(&state);
+    memset(vram, 0, sizeof vram);
+    state.cram[1] = 0x0401U;
+    state.cram[2] = 0x0402U;
+    fill_cell(vram, 0x4000U, 0x1111U); /* char 0x200: dot 1 everywhere */
+    fill_cell(vram, 0x4020U, 0x2222U); /* char 0x201: dot 2 everywhere */
+    /* NBG0 PNT (map 0) selects char 0x200 at cells 16 and 17. */
+    put_be16(vram + 0x20U, 0x0200U);
+    put_be16(vram + 0x22U, 0x0200U);
+    /* NBG1 PNT (map 1, 0x2000) selects char 0x201 at cell 16 and nothing at 17. */
+    put_be16(vram + 0x2020U, 0x0201U);
+    put_be16(vram + 0x20a0U, 0x0201U); /* cell (16,1) */
+
+    /* pnt_base 0x2000 reads the NBG1 PNT: cell 16 dot 2, cell 17 transparent. */
+    CHECK(vs_vdp2_nbg1_render_marked(&state, vram, sizeof vram, UINT32_C(0x2000), 128, 0,
+                                     UINT16_C(0x0002), out) == VS_GUEST_FAULT_NONE);
+    CHECK(frame_word(out, 0U, 0U, 0x8402U));  /* marked char 0x201 dot 2 */
+    CHECK(frame_word(out, 7U, 0U, 0x8402U));
+    CHECK(frame_word(out, 8U, 0U, 0x0000U));  /* NBG1 cell 17 is transparent */
+    CHECK(!frame_word(out, 0U, 0U, 0x8401U)); /* not the NBG0 cell at map 0 */
+
+    /* SCX 511 wraps: the 511->0 edge lands at output x=1 (plane dot 0, cell 0,
+     * transparent), and cell 16's content reappears at output x=129. */
+    CHECK(vs_vdp2_nbg1_render_marked(&state, vram, sizeof vram, UINT32_C(0x2000), 511, 0,
+                                     UINT16_C(0x0002), out) == VS_GUEST_FAULT_NONE);
+    CHECK(frame_word(out, 0U, 0U, 0x0000U));   /* plane dot 511, cell 63 */
+    CHECK(frame_word(out, 1U, 0U, 0x0000U));   /* plane dot 0, cell 0 */
+    CHECK(frame_word(out, 129U, 0U, 0x8402U)); /* (511+129)&511 = 128, cell 16 */
+
+    /* SCX 512 and 1024 both reduce to plane dot 0: past-plane values repeat. */
+    CHECK(vs_vdp2_nbg1_render_marked(&state, vram, sizeof vram, UINT32_C(0x2000), 512, 0,
+                                     UINT16_C(0x0002), out) == VS_GUEST_FAULT_NONE);
+    CHECK(frame_word(out, 128U, 0U, 0x8402U)); /* cell 16 at plane dot 128 */
+    CHECK(vs_vdp2_nbg1_render_marked(&state, vram, sizeof vram, UINT32_C(0x2000), 1024, 0,
+                                     UINT16_C(0x0002), out) == VS_GUEST_FAULT_NONE);
+    CHECK(frame_word(out, 128U, 0U, 0x8402U));
+
+    /* SCY 8 shifts one whole cell: output row 0 reads plane row 8, cell (16,1). */
+    CHECK(vs_vdp2_nbg1_render_marked(&state, vram, sizeof vram, UINT32_C(0x2000), 128, 8,
+                                     UINT16_C(0x0002), out) == VS_GUEST_FAULT_NONE);
+    CHECK(frame_word(out, 0U, 0U, 0x8402U));
+
+    /* N1ON clear (bit 1) makes the NBG1 plane transparent even with dot != 0. */
+    CHECK(vs_vdp2_nbg1_render_marked(&state, vram, sizeof vram, UINT32_C(0x2000), 128, 0,
+                                     UINT16_C(0x0001), out) == VS_GUEST_FAULT_NONE);
+    CHECK(frame_word(out, 0U, 0U, 0x0000U));
+    return 1;
+}
+
 /* The private seam independently reaches the character bounds check: a vram
  * buffer too small for the PNT character field returns GRAPHICS_RANGE. */
 static int check_render_out_of_range(void)
@@ -990,6 +1051,7 @@ int main(void)
         {"character_base", check_character_base},
         {"render_flip", check_render_flip},
         {"render_scroll", check_render_scroll},
+        {"nbg1_render", check_nbg1_render},
         {"render_out_of_range", check_render_out_of_range},
         {"composition_tvmd_black", check_composition_tvmd_black},
         {"composition_bgon_transparent", check_composition_bgon_transparent},

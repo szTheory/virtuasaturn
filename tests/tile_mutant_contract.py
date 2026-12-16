@@ -92,8 +92,8 @@ MUTANTS = (
     (
         "dot0_transparency",
         "src/vdp2.c",
-        "if ((bgon & 1U) != 0U && dot != 0U)",
-        "if ((bgon & 1U) != 0U)",
+        "if ((bgon & enable_mask) != 0U && dot != 0U)",
+        "if ((bgon & enable_mask) != 0U)",
         1,
         "literal_pixel",
     ),

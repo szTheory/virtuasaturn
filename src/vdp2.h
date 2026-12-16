@@ -112,5 +112,17 @@ vs_guest_fault_kind vs_vdp2_tile_render_marked(const vs_vdp2 *cram_state, const 
                                                size_t vram_capacity, uint16_t scx, uint16_t scy,
                                                uint16_t bgon, uint8_t *out_frame);
 
+/* NBG1 instantiation of the same shared 16-colour cell-plane decode. The PNT
+ * base is the caller's map number x 0x2000 (map 1 = 0x2000) plus the MPOFN
+ * offset; the plane's own enable is BGON bit 1 (N1ON), so a clear bit makes the
+ * plane transparent. The marked form sets the same internal bit-15 opacity
+ * marker. Same one-word PNT decode, shared character base, per-cell flips,
+ * dot-0 rule, bounds and fault rules as the NBG0 render; scroll wraps modulo
+ * 512. Never allocates; timing-independent. */
+vs_guest_fault_kind vs_vdp2_nbg1_render_marked(const vs_vdp2 *cram_state, const uint8_t *vram,
+                                               size_t vram_capacity, uint32_t pnt_base,
+                                               uint16_t scx, uint16_t scy, uint16_t bgon,
+                                               uint8_t *out_frame);
+
 
 #endif
