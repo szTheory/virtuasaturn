@@ -1515,6 +1515,92 @@ static int check_nbg1_dual_plane_literal(void)
     return 1;
 }
 
+/* The dual-plane scene with an opaque 8x1 sprite at (0,0) and PRISA priority 2;
+ * the source codes are all 1, so CRAM[17] is the sprite colour. */
+static int run_nbg1_sprite_priority_frame(uint16_t prina, uint8_t *pixels,
+                                          vs_video_frame_info *info)
+{
+    vs_instance *m = NULL;
+    int ok = 0;
+
+    begin();
+    write_nbg1_dual_plane_tuple();
+    store(CRAM + 2U, 0x001F, W_WORD);   /* CRAM[1] red */
+    store(CRAM + 4U, 0x03E0, W_WORD);   /* CRAM[2] green */
+    store(CRAM + 6U, 0x7C00, W_WORD);   /* CRAM[3] blue */
+    store(CRAM + 34U, 0x7C1F, W_WORD);  /* CRAM[17] sprite blue/red */
+    store(CRAM + 36U, 0x03FF, W_WORD);  /* CRAM[18] cyan */
+    store(VRAM + 0x4000U, 0x1203, W_WORD); /* char 0x200 dots 0..3 = 1,2,0,3 */
+    store(VRAM + 0x4020U, 0x0220, W_WORD); /* char 0x201 dots 0..3 = 0,2,2,0 */
+    store(VRAM + 0x00U, 0x0200, W_WORD);   /* NBG0 PNT cell 0 */
+    store(VRAM + 0x2000U, 0x1201, W_WORD); /* NBG1 PNT cell 0 */
+    write_indexed_sprite_command(0x0010, 0x0000, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, 0x1111, W_WORD); /* opaque sprite codes 1 */
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(REG + 0x0f8U, prina, W_WORD);
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD);
+    nops(4U);
+    CHECK(vs_instance_create(NBG1, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, info)) ok = 1;
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* Profile-11 PRINA literal frames over one fixed dual-plane scene. At x=1 both
+ * planes are opaque (NBG0 green 0x03E0, NBG1 cyan 0x03FF) and at x=2 only NBG1
+ * is opaque, so varying only PRINA pins the 10-8/2-0 field split and the tie. */
+static int check_nbg1_priority_literals(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+
+    /* 0x0001: NBG0=1, NBG1=0. NBG1 is transparent; x=1 shows NBG0, x=2 empty. */
+    CHECK(run_nbg1_dual_plane_frame(0x0001U, 0U, 0U, 0U, 0U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 1U, 0U, 0x03E0));
+    CHECK(frame_word(pixels, 2U, 0U, 0x0000));
+    CHECK(frame_has_bit15_clear(pixels));
+
+    /* 0x0100: NBG0=0, NBG1=1. NBG0 is transparent; the NBG1 field shows. */
+    CHECK(run_nbg1_dual_plane_frame(0x0100U, 0U, 0U, 0U, 0U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x0000));
+    CHECK(frame_word(pixels, 1U, 0U, 0x03FF));
+    CHECK(frame_word(pixels, 2U, 0U, 0x03FF));
+    CHECK(frame_has_bit15_clear(pixels));
+
+    /* 0x0101: equal fields; the pinned tie gives the earlier plane (NBG0). */
+    CHECK(run_nbg1_dual_plane_frame(0x0101U, 0U, 0U, 0U, 0U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 1U, 0U, 0x03E0));
+    CHECK(frame_word(pixels, 2U, 0U, 0x03FF));
+    CHECK(frame_has_bit15_clear(pixels));
+
+    /* 0x0201: NBG1 field 2 beats NBG0 field 1. */
+    CHECK(run_nbg1_dual_plane_frame(0x0201U, 0U, 0U, 0U, 0U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 1U, 0U, 0x03FF));
+    CHECK(frame_has_bit15_clear(pixels));
+
+    /* 0x0102: NBG0 field 2 beats NBG1 field 1. */
+    CHECK(run_nbg1_dual_plane_frame(0x0102U, 0U, 0U, 0U, 0U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 1U, 0U, 0x03E0));
+    CHECK(frame_word(pixels, 2U, 0U, 0x03FF)); /* NBG1 still opaque */
+    CHECK(frame_has_bit15_clear(pixels));
+
+    /* A sprite at the same coordinate with priority 2 ties both planes at 2:
+     * the pinned order puts Sprite above both. */
+    CHECK(run_nbg1_sprite_priority_frame(0x0202U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C1F));
+    CHECK(frame_word(pixels, 1U, 0U, 0x7C1F)); /* sprite, not green/cyan */
+    CHECK(frame_has_bit15_clear(pixels));
+    return 1;
+}
+
 /* The 11.8 fraction words are never read by the pre-render: a nonzero SCXDN1/
  * SCYDN1 leaves the copied frame byte-identical to the zero-fraction run. */
 static int check_nbg1_fraction_dropped(void)
@@ -1573,6 +1659,53 @@ static int check_priority_three_truth_table(void)
     CHECK(vs_vdp2_priority_pick_three(1U, 1, 1U, 1, 7U, 0) == VS_VDP2_LAYER_SPRITE);
     CHECK(vs_vdp2_priority_pick_three(1U, 1, 2U, 1, 7U, 0) == VS_VDP2_LAYER_NBG0);
     CHECK(vs_vdp2_priority_pick_three(0U, 0, 2U, 1, 7U, 0) == VS_VDP2_LAYER_NBG0);
+    return 1;
+}
+
+/* The exhaustive pure three-layer pick: for every opaque priority triple the
+ * largest 3-bit field wins and ties follow Sprite > NBG0 > NBG1; priority 0 is
+ * transparent even when the raw opacity flag is set; and with NBG1 invisible
+ * the pick maps the two-layer helper's answer consistently. */
+static int check_priority_pick_three_truth_table(void)
+{
+    /* Exhaustive larger-wins and tie order over all opaque triples 1..7. */
+    for (uint32_t sp = 1U; sp <= 7U; ++sp) {
+        for (uint32_t n0 = 1U; n0 <= 7U; ++n0) {
+            for (uint32_t n1 = 1U; n1 <= 7U; ++n1) {
+                const vs_vdp2_layer expected = (sp >= n0 && sp >= n1) ?
+                    VS_VDP2_LAYER_SPRITE :
+                    (n0 >= n1 ? VS_VDP2_LAYER_NBG0 : VS_VDP2_LAYER_NBG1);
+                CHECK(vs_vdp2_priority_pick_three(sp, 1, n0, 1, n1, 1) == expected);
+            }
+        }
+    }
+    /* A larger field wins regardless of the other field. */
+    CHECK(vs_vdp2_priority_pick_three(2U, 1, 1U, 1, 1U, 1) == VS_VDP2_LAYER_SPRITE);
+    CHECK(vs_vdp2_priority_pick_three(1U, 1, 2U, 1, 1U, 1) == VS_VDP2_LAYER_NBG0);
+    CHECK(vs_vdp2_priority_pick_three(1U, 1, 1U, 1, 2U, 1) == VS_VDP2_LAYER_NBG1);
+    /* Equal priorities follow the pinned order. */
+    CHECK(vs_vdp2_priority_pick_three(2U, 1, 2U, 1, 2U, 1) == VS_VDP2_LAYER_SPRITE);
+    CHECK(vs_vdp2_priority_pick_three(0U, 0, 2U, 1, 2U, 1) == VS_VDP2_LAYER_NBG0);
+    CHECK(vs_vdp2_priority_pick_three(0U, 0, 0U, 0, 2U, 1) == VS_VDP2_LAYER_NBG1);
+    /* Priority 0 is transparent even when the raw opacity flag is set. */
+    CHECK(vs_vdp2_priority_pick_three(0U, 1, 0U, 1, 1U, 1) == VS_VDP2_LAYER_NBG1);
+    CHECK(vs_vdp2_priority_pick_three(0U, 1, 0U, 1, 0U, 1) == VS_VDP2_LAYER_NONE);
+    CHECK(vs_vdp2_priority_pick_three(0U, 0, 0U, 0, 0U, 0) == VS_VDP2_LAYER_NONE);
+    /* An invisible NBG1 reproduces every two-layer answer: a sprite win maps to
+     * SPRITE, an NBG0 win to NBG0 and a transparent pair to NONE. */
+    for (uint32_t sp = 0U; sp <= 7U; ++sp) {
+        for (uint32_t n0 = 0U; n0 <= 7U; ++n0) {
+            for (int so = 0; so <= 1; ++so) {
+                for (int n0o = 0; n0o <= 1; ++n0o) {
+                    const int two = vs_vdp2_priority_sprite_wins(sp, so, n0, n0o);
+                    const vs_vdp2_layer expected = two ? VS_VDP2_LAYER_SPRITE :
+                        ((n0o != 0 && (n0 & 7U) != 0U) ?
+                         VS_VDP2_LAYER_NBG0 : VS_VDP2_LAYER_NONE);
+                    CHECK(vs_vdp2_priority_pick_three(sp, so, n0, n0o, 7U, 0) == expected);
+                }
+            }
+        }
+    }
     return 1;
 }
 
@@ -2230,9 +2363,11 @@ int main(void)
         {"indexed_priority_literals", check_indexed_priority_literals},
         {"indexed_priority_midcomposition_prina", check_indexed_priority_midcomposition_prina},
         {"nbg1_dual_plane_literal", check_nbg1_dual_plane_literal},
+        {"nbg1_priority_literals", check_nbg1_priority_literals},
         {"nbg1_fraction_dropped", check_nbg1_fraction_dropped},
         {"nbg1_independent_scroll", check_nbg1_independent_scroll},
         {"priority_three_truth_table", check_priority_three_truth_table},
+        {"priority_pick_three_truth_table", check_priority_pick_three_truth_table},
         {"nbg1_n1on_off_no_fault", check_nbg1_n1on_off_no_fault},
         {"nbg1_mode_refusals", check_nbg1_mode_refusals},
         {"nbg1_conflict_refusal", check_nbg1_conflict_refusal},
