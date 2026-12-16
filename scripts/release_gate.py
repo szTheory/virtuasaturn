@@ -491,6 +491,7 @@ def check_release_shell(text):
     require("--milestone" in audit, "release_shell_audit_no_milestone")
     owner = shell_function(text, "require_owner_record")
     require("--owner-record" in owner, "release_shell_owner_record_no_digest")
+    require("--manifest" in owner, "release_shell_owner_record_no_manifest")
     require(re.search(r"^\s*generate_notes(\s|$)", publish, re.MULTILINE),
             "release_shell_publish_no_notes")
     require("require_owner_record" in publish,
@@ -614,6 +615,10 @@ def self_test():
             owner_fn, owner_fn.replace("--owner-record", "", 1), 1)
         expect_failure("release_shell_owner_record_no_digest", check_release_shell,
                        no_owner_digest)
+        no_owner_manifest = real.replace(
+            owner_fn, owner_fn.replace("--manifest", "", 1), 1)
+        expect_failure("release_shell_owner_record_no_manifest", check_release_shell,
+                       no_owner_manifest)
         no_notes = real.replace("    generate_notes\n", "", 1)
         expect_failure("release_shell_publish_no_notes", check_release_shell, no_notes)
         no_field = real.replace(
