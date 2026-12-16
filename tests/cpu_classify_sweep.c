@@ -29,7 +29,7 @@
 #define CS_STACK_WINDOW_OFFSET ((size_t)0xff000)
 #define CS_STACK_WINDOW_BYTES ((size_t)0x1000)
 #define CS_CHECK_INTERVAL UINT64_C(4096)
-#define CS_BIG_COUNT 8U
+#define CS_BIG_COUNT 9U
 
 typedef struct {
     size_t offset;
@@ -45,6 +45,8 @@ static void cs_init_big(void)
         {offsetof(vs_instance, vdp2_vram), sizeof(((vs_instance *)0)->vdp2_vram)},
         {offsetof(vs_instance, video_frame), sizeof(((vs_instance *)0)->video_frame)},
         {offsetof(vs_instance, graphics_frames), sizeof(((vs_instance *)0)->graphics_frames)},
+        {offsetof(vs_instance, graphics_nbg1_plane),
+         sizeof(((vs_instance *)0)->graphics_nbg1_plane)},
         {offsetof(vs_instance, vdp1_vram), sizeof(((vs_instance *)0)->vdp1_vram)},
         {offsetof(vs_instance, vdp1_surfaces), sizeof(((vs_instance *)0)->vdp1_surfaces)},
         {offsetof(vs_instance, media_bytes), sizeof(((vs_instance *)0)->media_bytes)},

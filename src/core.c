@@ -41,9 +41,14 @@ struct vs_instance {
     uint8_t vdp2_registers[VDP2_REGISTER_CAPACITY];
     uint8_t video_frame[VIDEO_FRAME_CAPACITY];
     uint8_t graphics_frames[2][VIDEO_FRAME_CAPACITY];
+    /* The NBG1 pre-render target: a fixed heap array in the calloc'd instance,
+     * never sized from guest data and never part of the copy set. */
+    uint8_t graphics_nbg1_plane[VIDEO_FRAME_CAPACITY];
     uint32_t graphics_published, graphics_pixel, graphics_display, graphics_background;
     uint32_t graphics_tile_mode;
     uint32_t graphics_prina;
+    uint32_t graphics_prina_nbg1;
+    uint32_t graphics_background_nbg1;
     uint32_t graphics_sptype;
     uint64_t video_frame_id;
     uint32_t video_frame_availability;
@@ -495,6 +500,49 @@ static int vdp2_tile_configuration_admitted(const vs_instance *instance)
     return 1;
 }
 
+/* Profile 11's dual-plane tuple: N1ON=1 requires the candidate NBG1 cycle codes
+ * (CYCA0L 0x0415 / CYCA0U 0xEFFF) and the full two-plane register set. MPABN1 is
+ * the plane's own PNT base, so it stays free; MPOFN is pinned 0 because the map
+ * unit already carries the base. */
+static int vdp2_nbg1_dual_plane_configuration_admitted(const vs_instance *m)
+{
+    static const struct {
+        size_t offset;
+        uint16_t value;
+    } expected[] = {
+        {0x000U, UINT16_C(0x8000)}, /* TVMD: display on */
+        {0x00eU, UINT16_C(0x0000)}, /* RAMCTL: unsplit A/B */
+        {0x010U, UINT16_C(0x0415)}, /* CYCA0L: NBG0 PN/CG, NBG1 PN/CG */
+        {0x012U, UINT16_C(0xefff)}, /* CYCA0U */
+        {0x018U, UINT16_C(0xffff)}, /* CYCB0L */
+        {0x01aU, UINT16_C(0xffff)}, /* CYCB0U */
+        {0x028U, UINT16_C(0x0000)}, /* CHCTLA: 16-colour cell, 1x1 */
+        {0x030U, VS_VDP2_ADMITTED_PNCN0}, /* PNCN0: one word */
+        {0x032U, VS_VDP2_ADMITTED_PNCN0}, /* PNCN1: one word */
+        {0x03aU, UINT16_C(0x0000)}, /* PLSZ: 1x1 page */
+        {0x03cU, UINT16_C(0x0000)}, /* MPOFN: offset 0 */
+        {0x040U, UINT16_C(0x0000)}, /* MPABN0: plane A map 0 */
+        {0x042U, UINT16_C(0x0000)}, /* MPCDN0 */
+        {0x046U, UINT16_C(0x0000)}, /* MPCDN1 */
+        {0x078U, UINT16_C(0x0001)}, /* ZMXIN0: zoom 1.0 */
+        {0x07aU, UINT16_C(0x0000)}, /* ZMXDN0 */
+        {0x07cU, UINT16_C(0x0001)}, /* ZMYIN0 */
+        {0x07eU, UINT16_C(0x0000)}, /* ZMYDN0 */
+        {0x088U, UINT16_C(0x0001)}, /* ZMXIN1: zoom 1.0 */
+        {0x08aU, UINT16_C(0x0000)}, /* ZMXDN1 */
+        {0x08cU, UINT16_C(0x0001)}, /* ZMYIN1 */
+        {0x08eU, UINT16_C(0x0000)}, /* ZMYDN1 */
+        {0x0e4U, UINT16_C(0x0000)}  /* CRAOFA: offset 0 */
+    };
+    const uint16_t bg = vdp2_register_word(m, 0x020U);
+
+    if (bg != UINT16_C(0x0002) && bg != UINT16_C(0x0003)) return 0;
+    for (size_t index = 0U; index < sizeof(expected) / sizeof(expected[0]); ++index) {
+        if (vdp2_register_word(m, expected[index].offset) != expected[index].value) return 0;
+    }
+    return 1;
+}
+
 static void publish_vdp2_frame(vs_instance *instance)
 {
     const uint16_t tvmd = vdp2_register_word(instance, 0x000U);
@@ -550,10 +598,13 @@ static void clear_execution_state(vs_instance *instance)
     (void)memset(instance->vdp2_registers, 0, sizeof(instance->vdp2_registers));
     (void)memset(instance->video_frame, 0, sizeof(instance->video_frame));
     (void)memset(instance->graphics_frames, 0, sizeof(instance->graphics_frames));
+    (void)memset(instance->graphics_nbg1_plane, 0, sizeof(instance->graphics_nbg1_plane));
     instance->graphics_published = instance->graphics_pixel = 0;
     instance->graphics_display = instance->graphics_background = 0;
     instance->graphics_tile_mode = 0;
     instance->graphics_prina = 0;
+    instance->graphics_prina_nbg1 = 0;
+    instance->graphics_background_nbg1 = 0;
     instance->graphics_sptype = 0;
     instance->video_frame_id = UINT64_C(0);
     instance->video_frame_availability = VIDEO_FRAME_NONE;
@@ -629,6 +680,8 @@ static vs_fault_stage fault_stage_for_kind(vs_guest_fault_kind kind)
     case VS_GUEST_FAULT_GRAPHICS_LIMIT:
     case VS_GUEST_FAULT_GRAPHICS_LINK_TARGET:
     case VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED:
+    case VS_GUEST_FAULT_GRAPHICS_NBG1_MODE:
+    case VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT:
         return VS_FAULT_STAGE_GRAPHICS;
     case VS_GUEST_FAULT_AUDIO_ACCESS_WIDTH:
     case VS_GUEST_FAULT_AUDIO_UNADMITTED:
@@ -1333,6 +1386,27 @@ static int vdp2_register_write_mask(const vs_instance *m, size_t offset, uint16_
         if (offset == 0xec) {*out_mask=0xffff; return 1;}
         if (offset == 0xf0) {*out_mask=0x7777; return 1;}
     }
+    /* Profile 11's NBG1 registers: PNCN1, MPABN1/MPCDN1 and the SCX/SCY/ZM
+     * integer and fraction words. Gated on the exact profile, never on
+     * is_tile_profile, so profiles 7-10 keep refusing both the store and the
+     * read. */
+    if (m->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1) {
+        switch (offset) {
+        case 0x032U: /* PNCN1 */
+        case 0x044U: /* MPABN1 */
+        case 0x046U: /* MPCDN1 */
+        case 0x080U: /* SCXIN1 */
+        case 0x082U: /* SCXDN1 */
+        case 0x084U: /* SCYIN1 */
+        case 0x086U: /* SCYDN1 */
+        case 0x088U: /* ZMXIN1 */
+        case 0x08aU: /* ZMXDN1 */
+        case 0x08cU: /* ZMYIN1 */
+        case 0x08eU: /* ZMYDN1 */
+            *out_mask = UINT16_C(0xffff); return 1;
+        default: break;
+        }
+    }
     switch (offset) {
     case 0x000U: *out_mask = UINT16_C(0x81f7); return 1; /* TVMD */
     case 0x00eU: *out_mask = UINT16_C(0xb3ff); return 1; /* RAMCTL */
@@ -1365,8 +1439,17 @@ static int vdp2_register_write_mask(const vs_instance *m, size_t offset, uint16_
     }
 }
 
-static int vdp2_register_readable(size_t offset)
+static int vdp2_register_readable(const vs_instance *m, size_t offset)
 {
+    if (m->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1) {
+        switch (offset) {
+        case 0x032U: case 0x044U: case 0x046U:
+        case 0x080U: case 0x082U: case 0x084U: case 0x086U:
+        case 0x088U: case 0x08aU: case 0x08cU: case 0x08eU:
+            return 1;
+        default: break;
+        }
+    }
     return offset == 0x000U || offset == 0x00eU ||
            offset == 0x030U || offset == 0x03aU ||
            offset == 0x040U || offset == 0x042U || offset == 0x0e4U ||
@@ -1399,7 +1482,7 @@ static int vdp2_access_pointer(const vs_instance *instance, uint32_t address, si
         uint16_t ignored;
         const size_t register_offset = offset + half;
         if (!vdp2_register_write_mask(instance, register_offset, &ignored) ||
-            (!write && !vdp2_register_readable(register_offset))) {
+            (!write && !vdp2_register_readable(instance, register_offset))) {
             return 0;
         }
     }
@@ -1487,8 +1570,10 @@ static int graphics_pending(const vs_instance *m)
  * NBG0-off ignores only its own bitmap controls, never other active layers.
  * Profile 7 selects the tile tuple (CHCTLA 0x0000) or the inherited bitmap tuple
  * (CHCTLA 0x0032) by CHCTLA; any other active value is refused here, before the
- * FBCR composition trigger can publish a pixel. */
-static int graphics_composition_admitted(const vs_instance *m)
+ * FBCR composition trigger can publish a pixel. Returns the typed fault kind:
+ * every legacy refusal is GRAPHICS_CONFIGURATION and only the profile-11 N1ON
+ * branch can return NBG1_MODE or NBG1_CONFLICT. */
+static vs_guest_fault_kind graphics_composition_admitted(const vs_instance *m)
 {
     const uint16_t tv = vdp2_register_word(m, 0);
     const uint16_t bg = vdp2_register_word(m, 0x20);
@@ -1506,28 +1591,50 @@ static int graphics_composition_admitted(const vs_instance *m)
      * pin PRISA to the profile-8 value 2. */
     const int prisa_ok = is_command_profile(m->profile_id) ?
         1 : (vdp2_register_word(m, 0xf0) == 2);
-    if (tv == 0) return 1;
+    if (tv == 0) return VS_GUEST_FAULT_NONE;
     if (tv != 0x8000 || !spctl_ok || !prisa_ok ||
-        vdp2_register_word(m, 0xec) != 0) return 0;
+        vdp2_register_word(m, 0xec) != 0) return VS_GUEST_FAULT_GRAPHICS_CONFIGURATION;
     /* Profile 8 validates the whole PRINA word at the trigger independently of
      * the NBG0 tuple: a sprites-only composition (BGON=0) must still refuse a
-     * reserved higher nibble instead of silently masking it to priority 0. */
+     * reserved higher nibble instead of silently masking it to priority 0.
+     * Profile 11 excepts only an admitted dual-plane word: nothing outside the
+     * NBG0 field (bits 2-0) and the NBG1 field (bits 10-8) may be set. */
     if (is_indexed_profile(m->profile_id) &&
-        vdp2_register_word(m, 0x0f8U) > UINT16_C(7)) return 0;
+        vdp2_register_word(m, 0x0f8U) > UINT16_C(7)) {
+        if (!(m->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 &&
+              (vdp2_register_word(m, 0x0f8U) & (uint16_t)~UINT16_C(0x0707)) == 0U)) {
+            return VS_GUEST_FAULT_GRAPHICS_CONFIGURATION;
+        }
+    }
     /* NBG0 off: sprites remain active and no background source is selected, so
      * an arbitrary CHCTLA must not refuse a sprites-only composition. */
-    if (bg == 0U) return 1;
+    if (bg == 0U) return VS_GUEST_FAULT_NONE;
+    /* Profile 11's NBG1 dual-plane branch: N1ON (BGON bit 1) selects it. An
+     * unsupported NBG1 mode or a 16.77M-colour NBG0 is a distinct typed fault;
+     * the last good frame is retained. */
+    if (m->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 &&
+        (bg & UINT16_C(0x0002)) != 0U) {
+        if ((bg & UINT16_C(0x0200)) != 0U || (chctla & UINT16_C(0x3f00)) != 0U)
+            return VS_GUEST_FAULT_GRAPHICS_NBG1_MODE;
+        if ((chctla & UINT16_C(0x0030)) == UINT16_C(0x0030))
+            return VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT;
+        if (chctla != 0x0000U || !vdp2_nbg1_dual_plane_configuration_admitted(m))
+            return VS_GUEST_FAULT_GRAPHICS_CONFIGURATION;
+        return VS_GUEST_FAULT_NONE;
+    }
     if (chctla == 0x0000U) {
         /* Tile: BGON bit 0 is N0ON (0 or 1); the plane is transparent when off. */
-        if (bg != 0x0000U && bg != 0x0001U) return 0;
-        return bg == 0 || vdp2_tile_configuration_admitted(m);
+        if (bg != 0x0000U && bg != 0x0001U) return VS_GUEST_FAULT_GRAPHICS_CONFIGURATION;
+        return bg == 0 || vdp2_tile_configuration_admitted(m) ?
+            VS_GUEST_FAULT_NONE : VS_GUEST_FAULT_GRAPHICS_CONFIGURATION;
     }
     if (chctla == 0x0032U) {
         /* Inherited bitmap: BGON 0x0101 is NBG0 plus opaque RGB. */
-        if (bg != 0x0000U && bg != 0x0101U) return 0;
-        return bg == 0 || vdp2_configuration_admitted(m);
+        if (bg != 0x0000U && bg != 0x0101U) return VS_GUEST_FAULT_GRAPHICS_CONFIGURATION;
+        return bg == 0 || vdp2_configuration_admitted(m) ?
+            VS_GUEST_FAULT_NONE : VS_GUEST_FAULT_GRAPHICS_CONFIGURATION;
     }
-    return 0;
+    return VS_GUEST_FAULT_GRAPHICS_CONFIGURATION;
 }
 
 static void graphics_fault(vs_instance *m, vs_guest_fault_kind kind, uint32_t address,
@@ -1588,8 +1695,8 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
             w->job=VS_GRAPHICS_JOB_ERASE;
         } else {
             if (w->job != VS_GRAPHICS_JOB_ERASED) goto refuse;
-            failure = VS_GUEST_FAULT_GRAPHICS_CONFIGURATION;
-            if (!graphics_composition_admitted(m)) goto refuse;
+            failure = graphics_composition_admitted(m);
+            if (failure != VS_GUEST_FAULT_NONE) goto refuse;
             /* Latch the tile-vs-bitmap source at trigger time so a mid-composition
              * CHCTLA write cannot switch the source under the pre-render. */
             m->graphics_tile_mode = (uint32_t)(is_tile_profile(m->profile_id) &&

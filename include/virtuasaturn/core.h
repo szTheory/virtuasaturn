@@ -165,7 +165,12 @@ typedef enum {
     VS_GUEST_FAULT_CRAM_UNSUPPORTED,
     /* Profile-9 command-list faults, values 23-24. */
     VS_GUEST_FAULT_GRAPHICS_LINK_TARGET,
-    VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED
+    VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED,
+    /* Profile-11 NBG1 dual-plane faults, values 25-26. Append-only: the
+     * unsupported-mode and display-conflict refusals are distinct kinds so a
+     * consumer can tell them apart; no existing value is renumbered. */
+    VS_GUEST_FAULT_GRAPHICS_NBG1_MODE,
+    VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT
 } vs_guest_fault_kind;
 
 typedef struct {

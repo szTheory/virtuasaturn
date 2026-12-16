@@ -422,6 +422,10 @@ static const char *fault_kind_name(vs_guest_fault_kind kind)
         return "graphics_link_target";
     case VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED:
         return "graphics_list_exhausted";
+    case VS_GUEST_FAULT_GRAPHICS_NBG1_MODE:
+        return "graphics_nbg1_mode";
+    case VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT:
+        return "graphics_nbg1_conflict";
     }
     return "unknown";
 }

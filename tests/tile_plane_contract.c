@@ -474,6 +474,82 @@ static int check_profiles_refuse_tile_offsets(void)
     return 1;
 }
 
+/* Profiles 7-10 must keep refusing the NBG1 offsets. The exact-11 admission is
+ * not gated on is_tile_profile: a blanket tile gate would admit 0x032/0x044/
+ * 0x046/0x080-0x08E for profiles 7-10 and change their terminal-fault and read
+ * behavior. Profiles 7/8/9 store-refuse with DATA_RANGE at the store address;
+ * profiles 7-10 read-refuse through the public API (profile 10's vector-9
+ * routing turns a non-writable register store into a handler entry, so its
+ * register scope is asserted through the read path). Profile 11 admits the same
+ * offsets in both directions: each store reads back through the register window
+ * into RESULT. */
+static int check_profiles_refuse_nbg1_offsets(void)
+{
+    static const vs_profile_id store_profiles[] = {
+        VS_PROFILE_DIRECT_LOAD_SH2_TILE,
+        VS_PROFILE_DIRECT_LOAD_SH2_INDEXED,
+        VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY
+    };
+    static const vs_profile_id read_profiles[] = {
+        VS_PROFILE_DIRECT_LOAD_SH2_TILE,
+        VS_PROFILE_DIRECT_LOAD_SH2_INDEXED,
+        VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY,
+        VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR
+    };
+    static const uint32_t offsets[] = {0x032U, 0x044U, 0x046U, 0x080U, 0x08eU};
+
+    for (size_t i = 0; i < sizeof store_profiles / sizeof store_profiles[0]; ++i) {
+        for (size_t j = 0; j < sizeof offsets / sizeof offsets[0]; ++j) {
+            vs_instance *m = NULL;
+            vs_advance_result r;
+            int ok = 0;
+
+            CHECK(vs_instance_create(store_profiles[i], &m) == VS_OK);
+            begin();
+            store(REG + offsets[j], 0x8000, W_WORD); /* NBG1 register, not admitted */
+            CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+            ok = run_to_stop(m, &r, 8U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+                 r.fault_kind == VS_GUEST_FAULT_DATA_RANGE &&
+                 r.fault_address == REG + offsets[j];
+            (void)vs_instance_destroy(&m);
+            if (!ok) return 0;
+        }
+    }
+    for (size_t i = 0; i < sizeof read_profiles / sizeof read_profiles[0]; ++i) {
+        for (size_t j = 0; j < sizeof offsets / sizeof offsets[0]; ++j) {
+            vs_instance *m = NULL;
+            uint8_t word[2];
+            int ok = 0;
+
+            CHECK(vs_instance_create(read_profiles[i], &m) == VS_OK);
+            ok = vs_instance_read_memory(m, REG + offsets[j], word, 2U) == VS_INVALID_ARGUMENT;
+            (void)vs_instance_destroy(&m);
+            if (!ok) return 0;
+        }
+    }
+    for (size_t j = 0; j < sizeof offsets / sizeof offsets[0]; ++j) {
+        vs_instance *m = NULL;
+        vs_advance_result r;
+        uint8_t observed[4] = {0xa5, 0xa5, 0xa5, 0xa5};
+        int ok = 1;
+
+        CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_NBG1, &m) == VS_OK);
+        begin();
+        store(REG + offsets[j], 0x1234, W_WORD);
+        fetch(REG + offsets[j], W_WORD); /* read back into RESULT */
+        CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+        for (unsigned call = 0; call < 8U && ok; ++call) {
+            if (vs_instance_advance(m, 4096, &r) != VS_OK ||
+                r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT) ok = 0;
+        }
+        ok = ok && vs_instance_read_memory(m, RESULT, observed, 4U) == VS_OK &&
+             observed[2] == 0x12U && observed[3] == 0x34U;
+        (void)vs_instance_destroy(&m);
+        if (!ok) return 0;
+    }
+    return 1;
+}
+
 /* Pure 4bpp cell nibble order: high nibble leftmost, dot (0,0) at bits 15-12 of
  * +00H, dot (3,0) at bits 3-0, row 1 at +04H; character n reads at n*0x20. */
 static int check_cell_decode(void)
@@ -1046,6 +1122,7 @@ int main(void)
         {"chctla_refusals", check_chctla_refusals},
         {"tuple_refusals", check_tuple_refusals},
         {"profiles_refuse_tile_offsets", check_profiles_refuse_tile_offsets},
+        {"profiles_refuse_nbg1_offsets", check_profiles_refuse_nbg1_offsets},
         {"cell_decode", check_cell_decode},
         {"pnt_decode", check_pnt_decode},
         {"character_base", check_character_base},

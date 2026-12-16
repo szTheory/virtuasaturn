@@ -142,8 +142,8 @@ MUTANTS = (
     (
         "prina_admission",
         "src/core.c",
-        "0x0f8U) > UINT16_C(7)) return 0;",
-        "0x0f8U) > UINT16_C(0x0010)) return 0;",
+        "0x0f8U) > UINT16_C(7)",
+        "0x0f8U) > UINT16_C(0x0010)",
         3,
         "indexed_priority_reserved_prina_fault",
     ),
