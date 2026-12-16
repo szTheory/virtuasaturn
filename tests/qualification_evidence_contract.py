@@ -1944,6 +1944,7 @@ class ContractTruthUp(unittest.TestCase):
             "0x2000", "0x0415", "0xefff",
             "graphics_composition_admitted", "dual-plane", "profiles 8/9",
             "16-colour", "tie order",
+            "bits 5-4 = 11", "16.77m-colour encoding is not pinned in the repo",
         )
         for phrase in phrases:
             with self.subTest(document="docs/nbg1-profile.md", phrase=phrase):
@@ -2024,6 +2025,28 @@ class ContractTruthUp(unittest.TestCase):
         with self.subTest(phrase="68-test count"):
             self.assertIn("68 tests", qualification,
                           "qualification no longer names the 68-test headless gate")
+
+    def test_phase_59_delta(self):
+        """PLANE-02/PLANE-03: the Phase 59 NBG1 render delta is recorded and pinned."""
+        qualification = self._normalized("docs/qualification.md")
+        with self.subTest(document="docs/qualification.md", phrase="delta heading"):
+            self.assertIn("## phase 59 nbg1 render delta", qualification,
+                          "qualification lost the Phase 59 NBG1 render delta heading")
+        for phrase in (
+            "nbg1 renders",
+            "three-layer comparator",
+            "0x0707",
+            "0x0415",
+            "nbg1_mode",
+            "nbg1_conflict",
+            "0x13d34bad",
+            "68 tests",
+            "the 300 s bound is unchanged",
+            "canonical sanitizer composition is unobserved",
+        ):
+            with self.subTest(document="docs/qualification.md", phrase=phrase):
+                self.assertIn(phrase, qualification,
+                              f"Phase 59 delta lost required phrase: {phrase}")
 
     def test_same_cycle_ordering_doc(self):
         qualification = self._normalized("docs/qualification.md")

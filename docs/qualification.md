@@ -3040,3 +3040,54 @@ Guard slack: 774 B
   address-error delivery at vector 10, SH7095 versus SH7604 differences, retail,
   firmware and disc boot, and other hosts and host loads are not observed. No
   claim is made for any of them, and the evidence above is non-canonical.
+
+## Phase 59 NBG1 render delta
+
+Phase 59 implements the NBG1 16-colour cell plane the Phase 58 contract pinned,
+adds independent scroll and the three-layer comparator, and proves the scoped
+`PRINA` exception. Profiles 1-10 keep their recorded digests, exact-field
+assertions and terminal-fault behavior; the headless count stays 68 tests and no
+bound is raised.
+
+- **Render.** NBG1 renders a 16-colour cell plane from its own PNT base
+  (`((MPABN1 & 0x3F) + ((MPOFN >> 4) & 7)) * 0x2000`, so map 1 reads `0x2000`)
+  with independent 11.8 scroll from `SCXIN1`/`SCYIN1` and the 511-dot wrap. The
+  plane is pre-rendered into a fixed third marked buffer at the `FBCR=3` trigger
+  and reads the NBG1 scroll words, not `SCXIN0`/`SCYIN0`.
+- **Comparator.** The three-layer comparator is `Sprite > NBG0 > NBG1`: the
+  larger 3-bit priority wins, an equal priority keeps the earlier plane, and
+  priority 0 is transparent. `PRINA` bits 10-8 carry the NBG1 priority and bits
+  2-0 the NBG0 priority; the two fields are compared individually and the whole
+  word is never compared. The pick reduces to the two-layer result when `N1ON`
+  is off or the NBG1 priority is 0.
+- **Admission and refusal.** The dual-plane tuple requires CYCA0L `0x0415` and
+  CYCA0U `0xEFFF` with `BGON` `0x0002`/`0x0003` when `N1ON=1`. The admitted
+  dual-plane `PRINA` word satisfies `(word & ~0x0707) == 0` on profile 11 only;
+  profiles 8/9 keep the two-layer helper and the whole-word `PRINA > 7` refusal.
+  The two appended fault kinds are values 25/26 at stage `GRAPHICS`, named
+  `nbg1_mode` and `nbg1_conflict`, reported at the composition trigger with the
+  last good frame retained.
+- **Preservation.** The profiles 1-7 preservation digest stays `0x13d34bad`;
+  profile 8 is preserved by its literal frames and the whole-word `PRINA`
+  refusal, profile 10 keeps its recorded PPM, and the profile-11 PPM remains
+  byte-identical to profile 10. The copied profile-11 dual-plane frame is
+  recorded as the deterministic FNV-1a literal `0x0dd5e4ea`, asserted twice and
+  beside the literal pixel anchors in `sprite_profile_contract`.
+- **Headless gate.** `./scripts/check.sh --headless` passed all 68 tests
+  (configure **0.27 s**, build **1.33 s**, CTest **70.37 s** of the unchanged
+  300 s headless deadline). The authorized headless sanitize measurement
+  configured in **0.30 s**, built in **5.19 s**, and ran CTest in **110.90 s**
+  with 67 of 68 passing: one `child_timeout` on
+  `original_graphics_game_contract` under sanitize, which passes in the
+  non-sanitize selection. The 300 s bound is unchanged, the 58 s canonical
+  deadline is unchanged, and every per-test CTest timeout is unchanged.
+- **Canonical sanitizer composition.** The canonical sanitizer composition is
+  unobserved: the non-headless `--sanitize` route needs current native
+  authority, which is not claimed, so no canonical measurement is made and no
+  bound is raised. No headroom is claimed or inferred from the headless
+  sanitize number, and no cap, guard or deadline is raised.
+- **Unobserved boundary.** Native/AppKit behavior, Saturn hardware timing and
+  the behaviour of the `0x0415`/`0xEFFF` cycle tuple, SH7095 versus SH7604
+  differences, retail, firmware and disc boot, and other hosts and host loads
+  are not observed. No claim is made for any of them, and the evidence above is
+  non-canonical.
