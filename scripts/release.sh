@@ -73,15 +73,36 @@ fail() {
 }
 
 sha256_of() {
-    # WR-06: no `sha256sum | awk` pipe, so `set -e` sees sha256sum's status; the
-    # result must be one non-empty 64-character lowercase hex digest.
-    digest=$(sha256sum "$1") || fail "sha256sum failed for $1"
+    # WR-06: no `sha256sum | awk` pipe, so `set -e` sees the hash tool's
+    # status; the result must be one non-empty 64-character lowercase hex
+    # digest. IN-03: prefer sha256sum, fall back to macOS `shasum -a 256`.
+    if command -v sha256sum >/dev/null 2>&1; then
+        digest=$(sha256sum "$1") || fail "sha256sum failed for $1"
+    elif command -v shasum >/dev/null 2>&1; then
+        digest=$(shasum -a 256 "$1") || fail "shasum failed for $1"
+    else
+        fail "neither sha256sum nor shasum is available"
+    fi
     digest=${digest%% *}
     case "$digest" in
         ""|*[!0-9a-f]*) fail "sha256sum produced a malformed digest for $1" ;;
     esac
     [ "${#digest}" -eq 64 ] || fail "sha256sum produced a malformed digest for $1"
     printf '%s\n' "$digest"
+}
+
+sha256_files() {
+    # IN-03: write a `sha256sum -c`-compatible SHA256SUMS with either tool.
+    # `shasum -a 256` emits the same `hash  name` layout.
+    output=$1
+    shift
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$@" > "$output" || fail "sha256sum failed for $output"
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$@" > "$output" || fail "shasum failed for $output"
+    else
+        fail "neither sha256sum nor shasum is available"
+    fi
 }
 
 require_clean_tree() {
@@ -218,9 +239,9 @@ run_check() {
     cp "$PROJECT_ROOT/docs/es-de-route.md" "$STAGE/docs/es-de-route.md"
     (
         cd "$STAGE"
-        sha256sum virtuasaturn_libretro.so virtuasaturn_libretro.info \
+        sha256_files SHA256SUMS virtuasaturn_libretro.so virtuasaturn_libretro.info \
             LICENSE NOTICE LICENSE-libretro demo.vsimg command-demo.vsimg \
-            INSTALL.md docs/es-de-route.md > SHA256SUMS
+            INSTALL.md docs/es-de-route.md
     )
 
     docker run --rm \
@@ -311,6 +332,11 @@ generate_notes() {
     require_owner_record
     printf '\n' >> "$OUT/RELEASE-NOTES-v${VERSION}.md"
     cat "$OUT/owner-deck-record.txt" >> "$OUT/RELEASE-NOTES-v${VERSION}.md"
+    # WR-03/REL-06: the contract guard runs over the template before this
+    # append, so scan the assembled notes for an internal phase token or a
+    # private path after the accepted debt and owner record are added.
+    python3 -I "$GATE_SCRIPT" --check-public-file "$OUT/RELEASE-NOTES-v${VERSION}.md" \
+        || fail "generated release notes name an internal phase or a private path"
 }
 
 run_publish() {

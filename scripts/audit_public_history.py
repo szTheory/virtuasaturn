@@ -36,7 +36,6 @@ PROTECTED_EXTENSIONS = frozenset((
     ".bin", ".rom", ".iso", ".chd", ".cue", ".img",
     ".sav", ".ss", ".mds", ".ccd", ".toc",
 ))
-ALLOWED_BINARY_EXTENSIONS = frozenset((".vsimg", ".wav", ".png"))
 MAGIC_STRINGS = (
     "SEGA " + "SEGASATURN",
     "SEGA " + "SATURN IPL",

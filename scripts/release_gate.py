@@ -9,12 +9,16 @@ artifact to `--publish`:
 
   commit, milestone, sha256, source_epoch, tarball, version
 
-`--audit PATH [--debt-out PATH]` accepts a `passed` audit or a `tech_debt` audit
-only when every score row is full (`N/N`, `N > 0`), the three gap lists are
-empty, and no debt item leads with a `W`/`WR-` label or `critical`/`high`/
-`blocking` severity and carries no private path or URL; the parser fails closed
-on duplicate keys, nested gap lists and any debt shape other than `- phase:` +
-`items:`. Accepted debt is written verbatim under `## Accepted tech debt`.
+`--audit PATH [--debt-out PATH]` accepts a `passed` audit (which must carry no
+debt) or a `tech_debt` audit only when every score row is full (`N/N`, `N > 0`),
+the three gap lists are empty, and no debt item leads with a `W`/`WR-` label or
+`critical`/`high`/`blocking`/`warning` severity and carries no private path or
+URL; the parser fails closed on duplicate keys, unknown top-level keys or
+sections, unknown score/gap keys, nested gap lists and any debt shape other than
+`- phase:` + `items:`. Accepted debt is written verbatim under
+`## Accepted tech debt`. `--check-public-file PATH` refuses an internal
+`Phase NN` token or a private path in an assembled public artifact (the
+generated release notes after the debt and owner-record append).
 `--write-manifest` records the tarball digest, version, milestone, commit and
 source epoch; `--verify-manifest` recomputes the digest, requires the exact
 computed tarball name and, when supplied, the caller's milestone and version,
@@ -41,12 +45,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 SCORE_KEYS = ("requirements", "phases", "integration", "flows")
 GAP_KEYS = ("requirements", "integration", "flows")
+# WR-01: the audit frontmatter is a closed shape. Any other top-level key or
+# section is drift that could hide a blocker, so it is refused.
+AUDIT_KEYS = frozenset(
+    ("audited", "gaps", "milestone", "scores", "status", "tech_debt"))
 MANIFEST_KEYS = ("commit", "milestone", "sha256", "source_epoch", "tarball", "version")
 VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 MILESTONE_RE = re.compile(r"^v[0-9]+\.[0-9]+$")
+# REL-06: an internal GSD phase token must never reach a public artifact.
+PHASE_NUMBER_RE = re.compile(r"\b[Pp]hase[-_ ]?\d+\b")
 # A blocking label must LEAD a debt item; negated/resolved prose such as
 # "no Critical or Warning open" or "was resolved" is not a label.
-BLOCKING_RE = re.compile(r"(?i)^(?:W\d+|WR-?\d+|critical|high|blocking)\b")
+BLOCKING_RE = re.compile(
+    r"(?i)^(?:W\d+|WR-?\d+|critical|high|blocking|warning)\b")
 PRIVATE_MARKERS = (
     ".planning/",
     "/Users/",
@@ -148,9 +159,9 @@ def section_values(lines):
 
 
 def parse_scores(lines):
-    """Require the four score rows and a full `N/N` (N > 0) for each."""
+    """Require exactly the four score rows and a full `N/N` (N > 0) for each."""
     values = section_values(lines)
-    require(len(values) > 0, "audit_parse_error")
+    require(set(values) == set(SCORE_KEYS), "audit_parse_error")
     for key in SCORE_KEYS:
         require(key in values, "audit_parse_error")
         match = re.match(r"^(\d+)/(\d+)", values[key])
@@ -161,13 +172,14 @@ def parse_scores(lines):
 
 
 def parse_gaps(scalar, lines):
-    """Require the three gap lists to be empty; `gaps: {}` means all empty."""
+    """Require exactly the three gap lists to be empty; `gaps: {}` means all empty."""
     if scalar is not None and scalar.strip() == "{}":
         # `gaps: {}` is only valid as the whole section; a same-name section is
         # already refused as a duplicate top-level key, but keep the guard.
         require(not lines, "audit_parse_error")
         return
     values = section_values(lines)
+    require(set(values) == set(GAP_KEYS), "audit_parse_error")
     for key in GAP_KEYS:
         require(key in values, "audit_parse_error")
         if values[key] in ("", "[]", "{}"):
@@ -225,6 +237,10 @@ def parse_debt(lines):
 def parse_audit(text):
     """Return `(status, debt_items)` or raise a typed `audit_*` refusal."""
     scalars, sections = split_top_level(extract_frontmatter(text))
+    # WR-01: refuse any top-level key or section outside the closed audit
+    # shape, so a `blockers:` section cannot sit beside `tech_debt:` unread.
+    require(set(scalars) <= AUDIT_KEYS and set(sections) <= AUDIT_KEYS,
+            "audit_parse_error")
     require("status" in scalars, "audit_parse_error")
     parse_scores(sections.get("scores"))
     parse_gaps(scalars.get("gaps"), sections.get("gaps"))
@@ -236,6 +252,10 @@ def decide(text):
     """Return the accepted debt items, or raise a typed refusal."""
     status, debt = parse_audit(text)
     if status == "passed":
+        # CR-01: a `passed` audit must carry no debt. Returning `[]` without
+        # inspecting `tech_debt` would silently drop a blocking item and
+        # publish it hidden, so a nonempty section is a typed refusal.
+        require(not debt, "audit_debt_on_passed")
         return []
     if status != "tech_debt":
         raise ValueError("audit_status_refused:" + status)
@@ -258,6 +278,20 @@ def write_debt(path, items):
     else:
         text = ""
     path.write_text(text, encoding="utf-8")
+
+
+def check_public_file(path):
+    """Refuse an internal phase token or a private path in a public artifact.
+
+    REL-06 runs over the tracked template and the named public files, but the
+    generated release notes are assembled afterwards from the template plus the
+    accepted debt and the owner record. Scanning the final file closes that
+    gap: a `Phase NN` token or a private home path is a typed refusal.
+    """
+    text = Path(path).read_text(encoding="utf-8")
+    require(PHASE_NUMBER_RE.search(text) is None, "public_phase_number")
+    require(not any(marker in text for marker in PRIVATE_MARKERS),
+            "public_private_path")
 
 
 # --- manifest ---------------------------------------------------------------
@@ -416,6 +450,8 @@ def check_release_shell(text):
     require("--manifest-field" in notes, "release_shell_notes_no_manifest_field")
     require("owner-deck-record.txt" in notes,
             "release_shell_notes_no_owner_record")
+    require("--check-public-file" in notes,
+            "release_shell_notes_no_public_check")
     require(not re.search(r"--audit", check), "release_shell_check_requires_audit")
     require("VERSION=${VERSION:-0.1.0}" in text, "missing_default:VERSION")
     require("MILESTONE=${MILESTONE:-v1.11}" in text, "missing_default:MILESTONE")
@@ -536,6 +572,12 @@ def self_test():
                 "owner-deck-record.txt", "owner-deck-recordX.txt"), 1)
         expect_failure("release_shell_notes_no_owner_record", check_release_shell,
                        no_owner_in_notes)
+        no_public_check = real.replace(
+            shell_function(real, "generate_notes"),
+            shell_function(real, "generate_notes").replace(
+                "--check-public-file", "--check-public-filX", 1), 1)
+        expect_failure("release_shell_notes_no_public_check", check_release_shell,
+                       no_public_check)
         check_audit = real.replace("run_check() {\n", "run_check() {\n    --audit\n", 1)
         expect_failure("release_shell_check_requires_audit", check_release_shell,
                        check_audit)
@@ -559,6 +601,10 @@ def self_test():
                        no_version_validation)
 
         require(decide(audit_document("passed")) == [], "self_test_passed_refused")
+        # CR-01: a `passed` audit that still carries debt is refused, never
+        # silently stripped (the debt would otherwise publish hidden).
+        expect_failure("audit_debt_on_passed", decide,
+                       audit_document("passed", debt_items=["W2: critical blocker"]))
         accepted = audit_document("tech_debt", debt_items=["Info: a harmless note."])
         require(decide(accepted) == ["Info: a harmless note."],
                 "self_test_tech_debt_refused")
@@ -596,10 +642,31 @@ def self_test():
             "---\nmilestone: v1.11\nstatus: passed\nstatus: tech_debt\n" +
             scores_block + "gaps: {}\n---\n")
         expect_failure("audit_parse_error", decide, duplicate_status)
+        # WR-01: the score/gap key sets and the top-level shape are closed.
+        extra_score = (
+            "---\nmilestone: v1.11\nstatus: tech_debt\n"
+            "scores:\n  requirements: 6/6\n  phases: 6/6\n  integration: 6/6\n"
+            "  flows: 6/6\n  blockers: 6/6\n"
+            "gaps: {}\n---\n")
+        expect_failure("audit_parse_error", decide, extra_score)
+        extra_gap = (
+            "---\nmilestone: v1.11\nstatus: tech_debt\n" + scores_block +
+            "gaps:\n  requirements: []\n  integration: []\n  flows: []\n"
+            "  blockers: []\n---\n")
+        expect_failure("audit_parse_error", decide, extra_gap)
+        unknown_section = (
+            "---\nmilestone: v1.11\nstatus: tech_debt\n" + scores_block +
+            "gaps: {}\nblockers:\n  - \"W2: critical\"\n---\n")
+        expect_failure("audit_parse_error", decide, unknown_section)
+        unknown_scalar = (
+            "---\nmilestone: v1.11\nstatus: tech_debt\n" + scores_block +
+            "gaps: {}\nblockers: critical\n---\n")
+        expect_failure("audit_parse_error", decide, unknown_scalar)
         expect_failure("audit_score_incomplete:integration", decide,
                        audit_document("tech_debt", scores={"integration": "10/12"}))
         for item in ("W2: something", "WR-03: something", "critical: something",
-                     "high: something", "blocking: something"):
+                     "high: something", "blocking: something",
+                     "Warning: unresolved risk", "WARNING: unresolved risk"):
             expect_failure("audit_debt_blocking:0", decide,
                            audit_document("tech_debt", debt_items=[item]))
         # WR-02: negated/resolved prose is accepted (the archived audits' wording).
@@ -765,6 +832,19 @@ def self_test():
                            "--debt-out", str(private_debt)])
         require(status == 1, "self_test_private_cli_exit")
         require(not private_debt.exists(), "self_test_debt_written_on_refusal")
+
+        # WR-03: the assembled notes are scanned after the debt/owner append.
+        public_notes = root / "public-notes.md"
+        public_notes.write_text("# Notes\n\nSafe text.\n", encoding="utf-8")
+        check_public_file(public_notes)
+        phase_notes = root / "phase-notes.md"
+        phase_notes.write_text(
+            "# Notes\n\nAccepted in the Phase 51 verification.\n",
+            encoding="utf-8")
+        expect_failure("public_phase_number", check_public_file, phase_notes)
+        private_notes = root / "private-notes.md"
+        private_notes.write_text("See /home/" + "owner/project.\n", encoding="utf-8")
+        expect_failure("public_private_path", check_public_file, private_notes)
     print("release_gate: self-test PASS")
 
 
@@ -782,6 +862,7 @@ def main(argv=None):
     parser.add_argument("--verify-manifest", type=Path, metavar="PATH")
     parser.add_argument("--repo", type=Path, default=ROOT)
     parser.add_argument("--manifest-field", nargs=2, metavar=("PATH", "KEY"))
+    parser.add_argument("--check-public-file", type=Path, metavar="PATH")
     args = parser.parse_args(argv)
     if args.self_test:
         self_test()
@@ -814,6 +895,9 @@ def main(argv=None):
             verify_manifest(args.verify_manifest, args.tarball, args.repo,
                             args.milestone, args.version)
             checks.append("verify-manifest")
+        if args.check_public_file is not None:
+            check_public_file(args.check_public_file)
+            checks.append("check-public-file")
         require(checks, "no_checks")
         print("release_gate: PASS (%s)" % ", ".join(checks))
         return 0

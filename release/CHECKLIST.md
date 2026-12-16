@@ -37,34 +37,79 @@ install tree; `--install-layout` refuses without `--tarball` (`tarball_required`
 python3 -I scripts/verify_release.py --tarball build/release/<tarball> --install-layout build/release/install
 ```
 
+## One-command owner-run publish
+
+After the milestone audit is accepted and the owner Deck record is in place, the
+default publish flow is the one-command wrapper:
+
+```sh
+bash scripts/publish_release.sh
+```
+
+It derives the tag from the manifest version (`v<version>`) and, before pushing
+or publishing, proves the manifest commit equals `HEAD`, the public tree is
+clean, the tarball digest equals the manifest and the owner Deck record carries
+that digest; it then pushes the planning repo, requires
+`scripts/release.sh --publish --dry-run` to PASS, and requires
+`scripts/release.sh --publish` to PASS. It never rebuilds.
+
+`bash scripts/publish_release.sh --verify-only` runs the preflight and the
+publish dry-run without pushing or publishing. `scripts/release.sh --check`
+remains the build step.
+
 ## Owner Deck check
 
 The single Deck pass covers the profile-9 command demo only; profile-5 audio
 was tested for the earlier preview and is not re-tested. Follow
-[docs/es-de-route.md](../docs/es-de-route.md) on the exact `--check` tarball and
-record each observable:
+[docs/es-de-route.md](../docs/es-de-route.md) on the exact `--check` tarball.
+
+Route: docs/es-de-route.md (profile-9 command demo, v0.1.0)
+Artifact: virtuasaturn-v0.1.0-linux-x86_64.tar.gz
+Tested by: owner, on a Steam Deck, 2026-12-15
+RetroArch: 1.22.2 (Flatpak)
 
 | Observable | Result | Tarball SHA-256 | Date | RetroArch version |
 |------------|--------|-----------------|------|-------------------|
-| Boots to ES-DE | pending | pending | pending | pending |
-| launches the package as VirtuaSaturn (direct-load) | pending | pending | pending | pending |
-| profile-9 demo progress (sprite and bar) | pending | pending | pending | pending |
-| D-pad Right moves the sprite | pending | pending | pending | pending |
-| silence is the expected observation | pending | pending | pending | pending |
-| clean return to ES-DE | pending | pending | pending | pending |
+| Boots to ES-DE | PASS — ES-DE available in Gaming Mode | ce24c774640b6f4619735f23f109e72b998e43cc16a5a650cd47be2440d53e4a | 2026-12-15 | 1.22.2 |
+| launches the package as VirtuaSaturn (direct-load) | PASS — loaded from the existing Sega Saturn entry; the log confirms the exact staged core and command-demo.vsimg loaded with profile 9 preselected | ce24c774640b6f4619735f23f109e72b998e43cc16a5a650cd47be2440d53e4a | 2026-12-15 | 1.22.2 |
+| profile-9 demo progress (sprite and bar) | PASS — live screenshot shows the checkerboard background and the full white bar; the bar's progression across frames was verified by the exact-core headless probe, and the live screenshot was taken after the fill (no watched live fill is claimed) | ce24c774640b6f4619735f23f109e72b998e43cc16a5a650cd47be2440d53e4a | 2026-12-15 | 1.22.2 |
+| D-pad Right moves the sprite | PASS — the on-screen sprite moved with D-pad Right; Left also responded as the diagnostic | ce24c774640b6f4619735f23f109e72b998e43cc16a5a650cd47be2440d53e4a | 2026-12-15 | 1.22.2 |
+| silence is the expected observation | PASS — no audio heard | ce24c774640b6f4619735f23f109e72b998e43cc16a5a650cd47be2440d53e4a | 2026-12-15 | 1.22.2 |
+| clean return to ES-DE | PASS — View + Menu returned to ES-DE; the log confirms game and core unload | ce24c774640b6f4619735f23f109e72b998e43cc16a5a650cd47be2440d53e4a | 2026-12-15 | 1.22.2 |
+
+D-pad Left is a diagnostic check outside the six recorded observables and is not
+a seventh row.
+
+Row 3 evidence qualifier: the live Deck observation confirms the checkerboard
+background and the completed (full white) bar in one screenshot. The bar's
+progressive fill across frames was verified on the same exact core by the
+headless probe; the live screenshot was taken after the fill completed, so this
+row does not claim a watched live fill.
+
+## Published release
+
+| Item | Value |
+|------|-------|
+| Release | `v0.1.0` (public, not draft; published 2026-12-16T02:54:19Z) |
+| Tag commit | `93ebc93` |
+| Tarball SHA-256 | `ce24c774640b6f4619735f23f109e72b998e43cc16a5a650cd47be2440d53e4a` |
+| Assets | `virtuasaturn-v0.1.0-linux-x86_64.tar.gz` and its `.sha256` |
 
 The published per-item record is the release notes' Owner Deck check section;
-this checklist row is updated after publication.
+the notes carry the same digest, the six-row record and the accepted debt.
 
 ## Version bump for later milestones
 
 Change all of these together, then re-run the gate:
 
 - `VERSION` and `MILESTONE` in `scripts/release.sh` (for example `0.1.0` and `v1.11`)
+- the `VERSION`/`MILESTONE` defaults in `scripts/release_gate.py` (its
+  `check_release_shell` self-test asserts the same values)
 - `display_version` in `virtuasaturn_libretro.info`
 - `library_version` in `src/libretro.c`
 - `library_version` in `tests/libretro_smoke.c` (the smoke test's hardcoded assertion)
 - `INSTALL.md`, `README.md` and `docs/libretro-core.md` (the version string and tarball name)
+- `docs/es-de-route.md` (the version string and tarball name; it ships in the tarball)
 - the annotated tag (`git tag -a vX.Y.Z`)
 - the release notes (`docs/release-notes-vX.Y.Z.md`; the verifier derives this name from `--version`)
 
@@ -122,13 +167,14 @@ The orchestrator, not phase execution, runs the milestone audit before
 
 ## Post-milestone publish
 
-The orchestrator, not phase execution, runs `scripts/release.sh --publish`
-after the milestone audit reports `status: passed` or accepted `tech_debt`.
-The phase itself never pushes, tags or creates a release.
+The orchestrator, not phase execution, runs the publish after the milestone
+audit reports `status: passed` or accepted `tech_debt`. The default is the
+one-command owner-run wrapper above:
 
 ```sh
-scripts/release.sh --publish
+bash scripts/publish_release.sh
 ```
 
-`--publish` pushes `main`, pushes the annotated `vX.Y.Z` tag, and creates the
-GitHub release with the tarball, the `.sha256` asset and the release notes.
+It runs `scripts/release.sh --publish`, which pushes `main`, pushes the
+annotated `vX.Y.Z` tag, and creates the GitHub release with the tarball, the
+`.sha256` asset and the release notes.

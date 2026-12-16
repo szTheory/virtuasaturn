@@ -1,8 +1,8 @@
 # Steam Deck acceptance route: profile-9 demo (v0.1.0)
 
 This is the short acceptance route for the `v0.1.0` Steam Deck pass. It covers
-the profile-9 command demo only. The earlier `v0.1.0` preview covered
-profile-5 audio; that is not re-tested here.
+the profile-9 command demo only. The pre-publication profile-5 audio preview is
+not re-tested here.
 
 The pass is the script for the one human check of the exact release artifact.
 Follow it on the same tarball whose SHA-256 you record, and record each of the

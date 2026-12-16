@@ -15,16 +15,16 @@ maps to milestones **v1.9-v1.11**.
 - SHA-256 (tarball): {{TARBALL_SHA256}}
 - Also attached: `virtuasaturn-v0.1.0-linux-x86_64.tar.gz.sha256`
 
-`{{TARBALL_SHA256}}` is substituted at build time by `scripts/release.sh`. This
-tracked file is the template; the release's generated notes and the attached
-`.sha256` asset carry the digest of the exact tarball that was published.
+The attached `.sha256` asset carries the digest of the exact tarball that was
+published; verify the download against it.
 
 The tarball contains `virtuasaturn_libretro.so`, `virtuasaturn_libretro.info`,
 `LICENSE`, `NOTICE`, `LICENSE-libretro`, `demo.vsimg`, `command-demo.vsimg`,
 `INSTALL.md`, `docs/es-de-route.md` and `SHA256SUMS`. Verify with
 `sha256sum -c SHA256SUMS` after extracting, then check the archive against the
 attached `.sha256` file. The short Steam Deck acceptance route for the
-profile-9 demo is [docs/es-de-route.md](es-de-route.md).
+profile-9 demo is
+[docs/es-de-route.md](https://github.com/szTheory/virtuasaturn/blob/main/docs/es-de-route.md).
 
 ## Install and launch
 
@@ -45,7 +45,7 @@ demo: a sprite crosses a tiled background and fills a progress bar as the run
 advances, moving with Left/Right. Select the profile with the
 `virtuasaturn_profile` core option; the default stays profile 5, and profiles
 6-9 are silent. The full 13-button map is in
-[libretro-core.md](libretro-core.md).
+[libretro-core.md](https://github.com/szTheory/virtuasaturn/blob/main/docs/libretro-core.md).
 
 ## Honest limits
 

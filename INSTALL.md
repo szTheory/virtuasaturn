@@ -32,8 +32,8 @@ sha256sum -c SHA256SUMS
 sha256sum -c virtuasaturn-v0.1.0-linux-x86_64.tar.gz.sha256
 ```
 
-The inner `SHA256SUMS` covers every tarball member except the tarball itself; the
-outer `.sha256` file is the published digest of the archive.
+The inner `SHA256SUMS` covers every tarball member except `SHA256SUMS` itself;
+the outer `.sha256` file is the published digest of the archive.
 
 ## Native Linux
 
@@ -100,7 +100,7 @@ publishes input descriptors that relabel it, so RetroArch's own UI shows **A**
 for the button that collects. If you bind controls by physical controller label
 instead of RetroArch's label, expect the Saturn A/B and X/Y letters to be
 swapped relative to the RetroPad letters. The full 13-button map is in
-[docs/libretro-core.md](docs/libretro-core.md).
+[docs/libretro-core.md](https://github.com/szTheory/virtuasaturn/blob/main/docs/libretro-core.md).
 
 ## ES-DE
 
