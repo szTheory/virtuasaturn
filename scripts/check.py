@@ -139,9 +139,10 @@ def appkit_audio_summary(record,digest):
         pulled_sha256=observed["capture"]["pulled_sha256"],
         engine_frames_equal_pulled=observed["capture"]["engine_frames_equal_pulled"])
 
-def cost_record(report,parallel,cpu_count,load_before,load_after):
+def cost_record(report,parallel,cpu_count,load_before,load_after,headless):
     """Stage costs. Under ctest -j tests overlap, so the ctest stage's own wall is the cost and the
-    per-test sum is reported separately; it may exceed the wall."""
+    per-test sum is reported separately; it may exceed the wall. ctest_parallel_rule names the applied
+    level: load_serial when a headless run serialized under unknown or above-CPU load, else fixed."""
     tests=report.get("tests",[])
     ctest=report.get("stages",{}).get("ctest")
     longest=max(tests,key=lambda t:t["elapsed_seconds"]) if tests else None
@@ -152,6 +153,8 @@ def cost_record(report,parallel,cpu_count,load_before,load_after):
         ctest_wall_seconds=ctest["elapsed_seconds"] if ctest else None,
         ctest_test_seconds_sum=round(sum(t["elapsed_seconds"] for t in tests),6),
         ctest_parallel=parallel,cpu_count=cpu_count,
+        ctest_parallel_rule=("load_serial" if headless and
+            (load_before is None or load_before[0]>cpu_count) else "fixed"),
         load_average=dict(before=None if load_before is None else list(load_before),
                           after=None if load_after is None else list(load_after)),
         critical_path_test=None if longest is None else dict(name=longest["name"],seconds=longest["elapsed_seconds"]),
@@ -562,7 +565,7 @@ def main():
     except Exception as error:
         report["failure"]=str(error) if type(error) is ValueError and str(error).replace("_","").isalnum() else "check_exception"
     report["elapsed_seconds"]=round(time.monotonic()-start,6)
-    report["costs"]=cost_record(report,parallel,cpu_count,load_before,load_after)
+    report["costs"]=cost_record(report,parallel,cpu_count,load_before,load_after,headless)
     (build/evidence_name).write_text(json.dumps(report,indent=2)+"\n")
     summary="VirtuaSaturn "+mode+": "+report["status"]
     if headless:

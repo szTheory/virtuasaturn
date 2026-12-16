@@ -33,7 +33,7 @@ import interaction_record
 sys.path.insert(0,str(installed.ROOT/"scripts"))
 import check
 from check import (APPKIT_TESTS, CTEST_PARALLEL, HEADLESS, NATIVE, REQUIRED, appkit_configure_arguments,
-    check_headless_selection, check_registry, check_selection_sets, headless_ctest_argv, headless_run_argv,
+    check_headless_selection, check_registry, check_selection_sets, cost_record, headless_ctest_argv, headless_run_argv,
     native_load_refused, parallel_level, parse_listing, require_canonical, scrub_sanitizer_environment, select_mode,
     stage_failure_code, validate_required_tests)
 
@@ -1028,6 +1028,17 @@ class HeadlessGate(unittest.TestCase):
         self.assertEqual(parallel_level(False,None,cpus),min(CTEST_PARALLEL,cpus))
         self.assertEqual(parallel_level(False,[99.0,1,1],cpus),min(CTEST_PARALLEL,cpus))
         self.assertEqual(parallel_level(True,[2.0,1,1],2),min(CTEST_PARALLEL,2))
+        # The measurable headless modes serialize under load; the canonical route stays fixed.
+        self.assertEqual(select_mode("Darwin",True,False,True),"headless-sanitize")
+        self.assertEqual(parallel_level(True,[cpus+1.0,0,0],cpus),1)
+        loaded=dict()
+        self.assertEqual(cost_record(loaded,1,cpus,[cpus+1.0,0,0],[cpus+1.0,0,0],True)["ctest_parallel_rule"],
+                         "load_serial")
+        self.assertEqual(cost_record(loaded,1,cpus,None,None,True)["ctest_parallel_rule"],"load_serial")
+        self.assertEqual(cost_record(loaded,min(CTEST_PARALLEL,cpus),cpus,[0.5,0,0],[0.5,0,0],True)
+                         ["ctest_parallel_rule"],"fixed")
+        self.assertEqual(cost_record(loaded,min(CTEST_PARALLEL,cpus),cpus,None,None,False)
+                         ["ctest_parallel_rule"],"fixed")
         # D-21: argv composed from simulated load values; nothing runs and no host load is generated.
         base=headless_ctest_argv("ctest","build/headless")
         def flag(argv):return argv[argv.index("-j")+1]
