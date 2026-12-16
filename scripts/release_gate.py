@@ -16,9 +16,15 @@ the three gap lists are empty, and no debt item leads with a `W`/`WR-` label or
 URL; the parser fails closed on duplicate keys, unknown top-level keys or
 sections, unknown score/gap keys, nested gap lists and any debt shape other than
 `- phase:` + `items:`. Accepted debt is written verbatim under
-`## Accepted tech debt`. `--check-public-file PATH` refuses an internal
+`## Accepted tech debt`. The audit is bound to the release identity: its
+`milestone:` scalar must equal the `--milestone` the caller requests, and
+`--audit` requires `--milestone` so the binding cannot be skipped.
+`--check-public-file PATH` refuses an internal
 `Phase NN` token or a private path in an assembled public artifact (the
 generated release notes after the debt and owner-record append).
+`--owner-record PATH --manifest PATH` requires the untracked owner Deck record
+to carry the manifest's SHA-256 as a whole 64-hex token, so a digest that only
+appears inside a longer hex run is refused.
 `--write-manifest` records the tarball digest, version, milestone, commit and
 source epoch; `--verify-manifest` recomputes the digest, requires the exact
 computed tarball name and, when supplied, the caller's milestone and version,
@@ -52,6 +58,9 @@ AUDIT_KEYS = frozenset(
 MANIFEST_KEYS = ("commit", "milestone", "sha256", "source_epoch", "tarball", "version")
 VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 MILESTONE_RE = re.compile(r"^v[0-9]+\.[0-9]+$")
+# REL-11: the owner record must carry the manifest SHA-256 as a whole token. A
+# plain substring match would accept the digest embedded in a longer hex run.
+OWNER_DIGEST_RE = re.compile(r"(?<![0-9a-fA-F])[0-9a-f]{64}(?![0-9a-fA-F])")
 # REL-06: an internal GSD phase token must never reach a public artifact.
 PHASE_NUMBER_RE = re.compile(r"\b[Pp]hase[-_ ]?\d+\b")
 # A blocking label must LEAD a debt item; negated/resolved prose such as
@@ -419,6 +428,23 @@ def manifest_field(path, key):
     return fields[key]
 
 
+def verify_owner_record(record, manifest):
+    """The owner record must carry the exact manifest SHA-256 as a whole token.
+
+    The record is the untracked owner Deck pass; it asserts the tested digest
+    but is not itself signed. Requiring the digest as its own 64-hex token
+    refuses an absent or empty record and a digest that appears only inside a
+    longer hex run, which a substring `grep` would accept.
+    """
+    record = Path(record)
+    require(record.is_file(), "owner_record_missing")
+    text = record.read_text(encoding="utf-8")
+    require(text.strip() != "", "owner_record_empty")
+    fields = read_manifest(manifest)
+    tokens = {match.group(0).lower() for match in OWNER_DIGEST_RE.finditer(text)}
+    require(fields["sha256"].lower() in tokens, "owner_record_digest_mismatch")
+
+
 # --- shell wiring contract --------------------------------------------------
 
 
@@ -748,6 +774,35 @@ def self_test():
                 == hashlib.sha256(b"artifact bytes\n").hexdigest() + "\n",
                 "self_test_manifest_field_single_line")
 
+        # REL-11: the owner record must carry the exact manifest digest as a
+        # whole token. The fixture manifest was written just above.
+        digest = manifest_field(manifest, "sha256")
+        owner_record = root / "owner-deck-record.txt"
+        owner_record.write_text(
+            "owner Deck pass\nsha256: " + digest + "\n", encoding="utf-8")
+        verify_owner_record(owner_record, manifest)
+        expect_failure("owner_record_missing", verify_owner_record,
+                       root / "absent-record.txt", manifest)
+        empty_record = root / "empty-record.txt"
+        empty_record.write_text("  \n", encoding="utf-8")
+        expect_failure("owner_record_empty", verify_owner_record,
+                       empty_record, manifest)
+        wrong_digest = root / "wrong-digest-record.txt"
+        wrong_digest.write_text("f" * 64 + "\n", encoding="utf-8")
+        expect_failure("owner_record_digest_mismatch", verify_owner_record,
+                       wrong_digest, manifest)
+        embedded_digest = root / "embedded-digest-record.txt"
+        embedded_digest.write_text("a" * 32 + digest + "b" * 32 + "\n",
+                                   encoding="utf-8")
+        expect_failure("owner_record_digest_mismatch", verify_owner_record,
+                       embedded_digest, manifest)
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()) as captured_error:
+            status = main(["--owner-record", str(owner_record)])
+        require(status == 1, "self_test_owner_record_no_manifest_exit")
+        require("release_gate: manifest_required" in captured_error.getvalue(),
+                "self_test_owner_record_no_manifest_stderr")
+
         tampered = root / "tampered" / tarball_name("0.1.0")
         tampered.parent.mkdir()
         tampered.write_bytes(b"tampered\n")
@@ -904,6 +959,8 @@ def main(argv=None):
     parser.add_argument("--verify-manifest", type=Path, metavar="PATH")
     parser.add_argument("--repo", type=Path, default=ROOT)
     parser.add_argument("--manifest-field", nargs=2, metavar=("PATH", "KEY"))
+    parser.add_argument("--owner-record", type=Path, metavar="PATH")
+    parser.add_argument("--manifest", type=Path, metavar="PATH")
     parser.add_argument("--check-public-file", type=Path, metavar="PATH")
     args = parser.parse_args(argv)
     if args.self_test:
@@ -941,6 +998,12 @@ def main(argv=None):
             verify_manifest(args.verify_manifest, args.tarball, args.repo,
                             args.milestone, args.version)
             checks.append("verify-manifest")
+        if args.owner_record is not None:
+            # REL-11: the owner record binds the exact manifest digest; the
+            # manifest is mandatory so the binding cannot be silently skipped.
+            require(args.manifest is not None, "manifest_required")
+            verify_owner_record(args.owner_record, args.manifest)
+            checks.append("owner-record")
         if args.check_public_file is not None:
             check_public_file(args.check_public_file)
             checks.append("check-public-file")
