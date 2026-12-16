@@ -112,12 +112,44 @@ def plan_entries(phase_dir):
     return [(display_path(path), path.read_bytes()) for path in files]
 
 
+def read_block_list(lines):
+    """The string items of a block-style YAML sequence, without YAML.
+
+    Each item is an indented `- value` line; a blank line is skipped and the first
+    non-item line ends the sequence. A double-quoted item is JSON-decoded; a
+    single-quoted item is unquoted; a bare item is taken literally. A non-string
+    item is `covered_files_parse`.
+    """
+    values = []
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if not stripped.startswith("- "):
+            break
+        item = stripped[2:].strip()
+        if len(item) >= 2 and item[0] == '"' and item[-1] == '"':
+            try:
+                item = json.loads(item)
+            except json.JSONDecodeError:
+                raise ValueError("covered_files_parse")
+        elif len(item) >= 2 and item[0] == "'" and item[-1] == "'":
+            item = item[1:-1].replace("''", "'")
+        if not isinstance(item, str):
+            raise ValueError("covered_files_parse")
+        values.append(item)
+    return values
+
+
 def read_covered_files(path):
     """The `covered_files` array of a VERIFICATION.md, parsed without YAML.
 
-    The array is read from the frontmatter between the first two `---` lines, located
-    after the `covered_files:` key, scanned with bracket balance and parsed by `json`.
-    A missing key is `covered_files_missing`; a malformed array is `covered_files_parse`.
+    The array is read from the frontmatter between the first two `---` lines. Both an
+    inline JSON array on the `covered_files:` key's own line and a block-style YAML
+    sequence of indented `- path` lines are accepted; the value must be a list of
+    strings. The block form is parsed explicitly, so an unrelated later `[]` such as
+    `gaps_remaining: []` can never mask the declared paths. A missing key is
+    `covered_files_missing`; a malformed or non-string array is `covered_files_parse`.
     """
     lines = Path(path).read_text(encoding="utf-8").splitlines()
     start = None
@@ -138,6 +170,16 @@ def read_covered_files(path):
     key = text.find("covered_files:")
     if key < 0:
         raise ValueError("covered_files_missing")
+    line_end = text.find("\n", key)
+    if line_end < 0:
+        line_end = len(text)
+    after = text[key + len("covered_files:"):line_end].strip()
+    if after == "":
+        # Block-style YAML sequence: the value lives on the following indented
+        # `- path` lines, not at the first later `[`.
+        return read_block_list(text[line_end + 1:].splitlines())
+    if not after.startswith("["):
+        raise ValueError("covered_files_parse")
     open_at = text.find("[", key)
     if open_at < 0:
         raise ValueError("covered_files_parse")
@@ -146,9 +188,12 @@ def read_covered_files(path):
         depth += {"[": 1, "]": -1}.get(text[index], 0)
         if depth == 0:
             try:
-                return json.loads(text[open_at:index + 1])
+                value = json.loads(text[open_at:index + 1])
             except json.JSONDecodeError:
                 raise ValueError("covered_files_parse")
+            if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                raise ValueError("covered_files_parse")
+            return value
     raise ValueError("covered_files_parse")
 
 
@@ -329,6 +374,42 @@ def self_test():
             assert str(error) == "covered_files_parse", "wrong code: " + str(error)
         else:
             raise AssertionError("a malformed covered_files array was accepted")
+
+        # CR-01: a block-style sequence (which the project's own verifier emits)
+        # must be parsed, not skipped at the first later `[]`. A prose path in the
+        # block is refused; a behavior path in the block is accepted.
+        block_prose = root / "57-05-VERIFICATION.md"
+        block_prose.write_text(
+            "---\n"
+            "covered_files:\n"
+            '  - "src/x.c"\n'
+            '  - "README.md"\n'
+            "gaps_remaining: []\n"
+            "---\n")
+        block_declared = read_covered_files(block_prose)
+        assert block_declared == ["src/x.c", "README.md"], \
+            "wrong block covered_files: " + repr(block_declared)
+        assert declaration_violations(block_declared) == ["README.md"], \
+            "block-style prose declaration was accepted"
+
+        block_behavior = root / "57-06-VERIFICATION.md"
+        block_behavior.write_text(
+            "---\n"
+            "covered_files:\n"
+            "  - src/x.c\n"
+            "  - CMakeLists.txt\n"
+            "---\n")
+        assert declaration_violations(read_covered_files(block_behavior)) == [], \
+            "block-style behavior declaration was refused"
+
+        non_string = root / "57-07-VERIFICATION.md"
+        non_string.write_text("---\ncovered_files: [123, \"src/x.c\"]\n---\n")
+        try:
+            read_covered_files(non_string)
+        except ValueError as error:
+            assert str(error) == "covered_files_parse", "wrong code: " + str(error)
+        else:
+            raise AssertionError("a non-string covered_files entry was accepted")
 
         try:
             resolve_scan_root(root)
