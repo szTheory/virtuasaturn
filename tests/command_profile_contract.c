@@ -607,6 +607,52 @@ static int check_sptype_fault(void)
     return 1;
 }
 
+/* A reserved PRINA bit on profile 9 keeps the whole-word > 7 refusal: the 0x7777
+ * write mask accepts the store and the FBCR=3 trigger faults
+ * GRAPHICS_CONFIGURATION, leaving the job ERASED and publishing no frame. */
+static int check_profile9_reserved_prina_fault(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    static const uint16_t cmdcolr[1] = {0x2010};
+    static const uint16_t x[1] = {0};
+    static const uint16_t y[1] = {0};
+
+    gp = 0;
+    write_priority_tile_tuple(0x0001, 0x0010, 0x0200, 0, 0, 0);
+    put(CRAM + 2U, 0x03E0, 1);
+    put(CRAM + 34U, 0x7C1F, 1);
+    put(VRAM + 0x2000U, 0x1111, 1);
+    put(VRAM + 0x2004U, 0x1111, 1);
+    put(VRAM + 0x20U, 0x0100, 1);
+    priority_sprite(0, cmdcolr[0], x[0], y[0]);
+    put(VDP1 + 0x800U, 0x1111, 1);
+    put(VDP1 + 0x802U, 0x1111, 1);
+    put(VDP1 + 0x20U, 0x8000, 1);
+    put(UINT32_C(0x05d00006), 0x0000, 1);
+    put(UINT32_C(0x05d00008), 0x0000, 1);
+    put(UINT32_C(0x05d0000a), 0x0201, 1);
+    put(UINT32_C(0x05d00004), 0x0001, 1); /* FETCH */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0002, 1); /* ERASE */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0003, 1); /* trigger: reserved PRINA refused */
+    op(0x001b);
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, guest, gp, BASE, BASE) == VS_OK);
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_CONFIGURATION);
+    CHECK(r.fault_address == 0x05d00002 && r.fault_address_valid == 1);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.job == VS_GRAPHICS_JOB_ERASED);
+    CHECK(vs_instance_copy_video_frame(m, pixels, FRAME_CAPACITY, &info) == VS_NOT_READY);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
 /* PRISA-PRISD admit only bits 2-0 and 10-8. 0x0707 publishes; 0x0808 (bit 11)
  * faults DATA_RANGE at the register store before any frame. */
 static int check_prisa_prisd_admission(void)
@@ -1012,6 +1058,8 @@ static uint32_t preservation_digest(void)
     return hash;
 }
 
+/* The profiles 1-7 digest must not move: the profile-11 PRINA exception is the
+ * only relaxation and profiles 8/9 keep the whole-word > 7 refusal. */
 static int check_preservation_digest(void)
 {
     const uint32_t first = preservation_digest();
@@ -1899,6 +1947,7 @@ int main(void)
         {"priority_type0_narrow_bits", check_priority_type0_narrow_bits},
         {"priority_type1_same_word_differs", check_priority_type1_same_word_differs},
         {"sptype_fault", check_sptype_fault},
+        {"profile9_reserved_prina_fault", check_profile9_reserved_prina_fault},
         {"prisa_prisd_admission", check_prisa_prisd_admission},
         {"cmdcolr_reserved_refused", check_cmdcolr_reserved_refused},
         {"profile8_cmdcolr_preservation", check_profile8_cmdcolr_preservation},

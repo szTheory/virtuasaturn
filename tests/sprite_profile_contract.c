@@ -1778,6 +1778,32 @@ static int expect_nbg1_refusal(uint16_t offset, uint16_t value, vs_guest_fault_k
     return ok;
 }
 
+/* A PRINA store whose set bits fall outside the 0x7777 write mask is refused at
+ * the bus store with DATA_RANGE at 0x05f800f8, before any composition trigger. */
+static int expect_nbg1_store_fault(uint16_t prina)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    uint8_t frame[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_nbg1_dual_plane_tuple();
+    store(REG + 0x0f8U, prina, W_WORD);          /* non-writable reserved bit */
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* never reached */
+    nops(4U);
+    CHECK(vs_instance_create(NBG1, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_stop(m, &r, 64U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+        r.fault_kind == VS_GUEST_FAULT_DATA_RANGE &&
+        r.fault_address == UINT32_C(0x05f800f8) && r.fault_address_valid == 1) {
+        ok = vs_instance_copy_video_frame(m, frame, FRAME_CAPACITY, &info) == VS_NOT_READY;
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
 static int check_nbg1_mode_refusals(void)
 {
     static const uint16_t chctla_values[] = {0x0100U, 0x0200U, 0x0400U, 0x1000U};
@@ -1830,6 +1856,54 @@ static int check_nbg1_conflict_retains_frame(void)
     }
     (void)vs_instance_destroy(&m);
     return ok;
+}
+
+/* Profile 11's scoped PRINA exception: the only admitted words above 7 are those
+ * whose set bits are exactly the two 3-bit fields (10-8 and 2-0). Every other
+ * writable word faults GRAPHICS_CONFIGURATION at the composition trigger; a bit
+ * outside the 0x7777 write mask faults DATA_RANGE at the bus store. */
+static int check_nbg1_prina_admission(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    static const uint16_t admitted[] = {0x0101U, 0x0201U, 0x0102U, 0x0707U};
+    static const uint16_t refused[] = {0x0010U, 0x1000U, 0x2000U, 0x4000U, 0x0110U};
+
+    for (size_t i = 0; i < sizeof admitted / sizeof admitted[0]; ++i) {
+        CHECK(run_nbg1_dual_plane_frame(admitted[i], 0U, 0U, 0U, 0U, pixels, &info));
+        CHECK(info.frame_id == 1U);
+        CHECK(frame_has_bit15_clear(pixels));
+    }
+    /* Each reserved bit inside the write mask reaches the composition trigger and
+     * is refused there, so the store itself is accepted. */
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; ++i)
+        CHECK(expect_nbg1_refusal(0x0f8U, refused[i],
+                                  VS_GUEST_FAULT_GRAPHICS_CONFIGURATION));
+    /* Bits outside the write mask are refused at the bus store. */
+    CHECK(expect_nbg1_store_fault(0x0800U)); /* bit 11 */
+    CHECK(expect_nbg1_store_fault(0x8000U)); /* bit 15 */
+    return 1;
+}
+
+/* Profiles 8 and 9 keep the whole-word PRINA > 7 refusal; only profile 11's
+ * admitted dual-plane word is excepted. The unchanged indexed_priority_literals
+ * case still owns the byte-identical profile-8 frames, re-asserted here for the
+ * PRINA=1 row. */
+static int check_indexed_prina_whole_word_preserved(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+
+    CHECK(expect_priority_fault(0x0f8U, 0x0101U)); /* > 7 on profile 8 */
+    CHECK(expect_priority_fault(0x0f8U, 0x0010U)); /* reserved nibble */
+    CHECK(run_indexed_priority_literal(1U, pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C00));
+    CHECK(frame_word(pixels, 1U, 0U, 0x001F));
+    CHECK(frame_word(pixels, 2U, 0U, 0x7C00));
+    CHECK(frame_word(pixels, 3U, 0U, 0x7C00));
+    CHECK(frame_has_bit15_clear(pixels));
+    return 1;
 }
 
 /* A profile-8 sprite with arbitrary signed CMDXA/CMDYA and size, driven through
@@ -2372,6 +2446,8 @@ int main(void)
         {"nbg1_mode_refusals", check_nbg1_mode_refusals},
         {"nbg1_conflict_refusal", check_nbg1_conflict_refusal},
         {"nbg1_conflict_retains_frame", check_nbg1_conflict_retains_frame},
+        {"nbg1_prina_admission", check_nbg1_prina_admission},
+        {"indexed_prina_whole_word_preserved", check_indexed_prina_whole_word_preserved},
         {"indexed_clip_negative", check_indexed_clip_negative},
         {"indexed_clip_oversurface", check_indexed_clip_oversurface},
         {"indexed_clip_vertical", check_indexed_clip_vertical},
