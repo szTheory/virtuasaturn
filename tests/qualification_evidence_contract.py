@@ -1995,6 +1995,31 @@ class ContractTruthUp(unittest.TestCase):
             self.assertTrue(re.search(r"\b\d+\.\d+\s*s\b", qualification) or "unobserved" in qualification,
                             "the canonical sanitizer composition is neither measured nor unobserved")
 
+    def test_phase_58_delta(self):
+        """PLANE-01: the Phase 58 NBG1 contract delta and its measured budgets are pinned."""
+        qualification = self._normalized("docs/qualification.md")
+        with self.subTest(document="docs/qualification.md", phrase="delta heading"):
+            self.assertIn("## phase 58 nbg1 contract delta", qualification,
+                          "qualification lost the Phase 58 NBG1 contract delta heading")
+        with self.subTest(phrase="contract pinned"):
+            self.assertIn("the nbg1 contract is pinned in", qualification,
+                          "qualification lost the pinned NBG1 contract statement")
+        with self.subTest(phrase="profile 11 inherits vector 9"):
+            self.assertIn("profile 11 inherits the profile-10 vector-9", qualification,
+                          "qualification lost the profile-11 vector-9 inheritance statement")
+        with self.subTest(phrase="preservation digest"):
+            self.assertIn("0x13d34bad", qualification,
+                          "qualification lost the preservation digest")
+        with self.subTest(phrase="300 s bound unchanged"):
+            self.assertIn("the 300 s bound is unchanged", qualification,
+                          "qualification lost the unchanged 300 s bound statement")
+        with self.subTest(phrase="canonical unobserved"):
+            self.assertIn("canonical sanitizer composition is unobserved", qualification,
+                          "qualification lost the canonical-unobserved statement")
+        with self.subTest(phrase="68-test count"):
+            self.assertIn("68 tests", qualification,
+                          "qualification no longer names the 68-test headless gate")
+
     def test_same_cycle_ordering_doc(self):
         qualification = self._normalized("docs/qualification.md")
         with self.subTest(section="same-cycle ordering"):

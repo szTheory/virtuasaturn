@@ -2971,3 +2971,71 @@ Guard slack: 774 B
   slot rule after a not-taken BF/S or BT/S, retail/firmware/disc boot, and other
   hosts and host loads are not observed. No claim is made for any of them, and
   the evidence above is non-canonical.
+
+## Phase 58 NBG1 contract delta
+
+Phase 58 pins the NBG1 16-colour cell-plane contract in
+[nbg1-profile.md](nbg1-profile.md) before any oracle exists and appends profile
+11 as an identity-only profile built on profile 10. No NBG1 rendering is
+implemented; the render lands in a later phase. Profiles 1-10 keep their
+recorded digests, exact-field assertions and terminal-fault behavior, the
+headless count stays 68, and no bound is raised.
+
+- **Contract.** The NBG1 contract is pinned in
+  [nbg1-profile.md](nbg1-profile.md), where every row carries a `[S]` source
+  fact, `[I]` project model policy or `[U]` unknown label: CHCTLA fields, the
+  CHCTLB exclusion, the display conflicts, PNCN1, MPABN1/MPCDN1/MPOFN, the
+  `0x2000` map unit, the shared NBG0 character base, the 11.8 scroll, zoom
+  pinned at 1.0, the PRINA field split, the tie order, `BGON` `N1ON`/`N1TPON`,
+  the cycle codes and candidate tuple, the `src/core.c:1516` `PRINA > 7`
+  exception site (named, not implemented), and the typed refusals. The candidate
+  tuple's hardware behaviour is `[U]`. `test_nbg1_contract` inside the existing
+  `qualification_evidence_contract` CTest pins the required tokens and
+  associations, so the contract cannot drift without failing the gate.
+- **Profile-11 identity.** Profile 11 resolves as
+  `direct-load-sh2-nbg1-provisional` through the public header, core and C test,
+  is built on profile 10, and joins the SH-2, tile, indexed and command
+  predicates. Profile 11 inherits the profile-10 vector-9 address-error delivery
+  at `VBR+0x24`: the original address-error guest recovers on profile 11 with
+  the profile-10 sentinels, while profiles 1-9 keep the typed terminal fault.
+  The exact-8 sprite and exact-9 command queries refuse profile 11 with caller
+  storage preserved. The unknown-id test literals moved from 11 to 12 (literal
+  99 stays). Profile 11 is admitted to `--frame`, with profile 12 as the
+  out-of-set refusal and a PPM byte-identical to profile 10; the libretro
+  selector stays profiles 5-9.
+- **Preservation anchors.** The profiles 1-7 preservation digest stays
+  `0x13d34bad`; profiles 8, 9 and 10 keep their exact-field assertions, the
+  recorded profile-10 frame digest and the profile-10 address-error recovery
+  tracer.
+- **Headless gate.** `./scripts/check.sh --headless` passed all 68 tests
+  (configure **0.41 s**, build **1.63 s**, CTest **56.19 s** of the unchanged
+  300 s headless deadline). The authorized headless sanitize measurement
+  configured in **0.44 s**, built in **12.00 s**, and ran CTest in **127.57 s**
+  with 67 of 68 passing: one `child_timeout` on
+  `original_graphics_game_contract` under sanitize, which passes in the
+  non-sanitize selection. The 300 s bound is unchanged, the 58 s canonical
+  deadline is unchanged, and every per-test CTest timeout is unchanged.
+- **Installed budget.** The installed inventory is measured read-only
+  (`--inventory-only`, no child, no install) on `build/headless`. It reports the
+  measured copy-set actual of **221,370 B** against the **262,144 B** cap with
+  the unchanged **40,000 B** guard, leaving **free 40,774 B** and **774 B guard
+  slack**. The delta is **0 B** from the **221,370 B** baseline because no
+  `COPY_MANIFEST` file changed; `src/core.c` and `include/virtuasaturn/core.h`
+  are digest-only identities in the installed source set, so NBG1 core growth
+  costs 0 B of the guard. The 262,144 B cap and the 40,000 B guard are unchanged
+  and are not raised.
+
+Actual: 221,370 B
+Free: 40,774 B
+Guard slack: 774 B
+
+- **Canonical sanitizer composition.** The canonical sanitizer composition is
+  unobserved: the non-headless `--sanitize` route needs current native
+  authority, which is not claimed, so no canonical measurement is made and no
+  bound is raised. The last canonical measurement was 52.96 s at 61 tests; it is
+  history only, and no headroom is claimed or inferred from the headless
+  sanitize number. No cap, guard or deadline is raised.
+- **Unobserved boundary.** Native/AppKit behavior, Saturn hardware timing, DMA
+  address-error delivery at vector 10, SH7095 versus SH7604 differences, retail,
+  firmware and disc boot, and other hosts and host loads are not observed. No
+  claim is made for any of them, and the evidence above is non-canonical.
