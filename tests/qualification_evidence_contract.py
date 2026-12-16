@@ -1844,6 +1844,13 @@ class ContractTruthUp(unittest.TestCase):
                              "qualification still names the stale --profile 6|7 list")
             self.assertIn("profile 8 remains unadmitted", qualification,
                           "qualification no longer states that profile 8 remains unadmitted")
+        with self.subTest(document="docs/qualification.md", phrase="headless usage citations"):
+            self.assertIn("src/headless.c:1167", qualification,
+                          "qualification lost the corrected frame usage citation")
+            self.assertIn("src/headless.c:1962", qualification,
+                          "qualification lost the corrected usage-string citation")
+            self.assertNotIn("src/headless.c:1163", qualification, "the stale :1163 citation returned")
+            self.assertNotIn("src/headless.c:1957", qualification, "the stale :1957 citation returned")
 
         header = self._normalized("include/virtuasaturn/core.h")
         stale = ("profile-6 master sh-2", "profiles 4 and 5", "profiles 6 and 7",
