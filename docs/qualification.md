@@ -3121,8 +3121,9 @@ addition only.
 - **Marked per-plane frames.** The oracle records the final scene's marked
   NBG0 and NBG1 digests, `d34e04588e119e645f1dc53784322f7a7365fdad80244f1a11c45bcff39bfb77`
   and `03bff53323c891c96c38cb39daaba92531ed2d98fbe5d4373b289f1aa884d4b7`. The
-  marked bit-15 frame makes an opaque black CRAM entry distinguishable from a
-  transparent dot.
+  marked bit-15 frame distinguishes an opaque dot from a transparent one. The
+  fixture has no opaque-black (`0x0000`) CRAM entry, so an opaque-black dot is a
+  representational property of the marked frame, not an exercised case.
 - **PPM inversion.** `--frame --profile 11` presents the first published
   `map_base_1` frame, and inverting the bit-replication PPM recovers an RGB555
   frame whose SHA-256 equals the oracle's composed `map_base_1` digest
