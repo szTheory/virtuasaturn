@@ -1563,6 +1563,43 @@ static int check_nbg1_map_base(void)
     return 1;
 }
 
+/* BGON 0x0002 is N1ON only: the N0ON-off background path. The NBG1 plane still
+ * composes from its own PNT base while the NBG0 tile background is off, so a
+ * transparent NBG1 dot falls through to black rather than to the NBG0 cell. */
+static int run_nbg1_n1on_only_frame(uint8_t *pixels, vs_video_frame_info *info)
+{
+    vs_instance *m = NULL;
+    int ok = 0;
+
+    arm_nbg1_dual_plane();
+    store(REG + 0x020U, 0x0002, W_WORD); /* BGON: N1ON only (N0ON off) */
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* trigger composition */
+    nops(4U);
+    CHECK(vs_instance_create(NBG1, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, info)) ok = 1;
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* With BGON 0x0002 the NBG0 background is off (graphics_background == 0), so the
+ * NBG0 red/blue cells at x=0/3 never compose and the NBG1 cyan at x=1/2 wins
+ * even where NBG0 would otherwise be opaque. */
+static int check_nbg1_n1on_only(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+
+    CHECK(run_nbg1_n1on_only_frame(pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x0000)); /* N0ON off: no NBG0 red */
+    CHECK(frame_word(pixels, 1U, 0U, 0x03FF)); /* NBG1 cyan over the off NBG0 */
+    CHECK(frame_word(pixels, 2U, 0U, 0x03FF)); /* NBG1-only pixel unchanged */
+    CHECK(frame_word(pixels, 3U, 0U, 0x0000)); /* N0ON off: no NBG0 blue */
+    CHECK(frame_has_bit15_clear(pixels));
+    return 1;
+}
+
 /* The dual-plane scene with an opaque 8x1 sprite at (0,0) and PRISA priority 2;
  * the source codes are all 1, so CRAM[17] is the sprite colour. */
 static int run_nbg1_sprite_priority_frame(uint16_t prina, uint8_t *pixels,
@@ -2526,6 +2563,7 @@ int main(void)
         {"indexed_priority_midcomposition_prina", check_indexed_priority_midcomposition_prina},
         {"nbg1_dual_plane_literal", check_nbg1_dual_plane_literal},
         {"nbg1_map_base", check_nbg1_map_base},
+        {"nbg1_n1on_only", check_nbg1_n1on_only},
         {"nbg1_priority_literals", check_nbg1_priority_literals},
         {"nbg1_fraction_dropped", check_nbg1_fraction_dropped},
         {"nbg1_independent_scroll", check_nbg1_independent_scroll},
