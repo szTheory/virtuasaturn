@@ -40,7 +40,8 @@ SCENES = ("map_base_1", "map_base_3", "scroll_0", "scroll_8",
           "priority_tie", "n1on_off", "priority_nbg1")
 FINAL_SCENE = "priority_nbg1"
 INTERFACE = ("compute_frame", "render_plane_marked", "build_vectors", "vectors_text",
-             "check_vectors_file", "frame_bytes", "parse_json", "self_check", "check_mutation")
+             "check_vectors_file", "frame_bytes", "parse_json", "dump_json",
+             "self_check", "check_mutation")
 LITERAL_ROWS = (0, 7, 223)
 
 
