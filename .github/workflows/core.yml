@@ -67,3 +67,21 @@ jobs:
         run: cmake --build build/libretro --target virtuasaturn_libretro libretro_smoke --parallel
       - name: Run libretro checks
         run: ctest --test-dir build/libretro -R '^(libretro_smoke|libretro_determinism_scan)$' --no-tests=error --output-on-failure
+
+  # One aggregator job is the only required status check, so renaming or dropping a
+  # matrix value never orphans a required check (item 16 trap). Branch protection
+  # should require `ci-ok`, not the matrix jobs (`core (OFF)`, `core (ON)`, `libretro`).
+  ci-ok:
+    if: always()
+    needs: [core, libretro]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every Linux job
+        run: |
+          for result in "${{ needs.core.result }}" "${{ needs.libretro.result }}"; do
+            if [ "$result" != "success" ]; then
+              echo "required job result: $result"
+              exit 1
+            fi
+          done

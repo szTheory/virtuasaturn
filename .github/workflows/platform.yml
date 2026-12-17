@@ -1,0 +1,39 @@
+name: platform
+
+# macOS portability gate. Runs on push to main, weekly, and manual dispatch — never
+# on pull requests (owner decision: PR CI is Linux only). Publishing must depend on a
+# recorded macOS pass.
+#
+# Windows is not a supported target: there is no WIN32/MSVC branch in CMakeLists.txt
+# and the libretro core is `UNIX AND NOT APPLE`, so a Windows job would be vacuous.
+# Gate macOS only until a Windows target exists.
+#
+# This job builds the portable core and the AppKit host on macOS. It does NOT run the
+# native AppKit tests: those need current native authority and the test-only sh-elf
+# toolchain, neither of which is provisioned on a hosted runner, so the native gate
+# stays an owner-run release step (release/CHECKLIST.md).
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 1"   # weekly, Monday 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (core + AppKit host, tests off)
+        run: >
+          cmake -G "Unix Makefiles" -S . -B build/macos
+          -DCMAKE_BUILD_TYPE=Release
+          -DBUILD_TESTING=OFF
+          -DVS_ENABLE_APPKIT=ON
+          -DVS_ENABLE_NATIVE_TESTS=OFF
+      - name: Build core and AppKit host
+        run: cmake --build build/macos --parallel
