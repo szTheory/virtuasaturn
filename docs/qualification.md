@@ -3152,10 +3152,11 @@ addition only.
   de-scope, which passes in the non-sanitize selection; no new failure
   occurred. The 300 s bound is unchanged; the over-bound sanitize selection is
   a measured de-scope, not a bound raise.
-- **Ladder bound.** The new `nbg1_mutant_contract` timeout is 80 s,
-  three times the measured slowest full ladder (plain 17.48 s, sanitized
-  25.35 s) rounded up, as a new per-test bound; no existing per-test timeout
-  is raised.
+- **Ladder bound.** The new `nbg1_mutant_contract` timeout is 80 s, three times
+  the unloaded sanitized ladder (25.35 s; plain 17.48 s) rounded up, as a new
+  per-test bound. The loaded-host sanitized ladder measured 46.52 s, which still
+  fits under the 80 s bound; the 80 s value is not three times that loaded
+  measurement. No existing per-test timeout is raised.
 - **Canonical sanitizer composition.** The canonical sanitizer composition is
   unobserved: the non-headless `--sanitize` route needs current native
   authority, which is not claimed, so no canonical measurement is made and no
