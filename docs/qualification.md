@@ -3157,6 +3157,10 @@ addition only.
   per-test bound. The loaded-host sanitized ladder measured 46.52 s, which still
   fits under the 80 s bound; the 80 s value is not three times that loaded
   measurement. No existing per-test timeout is raised.
+- **Installed budget.** The installed-copy budget is unchanged: the new
+  fixture, harness and tests are outside `COPY_MANIFEST`, so the 40,000 B guard
+  and the 262,144 B cap are unmoved. No new installed-copy measurement is
+  claimed, and neither the cap nor the guard is raised.
 - **Headless-only ladder residual.** `nbg1_mutant_contract` requires
   `VS_ENABLE_APPKIT=OFF` and `VS_ENABLE_NATIVE_TESTS=OFF`, so it cannot run in
   the canonical AppKit selection. It is in `REQUIRED`, so the canonical
