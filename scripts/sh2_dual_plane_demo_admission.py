@@ -65,7 +65,7 @@ LAYOUT = {
 # VS_SMOKE_DEMO11_PAIRED_RUNS and VS_SMOKE_DEMO11_PROGRESS_RUNS with these values;
 # a change on either side must be mirrored in the other.
 PAIRED_RUNS = 4
-PROGRESS_RUNS = 10
+PROGRESS_RUNS = 8
 
 
 def validate_dual_plane_demo_manifest(manifest: dict[str, object], source: bytes,

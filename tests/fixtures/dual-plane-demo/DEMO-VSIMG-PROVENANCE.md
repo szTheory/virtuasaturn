@@ -43,6 +43,23 @@ the planes scroll at independent rates; D-pad Left/Right changes only `SCXIN1`.
 Each loop writes a four-word record at `0x06020400` (magic `0x56534450`, NBG0
 integer scroll, NBG1 integer scroll, loop count) and publishes one frame.
 
+## Paired-run observations
+
+The libretro smoke loads the demo twice at tick 0 and drives the same four runs,
+once with no input and once with D-pad Right held. The recorded artifact is the
+32-bit FNV-1a digest (offset basis `2166136261`, prime `16777619`) over the
+presented RGB565 frame:
+
+| Run | NBG0 scroll | NBG1 scroll | NBG0 sample | NBG1 sample | Frame digest |
+|-----|-------------|-------------|-------------|-------------|--------------|
+| No input (4 runs) | 10 | 20 | 2016 | 31 | 929482885 |
+| Right held (4 runs) | 10 | 100 | 2016 | 2016 | 3666179461 |
+| No input (8 runs) | 23 | 46 | 63488 | 31 | 3708032709 |
+
+The NBG0 scroll and NBG0 sample are unchanged under Right; the NBG1 scroll, the
+NBG1 sample and the frame digest differ, and the longer run advances NBG0. These
+are software-model observations, not hardware timing.
+
 ## Redistribution
 
 The image is project-authored original content: original assembly, register

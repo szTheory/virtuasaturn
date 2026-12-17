@@ -115,7 +115,25 @@
   "observed_measurements": {
     "label": "Observed through the libretro smoke paired run (profile 11, silent); software-model observations, not hardware timing.",
     "paired_runs": 4,
-    "progress_runs": 10
+    "progress_runs": 8,
+    "no_input_nbg0_scroll": 10,
+    "no_input_nbg1_scroll": 20,
+    "right_nbg0_scroll": 10,
+    "right_nbg1_scroll": 100,
+    "progress_nbg0_scroll": 23,
+    "nbg0_sample_rgb565": {
+      "no_input": 2016,
+      "right": 2016,
+      "progress": 63488
+    },
+    "nbg1_sample_rgb565": {
+      "no_input": 31,
+      "right": 2016
+    },
+    "frame_digest_rgb565": {
+      "no_input": 929482885,
+      "right": 3666179461
+    }
   },
   "evidence_limits": [
     "Synthetic ticks, charged work and fixed input cadence are software-model policy, not hardware timing.",

@@ -374,6 +374,24 @@ static int frame_is_all_zero(const uint16_t *pixels)
     return 1;
 }
 
+/* 32-bit FNV-1a over the presented RGB565 snapshot, using the same construction
+ * as tests/sprite_profile_contract.c (offset basis 2166136261, prime 16777619).
+ * The paired run asserts the no-input and Right digests differ and pins both
+ * observed values in the manifest. */
+static uint32_t frame_digest_fnv1a(const uint16_t *pixels)
+{
+    const uint8_t *bytes = (const uint8_t *)pixels;
+    const size_t count = VS_SMOKE_PIXELS * sizeof(uint16_t);
+    uint32_t hash = UINT32_C(2166136261);
+    size_t index;
+
+    for (index = 0U; index < count; ++index) {
+        hash ^= (uint32_t)bytes[index];
+        hash *= UINT32_C(16777619);
+    }
+    return hash;
+}
+
 static int check_black_frame(const uint16_t *pixels)
 {
     if (frame_is_all_zero(pixels) != 0) {
@@ -1417,6 +1435,47 @@ static int check_profile11_route(const struct retro_game_info *demo_game)
     return 0;
 }
 
+/* Paired profile-11 run lengths and the demo_layout sample pixels from
+ * tests/fixtures/dual-plane-demo/manifest.json: NBG0 at (200,40) and NBG1 at
+ * (200,88) inside the opaque band. The demo's first frame composes during its
+ * second run, so PAIRED_RUNS leaves the band on the NBG1 sample in the no-input
+ * run and off it under Right. PROGRESS_RUNS (eight, one loop-count parity past
+ * the paired run) advances NBG0 to scroll 23 and flips its checkerboard sample
+ * to red. The exact RGB565 samples and both frame digests are the manifest's
+ * observed_measurements; the C contract asserts the sample literals and the
+ * digest relation, never a digest literal. */
+#define VS_SMOKE_DEMO11_PAIRED_RUNS 4U
+#define VS_SMOKE_DEMO11_PROGRESS_RUNS 8U
+#define VS_SMOKE_DEMO11_NBG0_PIXEL (40U * VS_SMOKE_WIDTH + 200U)
+#define VS_SMOKE_DEMO11_NBG1_PIXEL (88U * VS_SMOKE_WIDTH + 200U)
+/* observed_measurements.*_sample_rgb565: the NBG0 checkerboard is green (2016)
+ * in the paired run and red (63488) after the longer run; the NBG1 band is
+ * opaque blue (31) with no input and transparent (revealing NBG0 green, 2016)
+ * under Right. */
+#define VS_SMOKE_DEMO11_NBG0_RGB565_NO_INPUT 2016U
+#define VS_SMOKE_DEMO11_NBG0_RGB565_RIGHT 2016U
+#define VS_SMOKE_DEMO11_NBG1_RGB565_NO_INPUT 31U
+#define VS_SMOKE_DEMO11_NBG1_RGB565_RIGHT 2016U
+
+/* Reload the demo into the wrapper and the lockstep reference at tick 0. The
+ * reference is created once and reset on later calls. */
+static int load_demo11(const struct retro_game_info *game, vs_instance **reference)
+{
+    CHECK(p_retro_load_game(game));
+    if (*reference == NULL) {
+        CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_NBG1, reference) == VS_OK);
+        CHECK(*reference != NULL);
+    } else {
+        CHECK(vs_instance_reset(*reference) == VS_OK);
+    }
+    CHECK(vs_instance_load_direct(*reference, g_demo11, g_demo11_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    g_reference_tick = 0U;
+    g_pad_mask = 0U;
+    return 0;
+}
+
 /* Profile 11 through the real core with the shipped dual-plane demo: load it
  * through the selector, then drive an independent lockstep reference until the
  * demo composes a non-all-zero frame (its first composition lands in its second
@@ -1436,14 +1495,9 @@ static int check_demo11_route(void)
     g_option_found = 1;
     g_option_value = "11";
     make_fixture_game(&fixture_game, g_demo11, g_demo11_size);
-    CHECK(p_retro_load_game(&fixture_game));
-    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_NBG1, &reference) == VS_OK);
-    CHECK(reference != NULL);
-    CHECK(vs_instance_load_direct(reference, g_demo11, g_demo11_size,
-                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
-                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
-    g_reference_tick = 0U;
-    g_pad_mask = 0U;
+    if (load_demo11(&fixture_game, &reference) != 0) {
+        return 1;
+    }
     for (run = 0; run < 4 && found == 0; ++run) {
         CHECK(run_lockstep_silent(reference, 0U) == 0);
         if (frame_is_all_zero(g_video_snapshot) == 0) {
@@ -1453,6 +1507,97 @@ static int check_demo11_route(void)
     CHECK(found == 1);
     CHECK(read_record(reference, &record) == 0);
     CHECK(record.magic == UINT32_C(0x56534450));
+    CHECK(vs_instance_destroy(&reference) == VS_OK);
+    CHECK(reference == NULL);
+    g_option_found = 0;
+    g_option_value = NULL;
+    g_pad_mask = 0U;
+    return 0;
+}
+
+/* Prove the shipped profile-11 demo's independent plane scroll and NBG1-only
+ * input response: a no-input baseline, the same run count with Right held, and
+ * a longer no-input run. Under Right the NBG1 scroll, the NBG1 sample pixel and
+ * the frame digest differ while the NBG0 scroll and the NBG0 sample pixel are
+ * unchanged; the longer run advances NBG0 and changes its sample. */
+static int check_demo11_paired_run(void)
+{
+    struct retro_game_info fixture_game;
+    vs_instance *reference = NULL;
+    static uint16_t no_input[VS_SMOKE_PIXELS];
+    demo_record record;
+    uint32_t no_input_nbg0, no_input_nbg1, right_nbg0, right_nbg1, later_nbg0;
+    uint32_t no_input_digest, right_digest;
+    unsigned run;
+    int found = 0;
+
+    if (!g_demo11_supplied) {
+        (void)fprintf(stderr, "libretro_smoke: profile 11 demo not supplied; paired run skipped\n");
+        return 0;
+    }
+    g_option_found = 1;
+    g_option_value = "11";
+    make_fixture_game(&fixture_game, g_demo11, g_demo11_size);
+
+    if (load_demo11(&fixture_game, &reference) != 0) {
+        return 1;
+    }
+    for (run = 0U; run < VS_SMOKE_DEMO11_PAIRED_RUNS; ++run) {
+        CHECK(run_lockstep_silent(reference, 0U) == 0);
+        if (found == 0 && frame_is_all_zero(g_video_snapshot) == 0) {
+            found = 1;
+        }
+    }
+    CHECK(found == 1);
+    (void)memcpy(no_input, g_video_snapshot, sizeof no_input);
+    no_input_digest = frame_digest_fnv1a(g_video_snapshot);
+    CHECK(read_record(reference, &record) == 0);
+    CHECK(record.magic == UINT32_C(0x56534450));
+    no_input_nbg0 = record.one;
+    no_input_nbg1 = record.cell;
+    CHECK(no_input_nbg0 != 0U);
+    CHECK(no_input_nbg1 != 0U);
+    CHECK(no_input_nbg1 != no_input_nbg0);
+    CHECK(no_input[VS_SMOKE_DEMO11_NBG0_PIXEL] ==
+          VS_SMOKE_DEMO11_NBG0_RGB565_NO_INPUT);
+    CHECK(no_input[VS_SMOKE_DEMO11_NBG1_PIXEL] ==
+          VS_SMOKE_DEMO11_NBG1_RGB565_NO_INPUT);
+
+    if (load_demo11(&fixture_game, &reference) != 0) {
+        return 1;
+    }
+    for (run = 0U; run < VS_SMOKE_DEMO11_PAIRED_RUNS; ++run) {
+        CHECK(run_lockstep_silent(reference, 8U) == 0);
+    }
+    right_digest = frame_digest_fnv1a(g_video_snapshot);
+    CHECK(read_record(reference, &record) == 0);
+    CHECK(record.magic == UINT32_C(0x56534450));
+    right_nbg0 = record.one;
+    right_nbg1 = record.cell;
+    CHECK(right_nbg0 == no_input_nbg0);
+    CHECK(right_nbg1 > no_input_nbg1);
+    CHECK(g_video_snapshot[VS_SMOKE_DEMO11_NBG0_PIXEL] ==
+          VS_SMOKE_DEMO11_NBG0_RGB565_RIGHT);
+    CHECK(g_video_snapshot[VS_SMOKE_DEMO11_NBG0_PIXEL] ==
+          no_input[VS_SMOKE_DEMO11_NBG0_PIXEL]);
+    CHECK(g_video_snapshot[VS_SMOKE_DEMO11_NBG1_PIXEL] ==
+          VS_SMOKE_DEMO11_NBG1_RGB565_RIGHT);
+    CHECK(g_video_snapshot[VS_SMOKE_DEMO11_NBG1_PIXEL] !=
+          no_input[VS_SMOKE_DEMO11_NBG1_PIXEL]);
+    CHECK(right_digest != no_input_digest);
+
+    if (load_demo11(&fixture_game, &reference) != 0) {
+        return 1;
+    }
+    for (run = 0U; run < VS_SMOKE_DEMO11_PROGRESS_RUNS; ++run) {
+        CHECK(run_lockstep_silent(reference, 0U) == 0);
+    }
+    CHECK(read_record(reference, &record) == 0);
+    later_nbg0 = record.one;
+    CHECK(later_nbg0 > no_input_nbg0);
+    CHECK(g_video_snapshot[VS_SMOKE_DEMO11_NBG0_PIXEL] !=
+          no_input[VS_SMOKE_DEMO11_NBG0_PIXEL]);
+
     CHECK(vs_instance_destroy(&reference) == VS_OK);
     CHECK(reference == NULL);
     g_option_found = 0;
@@ -2447,6 +2592,10 @@ int main(int argc, char **argv)
         return 1;
     }
     if (check_demo11_route() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_demo11_paired_run() != 0) {
         (void)dlclose(handle);
         return 1;
     }
