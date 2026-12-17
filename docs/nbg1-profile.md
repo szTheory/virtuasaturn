@@ -8,9 +8,10 @@ predicates, and it inherits the profile-10 vector-9 address-error routing. No
 existing struct or function signature changes to add it; the profile enum
 appends one member, which is the identity itself.
 
-This document pins the NBG1 16-colour cell-plane contract **before any oracle
-exists**. The profile-11 renderer implements the 16-colour cell plane and the
-dual-plane admission described here; the independent oracle remains later work.
+This document pins the NBG1 16-colour cell-plane contract. The profile-11
+renderer implements the 16-colour cell plane and the dual-plane admission
+described here. The original dual-plane guest, the independent oracle and the
+mutant ladder are recorded in the qualification report.
 The contract covers the CHCTLA NBG1
 fields, the PNCN1 pattern-name table, the MPABN1/MPCDN1/MPOFN map base, the
 11.8 scroll and zoom registers, the PRINA field split, the BGON enable and
@@ -152,5 +153,4 @@ PPM), and profiles 1-9 keep their terminal-fault behavior.
 
 ## Deferred to later work
 
-- The proof ladder and the marked-frame oracle.
 - Hardware timing qualification and any observation of the candidate tuple.

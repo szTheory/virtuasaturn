@@ -2061,6 +2061,34 @@ class ContractTruthUp(unittest.TestCase):
                 self.assertIn(phrase, qualification,
                               f"Phase 59 delta lost required phrase: {phrase}")
 
+    def test_phase_60_delta(self):
+        """PLANE-04: the Phase 60 NBG1 proof delta is recorded and pinned."""
+        qualification = self._normalized("docs/qualification.md")
+        with self.subTest(document="docs/qualification.md", phrase="delta heading"):
+            self.assertIn("## phase 60 nbg1 proof delta", qualification,
+                          "qualification lost the Phase 60 NBG1 proof delta heading")
+        for phrase in (
+            "original dual-plane guest",
+            "seven frames",
+            "independent oracle",
+            "mutating self-check",
+            "12 named mutants",
+            "compile-failure control",
+            "marked per-plane",
+            "ppm inversion",
+            "3046a3342ddf07ccc40d37a85e3b9196c30fad880fafe503c8726319f0743b8a",
+            "2d38cac0e94516076de252e3abfa98bb6bfd0123c63f7cd029ebcf1a69cd15ac",
+            "00336c47d0df68e258ba5993335b22137ac688cf8874fb8a291c80f85a374476",
+            "headless sanitize",
+            "71 tests",
+            "the 300 s bound is unchanged",
+            "canonical sanitizer composition is unobserved",
+            "profiles 1-10 keep their recorded digests",
+        ):
+            with self.subTest(document="docs/qualification.md", phrase=phrase):
+                self.assertIn(phrase, qualification,
+                              f"Phase 60 delta lost required phrase: {phrase}")
+
     def test_same_cycle_ordering_doc(self):
         qualification = self._normalized("docs/qualification.md")
         with self.subTest(section="same-cycle ordering"):
