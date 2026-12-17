@@ -10,7 +10,10 @@ not correctness: this harness makes no release claim.
 Standard library only; child processes go through bounded_process.collect with
 an explicit 20 s deadline (under the CTest TIMEOUT 30). The profile-9 oracle
 digest is read from the committed `expected-vectors.json` (`--command-vectors`),
-not hardcoded, so the fixture and the harness share one literal.
+not hardcoded, so the fixture and the harness share one literal. The profile-11
+dual-plane branch runs the original NBG1 guest (`--nbg1-fixture`) and ties its
+inverted first published frame to the composed digest read from the committed
+vectors (`--nbg1-vectors`).
 """
 import argparse
 import hashlib
@@ -54,6 +57,11 @@ PROFILE9_PPM_SHA256 = "8164fb9791615f8961dc7efaa3edac7b1e1179626a41fcb2ad560306f
 # expected.json frame marker by the independent RGB555 inversion.
 PROFILE10_PPM_SHA256 = "c583bd5243d6b0457d984bb690b790c369c102b57b9367e2e57f1c5029edc995"
 RECOVERY_RGB555_SHA256 = "a86ec569c1f0a83ad0e5961bc6e3a3da5068765d59d4c1e51dcc30f7d3fb39e1"
+# Profile 11 on the original dual-plane guest: the CLI frames the guest's first
+# published scene and the independent inversion ties the PPM back to that
+# scene's composed digest in the committed vectors. Pinned from the first
+# successful run; presentation evidence only, no release or hardware claim.
+PROFILE11_NBG1_PPM_SHA256 = "00336c47d0df68e258ba5993335b22137ac688cf8874fb8a291c80f85a374476"
 
 
 def require(condition, code):
@@ -77,6 +85,27 @@ def control_capture_digest(path):
     require(isinstance(digest, str) and len(digest) == 64 and
             all(character in "0123456789abcdef" for character in digest),
             "control_vectors_digest")
+    return digest
+
+
+def nbg1_frame_digest(path, name):
+    """Read one named composed-frame digest from the committed vectors.
+
+    The profile-11 PPM inversion is tied to the independent oracle's composed
+    digest for the guest's first published frame. Reading it from the committed
+    file (rather than hardcoding a second copy) keeps one literal in step with a
+    guest or oracle change, mirroring `control_capture_digest`.
+    """
+    record = json.loads(Path(path).read_text(encoding="utf-8"))
+    frames = record.get("frames")
+    require(isinstance(frames, list), "nbg1_vectors_frames")
+    matching = [frame for frame in frames
+                if isinstance(frame, dict) and frame.get("name") == name]
+    require(len(matching) == 1, "nbg1_vectors_count")
+    digest = matching[0].get("sha256")
+    require(isinstance(digest, str) and len(digest) == 64 and
+            all(character in "0123456789abcdef" for character in digest),
+            "nbg1_vectors_digest")
     return digest
 
 
@@ -325,6 +354,47 @@ def run_all(args):
         require(profile11_sidecar_record["tick"] == profile11_record["tick"] and
                 profile11_sidecar_record["frame_id"] == profile11_record["frame_id"],
                 "profile11_sidecar")
+        # Profile 11 on the original dual-plane guest: --frame copies the first
+        # frame that becomes available, so the PPM presents the guest's first
+        # published scene (map_base_1). The bit-replication inversion recovers
+        # the RGB555 frame, and its digest is tied to that scene's composed
+        # digest in the committed vectors. This proves the presentation route
+        # renders the same dual plane; it is not a release or hardware claim.
+        # The address-error identity branch above remains the separate anchor.
+        profile11_nbg1_ppm = temporary / "profile11-nbg1.ppm"
+        profile11_nbg1_sidecar = Path(str(profile11_nbg1_ppm) + ".json")
+        profile11_nbg1_record = run_record(
+            [args.runner, "--frame", str(args.nbg1_fixture),
+             "--profile", "11", "--ticks", "1048576",
+             "--out", str(profile11_nbg1_ppm)])
+        require(profile11_nbg1_record["status"] == "pass" and
+                profile11_nbg1_record["profile"] == 11 and
+                profile11_nbg1_record["tick"] > 0 and
+                profile11_nbg1_record["frame_id"] > 0 and
+                profile11_nbg1_record["format"] == "P6" and
+                profile11_nbg1_record["stride"] == 640 and
+                profile11_nbg1_record["ppm_row_bytes"] == WIDTH * 3 and
+                profile11_nbg1_record["pixel_payload_bytes"] == PIXEL_PAYLOAD_BYTES and
+                profile11_nbg1_record["total_bytes"] == PPM_TOTAL_BYTES,
+                "profile11_nbg1_record")
+        require(profile11_nbg1_record["out"] == str(profile11_nbg1_ppm) and
+                profile11_nbg1_record["sidecar"] == str(profile11_nbg1_sidecar),
+                "profile11_nbg1_paths")
+        profile11_nbg1_data = validate_ppm(profile11_nbg1_ppm)
+        require(hashlib.sha256(profile11_nbg1_data).hexdigest() ==
+                PROFILE11_NBG1_PPM_SHA256, "profile11_nbg1_ppm")
+        profile11_nbg1_sidecar_record = validate_sidecar(
+            profile11_nbg1_sidecar, expected_profile=11)
+        require(profile11_nbg1_sidecar_record["tick"] ==
+                profile11_nbg1_record["tick"] and
+                profile11_nbg1_sidecar_record["frame_id"] ==
+                profile11_nbg1_record["frame_id"], "profile11_nbg1_sidecar")
+        require(hashlib.sha256(rgb555_from_ppm(profile11_nbg1_data)).hexdigest() ==
+                nbg1_frame_digest(args.nbg1_vectors, "map_base_1"),
+                "profile11_nbg1_oracle")
+        require("frames" not in profile11_nbg1_record and
+                "wav_bytes" not in profile11_nbg1_record, "profile11_nbg1_non_audio")
+        check_artifact(profile11_nbg1_ppm, work_root, root)
         # An out-of-set profile is refused and the usage string names the set.
         profile12_refusal = run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
                                                "--profile", "12",
@@ -467,6 +537,8 @@ def main():
     parser.add_argument("--command-fixture", type=Path, required=True)
     parser.add_argument("--command-vectors", type=Path, required=True)
     parser.add_argument("--address-error-fixture", type=Path, required=True)
+    parser.add_argument("--nbg1-fixture", type=Path, required=True)
+    parser.add_argument("--nbg1-vectors", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True)
     args = parser.parse_args()
     try:
