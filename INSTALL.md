@@ -2,7 +2,7 @@
 
 VirtuaSaturn v0.2.0 is a Linux x86_64 libretro core for RetroArch. It runs
 authored direct-load demos selected with the `virtuasaturn_profile` core option
-(profiles 5-9, default profile 5); it does not load retail Saturn discs, BIOS,
+(profiles 5-9 and 11, default profile 5); it does not load retail Saturn discs, BIOS,
 firmware or commercial games. This file ships inside
 `virtuasaturn-v0.2.0-linux-x86_64.tar.gz` and lists the manual install and launch
 steps for native Linux, Flatpak (Steam Deck) and ES-DE.
@@ -134,18 +134,18 @@ This release states every known limit. Read these before installing.
 
 - No retail Saturn disc, BIOS, firmware or boot ROM
 - No commercial-game compatibility
-- Profiles 5-9 selectable, default 5
+- Profiles 5-9 and 11 selectable, default 5
 - Synthetic model time, not Saturn hardware timing
 - No save states, rewind, run-ahead or netplay
 - No cheats or memory search
 - One digital pad
 - NTSC only
-- Model-derived 526 * fps audio rate, silent for profiles 6-9
+- Model-derived 526 * fps audio rate, silent for profiles 6-11
 - Real-time performance is unmeasured
 - Experimental
 
 The audio rate is the model-derived `526 * fps` (about 31,470.58 Hz at 59.83
-fps), not 44.1 kHz, and only profile 5 submits audio: profiles 6-9 submit zero
+fps), not 44.1 kHz, and only profile 5 submits audio: profiles 6-11 submit zero
 audio frames. The committed reference WAV's 44.1 kHz header is a playback label
 over the synthetic cadence, not a resample target; no in-core resampler ships
 in v0.2.0.

@@ -6,14 +6,14 @@ machine through the public C API; the machine, the CLI and the macOS targets
 are unchanged. The option defaults to `OFF`.
 
 The core loads an admitted `.vsimg` into the machine selected by the
-`virtuasaturn_profile` core option (values `5`-`9`, default profile 5), runs
+`virtuasaturn_profile` core option (values 5-9 and 11, default profile 5), runs
 it, presents its guest-driven frames, maps the Saturn pad to RetroPad and, on
 profile 5 only, submits the machine's own audio samples. Each `retro_run`
 budgets 269,312 synthetic ticks and advances them as 65 chunks of 4,096 plus one
 chunk of 3,072; on profile 5 it drains the audio FIFO after every chunk into a
 526-frame run buffer and submits that buffer through
 `retro_audio_sample_batch` (resubmitting a short accept from the unaccepted tail
-a bounded number of times); profiles 6-9 drain no FIFO and submit zero audio
+a bounded number of times); profiles 6-11 drain no FIFO and submit zero audio
 frames. The wrapper converts the machine's RGB555 big-endian frame to RGB565 and
 presents exactly one 320x224 frame at pitch 640. The authored demo consumes the
 whole budget every run; a guest that waits for an interrupt with no playing
@@ -168,7 +168,7 @@ cleanly rather than crashing.
   advances one frame. On profile 5 the 256-frame audio FIFO is drained after
   every chunk into a static 526-frame run buffer and submitted through
   `retro_audio_sample_batch`; a short accept is resubmitted from the unaccepted
-  tail and any remainder is dropped. Profiles 6-9 drain no FIFO and submit no
+  tail and any remainder is dropped. Profiles 6-11 drain no FIFO and submit no
   audio (see the input and audio section).
 - After the advance the wrapper copies the latest completed composition,
   converts each big-endian RGB555 word (`B[14:10] G[9:5] R[4:0]`) to RGB565,
@@ -227,7 +227,7 @@ run; any remainder still unaccepted is dropped rather than retained, and the run
 buffer never grows past 526 frames. On profile 5 a full 269,312-tick run
 produces exactly 526 S16 stereo frames (269,312 / 512); an early-stop run
 submits only the frames actually produced (0 to 526) and never fabricates
-samples. Profiles 6-9 drain no FIFO and submit zero audio frames, so they never
+samples. Profiles 6-11 drain no FIFO and submit zero audio frames, so they never
 fabricate samples either. If the frontend supplied only
 `retro_audio_sample`, the wrapper falls back to per-frame submission; if neither
 callback is set, it drains and discards so the machine never blocks. The
@@ -250,13 +250,13 @@ The preview states every known limit:
 
 - No retail Saturn disc, BIOS, firmware or boot ROM
 - No commercial-game compatibility
-- Profiles 5-9 selectable, default 5
+- Profiles 5-9 and 11 selectable, default 5
 - Synthetic model time, not Saturn hardware timing
 - No save states, rewind, run-ahead or netplay
 - No cheats or memory search
 - One digital pad
 - NTSC only
-- Model-derived 526 * fps audio rate, silent for profiles 6-9
+- Model-derived 526 * fps audio rate, silent for profiles 6-11
 - Real-time performance is unmeasured
 - Experimental
 
@@ -282,6 +282,6 @@ The mechanism behind each:
   frontend's clock still advances one frame and the remainder is not carried.
 - Synthetic model time, not Saturn hardware timing. The audio rate is the
   model-derived `526 * fps` (about 31,470.58 Hz at 59.83 fps), not 44.1 kHz,
-  and no in-core resampler ships in v0.2.0. Profiles 6-9 submit no audio
+  and no in-core resampler ships in v0.2.0. Profiles 6-11 submit no audio
   frames. Real-time performance is unmeasured.
 - Experimental: not a replacement for Beetle Saturn, Kronos or Ymir.

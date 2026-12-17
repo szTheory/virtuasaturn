@@ -188,11 +188,12 @@ the `.so`, `.info`, `LICENSE`, `NOTICE`, the MIT `libretro.h` license, the
 authored `demo.vsimg`, `command-demo.vsimg` and `dual-plane-demo.vsimg`, an
 `INSTALL.md`, the
 `docs/es-de-route.md` acceptance route and `SHA256SUMS`. The core selects
-profiles 5-9 with the `virtuasaturn_profile` option (default 5): `demo.vsimg`
-is the profile-5 audio demo and `command-demo.vsimg` is the profile-9 command
-demo. Install and launch instructions for native Linux, Flatpak and ES-DE are
+profiles 5-9 and 11 with the `virtuasaturn_profile` option (default 5): `demo.vsimg`
+is the profile-5 audio demo, `command-demo.vsimg` is the profile-9 command demo
+and `dual-plane-demo.vsimg` is the profile-11 dual-plane demo. Install and launch
+instructions for native Linux, Flatpak and ES-DE are
 in [INSTALL.md](INSTALL.md); the short Steam Deck acceptance route for the
-profile-9 demo is [docs/es-de-route.md](docs/es-de-route.md); release notes are
+profile-11 dual-plane demo is [docs/es-de-route.md](docs/es-de-route.md); release notes are
 in [docs/release-notes-v0.2.0.md](docs/release-notes-v0.2.0.md). The tarball digest
 is published with the release itself — in the attached `.sha256` asset and in
 the generated release notes, which fill in the tracked template's digest
@@ -202,18 +203,18 @@ The preview states every known limit:
 
 - No retail Saturn disc, BIOS, firmware or boot ROM
 - No commercial-game compatibility
-- Profiles 5-9 selectable, default 5
+- Profiles 5-9 and 11 selectable, default 5
 - Synthetic model time, not Saturn hardware timing
 - No save states, rewind, run-ahead or netplay
 - No cheats or memory search
 - One digital pad
 - NTSC only
-- Model-derived 526 * fps audio rate, silent for profiles 6-9
+- Model-derived 526 * fps audio rate, silent for profiles 6-11
 - Real-time performance is unmeasured
 - Experimental
 
 The audio rate is the model-derived `526 * fps`, not 44.1 kHz, and only profile
-5 submits audio; profiles 6-9 submit zero frames. The reference WAV's 44.1 kHz
+5 submits audio; profiles 6-11 submit zero frames. The reference WAV's 44.1 kHz
 header is a playback label over the synthetic cadence. The bundled demos are
 the authored `demo.vsimg` and `command-demo.vsimg`, not retail games.
 
