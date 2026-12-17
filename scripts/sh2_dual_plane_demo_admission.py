@@ -201,16 +201,12 @@ def run_dual_plane_demo_self_tests(manifest: dict[str, object], source: bytes, l
     ACTIVE_VERSIONS = versions
     stream = io.StringIO()
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(DualPlaneDemoAdmissionSelfTests)
+    # Capture the tests the loader collected before the runner clears the
+    # suite, and report those names rather than a literal list, so a renamed or
+    # uncollected test cannot be recorded as passed in build-evidence.
+    executed = sorted(test.id().rsplit(".", 1)[-1] for test in suite)
     result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
     if not result.wasSuccessful():
         raise AdmissionError("dual_plane_demo_admission_self_test_failed:" + stream.getvalue())
-    return [
-        "test_rejects_changed_source_identity",
-        "test_rejects_changed_linker_identity",
-        "test_rejects_changed_memory_contract",
-        "test_rejects_changed_stack_range",
-        "test_rejects_changed_recipe",
-        "test_rejects_changed_run_counts",
-        "test_rejects_changed_demo_layout",
-        "test_rejects_changed_product_identity",
-    ]
+    require(len(executed) == 8, "dual_plane_demo_admission_self_test_count")
+    return executed
