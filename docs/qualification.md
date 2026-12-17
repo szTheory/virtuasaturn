@@ -2422,8 +2422,8 @@ records `stride` as the source RGB555 row stride (640) and `ppm_row_bytes` as th
 tightly packed P6 row (960 = width*3). An optional
 `--wav WAV --profile 5` path writes S16 stereo at the existing 44,100 Hz host
 label with the PCM data bounded at 65,536 bytes. The `--frame` CLI parser at
-`src/headless.c:1517` now accepts 5, 6, 7, 9, 10 or 11, and the usage strings at
-`src/headless.c:1167` and `src/headless.c:1962` name `5|6|7|9|10|11`; profile 8 remains unadmitted.
+`src/headless.c:1526` now accepts 5, 6, 7, 9, 10 or 11, and the usage strings at
+`src/headless.c:1171` and `src/headless.c:1966` name `5|6|7|9|10|11`; profile 8 remains unadmitted.
 All evidence is headless and non-canonical.
 
 - Headless count: 57. `headless_frame_artifact` runs the CLI PPM path, the

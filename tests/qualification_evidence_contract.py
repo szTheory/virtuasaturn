@@ -1845,12 +1845,24 @@ class ContractTruthUp(unittest.TestCase):
             self.assertIn("profile 8 remains unadmitted", qualification,
                           "qualification no longer states that profile 8 remains unadmitted")
         with self.subTest(document="docs/qualification.md", phrase="headless usage citations"):
-            self.assertIn("src/headless.c:1167", qualification,
+            self.assertIn("src/headless.c:1171", qualification,
                           "qualification lost the corrected frame usage citation")
-            self.assertIn("src/headless.c:1962", qualification,
+            self.assertIn("src/headless.c:1966", qualification,
                           "qualification lost the corrected usage-string citation")
+            self.assertIn("src/headless.c:1526", qualification,
+                          "qualification lost the corrected --frame parser citation")
             self.assertNotIn("src/headless.c:1163", qualification, "the stale :1163 citation returned")
             self.assertNotIn("src/headless.c:1957", qualification, "the stale :1957 citation returned")
+            # Pin the CONTENT of each cited line, so a later edit that shifts
+            # src/headless.c cannot leave a truthful-looking but stale citation.
+            source = (installed.ROOT / "src" / "headless.c").read_text(encoding="utf-8").splitlines()
+            for line_no, needle, label in (
+                    (1171, "--profile 5|6|7|9|10|11", "frame usage string"),
+                    (1966, "--profile 5|6|7|9|10|11", "top-level usage string"),
+                    (1526, "parsed != 11U", "frame parser set")):
+                with self.subTest(source_line=line_no, label=label):
+                    self.assertIn(needle, source[line_no - 1],
+                                  "src/headless.c:%d is not the %s" % (line_no, label))
 
         header = self._normalized("include/virtuasaturn/core.h")
         stale = ("profile-6 master sh-2", "profiles 4 and 5", "profiles 6 and 7",
