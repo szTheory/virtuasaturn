@@ -1,11 +1,12 @@
 /*
  * Libretro core wrapper for the VirtuaSaturn deterministic machine.
  *
- * Phase 44: retro_load_game admits and retains a .vsimg image, creates a
- * profile-5 instance and loads it; retro_run budgets one 269,312-tick synthetic
- * frame in at-most-4,096-tick chunks (a guest that sleeps with no playing audio
- * slot can stop the advance early), converts the machine's RGB555_BE frame to
- * RGB565 and presents exactly one 320x224 frame per run.
+ * Phase 44: retro_load_game admits and retains a .vsimg image, creates an
+ * instance for the selected profile and loads it; retro_run budgets one
+ * 269,312-tick synthetic frame in at-most-4,096-tick chunks (a guest that
+ * sleeps with no playing audio slot can stop the advance early), converts the
+ * machine's RGB555_BE frame to RGB565 and presents exactly one 320x224 frame
+ * per run.
  *
  * Phase 45: retro_run polls input once, maps the 13 Saturn pad bits to RetroPad
  * IDs, schedules one vs_input_event at the current synthetic tick, drains the
@@ -119,8 +120,9 @@ static const struct {
 };
 
 /* One option definition, zero-terminated as the V2 API requires. The values
- * list every implemented direct-load profile; the default keeps the profile-5
- * audio demo. Labels name the capability, not the internal profile number. */
+ * list the selectable direct-load profiles, 5-9 and 11 (profile 10 stays
+ * --frame-only); the default keeps the profile-5 audio demo. Labels name the
+ * capability, not the internal profile number. */
 static struct retro_core_option_v2_definition g_profile_definitions[] = {
     {
         "virtuasaturn_profile",
@@ -585,7 +587,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
         return false;
     }
     /* Gate the audio path on the machine's own capability query: only profile 5
-     * advertises audio, so profiles 6-9 submit zero frames. */
+     * advertises audio, so profiles 6-11 submit zero audio frames. */
     g_audio_available = (vs_audio_profile_get(g_profile, &audio_info) == VS_OK);
     g_loaded = 1;
     g_faulted = 0;
