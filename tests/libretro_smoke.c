@@ -164,6 +164,9 @@ static int g_fixture8_supplied;
 static uint8_t g_demo9[VS_DIRECT_LOAD_IMAGE_CAPACITY];
 static size_t g_demo9_size;
 static int g_demo9_supplied;
+static uint8_t g_demo11[VS_DIRECT_LOAD_IMAGE_CAPACITY];
+static size_t g_demo11_size;
+static int g_demo11_supplied;
 
 /* Bounded copy of the committed .info text; always null-terminated. */
 static char g_info_text[VS_SMOKE_INFO_BYTES];
@@ -1414,6 +1417,50 @@ static int check_profile11_route(const struct retro_game_info *demo_game)
     return 0;
 }
 
+/* Profile 11 through the real core with the shipped dual-plane demo: load it
+ * through the selector, then drive an independent lockstep reference until the
+ * demo composes a non-all-zero frame (its first composition lands in its second
+ * run), and assert the four-word record magic. */
+static int check_demo11_route(void)
+{
+    struct retro_game_info fixture_game;
+    vs_instance *reference = NULL;
+    demo_record record;
+    int found = 0;
+    int run;
+
+    if (!g_demo11_supplied) {
+        (void)fprintf(stderr, "libretro_smoke: profile 11 demo not supplied; route skipped\n");
+        return 0;
+    }
+    g_option_found = 1;
+    g_option_value = "11";
+    make_fixture_game(&fixture_game, g_demo11, g_demo11_size);
+    CHECK(p_retro_load_game(&fixture_game));
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_NBG1, &reference) == VS_OK);
+    CHECK(reference != NULL);
+    CHECK(vs_instance_load_direct(reference, g_demo11, g_demo11_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    g_reference_tick = 0U;
+    g_pad_mask = 0U;
+    for (run = 0; run < 4 && found == 0; ++run) {
+        CHECK(run_lockstep_silent(reference, 0U) == 0);
+        if (frame_is_all_zero(g_video_snapshot) == 0) {
+            found = 1;
+        }
+    }
+    CHECK(found == 1);
+    CHECK(read_record(reference, &record) == 0);
+    CHECK(record.magic == UINT32_C(0x56534450));
+    CHECK(vs_instance_destroy(&reference) == VS_OK);
+    CHECK(reference == NULL);
+    g_option_found = 0;
+    g_option_value = NULL;
+    g_pad_mask = 0U;
+    return 0;
+}
+
 /* Profile 7 through the real core: the tile fixture composes its first frame
  * after the first 269,312-tick run. Each silent run presents one frame and
  * zero audio; the presented frame must be non-black and byte-equal to the
@@ -1795,7 +1842,7 @@ int main(int argc, char **argv)
         (void)fprintf(stderr,
                       "usage: %s <path-to-virtuasaturn_libretro.so> <demo.vsimg> "
                       "<reference.wav> <virtuasaturn_libretro.info> "
-                      "[--fixture <6|7|8> <path>]... [--demo9 <path>]\n",
+                      "[--fixture <6|7|8> <path>]... [--demo9 <path>] [--demo11 <path>]\n",
                       argv[0]);
         return 2;
     }
@@ -1857,6 +1904,17 @@ int main(int argc, char **argv)
                 return 1;
             }
             g_demo9_supplied = 1;
+            index += 2;
+        } else if (strcmp(argv[index], "--demo11") == 0) {
+            if (index + 1 >= argc) {
+                (void)fprintf(stderr, "libretro_smoke: --demo11 needs <path>\n");
+                return 2;
+            }
+            if (load_fixture_into(argv[index + 1], g_demo11, sizeof g_demo11,
+                                  0U, &g_demo11_size) != 0) {
+                return 1;
+            }
+            g_demo11_supplied = 1;
             index += 2;
         } else {
             (void)fprintf(stderr, "libretro_smoke: unknown argument %s\n", argv[index]);
@@ -2385,6 +2443,10 @@ int main(int argc, char **argv)
         return 1;
     }
     if (check_profile11_route(&game) != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_demo11_route() != 0) {
         (void)dlclose(handle);
         return 1;
     }

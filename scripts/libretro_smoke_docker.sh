@@ -8,6 +8,7 @@
 #
 # Usage: scripts/libretro_smoke_docker.sh --image <tag> [--build]
 #            [--fixture <6|7|8> <host-path>]... [--demo9 <host-path>]
+#            [--demo11 <host-path>]
 set -eu
 # Disable pathname expansion: the intentional unquoted $mounts/$extra
 # expansions must word-split without glob-expanding a fixture or demo path
@@ -22,7 +23,7 @@ PROJECT_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 
 usage() {
     printf '%s\n' \
-        "usage: $0 --image <tag> [--build] [--fixture <6|7|8> <host-path>]... [--demo9 <host-path>]" \
+        "usage: $0 --image <tag> [--build] [--fixture <6|7|8> <host-path>]... [--demo9 <host-path>] [--demo11 <host-path>]" \
         >&2
     exit 2
 }
@@ -30,6 +31,7 @@ usage() {
 image=""
 do_build=0
 demo9_supplied=0
+demo11_supplied=0
 mounts=""
 extra=""
 
@@ -73,6 +75,21 @@ add_demo9() {
     demo9_supplied=1
 }
 
+add_demo11() {
+    host_path=$1
+
+    require_no_whitespace "$host_path"
+    if [ ! -f "$host_path" ]; then
+        printf '%s\n' "$0: demo11 path does not exist: $host_path" >&2
+        exit 1
+    fi
+    host_dir=$(CDPATH= cd -- "$(dirname -- "$host_path")" && pwd)
+    base=$(basename -- "$host_path")
+    mounts="$mounts -v $host_dir:/demo11:ro"
+    extra="$extra --demo11 /demo11/$base"
+    demo11_supplied=1
+}
+
 while [ $# -gt 0 ]; do
     case "$1" in
         --image)
@@ -96,6 +113,11 @@ while [ $# -gt 0 ]; do
         --demo9)
             [ $# -ge 2 ] || usage
             add_demo9 "$2"
+            shift 2
+            ;;
+        --demo11)
+            [ $# -ge 2 ] || usage
+            add_demo11 "$2"
             shift 2
             ;;
         *)
@@ -128,6 +150,15 @@ if [ "$demo9_supplied" -eq 0 ]; then
     image_demo9=/src/tests/fixtures/command-demo/command-demo.vsimg
     if docker run --rm "$image" test -f "$image_demo9" >/dev/null 2>&1; then
         extra="$extra --demo9 $image_demo9"
+    fi
+fi
+
+# Exercise the committed profile-11 dual-plane demo by default, mirroring the
+# profile-9 demo probe. An explicit --demo11 overrides this.
+if [ "$demo11_supplied" -eq 0 ]; then
+    image_demo11=/src/tests/fixtures/dual-plane-demo/dual-plane-demo.vsimg
+    if docker run --rm "$image" test -f "$image_demo11" >/dev/null 2>&1; then
+        extra="$extra --demo11 $image_demo11"
     fi
 fi
 

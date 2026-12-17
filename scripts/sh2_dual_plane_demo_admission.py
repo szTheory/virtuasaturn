@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Admission of the shipped profile-11 dual-plane demo for build_sh2_tracer.py.
+
+The builder loads this module only for --fixture dual-plane-demo, which keeps the
+builder under its source bound. The demo is original project-authored assembly:
+an NBG0 checkerboard and an NBG1 opaque band that scroll horizontally at
+independent rates, with D-pad Left/Right moving only the NBG1 scroll. The
+manifest pins the source, toolchain, recipe, image identity and the demo_layout
+samples the libretro smoke asserts; this module re-derives the product identity
+from the emitted image and rejects any manifest drift, including a changed
+recipe or layout.
+"""
+
+from __future__ import annotations
+
+import io
+from pathlib import Path
+import json
+import re
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+# The running builder registers itself under this name before loading this module.
+import scripts.build_sh2_tracer as builder
+from scripts.sh2_admission import (
+    AdmissionError, EXPECTED_VERSION, bounded_read, bounded_text, observed_tool_hashes,
+    require, sha256_bytes,
+)
+
+IMAGE_CAPACITY = builder.IMAGE_CAPACITY
+FIXTURE_NAME = "dual-plane-demo"
+PROGRAM = "tests/fixtures/dual-plane-demo/program.s"
+LINKER = "tests/fixtures/sh2-tracer/workram-h.ld"
+ARCHIVE_SHA256 = "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff"
+RECIPE = {
+    "assembler": ["as-new", "--big", "--isa=sh2", "-o", "program.o", "program.s"],
+    "linker": ["ld-new", "-EB", "--build-id=none", "-T", LINKER,
+               "-Map=program.map", "-o", "program.elf", "program.o"],
+    "raw_image": ["objcopy", "-O", "binary", "-S", "program.elf", "program.bin"],
+    "inspection": ["objdump -h -d", "readelf -h -l -r -s"],
+    "offline_reproducibility": ("The builder assembles and links twice in separate output subdirectories "
+                                "and requires identical ELF and raw-image digests."),
+}
+# The machine-checked mirror of the demo's assembly constants and the smoke
+# contract. The guest writes only constants; every expected pixel and record
+# field lives here (or in the C contract), never in the guest.
+LAYOUT = {
+    "nbg0_sample": {"x": 200, "y": 40},
+    "nbg1_sample": {"x": 200, "y": 88},
+    "nbg0_scroll_rate": 1,
+    "nbg1_scroll_rate": 2,
+    "input_step": 8,
+    "band_cell_rows": [10, 11],
+    "band_first_cell_x": 0,
+    "band_cell_count": 32,
+    "nbg0_character": 512,
+    "nbg1_character": 513,
+    "record_address": "0x06020400",
+    "record_fields": ["magic", "nbg0_scroll", "nbg1_scroll", "loop_count"],
+}
+# The smoke contract's run counts. tests/libretro_smoke.c defines
+# VS_SMOKE_DEMO11_PAIRED_RUNS and VS_SMOKE_DEMO11_PROGRESS_RUNS with these values;
+# a change on either side must be mirrored in the other.
+PAIRED_RUNS = 4
+PROGRESS_RUNS = 10
+
+
+def validate_dual_plane_demo_manifest(manifest: dict[str, object], source: bytes,
+                                      linker: bytes) -> None:
+    require(manifest.get("schema_version") == 1 and
+            manifest.get("fixture_name") == FIXTURE_NAME, "dual_plane_demo_identity")
+    identity = manifest.get("source_identity")
+    require(isinstance(identity, dict) and identity.get("program") == PROGRAM and
+            identity.get("program_sha256") == sha256_bytes(source) and
+            identity.get("linker_script") == LINKER and
+            identity.get("linker_script_sha256") == sha256_bytes(linker),
+            "dual_plane_demo_source_identity")
+    require(all(isinstance(identity.get(key), str) and identity[key]
+                for key in ("authorship", "rights_status", "redistribution")),
+            "dual_plane_demo_rights")
+    provenance = manifest.get("toolchain_provenance")
+    require(isinstance(provenance, dict) and provenance.get("version") == EXPECTED_VERSION and
+            provenance.get("archive_sha256") == ARCHIVE_SHA256,
+            "dual_plane_demo_tool_identity")
+    observed_tool_hashes(manifest, required=True)
+    require(manifest.get("recipe") == RECIPE, "dual_plane_demo_recipe")
+    memory = manifest.get("memory_contract")
+    require(isinstance(memory, dict) and memory.get("elf_entry") == "0x06004000" and
+            memory.get("image_region_start") == "0x06004000" and
+            memory.get("image_capacity_bytes") == IMAGE_CAPACITY and
+            memory.get("stack_range") == ["0x060f0000", "0x06100000"] and
+            memory.get("semantic_record") == "0x06020400", "dual_plane_demo_memory_contract")
+    product = memory.get("image_identity")
+    require(isinstance(product, dict) and set(product) == {
+        "program_bin_bytes", "program_bin_sha256", "program_elf_sha256"} and
+        type(product.get("program_bin_bytes")) is int and
+        0 < product["program_bin_bytes"] <= IMAGE_CAPACITY and
+        all(isinstance(product.get(key), str) and re.fullmatch(r"[0-9a-f]{64}", product[key])
+            for key in ("program_bin_sha256", "program_elf_sha256")),
+        "dual_plane_demo_product_fields")
+    require(manifest.get("demo_layout") == LAYOUT, "dual_plane_demo_layout")
+    measurements = manifest.get("observed_measurements")
+    require(isinstance(measurements, dict) and
+            measurements.get("paired_runs") == PAIRED_RUNS and
+            measurements.get("progress_runs") == PROGRESS_RUNS,
+            "dual_plane_demo_run_counts")
+    require(isinstance(manifest.get("evidence_limits"), list) and manifest["evidence_limits"],
+            "dual_plane_demo_limits")
+
+
+def verify_dual_plane_demo_product(directory: Path, manifest: dict[str, object],
+                                   versions: dict[str, str]) -> dict[str, object]:
+    binary = bounded_read(directory / "program.bin", IMAGE_CAPACITY)
+    layout = builder.parse_layout(bounded_text(directory / "program.map"), len(binary))
+    builder.validate_layout(layout)
+    header = bounded_text(directory / "readelf.txt")
+    builder.validate_header(header)
+    builder.validate_readelf_symbols(header, layout)
+    builder.validate_sections(bounded_text(directory / "sections.txt"), layout)
+    builder.validate_load_segment(header, len(binary))
+    instructions = builder.parse_listing(bounded_text(directory / "program.lst"))
+    raw_hash = sha256_bytes(binary)
+    elf_hash = sha256_bytes(bounded_read(directory / "program.elf", 4 * 1024 * 1024))
+    require(manifest["memory_contract"]["image_identity"] == {
+        "program_bin_bytes": len(binary), "program_bin_sha256": raw_hash,
+        "program_elf_sha256": elf_hash}, "dual_plane_demo_product_identity")
+    return {
+        "layout": layout,
+        "binary_sha256": raw_hash,
+        "elf_sha256": elf_hash,
+        "binary_size": len(binary),
+        "instruction_words": len(instructions),
+        "versions": versions,
+    }
+
+
+ACTIVE_MANIFEST: dict[str, object] = {}
+ACTIVE_SOURCE = b""
+ACTIVE_LINKER = b""
+ACTIVE_OUTPUT = ROOT
+ACTIVE_VERSIONS: dict[str, str] = {}

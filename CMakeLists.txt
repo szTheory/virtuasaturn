@@ -1393,6 +1393,62 @@ if(BUILD_TESTING)
                 "image ${VS_LIBRETRO_COMMAND_DEMO_ACTUAL_SHA256}")
         endif()
 
+        # The shipped profile-11 dual-plane demo is a third committed .vsimg: the
+        # smoke test loads it through the selector and proves independent plane
+        # scroll and NBG1-only D-pad response. Pin its digest with the same
+        # configure-depend gate, then cross-check the tracked source and linker.
+        set(VS_LIBRETRO_DUAL_PLANE_DEMO
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/dual-plane-demo/dual-plane-demo.vsimg")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${VS_LIBRETRO_DUAL_PLANE_DEMO}")
+        set(VS_LIBRETRO_DUAL_PLANE_DEMO_SHA256
+            "a1b779a4bfabb19a3725a1819fe2bbc8cbf7844ff31f4ad824cf0ffa54388f35")
+        file(SHA256 "${VS_LIBRETRO_DUAL_PLANE_DEMO}" VS_LIBRETRO_DUAL_PLANE_DEMO_ACTUAL_SHA256)
+        if(NOT VS_LIBRETRO_DUAL_PLANE_DEMO_ACTUAL_SHA256 STREQUAL VS_LIBRETRO_DUAL_PLANE_DEMO_SHA256)
+            message(FATAL_ERROR
+                "dual-plane-demo.vsimg digest mismatch: expected ${VS_LIBRETRO_DUAL_PLANE_DEMO_SHA256}, "
+                "got ${VS_LIBRETRO_DUAL_PLANE_DEMO_ACTUAL_SHA256}")
+        endif()
+        set(VS_DUAL_PLANE_DEMO_SOURCE
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/dual-plane-demo/program.s")
+        set(VS_DUAL_PLANE_DEMO_MANIFEST
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/dual-plane-demo/manifest.json")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${VS_DUAL_PLANE_DEMO_SOURCE}" "${VS_DUAL_PLANE_DEMO_MANIFEST}")
+        file(SHA256 "${VS_DUAL_PLANE_DEMO_SOURCE}" VS_DUAL_PLANE_DEMO_SOURCE_ACTUAL_SHA256)
+        file(READ "${VS_DUAL_PLANE_DEMO_MANIFEST}" VS_DUAL_PLANE_DEMO_MANIFEST_JSON)
+        string(JSON VS_DUAL_PLANE_DEMO_MANIFEST_SOURCE_SHA256 GET
+            "${VS_DUAL_PLANE_DEMO_MANIFEST_JSON}" source_identity program_sha256)
+        string(JSON VS_DUAL_PLANE_DEMO_MANIFEST_IMAGE_SHA256 GET
+            "${VS_DUAL_PLANE_DEMO_MANIFEST_JSON}" memory_contract image_identity program_bin_sha256)
+        string(JSON VS_DUAL_PLANE_DEMO_MANIFEST_LINKER GET
+            "${VS_DUAL_PLANE_DEMO_MANIFEST_JSON}" source_identity linker_script)
+        string(JSON VS_DUAL_PLANE_DEMO_MANIFEST_LINKER_SHA256 GET
+            "${VS_DUAL_PLANE_DEMO_MANIFEST_JSON}" source_identity linker_script_sha256)
+        set(VS_DUAL_PLANE_DEMO_LINKER
+            "${CMAKE_CURRENT_SOURCE_DIR}/${VS_DUAL_PLANE_DEMO_MANIFEST_LINKER}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${VS_DUAL_PLANE_DEMO_LINKER}")
+        file(SHA256 "${VS_DUAL_PLANE_DEMO_LINKER}" VS_DUAL_PLANE_DEMO_LINKER_ACTUAL_SHA256)
+        if(NOT VS_DUAL_PLANE_DEMO_SOURCE_ACTUAL_SHA256 STREQUAL VS_DUAL_PLANE_DEMO_MANIFEST_SOURCE_SHA256)
+            message(FATAL_ERROR
+                "dual-plane-demo manifest program_sha256 does not match program.s: "
+                "manifest ${VS_DUAL_PLANE_DEMO_MANIFEST_SOURCE_SHA256}, "
+                "source ${VS_DUAL_PLANE_DEMO_SOURCE_ACTUAL_SHA256}")
+        endif()
+        if(NOT VS_DUAL_PLANE_DEMO_LINKER_ACTUAL_SHA256 STREQUAL VS_DUAL_PLANE_DEMO_MANIFEST_LINKER_SHA256)
+            message(FATAL_ERROR
+                "dual-plane-demo manifest linker_script_sha256 does not match ${VS_DUAL_PLANE_DEMO_MANIFEST_LINKER}: "
+                "manifest ${VS_DUAL_PLANE_DEMO_MANIFEST_LINKER_SHA256}, "
+                "script ${VS_DUAL_PLANE_DEMO_LINKER_ACTUAL_SHA256}")
+        endif()
+        if(NOT VS_LIBRETRO_DUAL_PLANE_DEMO_ACTUAL_SHA256 STREQUAL VS_DUAL_PLANE_DEMO_MANIFEST_IMAGE_SHA256)
+            message(FATAL_ERROR
+                "dual-plane-demo manifest program_bin_sha256 does not match dual-plane-demo.vsimg: "
+                "manifest ${VS_DUAL_PLANE_DEMO_MANIFEST_IMAGE_SHA256}, "
+                "image ${VS_LIBRETRO_DUAL_PLANE_DEMO_ACTUAL_SHA256}")
+        endif()
+
         # The committed 16-frame WAV is the audio reference: the smoke test
         # drives the same sequence through the core and compares the submitted
         # PCM bit for bit. Pin the digest so a changed binary is a deliberate,
@@ -1425,7 +1481,8 @@ if(BUILD_TESTING)
         add_dependencies(libretro_smoke virtuasaturn_libretro)
         add_test(NAME libretro_smoke COMMAND libretro_smoke
             $<TARGET_FILE:virtuasaturn_libretro> "${VS_LIBRETRO_DEMO}" "${VS_LIBRETRO_WAV}"
-            "${VS_LIBRETRO_INFO}" --demo9 "${VS_LIBRETRO_COMMAND_DEMO}")
+            "${VS_LIBRETRO_INFO}" --demo9 "${VS_LIBRETRO_COMMAND_DEMO}"
+            --demo11 "${VS_LIBRETRO_DUAL_PLANE_DEMO}")
         set_tests_properties(libretro_smoke PROPERTIES TIMEOUT 300)
 
         # Phase 45 no-wall-clock scan: src/libretro.c must take every timestamp

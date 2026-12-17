@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "fixture_name": "dual-plane-demo",
+  "scope": "Shipped profile-11 dual-plane demo: an NBG0 checkerboard and an NBG1 opaque band that scroll horizontally at independent rates, with D-pad Left/Right moving only the NBG1 scroll; direct-load profile-11 software-model evidence only, not hardware timing or console fidelity",
+  "source_identity": {
+    "program": "tests/fixtures/dual-plane-demo/program.s",
+    "program_sha256": "d639c4b32c5939f53a25fc33a18f4c1cbb4878dcd661307bb27343f656a6bcdf",
+    "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
+    "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
+    "authorship": "Original assembly, register tuple, colour literals, cell/PNT patterns and record layout authored for this project; no SDK, firmware, retail disc, save, sound driver, sample or third-party fixture content is included.",
+    "local_use_authority": "Project owner authorized local development and verification use in this repository.",
+    "rights_status": "Original project-authored fixtures, generated images and source are licensed under Apache-2.0 (see LICENSE and NOTICE). This statement is not legal clearance or proof of ownership.",
+    "redistribution": "Original project-authored fixtures and generated images are licensed under Apache-2.0 (see LICENSE and NOTICE); this record is not legal clearance or proof of ownership and grants no rights in third-party material."
+  },
+  "toolchain_provenance": {
+    "name": "GNU Binutils sh-elf",
+    "version": "2.47.20260726",
+    "source_archive": "binutils-2.47.tar.xz",
+    "archive_url": "https://sourceware.org/pub/binutils/releases/binutils-2.47.tar.xz",
+    "archive_sha256": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+    "signature_trust": {
+      "detached_signature": "Verified locally against the GNU keyring used by the recorded tool research.",
+      "signer_fingerprint": "3A24BC1E8FB409FA9F14371813FCEF89DD9E3C4F",
+      "local_key_trust": "unknown"
+    },
+    "local_use": "Reuses the already-built repository-local tools. The builder performs no network access, download, install, or fallback assembler selection.",
+    "local_executable_identity_scope": "Historical observed local executable bytes, not universal portability pins. Rebuilt executables can differ with host, compiler and build paths. Build evidence measures each selected regular file before invocation and records its size, SHA-256 and comparison with this set; a different hash is a different selected identity, even with the same version.",
+    "admission_policy": "Expected tool version and declared source/recipe, plus verified emitted image/ELF identities, maps and repeat-build reproducibility. Historical executable hashes are compared and reported, not enforced as portable admission gates.",
+    "identity_trust_limits": "An exact local-profile match establishes equality with these observed bytes only. Selected-file hashes do not authenticate source/archive correspondence, invoked libraries or delegated tools, prevent concurrent replacement, establish security isolation or change the unknown local key trust recorded above.",
+    "local_executable_sha256": {
+      "gas/as-new": "2f88584bb41ed4912935835042bacd94d48e24c7003dc37e3a358179881293e9",
+      "ld/ld-new": "d5859f8bbef420127f54af0f79ab647284023ae757f1d1d2087a2ae112793e06",
+      "binutils/objcopy": "08fcbfcfb36f4568ee2848df541ee5bb41922f753bdccf5f09fd0b8a129fcd22",
+      "binutils/objdump": "1ee49a9424e01de6ef92f58539109383bc9bb931ba616ba8a1f2dc8083505bbb",
+      "binutils/readelf": "87c644b02e7ab1d5ac81b4e77a8aa262f149e3cec652a7dcb7a6aa64aae66d90"
+    }
+  },
+  "recipe": {
+    "assembler": [
+      "as-new",
+      "--big",
+      "--isa=sh2",
+      "-o",
+      "program.o",
+      "program.s"
+    ],
+    "linker": [
+      "ld-new",
+      "-EB",
+      "--build-id=none",
+      "-T",
+      "tests/fixtures/sh2-tracer/workram-h.ld",
+      "-Map=program.map",
+      "-o",
+      "program.elf",
+      "program.o"
+    ],
+    "raw_image": [
+      "objcopy",
+      "-O",
+      "binary",
+      "-S",
+      "program.elf",
+      "program.bin"
+    ],
+    "inspection": [
+      "objdump -h -d",
+      "readelf -h -l -r -s"
+    ],
+    "offline_reproducibility": "The builder assembles and links twice in separate output subdirectories and requires identical ELF and raw-image digests."
+  },
+  "memory_contract": {
+    "elf_entry": "0x06004000",
+    "image_region_start": "0x06004000",
+    "image_capacity_bytes": 65536,
+    "stack_range": [
+      "0x060f0000",
+      "0x06100000"
+    ],
+    "semantic_record": "0x06020400",
+    "image_identity": {
+      "program_bin_bytes": 1920,
+      "program_bin_sha256": "a1b779a4bfabb19a3725a1819fe2bbc8cbf7844ff31f4ad824cf0ffa54388f35",
+      "program_elf_sha256": "5cb4eee284e772869379874b448974be0297e4d08c1314f92b1d2c9774809bc5"
+    }
+  },
+  "demo_layout": {
+    "nbg0_sample": {
+      "x": 200,
+      "y": 40
+    },
+    "nbg1_sample": {
+      "x": 200,
+      "y": 88
+    },
+    "nbg0_scroll_rate": 1,
+    "nbg1_scroll_rate": 2,
+    "input_step": 8,
+    "band_cell_rows": [
+      10,
+      11
+    ],
+    "band_first_cell_x": 0,
+    "band_cell_count": 32,
+    "nbg0_character": 512,
+    "nbg1_character": 513,
+    "record_address": "0x06020400",
+    "record_fields": [
+      "magic",
+      "nbg0_scroll",
+      "nbg1_scroll",
+      "loop_count"
+    ]
+  },
+  "observed_measurements": {
+    "label": "Observed through the libretro smoke paired run (profile 11, silent); software-model observations, not hardware timing.",
+    "paired_runs": 4,
+    "progress_runs": 10
+  },
+  "evidence_limits": [
+    "Synthetic ticks, charged work and fixed input cadence are software-model policy, not hardware timing.",
+    "Literal public pixel checks and full-frame equality establish observed software behavior only.",
+    "Source/product hashes identify bytes, not rights or correctness; original project-authored content is Apache-2.0 licensed, but a hash grants no rights and is not legal clearance or proof of ownership.",
+    "No protected assets, hardware, firmware, native or installed qualification."
+  ]
+}
