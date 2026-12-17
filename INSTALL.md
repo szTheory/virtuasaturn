@@ -1,10 +1,10 @@
-# Install VirtuaSaturn v0.1.0
+# Install VirtuaSaturn v0.2.0
 
-VirtuaSaturn v0.1.0 is a Linux x86_64 libretro core for RetroArch. It runs
+VirtuaSaturn v0.2.0 is a Linux x86_64 libretro core for RetroArch. It runs
 authored direct-load demos selected with the `virtuasaturn_profile` core option
 (profiles 5-9, default profile 5); it does not load retail Saturn discs, BIOS,
 firmware or commercial games. This file ships inside
-`virtuasaturn-v0.1.0-linux-x86_64.tar.gz` and lists the manual install and launch
+`virtuasaturn-v0.2.0-linux-x86_64.tar.gz` and lists the manual install and launch
 steps for native Linux, Flatpak (Steam Deck) and ES-DE.
 
 ## Tarball contents
@@ -30,7 +30,7 @@ against the published `.sha256`:
 
 ```sh
 sha256sum -c SHA256SUMS
-sha256sum -c virtuasaturn-v0.1.0-linux-x86_64.tar.gz.sha256
+sha256sum -c virtuasaturn-v0.2.0-linux-x86_64.tar.gz.sha256
 ```
 
 The inner `SHA256SUMS` covers every tarball member except `SHA256SUMS` itself;
@@ -148,7 +148,7 @@ The audio rate is the model-derived `526 * fps` (about 31,470.58 Hz at 59.83
 fps), not 44.1 kHz, and only profile 5 submits audio: profiles 6-9 submit zero
 audio frames. The committed reference WAV's 44.1 kHz header is a playback label
 over the synthetic cadence, not a resample target; no in-core resampler ships
-in v0.1.0.
+in v0.2.0.
 
 ## Reproducibility caveat
 

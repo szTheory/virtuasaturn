@@ -19,7 +19,7 @@ presents exactly one 320x224 frame at pitch 640. The authored demo consumes the
 whole budget every run; a guest that waits for an interrupt with no playing
 audio slot stops its advance early (see the content and video notes).
 The shipped artifact and its notes are described in
-`docs/release-notes-v0.1.0.md`; the packaging and release process is in
+`docs/release-notes-v0.2.0.md`; the packaging and release process is in
 `release/CHECKLIST.md`.
 
 ## Build on Linux x86_64
@@ -108,12 +108,12 @@ flatpak run org.libretro.RetroArch \
   "$HOME/Games/virtuasaturn/demo.vsimg"
 ```
 
-The `v0.1.0` preview tarball ships the `.so`, `.info`, `LICENSE`, `NOTICE`, the
+The `v0.2.0` preview tarball ships the `.so`, `.info`, `LICENSE`, `NOTICE`, the
 MIT `libretro.h` license, the authored `demo.vsimg`, the profile-9
 `command-demo.vsimg`, the profile-11 `dual-plane-demo.vsimg`, an `INSTALL.md`,
 the short Steam Deck acceptance route at
 `docs/es-de-route.md` and `SHA256SUMS`; see the release notes in
-`docs/release-notes-v0.1.0.md`.
+`docs/release-notes-v0.2.0.md`.
 
 ### ES-DE
 
@@ -244,7 +244,7 @@ image of at most 65,536 bytes with an even length, loaded and entered at
 memory. The `.info` declares `supported_extensions = "vsimg"` and does not
 advertise `.cue`, `.bin`, `.chd` or any disc container.
 
-## Honest limits (v0.1.0)
+## Honest limits (v0.2.0)
 
 The preview states every known limit:
 
@@ -282,6 +282,6 @@ The mechanism behind each:
   frontend's clock still advances one frame and the remainder is not carried.
 - Synthetic model time, not Saturn hardware timing. The audio rate is the
   model-derived `526 * fps` (about 31,470.58 Hz at 59.83 fps), not 44.1 kHz,
-  and no in-core resampler ships in v0.1.0. Profiles 6-9 submit no audio
+  and no in-core resampler ships in v0.2.0. Profiles 6-9 submit no audio
   frames. Real-time performance is unmeasured.
 - Experimental: not a replacement for Beetle Saturn, Kronos or Ymir.

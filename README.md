@@ -180,10 +180,10 @@ local build. They do not qualify hardware timing, SCU MMIO, SMPC protocol,
 interrupt resume, rendering, raw A/V, boot or retail compatibility. The
 original fixture has local execution authority.
 
-## Libretro core v0.1.0
+## Libretro core v0.2.0
 
 The first public preview is a Linux x86_64 libretro core for RetroArch (the
-Steam Deck route), released as `virtuasaturn-v0.1.0-linux-x86_64.tar.gz` with
+Steam Deck route), released as `virtuasaturn-v0.2.0-linux-x86_64.tar.gz` with
 the `.so`, `.info`, `LICENSE`, `NOTICE`, the MIT `libretro.h` license, the
 authored `demo.vsimg`, `command-demo.vsimg` and `dual-plane-demo.vsimg`, an
 `INSTALL.md`, the
@@ -193,7 +193,7 @@ is the profile-5 audio demo and `command-demo.vsimg` is the profile-9 command
 demo. Install and launch instructions for native Linux, Flatpak and ES-DE are
 in [INSTALL.md](INSTALL.md); the short Steam Deck acceptance route for the
 profile-9 demo is [docs/es-de-route.md](docs/es-de-route.md); release notes are
-in [docs/release-notes-v0.1.0.md](docs/release-notes-v0.1.0.md). The tarball digest
+in [docs/release-notes-v0.2.0.md](docs/release-notes-v0.2.0.md). The tarball digest
 is published with the release itself — in the attached `.sha256` asset and in
 the generated release notes, which fill in the tracked template's digest
 placeholder at build time.

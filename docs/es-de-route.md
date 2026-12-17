@@ -1,6 +1,6 @@
-# Steam Deck acceptance route: profile-9 demo (v0.1.0)
+# Steam Deck acceptance route: profile-9 demo (v0.2.0)
 
-This is the short acceptance route for the `v0.1.0` Steam Deck pass. It covers
+This is the short acceptance route for the `v0.2.0` Steam Deck pass. It covers
 the profile-9 command demo only. The pre-publication profile-5 audio preview is
 not re-tested here.
 
@@ -12,8 +12,8 @@ six observables below.
 
 You need:
 
-- The exact release tarball, `virtuasaturn-v0.1.0-linux-x86_64.tar.gz`, and the
-  attached `virtuasaturn-v0.1.0-linux-x86_64.tar.gz.sha256`.
+- The exact release tarball, `virtuasaturn-v0.2.0-linux-x86_64.tar.gz`, and the
+  attached `virtuasaturn-v0.2.0-linux-x86_64.tar.gz.sha256`.
 - RetroArch (Flatpak is the usual Steam Deck install). Note the RetroArch
   version you run: every row of the record carries it.
 - The `command-demo.vsimg` that ships inside the tarball.
@@ -23,7 +23,7 @@ You need:
 Verify the tarball before installing:
 
 ```sh
-sha256sum -c virtuasaturn-v0.1.0-linux-x86_64.tar.gz.sha256
+sha256sum -c virtuasaturn-v0.2.0-linux-x86_64.tar.gz.sha256
 ```
 
 Extract it and follow the Flatpak/Steam Deck install steps in
@@ -96,6 +96,6 @@ it never becomes a seventh row.
 
 The full honest limits are in [INSTALL.md](../INSTALL.md), and the published
 release notes carry them too:
-[VirtuaSaturn v0.1.0 release notes](https://github.com/szTheory/virtuasaturn/releases/tag/v0.1.0).
+[VirtuaSaturn v0.2.0 release notes](https://github.com/szTheory/virtuasaturn/releases/tag/v0.2.0).
 This release has no retail Saturn disc, BIOS, firmware or boot ROM; model time
 is synthetic, not Saturn hardware timing; and the release is experimental.
