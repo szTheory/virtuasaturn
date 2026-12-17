@@ -216,7 +216,8 @@ The preview states every known limit:
 The audio rate is the model-derived `526 * fps`, not 44.1 kHz, and only profile
 5 submits audio; profiles 6-11 submit zero frames. The reference WAV's 44.1 kHz
 header is a playback label over the synthetic cadence. The bundled demos are
-the authored `demo.vsimg` and `command-demo.vsimg`, not retail games.
+the authored `demo.vsimg`, `command-demo.vsimg` and `dual-plane-demo.vsimg`,
+not retail games.
 
 ## License
 
