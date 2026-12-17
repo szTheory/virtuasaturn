@@ -1329,11 +1329,11 @@ static void make_fixture_game(struct retro_game_info *game, uint8_t *data, size_
     game->size = size;
 }
 
-/* Assert the advertised V2 option: key, five values in order, default "5",
+/* Assert the advertised V2 option: key, six values in order, default "5",
  * non-empty labels, and the zeroed terminator the API requires. */
 static int check_option_definitions(void)
 {
-    static const char *const expected_values[5] = {"5", "6", "7", "8", "9"};
+    static const char *const expected_values[6] = {"5", "6", "7", "8", "9", "11"};
     const struct retro_core_options_v2 *options = g_captured_options;
     const struct retro_core_option_v2_definition *definition;
     size_t index;
@@ -1346,13 +1346,13 @@ static int check_option_definitions(void)
     CHECK(definition->info != NULL && definition->info[0] != '\0');
     CHECK(definition->default_value != NULL &&
           strcmp(definition->default_value, "5") == 0);
-    for (index = 0U; index < 5U; ++index) {
+    for (index = 0U; index < 6U; ++index) {
         CHECK(definition->values[index].value != NULL);
         CHECK(strcmp(definition->values[index].value, expected_values[index]) == 0);
         CHECK(definition->values[index].label != NULL);
         CHECK(definition->values[index].label[0] != '\0');
     }
-    CHECK(definition->values[5].value == NULL);
+    CHECK(definition->values[6].value == NULL);
     CHECK(options->definitions[1].key == NULL);
     return 0;
 }
@@ -1387,6 +1387,28 @@ static int check_profile_fallbacks(const struct retro_game_info *demo_game)
     }
     g_option_found = 0;
     g_option_value = NULL;
+    return 0;
+}
+
+/* The exact string "11" selects profile 11 through the real core. Profile 11
+ * has no audio route, so one run presents a frame and submits zero audio; the
+ * profile-5 fallback would submit exactly one 526-frame batch. The zero-audio
+ * pair is the discriminator, independent of whether the loaded content faults. */
+static int check_profile11_route(const struct retro_game_info *demo_game)
+{
+    g_option_found = 1;
+    g_option_value = "11";
+    CHECK(p_retro_load_game(demo_game));
+    reset_run_counters();
+    g_pad_mask = 0U;
+    p_retro_run();
+    CHECK(g_video_frames == 1U);
+    CHECK(g_video_shape_errors == 0U);
+    CHECK(g_audio_batch_calls == 0U);
+    CHECK(g_audio_frames == 0U);
+    g_option_found = 0;
+    g_option_value = NULL;
+    g_pad_mask = 0U;
     return 0;
 }
 
@@ -2357,6 +2379,10 @@ int main(int argc, char **argv)
      * fixture. A profile whose path was not supplied prints a skip; a supplied
      * path that fails to load already failed above. */
     if (check_profile_fallbacks(&game) != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_profile11_route(&game) != 0) {
         (void)dlclose(handle);
         return 1;
     }

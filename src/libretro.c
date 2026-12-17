@@ -135,6 +135,7 @@ static struct retro_core_option_v2_definition g_profile_definitions[] = {
             {"7", "7 - Tile"},
             {"8", "8 - Indexed sprite"},
             {"9", "9 - Command / priority"},
+            {"11", "11 - NBG1 dual-plane"},
             {NULL, NULL}
         },
         "5"
@@ -167,6 +168,9 @@ static vs_profile_id read_profile_option(void)
     }
     if (strcmp(var.value, "9") == 0) {
         return VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY;
+    }
+    if (strcmp(var.value, "11") == 0) {
+        return VS_PROFILE_DIRECT_LOAD_SH2_NBG1;
     }
     /* "5", an unknown value or malformed text. */
     return VS_PROFILE_DIRECT_LOAD_AUDIO;
