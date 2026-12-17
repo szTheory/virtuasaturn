@@ -1438,6 +1438,38 @@ static int run_nbg1_dual_plane_frame(uint16_t prina, uint16_t scxin0, uint16_t s
     return ok;
 }
 
+/* The dual-plane map-base frame: MPABN1 map 3 places the NBG1 PNT at 0x6000
+ * (3 * 0x2000), so the plane reads palette 2 character 0x202 (CRAM[35]) while
+ * NBG0's map 0 still reads character 0x200 at 0x0000. Only the map base moves. */
+static int run_nbg1_map_base_frame(uint8_t *pixels, vs_video_frame_info *info)
+{
+    vs_instance *m = NULL;
+    int ok = 0;
+
+    begin();
+    write_nbg1_dual_plane_tuple();
+    store(REG + 0x044U, 0x0003, W_WORD);   /* MPABN1: plane A map 3 (0x6000) */
+    store(CRAM + 2U, 0x001F, W_WORD);      /* CRAM[1] red */
+    store(CRAM + 4U, 0x03E0, W_WORD);      /* CRAM[2] green */
+    store(CRAM + 6U, 0x7C00, W_WORD);      /* CRAM[3] blue */
+    store(CRAM + 70U, 0x7C1F, W_WORD);     /* CRAM[35] magenta: palette 2 code 3 */
+    store(VRAM + 0x4000U, 0x1203, W_WORD); /* char 0x200 dots 0..3 = 1,2,0,3 */
+    store(VRAM + 0x4040U, 0x3333, W_WORD); /* char 0x202 dot 3 everywhere */
+    store(VRAM + 0x00U, 0x0200, W_WORD);   /* NBG0 PNT cell 0: char 0x200 */
+    store(VRAM + 0x6000U, 0x2202, W_WORD); /* NBG1 map-3 PNT: palette 2, char 0x202 */
+    write_indexed_sprite_command(0x0010, 0x0000, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, 0x0000, W_WORD); /* transparent sprite codes */
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* trigger composition */
+    nops(4U);
+    CHECK(vs_instance_create(NBG1, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, info)) ok = 1;
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
 /* Profile-11 scroll-source row: the NBG1 plane has content only in plane cell 1
  * (PNT at 0x2002, character 0x201 palette 1 with dot 2 everywhere). With
  * SCXIN1=0 output x=2 reads plane dot 2 (NBG1 cell 0, transparent); with
@@ -1512,6 +1544,22 @@ static int check_nbg1_dual_plane_literal(void)
     CHECK(info.frame_id == 1U);
     CHECK(frame_word(pixels, 1U, 0U, 0x03E0));
     CHECK(frame_word(pixels, 2U, 0U, 0x0000)); /* zero NBG1 priority: transparent */
+    return 1;
+}
+
+/* The map base owns the NBG1 PNT address: MPABN1 map 3 moves the PNT to 0x6000,
+ * so x=2 shows the map-3 magenta (CRAM[35]) instead of the map-1 cyan, and the
+ * NBG0 map-0 red at x=0 is unchanged. */
+static int check_nbg1_map_base(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+
+    CHECK(run_nbg1_map_base_frame(pixels, &info));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x001F)); /* NBG0 map 0 red */
+    CHECK(frame_word(pixels, 2U, 0U, 0x7C1F)); /* NBG1 map 3 magenta */
+    CHECK(frame_has_bit15_clear(pixels));
     return 1;
 }
 
@@ -2477,6 +2525,7 @@ int main(void)
         {"indexed_priority_literals", check_indexed_priority_literals},
         {"indexed_priority_midcomposition_prina", check_indexed_priority_midcomposition_prina},
         {"nbg1_dual_plane_literal", check_nbg1_dual_plane_literal},
+        {"nbg1_map_base", check_nbg1_map_base},
         {"nbg1_priority_literals", check_nbg1_priority_literals},
         {"nbg1_fraction_dropped", check_nbg1_fraction_dropped},
         {"nbg1_independent_scroll", check_nbg1_independent_scroll},
