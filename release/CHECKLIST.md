@@ -59,9 +59,10 @@ remains the build step.
 
 ## Owner Deck check
 
-The single Deck pass covers the profile-9 command demo only; profile-5 audio
-was tested for the earlier preview and is not re-tested. Follow
-[docs/es-de-route.md](../docs/es-de-route.md) on the exact `--check` tarball.
+The `v0.2.0` pass covers the profile-11 dual-plane demo and follows the updated
+route; the `v0.1.0` profile-9 record below is the published historical record and
+is not re-tested. Follow [docs/es-de-route.md](../docs/es-de-route.md) on the
+exact `--check` tarball.
 
 Route: docs/es-de-route.md (profile-9 command demo, v0.1.0)
 Artifact: virtuasaturn-v0.1.0-linux-x86_64.tar.gz

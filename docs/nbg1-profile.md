@@ -145,9 +145,10 @@ scheduled remain unobserved. Nothing below depends on that behaviour.
 
 Profile 11 is an append-only identity built on profile 10 and inherits profile
 10 through the shared predicates. It inherits the profile-10 vector-9
-address-error routing (`VBR+0x24`). Profile 11 is admitted to `--frame` and the
-libretro selector is refused until a later admission; the selector stays
-profiles 5-9. Profiles 1-7 keep their recorded preservation digest, profiles
+address-error routing (`VBR+0x24`). Profile 11 is admitted to `--frame` and
+selectable through the `virtuasaturn_profile` option, while profile 10 stays
+`--frame`-only and out of the selector. Profiles 1-7 keep their recorded
+preservation digest, profiles
 8/9/10 keep their exact-field contract assertions (and profile 10 its recorded
 PPM), and profiles 1-9 keep their terminal-fault behavior.
 

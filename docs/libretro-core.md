@@ -141,16 +141,20 @@ The short profile-9 Deck acceptance pass is
 
 ## Core options
 
-The core advertises one V2 core option, `virtuasaturn_profile`, with the values
-`5`, `6`, `7`, `8` and `9` and default `5`. The option is read once at
-`retro_load_game` and applies to that load: profile 5 (`direct-load audio`)
-keeps the audio demo path, profile 6 is the SH-2 interrupt profile, profile 7
-adds the tiled NBG0 plane, profile 8 adds indexed sprites and profile 9 adds the
-command list and per-sprite priority. An unset, unknown or malformed value falls
-back to profile 5 without failing the load. The shipped `demo.vsimg` is the
-profile-5 audio demo; `command-demo.vsimg` is the profile-9 command demo. A
-content/profile mismatch that still executes (for example the command demo
-loaded as profile 6) surfaces as the one-shot guest-fault message and stops
+The core advertises one V2 core option, `virtuasaturn_profile`, with the six
+values `5`, `6`, `7`, `8`, `9` and `11` and default `5`. The list is
+non-contiguous: profile 10 is `--frame`-only and stays out of the selector. The
+option is read once at `retro_load_game` and applies to that load: profile 5
+(`direct-load audio`) keeps the audio demo path, profile 6 is the SH-2 interrupt
+profile, profile 7 adds the tiled NBG0 plane, profile 8 adds indexed sprites,
+profile 9 adds the command list and per-sprite priority, and profile 11
+(`11 - NBG1 dual-plane`) renders NBG0 and NBG1 together. An unset, unknown or
+malformed value falls back to profile 5 without failing the load. The shipped
+`demo.vsimg` is the profile-5 audio demo, `command-demo.vsimg` is the profile-9
+command demo and `dual-plane-demo.vsimg` is the profile-11 dual-plane demo: the
+two planes scroll at independent rates and D-pad Left/Right changes the NBG1
+scroll. A content/profile mismatch that still executes (for example the command
+demo loaded as profile 6) surfaces as the one-shot guest-fault message and stops
 cleanly rather than crashing.
 
 ## Content and video
@@ -270,8 +274,9 @@ The mechanism behind each:
 - No cheats or memory search: cheat calls are no-ops and
   `retro_get_memory_data`/`retro_get_memory_size` return NULL/0 for every id;
   the `.info` declares `cheats = "false"` and `memory_descriptors = "false"`.
-- Profiles 5-9 selectable: the default stays profile 5 (the audio demo);
-  profiles 6-9 are reachable through the `virtuasaturn_profile` core option.
+- Profiles 5-9 and 11 selectable: the default stays profile 5 (the audio demo);
+  profiles 6-9 and 11 are reachable through the `virtuasaturn_profile` core
+  option, and profile 10 stays `--frame`-only and out of the selector.
 - No SRAM or backup memory. One digital pad on port 0. No analog, multitap,
   keyboard, mouse or light gun. NTSC only; PAL is not supported.
 - The authored demo observes only Left, Right, Start and A. The other nine pad

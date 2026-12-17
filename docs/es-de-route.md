@@ -1,8 +1,8 @@
-# Steam Deck acceptance route: profile-9 demo (v0.2.0)
+# Steam Deck acceptance route: profile-11 dual-plane demo (v0.2.0)
 
 This is the short acceptance route for the `v0.2.0` Steam Deck pass. It covers
-the profile-9 command demo only. The pre-publication profile-5 audio preview is
-not re-tested here.
+the profile-11 dual-plane demo only. The earlier profile-5 audio preview and the
+v0.1.0 profile-9 pass are not re-tested here.
 
 The pass is the script for the one human check of the exact release artifact.
 Follow it on the same tarball whose SHA-256 you record, and record each of the
@@ -16,7 +16,7 @@ You need:
   attached `virtuasaturn-v0.2.0-linux-x86_64.tar.gz.sha256`.
 - RetroArch (Flatpak is the usual Steam Deck install). Note the RetroArch
   version you run: every row of the record carries it.
-- The `command-demo.vsimg` that ships inside the tarball.
+- The `dual-plane-demo.vsimg` that ships inside the tarball.
 - A controller with a D-pad, such as an Xbox controller, or the Deck's
   built-in D-pad.
 
@@ -31,47 +31,46 @@ Extract it and follow the Flatpak/Steam Deck install steps in
 copy the `.info` into a writable Core Info directory, and point RetroArch at
 it. Then add the ES-DE custom-system entry from
 [INSTALL.md](../INSTALL.md) at `~/ES-DE/custom_systems/es_systems.xml` and put
-`command-demo.vsimg` under `%ROMPATH%/virtuasaturn`. ES-DE does not read the
+`dual-plane-demo.vsimg` under `%ROMPATH%/virtuasaturn`. ES-DE does not read the
 `.info`; the custom entry launches the core directly.
 
 ## Steps
 
 1. Boot the Deck to ES-DE.
-2. Launch `command-demo.vsimg` through the VirtuaSaturn system entry.
-3. In RetroArch, open the core options and set `virtuasaturn_profile` to `9`.
+2. Launch `dual-plane-demo.vsimg` through the VirtuaSaturn system entry.
+3. In RetroArch, open the core options and set `virtuasaturn_profile` to `11`.
    The option is read once at `retro_load_game`, so reload the content after
    changing it.
-4. Observe the background, the sprite and the progress bar (see the expected
+4. Observe the two scrolling planes and the D-pad response (see the expected
    observations below).
-5. Press D-pad Right. This is the recorded input.
+5. Press D-pad Right. This is the recorded input that shifts the NBG1 band.
 6. Press D-pad Left as a diagnostic check of the other direction.
 7. Listen for audio. Silence is the expected observation.
 8. Exit back to ES-DE and confirm the clean return.
 
 ## Expected observations
 
-- A tiled checkerboard background fills the screen.
-- One sprite is visible near the left, starting at x=40.
-- A vertical progress bar fills progressively over roughly ten runs and stays
-  full once complete.
-- D-pad Right moves the sprite right in 8-pixel steps and stops at x=200.
-- D-pad Left moves the sprite left in 8-pixel steps and stops at x=0. This is a
-  diagnostic check only and is outside the six recorded observables.
-- Profiles 6-9 submit zero audio frames, so silence is expected on profile 9.
+- Both planes are visible: the NBG0 and NBG1 backgrounds fill the screen
+  together.
+- The NBG0 and NBG1 backgrounds scroll at visibly different rates.
+- D-pad Right shifts the NBG1 band.
+- D-pad Left shifts the NBG1 band back. This is a diagnostic check only and is
+  outside the six recorded observables.
+- Profiles 6-11 submit zero audio frames, so silence is expected on profile 11.
 - The pass ends with a clean return to ES-DE.
 
 ## Physical inputs to try
 
 - **Xbox controller D-pad Right** (or the Deck's built-in D-pad): the recorded
-  input; the sprite moves right in 8-pixel steps to x=200.
+  input; the NBG1 band shifts.
 - **Xbox controller D-pad Left** (or the Deck's built-in D-pad): a diagnostic
-  input; the sprite moves left in 8-pixel steps to x=0.
+  input; the NBG1 band shifts back.
 
-If the sprite does not move, check RetroArch **Settings -> Input -> Port 1**
-binds and the controller autoconfig before recording a failure. A profile-9
+If the band does not move, check RetroArch **Settings -> Input -> Port 1**
+binds and the controller autoconfig before recording a failure. A profile-11
 demo that never sees input is a setup problem, not a failed demo.
 
-Silence is a pass, not a failure: profile 9 is a silent profile by design.
+Silence is a pass, not a failure: profile 11 is a silent profile by design.
 
 ## Record the result
 
@@ -83,8 +82,8 @@ from the untracked owner record.
 |------------|--------|-----------------|------|-------------------|
 | Boots to ES-DE | | | | |
 | launches the package as VirtuaSaturn (direct-load) | | | | |
-| profile-9 demo progress (sprite and bar) | | | | |
-| D-pad Right moves the sprite | | | | |
+| both planes visible, scrolling at visibly different rates | | | | |
+| D-pad Right shifts the NBG1 band | | | | |
 | silence is the expected observation | | | | |
 | clean return to ES-DE | | | | |
 
