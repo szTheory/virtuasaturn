@@ -118,9 +118,9 @@
     ],
     "stack_bytes": 65536,
     "image_identity": {
-      "program_bin_bytes": 0,
-      "program_bin_sha256": "",
-      "program_elf_sha256": ""
+      "program_bin_bytes": 8200,
+      "program_bin_sha256": "4ef9e5d7544974711e11f4181b8f02fb0adf0b7066c8d74f2f52239d76f5a9e9",
+      "program_elf_sha256": "1559e66b1f1fc2e0e4673a688350ecef5cce243101d051b81e0008de90dafb2b"
     }
   },
   "scene_count": 7,
