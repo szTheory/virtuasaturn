@@ -894,6 +894,9 @@ if(BUILD_TESTING)
     # name is not a target, so declare the fixture dependency on the contract
     # executable that the test invokes.
     add_dependencies(frame_artifact_contract original_command_game_fixture)
+    # The profile-11 dual-plane branch reads the original NBG1 guest's
+    # program.bin, so the contract carries the fixture dependency too.
+    add_dependencies(frame_artifact_contract original_nbg1_game_fixture)
 
     # Phase 30 registered tests (Plan 30-02): the public-API tile contract through
     # the bounded Python runner and the independent oracle self-check. Both are
@@ -1253,6 +1256,8 @@ if(BUILD_TESTING)
         --command-fixture fixtures/original-command-game/program.bin
         --command-vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-command-game/expected-vectors.json"
         --address-error-fixture fixtures/original-address-error/program.bin
+        --nbg1-fixture fixtures/original-nbg1-game/program.bin
+        --nbg1-vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-nbg1-game/expected-vectors.json"
         --work-dir .)
     set_tests_properties(headless_frame_artifact PROPERTIES TIMEOUT 30
         RESOURCE_LOCK vs_build_tree)
