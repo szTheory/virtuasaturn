@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "guest_source": "tests/fixtures/original-nbg1-game/program.s",
+  "guest_source_sha256": "e3c83d503b3b25fa913d1664750e906db2eeddd73cab0b335534c0cb30bf46c5",
+  "source_references": {
+    "nbg1_contract": "docs/nbg1-profile.md: NBG1 is the 16-colour cell plane (CHCTLA 0x0000), the map unit is map number x 0x2000, MPABN1 bits 5-0 carry the plane-A map number, SCXIN1/SCYIN1 are the independent scroll, PRINA bits 10-8 carry the NBG1 priority and bits 2-0 the NBG0 priority, N1ON is BGON bit 1 and the tie order is Sprite > NBG0 > NBG1 with a larger 3-bit value winning.",
+    "public_api": "docs/api-contract.md: vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_NBG1), vs_instance_load_direct (nonempty even image at most 65536 bytes), vs_instance_advance (4096-tick chunks), vs_instance_copy_video_frame (320x224 RGB555 big-endian, 640-byte row stride).",
+    "evidence_kind": "The seven frame digests, the row-0 literals and the terminal stop reason are software-model observations through the public API, not Saturn hardware observations."
+  },
+  "input": {
+    "stack_pointer": "0x060f8000",
+    "initial_sr": "0x000000f0",
+    "cram": {
+      "1": "0x001f",
+      "2": "0x03e0",
+      "3": "0x7c00",
+      "18": "0x03ff",
+      "35": "0x7c1f"
+    },
+    "characters": {
+      "0x200": {"address": "0x05e04000", "row0": "0x1203"},
+      "0x201": {"address": "0x05e04020", "row0": "0x0220"},
+      "0x202": {"address": "0x05e04040", "row0": "0x3333"}
+    },
+    "pnt": {
+      "map0_cell0": {"address": "0x05e00000", "word": "0x0200"},
+      "map1_cell0": {"address": "0x05e02000", "word": "0x1201"},
+      "map1_cell1": {"address": "0x05e02002", "word": "0x1201"},
+      "map3_cell0": {"address": "0x05e06000", "word": "0x2202"}
+    },
+    "vdp1": {
+      "ewdr": "0x0000",
+      "erase_left_top": "0x0000",
+      "erase_right_bottom": "0x0800",
+      "end_command": "0x8000"
+    },
+    "dual_plane_registers": {
+      "tvmd": "0x8000",
+      "ramctl": "0x0000",
+      "cyca0l": "0x0415",
+      "cyca0u": "0xefff",
+      "cycb0l": "0xffff",
+      "cycb0u": "0xffff",
+      "bgon": "0x0003",
+      "chctla": "0x0000",
+      "pncn0": "0x8000",
+      "pncn1": "0x8000",
+      "plsz": "0x0000",
+      "mpofn": "0x0000",
+      "mpabn0": "0x0000",
+      "mpcdn0": "0x0000",
+      "mpcdn1": "0x0000",
+      "scxin0": "0x0000",
+      "scyin0": "0x0000",
+      "zmxin0": "0x0001",
+      "zmxdn0": "0x0000",
+      "zmyin0": "0x0001",
+      "zmydn0": "0x0000",
+      "scxdn1": "0x0000",
+      "scyin1": "0x0000",
+      "scydn1": "0x0000",
+      "zmxin1": "0x0001",
+      "zmxdn1": "0x0000",
+      "zmyin1": "0x0001",
+      "zmydn1": "0x0000",
+      "craofa": "0x0000",
+      "spctl": "0x0000",
+      "prisa": "0x0002",
+      "ccctl": "0x0000"
+    },
+    "single_plane_registers": {
+      "tvmd": "0x8000",
+      "ramctl": "0x0000",
+      "cyca0l": "0x04ef",
+      "cyca0u": "0xffff",
+      "cycb0l": "0xffff",
+      "cycb0u": "0xffff",
+      "bgon": "0x0001",
+      "chctla": "0x0000",
+      "pncn0": "0x8000",
+      "plsz": "0x0000",
+      "mpofn": "0x0000",
+      "mpabn0": "0x0000",
+      "mpcdn0": "0x0000",
+      "mpabn1": "0x003f",
+      "scyin0": "0x0000",
+      "zmxin0": "0x0001",
+      "zmxdn0": "0x0000",
+      "zmyin0": "0x0001",
+      "zmydn0": "0x0000",
+      "craofa": "0x0000",
+      "prina": "0x0001",
+      "spctl": "0x0000",
+      "prisa": "0x0002",
+      "ccctl": "0x0000"
+    },
+    "scenes": [
+      {
+        "name": "map_base_1",
+        "tuple": "dual_plane",
+        "registers": {"mpabn1": "0x0001", "prina": "0x0101", "scxin1": "0x0000"},
+        "pnt_writes": []
+      },
+      {
+        "name": "map_base_3",
+        "tuple": "dual_plane",
+        "registers": {"mpabn1": "0x0003", "prina": "0x0101", "scxin1": "0x0000"},
+        "pnt_writes": []
+      },
+      {
+        "name": "scroll_0",
+        "tuple": "dual_plane",
+        "registers": {"mpabn1": "0x0001", "prina": "0x0101", "scxin1": "0x0000"},
+        "pnt_writes": [{"address": "0x05e02000", "word": "0x0000"}]
+      },
+      {
+        "name": "scroll_8",
+        "tuple": "dual_plane",
+        "registers": {"mpabn1": "0x0001", "prina": "0x0101", "scxin1": "0x0008"},
+        "pnt_writes": []
+      },
+      {
+        "name": "priority_tie",
+        "tuple": "dual_plane",
+        "registers": {"mpabn1": "0x0001", "prina": "0x0101", "scxin1": "0x0000"},
+        "pnt_writes": [{"address": "0x05e02000", "word": "0x1201"}]
+      },
+      {
+        "name": "n1on_off",
+        "tuple": "single_plane",
+        "registers": {"mpabn1": "0x003f", "prina": "0x0001", "scxin0": "0x0080"},
+        "pnt_writes": [{"address": "0x05e00020", "word": "0x0200"}]
+      },
+      {
+        "name": "priority_nbg1",
+        "tuple": "dual_plane",
+        "registers": {"mpabn1": "0x0001", "prina": "0x0201", "scxin1": "0x0000"},
+        "pnt_writes": [{"address": "0x05e02000", "word": "0x1201"}]
+      }
+    ]
+  },
+  "layout": {
+    "_start": "0x06004000",
+    "_map_base_1": "0x060041dc",
+    "_map_base_3": "0x06004640",
+    "_scroll_0": "0x06004aa4",
+    "_scroll_8": "0x06004f24",
+    "_priority_tie": "0x06005388",
+    "_n1on_off": "0x06005808",
+    "_priority_nbg1": "0x06005b70",
+    "_halt": "0x06006000"
+  },
+  "frame_marker": {
+    "width": 320,
+    "height": 224,
+    "row_stride_bytes": 640,
+    "rgb555_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "row0": [
+      "0x001f",
+      "0x03e0",
+      "0x03ff",
+      "0x7c00"
+    ]
+  },
+  "observed_measurements": {
+    "frame_count": 7,
+    "final_frame_id": 7
+  }
+}

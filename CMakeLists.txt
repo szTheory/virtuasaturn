@@ -1048,6 +1048,36 @@ if(BUILD_TESTING)
     add_dependencies(original_address_error_fixture original_address_error_contract)
     add_dependencies(virtuasaturn-headless original_address_error_fixture)
 
+    # Phase 60 original profile-11 dual-plane NBG1 guest. The public-API contract
+    # and the regenerated fixture live under one build directory; the builder
+    # assembles the guest twice, runs the contract across the seven scenes and
+    # publishes build-evidence.json. No committed binary. The fixture is a build
+    # dependency of virtuasaturn-headless; the CTest registrations land later.
+    add_executable(original_nbg1_game_contract tests/original_nbg1_game_contract.c)
+    target_link_libraries(original_nbg1_game_contract PRIVATE virtuasaturn)
+    set(ORIGINAL_NBG1_GAME_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/original-nbg1-game")
+    add_custom_command(
+        OUTPUT "${ORIGINAL_NBG1_GAME_FIXTURE_DIR}/program.bin"
+               "${ORIGINAL_NBG1_GAME_FIXTURE_DIR}/build-evidence.json"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"
+            --output-dir "${ORIGINAL_NBG1_GAME_FIXTURE_DIR}" --verify-original-nbg1-game
+            --contract $<TARGET_FILE:original_nbg1_game_contract>
+            --host-cc ${CMAKE_C_COMPILER}
+        DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/sh2_admission.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-nbg1-game/program.s"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-nbg1-game/manifest.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-nbg1-game/expected.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/workram-h.ld"
+            ${SH2_TRACER_TOOL_DEPENDENCIES}
+        VERBATIM)
+    add_custom_target(original_nbg1_game_fixture DEPENDS
+        "${ORIGINAL_NBG1_GAME_FIXTURE_DIR}/program.bin"
+        "${ORIGINAL_NBG1_GAME_FIXTURE_DIR}/build-evidence.json")
+    add_dependencies(original_nbg1_game_fixture original_nbg1_game_contract)
+    add_dependencies(virtuasaturn-headless original_nbg1_game_fixture)
+
     # Phase 53 address-error oracle self-check. The target depends on the fixture
     # and contract so both are built before the independent oracle runs; the
     # registered CTest below (Plan 53-03) uses the same arguments.
