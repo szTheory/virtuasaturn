@@ -1955,7 +1955,7 @@ class ContractTruthUp(unittest.TestCase):
             "zmxin1", "zmxdn1", "zmyin1", "zmydn1",
             "prina", "prinb", "prir", "n1on", "n1tpon",
             "0x2000", "0x0415", "0xefff",
-            "graphics_composition_admitted", "dual-plane", "profiles 8/9",
+            "graphics_composition_admitted", "dual-plane", "profiles 8, 9 and 10",
             "16-colour", "tie order",
             "16.77m-colour chctla encoding", "not pinned in the repo",
         )

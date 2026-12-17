@@ -124,7 +124,7 @@ scheduled remain unobserved. Nothing below depends on that behaviour.
 - The whole-word `PRINA > 7` refusal in `graphics_composition_admitted`
   (`src/core.c:1612`) is excepted only for an admitted dual-plane word on
   profile 11, where the admitted word satisfies `(word & ~0x0707U) == 0`.
-  Profiles 8/9 keep the whole-word rule. The implemented profile-11 dual-plane
+  Profiles 8, 9 and 10 keep the whole-word rule. The implemented profile-11 dual-plane
   admission requires `N1ON=1` with the CYCA0L `0x0415`/CYCA0U `0xEFFF` tuple and
   `BGON` `0x0002`/`0x0003`. The unsupported NBG1 mode and the 16.77M-colour
   display conflict are typed refusals named
