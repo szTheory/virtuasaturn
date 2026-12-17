@@ -3184,3 +3184,47 @@ addition only.
   differences, retail, firmware and disc boot, and other hosts and host loads
   are not observed. No claim is made for any of them, and the evidence above is
   non-canonical.
+
+## Phase 61 selectable demo delta
+
+Phase 61 makes profile 11 reachable from the shipped Linux x86_64 libretro core
+and ships one authored dual-plane demo. The selector gains the exact string
+`11`; the demo proves parallax and input response against a paired no-input run;
+the tarball inventory grows to eleven members at version identity `0.2.0`
+(milestone `v1.12`). The headless count stays at 71 tests because no CTest is
+added, and no bound moves.
+
+- **Selector.** The `virtuasaturn_profile` option now advertises six values —
+  `5`, `6`, `7`, `8`, `9` and `11` — with the default still `5`. The exact
+  string `11` maps to profile 11; an unset, unknown or malformed value still
+  takes profile 5. The mapping is exact-string only (never a decimal parse), so
+  `11x` and `011` keep the profile-5 route. The list is non-contiguous because
+  profile 10 stays `--frame`-only and out of the selector.
+- **Dual-plane demo.** The authored `dual-plane-demo.vsimg` renders NBG0 and
+  NBG1 together and proves two properties. Parallax: the two planes scroll at
+  independent rates from one frame to the next. Input response: D-pad Left/Right
+  changes only the NBG1 scroll. A paired no-input run records a different frame
+  digest from the input run, so the input response is measured rather than
+  inferred. The fixture records its source, build recipe and image digest, and
+  the demo proof runs in the Docker libretro smoke.
+- **Inventory and identity.** `dual-plane-demo.vsimg` is the eleventh tarball
+  member; `SHA256SUMS` covers the other ten. The version identity is `0.2.0`
+  with milestone `v1.12` across the release machinery, the `.info` and the
+  core's `library_version`. The `v0.2.0` release notes are drafted with the
+  digest placeholder left for the publish step; the publication itself is not
+  part of this phase.
+- **Revised limits.** `release/limits.txt` now reads `Profiles 5-9 and 11
+  selectable, default 5` and `Model-derived 526 * fps audio rate, silent for
+  profiles 6-11`, and both lines appear verbatim in the five gated documents.
+- **Preservation.** Profiles 1-10 keep their recorded digests. The 300 s bound
+  is unchanged, the 58 s canonical deadline is unchanged, and every per-test
+  CTest timeout is unchanged. The headless gate recorded `headless: 71 of 71
+  passed` (configure **0.27 s**, build **5.47 s**, CTest **70.69 s** of the
+  unchanged 300 s headless deadline).
+- **No new CTest.** No CTest is added, so the headless count stays at 71 tests;
+  the selector and demo proofs run inside the existing Docker libretro smoke
+  rather than a new headless test.
+- **Canonical sanitizer composition.** The canonical sanitizer composition is
+  unobserved: the non-headless `--sanitize` route needs current native
+  authority, which is not claimed, so no canonical measurement is made and no
+  bound is raised.

@@ -2089,6 +2089,35 @@ class ContractTruthUp(unittest.TestCase):
                 self.assertIn(phrase, qualification,
                               f"Phase 60 delta lost required phrase: {phrase}")
 
+    def test_phase_61_delta(self):
+        """CORE-04: the Phase 61 selectable demo delta is recorded and pinned."""
+        qualification = self._normalized("docs/qualification.md")
+        with self.subTest(document="docs/qualification.md", phrase="delta heading"):
+            self.assertIn("## phase 61 selectable demo delta", qualification,
+                          "qualification lost the Phase 61 selectable demo delta heading")
+        for phrase in (
+            "profile 11",
+            "selector",
+            "exact-string",
+            "profile 5",
+            "profile 10",
+            "dual-plane demo",
+            "parallax",
+            "input response",
+            "paired",
+            "frame digest",
+            "eleven",
+            "release notes",
+            "71 tests",
+            "the 300 s bound is unchanged",
+            "canonical sanitizer composition is unobserved",
+            "profiles 1-10 keep their recorded digests",
+            "no ctest is added",
+        ):
+            with self.subTest(document="docs/qualification.md", phrase=phrase):
+                self.assertIn(phrase, qualification,
+                              f"Phase 61 delta lost required phrase: {phrase}")
+
     def test_same_cycle_ordering_doc(self):
         qualification = self._normalized("docs/qualification.md")
         with self.subTest(section="same-cycle ordering"):
