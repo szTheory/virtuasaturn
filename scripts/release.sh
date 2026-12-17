@@ -177,6 +177,7 @@ require_inputs() {
         "$PROJECT_ROOT/third_party/libretro/LICENSE" \
         "$PROJECT_ROOT/tests/fixtures/audio-four-cell-game/demo.vsimg" \
         "$PROJECT_ROOT/tests/fixtures/command-demo/command-demo.vsimg" \
+        "$PROJECT_ROOT/tests/fixtures/dual-plane-demo/dual-plane-demo.vsimg" \
         "$PROJECT_ROOT/INSTALL.md" \
         "$PROJECT_ROOT/docs/es-de-route.md" \
         "$NOTES_SOURCE"; do
@@ -239,6 +240,8 @@ run_check() {
         "$STAGE/demo.vsimg"
     cp "$PROJECT_ROOT/tests/fixtures/command-demo/command-demo.vsimg" \
         "$STAGE/command-demo.vsimg"
+    cp "$PROJECT_ROOT/tests/fixtures/dual-plane-demo/dual-plane-demo.vsimg" \
+        "$STAGE/dual-plane-demo.vsimg"
     cp "$PROJECT_ROOT/INSTALL.md" "$STAGE/INSTALL.md"
     mkdir -p "$STAGE/docs"
     cp "$PROJECT_ROOT/docs/es-de-route.md" "$STAGE/docs/es-de-route.md"
@@ -246,7 +249,7 @@ run_check() {
         cd "$STAGE"
         sha256_files SHA256SUMS virtuasaturn_libretro.so virtuasaturn_libretro.info \
             LICENSE NOTICE LICENSE-libretro demo.vsimg command-demo.vsimg \
-            INSTALL.md docs/es-de-route.md
+            dual-plane-demo.vsimg INSTALL.md docs/es-de-route.md
     )
 
     docker run --rm \
@@ -258,8 +261,8 @@ run_check() {
         sh -c 'set -eu; cd /stage && tar --sort=name --mtime="@${SOURCE_DATE_EPOCH}" \
             --owner=0 --group=0 --numeric-owner -cf "/out/${TARBALL%.tar.gz}.tar" \
             virtuasaturn_libretro.so virtuasaturn_libretro.info LICENSE NOTICE \
-            LICENSE-libretro demo.vsimg command-demo.vsimg INSTALL.md \
-            docs/es-de-route.md SHA256SUMS \
+            LICENSE-libretro demo.vsimg command-demo.vsimg dual-plane-demo.vsimg \
+            INSTALL.md docs/es-de-route.md SHA256SUMS \
             && gzip -n -f "/out/${TARBALL%.tar.gz}.tar"'
 
     TARBALL_DIGEST=$(sha256_of "$OUT/$TARBALL")

@@ -110,7 +110,8 @@ flatpak run org.libretro.RetroArch \
 
 The `v0.1.0` preview tarball ships the `.so`, `.info`, `LICENSE`, `NOTICE`, the
 MIT `libretro.h` license, the authored `demo.vsimg`, the profile-9
-`command-demo.vsimg`, an `INSTALL.md`, the short Steam Deck acceptance route at
+`command-demo.vsimg`, the profile-11 `dual-plane-demo.vsimg`, an `INSTALL.md`,
+the short Steam Deck acceptance route at
 `docs/es-de-route.md` and `SHA256SUMS`; see the release notes in
 `docs/release-notes-v0.1.0.md`.
 

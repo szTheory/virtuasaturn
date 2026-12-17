@@ -9,7 +9,7 @@ steps for native Linux, Flatpak (Steam Deck) and ES-DE.
 
 ## Tarball contents
 
-The tarball carries ten members:
+The tarball carries eleven members:
 
 - `virtuasaturn_libretro.so` — the core
 - `virtuasaturn_libretro.info` — the RetroArch metadata file
@@ -18,6 +18,7 @@ The tarball carries ten members:
 - `LICENSE-libretro` — the vendored MIT license text for `libretro.h`
 - `demo.vsimg` — the bundled profile-5 audio demo image
 - `command-demo.vsimg` — the bundled profile-9 command demo image
+- `dual-plane-demo.vsimg` — the bundled profile-11 dual-plane demo image
 - `INSTALL.md` — this file
 - `docs/es-de-route.md` — the short Steam Deck acceptance route for the profile-9 demo
 - `SHA256SUMS` — SHA-256 digests of every other member

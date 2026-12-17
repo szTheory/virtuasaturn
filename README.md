@@ -185,7 +185,8 @@ original fixture has local execution authority.
 The first public preview is a Linux x86_64 libretro core for RetroArch (the
 Steam Deck route), released as `virtuasaturn-v0.1.0-linux-x86_64.tar.gz` with
 the `.so`, `.info`, `LICENSE`, `NOTICE`, the MIT `libretro.h` license, the
-authored `demo.vsimg` and `command-demo.vsimg`, an `INSTALL.md`, the
+authored `demo.vsimg`, `command-demo.vsimg` and `dual-plane-demo.vsimg`, an
+`INSTALL.md`, the
 `docs/es-de-route.md` acceptance route and `SHA256SUMS`. The core selects
 profiles 5-9 with the `virtuasaturn_profile` option (default 5): `demo.vsimg`
 is the profile-5 audio demo and `command-demo.vsimg` is the profile-9 command
