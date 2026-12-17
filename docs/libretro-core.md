@@ -136,7 +136,7 @@ Add a custom entry at `~/ES-DE/custom_systems/es_systems.xml`:
 
 ES-DE already searches the Flatpak Cores directory, so `.vsimg` files under
 `%ROMPATH%/virtuasaturn` launch through RetroArch with the VirtuaSaturn core.
-The short profile-9 Deck acceptance pass is
+The short profile-11 dual-plane Deck acceptance pass is
 [docs/es-de-route.md](es-de-route.md).
 
 ## Core options

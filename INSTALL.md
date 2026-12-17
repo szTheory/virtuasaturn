@@ -20,7 +20,7 @@ The tarball carries eleven members:
 - `command-demo.vsimg` — the bundled profile-9 command demo image
 - `dual-plane-demo.vsimg` — the bundled profile-11 dual-plane demo image
 - `INSTALL.md` — this file
-- `docs/es-de-route.md` — the short Steam Deck acceptance route for the profile-9 demo
+- `docs/es-de-route.md` — the short Steam Deck acceptance route for the profile-11 dual-plane demo
 - `SHA256SUMS` — SHA-256 digests of every other member
 
 ## Verify the download
@@ -125,7 +125,7 @@ definition. Add a custom entry at
 
 ES-DE already searches the Flatpak Cores directory, so the `.vsimg` files in
 `%ROMPATH%/virtuasaturn` launch through RetroArch with the VirtuaSaturn core.
-For the scripted profile-9 Deck acceptance pass, follow
+For the scripted profile-11 dual-plane Deck acceptance pass, follow
 [docs/es-de-route.md](docs/es-de-route.md).
 
 ## Honest limits
