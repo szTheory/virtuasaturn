@@ -279,9 +279,10 @@ The mechanism behind each:
   option, and profile 10 stays `--frame`-only and out of the selector.
 - No SRAM or backup memory. One digital pad on port 0. No analog, multitap,
   keyboard, mouse or light gun. NTSC only; PAL is not supported.
-- The authored demo observes only Left, Right, Start and A. The other nine pad
-  bits are declared and mapped, but the demo does not read them, so they are
-  not guest-observable in the shipped fixture.
+- The profile-5 `demo.vsimg` observes Left, Right, Start and A; the profile-9
+  `command-demo.vsimg` and profile-11 `dual-plane-demo.vsimg` observe only
+  Left and Right. The other pad bits are declared and mapped, but no shipped
+  demo reads them, so they are not guest-observable in the shipped fixtures.
 - A guest that waits for an interrupt with no playing audio slot stops a run's
   advance early instead of consuming the full 269,312-tick budget; the
   frontend's clock still advances one frame and the remainder is not carried.

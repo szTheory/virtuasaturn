@@ -93,8 +93,10 @@ your own core path and the `demo.vsimg` that shipped in the tarball.
 
 ## Controls
 
-The bundled demo moves with **Left**/**Right**, collects with the button
-RetroArch labels **A**, and restarts with **Start**.
+The profile-5 audio `demo.vsimg` moves with **Left**/**Right**, collects with
+the button RetroArch labels **A**, and restarts with **Start**. The profile-9
+`command-demo.vsimg` and profile-11 `dual-plane-demo.vsimg` respond only to
+**Left**/**Right**.
 
 Saturn **A** is libretro button id 0, which the RetroPad calls **B**. The core
 publishes input descriptors that relabel it, so RetroArch's own UI shows **A**
