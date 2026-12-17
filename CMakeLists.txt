@@ -1171,8 +1171,9 @@ if(BUILD_TESTING)
     # contract links the library sources, so the harness copies the contract,
     # the six sources, the private headers and include/ into a scratch tree,
     # applies one literal per named NBG1 rule, and requires the owning TAP case
-    # to fail. TIMEOUT 90 s is a new test bound above three times the measured
-    # slowest full ladder (sanitized 25.35 s); no existing bound changes.
+    # to fail. TIMEOUT 80 s is a new test bound: three times the measured
+    # slowest full ladder (sanitized 25.35 s), rounded up; no existing bound
+    # changes.
     set(VS_NBG1_MUTANT_SANITIZER_ARGUMENT "")
     if(VS_ENABLE_SANITIZERS)
         set(VS_NBG1_MUTANT_SANITIZER_ARGUMENT --sanitize)
@@ -1182,7 +1183,7 @@ if(BUILD_TESTING)
         --work-dir ${CMAKE_CURRENT_BINARY_DIR}
         --compiler /usr/bin/cc
         ${VS_NBG1_MUTANT_SANITIZER_ARGUMENT})
-    set_tests_properties(nbg1_mutant_contract PROPERTIES TIMEOUT 90
+    set_tests_properties(nbg1_mutant_contract PROPERTIES TIMEOUT 80
         RESOURCE_LOCK vs_build_tree)
 
     # Copy-tree tile mutation harness (QUAL-02, Phase 31): tile_plane_contract.c links the library

@@ -3138,16 +3138,24 @@ addition only.
   terminal-fault behavior. The 300 s bound is unchanged, the 58 s canonical
   deadline is unchanged, and every pre-existing per-test CTest timeout is
   unchanged.
-- **Headless gate.** `./scripts/check.sh --headless` passed headless: 71 of 71
-  passed (configure **0.49 s**, build **2.32 s**, CTest **155.38 s** of the
-  unchanged 300 s headless deadline). The three new tests are the guest
-  contract, the oracle self-check and the mutant ladder, all added by
-  addition.
-- **Sanitize measurement.** The headless sanitize run is measured against the
-  unchanged 300 s bound and recorded below.
-- **Ladder bound.** The new `nbg1_mutant_contract` timeout is 90 s, above
+- **Headless gate.** `./scripts/check.sh --headless` recorded
+  `headless: 71 of 71 passed` (configure **0.70 s**, build **2.72 s**, CTest
+  **149.62 s** of the unchanged 300 s headless deadline). The three new tests
+  are the guest contract, the oracle self-check and the mutant ladder, all
+  added by addition.
+- **Sanitize measurement.** The headless sanitize selection completed 70 of 71
+  tests in **300.94 s**, just over the unchanged 300 s bound on a host under
+  heavy external load (load average about 28). The check gate itself stopped
+  the selection at **293.91 s** of its 300 s overall deadline
+  (`ctest_collection`), so the over-bound run is a measured breach. The one
+  failure is the recorded `original_graphics_game_contract` `child_timeout`
+  de-scope, which passes in the non-sanitize selection; no new failure
+  occurred. The 300 s bound is unchanged; the over-bound sanitize selection is
+  a measured de-scope, not a bound raise.
+- **Ladder bound.** The new `nbg1_mutant_contract` timeout is 80 s,
   three times the measured slowest full ladder (plain 17.48 s, sanitized
-  25.35 s), as a new per-test bound; no existing per-test timeout is raised.
+  25.35 s) rounded up, as a new per-test bound; no existing per-test timeout
+  is raised.
 - **Canonical sanitizer composition.** The canonical sanitizer composition is
   unobserved: the non-headless `--sanitize` route needs current native
   authority, which is not claimed, so no canonical measurement is made and no
