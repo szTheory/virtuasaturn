@@ -142,3 +142,75 @@ ACTIVE_SOURCE = b""
 ACTIVE_LINKER = b""
 ACTIVE_OUTPUT = ROOT
 ACTIVE_VERSIONS: dict[str, str] = {}
+
+
+class DualPlaneDemoAdmissionSelfTests(unittest.TestCase):
+    def _reject(self, mutated: dict[str, object]) -> None:
+        with self.assertRaises(AdmissionError):
+            validate_dual_plane_demo_manifest(mutated, ACTIVE_SOURCE, ACTIVE_LINKER)
+
+    def test_rejects_changed_source_identity(self) -> None:
+        with self.assertRaises(AdmissionError):
+            validate_dual_plane_demo_manifest(ACTIVE_MANIFEST, ACTIVE_SOURCE + b"\n", ACTIVE_LINKER)
+
+    def test_rejects_changed_linker_identity(self) -> None:
+        with self.assertRaises(AdmissionError):
+            validate_dual_plane_demo_manifest(ACTIVE_MANIFEST, ACTIVE_SOURCE, ACTIVE_LINKER + b"\n")
+
+    def test_rejects_changed_memory_contract(self) -> None:
+        mutated = json.loads(json.dumps(ACTIVE_MANIFEST))
+        mutated["memory_contract"]["semantic_record"] = "0x06020500"
+        self._reject(mutated)
+
+    def test_rejects_changed_stack_range(self) -> None:
+        mutated = json.loads(json.dumps(ACTIVE_MANIFEST))
+        mutated["memory_contract"]["stack_range"] = ["0x060f0000", "0x060f8000"]
+        self._reject(mutated)
+
+    def test_rejects_changed_recipe(self) -> None:
+        mutated = json.loads(json.dumps(ACTIVE_MANIFEST))
+        mutated["recipe"]["assembler"][1] = "--little"
+        self._reject(mutated)
+
+    def test_rejects_changed_run_counts(self) -> None:
+        mutated = json.loads(json.dumps(ACTIVE_MANIFEST))
+        mutated["observed_measurements"]["paired_runs"] = PAIRED_RUNS + 1
+        self._reject(mutated)
+
+    def test_rejects_changed_demo_layout(self) -> None:
+        mutated = json.loads(json.dumps(ACTIVE_MANIFEST))
+        mutated["demo_layout"]["nbg0_sample"]["x"] = 201
+        self._reject(mutated)
+
+    def test_rejects_changed_product_identity(self) -> None:
+        mutated = json.loads(json.dumps(ACTIVE_MANIFEST))
+        mutated["memory_contract"]["image_identity"]["program_bin_sha256"] = "0" * 64
+        with self.assertRaises(AdmissionError):
+            verify_dual_plane_demo_product(ACTIVE_OUTPUT, mutated, ACTIVE_VERSIONS)
+
+
+def run_dual_plane_demo_self_tests(manifest: dict[str, object], source: bytes, linker: bytes,
+                                   output: Path, versions: dict[str, str],
+                                   observations: dict[str, object]) -> list[str]:
+    ACTIVE_MANIFEST.clear()
+    ACTIVE_MANIFEST.update(manifest)
+    global ACTIVE_SOURCE, ACTIVE_LINKER, ACTIVE_OUTPUT, ACTIVE_VERSIONS
+    ACTIVE_SOURCE = source
+    ACTIVE_LINKER = linker
+    ACTIVE_OUTPUT = output
+    ACTIVE_VERSIONS = versions
+    stream = io.StringIO()
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(DualPlaneDemoAdmissionSelfTests)
+    result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
+    if not result.wasSuccessful():
+        raise AdmissionError("dual_plane_demo_admission_self_test_failed:" + stream.getvalue())
+    return [
+        "test_rejects_changed_source_identity",
+        "test_rejects_changed_linker_identity",
+        "test_rejects_changed_memory_contract",
+        "test_rejects_changed_stack_range",
+        "test_rejects_changed_recipe",
+        "test_rejects_changed_run_counts",
+        "test_rejects_changed_demo_layout",
+        "test_rejects_changed_product_identity",
+    ]
