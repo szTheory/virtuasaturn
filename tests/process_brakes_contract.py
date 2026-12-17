@@ -80,6 +80,14 @@ def check_phase_evidence():
 
 
 def main():
+    # The planning repository is a nested private checkout that the public repo
+    # does not track (see docs/planning-repo.md). A public clone without it has
+    # no planning process to brake, so the contract skips rather than failing on
+    # a missing file. CI does not run this test; this keeps a fresh public clone
+    # testable without the private planning tree.
+    if not (ROOT / ".planning").is_dir():
+        print("SKIP process brakes contract: no .planning/ planning repository in this checkout")
+        return 0
     state = (ROOT / ".planning" / "STATE.md").read_text()
     check(len(state.splitlines()) < 80, "STATE is under 80 lines")
     check("milestones/state-archive-2026-12.md" in state, "STATE links the archived history")

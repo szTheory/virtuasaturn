@@ -196,6 +196,16 @@ def native_load_refused(system,load,cpu_count):
     """The macOS --native mode refuses to configure under a known load above the CPU count (D-08)."""
     return system=="Darwin" and load is not None and load[0]>cpu_count
 
+def sanitize_load_refused(headless,sanitize,load,cpu_count):
+    """The headless sanitize selection refuses under a known load above the CPU count.
+
+    The sanitized selection compiles and runs the whole suite with ASan/UBSan, so under sustained
+    external load its wall clock can exceed the unchanged 300 s headless deadline for reasons
+    unrelated to the code (observed twice at load ~28 and ~42 while the plain headless gate passed).
+    Refusing here keeps a load-driven run from reading as a code regression, without raising a bound.
+    """
+    return headless and sanitize and load is not None and load[0]>cpu_count
+
 def check_selection_sets(required,headless,native):
     """The two sets never merge silently: nonempty headless, disjoint, together exactly the required set."""
     headless=list(headless);native=list(native);required=set(required)
@@ -320,6 +330,11 @@ def main():
         return 2
     if args.native and native_load_refused(system,load_average(),cpu_count):
         print("native_load_refused: the 1-minute load average exceeds the CPU count; run --headless or retry when idle",
+              file=sys.stderr)
+        return 2
+    if sanitize_load_refused(args.headless,args.sanitize,load_average(),cpu_count):
+        print("sanitize_load_refused: the 1-minute load average exceeds the CPU count; rerun when idle "
+              "(the 300 s bound is unchanged)",
               file=sys.stderr)
         return 2
     # No child inherits a sanitizer option variable, in any mode (D-09, T-19-13). After mode selection and the
