@@ -3157,6 +3157,12 @@ addition only.
   per-test bound. The loaded-host sanitized ladder measured 46.52 s, which still
   fits under the 80 s bound; the 80 s value is not three times that loaded
   measurement. No existing per-test timeout is raised.
+- **Headless-only ladder residual.** `nbg1_mutant_contract` requires
+  `VS_ENABLE_APPKIT=OFF` and `VS_ENABLE_NATIVE_TESTS=OFF`, so it cannot run in
+  the canonical AppKit selection. It is in `REQUIRED`, so the canonical
+  selection requires a harness it cannot run; this extends the accepted
+  headless-only harness residual recorded at Phase 37, where a harness that is
+  in `REQUIRED` is not runnable in the canonical composition.
 - **Canonical sanitizer composition.** The canonical sanitizer composition is
   unobserved: the non-headless `--sanitize` route needs current native
   authority, which is not claimed, so no canonical measurement is made and no
