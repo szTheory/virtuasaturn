@@ -205,6 +205,15 @@ run_check() {
     # regression in the parser, the debt rule or the verifier blocks early.
     python3 -I "$GATE_SCRIPT" --self-test
     python3 -I "$PROJECT_ROOT/scripts/verify_release.py" --self-test
+    # WR-03: the dual-plane demo's eight admission controls and its two-build
+    # reproducibility run only through the builder's self-test, and no CTest
+    # invokes it. Run it on the host before Docker so manifest recipe, layout,
+    # run-count or toolchain drift blocks early. Output stays under the
+    # gitignored build/, so the clean-tree gate is unaffected.
+    python3 -I "$PROJECT_ROOT/scripts/build_sh2_tracer.py" \
+        --fixture dual-plane-demo \
+        --output-dir "$PROJECT_ROOT/build/dual-plane-demo" \
+        --verify --self-test
 
     printf '%s\n' "release: building the pinned linux/amd64 core"
     docker buildx build --platform linux/amd64 --load \
