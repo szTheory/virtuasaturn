@@ -3091,3 +3091,70 @@ bound is raised.
   differences, retail, firmware and disc boot, and other hosts and host loads
   are not observed. No claim is made for any of them, and the evidence above is
   non-canonical.
+
+## Phase 60 NBG1 proof delta
+
+Phase 60 proves the NBG1 render independently of the renderer: an original
+dual-plane guest drives both planes through the public C contract, an
+independent oracle recomputes every frame from its own arithmetic, and a
+twelve-mutant ladder kills each named rule. Marked per-plane frames and a
+`--frame --profile 11` PPM inversion are recorded with digests. Profiles 1-10
+keep their recorded digests, and the headless count moves to 71 tests by
+addition only.
+
+- **Guest.** The original dual-plane guest composes seven frames through the
+  public C contract — map base 1 and 3, independent NBG1 scroll 0 and 8, the
+  equal-priority tie, `N1ON` off and the `PRINA` field split — and reaches the
+  pinned terminal frame `priority_nbg1`. The fixture assembles reproducibly,
+  records its provenance and carries seven negative admission controls.
+- **Independent oracle.** The independent oracle recomputes every frame byte
+  from its own PNT/CRAM arithmetic, shares no code with the emulator and
+  cross-checks all seven guest captures byte for byte. Its mutating self-check
+  rejects seven named rule flips plus a stale committed literal, so both the
+  oracle arithmetic and its committed vectors can fail.
+- **Mutant ladder.** The copy-tree ladder applies 12 named mutants — map unit,
+  PNT base, scroll source, scroll y word, both `PRINA` field shifts, the `N1ON`
+  enable, both tie comparisons, the `PRINA` exception scope and the two typed
+  refusals — behind a shared compile-failure control and a passing unpatched
+  baseline. Each mutant compiles and fails its owning TAP case; a survivor or a
+  compile failure is a hard failure.
+- **Marked per-plane frames.** The oracle records the final scene's marked
+  NBG0 and NBG1 digests, `d34e04588e119e645f1dc53784322f7a7365fdad80244f1a11c45bcff39bfb77`
+  and `03bff53323c891c96c38cb39daaba92531ed2d98fbe5d4373b289f1aa884d4b7`. The
+  marked bit-15 frame makes an opaque black CRAM entry distinguishable from a
+  transparent dot.
+- **PPM inversion.** `--frame --profile 11` presents the first published
+  `map_base_1` frame, and inverting the bit-replication PPM recovers an RGB555
+  frame whose SHA-256 equals the oracle's composed `map_base_1` digest
+  `3046a3342ddf07ccc40d37a85e3b9196c30fad880fafe503c8726319f0743b8a`. The
+  profile-11 PPM SHA-256 is
+  `00336c47d0df68e258ba5993335b22137ac688cf8874fb8a291c80f85a374476`.
+- **Final frame.** The seven composed frame digests end at `priority_nbg1`
+  `2d38cac0e94516076de252e3abfa98bb6bfd0123c63f7cd029ebcf1a69cd15ac`.
+- **Preservation.** Profiles 1-10 keep their recorded digests and
+  terminal-fault behavior: the profiles 1-7 preservation digest stays
+  `0x13d34bad`, profile 8 keeps its literal frames and whole-word `PRINA`
+  refusal, profile 10 keeps its recorded PPM, and profiles 1-9 keep their
+  terminal-fault behavior. The 300 s bound is unchanged, the 58 s canonical
+  deadline is unchanged, and every pre-existing per-test CTest timeout is
+  unchanged.
+- **Headless gate.** `./scripts/check.sh --headless` passed headless: 71 of 71
+  passed (configure **0.49 s**, build **2.32 s**, CTest **155.38 s** of the
+  unchanged 300 s headless deadline). The three new tests are the guest
+  contract, the oracle self-check and the mutant ladder, all added by
+  addition.
+- **Sanitize measurement.** The headless sanitize run is measured against the
+  unchanged 300 s bound and recorded below.
+- **Ladder bound.** The new `nbg1_mutant_contract` timeout is 90 s, above
+  three times the measured slowest full ladder (plain 17.48 s, sanitized
+  25.35 s), as a new per-test bound; no existing per-test timeout is raised.
+- **Canonical sanitizer composition.** The canonical sanitizer composition is
+  unobserved: the non-headless `--sanitize` route needs current native
+  authority, which is not claimed, so no canonical measurement is made and no
+  bound is raised. No headroom is claimed or inferred from the headless
+  sanitize number, and no cap, guard or deadline is raised.
+- **Unobserved boundary.** Native/AppKit behavior, Saturn hardware timing and
+  the behaviour of the `0x0415`/`0xEFFF` cycle tuple, SH7095 versus SH7604
+  differences, retail, firmware and disc boot, and other hosts and host loads
+  are not observed. No claim is made for any of them, and the evidence above is
+  non-canonical.

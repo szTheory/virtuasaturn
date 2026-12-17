@@ -1141,6 +1141,50 @@ if(BUILD_TESTING)
     set_tests_properties(address_error_mutant_contract PROPERTIES TIMEOUT 65
         RESOURCE_LOCK vs_build_tree)
 
+    # Registered original profile-11 dual-plane NBG1 guest proof (Plan 60-05):
+    # the bounded public runner validates the admission, the seven composed
+    # frames, the per-scene literals and the negative controls. TIMEOUT 30
+    # matches the Phase 53 address-error guest proof.
+    add_test(NAME original_nbg1_game_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/original_nbg1_game_runner.py"
+        --runner $<TARGET_FILE:original_nbg1_game_contract>
+        --fixture "${ORIGINAL_NBG1_GAME_FIXTURE_DIR}/program.bin"
+        --manifest "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-nbg1-game/manifest.json"
+        --admission "${ORIGINAL_NBG1_GAME_FIXTURE_DIR}/build-evidence.json"
+        --capture-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/original-nbg1-game")
+    set_tests_properties(original_nbg1_game_contract PROPERTIES TIMEOUT 30)
+
+    # Registered NBG1 independent-oracle self-check (Plan 60-05): the oracle
+    # recomputes every frame from its own arithmetic, cross-checks all seven
+    # guest captures, and rejects seven rule mutations plus a stale vector.
+    # TIMEOUT 30 matches the Phase 53 address-error oracle.
+    add_test(NAME nbg1_oracle_self_check COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/nbg1_oracle_self_check.py"
+        --oracle "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-nbg1-game/oracle.py"
+        --vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-nbg1-game/expected-vectors.json"
+        --runner $<TARGET_FILE:original_nbg1_game_contract>
+        --fixture "${ORIGINAL_NBG1_GAME_FIXTURE_DIR}/program.bin"
+        --capture-dir "${CMAKE_CURRENT_BINARY_DIR}/evidence/original-nbg1-game-oracle")
+    set_tests_properties(nbg1_oracle_self_check PROPERTIES TIMEOUT 30)
+
+    # Registered NBG1 copy-tree mutation harness (Plan 60-05): the sprite profile
+    # contract links the library sources, so the harness copies the contract,
+    # the six sources, the private headers and include/ into a scratch tree,
+    # applies one literal per named NBG1 rule, and requires the owning TAP case
+    # to fail. TIMEOUT 90 s is a new test bound above three times the measured
+    # slowest full ladder (sanitized 25.35 s); no existing bound changes.
+    set(VS_NBG1_MUTANT_SANITIZER_ARGUMENT "")
+    if(VS_ENABLE_SANITIZERS)
+        set(VS_NBG1_MUTANT_SANITIZER_ARGUMENT --sanitize)
+    endif()
+    add_test(NAME nbg1_mutant_contract COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/nbg1_mutant_contract.py"
+        --work-dir ${CMAKE_CURRENT_BINARY_DIR}
+        --compiler /usr/bin/cc
+        ${VS_NBG1_MUTANT_SANITIZER_ARGUMENT})
+    set_tests_properties(nbg1_mutant_contract PROPERTIES TIMEOUT 90
+        RESOURCE_LOCK vs_build_tree)
+
     # Copy-tree tile mutation harness (QUAL-02, Phase 31): tile_plane_contract.c links the library
     # sources, so the harness copies the contract and the six sources into a scratch tree, patches the
     # copy, and requires the owning TAP case to fail. TIMEOUT 90 s is a new test bound finalized from the

@@ -46,6 +46,7 @@ REQUIRED.update({"profile6_contract","cpu_classification_sweep","sh2_decode_orac
           "launch_guard_self_test","process_brakes_contract","headless_frame_artifact",
           "address_error_guest_proof","address_error_oracle_self_check",
           "address_error_mutant_contract"})
+REQUIRED.update({"original_nbg1_game_contract","nbg1_oracle_self_check","nbg1_mutant_contract"})
 APPKIT_TESTS=frozenset(("appkit_background_smoke","appkit_audio_smoke"))
 if platform.system()=="Darwin":
     REQUIRED.update(APPKIT_TESTS)
@@ -81,7 +82,8 @@ HEADLESS={"headless_interaction_record","lifecycle_headless","headless_diagnosti
     "core_determinism_lint","fault_history_contract","launch_guard_self_test",
     "process_brakes_contract","headless_frame_artifact",
     "address_error_guest_proof","address_error_oracle_self_check",
-    "address_error_mutant_contract"}
+    "address_error_mutant_contract",
+    "original_nbg1_game_contract","nbg1_oracle_self_check","nbg1_mutant_contract"}
 # Overall bounds in seconds. The canonical bound is unchanged; the headless bound is new and sits under
 # the 600 s GSD gate (D-18). Per-test CTest timeouts are unchanged.
 CANONICAL_DEADLINE=58

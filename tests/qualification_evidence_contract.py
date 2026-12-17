@@ -51,7 +51,7 @@ LOCK_GROUPS={
         "profile6_interrupt_guest","profile6_mutant_contract","tile_mutant_contract",
         "indexed_mutant_contract","command_mutant_contract",
         "determinism_replay","headless_frame_artifact","address_error_mutant_contract",
-        "original_graphics_game_contract")),
+        "nbg1_mutant_contract","original_graphics_game_contract")),
     "vs_sh2_tracer":frozenset(("direct_load_assembled","sh2_tracer_fixture_contract","headless_tracer_record")),
     "vs_appkit_process":frozenset(("installed_consumer","appkit_audio_smoke")),
 }
@@ -873,7 +873,7 @@ class HeadlessGate(unittest.TestCase):
         return str(caught.exception)
 
     def test_invariants_on_the_real_sets(self):
-        self.assertEqual(len(HEADLESS),68)
+        self.assertEqual(len(HEADLESS),71)
         self.assertTrue({"sanitizer_halt_contract","appkit_audio_runner_self_test","profile6_runner_contract",
                          "profile6_guest_proof","scu_raster_contract","profile6_interrupt_guest",
                          "profile6_mutant_contract","command_profile_contract",
@@ -1831,7 +1831,8 @@ class ContractTruthUp(unittest.TestCase):
     def test_contract_truth_up(self):
         readme = self._normalized("README.md")
         with self.subTest(document="README.md"):
-            self.assertIn("68 tests", readme, "README no longer names the 68-test headless gate")
+            self.assertIn("71 tests", readme, "README no longer names the 71-test headless gate")
+            self.assertNotIn("68 tests", readme, "README still names the stale 68-test count")
             self.assertNotIn("57 tests", readme, "README still names the stale 57-test count")
 
         qualification = self._normalized("docs/qualification.md")
