@@ -3144,15 +3144,21 @@ addition only.
   **149.62 s** of the unchanged 300 s headless deadline). The three new tests
   are the guest contract, the oracle self-check and the mutant ladder, all
   added by addition.
-- **Sanitize measurement.** The headless sanitize selection completed 70 of 71
-  tests in **300.94 s**, just over the unchanged 300 s bound on a host under
-  heavy external load (load average about 28). The check gate itself stopped
-  the selection at **293.91 s** of its 300 s overall deadline
-  (`ctest_collection`), so the over-bound run is a measured breach. The one
-  failure is the recorded `original_graphics_game_contract` `child_timeout`
-  de-scope, which passes in the non-sanitize selection; no new failure
-  occurred. The 300 s bound is unchanged; the over-bound sanitize selection is
-  a measured de-scope, not a bound raise.
+- **Sanitize measurement.** The headless sanitize selection was measured twice
+  under sustained external host load, and both runs breached the unchanged
+  300 s bound. The first completed 70 of 71 tests in **300.94 s** (load average
+  about 28) and the check gate stopped it at **293.91 s** of its 300 s overall
+  deadline (`ctest_collection`); a second run after the review fixes was killed
+  at **295.44 s** (load average about 42). The non-sanitize headless selection
+  still completed 71 of 71 in both cases. The one recorded failure is the
+  `original_graphics_game_contract` `child_timeout` de-scope, which passes in
+  the non-sanitize selection; no new failure occurred. The Phase 58 unloaded
+  baseline (127.57 s at 68 tests) plus the measured new-test cost (about 46 s
+  sanitized) infers an unloaded selection near 173 s, well under the bound, but
+  that figure is an inference and is not claimed as a measurement. The 300 s
+  bound is unchanged; the over-bound sanitize selection is a host-load residual
+  and a measured de-scope, not a bound raise, and the plain headless gate
+  (71 of 71) is the phase's passing gate.
 - **Ladder bound.** The new `nbg1_mutant_contract` timeout is 80 s, three times
   the unloaded sanitized ladder (25.35 s; plain 17.48 s) rounded up, as a new
   per-test bound. The loaded-host sanitized ladder measured 46.52 s, which still
