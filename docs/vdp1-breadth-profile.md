@@ -207,6 +207,13 @@ derived from the labelled facts above.
 - The 4,096-word fetched cap remains the sole command-list bound.
 - An 8-bit framebuffer is a contract note only; `TVMR` is pinned `0000`.
 - A non-zero CC in colour-bank mode is a typed refusal, not a silent mask.
+- The source stride is one 16-bit word per dot: the dot is the low 8 bits,
+  bits 15-13 carry PR/CC per SPCTL type, and bits 10-8 are ignored.
+- The composed surface word carries the source PR/CC in bits 15-13; a non-zero
+  CC is a typed refusal.
+- `CMDCOLR` bits 7-0 are refused, including bits 7-4 that the manual's "lower 4
+  bits" wording does not cover; the `[S]` `1230H` example is refused by this
+  rule and `1200H` reproduces `12CDH`.
 
 ## Profile-12 identity boundary
 
