@@ -1877,14 +1877,18 @@ class ContractTruthUp(unittest.TestCase):
                  "profiles 6-10", "profiles 7-10", "profiles 4-10",
                  "profiles 3-10", "profiles 2-10",
                  "profile-3 through profile-10 frame",
-                 "profiles 4-10 increment")
+                 "profiles 4-10 increment",
+                 "profiles 6-11", "profiles 7-11", "profiles 4-11",
+                 "profiles 3-11", "profiles 2-11",
+                 "profile-3 through profile-11 frame",
+                 "profiles 4-11 increment", "profile 8 only")
         for phrase in stale:
             with self.subTest(header="stale", phrase=phrase):
                 self.assertNotIn(phrase, header, f"stale header phrase returned: {phrase}")
-        corrected = ("profiles 6-11", "profiles 7-11", "profiles 4-11",
-                     "profiles 3-11", "profiles 2-11",
-                     "profile-3 through profile-11 frame",
-                     "profiles 4-11 increment", "profile 8 only")
+        corrected = ("profiles 6-12", "profiles 7-12", "profiles 4-12",
+                     "profiles 3-12", "profiles 2-12",
+                     "profile-3 through profile-12 frame",
+                     "profiles 4-12 increment")
         for phrase in corrected:
             with self.subTest(header="corrected", phrase=phrase):
                 self.assertIn(phrase, header, f"corrected header phrase missing: {phrase}")
