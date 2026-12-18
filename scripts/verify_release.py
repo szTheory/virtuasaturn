@@ -64,9 +64,14 @@ def info_display_version(docs_root):
 
 
 def documents(version):
-    """The five documents gated against `release/limits.txt`."""
+    """The documents gated against `release/limits.txt`.
+
+    The hand-named release-notes file is no longer required: release-please
+    owns `CHANGELOG.md` and the release body, so the honest-limits phrases are
+    gated in the four shipped documents that a user actually reads. `version`
+    is kept for callers and future use.
+    """
     return (
-        "docs/release-notes-v%s.md" % version,
         "README.md",
         "INSTALL.md",
         "virtuasaturn_libretro.info",
@@ -551,8 +556,9 @@ def self_test():
         expect_failure("readme_version_mismatch", check_version, contents,
                        "0.1.0", root)
         readme.write_text(original_readme, encoding="utf-8")
-        expect_failure("document_missing:docs/release-notes-v0.2.0.md",
-                       check_docs, root, "0.2.0")
+        readme.unlink()
+        expect_failure("document_missing:README.md", check_docs, root, "0.2.0")
+        readme.write_text(original_readme, encoding="utf-8")
 
         stale = dict(members)
         stale["virtuasaturn_libretro.info"] = b'display_version = "0.0.9"\n'

@@ -40,17 +40,24 @@ NOTES_SOURCE="$PROJECT_ROOT/docs/release-notes-v${VERSION}.md"
 
 MODE=
 DRY_RUN=false
+CI_MODE=false
 for argument in "$@"; do
     case "$argument" in
         --check|--publish)
             if [ -n "$MODE" ]; then
-                printf '%s\n' "usage: $0 --check|--publish [--dry-run]" >&2
+                printf '%s\n' "usage: $0 --check|--publish [--dry-run] [--ci]" >&2
                 exit 2
             fi
             MODE=$argument
             ;;
         --dry-run)
             DRY_RUN=true
+            ;;
+        --ci)
+            # CI has Docker but not the local test-only sh-elf toolchain, so the
+            # builder self-test is skipped; the committed .vsimg is already
+            # digest-pinned by CMake at configure time.
+            CI_MODE=true
             ;;
         *)
             printf '%s\n' "usage: $0 --check|--publish [--dry-run]" >&2
@@ -179,8 +186,7 @@ require_inputs() {
         "$PROJECT_ROOT/tests/fixtures/command-demo/command-demo.vsimg" \
         "$PROJECT_ROOT/tests/fixtures/dual-plane-demo/dual-plane-demo.vsimg" \
         "$PROJECT_ROOT/INSTALL.md" \
-        "$PROJECT_ROOT/docs/es-de-route.md" \
-        "$NOTES_SOURCE"; do
+        "$PROJECT_ROOT/docs/es-de-route.md"; do
         [ -f "$input" ] || fail "release input missing: $input"
     done
 }
@@ -210,10 +216,12 @@ run_check() {
     # invokes it. Run it on the host before Docker so manifest recipe, layout,
     # run-count or toolchain drift blocks early. Output stays under the
     # gitignored build/, so the clean-tree gate is unaffected.
-    python3 -I "$PROJECT_ROOT/scripts/build_sh2_tracer.py" \
-        --fixture dual-plane-demo \
-        --output-dir "$PROJECT_ROOT/build/dual-plane-demo" \
-        --verify --self-test
+    if [ "$CI_MODE" != "true" ]; then
+        python3 -I "$PROJECT_ROOT/scripts/build_sh2_tracer.py" \
+            --fixture dual-plane-demo \
+            --output-dir "$PROJECT_ROOT/build/dual-plane-demo" \
+            --verify --self-test
+    fi
 
     printf '%s\n' "release: building the pinned linux/amd64 core"
     docker buildx build --platform linux/amd64 --load \
@@ -277,9 +285,13 @@ run_check() {
     TARBALL_DIGEST=$(sha256_of "$OUT/$TARBALL")
     printf '%s  %s\n' "$TARBALL_DIGEST" "$TARBALL" > "$OUT/$TARBALL.sha256"
 
-    [ -f "$NOTES_SOURCE" ] || fail "release notes source missing: $NOTES_SOURCE"
-    sed "s/{{TARBALL_SHA256}}/$TARBALL_DIGEST/g" "$NOTES_SOURCE" \
-        > "$OUT/RELEASE-NOTES-v${VERSION}.md"
+    # The release body is release-please's CHANGELOG in the automated flow; a
+    # hand-named notes source is optional and, when present, is also written as
+    # a release asset.
+    if [ -f "$NOTES_SOURCE" ]; then
+        sed "s/{{TARBALL_SHA256}}/$TARBALL_DIGEST/g" "$NOTES_SOURCE" \
+            > "$OUT/RELEASE-NOTES-v${VERSION}.md"
+    fi
 
     # The verifier asserts the real `cmake --install` tree copied from the image
     # at the exact two libretro paths; a drifted CMake destination fails here.

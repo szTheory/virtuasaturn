@@ -1,0 +1,23 @@
+name: pr-title
+
+# Conventional Commit PR titles drive release-please's version selection
+# (feat -> minor pre-1.0, fix/perf -> patch, breaking -> minor pre-1.0; docs/
+# chore/ci do not open a release PR). A non-conforming title fails this check.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  conventional:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require a Conventional Commit title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          printf '%s\n' "$TITLE" | grep -Eq '^(feat|fix|perf|refactor|docs|test|build|ci|chore|revert)(\([^)]+\))?!?: .+' \
+            || { echo "::error::PR title must be a Conventional Commit, e.g. 'feat(61): add profile 11 to the selector'"; exit 1; }

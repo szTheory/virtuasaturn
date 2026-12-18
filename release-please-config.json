@@ -1,0 +1,24 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/v17.6.0/schemas/config.json",
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "bump-minor-pre-major": true,
+      "bump-patch-for-minor-pre-major": true,
+      "draft": true,
+      "force-tag-creation": true,
+      "include-v-in-tag": true,
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        { "type": "generic", "path": "scripts/release.sh" },
+        { "type": "generic", "path": "scripts/release_gate.py" },
+        { "type": "generic", "path": "virtuasaturn_libretro.info" },
+        { "type": "generic", "path": "src/libretro.c" },
+        { "type": "generic", "path": "tests/libretro_smoke.c" },
+        { "type": "generic", "path": "README.md" },
+        { "type": "generic", "path": "INSTALL.md" },
+        { "type": "generic", "path": "docs/libretro-core.md" }
+      ]
+    }
+  }
+}
