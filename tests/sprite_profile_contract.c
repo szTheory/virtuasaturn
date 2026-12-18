@@ -754,6 +754,100 @@ static int check_breadth_offset(void)
     return 1;
 }
 
+/* The 8-bit opacity test: dot 0x00 is transparent and dot 0x10 is opaque. The
+ * inherited 4-bit test would have made 0x10 transparent, so the non-zero pixel
+ * assertion catches a mutant that keeps the 4-bit mask. */
+static int check_breadth_transparency(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    uint16_t raw = 0;
+    const breadth_scene scene = {
+        .cmdcolr = 0x1200, .cmdmod = 0x0020, .sprite_offset = 0,
+        .source_words = {0x0000, 0x0010, 0x0000, 0x0000,
+                         0x0000, 0x0000, 0x0000, 0x0000},
+        .source_count = 8,
+        .cram_index = {0x210}, .cram_value = {0x7C1F}, .cram_count = 1
+    };
+
+    CHECK(run_breadth_scene(&scene, &raw, pixels, &info, NULL));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x0000)); /* dot 0x00 transparent */
+    CHECK(frame_word(pixels, 1U, 0U, 0x7C1F)); /* dot 0x10 opaque -> CRAM[0x210] */
+    CHECK(!frame_word(pixels, 1U, 0U, 0x0000)); /* 4-bit-mask mutant would be 0 */
+    return 1;
+}
+
+/* The 8-bit end code: under ECD=0 the first 0xFF is undrawn and the second ends
+ * the row, so {1,F,2,F,3,...} draws pixels 0 and 2 and leaves 1 and 3-7 empty.
+ * Under ECD=1 a 0xFF at pixel 1 draws CRAM[bank|0xFF]. */
+static int check_breadth_end_code(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    uint16_t raw = 0;
+
+    /* ECD=0. */
+    {
+        const breadth_scene scene = {
+            .cmdcolr = 0x1200, .cmdmod = 0x0020, .sprite_offset = 0,
+            .source_words = {0x0001, 0x00FF, 0x0002, 0x00FF,
+                             0x0003, 0x0003, 0x0003, 0x0003},
+            .source_count = 8,
+            .cram_index = {0x201, 0x202, 0x2FF},
+            .cram_value = {0x001F, 0x03E0, 0x7C00}, .cram_count = 3
+        };
+        CHECK(run_breadth_scene(&scene, &raw, pixels, &info, NULL));
+        CHECK(info.frame_id == 1U);
+        CHECK(frame_word(pixels, 0U, 0U, 0x001F)); /* dot 1 -> CRAM[0x201] */
+        CHECK(frame_word(pixels, 1U, 0U, 0x0000)); /* first end code undrawn */
+        CHECK(frame_word(pixels, 2U, 0U, 0x03E0)); /* dot 2 -> CRAM[0x202] */
+        CHECK(frame_word(pixels, 3U, 0U, 0x0000)); /* second end code ends row */
+        CHECK(frame_word(pixels, 4U, 0U, 0x0000)); /* row tail skipped */
+        CHECK(frame_word(pixels, 7U, 0U, 0x0000));
+    }
+
+    /* ECD=1: 0xFF draws. */
+    {
+        const breadth_scene scene = {
+            .cmdcolr = 0x1200, .cmdmod = 0x00A0, .sprite_offset = 0,
+            .source_words = {0x0001, 0x00FF, 0x0001, 0x0001,
+                             0x0001, 0x0001, 0x0001, 0x0001},
+            .source_count = 8,
+            .cram_index = {0x201, 0x2FF},
+            .cram_value = {0x001F, 0x7C00}, .cram_count = 2
+        };
+        CHECK(run_breadth_scene(&scene, &raw, pixels, &info, NULL));
+        CHECK(info.frame_id == 1U);
+        CHECK(frame_word(pixels, 0U, 0U, 0x001F));
+        CHECK(frame_word(pixels, 1U, 0U, 0x7C00)); /* 0xFF drawn -> CRAM[0x2FF] */
+        CHECK(frame_word(pixels, 2U, 0U, 0x001F));
+    }
+    return 1;
+}
+
+/* The source stride is one 16-bit word per dot: an 8x1 sprite charges 8 source
+ * reads and composes the golden surface word. */
+static int check_breadth_stride(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    uint16_t raw = 0;
+    uint64_t reads = 0;
+    const breadth_scene scene = {
+        .cmdcolr = 0x1200, .cmdmod = 0x0020, .sprite_offset = 0,
+        .source_words = {0x00CD, 0x00CD, 0x00CD, 0x00CD,
+                         0x00CD, 0x00CD, 0x00CD, 0x00CD},
+        .source_count = 8,
+        .cram_index = {0x2CD}, .cram_value = {0x7C1F}, .cram_count = 1
+    };
+
+    CHECK(run_breadth_scene(&scene, &raw, pixels, &info, &reads));
+    CHECK(reads == 8U); /* one 16-bit word per dot, not two dots per byte */
+    CHECK(raw == 0x12CD);
+    return 1;
+}
+
 /* The profile-8 tile tuple: the profile-7 tile tuple with SPCTL=0x0000. */
 static void write_indexed_tile_tuple(void)
 {
@@ -2663,6 +2757,9 @@ int main(void)
         {"indexed_literal_pixel", check_indexed_literal_pixel},
         {"breadth_literal_pixel", check_breadth_literal_pixel},
         {"breadth_offset", check_breadth_offset},
+        {"breadth_transparency", check_breadth_transparency},
+        {"breadth_end_code", check_breadth_end_code},
+        {"breadth_stride", check_breadth_stride},
         {"indexed_transparency", check_indexed_transparency},
         {"indexed_end_code", check_indexed_end_code},
         {"indexed_ecd", check_indexed_ecd},
