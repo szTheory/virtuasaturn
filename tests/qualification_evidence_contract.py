@@ -1988,6 +1988,49 @@ class ContractTruthUp(unittest.TestCase):
                 self.assertIn(phrase, contract,
                               f"nbg1 contract lost required association: {phrase}")
 
+    def test_vdp1_breadth_contract(self):
+        """VDP1B-01: the pinned VDP1 breadth contract keeps every required fact."""
+        contract = self._normalized("docs/vdp1-breadth-profile.md")
+        phrases = (
+            "label key", "[s]", "[i]", "[u]",
+            "vdp1 user's manual", "st-013-r3-061694", "st-058-r2-060194",
+            "jp_call", "jp_return", "call_nested", "return_empty", "0x20h",
+            "1230h", "12cdh", "120dh",
+            "(word & 0x7ff) + (offset << 8)", "0x7ffe0",
+            "pr1-0", "pr2-0", "pr_type0", "pr_type1",
+            "ecd", "spd", "second end code", "tvmr", "0000",
+            "capability query values",
+            "direct-load-sh2-vdp1-breadth-provisional",
+            "profile-12 identity boundary",
+            "profiles 1-11 keep their recorded digests",
+        )
+        for phrase in phrases:
+            with self.subTest(document="docs/vdp1-breadth-profile.md", phrase=phrase):
+                self.assertIn(phrase, contract,
+                              f"vdp1 breadth contract lost required phrase: {phrase}")
+        raw = (installed.ROOT / "docs" / "vdp1-breadth-profile.md").read_text(
+            encoding="utf-8")
+        self.assertIsNone(PHASE_NUMBER_RE.search(raw),
+                          "vdp1 breadth contract names an internal phase")
+        for marker in ("/Users/", "/home/"):
+            self.assertNotIn(marker, raw, "vdp1 breadth contract carries a private path")
+
+        # Pin the load-bearing associations, not just the individual tokens: a
+        # swapped bank row, return target, index formula or end-code condition
+        # must fail the gate.
+        associations = (
+            "bank `1230h` + dot `cdh` -> `12cdh`",
+            "the same bank `1230h` and dot `cdh` compose to `120dh`",
+            "return target | call-site + `0x20h`",
+            "the model index is `(word & 0x7ff) + (offset << 8)` modulo 11 bits",
+            "an end code only under `ecd=0` and `spd=0`",
+            "the horizontal drawing ends when the end code is read twice",
+        )
+        for phrase in associations:
+            with self.subTest(document="docs/vdp1-breadth-profile.md", association=phrase):
+                self.assertIn(phrase, contract,
+                              f"vdp1 breadth contract lost required association: {phrase}")
+
     def test_phase_53_delta(self):
         """EXC-02: the Phase 53 delivery delta and its measured budgets are pinned."""
         qualification = self._normalized("docs/qualification.md")
@@ -2204,6 +2247,7 @@ PUBLIC_ARTIFACT_FILES = (
     "README.md",
     "docs/libretro-core.md",
     "docs/nbg1-profile.md",
+    "docs/vdp1-breadth-profile.md",
     "INSTALL.md",
     "docs/es-de-route.md",
 )
@@ -2336,6 +2380,7 @@ class ReleaseGateContract(unittest.TestCase):
     def test_public_artifact_files_include_install(self):
         expected = ("virtuasaturn_libretro.info", "README.md",
                     "docs/libretro-core.md", "docs/nbg1-profile.md",
+                    "docs/vdp1-breadth-profile.md",
                     "INSTALL.md", "docs/es-de-route.md")
 
         def matches(files):
