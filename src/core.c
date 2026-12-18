@@ -2218,13 +2218,13 @@ static void graphics_step(vs_instance *m)
             const uint32_t cc=(sptype == 0U) ?
                 (((uint32_t)word >> 11U) & UINT32_C(7)) :
                 (((uint32_t)word >> 11U) & UINT32_C(3));
-            const uint32_t ecd=((uint32_t)m->vdp1_command[2] >> 7U) & 1U;
+            const uint32_t ecd=((uint32_t)m->vdp1_command[2] & UINT32_C(0x0080)) != 0U;
             if (cc != 0U) {
                 graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_COMMAND, address, 1);
                 return;
             }
             if (ecd == 0U && dot == 0xFFU) {
-                if (++m->vdp1_end_codes == 2)
+                if (++m->vdp1_end_codes == 2U)
                     m->vdp1_pixel += m->vdp1_width-1-m->vdp1_pixel%m->vdp1_width;
             } else if (dot != 0U) {
                 /* Bank bits 12-8 come from CMDCOLR (bits 10-8 are CRAM-relevant;
