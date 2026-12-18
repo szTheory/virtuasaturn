@@ -481,10 +481,12 @@ priority 0 as transparent.
 
 The frames are executable in `command_profile_contract`.
 
-Deferred with their blockers recorded in 38-GATE.md: 8bpp/256-colour sprites
-(the sprite-to-CRAM index mapping is unknown), call/return and skip-call/skip-return
-(return-target storage and depth are unknown), and sprite-vs-sprite priority (not
-a hardware field).
+The VDP1 breadth contract is pinned in
+[docs/vdp1-breadth-profile.md](vdp1-breadth-profile.md): the sprite-to-CRAM index
+mapping (`(word & 0x7FF) + (offset << 8)`) and the call/return semantics (a
+one-level return slot resuming at the call-site + `0x20H`) are fixed there, so
+the decode and call/return implementations land next. Sprite-vs-sprite priority
+remains unmodelled because it is not a hardware field.
 
 ### Profile-11 NBG1 dual-plane composition
 
