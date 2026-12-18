@@ -2150,6 +2150,167 @@ static int check_return_empty_after_list_start(void)
     return 1;
 }
 
+/* A call with a misaligned CMDLINK faults LINK_TARGET at the target at decode. */
+static int check_call_target_rejected(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x2000, 0x0001);   /* target 0x05c00008, misaligned */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_LINK_TARGET);
+    CHECK(r.fault_address == 0x05c00008 && r.fault_address_valid == 1 &&
+          r.fault_pc_valid == 0);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 1 &&
+          w.command_words == 16 && w.source_reads == 0 && w.drawing_writes == 0);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* A call at the last valid record (0x7FFE0) would push a resume of 0x80000;
+ * the decode-time resume guard faults LINK_TARGET there, so the out-of-range
+ * resume is never fetched. A JP 5 skip-assign at record 0 reaches the call
+ * without drawing, so the case charges no reads or writes. */
+static int check_call_window(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x5000, 0xFFFC);   /* JP 5 skip-assign -> 0x05c7FFE0 */
+    put(0x05c7FFE0, 0x2000, 1);               /* JP 2 call at the last record */
+    put(0x05c7FFE2, 0x0000, 1);               /* CMDLINK: a valid target */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_LINK_TARGET);
+    CHECK(r.fault_address == 0x05c80000 && r.fault_address_valid == 1 &&
+          r.fault_pc_valid == 0);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 2 &&
+          w.command_words == 32 && w.source_reads == 0 && w.drawing_writes == 0);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* A return ignores CMDLINK: a misaligned CMDLINK on JP 3 resumes at the pushed
+ * address and reaches END rather than faulting. */
+static int check_return_ignores_link(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x2000, 0x0020);   /* JP 2 call -> 0x05c00100 */
+    breadth_call_record(8, 0x3000, 0x0001);   /* JP 3 return; misaligned CMDLINK ignored */
+    put(VDP1 + 0x20U, 0x8000, 1);             /* END at the pushed resume */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 3 &&
+          w.command_words == 48 && w.edsr == 2 && w.source_reads == 0 &&
+          w.drawing_writes == 0);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* JP 6 skip call pushes the same call-site + 0x20H resume as JP 2 and jumps to
+ * the validated target. */
+static int check_skip_call(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x6000, 0x0020);   /* JP 6 skip call -> 0x05c00100 */
+    breadth_call_record(8, 0x3000, 0x0000);   /* JP 3 return */
+    put(VDP1 + 0x20U, 0x8000, 1);             /* END at the pushed resume */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 3 &&
+          w.command_words == 48 && w.edsr == 2 && w.source_reads == 0 &&
+          w.drawing_writes == 0);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* JP 7 skip return pops the slot and ignores CMDLINK exactly like JP 3. */
+static int check_skip_return(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x2000, 0x0020);   /* JP 2 call -> 0x05c00100 */
+    breadth_call_record(8, 0x7000, 0x0001);   /* JP 7 skip return; CMDLINK ignored */
+    put(VDP1 + 0x20U, 0x8000, 1);             /* END at the pushed resume */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 3 &&
+          w.command_words == 48 && w.edsr == 2 && w.source_reads == 0 &&
+          w.drawing_writes == 0);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* A two-record call/return ping-pong cannot spin: the 4,096-word fetched cap is
+ * the sole bound, so 128 calls and 128 returns exhaust the list at the next
+ * fetch (0x05c01000) with LIST_EXHAUSTED and no source read or drawing write. */
+static int check_call_return_pingpong(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+    vs_fault_history h;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    for (unsigned record = 0; record < 128U; ++record)
+        breadth_call_record(record, 0x2000, 0x0400); /* JP 2 call -> 0x05c02000 */
+    breadth_call_record(256, 0x3000, 0x0001);        /* JP 3 return at 0x05c02000 */
+    put(UINT32_C(0x05d00004), 0x0001, 1);            /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED);
+    CHECK(r.fault_address == 0x05c01000 && r.fault_address_valid == 1 &&
+          r.fault_pc_valid == 0);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 256 &&
+          w.command_words == 4096 && w.source_reads == 0 && w.drawing_writes == 0);
+    CHECK(vs_instance_fault_history_get(m, &h) == VS_OK && h.count == 1 &&
+          h.events[0].stage == VS_FAULT_STAGE_GRAPHICS);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
 /* A refused command faults GRAPHICS_COMMAND at the command address before any
  * pixel publishes: the FETCH decodes the record and refuses it. */
 static int run_breadth_command_fault(uint16_t cmdmod, uint16_t cmdcolr,
@@ -2442,6 +2603,12 @@ int main(void)
         {"return_empty", check_return_empty},
         {"return_empty_after_reload", check_return_empty_after_reload},
         {"return_empty_after_list_start", check_return_empty_after_list_start},
+        {"call_target_rejected", check_call_target_rejected},
+        {"call_window", check_call_window},
+        {"return_ignores_link", check_return_ignores_link},
+        {"skip_call", check_skip_call},
+        {"skip_return", check_skip_return},
+        {"call_return_pingpong", check_call_return_pingpong},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
