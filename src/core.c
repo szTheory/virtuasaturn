@@ -151,9 +151,9 @@ static int is_tile_profile(vs_profile_id profile_id)
 }
 
 /* Profiles 8, 9, 10, 11 and 12 are the indexed-sprite profiles. The command
- * admission, 4bpp source decode, raw-word surface and live-CRAM composition
- * branches are gated on this predicate so profiles 1-7 keep their RGB555 draw
- * behavior. */
+ * admission, the 4bpp source decode for profiles 8-11 and the profile-12 8bpp
+ * split, the raw-word surface and the live-CRAM composition branches are gated
+ * on this predicate so profiles 1-7 keep their RGB555 draw behavior. */
 static int is_indexed_profile(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ||
