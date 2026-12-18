@@ -429,8 +429,8 @@ pins the JP and `CMDLINK` facts.
 |---|---|
 | `is_sh2_profile` / `is_tile_profile` / `is_indexed_profile` | all three predicates include 9, so profile 9 inherits the profile-8 CPU-state, CRAM-reset, tile, raster, indexed-sprite and direct-load paths |
 | name / machine chain (`vs_profile_get`) | an exact-equality profile-9 branch precedes the profile-8 branch, publishing `direct-load-sh2-command-priority-provisional` and the profile-9 machine string |
-| `vs_vdp1_command_profile_get` | exact-equality profile 9: required output pointer first, any other profile returns `VS_UNSUPPORTED`, and both refusals preserve caller storage |
-| `vs_vdp1_sprite_profile_get` | stays exact-equality profile 8; profile 9 is not admitted by the sprite query |
+| `vs_vdp1_command_profile_get` | exact-equality profiles 9 and 12 (profile 12 was appended later): required output pointer first, any other profile returns `VS_UNSUPPORTED`, and both refusals preserve caller storage |
+| `vs_vdp1_sprite_profile_get` | exact-equality profiles 8 and 12 (profile 12 was appended later); profile 9 is not admitted by the sprite query |
 
 ### Profile-9 per-sprite priority
 

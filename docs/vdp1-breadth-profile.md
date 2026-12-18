@@ -203,7 +203,9 @@ address-error routing (`VBR+0x24`). Both capability queries answer for profile
 12: the sprite query answers for profiles 8 and 12, and the command query
 answers for profiles 9 and 12. Profiles 8, 9, 10 and 11 keep their exact current
 answers and refusals; only profile 12 gains the new values above. Profiles 1-11
-keep their recorded digests and their terminal-fault behavior. Profile 12 is not
+keep their recorded digests; profiles 1-9 keep their terminal-fault behavior,
+while profiles 10, 11 and 12 route the four alignment and range kinds to the
+vector-9 handler. Profile 12 is not
 admitted to `--frame` and is not selectable through the libretro selector until
 its decode and the demo land.
 

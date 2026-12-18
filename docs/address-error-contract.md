@@ -122,6 +122,7 @@ range kinds to the vector-9 handler. The sprite query now answers profiles 8 and
 12 and the command query answers profiles 9 and 12, while profile 11 remains
 refused by both. Profile 12 is not admitted to `--frame` and is not selectable
 through the core option. Profiles 1-7 keep their recorded preservation digest,
-profiles 8-11 keep their exact-field contract assertions, and profiles 1-11 keep
-their terminal-fault behavior.
+profiles 8-11 keep their exact-field contract assertions, and profiles 1-9 keep
+their terminal-fault behavior while profiles 10, 11 and 12 route the four data
+and fetch alignment and range kinds to the vector-9 handler.
 

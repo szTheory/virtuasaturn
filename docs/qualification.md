@@ -3263,7 +3263,9 @@ no bound is raised.
   Profiles 8, 9, 10 and 11 keep their exact answers and refusals, including
   the caller-storage-preserved refusal for every other id. The unknown-id and
   wrong-profile literals now name 13, so those cases keep their meaning.
-  Profiles 1-11 keep their recorded digests and terminal-fault behaviour.
+  Profiles 1-11 keep their recorded digests; profiles 1-9 keep their
+  terminal-fault behaviour, and profiles 10, 11 and 12 route the four
+  alignment and range kinds to the vector-9 handler.
 - **Version identity.** The version identity is `0.3.0` with milestone
   `v1.13` across the release machinery, the `.info` and the core's
   `library_version`, forced by an explicit `Release-As: 0.3.0` footer on the
