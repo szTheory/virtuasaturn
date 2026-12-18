@@ -962,6 +962,12 @@ static int check_breadth_cc_refusal(void)
 
     CHECK(expect_breadth_read_fault(0x0000, 0x0801)); /* type 0: CC bits 13-11 */
     CHECK(expect_breadth_read_fault(0x0001, 0x0801)); /* type 1: CC bits 12-11 */
+    CHECK(expect_breadth_read_fault(0x0000, 0x2001)); /* type 0: bit 13 is CC2 */
+    {
+        /* Type 1 admits bit 13 as PR2 and carries it into the surface word. */
+        CHECK(run_breadth_priority_scene(0x0001, 0x0300, 0x2001, &raw, pixels, &info));
+        CHECK(raw == 0x3201); /* source PR2 in bits 15-13, bank 0x12, dot 0x01 */
+    }
     /* A mid-frame SPCTL write cannot split the decode and the comparator. */
     CHECK(run_breadth_midframe_sptype());
 
