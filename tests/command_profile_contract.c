@@ -1946,6 +1946,75 @@ static void write_breadth_source_words(uint16_t word, unsigned count)
         put(VDP1 + 0x800U + i * 2U, word, 1);
 }
 
+/* A control-flow-only record: CMDCTRL (JP field) and CMDLINK, zero payload. */
+static void breadth_call_record(unsigned record, uint16_t cmdctrl, uint16_t cmdlink)
+{
+    const uint32_t a = VDP1 + record * 32U;
+    put(a + 0x00U, cmdctrl, 1); /* CMDCTRL */
+    put(a + 0x02U, cmdlink, 1); /* CMDLINK */
+}
+
+/* A profile-12 mode-4 draw record: jump next, zero CMDLINK, the given mode,
+ * colour bank, source and size words, and CMDXA/CMDYA. */
+static void breadth_draw_record(unsigned record, uint16_t cmdmod, uint16_t cmdcolr,
+                                uint16_t source, uint16_t size, uint16_t x, uint16_t y)
+{
+    const uint32_t a = VDP1 + record * 32U;
+    put(a + 0x00U, 0x0000, 1);  /* CMDCTRL: jump next */
+    put(a + 0x02U, 0x0000, 1);  /* CMDLINK: ignored */
+    put(a + 0x04U, cmdmod, 1);  /* CMDPMOD */
+    put(a + 0x06U, cmdcolr, 1); /* CMDCOLR */
+    put(a + 0x08U, source, 1);  /* CMDSRCA */
+    put(a + 0x0aU, size, 1);    /* CMDSIZE */
+    put(a + 0x0cU, x, 1);       /* CMDXA */
+    put(a + 0x0eU, y, 1);       /* CMDYA */
+}
+
+/* End-to-end call/return: a JP 2 call at record 0 jumps to the subroutine at
+ * 0x05c00100 and pushes 0x05c00020; the subroutine sprite draws and its JP 3
+ * return resumes at the pushed address, where a second sprite draws before END.
+ * Both sprites publish distinct CRAM colours, so a call that fell through, drew,
+ * or returned to the target would fail here. */
+static int check_call_return_tracer(void)
+{
+    vs_instance *m = NULL;
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    vs_graphics_work_info w;
+    int ok = 0;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x2000, 0x0020);                  /* JP 2 call -> 0x05c00100 */
+    breadth_draw_record(8, 0x0020, 0x1200, 0x0100, 0x0101, 0, 0); /* subroutine sprite */
+    breadth_call_record(9, 0x3000, 0x0040);                  /* JP 3 return; CMDLINK ignored */
+    breadth_draw_record(1, 0x0020, 0x1300, 0x0100, 0x0101, 8, 0); /* resume sprite */
+    put(VDP1 + 0x40U, 0x8000, 1);                            /* END at record 2 */
+    write_breadth_source_words(0x00CD, 8);
+    put(CRAM + 0x59aU, 0x7C1F, 1);                           /* CRAM[0x2CD] */
+    put(CRAM + 0x79aU, 0x03E0, 1);                           /* CRAM[0x3CD] */
+    put(UINT32_C(0x05d00006), 0x0000, 1);                    /* EWDR */
+    put(UINT32_C(0x05d00008), 0x0000, 1);                    /* erase left/top */
+    put(UINT32_C(0x05d0000a), 0x0200, 1);                    /* erase right: 8x1 */
+    put(UINT32_C(0x05d00004), 0x0001, 1);                    /* PTMR=1 */
+    bounded_wait(200);
+    put(UINT32_C(0x05d00002), 0x0002, 1);                    /* ERASE */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0003, 1);                    /* FBCR=3: composition */
+    op(0x001b);                                              /* SLEEP */
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U &&
+             frame_word(pixels, 0U, 0U, 0x7C1F) &&
+             frame_word(pixels, 8U, 0U, 0x03E0);
+    }
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK);
+    CHECK(w.command_records == 5 && w.command_words == 80 && w.edsr == 2 &&
+          w.source_reads == 16 && w.drawing_writes == 16);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return ok;
+}
+
 /* A refused command faults GRAPHICS_COMMAND at the command address before any
  * pixel publishes: the FETCH decodes the record and refuses it. */
 static int run_breadth_command_fault(uint16_t cmdmod, uint16_t cmdcolr,
@@ -2233,6 +2302,7 @@ int main(void)
         {"address_error_preservation_profiles_1_9", check_address_error_preservation_profiles_1_9},
         {"vdp1_breadth_query", check_vdp1_breadth_query},
         {"breadth_admission", check_breadth_admission},
+        {"call_return_tracer", check_call_return_tracer},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;

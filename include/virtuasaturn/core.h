@@ -170,7 +170,12 @@ typedef enum {
      * unsupported-mode and display-conflict refusals are distinct kinds so a
      * consumer can tell them apart; no existing value is renumbered. */
     VS_GUEST_FAULT_GRAPHICS_NBG1_MODE,
-    VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT
+    VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT,
+    /* Profile-12 call/return faults, values 27-28. Append-only: a nested call
+     * and an empty-stack return are distinct kinds so a consumer can tell them
+     * apart; no existing value is renumbered. */
+    VS_GUEST_FAULT_GRAPHICS_CALL_NESTED,
+    VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY
 } vs_guest_fault_kind;
 
 typedef struct {

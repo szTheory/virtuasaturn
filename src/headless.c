@@ -426,6 +426,10 @@ static const char *fault_kind_name(vs_guest_fault_kind kind)
         return "graphics_nbg1_mode";
     case VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT:
         return "graphics_nbg1_conflict";
+    case VS_GUEST_FAULT_GRAPHICS_CALL_NESTED:
+        return "graphics_call_nested";
+    case VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY:
+        return "graphics_return_empty";
     }
     return "unknown";
 }

@@ -67,6 +67,11 @@ struct vs_instance {
     uint16_t vdp1_command[16], vdp1_pending;
     uint32_t vdp1_word, vdp1_source, vdp1_width, vdp1_height;
     uint32_t vdp1_next_command_address;
+    /* Profile-12 one-level call slot: the resume address (call-site + 0x20H)
+     * and a separate valid bit, because address 0x05c00000 is a legitimate
+     * resume target. Cleared at every run boundary. */
+    uint32_t vdp1_return_address;
+    uint32_t vdp1_return_valid;
     uint32_t vdp1_x, vdp1_y, vdp1_pixel, vdp1_end_codes;
     uint32_t vdp1_erase_x, vdp1_erase_y, vdp1_erase_width, vdp1_erase_height;
     uint32_t vdp1_erase_pixel;
@@ -652,6 +657,7 @@ static void clear_execution_state(vs_instance *instance)
     instance->vdp1_pending = instance->vdp1_erase_fill = 0;
     instance->vdp1_word = instance->vdp1_source = instance->vdp1_width = instance->vdp1_height = 0;
     instance->vdp1_next_command_address = 0;
+    instance->vdp1_return_address = instance->vdp1_return_valid = 0;
     instance->vdp1_x = instance->vdp1_y = instance->vdp1_pixel = instance->vdp1_end_codes = 0;
     instance->vdp1_erase_x = instance->vdp1_erase_y = instance->vdp1_erase_width = 0;
     instance->vdp1_erase_height = instance->vdp1_erase_pixel = 0;
@@ -710,6 +716,8 @@ static vs_fault_stage fault_stage_for_kind(vs_guest_fault_kind kind)
     case VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED:
     case VS_GUEST_FAULT_GRAPHICS_NBG1_MODE:
     case VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT:
+    case VS_GUEST_FAULT_GRAPHICS_CALL_NESTED:
+    case VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY:
         return VS_FAULT_STAGE_GRAPHICS;
     case VS_GUEST_FAULT_AUDIO_ACCESS_WIDTH:
     case VS_GUEST_FAULT_AUDIO_UNADMITTED:
@@ -1764,6 +1772,10 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
                 m->graphics_sprite_sptype = vdp2_register_word(m, 0x0e0U) & UINT16_C(0x0f);
             m->vdp1_word = 0;
             m->vdp1_next_command_address = 0;
+            /* The PTMR=1 list start is the load-bearing run boundary: a return
+             * in a new list run must not pop a call left by the previous run. */
+            m->vdp1_return_address = 0;
+            m->vdp1_return_valid = 0;
             write_u16_be(m->vdp1_registers + 0x10, (uint16_t)edsr);
         }
     } else if (offset == 2) {
@@ -1784,6 +1796,11 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
             w->job=VS_GRAPHICS_JOB_ERASE;
         } else {
             if (w->job != VS_GRAPHICS_JOB_ERASED) goto refuse;
+            /* Defensive duplicate of the run-boundary reset: the FBCR=3
+             * composition trigger ends the draw run, so a return in a later
+             * list cannot consume a call from this one. */
+            m->vdp1_return_address = 0;
+            m->vdp1_return_valid = 0;
             failure = graphics_composition_admitted(m);
             if (failure != VS_GUEST_FAULT_NONE) goto refuse;
             /* Latch the tile-vs-bitmap source at trigger time so a mid-composition
@@ -2126,10 +2143,15 @@ static void graphics_step(vs_instance *m)
                 w->job=VS_GRAPHICS_JOB_DRAWN; return;
             }
             const uint32_t jp=(uint32_t)(c[0]>>12U)&7U;
+            /* Profile 12 admits JP 2/3/6/7 (call/return) in addition to
+             * 0/1/4/5; profiles 9/10/11 keep the inherited 0/1/4/5 set. The
+             * new branch sits inside the exact-equality breadth predicate. */
+            const int breadth_jp = is_breadth_profile(m->profile_id) &&
+                                   (jp==2U||jp==3U||jp==6U||jp==7U);
             if ((c[0]&UINT16_C(0x0FFF))!=0U ||
-                !(jp==0U||jp==1U||jp==4U||jp==5U)) goto command_fault;
+                !(jp==0U||jp==1U||jp==4U||jp==5U||breadth_jp)) goto command_fault;
             uint32_t next;
-            if (jp==1U||jp==5U) {
+            if (jp==1U||jp==5U||jp==2U||jp==6U) {
                 /* CMDLINK is a VRAM address / 8; a 16-bit value times 8 fits in
                  * uint32_t. Validate before any fetch. */
                 const uint32_t target=(uint32_t)c[1]*8U;
@@ -2138,6 +2160,14 @@ static void graphics_step(vs_instance *m)
                                    UINT32_C(0x05C00000)+target,1); return;
                 }
                 next=UINT32_C(0x05C00000)+target;
+            } else if (jp==3U||jp==7U) {
+                /* Return: pop the resume slot; CMDLINK is ignored, so a nonzero
+                 * or misaligned CMDLINK on a return is not validated. */
+                if (!m->vdp1_return_valid) {
+                    graphics_fault(m,VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY,
+                                   w->command_address,1); return;
+                }
+                next=m->vdp1_return_address;
             } else {
                 next=w->command_address+32U;
             }
@@ -2146,9 +2176,27 @@ static void graphics_step(vs_instance *m)
             if ((next-UINT32_C(0x05C00000))>UINT32_C(0x7FFE0)) {
                 graphics_fault(m,VS_GUEST_FAULT_GRAPHICS_LINK_TARGET,next,1); return;
             }
+            if (jp==2U||jp==6U) {
+                /* Call: test the valid bit before writing so a nested call never
+                 * overwrites the held slot, then push and validate the resume
+                 * (call-site + 0x20H) at decode against the sequential bounds. */
+                if (m->vdp1_return_valid) {
+                    graphics_fault(m,VS_GUEST_FAULT_GRAPHICS_CALL_NESTED,
+                                   w->command_address,1); return;
+                }
+                const uint32_t resume=w->command_address+32U;
+                if (((resume-UINT32_C(0x05C00000))&UINT32_C(0x1F))!=0U ||
+                    (resume-UINT32_C(0x05C00000))>UINT32_C(0x7FFE0)) {
+                    graphics_fault(m,VS_GUEST_FAULT_GRAPHICS_LINK_TARGET,resume,1); return;
+                }
+                m->vdp1_return_address=resume; m->vdp1_return_valid=1;
+            } else if (jp==3U||jp==7U) {
+                m->vdp1_return_valid=0;
+            }
             m->vdp1_next_command_address=next;
-            if (jp==4U||jp==5U) {
-                /* Skip modes transition at decode and never draw. */
+            if (jp==2U||jp==3U||jp==4U||jp==5U||jp==6U||jp==7U) {
+                /* Call, return and both skip modes transition at decode and never
+                 * draw; only JP 0/1 reach the draw path. */
                 w->command_address=next; m->vdp1_word=0; w->job=VS_GRAPHICS_JOB_FETCH; return;
             }
         } else {

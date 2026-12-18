@@ -59,13 +59,14 @@ COPY_HEADERS = (
 # must fail. Gate rows 18-19 (8bpp, call/return) are out of profile 9 and are not
 # mutated; row 19's refusal is falsified by jp_admission.
 MUTANTS = (
-    # Row 6/19: JP admission admits only 0/1/4/5; admitting JP=6 (jump call) lets
-    # a refused record draw and reach the END instead of faulting.
+    # Row 6/19: profiles 9/10/11 admit only 0/1/4/5; admitting JP=6 (jump call)
+    # unconditionally lets a refused record draw and reach the END instead of
+    # faulting.
     (
         "jp_admission",
         "src/core.c",
-        "!(jp==0U||jp==1U||jp==4U||jp==5U)",
-        "!(jp==0U||jp==1U||jp==4U||jp==5U||jp==6U)",
+        "!(jp==0U||jp==1U||jp==4U||jp==5U||breadth_jp)",
+        "!(jp==0U||jp==1U||jp==4U||jp==5U||breadth_jp||jp==6U)",
         1,
         "jp_call_rejected",
     ),
@@ -108,12 +109,12 @@ MUTANTS = (
         "sequential_overflow",
     ),
     # Rows 9/10: skip-next and skip-assign never draw; letting JP=5 draw breaks
-    # skip-assign.
+    # skip-assign. The call/return values join the same short-circuit.
     (
         "skip_modes_draw",
         "src/core.c",
-        "if (jp==4U||jp==5U)",
-        "if (jp==4U)",
+        "if (jp==2U||jp==3U||jp==4U||jp==5U||jp==6U||jp==7U)",
+        "if (jp==2U||jp==3U||jp==4U||jp==6U||jp==7U)",
         1,
         "skip_assign",
     ),
