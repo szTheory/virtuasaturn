@@ -2042,6 +2042,49 @@ static int run_breadth_trigger_fault(uint16_t spctl, uint16_t ccctl)
     return 1;
 }
 
+/* The sprite-offset register 1800E6H is admitted only for exact profile 12.
+ * Profiles 8, 9 and 11 must keep refusing both the store and the read with a
+ * typed DATA_RANGE, so a widening of the gate cannot silently accept them.
+ * Profile 11 routes a data-range refusal through vector 9 (VBR+0x24), so only
+ * the refusal kind is pinned there; the register address is pinned on the
+ * terminal profiles 8 and 9. */
+static int run_offset_register_refusal(vs_profile_id id, int read, uint32_t expected_address)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+
+    gp = 0;
+    imm(1, REG + 0x0e6U);
+    if (read) {
+        op(0x6011); /* MOV.W @R1,R0 -> DATA_RANGE */
+    } else {
+        imm(0, 0x0030U);
+        op(0x2101); /* MOV.W R0,@R1 -> DATA_RANGE */
+    }
+    op(0x001b); /* SLEEP */
+    CHECK(launch_id(id, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_DATA_RANGE);
+    if (expected_address != 0U)
+        CHECK(r.fault_address == expected_address && r.fault_address_valid == 1U);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+static int check_breadth_offset_register_preserved(void)
+{
+    CHECK(run_offset_register_refusal(VS_PROFILE_DIRECT_LOAD_SH2_INDEXED, 0, REG + 0x0e6U));
+    CHECK(run_offset_register_refusal(VS_PROFILE_DIRECT_LOAD_SH2_INDEXED, 1, REG + 0x0e6U));
+    CHECK(run_offset_register_refusal(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY, 0,
+                                      REG + 0x0e6U));
+    CHECK(run_offset_register_refusal(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY, 1,
+                                      REG + 0x0e6U));
+    CHECK(run_offset_register_refusal(VS_PROFILE_DIRECT_LOAD_SH2_NBG1, 0, 0U)); /* routed */
+    CHECK(run_offset_register_refusal(VS_PROFILE_DIRECT_LOAD_SH2_NBG1, 1, 0U)); /* routed */
+    return 1;
+}
+
 /* Profile 12 admits colour mode 4 only: every other mode, SPD, the reserved
  * CMDPMOD bit, CMDCOLR bits 7-0, an unaligned source and size bits 15-14 are
  * typed refusals before any pixel publishes. The admitted mode-4 command draws
@@ -2070,6 +2113,8 @@ static int check_breadth_admission(void)
     /* Register CCCTL and SPCTL type 2 are refused at the FBCR=3 trigger. */
     CHECK(run_breadth_trigger_fault(0x0000, 0x0001)); /* non-zero CCCTL */
     CHECK(run_breadth_trigger_fault(0x0002, 0x0000)); /* unadmitted SPCTL */
+    /* The 1800E6H gate is exact-profile-12; profiles 8 and 11 keep refusing. */
+    CHECK(check_breadth_offset_register_preserved());
     return 1;
 }
 
