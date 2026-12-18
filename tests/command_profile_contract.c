@@ -756,6 +756,8 @@ static int check_query_contract(void)
     CHECK(VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED == 24);
     CHECK(VS_GUEST_FAULT_GRAPHICS_NBG1_MODE == 25);
     CHECK(VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT == 26);
+    CHECK(VS_GUEST_FAULT_GRAPHICS_CALL_NESTED == 27);
+    CHECK(VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY == 28);
     CHECK(vs_vdp1_command_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY, &info) == VS_OK);
 
     CHECK(info.command_list_available == 1);
@@ -2015,6 +2017,139 @@ static int check_call_return_tracer(void)
     return ok;
 }
 
+/* A nested call reports CALL_NESTED at the inner call site: the slot is tested
+ * before it is written, so the outer resume is neither overwritten nor drawn. */
+static int check_call_nested(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+    vs_fault_history h;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x2000, 0x0020);   /* JP 2 call -> 0x05c00100 */
+    breadth_call_record(8, 0x2000, 0x0040);   /* nested JP 2 call at 0x05c00100 */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_CALL_NESTED);
+    CHECK(r.fault_address == 0x05c00100 && r.fault_address_valid == 1 &&
+          r.fault_pc_valid == 0);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 2 &&
+          w.command_words == 32 && w.source_reads == 0 && w.drawing_writes == 0);
+    CHECK(vs_instance_fault_history_get(m, &h) == VS_OK && h.count == 1 &&
+          h.events[0].stage == VS_FAULT_STAGE_GRAPHICS);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* A return with an empty slot reports RETURN_EMPTY at the return record. */
+static int check_return_empty(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+    vs_fault_history h;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x3000, 0x0000);   /* JP 3 return, CMDLINK ignored */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY);
+    CHECK(r.fault_address == 0x05c00000 && r.fault_address_valid == 1 &&
+          r.fault_pc_valid == 0);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 1 &&
+          w.command_words == 16 && w.source_reads == 0 && w.drawing_writes == 0);
+    CHECK(vs_instance_fault_history_get(m, &h) == VS_OK && h.count == 1 &&
+          h.events[0].stage == VS_FAULT_STAGE_GRAPHICS);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* A reloaded instance cannot pop a call left by the previous image: the first
+ * guest fills the slot, the second starts with a bare return and faults
+ * RETURN_EMPTY. */
+static int check_return_empty_after_reload(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x2000, 0x0020);   /* JP 2 call -> 0x05c00100 */
+    put(VDP1 + 0x100U, 0x8000, 1);            /* END at the call target */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.edsr == 2);
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x3000, 0x0000);   /* JP 3 return in the reloaded guest */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(vs_instance_load_direct(m, guest, gp, BASE, BASE) == VS_OK);
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY);
+    CHECK(r.fault_address == 0x05c00000 && r.fault_address_valid == 1 &&
+          r.fault_pc_valid == 0);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 1 &&
+          w.command_words == 16);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* A second list run cannot pop a call from the first run. Run 1 fills the slot
+ * with a call that reaches END, then drives the full ERASE and FBCR=3 sequence;
+ * run 2 overwrites record 0 with a bare return and starts a new list, and the
+ * counters restart, so the case observes a fresh run. */
+static int check_return_empty_after_list_start(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x2000, 0x0020);   /* run 1: call -> END at 0x05c00100 */
+    put(VDP1 + 0x100U, 0x8000, 1);
+    put(UINT32_C(0x05d00006), 0x0000, 1);     /* EWDR */
+    put(UINT32_C(0x05d00008), 0x0000, 1);     /* erase left/top */
+    put(UINT32_C(0x05d0000a), 0x0200, 1);     /* erase right: 8x1 */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0002, 1);     /* ERASE */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0003, 1);     /* FBCR=3: composition */
+    bounded_wait(100000);                     /* let the composition finish */
+    put(VDP1 + 0x000U, 0x3000, 1);            /* run 2: overwrite the call with a return */
+    put(VDP1 + 0x002U, 0x0000, 1);
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1: new list */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY);
+    CHECK(r.fault_address == 0x05c00000 && r.fault_address_valid == 1 &&
+          r.fault_pc_valid == 0);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 1 &&
+          w.command_words == 16);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
 /* A refused command faults GRAPHICS_COMMAND at the command address before any
  * pixel publishes: the FETCH decodes the record and refuses it. */
 static int run_breadth_command_fault(uint16_t cmdmod, uint16_t cmdcolr,
@@ -2303,6 +2438,10 @@ int main(void)
         {"vdp1_breadth_query", check_vdp1_breadth_query},
         {"breadth_admission", check_breadth_admission},
         {"call_return_tracer", check_call_return_tracer},
+        {"call_nested", check_call_nested},
+        {"return_empty", check_return_empty},
+        {"return_empty_after_reload", check_return_empty_after_reload},
+        {"return_empty_after_list_start", check_return_empty_after_list_start},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
