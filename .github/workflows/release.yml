@@ -31,7 +31,13 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
+      # Optional: mint an App token so the release PR auto-merges (zero clicks).
+      # Without the App secrets this step is skipped and the default token is
+      # used — the release PR then needs one manual merge, but the release
+      # still publishes unattended after that merge.
       - id: app-token
+        if: ${{ vars.VIRTUASATURN_APP_ID != '' }}
+        continue-on-error: true
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
           app-id: ${{ vars.VIRTUASATURN_APP_ID }}
@@ -39,11 +45,11 @@ jobs:
       - id: release
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ steps.app-token.outputs.token || github.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
       - name: Auto-merge the release pull request
-        if: steps.release.outputs.prs_created == 'true'
+        if: steps.release.outputs.prs_created == 'true' && steps.app-token.outputs.token != ''
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PR: ${{ steps.release.outputs.pr }}
