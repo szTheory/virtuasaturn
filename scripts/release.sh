@@ -483,7 +483,11 @@ validate_identity
 case "$MODE" in
     --check)
         require_clean_tree
-        require_tag_absent
+        # In the automated flow release-please creates the tag before the
+        # publish job runs --check, so an existing tag is expected there.
+        if [ "$CI_MODE" != "true" ]; then
+            require_tag_absent
+        fi
         run_check
         ;;
     --publish)
