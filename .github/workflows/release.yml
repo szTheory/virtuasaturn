@@ -13,6 +13,13 @@ name: Release
 on:
   push:
     branches: [main]
+  # Manual (re)publish of an existing tag — used to finish a release whose
+  # publish job failed after the tag/draft were created.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to (re)publish, e.g. v0.2.0"
+        required: true
 
 permissions: {}
 
@@ -22,6 +29,7 @@ concurrency:
 
 jobs:
   release-please:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -83,7 +91,7 @@ jobs:
 
   publish:
     needs: [release-please, ci]
-    if: needs.release-please.outputs.release_created == 'true'
+    if: always() && (needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -91,12 +99,12 @@ jobs:
       id-token: write
       attestations: write
     env:
-      TAG: ${{ needs.release-please.outputs.tag_name }}
+      TAG: ${{ github.event.inputs.tag || needs.release-please.outputs.tag_name }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
+          ref: ${{ github.event.inputs.tag || needs.release-please.outputs.tag_name }}
           persist-credentials: false
       - name: Build and stage the release in Docker
         run: bash scripts/release.sh --check --ci
@@ -105,7 +113,6 @@ jobs:
           gh release upload "$TAG" \
             build/release/virtuasaturn-v*-linux-x86_64.tar.gz \
             build/release/virtuasaturn-v*-linux-x86_64.tar.gz.sha256 \
-            build/release/SHA256SUMS \
             --clobber
       - name: Publish the draft
         run: gh release edit "$TAG" --draft=false
