@@ -910,8 +910,49 @@ static int run_breadth_priority_scene(uint16_t spctl, uint16_t prisa,
     return ok;
 }
 
+/* The draw runs on the FBCR=1 trigger, before the FBCR=3 composition latch, so
+ * a mid-frame SPCTL write must not make the source CC refusal and the priority
+ * comparator disagree. Source 0x2001 sets bit 13, which is CC2 under type 0 and
+ * PR2 under type 1; PRISA 0x0300 makes the type-1 PR field 1 opaque and the
+ * type-0 PR field 0 transparent. SPCTL starts at type 1 and is switched to type
+ * 0 immediately after FETCH. A live decode would refuse 0x2001 as type-0 CC; a
+ * live comparator would read field 0 and publish black. */
+static int run_breadth_midframe_sptype(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_instance *m = NULL;
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_indexed_sprites_tuple();
+    store(REG + 0x0e0U, 0x0001, W_WORD); /* SPCTL: type 1 before FETCH */
+    store(REG + 0x0f0U, 0x0300, W_WORD); /* PRISA: field 1 = 3, field 0 = 0 */
+    write_indexed_sprite_command(0x1200, 0x0020, 0x0100, 0x0101, 0, 0);
+    for (unsigned i = 0; i < 8U; ++i)
+        store(VDP1 + 0x800U + i * 2U, 0x2001, W_WORD); /* bit 13: CC2 / PR2 */
+    store(CRAM + 0x402U, 0x7C1F, W_WORD); /* CRAM[0x201] */
+    write_indexed_erase_span();
+    store(UINT32_C(0x05d00004), 0x0001, W_WORD); /* FETCH: latch type 1 */
+    store(REG + 0x0e0U, 0x0000, W_WORD);          /* mid-frame SPCTL: type 0 */
+    bounded_wait(40U);
+    store(UINT32_C(0x05d00002), 0x0002, W_WORD); /* ERASE */
+    bounded_wait(40U);
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* FBCR=3: trigger composition */
+    nops(4U);
+    CHECK(vs_instance_create(BREADTH, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U &&
+             frame_word(pixels, 0U, 0U, 0x7C1F); /* latched type 1: PR field 1 */
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
 /* Type 0 reads CC from bits 13-11 and type 1 from bits 12-11; 0x0801 sets bit
- * 11, so both types refuse it at the READ. The dot is the low byte: 0x07CD
+ * 11, so both types refuse it at the READ. 0x2001 sets bit 13, which type 0
+ * refuses as CC2 but type 1 carries as PR2. The dot is the low byte: 0x07CD
  * (bits 10-8 set) composes the same 0x12CD surface word and dot as 0x00CD. */
 static int check_breadth_cc_refusal(void)
 {
@@ -921,6 +962,8 @@ static int check_breadth_cc_refusal(void)
 
     CHECK(expect_breadth_read_fault(0x0000, 0x0801)); /* type 0: CC bits 13-11 */
     CHECK(expect_breadth_read_fault(0x0001, 0x0801)); /* type 1: CC bits 12-11 */
+    /* A mid-frame SPCTL write cannot split the decode and the comparator. */
+    CHECK(run_breadth_midframe_sptype());
 
     {
         const breadth_scene plain = {

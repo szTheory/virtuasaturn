@@ -50,6 +50,7 @@ struct vs_instance {
     uint32_t graphics_prina_nbg1;
     uint32_t graphics_background_nbg1;
     uint32_t graphics_sptype;
+    uint32_t graphics_sprite_sptype;
     uint32_t graphics_sprite_offset;
     uint64_t video_frame_id;
     uint32_t video_frame_availability;
@@ -631,6 +632,7 @@ static void clear_execution_state(vs_instance *instance)
     instance->graphics_prina_nbg1 = 0;
     instance->graphics_background_nbg1 = 0;
     instance->graphics_sptype = 0;
+    instance->graphics_sprite_sptype = 0;
     instance->graphics_sprite_offset = 0;
     instance->video_frame_id = UINT64_C(0);
     instance->video_frame_availability = VIDEO_FRAME_NONE;
@@ -1753,6 +1755,13 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
                 .total_cpu_attempts=total_cpu, .total_device_units=total_device,
                 .front_surface=front, .drawing_surface=drawing, .edsr=edsr,
                 .job=VS_GRAPHICS_JOB_FETCH, .command_address=0x05c00000};
+            /* Profile 12 latches SPTYPE at the draw/FETCH trigger, before the
+             * sprite READ decodes any source word. The same value drives both
+             * the source CC refusal and the priority comparator, so a guest
+             * SPCTL write between the draw and the FBCR=3 composition cannot
+             * make the two paths disagree on the PR/CC bit width. */
+            if (is_breadth_profile(m->profile_id))
+                m->graphics_sprite_sptype = vdp2_register_word(m, 0x0e0U) & UINT16_C(0x0f);
             m->vdp1_word = 0;
             m->vdp1_next_command_address = 0;
             write_u16_be(m->vdp1_registers + 0x10, (uint16_t)edsr);
@@ -2003,7 +2012,9 @@ static void graphics_step(vs_instance *m)
                      * select one of the two 3-bit fields in PRISA-PRISD
                      * (38-GATE rows 1-5). The field is read live, matching
                      * profile 8's live PRISA read. */
-                    const uint32_t pr = (m->graphics_sptype == 0U) ?
+                    const uint32_t sptype = is_breadth_profile(m->profile_id) ?
+                        m->graphics_sprite_sptype : m->graphics_sptype;
+                    const uint32_t pr = (sptype == 0U) ?
                         (((uint32_t)sprite >> 14U) & UINT32_C(0x3)) :
                         (((uint32_t)sprite >> 13U) & UINT32_C(0x7));
                     const size_t pr_offset = 0x0f0U + (size_t)(pr >> 1U) * 2U;
@@ -2214,7 +2225,9 @@ static void graphics_step(vs_instance *m)
              * is the transparent code. */
             const uint16_t word=read_u16_be(m->vdp1_vram+m->vdp1_source+m->vdp1_pixel*2U);
             const uint32_t dot=(uint32_t)(word & UINT16_C(0x00FF));
-            const uint32_t sptype=(uint32_t)(vdp2_register_word(m, 0x0e0U) & UINT16_C(0x0f));
+            /* The draw/FETCH latch, not the live register: the comparator reads
+             * the same latched value at composition. */
+            const uint32_t sptype=m->graphics_sprite_sptype;
             const uint32_t cc=(sptype == 0U) ?
                 (((uint32_t)word >> 11U) & UINT32_C(7)) :
                 (((uint32_t)word >> 11U) & UINT32_C(3));
