@@ -87,7 +87,7 @@ at the second end code per line.
 | CRAM address | 11 bits, 2,048 entries | [S] | §10.1 Palette format dot color data, p10_10 |
 | Sprite offset | `SPCAOS2-0` at `1800E6H`, bits 6-4, added to the high-order 3 bits (bits 10-8), i.e. `offset << 8` | [S] | §10.1 p10_10 |
 | Model index | `(word & 0x7FF) + (offset << 8)` modulo 11 bits | [I] | model mapping from the [S] facts |
-| Source stride | one 16-bit word per dot: the low 8 bits are the dot, bits 15-13 carry PR/CC per SPCTL type, and bits 10-8 are ignored (the missing high-order `DC` bits) | [I] | derived: Table 6.4 shows 8-bit drawing data at mode 4; `DC10-0` plus PR/CC needs 16 bits per dot, and one byte per dot cannot carry PR/CC |
+| Source stride | one 16-bit word per dot: the low 8 bits are the dot, bits 15-13 carry PR/CC per SPCTL type, and bits 12-8 are ignored (bits 12-11 come from `CMDCOLR` in the composed word; bits 10-8 are the missing high-order `DC` bits) | [I] | derived: Table 6.4 shows 8-bit drawing data at mode 4; `DC10-0` plus PR/CC needs 16 bits per dot, and one byte per dot cannot carry PR/CC |
 | `CMDCOLR` bits 7-0, including bits 7-4 | refused (must be 0) | [I] | derived: the 8-bit dot supplies composed bits 7-0, so `CMDCOLR` bits 7-0 would collide with the dot; the manual pins only the lower 4 bits to 0 |
 | Composed surface word | source PR/CC in bits 15-13, bank bits 12-8 (bits 10-8 are CRAM-relevant; bits 12-11 are carried but unused), dot in bits 7-0 | [I] | derived: the 11-bit CRAM address needs only bank bits 10-8, so bits 12-11 fall outside the index and bits 15-13 can carry the source priority |
 | CRAM mode 0/2 | "If the color RAM mode is set to mode 0 or mode 2, the most significant bit of the color RAM address is ignored." | [S] | §10.1 p10_10 |
@@ -100,14 +100,17 @@ because the repo mirrors CRAM 0-1023 into 1024-2047 at write time, a decode that
 asserts only `0x7FF` would not catch an aliased index.
 
 The source is one 16-bit word per dot: the low 8 bits are the dot, bits 15-13
-carry PR/CC per SPCTL type, and bits 10-8 are ignored as the missing high-order
-`DC` bits. The composed surface word carries the source PR/CC in bits 15-13 and
+carry PR/CC per SPCTL type, and bits 12-8 are ignored. Bits 12-11 are taken from
+`CMDCOLR` in the composed word, and bits 10-8 are the missing high-order `DC`
+bits. The CC field is type-dependent: type 0 reads CC bits 13-11, so its CC
+field runs to bit 11, while type 1 reads CC bits 12-11. The composed surface word carries the source PR/CC in bits 15-13 and
 the bank in bits 12-8; the CRAM index still reads
 `(word & 0x7FF) + (offset << 8)` modulo 11 bits, so the priority carrier does
 not change the colour. The `[S]` Table 6.4 bank `1230H` has low byte bits 5-4
 set, so it is the hardware example this model refuses under the bits 7-0 rule;
 the admitted bank `1200H` (bank `0x12`, dot `0xCD`) reproduces the `12CDH`
-composition. The `CMDCOLR` `0x00FF` mask is unchanged.
+composition. The profile-12 `CMDCOLR` admission mask is `0x00FF` (bits 7-0 must
+be zero).
 
 ## SPCTL types and the PR/CC split
 
@@ -208,7 +211,8 @@ derived from the labelled facts above.
 - An 8-bit framebuffer is a contract note only; `TVMR` is pinned `0000`.
 - A non-zero CC in colour-bank mode is a typed refusal, not a silent mask.
 - The source stride is one 16-bit word per dot: the dot is the low 8 bits,
-  bits 15-13 carry PR/CC per SPCTL type, and bits 10-8 are ignored.
+  bits 15-13 carry PR/CC per SPCTL type, and bits 12-8 are ignored (bits 12-11
+  come from `CMDCOLR`, bits 10-8 are the missing `DC` bits).
 - The composed surface word carries the source PR/CC in bits 15-13; a non-zero
   CC is a typed refusal.
 - `CMDCOLR` bits 7-0 are refused, including bits 7-4 that the manual's "lower 4
