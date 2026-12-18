@@ -2085,10 +2085,11 @@ static int check_breadth_offset_register_preserved(void)
     return 1;
 }
 
-/* Profile 12 admits colour mode 4 only: every other mode, SPD, the reserved
- * CMDPMOD bit, CMDCOLR bits 7-0, an unaligned source and size bits 15-14 are
- * typed refusals before any pixel publishes. The admitted mode-4 command draws
- * separately, so the gate is not merely over-wide. */
+/* Profile 12 admits colour mode 4 only: every other mode, SPD, the
+ * colour-calculation mode bits 2-0 (which must be 0), CMDCOLR bits 7-0, an
+ * unaligned source and size bits 15-14 are typed refusals before any pixel
+ * publishes. The admitted mode-4 command draws separately, so the gate is not
+ * merely over-wide. */
 static int check_breadth_admission(void)
 {
     CHECK(run_breadth_command_fault(0x0000, 0x1200, 0x0100, 0x0101)); /* mode 0 */
@@ -2098,9 +2099,10 @@ static int check_breadth_admission(void)
     CHECK(run_breadth_command_fault(0x0028, 0x1200, 0x0100, 0x0101)); /* mode 5 */
     CHECK(run_breadth_command_fault(0x0030, 0x1200, 0x0100, 0x0101)); /* mode 6 */
     CHECK(run_breadth_command_fault(0x0038, 0x1200, 0x0100, 0x0101)); /* mode 7 */
-    /* SPD (bit 6) and the reserved low CMDPMOD bit 0 are refused on mode 4. */
+    /* SPD (bit 6) and the colour-calculation mode bits 2-0 (which must be 0)
+     * are refused on mode 4. */
     CHECK(run_breadth_command_fault(0x0060, 0x1200, 0x0100, 0x0101)); /* mode 4 + SPD */
-    CHECK(run_breadth_command_fault(0x0021, 0x1200, 0x0100, 0x0101)); /* mode 4 + bit 0 */
+    CHECK(run_breadth_command_fault(0x0021, 0x1200, 0x0100, 0x0101)); /* mode 4 + colour-calc bit 0 */
     /* CMDCOLR bits 7-0 are refused: the dot supplies the composed low byte. */
     CHECK(run_breadth_command_fault(0x0020, 0x0001, 0x0100, 0x0101));
     CHECK(run_breadth_command_fault(0x0020, 0x0010, 0x0100, 0x0101));
