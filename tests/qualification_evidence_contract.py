@@ -2165,6 +2165,37 @@ class ContractTruthUp(unittest.TestCase):
                 self.assertIn(phrase, qualification,
                               f"Phase 61 delta lost required phrase: {phrase}")
 
+    def test_phase_63_delta(self):
+        """REL-14: the Phase 63 VDP1 breadth contract and identity delta is recorded and pinned."""
+        qualification = self._normalized("docs/qualification.md")
+        with self.subTest(document="docs/qualification.md", phrase="delta heading"):
+            self.assertIn("## phase 63 vdp1 breadth contract and identity delta", qualification,
+                          "qualification lost the Phase 63 VDP1 breadth delta heading")
+        for phrase in (
+            "docs/vdp1-breadth-profile.md",
+            "direct-load-sh2-vdp1-breadth-provisional",
+            "profiles 8 and 12",
+            "profiles 9 and 12",
+            "0.3.0",
+            "v1.13",
+            "release-as: 0.3.0",
+            "release-please manifest",
+            "unknown-id",
+            "71 tests",
+            "the 300 s bound is unchanged",
+            "the 58 s canonical deadline is unchanged",
+            "canonical sanitizer composition is unobserved",
+            "profiles 1-11 keep their recorded digests",
+            "no ctest is added",
+            "profile 8 remains unadmitted",
+            "profile 10 stays --frame-only",
+            "no diff-only mode",
+            "phase 38 same-cycle citation is out of scope",
+        ):
+            with self.subTest(document="docs/qualification.md", phrase=phrase):
+                self.assertIn(phrase, qualification,
+                              f"Phase 63 delta lost required phrase: {phrase}")
+
     def test_same_cycle_ordering_doc(self):
         qualification = self._normalized("docs/qualification.md")
         with self.subTest(section="same-cycle ordering"):
