@@ -50,6 +50,7 @@ struct vs_instance {
     uint32_t graphics_prina_nbg1;
     uint32_t graphics_background_nbg1;
     uint32_t graphics_sptype;
+    uint32_t graphics_sprite_offset;
     uint64_t video_frame_id;
     uint32_t video_frame_availability;
     uint8_t workram[256];
@@ -630,6 +631,7 @@ static void clear_execution_state(vs_instance *instance)
     instance->graphics_prina_nbg1 = 0;
     instance->graphics_background_nbg1 = 0;
     instance->graphics_sptype = 0;
+    instance->graphics_sprite_offset = 0;
     instance->video_frame_id = UINT64_C(0);
     instance->video_frame_availability = VIDEO_FRAME_NONE;
     (void)memset(instance->vram, 0, sizeof(instance->vram));
@@ -1445,6 +1447,12 @@ static int vdp2_register_write_mask(const vs_instance *m, size_t offset, uint16_
         *out_mask = UINT16_C(0x0707);
         return 1;
     }
+    /* Profile 12's sprite offset register (SPCAOS2-0 at 1800E6H, bits 6-4).
+     * Gated on the exact profile so profiles 8-11 keep refusing both the store
+     * and the read. */
+    if (m->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH && offset == 0x0e6U) {
+        *out_mask = UINT16_C(0x0070); return 1;
+    }
     if (is_graphics_profile(m->profile_id)) {
         if (offset == 0xe0) {*out_mask=0x073f; return 1;}
         if (offset == 0xec) {*out_mask=0xffff; return 1;}
@@ -1514,6 +1522,7 @@ static int vdp2_register_readable(const vs_instance *m, size_t offset)
         default: break;
         }
     }
+    if (m->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH && offset == 0x0e6U) return 1;
     return offset == 0x000U || offset == 0x00eU ||
            offset == 0x030U || offset == 0x03aU ||
            offset == 0x040U || offset == 0x042U || offset == 0x0e4U ||
@@ -1790,6 +1799,12 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
              * under the pre-render. */
             if (is_command_profile(m->profile_id))
                 m->graphics_sptype = vdp2_register_word(m, 0x0e0U) & UINT16_C(0x0f);
+            /* Profile 12 latches the sprite offset with the rest of the frame
+             * state so a mid-composition 1800E6H write cannot change the CRAM
+             * index under the pre-render. */
+            if (is_breadth_profile(m->profile_id))
+                m->graphics_sprite_offset =
+                    (uint32_t)((vdp2_register_word(m, 0x0e6U) >> 4U) & UINT16_C(7));
             m->graphics_background = m->graphics_tile_mode ?
                 (uint32_t)(vdp2_register_word(m, 0x020U) & 1U) :
                 (uint32_t)(vdp2_register_word(m, 0x020U) == 0x0101);
@@ -2020,11 +2035,15 @@ static void graphics_step(vs_instance *m)
                 /* Decode the sprite CRAM entry once: the profile-11 three-layer
                  * branch and the legacy two-layer branch both publish it.
                  * Profile 12 reads the 11-bit index (bank bits 10-8 plus the
-                 * 8-bit dot) from the raw word; the 0x7FF mask keeps the index
-                 * inside the 2,048-entry CRAM. Profiles 8-11 keep the inherited
-                 * 7-bit palette * 16 + 4-bit code mapping. */
+                 * 8-bit dot) from the raw word and adds the latched sprite
+                 * offset to the high-order 3 bits; the 0x7FF mask wraps modulo
+                 * 2,048 so no unmasked index reaches the CRAM array. Profiles
+                 * 8-11 keep the inherited 7-bit palette * 16 + 4-bit code
+                 * mapping. */
                 const uint16_t sprite_color = is_breadth_profile(m->profile_id) ?
-                    m->vdp2.cram[(uint32_t)sprite & UINT32_C(0x7FF)] :
+                    m->vdp2.cram[(((uint32_t)sprite & UINT32_C(0x7FF)) +
+                                  ((uint32_t)m->graphics_sprite_offset << 8U)) &
+                                 UINT32_C(0x7FF)] :
                     m->vdp2.cram[((sprite >> 4U) & UINT16_C(0x007F)) * 16U +
                                  (sprite & UINT16_C(0x000F))];
                 if (m->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1) {

@@ -258,6 +258,7 @@ static int run_breadth_scene(const breadth_scene *scene, uint16_t *out_raw,
     write_indexed_sprites_tuple();
     for (size_t i = 0; i < scene->cram_count; ++i)
         store(CRAM + (uint32_t)scene->cram_index[i] * 2U, scene->cram_value[i], W_WORD);
+    store(REG + 0x0e6U, scene->sprite_offset, W_WORD); /* SPCAOS: sprite offset */
     write_indexed_sprite_command(scene->cmdcolr, scene->cmdmod, 0x0100, 0x0101, 0, 0);
     for (size_t i = 0; i < scene->source_count; ++i)
         store(VDP1 + 0x800U + (uint32_t)i * 2U, scene->source_words[i], W_WORD);
@@ -706,6 +707,50 @@ static int check_breadth_literal_pixel(void)
     CHECK(info.frame_id == 1U);
     CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* CRAM[0x2CD] */
     CHECK(!frame_word(pixels, 0U, 0U, 0x12CD)); /* raw-word-as-RGB mutant */
+    return 1;
+}
+
+/* The sprite offset register 1800E6H (bits 6-4) is admitted for profile 12 and
+ * shifts the CRAM index by offset<<8 modulo 0x7FF. Offset 3 moves the golden
+ * index 0x2CD to 0x5CD; a wrap case (CMDCOLR 0x1700, ECD=1, dot 0xFF, offset 1)
+ * resolves (0x7FF + 0x100) & 0x7FF = 0x0FF without a fault or an out-of-bounds
+ * read. */
+static int check_breadth_offset(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    uint16_t raw = 0;
+
+    /* Offset 3: 0x2CD + 0x300 = 0x5CD. */
+    {
+        const breadth_scene scene = {
+            .cmdcolr = 0x1200, .cmdmod = 0x0020, .sprite_offset = 0x0030,
+            .source_words = {0x00CD, 0x00CD, 0x00CD, 0x00CD,
+                             0x00CD, 0x00CD, 0x00CD, 0x00CD},
+            .source_count = 8,
+            .cram_index = {0x2CD, 0x5CD}, .cram_value = {0x001F, 0x7C1F},
+            .cram_count = 2
+        };
+        CHECK(run_breadth_scene(&scene, &raw, pixels, &info, NULL));
+        CHECK(raw == 0x12CD); /* the surface word is unchanged by the offset */
+        CHECK(info.frame_id == 1U);
+        CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* CRAM[0x5CD] */
+        CHECK(!frame_word(pixels, 0U, 0U, 0x001F)); /* unshifted CRAM[0x2CD] mutant */
+    }
+
+    /* Wrap: CMDCOLR 0x1700, dot 0xFF (ECD=1), offset 1 -> 0x0FF. */
+    {
+        const breadth_scene scene = {
+            .cmdcolr = 0x1700, .cmdmod = 0x00A0, .sprite_offset = 0x0010,
+            .source_words = {0x00FF, 0x0000, 0x0000, 0x0000,
+                             0x0000, 0x0000, 0x0000, 0x0000},
+            .source_count = 8,
+            .cram_index = {0x0FF}, .cram_value = {0x03E0}, .cram_count = 1
+        };
+        CHECK(run_breadth_scene(&scene, &raw, pixels, &info, NULL));
+        CHECK(info.frame_id == 1U);
+        CHECK(frame_word(pixels, 0U, 0U, 0x03E0)); /* CRAM[0x0FF] */
+    }
     return 1;
 }
 
@@ -2617,6 +2662,7 @@ int main(void)
         {"preservation_digest", check_preservation_digest},
         {"indexed_literal_pixel", check_indexed_literal_pixel},
         {"breadth_literal_pixel", check_breadth_literal_pixel},
+        {"breadth_offset", check_breadth_offset},
         {"indexed_transparency", check_indexed_transparency},
         {"indexed_end_code", check_indexed_end_code},
         {"indexed_ecd", check_indexed_ecd},
