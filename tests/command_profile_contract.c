@@ -2082,8 +2082,16 @@ static int check_vdp1_breadth_query(void)
 {
     vs_vdp1_sprite_profile_info sprite;
     vs_vdp1_command_profile_info command;
+    vs_profile_info profile;
 
     CHECK(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH == 12);
+    /* The public machine string must describe the mode-4 8bpp decode, not the
+     * inherited 4bpp sprites the profile now refuses. */
+    CHECK(vs_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &profile) == VS_OK);
+    CHECK(profile.machine != NULL &&
+          strstr(profile.machine, "8bpp/256-colour mode-4 colour-bank sprites") != NULL);
+    CHECK(profile.machine != NULL &&
+          strstr(profile.machine, "4bpp indexed colour-bank sprites inherited") == NULL);
     CHECK(vs_vdp1_sprite_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &sprite) == VS_OK);
     CHECK(sprite.indexed_mode_available == 1);
     CHECK(sprite.color_mode == 4);

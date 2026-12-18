@@ -832,8 +832,8 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
             is_audio_profile(profile_id) ? "direct-load-scsp-audio" : "direct-load-vdp1-graphics";
         out_info->machine = profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH ?
             "Sega Saturn target; provisional master SH-2 profile built on profile 11; graphics, no audio; "
-            "interrupts available; colour RAM and the tile plane render available; 4bpp indexed colour-bank "
-            "sprites inherited; VDP1 command-list control and per-sprite priority; VDP1 breadth contract "
+            "interrupts available; colour RAM and the tile plane render available; 8bpp/256-colour mode-4 "
+            "colour-bank sprites; VDP1 command-list control and per-sprite priority; VDP1 breadth contract "
             "pinned (8bpp/256-colour mode 4 and one-level call/return); vector 9 data/fetch alignment and "
             "range delivery to VBR+0x24 inherited from profile 10; hardware timing unavailable; hardware "
             "unqualified" :
