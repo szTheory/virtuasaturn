@@ -777,11 +777,11 @@ def self_test():
 
         repo = root / "repo"
         fixture_git_repo(repo)
-        tarball = root / tarball_name("0.1.0")
+        tarball = root / tarball_name("7.7.7")
         tarball.write_bytes(b"artifact bytes\n")
         manifest = root / "release-manifest.txt"
         commit = git_output(repo, ["rev-parse", "HEAD"]).strip()
-        write_manifest(manifest, tarball, "0.1.0", "v1.11", commit, "1700000000")
+        write_manifest(manifest, tarball, "7.7.7", "v1.11", commit, "1700000000")
         verify_manifest(manifest, tarball, repo)
         require(manifest_field(manifest, "sha256")
                 == hashlib.sha256(b"artifact bytes\n").hexdigest(),
@@ -823,14 +823,14 @@ def self_test():
         require("release_gate: manifest_required" in captured_error.getvalue(),
                 "self_test_owner_record_no_manifest_stderr")
 
-        tampered = root / "tampered" / tarball_name("0.1.0")
+        tampered = root / "tampered" / tarball_name("7.7.7")
         tampered.parent.mkdir()
         tampered.write_bytes(b"tampered\n")
         expect_failure("manifest_digest_mismatch", verify_manifest, manifest,
                        tampered, repo)
 
         wrong_commit = root / "wrong-commit.txt"
-        write_manifest(wrong_commit, tarball, "0.1.0", "v1.11", "deadbeef",
+        write_manifest(wrong_commit, tarball, "7.7.7", "v1.11", "deadbeef",
                        "1700000000")
         expect_failure("manifest_commit_mismatch", verify_manifest, wrong_commit,
                        tarball, repo)
@@ -866,10 +866,10 @@ def self_test():
 
         # WR-03: the recorded identity must equal the caller's identity.
         expect_failure("manifest_version_mismatch", verify_manifest, manifest,
-                       tarball, repo, "v1.11", "0.2.0")
+                       tarball, repo, "v1.11", "8.8.8")
         expect_failure("manifest_milestone_mismatch", verify_manifest, manifest,
-                       tarball, repo, "v1.12", "0.1.0")
-        verify_manifest(manifest, tarball, repo, "v1.11", "0.1.0")
+                       tarball, repo, "v1.12", "7.7.7")
+        verify_manifest(manifest, tarball, repo, "v1.11", "7.7.7")
 
         wrong_version = root / "wrong-version.txt"
         write_manifest(wrong_version, tarball, "9.9.9", "v1.11", commit,
@@ -878,7 +878,7 @@ def self_test():
                        tarball, repo)
 
         expect_failure("manifest_source_epoch_invalid", write_manifest,
-                       root / "bad-epoch.txt", tarball, "0.1.0", "v1.11", commit,
+                       root / "bad-epoch.txt", tarball, "7.7.7", "v1.11", commit,
                        "0")
         bad_epoch_manifest = root / "bad-epoch-verify.txt"
         bad_epoch_manifest.write_text(
