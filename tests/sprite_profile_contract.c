@@ -826,26 +826,34 @@ static int check_breadth_end_code(void)
     return 1;
 }
 
-/* The source stride is one 16-bit word per dot: an 8x1 sprite charges 8 source
- * reads and composes the golden surface word. */
+/* The source stride is one 16-bit word per dot, so the span is pixels*2. A
+ * 128x128 sprite at VRAM 0x7C000 fits under the inherited /2 span (0x2000) but
+ * its *2 span (0x8000) crosses the 0x80000 VRAM end, so the command must fault
+ * GRAPHICS_RANGE at the command address. A regression to /2 would draw. The
+ * per-dot read count is pinned separately by breadth_literal_pixel. */
 static int check_breadth_stride(void)
 {
-    static uint8_t pixels[FRAME_CAPACITY];
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    uint8_t frame[FRAME_CAPACITY];
     vs_video_frame_info info;
-    uint16_t raw = 0;
-    uint64_t reads = 0;
-    const breadth_scene scene = {
-        .cmdcolr = 0x1200, .cmdmod = 0x0020, .sprite_offset = 0,
-        .source_words = {0x00CD, 0x00CD, 0x00CD, 0x00CD,
-                         0x00CD, 0x00CD, 0x00CD, 0x00CD},
-        .source_count = 8,
-        .cram_index = {0x2CD}, .cram_value = {0x7C1F}, .cram_count = 1
-    };
+    int ok = 0;
 
-    CHECK(run_breadth_scene(&scene, &raw, pixels, &info, &reads));
-    CHECK(reads == 8U); /* one 16-bit word per dot, not two dots per byte */
-    CHECK(raw == 0x12CD);
-    return 1;
+    begin();
+    write_indexed_sprites_tuple();
+    write_indexed_sprite_command(0x1200, 0x0020, 0xF800, 0x1080, 0, 0); /* 128x128 at 0x7C000 */
+    write_indexed_erase_span();
+    store(UINT32_C(0x05d00004), 0x0001, W_WORD); /* FETCH */
+    nops(40U);
+    CHECK(vs_instance_create(BREADTH, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_stop(m, &r, 64U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+        r.fault_kind == VS_GUEST_FAULT_GRAPHICS_RANGE &&
+        r.fault_address == UINT32_C(0x05c00000)) {
+        ok = vs_instance_copy_video_frame(m, frame, FRAME_CAPACITY, &info) == VS_NOT_READY;
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
 }
 
 /* A non-zero source CC is a GRAPHICS_COMMAND refusal at the source READ address
