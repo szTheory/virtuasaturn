@@ -112,3 +112,16 @@ handler. Vector 10 (DMA address error) stays recorded and unrouted. Profiles
 1-7 keep their recorded preservation digest; profiles 8-10 keep their
 exact-field contract assertions; all of profiles 1-9 keep their terminal-fault
 behavior.
+
+## Profile-12 boundary
+
+Profile 12 is an append-only identity built on profile 11 and inherits profile
+11 through the shared predicates. It inherits the profile-10 vector-9 delivery to
+`VBR+0x24`, so profiles 10, 11 and 12 route the four data and fetch alignment and
+range kinds to the vector-9 handler. The sprite query now answers profiles 8 and
+12 and the command query answers profiles 9 and 12, while profile 11 remains
+refused by both. Profile 12 is not admitted to `--frame` and is not selectable
+through the core option. Profiles 1-7 keep their recorded preservation digest,
+profiles 8-11 keep their exact-field contract assertions, and profiles 1-11 keep
+their terminal-fault behavior.
+

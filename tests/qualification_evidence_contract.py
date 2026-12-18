@@ -1897,11 +1897,11 @@ class ContractTruthUp(unittest.TestCase):
         with self.subTest(document="docs/api-contract.md"):
             self.assertIn("vs_vdp1_command_profile_get", contract,
                           "api-contract lacks the profile-9 command query row")
-            self.assertIn("profile 8 only: copies the pinned indexed-sprite contract", contract,
-                          "api-contract lost the profile-8 sprite row")
+            self.assertIn("profiles 8 and 12: copies the pinned indexed-sprite contract", contract,
+                          "api-contract lost the profiles 8 and 12 sprite row")
             self.assertIn("sr = 0x000000f0", contract,
-                          "api-contract no longer states the profiles 6-11 SR default")
-            self.assertIn("refuse profiles outside 6-11", contract,
+                          "api-contract no longer states the profiles 6-12 SR default")
+            self.assertIn("refuse profiles outside 6-12", contract,
                           "api-contract still claims the raster/interrupt queries "
                           "refuse every profile except 6")
 
@@ -1924,7 +1924,7 @@ class ContractTruthUp(unittest.TestCase):
             "--frame", "libretro selector", "profile 10", "phase 53",
             "profiles 1-9", "terminal-fault",
             "profile-11 boundary", "profiles 10 and 11 route", "profile 11",
-            "profiles 8-10",
+            "profiles 8-10", "profile-12 boundary",
         )
         for phrase in phrases:
             with self.subTest(document="docs/address-error-contract.md", phrase=phrase):

@@ -99,7 +99,7 @@ N1ON is BGON bit 1. N1TPON is BGON bit 9.
 |------|-------|-------|----------|
 | Access command codes | `0001` NBG1 PN, `0101` NBG1 CG; NBG0 `0000`/`0100`; CPU `1110`; no access `1111` | [S] | Tables 3.2-3.5 (carried; the table page was not re-fetched) |
 | Cycle order | PN at T2 permits CG at T3 | [S] | Table 3.4 (carried; not re-fetched) |
-| Candidate tuple | CYCA0L `0x0415`, CYCA0U `0xEFFF`: T0 NBG0 PN, T1 NBG0 CG, T2 NBG1 PN, T3 NBG1 CG, T4 CPU, T5-7 no access; CYCB0L/U `FFFF` | [S] codes; [I] placement | Tables 3.2-3.5; `src/core.c:465-468` current nibble order |
+| Candidate tuple | CYCA0L `0x0415`, CYCA0U `0xEFFF`: T0 NBG0 PN, T1 NBG0 CG, T2 NBG1 PN, T3 NBG1 CG, T4 CPU, T5-7 no access; CYCB0L/U `FFFF` | [S] codes; [I] placement | Tables 3.2-3.5; `src/core.c:469-473` current nibble order |
 | Hardware behavior of the candidate tuple, and undivided-VRAM scheduling | unknown | [U] | — |
 
 The `0x0415`/`0xEFFF` pair is a candidate. Its command codes are carried source
@@ -122,7 +122,7 @@ scheduled remain unobserved. Nothing below depends on that behaviour.
   mask: the write or the composition reports a typed fault and retains the last
   good frame.
 - The whole-word `PRINA > 7` refusal in `graphics_composition_admitted`
-  (`src/core.c:1612`) is excepted only for an admitted dual-plane word on
+  (`src/core.c:1657`) is excepted only for an admitted dual-plane word on
   profile 11, where the admitted word satisfies `(word & ~0x0707U) == 0`.
   Profiles 8, 9 and 10 keep the whole-word rule. The implemented profile-11 dual-plane
   admission requires `N1ON=1` with the CYCA0L `0x0415`/CYCA0U `0xEFFF` tuple and
