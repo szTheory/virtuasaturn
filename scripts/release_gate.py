@@ -489,6 +489,14 @@ def check_release_shell(text):
     require("--version" in gates, "release_shell_gates_no_version")
     require("--audit" in audit, "release_shell_audit_no_gate")
     require("--milestone" in audit, "release_shell_audit_no_milestone")
+    # REL-14: the public-history audit always runs in full mode over the release
+    # commit (`--base HEAD`) and has no diff-only mode. Test the argument, not a
+    # bare `--base`: the function's own comment mentions `--base HEAD`, so a
+    # bare check stays true after the argument is dropped.
+    history_audit = shell_function(text, "run_audit_gate")
+    require('--base "$(git' in history_audit, "release_shell_audit_no_base")
+    require("--diff" not in history_audit and "--since" not in history_audit,
+            "release_shell_audit_diff_mode")
     owner = shell_function(text, "require_owner_record")
     require("--owner-record" in owner, "release_shell_owner_record_no_digest")
     require("--manifest" in owner, "release_shell_owner_record_no_manifest")
@@ -603,6 +611,22 @@ def self_test():
         expect_failure("release_shell_gates_no_verify", check_release_shell, no_verify)
         no_audit = real.replace("--audit", "--audiX", 1)
         expect_failure("release_shell_audit_no_gate", check_release_shell, no_audit)
+        # REL-14: mutate the exact audit function body, never a bare string
+        # replace, so the function's own `--base HEAD` comment cannot satisfy
+        # the control. One mutation drops the argument; one injects a diff mode.
+        audit_gate_fn = shell_function(real, "run_audit_gate")
+        no_base = real.replace(
+            audit_gate_fn,
+            audit_gate_fn.replace(
+                '--base "$(git -C "$PROJECT_ROOT" rev-parse HEAD)"', "", 1), 1)
+        expect_failure("release_shell_audit_no_base", check_release_shell, no_base)
+        diff_mode = real.replace(
+            audit_gate_fn,
+            audit_gate_fn.replace(
+                '--repo "$PROJECT_ROOT"',
+                '--repo "$PROJECT_ROOT" --diff "$OUT/diff.txt"', 1), 1)
+        expect_failure("release_shell_audit_diff_mode", check_release_shell,
+                       diff_mode)
         # REL-11: mutate the exact function bodies, never a bare string replace,
         # so a `--milestone` elsewhere in the driver cannot satisfy the control.
         audit_fn = shell_function(real, "require_milestone_audit")
