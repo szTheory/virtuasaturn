@@ -161,6 +161,15 @@ static int is_indexed_profile(vs_profile_id profile_id)
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH;
 }
 
+/* Profile 12 is the breadth profile: it shares the indexed and command
+ * predicates but decodes 8bpp colour-bank sprites, one 16-bit source word per
+ * dot. This exact-equality predicate gates every profile-12-only branch so
+ * profiles 8-11 keep the inherited 4bpp path byte-identical. */
+static int is_breadth_profile(vs_profile_id profile_id)
+{
+    return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH;
+}
+
 /* Profiles 9, 10, 11 and 12: admit the JP control flow, CMDLINK and the decode-time
  * next-command address. Profiles 1-8 keep the flat single-list behavior. */
 static int is_command_profile(vs_profile_id profile_id)
@@ -1924,7 +1933,7 @@ static void graphics_step(vs_instance *m)
         w->job == VS_GRAPHICS_JOB_COMPOSING ? VS_GRAPHICS_COMPOSITION_PIXELS_PER_TRANSACTION : VS_GRAPHICS_ERASE_PIXELS_PER_TRANSACTION;
     const uint32_t address = w->job == VS_GRAPHICS_JOB_FETCH ? w->command_address + m->vdp1_word*2 :
         w->job == VS_GRAPHICS_JOB_READ ?
-            (is_indexed_profile(m->profile_id) ?
+            (is_indexed_profile(m->profile_id) && !is_breadth_profile(m->profile_id) ?
                  0x05c00000U+m->vdp1_source+m->vdp1_pixel/2U :
                  0x05c00000U+m->vdp1_source+m->vdp1_pixel*2U) : 0;
     if (*category >= cap) {
@@ -1990,7 +1999,12 @@ static void graphics_step(vs_instance *m)
                     sprite_priority = vdp2_register_word(m, 0x0f0U) & 7U;
                 }
                 const uint32_t nbg0_priority = m->graphics_prina;
-                const int sprite_opaque = (sprite & UINT16_C(0x000F)) != 0U;
+                /* Profile 12 tests the full 8-bit dot; a zero dot is the
+                 * transparent code and any nonzero dot is opaque. Profiles 8-11
+                 * keep the inherited 4-bit test. */
+                const int sprite_opaque = is_breadth_profile(m->profile_id) ?
+                    ((sprite & UINT16_C(0x00FF)) != 0U) :
+                    ((sprite & UINT16_C(0x000F)) != 0U);
                 uint16_t nbg0_word = 0U;
                 int nbg0_raw_opaque = 0;
 
@@ -2004,8 +2018,13 @@ static void graphics_step(vs_instance *m)
                     }
                 }
                 /* Decode the sprite CRAM entry once: the profile-11 three-layer
-                 * branch and the legacy two-layer branch both publish it. */
-                const uint16_t sprite_color =
+                 * branch and the legacy two-layer branch both publish it.
+                 * Profile 12 reads the 11-bit index (bank bits 10-8 plus the
+                 * 8-bit dot) from the raw word; the 0x7FF mask keeps the index
+                 * inside the 2,048-entry CRAM. Profiles 8-11 keep the inherited
+                 * 7-bit palette * 16 + 4-bit code mapping. */
+                const uint16_t sprite_color = is_breadth_profile(m->profile_id) ?
+                    m->vdp2.cram[(uint32_t)sprite & UINT32_C(0x7FF)] :
                     m->vdp2.cram[((sprite >> 4U) & UINT16_C(0x007F)) * 16U +
                                  (sprite & UINT16_C(0x000F))];
                 if (m->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1) {
@@ -2119,10 +2138,20 @@ static void graphics_step(vs_instance *m)
              * 7-bit palette (bits 10-4). Profile 8 requires PR bits 15-14, CC
              * bits 13-11 and low 4 bits zero. Profile 9 admits PR bits 15-13 as
              * its model-policy priority carrier while still refusing CC bits
-             * 12-11 and low bits 3-0. */
+             * 12-11 and low bits 3-0. Profile 12 admits colour mode 4 only: the
+             * mask 0xFF5F leaves ECD (bit 7) and the mode field bit 5 free, the
+             * mode check requires bits 5-3 to be exactly 4, and CMDCOLR bits 7-0,
+             * the source alignment and the size high bits are refused. */
             const int common_bad = (c[2] & UINT16_C(0xFF7F)) != 0 ||
                                    (c[4] & 3U) != 0 || (c[5] & 0xC000U) != 0;
-            if (is_command_profile(m->profile_id)) {
+            if (is_breadth_profile(m->profile_id)) {
+                if ((c[2] & UINT16_C(0xFF5F)) != 0 ||
+                    ((c[2] >> 3U) & 7U) != 4U ||
+                    (c[3] & UINT16_C(0x00FF)) != 0 ||
+                    (c[4] & 3U) != 0 || (c[5] & UINT16_C(0xC000U)) != 0) {
+                    goto command_fault;
+                }
+            } else if (is_command_profile(m->profile_id)) {
                 if (common_bad || (c[3] & UINT16_C(0x180F)) != 0) goto command_fault;
             } else if (common_bad || (c[3] & UINT16_C(0xF80F)) != 0) {
                 goto command_fault;
@@ -2133,7 +2162,10 @@ static void graphics_step(vs_instance *m)
         m->vdp1_width=((c[5]>>8)&63U)*8; m->vdp1_height=c[5]&255U;
         m->vdp1_source=(uint32_t)c[4]*8; m->vdp1_x=c[6]; m->vdp1_y=c[7];
         const uint32_t pixels=m->vdp1_width*m->vdp1_height;
-        const uint32_t span=indexed ? pixels/2U : pixels*2U;
+        /* Profile 12 reads one 16-bit word per dot, so its source span is
+         * pixels*2; profiles 8-11 keep the two-nibbles-per-byte span. */
+        const uint32_t span=(indexed && !is_breadth_profile(m->profile_id)) ?
+            pixels/2U : pixels*2U;
         /* Profiles 1-7 keep the exact rectangle-fit fault; profile 8 admits any
          * signed rectangle and clips it in the write path. */
         if (!pixels || pixels > VS_GRAPHICS_SOURCE_PIXELS_PER_SPRITE ||
@@ -2155,7 +2187,36 @@ static void graphics_step(vs_instance *m)
     }
     if (w->job == VS_GRAPHICS_JOB_READ) {
         w->source_address=address;
-        if (is_indexed_profile(m->profile_id)) {
+        if (is_breadth_profile(m->profile_id)) {
+            /* One 16-bit big-endian word per dot. The low 8 bits are the dot,
+             * bits 15-13 carry the source PR/CC per the live SPTYPE. A non-zero
+             * CC is a typed command refusal (colour calculation is impossible in
+             * colour-bank mode); 0xFF is the end code only under ECD=0, and 0x00
+             * is the transparent code. */
+            const uint16_t word=read_u16_be(m->vdp1_vram+m->vdp1_source+m->vdp1_pixel*2U);
+            const uint32_t dot=(uint32_t)(word & UINT16_C(0x00FF));
+            const uint32_t sptype=(uint32_t)(vdp2_register_word(m, 0x0e0U) & UINT16_C(0x0f));
+            const uint32_t cc=(sptype == 0U) ?
+                (((uint32_t)word >> 11U) & UINT32_C(7)) :
+                (((uint32_t)word >> 11U) & UINT32_C(3));
+            const uint32_t ecd=((uint32_t)m->vdp1_command[2] >> 7U) & 1U;
+            if (cc != 0U) {
+                graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_COMMAND, address, 1);
+                return;
+            }
+            if (ecd == 0U && dot == 0xFFU) {
+                if (++m->vdp1_end_codes == 2)
+                    m->vdp1_pixel += m->vdp1_width-1-m->vdp1_pixel%m->vdp1_width;
+            } else if (dot != 0U) {
+                /* Bank bits 12-8 come from CMDCOLR (bits 10-8 are CRAM-relevant;
+                 * bits 12-11 are carried but unused), the source PR/CC rides in
+                 * surface bits 15-13 so the comparator reads it, and the dot
+                 * supplies bits 7-0. */
+                m->vdp1_pending=(uint16_t)((m->vdp1_command[3] & UINT16_C(0x1F00)) |
+                                           (word & UINT16_C(0xE000)) | (uint16_t)dot);
+                w->job=VS_GRAPHICS_JOB_WRITE; return;
+            }
+        } else if (is_indexed_profile(m->profile_id)) {
             /* Two pixels per byte, high nibble left. The end code 0xF is
              * undrawn and ends the row on its second occurrence unless ECD=1;
              * code 0 is transparent. */

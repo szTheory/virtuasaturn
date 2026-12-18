@@ -21,6 +21,7 @@
 #define BASE UINT32_C(0x06004000)
 #define IDX VS_PROFILE_DIRECT_LOAD_SH2_INDEXED
 #define NBG1 VS_PROFILE_DIRECT_LOAD_SH2_NBG1
+#define BREADTH VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH
 #define REG UINT32_C(0x05f80000)
 #define VRAM UINT32_C(0x05e00000)
 #define CRAM UINT32_C(0x25f00000)
@@ -213,6 +214,58 @@ static int run_indexed_scene(const indexed_scene *scene, uint16_t *out_raw,
     store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* FBCR=3: trigger composition */
     nops(4U);
     CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    CHECK(advance_to_erased(m, 4000U));
+    if (out_reads != NULL) {
+        CHECK(vs_instance_graphics_work_get(m, &work) == VS_OK);
+        *out_reads = work.source_reads;
+    }
+    CHECK(vs_instance_read_memory(m, UINT32_C(0x05c80000), raw, 2U) == VS_OK);
+    *out_raw = (uint16_t)(((uint16_t)raw[0] << 8U) | (uint16_t)raw[1]);
+    CHECK(run_to_frame(m, pixels, info));
+    ok = 1;
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+typedef struct {
+    uint16_t cmdcolr;
+    uint16_t cmdmod;
+    uint16_t sprite_offset;      /* VDP2 1800E6H bits 6-4; 0 for the base cases */
+    uint16_t source_words[8];    /* one 16-bit word per dot */
+    size_t source_count;
+    uint16_t cram_index[8];
+    uint16_t cram_value[8];
+    size_t cram_count;
+} breadth_scene;
+
+/* Build and run one profile-12 sprites-only scene. The profile-12 tuple is the
+ * same register set as the profile-8 sprite tuple (TVMD 0x8000, RAMCTL 0,
+ * BGON 0, CHCTLA 0, SPCTL 0x0000, PRISA 0x0002, PRINA 0x0001, CCCTL 0). Source
+ * data is one 16-bit word per dot at VDP1+0x800. Returns the raw drawing-surface
+ * word read after ERASE and before FBCR=3, the published frame and, when
+ * out_reads is non-NULL, the charged source-read count. */
+static int run_breadth_scene(const breadth_scene *scene, uint16_t *out_raw,
+                             uint8_t *pixels, vs_video_frame_info *info,
+                             uint64_t *out_reads)
+{
+    vs_instance *m = NULL;
+    vs_graphics_work_info work;
+    uint8_t raw[2];
+    int ok = 0;
+
+    begin();
+    write_indexed_sprites_tuple();
+    for (size_t i = 0; i < scene->cram_count; ++i)
+        store(CRAM + (uint32_t)scene->cram_index[i] * 2U, scene->cram_value[i], W_WORD);
+    write_indexed_sprite_command(scene->cmdcolr, scene->cmdmod, 0x0100, 0x0101, 0, 0);
+    for (size_t i = 0; i < scene->source_count; ++i)
+        store(VDP1 + 0x800U + (uint32_t)i * 2U, scene->source_words[i], W_WORD);
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* FBCR=3: trigger composition */
+    nops(4U);
+    CHECK(vs_instance_create(BREADTH, &m) == VS_OK);
     CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
     CHECK(advance_to_erased(m, 4000U));
     if (out_reads != NULL) {
@@ -626,6 +679,33 @@ static int check_indexed_literal_pixel(void)
         CHECK(raw == 0x0101);
         CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* CRAM[16*16+1] */
     }
+    return 1;
+}
+
+/* Profile 12 mode-4 golden vector: bank 0x12 + dot 0xCD composes the raw surface
+ * word 0x12CD and the published pixel resolves CRAM[0x2CD]. The raw surface read
+ * proves the surface holds the bank word, not RGB555; the 8-read count proves one
+ * 16-bit source word per dot. */
+static int check_breadth_literal_pixel(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    uint16_t raw = 0;
+    uint64_t reads = 0;
+    const breadth_scene scene = {
+        .cmdcolr = 0x1200, .cmdmod = 0x0020, .sprite_offset = 0,
+        .source_words = {0x00CD, 0x00CD, 0x00CD, 0x00CD,
+                         0x00CD, 0x00CD, 0x00CD, 0x00CD},
+        .source_count = 8,
+        .cram_index = {0x2CD}, .cram_value = {0x7C1F}, .cram_count = 1
+    };
+
+    CHECK(run_breadth_scene(&scene, &raw, pixels, &info, &reads));
+    CHECK(raw == 0x12CD); /* bank 0x12 composed with dot 0xCD */
+    CHECK(reads == 8U);   /* one charged source read per 16-bit dot (8x1) */
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* CRAM[0x2CD] */
+    CHECK(!frame_word(pixels, 0U, 0U, 0x12CD)); /* raw-word-as-RGB mutant */
     return 1;
 }
 
@@ -2536,6 +2616,7 @@ int main(void)
         {"identity", check_identity},
         {"preservation_digest", check_preservation_digest},
         {"indexed_literal_pixel", check_indexed_literal_pixel},
+        {"breadth_literal_pixel", check_breadth_literal_pixel},
         {"indexed_transparency", check_indexed_transparency},
         {"indexed_end_code", check_indexed_end_code},
         {"indexed_ecd", check_indexed_ecd},
