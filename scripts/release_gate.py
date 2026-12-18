@@ -503,8 +503,8 @@ def check_release_shell(text):
     require("--check-public-file" in notes,
             "release_shell_notes_no_public_check")
     require(not re.search(r"--audit", check), "release_shell_check_requires_audit")
-    require("VERSION=${VERSION:-0.2.0}" in text, "missing_default:VERSION")
-    require("MILESTONE=${MILESTONE:-v1.12}" in text, "missing_default:MILESTONE")
+    require("VERSION=${VERSION:-0.3.0}" in text, "missing_default:VERSION")
+    require("MILESTONE=${MILESTONE:-v1.13}" in text, "missing_default:MILESTONE")
     require("milestones/${MILESTONE}-MILESTONE-AUDIT.md" in text,
             "missing_audit_parameter")
     require(text.count("(milestone ${MILESTONE})") >= 2, "missing_tag_parameter")
@@ -517,7 +517,7 @@ def check_release_shell(text):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        if stripped == "MILESTONE=${MILESTONE:-v1.12}":
+        if stripped == "MILESTONE=${MILESTONE:-v1.13}":
             continue
         require(re.search(r"\bv[0-9]+\.[0-9]+\b", stripped) is None,
                 "hardcoded_milestone_literal:" + stripped)
@@ -647,17 +647,17 @@ def self_test():
         check_audit = real.replace("run_check() {\n", "run_check() {\n    --audit\n", 1)
         expect_failure("release_shell_check_requires_audit", check_release_shell,
                        check_audit)
-        no_version_default = real.replace("VERSION=${VERSION:-0.2.0}",
+        no_version_default = real.replace("VERSION=${VERSION:-0.3.0}",
                                           "VERSION=${VERSION:-0.0.1}", 1)
         expect_failure("missing_default:VERSION", check_release_shell,
                        no_version_default)
-        no_milestone_default = real.replace("MILESTONE=${MILESTONE:-v1.12}",
+        no_milestone_default = real.replace("MILESTONE=${MILESTONE:-v1.13}",
                                             "MILESTONE=${MILESTONE:-v1.10}", 1)
         expect_failure("missing_default:MILESTONE", check_release_shell,
                        no_milestone_default)
         hardcoded = real.replace(
-            "MILESTONE=${MILESTONE:-v1.12}\n",
-            "MILESTONE=${MILESTONE:-v1.12}\n"
+            "MILESTONE=${MILESTONE:-v1.13}\n",
+            "MILESTONE=${MILESTONE:-v1.13}\n"
             "MILESTONE_AUDIT=\"$PROJECT_ROOT/.planning/milestones/v1.9-MILESTONE-AUDIT.md\"\n",
             1)
         expect_failure("hardcoded_milestone_literal:", check_release_shell, hardcoded)
