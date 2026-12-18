@@ -1908,6 +1908,171 @@ static int check_address_error_preservation_profiles_1_9(void)
     return 1;
 }
 
+/* --- Profile-12 (VDP1 breadth) admission sweep ------------------------------
+ * The profile-12 tuple is the profile-8 sprite tuple with SPCTL 0x0000 and
+ * PRISA 0x0002; BGON=0 keeps sprites only. A breadth_sprite record is the
+ * profile-9 record with the mode-4 CMDPMOD/CMDCOLR: jump next, CMDLINK
+ * ignored, source/size and zero CMDXA/CMDYA. */
+static void write_breadth_tuple(uint16_t spctl, uint16_t ccctl)
+{
+    put(REG + 0x000U, 0x8000, 1); /* TVMD: display on */
+    put(REG + 0x00eU, 0x0000, 1); /* RAMCTL: mode 0 */
+    put(REG + 0x020U, 0x0000, 1); /* BGON: sprites only */
+    put(REG + 0x028U, 0x0000, 1); /* CHCTLA */
+    put(REG + 0x0e0U, spctl, 1);  /* SPCTL: admitted type 0/1 */
+    put(REG + 0x0f0U, 0x0002, 1); /* PRISA */
+    put(REG + 0x0f8U, 0x0001, 1); /* PRINA */
+    put(REG + 0x0ecU, ccctl, 1);  /* CCCTL */
+}
+
+static void breadth_sprite(unsigned record, uint16_t cmdmod, uint16_t cmdcolr,
+                           uint16_t source, uint16_t size)
+{
+    const uint32_t a = VDP1 + record * 32U;
+    put(a + 0x00U, 0x0000, 1);  /* CMDCTRL: jump next */
+    put(a + 0x02U, 0x0000, 1);  /* CMDLINK: ignored */
+    put(a + 0x04U, cmdmod, 1);  /* CMDPMOD */
+    put(a + 0x06U, cmdcolr, 1); /* CMDCOLR */
+    put(a + 0x08U, source, 1);  /* CMDSRCA */
+    put(a + 0x0aU, size, 1);    /* CMDSIZE */
+    put(a + 0x0cU, 0x0000, 1);  /* CMDXA */
+    put(a + 0x0eU, 0x0000, 1);  /* CMDYA */
+}
+
+/* One 16-bit source word per dot at VDP1+0x800 (the profile-12 stride). */
+static void write_breadth_source_words(uint16_t word, unsigned count)
+{
+    for (unsigned i = 0; i < count; ++i)
+        put(VDP1 + 0x800U + i * 2U, word, 1);
+}
+
+/* A refused command faults GRAPHICS_COMMAND at the command address before any
+ * pixel publishes: the FETCH decodes the record and refuses it. */
+static int run_breadth_command_fault(uint16_t cmdmod, uint16_t cmdcolr,
+                                     uint16_t source, uint16_t size)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_sprite(0, cmdmod, cmdcolr, source, size);
+    write_breadth_source_words(0x00CD, 8);
+    put(UINT32_C(0x05d00006), 0x0000, 1); /* EWDR: pinned 0 */
+    put(UINT32_C(0x05d00008), 0x0000, 1); /* erase left/top */
+    put(UINT32_C(0x05d0000a), 0x0200, 1); /* erase right: 8x1 */
+    put(UINT32_C(0x05d00004), 0x0001, 1); /* FETCH */
+    op(0x001b);                           /* SLEEP */
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_COMMAND);
+    CHECK(r.fault_address == UINT32_C(0x05c00000) && r.fault_address_valid == 1);
+    CHECK(vs_instance_copy_video_frame(m, pixels, FRAME_CAPACITY, &info) == VS_NOT_READY);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* The admitted mode-4 command draws the golden vector: bank 0x12 + dot 0xCD
+ * publishes CRAM[0x2CD] through the public frame path. */
+static int run_breadth_admitted(void)
+{
+    vs_instance *m = NULL;
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    int ok = 0;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_sprite(0, 0x0020, 0x1200, 0x0100, 0x0101);
+    write_breadth_source_words(0x00CD, 8);
+    put(CRAM + 0x59aU, 0x7C1F, 1);        /* CRAM[0x2CD] */
+    put(VDP1 + 0x20U, 0x8000, 1);         /* END record, zero payload */
+    put(UINT32_C(0x05d00006), 0x0000, 1); /* EWDR */
+    put(UINT32_C(0x05d00008), 0x0000, 1); /* erase left/top */
+    put(UINT32_C(0x05d0000a), 0x0200, 1); /* erase right: 8x1 */
+    put(UINT32_C(0x05d00004), 0x0001, 1); /* FETCH */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0002, 1); /* ERASE */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0003, 1); /* FBCR=3: trigger composition */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U && frame_word(pixels, 0U, 0U, 0x7C1F);
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* Register CCCTL and an unadmitted SPCTL are refused at the FBCR=3 trigger with
+ * GRAPHICS_CONFIGURATION, after the sprite draws and the ERASE completes, so no
+ * frame publishes. */
+static int run_breadth_trigger_fault(uint16_t spctl, uint16_t ccctl)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+
+    gp = 0;
+    write_breadth_tuple(spctl, ccctl);
+    breadth_sprite(0, 0x0020, 0x1200, 0x0100, 0x0101);
+    write_breadth_source_words(0x00CD, 8);
+    put(CRAM + 0x59aU, 0x7C1F, 1);        /* CRAM[0x2CD] */
+    put(VDP1 + 0x20U, 0x8000, 1);         /* END record */
+    put(UINT32_C(0x05d00006), 0x0000, 1); /* EWDR */
+    put(UINT32_C(0x05d00008), 0x0000, 1);
+    put(UINT32_C(0x05d0000a), 0x0200, 1); /* erase right: 8x1 */
+    put(UINT32_C(0x05d00004), 0x0001, 1); /* FETCH */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0002, 1); /* ERASE */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0003, 1); /* FBCR=3: refused */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_CONFIGURATION);
+    CHECK(r.fault_address == UINT32_C(0x05d00002) && r.fault_address_valid == 1);
+    CHECK(vs_instance_copy_video_frame(m, pixels, FRAME_CAPACITY, &info) == VS_NOT_READY);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* Profile 12 admits colour mode 4 only: every other mode, SPD, the reserved
+ * CMDPMOD bit, CMDCOLR bits 7-0, an unaligned source and size bits 15-14 are
+ * typed refusals before any pixel publishes. The admitted mode-4 command draws
+ * separately, so the gate is not merely over-wide. */
+static int check_breadth_admission(void)
+{
+    CHECK(run_breadth_command_fault(0x0000, 0x1200, 0x0100, 0x0101)); /* mode 0 */
+    CHECK(run_breadth_command_fault(0x0008, 0x1200, 0x0100, 0x0101)); /* mode 1 */
+    CHECK(run_breadth_command_fault(0x0010, 0x1200, 0x0100, 0x0101)); /* mode 2 */
+    CHECK(run_breadth_command_fault(0x0018, 0x1200, 0x0100, 0x0101)); /* mode 3 */
+    CHECK(run_breadth_command_fault(0x0028, 0x1200, 0x0100, 0x0101)); /* mode 5 */
+    CHECK(run_breadth_command_fault(0x0030, 0x1200, 0x0100, 0x0101)); /* mode 6 */
+    CHECK(run_breadth_command_fault(0x0038, 0x1200, 0x0100, 0x0101)); /* mode 7 */
+    /* SPD (bit 6) and the reserved low CMDPMOD bit 0 are refused on mode 4. */
+    CHECK(run_breadth_command_fault(0x0060, 0x1200, 0x0100, 0x0101)); /* mode 4 + SPD */
+    CHECK(run_breadth_command_fault(0x0021, 0x1200, 0x0100, 0x0101)); /* mode 4 + bit 0 */
+    /* CMDCOLR bits 7-0 are refused: the dot supplies the composed low byte. */
+    CHECK(run_breadth_command_fault(0x0020, 0x0001, 0x0100, 0x0101));
+    CHECK(run_breadth_command_fault(0x0020, 0x0010, 0x0100, 0x0101));
+    CHECK(run_breadth_command_fault(0x0020, 0x0080, 0x0100, 0x0101));
+    /* An unaligned source and a size with bits 15-14 set are refused. */
+    CHECK(run_breadth_command_fault(0x0020, 0x1200, 0x0101, 0x0101));
+    CHECK(run_breadth_command_fault(0x0020, 0x1200, 0x0100, 0x8101));
+    /* The admitted mode-4 command reaches a published frame. */
+    CHECK(run_breadth_admitted());
+    /* Register CCCTL and SPCTL type 2 are refused at the FBCR=3 trigger. */
+    CHECK(run_breadth_trigger_fault(0x0000, 0x0001)); /* non-zero CCCTL */
+    CHECK(run_breadth_trigger_fault(0x0002, 0x0000)); /* unadmitted SPCTL */
+    return 1;
+}
+
 /* Profile 12 answers both capability queries with the values pinned in
  * docs/vdp1-breadth-profile.md: the sprite query reports 8bpp/256-colour mode 4
  * and clears the 8bpp, per-sprite-priority and command-list unavailable bits; the
@@ -2012,6 +2177,7 @@ int main(void)
         {"shared_entry_sr_unchanged", shared_entry_sr_unchanged},
         {"address_error_preservation_profiles_1_9", check_address_error_preservation_profiles_1_9},
         {"vdp1_breadth_query", check_vdp1_breadth_query},
+        {"breadth_admission", check_breadth_admission},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;
