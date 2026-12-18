@@ -6,6 +6,32 @@ releases are incremental. The software version is separate from the GSD
 milestone id: `v0.1.0` maps to milestones v1.9-v1.11, and later milestones bump
 the version while reusing this checklist.
 
+## Automated release (release-please)
+
+Releases are automated, sibling-style (nesturbator/muhtari): a push to `main`
+opens or updates a release PR, the `Release` workflow auto-merges it with a
+GitHub App token, and that merge creates a tag and a draft release. The
+`publish` job then runs the Linux gate on the exact tagged SHA, builds the
+libretro core in Docker (`scripts/release.sh --check --ci`), uploads the
+11-member tarball with `SHA256SUMS`, and publishes the draft. The owner's only
+release actions are Conventional Commit PR titles (`feat`/`fix`/`perf` drive
+the version; `docs`/`chore`/`ci` do not release) and merging normal PRs — there
+is no publish script or tag to run by hand.
+
+`version.txt` is the single version source; `release-please-config.json` bumps
+it and the version files (`release.sh`, `release_gate.py`, `.info`,
+`src/libretro.c`, `tests/libretro_smoke.c`, README, INSTALL, docs) via
+`extra-files`, and `CHANGELOG.md` is the release body. The honest-limits phrases
+remain gated in the four shipped documents.
+
+Required repository setup (one time): a GitHub App with contents + pull-request
++ issues write, exposed as the variable `VIRTUASATURN_APP_ID` and the secret
+`VIRTUASATURN_APP_PRIVATE_KEY`. Without the App, the default token can publish
+but cannot auto-merge the release PR (one merge click per release).
+
+The manual `--check`/`--publish` steps below remain available for a local
+pre-merge verification and as a fallback.
+
 ## Release gate
 
 Before any publish, every item must hold:
