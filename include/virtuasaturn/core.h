@@ -262,7 +262,13 @@ typedef enum {
      * address-error routing and joins the four shared predicates. It is
      * admitted to --frame and selectable through the libretro selector.
      * Hardware timing is unavailable and the hardware is unqualified. */
-    VS_PROFILE_DIRECT_LOAD_SH2_NBG1 = 11
+    VS_PROFILE_DIRECT_LOAD_SH2_NBG1 = 11,
+    /* Provisional: append-only identity built on profile 11. The VDP1 breadth
+     * contract is pinned in docs/vdp1-breadth-profile.md before any oracle
+     * exists. Profile 12 inherits the profile-10 vector-9 address-error routing
+     * and joins the shared SH-2, tile, indexed and command predicates.
+     * Hardware timing is unavailable and the hardware is unqualified. */
+    VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH = 12
 } vs_profile_id;
 
 typedef enum { VS_GRAPHICS_STAGE_BASELINE = 0, VS_GRAPHICS_STAGE_DRAWING = 1,

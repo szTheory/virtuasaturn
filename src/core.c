@@ -124,7 +124,7 @@ static int is_audio_profile(vs_profile_id profile_id)
  * Profile 7 is built on profile 6, so it inherits every profile-6 path. Profile 8
  * is built on profile 7, and profile 9 on profile 8, so each inherits every path
  * of the profile below it. Profile 10 is built on profile 9, and profile 11 is
- * built on profile 10. */
+ * built on profile 10. Profile 12 is built on profile 11. */
 static int is_sh2_profile(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_LOAD_SH2 ||
@@ -132,10 +132,11 @@ static int is_sh2_profile(vs_profile_id profile_id)
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ||
-           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1;
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH;
 }
 
-/* Profiles 7, 8, 9, 10 and 11 own the colour-RAM window; this is the tile gate,
+/* Profiles 7, 8, 9, 10, 11 and 12 own the colour-RAM window; this is the tile gate,
  * not the profile-6 inheritance predicate. */
 static int is_tile_profile(vs_profile_id profile_id)
 {
@@ -143,10 +144,11 @@ static int is_tile_profile(vs_profile_id profile_id)
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ||
-           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1;
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH;
 }
 
-/* Profiles 8, 9, 10 and 11 are the indexed-sprite profiles. The command
+/* Profiles 8, 9, 10, 11 and 12 are the indexed-sprite profiles. The command
  * admission, 4bpp source decode, raw-word surface and live-CRAM composition
  * branches are gated on this predicate so profiles 1-7 keep their RGB555 draw
  * behavior. */
@@ -155,16 +157,18 @@ static int is_indexed_profile(vs_profile_id profile_id)
     return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ||
-           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1;
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH;
 }
 
-/* Profiles 9, 10 and 11: admit the JP control flow, CMDLINK and the decode-time
+/* Profiles 9, 10, 11 and 12: admit the JP control flow, CMDLINK and the decode-time
  * next-command address. Profiles 1-8 keep the flat single-list behavior. */
 static int is_command_profile(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ||
-           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1;
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH;
 }
 
 /* Profile 5 is profile 4 plus the SCSP stream seam, so it shares every graphics path. */
@@ -185,15 +189,16 @@ static int profile_exists(vs_profile_id profile_id)
            profile_id == VS_PROFILE_SHARED_DIAGNOSTIC || is_direct_load_profile(profile_id);
 }
 
-/* Profiles 10 and 11 routing gate: the four SH-2 data/fetch alignment and range
+/* Profiles 10, 11 and 12 routing gate: the four SH-2 data/fetch alignment and range
  * faults are delivered to the vector-9 address-error handler (VBR+0x24) on
- * profiles 10 and 11 only. Profiles 1-9 keep their typed terminal fault. Vector
+ * profiles 10, 11 and 12 only. Profiles 1-9 keep their typed terminal fault. Vector
  * 10 stays unrouted (D-01, D-11). */
 int vs_core_address_error_routing(const vs_instance *instance)
 {
     return instance != NULL &&
            (instance->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ||
-            instance->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1);
+            instance->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 ||
+            instance->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH);
 }
 
 static void clear_media_work(vs_instance *instance)
@@ -806,6 +811,7 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
         out_info->media = "bounded copied authored blocks through native API; no guest CD device or disc boot";
     } else if (is_direct_load_profile(profile_id)) {
         out_info->name = profile_id == VS_PROFILE_DIRECT_LOAD ? "direct-load-sh2-tracer" :
+            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH ? "direct-load-sh2-vdp1-breadth-provisional" :
             profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 ? "direct-load-sh2-nbg1-provisional" :
             profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ? "direct-load-sh2-address-error-provisional" :
             profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ? "direct-load-sh2-command-priority-provisional" :
@@ -813,7 +819,14 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
             is_tile_profile(profile_id) ? "direct-load-sh2-tile-provisional" :
             is_sh2_profile(profile_id) ? "direct-load-sh2-provisional" :
             is_audio_profile(profile_id) ? "direct-load-scsp-audio" : "direct-load-vdp1-graphics";
-        out_info->machine = profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 ?
+        out_info->machine = profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH ?
+            "Sega Saturn target; provisional master SH-2 profile built on profile 11; graphics, no audio; "
+            "interrupts available; colour RAM and the tile plane render available; 4bpp indexed colour-bank "
+            "sprites inherited; VDP1 command-list control and per-sprite priority; VDP1 breadth contract "
+            "pinned (8bpp/256-colour mode 4 and one-level call/return); vector 9 data/fetch alignment and "
+            "range delivery to VBR+0x24 inherited from profile 10; hardware timing unavailable; hardware "
+            "unqualified" :
+            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 ?
             "Sega Saturn target; provisional master SH-2 profile built on profile 10; graphics, no audio; "
             "interrupts available; colour RAM and the tile plane render available; 4bpp indexed colour-bank "
             "sprites; VDP1 command-list control and per-sprite priority; NBG1 16-colour cell-plane contract "
@@ -1099,14 +1112,20 @@ vs_status vs_vdp2_tile_profile_get(vs_profile_id profile_id, vs_vdp2_tile_profil
     return VS_OK;
 }
 
-/* Profile 8 indexed-sprite capability: the pinned contract frozen in 34-GATE.md
- * and recorded in 34-RESEARCH.md. The drawing surface holds raw 16-bit
- * colour-bank words decoded through CRAM; hardware timing is unavailable. */
+/* Profiles 8 and 12 indexed-sprite capability: the pinned contract frozen in
+ * 34-GATE.md and recorded in 34-RESEARCH.md, extended by the profile-12 VDP1
+ * breadth contract in docs/vdp1-breadth-profile.md. Profile 8 keeps its 4bpp
+ * mode-0 answer; profile 12 reports 8bpp/256-colour mode 4 and clears the 8bpp,
+ * per-sprite-priority and command-list unavailable bits. The drawing surface
+ * holds raw 16-bit colour-bank words decoded through CRAM; hardware timing is
+ * unavailable. The required pointer precedes the profile check and the output is
+ * unchanged on refusal. */
 vs_status vs_vdp1_sprite_profile_get(vs_profile_id profile_id,
                                      vs_vdp1_sprite_profile_info *out_info)
 {
     if (out_info == NULL) return VS_INVALID_ARGUMENT;
-    if (profile_id != VS_PROFILE_DIRECT_LOAD_SH2_INDEXED) return VS_UNSUPPORTED;
+    if (profile_id != VS_PROFILE_DIRECT_LOAD_SH2_INDEXED &&
+        profile_id != VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH) return VS_UNSUPPORTED;
     *out_info = (vs_vdp1_sprite_profile_info){
         .indexed_mode_available = 1,
         .color_mode = 0,
@@ -1137,19 +1156,38 @@ vs_status vs_vdp1_sprite_profile_get(vs_profile_id profile_id,
         .hardware_timing_qualified = 0,
         .time_model_version = VS_TIME_MODEL_VERSION
     };
+    if (profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH) {
+        out_info->color_mode = 4;
+        out_info->bits_per_pixel = 8;
+        out_info->colors = 256;
+        out_info->palette_bits = 8;
+        out_info->code_bits = 8;
+        out_info->end_code = 0xff;
+        out_info->cmdmod_mode0 = 0;
+        out_info->cmdcolr_palette_bits = 8;
+        out_info->unavailable_features &=
+            ~(VS_VDP1_SPRITE_UNAVAILABLE_8BPP |
+              VS_VDP1_SPRITE_UNAVAILABLE_PER_SPRITE_PRIORITY |
+              VS_VDP1_SPRITE_UNAVAILABLE_COMMAND_LIST);
+    }
     return VS_OK;
 }
 
-/* Profile 9 command-record and priority capability: the pinned contract frozen
- * in 38-GATE.md. The command-list control is implemented in Phase 39 and the
- * per-sprite priority fields are implemented in Phase 40. Hardware timing is
- * unavailable. The query is exact-equality profile 9 and never indexes by the
+/* Profiles 9 and 12 command-record and priority capability: the pinned contract
+ * frozen in 38-GATE.md, extended by the profile-12 VDP1 breadth contract in
+ * docs/vdp1-breadth-profile.md. The command-list control is implemented in
+ * Phase 39 and the per-sprite priority fields are implemented in Phase 40.
+ * Profile 9 reports call/return deferred; profile 12 reports jp_call=1,
+ * jp_return=1, bits_per_pixel=8 and clears the 8bpp and call/return unavailable
+ * bits. Hardware timing is unavailable. The required pointer precedes the profile
+ * check and the output is unchanged on refusal; the query never indexes by the
  * raw id. */
 vs_status vs_vdp1_command_profile_get(vs_profile_id profile_id,
                                       vs_vdp1_command_profile_info *out_info)
 {
     if (out_info == NULL) return VS_INVALID_ARGUMENT;
-    if (profile_id != VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY) return VS_UNSUPPORTED;
+    if (profile_id != VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY &&
+        profile_id != VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH) return VS_UNSUPPORTED;
     *out_info = (vs_vdp1_command_profile_info){
         .command_list_available = 1,
         .jp_next = 1,
@@ -1190,6 +1228,13 @@ vs_status vs_vdp1_command_profile_get(vs_profile_id profile_id,
         .hardware_timing_qualified = 0,
         .time_model_version = VS_TIME_MODEL_VERSION
     };
+    if (profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH) {
+        out_info->jp_call = 1;
+        out_info->jp_return = 1;
+        out_info->bits_per_pixel = 8;
+        out_info->unavailable_features =
+            VS_VDP1_COMMAND_UNAVAILABLE_HARDWARE_TIMING;
+    }
     return VS_OK;
 }
 

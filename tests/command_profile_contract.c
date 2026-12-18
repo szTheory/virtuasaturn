@@ -806,7 +806,7 @@ static int check_query_contract(void)
           VS_INVALID_ARGUMENT);
     CHECK(vs_vdp1_command_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_INDEXED, NULL) ==
           VS_INVALID_ARGUMENT);
-    CHECK(vs_vdp1_command_profile_get((vs_profile_id)12, NULL) == VS_INVALID_ARGUMENT);
+    CHECK(vs_vdp1_command_profile_get((vs_profile_id)13, NULL) == VS_INVALID_ARGUMENT);
 
     memset(&info, 0xa5, sizeof info);
     memcpy(&before, &info, sizeof info);
@@ -815,7 +815,7 @@ static int check_query_contract(void)
 
     memset(&info, 0xa5, sizeof info);
     memcpy(&before, &info, sizeof info);
-    CHECK(vs_vdp1_command_profile_get((vs_profile_id)12, &info) == VS_UNSUPPORTED);
+    CHECK(vs_vdp1_command_profile_get((vs_profile_id)13, &info) == VS_UNSUPPORTED);
     CHECK(memcmp(&info, &before, sizeof info) == 0);
 
     memset(&info, 0xa5, sizeof info);
@@ -1908,6 +1908,55 @@ static int check_address_error_preservation_profiles_1_9(void)
     return 1;
 }
 
+/* Profile 12 answers both capability queries with the values pinned in
+ * docs/vdp1-breadth-profile.md: the sprite query reports 8bpp/256-colour mode 4
+ * and clears the 8bpp, per-sprite-priority and command-list unavailable bits; the
+ * command query reports call/return available and clears the 8bpp and call/return
+ * bits, leaving only hardware timing unavailable. */
+static int check_vdp1_breadth_query(void)
+{
+    vs_vdp1_sprite_profile_info sprite;
+    vs_vdp1_command_profile_info command;
+
+    CHECK(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH == 12);
+    CHECK(vs_vdp1_sprite_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &sprite) == VS_OK);
+    CHECK(sprite.indexed_mode_available == 1);
+    CHECK(sprite.color_mode == 4);
+    CHECK(sprite.bits_per_pixel == 8);
+    CHECK(sprite.colors == 256);
+    CHECK(sprite.palette_bits == 8);
+    CHECK(sprite.code_bits == 8);
+    CHECK(sprite.transparent_code == 0);
+    CHECK(sprite.end_code == 0xff);
+    CHECK(sprite.cram_entries == 2048);
+    CHECK(sprite.ecd_available == 1);
+    CHECK(sprite.spd_available == 0);
+    CHECK(sprite.cmdmod_mode0 == 0);
+    CHECK(sprite.cmdcolr_palette_bits == 8);
+    CHECK(sprite.unavailable_features ==
+          (VS_VDP1_SPRITE_UNAVAILABLE_MIXED_MODE |
+           VS_VDP1_SPRITE_UNAVAILABLE_HARDWARE_TIMING));
+    CHECK(sprite.hardware_timing_qualified == 0);
+
+    CHECK(vs_vdp1_command_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &command) == VS_OK);
+    CHECK(command.command_list_available == 1);
+    CHECK(command.jp_next == 1);
+    CHECK(command.jp_assign == 1);
+    CHECK(command.jp_skip_next == 1);
+    CHECK(command.jp_skip_assign == 1);
+    CHECK(command.jp_call == 1);
+    CHECK(command.jp_return == 1);
+    CHECK(command.cmdctrl_jp_first_bit == 12);
+    CHECK(command.cmdctrl_jp_last_bit == 14);
+    CHECK(command.sptype_type0_available == 1);
+    CHECK(command.sptype_type1_available == 1);
+    CHECK(command.bits_per_pixel == 8);
+    CHECK(command.cram_entries == 2048);
+    CHECK(command.unavailable_features == VS_VDP1_COMMAND_UNAVAILABLE_HARDWARE_TIMING);
+    CHECK(command.hardware_timing_qualified == 0);
+    return 1;
+}
+
 typedef struct { const char *name; int (*run)(void); } check_case;
 
 int main(void)
@@ -1962,6 +2011,7 @@ int main(void)
         {"address_error_device_refusal_terminal", check_address_error_device_refusal_terminal},
         {"shared_entry_sr_unchanged", shared_entry_sr_unchanged},
         {"address_error_preservation_profiles_1_9", check_address_error_preservation_profiles_1_9},
+        {"vdp1_breadth_query", check_vdp1_breadth_query},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;

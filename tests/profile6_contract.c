@@ -81,7 +81,7 @@ static int p6_metadata(void)
 
 static int p6_unknown_ids(void)
 {
-    const vs_profile_id ids[] = {(vs_profile_id)12, (vs_profile_id)99};
+    const vs_profile_id ids[] = {(vs_profile_id)13, (vs_profile_id)99};
     for (size_t i = 0; i < sizeof ids / sizeof ids[0]; ++i) {
         vs_profile_info info, info_sentinel;
         vs_graphics_profile_info graphics, graphics_sentinel;
@@ -437,11 +437,33 @@ static int p6_cpu_state_contract(void)
     return 1;
 }
 
+/* Profile 12 is an append-only identity built on profile 11: it answers the
+ * public identity, graphics and video queries, and creates an instance through
+ * the shared predicates. Its capability-query values are asserted in
+ * command_profile_contract.c. */
+static int p6_vdp1_breadth_identity(void)
+{
+    vs_profile_info info;
+    vs_graphics_profile_info graphics;
+    vs_video_capability_info video;
+    vs_instance *slot = NULL;
+
+    CHECK(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH == 12);
+    CHECK(vs_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &info) == VS_OK);
+    CHECK(p6_same(info.name, "direct-load-sh2-vdp1-breadth-provisional"));
+    CHECK(vs_graphics_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &graphics) == VS_OK);
+    CHECK(vs_video_capability(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &video) == VS_OK);
+    CHECK(video.available == 1);
+    CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &slot) == VS_OK);
+    CHECK(vs_instance_destroy(&slot) == VS_OK);
+    return 1;
+}
+
 int main(void)
 {
     if (!p6_metadata() || !p6_unknown_ids() || !p6_lifecycle() || !p6_movt_contract() ||
         !p6_clrt_profile_gate() || !p6_cpu_state_contract() ||
-        !p6_tuple_rules()) return 1;
+        !p6_tuple_rules() || !p6_vdp1_breadth_identity()) return 1;
     puts("profile6_contract: ok");
     return 0;
 }
