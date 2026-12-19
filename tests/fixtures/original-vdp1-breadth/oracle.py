@@ -22,9 +22,9 @@ CRAM index is ((word & 0x7FF) + (offset << 8)) & 0x7FF, with the mode-0 mirror
 applied at write time.  The per-sprite priority reads SPTYPE 0 (PR1-PR0, bits
 15-14), maps it through PRISA-PRISD, and a zero priority is transparent while a
 non-zero one wins against a transparent NBG0.  Every scene is an 8x1 row with
-SPTYPE 0, so the model resets the end-code count at each row and tests three CC
-bits; the emulator does not reset the count after the first row and tests two
-CC bits under SPTYPE 1, and this fixture exercises neither difference.
+SPTYPE 0, so the model tests three CC bits and resets the end-code count at each
+row; the emulator resets it at each row too, but tests two CC bits under SPTYPE 1,
+and this fixture exercises neither difference.
 
 It imports only argparse, hashlib, json, pathlib and sys, shares no helper with
 the deterministic core, the public contract or the runner, never loads or runs
