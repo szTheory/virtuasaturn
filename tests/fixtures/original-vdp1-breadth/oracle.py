@@ -13,15 +13,18 @@ call (010) and skip-call (110) target CMDLINK * 8 on a 0x20 boundary below
 (call-site + 0x20) and ignore CMDLINK; a nested call or an empty return is a
 typed fault; skip modes never draw and only JP 0/1 draw.
 
-It models colour mode 4 (CMDPMOD bits 5-3 == 4): one 16-bit source word per dot,
-the dot is the low 8 bits, bits 15-13 carry the source PR/CC split, a non-zero
-CC is refused, 0xFF is the end code only under ECD=0 and the second end code
-ends the row, 0x00 is transparent, and the composed surface word is
-(CMDCOLR & 0x1F00) | (source & 0xE000) | dot.  The CRAM index is
-((word & 0x7FF) + (offset << 8)) & 0x7FF, with the mode-0 mirror applied at
-write time.  The per-sprite priority reads SPTYPE 0 (PR1-PR0, bits 15-14) or
-SPTYPE 1 (PR2-PR0, bits 15-13), maps it through PRISA-PRISD, and a zero
-priority is transparent while a non-zero one wins against a transparent NBG0.
+It models the exercised colour-mode-4 subset (CMDPMOD bits 5-3 == 4): one
+16-bit source word per dot, the dot is the low 8 bits, bits 15-13 carry the
+source PR/CC split, a non-zero CC is refused, 0xFF is the end code only under
+ECD=0 and the second end code ends the row, 0x00 is transparent, and the
+composed surface word is (CMDCOLR & 0x1F00) | (source & 0xE000) | dot.  The
+CRAM index is ((word & 0x7FF) + (offset << 8)) & 0x7FF, with the mode-0 mirror
+applied at write time.  The per-sprite priority reads SPTYPE 0 (PR1-PR0, bits
+15-14), maps it through PRISA-PRISD, and a zero priority is transparent while a
+non-zero one wins against a transparent NBG0.  Every scene is an 8x1 row with
+SPTYPE 0, so the model resets the end-code count at each row and tests three CC
+bits; the emulator does not reset the count after the first row and tests two
+CC bits under SPTYPE 1, and this fixture exercises neither difference.
 
 It imports only argparse, hashlib, json, pathlib and sys, shares no helper with
 the deterministic core, the public contract or the runner, never loads or runs
