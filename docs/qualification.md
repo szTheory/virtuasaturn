@@ -3380,6 +3380,11 @@ breadth.
   55 s per-test bound, and the sprite ladder at **52.71 s** against its raised
   100 s bound (the per-test timeout moved from 65 s to 100 s this phase). No
   CTest is added and no `scripts/check.py` bound is raised.
+- **Owner-accepted `tech_debt`.** The sanitize selection's one failure is the
+  pre-existing `original_graphics_game_contract` `child_timeout`, which passes
+  in the plain selection. The owner accepts that de-scope as `tech_debt`: the
+  70/71 sanitize result is a measured de-scope, not a clean sanitize gate, and
+  it does not breach the 300 s bound.
 - **Canonical sanitizer composition.** The canonical sanitizer composition is
   unobserved: the non-headless `--sanitize` route needs current native
   authority, which is not claimed, so no canonical measurement is made and no
