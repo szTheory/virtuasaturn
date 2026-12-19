@@ -7,7 +7,7 @@ inner `SHA256SUMS` over the eleven other members with `hashlib.sha256`, compares
 the tarball `.so` digest to the pinned build artifact, maps the version across
 the tarball name, the `.info` `display_version` and `src/libretro.c`
 `library_version`, and validates the planned tag name (and, only after tag
-creation, an existing annotated tag). Later flags gate the five documents
+creation, an existing annotated tag). Later flags gate the four documents
 against `release/limits.txt`, the release-notes digest line and a real
 `cmake --install` tree. The install-layout gate asserts the exact
 `lib/libretro/virtuasaturn_libretro.so` and
@@ -220,7 +220,7 @@ def check_require_tag(repo, version):
 
 
 def check_docs(docs_root, version):
-    """Require every canonical limit phrase in each of the five documents."""
+    """Require every canonical limit phrase in each of the four documents."""
     root = Path(docs_root)
     limits_path = root / "release" / "limits.txt"
     require(limits_path.is_file(), "limits_missing")
