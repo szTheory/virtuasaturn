@@ -1395,6 +1395,9 @@ static int check_profile_fallbacks(const struct retro_game_info *demo_game)
         {"5", 1},
         {"11x", 1},
         {"011", 1},
+        {"12x", 1},
+        {"012", 1},
+        {"120", 1},
     };
     size_t index;
 
