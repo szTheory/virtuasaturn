@@ -1234,8 +1234,10 @@ if(BUILD_TESTING)
 
     # Copy-tree indexed/priority/clipping mutation harness (QUAL-03, Phase 37): the sprite profile
     # contract links the library sources, so the harness copies the contract and the six sources into a
-    # scratch tree, patches the copy, and requires the owning TAP case to fail. TIMEOUT 65 s is 3x the
-    # measured slowest full ladder (plain 11.35 s, sanitized 21.28 s); no existing bound changes.
+    # scratch tree, patches the copy, and requires the owning TAP case to fail. Phase 66 (Plan 66-02)
+    # grew the ladder from 16 to 21 rows; the measured full ladder is now 49.9 s plain / 67.1 s
+    # sanitized on the reference host, so only this per-test bound moves to 100 s (the 300 s
+    # HEADLESS_DEADLINE and every other per-test bound are unchanged).
     set(VS_INDEXED_MUTANT_SANITIZER_ARGUMENT "")
     if(VS_ENABLE_SANITIZERS)
         set(VS_INDEXED_MUTANT_SANITIZER_ARGUMENT --sanitize)
@@ -1245,7 +1247,7 @@ if(BUILD_TESTING)
         --work-dir ${CMAKE_CURRENT_BINARY_DIR}
         --compiler /usr/bin/cc
         ${VS_INDEXED_MUTANT_SANITIZER_ARGUMENT})
-    set_tests_properties(indexed_mutant_contract PROPERTIES TIMEOUT 65
+    set_tests_properties(indexed_mutant_contract PROPERTIES TIMEOUT 100
         RESOURCE_LOCK vs_build_tree)
 
     # Phase 48 registered profile-9 command copy-tree mutation harness (Plan 48-03): the command
