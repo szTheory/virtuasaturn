@@ -602,31 +602,31 @@ ORIGINAL_VDP1_BREADTH_TUPLE = {
 }
 ORIGINAL_VDP1_BREADTH_SCENES = {
     "call_return": {
-        "spctl": "0x0000", "prisa": "0x0002", "prina": "0x0001", "spcaos": "0x0000",
+        "spctl": "0x0000", "prisa": "0x0002", "prina": "0x0001", "spcaos_offset": "0x0000",
         "bgon": "0x0000", "cmdcolr": ["0x1200", "0x1300"], "cmdsrca": "0x0100",
         "cmdsize": "0x0101", "sprite_x": [0, 8],
         "command_flow": ["jump_call", "jump_next", "jump_return", "jump_next", "end"],
     },
     "alias": {
-        "spctl": "0x0000", "prisa": "0x0002", "prina": "0x0001", "spcaos": "0x0000",
+        "spctl": "0x0000", "prisa": "0x0002", "prina": "0x0001", "spcaos_offset": "0x0000",
         "bgon": "0x0000", "cmdcolr": ["0x1600"], "cmdsrca": "0x0100",
         "cmdsize": "0x0101", "sprite_x": [16],
         "command_flow": ["jump_next", "end"],
     },
     "offset": {
-        "spctl": "0x0000", "prisa": "0x0002", "prina": "0x0001", "spcaos": "0x0003",
+        "spctl": "0x0000", "prisa": "0x0002", "prina": "0x0001", "spcaos_offset": "0x0003",
         "bgon": "0x0000", "cmdcolr": ["0x1200"], "cmdsrca": "0x0100",
         "cmdsize": "0x0101", "sprite_x": [24],
         "command_flow": ["jump_next", "end"],
     },
     "end_code": {
-        "spctl": "0x0000", "prisa": "0x0002", "prina": "0x0001", "spcaos": "0x0000",
+        "spctl": "0x0000", "prisa": "0x0002", "prina": "0x0001", "spcaos_offset": "0x0000",
         "bgon": "0x0000", "cmdcolr": ["0x1200"], "cmdsrca": "0x0100",
         "cmdsize": "0x0101", "sprite_x": [0],
         "command_flow": ["jump_next", "end"],
     },
     "priority": {
-        "spctl": "0x0000", "prisa": "0x0000", "prina": "0x0001", "spcaos": "0x0000",
+        "spctl": "0x0000", "prisa": "0x0000", "prina": "0x0001", "spcaos_offset": "0x0000",
         "bgon": "0x0001", "prisb": "0x0300", "cmdcolr": ["0x1200"], "cmdsrca": "0x0100",
         "cmdsize": "0x0101", "sprite_x": [0],
         "command_flow": ["jump_next", "end"],

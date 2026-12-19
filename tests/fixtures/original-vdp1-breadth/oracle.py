@@ -128,7 +128,7 @@ INPUT = {
         scene(
             "call_return",
             {"bgon": 0x0000, "spctl": 0x0000, "prisa": 0x0002, "prina": 0x0001,
-             "spcaos": 0x0000},
+             "spcaos_offset": 0x0000},
             [[0x2CD, 0x7C1F], [0x3CD, 0x03E0]],
             [0x00CD] * 8,
             [
@@ -142,7 +142,7 @@ INPUT = {
         scene(
             "alias",
             {"bgon": 0x0000, "spctl": 0x0000, "prisa": 0x0002, "prina": 0x0001,
-             "spcaos": 0x0000},
+             "spcaos_offset": 0x0000},
             [[0x2CD, 0x7C1F], [0x3CD, 0x03E0], [0x2CD, 0x001F], [0x6CD, 0x7C1F]],
             [0x00CD] * 8,
             [
@@ -153,7 +153,7 @@ INPUT = {
         scene(
             "offset",
             {"bgon": 0x0000, "spctl": 0x0000, "prisa": 0x0002, "prina": 0x0001,
-             "spcaos": 0x0003},
+             "spcaos_offset": 0x0003},
             [[0x2CD, 0x7C1F], [0x3CD, 0x03E0], [0x2CD, 0x001F], [0x6CD, 0x7C1F],
              [0x2CD, 0x001F], [0x5CD, 0x7C1F]],
             [0x00CD] * 8,
@@ -165,7 +165,7 @@ INPUT = {
         scene(
             "end_code",
             {"bgon": 0x0000, "spctl": 0x0000, "prisa": 0x0002, "prina": 0x0001,
-             "spcaos": 0x0000},
+             "spcaos_offset": 0x0000},
             [[0x2CD, 0x7C1F], [0x3CD, 0x03E0], [0x2CD, 0x001F], [0x6CD, 0x7C1F],
              [0x2CD, 0x001F], [0x5CD, 0x7C1F], [0x2FF, 0x03E0]],
             [0x00CD, 0x00FF, 0x00FF, 0x00CD, 0x00CD, 0x00CD, 0x00CD, 0x00CD],
@@ -177,7 +177,7 @@ INPUT = {
         scene(
             "priority",
             {"bgon": 0x0001, "spctl": 0x0000, "prisa": 0x0000, "prina": 0x0001,
-             "spcaos": 0x0000, "prisb": 0x0300},
+             "spcaos_offset": 0x0000, "prisb": 0x0300},
             [[0x2CD, 0x7C1F], [0x3CD, 0x03E0], [0x2CD, 0x001F], [0x6CD, 0x7C1F],
              [0x2CD, 0x001F], [0x5CD, 0x7C1F], [0x2FF, 0x03E0]],
             [0xC0CD] * 8,
@@ -406,7 +406,7 @@ def compute_frame(name, data=None, rules=None):
     require(registers["bgon"] in (0x0000, 0x0001), "frame_bgon")
     require(0 <= registers["spctl"] <= 0x0001, "frame_spctl")
     require(0 <= registers["prina"] <= 7, "frame_prina")
-    require(0 <= registers["spcaos"] <= 7, "frame_spcaos")
+    require(0 <= registers["spcaos_offset"] <= 7, "frame_spcaos_offset")
     cram = build_cram(scene_record["cram_writes"])
     surface = draw_sprites(dict(scene_record, erase=input_record["erase"]), rules)
     sptype = registers["spctl"] & 0x0F
@@ -424,7 +424,7 @@ def compute_frame(name, data=None, rules=None):
                                           rules)
                 if priority != 0:
                     cram_index = ((surface_word & index_mask) +
-                                  (registers["spcaos"] << offset_shift)) & index_mask
+                                  (registers["spcaos_offset"] << offset_shift)) & index_mask
                     colour = cram.get(cram_index, 0x0000)
             row.append(colour & 0x7FFF)
         frame.append(row)
