@@ -3363,11 +3363,19 @@ breadth.
   reimplemented here. Profiles 1-11 keep their recorded digests, the profiles
   1-9 address-error preservation case passes, and profiles 10-12 keep the
   vector-9 alignment and range routing.
-- **Measured route.** The plain headless route wall time is
-  **PENDING-TASK-2-PLAIN** and the sanitize route wall time is
-  **PENDING-TASK-2-SANITIZE**, each against the unchanged 300 s headless
-  deadline; the headless selection is 71 tests. No CTest is added and no
-  `scripts/check.py` bound is raised.
+- **Measured route.** The plain headless gate passed 71 of 71 tests (configure
+  **0.83 s**, build **3.76 s**, CTest **219.72 s**, wall **224.63 s**), taking
+  the load-serial route under a 1-minute load average of 55.4. The headless
+  sanitize selection recorded 70 of 71 tests (configure **0.34 s**, build
+  **1.54 s**, CTest **228.28 s**, wall **230.23 s**) under a 1-minute load
+  average of 8.9, leaving **69.77 s** of headroom under the unchanged 300 s
+  deadline. The one sanitize failure is the pre-existing
+  `original_graphics_game_contract` `child_timeout` de-scope, which passes in
+  the plain selection; it is not a Phase 66 regression and not a 300 s breach.
+  The command ladder passes under sanitize at **49.32 s** against its unchanged
+  55 s per-test bound, and the sprite ladder at **52.71 s** against its
+  unchanged 100 s bound. No CTest is added and no `scripts/check.py` bound is
+  raised.
 - **Canonical sanitizer composition.** The canonical sanitizer composition is
   unobserved: the non-headless `--sanitize` route needs current native
   authority, which is not claimed, so no canonical measurement is made and no
