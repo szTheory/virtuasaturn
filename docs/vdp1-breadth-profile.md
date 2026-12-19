@@ -41,16 +41,20 @@ printed page/section references are reproduced here.
 | CMDLINK on return | ignored: "return to the main routine (CMDLINK is ignored)." | [S] | §6.1 p06_10 |
 | Return-slot depth | one slot, depth 1 | [I] | derived from "1st level"; the manual prints no register or depth |
 | Return target | call-site + `0x20H` | [I] | model policy; the manual never prints it. `0x20` is the 32-byte record size |
+| Skip-call resume (JP 6) | call-site + `0x20H`, the same as JP 2 | [I] | model policy; the manual never prints the return target. JP 4's pinned behaviour places END at `0x05c00020` and expects two records, so skip skips the record's drawing, never the following record |
 | Nested call fault | `VS_GUEST_FAULT_GRAPHICS_CALL_NESTED` (27) | [I] | model policy; "prohibited" is a programming prohibition, not a defined hardware fault |
 | Empty-stack return fault | `VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY` (28) | [I] | model policy |
 | List bound | the 4,096-word fetched cap remains the sole list bound | [I] | existing model policy; no second bound is introduced |
 
-A call pushes the call-site + `0x20H` resume address into the single return
-slot. A return pops it and resumes there, ignoring `CMDLINK`. A call while the
-slot is full reports `VS_GUEST_FAULT_GRAPHICS_CALL_NESTED` (27); a return while
-the slot is empty reports `VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY` (28). Both are
-append-only fault kinds pinned here; the 4,096-word fetched cap stays the only
-bound on how far the list may run.
+JP 2 (call) and JP 6 (skip call) both push the call-site + `0x20H` resume address
+into the single return slot and jump to the validated `CMDLINK` target. JP 3
+(return) and JP 7 (skip return) pop it and resume there, ignoring `CMDLINK`. All
+four short-circuit before the draw path, so a call, return or skip record never
+draws. A call while the slot is full reports
+`VS_GUEST_FAULT_GRAPHICS_CALL_NESTED` (27); a return while the slot is empty
+reports `VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY` (28). Both are append-only fault
+kinds pinned here; the 4,096-word fetched cap stays the only bound on how far
+the list may run.
 
 ## Colour mode and CMDCOLR bank composition
 
@@ -201,7 +205,8 @@ derived from the labelled facts above.
 
 - The return slot is one deep, labelled `[I]` from "Nesting by jump call is 1st
   level."
-- The return target is the call-site + `0x20H`; the manual never prints it.
+- The return target is the call-site + `0x20H` for JP 2 and JP 6; the manual
+  never prints it.
 - A nested call reports `VS_GUEST_FAULT_GRAPHICS_CALL_NESTED` (27); an
   empty-stack return reports `VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY` (28). Both
   are append-only and defined here as model policy.

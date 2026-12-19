@@ -483,9 +483,13 @@ The frames are executable in `command_profile_contract`.
 
 The VDP1 breadth contract is pinned in
 [docs/vdp1-breadth-profile.md](vdp1-breadth-profile.md): the sprite-to-CRAM index
-mapping (`(word & 0x7FF) + (offset << 8)`) and the call/return semantics (a
-one-level return slot resuming at the call-site + `0x20H`) are fixed there, so
-the decode and call/return implementations land next. Sprite-vs-sprite priority
+mapping (`(word & 0x7FF) + (offset << 8)`) and the call/return semantics are
+implemented. Profile 12 admits JP 2/3/6/7 with a one-level return slot: the call
+stores the call-site + `0x20H` resume and jumps to the validated `CMDLINK`
+target, the return pops the resume and ignores `CMDLINK`, and the two appended
+fault kinds are `VS_GUEST_FAULT_GRAPHICS_CALL_NESTED` (27) and
+`VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY` (28) with JSON names
+`graphics_call_nested` and `graphics_return_empty`. Sprite-vs-sprite priority
 remains unmodelled because it is not a hardware field.
 
 ### Profile-11 NBG1 dual-plane composition
