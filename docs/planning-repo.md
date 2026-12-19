@@ -84,9 +84,10 @@ unpushed commits.
   before this split. Removing it from history is a separate, owner-decided
   rewrite; this change only stops new planning content from entering the public
   repository.
-- `scripts/release.sh --publish` reads the milestone audit from
+- `scripts/release.sh --check` reads the milestone audit from
   `.planning/milestones/`, so it only works where the private repository is
-  mounted. That is intentional: a public clone cannot publish a release.
+  mounted. Publishing itself is the automated release-PR merge, which runs in
+  CI; a local `--check` is verification only and never publishes.
 
 ## Verification
 
