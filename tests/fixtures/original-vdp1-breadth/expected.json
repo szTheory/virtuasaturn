@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "guest_source": "tests/fixtures/original-vdp1-breadth/program.s",
+  "guest_source_sha256": "17fdd6419422f7a82864c2432fd3154bff5790730460da002ee37d161540d3e7",
+  "source_references": {
+    "guest_origin": "Original, rights-cleared SH-2 assembly authored for Phase 66; no protected asset and no third-party guest program.",
+    "vdp1_breadth_contract": "docs/vdp1-breadth-profile.md: the pinned 8bpp/256-colour mode-4 tuple, the one-level call/return slot with the 0x20H resume target, both named faults and the CRAM index formula.",
+    "decode": "One 16-bit source word per dot; the dot is the low 8 bits; bits 15-13 carry the source PR/CC split; a non-zero CC is refused; 0xFF is the end code only under ECD=0 and the second end code ends the row; 0x00 is transparent.",
+    "call_return": "JP is CMDCTRL bits 14-12; jump call (010) and skip-call (110) target CMDLINK * 8; return (011) and skip-return (111) pop the resume slot call-site + 0x20H and ignore CMDLINK; a nested call or empty return is a typed fault.",
+    "cram_index": "((word & 0x7FF) + (offset << 8)) & 0x7FF with the mode-0 mirror applied at write time; SPCAOS bits 6-4 are the 3-bit sprite offset.",
+    "priority": "SPTYPE 0 carries PR1-PR0 in bits 15-14 and SPTYPE 1 carries PR2-PR0 in bits 15-13; PRISA-PRISD hold two 3-bit fields; a zero priority is transparent.",
+    "evidence_kind": "Frames and ticks are software-model observations through the public API, not Saturn hardware observations."
+  },
+  "breadth_tuple": {
+    "tvmd": "0x8000",
+    "ramctl": "0x0000",
+    "bgon": "0x0000",
+    "chctla": "0x0000",
+    "spctl": "0x0000",
+    "prisa": "0x0002",
+    "prina": "0x0001",
+    "ccctl": "0x0000"
+  },
+  "breadth_scenes": {
+    "call_return": {
+      "spctl": "0x0000",
+      "prisa": "0x0002",
+      "prina": "0x0001",
+      "spcaos": "0x0000",
+      "bgon": "0x0000",
+      "cmdcolr": ["0x1200", "0x1300"],
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [0, 8],
+      "command_flow": ["jump_call", "jump_next", "jump_return", "jump_next", "end"]
+    },
+    "alias": {
+      "spctl": "0x0000",
+      "prisa": "0x0002",
+      "prina": "0x0001",
+      "spcaos": "0x0000",
+      "bgon": "0x0000",
+      "cmdcolr": ["0x1600"],
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [16],
+      "command_flow": ["jump_next", "end"]
+    },
+    "offset": {
+      "spctl": "0x0000",
+      "prisa": "0x0002",
+      "prina": "0x0001",
+      "spcaos": "0x0003",
+      "bgon": "0x0000",
+      "cmdcolr": ["0x1200"],
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [24],
+      "command_flow": ["jump_next", "end"]
+    },
+    "end_code": {
+      "spctl": "0x0000",
+      "prisa": "0x0002",
+      "prina": "0x0001",
+      "spcaos": "0x0000",
+      "bgon": "0x0000",
+      "cmdcolr": ["0x1200"],
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [0],
+      "command_flow": ["jump_next", "end"]
+    },
+    "priority": {
+      "spctl": "0x0000",
+      "prisa": "0x0000",
+      "prina": "0x0001",
+      "spcaos": "0x0000",
+      "bgon": "0x0001",
+      "prisb": "0x0300",
+      "cmdcolr": ["0x1200"],
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [0],
+      "command_flow": ["jump_next", "end"]
+    }
+  },
+  "layout": {
+    "_start": "0x06004000",
+    "_call_return": "0x060042b6",
+    "_alias": "0x060045ba",
+    "_offset": "0x060047a6",
+    "_end_code": "0x060049ae",
+    "_priority": "0x06004c7a",
+    "_halt": "0x0600510a"
+  },
+  "frames": [
+    {"frame_id": 1, "scene": "call_return",
+     "row0": ["0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x03e0", "0x03e0", "0x03e0", "0x03e0", "0x03e0", "0x03e0", "0x03e0", "0x03e0", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000"]},
+    {"frame_id": 2, "scene": "alias",
+     "row0": ["0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000"]},
+    {"frame_id": 3, "scene": "offset",
+     "row0": ["0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f"]},
+    {"frame_id": 4, "scene": "end_code",
+     "row0": ["0x001f", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000"]},
+    {"frame_id": 5, "scene": "priority",
+     "row0": ["0x001f", "0x001f", "0x001f", "0x001f", "0x001f", "0x001f", "0x001f", "0x001f", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000"]}
+  ],
+  "observed_measurements": {
+    "first_frame_tick": 401408
+  }
+}

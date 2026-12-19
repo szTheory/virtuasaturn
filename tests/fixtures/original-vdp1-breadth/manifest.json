@@ -1,0 +1,240 @@
+{
+  "schema_version": 1,
+  "fixture_name": "original-vdp1-breadth",
+  "scope": "Original SH-2 assembly profile-12 VDP1 breadth guest; direct-load profile-12 software evidence only",
+  "source_identity": {
+    "program": "tests/fixtures/original-vdp1-breadth/program.s",
+    "program_sha256": "17fdd6419422f7a82864c2432fd3154bff5790730460da002ee37d161540d3e7",
+    "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
+    "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
+    "authorship": "Original assembly, register tuple and literal pixel values authored for this project; no SDK, firmware, retail disc, save, or third-party fixture content is included.",
+    "local_use_authority": "Project owner authorized local development and verification use in this repository.",
+    "rights_status": "Original project-authored fixtures, generated images and source are licensed under Apache-2.0 (see LICENSE and NOTICE). This statement is not legal clearance or proof of ownership.",
+    "redistribution": "Original project-authored fixtures and generated images are licensed under Apache-2.0 (see LICENSE and NOTICE); this record is not legal clearance or proof of ownership and grants no rights in third-party material."
+  },
+  "toolchain_provenance": {
+    "name": "GNU Binutils + GCC sh-elf",
+    "version": "2.47.20260726",
+    "source_archive": "binutils-2.47.tar.xz",
+    "archive_url": "https://sourceware.org/pub/binutils/releases/binutils-2.47.tar.xz",
+    "archive_sha256": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+    "signature_trust": {
+      "detached_signature": "Verified locally against the GNU keyring used by the recorded tool research.",
+      "signer_fingerprint": "3A24BC1E8FB409FA9F14371813FCEF89DD9E3C4F",
+      "local_key_trust": "unknown"
+    },
+    "local_use": "Reuses the already-built repository-local tools. The builder performs no network access, download, install, or fallback assembler selection.",
+    "local_executable_identity_scope": "Historical observed local executable bytes, not universal portability pins. Rebuilt executables can differ with host, compiler and build paths. Build evidence measures each selected regular file before invocation and records its size, SHA-256 and comparison with this set; a different hash is a different selected identity, even with the same version.",
+    "admission_policy": "Expected tool version and declared source/recipe, plus verified emitted image/ELF identities, opcodes, maps and repeat-build reproducibility. Historical executable hashes are compared and reported, not enforced as portable admission gates.",
+    "identity_trust_limits": "An exact local-profile match establishes equality with these observed bytes only. Selected-file hashes do not authenticate source/archive correspondence, invoked libraries or delegated tools, prevent concurrent replacement, establish security isolation or change the unknown local key trust recorded above.",
+    "local_executable_sha256": {
+      "gas/as-new": "2f88584bb41ed4912935835042bacd94d48e24c7003dc37e3a358179881293e9",
+      "ld/ld-new": "d5859f8bbef420127f54af0f79ab647284023ae757f1d1d2087a2ae112793e06",
+      "binutils/objcopy": "08fcbfcfb36f4568ee2848df541ee5bb41922f753bdccf5f09fd0b8a129fcd22",
+      "binutils/objdump": "1ee49a9424e01de6ef92f58539109383bc9bb931ba616ba8a1f2dc8083505bbb",
+      "binutils/readelf": "87c644b02e7ab1d5ac81b4e77a8aa262f149e3cec652a7dcb7a6aa64aae66d90"
+    },
+    "compiler": {
+      "name": "GNU GCC sh-elf",
+      "version": "16.2.0",
+      "source_archive": "gcc-16.2.0.tar.xz",
+      "archive_url": "https://ftp.gnu.org/gnu/gcc/gcc-16.2.0/",
+      "archive_sha256": "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e",
+      "driver_invocation": "xgcc -B<build>/tools/ -m2 -mb -c",
+      "language": "c-with-assembly-source; driver selected from the local pinned tree; selected executable bytes are recorded in build-evidence.json"
+    }
+  },
+  "recipe": {
+    "assembler": [
+      "xgcc",
+      "-B<build>/tools/",
+      "-m2",
+      "-mb",
+      "-c",
+      "tests/fixtures/original-vdp1-breadth/program.s",
+      "-o",
+      "program.o"
+    ],
+    "linker": [
+      "ld-new",
+      "-T",
+      "tests/fixtures/sh2-tracer/workram-h.ld",
+      "-nostdlib",
+      "--no-warn-rwx-segments",
+      "--no-undefined",
+      "-o",
+      "program.elf",
+      "program.o"
+    ],
+    "raw_image": [
+      "objcopy",
+      "-O",
+      "binary",
+      "program.elf",
+      "program.bin"
+    ],
+    "inspection": [
+      "objdump -f",
+      "objdump -h",
+      "objdump -t"
+    ],
+    "offline_reproducibility": "The builder assembles and links twice in separate output subdirectories and requires identical ELF and raw-image digests."
+  },
+  "memory_contract": {
+    "elf_entry": "0x06004000",
+    "image_region_start": "0x06004000",
+    "image_capacity_bytes": 65536,
+    "direct_workram_h_canonical": [
+      "0x06000000",
+      "0x060fffff"
+    ],
+    "direct_workram_h_cache_through_alias": [
+      "0x26000000",
+      "0x260fffff"
+    ],
+    "vdp2_vram_canonical": [
+      "0x05e00000",
+      "0x05e3ffff"
+    ],
+    "vdp2_registers_canonical": [
+      "0x05f80000",
+      "0x05f800ff"
+    ],
+    "cram_canonical": [
+      "0x05f00000",
+      "0x05f00fff"
+    ],
+    "vdp1_vram_canonical": [
+      "0x05c00000",
+      "0x05c7ffff"
+    ],
+    "vdp1_registers_canonical": [
+      "0x05d00000",
+      "0x05d00011"
+    ],
+    "stack_range": [
+      "0x060f0000",
+      "0x06100000"
+    ],
+    "stack_bytes": 65536,
+    "image_identity": {
+      "program_bin_bytes": 0,
+      "program_bin_sha256": "",
+      "program_elf_sha256": ""
+    }
+  },
+  "breadth_tuple": {
+    "tvmd": "0x8000",
+    "ramctl": "0x0000",
+    "bgon": "0x0000",
+    "chctla": "0x0000",
+    "spctl": "0x0000",
+    "prisa": "0x0002",
+    "prina": "0x0001",
+    "ccctl": "0x0000"
+  },
+  "breadth_scenes": {
+    "call_return": {
+      "spctl": "0x0000",
+      "prisa": "0x0002",
+      "prina": "0x0001",
+      "spcaos": "0x0000",
+      "bgon": "0x0000",
+      "cmdcolr": ["0x1200", "0x1300"],
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [0, 8],
+      "command_flow": ["jump_call", "jump_next", "jump_return", "jump_next", "end"]
+    },
+    "alias": {
+      "spctl": "0x0000",
+      "prisa": "0x0002",
+      "prina": "0x0001",
+      "spcaos": "0x0000",
+      "bgon": "0x0000",
+      "cmdcolr": ["0x1600"],
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [16],
+      "command_flow": ["jump_next", "end"]
+    },
+    "offset": {
+      "spctl": "0x0000",
+      "prisa": "0x0002",
+      "prina": "0x0001",
+      "spcaos": "0x0003",
+      "bgon": "0x0000",
+      "cmdcolr": ["0x1200"],
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [24],
+      "command_flow": ["jump_next", "end"]
+    },
+    "end_code": {
+      "spctl": "0x0000",
+      "prisa": "0x0002",
+      "prina": "0x0001",
+      "spcaos": "0x0000",
+      "bgon": "0x0000",
+      "cmdcolr": ["0x1200"],
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [0],
+      "command_flow": ["jump_next", "end"]
+    },
+    "priority": {
+      "spctl": "0x0000",
+      "prisa": "0x0000",
+      "prina": "0x0001",
+      "spcaos": "0x0000",
+      "bgon": "0x0001",
+      "prisb": "0x0300",
+      "cmdcolr": ["0x1200"],
+      "cmdsrca": "0x0100",
+      "cmdsize": "0x0101",
+      "sprite_x": [0],
+      "command_flow": ["jump_next", "end"]
+    }
+  },
+  "frames": [
+    {"frame_id": 1, "scene": "call_return",
+     "row0": ["0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x03e0", "0x03e0", "0x03e0", "0x03e0", "0x03e0", "0x03e0", "0x03e0", "0x03e0", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000"]},
+    {"frame_id": 2, "scene": "alias",
+     "row0": ["0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000"]},
+    {"frame_id": 3, "scene": "offset",
+     "row0": ["0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f", "0x7c1f"]},
+    {"frame_id": 4, "scene": "end_code",
+     "row0": ["0x001f", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000"]},
+    {"frame_id": 5, "scene": "priority",
+     "row0": ["0x001f", "0x001f", "0x001f", "0x001f", "0x001f", "0x001f", "0x001f", "0x001f", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000"]}
+  ],
+  "observed_measurements": {
+    "first_frame_tick": 401408
+  },
+  "measurement_scope": "The first published frame is observed at a 4096-tick boundary through the public --frame route, so the value is quantized by at most 4095 ticks. Software-model observation, not hardware timing.",
+  "components": [
+    {
+      "component": "program.s, profile-12 mode-4 tuple, CRAM, sprite source and command-list records",
+      "origin": "Original project-authored SH-2 source and literal register/pixel values; no external assets, SDK, fonts, firmware, games or saves"
+    },
+    {
+      "component": "workram-h.ld",
+      "origin": "Original project-authored shared linker from sh2-tracer; unchanged"
+    },
+    {
+      "component": "program.o, program.elf, program.bin",
+      "origin": "Generated solely from declared original source/linker with offline GNU tools; generated files stay in ignored build output"
+    },
+    {
+      "component": "GNU build tools",
+      "origin": "Separately built GNU Binutils archive identified above; not linked into the guest"
+    }
+  ],
+  "local_review": "Source and component inspection observes only project-authored instructions/data and the existing original linker; source/manual correspondence is semantic review, not automated ownership proof. Original project-authored work is licensed under Apache-2.0 (see LICENSE and NOTICE); this review is not legal clearance or proof of ownership.",
+  "evidence_limits": [
+    "Synthetic ticks, charged work and fixed input cadence are software-model policy, not hardware timing.",
+    "Literal public pixel checks and full-frame equality establish observed software behavior only.",
+    "Source/product hashes identify bytes, not rights or correctness; original project-authored content is Apache-2.0 licensed, but a hash grants no rights and is not legal clearance or proof of ownership.",
+    "No protected assets, hardware, firmware, native or installed qualification."
+  ]
+}
