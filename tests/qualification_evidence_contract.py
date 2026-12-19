@@ -1837,8 +1837,8 @@ class ContractTruthUp(unittest.TestCase):
 
         qualification = self._normalized("docs/qualification.md")
         with self.subTest(document="docs/qualification.md"):
-            self.assertIn("--profile 5|6|7|9|10|11", qualification,
-                          "qualification --frame profile list is not 5|6|7|9|10|11")
+            self.assertIn("--profile 5|6|7|9|10|11|12", qualification,
+                          "qualification --frame profile list is not 5|6|7|9|10|11|12")
             self.assertNotIn("--profile 5|6|7 ", qualification,
                              "qualification still names the pre-profile-9 5|6|7 list")
             self.assertNotIn("--profile 6|7", qualification,
@@ -1858,9 +1858,9 @@ class ContractTruthUp(unittest.TestCase):
             # src/headless.c cannot leave a truthful-looking but stale citation.
             source = (installed.ROOT / "src" / "headless.c").read_text(encoding="utf-8").splitlines()
             for line_no, needle, label in (
-                    (1175, "--profile 5|6|7|9|10|11", "frame usage string"),
-                    (1970, "--profile 5|6|7|9|10|11", "top-level usage string"),
-                    (1530, "parsed != 11U", "frame parser set")):
+                    (1175, "--profile 5|6|7|9|10|11|12", "frame usage string"),
+                    (1970, "--profile 5|6|7|9|10|11|12", "top-level usage string"),
+                    (1530, "parsed != 12U", "frame parser set")):
                 with self.subTest(source_line=line_no, label=label):
                     self.assertIn(needle, source[line_no - 1],
                                   "src/headless.c:%d is not the %s" % (line_no, label))

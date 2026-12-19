@@ -234,9 +234,9 @@ answers for profiles 9 and 12. Profiles 8, 9, 10 and 11 keep their exact current
 answers and refusals; only profile 12 gains the new values above. Profiles 1-11
 keep their recorded digests; profiles 1-9 keep their terminal-fault behavior,
 while profiles 10, 11 and 12 route the four alignment and range kinds to the
-vector-9 handler. Profile 12 is not
-admitted to `--frame` and is not selectable through the libretro selector until
-its decode and the demo land.
+vector-9 handler. Profile 12 is admitted to `--frame` (the usage set is
+`5|6|7|9|10|11|12`) and is not selectable through the libretro selector until
+the demo lands.
 
 ## Unobserved
 

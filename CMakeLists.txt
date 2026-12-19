@@ -1332,6 +1332,8 @@ if(BUILD_TESTING)
         --address-error-fixture fixtures/original-address-error/program.bin
         --nbg1-fixture fixtures/original-nbg1-game/program.bin
         --nbg1-vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-nbg1-game/expected-vectors.json"
+        --breadth-fixture fixtures/original-vdp1-breadth/program.bin
+        --breadth-vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-vdp1-breadth/expected-vectors.json"
         --work-dir .)
     set_tests_properties(headless_frame_artifact PROPERTIES TIMEOUT 30
         RESOURCE_LOCK vs_build_tree)

@@ -109,6 +109,26 @@ def nbg1_frame_digest(path, name):
     return digest
 
 
+def breadth_frame_digest(path, name):
+    """Read one named composed-frame digest from the committed breadth vectors.
+
+    The profile-12 PPM inversion is tied to the independent oracle's call_return
+    digest, read from the committed vectors rather than hardcoded, so a guest or
+    oracle change updates one literal.
+    """
+    record = json.loads(Path(path).read_text(encoding="utf-8"))
+    frames = record.get("frames")
+    require(isinstance(frames, list), "breadth_vectors_frames")
+    matching = [frame for frame in frames
+                if isinstance(frame, dict) and frame.get("name") == name]
+    require(len(matching) == 1, "breadth_vectors_count")
+    digest = matching[0].get("sha256")
+    require(isinstance(digest, str) and len(digest) == 64 and
+            all(character in "0123456789abcdef" for character in digest),
+            "breadth_vectors_digest")
+    return digest
+
+
 def collect(argv):
     """Run one bounded child and refuse timeouts, collector errors and truncation."""
     process = bounded_process.collect(argv, deadline=DEADLINE)
@@ -294,9 +314,11 @@ def run_all(args):
         # Profile 9 is graphics-only: the summary is the non-audio shape.
         require("frames" not in profile9_record and "wav_bytes" not in profile9_record,
                 "profile9_non_audio")
-        # Admission is the explicit set {5,6,7,9,10,11}; profile 8 stays refused.
-        run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
-                           "--profile", "8", "--out", str(temporary / "profile8.ppm")])
+        # Admission is the explicit set {5,6,7,9,10,11,12}; profile 8 stays refused.
+        profile8_refusal = run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
+                                              "--profile", "8",
+                                              "--out", str(temporary / "profile8.ppm")])
+        require(b"--profile 5|6|7|9|10|11|12" in profile8_refusal["stderr"], "profile8_usage")
         # Profile 10 (Phase 53) renders the original address-error guest's
         # post-recovery frame. The digest is pinned from the first successful
         # recovery run and the independent inversion ties the PPM back to the
@@ -395,11 +417,38 @@ def run_all(args):
         require("frames" not in profile11_nbg1_record and
                 "wav_bytes" not in profile11_nbg1_record, "profile11_nbg1_non_audio")
         check_artifact(profile11_nbg1_ppm, work_root, root)
-        # An out-of-set profile is refused and the usage string names the set.
-        profile12_refusal = run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
-                                               "--profile", "12",
-                                               "--out", str(temporary / "profile12.ppm")])
-        require(b"--profile 5|6|7|9|10|11" in profile12_refusal["stderr"], "profile12_usage")
+        # Profile 12 (Phase 66) renders the original-vdp1-breadth guest's first
+        # published scene (call_return) through a JP 2 call and a JP 3 return.
+        # The independent oracle's call_return digest is read from the committed
+        # vectors, and the bit-replication inversion ties the PPM back to that
+        # composed frame. Presentation evidence only; no release or hardware claim.
+        profile12_ppm = temporary / "profile12.ppm"
+        profile12_sidecar = Path(str(profile12_ppm) + ".json")
+        profile12_record = run_record([args.runner, "--frame", str(args.breadth_fixture),
+                                       "--profile", "12", "--ticks", "1048576",
+                                       "--out", str(profile12_ppm)])
+        require(profile12_record["status"] == "pass" and
+                profile12_record["profile"] == 12 and
+                profile12_record["tick"] > 0 and
+                profile12_record["frame_id"] > 0 and
+                profile12_record["format"] == "P6" and
+                profile12_record["stride"] == 640 and
+                profile12_record["ppm_row_bytes"] == WIDTH * 3 and
+                profile12_record["pixel_payload_bytes"] == PIXEL_PAYLOAD_BYTES and
+                profile12_record["total_bytes"] == PPM_TOTAL_BYTES, "profile12_record")
+        require(profile12_record["out"] == str(profile12_ppm) and
+                profile12_record["sidecar"] == str(profile12_sidecar), "profile12_paths")
+        profile12_data = validate_ppm(profile12_ppm)
+        profile12_sidecar_record = validate_sidecar(profile12_sidecar, expected_profile=12)
+        require(profile12_sidecar_record["tick"] == profile12_record["tick"] and
+                profile12_sidecar_record["frame_id"] == profile12_record["frame_id"],
+                "profile12_sidecar")
+        require(hashlib.sha256(rgb555_from_ppm(profile12_data)).hexdigest() ==
+                breadth_frame_digest(args.breadth_vectors, "call_return"),
+                "profile12_oracle")
+        require("frames" not in profile12_record and "wav_bytes" not in profile12_record,
+                "profile12_non_audio")
+        check_artifact(profile12_ppm, work_root, root)
         # --wav and the input flags remain profile-5-only under profile 9.
         run_usage_refusal([args.runner, "--frame", str(args.command_fixture),
                            "--profile", "9", "--wav", str(temporary / "profile9.wav"),
@@ -539,6 +588,8 @@ def main():
     parser.add_argument("--address-error-fixture", type=Path, required=True)
     parser.add_argument("--nbg1-fixture", type=Path, required=True)
     parser.add_argument("--nbg1-vectors", type=Path, required=True)
+    parser.add_argument("--breadth-fixture", type=Path, required=True)
+    parser.add_argument("--breadth-vectors", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True)
     args = parser.parse_args()
     try:
