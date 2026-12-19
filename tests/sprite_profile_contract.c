@@ -21,6 +21,7 @@
 #define BASE UINT32_C(0x06004000)
 #define IDX VS_PROFILE_DIRECT_LOAD_SH2_INDEXED
 #define NBG1 VS_PROFILE_DIRECT_LOAD_SH2_NBG1
+#define BREADTH VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH
 #define REG UINT32_C(0x05f80000)
 #define VRAM UINT32_C(0x05e00000)
 #define CRAM UINT32_C(0x25f00000)
@@ -213,6 +214,59 @@ static int run_indexed_scene(const indexed_scene *scene, uint16_t *out_raw,
     store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* FBCR=3: trigger composition */
     nops(4U);
     CHECK(vs_instance_create(IDX, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    CHECK(advance_to_erased(m, 4000U));
+    if (out_reads != NULL) {
+        CHECK(vs_instance_graphics_work_get(m, &work) == VS_OK);
+        *out_reads = work.source_reads;
+    }
+    CHECK(vs_instance_read_memory(m, UINT32_C(0x05c80000), raw, 2U) == VS_OK);
+    *out_raw = (uint16_t)(((uint16_t)raw[0] << 8U) | (uint16_t)raw[1]);
+    CHECK(run_to_frame(m, pixels, info));
+    ok = 1;
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+typedef struct {
+    uint16_t cmdcolr;
+    uint16_t cmdmod;
+    uint16_t sprite_offset;      /* VDP2 1800E6H bits 6-4; 0 for the base cases */
+    uint16_t source_words[8];    /* one 16-bit word per dot */
+    size_t source_count;
+    uint16_t cram_index[8];
+    uint16_t cram_value[8];
+    size_t cram_count;
+} breadth_scene;
+
+/* Build and run one profile-12 sprites-only scene. The profile-12 tuple is the
+ * same register set as the profile-8 sprite tuple (TVMD 0x8000, RAMCTL 0,
+ * BGON 0, CHCTLA 0, SPCTL 0x0000, PRISA 0x0002, PRINA 0x0001, CCCTL 0). Source
+ * data is one 16-bit word per dot at VDP1+0x800. Returns the raw drawing-surface
+ * word read after ERASE and before FBCR=3, the published frame and, when
+ * out_reads is non-NULL, the charged source-read count. */
+static int run_breadth_scene(const breadth_scene *scene, uint16_t *out_raw,
+                             uint8_t *pixels, vs_video_frame_info *info,
+                             uint64_t *out_reads)
+{
+    vs_instance *m = NULL;
+    vs_graphics_work_info work;
+    uint8_t raw[2];
+    int ok = 0;
+
+    begin();
+    write_indexed_sprites_tuple();
+    for (size_t i = 0; i < scene->cram_count; ++i)
+        store(CRAM + (uint32_t)scene->cram_index[i] * 2U, scene->cram_value[i], W_WORD);
+    store(REG + 0x0e6U, scene->sprite_offset, W_WORD); /* SPCAOS: sprite offset */
+    write_indexed_sprite_command(scene->cmdcolr, scene->cmdmod, 0x0100, 0x0101, 0, 0);
+    for (size_t i = 0; i < scene->source_count; ++i)
+        store(VDP1 + 0x800U + (uint32_t)i * 2U, scene->source_words[i], W_WORD);
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* FBCR=3: trigger composition */
+    nops(4U);
+    CHECK(vs_instance_create(BREADTH, &m) == VS_OK);
     CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
     CHECK(advance_to_erased(m, 4000U));
     if (out_reads != NULL) {
@@ -626,6 +680,382 @@ static int check_indexed_literal_pixel(void)
         CHECK(raw == 0x0101);
         CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* CRAM[16*16+1] */
     }
+    return 1;
+}
+
+/* Profile 12 mode-4 golden vector: bank 0x12 + dot 0xCD composes the raw surface
+ * word 0x12CD and the published pixel resolves CRAM[0x2CD]. The raw surface read
+ * proves the surface holds the bank word, not RGB555; the 8-read count proves one
+ * 16-bit source word per dot. */
+static int check_breadth_literal_pixel(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    uint16_t raw = 0;
+    uint64_t reads = 0;
+    const breadth_scene scene = {
+        .cmdcolr = 0x1200, .cmdmod = 0x0020, .sprite_offset = 0,
+        .source_words = {0x00CD, 0x00CD, 0x00CD, 0x00CD,
+                         0x00CD, 0x00CD, 0x00CD, 0x00CD},
+        .source_count = 8,
+        .cram_index = {0x2CD}, .cram_value = {0x7C1F}, .cram_count = 1
+    };
+
+    CHECK(run_breadth_scene(&scene, &raw, pixels, &info, &reads));
+    CHECK(raw == 0x12CD); /* bank 0x12 composed with dot 0xCD */
+    CHECK(reads == 8U);   /* one charged source read per 16-bit dot (8x1) */
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* CRAM[0x2CD] */
+    CHECK(!frame_word(pixels, 0U, 0U, 0x12CD)); /* raw-word-as-RGB mutant */
+    return 1;
+}
+
+/* The sprite offset register 1800E6H (bits 6-4) is admitted for profile 12 and
+ * shifts the CRAM index by offset<<8 modulo 0x7FF. Offset 3 moves the golden
+ * index 0x2CD to 0x5CD; a wrap case (CMDCOLR 0x1700, ECD=1, dot 0xFF, offset 1)
+ * resolves (0x7FF + 0x100) & 0x7FF = 0x0FF without a fault or an out-of-bounds
+ * read. */
+static int check_breadth_offset(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    uint16_t raw = 0;
+
+    /* Offset 3: 0x2CD + 0x300 = 0x5CD. */
+    {
+        const breadth_scene scene = {
+            .cmdcolr = 0x1200, .cmdmod = 0x0020, .sprite_offset = 0x0030,
+            .source_words = {0x00CD, 0x00CD, 0x00CD, 0x00CD,
+                             0x00CD, 0x00CD, 0x00CD, 0x00CD},
+            .source_count = 8,
+            .cram_index = {0x2CD, 0x5CD}, .cram_value = {0x001F, 0x7C1F},
+            .cram_count = 2
+        };
+        CHECK(run_breadth_scene(&scene, &raw, pixels, &info, NULL));
+        CHECK(raw == 0x12CD); /* the surface word is unchanged by the offset */
+        CHECK(info.frame_id == 1U);
+        CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* CRAM[0x5CD] */
+        CHECK(!frame_word(pixels, 0U, 0U, 0x001F)); /* unshifted CRAM[0x2CD] mutant */
+    }
+
+    /* Wrap: CMDCOLR 0x1700, dot 0xFF (ECD=1), offset 1 -> 0x0FF. */
+    {
+        const breadth_scene scene = {
+            .cmdcolr = 0x1700, .cmdmod = 0x00A0, .sprite_offset = 0x0010,
+            .source_words = {0x00FF, 0x0000, 0x0000, 0x0000,
+                             0x0000, 0x0000, 0x0000, 0x0000},
+            .source_count = 8,
+            .cram_index = {0x0FF}, .cram_value = {0x03E0}, .cram_count = 1
+        };
+        CHECK(run_breadth_scene(&scene, &raw, pixels, &info, NULL));
+        CHECK(info.frame_id == 1U);
+        CHECK(frame_word(pixels, 0U, 0U, 0x03E0)); /* CRAM[0x0FF] */
+    }
+    return 1;
+}
+
+/* The mode-0 alias discriminator. vdp2_cram_store_word mirrors a write below
+ * 1024 into index + 1024, so CRAM[0x2CD] is written first (mirrored to
+ * CRAM[0x6CD]) and CRAM[0x6CD] is then written directly, which is not mirrored
+ * back down. A correct 11-bit index reads CRAM[0x6CD] = B; an MSB-ignoring
+ * decoder that masked with 0x3FF would read CRAM[0x2CD] = A. The store order is
+ * the whole discriminator: reversing it makes both entries agree and the case
+ * vacuous. The composed surface word is (0x1600 & 0x1F00) | (0x00CD & 0xE000)
+ * | 0x00CD = 0x16CD, and the index is (0x16CD & 0x7FF) + (0 << 8) = 0x6CD. */
+static int check_breadth_cram_alias(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    uint16_t raw = 0;
+    const breadth_scene scene = {
+        .cmdcolr = 0x1600, .cmdmod = 0x0020, .sprite_offset = 0,
+        .source_words = {0x00CD, 0x00CD, 0x00CD, 0x00CD,
+                         0x00CD, 0x00CD, 0x00CD, 0x00CD},
+        .source_count = 8,
+        /* A first (0x001F) is mirrored up; B second (0x7C1F) is above the
+         * mirror boundary and overwrites only the upper entry. */
+        .cram_index = {0x2CD, 0x6CD}, .cram_value = {0x001F, 0x7C1F},
+        .cram_count = 2
+    };
+
+    CHECK(run_breadth_scene(&scene, &raw, pixels, &info, NULL));
+    CHECK(raw == 0x16CD); /* bank 0x16 composed with dot 0xCD */
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C1F));  /* CRAM[0x6CD] = B */
+    CHECK(!frame_word(pixels, 0U, 0U, 0x001F)); /* an MSB-ignoring read is A */
+    return 1;
+}
+
+/* The 8-bit opacity test: dot 0x00 is transparent and dot 0x10 is opaque. The
+ * inherited 4-bit test would have made 0x10 transparent, so the non-zero pixel
+ * assertion catches a mutant that keeps the 4-bit mask. */
+static int check_breadth_transparency(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    uint16_t raw = 0;
+    const breadth_scene scene = {
+        .cmdcolr = 0x1200, .cmdmod = 0x0020, .sprite_offset = 0,
+        .source_words = {0x0000, 0x0010, 0x0000, 0x0000,
+                         0x0000, 0x0000, 0x0000, 0x0000},
+        .source_count = 8,
+        .cram_index = {0x210}, .cram_value = {0x7C1F}, .cram_count = 1
+    };
+
+    CHECK(run_breadth_scene(&scene, &raw, pixels, &info, NULL));
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x0000)); /* dot 0x00 transparent */
+    CHECK(frame_word(pixels, 1U, 0U, 0x7C1F)); /* dot 0x10 opaque -> CRAM[0x210] */
+    CHECK(!frame_word(pixels, 1U, 0U, 0x0000)); /* 4-bit-mask mutant would be 0 */
+    return 1;
+}
+
+/* The 8-bit end code: under ECD=0 the first 0xFF is undrawn and the second ends
+ * the row, so {1,F,2,F,3,...} draws pixels 0 and 2 and leaves 1 and 3-7 empty.
+ * Under ECD=1 a 0xFF at pixel 1 draws CRAM[bank|0xFF]. */
+static int check_breadth_end_code(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    uint16_t raw = 0;
+
+    /* ECD=0. */
+    {
+        const breadth_scene scene = {
+            .cmdcolr = 0x1200, .cmdmod = 0x0020, .sprite_offset = 0,
+            .source_words = {0x0001, 0x00FF, 0x0002, 0x00FF,
+                             0x0003, 0x0003, 0x0003, 0x0003},
+            .source_count = 8,
+            .cram_index = {0x201, 0x202, 0x2FF},
+            .cram_value = {0x001F, 0x03E0, 0x7C00}, .cram_count = 3
+        };
+        CHECK(run_breadth_scene(&scene, &raw, pixels, &info, NULL));
+        CHECK(info.frame_id == 1U);
+        CHECK(frame_word(pixels, 0U, 0U, 0x001F)); /* dot 1 -> CRAM[0x201] */
+        CHECK(frame_word(pixels, 1U, 0U, 0x0000)); /* first end code undrawn */
+        CHECK(frame_word(pixels, 2U, 0U, 0x03E0)); /* dot 2 -> CRAM[0x202] */
+        CHECK(frame_word(pixels, 3U, 0U, 0x0000)); /* second end code ends row */
+        CHECK(frame_word(pixels, 4U, 0U, 0x0000)); /* row tail skipped */
+        CHECK(frame_word(pixels, 7U, 0U, 0x0000));
+    }
+
+    /* ECD=1: 0xFF draws. */
+    {
+        const breadth_scene scene = {
+            .cmdcolr = 0x1200, .cmdmod = 0x00A0, .sprite_offset = 0,
+            .source_words = {0x0001, 0x00FF, 0x0001, 0x0001,
+                             0x0001, 0x0001, 0x0001, 0x0001},
+            .source_count = 8,
+            .cram_index = {0x201, 0x2FF},
+            .cram_value = {0x001F, 0x7C00}, .cram_count = 2
+        };
+        CHECK(run_breadth_scene(&scene, &raw, pixels, &info, NULL));
+        CHECK(info.frame_id == 1U);
+        CHECK(frame_word(pixels, 0U, 0U, 0x001F));
+        CHECK(frame_word(pixels, 1U, 0U, 0x7C00)); /* 0xFF drawn -> CRAM[0x2FF] */
+        CHECK(frame_word(pixels, 2U, 0U, 0x001F));
+    }
+    return 1;
+}
+
+/* The source stride is one 16-bit word per dot, so the span is pixels*2. A
+ * 128x128 sprite at VRAM 0x7C000 fits under the inherited /2 span (0x2000) but
+ * its *2 span (0x8000) crosses the 0x80000 VRAM end, so the command must fault
+ * GRAPHICS_RANGE at the command address. A regression to /2 would draw. The
+ * per-dot read count is pinned separately by breadth_literal_pixel. */
+static int check_breadth_stride(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    uint8_t frame[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_indexed_sprites_tuple();
+    write_indexed_sprite_command(0x1200, 0x0020, 0xF800, 0x1080, 0, 0); /* 128x128 at 0x7C000 */
+    write_indexed_erase_span();
+    store(UINT32_C(0x05d00004), 0x0001, W_WORD); /* FETCH */
+    nops(40U);
+    CHECK(vs_instance_create(BREADTH, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_stop(m, &r, 64U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+        r.fault_kind == VS_GUEST_FAULT_GRAPHICS_RANGE &&
+        r.fault_address == UINT32_C(0x05c00000)) {
+        ok = vs_instance_copy_video_frame(m, frame, FRAME_CAPACITY, &info) == VS_NOT_READY;
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* A non-zero source CC is a GRAPHICS_COMMAND refusal at the source READ address
+ * (source 0x0100 -> 0x05c00800 for pixel 0), before any pixel publishes. */
+static int expect_breadth_read_fault(uint16_t spctl, uint16_t source_word)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    uint8_t frame[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_indexed_sprites_tuple();
+    store(REG + 0x0e0U, spctl, W_WORD); /* SPCTL: admitted type 0/1 */
+    write_indexed_sprite_command(0x1200, 0x0020, 0x0100, 0x0101, 0, 0);
+    store(VDP1 + 0x800U, source_word, W_WORD);
+    write_indexed_erase_span();
+    store(UINT32_C(0x05d00004), 0x0001, W_WORD); /* FETCH only */
+    nops(40U);
+    CHECK(vs_instance_create(BREADTH, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_stop(m, &r, 64U) && r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+        r.fault_kind == VS_GUEST_FAULT_GRAPHICS_COMMAND &&
+        r.fault_address == UINT32_C(0x05c00800) && r.fault_address_valid == 1) {
+        ok = vs_instance_copy_video_frame(m, frame, FRAME_CAPACITY, &info) == VS_NOT_READY;
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* One profile-12 sprites-only scene with an explicit SPCTL and PRISA for the
+ * source-PR priority carrier. Returns the raw surface word and the frame. */
+static int run_breadth_priority_scene(uint16_t spctl, uint16_t prisa,
+                                      uint16_t source_word, uint16_t *out_raw,
+                                      uint8_t *pixels, vs_video_frame_info *info)
+{
+    vs_instance *m = NULL;
+    uint8_t raw[2];
+    int ok = 0;
+
+    begin();
+    write_indexed_sprites_tuple();
+    store(REG + 0x0e0U, spctl, W_WORD); /* SPCTL: admitted type 0/1 */
+    store(REG + 0x0f0U, prisa, W_WORD); /* PRISA: two 3-bit fields */
+    write_indexed_sprite_command(0x1200, 0x0020, 0x0100, 0x0101, 0, 0);
+    for (unsigned i = 0; i < 8U; ++i)
+        store(VDP1 + 0x800U + i * 2U, source_word, W_WORD);
+    store(CRAM + 0x59aU, 0x7C1F, W_WORD); /* CRAM[0x2CD] */
+    write_indexed_erase_span();
+    drive_fetch_erase_wait();
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* FBCR=3: trigger composition */
+    nops(4U);
+    CHECK(vs_instance_create(BREADTH, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    CHECK(advance_to_erased(m, 4000U));
+    CHECK(vs_instance_read_memory(m, UINT32_C(0x05c80000), raw, 2U) == VS_OK);
+    *out_raw = (uint16_t)(((uint16_t)raw[0] << 8U) | (uint16_t)raw[1]);
+    CHECK(run_to_frame(m, pixels, info));
+    ok = 1;
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* The draw runs on the FBCR=1 trigger, before the FBCR=3 composition latch, so
+ * a mid-frame SPCTL write must not make the source CC refusal and the priority
+ * comparator disagree. Source 0x2001 sets bit 13, which is CC2 under type 0 and
+ * PR2 under type 1; PRISA 0x0300 makes the type-1 PR field 1 opaque and the
+ * type-0 PR field 0 transparent. SPCTL starts at type 1 and is switched to type
+ * 0 immediately after FETCH. A live decode would refuse 0x2001 as type-0 CC; a
+ * live comparator would read field 0 and publish black. */
+static int run_breadth_midframe_sptype(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_instance *m = NULL;
+    vs_video_frame_info info;
+    int ok = 0;
+
+    begin();
+    write_indexed_sprites_tuple();
+    store(REG + 0x0e0U, 0x0001, W_WORD); /* SPCTL: type 1 before FETCH */
+    store(REG + 0x0f0U, 0x0300, W_WORD); /* PRISA: field 1 = 3, field 0 = 0 */
+    write_indexed_sprite_command(0x1200, 0x0020, 0x0100, 0x0101, 0, 0);
+    for (unsigned i = 0; i < 8U; ++i)
+        store(VDP1 + 0x800U + i * 2U, 0x2001, W_WORD); /* bit 13: CC2 / PR2 */
+    store(CRAM + 0x402U, 0x7C1F, W_WORD); /* CRAM[0x201] */
+    write_indexed_erase_span();
+    store(UINT32_C(0x05d00004), 0x0001, W_WORD); /* FETCH: latch type 1 */
+    store(REG + 0x0e0U, 0x0000, W_WORD);          /* mid-frame SPCTL: type 0 */
+    bounded_wait(40U);
+    store(UINT32_C(0x05d00002), 0x0002, W_WORD); /* ERASE */
+    bounded_wait(40U);
+    store(UINT32_C(0x05d00002), 0x0003, W_WORD); /* FBCR=3: trigger composition */
+    nops(4U);
+    CHECK(vs_instance_create(BREADTH, &m) == VS_OK);
+    CHECK(vs_instance_load_direct(m, image, finish(), BASE, BASE) == VS_OK);
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U &&
+             frame_word(pixels, 0U, 0U, 0x7C1F); /* latched type 1: PR field 1 */
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* Type 0 reads CC from bits 13-11 and type 1 from bits 12-11; 0x0801 sets bit
+ * 11, so both types refuse it at the READ. 0x2001 sets bit 13, which type 0
+ * refuses as CC2 but type 1 carries as PR2. The dot is the low byte: 0x07CD
+ * (bits 10-8 set) composes the same 0x12CD surface word and dot as 0x00CD. */
+static int check_breadth_cc_refusal(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    uint16_t raw = 0;
+
+    CHECK(expect_breadth_read_fault(0x0000, 0x0801)); /* type 0: CC bits 13-11 */
+    CHECK(expect_breadth_read_fault(0x0001, 0x0801)); /* type 1: CC bits 12-11 */
+    CHECK(expect_breadth_read_fault(0x0000, 0x2001)); /* type 0: bit 13 is CC2 */
+    {
+        /* Type 1 admits bit 13 as PR2 and carries it into the surface word. */
+        CHECK(run_breadth_priority_scene(0x0001, 0x0300, 0x2001, &raw, pixels, &info));
+        CHECK(raw == 0x3201); /* source PR2 in bits 15-13, bank 0x12, dot 0x01 */
+    }
+    /* A mid-frame SPCTL write cannot split the decode and the comparator. */
+    CHECK(run_breadth_midframe_sptype());
+
+    {
+        const breadth_scene plain = {
+            .cmdcolr = 0x1200, .cmdmod = 0x0020, .sprite_offset = 0,
+            .source_words = {0x00CD, 0x00CD, 0x00CD, 0x00CD,
+                             0x00CD, 0x00CD, 0x00CD, 0x00CD},
+            .source_count = 8,
+            .cram_index = {0x2CD}, .cram_value = {0x7C1F}, .cram_count = 1
+        };
+        const breadth_scene high_bits = {
+            .cmdcolr = 0x1200, .cmdmod = 0x0020, .sprite_offset = 0,
+            .source_words = {0x07CD, 0x07CD, 0x07CD, 0x07CD,
+                             0x07CD, 0x07CD, 0x07CD, 0x07CD},
+            .source_count = 8,
+            .cram_index = {0x2CD}, .cram_value = {0x7C1F}, .cram_count = 1
+        };
+        CHECK(run_breadth_scene(&plain, &raw, pixels, &info, NULL));
+        CHECK(raw == 0x12CD && info.frame_id == 1U);
+        CHECK(frame_word(pixels, 0U, 0U, 0x7C1F));
+        CHECK(run_breadth_scene(&high_bits, &raw, pixels, &info, NULL));
+        CHECK(raw == 0x12CD && info.frame_id == 1U); /* bits 10-8 ignored */
+        CHECK(frame_word(pixels, 0U, 0U, 0x7C1F));
+    }
+    return 1;
+}
+
+/* The source PR bits select the PRISA field that drives the per-pixel priority:
+ * type 1 reads PR 15-13, so 0x20CD carries PR 1. PRISA 0x0003 has field 1 = 0
+ * (transparent) while field 0 = 3; PRISA 0x0300 has field 1 = 3. The bank is
+ * 0x12 in both runs, so a comparator reading the bank's high bits would not
+ * change between them. */
+static int check_breadth_source_priority(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    uint16_t raw = 0;
+
+    CHECK(run_breadth_priority_scene(0x0001, 0x0003, 0x20CD, &raw, pixels, &info));
+    CHECK(raw == 0x32CD); /* bank 0x12 + source PR 1 + dot 0xCD */
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x0000)); /* field 1 = 0: transparent */
+
+    CHECK(run_breadth_priority_scene(0x0001, 0x0300, 0x20CD, &raw, pixels, &info));
+    CHECK(raw == 0x32CD);
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C1F)); /* field 1 = 3: CRAM[0x2CD] */
     return 1;
 }
 
@@ -2536,6 +2966,14 @@ int main(void)
         {"identity", check_identity},
         {"preservation_digest", check_preservation_digest},
         {"indexed_literal_pixel", check_indexed_literal_pixel},
+        {"breadth_literal_pixel", check_breadth_literal_pixel},
+        {"breadth_offset", check_breadth_offset},
+        {"breadth_cram_alias", check_breadth_cram_alias},
+        {"breadth_transparency", check_breadth_transparency},
+        {"breadth_end_code", check_breadth_end_code},
+        {"breadth_stride", check_breadth_stride},
+        {"breadth_cc_refusal", check_breadth_cc_refusal},
+        {"breadth_source_priority", check_breadth_source_priority},
         {"indexed_transparency", check_indexed_transparency},
         {"indexed_end_code", check_indexed_end_code},
         {"indexed_ecd", check_indexed_ecd},

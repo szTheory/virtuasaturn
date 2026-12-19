@@ -2415,15 +2415,15 @@ model, and a bounded fault stage/event ring. All evidence is headless and non-ca
 ## Phase 33 visible frame artifact delta
 
 The v1.7 visible frame artifact is a build-tree headless observation. A developer
-runs `virtuasaturn-headless --frame IMAGE --profile 5|6|7|9|10|11 --ticks N --out PPM` to
+runs `virtuasaturn-headless --frame IMAGE --profile 5|6|7|9|10|11|12 --ticks N --out PPM` to
 write a 215,055-byte PPM P6 (the 15-byte `P6\n320 224\n255\n` header plus a
 215,040-byte RGB24 payload) with a sidecar of at most 4,096 bytes. The sidecar
 records `stride` as the source RGB555 row stride (640) and `ppm_row_bytes` as the
 tightly packed P6 row (960 = width*3). An optional
 `--wav WAV --profile 5` path writes S16 stereo at the existing 44,100 Hz host
 label with the PCM data bounded at 65,536 bytes. The `--frame` CLI parser at
-`src/headless.c:1526` now accepts 5, 6, 7, 9, 10 or 11, and the usage strings at
-`src/headless.c:1171` and `src/headless.c:1966` name `5|6|7|9|10|11`; profile 8 remains unadmitted.
+`src/headless.c:1530` now accepts 5, 6, 7, 9, 10, 11 or 12, and the usage strings at
+`src/headless.c:1175` and `src/headless.c:1970` name `5|6|7|9|10|11|12`; profile 8 remains unadmitted.
 All evidence is headless and non-canonical.
 
 - Headless count: 57. `headless_frame_artifact` runs the CLI PPM path, the
@@ -2988,7 +2988,7 @@ headless count stays 68, and no bound is raised.
   CHCTLB exclusion, the display conflicts, PNCN1, MPABN1/MPCDN1/MPOFN, the
   `0x2000` map unit, the shared NBG0 character base, the 11.8 scroll, zoom
   pinned at 1.0, the PRINA field split, the tie order, `BGON` `N1ON`/`N1TPON`,
-  the cycle codes and candidate tuple, the `src/core.c:1612` `PRINA > 7`
+  the cycle codes and candidate tuple, the `src/core.c:1657` `PRINA > 7`
   exception site (named, not implemented), and the typed refusals. The candidate
   tuple's hardware behaviour is `[U]`. `test_nbg1_contract` inside the existing
   `qualification_evidence_contract` CTest pins the required tokens and
@@ -3228,3 +3228,170 @@ added, and no bound moves.
   unobserved: the non-headless `--sanitize` route needs current native
   authority, which is not claimed, so no canonical measurement is made and no
   bound is raised.
+
+## Phase 63 VDP1 breadth contract and identity delta
+
+Phase 63 pins the VDP1 breadth contract in
+[vdp1-breadth-profile.md](vdp1-breadth-profile.md) before any oracle exists,
+appends profile 12 as an identity-only profile built on profile 11, moves the
+version identity to `0.3.0` (milestone `v1.13`) and makes the public-history
+audit full-mode only. No indexed-colour decode, call/return implementation,
+selector admission or release lands here. Profiles 1-11 keep their recorded
+digests and terminal-fault behaviour, the headless count stays 71 tests, and
+no bound is raised.
+
+- **Contract.** The VDP1 breadth contract is pinned in
+  `docs/vdp1-breadth-profile.md`, where every row carries a `[S]` source fact,
+  `[I]` project model policy or `[U]` unknown label: the CMDCOLR bank
+  composition (the 256-colour Table 6.4 row `1230H` + `CDH` -> `12CDH`, with
+  the 64-colour row `120DH` recorded so an oracle cannot pick the wrong
+  vector), the admitted SPCTL types with their per-type PR/CC splits, the JP
+  call/return semantics with the one-level return slot and the call-site +
+  `0x20H` target, the two named fault kinds
+  `VS_GUEST_FAULT_GRAPHICS_CALL_NESTED` (27) and
+  `VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY` (28), the CRAM index formula
+  `(word & 0x7FF) + (offset << 8)` and the ECD/SPD second-end-code rule. The
+  contract is frozen here: the profile values are the contract, and later
+  phases implement and prove them without changing them.
+- **Profile-12 identity.** Profile 12 resolves as
+  `direct-load-sh2-vdp1-breadth-provisional` through the public header, core
+  and C tests. It is an append-only identity built on profile 11 and inherits
+  the profile-10 vector-9 address-error routing at `VBR+0x24`; no behavioural
+  observation is claimed for the inherited route. Both capability queries
+  answer for profile 12 with the contract values: the sprite query answers
+  profiles 8 and 12, and the command query answers profiles 9 and 12.
+  Profiles 8, 9, 10 and 11 keep their exact answers and refusals, including
+  the caller-storage-preserved refusal for every other id. The unknown-id and
+  wrong-profile literals now name 13, so those cases keep their meaning.
+  Profiles 1-11 keep their recorded digests; profiles 1-9 keep their
+  terminal-fault behaviour, and profiles 10, 11 and 12 route the four
+  alignment and range kinds to the vector-9 handler.
+- **Version identity.** The version identity is `0.3.0` with milestone
+  `v1.13` across the release machinery, the `.info` and the core's
+  `library_version`, forced by an explicit `Release-As: 0.3.0` footer on the
+  version commit. The release-please manifest stays at `0.2.0` as the
+  last-released record; the release PR moves it to `0.3.0`, so the target and
+  the manifest are not hand-set equal.
+- **Public-history audit.** The release audit always runs in full mode over
+  every object reachable from the release commit (`--base HEAD`).
+  There is no diff-only mode, and the checklist and the gate self-test state
+  the same truth.
+- **Frame decision.** Profile 8 remains unadmitted to `--frame`: it has no
+  authored `.vsimg` fixture or guest for `--frame`, and its indexed surface
+  is already proven by the profile-8 contract literals and the profile-9 and
+  profile-11 command guests, so admitting it would add no distinct evidence
+  while changing the pinned usage string. The selector gap stays documented:
+  profile 10 stays --frame-only and out of the selector, and profile 12 joins
+  `--frame` and the selector when its decode and demo land.
+- **Measurement.** The headless sanitize selection was measured once on a host
+  at load average about 14-16, below the roughly 28 level where the earlier
+  load breach occurred. It configured in **0.48 s**, built in **13.69 s**,
+  and ran CTest in **147.88 s** of the unchanged 300 s headless deadline with
+  70 of 71 tests passing. The one failure is the known
+  `original_graphics_game_contract` `child_timeout` de-scope under sanitize,
+  which passes in the non-sanitize selection; it is not a 300 s breach. The
+  plain headless gate passed 71 of 71 tests (configure **0.27 s**, build
+  **1.25 s**, CTest **85.37 s** of the same deadline). No CTest is added
+  (71 tests), the 300 s bound is unchanged, the 58 s canonical deadline is unchanged,
+  and every per-test CTest timeout is unchanged.
+- **Canonical sanitizer composition.**
+  The canonical sanitizer composition is unobserved: the non-headless
+  `--sanitize` route needs current native authority, which is not claimed, so
+  no canonical measurement is made and no bound is raised. No headroom is
+  claimed or inferred from the headless sanitize number.
+- **Phase 38 citation.** The Phase 38 same-cycle citation is out of scope: it
+  points at a range inside a CRAM write block rather than
+  `vs_instance_advance` and was already inaccurate before this phase; this
+  phase neither verified nor corrected it, and leaves it byte-identical.
+- **Unobserved boundary.** Native/AppKit behavior, Saturn hardware timing and
+  other hosts and host loads are not observed. No claim is made for any of
+  them, and the evidence above is non-canonical.
+
+## Phase 66 VDP1 breadth proof delta
+
+Phase 66 proves profile 12's indexed-colour decode and one-level call/return
+inside the existing command-list lineage: an original breadth guest is inverted
+to an independent oracle's `call_return` digest through the existing
+`headless_frame_artifact` test, the sprite and command mutant ladders grow to 21
+and 24, and a mode-0 CRAM alias discriminator makes an MSB-ignoring index
+decoder falsifiable. Profiles 1-11 keep their recorded digests, the headless
+selection stays at 71 tests, and no `scripts/check.py` bound is raised (the
+sprite ladder's per-test timeout moves from 65 s to 100 s). The claim is fidelity
+inside the software model, not Saturn hardware evidence and not new colour
+breadth.
+
+- **Guest and fixture.** `tests/fixtures/original-vdp1-breadth/` is an authored
+  SH-2 guest (`program.s`, `manifest.json`, `expected.json`,
+  `expected-vectors.json`, `oracle.py`) that clears VDP1/VDP2 VRAM, writes the
+  profile-12 tuple and source, and composes five isolated scenes through the
+  FBCR sequence: `call_return`, `alias`, `offset`, `end_code` and `priority`.
+  Only the first published frame (`call_return`) is observed through `--frame`,
+  which stops at the first frame; the other four frames are independent-oracle
+  expectations recomputed from the pinned scene inputs, not emulator
+  observations. The builder's `--verify-original-vdp1-breadth` mode assembles the guest twice
+  with identical ELF and raw-image digests, validates the layout and manifest,
+  runs its negative admission controls and publishes admitted build evidence.
+  The first published scene is `call_return`, so `--frame` copies it.
+- **Independent oracle.** `oracle.py` imports only the standard library,
+  recomputes every frame from the scene inputs alone (the command walk, the JP
+  table, `CMDLINK*8`, the resume, the mode-4 admission, the one-word-per-dot
+  decode, the CRAM index and the SPCTL PR split) and shares no code with
+  `src/core.c`. It exposes `--emit-vectors`, `--check-vectors` and
+  `--self-check`: the self-check flips twelve named rules one at a time and
+  requires a differing frame or walk outcome, and a stale-vector control flips
+  one literal row and requires the vector check to disagree. The committed
+  vectors are oracle-emitted and never hand-edited.
+- **PPM inversion.** The `headless_frame_artifact` CTest renders
+  `--frame --profile 12` on the guest and inverts the bit-replication PPM to an
+  RGB555 frame whose SHA-256 equals the oracle's composed `call_return` digest
+  `00694b16f1aee6d618115202593f27137a2a22f2cc33b462ef9592de28496203`. Profile
+  12 is admitted to `--frame` (the usage set is `5|6|7|9|10|11|12`) and profile
+  8 remains unadmitted. The oracle self-check and vector check run as bounded
+  children of the same existing CTest.
+- **Mutant ladders.** The sprite contract gains five mutants — the 4-bit dot
+  mask, the offset shift, the 11-bit index mask, the bank bits and the source
+  span — for 21 total. The command contract gains seven — mode admission,
+  `CMDCOLR` low byte, call resume, return target, return-link short-circuit,
+  nested slot and empty-return slot — for 24 total. Each new row mutates an
+  exact single-occurrence anchor and kills its owning case; a survivor or a
+  compile failure is a hard failure.
+- **Mode-0 alias discriminator.** The alias case stores `CRAM[0x2CD] = A`
+  first, then `CRAM[0x6CD] = B`, then draws a sprite whose correct 11-bit index
+  is `0x6CD`. The second store is at or above the 1024-entry mode-0 mirror
+  boundary, so it does not overwrite the discriminator; a decoder that masked
+  with `0x3FF` would read `A`. The assertion is two-sided: the frame word equals
+  `B` (`0x7C1F`) and is not `A` (`0x001F`). The store order is load-bearing.
+- **Public query and preservation.** Both capability queries answer for profile
+  12 with the contract values, clearing `VS_VDP1_SPRITE_UNAVAILABLE_8BPP` and
+  `VS_VDP1_COMMAND_UNAVAILABLE_CALL_RETURN`; this is verified evidence, not
+  reimplemented here. Profiles 1-11 keep their recorded digests, the profiles
+  1-9 address-error preservation case passes, and profiles 10-12 keep the
+  vector-9 alignment and range routing.
+- **Measured route.** The plain headless gate passed 71 of 71 tests (configure
+  **0.83 s**, build **3.76 s**, CTest **219.72 s**, wall **224.63 s**), taking
+  the load-serial route under a 1-minute load average of 55.4. The headless
+  sanitize selection recorded 70 of 71 tests (configure **0.34 s**, build
+  **1.54 s**, CTest **228.28 s**, wall **230.23 s**) under a 1-minute load
+  average of 8.9, leaving **69.77 s** of headroom under the unchanged 300 s
+  deadline. The one sanitize failure is the pre-existing
+  `original_graphics_game_contract` `child_timeout` de-scope, which passes in
+  the plain selection; it is not a Phase 66 regression and not a 300 s breach.
+  The command ladder passes under sanitize at **49.32 s** against its unchanged
+  55 s per-test bound, and the sprite ladder at **52.71 s** against its raised
+  100 s bound (the per-test timeout moved from 65 s to 100 s this phase). No
+  CTest is added and no `scripts/check.py` bound is raised.
+- **Owner-accepted `tech_debt`.** The sanitize selection's one failure is the
+  pre-existing `original_graphics_game_contract` `child_timeout`, which passes
+  in the plain selection. The owner accepts that de-scope as `tech_debt`: the
+  70/71 sanitize result is a measured de-scope, not a clean sanitize gate, and
+  it does not breach the 300 s bound.
+- **Canonical sanitizer composition.** The canonical sanitizer composition is
+  unobserved: the non-headless `--sanitize` route needs current native
+  authority, which is not claimed, so no canonical measurement is made and no
+  bound is raised.
+- **Unobserved boundary.** The contract's `[U]` rows stay unobserved: hardware
+  timing of any VDP1 breadth path, the hardware return address and stack depth,
+  hardware nested-call and empty-stack behaviour, the 8-bit framebuffer path,
+  and SH7095 versus SH7604 differences. Native/AppKit behavior, other hosts and
+  other host loads are also unobserved. No claim is made for any of them, and
+  the evidence above is non-canonical.

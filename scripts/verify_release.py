@@ -2,8 +2,8 @@
 """Read-only verifier for the VirtuaSaturn release tarball and its documentation.
 
 The verifier never writes a tracked file and never calls Docker. It checks the
-exact eleven-member tarball inventory, rejects unsafe member names, verifies the
-inner `SHA256SUMS` over the ten other members with `hashlib.sha256`, compares
+exact twelve-member tarball inventory, rejects unsafe member names, verifies the
+inner `SHA256SUMS` over the eleven other members with `hashlib.sha256`, compares
 the tarball `.so` digest to the pinned build artifact, maps the version across
 the tarball name, the `.info` `display_version` and `src/libretro.c`
 `library_version`, and validates the planned tag name (and, only after tag
@@ -46,6 +46,7 @@ MEMBERS = (
     "demo.vsimg",
     "command-demo.vsimg",
     "dual-plane-demo.vsimg",
+    "vdp1-breadth-demo.vsimg",
     "INSTALL.md",
     "docs/es-de-route.md",
     "SHA256SUMS",
@@ -119,7 +120,7 @@ def read_members(path):
 
 
 def check_sums(contents):
-    """Require SHA256SUMS to list exactly the ten other members once each."""
+    """Require SHA256SUMS to list exactly the eleven other members once each."""
     expected = set(MEMBERS) - {"SHA256SUMS"}
     seen = set()
     text = contents["SHA256SUMS"].decode("ascii", "replace")
@@ -310,6 +311,7 @@ def fixture_members():
         "demo.vsimg": b"\x00\x01\x02 authored demo\n",
         "command-demo.vsimg": b"\x00\x02 authored command demo\n",
         "dual-plane-demo.vsimg": b"\x00\x03 authored dual-plane demo\n",
+        "vdp1-breadth-demo.vsimg": b"\x00\x04 authored vdp1-breadth demo\n",
         "INSTALL.md": (b"Install v0.1.0\n"
                        b"virtuasaturn-v0.1.0-linux-x86_64.tar.gz\n"),
         "docs/es-de-route.md": b"# ES-DE route v0.1.0\n",
@@ -525,6 +527,13 @@ def self_test():
         missing_dual_plane_tar = root / "missing-dual-plane.tar.gz"
         write_tarball(missing_dual_plane_tar, missing_dual_plane)
         expect_failure("inventory_mismatch", read_members, missing_dual_plane_tar)
+
+        missing_vdp1_breadth = dict(members)
+        del missing_vdp1_breadth["vdp1-breadth-demo.vsimg"]
+        missing_vdp1_breadth_tar = root / "missing-vdp1-breadth.tar.gz"
+        write_tarball(missing_vdp1_breadth_tar, missing_vdp1_breadth)
+        expect_failure("inventory_mismatch", read_members,
+                       missing_vdp1_breadth_tar)
 
         corrupt = dict(members)
         corrupt["LICENSE"] = b"tampered license\n"

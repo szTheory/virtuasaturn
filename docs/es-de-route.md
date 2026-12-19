@@ -1,8 +1,9 @@
-# Steam Deck acceptance route: profile-11 dual-plane demo (v0.2.0)
+# Steam Deck acceptance route: profile-12 vdp1-breadth demo (v0.3.0)
 
-This is the short acceptance route for the `v0.2.0` Steam Deck pass. It covers
-the profile-11 dual-plane demo only. The earlier profile-5 audio preview and the
-v0.1.0 profile-9 pass are not re-tested here.
+This is the short acceptance route for the `v0.3.0` Steam Deck pass. It covers
+the profile-12 `vdp1-breadth-demo.vsimg` only. The earlier profile-5 audio
+preview, the v0.1.0 profile-9 pass and the v0.2.0 profile-11 route are not
+re-tested here.
 
 The pass is the script for the one human check of the exact release artifact.
 Follow it on the same tarball whose SHA-256 you record, and record each of the
@@ -12,18 +13,18 @@ six observables below.
 
 You need:
 
-- The exact release tarball, `virtuasaturn-v0.2.0-linux-x86_64.tar.gz`, and the
-  attached `virtuasaturn-v0.2.0-linux-x86_64.tar.gz.sha256`.
+- The exact release tarball, `virtuasaturn-v0.3.0-linux-x86_64.tar.gz`, and the
+  attached `virtuasaturn-v0.3.0-linux-x86_64.tar.gz.sha256`.
 - RetroArch (Flatpak is the usual Steam Deck install). Note the RetroArch
   version you run: every row of the record carries it.
-- The `dual-plane-demo.vsimg` that ships inside the tarball.
+- The `vdp1-breadth-demo.vsimg` that ships inside the tarball.
 - A controller with a D-pad, such as an Xbox controller, or the Deck's
   built-in D-pad.
 
 Verify the tarball before installing:
 
 ```sh
-sha256sum -c virtuasaturn-v0.2.0-linux-x86_64.tar.gz.sha256
+sha256sum -c virtuasaturn-v0.3.0-linux-x86_64.tar.gz.sha256
 ```
 
 Extract it and follow the Flatpak/Steam Deck install steps in
@@ -31,46 +32,53 @@ Extract it and follow the Flatpak/Steam Deck install steps in
 copy the `.info` into a writable Core Info directory, and point RetroArch at
 it. Then add the ES-DE custom-system entry from
 [INSTALL.md](../INSTALL.md) at `~/ES-DE/custom_systems/es_systems.xml` and put
-`dual-plane-demo.vsimg` under `%ROMPATH%/virtuasaturn`. ES-DE does not read the
-`.info`; the custom entry launches the core directly.
+`vdp1-breadth-demo.vsimg` under `%ROMPATH%/virtuasaturn`. ES-DE does not read
+the `.info`; the custom entry launches the core directly.
 
 ## Steps
 
 1. Boot the Deck to ES-DE.
-2. Launch `dual-plane-demo.vsimg` through the VirtuaSaturn system entry.
-3. In RetroArch, open the core options and set `virtuasaturn_profile` to `11`.
+2. Launch `vdp1-breadth-demo.vsimg` through the VirtuaSaturn system entry.
+3. In RetroArch, open the core options and set `virtuasaturn_profile` to `12`.
    The option is read once at `retro_load_game`, so reload the content after
    changing it.
-4. Observe the two scrolling planes and the D-pad response (see the expected
-   observations below).
-5. Press D-pad Right. This is the recorded input that shifts the NBG1 band.
+4. Observe the mode-4 palette-animation sprite whose four-entry palette cycles
+   (see the expected observations below).
+5. Press D-pad Right. This is the recorded input that advances the palette
+   phase.
 6. Press D-pad Left as a diagnostic check of the other direction.
 7. Listen for audio. Silence is the expected observation.
 8. Exit back to ES-DE and confirm the clean return.
 
 ## Expected observations
 
-- Both planes are visible: the NBG0 and NBG1 backgrounds fill the screen
-  together.
-- The NBG0 and NBG1 backgrounds scroll at visibly different rates.
-- D-pad Right shifts the NBG1 band.
-- D-pad Left shifts the NBG1 band back. This is a diagnostic check only and is
-  outside the six recorded observables.
-- Profiles 6-11 submit zero audio frames, so silence is expected on profile 11.
+- The 8x8 sprite is visible: one mode-4 sprite drawn only through a one-level
+  call/return list, with source dots above `0x0F` so a 4bpp decode cannot
+  produce it.
+- The sprite's palette visibly cycles: the four CRAM entries the sprite uses
+  rotate, so the sampled pixel changes while the source bytes stay fixed.
+- D-pad Right advances the palette phase faster than the autonomous rotation.
+- D-pad Left cancels the autonomous advance, so the palette holds. This is a
+  diagnostic check only and is outside the six recorded observables.
+- Profiles 6-12 submit zero audio frames, so silence is expected on profile 12.
 - The pass ends with a clean return to ES-DE.
+
+If the call/return list fails, no sprite appears and a one-shot guest-fault
+message prints, so the failure is visible rather than silent.
 
 ## Physical inputs to try
 
 - **Xbox controller D-pad Right** (or the Deck's built-in D-pad): the recorded
-  input; the NBG1 band shifts.
+  input; the palette phase advances.
 - **Xbox controller D-pad Left** (or the Deck's built-in D-pad): a diagnostic
-  input; the NBG1 band shifts back.
+  input; holding it holds the current phase (the autonomous +1 cancels the -1).
 
-If the band does not move, check RetroArch **Settings -> Input -> Port 1**
-binds and the controller autoconfig before recording a failure. A profile-11
-demo that never sees input is a setup problem, not a failed demo.
+If the palette does not respond to D-pad Right, check RetroArch **Settings ->
+Input -> Port 1** binds and the controller autoconfig before recording a
+failure. A profile-12 demo whose palette never rotates is a demo failure, not
+an input setup problem.
 
-Silence is a pass, not a failure: profile 11 is a silent profile by design.
+Silence is a pass, not a failure: profile 12 is a silent profile by design.
 
 ## Record the result
 
@@ -81,9 +89,9 @@ from the untracked owner record.
 | Observable | Result | Tarball SHA-256 | Date | RetroArch version |
 |------------|--------|-----------------|------|-------------------|
 | Boots to ES-DE | | | | |
-| launches the package as VirtuaSaturn (direct-load) | | | | |
-| both planes visible, scrolling at visibly different rates | | | | |
-| D-pad Right shifts the NBG1 band | | | | |
+| launches the package as VirtuaSaturn (direct-load) with the staged core and `vdp1-breadth-demo.vsimg`, profile 12 selected | | | | |
+| a mode-4 sprite whose four-entry palette visibly cycles | | | | |
+| D-pad Right advances the palette phase | | | | |
 | silence is the expected observation | | | | |
 | clean return to ES-DE | | | | |
 
@@ -95,6 +103,6 @@ it never becomes a seventh row.
 
 The full honest limits are in [INSTALL.md](../INSTALL.md), and the published
 release notes carry them too:
-[VirtuaSaturn v0.2.0 release notes](https://github.com/szTheory/virtuasaturn/releases/tag/v0.2.0).
+[VirtuaSaturn v0.3.0 release notes](https://github.com/szTheory/virtuasaturn/releases/tag/v0.3.0).
 This release has no retail Saturn disc, BIOS, firmware or boot ROM; model time
 is synthetic, not Saturn hardware timing; and the release is experimental.

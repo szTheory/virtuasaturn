@@ -426,6 +426,10 @@ static const char *fault_kind_name(vs_guest_fault_kind kind)
         return "graphics_nbg1_mode";
     case VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT:
         return "graphics_nbg1_conflict";
+    case VS_GUEST_FAULT_GRAPHICS_CALL_NESTED:
+        return "graphics_call_nested";
+    case VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY:
+        return "graphics_return_empty";
     }
     return "unknown";
 }
@@ -1168,8 +1172,8 @@ cleanup:
 static void frame_usage(void)
 {
     (void)fprintf(stderr,
-                  "usage: virtuasaturn-headless --frame IMAGE [--profile 5|6|7|9|10|11] "
-                  "[--ticks 0..2097152 for profiles 6/7/9/10/11; 0..8388608 for profile 5] "
+                  "usage: virtuasaturn-headless --frame IMAGE [--profile 5|6|7|9|10|11|12] "
+                  "[--ticks 0..2097152 for profiles 6/7/9/10/11/12; 0..8388608 for profile 5] "
                   "(--out PPM and/or --wav WAV; --wav requires profile 5) "
                   "[--input-start N] [--input-step N] [--buttons a,b,c]\n");
 }
@@ -1523,7 +1527,7 @@ static int frame_main(const char *path, int argc, char **argv)
             if (saw_profile != 0 || index + 1 >= argc ||
                 !parse_unsigned(argv[index + 1], UINT32_MAX, &parsed) ||
                 (parsed != 5U && parsed != 6U && parsed != 7U && parsed != 9U &&
-                 parsed != 10U && parsed != 11U)) {
+                 parsed != 10U && parsed != 11U && parsed != 12U)) {
                 frame_usage();
                 return 2;
             }
@@ -1963,7 +1967,7 @@ int main(int argc, char **argv)
         return frame_main(argv[2], argc - 3, argv + 3);
     }
     if (argc < 3 || strcmp(argv[1], "--diagnostic") != 0) {
-        (void)fprintf(stderr, "usage: virtuasaturn-headless [--diagnostic IMAGE [--budget 0..128] [--expect-override ADDRESS VALUE] | --interaction IMAGE | --tracer IMAGE [--budget 0..4096] [--chunk 1..4096] [--expect-override ADDRESS VALUE] | --frame IMAGE [--profile 5|6|7|9|10|11] [--ticks 0..2097152 for profiles 6/7/9/10/11; 0..8388608 for profile 5] (--out PPM and/or --wav WAV; --wav requires profile 5) [--input-start N] [--input-step N] [--buttons a,b,c]]\n");
+        (void)fprintf(stderr, "usage: virtuasaturn-headless [--diagnostic IMAGE [--budget 0..128] [--expect-override ADDRESS VALUE] | --interaction IMAGE | --tracer IMAGE [--budget 0..4096] [--chunk 1..4096] [--expect-override ADDRESS VALUE] | --frame IMAGE [--profile 5|6|7|9|10|11|12] [--ticks 0..2097152 for profiles 6/7/9/10/11/12; 0..8388608 for profile 5] (--out PPM and/or --wav WAV; --wav requires profile 5) [--input-start N] [--input-step N] [--buttons a,b,c]]\n");
         return 2;
     }
     return diagnostic_main(argv[2], argc - 3, argv + 3);

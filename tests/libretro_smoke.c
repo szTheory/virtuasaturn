@@ -167,6 +167,9 @@ static int g_demo9_supplied;
 static uint8_t g_demo11[VS_DIRECT_LOAD_IMAGE_CAPACITY];
 static size_t g_demo11_size;
 static int g_demo11_supplied;
+static uint8_t g_demo12[VS_DIRECT_LOAD_IMAGE_CAPACITY];
+static size_t g_demo12_size;
+static int g_demo12_supplied;
 
 /* Bounded copy of the committed .info text; always null-terminated. */
 static char g_info_text[VS_SMOKE_INFO_BYTES];
@@ -336,7 +339,7 @@ static int check_system_info(void)
     (void)memset(&info, 0, sizeof info);
     p_retro_get_system_info(&info);
     CHECK(info.library_name != NULL && strcmp(info.library_name, "VirtuaSaturn") == 0);
-    CHECK(info.library_version != NULL && strcmp(info.library_version, "0.2.0") == 0);
+    CHECK(info.library_version != NULL && strcmp(info.library_version, "0.3.0") == 0);
     CHECK(info.valid_extensions != NULL && strcmp(info.valid_extensions, "vsimg") == 0);
     CHECK(info.need_fullpath == false);
     CHECK(info.block_extract == false);
@@ -1350,11 +1353,11 @@ static void make_fixture_game(struct retro_game_info *game, uint8_t *data, size_
     game->size = size;
 }
 
-/* Assert the advertised V2 option: key, six values in order, default "5",
+/* Assert the advertised V2 option: key, seven values in order, default "5",
  * non-empty labels, and the zeroed terminator the API requires. */
 static int check_option_definitions(void)
 {
-    static const char *const expected_values[6] = {"5", "6", "7", "8", "9", "11"};
+    static const char *const expected_values[7] = {"5", "6", "7", "8", "9", "11", "12"};
     const struct retro_core_options_v2 *options = g_captured_options;
     const struct retro_core_option_v2_definition *definition;
     size_t index;
@@ -1367,13 +1370,13 @@ static int check_option_definitions(void)
     CHECK(definition->info != NULL && definition->info[0] != '\0');
     CHECK(definition->default_value != NULL &&
           strcmp(definition->default_value, "5") == 0);
-    for (index = 0U; index < 6U; ++index) {
+    for (index = 0U; index < 7U; ++index) {
         CHECK(definition->values[index].value != NULL);
         CHECK(strcmp(definition->values[index].value, expected_values[index]) == 0);
         CHECK(definition->values[index].label != NULL);
         CHECK(definition->values[index].label[0] != '\0');
     }
-    CHECK(definition->values[6].value == NULL);
+    CHECK(definition->values[7].value == NULL);
     CHECK(options->definitions[1].key == NULL);
     return 0;
 }
@@ -1392,6 +1395,9 @@ static int check_profile_fallbacks(const struct retro_game_info *demo_game)
         {"5", 1},
         {"11x", 1},
         {"011", 1},
+        {"12x", 1},
+        {"012", 1},
+        {"120", 1},
     };
     size_t index;
 
@@ -1421,6 +1427,28 @@ static int check_profile11_route(const struct retro_game_info *demo_game)
 {
     g_option_found = 1;
     g_option_value = "11";
+    CHECK(p_retro_load_game(demo_game));
+    reset_run_counters();
+    g_pad_mask = 0U;
+    p_retro_run();
+    CHECK(g_video_frames == 1U);
+    CHECK(g_video_shape_errors == 0U);
+    CHECK(g_audio_batch_calls == 0U);
+    CHECK(g_audio_frames == 0U);
+    g_option_found = 0;
+    g_option_value = NULL;
+    g_pad_mask = 0U;
+    return 0;
+}
+
+/* The exact string "12" selects profile 12 through the real core. Profile 12
+ * has no audio route, so one run presents a frame and submits zero audio; the
+ * profile-5 fallback would submit exactly one 526-frame batch. The zero-audio
+ * pair is the discriminator, independent of whether the loaded content faults. */
+static int check_profile12_route(const struct retro_game_info *demo_game)
+{
+    g_option_found = 1;
+    g_option_value = "12";
     CHECK(p_retro_load_game(demo_game));
     reset_run_counters();
     g_pad_mask = 0U;
@@ -1496,6 +1524,66 @@ static int check_demo11_route(void)
     g_option_value = "11";
     make_fixture_game(&fixture_game, g_demo11, g_demo11_size);
     if (load_demo11(&fixture_game, &reference) != 0) {
+        return 1;
+    }
+    for (run = 0; run < 4 && found == 0; ++run) {
+        CHECK(run_lockstep_silent(reference, 0U) == 0);
+        if (frame_is_all_zero(g_video_snapshot) == 0) {
+            found = 1;
+        }
+    }
+    CHECK(found == 1);
+    CHECK(read_record(reference, &record) == 0);
+    CHECK(record.magic == UINT32_C(0x56534450));
+    CHECK(vs_instance_destroy(&reference) == VS_OK);
+    CHECK(reference == NULL);
+    g_option_found = 0;
+    g_option_value = NULL;
+    g_pad_mask = 0U;
+    return 0;
+}
+
+/* Reload the profile-12 demo into the wrapper and the lockstep reference at
+ * tick 0. The reference is created once and reset on later calls. */
+static int load_demo12(const struct retro_game_info *game, vs_instance **reference)
+{
+    CHECK(p_retro_load_game(game));
+    if (*reference == NULL) {
+        CHECK(vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, reference) == VS_OK);
+        CHECK(*reference != NULL);
+    } else {
+        CHECK(vs_instance_reset(*reference) == VS_OK);
+    }
+    CHECK(vs_instance_load_direct(*reference, g_demo12, g_demo12_size,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS,
+                                  VS_DIRECT_LOAD_DEFAULT_ADDRESS) == VS_OK);
+    g_reference_tick = 0U;
+    g_pad_mask = 0U;
+    return 0;
+}
+
+/* Profile 12 through the real core with the shipped VDP1 breadth demo: load it
+ * through the selector, then drive an independent lockstep reference until the
+ * demo composes a non-all-zero frame (its first composition lands in its second
+ * run), and assert the four-word record magic. The sprite is reachable only
+ * through the JP 2 call / JP 3 return list, so a non-zero frame is the visible
+ * proof that the one-level call/return drew. */
+static int check_demo12_route(void)
+{
+    struct retro_game_info fixture_game;
+    vs_instance *reference = NULL;
+    demo_record record;
+    int found = 0;
+    int run;
+
+    if (!g_demo12_supplied) {
+        (void)fprintf(stderr, "libretro_smoke: profile 12 demo not supplied; route skipped\n");
+        return 0;
+    }
+    g_option_found = 1;
+    g_option_value = "12";
+    make_fixture_game(&fixture_game, g_demo12, g_demo12_size);
+    if (load_demo12(&fixture_game, &reference) != 0) {
         return 1;
     }
     for (run = 0; run < 4 && found == 0; ++run) {
@@ -1598,6 +1686,112 @@ static int check_demo11_paired_run(void)
     CHECK(g_video_snapshot[VS_SMOKE_DEMO11_NBG0_PIXEL] !=
           no_input[VS_SMOKE_DEMO11_NBG0_PIXEL]);
 
+    CHECK(vs_instance_destroy(&reference) == VS_OK);
+    CHECK(reference == NULL);
+    g_option_found = 0;
+    g_option_value = NULL;
+    g_pad_mask = 0U;
+    return 0;
+}
+
+/* Paired profile-12 run lengths and the demo_layout sample pixel from
+ * tests/fixtures/vdp1-breadth-demo/manifest.json: the 8x8 mode-4 sprite sits at
+ * (100,100) and its top-left dot composes to CRAM index 0x210, so the sample
+ * pixel is the colour the live palette rotation holds there when the frame is
+ * published. The record's palette phase leads the published frame by one loop
+ * (the record is written before the composition completes), so the run counts
+ * are chosen for three distinct observed samples, never for a phase literal.
+ * The exact RGB565 samples are the manifest's observed_measurements; the C
+ * contract asserts the sample literals, never a digest literal. */
+#define VS_SMOKE_DEMO12_PAIRED_RUNS 4U
+#define VS_SMOKE_DEMO12_PROGRESS_RUNS 12U
+#define VS_SMOKE_DEMO12_SAMPLE_PIXEL (100U * VS_SMOKE_WIDTH + 100U)
+#define VS_SMOKE_DEMO12_SAMPLE_DOT 0x0010U
+/* observed_measurements.sample_rgb565: the rotated colour at CRAM[0x210] is
+ * green (2016) with no input, blue (31) under Right and white (65535) after the
+ * longer no-input run. */
+#define VS_SMOKE_DEMO12_RGB565_NO_INPUT 2016U
+#define VS_SMOKE_DEMO12_RGB565_RIGHT 31U
+#define VS_SMOKE_DEMO12_RGB565_PROGRESS 65535U
+
+/* Prove the shipped profile-12 demo's live palette rotation: a no-input
+ * baseline, the same run count with Right held, and a longer no-input run. The
+ * palette phase advances autonomously and advances faster under Right; the
+ * sample pixel changes with the phase while the source dot in the record stays
+ * constant. The demo's only draw path is the JP 2 call / JP 3 return list, so a
+ * non-zero sample pixel also proves the one-level call/return drew. */
+static int check_demo12_paired_run(void)
+{
+    struct retro_game_info fixture_game;
+    vs_instance *reference = NULL;
+    static uint8_t saved[VS_DIRECT_LOAD_IMAGE_CAPACITY];
+    static uint16_t no_input[VS_SMOKE_PIXELS];
+    demo_record record;
+    uint32_t no_input_phase, right_phase, later_phase;
+    unsigned run;
+    int found = 0;
+
+    if (!g_demo12_supplied) {
+        (void)fprintf(stderr, "libretro_smoke: profile 12 demo not supplied; paired run skipped\n");
+        return 0;
+    }
+    (void)memcpy(saved, g_demo12, g_demo12_size);
+    g_option_found = 1;
+    g_option_value = "12";
+    make_fixture_game(&fixture_game, g_demo12, g_demo12_size);
+
+    if (load_demo12(&fixture_game, &reference) != 0) {
+        return 1;
+    }
+    for (run = 0U; run < VS_SMOKE_DEMO12_PAIRED_RUNS; ++run) {
+        CHECK(run_lockstep_silent(reference, 0U) == 0);
+        if (found == 0 && frame_is_all_zero(g_video_snapshot) == 0) {
+            found = 1;
+        }
+    }
+    CHECK(found == 1);
+    (void)memcpy(no_input, g_video_snapshot, sizeof no_input);
+    CHECK(read_record(reference, &record) == 0);
+    CHECK(record.magic == UINT32_C(0x56534450));
+    no_input_phase = record.one;
+    CHECK(record.cell == VS_SMOKE_DEMO12_SAMPLE_DOT);
+    CHECK(no_input_phase != 0U);
+    CHECK(no_input[VS_SMOKE_DEMO12_SAMPLE_PIXEL] ==
+          VS_SMOKE_DEMO12_RGB565_NO_INPUT);
+
+    if (load_demo12(&fixture_game, &reference) != 0) {
+        return 1;
+    }
+    for (run = 0U; run < VS_SMOKE_DEMO12_PAIRED_RUNS; ++run) {
+        CHECK(run_lockstep_silent(reference, 8U) == 0);
+    }
+    CHECK(read_record(reference, &record) == 0);
+    CHECK(record.magic == UINT32_C(0x56534450));
+    right_phase = record.one;
+    CHECK(record.cell == VS_SMOKE_DEMO12_SAMPLE_DOT);
+    CHECK(right_phase > no_input_phase);
+    CHECK(g_video_snapshot[VS_SMOKE_DEMO12_SAMPLE_PIXEL] ==
+          VS_SMOKE_DEMO12_RGB565_RIGHT);
+    CHECK(g_video_snapshot[VS_SMOKE_DEMO12_SAMPLE_PIXEL] !=
+          no_input[VS_SMOKE_DEMO12_SAMPLE_PIXEL]);
+
+    if (load_demo12(&fixture_game, &reference) != 0) {
+        return 1;
+    }
+    for (run = 0U; run < VS_SMOKE_DEMO12_PROGRESS_RUNS; ++run) {
+        CHECK(run_lockstep_silent(reference, 0U) == 0);
+    }
+    CHECK(read_record(reference, &record) == 0);
+    CHECK(record.magic == UINT32_C(0x56534450));
+    later_phase = record.one;
+    CHECK(record.cell == VS_SMOKE_DEMO12_SAMPLE_DOT);
+    CHECK(later_phase > no_input_phase);
+    CHECK(g_video_snapshot[VS_SMOKE_DEMO12_SAMPLE_PIXEL] ==
+          VS_SMOKE_DEMO12_RGB565_PROGRESS);
+    CHECK(g_video_snapshot[VS_SMOKE_DEMO12_SAMPLE_PIXEL] !=
+          no_input[VS_SMOKE_DEMO12_SAMPLE_PIXEL]);
+
+    CHECK(memcmp(saved, g_demo12, g_demo12_size) == 0);
     CHECK(vs_instance_destroy(&reference) == VS_OK);
     CHECK(reference == NULL);
     g_option_found = 0;
@@ -1987,7 +2181,8 @@ int main(int argc, char **argv)
         (void)fprintf(stderr,
                       "usage: %s <path-to-virtuasaturn_libretro.so> <demo.vsimg> "
                       "<reference.wav> <virtuasaturn_libretro.info> "
-                      "[--fixture <6|7|8> <path>]... [--demo9 <path>] [--demo11 <path>]\n",
+                      "[--fixture <6|7|8> <path>]... [--demo9 <path>] [--demo11 <path>] "
+                      "[--demo12 <path>]\n",
                       argv[0]);
         return 2;
     }
@@ -2060,6 +2255,17 @@ int main(int argc, char **argv)
                 return 1;
             }
             g_demo11_supplied = 1;
+            index += 2;
+        } else if (strcmp(argv[index], "--demo12") == 0) {
+            if (index + 1 >= argc) {
+                (void)fprintf(stderr, "libretro_smoke: --demo12 needs <path>\n");
+                return 2;
+            }
+            if (load_fixture_into(argv[index + 1], g_demo12, sizeof g_demo12,
+                                  0U, &g_demo12_size) != 0) {
+                return 1;
+            }
+            g_demo12_supplied = 1;
             index += 2;
         } else {
             (void)fprintf(stderr, "libretro_smoke: unknown argument %s\n", argv[index]);
@@ -2596,6 +2802,18 @@ int main(int argc, char **argv)
         return 1;
     }
     if (check_demo11_paired_run() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_profile12_route(&game) != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_demo12_route() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_demo12_paired_run() != 0) {
         (void)dlclose(handle);
         return 1;
     }

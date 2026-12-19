@@ -489,6 +489,14 @@ def check_release_shell(text):
     require("--version" in gates, "release_shell_gates_no_version")
     require("--audit" in audit, "release_shell_audit_no_gate")
     require("--milestone" in audit, "release_shell_audit_no_milestone")
+    # REL-14: the public-history audit always runs in full mode over the release
+    # commit (`--base HEAD`) and has no diff-only mode. Test the argument, not a
+    # bare `--base`: the function's own comment mentions `--base HEAD`, so a
+    # bare check stays true after the argument is dropped.
+    history_audit = shell_function(text, "run_audit_gate")
+    require('--base "$(git' in history_audit, "release_shell_audit_no_base")
+    require("--diff" not in history_audit and "--since" not in history_audit,
+            "release_shell_audit_diff_mode")
     owner = shell_function(text, "require_owner_record")
     require("--owner-record" in owner, "release_shell_owner_record_no_digest")
     require("--manifest" in owner, "release_shell_owner_record_no_manifest")
@@ -503,8 +511,8 @@ def check_release_shell(text):
     require("--check-public-file" in notes,
             "release_shell_notes_no_public_check")
     require(not re.search(r"--audit", check), "release_shell_check_requires_audit")
-    require("VERSION=${VERSION:-0.2.0}" in text, "missing_default:VERSION")
-    require("MILESTONE=${MILESTONE:-v1.12}" in text, "missing_default:MILESTONE")
+    require("VERSION=${VERSION:-0.3.0}" in text, "missing_default:VERSION")
+    require("MILESTONE=${MILESTONE:-v1.13}" in text, "missing_default:MILESTONE")
     require("milestones/${MILESTONE}-MILESTONE-AUDIT.md" in text,
             "missing_audit_parameter")
     require(text.count("(milestone ${MILESTONE})") >= 2, "missing_tag_parameter")
@@ -517,7 +525,7 @@ def check_release_shell(text):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        if stripped == "MILESTONE=${MILESTONE:-v1.12}":
+        if stripped == "MILESTONE=${MILESTONE:-v1.13}":
             continue
         require(re.search(r"\bv[0-9]+\.[0-9]+\b", stripped) is None,
                 "hardcoded_milestone_literal:" + stripped)
@@ -603,6 +611,22 @@ def self_test():
         expect_failure("release_shell_gates_no_verify", check_release_shell, no_verify)
         no_audit = real.replace("--audit", "--audiX", 1)
         expect_failure("release_shell_audit_no_gate", check_release_shell, no_audit)
+        # REL-14: mutate the exact audit function body, never a bare string
+        # replace, so the function's own `--base HEAD` comment cannot satisfy
+        # the control. One mutation drops the argument; one injects a diff mode.
+        audit_gate_fn = shell_function(real, "run_audit_gate")
+        no_base = real.replace(
+            audit_gate_fn,
+            audit_gate_fn.replace(
+                '--base "$(git -C "$PROJECT_ROOT" rev-parse HEAD)"', "", 1), 1)
+        expect_failure("release_shell_audit_no_base", check_release_shell, no_base)
+        diff_mode = real.replace(
+            audit_gate_fn,
+            audit_gate_fn.replace(
+                '--repo "$PROJECT_ROOT"',
+                '--repo "$PROJECT_ROOT" --diff "$OUT/diff.txt"', 1), 1)
+        expect_failure("release_shell_audit_diff_mode", check_release_shell,
+                       diff_mode)
         # REL-11: mutate the exact function bodies, never a bare string replace,
         # so a `--milestone` elsewhere in the driver cannot satisfy the control.
         audit_fn = shell_function(real, "require_milestone_audit")
@@ -647,17 +671,17 @@ def self_test():
         check_audit = real.replace("run_check() {\n", "run_check() {\n    --audit\n", 1)
         expect_failure("release_shell_check_requires_audit", check_release_shell,
                        check_audit)
-        no_version_default = real.replace("VERSION=${VERSION:-0.2.0}",
+        no_version_default = real.replace("VERSION=${VERSION:-0.3.0}",
                                           "VERSION=${VERSION:-0.0.1}", 1)
         expect_failure("missing_default:VERSION", check_release_shell,
                        no_version_default)
-        no_milestone_default = real.replace("MILESTONE=${MILESTONE:-v1.12}",
+        no_milestone_default = real.replace("MILESTONE=${MILESTONE:-v1.13}",
                                             "MILESTONE=${MILESTONE:-v1.10}", 1)
         expect_failure("missing_default:MILESTONE", check_release_shell,
                        no_milestone_default)
         hardcoded = real.replace(
-            "MILESTONE=${MILESTONE:-v1.12}\n",
-            "MILESTONE=${MILESTONE:-v1.12}\n"
+            "MILESTONE=${MILESTONE:-v1.13}\n",
+            "MILESTONE=${MILESTONE:-v1.13}\n"
             "MILESTONE_AUDIT=\"$PROJECT_ROOT/.planning/milestones/v1.9-MILESTONE-AUDIT.md\"\n",
             1)
         expect_failure("hardcoded_milestone_literal:", check_release_shell, hardcoded)

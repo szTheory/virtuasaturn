@@ -998,6 +998,32 @@ if(BUILD_TESTING)
     add_dependencies(original_command_game_fixture original_command_game_contract)
     add_dependencies(virtuasaturn-headless original_command_game_fixture)
 
+    # Phase 66 original profile-12 VDP1 breadth guest. The builder assembles the
+    # guest twice and publishes build-evidence.json; there is no contract binary
+    # and no new CTest. The existing headless_frame_artifact test observes the
+    # first published frame through the CLI and inverts the PPM against the
+    # independent oracle's call_return digest. No committed binary.
+    set(ORIGINAL_VDP1_BREADTH_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/original-vdp1-breadth")
+    add_custom_command(
+        OUTPUT "${ORIGINAL_VDP1_BREADTH_FIXTURE_DIR}/program.bin"
+               "${ORIGINAL_VDP1_BREADTH_FIXTURE_DIR}/build-evidence.json"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"
+            --output-dir "${ORIGINAL_VDP1_BREADTH_FIXTURE_DIR}" --verify-original-vdp1-breadth
+            --host-cc ${CMAKE_C_COMPILER}
+        DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/sh2_admission.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-vdp1-breadth/program.s"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-vdp1-breadth/manifest.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-vdp1-breadth/expected.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/workram-h.ld"
+            ${SH2_TRACER_TOOL_DEPENDENCIES}
+        VERBATIM)
+    add_custom_target(original_vdp1_breadth_fixture DEPENDS
+        "${ORIGINAL_VDP1_BREADTH_FIXTURE_DIR}/program.bin"
+        "${ORIGINAL_VDP1_BREADTH_FIXTURE_DIR}/build-evidence.json")
+    add_dependencies(virtuasaturn-headless original_vdp1_breadth_fixture)
+
     add_test(NAME original_command_game_contract COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/original_command_game_runner.py"
         --runner $<TARGET_FILE:original_command_game_contract>
@@ -1205,8 +1231,10 @@ if(BUILD_TESTING)
 
     # Copy-tree indexed/priority/clipping mutation harness (QUAL-03, Phase 37): the sprite profile
     # contract links the library sources, so the harness copies the contract and the six sources into a
-    # scratch tree, patches the copy, and requires the owning TAP case to fail. TIMEOUT 65 s is 3x the
-    # measured slowest full ladder (plain 11.35 s, sanitized 21.28 s); no existing bound changes.
+    # scratch tree, patches the copy, and requires the owning TAP case to fail. Phase 66 (Plan 66-02)
+    # grew the ladder from 16 to 21 rows; the measured full ladder is now 49.9 s plain / 52.71 s
+    # sanitized on the reference host, so only this per-test bound moves to 100 s (the 300 s
+    # HEADLESS_DEADLINE and every other per-test bound are unchanged).
     set(VS_INDEXED_MUTANT_SANITIZER_ARGUMENT "")
     if(VS_ENABLE_SANITIZERS)
         set(VS_INDEXED_MUTANT_SANITIZER_ARGUMENT --sanitize)
@@ -1216,7 +1244,7 @@ if(BUILD_TESTING)
         --work-dir ${CMAKE_CURRENT_BINARY_DIR}
         --compiler /usr/bin/cc
         ${VS_INDEXED_MUTANT_SANITIZER_ARGUMENT})
-    set_tests_properties(indexed_mutant_contract PROPERTIES TIMEOUT 65
+    set_tests_properties(indexed_mutant_contract PROPERTIES TIMEOUT 100
         RESOURCE_LOCK vs_build_tree)
 
     # Phase 48 registered profile-9 command copy-tree mutation harness (Plan 48-03): the command
@@ -1303,6 +1331,9 @@ if(BUILD_TESTING)
         --address-error-fixture fixtures/original-address-error/program.bin
         --nbg1-fixture fixtures/original-nbg1-game/program.bin
         --nbg1-vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-nbg1-game/expected-vectors.json"
+        --breadth-fixture fixtures/original-vdp1-breadth/program.bin
+        --breadth-vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-vdp1-breadth/expected-vectors.json"
+        --breadth-oracle "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-vdp1-breadth/oracle.py"
         --work-dir .)
     set_tests_properties(headless_frame_artifact PROPERTIES TIMEOUT 30
         RESOURCE_LOCK vs_build_tree)
@@ -1449,6 +1480,63 @@ if(BUILD_TESTING)
                 "image ${VS_LIBRETRO_DUAL_PLANE_DEMO_ACTUAL_SHA256}")
         endif()
 
+        # The shipped profile-12 VDP1 breadth demo is a fourth committed
+        # .vsimg: the smoke test loads it through the selector and proves the
+        # live-CRAM palette rotation behind a one-level JP 2 call / JP 3
+        # return list. Pin its digest with the same configure-depend gate,
+        # then cross-check the tracked source, linker and manifest three ways.
+        set(VS_LIBRETRO_VDP1_BREADTH_DEMO
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/vdp1-breadth-demo/vdp1-breadth-demo.vsimg")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${VS_LIBRETRO_VDP1_BREADTH_DEMO}")
+        set(VS_LIBRETRO_VDP1_BREADTH_DEMO_SHA256
+            "06a7369924fea848ce1d5f2abe7d8e7312d10f1200f995b509edd98111db44bd")
+        file(SHA256 "${VS_LIBRETRO_VDP1_BREADTH_DEMO}" VS_LIBRETRO_VDP1_BREADTH_DEMO_ACTUAL_SHA256)
+        if(NOT VS_LIBRETRO_VDP1_BREADTH_DEMO_ACTUAL_SHA256 STREQUAL VS_LIBRETRO_VDP1_BREADTH_DEMO_SHA256)
+            message(FATAL_ERROR
+                "vdp1-breadth-demo.vsimg digest mismatch: expected ${VS_LIBRETRO_VDP1_BREADTH_DEMO_SHA256}, "
+                "got ${VS_LIBRETRO_VDP1_BREADTH_DEMO_ACTUAL_SHA256}")
+        endif()
+        set(VS_VDP1_BREADTH_DEMO_SOURCE
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/vdp1-breadth-demo/program.s")
+        set(VS_VDP1_BREADTH_DEMO_MANIFEST
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/vdp1-breadth-demo/manifest.json")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${VS_VDP1_BREADTH_DEMO_SOURCE}" "${VS_VDP1_BREADTH_DEMO_MANIFEST}")
+        file(SHA256 "${VS_VDP1_BREADTH_DEMO_SOURCE}" VS_VDP1_BREADTH_DEMO_SOURCE_ACTUAL_SHA256)
+        file(READ "${VS_VDP1_BREADTH_DEMO_MANIFEST}" VS_VDP1_BREADTH_DEMO_MANIFEST_JSON)
+        string(JSON VS_VDP1_BREADTH_DEMO_MANIFEST_SOURCE_SHA256 GET
+            "${VS_VDP1_BREADTH_DEMO_MANIFEST_JSON}" source_identity program_sha256)
+        string(JSON VS_VDP1_BREADTH_DEMO_MANIFEST_IMAGE_SHA256 GET
+            "${VS_VDP1_BREADTH_DEMO_MANIFEST_JSON}" memory_contract image_identity program_bin_sha256)
+        string(JSON VS_VDP1_BREADTH_DEMO_MANIFEST_LINKER GET
+            "${VS_VDP1_BREADTH_DEMO_MANIFEST_JSON}" source_identity linker_script)
+        string(JSON VS_VDP1_BREADTH_DEMO_MANIFEST_LINKER_SHA256 GET
+            "${VS_VDP1_BREADTH_DEMO_MANIFEST_JSON}" source_identity linker_script_sha256)
+        set(VS_VDP1_BREADTH_DEMO_LINKER
+            "${CMAKE_CURRENT_SOURCE_DIR}/${VS_VDP1_BREADTH_DEMO_MANIFEST_LINKER}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${VS_VDP1_BREADTH_DEMO_LINKER}")
+        file(SHA256 "${VS_VDP1_BREADTH_DEMO_LINKER}" VS_VDP1_BREADTH_DEMO_LINKER_ACTUAL_SHA256)
+        if(NOT VS_VDP1_BREADTH_DEMO_SOURCE_ACTUAL_SHA256 STREQUAL VS_VDP1_BREADTH_DEMO_MANIFEST_SOURCE_SHA256)
+            message(FATAL_ERROR
+                "vdp1-breadth-demo manifest program_sha256 does not match program.s: "
+                "manifest ${VS_VDP1_BREADTH_DEMO_MANIFEST_SOURCE_SHA256}, "
+                "source ${VS_VDP1_BREADTH_DEMO_SOURCE_ACTUAL_SHA256}")
+        endif()
+        if(NOT VS_VDP1_BREADTH_DEMO_LINKER_ACTUAL_SHA256 STREQUAL VS_VDP1_BREADTH_DEMO_MANIFEST_LINKER_SHA256)
+            message(FATAL_ERROR
+                "vdp1-breadth-demo manifest linker_script_sha256 does not match ${VS_VDP1_BREADTH_DEMO_MANIFEST_LINKER}: "
+                "manifest ${VS_VDP1_BREADTH_DEMO_MANIFEST_LINKER_SHA256}, "
+                "script ${VS_VDP1_BREADTH_DEMO_LINKER_ACTUAL_SHA256}")
+        endif()
+        if(NOT VS_LIBRETRO_VDP1_BREADTH_DEMO_ACTUAL_SHA256 STREQUAL VS_VDP1_BREADTH_DEMO_MANIFEST_IMAGE_SHA256)
+            message(FATAL_ERROR
+                "vdp1-breadth-demo manifest program_bin_sha256 does not match vdp1-breadth-demo.vsimg: "
+                "manifest ${VS_VDP1_BREADTH_DEMO_MANIFEST_IMAGE_SHA256}, "
+                "image ${VS_LIBRETRO_VDP1_BREADTH_DEMO_ACTUAL_SHA256}")
+        endif()
+
         # The committed 16-frame WAV is the audio reference: the smoke test
         # drives the same sequence through the core and compares the submitted
         # PCM bit for bit. Pin the digest so a changed binary is a deliberate,
@@ -1482,7 +1570,8 @@ if(BUILD_TESTING)
         add_test(NAME libretro_smoke COMMAND libretro_smoke
             $<TARGET_FILE:virtuasaturn_libretro> "${VS_LIBRETRO_DEMO}" "${VS_LIBRETRO_WAV}"
             "${VS_LIBRETRO_INFO}" --demo9 "${VS_LIBRETRO_COMMAND_DEMO}"
-            --demo11 "${VS_LIBRETRO_DUAL_PLANE_DEMO}")
+            --demo11 "${VS_LIBRETRO_DUAL_PLANE_DEMO}"
+            --demo12 "${VS_LIBRETRO_VDP1_BREADTH_DEMO}")
         set_tests_properties(libretro_smoke PROPERTIES TIMEOUT 300)
 
         # Phase 45 no-wall-clock scan: src/libretro.c must take every timestamp

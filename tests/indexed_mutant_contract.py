@@ -179,6 +179,48 @@ MUTANTS = (
         1,
         "indexed_priority_literals",
     ),
+    # Profile-12 breadth decode. Each anchor is the exact source expression the
+    # case pins; the owning case must be the one that reports "not ok".
+    (
+        "breadth_dot_mask",
+        "src/core.c",
+        "word & UINT16_C(0x00FF)",
+        "word & UINT16_C(0x000F)",
+        1,
+        "breadth_transparency",
+    ),
+    (
+        "breadth_offset_shift",
+        "src/core.c",
+        "((uint32_t)m->graphics_sprite_offset << 8U)",
+        "((uint32_t)m->graphics_sprite_offset)",
+        1,
+        "breadth_offset",
+    ),
+    (
+        "breadth_index_mask",
+        "src/core.c",
+        "UINT32_C(0x7FF)]",
+        "UINT32_C(0x3FF)]",
+        1,
+        "breadth_cram_alias",
+    ),
+    (
+        "breadth_bank_bits",
+        "src/core.c",
+        "(m->vdp1_command[3] & UINT16_C(0x1F00))",
+        "(m->vdp1_command[3] & UINT16_C(0x0F00))",
+        1,
+        "breadth_literal_pixel",
+    ),
+    (
+        "breadth_source_span",
+        "src/core.c",
+        "pixels*2U",
+        "pixels/2U",
+        1,
+        "breadth_stride",
+    ),
 )
 
 # A replacement that cannot compile proves a compile failure is never a pass.
@@ -363,9 +405,9 @@ def main() -> int:
                 if not owning_case_failed(stdout, stderr, owning):
                     raise ContractFailure(name + ":wrong_assertion")
 
-        if len(MUTANTS) != 16:
+        if len(MUTANTS) != 21:
             raise ContractFailure("mutant_count")
-        print("indexed_mutant_contract: PASS baseline, 16 mutants and compile-failure control")
+        print("indexed_mutant_contract: PASS baseline, 21 mutants and compile-failure control")
         return 0
     except (ContractFailure, OSError, UnicodeError, ValueError) as error:
         code = str(error) if isinstance(error, ContractFailure) else type(error).__name__

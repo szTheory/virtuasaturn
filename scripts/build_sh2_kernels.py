@@ -593,6 +593,83 @@ ORIGINAL_COMMAND_GAME_NEGATIVE_CONTROLS = (
     "reject_malformed_tool_identity",
 )
 
+ORIGINAL_VDP1_BREADTH_SOURCE = ROOT / "tests/fixtures/original-vdp1-breadth/program.s"
+ORIGINAL_VDP1_BREADTH_MANIFEST = ROOT / "tests/fixtures/original-vdp1-breadth/manifest.json"
+ORIGINAL_VDP1_BREADTH_EXPECTED = ROOT / "tests/fixtures/original-vdp1-breadth/expected.json"
+ORIGINAL_VDP1_BREADTH_TUPLE = {
+    "tvmd": "0x8000", "ramctl": "0x0000", "bgon": "0x0000", "chctla": "0x0000",
+    "spctl": "0x0000", "prisa": "0x0002", "prina": "0x0001", "ccctl": "0x0000",
+}
+ORIGINAL_VDP1_BREADTH_SCENES = {
+    "call_return": {
+        "spctl": "0x0000", "prisa": "0x0002", "prina": "0x0001", "spcaos_offset": "0x0000",
+        "bgon": "0x0000", "cmdcolr": ["0x1200", "0x1300"], "cmdsrca": "0x0100",
+        "cmdsize": "0x0101", "sprite_x": [0, 8],
+        "command_flow": ["jump_call", "jump_next", "jump_return", "jump_next", "end"],
+    },
+    "alias": {
+        "spctl": "0x0000", "prisa": "0x0002", "prina": "0x0001", "spcaos_offset": "0x0000",
+        "bgon": "0x0000", "cmdcolr": ["0x1600"], "cmdsrca": "0x0100",
+        "cmdsize": "0x0101", "sprite_x": [16],
+        "command_flow": ["jump_next", "end"],
+    },
+    "offset": {
+        "spctl": "0x0000", "prisa": "0x0002", "prina": "0x0001", "spcaos_offset": "0x0003",
+        "bgon": "0x0000", "cmdcolr": ["0x1200"], "cmdsrca": "0x0100",
+        "cmdsize": "0x0101", "sprite_x": [24],
+        "command_flow": ["jump_next", "end"],
+    },
+    "end_code": {
+        "spctl": "0x0000", "prisa": "0x0002", "prina": "0x0001", "spcaos_offset": "0x0000",
+        "bgon": "0x0000", "cmdcolr": ["0x1200"], "cmdsrca": "0x0100",
+        "cmdsize": "0x0101", "sprite_x": [0],
+        "command_flow": ["jump_next", "end"],
+    },
+    "priority": {
+        "spctl": "0x0000", "prisa": "0x0000", "prina": "0x0001", "spcaos_offset": "0x0000",
+        "bgon": "0x0001", "prisb": "0x0300", "cmdcolr": ["0x1200"], "cmdsrca": "0x0100",
+        "cmdsize": "0x0101", "sprite_x": [0],
+        "command_flow": ["jump_next", "end"],
+    },
+}
+ORIGINAL_VDP1_BREADTH_FRAMES = (
+    {"frame_id": 1, "scene": "call_return",
+     "row0": ["0x7c1f"] * 8 + ["0x03e0"] * 8 + ["0x0000"] * 16},
+    {"frame_id": 2, "scene": "alias",
+     "row0": ["0x0000"] * 16 + ["0x7c1f"] * 8 + ["0x0000"] * 8},
+    {"frame_id": 3, "scene": "offset",
+     "row0": ["0x0000"] * 24 + ["0x7c1f"] * 8},
+    {"frame_id": 4, "scene": "end_code",
+     "row0": ["0x001f"] + ["0x0000"] * 31},
+    {"frame_id": 5, "scene": "priority",
+     "row0": ["0x001f"] * 8 + ["0x0000"] * 24},
+)
+ORIGINAL_VDP1_BREADTH_MEASUREMENTS: dict[str, int] = {"first_frame_tick": 401408}
+ORIGINAL_VDP1_BREADTH_RECIPE = {
+    "assembler": [
+        "xgcc", "-B<build>/tools/", "-m2", "-mb", "-c",
+        "tests/fixtures/original-vdp1-breadth/program.s", "-o", "program.o",
+    ],
+    "linker": [
+        "ld-new", "-T", "tests/fixtures/sh2-tracer/workram-h.ld", "-nostdlib",
+        "--no-warn-rwx-segments", "--no-undefined", "-o", "program.elf", "program.o",
+    ],
+    "raw_image": ["objcopy", "-O", "binary", "program.elf", "program.bin"],
+    "inspection": ["objdump -f", "objdump -h", "objdump -t"],
+    "offline_reproducibility": (
+        "The builder assembles and links twice in separate output subdirectories and "
+        "requires identical ELF and raw-image digests."),
+}
+ORIGINAL_VDP1_BREADTH_NEGATIVE_CONTROLS = (
+    "reject_changed_source",
+    "reject_changed_linker",
+    "reject_changed_product_identity",
+    "reject_changed_expected_layout",
+    "reject_changed_observed_measurements",
+    "reject_changed_recipe",
+    "reject_malformed_tool_identity",
+)
+
 ORIGINAL_ADDRESS_ERROR_SOURCE = ROOT / "tests/fixtures/original-address-error/program.s"
 ORIGINAL_ADDRESS_ERROR_MANIFEST = ROOT / "tests/fixtures/original-address-error/manifest.json"
 ORIGINAL_ADDRESS_ERROR_EXPECTED = ROOT / "tests/fixtures/original-address-error/expected.json"
@@ -3779,6 +3856,327 @@ def mode_original_command_game(args: argparse.Namespace, output: Path) -> str:
                 first["image_bytes"], first["image_sha256"], contract.name, report_target.name)
 
 
+def load_original_vdp1_breadth_expectations() -> dict[str, object]:
+    """Load the committed pinned tuple, scene and literal frame expectations."""
+    expected = load_json(ORIGINAL_VDP1_BREADTH_EXPECTED,
+                         "original_vdp1_breadth_expectations_unreadable")
+    required = {"schema_version", "guest_source", "guest_source_sha256", "source_references",
+                "breadth_tuple", "breadth_scenes", "layout", "frames",
+                "observed_measurements"}
+    if set(expected) != required or expected.get("schema_version") != 1 or \
+            expected.get("guest_source") != "tests/fixtures/original-vdp1-breadth/program.s":
+        raise Failure("original_vdp1_breadth_expectations_malformed")
+    digest = expected.get("guest_source_sha256")
+    if not isinstance(digest, str) or HEX64.fullmatch(digest) is None or \
+            source_digest(ORIGINAL_VDP1_BREADTH_SOURCE) != digest:
+        raise Failure("original_vdp1_breadth_source_digest")
+    references = expected.get("source_references")
+    if not isinstance(references, dict) or not references or any(
+            not isinstance(key, str) or not key or not isinstance(value, str) or not value
+            for key, value in references.items()):
+        raise Failure("original_vdp1_breadth_source_references")
+    if expected.get("breadth_tuple") != ORIGINAL_VDP1_BREADTH_TUPLE:
+        raise Failure("original_vdp1_breadth_tuple_mismatch")
+    if expected.get("breadth_scenes") != ORIGINAL_VDP1_BREADTH_SCENES:
+        raise Failure("original_vdp1_breadth_scenes_mismatch")
+    layout = expected.get("layout")
+    if not isinstance(layout, dict) or not layout or \
+            any(not isinstance(name, str) or not name for name in layout):
+        raise Failure("original_vdp1_breadth_layout_malformed")
+    for value in layout.values():
+        profile6_hex(value, "original_vdp1_breadth_layout_malformed")
+    if "_start" not in layout or layout["_start"] != "0x06004000":
+        raise Failure("original_vdp1_breadth_entry")
+    frames = expected.get("frames")
+    if not isinstance(frames, list) or frames != list(ORIGINAL_VDP1_BREADTH_FRAMES):
+        raise Failure("original_vdp1_breadth_frame_literals")
+    if expected.get("observed_measurements") != ORIGINAL_VDP1_BREADTH_MEASUREMENTS:
+        raise Failure("original_vdp1_breadth_measurements")
+    return expected
+
+
+def load_original_vdp1_breadth_manifest() -> dict[str, object]:
+    return load_json(ORIGINAL_VDP1_BREADTH_MANIFEST,
+                     "original_vdp1_breadth_manifest_unreadable")
+
+
+def original_vdp1_breadth_identity_pending(identity: dict[str, object]) -> bool:
+    """Task 1 records an explicit placeholder; a later run may fill the digests."""
+    return (identity.get("program_bin_bytes") == 0 or
+            not isinstance(identity.get("program_bin_sha256"), str) or
+            HEX64.fullmatch(str(identity.get("program_bin_sha256"))) is None or
+            not isinstance(identity.get("program_elf_sha256"), str) or
+            HEX64.fullmatch(str(identity.get("program_elf_sha256"))) is None)
+
+
+def validate_original_vdp1_breadth_manifest(manifest: dict[str, object], source: bytes,
+                                            linker: bytes) -> None:
+    if manifest.get("schema_version") != 1 or \
+            manifest.get("fixture_name") != "original-vdp1-breadth":
+        raise Failure("original_vdp1_breadth_manifest_identity")
+    identity = manifest.get("source_identity")
+    if not isinstance(identity, dict) or \
+            identity.get("program") != "tests/fixtures/original-vdp1-breadth/program.s" or \
+            identity.get("program_sha256") != sha256_bytes(source) or \
+            identity.get("linker_script") != "tests/fixtures/sh2-tracer/workram-h.ld" or \
+            identity.get("linker_script_sha256") != sha256_bytes(linker):
+        raise Failure("original_vdp1_breadth_source_identity")
+    provenance = manifest.get("toolchain_provenance")
+    if not isinstance(provenance, dict) or provenance.get("version") != EXPECTED_VERSION or \
+            provenance.get("archive_sha256") != \
+            "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff":
+        raise Failure("original_vdp1_breadth_tool_identity")
+    identities = provenance.get("local_executable_sha256")
+    if not isinstance(identities, dict) or not identities or \
+            any(not isinstance(entry, str) or HEX64.fullmatch(entry) is None
+                for entry in identities.values()):
+        raise Failure("original_vdp1_breadth_tool_identity")
+    if manifest.get("recipe") != ORIGINAL_VDP1_BREADTH_RECIPE:
+        raise Failure("original_vdp1_breadth_recipe")
+    memory = manifest.get("memory_contract")
+    if not isinstance(memory, dict) or memory.get("elf_entry") != "0x06004000" or \
+            memory.get("image_capacity_bytes") != 65536:
+        raise Failure("original_vdp1_breadth_memory")
+    product = memory.get("image_identity")
+    if not isinstance(product, dict) or set(product) != {
+            "program_bin_bytes", "program_bin_sha256", "program_elf_sha256"}:
+        raise Failure("original_vdp1_breadth_product_fields")
+    if not original_vdp1_breadth_identity_pending(product):
+        if type(product["program_bin_bytes"]) is not int or \
+                not 0 < product["program_bin_bytes"] <= IMAGE_LINKER_MAX_BYTES or \
+                any(not isinstance(product[key], str) or HEX64.fullmatch(product[key]) is None
+                    for key in ("program_bin_sha256", "program_elf_sha256")):
+            raise Failure("original_vdp1_breadth_product_fields")
+    if manifest.get("breadth_tuple") != ORIGINAL_VDP1_BREADTH_TUPLE:
+        raise Failure("original_vdp1_breadth_tuple")
+    if manifest.get("breadth_scenes") != ORIGINAL_VDP1_BREADTH_SCENES:
+        raise Failure("original_vdp1_breadth_scenes")
+    if manifest.get("frames") != list(ORIGINAL_VDP1_BREADTH_FRAMES):
+        raise Failure("original_vdp1_breadth_frame_literals")
+    observed = manifest.get("observed_measurements")
+    if observed is not None and observed != ORIGINAL_VDP1_BREADTH_MEASUREMENTS:
+        raise Failure("original_vdp1_breadth_measurements")
+
+
+def verify_original_vdp1_breadth_product(image: bytes, elf: bytes,
+                                         identity: dict[str, object]) -> None:
+    if len(image) != identity.get("program_bin_bytes"):
+        raise Failure("original_vdp1_breadth_product_size")
+    if sha256_bytes(image) != identity.get("program_bin_sha256"):
+        raise Failure("original_vdp1_breadth_product_binary")
+    if sha256_bytes(elf) != identity.get("program_elf_sha256"):
+        raise Failure("original_vdp1_breadth_product_elf")
+
+
+def parse_original_vdp1_breadth_symbols(text: str) -> dict[str, int]:
+    symbols: dict[str, int] = {}
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) >= 5 and re.fullmatch(r"[0-9a-fA-F]+", fields[0]) and ".text" in fields:
+            name = fields[-1]
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) is None:
+                continue
+            if name in symbols:
+                raise Failure("original_vdp1_breadth_symbol_duplicate:" + name)
+            symbols[name] = int(fields[0], 16)
+    if "_start" not in symbols:
+        raise Failure("original_vdp1_breadth_symbols_missing")
+    return symbols
+
+
+def check_original_vdp1_breadth_layout(expected: dict[str, object], symbols: dict[str, int],
+                                       image: bytes) -> None:
+    layout = expected["layout"]
+    assert isinstance(layout, dict)
+    for name, value in layout.items():
+        if name not in symbols:
+            raise Failure("original_vdp1_breadth_layout_missing:" + name)
+        if symbols[name] != profile6_hex(value, "original_vdp1_breadth_layout_malformed"):
+            raise Failure("original_vdp1_breadth_layout_mismatch:" + name)
+    if not image:
+        raise Failure("original_vdp1_breadth_image_empty")
+
+
+def original_vdp1_breadth_argv(recipe_step: list[str], replacements: dict[str, str]) -> list[str]:
+    """Map one manifest recipe step to the exact argv; flags pass through unchanged."""
+    return [replacements.get(token, token) for token in recipe_step]
+
+
+def build_original_vdp1_breadth_assembly(output: Path, tools: Toolset,
+                                         expected: dict[str, object]) -> dict[str, object]:
+    """Assemble, link and convert the original breadth guest without executing it."""
+    safe_build_directory(output)
+    object_path = safe_build_leaf(output / "program.o")
+    elf_path = safe_build_leaf(output / "program.elf")
+    image_path = safe_build_leaf(output / "program.bin")
+    replacements = {
+        "xgcc": str(tools.paths["xgcc"]),
+        "-B<build>/tools/": "-B" + str(tools.gcc_root) + "/",
+        "tests/fixtures/original-vdp1-breadth/program.s": str(ORIGINAL_VDP1_BREADTH_SOURCE),
+        "program.o": str(object_path),
+        "ld-new": str(tools.paths["ld-new"]),
+        "tests/fixtures/sh2-tracer/workram-h.ld": str(LINKER),
+        "program.elf": str(elf_path),
+        "objcopy": str(tools.paths["objcopy"]),
+        "program.bin": str(image_path),
+    }
+    run_tool(original_vdp1_breadth_argv(ORIGINAL_VDP1_BREADTH_RECIPE["assembler"], replacements),
+             "original_vdp1_breadth_assembler")
+    run_tool(original_vdp1_breadth_argv(ORIGINAL_VDP1_BREADTH_RECIPE["linker"], replacements),
+             "original_vdp1_breadth_linker")
+    run_tool(original_vdp1_breadth_argv(ORIGINAL_VDP1_BREADTH_RECIPE["raw_image"], replacements),
+             "original_vdp1_breadth_objcopy")
+    header = run_tool([str(tools.paths["objdump"]), "-f", str(elf_path)],
+                      "original_vdp1_breadth_objdump").decode("utf-8", "replace")
+    sections = run_tool([str(tools.paths["objdump"]), "-h", str(elf_path)],
+                        "original_vdp1_breadth_objdump").decode("utf-8", "replace")
+    symbol_text = run_tool([str(tools.paths["objdump"]), "-t", str(elf_path)],
+                           "original_vdp1_breadth_objdump").decode("utf-8", "replace")
+    if re.search(r"file format (\S+)", header) is None or \
+            re.search(r"file format (\S+)", header).group(1) != "elf32-sh":
+        raise Failure("original_vdp1_breadth_elf_not_big_endian_sh")
+    if re.search(r"architecture:\s+sh2\b", header) is None:
+        raise Failure("original_vdp1_breadth_elf_not_sh2")
+    if re.search(r"start address 0x0*" + format(IMAGE_BASE, "x") + r"\b", header) is None:
+        raise Failure("original_vdp1_breadth_elf_entry")
+    check_sections(parse_sections(sections))
+    symbols = parse_original_vdp1_breadth_symbols(symbol_text)
+    data = read_bounded(image_path, IMAGE_LINKER_MAX_BYTES)
+    if len(data) == 0 or len(data) % 2 != 0 or len(data) > IMAGE_LINKER_MAX_BYTES:
+        raise Failure("original_vdp1_breadth_image_size")
+    check_original_vdp1_breadth_layout(expected, symbols, data)
+    elf_data = read_bounded(elf_path, OUTPUT_BYTE_LIMIT)
+    return {"image_bytes": len(data), "image_sha256": sha256_bytes(data),
+            "image_path": image_path, "elf_path": elf_path,
+            "elf_sha256": sha256_bytes(elf_data), "symbols": symbols}
+
+
+def build_original_vdp1_breadth_assembly_twice(output: Path, tools: Toolset,
+                                               expected: dict[str, object]) -> dict[str, object]:
+    first = build_original_vdp1_breadth_assembly(output, tools, expected)
+    repeat = build_original_vdp1_breadth_assembly(output / "repeat", tools, expected)
+    if first["image_sha256"] != repeat["image_sha256"] or \
+            first["image_bytes"] != repeat["image_bytes"]:
+        raise Failure("original_vdp1_breadth_image_not_reproducible")
+    if first["elf_sha256"] != repeat["elf_sha256"]:
+        raise Failure("original_vdp1_breadth_elf_not_reproducible")
+    return {"primary": first, "repeat": repeat}
+
+
+def expect_original_vdp1_breadth_control(name: str, compare) -> str:
+    try:
+        compare()
+    except Failure:
+        return name
+    raise Failure("original_vdp1_breadth_control_accepted:" + name)
+
+
+def mode_original_vdp1_breadth(args: argparse.Namespace, output: Path) -> str:
+    """Assemble the original breadth guest twice and publish admitted build evidence."""
+    report_target = safe_build_leaf(output / "build-evidence.json")
+    if report_target.is_symlink() or (report_target.exists() and not report_target.is_file()):
+        raise Failure("original_vdp1_breadth_report_path")
+    report_target.unlink(missing_ok=True)
+    provenance = load_json(DEFAULT_PROVENANCE, "provenance_unreadable")
+    expected = load_original_vdp1_breadth_expectations()
+    manifest = load_original_vdp1_breadth_manifest()
+    source = read_bounded(ORIGINAL_VDP1_BREADTH_SOURCE)
+    linker = read_bounded(LINKER)
+    validate_original_vdp1_breadth_manifest(manifest, source, linker)
+    tools = admit(DEFAULT_GCC_ROOT, provenance)
+    check_host_cc(args.host_cc)
+    readelf_identity = measure(BINUTILS_ROOT / "binutils/readelf", "readelf")
+    built = build_original_vdp1_breadth_assembly_twice(output, tools, expected)
+    first = built["primary"]
+    repeat = built["repeat"]
+    assert isinstance(first, dict) and isinstance(repeat, dict)
+
+    image_bytes = read_bounded(Path(str(first["image_path"])), IMAGE_LINKER_MAX_BYTES)
+    elf_bytes = read_bounded(Path(str(first["elf_path"])), OUTPUT_BYTE_LIMIT)
+    identity = manifest["memory_contract"]["image_identity"]
+    assert isinstance(identity, dict)
+    if not original_vdp1_breadth_identity_pending(identity):
+        verify_original_vdp1_breadth_product(image_bytes, elf_bytes, identity)
+
+    controls: list[str] = []
+    controls.append(expect_original_vdp1_breadth_control(
+        "reject_changed_source",
+        lambda: validate_original_vdp1_breadth_manifest(manifest, source + b"\n", linker)))
+    controls.append(expect_original_vdp1_breadth_control(
+        "reject_changed_linker",
+        lambda: validate_original_vdp1_breadth_manifest(manifest, source, linker + b"\n")))
+    concrete_identity = {
+        "program_bin_bytes": len(image_bytes),
+        "program_bin_sha256": sha256_bytes(image_bytes),
+        "program_elf_sha256": sha256_bytes(elf_bytes),
+    }
+    verify_original_vdp1_breadth_product(image_bytes, elf_bytes, concrete_identity)
+    changed_identity = dict(concrete_identity)
+    changed_identity["program_bin_sha256"] = "0" * 64
+    controls.append(expect_original_vdp1_breadth_control(
+        "reject_changed_product_identity",
+        lambda: verify_original_vdp1_breadth_product(image_bytes, elf_bytes, changed_identity)))
+    changed_layout = json.loads(json.dumps(expected))
+    changed_layout["layout"]["_start"] = "0x06004002"
+    controls.append(expect_original_vdp1_breadth_control(
+        "reject_changed_expected_layout",
+        lambda: check_original_vdp1_breadth_layout(
+            changed_layout, first["symbols"], image_bytes)))
+    changed_manifest = json.loads(json.dumps(manifest))
+    changed_manifest["observed_measurements"] = {"first_frame_tick": -1}
+    controls.append(expect_original_vdp1_breadth_control(
+        "reject_changed_observed_measurements",
+        lambda: validate_original_vdp1_breadth_manifest(changed_manifest, source, linker)))
+    changed_recipe = json.loads(json.dumps(manifest))
+    changed_recipe["recipe"]["assembler"] = ["xgcc", "-O2"]
+    controls.append(expect_original_vdp1_breadth_control(
+        "reject_changed_recipe",
+        lambda: validate_original_vdp1_breadth_manifest(changed_recipe, source, linker)))
+    changed_tool_identity = json.loads(json.dumps(manifest))
+    changed_tool_identity["toolchain_provenance"]["local_executable_sha256"][
+        "binutils/readelf"] = "not-a-hex"
+    controls.append(expect_original_vdp1_breadth_control(
+        "reject_malformed_tool_identity",
+        lambda: validate_original_vdp1_breadth_manifest(changed_tool_identity, source, linker)))
+    if tuple(controls) != ORIGINAL_VDP1_BREADTH_NEGATIVE_CONTROLS:
+        raise Failure("original_vdp1_breadth_controls")
+
+    evidence: dict[str, object] = {
+        "schema_version": 1,
+        "status": "admitted",
+        "fixture": "original-vdp1-breadth",
+        "source_sha256": sha256_bytes(source),
+        "linker_script_sha256": sha256_bytes(linker),
+        "primary": {
+            "binary_size": first["image_bytes"],
+            "binary_sha256": first["image_sha256"],
+            "elf_sha256": first["elf_sha256"],
+        },
+        "repeat": {
+            "binary_size": repeat["image_bytes"],
+            "binary_sha256": repeat["image_sha256"],
+            "elf_sha256": repeat["elf_sha256"],
+        },
+        "image_identity": concrete_identity,
+        "expected_first_frame_tick": expected["observed_measurements"]["first_frame_tick"],
+        "frame_marker_pinned": list(expected["frames"]) == list(ORIGINAL_VDP1_BREADTH_FRAMES),
+        "toolchain": {
+            "measured": {
+                "xgcc": tools.measured["xgcc"],
+                "ld-new": tools.measured["ld-new"],
+                "objcopy": tools.measured["objcopy"],
+                "objdump": tools.measured["objdump"],
+                "readelf": readelf_identity,
+            },
+        },
+        "negative_admission_tests": controls,
+    }
+    report_target.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
+    return ("build_sh2_kernels: pass original_vdp1_breadth image_bytes=%d image_sha256=%s "
+            "report=%s") % (
+                first["image_bytes"], first["image_sha256"], report_target.name)
+
+
 def original_address_error_contract_path_allowed(path: str | Path) -> bool:
     """Only admit the built public-API contract in one of the two headless trees."""
     if ROOT.is_symlink() or not ROOT.is_dir():
@@ -5596,6 +5994,10 @@ def build_parser() -> argparse.ArgumentParser:
     modes.add_argument("--verify-original-nbg1-game", action="store_true",
                        help="assemble the original dual-plane NBG1 guest twice, run the public C "
                             "contract across the seven scenes and publish build-evidence.json")
+    modes.add_argument("--verify-original-vdp1-breadth", action="store_true",
+                       help="assemble the original profile-12 VDP1 breadth guest twice and publish "
+                            "build-evidence.json (no contract; the frame is observed by "
+                            "headless_frame_artifact)")
     parser.add_argument("--gcc-root", default=str(DEFAULT_GCC_ROOT),
                         help="compiler tree (any value other than the default is only ever incomplete)")
     parser.add_argument("--host-cc", default=None, help="host C compiler (default /usr/bin/cc)")
@@ -5664,6 +6066,11 @@ def check_runner_arguments(parser: argparse.ArgumentParser, args: argparse.Names
             parser.error("--verify-original-nbg1-game needs --contract")
         if args.public_runner is not None or any(value is not None for value in extras):
             parser.error("--verify-original-nbg1-game does not take the runner options")
+    elif args.verify_original_vdp1_breadth:
+        if args.contract is not None:
+            parser.error("--verify-original-vdp1-breadth takes no --contract")
+        if args.public_runner is not None or any(value is not None for value in extras):
+            parser.error("--verify-original-vdp1-breadth does not take the runner options")
     else:
         if args.public_runner is not None:
             parser.error("--public-runner is only for the profile-6 guest modes")
@@ -5748,6 +6155,10 @@ def main(argv: list[str] | None = None) -> int:
             project_argument_path(args.provenance) != DEFAULT_PROVENANCE or
             project_argument_path(args.vectors) != DEFAULT_VECTORS):
         parser.error("--verify-original-nbg1-game uses fixed committed provenance and vectors")
+    if args.verify_original_vdp1_breadth and (
+            project_argument_path(args.provenance) != DEFAULT_PROVENANCE or
+            project_argument_path(args.vectors) != DEFAULT_VECTORS):
+        parser.error("--verify-original-vdp1-breadth uses fixed committed provenance and vectors")
     try:
         if args.verify_profile6_proof:
             try:
@@ -5819,6 +6230,8 @@ def main(argv: list[str] | None = None) -> int:
             line = mode_original_address_error(args, output)
         elif args.verify_original_nbg1_game:
             line = mode_original_nbg1_game(args, output)
+        elif args.verify_original_vdp1_breadth:
+            line = mode_original_vdp1_breadth(args, output)
         else:
             line = mode_verify(args, output)
     except Incomplete as error:

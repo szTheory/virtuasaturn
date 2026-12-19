@@ -59,13 +59,14 @@ COPY_HEADERS = (
 # must fail. Gate rows 18-19 (8bpp, call/return) are out of profile 9 and are not
 # mutated; row 19's refusal is falsified by jp_admission.
 MUTANTS = (
-    # Row 6/19: JP admission admits only 0/1/4/5; admitting JP=6 (jump call) lets
-    # a refused record draw and reach the END instead of faulting.
+    # Row 6/19: profiles 9/10/11 admit only 0/1/4/5; admitting JP=6 (jump call)
+    # unconditionally lets a refused record follow its zero CMDLINK target and
+    # fault CALL_NESTED instead of refusing the record at admission.
     (
         "jp_admission",
         "src/core.c",
-        "!(jp==0U||jp==1U||jp==4U||jp==5U)",
-        "!(jp==0U||jp==1U||jp==4U||jp==5U||jp==6U)",
+        "!(jp==0U||jp==1U||jp==4U||jp==5U||breadth_jp)",
+        "!(jp==0U||jp==1U||jp==4U||jp==5U||breadth_jp||jp==6U)",
         1,
         "jp_call_rejected",
     ),
@@ -108,12 +109,12 @@ MUTANTS = (
         "sequential_overflow",
     ),
     # Rows 9/10: skip-next and skip-assign never draw; letting JP=5 draw breaks
-    # skip-assign.
+    # skip-assign. The call/return values join the same short-circuit.
     (
         "skip_modes_draw",
         "src/core.c",
-        "if (jp==4U||jp==5U)",
-        "if (jp==4U)",
+        "if (jp==2U||jp==3U||jp==4U||jp==5U||jp==6U||jp==7U)",
+        "if (jp==2U||jp==3U||jp==4U||jp==6U||jp==7U)",
         1,
         "skip_assign",
     ),
@@ -219,6 +220,76 @@ MUTANTS = (
         "(c[3] & UINT16_C(0x100F)) != 0",
         1,
         "cmdcolr_reserved_refused",
+    ),
+    # Profile 12 breadth rows. The admission gate must require colour mode 4
+    # exactly: admitting mode 0 lets the inherited 4bpp decode through.
+    (
+        "breadth_mode_admission",
+        "src/core.c",
+        "((c[2] >> 3U) & 7U) != 4U",
+        "((c[2] >> 3U) & 7U) != 0U",
+        1,
+        "breadth_admission",
+    ),
+    # Profile 12 refuses CMDCOLR bits 7-0; a 0x000F mask lets bits 7-4 through
+    # and the dot no longer supplies the whole composed low byte.
+    (
+        "breadth_cmdcolr_low_byte",
+        "src/core.c",
+        "(c[3] & UINT16_C(0x00FF)) != 0",
+        "(c[3] & UINT16_C(0x000F)) != 0",
+        1,
+        "breadth_admission",
+    ),
+    # A call pushes the call-site + 0x20H resume; + 0x10H is a misaligned
+    # resume that fails the 0x20 boundary check and faults GRAPHICS_LINK_TARGET
+    # at the call instead of resuming.
+    (
+        "breadth_call_resume",
+        "src/core.c",
+        "const uint32_t resume=w->command_address+32U;",
+        "const uint32_t resume=w->command_address+16U;",
+        1,
+        "call_return_tracer",
+    ),
+    # A return pops the pushed resume; advancing +0x20H skips the resume record.
+    (
+        "breadth_return_target",
+        "src/core.c",
+        "next=m->vdp1_return_address;",
+        "next=m->vdp1_return_address+32U;",
+        1,
+        "call_return_tracer",
+    ),
+    # A return ignores CMDLINK; routing JP 3 through the link-validation branch
+    # faults the misaligned link the return must ignore.
+    (
+        "breadth_return_link",
+        "src/core.c",
+        "if (jp==1U||jp==5U||jp==2U||jp==6U) {",
+        "if (jp==1U||jp==5U||jp==2U||jp==6U||jp==3U) {",
+        1,
+        "return_ignores_link",
+    ),
+    # The slot is tested before it is written; dropping the test overwrites the
+    # held resume on a nested call instead of faulting CALL_NESTED.
+    (
+        "breadth_nested_slot",
+        "src/core.c",
+        "if (m->vdp1_return_valid) {",
+        "if (0) {",
+        1,
+        "call_nested",
+    ),
+    # An empty-slot return must fault RETURN_EMPTY; dropping the test pops a
+    # stale target instead.
+    (
+        "breadth_empty_return",
+        "src/core.c",
+        "if (!m->vdp1_return_valid) {",
+        "if (0) {",
+        1,
+        "return_empty",
     ),
 )
 
@@ -425,9 +496,9 @@ def main() -> int:
                 if not owning_case_failed(stdout, stderr, owning):
                     raise ContractFailure(name + ":wrong_assertion")
 
-        if len(MUTANTS) != 17 or len(EQUIVALENT_MUTANTS) != 2:
+        if len(MUTANTS) != 24 or len(EQUIVALENT_MUTANTS) != 2:
             raise ContractFailure("mutant_count")
-        print("command_mutant_contract: PASS baseline, 17 mutants and compile-failure control")
+        print("command_mutant_contract: PASS baseline, 24 mutants and compile-failure control")
         print("command_mutant_contract: 2 equivalent mutants excluded: " +
               ", ".join(name for name, _, _, _ in EQUIVALENT_MUTANTS))
         return 0

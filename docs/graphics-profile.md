@@ -429,8 +429,8 @@ pins the JP and `CMDLINK` facts.
 |---|---|
 | `is_sh2_profile` / `is_tile_profile` / `is_indexed_profile` | all three predicates include 9, so profile 9 inherits the profile-8 CPU-state, CRAM-reset, tile, raster, indexed-sprite and direct-load paths |
 | name / machine chain (`vs_profile_get`) | an exact-equality profile-9 branch precedes the profile-8 branch, publishing `direct-load-sh2-command-priority-provisional` and the profile-9 machine string |
-| `vs_vdp1_command_profile_get` | exact-equality profile 9: required output pointer first, any other profile returns `VS_UNSUPPORTED`, and both refusals preserve caller storage |
-| `vs_vdp1_sprite_profile_get` | stays exact-equality profile 8; profile 9 is not admitted by the sprite query |
+| `vs_vdp1_command_profile_get` | exact-equality profiles 9 and 12 (profile 12 was appended later): required output pointer first, any other profile returns `VS_UNSUPPORTED`, and both refusals preserve caller storage |
+| `vs_vdp1_sprite_profile_get` | exact-equality profiles 8 and 12 (profile 12 was appended later); profile 9 is not admitted by the sprite query |
 
 ### Profile-9 per-sprite priority
 
@@ -481,10 +481,16 @@ priority 0 as transparent.
 
 The frames are executable in `command_profile_contract`.
 
-Deferred with their blockers recorded in 38-GATE.md: 8bpp/256-colour sprites
-(the sprite-to-CRAM index mapping is unknown), call/return and skip-call/skip-return
-(return-target storage and depth are unknown), and sprite-vs-sprite priority (not
-a hardware field).
+The VDP1 breadth contract is pinned in
+[docs/vdp1-breadth-profile.md](vdp1-breadth-profile.md): the sprite-to-CRAM index
+mapping (`(word & 0x7FF) + (offset << 8)`) and the call/return semantics are
+implemented. Profile 12 admits JP 2/3/6/7 with a one-level return slot: the call
+stores the call-site + `0x20H` resume and jumps to the validated `CMDLINK`
+target, the return pops the resume and ignores `CMDLINK`, and the two appended
+fault kinds are `VS_GUEST_FAULT_GRAPHICS_CALL_NESTED` (27) and
+`VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY` (28) with JSON names
+`graphics_call_nested` and `graphics_return_empty`. Sprite-vs-sprite priority
+remains unmodelled because it is not a hardware field.
 
 ### Profile-11 NBG1 dual-plane composition
 

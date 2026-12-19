@@ -756,6 +756,8 @@ static int check_query_contract(void)
     CHECK(VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED == 24);
     CHECK(VS_GUEST_FAULT_GRAPHICS_NBG1_MODE == 25);
     CHECK(VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT == 26);
+    CHECK(VS_GUEST_FAULT_GRAPHICS_CALL_NESTED == 27);
+    CHECK(VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY == 28);
     CHECK(vs_vdp1_command_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY, &info) == VS_OK);
 
     CHECK(info.command_list_available == 1);
@@ -806,7 +808,7 @@ static int check_query_contract(void)
           VS_INVALID_ARGUMENT);
     CHECK(vs_vdp1_command_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_INDEXED, NULL) ==
           VS_INVALID_ARGUMENT);
-    CHECK(vs_vdp1_command_profile_get((vs_profile_id)12, NULL) == VS_INVALID_ARGUMENT);
+    CHECK(vs_vdp1_command_profile_get((vs_profile_id)13, NULL) == VS_INVALID_ARGUMENT);
 
     memset(&info, 0xa5, sizeof info);
     memcpy(&before, &info, sizeof info);
@@ -815,7 +817,7 @@ static int check_query_contract(void)
 
     memset(&info, 0xa5, sizeof info);
     memcpy(&before, &info, sizeof info);
-    CHECK(vs_vdp1_command_profile_get((vs_profile_id)12, &info) == VS_UNSUPPORTED);
+    CHECK(vs_vdp1_command_profile_get((vs_profile_id)13, &info) == VS_UNSUPPORTED);
     CHECK(memcmp(&info, &before, sizeof info) == 0);
 
     memset(&info, 0xa5, sizeof info);
@@ -1286,6 +1288,46 @@ static int check_jp_call_rejected(void)
     CHECK(r.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT);
     CHECK(r.fault_kind==VS_GUEST_FAULT_GRAPHICS_COMMAND);
     CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
+}
+
+/* Profiles 10 and 11 keep the inherited JP 0/1/4/5 admission: a JP 2/3/6/7
+ * record is refused at decode with GRAPHICS_COMMAND at the record address and
+ * no source read. The admission gate is shared, so these cases are the cheapest
+ * guard against an over-wide predicate silently changing profiles that must not
+ * move. Each JP value runs on a fresh instance. */
+static int jp_call_return_rejected_for(int (*launch_profile)(vs_instance **))
+{
+    static const uint16_t jp_words[4] = {0x2000, 0x3000, 0x6000, 0x7000};
+
+    for (unsigned i = 0; i < 4; ++i) {
+        vs_instance *m = NULL;
+        vs_advance_result r;
+        vs_graphics_work_info w;
+
+        gp = 0;
+        sprite9(0, jp_words[i], 0x0000, 0x40, 0x0101);
+        put(0x05d00004, 1, 1); /* PTMR=1 */
+        op(0x001b);
+        CHECK(launch_profile(&m) && drain(m, 4096, &r));
+        CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+        CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_COMMAND);
+        CHECK(r.fault_address == 0x05c00000 && r.fault_address_valid == 1 &&
+              r.fault_pc_valid == 0);
+        CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK &&
+              w.command_records == 1 && w.source_reads == 0);
+        CHECK(vs_instance_destroy(&m) == VS_OK);
+    }
+    return 1;
+}
+
+static int check_profile10_jp_rejected(void)
+{
+    return jp_call_return_rejected_for(launch_profile10);
+}
+
+static int check_profile11_jp_rejected(void)
+{
+    return jp_call_return_rejected_for(launch_profile11);
 }
 
 /* Profile 8 keeps the flat single-list admission: a JP bit and a nonzero CMDLINK
@@ -1908,6 +1950,638 @@ static int check_address_error_preservation_profiles_1_9(void)
     return 1;
 }
 
+/* --- Profile-12 (VDP1 breadth) admission sweep ------------------------------
+ * The profile-12 tuple is the profile-8 sprite tuple with SPCTL 0x0000 and
+ * PRISA 0x0002; BGON=0 keeps sprites only. A breadth_sprite record is the
+ * profile-9 record with the mode-4 CMDPMOD/CMDCOLR: jump next, CMDLINK
+ * ignored, source/size and zero CMDXA/CMDYA. */
+static void write_breadth_tuple(uint16_t spctl, uint16_t ccctl)
+{
+    put(REG + 0x000U, 0x8000, 1); /* TVMD: display on */
+    put(REG + 0x00eU, 0x0000, 1); /* RAMCTL: mode 0 */
+    put(REG + 0x020U, 0x0000, 1); /* BGON: sprites only */
+    put(REG + 0x028U, 0x0000, 1); /* CHCTLA */
+    put(REG + 0x0e0U, spctl, 1);  /* SPCTL: admitted type 0/1 */
+    put(REG + 0x0f0U, 0x0002, 1); /* PRISA */
+    put(REG + 0x0f8U, 0x0001, 1); /* PRINA */
+    put(REG + 0x0ecU, ccctl, 1);  /* CCCTL */
+}
+
+static void breadth_sprite(unsigned record, uint16_t cmdmod, uint16_t cmdcolr,
+                           uint16_t source, uint16_t size)
+{
+    const uint32_t a = VDP1 + record * 32U;
+    put(a + 0x00U, 0x0000, 1);  /* CMDCTRL: jump next */
+    put(a + 0x02U, 0x0000, 1);  /* CMDLINK: ignored */
+    put(a + 0x04U, cmdmod, 1);  /* CMDPMOD */
+    put(a + 0x06U, cmdcolr, 1); /* CMDCOLR */
+    put(a + 0x08U, source, 1);  /* CMDSRCA */
+    put(a + 0x0aU, size, 1);    /* CMDSIZE */
+    put(a + 0x0cU, 0x0000, 1);  /* CMDXA */
+    put(a + 0x0eU, 0x0000, 1);  /* CMDYA */
+}
+
+/* One 16-bit source word per dot at VDP1+0x800 (the profile-12 stride). */
+static void write_breadth_source_words(uint16_t word, unsigned count)
+{
+    for (unsigned i = 0; i < count; ++i)
+        put(VDP1 + 0x800U + i * 2U, word, 1);
+}
+
+/* A control-flow-only record: CMDCTRL (JP field) and CMDLINK, zero payload. */
+static void breadth_call_record(unsigned record, uint16_t cmdctrl, uint16_t cmdlink)
+{
+    const uint32_t a = VDP1 + record * 32U;
+    put(a + 0x00U, cmdctrl, 1); /* CMDCTRL */
+    put(a + 0x02U, cmdlink, 1); /* CMDLINK */
+}
+
+/* A profile-12 mode-4 draw record: jump next, zero CMDLINK, the given mode,
+ * colour bank, source and size words, and CMDXA/CMDYA. */
+static void breadth_draw_record(unsigned record, uint16_t cmdmod, uint16_t cmdcolr,
+                                uint16_t source, uint16_t size, uint16_t x, uint16_t y)
+{
+    const uint32_t a = VDP1 + record * 32U;
+    put(a + 0x00U, 0x0000, 1);  /* CMDCTRL: jump next */
+    put(a + 0x02U, 0x0000, 1);  /* CMDLINK: ignored */
+    put(a + 0x04U, cmdmod, 1);  /* CMDPMOD */
+    put(a + 0x06U, cmdcolr, 1); /* CMDCOLR */
+    put(a + 0x08U, source, 1);  /* CMDSRCA */
+    put(a + 0x0aU, size, 1);    /* CMDSIZE */
+    put(a + 0x0cU, x, 1);       /* CMDXA */
+    put(a + 0x0eU, y, 1);       /* CMDYA */
+}
+
+/* End-to-end call/return: a JP 2 call at record 0 jumps to the subroutine at
+ * 0x05c00100 and pushes 0x05c00020; the subroutine sprite draws and its JP 3
+ * return resumes at the pushed address, where a second sprite draws before END.
+ * Both sprites publish distinct CRAM colours, so a call that fell through, drew,
+ * or returned to the target would fail here. */
+static int check_call_return_tracer(void)
+{
+    vs_instance *m = NULL;
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    vs_graphics_work_info w;
+    int ok = 0;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x2000, 0x0020);                  /* JP 2 call -> 0x05c00100 */
+    breadth_draw_record(8, 0x0020, 0x1200, 0x0100, 0x0101, 0, 0); /* subroutine sprite */
+    breadth_call_record(9, 0x3000, 0x0040);                  /* JP 3 return; CMDLINK ignored */
+    breadth_draw_record(1, 0x0020, 0x1300, 0x0100, 0x0101, 8, 0); /* resume sprite */
+    put(VDP1 + 0x40U, 0x8000, 1);                            /* END at record 2 */
+    write_breadth_source_words(0x00CD, 8);
+    put(CRAM + 0x59aU, 0x7C1F, 1);                           /* CRAM[0x2CD] */
+    put(CRAM + 0x79aU, 0x03E0, 1);                           /* CRAM[0x3CD] */
+    put(UINT32_C(0x05d00006), 0x0000, 1);                    /* EWDR */
+    put(UINT32_C(0x05d00008), 0x0000, 1);                    /* erase left/top */
+    put(UINT32_C(0x05d0000a), 0x0200, 1);                    /* erase right: 8x1 */
+    put(UINT32_C(0x05d00004), 0x0001, 1);                    /* PTMR=1 */
+    bounded_wait(200);
+    put(UINT32_C(0x05d00002), 0x0002, 1);                    /* ERASE */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0003, 1);                    /* FBCR=3: composition */
+    op(0x001b);                                              /* SLEEP */
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U &&
+             frame_word(pixels, 0U, 0U, 0x7C1F) &&
+             frame_word(pixels, 8U, 0U, 0x03E0);
+    }
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK);
+    CHECK(w.command_records == 5 && w.command_words == 80 && w.edsr == 2 &&
+          w.source_reads == 16 && w.drawing_writes == 16);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return ok;
+}
+
+/* A nested call reports CALL_NESTED at the inner call site: the slot is tested
+ * before it is written, so the outer resume is neither overwritten nor drawn. */
+static int check_call_nested(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+    vs_fault_history h;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x2000, 0x0020);   /* JP 2 call -> 0x05c00100 */
+    breadth_call_record(8, 0x2000, 0x0040);   /* nested JP 2 call at 0x05c00100 */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_CALL_NESTED);
+    CHECK(r.fault_address == 0x05c00100 && r.fault_address_valid == 1 &&
+          r.fault_pc_valid == 0);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 2 &&
+          w.command_words == 32 && w.source_reads == 0 && w.drawing_writes == 0);
+    CHECK(vs_instance_fault_history_get(m, &h) == VS_OK && h.count == 1 &&
+          h.events[0].stage == VS_FAULT_STAGE_GRAPHICS);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* A return with an empty slot reports RETURN_EMPTY at the return record. */
+static int check_return_empty(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+    vs_fault_history h;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x3000, 0x0000);   /* JP 3 return, CMDLINK ignored */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY);
+    CHECK(r.fault_address == 0x05c00000 && r.fault_address_valid == 1 &&
+          r.fault_pc_valid == 0);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 1 &&
+          w.command_words == 16 && w.source_reads == 0 && w.drawing_writes == 0);
+    CHECK(vs_instance_fault_history_get(m, &h) == VS_OK && h.count == 1 &&
+          h.events[0].stage == VS_FAULT_STAGE_GRAPHICS);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* A reloaded instance cannot pop a call left by the previous image: the first
+ * guest fills the slot, the second starts with a bare return and faults
+ * RETURN_EMPTY. */
+static int check_return_empty_after_reload(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x2000, 0x0020);   /* JP 2 call -> 0x05c00100 */
+    put(VDP1 + 0x100U, 0x8000, 1);            /* END at the call target */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.edsr == 2);
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x3000, 0x0000);   /* JP 3 return in the reloaded guest */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(vs_instance_load_direct(m, guest, gp, BASE, BASE) == VS_OK);
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY);
+    CHECK(r.fault_address == 0x05c00000 && r.fault_address_valid == 1 &&
+          r.fault_pc_valid == 0);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 1 &&
+          w.command_words == 16);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* A second list run cannot pop a call from the first run. Run 1 fills the slot
+ * with a call that reaches END, then drives the full ERASE and FBCR=3 sequence;
+ * run 2 overwrites record 0 with a bare return and starts a new list, and the
+ * counters restart, so the case observes a fresh run. */
+static int check_return_empty_after_list_start(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x2000, 0x0020);   /* run 1: call -> END at 0x05c00100 */
+    put(VDP1 + 0x100U, 0x8000, 1);
+    put(UINT32_C(0x05d00006), 0x0000, 1);     /* EWDR */
+    put(UINT32_C(0x05d00008), 0x0000, 1);     /* erase left/top */
+    put(UINT32_C(0x05d0000a), 0x0200, 1);     /* erase right: 8x1 */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0002, 1);     /* ERASE */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0003, 1);     /* FBCR=3: composition */
+    bounded_wait(100000);                     /* let the composition finish */
+    put(VDP1 + 0x000U, 0x3000, 1);            /* run 2: overwrite the call with a return */
+    put(VDP1 + 0x002U, 0x0000, 1);
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1: new list */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY);
+    CHECK(r.fault_address == 0x05c00000 && r.fault_address_valid == 1 &&
+          r.fault_pc_valid == 0);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 1 &&
+          w.command_words == 16);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* A call with a misaligned CMDLINK faults LINK_TARGET at the target at decode. */
+static int check_call_target_rejected(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x2000, 0x0001);   /* target 0x05c00008, misaligned */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_LINK_TARGET);
+    CHECK(r.fault_address == 0x05c00008 && r.fault_address_valid == 1 &&
+          r.fault_pc_valid == 0);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 1 &&
+          w.command_words == 16 && w.source_reads == 0 && w.drawing_writes == 0);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* A call at the last valid record (0x7FFE0) would push a resume of 0x80000;
+ * the decode-time resume guard faults LINK_TARGET there, so the out-of-range
+ * resume is never fetched. A JP 5 skip-assign at record 0 reaches the call
+ * without drawing, so the case charges no reads or writes. */
+static int check_call_window(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x5000, 0xFFFC);   /* JP 5 skip-assign -> 0x05c7FFE0 */
+    put(0x05c7FFE0, 0x2000, 1);               /* JP 2 call at the last record */
+    put(0x05c7FFE2, 0x0000, 1);               /* CMDLINK: a valid target */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_LINK_TARGET);
+    CHECK(r.fault_address == 0x05c80000 && r.fault_address_valid == 1 &&
+          r.fault_pc_valid == 0);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 2 &&
+          w.command_words == 32 && w.source_reads == 0 && w.drawing_writes == 0);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* A return ignores CMDLINK: a misaligned CMDLINK on JP 3 resumes at the pushed
+ * address and reaches END rather than faulting. */
+static int check_return_ignores_link(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x2000, 0x0020);   /* JP 2 call -> 0x05c00100 */
+    breadth_call_record(8, 0x3000, 0x0001);   /* JP 3 return; misaligned CMDLINK ignored */
+    put(VDP1 + 0x20U, 0x8000, 1);             /* END at the pushed resume */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 3 &&
+          w.command_words == 48 && w.edsr == 2 && w.source_reads == 0 &&
+          w.drawing_writes == 0);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* JP 6 skip call pushes the same call-site + 0x20H resume as JP 2 and jumps to
+ * the validated target. */
+static int check_skip_call(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x6000, 0x0020);   /* JP 6 skip call -> 0x05c00100 */
+    breadth_call_record(8, 0x3000, 0x0000);   /* JP 3 return */
+    put(VDP1 + 0x20U, 0x8000, 1);             /* END at the pushed resume */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 3 &&
+          w.command_words == 48 && w.edsr == 2 && w.source_reads == 0 &&
+          w.drawing_writes == 0);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* JP 7 skip return pops the slot and ignores CMDLINK exactly like JP 3. */
+static int check_skip_return(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_call_record(0, 0x2000, 0x0020);   /* JP 2 call -> 0x05c00100 */
+    breadth_call_record(8, 0x7000, 0x0001);   /* JP 7 skip return; CMDLINK ignored */
+    put(VDP1 + 0x20U, 0x8000, 1);             /* END at the pushed resume */
+    put(UINT32_C(0x05d00004), 0x0001, 1);     /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_NONE);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 3 &&
+          w.command_words == 48 && w.edsr == 2 && w.source_reads == 0 &&
+          w.drawing_writes == 0);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* A two-record call/return ping-pong cannot spin: the 4,096-word fetched cap is
+ * the sole bound, so 128 calls and 128 returns exhaust the list at the next
+ * fetch (0x05c01000) with LIST_EXHAUSTED and no source read or drawing write. */
+static int check_call_return_pingpong(void)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    vs_graphics_work_info w;
+    vs_fault_history h;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    for (unsigned record = 0; record < 128U; ++record)
+        breadth_call_record(record, 0x2000, 0x0400); /* JP 2 call -> 0x05c02000 */
+    breadth_call_record(256, 0x3000, 0x0001);        /* JP 3 return at 0x05c02000 */
+    put(UINT32_C(0x05d00004), 0x0001, 1);            /* PTMR=1 */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED);
+    CHECK(r.fault_address == 0x05c01000 && r.fault_address_valid == 1 &&
+          r.fault_pc_valid == 0);
+    CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK && w.command_records == 256 &&
+          w.command_words == 4096 && w.source_reads == 0 && w.drawing_writes == 0);
+    CHECK(vs_instance_fault_history_get(m, &h) == VS_OK && h.count == 1 &&
+          h.events[0].stage == VS_FAULT_STAGE_GRAPHICS);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* A refused command faults GRAPHICS_COMMAND at the command address before any
+ * pixel publishes: the FETCH decodes the record and refuses it. */
+static int run_breadth_command_fault(uint16_t cmdmod, uint16_t cmdcolr,
+                                     uint16_t source, uint16_t size)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_sprite(0, cmdmod, cmdcolr, source, size);
+    write_breadth_source_words(0x00CD, 8);
+    put(UINT32_C(0x05d00006), 0x0000, 1); /* EWDR: pinned 0 */
+    put(UINT32_C(0x05d00008), 0x0000, 1); /* erase left/top */
+    put(UINT32_C(0x05d0000a), 0x0200, 1); /* erase right: 8x1 */
+    put(UINT32_C(0x05d00004), 0x0001, 1); /* FETCH */
+    op(0x001b);                           /* SLEEP */
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_COMMAND);
+    CHECK(r.fault_address == UINT32_C(0x05c00000) && r.fault_address_valid == 1);
+    CHECK(vs_instance_copy_video_frame(m, pixels, FRAME_CAPACITY, &info) == VS_NOT_READY);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* The admitted mode-4 command draws the golden vector: bank 0x12 + dot 0xCD
+ * publishes CRAM[0x2CD] through the public frame path. */
+static int run_breadth_admitted(void)
+{
+    vs_instance *m = NULL;
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    int ok = 0;
+
+    gp = 0;
+    write_breadth_tuple(0x0000, 0x0000);
+    breadth_sprite(0, 0x0020, 0x1200, 0x0100, 0x0101);
+    write_breadth_source_words(0x00CD, 8);
+    put(CRAM + 0x59aU, 0x7C1F, 1);        /* CRAM[0x2CD] */
+    put(VDP1 + 0x20U, 0x8000, 1);         /* END record, zero payload */
+    put(UINT32_C(0x05d00006), 0x0000, 1); /* EWDR */
+    put(UINT32_C(0x05d00008), 0x0000, 1); /* erase left/top */
+    put(UINT32_C(0x05d0000a), 0x0200, 1); /* erase right: 8x1 */
+    put(UINT32_C(0x05d00004), 0x0001, 1); /* FETCH */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0002, 1); /* ERASE */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0003, 1); /* FBCR=3: trigger composition */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    if (run_to_frame(m, pixels, &info)) {
+        ok = info.frame_id == 1U && frame_word(pixels, 0U, 0U, 0x7C1F);
+    }
+    (void)vs_instance_destroy(&m);
+    return ok;
+}
+
+/* Register CCCTL and an unadmitted SPCTL are refused at the FBCR=3 trigger with
+ * GRAPHICS_CONFIGURATION, after the sprite draws and the ERASE completes, so no
+ * frame publishes. */
+static int run_breadth_trigger_fault(uint16_t spctl, uint16_t ccctl)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+
+    gp = 0;
+    write_breadth_tuple(spctl, ccctl);
+    breadth_sprite(0, 0x0020, 0x1200, 0x0100, 0x0101);
+    write_breadth_source_words(0x00CD, 8);
+    put(CRAM + 0x59aU, 0x7C1F, 1);        /* CRAM[0x2CD] */
+    put(VDP1 + 0x20U, 0x8000, 1);         /* END record */
+    put(UINT32_C(0x05d00006), 0x0000, 1); /* EWDR */
+    put(UINT32_C(0x05d00008), 0x0000, 1);
+    put(UINT32_C(0x05d0000a), 0x0200, 1); /* erase right: 8x1 */
+    put(UINT32_C(0x05d00004), 0x0001, 1); /* FETCH */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0002, 1); /* ERASE */
+    bounded_wait(40);
+    put(UINT32_C(0x05d00002), 0x0003, 1); /* FBCR=3: refused */
+    op(0x001b);
+    CHECK(launch_id(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_CONFIGURATION);
+    CHECK(r.fault_address == UINT32_C(0x05d00002) && r.fault_address_valid == 1);
+    CHECK(vs_instance_copy_video_frame(m, pixels, FRAME_CAPACITY, &info) == VS_NOT_READY);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+/* The sprite-offset register 1800E6H is admitted only for exact profile 12.
+ * Profiles 8, 9 and 11 must keep refusing both the store and the read with a
+ * typed DATA_RANGE, so a widening of the gate cannot silently accept them.
+ * Profile 11 routes a data-range refusal through vector 9 (VBR+0x24), so only
+ * the refusal kind is pinned there; the register address is pinned on the
+ * terminal profiles 8 and 9. */
+static int run_offset_register_refusal(vs_profile_id id, int read, uint32_t expected_address)
+{
+    vs_instance *m = NULL;
+    vs_advance_result r;
+
+    gp = 0;
+    imm(1, REG + 0x0e6U);
+    if (read) {
+        op(0x6011); /* MOV.W @R1,R0 -> DATA_RANGE */
+    } else {
+        imm(0, 0x0030U);
+        op(0x2101); /* MOV.W R0,@R1 -> DATA_RANGE */
+    }
+    op(0x001b); /* SLEEP */
+    CHECK(launch_id(id, &m));
+    CHECK(drain(m, 4096, &r));
+    CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+    CHECK(r.fault_kind == VS_GUEST_FAULT_DATA_RANGE);
+    if (expected_address != 0U)
+        CHECK(r.fault_address == expected_address && r.fault_address_valid == 1U);
+    CHECK(vs_instance_destroy(&m) == VS_OK);
+    return 1;
+}
+
+static int check_breadth_offset_register_preserved(void)
+{
+    CHECK(run_offset_register_refusal(VS_PROFILE_DIRECT_LOAD_SH2_INDEXED, 0, REG + 0x0e6U));
+    CHECK(run_offset_register_refusal(VS_PROFILE_DIRECT_LOAD_SH2_INDEXED, 1, REG + 0x0e6U));
+    CHECK(run_offset_register_refusal(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY, 0,
+                                      REG + 0x0e6U));
+    CHECK(run_offset_register_refusal(VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY, 1,
+                                      REG + 0x0e6U));
+    CHECK(run_offset_register_refusal(VS_PROFILE_DIRECT_LOAD_SH2_NBG1, 0, 0U)); /* routed */
+    CHECK(run_offset_register_refusal(VS_PROFILE_DIRECT_LOAD_SH2_NBG1, 1, 0U)); /* routed */
+    return 1;
+}
+
+/* Profile 12 admits colour mode 4 only: every other mode, SPD, the
+ * colour-calculation mode bits 2-0 (which must be 0), CMDCOLR bits 7-0, an
+ * unaligned source and size bits 15-14 are typed refusals before any pixel
+ * publishes. The admitted mode-4 command draws separately, so the gate is not
+ * merely over-wide. */
+static int check_breadth_admission(void)
+{
+    CHECK(run_breadth_command_fault(0x0000, 0x1200, 0x0100, 0x0101)); /* mode 0 */
+    CHECK(run_breadth_command_fault(0x0008, 0x1200, 0x0100, 0x0101)); /* mode 1 */
+    CHECK(run_breadth_command_fault(0x0010, 0x1200, 0x0100, 0x0101)); /* mode 2 */
+    CHECK(run_breadth_command_fault(0x0018, 0x1200, 0x0100, 0x0101)); /* mode 3 */
+    CHECK(run_breadth_command_fault(0x0028, 0x1200, 0x0100, 0x0101)); /* mode 5 */
+    CHECK(run_breadth_command_fault(0x0030, 0x1200, 0x0100, 0x0101)); /* mode 6 */
+    CHECK(run_breadth_command_fault(0x0038, 0x1200, 0x0100, 0x0101)); /* mode 7 */
+    /* SPD (bit 6) and the colour-calculation mode bits 2-0 (which must be 0)
+     * are refused on mode 4. */
+    CHECK(run_breadth_command_fault(0x0060, 0x1200, 0x0100, 0x0101)); /* mode 4 + SPD */
+    CHECK(run_breadth_command_fault(0x0021, 0x1200, 0x0100, 0x0101)); /* mode 4 + colour-calc bit 0 */
+    /* CMDCOLR bits 7-0 are refused: the dot supplies the composed low byte. */
+    CHECK(run_breadth_command_fault(0x0020, 0x0001, 0x0100, 0x0101));
+    CHECK(run_breadth_command_fault(0x0020, 0x0010, 0x0100, 0x0101));
+    CHECK(run_breadth_command_fault(0x0020, 0x0080, 0x0100, 0x0101));
+    /* An unaligned source and a size with bits 15-14 set are refused. */
+    CHECK(run_breadth_command_fault(0x0020, 0x1200, 0x0101, 0x0101));
+    CHECK(run_breadth_command_fault(0x0020, 0x1200, 0x0100, 0x8101));
+    /* The admitted mode-4 command reaches a published frame. */
+    CHECK(run_breadth_admitted());
+    /* Register CCCTL and SPCTL type 2 are refused at the FBCR=3 trigger. */
+    CHECK(run_breadth_trigger_fault(0x0000, 0x0001)); /* non-zero CCCTL */
+    CHECK(run_breadth_trigger_fault(0x0002, 0x0000)); /* unadmitted SPCTL */
+    /* The 1800E6H gate is exact-profile-12; profiles 8 and 11 keep refusing. */
+    CHECK(check_breadth_offset_register_preserved());
+    return 1;
+}
+
+/* Profile 12 answers both capability queries with the values pinned in
+ * docs/vdp1-breadth-profile.md: the sprite query reports 8bpp/256-colour mode 4
+ * and clears the 8bpp, per-sprite-priority and command-list unavailable bits; the
+ * command query reports call/return available and clears the 8bpp and call/return
+ * bits, leaving only hardware timing unavailable. */
+static int check_vdp1_breadth_query(void)
+{
+    vs_vdp1_sprite_profile_info sprite;
+    vs_vdp1_command_profile_info command;
+    vs_profile_info profile;
+
+    CHECK(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH == 12);
+    /* The public machine string must describe the mode-4 8bpp decode, not the
+     * inherited 4bpp sprites the profile now refuses. */
+    CHECK(vs_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &profile) == VS_OK);
+    CHECK(profile.machine != NULL &&
+          strstr(profile.machine, "8bpp/256-colour mode-4 colour-bank sprites") != NULL);
+    CHECK(profile.machine != NULL &&
+          strstr(profile.machine, "4bpp indexed colour-bank sprites inherited") == NULL);
+    CHECK(vs_vdp1_sprite_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &sprite) == VS_OK);
+    CHECK(sprite.indexed_mode_available == 1);
+    CHECK(sprite.color_mode == 4);
+    CHECK(sprite.bits_per_pixel == 8);
+    CHECK(sprite.colors == 256);
+    CHECK(sprite.palette_bits == 8);
+    CHECK(sprite.code_bits == 8);
+    CHECK(sprite.transparent_code == 0);
+    CHECK(sprite.end_code == 0xff);
+    CHECK(sprite.cram_entries == 2048);
+    CHECK(sprite.ecd_available == 1);
+    CHECK(sprite.spd_available == 0);
+    CHECK(sprite.cmdmod_mode0 == 0);
+    CHECK(sprite.cmdcolr_palette_bits == 8);
+    CHECK(sprite.unavailable_features ==
+          (VS_VDP1_SPRITE_UNAVAILABLE_MIXED_MODE |
+           VS_VDP1_SPRITE_UNAVAILABLE_HARDWARE_TIMING));
+    CHECK(sprite.hardware_timing_qualified == 0);
+
+    CHECK(vs_vdp1_command_profile_get(VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH, &command) == VS_OK);
+    CHECK(command.command_list_available == 1);
+    CHECK(command.jp_next == 1);
+    CHECK(command.jp_assign == 1);
+    CHECK(command.jp_skip_next == 1);
+    CHECK(command.jp_skip_assign == 1);
+    CHECK(command.jp_call == 1);
+    CHECK(command.jp_return == 1);
+    CHECK(command.cmdctrl_jp_first_bit == 12);
+    CHECK(command.cmdctrl_jp_last_bit == 14);
+    CHECK(command.sptype_type0_available == 1);
+    CHECK(command.sptype_type1_available == 1);
+    CHECK(command.bits_per_pixel == 8);
+    CHECK(command.cram_entries == 2048);
+    CHECK(command.unavailable_features == VS_VDP1_COMMAND_UNAVAILABLE_HARDWARE_TIMING);
+    CHECK(command.hardware_timing_qualified == 0);
+    return 1;
+}
+
 typedef struct { const char *name; int (*run)(void); } check_case;
 
 int main(void)
@@ -1929,6 +2603,8 @@ int main(void)
         {"end_payload_after_link_rejected", check_end_payload_after_link_rejected},
         {"skip_cmd_rejected", check_skip_cmd_rejected},
         {"jp_call_rejected", check_jp_call_rejected},
+        {"profile10_jp_rejected", check_profile10_jp_rejected},
+        {"profile11_jp_rejected", check_profile11_jp_rejected},
         {"profile8_preservation", check_profile8_preservation},
         {"list_exhausted", check_list_exhausted},
         {"non_fetch_cap", check_non_fetch_cap},
@@ -1962,6 +2638,19 @@ int main(void)
         {"address_error_device_refusal_terminal", check_address_error_device_refusal_terminal},
         {"shared_entry_sr_unchanged", shared_entry_sr_unchanged},
         {"address_error_preservation_profiles_1_9", check_address_error_preservation_profiles_1_9},
+        {"vdp1_breadth_query", check_vdp1_breadth_query},
+        {"breadth_admission", check_breadth_admission},
+        {"call_return_tracer", check_call_return_tracer},
+        {"call_nested", check_call_nested},
+        {"return_empty", check_return_empty},
+        {"return_empty_after_reload", check_return_empty_after_reload},
+        {"return_empty_after_list_start", check_return_empty_after_list_start},
+        {"call_target_rejected", check_call_target_rejected},
+        {"call_window", check_call_window},
+        {"return_ignores_link", check_return_ignores_link},
+        {"skip_call", check_skip_call},
+        {"skip_return", check_skip_return},
+        {"call_return_pingpong", check_call_return_pingpong},
     };
     const size_t count = sizeof cases / sizeof cases[0];
     int passed = 1;

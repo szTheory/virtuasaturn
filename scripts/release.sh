@@ -25,8 +25,8 @@ set -eu
 SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
 PROJECT_ROOT=$(CDPATH= cd "$SCRIPT_DIR/.." && pwd)
 
-VERSION=${VERSION:-0.2.0}
-MILESTONE=${MILESTONE:-v1.12}
+VERSION=${VERSION:-0.3.0}
+MILESTONE=${MILESTONE:-v1.13}
 TARBALL="virtuasaturn-v${VERSION}-linux-x86_64.tar.gz"
 OUT="$PROJECT_ROOT/build/release"
 MILESTONE_AUDIT_OVERRIDE=${MILESTONE_AUDIT:-}
@@ -185,6 +185,7 @@ require_inputs() {
         "$PROJECT_ROOT/tests/fixtures/audio-four-cell-game/demo.vsimg" \
         "$PROJECT_ROOT/tests/fixtures/command-demo/command-demo.vsimg" \
         "$PROJECT_ROOT/tests/fixtures/dual-plane-demo/dual-plane-demo.vsimg" \
+        "$PROJECT_ROOT/tests/fixtures/vdp1-breadth-demo/vdp1-breadth-demo.vsimg" \
         "$PROJECT_ROOT/INSTALL.md" \
         "$PROJECT_ROOT/docs/es-de-route.md"; do
         [ -f "$input" ] || fail "release input missing: $input"
@@ -211,15 +212,19 @@ run_check() {
     # regression in the parser, the debt rule or the verifier blocks early.
     python3 -I "$GATE_SCRIPT" --self-test
     python3 -I "$PROJECT_ROOT/scripts/verify_release.py" --self-test
-    # WR-03: the dual-plane demo's eight admission controls and its two-build
-    # reproducibility run only through the builder's self-test, and no CTest
-    # invokes it. Run it on the host before Docker so manifest recipe, layout,
-    # run-count or toolchain drift blocks early. Output stays under the
-    # gitignored build/, so the clean-tree gate is unaffected.
+    # WR-03: the dual-plane and vdp1-breadth demos' admission controls and their
+    # two-build reproducibility runs only run through the builder's self-test,
+    # and no CTest invokes them. Run both on the host before Docker so manifest
+    # recipe, layout, run-count or toolchain drift blocks early. Output stays
+    # under the gitignored build/, so the clean-tree gate is unaffected.
     if [ "$CI_MODE" != "true" ]; then
         python3 -I "$PROJECT_ROOT/scripts/build_sh2_tracer.py" \
             --fixture dual-plane-demo \
             --output-dir "$PROJECT_ROOT/build/dual-plane-demo" \
+            --verify --self-test
+        python3 -I "$PROJECT_ROOT/scripts/build_sh2_tracer.py" \
+            --fixture vdp1-breadth-demo \
+            --output-dir "$PROJECT_ROOT/build/vdp1-breadth-demo" \
             --verify --self-test
     fi
 
@@ -259,6 +264,8 @@ run_check() {
         "$STAGE/command-demo.vsimg"
     cp "$PROJECT_ROOT/tests/fixtures/dual-plane-demo/dual-plane-demo.vsimg" \
         "$STAGE/dual-plane-demo.vsimg"
+    cp "$PROJECT_ROOT/tests/fixtures/vdp1-breadth-demo/vdp1-breadth-demo.vsimg" \
+        "$STAGE/vdp1-breadth-demo.vsimg"
     cp "$PROJECT_ROOT/INSTALL.md" "$STAGE/INSTALL.md"
     mkdir -p "$STAGE/docs"
     cp "$PROJECT_ROOT/docs/es-de-route.md" "$STAGE/docs/es-de-route.md"
@@ -266,7 +273,8 @@ run_check() {
         cd "$STAGE"
         sha256_files SHA256SUMS virtuasaturn_libretro.so virtuasaturn_libretro.info \
             LICENSE NOTICE LICENSE-libretro demo.vsimg command-demo.vsimg \
-            dual-plane-demo.vsimg INSTALL.md docs/es-de-route.md
+            dual-plane-demo.vsimg vdp1-breadth-demo.vsimg INSTALL.md \
+            docs/es-de-route.md
     )
 
     docker run --rm \
@@ -279,7 +287,7 @@ run_check() {
             --owner=0 --group=0 --numeric-owner -cf "/out/${TARBALL%.tar.gz}.tar" \
             virtuasaturn_libretro.so virtuasaturn_libretro.info LICENSE NOTICE \
             LICENSE-libretro demo.vsimg command-demo.vsimg dual-plane-demo.vsimg \
-            INSTALL.md docs/es-de-route.md SHA256SUMS \
+            vdp1-breadth-demo.vsimg INSTALL.md docs/es-de-route.md SHA256SUMS \
             && gzip -n -f "/out/${TARBALL%.tar.gz}.tar"'
 
     TARBALL_DIGEST=$(sha256_of "$OUT/$TARBALL")

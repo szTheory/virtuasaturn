@@ -6,20 +6,20 @@ machine through the public C API; the machine, the CLI and the macOS targets
 are unchanged. The option defaults to `OFF`.
 
 The core loads an admitted `.vsimg` into the machine selected by the
-`virtuasaturn_profile` core option (values 5-9 and 11, default profile 5), runs
+`virtuasaturn_profile` core option (values 5-9, 11 and 12, default profile 5), runs
 it, presents its guest-driven frames, maps the Saturn pad to RetroPad and, on
 profile 5 only, submits the machine's own audio samples. Each `retro_run`
 budgets 269,312 synthetic ticks and advances them as 65 chunks of 4,096 plus one
 chunk of 3,072; on profile 5 it drains the audio FIFO after every chunk into a
 526-frame run buffer and submits that buffer through
 `retro_audio_sample_batch` (resubmitting a short accept from the unaccepted tail
-a bounded number of times); profiles 6-11 drain no FIFO and submit zero audio
+a bounded number of times); profiles 6-12 drain no FIFO and submit zero audio
 frames. The wrapper converts the machine's RGB555 big-endian frame to RGB565 and
 presents exactly one 320x224 frame at pitch 640. The authored demo consumes the
 whole budget every run; a guest that waits for an interrupt with no playing
 audio slot stops its advance early (see the content and video notes).
 The shipped artifact and its notes are described in
-`docs/release-notes-v0.2.0.md`; the packaging and release process is in
+`docs/release-notes-v0.3.0.md`; the packaging and release process is in
 `release/CHECKLIST.md`.
 
 ## Build on Linux x86_64
@@ -108,12 +108,13 @@ flatpak run org.libretro.RetroArch \
   "$HOME/Games/virtuasaturn/demo.vsimg"
 ```
 
-The `v0.2.0` preview tarball ships the `.so`, `.info`, `LICENSE`, `NOTICE`, the
+The `v0.3.0` preview tarball ships the `.so`, `.info`, `LICENSE`, `NOTICE`, the
 MIT `libretro.h` license, the authored `demo.vsimg`, the profile-9
-`command-demo.vsimg`, the profile-11 `dual-plane-demo.vsimg`, an `INSTALL.md`,
+`command-demo.vsimg`, the profile-11 `dual-plane-demo.vsimg`, the profile-12
+`vdp1-breadth-demo.vsimg`, an `INSTALL.md`,
 the short Steam Deck acceptance route at
 `docs/es-de-route.md` and `SHA256SUMS`; see the release notes in
-`docs/release-notes-v0.2.0.md`.
+`docs/release-notes-v0.3.0.md`.
 
 ### ES-DE
 
@@ -136,25 +137,30 @@ Add a custom entry at `~/ES-DE/custom_systems/es_systems.xml`:
 
 ES-DE already searches the Flatpak Cores directory, so `.vsimg` files under
 `%ROMPATH%/virtuasaturn` launch through RetroArch with the VirtuaSaturn core.
-The short profile-11 dual-plane Deck acceptance pass is
+The short profile-12 vdp1-breadth Deck acceptance pass is
 [docs/es-de-route.md](es-de-route.md).
 
 ## Core options
 
-The core advertises one V2 core option, `virtuasaturn_profile`, with the six
-values `5`, `6`, `7`, `8`, `9` and `11` and default `5`. The list is
+The core advertises one V2 core option, `virtuasaturn_profile`, with the seven
+values `5`, `6`, `7`, `8`, `9`, `11` and `12` and default `5`. The list is
 non-contiguous: profile 10 is `--frame`-only and stays out of the selector. The
 option is read once at `retro_load_game` and applies to that load: profile 5
 (`direct-load audio`) keeps the audio demo path, profile 6 is the SH-2 interrupt
 profile, profile 7 adds the tiled NBG0 plane, profile 8 adds indexed sprites,
-profile 9 adds the command list and per-sprite priority, and profile 11
-(`11 - NBG1 dual-plane`) renders NBG0 and NBG1 together. An unset, unknown or
+profile 9 adds the command list and per-sprite priority, profile 11
+(`11 - NBG1 dual-plane`) renders NBG0 and NBG1 together, and profile 12
+(`12 - VDP1 breadth`) draws a mode-4 palette-animation sprite through a
+call/return list. An unset, unknown or
 malformed value falls back to profile 5 without failing the load. The shipped
 `demo.vsimg` is the profile-5 audio demo, `command-demo.vsimg` is the profile-9
-command demo and `dual-plane-demo.vsimg` is the profile-11 dual-plane demo: the
-two planes scroll at independent rates and D-pad Left/Right changes the NBG1
-scroll. A content/profile mismatch that still executes (for example the command
-demo loaded as profile 6) surfaces as the one-shot guest-fault message and stops
+command demo, `dual-plane-demo.vsimg` is the profile-11 dual-plane demo and
+`vdp1-breadth-demo.vsimg` is the profile-12 palette-animation/call-return demo:
+the two planes scroll at independent rates and D-pad Left/Right changes the NBG1
+scroll, while the breadth demo's palette rotates on its own, D-pad Right advances
+the phase faster and D-pad Left cancels the autonomous advance. A
+content/profile mismatch that still executes (for example the command demo
+loaded as profile 6) surfaces as the one-shot guest-fault message and stops
 cleanly rather than crashing.
 
 ## Content and video
@@ -172,7 +178,7 @@ cleanly rather than crashing.
   advances one frame. On profile 5 the 256-frame audio FIFO is drained after
   every chunk into a static 526-frame run buffer and submitted through
   `retro_audio_sample_batch`; a short accept is resubmitted from the unaccepted
-  tail and any remainder is dropped. Profiles 6-11 drain no FIFO and submit no
+  tail and any remainder is dropped. Profiles 6-12 drain no FIFO and submit no
   audio (see the input and audio section).
 - After the advance the wrapper copies the latest completed composition,
   converts each big-endian RGB555 word (`B[14:10] G[9:5] R[4:0]`) to RGB565,
@@ -231,7 +237,7 @@ run; any remainder still unaccepted is dropped rather than retained, and the run
 buffer never grows past 526 frames. On profile 5 a full 269,312-tick run
 produces exactly 526 S16 stereo frames (269,312 / 512); an early-stop run
 submits only the frames actually produced (0 to 526) and never fabricates
-samples. Profiles 6-11 drain no FIFO and submit zero audio frames, so they never
+samples. Profiles 6-12 drain no FIFO and submit zero audio frames, so they never
 fabricate samples either. If the frontend supplied only
 `retro_audio_sample`, the wrapper falls back to per-frame submission; if neither
 callback is set, it drains and discards so the machine never blocks. The
@@ -248,19 +254,19 @@ image of at most 65,536 bytes with an even length, loaded and entered at
 memory. The `.info` declares `supported_extensions = "vsimg"` and does not
 advertise `.cue`, `.bin`, `.chd` or any disc container.
 
-## Honest limits (v0.2.0)
+## Honest limits (v0.3.0)
 
 The preview states every known limit:
 
 - No retail Saturn disc, BIOS, firmware or boot ROM
 - No commercial-game compatibility
-- Profiles 5-9 and 11 selectable, default 5
+- Profiles 5-9, 11 and 12 selectable, default 5
 - Synthetic model time, not Saturn hardware timing
 - No save states, rewind, run-ahead or netplay
 - No cheats or memory search
 - One digital pad
 - NTSC only
-- Model-derived 526 * fps audio rate, silent for profiles 6-11
+- Model-derived 526 * fps audio rate, silent for profiles 6-12
 - Real-time performance is unmeasured
 - Experimental
 
@@ -274,13 +280,14 @@ The mechanism behind each:
 - No cheats or memory search: cheat calls are no-ops and
   `retro_get_memory_data`/`retro_get_memory_size` return NULL/0 for every id;
   the `.info` declares `cheats = "false"` and `memory_descriptors = "false"`.
-- Profiles 5-9 and 11 selectable: the default stays profile 5 (the audio demo);
-  profiles 6-9 and 11 are reachable through the `virtuasaturn_profile` core
+- Profiles 5-9, 11 and 12 selectable: the default stays profile 5 (the audio demo);
+  profiles 6-9, 11 and 12 are reachable through the `virtuasaturn_profile` core
   option, and profile 10 stays `--frame`-only and out of the selector.
 - No SRAM or backup memory. One digital pad on port 0. No analog, multitap,
   keyboard, mouse or light gun. NTSC only; PAL is not supported.
 - The profile-5 `demo.vsimg` observes Left, Right, Start and A; the profile-9
-  `command-demo.vsimg` and profile-11 `dual-plane-demo.vsimg` observe only
+  `command-demo.vsimg`, profile-11 `dual-plane-demo.vsimg` and profile-12
+  `vdp1-breadth-demo.vsimg` observe only
   Left and Right. The other pad bits are declared and mapped, but no shipped
   demo reads them, so they are not guest-observable in the shipped fixtures.
 - A guest that waits for an interrupt with no playing audio slot stops a run's
@@ -288,6 +295,6 @@ The mechanism behind each:
   frontend's clock still advances one frame and the remainder is not carried.
 - Synthetic model time, not Saturn hardware timing. The audio rate is the
   model-derived `526 * fps` (about 31,470.58 Hz at 59.83 fps), not 44.1 kHz,
-  and no in-core resampler ships in v0.2.0. Profiles 6-11 submit no audio
+  and no in-core resampler ships in v0.3.0. Profiles 6-12 submit no audio
   frames. Real-time performance is unmeasured.
 - Experimental: not a replacement for Beetle Saturn, Kronos or Ymir.

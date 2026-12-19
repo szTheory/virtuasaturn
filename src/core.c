@@ -50,6 +50,8 @@ struct vs_instance {
     uint32_t graphics_prina_nbg1;
     uint32_t graphics_background_nbg1;
     uint32_t graphics_sptype;
+    uint32_t graphics_sprite_sptype;
+    uint32_t graphics_sprite_offset;
     uint64_t video_frame_id;
     uint32_t video_frame_availability;
     uint8_t workram[256];
@@ -65,6 +67,12 @@ struct vs_instance {
     uint16_t vdp1_command[16], vdp1_pending;
     uint32_t vdp1_word, vdp1_source, vdp1_width, vdp1_height;
     uint32_t vdp1_next_command_address;
+    /* Profile-12 one-level call slot: the resume address (call-site + 0x20H)
+     * and a separate valid bit, because a stored address cannot be told apart
+     * from "no call in flight" by its value alone. Cleared at every run
+     * boundary. */
+    uint32_t vdp1_return_address;
+    uint32_t vdp1_return_valid;
     uint32_t vdp1_x, vdp1_y, vdp1_pixel, vdp1_end_codes;
     uint32_t vdp1_erase_x, vdp1_erase_y, vdp1_erase_width, vdp1_erase_height;
     uint32_t vdp1_erase_pixel;
@@ -124,7 +132,7 @@ static int is_audio_profile(vs_profile_id profile_id)
  * Profile 7 is built on profile 6, so it inherits every profile-6 path. Profile 8
  * is built on profile 7, and profile 9 on profile 8, so each inherits every path
  * of the profile below it. Profile 10 is built on profile 9, and profile 11 is
- * built on profile 10. */
+ * built on profile 10. Profile 12 is built on profile 11. */
 static int is_sh2_profile(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_LOAD_SH2 ||
@@ -132,10 +140,11 @@ static int is_sh2_profile(vs_profile_id profile_id)
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ||
-           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1;
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH;
 }
 
-/* Profiles 7, 8, 9, 10 and 11 own the colour-RAM window; this is the tile gate,
+/* Profiles 7, 8, 9, 10, 11 and 12 own the colour-RAM window; this is the tile gate,
  * not the profile-6 inheritance predicate. */
 static int is_tile_profile(vs_profile_id profile_id)
 {
@@ -143,28 +152,40 @@ static int is_tile_profile(vs_profile_id profile_id)
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ||
-           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1;
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH;
 }
 
-/* Profiles 8, 9, 10 and 11 are the indexed-sprite profiles. The command
- * admission, 4bpp source decode, raw-word surface and live-CRAM composition
- * branches are gated on this predicate so profiles 1-7 keep their RGB555 draw
- * behavior. */
+/* Profiles 8, 9, 10, 11 and 12 are the indexed-sprite profiles. The command
+ * admission, the 4bpp source decode for profiles 8-11 and the profile-12 8bpp
+ * split, the raw-word surface and the live-CRAM composition branches are gated
+ * on this predicate so profiles 1-7 keep their RGB555 draw behavior. */
 static int is_indexed_profile(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_INDEXED ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ||
-           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1;
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH;
 }
 
-/* Profiles 9, 10 and 11: admit the JP control flow, CMDLINK and the decode-time
+/* Profile 12 is the breadth profile: it shares the indexed and command
+ * predicates but decodes 8bpp colour-bank sprites, one 16-bit source word per
+ * dot. This exact-equality predicate gates every profile-12-only branch so
+ * profiles 8-11 keep the inherited 4bpp path byte-identical. */
+static int is_breadth_profile(vs_profile_id profile_id)
+{
+    return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH;
+}
+
+/* Profiles 9, 10, 11 and 12: admit the JP control flow, CMDLINK and the decode-time
  * next-command address. Profiles 1-8 keep the flat single-list behavior. */
 static int is_command_profile(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ||
            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ||
-           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1;
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 ||
+           profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH;
 }
 
 /* Profile 5 is profile 4 plus the SCSP stream seam, so it shares every graphics path. */
@@ -185,15 +206,16 @@ static int profile_exists(vs_profile_id profile_id)
            profile_id == VS_PROFILE_SHARED_DIAGNOSTIC || is_direct_load_profile(profile_id);
 }
 
-/* Profiles 10 and 11 routing gate: the four SH-2 data/fetch alignment and range
+/* Profiles 10, 11 and 12 routing gate: the four SH-2 data/fetch alignment and range
  * faults are delivered to the vector-9 address-error handler (VBR+0x24) on
- * profiles 10 and 11 only. Profiles 1-9 keep their typed terminal fault. Vector
+ * profiles 10, 11 and 12 only. Profiles 1-9 keep their typed terminal fault. Vector
  * 10 stays unrouted (D-01, D-11). */
 int vs_core_address_error_routing(const vs_instance *instance)
 {
     return instance != NULL &&
            (instance->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ||
-            instance->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1);
+            instance->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 ||
+            instance->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH);
 }
 
 static void clear_media_work(vs_instance *instance)
@@ -616,6 +638,8 @@ static void clear_execution_state(vs_instance *instance)
     instance->graphics_prina_nbg1 = 0;
     instance->graphics_background_nbg1 = 0;
     instance->graphics_sptype = 0;
+    instance->graphics_sprite_sptype = 0;
+    instance->graphics_sprite_offset = 0;
     instance->video_frame_id = UINT64_C(0);
     instance->video_frame_availability = VIDEO_FRAME_NONE;
     (void)memset(instance->vram, 0, sizeof(instance->vram));
@@ -634,6 +658,7 @@ static void clear_execution_state(vs_instance *instance)
     instance->vdp1_pending = instance->vdp1_erase_fill = 0;
     instance->vdp1_word = instance->vdp1_source = instance->vdp1_width = instance->vdp1_height = 0;
     instance->vdp1_next_command_address = 0;
+    instance->vdp1_return_address = instance->vdp1_return_valid = 0;
     instance->vdp1_x = instance->vdp1_y = instance->vdp1_pixel = instance->vdp1_end_codes = 0;
     instance->vdp1_erase_x = instance->vdp1_erase_y = instance->vdp1_erase_width = 0;
     instance->vdp1_erase_height = instance->vdp1_erase_pixel = 0;
@@ -692,6 +717,8 @@ static vs_fault_stage fault_stage_for_kind(vs_guest_fault_kind kind)
     case VS_GUEST_FAULT_GRAPHICS_LIST_EXHAUSTED:
     case VS_GUEST_FAULT_GRAPHICS_NBG1_MODE:
     case VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT:
+    case VS_GUEST_FAULT_GRAPHICS_CALL_NESTED:
+    case VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY:
         return VS_FAULT_STAGE_GRAPHICS;
     case VS_GUEST_FAULT_AUDIO_ACCESS_WIDTH:
     case VS_GUEST_FAULT_AUDIO_UNADMITTED:
@@ -806,6 +833,7 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
         out_info->media = "bounded copied authored blocks through native API; no guest CD device or disc boot";
     } else if (is_direct_load_profile(profile_id)) {
         out_info->name = profile_id == VS_PROFILE_DIRECT_LOAD ? "direct-load-sh2-tracer" :
+            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH ? "direct-load-sh2-vdp1-breadth-provisional" :
             profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 ? "direct-load-sh2-nbg1-provisional" :
             profile_id == VS_PROFILE_DIRECT_LOAD_SH2_ADDRESS_ERROR ? "direct-load-sh2-address-error-provisional" :
             profile_id == VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY ? "direct-load-sh2-command-priority-provisional" :
@@ -813,7 +841,14 @@ vs_status vs_profile_get(vs_profile_id profile_id, vs_profile_info *out_info)
             is_tile_profile(profile_id) ? "direct-load-sh2-tile-provisional" :
             is_sh2_profile(profile_id) ? "direct-load-sh2-provisional" :
             is_audio_profile(profile_id) ? "direct-load-scsp-audio" : "direct-load-vdp1-graphics";
-        out_info->machine = profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 ?
+        out_info->machine = profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH ?
+            "Sega Saturn target; provisional master SH-2 profile built on profile 11; graphics, no audio; "
+            "interrupts available; colour RAM and the tile plane render available; 8bpp/256-colour mode-4 "
+            "colour-bank sprites; VDP1 command-list control and per-sprite priority; VDP1 breadth contract "
+            "pinned (8bpp/256-colour mode 4 and one-level call/return); vector 9 data/fetch alignment and "
+            "range delivery to VBR+0x24 inherited from profile 10; hardware timing unavailable; hardware "
+            "unqualified" :
+            profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1 ?
             "Sega Saturn target; provisional master SH-2 profile built on profile 10; graphics, no audio; "
             "interrupts available; colour RAM and the tile plane render available; 4bpp indexed colour-bank "
             "sprites; VDP1 command-list control and per-sprite priority; NBG1 16-colour cell-plane contract "
@@ -1099,14 +1134,20 @@ vs_status vs_vdp2_tile_profile_get(vs_profile_id profile_id, vs_vdp2_tile_profil
     return VS_OK;
 }
 
-/* Profile 8 indexed-sprite capability: the pinned contract frozen in 34-GATE.md
- * and recorded in 34-RESEARCH.md. The drawing surface holds raw 16-bit
- * colour-bank words decoded through CRAM; hardware timing is unavailable. */
+/* Profiles 8 and 12 indexed-sprite capability: the pinned contract frozen in
+ * 34-GATE.md and recorded in 34-RESEARCH.md, extended by the profile-12 VDP1
+ * breadth contract in docs/vdp1-breadth-profile.md. Profile 8 keeps its 4bpp
+ * mode-0 answer; profile 12 reports 8bpp/256-colour mode 4 and clears the 8bpp,
+ * per-sprite-priority and command-list unavailable bits. The drawing surface
+ * holds raw 16-bit colour-bank words decoded through CRAM; hardware timing is
+ * unavailable. The required pointer precedes the profile check and the output is
+ * unchanged on refusal. */
 vs_status vs_vdp1_sprite_profile_get(vs_profile_id profile_id,
                                      vs_vdp1_sprite_profile_info *out_info)
 {
     if (out_info == NULL) return VS_INVALID_ARGUMENT;
-    if (profile_id != VS_PROFILE_DIRECT_LOAD_SH2_INDEXED) return VS_UNSUPPORTED;
+    if (profile_id != VS_PROFILE_DIRECT_LOAD_SH2_INDEXED &&
+        profile_id != VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH) return VS_UNSUPPORTED;
     *out_info = (vs_vdp1_sprite_profile_info){
         .indexed_mode_available = 1,
         .color_mode = 0,
@@ -1137,19 +1178,38 @@ vs_status vs_vdp1_sprite_profile_get(vs_profile_id profile_id,
         .hardware_timing_qualified = 0,
         .time_model_version = VS_TIME_MODEL_VERSION
     };
+    if (profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH) {
+        out_info->color_mode = 4;
+        out_info->bits_per_pixel = 8;
+        out_info->colors = 256;
+        out_info->palette_bits = 8;
+        out_info->code_bits = 8;
+        out_info->end_code = 0xff;
+        out_info->cmdmod_mode0 = 0;
+        out_info->cmdcolr_palette_bits = 8;
+        out_info->unavailable_features &=
+            ~(VS_VDP1_SPRITE_UNAVAILABLE_8BPP |
+              VS_VDP1_SPRITE_UNAVAILABLE_PER_SPRITE_PRIORITY |
+              VS_VDP1_SPRITE_UNAVAILABLE_COMMAND_LIST);
+    }
     return VS_OK;
 }
 
-/* Profile 9 command-record and priority capability: the pinned contract frozen
- * in 38-GATE.md. The command-list control is implemented in Phase 39 and the
- * per-sprite priority fields are implemented in Phase 40. Hardware timing is
- * unavailable. The query is exact-equality profile 9 and never indexes by the
+/* Profiles 9 and 12 command-record and priority capability: the pinned contract
+ * frozen in 38-GATE.md, extended by the profile-12 VDP1 breadth contract in
+ * docs/vdp1-breadth-profile.md. The command-list control is implemented in
+ * Phase 39 and the per-sprite priority fields are implemented in Phase 40.
+ * Profile 9 reports call/return deferred; profile 12 reports jp_call=1,
+ * jp_return=1, bits_per_pixel=8 and clears the 8bpp and call/return unavailable
+ * bits. Hardware timing is unavailable. The required pointer precedes the profile
+ * check and the output is unchanged on refusal; the query never indexes by the
  * raw id. */
 vs_status vs_vdp1_command_profile_get(vs_profile_id profile_id,
                                       vs_vdp1_command_profile_info *out_info)
 {
     if (out_info == NULL) return VS_INVALID_ARGUMENT;
-    if (profile_id != VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY) return VS_UNSUPPORTED;
+    if (profile_id != VS_PROFILE_DIRECT_LOAD_SH2_COMMAND_PRIORITY &&
+        profile_id != VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH) return VS_UNSUPPORTED;
     *out_info = (vs_vdp1_command_profile_info){
         .command_list_available = 1,
         .jp_next = 1,
@@ -1190,6 +1250,13 @@ vs_status vs_vdp1_command_profile_get(vs_profile_id profile_id,
         .hardware_timing_qualified = 0,
         .time_model_version = VS_TIME_MODEL_VERSION
     };
+    if (profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH) {
+        out_info->jp_call = 1;
+        out_info->jp_return = 1;
+        out_info->bits_per_pixel = 8;
+        out_info->unavailable_features =
+            VS_VDP1_COMMAND_UNAVAILABLE_HARDWARE_TIMING;
+    }
     return VS_OK;
 }
 
@@ -1391,6 +1458,12 @@ static int vdp2_register_write_mask(const vs_instance *m, size_t offset, uint16_
         *out_mask = UINT16_C(0x0707);
         return 1;
     }
+    /* Profile 12's sprite offset register (SPCAOS2-0 at 1800E6H, bits 6-4).
+     * Gated on the exact profile so profiles 8-11 keep refusing both the store
+     * and the read. */
+    if (m->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH && offset == 0x0e6U) {
+        *out_mask = UINT16_C(0x0070); return 1;
+    }
     if (is_graphics_profile(m->profile_id)) {
         if (offset == 0xe0) {*out_mask=0x073f; return 1;}
         if (offset == 0xec) {*out_mask=0xffff; return 1;}
@@ -1460,6 +1533,7 @@ static int vdp2_register_readable(const vs_instance *m, size_t offset)
         default: break;
         }
     }
+    if (m->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH && offset == 0x0e6U) return 1;
     return offset == 0x000U || offset == 0x00eU ||
            offset == 0x030U || offset == 0x03aU ||
            offset == 0x040U || offset == 0x042U || offset == 0x0e4U ||
@@ -1690,8 +1764,19 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
                 .total_cpu_attempts=total_cpu, .total_device_units=total_device,
                 .front_surface=front, .drawing_surface=drawing, .edsr=edsr,
                 .job=VS_GRAPHICS_JOB_FETCH, .command_address=0x05c00000};
+            /* Profile 12 latches SPTYPE at the draw/FETCH trigger, before the
+             * sprite READ decodes any source word. The same value drives both
+             * the source CC refusal and the priority comparator, so a guest
+             * SPCTL write between the draw and the FBCR=3 composition cannot
+             * make the two paths disagree on the PR/CC bit width. */
+            if (is_breadth_profile(m->profile_id))
+                m->graphics_sprite_sptype = vdp2_register_word(m, 0x0e0U) & UINT16_C(0x0f);
             m->vdp1_word = 0;
             m->vdp1_next_command_address = 0;
+            /* The PTMR=1 list start is the load-bearing run boundary: a return
+             * in a new list run must not pop a call left by the previous run. */
+            m->vdp1_return_address = 0;
+            m->vdp1_return_valid = 0;
             write_u16_be(m->vdp1_registers + 0x10, (uint16_t)edsr);
         }
     } else if (offset == 2) {
@@ -1712,6 +1797,11 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
             w->job=VS_GRAPHICS_JOB_ERASE;
         } else {
             if (w->job != VS_GRAPHICS_JOB_ERASED) goto refuse;
+            /* Defensive duplicate of the run-boundary reset: the FBCR=3
+             * composition trigger ends the draw run, so a return in a later
+             * list cannot consume a call from this one. */
+            m->vdp1_return_address = 0;
+            m->vdp1_return_valid = 0;
             failure = graphics_composition_admitted(m);
             if (failure != VS_GUEST_FAULT_NONE) goto refuse;
             /* Latch the tile-vs-bitmap source at trigger time so a mid-composition
@@ -1736,6 +1826,12 @@ static int graphics_register_write(vs_instance *m, uint32_t address, size_t size
              * under the pre-render. */
             if (is_command_profile(m->profile_id))
                 m->graphics_sptype = vdp2_register_word(m, 0x0e0U) & UINT16_C(0x0f);
+            /* Profile 12 latches the sprite offset with the rest of the frame
+             * state so a mid-composition 1800E6H write cannot change the CRAM
+             * index under the pre-render. */
+            if (is_breadth_profile(m->profile_id))
+                m->graphics_sprite_offset =
+                    (uint32_t)((vdp2_register_word(m, 0x0e6U) >> 4U) & UINT16_C(7));
             m->graphics_background = m->graphics_tile_mode ?
                 (uint32_t)(vdp2_register_word(m, 0x020U) & 1U) :
                 (uint32_t)(vdp2_register_word(m, 0x020U) == 0x0101);
@@ -1879,7 +1975,7 @@ static void graphics_step(vs_instance *m)
         w->job == VS_GRAPHICS_JOB_COMPOSING ? VS_GRAPHICS_COMPOSITION_PIXELS_PER_TRANSACTION : VS_GRAPHICS_ERASE_PIXELS_PER_TRANSACTION;
     const uint32_t address = w->job == VS_GRAPHICS_JOB_FETCH ? w->command_address + m->vdp1_word*2 :
         w->job == VS_GRAPHICS_JOB_READ ?
-            (is_indexed_profile(m->profile_id) ?
+            (is_indexed_profile(m->profile_id) && !is_breadth_profile(m->profile_id) ?
                  0x05c00000U+m->vdp1_source+m->vdp1_pixel/2U :
                  0x05c00000U+m->vdp1_source+m->vdp1_pixel*2U) : 0;
     if (*category >= cap) {
@@ -1934,7 +2030,9 @@ static void graphics_step(vs_instance *m)
                      * select one of the two 3-bit fields in PRISA-PRISD
                      * (38-GATE rows 1-5). The field is read live, matching
                      * profile 8's live PRISA read. */
-                    const uint32_t pr = (m->graphics_sptype == 0U) ?
+                    const uint32_t sptype = is_breadth_profile(m->profile_id) ?
+                        m->graphics_sprite_sptype : m->graphics_sptype;
+                    const uint32_t pr = (sptype == 0U) ?
                         (((uint32_t)sprite >> 14U) & UINT32_C(0x3)) :
                         (((uint32_t)sprite >> 13U) & UINT32_C(0x7));
                     const size_t pr_offset = 0x0f0U + (size_t)(pr >> 1U) * 2U;
@@ -1945,7 +2043,12 @@ static void graphics_step(vs_instance *m)
                     sprite_priority = vdp2_register_word(m, 0x0f0U) & 7U;
                 }
                 const uint32_t nbg0_priority = m->graphics_prina;
-                const int sprite_opaque = (sprite & UINT16_C(0x000F)) != 0U;
+                /* Profile 12 tests the full 8-bit dot; a zero dot is the
+                 * transparent code and any nonzero dot is opaque. Profiles 8-11
+                 * keep the inherited 4-bit test. */
+                const int sprite_opaque = is_breadth_profile(m->profile_id) ?
+                    ((sprite & UINT16_C(0x00FF)) != 0U) :
+                    ((sprite & UINT16_C(0x000F)) != 0U);
                 uint16_t nbg0_word = 0U;
                 int nbg0_raw_opaque = 0;
 
@@ -1959,8 +2062,17 @@ static void graphics_step(vs_instance *m)
                     }
                 }
                 /* Decode the sprite CRAM entry once: the profile-11 three-layer
-                 * branch and the legacy two-layer branch both publish it. */
-                const uint16_t sprite_color =
+                 * branch and the legacy two-layer branch both publish it.
+                 * Profile 12 reads the 11-bit index (bank bits 10-8 plus the
+                 * 8-bit dot) from the raw word and adds the latched sprite
+                 * offset to the high-order 3 bits; the 0x7FF mask wraps modulo
+                 * 2,048 so no unmasked index reaches the CRAM array. Profiles
+                 * 8-11 keep the inherited 7-bit palette * 16 + 4-bit code
+                 * mapping. */
+                const uint16_t sprite_color = is_breadth_profile(m->profile_id) ?
+                    m->vdp2.cram[(((uint32_t)sprite & UINT32_C(0x7FF)) +
+                                  ((uint32_t)m->graphics_sprite_offset << 8U)) &
+                                 UINT32_C(0x7FF)] :
                     m->vdp2.cram[((sprite >> 4U) & UINT16_C(0x007F)) * 16U +
                                  (sprite & UINT16_C(0x000F))];
                 if (m->profile_id == VS_PROFILE_DIRECT_LOAD_SH2_NBG1) {
@@ -2032,10 +2144,15 @@ static void graphics_step(vs_instance *m)
                 w->job=VS_GRAPHICS_JOB_DRAWN; return;
             }
             const uint32_t jp=(uint32_t)(c[0]>>12U)&7U;
+            /* Profile 12 admits JP 2/3/6/7 (call/return) in addition to
+             * 0/1/4/5; profiles 9/10/11 keep the inherited 0/1/4/5 set. The
+             * new branch sits inside the exact-equality breadth predicate. */
+            const int breadth_jp = is_breadth_profile(m->profile_id) &&
+                                   (jp==2U||jp==3U||jp==6U||jp==7U);
             if ((c[0]&UINT16_C(0x0FFF))!=0U ||
-                !(jp==0U||jp==1U||jp==4U||jp==5U)) goto command_fault;
+                !(jp==0U||jp==1U||jp==4U||jp==5U||breadth_jp)) goto command_fault;
             uint32_t next;
-            if (jp==1U||jp==5U) {
+            if (jp==1U||jp==5U||jp==2U||jp==6U) {
                 /* CMDLINK is a VRAM address / 8; a 16-bit value times 8 fits in
                  * uint32_t. Validate before any fetch. */
                 const uint32_t target=(uint32_t)c[1]*8U;
@@ -2044,6 +2161,14 @@ static void graphics_step(vs_instance *m)
                                    UINT32_C(0x05C00000)+target,1); return;
                 }
                 next=UINT32_C(0x05C00000)+target;
+            } else if (jp==3U||jp==7U) {
+                /* Return: pop the resume slot; CMDLINK is ignored, so a nonzero
+                 * or misaligned CMDLINK on a return is not validated. */
+                if (!m->vdp1_return_valid) {
+                    graphics_fault(m,VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY,
+                                   w->command_address,1); return;
+                }
+                next=m->vdp1_return_address;
             } else {
                 next=w->command_address+32U;
             }
@@ -2052,9 +2177,27 @@ static void graphics_step(vs_instance *m)
             if ((next-UINT32_C(0x05C00000))>UINT32_C(0x7FFE0)) {
                 graphics_fault(m,VS_GUEST_FAULT_GRAPHICS_LINK_TARGET,next,1); return;
             }
+            if (jp==2U||jp==6U) {
+                /* Call: test the valid bit before writing so a nested call never
+                 * overwrites the held slot, then push and validate the resume
+                 * (call-site + 0x20H) at decode against the sequential bounds. */
+                if (m->vdp1_return_valid) {
+                    graphics_fault(m,VS_GUEST_FAULT_GRAPHICS_CALL_NESTED,
+                                   w->command_address,1); return;
+                }
+                const uint32_t resume=w->command_address+32U;
+                if (((resume-UINT32_C(0x05C00000))&UINT32_C(0x1F))!=0U ||
+                    (resume-UINT32_C(0x05C00000))>UINT32_C(0x7FFE0)) {
+                    graphics_fault(m,VS_GUEST_FAULT_GRAPHICS_LINK_TARGET,resume,1); return;
+                }
+                m->vdp1_return_address=resume; m->vdp1_return_valid=1;
+            } else if (jp==3U||jp==7U) {
+                m->vdp1_return_valid=0;
+            }
             m->vdp1_next_command_address=next;
-            if (jp==4U||jp==5U) {
-                /* Skip modes transition at decode and never draw. */
+            if (jp==2U||jp==3U||jp==4U||jp==5U||jp==6U||jp==7U) {
+                /* Call, return and both skip modes transition at decode and never
+                 * draw; only JP 0/1 reach the draw path. */
                 w->command_address=next; m->vdp1_word=0; w->job=VS_GRAPHICS_JOB_FETCH; return;
             }
         } else {
@@ -2074,10 +2217,20 @@ static void graphics_step(vs_instance *m)
              * 7-bit palette (bits 10-4). Profile 8 requires PR bits 15-14, CC
              * bits 13-11 and low 4 bits zero. Profile 9 admits PR bits 15-13 as
              * its model-policy priority carrier while still refusing CC bits
-             * 12-11 and low bits 3-0. */
+             * 12-11 and low bits 3-0. Profile 12 admits colour mode 4 only: the
+             * mask 0xFF5F leaves ECD (bit 7) and the mode field bit 5 free, the
+             * mode check requires bits 5-3 to be exactly 4, and CMDCOLR bits 7-0,
+             * the source alignment and the size high bits are refused. */
             const int common_bad = (c[2] & UINT16_C(0xFF7F)) != 0 ||
                                    (c[4] & 3U) != 0 || (c[5] & 0xC000U) != 0;
-            if (is_command_profile(m->profile_id)) {
+            if (is_breadth_profile(m->profile_id)) {
+                if ((c[2] & UINT16_C(0xFF5F)) != 0 ||
+                    ((c[2] >> 3U) & 7U) != 4U ||
+                    (c[3] & UINT16_C(0x00FF)) != 0 ||
+                    (c[4] & 3U) != 0 || (c[5] & UINT16_C(0xC000U)) != 0) {
+                    goto command_fault;
+                }
+            } else if (is_command_profile(m->profile_id)) {
                 if (common_bad || (c[3] & UINT16_C(0x180F)) != 0) goto command_fault;
             } else if (common_bad || (c[3] & UINT16_C(0xF80F)) != 0) {
                 goto command_fault;
@@ -2088,7 +2241,10 @@ static void graphics_step(vs_instance *m)
         m->vdp1_width=((c[5]>>8)&63U)*8; m->vdp1_height=c[5]&255U;
         m->vdp1_source=(uint32_t)c[4]*8; m->vdp1_x=c[6]; m->vdp1_y=c[7];
         const uint32_t pixels=m->vdp1_width*m->vdp1_height;
-        const uint32_t span=indexed ? pixels/2U : pixels*2U;
+        /* Profile 12 reads one 16-bit word per dot, so its source span is
+         * pixels*2; profiles 8-11 keep the two-nibbles-per-byte span. */
+        const uint32_t span=(indexed && !is_breadth_profile(m->profile_id)) ?
+            pixels/2U : pixels*2U;
         /* Profiles 1-7 keep the exact rectangle-fit fault; profile 8 admits any
          * signed rectangle and clips it in the write path. */
         if (!pixels || pixels > VS_GRAPHICS_SOURCE_PIXELS_PER_SPRITE ||
@@ -2110,7 +2266,38 @@ static void graphics_step(vs_instance *m)
     }
     if (w->job == VS_GRAPHICS_JOB_READ) {
         w->source_address=address;
-        if (is_indexed_profile(m->profile_id)) {
+        if (is_breadth_profile(m->profile_id)) {
+            /* One 16-bit big-endian word per dot. The low 8 bits are the dot,
+             * bits 15-13 carry the source PR/CC per the live SPTYPE. A non-zero
+             * CC is a typed command refusal (colour calculation is impossible in
+             * colour-bank mode); 0xFF is the end code only under ECD=0, and 0x00
+             * is the transparent code. */
+            const uint16_t word=read_u16_be(m->vdp1_vram+m->vdp1_source+m->vdp1_pixel*2U);
+            const uint32_t dot=(uint32_t)(word & UINT16_C(0x00FF));
+            /* The draw/FETCH latch, not the live register: the comparator reads
+             * the same latched value at composition. */
+            const uint32_t sptype=m->graphics_sprite_sptype;
+            const uint32_t cc=(sptype == 0U) ?
+                (((uint32_t)word >> 11U) & UINT32_C(7)) :
+                (((uint32_t)word >> 11U) & UINT32_C(3));
+            const uint32_t ecd=((uint32_t)m->vdp1_command[2] & UINT32_C(0x0080)) != 0U;
+            if (cc != 0U) {
+                graphics_fault(m, VS_GUEST_FAULT_GRAPHICS_COMMAND, address, 1);
+                return;
+            }
+            if (ecd == 0U && dot == 0xFFU) {
+                if (++m->vdp1_end_codes == 2U)
+                    m->vdp1_pixel += m->vdp1_width-1-m->vdp1_pixel%m->vdp1_width;
+            } else if (dot != 0U) {
+                /* Bank bits 12-8 come from CMDCOLR (bits 10-8 are CRAM-relevant;
+                 * bits 12-11 are carried but unused), the source PR/CC rides in
+                 * surface bits 15-13 so the comparator reads it, and the dot
+                 * supplies bits 7-0. */
+                m->vdp1_pending=(uint16_t)((m->vdp1_command[3] & UINT16_C(0x1F00)) |
+                                           (word & UINT16_C(0xE000)) | (uint16_t)dot);
+                w->job=VS_GRAPHICS_JOB_WRITE; return;
+            }
+        } else if (is_indexed_profile(m->profile_id)) {
             /* Two pixels per byte, high nibble left. The end code 0xF is
              * undrawn and ends the row on its second occurrence unless ECD=1;
              * code 0 is transparent. */

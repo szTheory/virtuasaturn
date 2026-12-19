@@ -1837,8 +1837,8 @@ class ContractTruthUp(unittest.TestCase):
 
         qualification = self._normalized("docs/qualification.md")
         with self.subTest(document="docs/qualification.md"):
-            self.assertIn("--profile 5|6|7|9|10|11", qualification,
-                          "qualification --frame profile list is not 5|6|7|9|10|11")
+            self.assertIn("--profile 5|6|7|9|10|11|12", qualification,
+                          "qualification --frame profile list is not 5|6|7|9|10|11|12")
             self.assertNotIn("--profile 5|6|7 ", qualification,
                              "qualification still names the pre-profile-9 5|6|7 list")
             self.assertNotIn("--profile 6|7", qualification,
@@ -1846,11 +1846,11 @@ class ContractTruthUp(unittest.TestCase):
             self.assertIn("profile 8 remains unadmitted", qualification,
                           "qualification no longer states that profile 8 remains unadmitted")
         with self.subTest(document="docs/qualification.md", phrase="headless usage citations"):
-            self.assertIn("src/headless.c:1171", qualification,
+            self.assertIn("src/headless.c:1175", qualification,
                           "qualification lost the corrected frame usage citation")
-            self.assertIn("src/headless.c:1966", qualification,
+            self.assertIn("src/headless.c:1970", qualification,
                           "qualification lost the corrected usage-string citation")
-            self.assertIn("src/headless.c:1526", qualification,
+            self.assertIn("src/headless.c:1530", qualification,
                           "qualification lost the corrected --frame parser citation")
             self.assertNotIn("src/headless.c:1163", qualification, "the stale :1163 citation returned")
             self.assertNotIn("src/headless.c:1957", qualification, "the stale :1957 citation returned")
@@ -1858,9 +1858,9 @@ class ContractTruthUp(unittest.TestCase):
             # src/headless.c cannot leave a truthful-looking but stale citation.
             source = (installed.ROOT / "src" / "headless.c").read_text(encoding="utf-8").splitlines()
             for line_no, needle, label in (
-                    (1171, "--profile 5|6|7|9|10|11", "frame usage string"),
-                    (1966, "--profile 5|6|7|9|10|11", "top-level usage string"),
-                    (1526, "parsed != 11U", "frame parser set")):
+                    (1175, "--profile 5|6|7|9|10|11|12", "frame usage string"),
+                    (1970, "--profile 5|6|7|9|10|11|12", "top-level usage string"),
+                    (1530, "parsed != 12U", "frame parser set")):
                 with self.subTest(source_line=line_no, label=label):
                     self.assertIn(needle, source[line_no - 1],
                                   "src/headless.c:%d is not the %s" % (line_no, label))
@@ -1877,14 +1877,18 @@ class ContractTruthUp(unittest.TestCase):
                  "profiles 6-10", "profiles 7-10", "profiles 4-10",
                  "profiles 3-10", "profiles 2-10",
                  "profile-3 through profile-10 frame",
-                 "profiles 4-10 increment")
+                 "profiles 4-10 increment",
+                 "profiles 6-11", "profiles 7-11", "profiles 4-11",
+                 "profiles 3-11", "profiles 2-11",
+                 "profile-3 through profile-11 frame",
+                 "profiles 4-11 increment", "profile 8 only")
         for phrase in stale:
             with self.subTest(header="stale", phrase=phrase):
                 self.assertNotIn(phrase, header, f"stale header phrase returned: {phrase}")
-        corrected = ("profiles 6-11", "profiles 7-11", "profiles 4-11",
-                     "profiles 3-11", "profiles 2-11",
-                     "profile-3 through profile-11 frame",
-                     "profiles 4-11 increment", "profile 8 only")
+        corrected = ("profiles 6-12", "profiles 7-12", "profiles 4-12",
+                     "profiles 3-12", "profiles 2-12",
+                     "profile-3 through profile-12 frame",
+                     "profiles 4-12 increment")
         for phrase in corrected:
             with self.subTest(header="corrected", phrase=phrase):
                 self.assertIn(phrase, header, f"corrected header phrase missing: {phrase}")
@@ -1893,11 +1897,11 @@ class ContractTruthUp(unittest.TestCase):
         with self.subTest(document="docs/api-contract.md"):
             self.assertIn("vs_vdp1_command_profile_get", contract,
                           "api-contract lacks the profile-9 command query row")
-            self.assertIn("profile 8 only: copies the pinned indexed-sprite contract", contract,
-                          "api-contract lost the profile-8 sprite row")
+            self.assertIn("profiles 8 and 12: copies the pinned indexed-sprite contract", contract,
+                          "api-contract lost the profiles 8 and 12 sprite row")
             self.assertIn("sr = 0x000000f0", contract,
-                          "api-contract no longer states the profiles 6-11 SR default")
-            self.assertIn("refuse profiles outside 6-11", contract,
+                          "api-contract no longer states the profiles 6-12 SR default")
+            self.assertIn("refuse profiles outside 6-12", contract,
                           "api-contract still claims the raster/interrupt queries "
                           "refuse every profile except 6")
 
@@ -1920,7 +1924,7 @@ class ContractTruthUp(unittest.TestCase):
             "--frame", "libretro selector", "profile 10", "phase 53",
             "profiles 1-9", "terminal-fault",
             "profile-11 boundary", "profiles 10 and 11 route", "profile 11",
-            "profiles 8-10",
+            "profiles 8-10", "profile-12 boundary",
         )
         for phrase in phrases:
             with self.subTest(document="docs/address-error-contract.md", phrase=phrase):
@@ -1987,6 +1991,49 @@ class ContractTruthUp(unittest.TestCase):
             with self.subTest(document="docs/nbg1-profile.md", association=phrase):
                 self.assertIn(phrase, contract,
                               f"nbg1 contract lost required association: {phrase}")
+
+    def test_vdp1_breadth_contract(self):
+        """VDP1B-01: the pinned VDP1 breadth contract keeps every required fact."""
+        contract = self._normalized("docs/vdp1-breadth-profile.md")
+        phrases = (
+            "label key", "[s]", "[i]", "[u]",
+            "vdp1 user's manual", "st-013-r3-061694", "st-058-r2-060194",
+            "jp_call", "jp_return", "call_nested", "return_empty", "0x20h",
+            "1230h", "12cdh", "120dh",
+            "(word & 0x7ff) + (offset << 8)", "0x7ffe0",
+            "pr1-0", "pr2-0", "pr_type0", "pr_type1",
+            "ecd", "spd", "second end code", "tvmr", "0000",
+            "capability query values",
+            "direct-load-sh2-vdp1-breadth-provisional",
+            "profile-12 identity boundary",
+            "profiles 1-11 keep their recorded digests",
+        )
+        for phrase in phrases:
+            with self.subTest(document="docs/vdp1-breadth-profile.md", phrase=phrase):
+                self.assertIn(phrase, contract,
+                              f"vdp1 breadth contract lost required phrase: {phrase}")
+        raw = (installed.ROOT / "docs" / "vdp1-breadth-profile.md").read_text(
+            encoding="utf-8")
+        self.assertIsNone(PHASE_NUMBER_RE.search(raw),
+                          "vdp1 breadth contract names an internal phase")
+        for marker in ("/Users/", "/home/"):
+            self.assertNotIn(marker, raw, "vdp1 breadth contract carries a private path")
+
+        # Pin the load-bearing associations, not just the individual tokens: a
+        # swapped bank row, return target, index formula or end-code condition
+        # must fail the gate.
+        associations = (
+            "bank `1230h` + dot `cdh` -> `12cdh`",
+            "the same bank `1230h` and dot `cdh` compose to `120dh`",
+            "return target | call-site + `0x20h`",
+            "the model index is `(word & 0x7ff) + (offset << 8)` modulo 11 bits",
+            "an end code only under `ecd=0` and `spd=0`",
+            "the horizontal drawing ends when the end code is read twice",
+        )
+        for phrase in associations:
+            with self.subTest(document="docs/vdp1-breadth-profile.md", association=phrase):
+                self.assertIn(phrase, contract,
+                              f"vdp1 breadth contract lost required association: {phrase}")
 
     def test_phase_53_delta(self):
         """EXC-02: the Phase 53 delivery delta and its measured budgets are pinned."""
@@ -2118,6 +2165,37 @@ class ContractTruthUp(unittest.TestCase):
                 self.assertIn(phrase, qualification,
                               f"Phase 61 delta lost required phrase: {phrase}")
 
+    def test_phase_63_delta(self):
+        """REL-14: the Phase 63 VDP1 breadth contract and identity delta is recorded and pinned."""
+        qualification = self._normalized("docs/qualification.md")
+        with self.subTest(document="docs/qualification.md", phrase="delta heading"):
+            self.assertIn("## phase 63 vdp1 breadth contract and identity delta", qualification,
+                          "qualification lost the Phase 63 VDP1 breadth delta heading")
+        for phrase in (
+            "docs/vdp1-breadth-profile.md",
+            "direct-load-sh2-vdp1-breadth-provisional",
+            "profiles 8 and 12",
+            "profiles 9 and 12",
+            "0.3.0",
+            "v1.13",
+            "release-as: 0.3.0",
+            "release-please manifest",
+            "unknown-id",
+            "71 tests",
+            "the 300 s bound is unchanged",
+            "the 58 s canonical deadline is unchanged",
+            "canonical sanitizer composition is unobserved",
+            "profiles 1-11 keep their recorded digests",
+            "no ctest is added",
+            "profile 8 remains unadmitted",
+            "profile 10 stays --frame-only",
+            "no diff-only mode",
+            "phase 38 same-cycle citation is out of scope",
+        ):
+            with self.subTest(document="docs/qualification.md", phrase=phrase):
+                self.assertIn(phrase, qualification,
+                              f"Phase 63 delta lost required phrase: {phrase}")
+
     def test_same_cycle_ordering_doc(self):
         qualification = self._normalized("docs/qualification.md")
         with self.subTest(section="same-cycle ordering"):
@@ -2204,6 +2282,7 @@ PUBLIC_ARTIFACT_FILES = (
     "README.md",
     "docs/libretro-core.md",
     "docs/nbg1-profile.md",
+    "docs/vdp1-breadth-profile.md",
     "INSTALL.md",
     "docs/es-de-route.md",
 )
@@ -2336,6 +2415,7 @@ class ReleaseGateContract(unittest.TestCase):
     def test_public_artifact_files_include_install(self):
         expected = ("virtuasaturn_libretro.info", "README.md",
                     "docs/libretro-core.md", "docs/nbg1-profile.md",
+                    "docs/vdp1-breadth-profile.md",
                     "INSTALL.md", "docs/es-de-route.md")
 
         def matches(files):

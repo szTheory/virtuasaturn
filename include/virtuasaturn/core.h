@@ -99,7 +99,7 @@
  */
 typedef struct vs_instance vs_instance;
 
-/* Profiles 6-11: copied architectural view of the master SH-2. Interrupt-wait
+/* Profiles 6-12: copied architectural view of the master SH-2. Interrupt-wait
  * bookkeeping is intentionally private; delay fields expose the branch state
  * currently modeled by the CPU. */
 typedef struct {
@@ -170,7 +170,12 @@ typedef enum {
      * unsupported-mode and display-conflict refusals are distinct kinds so a
      * consumer can tell them apart; no existing value is renumbered. */
     VS_GUEST_FAULT_GRAPHICS_NBG1_MODE,
-    VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT
+    VS_GUEST_FAULT_GRAPHICS_NBG1_CONFLICT,
+    /* Profile-12 call/return faults, values 27-28. Append-only: a nested call
+     * and an empty-stack return are distinct kinds so a consumer can tell them
+     * apart; no existing value is renumbered. */
+    VS_GUEST_FAULT_GRAPHICS_CALL_NESTED,
+    VS_GUEST_FAULT_GRAPHICS_RETURN_EMPTY
 } vs_guest_fault_kind;
 
 typedef struct {
@@ -262,7 +267,13 @@ typedef enum {
      * address-error routing and joins the four shared predicates. It is
      * admitted to --frame and selectable through the libretro selector.
      * Hardware timing is unavailable and the hardware is unqualified. */
-    VS_PROFILE_DIRECT_LOAD_SH2_NBG1 = 11
+    VS_PROFILE_DIRECT_LOAD_SH2_NBG1 = 11,
+    /* Provisional: append-only identity built on profile 11. The VDP1 breadth
+     * contract is pinned in docs/vdp1-breadth-profile.md before any oracle
+     * exists. Profile 12 inherits the profile-10 vector-9 address-error routing
+     * and joins the shared SH-2, tile, indexed and command predicates.
+     * Hardware timing is unavailable and the hardware is unqualified. */
+    VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH = 12
 } vs_profile_id;
 
 typedef enum { VS_GRAPHICS_STAGE_BASELINE = 0, VS_GRAPHICS_STAGE_DRAWING = 1,
@@ -312,12 +323,12 @@ typedef struct {
     uint32_t command_address, source_address, edsr;
 } vs_graphics_work_info;
 
-/* Profiles 4-11; required pointers first, copied outputs unchanged on refusal.
+/* Profiles 4-12; required pointers first, copied outputs unchanged on refusal.
  * Work is last accepted advance and lifetime since reset/load, not reservation. */
 vs_status vs_graphics_profile_get(vs_profile_id profile_id, vs_graphics_profile_info *out_info);
 vs_status vs_instance_graphics_work_get(const vs_instance *instance, vs_graphics_work_info *out_info);
 
-/* Profiles 6-11: the synthetic raster policy and the interrupt-source work
+/* Profiles 6-12: the synthetic raster policy and the interrupt-source work
  * counters. The raster is a synthetic model, not hardware timing; the
  * not-modelled mask names the sources outside the modeled raster. */
 typedef enum { VS_RASTER_TIME_SYNTHETIC = 0 } vs_raster_time_policy;
@@ -357,7 +368,7 @@ typedef struct {
     uint32_t ist;
 } vs_interrupt_work_info;
 
-/* Profiles 6-11; required pointers precede the profile check and output is
+/* Profiles 6-12; required pointers precede the profile check and output is
  * unchanged on refusal. */
 vs_status vs_raster_profile_get(vs_profile_id profile_id, vs_raster_profile_info *out_info);
 vs_status vs_instance_interrupt_work_get(const vs_instance *instance,
@@ -467,7 +478,7 @@ typedef struct {
     uint32_t hardware_timing_qualified; /* 0 */
 } vs_vdp2_tile_profile_info;
 
-/* Profiles 7-11: the required pointer precedes the profile check and output is
+/* Profiles 7-12: the required pointer precedes the profile check and output is
  * unchanged on refusal. */
 vs_status vs_vdp2_tile_profile_get(vs_profile_id profile_id, vs_vdp2_tile_profile_info *out_info);
 
@@ -518,8 +529,12 @@ typedef struct {
     uint32_t time_model_version;         /* VS_TIME_MODEL_VERSION */
 } vs_vdp1_sprite_profile_info;
 
-/* Profile 8 only: the required pointer precedes the profile check and output is
- * unchanged on refusal. */
+/* Profiles 8 and 12: the required pointer precedes the profile check and output is
+ * unchanged on refusal. Profile 8 reports the 4bpp/16-colour mode-0 contract;
+ * profile 12 reports the 8bpp/256-colour mode-4 contract, clears
+ * VS_VDP1_SPRITE_UNAVAILABLE_8BPP, VS_VDP1_SPRITE_UNAVAILABLE_PER_SPRITE_PRIORITY
+ * and VS_VDP1_SPRITE_UNAVAILABLE_COMMAND_LIST, and keeps mixed mode and hardware
+ * timing unavailable. */
 vs_status vs_vdp1_sprite_profile_get(vs_profile_id profile_id,
                                      vs_vdp1_sprite_profile_info *out_info);
 
@@ -570,9 +585,11 @@ typedef struct {
     uint32_t time_model_version;         /* VS_TIME_MODEL_VERSION */
 } vs_vdp1_command_profile_info;
 
-/* Profile 9 only: the required pointer precedes the profile check and output is
+/* Profiles 9 and 12: the required pointer precedes the profile check and output is
  * unchanged on refusal. The command-list control is implemented in Phase 39 and
- * per-sprite priority is implemented in Phase 40. */
+ * per-sprite priority is implemented in Phase 40. Profile 9 reports call/return
+ * deferred; profile 12 reports jp_call=1, jp_return=1, bits_per_pixel=8 and clears
+ * VS_VDP1_COMMAND_UNAVAILABLE_CALL_RETURN. */
 vs_status vs_vdp1_command_profile_get(vs_profile_id profile_id,
                                       vs_vdp1_command_profile_info *out_info);
 
@@ -638,7 +655,7 @@ vs_status vs_instance_snapshot_restore(vs_instance *instance, const uint8_t *byt
 vs_status vs_instance_create(vs_profile_id profile_id, vs_instance **out_instance);
 vs_status vs_instance_reset(vs_instance *instance);
 vs_status vs_instance_get_state(const vs_instance *instance, vs_instance_state *out_state);
-/* Profiles 6-11: copies the master CPU's architectural state without
+/* Profiles 6-12: copies the master CPU's architectural state without
  * advancing or mutating the machine. Refusal preserves out_state. Caller
  * storage must be writable and operations on each instance remain serialized.
  */
@@ -656,7 +673,7 @@ vs_status vs_instance_load(vs_instance *instance,
                            size_t size,
                            uint32_t load_address,
                            uint32_t entry_address);
-/* Direct-load profiles 3-11: copies a nonempty even image into canonical
+/* Direct-load profiles 3-12: copies a nonempty even image into canonical
  * WorkRAM-H, below the reserved stack, then starts at an aligned in-image
  * entry. Success resets guest execution state but preserves reset_generation;
  * refusals leave the instance unchanged. Caller operations remain serialized.
@@ -669,12 +686,12 @@ vs_status vs_instance_load_direct(vs_instance *instance,
 /* Shared profile only: copied image at zero, two aligned entries in that image. */
 vs_status vs_instance_load_shared(vs_instance *instance, const uint8_t *bytes,
                                   size_t size, uint32_t master_entry, uint32_t slave_entry);
-/* Copied atomic admission for profiles 2-11; absolute synthetic timestamps,
- * before same-time CPU work. Profiles 3-11 snapshot at SMPC COMREG issue and
+/* Copied atomic admission for profiles 2-12; absolute synthetic timestamps,
+ * before same-time CPU work. Profiles 3-12 snapshot at SMPC COMREG issue and
  * completes before next-tick CPU work, after its input. One tick and no IRQ
  * are model policy, not hardware timing.
  * Logical active-high bits: Up,Down,Left,Right,Start,A,B,C,X,Y,Z,L,R (bits 0..12).
- * Profile 2 retains its diagnostic latch; profiles 3-11 use active-low SMPC reports. */
+ * Profile 2 retains its diagnostic latch; profiles 3-12 use active-low SMPC reports. */
 vs_status vs_instance_schedule_input(vs_instance *instance,
                                      const vs_input_event *events, size_t count);
 /* One pending aligned four-byte WorkRAM-H -> VDP1 VRAM copy; reads source when due. */
@@ -708,10 +725,10 @@ vs_status vs_instance_advance(vs_instance *instance,
                               uint64_t tick_budget,
                               vs_advance_result *out_result);
 /*
- * Copies the latest completed profile-3 through profile-11 frame into caller storage.
+ * Copies the latest completed profile-3 through profile-12 frame into caller storage.
  * RGB555 uses Saturn bit fields B[14:10], G[9:5], R[4:0], with bit 15 clear,
  * packed big-endian at 320x224 and 640 bytes per row. frame_id counts each
- * 1024 cumulative attempted dispatches for profile 3; profiles 4-11 increment
+ * 1024 cumulative attempted dispatches for profile 3; profiles 4-12 increment
  * it once after a complete charged composition. These synthetic boundaries are
  * not Saturn cycles, V blank, or calibrated display timing. The destination's
  * first 143360 bytes and out_info must be disjoint. Invalid/unavailable/

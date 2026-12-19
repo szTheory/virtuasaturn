@@ -13,7 +13,7 @@ opens or updates a release PR, the `Release` workflow auto-merges it with a
 GitHub App token, and that merge creates a tag and a draft release. The
 `publish` job then runs the Linux gate on the exact tagged SHA, builds the
 libretro core in Docker (`scripts/release.sh --check --ci`), uploads the
-11-member tarball with `SHA256SUMS`, and publishes the draft. The owner's only
+12-member tarball with `SHA256SUMS`, and publishes the draft. The owner's only
 release actions are Conventional Commit PR titles (`feat`/`fix`/`perf` drive
 the version; `docs`/`chore`/`ci` do not release) and merging normal PRs — there
 is no publish script or tag to run by hand.
@@ -38,9 +38,9 @@ Before any publish, every item must hold:
 
 - Milestone audit and verification passed (the milestone audit reports `status: passed` or accepted `tech_debt`).
 - Clean tree: `git status --porcelain` is empty at the release commit.
-- Full-history audit passed for the first release; the full audit is rerun for later releases (the audit has no diff-scoped mode).
+- Public-history audit passed: the audit always runs in full mode over every object reachable from the release commit (`--base HEAD`), so any finding in the history about to be pushed is blocking; local-only objects on other refs are reported and non-blocking. There is no diff-only mode.
 - Pinned artifact: the `.so` is built in the pinned Debian image at the release commit.
-- Tarball inventory: exactly `virtuasaturn_libretro.so`, `virtuasaturn_libretro.info`, `LICENSE`, `NOTICE`, `LICENSE-libretro`, `demo.vsimg`, `command-demo.vsimg`, `dual-plane-demo.vsimg`, `INSTALL.md`, `docs/es-de-route.md` and `SHA256SUMS`.
+- Tarball inventory: exactly `virtuasaturn_libretro.so`, `virtuasaturn_libretro.info`, `LICENSE`, `NOTICE`, `LICENSE-libretro`, `demo.vsimg`, `command-demo.vsimg`, `dual-plane-demo.vsimg`, `vdp1-breadth-demo.vsimg`, `INSTALL.md`, `docs/es-de-route.md` and `SHA256SUMS`.
 - `SHA256SUMS` covers every other tarball member; the outer `.sha256` covers the tarball itself.
 - Install/launch instructions are in `INSTALL.md` (native, Flatpak and ES-DE).
 - Honest limits are stated in the release notes, README and `.info`.
@@ -85,10 +85,11 @@ remains the build step.
 
 ## Owner Deck check
 
-The `v0.2.0` pass covers the profile-11 dual-plane demo and follows the updated
-route; the `v0.1.0` profile-9 record below is the published historical record and
-is not re-tested. Follow [docs/es-de-route.md](../docs/es-de-route.md) on the
-exact `--check` tarball.
+The `v0.3.0` pass covers the profile-12 `vdp1-breadth-demo.vsimg` and follows
+the updated route; the full six-observable pass is required because the shipped
+demo changes. The `v0.2.0` release was published without an owner Deck record;
+the `v0.1.0` profile-9 record below is historical and is not re-tested. Follow
+[docs/es-de-route.md](../docs/es-de-route.md) on the exact `--check` tarball.
 
 Route: docs/es-de-route.md (profile-9 command demo, v0.1.0)
 Artifact: virtuasaturn-v0.1.0-linux-x86_64.tar.gz
