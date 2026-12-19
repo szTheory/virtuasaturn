@@ -1,0 +1,104 @@
+# Retail probe synthetic fixture
+
+This directory holds the authored synthetic inputs for the private retail boot
+probe (Phase 69, BOOT-01/BOOT-03). It contains no real BIOS, firmware, retail
+disc, owner path or protected title content. The automated checks use only these
+synthetic images; the real-asset run is an opt-in owner step described below.
+
+## What it is
+
+`encode.py` is a Python-standard-library encoder for a small reviewed SH-2
+subset: `RESET_PC`, `RESET_SP`, `ORG`, `MOV #imm,Rn`, `MOV.L @Rm,Rn`, `BRA`,
+`NOP` and `SLEEP`. It always writes exactly 524288 bytes (512 KiB), big-endian,
+and rejects malformed operands, duplicate words and oversize output. A digest
+proves identity only; it does not prove rights or instruction correctness.
+
+Three authored programs exercise the probe:
+
+- `program.s` — the reset vector points at `0x00000100`; `MOV #-32,R0` then
+  `MOV.L @R0,R1` reads `0xFFFFFFE0`, outside the Phase 69 retail map, so the
+  first typed fault is `data_range` at the `on_chip` stage, tick 1.
+- `stall-bios.s` — `NOP` then `SLEEP` waits for an interrupt that never
+  arrives, so the bounded loop stops with `pending_device` `interrupt`.
+- `budget-bios.s` — `BRA -2` loops without faulting or sleeping; the
+  descriptor's `max_frames` budget stops the loop, records
+  `pending_device` `frame_budget` and hashes each observed frame boundary.
+
+`manifest.json` pins the source and generated SHA-256 values, the reset PC/SP,
+and the measured first-fault, stall and budget observations.
+
+## Reproduce
+
+From the repository root, encode an image for inspection:
+
+    python3 -I tests/fixtures/retail-probe/encode.py \
+        --source tests/fixtures/retail-probe/program.s \
+        --output build/probe/retail-probe/program.bin
+
+Build the opt-in probe and run the synthetic self-test (the self-test writes its
+own 2352-byte bin, one-track cue and descriptor under a temporary directory):
+
+    cmake -S . -B build/probe -DVS_ENABLE_RETAIL_PROBE=ON
+    cmake --build build/probe --target virtuasaturn-probe
+    python3 -I scripts/probe.py --self-test --probe build/probe/virtuasaturn-probe
+
+The static exclusion check is quick and runs no probe:
+
+    python3 -I scripts/probe.py --static-check
+
+## Record schema
+
+The probe emits one JSON object with a fixed key order:
+
+    schema_version, profile, descriptor_sha256, reset_pc, reset_sp, outcome,
+    first_fault, stall, frame_sha256, frames_observed, ticks_per_frame, ticks,
+    instructions
+
+`first_fault` carries `kind`, `stage`, `pc`, `address` and `tick`; `stall`
+carries `last_pc`, `pending_device` and `tick`; each `frame_sha256` entry carries
+`frame` and `sha256`. There are no timestamps, paths, byte dumps or host data,
+and two runs with the same inputs must be byte-identical.
+
+## Descriptor keys
+
+The owner descriptor is JSON and is read with a 1 MiB bound. Required keys:
+
+- `schema_version`: `1`
+- `max_frames`: integer `1..4096`
+- `start`: `"reset"`
+- `stop_on_first_fault`: `true`
+- `bios.sha256`: 64 lowercase hex characters
+- `bios.size`: `524288`
+- `disc.bin_sha256`: 64 lowercase hex characters
+- `disc.sector_bytes`: `2352`
+
+Optional keys: `disc.tracks` (must equal the parsed cue track count) and
+`never_record` (accepted; the probe record already carries no raw bytes). Unknown
+keys are ignored. A missing or wrong-typed key is a typed refusal and the probe
+is not launched.
+
+## Digest gate and evidence limits
+
+`scripts/probe.py` verifies the descriptor, the BIOS and the disc bin on the host
+with `hashlib.sha256` before any probe launch. The cue is parsed for exactly one
+`FILE` and its `TRACK`/`INDEX 01` bounds; every index LBA must lie inside the
+bin. The disc is host-digest-gated only: the guest does not read the cue/bin in
+Phase 69 (assumption A6), the cue/bin bytes never enter the machine or the
+record, and a digest proves identity only.
+
+The real BIOS and disc are owner-staged private assets. They must never enter a
+tracked artifact or public CI. The owner run is:
+
+    VS_RETAIL_BIOS=<private BIOS> \
+    VS_RETAIL_DISC=<private cue> \
+    python3 -I scripts/probe.py --run \
+        --descriptor <private descriptor> \
+        --probe build/probe/virtuasaturn-probe \
+        --record <private record path>
+
+The record stays in the private planning area (or outside the repository); the
+driver refuses a record path inside the public repository unless it is under
+`.planning/`. No owner path is compiled in and none is written into the record.
+
+This fixture is synthetic model evidence only. It is not Saturn hardware, boot
+or timing evidence, and it makes no compatibility claim.

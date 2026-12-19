@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "fixture_id": "virtua-retail-probe-synthetic-v1",
+  "profile": "retail-probe",
+  "image": {
+    "sources": [
+      {
+        "name": "program.s",
+        "sha256": "5f56b3cff31865b1432738c6eb0997ad5c9e25815f8b73d1e945416e3e84594c",
+        "generated_length_bytes": 524288,
+        "generated_sha256": "b6daa36265b1f2fc324019d47979f46d984a6907f7a00057fad763f055450d48",
+        "expectation": "first_fault"
+      },
+      {
+        "name": "stall-bios.s",
+        "sha256": "f86ff2c0ec5accdf9a2fbe9bc1ff29e2debe8f21c0b26bb398f5801eee028009",
+        "generated_length_bytes": 524288,
+        "generated_sha256": "e63d4b2294e3bac6c37cabf53a8ac80340482d29265ba8880ceedfa85a6a73ae",
+        "expectation": "stall_interrupt"
+      },
+      {
+        "name": "budget-bios.s",
+        "sha256": "e2948d55d57599a81d164d6ae8430cc88a2312f604b0c8b3104e9b3084debd76",
+        "generated_length_bytes": 524288,
+        "generated_sha256": "de8b2e28b33a6bbac968418fc7a40c4f17afb953a7c658975e29dbfc763cc042",
+        "expectation": "stall_frame_budget"
+      }
+    ],
+    "encoder": "encode.py",
+    "encoder_sha256": "171b3783684bd78a8a77148e94ca620a8e95eae2d8b9722e76fb74a3b84bbf67",
+    "generated_length_bytes": 524288,
+    "reset_pc": 256,
+    "reset_pc_hex": "0x00000100",
+    "reset_sp": 100728832,
+    "reset_sp_hex": "0x06010000",
+    "first_fault_expectation": {
+      "source": "program.s",
+      "kind": "data_range",
+      "stage": "on_chip",
+      "pc": 258,
+      "address": 4294967264,
+      "address_hex": "0xFFFFFFE0",
+      "tick": 1
+    },
+    "stall_expectation": {
+      "source": "stall-bios.s",
+      "outcome": "stall",
+      "pending_device": "interrupt",
+      "last_pc": 260,
+      "tick": 2
+    },
+    "budget_expectation": {
+      "source": "budget-bios.s",
+      "max_frames": 2,
+      "outcome": "stall",
+      "pending_device": "frame_budget",
+      "frames_observed": 2,
+      "ticks": 641024,
+      "frame_sha256": [
+        {"frame": 1, "sha256": "1070f17224bc663d0d4bddbb58f3a58b858603d5249ead815df1c0def8c07a27"},
+        {"frame": 2, "sha256": "d14b2e0115d97a29f25bdd8cc5da070ad9d19560c1ed35c8256327fa441777fb"}
+      ]
+    }
+  },
+  "recipe": {
+    "command": "python3 -I tests/fixtures/retail-probe/encode.py --source <source.s> --output <build-dir>/<name>.bin",
+    "language": "Python standard library only",
+    "encoding": "big-endian 16-bit SH-2 instruction words; the generated image is always 524288 bytes"
+  },
+  "expectation_basis": {
+    "machine_rule": "Reset reads PC big-endian from 0x00000000 and SP from 0x00000004; 0xFFFFFFE0 is outside the Phase 69 retail map; no BCR1 assertion is made.",
+    "reset_vector": "The authored source writes RESET_PC at 0x0 and RESET_SP at 0x4; the encoder emits both big-endian.",
+    "first_fault": "MOV #-32,R0 then MOV.L @R0,R1 reads 0xFFFFFFE0, which the retail map does not admit, so the typed data_range fault is recorded at tick 1.",
+    "stall": "NOP then SLEEP waits for an interrupt that never arrives, so the bounded loop stops with pending_device interrupt.",
+    "budget": "BRA -2 loops without faulting or sleeping; the descriptor max_frames 2 budget stops the loop and hashes frames 1 and 2.",
+    "measured": "The expected values are measured probe observations on the authored synthetic fixture, not a hardware claim."
+  },
+  "prerequisites": [
+    "Fresh internal retail instance",
+    "Authored synthetic 512 KiB BIOS (this fixture)",
+    "No firmware, disc, host audio/video or external input"
+  ],
+  "provenance_and_rights": {
+    "source_origin": "Original instruction text authored for this project; no third-party binary or protected material is included.",
+    "local_execution_authority": "Authorized for local project execution and verification.",
+    "project_license": "Apache-2.0",
+    "public_redistribution": "Original project-authored source and generated images are licensed under Apache-2.0 (see LICENSE and NOTICE); this record is not legal clearance or proof of ownership."
+  },
+  "qualification": "This fixture checks a synthetic retail probe model and manual-derived instruction facts. It is not Saturn hardware, boot or timing evidence, and it contains no real BIOS or disc content."
+}
