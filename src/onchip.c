@@ -45,7 +45,18 @@ void vs_onchip_reset(vs_onchip *s)
     s->dmac_dmaor = UINT32_C(0);
     s->dmac_drcr[0] = s->dmac_drcr[1] = UINT8_C(0);
 
+    s->discovery = 0;
     s->discovery_count = UINT32_C(0);
+    {
+        uint32_t index;
+        for (index = 0U; index < VS_ONCHIP_DISCOVERY_MAX; ++index) {
+            s->discovery_entries[index].tick = UINT64_C(0);
+            s->discovery_entries[index].pc = UINT32_C(0);
+            s->discovery_entries[index].address = UINT32_C(0);
+            s->discovery_entries[index].width = UINT8_C(0);
+            s->discovery_entries[index].write = UINT8_C(0);
+        }
+    }
 }
 
 int vs_onchip_in_window(uint32_t address)
@@ -115,6 +126,46 @@ int vs_onchip_cache_write(uint32_t address, size_t size)
     return 0;
 }
 
+void vs_onchip_discovery_enable(vs_onchip *s)
+{
+    uint32_t index;
+
+    if (s == NULL) return;
+    s->discovery = 1;
+    s->discovery_count = UINT32_C(0);
+    for (index = 0U; index < VS_ONCHIP_DISCOVERY_MAX; ++index) {
+        s->discovery_entries[index].tick = UINT64_C(0);
+        s->discovery_entries[index].pc = UINT32_C(0);
+        s->discovery_entries[index].address = UINT32_C(0);
+        s->discovery_entries[index].width = UINT8_C(0);
+        s->discovery_entries[index].write = UINT8_C(0);
+    }
+}
+
+int vs_onchip_discovery_record(vs_onchip *s, uint32_t address, size_t width,
+                               int write, uint32_t pc, uint64_t tick)
+{
+    const uint8_t stored_width = (uint8_t)width;
+    const uint8_t stored_write = write != 0 ? UINT8_C(1) : UINT8_C(0);
+    uint32_t index;
+
+    if (s == NULL) return 0;
+    for (index = 0U; index < s->discovery_count; ++index) {
+        const vs_onchip_discovery_entry *entry = &s->discovery_entries[index];
+        if (entry->address == address && entry->width == stored_width &&
+            entry->write == stored_write)
+            return 1;
+    }
+    if (s->discovery_count >= VS_ONCHIP_DISCOVERY_MAX) return 0;
+    s->discovery_entries[s->discovery_count].tick = tick;
+    s->discovery_entries[s->discovery_count].pc = pc;
+    s->discovery_entries[s->discovery_count].address = address;
+    s->discovery_entries[s->discovery_count].width = stored_width;
+    s->discovery_entries[s->discovery_count].write = stored_write;
+    ++s->discovery_count;
+    return 1;
+}
+
 /* SH7095 Table 4.6: the low half admits byte and word accesses only, and the
  * high half admits word and longword accesses only. A wrong width is a typed
  * refusal with no partial commit. An unmodelled offset is refused rather than
@@ -179,14 +230,10 @@ static void onchip_ocr_write(vs_onchip *s, uint16_t value)
         s->frt_ocra = value;
 }
 
-int vs_onchip_read(vs_onchip *s, uint32_t address, size_t size, uint32_t *value,
-                   uint32_t pc, uint64_t tick)
+static int onchip_read_modelled(vs_onchip *s, uint32_t address, size_t size,
+                                uint32_t *value)
 {
     uint32_t offset;
-    (void)pc;
-    (void)tick;
-    if (s == NULL || value == NULL) return 0;
-    if (!vs_onchip_in_window(address)) return 0;
 
     if (address < VS_ONCHIP_LOW_HALF_END) {
         if (size != 1U && size != 2U) return 0;
@@ -358,14 +405,10 @@ int vs_onchip_read(vs_onchip *s, uint32_t address, size_t size, uint32_t *value,
     }
 }
 
-int vs_onchip_write(vs_onchip *s, uint32_t address, size_t size, uint32_t value,
-                    uint32_t pc, uint64_t tick)
+static int onchip_write_modelled(vs_onchip *s, uint32_t address, size_t size,
+                                 uint32_t value)
 {
     uint32_t offset;
-    (void)pc;
-    (void)tick;
-    if (s == NULL) return 0;
-    if (!vs_onchip_in_window(address)) return 0;
 
     if (address < VS_ONCHIP_LOW_HALF_END) {
         if (size != 1U && size != 2U) return 0;
@@ -543,4 +586,104 @@ int vs_onchip_write(vs_onchip *s, uint32_t address, size_t size, uint32_t value,
     default:
         return 0;
     }
+}
+
+/* Whether an in-window address names a modelled register at some valid width.
+ * The discovery path uses this to keep a wrong-width or read-only access a real
+ * refusal instead of stubbing it: only an unmodelled offset is stubbed. */
+static int onchip_offset_is_modelled(vs_onchip *s, uint32_t address)
+{
+    onchip_bsc_register bsc;
+
+    if (!vs_onchip_in_window(address)) return 0;
+    if (address < VS_ONCHIP_LOW_HALF_END) {
+        switch (address - VS_ONCHIP_WINDOW_BASE) {
+        case VS_ONCHIP_CCR_OFFSET:
+        case VS_ONCHIP_SBYCR_OFFSET:
+        case VS_ONCHIP_TIER_OFFSET:
+        case VS_ONCHIP_FTCSR_OFFSET:
+        case VS_ONCHIP_FRC_OFFSET:
+        case VS_ONCHIP_FRC_OFFSET + 1U:
+        case VS_ONCHIP_OCR_OFFSET:
+        case VS_ONCHIP_OCR_OFFSET + 1U:
+        case VS_ONCHIP_TCR_OFFSET:
+        case VS_ONCHIP_TOCR_OFFSET:
+        case VS_ONCHIP_FICR_OFFSET:
+        case VS_ONCHIP_FICR_OFFSET + 1U:
+        case VS_ONCHIP_IPRB_OFFSET:
+        case VS_ONCHIP_VCRA_OFFSET:
+        case VS_ONCHIP_VCRB_OFFSET:
+        case VS_ONCHIP_VCRC_OFFSET:
+        case VS_ONCHIP_VCRD_OFFSET:
+        case VS_ONCHIP_DRCR0_OFFSET:
+        case VS_ONCHIP_DRCR1_OFFSET:
+        case VS_ONCHIP_ICR_OFFSET:
+        case VS_ONCHIP_IPRA_OFFSET:
+        case VS_ONCHIP_VCRWDT_OFFSET:
+            return 1;
+        default:
+            return 0;
+        }
+    }
+    if (onchip_bsc_lookup(s, address, &bsc)) return 1;
+    if (address >= 2U && onchip_bsc_lookup(s, address - 2U, &bsc)) return 1;
+    switch (address - VS_ONCHIP_WINDOW_BASE) {
+    case VS_ONCHIP_VCRDIV_OFFSET:
+    case VS_ONCHIP_SAR0_OFFSET:
+    case VS_ONCHIP_DAR0_OFFSET:
+    case VS_ONCHIP_TCR0_OFFSET:
+    case VS_ONCHIP_CHCR0_OFFSET:
+    case VS_ONCHIP_SAR1_OFFSET:
+    case VS_ONCHIP_DAR1_OFFSET:
+    case VS_ONCHIP_TCR1_OFFSET:
+    case VS_ONCHIP_CHCR1_OFFSET:
+    case VS_ONCHIP_VCRDMA0_OFFSET:
+    case VS_ONCHIP_VCRDMA1_OFFSET:
+    case VS_ONCHIP_DMAOR_OFFSET:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/* A guest data read. Discovery, when enabled, names every distinct in-window
+ * access (modelled or unmodelled). A modelled register answers normally even
+ * when the list is full; only an unmodelled offset is stubbed, and only while
+ * the list has room. The 257th distinct tuple refuses. */
+int vs_onchip_read(vs_onchip *s, uint32_t address, size_t size, uint32_t *value,
+                   uint32_t pc, uint64_t tick)
+{
+    int recorded = 1;
+
+    if (s == NULL || value == NULL) return 0;
+    if (!vs_onchip_in_window(address)) return 0;
+    if (s->discovery)
+        recorded = vs_onchip_discovery_record(s, address, size, 0, pc, tick);
+    if (onchip_read_modelled(s, address, size, value)) return 1;
+    if (!s->discovery) return 0;
+    /* A wrong-width or read-only access to a modelled register is a real fault,
+     * not an unmodelled offset: never stub it. */
+    if (onchip_offset_is_modelled(s, address)) return 0;
+    if (!recorded) return 0;
+    *value = UINT32_C(0);
+    return 1;
+}
+
+/* A guest data write, with the same discovery contract as the read: modelled
+ * writes perform normally, unmodelled ones are ignored only while the list has
+ * room, and a wrong-width or read-only write stays a typed refusal. */
+int vs_onchip_write(vs_onchip *s, uint32_t address, size_t size, uint32_t value,
+                    uint32_t pc, uint64_t tick)
+{
+    int recorded = 1;
+
+    if (s == NULL) return 0;
+    if (!vs_onchip_in_window(address)) return 0;
+    if (s->discovery)
+        recorded = vs_onchip_discovery_record(s, address, size, 1, pc, tick);
+    if (onchip_write_modelled(s, address, size, value)) return 1;
+    if (!s->discovery) return 0;
+    if (onchip_offset_is_modelled(s, address)) return 0;
+    if (!recorded) return 0;
+    return 1;
 }

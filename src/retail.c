@@ -12,6 +12,7 @@
  */
 
 #include "virtuasaturn/core.h"
+#include "onchip.h"
 #include "retail.h"
 #include "sh2.h"
 
@@ -86,6 +87,9 @@ typedef struct {
     uint64_t ticks_per_frame;
     uint64_t ticks;
     uint64_t instructions;
+    int discovery;
+    vs_retail_discovery_entry discovery_entries[VS_RETAIL_DISCOVERY_MAX];
+    size_t discovery_count;
 } probe_record;
 
 static int read_bounded_regular_image(const char *path,
@@ -672,8 +676,29 @@ static int emit_record(const char *path, const probe_record *record)
              append_format(buffer, PROBE_RECORD_CAPACITY, &length,
                            "\"ticks\":%" PRIu64 ",", record->ticks) &&
              append_format(buffer, PROBE_RECORD_CAPACITY, &length,
-                           "\"instructions\":%" PRIu64 "}\n", record->instructions);
+                           "\"instructions\":%" PRIu64, record->instructions);
     }
+    /* Discovery is opt-in and append-only: the normal record keeps its exact 13
+     * keys, and only --trace-on-chip adds the marked section. */
+    if (ok && record->discovery) {
+        ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length,
+                         ",\"discovery\":true,\"on_chip\":[");
+        for (index = 0U; ok && index < record->discovery_count; ++index) {
+            const vs_retail_discovery_entry *entry = &record->discovery_entries[index];
+            if (index != 0U)
+                ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, ",");
+            if (ok) {
+                ok = append_format(
+                    buffer, PROBE_RECORD_CAPACITY, &length,
+                    "{\"tick\":%" PRIu64 ",\"pc\":%" PRIu32 ",\"address\":%" PRIu32
+                    ",\"width\":%u,\"write\":%s}",
+                    entry->tick, entry->pc, entry->address, (unsigned)entry->width,
+                    entry->write != 0U ? "true" : "false");
+            }
+        }
+        if (ok) ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "]");
+    }
+    if (ok) ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "}\n");
     if (!ok) {
         free(buffer);
         return 0;
@@ -696,7 +721,7 @@ static int emit_record(const char *path, const probe_record *record)
 }
 
 static int run_probe(const char *bios_path, const char *digest, uint64_t max_frames,
-                     probe_record *record)
+                     int discovery, probe_record *record)
 {
     uint8_t *bios = NULL;
     uint8_t *hash_input = NULL;
@@ -737,6 +762,7 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
         (void)fprintf(stderr, "virtuasaturn-probe: could not reset retail instance\n");
         goto done;
     }
+    if (discovery) vs_retail_discovery_enable(instance);
     if (vs_retail_cpu_state_get(instance, &state) != VS_OK) {
         (void)fprintf(stderr, "virtuasaturn-probe: could not read CPU state\n");
         goto done;
@@ -808,6 +834,16 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
     record->frame_sha256 = frame_hashes;
     record->frame_count = frame_count;
     frame_hashes = NULL;
+
+    if (discovery) {
+        record->discovery = 1;
+        if (!vs_retail_discovery_get(instance, record->discovery_entries,
+                                     VS_RETAIL_DISCOVERY_MAX,
+                                     &record->discovery_count)) {
+            (void)fprintf(stderr, "virtuasaturn-probe: could not read discovery log\n");
+            goto done;
+        }
+    }
 
     if (vs_instance_fault_history_get(instance, &history) != VS_OK) {
         (void)fprintf(stderr, "virtuasaturn-probe: could not read fault history\n");
@@ -894,8 +930,8 @@ static int usage_error(void)
 {
     (void)fprintf(stderr,
                   "usage: virtuasaturn-probe (--bios PATH --descriptor-digest HEX64 "
-                  "--max-frames 1..%" PRIu64 " --record PATH | --map-self-test | "
-                  "--stage-self-test | --on-chip-self-test)\n",
+                  "--max-frames 1..%" PRIu64 " [--trace-on-chip] --record PATH | "
+                  "--map-self-test | --stage-self-test | --on-chip-self-test)\n",
                   VS_RETAIL_MAX_FRAMES);
     return 2;
 }
@@ -908,6 +944,7 @@ static int probe_main(int argc, char **argv)
     probe_record record = {0};
     uint64_t max_frames = 0;
     int have_max_frames = 0;
+    int discovery = 0;
     int index;
 
     for (index = 0; index < argc; ++index) {
@@ -923,6 +960,8 @@ static int probe_main(int argc, char **argv)
                 max_frames == 0U || max_frames > VS_RETAIL_MAX_FRAMES)
                 return usage_error();
             have_max_frames = 1;
+        } else if (strcmp(argv[index], "--trace-on-chip") == 0) {
+            discovery = 1;
         } else if (strcmp(argv[index], "--record") == 0) {
             if (++index >= argc) return usage_error();
             record_path = argv[index];
@@ -939,7 +978,7 @@ static int probe_main(int argc, char **argv)
         return usage_error();
     }
 
-    if (!run_probe(bios_path, digest, max_frames, &record)) {
+    if (!run_probe(bios_path, digest, max_frames, discovery, &record)) {
         free(record.frame_sha256);
         return 1;
     }
@@ -1586,6 +1625,62 @@ static int onchip_self_test(void)
         checks[check_count++] = "dmaor_roundtrip";
     else
         passed = 0;
+
+    /* Discovery cap: 256 distinct tuples fit and the 257th is refused. */
+    {
+        vs_onchip probe_state;
+        uint32_t probe_index;
+        int cap_ok = 1;
+
+        vs_onchip_reset(&probe_state);
+        vs_onchip_discovery_enable(&probe_state);
+        for (probe_index = 0U; probe_index < VS_ONCHIP_DISCOVERY_MAX; ++probe_index) {
+            if (!vs_onchip_discovery_record(&probe_state,
+                                            UINT32_C(0xFFFFFE00) + probe_index,
+                                            1U, 0, UINT32_C(0x100), UINT64_C(1)))
+                cap_ok = 0;
+        }
+        if (cap_ok && probe_state.discovery_count == VS_ONCHIP_DISCOVERY_MAX &&
+            !vs_onchip_discovery_record(&probe_state, UINT32_C(0xFFFFFF00), 1U, 0,
+                                        UINT32_C(0x100), UINT64_C(2)))
+            checks[check_count++] = "discovery_cap_256";
+        else
+            passed = 0;
+    }
+
+    /* A modelled read is named in the list and answers normally even when the
+     * list is full and its tuple is absent: it is never stubbed or refused. */
+    {
+        vs_onchip probe_state;
+        uint32_t probe_index;
+        uint32_t probe_address = UINT32_C(0xFFFFFE00);
+        uint32_t read_value = 0;
+        int model_ok = 1;
+
+        vs_onchip_reset(&probe_state);
+        vs_onchip_discovery_enable(&probe_state);
+        if (!vs_onchip_read(&probe_state, UINT32_C(0xFFFFFE92), 1U, &read_value,
+                            UINT32_C(0x100), UINT64_C(5)) ||
+            read_value != UINT32_C(0) || probe_state.discovery_count != 1U ||
+            probe_state.discovery_entries[0].address != UINT32_C(0xFFFFFE92))
+            model_ok = 0;
+
+        vs_onchip_reset(&probe_state);
+        vs_onchip_discovery_enable(&probe_state);
+        for (probe_index = 0U; probe_index < VS_ONCHIP_DISCOVERY_MAX; ++probe_index) {
+            if (probe_address == UINT32_C(0xFFFFFE92)) ++probe_address;
+            (void)vs_onchip_discovery_record(&probe_state, probe_address, 1U, 0,
+                                             UINT32_C(0x100), UINT64_C(1));
+            ++probe_address;
+        }
+        read_value = UINT32_C(0xDEADBEEF);
+        if (model_ok && vs_onchip_read(&probe_state, UINT32_C(0xFFFFFE92), 1U,
+                                       &read_value, UINT32_C(0x100), UINT64_C(6)) &&
+            read_value == UINT32_C(0))
+            checks[check_count++] = "discovery_modelled_read";
+        else
+            passed = 0;
+    }
 
     (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
     for (index = 0U; index < check_count; ++index) {

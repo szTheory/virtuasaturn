@@ -19,7 +19,7 @@ Three authored programs exercise the probe:
   `MOV.L @R0,R1` reads `0xFFFFFFB4`, an unmodelled high-half offset inside the
   on-chip window, so the first typed fault is `data_range` at the `on_chip`
   stage, tick 1. The trailing `SLEEP` lets a discovery run stall cleanly after
-  the refused read.
+  the read (refused in normal mode, stubbed and listed under `--trace-on-chip`).
 - `stall-bios.s` — `NOP` then `SLEEP` waits for an interrupt that never
   arrives, so the bounded loop stops with `pending_device` `interrupt`.
 - `budget-bios.s` — `BRA -2` loops without faulting or sleeping; the
@@ -60,6 +60,21 @@ The probe emits one JSON object with a fixed key order:
 carries `last_pc`, `pending_device` and `tick`; each `frame_sha256` entry carries
 `frame` and `sha256`. There are no timestamps, paths, byte dumps or host data,
 and two runs with the same inputs must be byte-identical.
+
+Normal mode always emits exactly these 13 keys in this order. `--trace-on-chip`
+is opt-in and append-only: after `instructions` it adds `"discovery":true` and an
+`on_chip` array of `{tick, pc, address, width, write}` entries in
+first-occurrence order, before the closing brace. The list is bounded to 256
+distinct `(address, width, write)` tuples; the 257th distinct tuple is a typed
+`data_range` refusal, never an unbounded growth. Two discovery runs are also
+byte-identical.
+
+The list names every distinct in-window access, modelled or unmodelled. The stub
+(a read stores 0, a write is ignored) applies only to unmodelled accesses; a
+modelled register still answers normally, even when the list is full. A
+wrong-width or read-only access to a modelled register stays a typed refusal in
+both modes. Normal mode keeps the typed refusal for every unmodelled on-chip
+offset, so a discovery record can never be mistaken for a faithful run.
 
 ## Descriptor keys
 

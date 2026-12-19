@@ -263,7 +263,7 @@ def gate(descriptor, copy_dir=None):
     return (verified_bios if verified_bios is not None else bios_path), bin_path
 
 
-def collect_records(probe_path, descriptor_path, timeout):
+def collect_records(probe_path, descriptor_path, timeout, discovery=False):
     raw = read_descriptor(descriptor_path)
     descriptor = parse_descriptor(raw)
     descriptor_digest = hashlib.sha256(raw).hexdigest()
@@ -282,6 +282,8 @@ def collect_records(probe_path, descriptor_path, timeout):
                 "--max-frames", str(descriptor["max_frames"]),
                 "--record", str(record_file),
             ]
+            if discovery:
+                argv.append("--trace-on-chip")
             result = collect(argv, deadline=timeout)
             require(result["error"] is None, "probe_collector_error")
             require(not result["timed_out"], "probe_timeout")
@@ -316,9 +318,9 @@ def resolve_record_path(path):
 
 
 def run_probe(probe_path, descriptor_path, record_path=None,
-              timeout=DEFAULT_TIMEOUT, emit_summary=True):
+              timeout=DEFAULT_TIMEOUT, emit_summary=True, discovery=False):
     destination = resolve_record_path(record_path) if record_path is not None else None
-    records, _ = collect_records(probe_path, descriptor_path, timeout)
+    records, _ = collect_records(probe_path, descriptor_path, timeout, discovery)
     require(records[0] == records[1], "two_run_mismatch")
     if destination is not None:
         try:
@@ -675,6 +677,37 @@ def control_two_run_identical(probe_path):
     require(records[0] == records[1], "two_run_mismatch")
 
 
+def control_discovery(probe_path):
+    # The fixture reads the unmodelled 0xFFFFFFB4 longword, so a discovery run
+    # names it and stubs it, while the normal run keeps the exact 13-key record.
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        bios_path, _, cue_path, descriptor_path = write_fixture(temp)
+        saved = use_environment(bios_path, cue_path)
+        try:
+            records, _ = collect_records(probe_path, descriptor_path,
+                                         DEFAULT_TIMEOUT, discovery=True)
+            normal = run_probe(probe_path, descriptor_path, emit_summary=False)
+        finally:
+            restore_environment(saved)
+    require(records[0] == records[1], "two_run_mismatch")
+    try:
+        record = json.loads(records[0].decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        refuse("record_json")
+    require(record.get("discovery") is True, "self_test_discovery_flag")
+    entries = record.get("on_chip")
+    require(isinstance(entries, list) and len(entries) == 1,
+            "self_test_discovery_entries")
+    entry = entries[0]
+    require(isinstance(entry, dict), "self_test_discovery_entry")
+    require(entry.get("address") == 0xFFFFFFB4, "self_test_discovery_address")
+    require(entry.get("width") == 4, "self_test_discovery_width")
+    require(entry.get("write") is False, "self_test_discovery_write")
+    require(len(normal) == 13, "self_test_normal_keys")
+    require("discovery" not in normal and "on_chip" not in normal,
+            "self_test_normal_keys")
+
+
 def control_record_path_refusal():
     # The refusal runs before the descriptor is read or any probe launch; the
     # sentinel probe proves nothing ran.
@@ -724,6 +757,7 @@ def self_test(probe_path):
         control_missing_record,
         control_record_path_refusal,
         lambda: control_two_run_identical(probe_path),
+        lambda: control_discovery(probe_path),
         control_static_check,
     )
     for control in controls:

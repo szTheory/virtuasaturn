@@ -1725,6 +1725,34 @@ vs_status vs_retail_cpu_state_get(const vs_instance *instance, vs_cpu_state *out
     return VS_OK;
 }
 
+void vs_retail_discovery_enable(vs_instance *instance)
+{
+    if (instance == NULL) return;
+    if (!is_retail_profile(instance->profile_id)) return;
+    vs_onchip_discovery_enable(&instance->onchip);
+}
+
+int vs_retail_discovery_get(const vs_instance *instance,
+                            vs_retail_discovery_entry *out_entries,
+                            size_t capacity, size_t *out_count)
+{
+    size_t index;
+    const uint32_t count = instance != NULL ? instance->onchip.discovery_count : 0U;
+
+    if (instance == NULL || out_entries == NULL || out_count == NULL) return 0;
+    if (!is_retail_profile(instance->profile_id)) return 0;
+    if (capacity < (size_t)count) return 0;
+    for (index = 0U; index < (size_t)count; ++index) {
+        out_entries[index].tick = instance->onchip.discovery_entries[index].tick;
+        out_entries[index].pc = instance->onchip.discovery_entries[index].pc;
+        out_entries[index].address = instance->onchip.discovery_entries[index].address;
+        out_entries[index].width = instance->onchip.discovery_entries[index].width;
+        out_entries[index].write = instance->onchip.discovery_entries[index].write;
+    }
+    *out_count = (size_t)count;
+    return 1;
+}
+
 vs_status vs_retail_read_memory(const vs_instance *instance, uint32_t address,
                                 uint8_t *destination, size_t size)
 {

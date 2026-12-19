@@ -27,6 +27,17 @@
 #define VS_RETAIL_SOUND_RAM_CAPACITY ((size_t)524288)  /* 512 KiB */
 #define VS_RETAIL_TICKS_PER_FRAME UINT64_C(320512)     /* 313 * 1024, PAL model policy, not a hardware timing claim */
 #define VS_RETAIL_MAX_FRAMES UINT64_C(4096)            /* named probe run cap */
+#define VS_RETAIL_DISCOVERY_MAX 256U                   /* fixed discovery-list bound */
+
+/* One distinct in-window access observed under --trace-on-chip. The probe
+ * serialises these; the list names modelled and unmodelled accesses alike. */
+typedef struct {
+    uint64_t tick;
+    uint32_t pc;
+    uint32_t address;
+    uint8_t width;
+    uint8_t write;
+} vs_retail_discovery_entry;
 
 /* Boot stage the run stopped in. This is the probe record's own taxonomy, not
  * vs_fault_stage: the public stage is derived from a fault kind and must not be
@@ -69,5 +80,16 @@ vs_status vs_retail_read_memory(const vs_instance *instance, uint32_t address,
 vs_retail_stage vs_retail_stage_for_fault(uint32_t address, uint32_t address_valid,
                                           vs_guest_fault_kind kind, uint64_t tick,
                                           int image_loaded);
+
+/* Enables the opt-in discovery log on a retail instance. A no-op for any other
+ * profile; the log is cleared and bounded to VS_RETAIL_DISCOVERY_MAX entries. */
+void vs_retail_discovery_enable(vs_instance *instance);
+
+/* Copies the discovery log into caller storage. Returns 1 and sets out_count on
+ * success, or 0 for a non-retail instance, a null argument or a capacity below
+ * the current count (no partial copy). */
+int vs_retail_discovery_get(const vs_instance *instance,
+                            vs_retail_discovery_entry *out_entries,
+                            size_t capacity, size_t *out_count);
 
 #endif

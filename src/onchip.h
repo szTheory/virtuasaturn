@@ -36,6 +36,19 @@
 #define VS_ONCHIP_SDRAM_MODE_BASE UINT32_C(0xFFFF8000)    /* word */
 #define VS_ONCHIP_SDRAM_MODE_END UINT32_C(0xFFFFBFFF)
 
+/* Opt-in discovery log bound (--trace-on-chip). The list is a fixed array: the
+ * 257th distinct (address, width, write) tuple is a typed refusal, so a
+ * discovery run can never grow without limit. */
+#define VS_ONCHIP_DISCOVERY_MAX 256U
+
+typedef struct {
+    uint64_t tick;
+    uint32_t pc;
+    uint32_t address;
+    uint8_t width;
+    uint8_t write;
+} vs_onchip_discovery_entry;
+
 /* Offsets from VS_ONCHIP_WINDOW_BASE. */
 
 /* BSC (Table 7.2): a 16-bit register at the 32-bit base address. A 16-bit read
@@ -127,6 +140,8 @@ typedef struct {
     uint8_t dmac_drcr[2];
 
     uint32_t discovery_count;
+    int discovery;
+    vs_onchip_discovery_entry discovery_entries[VS_ONCHIP_DISCOVERY_MAX];
 } vs_onchip;
 
 /* Restores the manual's reset values. */
@@ -156,5 +171,15 @@ int vs_onchip_read(vs_onchip *s, uint32_t address, size_t size, uint32_t *value,
  * reserved for the discovery log (Plan 03). */
 int vs_onchip_write(vs_onchip *s, uint32_t address, size_t size, uint32_t value,
                     uint32_t pc, uint64_t tick);
+
+/* Opt-in discovery log (--trace-on-chip). Enabling clears the count and the
+ * entries; vs_onchip_reset clears the flag as well. A record appends the first
+ * occurrence of each distinct (address, width, write) tuple and returns 1 when
+ * the tuple is known or was just stored. It returns 0 only when the 256-entry
+ * list is full and the tuple is new, which the caller turns into a typed
+ * refusal. */
+void vs_onchip_discovery_enable(vs_onchip *s);
+int vs_onchip_discovery_record(vs_onchip *s, uint32_t address, size_t width,
+                               int write, uint32_t pc, uint64_t tick);
 
 #endif
