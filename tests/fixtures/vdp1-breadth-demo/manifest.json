@@ -118,14 +118,14 @@
   "observed_measurements": {
     "label": "Observed through the libretro smoke paired run (profile 12, silent); software-model observations, not hardware timing.",
     "paired_runs": 4,
-    "progress_runs": 8,
-    "no_input_palette_phase": 0,
-    "right_palette_phase": 0,
-    "progress_palette_phase": 0,
+    "progress_runs": 12,
+    "no_input_palette_phase": 10,
+    "right_palette_phase": 20,
+    "progress_palette_phase": 36,
     "sample_rgb565": {
-      "no_input": 0,
-      "right": 0,
-      "progress": 0
+      "no_input": 2016,
+      "right": 31,
+      "progress": 65535
     }
   },
   "evidence_limits": [

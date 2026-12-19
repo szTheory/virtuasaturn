@@ -1694,7 +1694,114 @@ static int check_demo11_paired_run(void)
     return 0;
 }
 
-/* Profile 7 through the real core: the tile fixture composes its first frame * after the first 269,312-tick run. Each silent run presents one frame and
+/* Paired profile-12 run lengths and the demo_layout sample pixel from
+ * tests/fixtures/vdp1-breadth-demo/manifest.json: the 8x8 mode-4 sprite sits at
+ * (100,100) and its top-left dot composes to CRAM index 0x210, so the sample
+ * pixel is the colour the live palette rotation holds there when the frame is
+ * published. The record's palette phase leads the published frame by one loop
+ * (the record is written before the composition completes), so the run counts
+ * are chosen for three distinct observed samples, never for a phase literal.
+ * The exact RGB565 samples are the manifest's observed_measurements; the C
+ * contract asserts the sample literals, never a digest literal. */
+#define VS_SMOKE_DEMO12_PAIRED_RUNS 4U
+#define VS_SMOKE_DEMO12_PROGRESS_RUNS 12U
+#define VS_SMOKE_DEMO12_SAMPLE_PIXEL (100U * VS_SMOKE_WIDTH + 100U)
+#define VS_SMOKE_DEMO12_SAMPLE_DOT 0x0010U
+/* observed_measurements.sample_rgb565: the rotated colour at CRAM[0x210] is
+ * green (2016) with no input, blue (31) under Right and white (65535) after the
+ * longer no-input run. */
+#define VS_SMOKE_DEMO12_RGB565_NO_INPUT 2016U
+#define VS_SMOKE_DEMO12_RGB565_RIGHT 31U
+#define VS_SMOKE_DEMO12_RGB565_PROGRESS 65535U
+
+/* Prove the shipped profile-12 demo's live palette rotation: a no-input
+ * baseline, the same run count with Right held, and a longer no-input run. The
+ * palette phase advances autonomously and advances faster under Right; the
+ * sample pixel changes with the phase while the source dot in the record stays
+ * constant. The demo's only draw path is the JP 2 call / JP 3 return list, so a
+ * non-zero sample pixel also proves the one-level call/return drew. */
+static int check_demo12_paired_run(void)
+{
+    struct retro_game_info fixture_game;
+    vs_instance *reference = NULL;
+    static uint8_t saved[VS_DIRECT_LOAD_IMAGE_CAPACITY];
+    static uint16_t no_input[VS_SMOKE_PIXELS];
+    demo_record record;
+    uint32_t no_input_phase, right_phase, later_phase;
+    unsigned run;
+    int found = 0;
+
+    if (!g_demo12_supplied) {
+        (void)fprintf(stderr, "libretro_smoke: profile 12 demo not supplied; paired run skipped\n");
+        return 0;
+    }
+    (void)memcpy(saved, g_demo12, g_demo12_size);
+    g_option_found = 1;
+    g_option_value = "12";
+    make_fixture_game(&fixture_game, g_demo12, g_demo12_size);
+
+    if (load_demo12(&fixture_game, &reference) != 0) {
+        return 1;
+    }
+    for (run = 0U; run < VS_SMOKE_DEMO12_PAIRED_RUNS; ++run) {
+        CHECK(run_lockstep_silent(reference, 0U) == 0);
+        if (found == 0 && frame_is_all_zero(g_video_snapshot) == 0) {
+            found = 1;
+        }
+    }
+    CHECK(found == 1);
+    (void)memcpy(no_input, g_video_snapshot, sizeof no_input);
+    CHECK(read_record(reference, &record) == 0);
+    CHECK(record.magic == UINT32_C(0x56534450));
+    no_input_phase = record.one;
+    CHECK(record.cell == VS_SMOKE_DEMO12_SAMPLE_DOT);
+    CHECK(no_input_phase != 0U);
+    CHECK(no_input[VS_SMOKE_DEMO12_SAMPLE_PIXEL] ==
+          VS_SMOKE_DEMO12_RGB565_NO_INPUT);
+
+    if (load_demo12(&fixture_game, &reference) != 0) {
+        return 1;
+    }
+    for (run = 0U; run < VS_SMOKE_DEMO12_PAIRED_RUNS; ++run) {
+        CHECK(run_lockstep_silent(reference, 8U) == 0);
+    }
+    CHECK(read_record(reference, &record) == 0);
+    CHECK(record.magic == UINT32_C(0x56534450));
+    right_phase = record.one;
+    CHECK(record.cell == VS_SMOKE_DEMO12_SAMPLE_DOT);
+    CHECK(right_phase > no_input_phase);
+    CHECK(g_video_snapshot[VS_SMOKE_DEMO12_SAMPLE_PIXEL] ==
+          VS_SMOKE_DEMO12_RGB565_RIGHT);
+    CHECK(g_video_snapshot[VS_SMOKE_DEMO12_SAMPLE_PIXEL] !=
+          no_input[VS_SMOKE_DEMO12_SAMPLE_PIXEL]);
+
+    if (load_demo12(&fixture_game, &reference) != 0) {
+        return 1;
+    }
+    for (run = 0U; run < VS_SMOKE_DEMO12_PROGRESS_RUNS; ++run) {
+        CHECK(run_lockstep_silent(reference, 0U) == 0);
+    }
+    CHECK(read_record(reference, &record) == 0);
+    CHECK(record.magic == UINT32_C(0x56534450));
+    later_phase = record.one;
+    CHECK(record.cell == VS_SMOKE_DEMO12_SAMPLE_DOT);
+    CHECK(later_phase > no_input_phase);
+    CHECK(g_video_snapshot[VS_SMOKE_DEMO12_SAMPLE_PIXEL] ==
+          VS_SMOKE_DEMO12_RGB565_PROGRESS);
+    CHECK(g_video_snapshot[VS_SMOKE_DEMO12_SAMPLE_PIXEL] !=
+          no_input[VS_SMOKE_DEMO12_SAMPLE_PIXEL]);
+
+    CHECK(memcmp(saved, g_demo12, g_demo12_size) == 0);
+    CHECK(vs_instance_destroy(&reference) == VS_OK);
+    CHECK(reference == NULL);
+    g_option_found = 0;
+    g_option_value = NULL;
+    g_pad_mask = 0U;
+    return 0;
+}
+
+/* Profile 7 through the real core: the tile fixture composes its first frame
+ * after the first 269,312-tick run. Each silent run presents one frame and
  * zero audio; the presented frame must be non-black and byte-equal to the
  * lockstep reference's composed frame. */
 static int check_profile7_fixture(void)
@@ -2703,6 +2810,10 @@ int main(int argc, char **argv)
         return 1;
     }
     if (check_demo12_route() != 0) {
+        (void)dlclose(handle);
+        return 1;
+    }
+    if (check_demo12_paired_run() != 0) {
         (void)dlclose(handle);
         return 1;
     }
