@@ -1055,11 +1055,14 @@ static int map_self_test(void)
     return passed && fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
 }
 
-#define PROBE_ONCHIP_CHECKS 10U
+#define PROBE_ONCHIP_CHECKS 14U
+#define PROBE_ONCHIP_SENTINEL UINT32_C(0xDEADBEEF)
 
 /* Proves the on-chip seam through the guest read/write path: CCR width and the
  * CP read-back rule, BCR1 reset values and the 0xA55A unlock gate, and typed
- * refusals for an unmodelled offset. No guest program runs. */
+ * refusals for a wrong width or an unmodelled offset. Every refusal must leave
+ * the caller's destination sentinel unchanged and, for a write, leave the
+ * device value equal to its pre-call value. No guest program runs. */
 static int onchip_self_test(void)
 {
     vs_instance *instance = NULL;
@@ -1097,6 +1100,14 @@ static int onchip_self_test(void)
     else
         passed = 0;
 
+    /* A longword access to the byte-wide CCR is a manual address error. */
+    value = PROBE_ONCHIP_SENTINEL;
+    if (!vs_core_read(instance, UINT32_C(0xFFFFFE92), 4U, &value) &&
+        value == PROBE_ONCHIP_SENTINEL)
+        checks[check_count++] = "ccr_long_refused";
+    else
+        passed = 0;
+
     value = 0;
     if (vs_core_read(instance, UINT32_C(0xFFFFFFE0), 4U, &value) &&
         value == UINT32_C(0x000003F0))
@@ -1107,6 +1118,14 @@ static int onchip_self_test(void)
     if (vs_core_read(instance, UINT32_C(0xFFFFFFE2), 2U, &value) &&
         value == UINT32_C(0x03F0))
         checks[check_count++] = "bcr1_word_read";
+    else
+        passed = 0;
+
+    /* A byte access to the word-wide BSC register is a manual address error. */
+    value = PROBE_ONCHIP_SENTINEL;
+    if (!vs_core_read(instance, UINT32_C(0xFFFFFFE0), 1U, &value) &&
+        value == PROBE_ONCHIP_SENTINEL)
+        checks[check_count++] = "bcr1_byte_refused";
     else
         passed = 0;
 
@@ -1129,11 +1148,36 @@ static int onchip_self_test(void)
     else
         passed = 0;
 
-    if (!vs_core_read(instance, UINT32_C(0xFFFFFFB4), 4U, &value))
+    /* A refused 32-bit write stores nothing: load a known value, attempt a
+     * write with the wrong top word, and read the pre-call value back. */
+    value = 0;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFFE0), 4U, UINT32_C(0xA55A03F0)) &&
+        !vs_core_write(instance, UINT32_C(0xFFFFFFE0), 4U, UINT32_C(0x12340000)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFFE0), 4U, &value) &&
+        value == UINT32_C(0x000003F0))
+        checks[check_count++] = "bcr1_bad_unlock_preserves";
+    else
+        passed = 0;
+
+    /* A byte write is admitted; the following word read at the same offset is
+     * a wrong-width refusal, not a widened value. */
+    value = PROBE_ONCHIP_SENTINEL;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFE92), 1U, UINT32_C(0xFF)) &&
+        !vs_core_read(instance, UINT32_C(0xFFFFFE92), 2U, &value) &&
+        value == PROBE_ONCHIP_SENTINEL)
+        checks[check_count++] = "ccr_write_then_word_read_refused";
+    else
+        passed = 0;
+
+    value = PROBE_ONCHIP_SENTINEL;
+    if (!vs_core_read(instance, UINT32_C(0xFFFFFFB4), 4U, &value) &&
+        value == PROBE_ONCHIP_SENTINEL)
         checks[check_count++] = "unmodelled_long_refused";
     else
         passed = 0;
-    if (!vs_core_read(instance, UINT32_C(0xFFFFFEB2), 1U, &value))
+    value = PROBE_ONCHIP_SENTINEL;
+    if (!vs_core_read(instance, UINT32_C(0xFFFFFEB2), 1U, &value) &&
+        value == PROBE_ONCHIP_SENTINEL)
         checks[check_count++] = "reserved_byte_refused";
     else
         passed = 0;
