@@ -120,7 +120,7 @@ static const struct {
 };
 
 /* One option definition, zero-terminated as the V2 API requires. The values
- * list the selectable direct-load profiles, 5-9 and 11 (profile 10 stays
+ * list the selectable direct-load profiles, 5-9, 11 and 12 (profile 10 stays
  * --frame-only); the default keeps the profile-5 audio demo. Labels name the
  * capability, not the internal profile number. */
 static struct retro_core_option_v2_definition g_profile_definitions[] = {
@@ -138,6 +138,7 @@ static struct retro_core_option_v2_definition g_profile_definitions[] = {
             {"8", "8 - Indexed sprite"},
             {"9", "9 - Command / priority"},
             {"11", "11 - NBG1 dual-plane"},
+            {"12", "12 - VDP1 breadth"},
             {NULL, NULL}
         },
         "5"
@@ -173,6 +174,9 @@ static vs_profile_id read_profile_option(void)
     }
     if (strcmp(var.value, "11") == 0) {
         return VS_PROFILE_DIRECT_LOAD_SH2_NBG1;
+    }
+    if (strcmp(var.value, "12") == 0) {
+        return VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH;
     }
     /* "5", an unknown value or malformed text. */
     return VS_PROFILE_DIRECT_LOAD_AUDIO;

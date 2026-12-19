@@ -74,6 +74,11 @@ FIXTURE_SPECS = {
         "linker": LD,
         "admission": ("sh2_dual_plane_demo_admission", "dual_plane_demo"),
     },
+    "vdp1-breadth-demo": {
+        "directory": ROOT / "tests/fixtures/vdp1-breadth-demo",
+        "linker": LD,
+        "admission": ("sh2_vdp1_breadth_demo_admission", "vdp1_breadth_demo"),
+    },
 }
 SCRIPT = FIXTURE_SPECS["sh2-tracer"]["directory"]
 MANIFEST_PATH = SCRIPT / "manifest.json"
@@ -869,7 +874,8 @@ def main(argv: list[str] | None = None) -> int:
         validate_manifest(manifest, source, linker, args.fixture)
         observed = observed_tool_hashes(manifest, required=(
             args.fixture in ("original-game", "original-four-cell-graphics",
-                             "vdp1-diagnostic", "command-demo", "dual-plane-demo") or
+                             "vdp1-diagnostic", "command-demo", "dual-plane-demo",
+                             "vdp1-breadth-demo") or
             args.fixture.startswith("audio-")))
         versions, tool_identities = inspect_tools(paths, observed)
         build_once(output, paths, args.fixture)
