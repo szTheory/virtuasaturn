@@ -51,6 +51,9 @@ SIDECAR_KEYS = {
 RULE = "r8=(r5<<3)|(r5>>2); g8=(g5<<3)|(g5>>2); b8=(b5<<3)|(b5>>2)"
 PROFILE9_TICK = 401408
 PROFILE9_FRAME_ID = 1
+# The breadth guest's first published frame is the observed measurement that
+# the fixture manifest pins; assert it instead of only tick > 0.
+BREADTH_FIRST_FRAME_TICK = 401408
 PROFILE9_PPM_SHA256 = "8164fb9791615f8961dc7efaa3edac7b1e1179626a41fcb2ad560306f7d72db5"
 # Profile 10 on the original address-error guest: the post-recovery tile frame
 # pinned from the first successful recovery run, tied back to the fixture's
@@ -451,7 +454,7 @@ def run_all(args):
                                        "--out", str(profile12_ppm)])
         require(profile12_record["status"] == "pass" and
                 profile12_record["profile"] == 12 and
-                profile12_record["tick"] > 0 and
+                profile12_record["tick"] == BREADTH_FIRST_FRAME_TICK and
                 profile12_record["frame_id"] > 0 and
                 profile12_record["format"] == "P6" and
                 profile12_record["stride"] == 640 and
