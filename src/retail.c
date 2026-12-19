@@ -117,9 +117,12 @@ static int read_bounded_regular_image(const char *path,
         return 0;
     }
 
-    while (amount <= image_capacity) {
+    /* Never write past the allocation: the bounded loop fills at most
+     * image_capacity bytes, then one scratch byte detects a file that grew
+     * after fstat (the TOCTOU the descriptor checks cannot close). */
+    while (amount < image_capacity) {
         vs_input_read_result count = VS_INPUT_READ(
-            descriptor, image + amount, image_capacity + 1U - amount);
+            descriptor, image + amount, image_capacity - amount);
         if (count < 0) {
             if (errno == EINTR) continue;
             (void)fprintf(stderr, "virtuasaturn-probe: failed while reading BIOS image\n");
@@ -129,14 +132,28 @@ static int read_bounded_regular_image(const char *path,
         if (count == 0) break;
         amount += (size_t)count;
     }
+    if (amount == image_capacity) {
+        uint8_t extra;
+        vs_input_read_result count;
+
+        do {
+            count = VS_INPUT_READ(descriptor, &extra, 1U);
+        } while (count < 0 && errno == EINTR);
+        if (count < 0) {
+            (void)fprintf(stderr, "virtuasaturn-probe: failed while reading BIOS image\n");
+            (void)VS_INPUT_CLOSE(descriptor);
+            return 0;
+        }
+        if (count > 0) {
+            (void)VS_INPUT_CLOSE(descriptor);
+            (void)fprintf(stderr, "virtuasaturn-probe: BIOS image exceeds 512 KiB\n");
+            return 0;
+        }
+    }
 
     close_status = VS_INPUT_CLOSE(descriptor);
     if (close_status != 0) {
         (void)fprintf(stderr, "virtuasaturn-probe: failed while closing BIOS image\n");
-        return 0;
-    }
-    if (amount > image_capacity) {
-        (void)fprintf(stderr, "virtuasaturn-probe: BIOS image exceeds 512 KiB\n");
         return 0;
     }
     if (amount == 0) {
