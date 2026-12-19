@@ -241,7 +241,9 @@ MUTANTS = (
         1,
         "breadth_admission",
     ),
-    # A call pushes the call-site + 0x20H resume; + 0x10H resumes mid-record.
+    # A call pushes the call-site + 0x20H resume; + 0x10H is a misaligned
+    # resume that fails the 0x20 boundary check and faults GRAPHICS_LINK_TARGET
+    # at the call instead of resuming.
     (
         "breadth_call_resume",
         "src/core.c",
