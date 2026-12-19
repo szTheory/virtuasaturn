@@ -28,6 +28,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 import sys
 import tempfile
@@ -412,8 +413,33 @@ def restore_environment(saved):
             os.environ[name] = value
 
 
-def self_test(probe_path):
-    with tempfile.TemporaryDirectory(prefix="vs-retail-self-test-") as temp:
+SENTINEL_PROBE = Path("/nonexistent/virtuasaturn-probe-sentinel")
+GUARDED_FILES = (
+    "scripts/check.py",
+    "CMakeLists.txt",
+    "scripts/verify_release.py",
+    "include/virtuasaturn/core.h",
+    "src/headless.c",
+    "scripts/probe.py",
+)
+STATIC_HELPERS = (
+    "tests/interaction_record.py",
+    "tests/bounded_process.py",
+    "tests/installed_consumer.py",
+)
+
+
+def expect_refusal(expected, function, *args, **kwargs):
+    try:
+        function(*args, **kwargs)
+    except Refusal as error:
+        require(str(error) == expected, "control_wrong_code")
+        return
+    require(False, "control_not_refused")
+
+
+def control_positive(probe_path):
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
         bios_path, _, cue_path, descriptor_path = write_fixture(temp)
         saved = use_environment(bios_path, cue_path)
         try:
@@ -428,7 +454,122 @@ def self_test(probe_path):
     require(isinstance(first_fault, dict), "self_test_first_fault")
     require(first_fault.get("stage") == "on_chip", "self_test_stage")
     require(first_fault.get("tick") == 1, "self_test_tick")
-    print("probe self-test: 1 positive control passed")
+
+
+def control_bios_digest():
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        bios_path, _, cue_path, descriptor_path = write_fixture(
+            temp, bios_sha256="0" * 64)
+        saved = use_environment(bios_path, cue_path)
+        try:
+            expect_refusal("digest_mismatch bios", run_probe, SENTINEL_PROBE,
+                           descriptor_path, emit_summary=False)
+        finally:
+            restore_environment(saved)
+
+
+def control_disc_digest():
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        bios_path, _, cue_path, descriptor_path = write_fixture(
+            temp, bin_sha256="0" * 64)
+        saved = use_environment(bios_path, cue_path)
+        try:
+            expect_refusal("digest_mismatch disc", run_probe, SENTINEL_PROBE,
+                           descriptor_path, emit_summary=False)
+        finally:
+            restore_environment(saved)
+
+
+def control_missing_max_frames():
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        bios_path, _, cue_path, descriptor_path = write_fixture(
+            temp, include_max_frames=False)
+        saved = use_environment(bios_path, cue_path)
+        try:
+            expect_refusal("descriptor_max_frames", run_probe, SENTINEL_PROBE,
+                           descriptor_path, emit_summary=False)
+        finally:
+            restore_environment(saved)
+
+
+def control_max_frames_bounds():
+    for value in (0, 4097):
+        with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+            bios_path, _, cue_path, descriptor_path = write_fixture(
+                temp, max_frames=value)
+            saved = use_environment(bios_path, cue_path)
+            try:
+                expect_refusal("descriptor_max_frames", run_probe, SENTINEL_PROBE,
+                               descriptor_path, emit_summary=False)
+            finally:
+                restore_environment(saved)
+
+
+def control_cue_out_of_bounds():
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        bios_path, _, cue_path, descriptor_path = write_fixture(temp, index_lba=2)
+        saved = use_environment(bios_path, cue_path)
+        try:
+            expect_refusal("cue_track_out_of_bounds", run_probe, SENTINEL_PROBE,
+                           descriptor_path, emit_summary=False)
+        finally:
+            restore_environment(saved)
+
+
+def control_directory_bios():
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        _, _, cue_path, descriptor_path = write_fixture(temp)
+        saved = use_environment(temp, cue_path)
+        try:
+            expect_refusal("bios_not_regular", run_probe, SENTINEL_PROBE,
+                           descriptor_path, emit_summary=False)
+        finally:
+            restore_environment(saved)
+
+
+def control_two_run_identical(probe_path):
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        bios_path, _, cue_path, descriptor_path = write_fixture(temp)
+        saved = use_environment(bios_path, cue_path)
+        try:
+            records, _ = collect_records(probe_path, descriptor_path, DEFAULT_TIMEOUT)
+        finally:
+            restore_environment(saved)
+    require(records[0] == records[1], "two_run_mismatch")
+
+
+def control_static_check():
+    with tempfile.TemporaryDirectory(prefix="vs-retail-static-") as temp:
+        root = Path(temp)
+        for relative in GUARDED_FILES + STATIC_HELPERS:
+            destination = root / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / relative, destination)
+        header = root / "include" / "virtuasaturn" / "core.h"
+        original = header.read_text(encoding="utf-8")
+        mutated = original.replace(
+            "VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH = 12",
+            "VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH = 13")
+        require(mutated != original, "static_control_mutation")
+        header.write_text(mutated, encoding="utf-8")
+        expect_refusal("public_header_breadth", static_check, root)
+
+
+def self_test(probe_path):
+    controls = (
+        lambda: control_positive(probe_path),
+        control_bios_digest,
+        control_disc_digest,
+        control_missing_max_frames,
+        control_max_frames_bounds,
+        control_cue_out_of_bounds,
+        control_directory_bios,
+        lambda: control_two_run_identical(probe_path),
+        control_static_check,
+    )
+    for control in controls:
+        control()
+    print("probe self-test: %d controls passed" % len(controls))
     return 0
 
 
