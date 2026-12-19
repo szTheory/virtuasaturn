@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/szTheory/virtuasaturn/compare/v0.2.0...v0.2.1) (2026-12-19)
+
+
+### Features
+
+* v1.13 VDP1 fidelity — indexed-colour sprites and one-level call/return ([#2](https://github.com/szTheory/virtuasaturn/issues/2)) ([7ec7bf2](https://github.com/szTheory/virtuasaturn/commit/7ec7bf2055c5226536b3b2d0539a333b807e2a03))
+
 ## [0.2.0](https://github.com/szTheory/virtuasaturn/compare/v0.1.0...v0.2.0) (2026-12-18)
 
 
