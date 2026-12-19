@@ -208,6 +208,11 @@
     {"frame_id": 5, "scene": "priority",
      "row0": ["0x001f", "0x001f", "0x001f", "0x001f", "0x001f", "0x001f", "0x001f", "0x001f", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000"]}
   ],
+  "frame_observation": {
+    "observed": ["call_return"],
+    "expected_not_observed": ["alias", "offset", "end_code", "priority"],
+    "scope": "Only frame 1 is observed through --frame, which stops at the first published frame; frames 2-5 are independent-oracle expectations recomputed from the pinned scene inputs and are not emulator observations."
+  },
   "observed_measurements": {
     "first_frame_tick": 401408
   },

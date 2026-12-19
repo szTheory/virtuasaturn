@@ -3322,9 +3322,12 @@ breadth.
 - **Guest and fixture.** `tests/fixtures/original-vdp1-breadth/` is an authored
   SH-2 guest (`program.s`, `manifest.json`, `expected.json`,
   `expected-vectors.json`, `oracle.py`) that clears VDP1/VDP2 VRAM, writes the
-  profile-12 tuple and source, and publishes five isolated scenes through the
+  profile-12 tuple and source, and composes five isolated scenes through the
   FBCR sequence: `call_return`, `alias`, `offset`, `end_code` and `priority`.
-  The builder's `--verify-original-vdp1-breadth` mode assembles the guest twice
+  Only the first published frame (`call_return`) is observed through `--frame`,
+  which stops at the first frame; the other four frames are independent-oracle
+  expectations recomputed from the pinned scene inputs, not emulator
+  observations. The builder's `--verify-original-vdp1-breadth` mode assembles the guest twice
   with identical ELF and raw-image digests, validates the layout and manifest,
   runs its negative admission controls and publishes admitted build evidence.
   The first published scene is `call_return`, so `--frame` copies it.
