@@ -47,8 +47,9 @@ profile-11 dual-plane demo: two independently scrolling planes move at
 different rates, and the D-pad moves only the front plane.
 `vdp1-breadth-demo.vsimg` (2,948 bytes) is the profile-12
 palette-animation/call-return demo: one mode-4 sprite is drawn only through a
-one-level call/return list, and its 256-colour palette visibly cycles while
-D-pad Left/Right steps the palette phase. Select the profile with the
+one-level call/return list, and its four-entry palette visibly cycles while
+D-pad Right advances the phase faster and D-pad Left cancels the autonomous
+advance. Select the profile with the
 `virtuasaturn_profile` core option; the default stays profile 5. The full
 13-button map is in
 [libretro-core.md](https://github.com/szTheory/virtuasaturn/blob/main/docs/libretro-core.md).

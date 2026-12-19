@@ -41,8 +41,8 @@ the `.info`; the custom entry launches the core directly.
 3. In RetroArch, open the core options and set `virtuasaturn_profile` to `12`.
    The option is read once at `retro_load_game`, so reload the content after
    changing it.
-4. Observe the 256-colour palette-animation sprite (see the expected
-   observations below).
+4. Observe the mode-4 palette-animation sprite whose four-entry palette cycles
+   (see the expected observations below).
 5. Press D-pad Right. This is the recorded input that advances the palette
    phase.
 6. Press D-pad Left as a diagnostic check of the other direction.
@@ -54,8 +54,8 @@ the `.info`; the custom entry launches the core directly.
 - The 8x8 sprite is visible: one mode-4 sprite drawn only through a one-level
   call/return list, with source dots above `0x0F` so a 4bpp decode cannot
   produce it.
-- The sprite's palette visibly cycles: the 256-colour CRAM palette rotates, so
-  the sampled pixel changes while the source bytes stay fixed.
+- The sprite's palette visibly cycles: the four CRAM entries the sprite uses
+  rotate, so the sampled pixel changes while the source bytes stay fixed.
 - D-pad Right advances the palette phase faster than the autonomous rotation.
 - D-pad Left cancels the autonomous advance, so the palette holds. This is a
   diagnostic check only and is outside the six recorded observables.
@@ -89,7 +89,7 @@ from the untracked owner record.
 |------------|--------|-----------------|------|-------------------|
 | Boots to ES-DE | | | | |
 | launches the package as VirtuaSaturn (direct-load) with the staged core and `vdp1-breadth-demo.vsimg`, profile 12 selected | | | | |
-| a 256-colour sprite whose palette visibly cycles | | | | |
+| a mode-4 sprite whose four-entry palette visibly cycles | | | | |
 | D-pad Right advances the palette phase | | | | |
 | silence is the expected observation | | | | |
 | clean return to ES-DE | | | | |
