@@ -45,6 +45,7 @@ COPY_HEADERS = (
     "src/sh2.h",
     "src/sh2_decode.h",
     "src/scsp.h",
+    "src/retail.h",
 )
 
 # (name, file, old literal, new literal, expected occurrences, owning CHECK text)

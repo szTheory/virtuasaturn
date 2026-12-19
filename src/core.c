@@ -1,4 +1,5 @@
 #include "virtuasaturn/core.h"
+#include "retail.h"
 #include "scsp.h"
 #include "scu.h"
 #include "sh2.h"
@@ -37,6 +38,14 @@ struct vs_instance {
     uint64_t reset_generation;
     uint8_t memory[VS_DIAGNOSTIC_MEMORY_CAPACITY];
     uint8_t direct_load_ram[VS_DIRECT_LOAD_RAM_CAPACITY];
+    /* Retail-only backing buffers (Phase 69). They are allocated by
+     * vs_retail_create and stay NULL for profiles 1-12, so no ~3 MiB is
+     * embedded in every instance. free(NULL) keeps the non-retail paths
+     * unchanged. */
+    uint8_t *retail_bios;
+    uint8_t *retail_workram_low;
+    uint8_t *retail_workram_high;
+    uint8_t *retail_sound_ram;
     uint8_t vdp2_vram[VDP2_VRAM_CAPACITY];
     uint8_t vdp2_registers[VDP2_REGISTER_CAPACITY];
     uint8_t video_frame[VIDEO_FRAME_CAPACITY];
@@ -204,6 +213,14 @@ static int profile_exists(vs_profile_id profile_id)
 {
     return profile_id == VS_PROFILE_DIRECT_DIAGNOSTIC ||
            profile_id == VS_PROFILE_SHARED_DIAGNOSTIC || is_direct_load_profile(profile_id);
+}
+
+/* Retail is an internal-only instance, not a public profile. Exact equality
+ * only; profile_exists deliberately excludes it and every other predicate is
+ * left unchanged so profiles 1-12 keep their behavior. */
+static int is_retail_profile(vs_profile_id profile_id)
+{
+    return profile_id == VS_RETAIL_PROFILE;
 }
 
 /* Profiles 10, 11 and 12 routing gate: the four SH-2 data/fetch alignment and range
@@ -625,6 +642,14 @@ static void clear_execution_state(vs_instance *instance)
     (void)memset(instance->workram, 0, sizeof(instance->workram));
     if (is_direct_load_profile(instance->profile_id)) {
         (void)memset(instance->direct_load_ram, 0, sizeof(instance->direct_load_ram));
+    }
+    /* Retail reset clears the three RAM regions. The BIOS buffer is never
+     * cleared here: vs_retail_reset reads the reset vector from it after
+     * vs_instance_reset returns. */
+    if (is_retail_profile(instance->profile_id)) {
+        (void)memset(instance->retail_workram_low, 0, VS_RETAIL_WORKRAM_CAPACITY);
+        (void)memset(instance->retail_workram_high, 0, VS_RETAIL_WORKRAM_CAPACITY);
+        (void)memset(instance->retail_sound_ram, 0, VS_RETAIL_SOUND_RAM_CAPACITY);
     }
     (void)memset(instance->vdp2_vram, 0, sizeof(instance->vdp2_vram));
     (void)memset(instance->vdp2_registers, 0, sizeof(instance->vdp2_registers));
@@ -1584,6 +1609,131 @@ static const uint8_t *direct_load_ram_pointer(const vs_instance *instance,
     return NULL;
 }
 
+/* Retail map: four backing buffers, each physical address paired with its
+ * cache-through alias. Both aliases of a pair resolve to one buffer and one
+ * offset. BIOS is read-only, so a write returns NULL and range_fault records
+ * the typed refusal; no device value is ever synthesized. Anything outside the
+ * four windows returns NULL. */
+static uint8_t *retail_data_pointer(const vs_instance *instance, uint32_t address,
+                                    size_t size, int write)
+{
+    if (!write && window_valid(address, size, UINT32_C(0x00000000), VS_RETAIL_BIOS_CAPACITY))
+        return instance->retail_bios + (address - UINT32_C(0x00000000));
+    if (!write && window_valid(address, size, UINT32_C(0x20000000), VS_RETAIL_BIOS_CAPACITY))
+        return instance->retail_bios + (address - UINT32_C(0x20000000));
+    if (window_valid(address, size, UINT32_C(0x00200000), VS_RETAIL_WORKRAM_CAPACITY))
+        return instance->retail_workram_low + (address - UINT32_C(0x00200000));
+    if (window_valid(address, size, UINT32_C(0x20200000), VS_RETAIL_WORKRAM_CAPACITY))
+        return instance->retail_workram_low + (address - UINT32_C(0x20200000));
+    if (window_valid(address, size, UINT32_C(0x06000000), VS_RETAIL_WORKRAM_CAPACITY))
+        return instance->retail_workram_high + (address - UINT32_C(0x06000000));
+    if (window_valid(address, size, UINT32_C(0x26000000), VS_RETAIL_WORKRAM_CAPACITY))
+        return instance->retail_workram_high + (address - UINT32_C(0x26000000));
+    if (window_valid(address, size, UINT32_C(0x05A00000), VS_RETAIL_SOUND_RAM_CAPACITY))
+        return instance->retail_sound_ram + (address - UINT32_C(0x05A00000));
+    if (window_valid(address, size, UINT32_C(0x25A00000), VS_RETAIL_SOUND_RAM_CAPACITY))
+        return instance->retail_sound_ram + (address - UINT32_C(0x25A00000));
+    return NULL;
+}
+
+vs_status vs_retail_create(vs_instance **out_instance)
+{
+    vs_instance *instance;
+
+    if (out_instance == NULL || *out_instance != NULL) return VS_INVALID_ARGUMENT;
+
+    instance = calloc(1U, sizeof(*instance));
+    if (instance == NULL) return VS_OUT_OF_MEMORY;
+
+    instance->profile_id = VS_RETAIL_PROFILE;
+    instance->graphics_work.drawing_surface = 1;
+    instance->reset_generation = UINT64_C(0);
+    instance->retail_bios = calloc(1U, VS_RETAIL_BIOS_CAPACITY);
+    instance->retail_workram_low = calloc(1U, VS_RETAIL_WORKRAM_CAPACITY);
+    instance->retail_workram_high = calloc(1U, VS_RETAIL_WORKRAM_CAPACITY);
+    instance->retail_sound_ram = calloc(1U, VS_RETAIL_SOUND_RAM_CAPACITY);
+    if (instance->retail_bios == NULL || instance->retail_workram_low == NULL ||
+        instance->retail_workram_high == NULL || instance->retail_sound_ram == NULL) {
+        free(instance->retail_bios);
+        free(instance->retail_workram_low);
+        free(instance->retail_workram_high);
+        free(instance->retail_sound_ram);
+        free(instance);
+        return VS_OUT_OF_MEMORY;
+    }
+
+    *out_instance = instance;
+    return VS_OK;
+}
+
+vs_status vs_retail_load_bios(vs_instance *instance, const uint8_t *bytes, size_t size)
+{
+    if (instance == NULL || bytes == NULL) return VS_INVALID_ARGUMENT;
+    if (!is_retail_profile(instance->profile_id)) return VS_UNSUPPORTED;
+    if (size > VS_RETAIL_BIOS_CAPACITY) return VS_LIMIT_EXCEEDED;
+    if (size != VS_RETAIL_BIOS_CAPACITY) return VS_INVALID_ARGUMENT;
+
+    (void)memcpy(instance->retail_bios, bytes, size);
+    return VS_OK;
+}
+
+vs_status vs_retail_reset(vs_instance *instance)
+{
+    vs_status status;
+
+    if (instance == NULL) return VS_INVALID_ARGUMENT;
+    if (!is_retail_profile(instance->profile_id)) return VS_UNSUPPORTED;
+
+    status = vs_instance_reset(instance);
+    if (status != VS_OK) return status;
+
+    instance->cpus[0].pc = read_u32_be(instance->retail_bios);
+    instance->cpus[0].registers[15] = read_u32_be(instance->retail_bios + 4U);
+    instance->cpus[0].sr = UINT32_C(0x000000f0);
+    instance->cpus[0].vbr = 0;
+    instance->image_loaded = UINT32_C(1);
+    return VS_OK;
+}
+
+vs_status vs_retail_cpu_state_get(const vs_instance *instance, vs_cpu_state *out_state)
+{
+    vs_cpu_state state = {0};
+    const vs_cpu *cpu;
+
+    if (instance == NULL || out_state == NULL) return VS_INVALID_ARGUMENT;
+    if (!is_retail_profile(instance->profile_id)) return VS_UNSUPPORTED;
+
+    cpu = &instance->cpus[0];
+    (void)memcpy(state.registers, cpu->registers, sizeof(state.registers));
+    state.pc = cpu->pc;
+    state.pr = cpu->pr;
+    state.sr = cpu->sr;
+    state.gbr = cpu->gbr;
+    state.vbr = cpu->vbr;
+    state.mach = cpu->mach;
+    state.macl = cpu->macl;
+    state.delay_pending = cpu->delay_pending;
+    state.delay_target = cpu->delay_target;
+
+    *out_state = state;
+    return VS_OK;
+}
+
+vs_status vs_retail_read_memory(const vs_instance *instance, uint32_t address,
+                                uint8_t *destination, size_t size)
+{
+    const uint8_t *source;
+
+    if (instance == NULL || (destination == NULL && size != 0U))
+        return VS_INVALID_ARGUMENT;
+    if (!is_retail_profile(instance->profile_id)) return VS_UNSUPPORTED;
+
+    source = retail_data_pointer(instance, address, size, 0);
+    if (source == NULL) return VS_INVALID_ARGUMENT;
+    if (size != 0U) (void)memcpy(destination, source, size);
+    return VS_OK;
+}
+
 /* Only the documented cache-through byte view is admitted. IREG/COMREG
  * are write-only; SR/OREG are read-only. No ordinary RAM-copy path uses this. */
 static const uint8_t *smpc_read(const vs_instance *instance, uint32_t address, size_t size)
@@ -2344,6 +2494,8 @@ command_fault:
 static const uint8_t *data_pointer(const vs_instance *instance, uint32_t address,
                                   size_t size, int write)
 {
+    if (is_retail_profile(instance->profile_id))
+        return retail_data_pointer(instance, address, size, write);
     if (is_direct_load_profile(instance->profile_id)) {
         if (is_graphics_profile(instance->profile_id)) {
             const uint8_t *graphics=graphics_memory(instance,address,size);
@@ -2371,6 +2523,8 @@ static const uint8_t *data_pointer(const vs_instance *instance, uint32_t address
 
 static uint8_t *write_data_pointer(vs_instance *instance, uint32_t address, size_t size)
 {
+    if (is_retail_profile(instance->profile_id))
+        return retail_data_pointer(instance, address, size, 1);
     if (is_direct_load_profile(instance->profile_id)) {
         if (window_valid(address,size,UINT32_C(0x06000000),VS_DIRECT_LOAD_RAM_CAPACITY))
             return instance->direct_load_ram + (address-UINT32_C(0x06000000));
@@ -2652,6 +2806,7 @@ vs_status vs_instance_read_memory(const vs_instance *instance,
 vs_sh2_rules vs_core_rules(const vs_instance *instance)
 {
     if (instance->profile_id == VS_PROFILE_SHARED_DIAGNOSTIC) return VS_SH2_RULES_SHARED;
+    if (is_retail_profile(instance->profile_id)) return VS_SH2_RULES_PROFILE6;
     if (is_sh2_profile(instance->profile_id)) return VS_SH2_RULES_PROFILE6;
     if (is_direct_load_profile(instance->profile_id)) return VS_SH2_RULES_DIRECT;
     return VS_SH2_RULES_DIAGNOSTIC;
@@ -2660,9 +2815,12 @@ vs_sh2_rules vs_core_rules(const vs_instance *instance)
 int vs_core_fetch16(const vs_instance *instance, uint32_t address, uint16_t *out_word)
 {
     const uint8_t *source;
-    source = is_direct_load_profile(instance->profile_id) ?
-             direct_load_ram_pointer(instance, address, 2U) :
-             (memory_range_valid(address, 2U) ? instance->memory + address : NULL);
+    if (is_retail_profile(instance->profile_id))
+        source = retail_data_pointer(instance, address, 2U, 0);
+    else
+        source = is_direct_load_profile(instance->profile_id) ?
+                 direct_load_ram_pointer(instance, address, 2U) :
+                 (memory_range_valid(address, 2U) ? instance->memory + address : NULL);
     if (source == NULL) return 0;
     *out_word = read_u16_be(source);
     return 1;
@@ -2905,15 +3063,17 @@ vs_status vs_instance_advance(vs_instance *instance,
     vs_advance_result result={0};
     int shared;
     int direct_load;
+    int retail;
     uint32_t wakeable=0U;
     if (instance==NULL || out_result==NULL) return VS_INVALID_ARGUMENT;
     shared=instance->profile_id==VS_PROFILE_SHARED_DIAGNOSTIC;
     direct_load=is_direct_load_profile(instance->profile_id);
-    if (tick_budget>(direct_load?VS_DIRECT_LOAD_TICKS_PER_CALL:VS_DIAGNOSTIC_TICKS_PER_CALL))
+    retail=is_retail_profile(instance->profile_id);
+    if (tick_budget>((direct_load||retail)?VS_DIRECT_LOAD_TICKS_PER_CALL:VS_DIAGNOSTIC_TICKS_PER_CALL))
         return VS_LIMIT_EXCEEDED;
     if (tick_budget>UINT64_MAX-instance->diagnostic_ticks ||
         (shared && 2*tick_budget>UINT64_MAX-instance->instructions) ||
-        (direct_load && tick_budget>UINT64_MAX-instance->instructions)) return VS_OVERFLOW;
+        ((direct_load||retail) && tick_budget>UINT64_MAX-instance->instructions)) return VS_OVERFLOW;
     /* Full potential work preflight precedes every stop path; counts stay actual. */
     if (is_graphics_profile(instance->profile_id) &&
         (tick_budget > UINT64_MAX-instance->graphics_work.total_cpu_attempts ||
@@ -2982,7 +3142,7 @@ vs_status vs_instance_advance(vs_instance *instance,
             if (!accepted_tick && instance->fault.kind == VS_GUEST_FAULT_NONE) {
                 for (uint32_t i=0;i<(shared?2U:1U);++i) {
                     if (instance->cpus[i].waiting_for_interrupt) continue;
-                    if (shared || direct_load) {
+                    if (shared || direct_load || retail) {
                         ++instance->instructions;
                         ++result.consumed_instructions;
                     }
@@ -3017,7 +3177,7 @@ vs_status vs_instance_advance(vs_instance *instance,
         }
     }
     result.total_ticks=instance->diagnostic_ticks;
-    result.total_instructions=(shared || direct_load)?instance->instructions:0;
+    result.total_instructions=(shared || direct_load || retail)?instance->instructions:0;
     if (result.stop_reason==VS_ADVANCE_STOP_GUEST_FAULT) {
         copy_fault_to_result(&instance->fault,&result);
         if (instance->fault_device) result.fault_pc_valid=0;
@@ -3041,6 +3201,10 @@ vs_status vs_instance_destroy(vs_instance **instance_slot)
         return VS_OK;
     }
 
+    free((*instance_slot)->retail_bios);
+    free((*instance_slot)->retail_workram_low);
+    free((*instance_slot)->retail_workram_high);
+    free((*instance_slot)->retail_sound_ram);
     free(*instance_slot);
     *instance_slot = NULL;
     return VS_OK;

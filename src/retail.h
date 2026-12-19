@@ -1,0 +1,64 @@
+#ifndef VIRTUASATURN_RETAIL_H
+#define VIRTUASATURN_RETAIL_H
+
+/*
+ * Internal retail seam (Phase 69, BOOT-01/BOOT-02/BOOT-03).
+ *
+ * INTERNAL: this header is not installed and is not part of include/virtuasaturn/core.h.
+ * Symbols are prefixed vs_retail_ (implemented in core.c) or live in the probe
+ * translation unit. They are non-static only so the probe can construct a retail
+ * instance and read internals; every function takes an instance pointer that
+ * consumers cannot construct (vs_instance is opaque), and none is a supported
+ * interface.
+ *
+ * There is deliberately no public vs_profile_id value for retail: the internal
+ * value below is cast, not added to the public enum, so the public API stays
+ * unchanged until the probe supplies evidence.
+ */
+
+#include "virtuasaturn/core.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define VS_RETAIL_PROFILE ((vs_profile_id)0x100)
+#define VS_RETAIL_BIOS_CAPACITY ((size_t)524288)        /* 512 KiB */
+#define VS_RETAIL_WORKRAM_CAPACITY ((size_t)1048576)   /* 1 MiB each */
+#define VS_RETAIL_SOUND_RAM_CAPACITY ((size_t)524288)  /* 512 KiB */
+#define VS_RETAIL_TICKS_PER_FRAME UINT64_C(320512)     /* 313 * 1024, model policy */
+
+/* Boot stage the run stopped in. This is the probe record's own taxonomy, not
+ * vs_fault_stage: the public stage is derived from a fault kind and must not be
+ * extended. Plan 02 replaces the probe's minimal mapping with the full set. */
+typedef enum {
+    VS_RETAIL_STAGE_RESET = 0,
+    VS_RETAIL_STAGE_FETCH,
+    VS_RETAIL_STAGE_ON_CHIP,
+    VS_RETAIL_STAGE_SMPC,
+    VS_RETAIL_STAGE_VDP2,
+    VS_RETAIL_STAGE_CD,
+    VS_RETAIL_STAGE_UNMODELED
+} vs_retail_stage;
+
+/* Creates a retail instance outside profile_exists(). The four backing buffers
+ * are allocated here; failure frees everything and returns VS_OUT_OF_MEMORY. */
+vs_status vs_retail_create(vs_instance **out_instance);
+
+/* Copies an exact 512 KiB BIOS. A size over capacity is VS_LIMIT_EXCEEDED and
+ * any other size is VS_INVALID_ARGUMENT; refusal leaves the instance unchanged. */
+vs_status vs_retail_load_bios(vs_instance *instance, const uint8_t *bytes, size_t size);
+
+/* Resets the machine, then reads PC from the big-endian word at 0x00000000 and
+ * SP from 0x00000004, with SR I=15 and VBR 0. */
+vs_status vs_retail_reset(vs_instance *instance);
+
+/* Copies the master CPU's architectural state for a retail instance. The public
+ * getter is gated on is_sh2_profile, so retail needs this internal view. */
+vs_status vs_retail_cpu_state_get(const vs_instance *instance, vs_cpu_state *out_state);
+
+/* Reads retail bytes into caller storage. An out-of-map span is
+ * VS_INVALID_ARGUMENT and writes no bytes; refusal preserves caller storage. */
+vs_status vs_retail_read_memory(const vs_instance *instance, uint32_t address,
+                                uint8_t *destination, size_t size);
+
+#endif

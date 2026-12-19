@@ -50,6 +50,7 @@ COPY_HEADERS = (
     "src/sh2.h",
     "src/sh2_decode.h",
     "src/vdp2.h",
+    "src/retail.h",
 )
 
 # (name, file, old literal, new literal, expected occurrences, owning TAP case)

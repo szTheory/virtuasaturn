@@ -14,6 +14,7 @@ option(VS_ENABLE_NATIVE_TESTS "Register native AppKit tests and run the installe
 # Optional Linux libretro core. Default OFF; the macOS headless gate and the
 # existing static library, CLI and AppKit targets are unchanged.
 option(VS_ENABLE_LIBRETRO "Build the libretro core" OFF)
+option(VS_ENABLE_RETAIL_PROBE "Build the private retail boot probe (not installed, not a test)" OFF)
 
 if(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
     add_compile_options(-Wall -Wextra -Wpedantic -Werror)
@@ -115,6 +116,13 @@ if(UNIX)
     # Developer-only raw profile-6 execution route; all machine access uses the public API.
     add_executable(virtuasaturn-sh2-run src/sh2_run.c)
     target_link_libraries(virtuasaturn-sh2-run PRIVATE virtuasaturn)
+endif()
+
+# Private, opt-in retail boot probe (Phase 69). Default OFF; never installed,
+# never a CTest, never a release-tarball member.
+if(VS_ENABLE_RETAIL_PROBE)
+    add_executable(virtuasaturn-probe src/retail.c)
+    target_link_libraries(virtuasaturn-probe PRIVATE virtuasaturn)
 endif()
 
 include(CTest)
