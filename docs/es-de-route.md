@@ -2,7 +2,8 @@
 
 This is the short acceptance route for the `v0.3.0` Steam Deck pass. It covers
 the profile-12 `vdp1-breadth-demo.vsimg` only. The earlier profile-5 audio
-preview and the v0.1.0 profile-9 pass are not re-tested here.
+preview, the v0.1.0 profile-9 pass and the v0.2.0 profile-11 route are not
+re-tested here.
 
 The pass is the script for the one human check of the exact release artifact.
 Follow it on the same tarball whose SHA-256 you record, and record each of the
