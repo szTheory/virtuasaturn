@@ -1,6 +1,7 @@
 #!/bin/sh
 # Run the pinned-image libretro smoke, optionally bind-mounting host-built
-# fixtures for profiles 6-8 and the optional profile-9 demo.
+# fixtures for profiles 6-8 and the optional profile-9, profile-11 and
+# profile-12 demos.
 #
 # The pinned image has no sh-elf toolchain and .dockerignore excludes build*/,
 # so per-profile fixtures are built on the host and mounted read-only. This
@@ -8,7 +9,7 @@
 #
 # Usage: scripts/libretro_smoke_docker.sh --image <tag> [--build]
 #            [--fixture <6|7|8> <host-path>]... [--demo9 <host-path>]
-#            [--demo11 <host-path>]
+#            [--demo11 <host-path>] [--demo12 <host-path>]
 set -eu
 # Disable pathname expansion: the intentional unquoted $mounts/$extra
 # expansions must word-split without glob-expanding a fixture or demo path
@@ -23,7 +24,7 @@ PROJECT_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 
 usage() {
     printf '%s\n' \
-        "usage: $0 --image <tag> [--build] [--fixture <6|7|8> <host-path>]... [--demo9 <host-path>] [--demo11 <host-path>]" \
+        "usage: $0 --image <tag> [--build] [--fixture <6|7|8> <host-path>]... [--demo9 <host-path>] [--demo11 <host-path>] [--demo12 <host-path>]" \
         >&2
     exit 2
 }
@@ -32,6 +33,7 @@ image=""
 do_build=0
 demo9_supplied=0
 demo11_supplied=0
+demo12_supplied=0
 mounts=""
 extra=""
 
@@ -90,6 +92,21 @@ add_demo11() {
     demo11_supplied=1
 }
 
+add_demo12() {
+    host_path=$1
+
+    require_no_whitespace "$host_path"
+    if [ ! -f "$host_path" ]; then
+        printf '%s\n' "$0: demo12 path does not exist: $host_path" >&2
+        exit 1
+    fi
+    host_dir=$(CDPATH= cd -- "$(dirname -- "$host_path")" && pwd)
+    base=$(basename -- "$host_path")
+    mounts="$mounts -v $host_dir:/demo12:ro"
+    extra="$extra --demo12 /demo12/$base"
+    demo12_supplied=1
+}
+
 while [ $# -gt 0 ]; do
     case "$1" in
         --image)
@@ -118,6 +135,11 @@ while [ $# -gt 0 ]; do
         --demo11)
             [ $# -ge 2 ] || usage
             add_demo11 "$2"
+            shift 2
+            ;;
+        --demo12)
+            [ $# -ge 2 ] || usage
+            add_demo12 "$2"
             shift 2
             ;;
         *)
@@ -159,6 +181,15 @@ if [ "$demo11_supplied" -eq 0 ]; then
     image_demo11=/src/tests/fixtures/dual-plane-demo/dual-plane-demo.vsimg
     if docker run --rm "$image" test -f "$image_demo11" >/dev/null 2>&1; then
         extra="$extra --demo11 $image_demo11"
+    fi
+fi
+
+# Exercise the committed profile-12 VDP1 breadth demo by default, mirroring the
+# profile-9 and profile-11 demo probes. An explicit --demo12 overrides this.
+if [ "$demo12_supplied" -eq 0 ]; then
+    image_demo12=/src/tests/fixtures/vdp1-breadth-demo/vdp1-breadth-demo.vsimg
+    if docker run --rm "$image" test -f "$image_demo12" >/dev/null 2>&1; then
+        extra="$extra --demo12 $image_demo12"
     fi
 fi
 
