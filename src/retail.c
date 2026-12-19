@@ -12,6 +12,7 @@
 
 #include "virtuasaturn/core.h"
 #include "retail.h"
+#include "sh2.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -518,8 +519,106 @@ static int probe_main(int argc, char **argv)
     return fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
 }
 
+#define PROBE_MAP_CHECKS 8U
+
+/* Writes a distinct byte, word and long at one physical region, reads each back
+ * through its cache-through alias, then writes through the alias and reads the
+ * physical address. Equality proves the pair resolves to one backing buffer. */
+static int check_region(vs_instance *instance, uint32_t physical, uint32_t alias)
+{
+    uint32_t value = 0;
+
+    if (!vs_core_write(instance, physical + UINT32_C(0x10), 1U, UINT32_C(0x11))) return 0;
+    if (!vs_core_read(instance, alias + UINT32_C(0x10), 1U, &value) || value != UINT32_C(0x11))
+        return 0;
+    if (!vs_core_write(instance, physical + UINT32_C(0x20), 2U, UINT32_C(0x2233))) return 0;
+    if (!vs_core_read(instance, alias + UINT32_C(0x20), 2U, &value) ||
+        value != UINT32_C(0x2233)) return 0;
+    if (!vs_core_write(instance, physical + UINT32_C(0x30), 4U, UINT32_C(0x44556677))) return 0;
+    if (!vs_core_read(instance, alias + UINT32_C(0x30), 4U, &value) ||
+        value != UINT32_C(0x44556677)) return 0;
+    if (!vs_core_write(instance, alias + UINT32_C(0x40), 4U, UINT32_C(0xAABBCCDD))) return 0;
+    if (!vs_core_read(instance, physical + UINT32_C(0x40), 4U, &value) ||
+        value != UINT32_C(0xAABBCCDD)) return 0;
+    return 1;
+}
+
+/* Proves the four regions and their four aliases through the pointer seam
+ * without a guest program. It does not claim to record a fault: the typed
+ * VS_GUEST_FAULT_DATA_RANGE is recorded only by the guest SH-2 range_fault
+ * path, which the tracer's 0xFFFFFFE0 access asserts. */
+static int map_self_test(void)
+{
+    vs_instance *instance = NULL;
+    const char *checks[PROBE_MAP_CHECKS];
+    size_t check_count = 0U;
+    uint32_t before = 0;
+    uint32_t after = 0;
+    uint32_t value = 0;
+    int bios_write_refused = 0;
+    int passed = 1;
+    size_t index;
+
+    if (vs_retail_create(&instance) != VS_OK) {
+        (void)fprintf(stderr, "virtuasaturn-probe: could not create retail instance\n");
+        return 1;
+    }
+
+    if (vs_core_read(instance, UINT32_C(0x00000000), 4U, &before))
+        checks[check_count++] = "bios_read";
+    else
+        passed = 0;
+
+    if (!vs_core_write(instance, UINT32_C(0x00000000), 2U, UINT32_C(0x1234))) {
+        bios_write_refused = 1;
+        checks[check_count++] = "bios_write_refused";
+    } else {
+        passed = 0;
+    }
+
+    if (vs_core_read(instance, UINT32_C(0x00000000), 4U, &after) && after == before)
+        checks[check_count++] = "bios_write_unchanged";
+    else
+        passed = 0;
+
+    if (check_region(instance, UINT32_C(0x00200000), UINT32_C(0x20200000)))
+        checks[check_count++] = "workram_low_alias";
+    else
+        passed = 0;
+    if (check_region(instance, UINT32_C(0x06000000), UINT32_C(0x26000000)))
+        checks[check_count++] = "workram_high_alias";
+    else
+        passed = 0;
+    if (check_region(instance, UINT32_C(0x05A00000), UINT32_C(0x25A00000)))
+        checks[check_count++] = "sound_ram_alias";
+    else
+        passed = 0;
+
+    if (!vs_core_read(instance, UINT32_C(0xDEADBEE0), 4U, &value))
+        checks[check_count++] = "out_of_map_read_refused";
+    else
+        passed = 0;
+    if (!vs_core_write(instance, UINT32_C(0xDEADBEE0), 4U, UINT32_C(0x11223344)))
+        checks[check_count++] = "out_of_map_write_refused";
+    else
+        passed = 0;
+
+    (void)printf("{\"status\":\"%s\",\"regions\":4,\"aliases\":4,"
+                 "\"bios_write_refused\":%s,\"checks\":[",
+                 passed ? "pass" : "fail", bios_write_refused ? "true" : "false");
+    for (index = 0U; index < check_count; ++index) {
+        if (index != 0U) (void)putchar(',');
+        (void)printf("\"%s\"", checks[index]);
+    }
+    (void)printf("]}\n");
+
+    (void)vs_instance_destroy(&instance);
+    return passed && fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) return usage_error();
+    if (argc == 2 && strcmp(argv[1], "--map-self-test") == 0) return map_self_test();
     return probe_main(argc - 1, argv + 1);
 }
