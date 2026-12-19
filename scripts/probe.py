@@ -352,12 +352,32 @@ def load_encoder():
     return load_python_module("vs_retail_probe_encode", path)
 
 
+def build_exception_image(opcode):
+    """Build a 512 KiB image whose reset fetch executes `opcode` at 0x100.
+
+    The invalid-opcode vector (VBR+0x10) and TRAPA #4 (VBR + 4*4) both read the
+    handler long at 0x10, which points at a SLEEP at 0x104. The record therefore
+    proves the retail exception frame was entered: it stalls for an interrupt
+    instead of recording a data fault at the readable vector address.
+    """
+    image = bytearray(BIOS_SIZE)
+    image[0:4] = (0x00000100).to_bytes(4, "big")
+    image[4:8] = (0x06010000).to_bytes(4, "big")
+    image[0x10:0x14] = (0x00000104).to_bytes(4, "big")
+    image[0x100:0x102] = opcode.to_bytes(2, "big")
+    image[0x104:0x106] = (0x001B).to_bytes(2, "big")  # SLEEP
+    return bytes(image)
+
+
 def write_fixture(root, max_frames=1, bios_sha256=None, bin_sha256=None,
-                  index_lba=0, include_max_frames=True):
+                  index_lba=0, include_max_frames=True, bios_image=None):
     """Write the authored synthetic BIOS, a 2352-byte bin, a cue and a descriptor."""
     root = Path(root)
-    encoder = load_encoder()
-    bios = encoder.encode(ROOT / "tests" / "fixtures" / "retail-probe" / "program.s")
+    if bios_image is None:
+        encoder = load_encoder()
+        bios = encoder.encode(ROOT / "tests" / "fixtures" / "retail-probe" / "program.s")
+    else:
+        bios = bytes(bios_image)
     bios_path = root / "bios.bin"
     bios_path.write_bytes(bios)
 
@@ -454,6 +474,28 @@ def control_positive(probe_path):
     require(isinstance(first_fault, dict), "self_test_first_fault")
     require(first_fault.get("stage") == "on_chip", "self_test_stage")
     require(first_fault.get("tick") == 1, "self_test_tick")
+
+
+def control_exception_entry(probe_path):
+    # CR-02: a retail invalid opcode and TRAPA must enter the modeled exception
+    # frame, not record an out-of-map data fault at the readable vector address.
+    for name, opcode in (("invalid_opcode", 0xFFFF), ("trapa", 0xC304)):
+        with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+            bios_path, _, cue_path, descriptor_path = write_fixture(
+                temp, bios_image=build_exception_image(opcode))
+            saved = use_environment(bios_path, cue_path)
+            try:
+                record = run_probe(probe_path, descriptor_path, emit_summary=False)
+            finally:
+                restore_environment(saved)
+        require(record["outcome"] == "stall",
+                "self_test_exception_outcome " + name)
+        require(record["first_fault"] is None,
+                "self_test_exception_fault " + name)
+        require(record["stall"]["pending_device"] == "interrupt",
+                "self_test_exception_pending " + name)
+        require(record["stall"]["last_pc"] == 0x106,
+                "self_test_exception_last_pc " + name)
 
 
 def control_bios_digest():
@@ -558,6 +600,7 @@ def control_static_check():
 def self_test(probe_path):
     controls = (
         lambda: control_positive(probe_path),
+        lambda: control_exception_entry(probe_path),
         control_bios_digest,
         control_disc_digest,
         control_missing_max_frames,

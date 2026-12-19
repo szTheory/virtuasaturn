@@ -2926,7 +2926,12 @@ int vs_core_exception_frame(vs_instance *instance, uint32_t stack_pointer,
         out_fault_address == NULL) {
         return 0;
     }
-    if (!is_sh2_profile(instance->profile_id)) {
+    /* The retail instance also routes invalid opcodes and TRAPA into this frame
+     * (src/sh2.c PROFILE6 rules). Its map admits the WorkRAM-high frame writes
+     * and the BIOS vector read, so admit it here rather than reporting a
+     * readable vector address as an out-of-map data fault. */
+    if (!is_sh2_profile(instance->profile_id) &&
+        !is_retail_profile(instance->profile_id)) {
         *out_fault_kind = VS_GUEST_FAULT_DATA_RANGE;
         *out_fault_address = vector_address;
         return 0;
