@@ -6,9 +6,9 @@
     "sources": [
       {
         "name": "program.s",
-        "sha256": "5f56b3cff31865b1432738c6eb0997ad5c9e25815f8b73d1e945416e3e84594c",
+        "sha256": "197238e2c10dc9a25df56cc65594e86f2d15353d9a09ae22bbccef53e9a8fa7a",
         "generated_length_bytes": 524288,
-        "generated_sha256": "b6daa36265b1f2fc324019d47979f46d984a6907f7a00057fad763f055450d48",
+        "generated_sha256": "b0fcf336a37f35943d9b98471e98de3d130fc80846dce6ad5860a2ba395e957c",
         "expectation": "first_fault"
       },
       {
@@ -38,8 +38,8 @@
       "kind": "data_range",
       "stage": "on_chip",
       "pc": 258,
-      "address": 4294967264,
-      "address_hex": "0xFFFFFFE0",
+      "address": 4294967220,
+      "address_hex": "0xFFFFFFB4",
       "tick": 1
     },
     "stall_expectation": {
@@ -68,9 +68,9 @@
     "encoding": "big-endian 16-bit SH-2 instruction words; the generated image is always 524288 bytes"
   },
   "expectation_basis": {
-    "machine_rule": "Reset reads PC big-endian from 0x00000000 and SP from 0x00000004; 0xFFFFFFE0 is outside the Phase 69 retail map; no BCR1 assertion is made.",
+    "machine_rule": "Reset reads PC big-endian from 0x00000000 and SP from 0x00000004; 0xFFFFFFB4 is an unmodelled high-half offset inside the on-chip window 0xFFFFFE00-0xFFFFFFFF; no BCR1 assertion is made.",
     "reset_vector": "The authored source writes RESET_PC at 0x0 and RESET_SP at 0x4; the encoder emits both big-endian.",
-    "first_fault": "MOV #-32,R0 then MOV.L @R0,R1 reads 0xFFFFFFE0, which the retail map does not admit, so the typed data_range fault is recorded at tick 1.",
+    "first_fault": "MOV #-76,R0 then MOV.L @R0,R1 reads 0xFFFFFFB4, an unmodelled offset in the on-chip window, so the typed data_range fault is recorded at tick 1.",
     "stall": "NOP then SLEEP waits for an interrupt that never arrives, so the bounded loop stops with pending_device interrupt.",
     "budget": "BRA -2 loops without faulting or sleeping; the descriptor max_frames 2 budget stops the loop and hashes frames 1 and 2.",
     "measured": "The expected values are measured probe observations on the authored synthetic fixture, not a hardware claim."

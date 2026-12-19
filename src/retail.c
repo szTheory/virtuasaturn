@@ -879,7 +879,7 @@ static int usage_error(void)
     (void)fprintf(stderr,
                   "usage: virtuasaturn-probe (--bios PATH --descriptor-digest HEX64 "
                   "--max-frames 1..%" PRIu64 " --record PATH | --map-self-test | "
-                  "--stage-self-test)\n",
+                  "--stage-self-test | --on-chip-self-test)\n",
                   VS_RETAIL_MAX_FRAMES);
     return 2;
 }
@@ -1055,10 +1055,105 @@ static int map_self_test(void)
     return passed && fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
 }
 
+#define PROBE_ONCHIP_CHECKS 10U
+
+/* Proves the on-chip seam through the guest read/write path: CCR width and the
+ * CP read-back rule, BCR1 reset values and the 0xA55A unlock gate, and typed
+ * refusals for an unmodelled offset. No guest program runs. */
+static int onchip_self_test(void)
+{
+    vs_instance *instance = NULL;
+    const char *checks[PROBE_ONCHIP_CHECKS];
+    size_t check_count = 0U;
+    uint32_t value = 0;
+    int passed = 1;
+    size_t index;
+
+    if (vs_retail_create(&instance) != VS_OK) {
+        (void)fprintf(stderr, "virtuasaturn-probe: could not create retail instance\n");
+        return 1;
+    }
+    if (vs_retail_reset(instance) != VS_OK) {
+        (void)fprintf(stderr, "virtuasaturn-probe: could not reset retail instance\n");
+        (void)vs_instance_destroy(&instance);
+        return 1;
+    }
+
+    if (vs_core_write(instance, UINT32_C(0xFFFFFE92), 1U, UINT32_C(0xFF)))
+        checks[check_count++] = "ccr_write_ff";
+    else
+        passed = 0;
+    value = 0;
+    if (vs_core_read(instance, UINT32_C(0xFFFFFE92), 1U, &value) &&
+        value == UINT32_C(0xDF))
+        checks[check_count++] = "ccr_read_cp_clear";
+    else
+        passed = 0;
+    value = 0;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFE92), 1U, UINT32_C(0x20)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE92), 1U, &value) &&
+        value == UINT32_C(0x00))
+        checks[check_count++] = "ccr_write_cp_ignored";
+    else
+        passed = 0;
+
+    value = 0;
+    if (vs_core_read(instance, UINT32_C(0xFFFFFFE0), 4U, &value) &&
+        value == UINT32_C(0x000003F0))
+        checks[check_count++] = "bcr1_long_read";
+    else
+        passed = 0;
+    value = 0;
+    if (vs_core_read(instance, UINT32_C(0xFFFFFFE2), 2U, &value) &&
+        value == UINT32_C(0x03F0))
+        checks[check_count++] = "bcr1_word_read";
+    else
+        passed = 0;
+
+    if (!vs_core_write(instance, UINT32_C(0xFFFFFFE0), 2U, UINT32_C(0x0000)))
+        checks[check_count++] = "bcr1_word_write_refused";
+    else
+        passed = 0;
+    value = 0;
+    if (!vs_core_write(instance, UINT32_C(0xFFFFFFE0), 4U, UINT32_C(0x00000000)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFFE0), 4U, &value) &&
+        value == UINT32_C(0x000003F0))
+        checks[check_count++] = "bcr1_unlock_required";
+    else
+        passed = 0;
+    value = 0;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFFE0), 4U, UINT32_C(0xA55A0000)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFFE0), 4U, &value) &&
+        value == UINT32_C(0x00000000))
+        checks[check_count++] = "bcr1_unlock_write";
+    else
+        passed = 0;
+
+    if (!vs_core_read(instance, UINT32_C(0xFFFFFFB4), 4U, &value))
+        checks[check_count++] = "unmodelled_long_refused";
+    else
+        passed = 0;
+    if (!vs_core_read(instance, UINT32_C(0xFFFFFEB2), 1U, &value))
+        checks[check_count++] = "reserved_byte_refused";
+    else
+        passed = 0;
+
+    (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
+    for (index = 0U; index < check_count; ++index) {
+        if (index != 0U) (void)putchar(',');
+        (void)printf("\"%s\"", checks[index]);
+    }
+    (void)printf("]}\n");
+
+    (void)vs_instance_destroy(&instance);
+    return passed && fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) return usage_error();
     if (argc == 2 && strcmp(argv[1], "--map-self-test") == 0) return map_self_test();
     if (argc == 2 && strcmp(argv[1], "--stage-self-test") == 0) return stage_self_test();
+    if (argc == 2 && strcmp(argv[1], "--on-chip-self-test") == 0) return onchip_self_test();
     return probe_main(argc - 1, argv + 1);
 }

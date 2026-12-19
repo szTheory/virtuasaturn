@@ -522,6 +522,7 @@ def control_positive(probe_path):
     require(isinstance(first_fault, dict), "self_test_first_fault")
     require(first_fault.get("stage") == "on_chip", "self_test_stage")
     require(first_fault.get("tick") == 1, "self_test_tick")
+    require(first_fault.get("address") == 0xFFFFFFB4, "self_test_address")
 
 
 def control_exception_entry(probe_path):

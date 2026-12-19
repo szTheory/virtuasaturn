@@ -501,7 +501,8 @@ def main():
                 require(audio_record["status"]=="pass","appkit_audio_evidence")
                 require(audio_record["invocation"]==invocation,"appkit_audio_invocation")
                 report["appkit_audio"]=appkit_audio_summary(audio_record,sha(audio_path))
-        files=["CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","src/core.c","src/scsp.c",
+        files=["CMakeLists.txt","cmake/VirtuaSaturnConfig.cmake.in","src/core.c","src/onchip.c",
+               "src/onchip.h","src/scsp.c",
                "src/scsp.h","src/vdp2.c","src/vdp2.h","src/sh2.c","src/sh2.h","src/sh2_decode.c","src/sh2_decode.h",
                "src/scu.c","src/scu.h","src/headless.c",
                "include/virtuasaturn/core.h","scripts/check.sh","scripts/check.py",

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Prove the twelve profile-6 interrupt anchors are each falsifiable.
 
-The white-box contract tests/scu_raster_contract.c textual-includes the five
+The white-box contract tests/scu_raster_contract.c textual-includes the seven
 production translation units, so the illegal-slot precedent of passing a
 mutant .c on the command line does not apply. This harness copies the contract,
-the five sources, their private headers and include/ into a scratch tree under
+the seven sources, their private headers and include/ into a scratch tree under
 the confined build path (never compiling the real src/*.c in place), applies
 exactly one literal replacement per mutant row, recompiles the copied contract
 under -Werror, and requires the owning CHECK assertion to fail. The unpatched
@@ -33,6 +33,7 @@ RUN_TIMEOUT = 30.0
 CONTRACT = "tests/scu_raster_contract.c"
 COPY_SOURCES = (
     "src/core.c",
+    "src/onchip.c",
     "src/vdp2.c",
     "src/scu.c",
     "src/sh2.c",
@@ -40,6 +41,7 @@ COPY_SOURCES = (
     "src/scsp.c",
 )
 COPY_HEADERS = (
+    "src/onchip.h",
     "src/vdp2.h",
     "src/scu.h",
     "src/sh2.h",

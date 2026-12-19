@@ -35,6 +35,7 @@ OUTPUT_LIMIT = 1024 * 1024
 CONTRACT = "tests/sprite_profile_contract.c"
 COPY_SOURCES = (
     "src/core.c",
+    "src/onchip.c",
     "src/scsp.c",
     "src/scu.c",
     "src/vdp2.c",
@@ -42,6 +43,7 @@ COPY_SOURCES = (
     "src/sh2_decode.c",
 )
 COPY_HEADERS = (
+    "src/onchip.h",
     "src/scsp.h",
     "src/scu.h",
     "src/sh2.h",

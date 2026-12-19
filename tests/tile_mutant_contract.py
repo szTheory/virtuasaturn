@@ -33,6 +33,7 @@ RUN_TIMEOUT = 30.0
 CONTRACT = "tests/tile_plane_contract.c"
 COPY_SOURCES = (
     "src/core.c",
+    "src/onchip.c",
     "src/scsp.c",
     "src/scu.c",
     "src/vdp2.c",
@@ -40,6 +41,7 @@ COPY_SOURCES = (
     "src/sh2_decode.c",
 )
 COPY_HEADERS = (
+    "src/onchip.h",
     "src/scsp.h",
     "src/scu.h",
     "src/sh2.h",

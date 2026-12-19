@@ -15,9 +15,11 @@ proves identity only; it does not prove rights or instruction correctness.
 
 Three authored programs exercise the probe:
 
-- `program.s` — the reset vector points at `0x00000100`; `MOV #-32,R0` then
-  `MOV.L @R0,R1` reads `0xFFFFFFE0`, outside the Phase 69 retail map, so the
-  first typed fault is `data_range` at the `on_chip` stage, tick 1.
+- `program.s` — the reset vector points at `0x00000100`; `MOV #-76,R0` then
+  `MOV.L @R0,R1` reads `0xFFFFFFB4`, an unmodelled high-half offset inside the
+  on-chip window, so the first typed fault is `data_range` at the `on_chip`
+  stage, tick 1. The trailing `SLEEP` lets a discovery run stall cleanly after
+  the refused read.
 - `stall-bios.s` — `NOP` then `SLEEP` waits for an interrupt that never
   arrives, so the bounded loop stops with `pending_device` `interrupt`.
 - `budget-bios.s` — `BRA -2` loops without faulting or sleeping; the

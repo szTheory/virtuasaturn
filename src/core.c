@@ -1,4 +1,5 @@
 #include "virtuasaturn/core.h"
+#include "onchip.h"
 #include "retail.h"
 #include "scsp.h"
 #include "scu.h"
@@ -115,6 +116,7 @@ struct vs_instance {
     uint8_t media_bytes[VS_MEDIA_SECTOR_BYTES * VS_MEDIA_REQUEST_SECTORS];
     vs_scsp scsp;
     vs_scu scu;
+    vs_onchip onchip;
     vs_vdp2 vdp2;
 };
 
@@ -1687,6 +1689,10 @@ vs_status vs_retail_reset(vs_instance *instance)
     status = vs_instance_reset(instance);
     if (status != VS_OK) return status;
 
+    /* Retail reset installs the manual's on-chip register values before the
+     * reset vector can access them. */
+    vs_onchip_reset(&instance->onchip);
+
     instance->cpus[0].pc = read_u32_be(instance->retail_bios);
     instance->cpus[0].registers[15] = read_u32_be(instance->retail_bios + 4U);
     instance->cpus[0].sr = UINT32_C(0x000000f0);
@@ -2662,6 +2668,12 @@ static int write_guest_data_ex(vs_instance *instance, uint32_t address, size_t s
     core_passive_write write;
 
     if (out_refusal_kind != NULL) *out_refusal_kind = VS_GUEST_FAULT_NONE;
+    if (is_retail_profile(instance->profile_id) && vs_onchip_in_window(address)) {
+        /* An on-chip refusal commits nothing and is recorded as DATA_RANGE by
+         * the guest range-fault path; never synthesize a store. */
+        return vs_onchip_write(&instance->onchip, address, size, value,
+                               instance->cpus[0].pc, instance->diagnostic_ticks);
+    }
     if (is_direct_load_profile(instance->profile_id)) {
         if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {
             uint32_t fault_address;
@@ -2830,6 +2842,16 @@ int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t
 {
     const uint8_t *source;
     uint8_t scsp_word[2];
+    if (is_retail_profile(instance->profile_id) && vs_onchip_in_window(address)) {
+        /* The on-chip seam returns a value so a refusal leaves the destination
+         * register unwritten; an unmodelled offset or wrong width is refused. */
+        uint32_t value;
+        if (!vs_onchip_read(&instance->onchip, address, width, &value,
+                            instance->cpus[0].pc, instance->diagnostic_ticks))
+            return 0;
+        *out_value = value;
+        return 1;
+    }
     if (is_tile_profile(instance->profile_id) && vs_vdp2_cram_in_window(address, width)) {
         /* CRAM returns a value so a refusal leaves the destination register
          * unwritten; width/alignment/mode faults are typed. */
