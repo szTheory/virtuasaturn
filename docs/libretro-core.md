@@ -157,10 +157,10 @@ malformed value falls back to profile 5 without failing the load. The shipped
 command demo, `dual-plane-demo.vsimg` is the profile-11 dual-plane demo and
 `vdp1-breadth-demo.vsimg` is the profile-12 palette-animation/call-return demo:
 the two planes scroll at independent rates and D-pad Left/Right changes the NBG1
-scroll, while the breadth demo's palette rotates on its own and D-pad
-Left/Right steps the palette phase. A content/profile mismatch that still
-executes (for example the command
-demo loaded as profile 6) surfaces as the one-shot guest-fault message and stops
+scroll, while the breadth demo's palette rotates on its own, D-pad Right advances
+the phase faster and D-pad Left cancels the autonomous advance. A
+content/profile mismatch that still executes (for example the command demo
+loaded as profile 6) surfaces as the one-shot guest-fault message and stops
 cleanly rather than crashing.
 
 ## Content and video
