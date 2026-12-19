@@ -897,9 +897,6 @@ if(BUILD_TESTING)
     # The profile-11 dual-plane branch reads the original NBG1 guest's
     # program.bin, so the contract carries the fixture dependency too.
     add_dependencies(frame_artifact_contract original_nbg1_game_fixture)
-    # The profile-12 breadth branch reads the original-vdp1-breadth guest's
-    # program.bin, so the contract executable carries that fixture dependency.
-    add_dependencies(frame_artifact_contract original_vdp1_breadth_fixture)
 
     # Phase 30 registered tests (Plan 30-02): the public-API tile contract through
     # the bounded Python runner and the independent oracle self-check. Both are
