@@ -98,7 +98,8 @@ The profile-5 audio `demo.vsimg` moves with **Left**/**Right**, collects with
 the button RetroArch labels **A**, and restarts with **Start**. The profile-9
 `command-demo.vsimg`, profile-11 `dual-plane-demo.vsimg` and profile-12
 `vdp1-breadth-demo.vsimg` respond only to **Left**/**Right**; the breadth demo's
-palette rotates on its own while Left/Right step the palette phase.
+palette rotates on its own; Right advances the phase faster and Left cancels the
+autonomous advance, so holding it holds the current phase.
 
 Saturn **A** is libretro button id 0, which the RetroPad calls **B**. The core
 publishes input descriptors that relabel it, so RetroArch's own UI shows **A**
