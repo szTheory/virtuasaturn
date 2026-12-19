@@ -400,7 +400,7 @@ vs_retail_stage vs_retail_stage_for_fault(uint32_t address, uint32_t address_val
     }
     if (!address_valid) return VS_RETAIL_STAGE_UNMODELED;
 
-    if (address >= UINT32_C(0xFFFFFE00) && address <= UINT32_C(0xFFFFFFFF))
+    if (address >= UINT32_C(0xFFFFFE00))
         return VS_RETAIL_STAGE_ON_CHIP;
     if (address >= UINT32_C(0x20100000) && address <= UINT32_C(0x2010007F))
         return VS_RETAIL_STAGE_SMPC;
