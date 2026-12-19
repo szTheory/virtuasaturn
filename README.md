@@ -180,21 +180,23 @@ local build. They do not qualify hardware timing, SCU MMIO, SMPC protocol,
 interrupt resume, rendering, raw A/V, boot or retail compatibility. The
 original fixture has local execution authority.
 
-## Libretro core v0.2.0
+## Libretro core v0.3.0
 
-The v0.2.0 public preview is a Linux x86_64 libretro core for RetroArch (the
-Steam Deck route), released as `virtuasaturn-v0.2.0-linux-x86_64.tar.gz` with
+The v0.3.0 public preview is a Linux x86_64 libretro core for RetroArch (the
+Steam Deck route), released as `virtuasaturn-v0.3.0-linux-x86_64.tar.gz` with
 the `.so`, `.info`, `LICENSE`, `NOTICE`, the MIT `libretro.h` license, the
-authored `demo.vsimg`, `command-demo.vsimg` and `dual-plane-demo.vsimg`, an
-`INSTALL.md`, the
+authored `demo.vsimg`, `command-demo.vsimg`, `dual-plane-demo.vsimg` and
+`vdp1-breadth-demo.vsimg`, an `INSTALL.md`, the
 `docs/es-de-route.md` acceptance route and `SHA256SUMS`. The core selects
-profiles 5-9 and 11 with the `virtuasaturn_profile` option (default 5): `demo.vsimg`
-is the profile-5 audio demo, `command-demo.vsimg` is the profile-9 command demo
-and `dual-plane-demo.vsimg` is the profile-11 dual-plane demo. Install and launch
+profiles 5-9, 11 and 12 with the `virtuasaturn_profile` option (default 5):
+`demo.vsimg` is the profile-5 audio demo, `command-demo.vsimg` is the profile-9
+command demo, `dual-plane-demo.vsimg` is the profile-11 dual-plane demo and
+`vdp1-breadth-demo.vsimg` is the profile-12 palette-animation/call-return demo.
+Install and launch
 instructions for native Linux, Flatpak and ES-DE are
 in [INSTALL.md](INSTALL.md); the short Steam Deck acceptance route for the
-profile-11 dual-plane demo is [docs/es-de-route.md](docs/es-de-route.md); release notes are
-in [docs/release-notes-v0.2.0.md](docs/release-notes-v0.2.0.md). The tarball digest
+profile-12 vdp1-breadth demo is [docs/es-de-route.md](docs/es-de-route.md); release notes are
+in [docs/release-notes-v0.3.0.md](docs/release-notes-v0.3.0.md). The tarball digest
 is published with the release itself — in the attached `.sha256` asset and in
 the generated release notes, which fill in the tracked template's digest
 placeholder at build time.
@@ -203,21 +205,21 @@ The preview states every known limit:
 
 - No retail Saturn disc, BIOS, firmware or boot ROM
 - No commercial-game compatibility
-- Profiles 5-9 and 11 selectable, default 5
+- Profiles 5-9, 11 and 12 selectable, default 5
 - Synthetic model time, not Saturn hardware timing
 - No save states, rewind, run-ahead or netplay
 - No cheats or memory search
 - One digital pad
 - NTSC only
-- Model-derived 526 * fps audio rate, silent for profiles 6-11
+- Model-derived 526 * fps audio rate, silent for profiles 6-12
 - Real-time performance is unmeasured
 - Experimental
 
 The audio rate is the model-derived `526 * fps`, not 44.1 kHz, and only profile
-5 submits audio; profiles 6-11 submit zero frames. The reference WAV's 44.1 kHz
+5 submits audio; profiles 6-12 submit zero frames. The reference WAV's 44.1 kHz
 header is a playback label over the synthetic cadence. The bundled demos are
-the authored `demo.vsimg`, `command-demo.vsimg` and `dual-plane-demo.vsimg`,
-not retail games.
+the authored `demo.vsimg`, `command-demo.vsimg`, `dual-plane-demo.vsimg` and
+`vdp1-breadth-demo.vsimg`, not retail games.
 
 ## License
 

@@ -1,15 +1,15 @@
-# Install VirtuaSaturn v0.2.0
+# Install VirtuaSaturn v0.3.0
 
-VirtuaSaturn v0.2.0 is a Linux x86_64 libretro core for RetroArch. It runs
+VirtuaSaturn v0.3.0 is a Linux x86_64 libretro core for RetroArch. It runs
 authored direct-load demos selected with the `virtuasaturn_profile` core option
-(profiles 5-9 and 11, default profile 5); it does not load retail Saturn discs, BIOS,
+(profiles 5-9, 11 and 12, default profile 5); it does not load retail Saturn discs, BIOS,
 firmware or commercial games. This file ships inside
-`virtuasaturn-v0.2.0-linux-x86_64.tar.gz` and lists the manual install and launch
+`virtuasaturn-v0.3.0-linux-x86_64.tar.gz` and lists the manual install and launch
 steps for native Linux, Flatpak (Steam Deck) and ES-DE.
 
 ## Tarball contents
 
-The tarball carries eleven members:
+The tarball carries twelve members:
 
 - `virtuasaturn_libretro.so` — the core
 - `virtuasaturn_libretro.info` — the RetroArch metadata file
@@ -19,8 +19,9 @@ The tarball carries eleven members:
 - `demo.vsimg` — the bundled profile-5 audio demo image
 - `command-demo.vsimg` — the bundled profile-9 command demo image
 - `dual-plane-demo.vsimg` — the bundled profile-11 dual-plane demo image
+- `vdp1-breadth-demo.vsimg` — the bundled profile-12 palette-animation/call-return demo image
 - `INSTALL.md` — this file
-- `docs/es-de-route.md` — the short Steam Deck acceptance route for the profile-11 dual-plane demo
+- `docs/es-de-route.md` — the short Steam Deck acceptance route for the profile-12 vdp1-breadth demo
 - `SHA256SUMS` — SHA-256 digests of every other member
 
 ## Verify the download
@@ -30,7 +31,7 @@ against the published `.sha256`:
 
 ```sh
 sha256sum -c SHA256SUMS
-sha256sum -c virtuasaturn-v0.2.0-linux-x86_64.tar.gz.sha256
+sha256sum -c virtuasaturn-v0.3.0-linux-x86_64.tar.gz.sha256
 ```
 
 The inner `SHA256SUMS` covers every tarball member except `SHA256SUMS` itself;
@@ -95,8 +96,9 @@ your own core path and the `demo.vsimg` that shipped in the tarball.
 
 The profile-5 audio `demo.vsimg` moves with **Left**/**Right**, collects with
 the button RetroArch labels **A**, and restarts with **Start**. The profile-9
-`command-demo.vsimg` and profile-11 `dual-plane-demo.vsimg` respond only to
-**Left**/**Right**.
+`command-demo.vsimg`, profile-11 `dual-plane-demo.vsimg` and profile-12
+`vdp1-breadth-demo.vsimg` respond only to **Left**/**Right**; the breadth demo's
+palette rotates on its own while Left/Right step the palette phase.
 
 Saturn **A** is libretro button id 0, which the RetroPad calls **B**. The core
 publishes input descriptors that relabel it, so RetroArch's own UI shows **A**
@@ -127,7 +129,7 @@ definition. Add a custom entry at
 
 ES-DE already searches the Flatpak Cores directory, so the `.vsimg` files in
 `%ROMPATH%/virtuasaturn` launch through RetroArch with the VirtuaSaturn core.
-For the scripted profile-11 dual-plane Deck acceptance pass, follow
+For the scripted profile-12 vdp1-breadth Deck acceptance pass, follow
 [docs/es-de-route.md](docs/es-de-route.md).
 
 ## Honest limits
@@ -136,21 +138,21 @@ This release states every known limit. Read these before installing.
 
 - No retail Saturn disc, BIOS, firmware or boot ROM
 - No commercial-game compatibility
-- Profiles 5-9 and 11 selectable, default 5
+- Profiles 5-9, 11 and 12 selectable, default 5
 - Synthetic model time, not Saturn hardware timing
 - No save states, rewind, run-ahead or netplay
 - No cheats or memory search
 - One digital pad
 - NTSC only
-- Model-derived 526 * fps audio rate, silent for profiles 6-11
+- Model-derived 526 * fps audio rate, silent for profiles 6-12
 - Real-time performance is unmeasured
 - Experimental
 
 The audio rate is the model-derived `526 * fps` (about 31,470.58 Hz at 59.83
-fps), not 44.1 kHz, and only profile 5 submits audio: profiles 6-11 submit zero
+fps), not 44.1 kHz, and only profile 5 submits audio: profiles 6-12 submit zero
 audio frames. The committed reference WAV's 44.1 kHz header is a playback label
 over the synthetic cadence, not a resample target; no in-core resampler ships
-in v0.2.0.
+in v0.3.0.
 
 ## Reproducibility caveat
 
