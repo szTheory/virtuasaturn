@@ -343,8 +343,9 @@ static int onchip_read_modelled(vs_onchip *s, uint32_t address, size_t size,
             *value = (uint32_t)*bsc.reg;
             return 1;
         }
-        if (size == 2U && address >= 2U &&
-            onchip_bsc_lookup(s, address - 2U, &bsc)) {
+        /* The low-half branch above proves address >= VS_ONCHIP_LOW_HALF_END,
+         * so address - 2U cannot underflow. */
+        if (size == 2U && onchip_bsc_lookup(s, address - 2U, &bsc)) {
             /* The +2 word read is the read-only half of the BSC register. */
             *value = (uint32_t)*bsc.reg;
             return 1;
@@ -629,7 +630,9 @@ static int onchip_offset_is_modelled(vs_onchip *s, uint32_t address)
         }
     }
     if (onchip_bsc_lookup(s, address, &bsc)) return 1;
-    if (address >= 2U && onchip_bsc_lookup(s, address - 2U, &bsc)) return 1;
+    /* The low-half branch above proves address >= VS_ONCHIP_LOW_HALF_END, so
+     * address - 2U cannot underflow. */
+    if (onchip_bsc_lookup(s, address - 2U, &bsc)) return 1;
     switch (address - VS_ONCHIP_WINDOW_BASE) {
     case VS_ONCHIP_VCRDIV_OFFSET:
     case VS_ONCHIP_SAR0_OFFSET:
