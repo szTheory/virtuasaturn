@@ -69,12 +69,8 @@ def is_integer(value):
 
 
 def read_descriptor(path):
-    try:
-        return bounded_read(Path(path), DESCRIPTOR_LIMIT)
-    except ValueError:
-        refuse("descriptor_limit")
-    except OSError:
-        refuse("descriptor_unreadable")
+    return read_regular_bounded(path, DESCRIPTOR_LIMIT,
+                                "descriptor_limit", "descriptor_unreadable")
 
 
 def parse_descriptor(raw):
@@ -115,6 +111,32 @@ def open_regular(path):
     if hasattr(os, "O_NONBLOCK"):
         flags |= os.O_NONBLOCK
     return os.open(str(path), flags)
+
+
+def read_regular_bounded(path, limit, limit_code, not_regular_code):
+    """Read at most `limit` bytes from a regular file; refuse a FIFO/device.
+
+    O_NONBLOCK keeps opening a FIFO from waiting for a writer, and the fstat
+    type check refuses it before any read, matching the C probe's contract.
+    """
+    try:
+        descriptor = open_regular(path)
+    except OSError:
+        refuse(not_regular_code)
+    try:
+        info = os.fstat(descriptor)
+        require(stat.S_ISREG(info.st_mode), not_regular_code)
+        require(info.st_size <= limit, limit_code)
+        data = bytearray()
+        while len(data) <= limit:
+            chunk = os.read(descriptor, limit + 1 - len(data))
+            if not chunk:
+                break
+            data.extend(chunk)
+        require(len(data) <= limit, limit_code)
+        return bytes(data)
+    finally:
+        os.close(descriptor)
 
 
 def digest_regular_file(path, not_regular_code, expected_size=None,
@@ -159,12 +181,8 @@ def digest_regular_file(path, not_regular_code, expected_size=None,
 
 
 def read_cue(path):
-    try:
-        raw = bounded_read(Path(path), DESCRIPTOR_LIMIT)
-    except ValueError:
-        refuse("cue_limit")
-    except OSError:
-        refuse("cue_unreadable")
+    raw = read_regular_bounded(path, DESCRIPTOR_LIMIT,
+                               "cue_limit", "cue_unreadable")
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
