@@ -73,11 +73,69 @@ def read_descriptor(path):
                                 "descriptor_limit", "descriptor_unreadable")
 
 
+def normalize_descriptor(descriptor):
+    """Normalise the owner and driver descriptor shapes to one canonical dict.
+
+    The owner shape nests `probe`, `firmware` and `media`; the driver shape
+    carries the same facts at the top level. Both become the canonical dict
+    `parse_descriptor` already validates, so `gate()` and the digest
+    comparisons stay single-sourced. The owner shape may omit `schema_version`
+    (defaulting to 1) and must supply `media.bin_sha256`; a missing digest is
+    refused as `descriptor_disc_bin_sha256` by the canonical check below.
+    """
+    require(isinstance(descriptor, dict), "descriptor_object")
+    if not any(key in descriptor for key in ("probe", "firmware", "media")):
+        return descriptor
+    probe = descriptor.get("probe")
+    probe = probe if isinstance(probe, dict) else {}
+    firmware = descriptor.get("firmware")
+    firmware = firmware if isinstance(firmware, dict) else {}
+    media = descriptor.get("media")
+    media = media if isinstance(media, dict) else {}
+
+    def pick(name):
+        if name in descriptor:
+            return descriptor[name]
+        return probe.get(name)
+
+    if isinstance(descriptor.get("bios"), dict):
+        bios = descriptor["bios"]
+    else:
+        bios = {"sha256": firmware.get("sha256"), "size": firmware.get("bytes")}
+
+    if isinstance(descriptor.get("disc"), dict):
+        disc = descriptor["disc"]
+    else:
+        tracks = media.get("track_count")
+        if tracks is None:
+            raw_tracks = media.get("tracks")
+            if isinstance(raw_tracks, list):
+                tracks = len(raw_tracks)
+            elif is_integer(raw_tracks):
+                tracks = raw_tracks
+        disc = {
+            "bin_sha256": media.get("bin_sha256"),
+            "sector_bytes": media.get("sector_size"),
+        }
+        if tracks is not None:
+            disc["tracks"] = tracks
+
+    return {
+        "schema_version": descriptor.get("schema_version", 1),
+        "max_frames": pick("max_frames"),
+        "start": pick("start"),
+        "stop_on_first_fault": pick("stop_on_first_fault"),
+        "bios": bios,
+        "disc": disc,
+    }
+
+
 def parse_descriptor(raw):
     try:
         descriptor = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         refuse("descriptor_json")
+    descriptor = normalize_descriptor(descriptor)
     require(isinstance(descriptor, dict), "descriptor_object")
     require(is_integer(descriptor.get("schema_version")) and
             descriptor["schema_version"] == 1, "descriptor_schema_version")
@@ -420,8 +478,13 @@ def build_exception_image(opcode):
 
 
 def write_fixture(root, max_frames=1, bios_sha256=None, bin_sha256=None,
-                  index_lba=0, include_max_frames=True, bios_image=None):
-    """Write the authored synthetic BIOS, a 2352-byte bin, a cue and a descriptor."""
+                  index_lba=0, include_max_frames=True, bios_image=None,
+                  shape="driver", include_bin_sha256=True):
+    """Write the authored synthetic BIOS, a 2352-byte bin, a cue and a descriptor.
+
+    `shape` selects the descriptor form: the driver shape (top-level keys) or
+    the owner shape (`probe`, `firmware`, `media`, no `schema_version`).
+    """
     root = Path(root)
     if bios_image is None:
         encoder = load_encoder()
@@ -444,24 +507,53 @@ def write_fixture(root, max_frames=1, bios_sha256=None, bin_sha256=None,
         "    INDEX 01 %02d:%02d:%02d\n" % (minutes, seconds, frames),
         encoding="utf-8")
 
-    descriptor = {
-        "schema_version": 1,
-        "max_frames": max_frames,
-        "start": "reset",
-        "stop_on_first_fault": True,
-        "bios": {"sha256": hashlib.sha256(bios).hexdigest(), "size": len(bios)},
-        "disc": {
-            "bin_sha256": hashlib.sha256(disc).hexdigest(),
-            "sector_bytes": SECTOR_BYTES,
-            "tracks": 1,
-        },
-    }
-    if not include_max_frames:
-        del descriptor["max_frames"]
-    if bios_sha256 is not None:
-        descriptor["bios"]["sha256"] = bios_sha256
-    if bin_sha256 is not None:
-        descriptor["disc"]["bin_sha256"] = bin_sha256
+    if shape == "owner":
+        descriptor = {
+            "probe": {
+                "max_frames": max_frames,
+                "start": "reset",
+                "stop_on_first_fault": True,
+            },
+            "firmware": {
+                "name": "authored-synthetic-bios",
+                "bytes": len(bios),
+                "sha256": hashlib.sha256(bios).hexdigest(),
+            },
+            "media": {
+                "bin": "disc.bin",
+                "bin_bytes": len(disc),
+                "sector_size": SECTOR_BYTES,
+                "track_count": 1,
+                "bin_sha256": hashlib.sha256(disc).hexdigest(),
+            },
+        }
+        if not include_max_frames:
+            del descriptor["probe"]["max_frames"]
+        if bios_sha256 is not None:
+            descriptor["firmware"]["sha256"] = bios_sha256
+        if not include_bin_sha256:
+            del descriptor["media"]["bin_sha256"]
+        elif bin_sha256 is not None:
+            descriptor["media"]["bin_sha256"] = bin_sha256
+    else:
+        descriptor = {
+            "schema_version": 1,
+            "max_frames": max_frames,
+            "start": "reset",
+            "stop_on_first_fault": True,
+            "bios": {"sha256": hashlib.sha256(bios).hexdigest(), "size": len(bios)},
+            "disc": {
+                "bin_sha256": hashlib.sha256(disc).hexdigest(),
+                "sector_bytes": SECTOR_BYTES,
+                "tracks": 1,
+            },
+        }
+        if not include_max_frames:
+            del descriptor["max_frames"]
+        if bios_sha256 is not None:
+            descriptor["bios"]["sha256"] = bios_sha256
+        if bin_sha256 is not None:
+            descriptor["disc"]["bin_sha256"] = bin_sha256
     descriptor_path = root / "probe.json"
     descriptor_path.write_text(json.dumps(descriptor, indent=2, sort_keys=True) + "\n",
                                encoding="utf-8")
@@ -556,6 +648,61 @@ def control_bios_digest():
         saved = use_environment(bios_path, cue_path)
         try:
             expect_refusal("digest_mismatch bios", run_probe, SENTINEL_PROBE,
+                           descriptor_path, emit_summary=False)
+        finally:
+            restore_environment(saved)
+
+
+def control_owner_shape(probe_path):
+    # The owner shape (probe/firmware/media, no schema_version) parses through
+    # the same canonical dict and reaches the same first fault.
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        bios_path, _, cue_path, descriptor_path = write_fixture(temp, shape="owner")
+        saved = use_environment(bios_path, cue_path)
+        try:
+            record = run_probe(probe_path, descriptor_path, emit_summary=False)
+        finally:
+            restore_environment(saved)
+    require(record["outcome"] == "first_fault", "self_test_owner_outcome")
+    first_fault = record.get("first_fault")
+    require(isinstance(first_fault, dict), "self_test_owner_first_fault")
+    require(first_fault.get("stage") == "on_chip", "self_test_owner_stage")
+    require(first_fault.get("address") == 0xFFFFFFB4, "self_test_owner_address")
+
+
+def control_owner_missing_bin_digest():
+    # The owner shape must supply media.bin_sha256; the canonical check refuses
+    # before the gate or any probe launch.
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        bios_path, _, cue_path, descriptor_path = write_fixture(
+            temp, shape="owner", include_bin_sha256=False)
+        saved = use_environment(bios_path, cue_path)
+        try:
+            expect_refusal("descriptor_disc_bin_sha256", run_probe, SENTINEL_PROBE,
+                           descriptor_path, emit_summary=False)
+        finally:
+            restore_environment(saved)
+
+
+def control_owner_wrong_bin_digest():
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        bios_path, _, cue_path, descriptor_path = write_fixture(
+            temp, shape="owner", bin_sha256="0" * 64)
+        saved = use_environment(bios_path, cue_path)
+        try:
+            expect_refusal("digest_mismatch disc", run_probe, SENTINEL_PROBE,
+                           descriptor_path, emit_summary=False)
+        finally:
+            restore_environment(saved)
+
+
+def control_owner_missing_max_frames():
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        bios_path, _, cue_path, descriptor_path = write_fixture(
+            temp, shape="owner", include_max_frames=False)
+        saved = use_environment(bios_path, cue_path)
+        try:
+            expect_refusal("descriptor_max_frames", run_probe, SENTINEL_PROBE,
                            descriptor_path, emit_summary=False)
         finally:
             restore_environment(saved)
@@ -748,6 +895,10 @@ def self_test(probe_path):
         lambda: control_positive(probe_path),
         lambda: control_exception_entry(probe_path),
         control_bios_digest,
+        lambda: control_owner_shape(probe_path),
+        control_owner_missing_bin_digest,
+        control_owner_wrong_bin_digest,
+        control_owner_missing_max_frames,
         control_disc_digest,
         control_missing_max_frames,
         control_max_frames_bounds,

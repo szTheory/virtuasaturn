@@ -78,16 +78,37 @@ offset, so a discovery record can never be mistaken for a faithful run.
 
 ## Descriptor keys
 
-The owner descriptor is JSON and is read with a 1 MiB bound. Required keys:
+The descriptor is JSON and is read with a 1 MiB bound. Two shapes are accepted
+and normalised to the same canonical dict before the digest gate, so there is
+one parser and one gate:
 
-- `schema_version`: `1`
-- `max_frames`: integer `1..4096`
-- `start`: `"reset"`
-- `stop_on_first_fault`: `true`
-- `bios.sha256`: 64 lowercase hex characters
-- `bios.size`: `524288`
-- `disc.bin_sha256`: 64 lowercase hex characters
-- `disc.sector_bytes`: `2352`
+- **Driver shape** — the top-level form used by the synthetic self-test:
+  - `schema_version`: `1`
+  - `max_frames`: integer `1..4096`
+  - `start`: `"reset"`
+  - `stop_on_first_fault`: `true`
+  - `bios.sha256`: 64 lowercase hex characters
+  - `bios.size`: `524288`
+  - `disc.bin_sha256`: 64 lowercase hex characters
+  - `disc.sector_bytes`: `2352`
+
+- **Owner shape** — the owner's private descriptor, accepted without a derived
+  copy:
+  - `probe.max_frames`, `probe.start`, `probe.stop_on_first_fault`
+  - `firmware.sha256`, `firmware.bytes`
+  - `media.bin_sha256`, `media.sector_size`, and `media.track_count` (or
+    `media.tracks` as an integer or a list whose length is the track count)
+
+The owner shape may omit `schema_version`; it defaults to `1`. It **must**
+supply `media.bin_sha256`, the digest of the cue's bin. A missing value is a
+typed `descriptor_disc_bin_sha256` refusal and a wrong value is
+`digest_mismatch disc`; neither launches the probe. The private edit is one
+line inside the owner descriptor's `media` object:
+
+    "bin_sha256": "<sha256 of the cue's bin>"
+
+This gates the bin the probe reads, not the source CHD. The BIOS and disc digest
+gates are unchanged for both shapes.
 
 Optional keys: `disc.tracks` (must equal the parsed cue track count) and
 `never_record` (accepted; the probe record already carries no raw bytes). Unknown
