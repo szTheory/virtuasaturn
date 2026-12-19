@@ -897,6 +897,9 @@ if(BUILD_TESTING)
     # The profile-11 dual-plane branch reads the original NBG1 guest's
     # program.bin, so the contract carries the fixture dependency too.
     add_dependencies(frame_artifact_contract original_nbg1_game_fixture)
+    # The profile-12 breadth branch reads the original-vdp1-breadth guest's
+    # program.bin, so the contract executable carries that fixture dependency.
+    add_dependencies(frame_artifact_contract original_vdp1_breadth_fixture)
 
     # Phase 30 registered tests (Plan 30-02): the public-API tile contract through
     # the bounded Python runner and the independent oracle self-check. Both are
@@ -997,6 +1000,32 @@ if(BUILD_TESTING)
         "${ORIGINAL_COMMAND_GAME_FIXTURE_DIR}/build-evidence.json")
     add_dependencies(original_command_game_fixture original_command_game_contract)
     add_dependencies(virtuasaturn-headless original_command_game_fixture)
+
+    # Phase 66 original profile-12 VDP1 breadth guest. The builder assembles the
+    # guest twice and publishes build-evidence.json; there is no contract binary
+    # and no new CTest. The existing headless_frame_artifact test observes the
+    # first published frame through the CLI and inverts the PPM against the
+    # independent oracle's call_return digest. No committed binary.
+    set(ORIGINAL_VDP1_BREADTH_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/original-vdp1-breadth")
+    add_custom_command(
+        OUTPUT "${ORIGINAL_VDP1_BREADTH_FIXTURE_DIR}/program.bin"
+               "${ORIGINAL_VDP1_BREADTH_FIXTURE_DIR}/build-evidence.json"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"
+            --output-dir "${ORIGINAL_VDP1_BREADTH_FIXTURE_DIR}" --verify-original-vdp1-breadth
+            --host-cc ${CMAKE_C_COMPILER}
+        DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/sh2_admission.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-vdp1-breadth/program.s"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-vdp1-breadth/manifest.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-vdp1-breadth/expected.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sh2-tracer/workram-h.ld"
+            ${SH2_TRACER_TOOL_DEPENDENCIES}
+        VERBATIM)
+    add_custom_target(original_vdp1_breadth_fixture DEPENDS
+        "${ORIGINAL_VDP1_BREADTH_FIXTURE_DIR}/program.bin"
+        "${ORIGINAL_VDP1_BREADTH_FIXTURE_DIR}/build-evidence.json")
+    add_dependencies(virtuasaturn-headless original_vdp1_breadth_fixture)
 
     add_test(NAME original_command_game_contract COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/original_command_game_runner.py"
