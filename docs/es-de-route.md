@@ -72,9 +72,10 @@ message prints, so the failure is visible rather than silent.
 - **Xbox controller D-pad Left** (or the Deck's built-in D-pad): a diagnostic
   input; holding it holds the current phase (the autonomous +1 cancels the -1).
 
-If the phase does not move, check RetroArch **Settings -> Input -> Port 1**
-binds and the controller autoconfig before recording a failure. A profile-12
-demo that never sees input is a setup problem, not a failed demo.
+If the palette does not respond to D-pad Right, check RetroArch **Settings ->
+Input -> Port 1** binds and the controller autoconfig before recording a
+failure. A profile-12 demo whose palette never rotates is a demo failure, not
+an input setup problem.
 
 Silence is a pass, not a failure: profile 12 is a silent profile by design.
 
