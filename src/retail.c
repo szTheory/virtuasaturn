@@ -730,10 +730,8 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
     record->reset_sp = state.registers[15];
     record->ticks_per_frame = VS_RETAIL_TICKS_PER_FRAME;
 
-    if (max_frames > UINT64_MAX / VS_RETAIL_TICKS_PER_FRAME) {
-        (void)fprintf(stderr, "virtuasaturn-probe: frame budget overflows the tick counter\n");
-        goto done;
-    }
+    /* probe_main caps max_frames at VS_RETAIL_MAX_FRAMES (4096), so this
+     * product cannot overflow uint64_t; no runtime guard is needed. */
     budget = max_frames * VS_RETAIL_TICKS_PER_FRAME;
     frame_hashes = calloc((size_t)max_frames, sizeof *frame_hashes);
     hash_input = malloc(PROBE_HASH_INPUT_BYTES);
