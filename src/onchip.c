@@ -1,10 +1,10 @@
 #include "onchip.h"
 
 /* Reset values are source facts from the Hitachi SH7095 manual: Table 7.2
- * (BSC), Table 8.1 (CCR), Table 14.1 (SBYCR) and Appendix B. SBYCR §14.2.1
- * prints 0x00 while Table 14.1 prints 0x60; the table value is used and the
- * conflict is recorded rather than silently resolved. Plan 02 fills the FRT,
- * INTC and DMAC state; Plan 03 owns the discovery count. */
+ * (BSC), Table 8.1 (CCR), Table 11.2 (FRT) and Table 14.2 (SBYCR). SBYCR
+ * §14.2.1 prints 0x00 while Table 14.2 prints 0x60; the table value is used and
+ * the conflict is recorded rather than silently resolved. The INTC and DMAC
+ * state is reserved for Task 2 and stays zero until it models the block. */
 void vs_onchip_reset(vs_onchip *s)
 {
     if (s == NULL) return;
@@ -18,21 +18,21 @@ void vs_onchip_reset(vs_onchip *s)
     s->sbycr = UINT8_C(0x60);
     s->ccr = UINT8_C(0x00);
 
-    s->frt_tier = UINT8_C(0x00);
+    s->frt_tier = UINT8_C(0x01);   /* bit 0 is reserved and reads 1 */
     s->frt_ftcsr = UINT8_C(0x00);
     s->frt_tcr = UINT8_C(0x00);
-    s->frt_tocr = UINT8_C(0x00);
+    s->frt_tocr = UINT8_C(0xE0);   /* bits 7-5 reserved and read 1 */
     s->frt_frc = UINT16_C(0x0000);
-    s->frt_ocra = UINT16_C(0x0000);
-    s->frt_ocrb = UINT16_C(0x0000);
-    s->frt_ficr = UINT16_C(0x0000);
+    s->frt_ocra = UINT16_C(0xFFFF);
+    s->frt_ocrb = UINT16_C(0xFFFF);
+    s->frt_ficr = UINT16_C(0x0000); /* input capture register ICR, read-only */
     s->intc_ipra = UINT16_C(0x0000);
     s->intc_iprb = UINT16_C(0x0000);
     s->intc_vcra = UINT16_C(0x0000);
     s->intc_vcrb = UINT16_C(0x0000);
     s->intc_vcrc = UINT16_C(0x0000);
     s->intc_vcrd = UINT16_C(0x0000);
-    s->intc_icr = UINT16_C(0x0000);
+    s->intc_icr = UINT16_C(0x0000); /* modelled by Task 2 */
     s->intc_vcrwdt = UINT16_C(0x0000);
     s->intc_vcrdiv = UINT32_C(0);
     s->intc_vcr_dma0 = UINT32_C(0);
@@ -59,9 +59,70 @@ int vs_onchip_in_window(uint32_t address)
  * high half admits word and longword accesses only. A wrong width is a typed
  * refusal with no partial commit. An unmodelled offset is refused rather than
  * returning a synthesized zero. */
+
+/* BSC registers share one access rule (Table 7.2): 32-bit read at the base,
+ * 16-bit read at base + 2, and a 32-bit write accepted only with the 0xA55A
+ * top word. The mask holds the manual's R/W bits; reserved bits read 0. */
+typedef struct {
+    uint16_t *reg;
+    uint16_t mask;
+} onchip_bsc_register;
+
+static int onchip_bsc_lookup(vs_onchip *s, uint32_t address, onchip_bsc_register *out)
+{
+    switch (address) {
+    case VS_ONCHIP_WINDOW_BASE + VS_ONCHIP_BCR1_OFFSET:
+        out->reg = &s->bcr1;
+        out->mask = UINT16_C(0x1FF7); /* MASTER (15) and bits 14/13/3 read 0 */
+        return 1;
+    case VS_ONCHIP_WINDOW_BASE + VS_ONCHIP_BCR2_OFFSET:
+        out->reg = &s->bcr2;
+        out->mask = UINT16_C(0x00FC); /* bits 15-8 and 1-0 reserved */
+        return 1;
+    case VS_ONCHIP_WINDOW_BASE + VS_ONCHIP_WCR_OFFSET:
+        out->reg = &s->wcr;
+        out->mask = UINT16_C(0xFFFF);
+        return 1;
+    case VS_ONCHIP_WINDOW_BASE + VS_ONCHIP_MCR_OFFSET:
+        out->reg = &s->mcr;
+        out->mask = UINT16_C(0xFEFC); /* bits 8 and 1-0 reserved */
+        return 1;
+    case VS_ONCHIP_WINDOW_BASE + VS_ONCHIP_RTCSR_OFFSET:
+        out->reg = &s->rtcsr;
+        out->mask = UINT16_C(0x00F8); /* bits 15-8 and 2-0 reserved */
+        return 1;
+    case VS_ONCHIP_WINDOW_BASE + VS_ONCHIP_RTCNT_OFFSET:
+        out->reg = &s->rtcnt;
+        out->mask = UINT16_C(0x00FF); /* bits 15-8 reserved */
+        return 1;
+    case VS_ONCHIP_WINDOW_BASE + VS_ONCHIP_RTCOR_OFFSET:
+        out->reg = &s->rtcor;
+        out->mask = UINT16_C(0x00FF); /* bits 15-8 reserved */
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/* TOCR.OCRS (bit 4) selects which of the two output compare registers shares
+ * the 0xFFFFFE14 address (Table 11.2 note 2, §11.2.7). */
+static uint16_t onchip_ocr(const vs_onchip *s)
+{
+    return (s->frt_tocr & UINT8_C(0x10)) != 0U ? s->frt_ocrb : s->frt_ocra;
+}
+
+static void onchip_ocr_write(vs_onchip *s, uint16_t value)
+{
+    if ((s->frt_tocr & UINT8_C(0x10)) != 0U)
+        s->frt_ocrb = value;
+    else
+        s->frt_ocra = value;
+}
+
 int vs_onchip_read(vs_onchip *s, uint32_t address, size_t size, uint32_t *value,
                    uint32_t pc, uint64_t tick)
 {
+    uint32_t offset;
     (void)pc;
     (void)tick;
     if (s == NULL || value == NULL) return 0;
@@ -69,31 +130,87 @@ int vs_onchip_read(vs_onchip *s, uint32_t address, size_t size, uint32_t *value,
 
     if (address < VS_ONCHIP_LOW_HALF_END) {
         if (size != 1U && size != 2U) return 0;
-        if (address == VS_ONCHIP_WINDOW_BASE + VS_ONCHIP_CCR_OFFSET && size == 1U) {
+        offset = address - VS_ONCHIP_WINDOW_BASE;
+        switch (offset) {
+        case VS_ONCHIP_CCR_OFFSET:
+            if (size != 1U) return 0;
             /* CP (bit 5) is always read as 0. */
             *value = (uint32_t)(s->ccr & UINT8_C(0xDF));
             return 1;
+        case VS_ONCHIP_SBYCR_OFFSET:
+            if (size != 1U) return 0;
+            *value = (uint32_t)s->sbycr;
+            return 1;
+        case VS_ONCHIP_TIER_OFFSET:
+            if (size != 1U) return 0;
+            *value = (uint32_t)s->frt_tier;
+            return 1;
+        case VS_ONCHIP_FTCSR_OFFSET:
+            if (size != 1U) return 0;
+            *value = (uint32_t)s->frt_ftcsr;
+            return 1;
+        case VS_ONCHIP_FRC_OFFSET:
+            /* Word access at the base, or the high byte alone. */
+            *value = size == 2U ? (uint32_t)s->frt_frc
+                                : (uint32_t)((s->frt_frc >> 8U) & UINT16_C(0x00FF));
+            return 1;
+        case VS_ONCHIP_FRC_OFFSET + 1U:
+            if (size != 1U) return 0;
+            *value = (uint32_t)(s->frt_frc & UINT16_C(0x00FF));
+            return 1;
+        case VS_ONCHIP_OCR_OFFSET:
+            *value = size == 2U ? (uint32_t)onchip_ocr(s)
+                                : (uint32_t)((onchip_ocr(s) >> 8U) & UINT16_C(0x00FF));
+            return 1;
+        case VS_ONCHIP_OCR_OFFSET + 1U:
+            if (size != 1U) return 0;
+            *value = (uint32_t)(onchip_ocr(s) & UINT16_C(0x00FF));
+            return 1;
+        case VS_ONCHIP_TCR_OFFSET:
+            if (size != 1U) return 0;
+            *value = (uint32_t)s->frt_tcr;
+            return 1;
+        case VS_ONCHIP_TOCR_OFFSET:
+            if (size != 1U) return 0;
+            *value = (uint32_t)s->frt_tocr;
+            return 1;
+        case VS_ONCHIP_FICR_OFFSET:
+            /* Input capture register ICR (FICR in the plan text): read-only. */
+            *value = size == 2U ? (uint32_t)s->frt_ficr
+                                : (uint32_t)((s->frt_ficr >> 8U) & UINT16_C(0x00FF));
+            return 1;
+        case VS_ONCHIP_FICR_OFFSET + 1U:
+            if (size != 1U) return 0;
+            *value = (uint32_t)(s->frt_ficr & UINT16_C(0x00FF));
+            return 1;
+        default:
+            return 0;
         }
-        return 0;
     }
 
     if (size != 2U && size != 4U) return 0;
-    if (address == VS_ONCHIP_WINDOW_BASE + VS_ONCHIP_BCR1_OFFSET && size == 4U) {
-        /* The 32-bit read returns the 16-bit register with a zero top word. */
-        *value = (uint32_t)s->bcr1;
-        return 1;
+    {
+        onchip_bsc_register bsc;
+        if (size == 4U && onchip_bsc_lookup(s, address, &bsc)) {
+            /* The 32-bit read returns the 16-bit register with a zero top word. */
+            *value = (uint32_t)*bsc.reg;
+            return 1;
+        }
+        if (size == 2U && address >= 2U &&
+            onchip_bsc_lookup(s, address - 2U, &bsc)) {
+            /* The +2 word read is the read-only half of the BSC register. */
+            *value = (uint32_t)*bsc.reg;
+            return 1;
+        }
     }
-    if (address == VS_ONCHIP_WINDOW_BASE + VS_ONCHIP_BCR1_HIGH_OFFSET && size == 2U) {
-        /* The +2 word read is the read-only half of the BSC register. */
-        *value = (uint32_t)s->bcr1;
-        return 1;
-    }
+
     return 0;
 }
 
 int vs_onchip_write(vs_onchip *s, uint32_t address, size_t size, uint32_t value,
                     uint32_t pc, uint64_t tick)
 {
+    uint32_t offset;
     (void)pc;
     (void)tick;
     if (s == NULL) return 0;
@@ -101,21 +218,90 @@ int vs_onchip_write(vs_onchip *s, uint32_t address, size_t size, uint32_t value,
 
     if (address < VS_ONCHIP_LOW_HALF_END) {
         if (size != 1U && size != 2U) return 0;
-        if (address == VS_ONCHIP_WINDOW_BASE + VS_ONCHIP_CCR_OFFSET && size == 1U) {
+        offset = address - VS_ONCHIP_WINDOW_BASE;
+        switch (offset) {
+        case VS_ONCHIP_CCR_OFFSET:
+            if (size != 1U) return 0;
             /* Store bits 7,6,4,3,2,1,0; CP (bit 5) is ignored. */
             s->ccr = (uint8_t)(value & UINT32_C(0xDF));
             return 1;
+        case VS_ONCHIP_SBYCR_OFFSET:
+            if (size != 1U) return 0;
+            /* Plain state: the table reset value 0x60 is preserved wholesale
+             * and the §14.2.1 reserved-bit disagreement is documented above. */
+            s->sbycr = (uint8_t)value;
+            return 1;
+        case VS_ONCHIP_TIER_OFFSET:
+            if (size != 1U) return 0;
+            /* Bits 7 and 3-1 are R/W, bits 6-4 read 0, bit 0 reads 1. */
+            s->frt_tier = (uint8_t)((value & UINT32_C(0x8E)) | UINT32_C(0x01));
+            return 1;
+        case VS_ONCHIP_FTCSR_OFFSET:
+            if (size != 1U) return 0;
+            /* Bits 7 and 3-1 are hardware-set flags: writing 0 clears and
+             * writing 1 leaves them. No hardware event sets them in Phase 70,
+             * so they stay 0. Bit 0 (CCLRA) is plain state. */
+            s->frt_ftcsr = (uint8_t)((s->frt_ftcsr & (value & UINT32_C(0x8E))) |
+                                     (value & UINT32_C(0x01)));
+            return 1;
+        case VS_ONCHIP_FRC_OFFSET:
+            if (size == 2U) {
+                s->frt_frc = (uint16_t)value;
+            } else {
+                s->frt_frc = (uint16_t)((s->frt_frc & UINT16_C(0x00FF)) |
+                                        ((uint16_t)(value & UINT32_C(0xFF)) << 8U));
+            }
+            return 1;
+        case VS_ONCHIP_FRC_OFFSET + 1U:
+            if (size != 1U) return 0;
+            s->frt_frc = (uint16_t)((s->frt_frc & UINT16_C(0xFF00)) |
+                                    (uint16_t)(value & UINT32_C(0xFF)));
+            return 1;
+        case VS_ONCHIP_OCR_OFFSET:
+            if (size == 2U) {
+                onchip_ocr_write(s, (uint16_t)value);
+            } else {
+                const uint16_t current = onchip_ocr(s);
+                onchip_ocr_write(s, (uint16_t)((current & UINT16_C(0x00FF)) |
+                                               ((uint16_t)(value & UINT32_C(0xFF)) << 8U)));
+            }
+            return 1;
+        case VS_ONCHIP_OCR_OFFSET + 1U:
+            if (size != 1U) return 0;
+            onchip_ocr_write(s, (uint16_t)((onchip_ocr(s) & UINT16_C(0xFF00)) |
+                                           (uint16_t)(value & UINT32_C(0xFF))));
+            return 1;
+        case VS_ONCHIP_TCR_OFFSET:
+            if (size != 1U) return 0;
+            /* Bit 7 (IEDG) and bits 1-0 (CKS) are R/W; bits 6-2 read 0. */
+            s->frt_tcr = (uint8_t)(value & UINT32_C(0x83));
+            return 1;
+        case VS_ONCHIP_TOCR_OFFSET:
+            if (size != 1U) return 0;
+            /* Bits 7-5 reserved and read 1; bit 4 OCRS and bits 1-0 R/W;
+             * bits 3-2 reserved and read 0. */
+            s->frt_tocr = (uint8_t)(UINT32_C(0xE0) | (value & UINT32_C(0x13)));
+            return 1;
+        case VS_ONCHIP_FICR_OFFSET:
+        case VS_ONCHIP_FICR_OFFSET + 1U:
+            /* Input capture register ICR (FICR in the plan text) is read-only. */
+            return 0;
+        default:
+            return 0;
         }
-        return 0;
     }
 
-    if (size != 2U && size != 4U) return 0;
-    if (address == VS_ONCHIP_WINDOW_BASE + VS_ONCHIP_BCR1_OFFSET && size == 4U) {
-        /* A 32-bit BSC write is accepted only with the 0xA55A unlock word.
-         * MASTER (bit 15), reserved bits 14/13 and bit 3 read 0. */
-        if ((value >> 16U) != UINT32_C(0xA55A)) return 0;
-        s->bcr1 = (uint16_t)(value & UINT32_C(0x1FF7));
-        return 1;
+    if (size != 4U) return 0;
+    {
+        onchip_bsc_register bsc;
+        if (onchip_bsc_lookup(s, address, &bsc)) {
+            /* A 32-bit BSC write is accepted only with the 0xA55A unlock word;
+             * a refused write commits nothing. */
+            if ((value >> 16U) != UINT32_C(0xA55A)) return 0;
+            *bsc.reg = (uint16_t)(value & bsc.mask);
+            return 1;
+        }
     }
+
     return 0;
 }

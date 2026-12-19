@@ -1055,14 +1055,59 @@ static int map_self_test(void)
     return passed && fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
 }
 
-#define PROBE_ONCHIP_CHECKS 14U
+#define PROBE_ONCHIP_CHECKS 72U
 #define PROBE_ONCHIP_SENTINEL UINT32_C(0xDEADBEEF)
 
+/* BSC register case (Table 7.2): the 32-bit read and the +2 word read return
+ * the reset value, a 16-bit write and a longword write without the 0xA55A top
+ * word are refused with the value unchanged, and an unlocked write stores the
+ * masked low half. */
+static int onchip_bsc_case(vs_instance *instance, uint32_t base, uint32_t reset,
+                           uint32_t mask, uint32_t probe)
+{
+    uint32_t value = 0;
+
+    if (!vs_core_read(instance, base, 4U, &value) || value != reset) return 0;
+    if (!vs_core_read(instance, base + 2U, 2U, &value) || value != reset) return 0;
+    if (vs_core_write(instance, base, 2U, UINT32_C(0x0000))) return 0;
+    if (!vs_core_read(instance, base, 4U, &value) || value != reset) return 0;
+    if (vs_core_write(instance, base, 4U, UINT32_C(0x12340000) | probe)) return 0;
+    if (!vs_core_read(instance, base, 4U, &value) || value != reset) return 0;
+    if (!vs_core_write(instance, base, 4U, UINT32_C(0xA55A0000) | probe)) return 0;
+    if (!vs_core_read(instance, base, 4U, &value) || value != (probe & mask)) return 0;
+    return 1;
+}
+
+/* Byte/word/longword reset-then-round-trip cases. The reset read comes first,
+ * so each register is used once per self-test. */
+static int onchip_byte_case(vs_instance *instance, uint32_t address, uint32_t reset,
+                            uint32_t written, uint32_t expected)
+{
+    uint32_t value = 0;
+
+    if (!vs_core_read(instance, address, 1U, &value) || value != reset) return 0;
+    if (!vs_core_write(instance, address, 1U, written)) return 0;
+    if (!vs_core_read(instance, address, 1U, &value) || value != expected) return 0;
+    return 1;
+}
+
+static int onchip_word_case(vs_instance *instance, uint32_t address, uint32_t reset,
+                            uint32_t written, uint32_t expected)
+{
+    uint32_t value = 0;
+
+    if (!vs_core_read(instance, address, 2U, &value) || value != reset) return 0;
+    if (!vs_core_write(instance, address, 2U, written)) return 0;
+    if (!vs_core_read(instance, address, 2U, &value) || value != expected) return 0;
+    return 1;
+}
+
 /* Proves the on-chip seam through the guest read/write path: CCR width and the
- * CP read-back rule, BCR1 reset values and the 0xA55A unlock gate, and typed
- * refusals for a wrong width or an unmodelled offset. Every refusal must leave
- * the caller's destination sentinel unchanged and, for a write, leave the
- * device value equal to its pre-call value. No guest program runs. */
+ * CP read-back rule, BCR1 reset values and the 0xA55A unlock gate, the full
+ * BSC/SBYCR/FRT reset values and width rules, and typed refusals for a wrong
+ * width or an unmodelled offset. Every refusal must leave the caller's
+ * destination sentinel unchanged and, for a write, leave the device value equal
+ * to its pre-call value. No guest program runs. */
 static int onchip_self_test(void)
 {
     vs_instance *instance = NULL;
@@ -1181,6 +1226,142 @@ static int onchip_self_test(void)
         checks[check_count++] = "reserved_byte_refused";
     else
         passed = 0;
+
+    /* SBYCR: byte-only, Table 14.2 reset 0x60 with the §14.2.1 conflict
+     * documented in src/onchip.h. */
+    value = 0;
+    if (vs_core_read(instance, UINT32_C(0xFFFFFE91), 1U, &value) &&
+        value == UINT32_C(0x60))
+        checks[check_count++] = "sbycr_reset_read";
+    else
+        passed = 0;
+    value = 0;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFE91), 1U, UINT32_C(0x00)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE91), 1U, &value) &&
+        value == UINT32_C(0x00))
+        checks[check_count++] = "sbycr_write";
+    else
+        passed = 0;
+    value = PROBE_ONCHIP_SENTINEL;
+    if (!vs_core_read(instance, UINT32_C(0xFFFFFE91), 2U, &value) &&
+        value == PROBE_ONCHIP_SENTINEL)
+        checks[check_count++] = "sbycr_word_refused";
+    else
+        passed = 0;
+
+    /* BSC registers other than BCR1 share the same reset, width and unlock
+     * rules. Each probe value differs from the reset and exercises the mask. */
+    if (onchip_bsc_case(instance, UINT32_C(0xFFFFFFE4), UINT32_C(0x00FC),
+                        UINT32_C(0x00FC), UINT32_C(0x00F0)))
+        checks[check_count++] = "bcr2_roundtrip";
+    else
+        passed = 0;
+    if (onchip_bsc_case(instance, UINT32_C(0xFFFFFFE8), UINT32_C(0xAAFF),
+                        UINT32_C(0xFFFF), UINT32_C(0xAAF0)))
+        checks[check_count++] = "wcr_roundtrip";
+    else
+        passed = 0;
+    if (onchip_bsc_case(instance, UINT32_C(0xFFFFFFEC), UINT32_C(0x0000),
+                        UINT32_C(0xFEFC), UINT32_C(0xFFFF)))
+        checks[check_count++] = "mcr_roundtrip";
+    else
+        passed = 0;
+    if (onchip_bsc_case(instance, UINT32_C(0xFFFFFFF0), UINT32_C(0x0000),
+                        UINT32_C(0x00F8), UINT32_C(0xFFFF)))
+        checks[check_count++] = "rtcsr_roundtrip";
+    else
+        passed = 0;
+    if (onchip_bsc_case(instance, UINT32_C(0xFFFFFFF4), UINT32_C(0x0000),
+                        UINT32_C(0x00FF), UINT32_C(0xFFFF)))
+        checks[check_count++] = "rtcnt_roundtrip";
+    else
+        passed = 0;
+    if (onchip_bsc_case(instance, UINT32_C(0xFFFFFFF8), UINT32_C(0x0000),
+                        UINT32_C(0x00FF), UINT32_C(0x1234)))
+        checks[check_count++] = "rtcor_roundtrip";
+    else
+        passed = 0;
+
+    /* FRT (Table 11.2): plain state with the manual's masks. FRC never counts
+     * and no compare or overflow interrupt is delivered. */
+    if (onchip_byte_case(instance, UINT32_C(0xFFFFFE10), UINT32_C(0x01),
+                         UINT32_C(0xFF), UINT32_C(0x8F)))
+        checks[check_count++] = "tier_write";
+    else
+        passed = 0;
+    value = PROBE_ONCHIP_SENTINEL;
+    if (!vs_core_read(instance, UINT32_C(0xFFFFFE10), 2U, &value) &&
+        value == PROBE_ONCHIP_SENTINEL)
+        checks[check_count++] = "tier_word_refused";
+    else
+        passed = 0;
+    if (onchip_byte_case(instance, UINT32_C(0xFFFFFE11), UINT32_C(0x00),
+                         UINT32_C(0x0E), UINT32_C(0x00)))
+        checks[check_count++] = "ftcsr_flags_never_set";
+    else
+        passed = 0;
+    if (onchip_byte_case(instance, UINT32_C(0xFFFFFE11), UINT32_C(0x00),
+                         UINT32_C(0x01), UINT32_C(0x01)))
+        checks[check_count++] = "ftcsr_cclra";
+    else
+        passed = 0;
+    if (onchip_word_case(instance, UINT32_C(0xFFFFFE12), UINT32_C(0x0000),
+                         UINT32_C(0x1234), UINT32_C(0x1234)))
+        checks[check_count++] = "frc_word_roundtrip";
+    else
+        passed = 0;
+    value = 0;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFE12), 1U, UINT32_C(0xAB)) &&
+        vs_core_write(instance, UINT32_C(0xFFFFFE13), 1U, UINT32_C(0xCD)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE12), 2U, &value) &&
+        value == UINT32_C(0xABCD))
+        checks[check_count++] = "frc_byte_halves";
+    else
+        passed = 0;
+    value = 0;
+    if (vs_core_read(instance, UINT32_C(0xFFFFFE17), 1U, &value) &&
+        value == UINT32_C(0xE0))
+        checks[check_count++] = "tocr_reset_read";
+    else
+        passed = 0;
+    if (onchip_word_case(instance, UINT32_C(0xFFFFFE14), UINT32_C(0xFFFF),
+                         UINT32_C(0x1111), UINT32_C(0x1111)))
+        checks[check_count++] = "ocr_reset_and_ocra";
+    else
+        passed = 0;
+    /* TOCR.OCRS (bit 4) selects OCRA or OCRB at the shared address. */
+    value = 0;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFE17), 1U, UINT32_C(0x10)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE14), 2U, &value) &&
+        value == UINT32_C(0xFFFF) &&
+        vs_core_write(instance, UINT32_C(0xFFFFFE14), 2U, UINT32_C(0x2222)) &&
+        vs_core_write(instance, UINT32_C(0xFFFFFE17), 1U, UINT32_C(0x00)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE14), 2U, &value) &&
+        value == UINT32_C(0x1111) &&
+        vs_core_write(instance, UINT32_C(0xFFFFFE17), 1U, UINT32_C(0x10)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE14), 2U, &value) &&
+        value == UINT32_C(0x2222))
+        checks[check_count++] = "ocr_shared_select";
+    else
+        passed = 0;
+    if (onchip_byte_case(instance, UINT32_C(0xFFFFFE17), UINT32_C(0xF0),
+                         UINT32_C(0xFF), UINT32_C(0xF3)))
+        checks[check_count++] = "tocr_write";
+    else
+        passed = 0;
+    if (onchip_byte_case(instance, UINT32_C(0xFFFFFE16), UINT32_C(0x00),
+                         UINT32_C(0xFF), UINT32_C(0x83)))
+        checks[check_count++] = "tcr_write";
+    else
+        passed = 0;
+    value = PROBE_ONCHIP_SENTINEL;
+    if (!vs_core_write(instance, UINT32_C(0xFFFFFE18), 2U, UINT32_C(0x1234)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE18), 2U, &value) &&
+        value == UINT32_C(0x0000))
+        checks[check_count++] = "ficr_readonly";
+    else
+        passed = 0;
+
 
     (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
     for (index = 0U; index < check_count; ++index) {
