@@ -57,8 +57,8 @@ the `.info`; the custom entry launches the core directly.
 - The sprite's palette visibly cycles: the 256-colour CRAM palette rotates, so
   the sampled pixel changes while the source bytes stay fixed.
 - D-pad Right advances the palette phase faster than the autonomous rotation.
-- D-pad Left steps the phase back. This is a diagnostic check only and is
-  outside the six recorded observables.
+- D-pad Left cancels the autonomous advance, so the palette holds. This is a
+  diagnostic check only and is outside the six recorded observables.
 - Profiles 6-12 submit zero audio frames, so silence is expected on profile 12.
 - The pass ends with a clean return to ES-DE.
 
@@ -70,7 +70,7 @@ message prints, so the failure is visible rather than silent.
 - **Xbox controller D-pad Right** (or the Deck's built-in D-pad): the recorded
   input; the palette phase advances.
 - **Xbox controller D-pad Left** (or the Deck's built-in D-pad): a diagnostic
-  input; the palette phase steps back.
+  input; holding it holds the current phase (the autonomous +1 cancels the -1).
 
 If the phase does not move, check RetroArch **Settings -> Input -> Port 1**
 binds and the controller autoconfig before recording a failure. A profile-12
