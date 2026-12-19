@@ -511,7 +511,7 @@ def check_release_shell(text):
     require("--check-public-file" in notes,
             "release_shell_notes_no_public_check")
     require(not re.search(r"--audit", check), "release_shell_check_requires_audit")
-    require("VERSION=${VERSION:-0.3.0}" in text, "missing_default:VERSION")
+    require("VERSION=${VERSION:-0.2.0}" in text, "missing_default:VERSION")
     require("MILESTONE=${MILESTONE:-v1.13}" in text, "missing_default:MILESTONE")
     require("milestones/${MILESTONE}-MILESTONE-AUDIT.md" in text,
             "missing_audit_parameter")
@@ -671,7 +671,7 @@ def self_test():
         check_audit = real.replace("run_check() {\n", "run_check() {\n    --audit\n", 1)
         expect_failure("release_shell_check_requires_audit", check_release_shell,
                        check_audit)
-        no_version_default = real.replace("VERSION=${VERSION:-0.3.0}",
+        no_version_default = real.replace("VERSION=${VERSION:-0.2.0}",
                                           "VERSION=${VERSION:-0.0.1}", 1)
         expect_failure("missing_default:VERSION", check_release_shell,
                        no_version_default)
