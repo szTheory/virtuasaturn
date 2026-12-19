@@ -1290,6 +1290,46 @@ static int check_jp_call_rejected(void)
     CHECK(vs_instance_destroy(&m)==VS_OK);return 1;
 }
 
+/* Profiles 10 and 11 keep the inherited JP 0/1/4/5 admission: a JP 2/3/6/7
+ * record is refused at decode with GRAPHICS_COMMAND at the record address and
+ * no source read. The admission gate is shared, so these cases are the cheapest
+ * guard against an over-wide predicate silently changing profiles that must not
+ * move. Each JP value runs on a fresh instance. */
+static int jp_call_return_rejected_for(int (*launch_profile)(vs_instance **))
+{
+    static const uint16_t jp_words[4] = {0x2000, 0x3000, 0x6000, 0x7000};
+
+    for (unsigned i = 0; i < 4; ++i) {
+        vs_instance *m = NULL;
+        vs_advance_result r;
+        vs_graphics_work_info w;
+
+        gp = 0;
+        sprite9(0, jp_words[i], 0x0000, 0x40, 0x0101);
+        put(0x05d00004, 1, 1); /* PTMR=1 */
+        op(0x001b);
+        CHECK(launch_profile(&m) && drain(m, 4096, &r));
+        CHECK(r.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT);
+        CHECK(r.fault_kind == VS_GUEST_FAULT_GRAPHICS_COMMAND);
+        CHECK(r.fault_address == 0x05c00000 && r.fault_address_valid == 1 &&
+              r.fault_pc_valid == 0);
+        CHECK(vs_instance_graphics_work_get(m, &w) == VS_OK &&
+              w.command_records == 1 && w.source_reads == 0);
+        CHECK(vs_instance_destroy(&m) == VS_OK);
+    }
+    return 1;
+}
+
+static int check_profile10_jp_rejected(void)
+{
+    return jp_call_return_rejected_for(launch_profile10);
+}
+
+static int check_profile11_jp_rejected(void)
+{
+    return jp_call_return_rejected_for(launch_profile11);
+}
+
 /* Profile 8 keeps the flat single-list admission: a JP bit and a nonzero CMDLINK
  * both fault GRAPHICS_COMMAND. */
 static int check_profile8_preservation(void)
@@ -2563,6 +2603,8 @@ int main(void)
         {"end_payload_after_link_rejected", check_end_payload_after_link_rejected},
         {"skip_cmd_rejected", check_skip_cmd_rejected},
         {"jp_call_rejected", check_jp_call_rejected},
+        {"profile10_jp_rejected", check_profile10_jp_rejected},
+        {"profile11_jp_rejected", check_profile11_jp_rejected},
         {"profile8_preservation", check_profile8_preservation},
         {"list_exhausted", check_list_exhausted},
         {"non_fetch_cap", check_non_fetch_cap},
