@@ -3315,7 +3315,8 @@ to an independent oracle's `call_return` digest through the existing
 `headless_frame_artifact` test, the sprite and command mutant ladders grow to 21
 and 24, and a mode-0 CRAM alias discriminator makes an MSB-ignoring index
 decoder falsifiable. Profiles 1-11 keep their recorded digests, the headless
-selection stays at 71 tests, and no bound is raised. The claim is fidelity
+selection stays at 71 tests, and no `scripts/check.py` bound is raised (the
+sprite ladder's per-test timeout moves from 65 s to 100 s). The claim is fidelity
 inside the software model, not Saturn hardware evidence and not new colour
 breadth.
 
@@ -3376,9 +3377,9 @@ breadth.
   `original_graphics_game_contract` `child_timeout` de-scope, which passes in
   the plain selection; it is not a Phase 66 regression and not a 300 s breach.
   The command ladder passes under sanitize at **49.32 s** against its unchanged
-  55 s per-test bound, and the sprite ladder at **52.71 s** against its
-  unchanged 100 s bound. No CTest is added and no `scripts/check.py` bound is
-  raised.
+  55 s per-test bound, and the sprite ladder at **52.71 s** against its raised
+  100 s bound (the per-test timeout moved from 65 s to 100 s this phase). No
+  CTest is added and no `scripts/check.py` bound is raised.
 - **Canonical sanitizer composition.** The canonical sanitizer composition is
   unobserved: the non-headless `--sanitize` route needs current native
   authority, which is not claimed, so no canonical measurement is made and no

@@ -1235,7 +1235,7 @@ if(BUILD_TESTING)
     # Copy-tree indexed/priority/clipping mutation harness (QUAL-03, Phase 37): the sprite profile
     # contract links the library sources, so the harness copies the contract and the six sources into a
     # scratch tree, patches the copy, and requires the owning TAP case to fail. Phase 66 (Plan 66-02)
-    # grew the ladder from 16 to 21 rows; the measured full ladder is now 49.9 s plain / 67.1 s
+    # grew the ladder from 16 to 21 rows; the measured full ladder is now 49.9 s plain / 52.71 s
     # sanitized on the reference host, so only this per-test bound moves to 100 s (the 300 s
     # HEADLESS_DEADLINE and every other per-test bound are unchanged).
     set(VS_INDEXED_MUTANT_SANITIZER_ARGUMENT "")
