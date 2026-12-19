@@ -29,8 +29,8 @@ Required repository setup (one time): a GitHub App with contents + pull-request
 `VIRTUASATURN_APP_PRIVATE_KEY`. Without the App, the default token can publish
 but cannot auto-merge the release PR (one merge click per release).
 
-The manual `--check`/`--publish` steps below remain available for a local
-pre-merge verification and as a fallback.
+The `--check` path below exists for a local pre-merge verification only. It
+never publishes; the release is published by the automated flow above.
 
 ## Release gate
 
@@ -190,19 +190,12 @@ python3 -I scripts/audit_public_history.py --repo . --report /tmp/vs-audit-post-
 - `./scripts/check.sh --headless` passes.
 - No `v0.1.0` tag, push or GitHub release exists.
 
-The orchestrator, not phase execution, runs the milestone audit before
-`--publish` (see Post-milestone publish).
+The orchestrator, not phase execution, runs the milestone audit before the
+release PR is merged (see Post-milestone publish).
 
 ## Post-milestone publish
 
-The orchestrator, not phase execution, runs the publish after the milestone
-audit reports `status: passed` or accepted `tech_debt`. The default is the
-one-command owner-run wrapper above:
-
-```sh
-bash scripts/publish_release.sh
-```
-
-It runs `scripts/release.sh --publish`, which pushes `main`, pushes the
-annotated `vX.Y.Z` tag, and creates the GitHub release with the tarball, the
-`.sha256` asset and the release notes.
+The orchestrator, not phase execution, runs the milestone audit after the
+milestone audit reports `status: passed` or accepted `tech_debt`. Publishing is
+automatic: squash-merge the release PR and the `Release` workflow tags, builds
+and publishes. There is no publish script and no tag to push by hand.
