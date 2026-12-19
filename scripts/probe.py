@@ -247,6 +247,8 @@ def collect_records(probe_path, descriptor_path, timeout):
                 records.append(bounded_read(record_file, RECORD_LIMIT))
             except ValueError:
                 refuse("record_limit")
+            except OSError:
+                refuse("record_unreadable")
     return records, descriptor
 
 
@@ -569,6 +571,23 @@ def control_directory_bios():
             restore_environment(saved)
 
 
+def control_missing_record():
+    # A probe that exits 0 without writing a record must be a typed refusal,
+    # not an uncaught FileNotFoundError from the driver.
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        bios_path, _, cue_path, descriptor_path = write_fixture(temp)
+        probe = Path(temp) / "empty-probe"
+        probe.write_text("#!%s\nimport sys\nsys.exit(0)\n" % sys.executable,
+                         encoding="utf-8")
+        probe.chmod(0o755)
+        saved = use_environment(bios_path, cue_path)
+        try:
+            expect_refusal("record_unreadable", run_probe, probe,
+                           descriptor_path, emit_summary=False)
+        finally:
+            restore_environment(saved)
+
+
 def control_two_run_identical(probe_path):
     with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
         bios_path, _, cue_path, descriptor_path = write_fixture(temp)
@@ -607,6 +626,7 @@ def self_test(probe_path):
         control_max_frames_bounds,
         control_cue_out_of_bounds,
         control_directory_bios,
+        control_missing_record,
         lambda: control_two_run_identical(probe_path),
         control_static_check,
     )
@@ -651,7 +671,7 @@ def main(argv=None):
         run_probe(arguments.probe, arguments.descriptor, arguments.record,
                   arguments.timeout)
         return 0
-    except (Refusal, ValueError) as error:
+    except (Refusal, ValueError, OSError) as error:
         print("probe.py: %s" % error, file=sys.stderr)
         return 1
 
