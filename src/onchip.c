@@ -56,6 +56,65 @@ int vs_onchip_in_window(uint32_t address)
            (uint64_t)VS_ONCHIP_WINDOW_END - (uint64_t)VS_ONCHIP_WINDOW_BASE;
 }
 
+static int address_in_range(uint32_t address, uint32_t base, uint32_t end)
+{
+    return (uint64_t)address - (uint64_t)base <=
+           (uint64_t)end - (uint64_t)base;
+}
+
+int vs_onchip_in_cache_window(uint32_t address)
+{
+    return address_in_range(address, VS_ONCHIP_CACHE_ADDRESS_BASE,
+                            VS_ONCHIP_CACHE_ADDRESS_END) ||
+           address_in_range(address, VS_ONCHIP_CACHE_DATA_BASE,
+                            VS_ONCHIP_CACHE_DATA_END) ||
+           address_in_range(address, VS_ONCHIP_CACHE_PURGE_BASE,
+                            VS_ONCHIP_CACHE_PURGE_END) ||
+           address_in_range(address, VS_ONCHIP_SDRAM_MODE_BASE,
+                            VS_ONCHIP_SDRAM_MODE_END);
+}
+
+/* The documented widths are longword for the three cache spaces and word for
+ * the SDRAM-mode window. There is no state to mutate: the no-op is the point. */
+int vs_onchip_cache_read(uint32_t address, size_t size, uint32_t *value)
+{
+    if (value == NULL) return 0;
+    if (address_in_range(address, VS_ONCHIP_CACHE_ADDRESS_BASE,
+                         VS_ONCHIP_CACHE_ADDRESS_END) ||
+        address_in_range(address, VS_ONCHIP_CACHE_DATA_BASE,
+                         VS_ONCHIP_CACHE_DATA_END) ||
+        address_in_range(address, VS_ONCHIP_CACHE_PURGE_BASE,
+                         VS_ONCHIP_CACHE_PURGE_END)) {
+        if (size != 4U) return 0;
+        *value = UINT32_C(0);
+        return 1;
+    }
+    if (address_in_range(address, VS_ONCHIP_SDRAM_MODE_BASE,
+                         VS_ONCHIP_SDRAM_MODE_END)) {
+        if (size != 2U) return 0;
+        *value = UINT32_C(0);
+        return 1;
+    }
+    return 0;
+}
+
+int vs_onchip_cache_write(uint32_t address, size_t size)
+{
+    if (address_in_range(address, VS_ONCHIP_CACHE_ADDRESS_BASE,
+                         VS_ONCHIP_CACHE_ADDRESS_END) ||
+        address_in_range(address, VS_ONCHIP_CACHE_DATA_BASE,
+                         VS_ONCHIP_CACHE_DATA_END) ||
+        address_in_range(address, VS_ONCHIP_CACHE_PURGE_BASE,
+                         VS_ONCHIP_CACHE_PURGE_END)) {
+        return size == 4U;
+    }
+    if (address_in_range(address, VS_ONCHIP_SDRAM_MODE_BASE,
+                         VS_ONCHIP_SDRAM_MODE_END)) {
+        return size == 2U;
+    }
+    return 0;
+}
+
 /* SH7095 Table 4.6: the low half admits byte and word accesses only, and the
  * high half admits word and longword accesses only. A wrong width is a typed
  * refusal with no partial commit. An unmodelled offset is refused rather than

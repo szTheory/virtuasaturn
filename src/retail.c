@@ -402,6 +402,14 @@ vs_retail_stage vs_retail_stage_for_fault(uint32_t address, uint32_t address_val
 
     if (address >= UINT32_C(0xFFFFFE00))
         return VS_RETAIL_STAGE_ON_CHIP;
+    /* The SDRAM-mode window and the three cache control spaces are documented
+     * no-ops on the same on-chip block, so a fault there is still on_chip. */
+    if (address >= UINT32_C(0xFFFF8000) && address <= UINT32_C(0xFFFFBFFF))
+        return VS_RETAIL_STAGE_ON_CHIP;
+    if ((address >= UINT32_C(0x60000000) && address <= UINT32_C(0x600003FF)) ||
+        (address >= UINT32_C(0xC0000000) && address <= UINT32_C(0xC0000FFF)) ||
+        (address >= UINT32_C(0x40000000) && address <= UINT32_C(0x47FFFFFF)))
+        return VS_RETAIL_STAGE_ON_CHIP;
     if (address >= UINT32_C(0x20100000) && address <= UINT32_C(0x2010007F))
         return VS_RETAIL_STAGE_SMPC;
     /* CRAM is 4 KiB at 0x05F00000/0x25F00000; the register block is 256 bytes
@@ -438,6 +446,14 @@ static int stage_self_test(void)
          VS_RETAIL_STAGE_FETCH},
         {"on_chip", UINT32_C(0xFFFFFFE0), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
          VS_RETAIL_STAGE_ON_CHIP},
+        {"on_chip_cache_address", UINT32_C(0x60000000), 1U, VS_GUEST_FAULT_DATA_RANGE,
+         UINT64_C(1), 1, VS_RETAIL_STAGE_ON_CHIP},
+        {"on_chip_cache_data", UINT32_C(0xC0000000), 1U, VS_GUEST_FAULT_DATA_RANGE,
+         UINT64_C(1), 1, VS_RETAIL_STAGE_ON_CHIP},
+        {"on_chip_cache_purge", UINT32_C(0x40000000), 1U, VS_GUEST_FAULT_DATA_RANGE,
+         UINT64_C(1), 1, VS_RETAIL_STAGE_ON_CHIP},
+        {"on_chip_sdram_mode", UINT32_C(0xFFFF8888), 1U, VS_GUEST_FAULT_DATA_RANGE,
+         UINT64_C(1), 1, VS_RETAIL_STAGE_ON_CHIP},
         {"smpc", UINT32_C(0x20100000), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
          VS_RETAIL_STAGE_SMPC},
         {"vdp2", UINT32_C(0x05F80000), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
@@ -1055,7 +1071,7 @@ static int map_self_test(void)
     return passed && fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
 }
 
-#define PROBE_ONCHIP_CHECKS 72U
+#define PROBE_ONCHIP_CHECKS 80U
 #define PROBE_ONCHIP_SENTINEL UINT32_C(0xDEADBEEF)
 
 /* BSC register case (Table 7.2): the 32-bit read and the +2 word read return
@@ -1257,6 +1273,50 @@ static int onchip_self_test(void)
     if (!vs_core_read(instance, UINT32_C(0xFFFFFEB2), 1U, &value) &&
         value == PROBE_ONCHIP_SENTINEL)
         checks[check_count++] = "reserved_byte_refused";
+    else
+        passed = 0;
+
+    /* Documented cache/SDRAM no-ops (no cache or timing model in scope): the
+     * documented width reads 0 and ignores a write; any other width is a typed
+     * refusal that commits nothing. */
+    value = PROBE_ONCHIP_SENTINEL;
+    if (vs_core_read(instance, UINT32_C(0x60000000), 4U, &value) && value == 0U &&
+        vs_core_write(instance, UINT32_C(0x60000000), 4U, UINT32_C(0xFFFFFFFF)) &&
+        vs_core_read(instance, UINT32_C(0x60000000), 4U, &value) && value == 0U)
+        checks[check_count++] = "cache_address_noop";
+    else
+        passed = 0;
+    value = PROBE_ONCHIP_SENTINEL;
+    if (!vs_core_read(instance, UINT32_C(0x60000000), 1U, &value) &&
+        value == PROBE_ONCHIP_SENTINEL)
+        checks[check_count++] = "cache_address_byte_refused";
+    else
+        passed = 0;
+    value = PROBE_ONCHIP_SENTINEL;
+    if (vs_core_read(instance, UINT32_C(0xC0000000), 4U, &value) && value == 0U &&
+        vs_core_write(instance, UINT32_C(0xC0000000), 4U, UINT32_C(0x12345678)) &&
+        vs_core_read(instance, UINT32_C(0xC0000000), 4U, &value) && value == 0U)
+        checks[check_count++] = "cache_data_noop";
+    else
+        passed = 0;
+    value = PROBE_ONCHIP_SENTINEL;
+    if (vs_core_read(instance, UINT32_C(0x40000000), 4U, &value) && value == 0U &&
+        vs_core_write(instance, UINT32_C(0x40000000), 4U, UINT32_C(0xFFFFFFFF)) &&
+        vs_core_read(instance, UINT32_C(0x40000000), 4U, &value) && value == 0U)
+        checks[check_count++] = "cache_purge_noop";
+    else
+        passed = 0;
+    value = PROBE_ONCHIP_SENTINEL;
+    if (vs_core_read(instance, UINT32_C(0xFFFF8888), 2U, &value) && value == 0U &&
+        vs_core_write(instance, UINT32_C(0xFFFF8888), 2U, UINT32_C(0xFFFF)) &&
+        vs_core_read(instance, UINT32_C(0xFFFF8888), 2U, &value) && value == 0U)
+        checks[check_count++] = "sdram_mode_noop";
+    else
+        passed = 0;
+    value = PROBE_ONCHIP_SENTINEL;
+    if (!vs_core_read(instance, UINT32_C(0xFFFF8888), 4U, &value) &&
+        value == PROBE_ONCHIP_SENTINEL)
+        checks[check_count++] = "sdram_mode_long_refused";
     else
         passed = 0;
 

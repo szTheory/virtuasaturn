@@ -20,6 +20,22 @@
 #define VS_ONCHIP_WINDOW_END UINT32_C(0xFFFFFFFF)
 #define VS_ONCHIP_LOW_HALF_END UINT32_C(0xFFFFFF00)
 
+/*
+ * Documented no-op spaces the BIOS uses before it reaches the register block.
+ * No cache, wait-state or timing model is in scope, so each space is admitted
+ * at its documented width with a read of 0 and an ignored write. This is a
+ * named, deliberate no-op, not a silent zero: any other width is a typed
+ * refusal, and the stage mapping labels these spaces on_chip.
+ */
+#define VS_ONCHIP_CACHE_ADDRESS_BASE UINT32_C(0x60000000) /* longword */
+#define VS_ONCHIP_CACHE_ADDRESS_END UINT32_C(0x600003FF)
+#define VS_ONCHIP_CACHE_DATA_BASE UINT32_C(0xC0000000)    /* longword */
+#define VS_ONCHIP_CACHE_DATA_END UINT32_C(0xC0000FFF)
+#define VS_ONCHIP_CACHE_PURGE_BASE UINT32_C(0x40000000)   /* longword */
+#define VS_ONCHIP_CACHE_PURGE_END UINT32_C(0x47FFFFFF)
+#define VS_ONCHIP_SDRAM_MODE_BASE UINT32_C(0xFFFF8000)    /* word */
+#define VS_ONCHIP_SDRAM_MODE_END UINT32_C(0xFFFFBFFF)
+
 /* Offsets from VS_ONCHIP_WINDOW_BASE. */
 
 /* BSC (Table 7.2): a 16-bit register at the 32-bit base address. A 16-bit read
@@ -118,6 +134,16 @@ void vs_onchip_reset(vs_onchip *s);
 
 /* Returns 1 for an address inside 0xFFFFFE00-0xFFFFFFFF. */
 int vs_onchip_in_window(uint32_t address);
+
+/* Returns 1 for an address inside one of the documented cache/SDRAM no-op
+ * spaces above. Those spaces lie outside the register window. */
+int vs_onchip_in_cache_window(uint32_t address);
+
+/* A guest read/write of one of the cache/SDRAM no-op spaces. At the documented
+ * width a read stores 0 and a write is ignored, both returning 1; any other
+ * width returns 0 and commits nothing. These functions never mutate state. */
+int vs_onchip_cache_read(uint32_t address, size_t size, uint32_t *value);
+int vs_onchip_cache_write(uint32_t address, size_t size);
 
 /* A guest data read of width 1, 2 or 4. Returns 1 and stores the value, or
  * returns 0 on a refusal; a refusal never writes *value. pc and tick are

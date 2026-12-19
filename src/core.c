@@ -2674,6 +2674,11 @@ static int write_guest_data_ex(vs_instance *instance, uint32_t address, size_t s
         return vs_onchip_write(&instance->onchip, address, size, value,
                                instance->cpus[0].pc, instance->diagnostic_ticks);
     }
+    if (is_retail_profile(instance->profile_id) && vs_onchip_in_cache_window(address)) {
+        /* Documented cache/SDRAM no-op: a documented width is performed with no
+         * state change; a wrong width is a typed refusal that commits nothing. */
+        return vs_onchip_cache_write(address, size);
+    }
     if (is_direct_load_profile(instance->profile_id)) {
         if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {
             uint32_t fault_address;
@@ -2849,6 +2854,14 @@ int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t
         if (!vs_onchip_read(&instance->onchip, address, width, &value,
                             instance->cpus[0].pc, instance->diagnostic_ticks))
             return 0;
+        *out_value = value;
+        return 1;
+    }
+    if (is_retail_profile(instance->profile_id) && vs_onchip_in_cache_window(address)) {
+        /* Documented cache/SDRAM no-op: a documented width reads 0; a wrong
+         * width is a typed refusal that leaves the destination unwritten. */
+        uint32_t value;
+        if (!vs_onchip_cache_read(address, width, &value)) return 0;
         *out_value = value;
         return 1;
     }
