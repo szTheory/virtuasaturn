@@ -404,8 +404,13 @@ vs_retail_stage vs_retail_stage_for_fault(uint32_t address, uint32_t address_val
         return VS_RETAIL_STAGE_ON_CHIP;
     if (address >= UINT32_C(0x20100000) && address <= UINT32_C(0x2010007F))
         return VS_RETAIL_STAGE_SMPC;
-    if ((address >= UINT32_C(0x05F00000) && address <= UINT32_C(0x05F000FF)) ||
-        (address >= UINT32_C(0x25F00000) && address <= UINT32_C(0x25F000FF))) {
+    /* CRAM is 4 KiB at 0x05F00000/0x25F00000; the register block is 256 bytes
+     * at 0x05F80000/0x25F80000 (src/vdp2.h, src/core.c). A boot write to the
+     * register block is the likely VDP2 access, so both windows are vdp2. */
+    if ((address >= UINT32_C(0x05F00000) && address <= UINT32_C(0x05F00FFF)) ||
+        (address >= UINT32_C(0x25F00000) && address <= UINT32_C(0x25F00FFF)) ||
+        (address >= UINT32_C(0x05F80000) && address <= UINT32_C(0x05F800FF)) ||
+        (address >= UINT32_C(0x25F80000) && address <= UINT32_C(0x25F800FF))) {
         return VS_RETAIL_STAGE_VDP2;
     }
     /* A4: the primary-source CD window is not in the repo; Phase 73 pins it. */
@@ -435,7 +440,7 @@ static int stage_self_test(void)
          VS_RETAIL_STAGE_ON_CHIP},
         {"smpc", UINT32_C(0x20100000), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
          VS_RETAIL_STAGE_SMPC},
-        {"vdp2", UINT32_C(0x05F00000), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
+        {"vdp2", UINT32_C(0x05F80000), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
          VS_RETAIL_STAGE_VDP2},
         {"cd", UINT32_C(0x05800000), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
          VS_RETAIL_STAGE_CD},
@@ -452,6 +457,23 @@ static int stage_self_test(void)
             cases[index].address, cases[index].address_valid, cases[index].kind,
             cases[index].tick, cases[index].image_loaded);
         if (actual[index] != cases[index].expected) passed = 0;
+    }
+
+    /* The printed vdp2 case covers the register block, the boot-likely access.
+     * Keep the case set stable while proving both CRAM bounds and both aliases. */
+    if (vs_retail_stage_for_fault(UINT32_C(0x05F00000), 1U,
+                                  VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1) !=
+            VS_RETAIL_STAGE_VDP2 ||
+        vs_retail_stage_for_fault(UINT32_C(0x05F00FFF), 1U,
+                                  VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1) !=
+            VS_RETAIL_STAGE_VDP2 ||
+        vs_retail_stage_for_fault(UINT32_C(0x25F00000), 1U,
+                                  VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1) !=
+            VS_RETAIL_STAGE_VDP2 ||
+        vs_retail_stage_for_fault(UINT32_C(0x25F80000), 1U,
+                                  VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1) !=
+            VS_RETAIL_STAGE_VDP2) {
+        passed = 0;
     }
 
     (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
