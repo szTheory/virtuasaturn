@@ -641,6 +641,24 @@ def control_two_run_identical(probe_path):
     require(records[0] == records[1], "two_run_mismatch")
 
 
+def control_record_path_refusal():
+    # The refusal runs before the descriptor is read or any probe launch; the
+    # sentinel probe proves nothing ran.
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        bios_path, _, cue_path, descriptor_path = write_fixture(temp)
+        saved = use_environment(bios_path, cue_path)
+        try:
+            expect_refusal("record_path_inside_repository", run_probe,
+                           SENTINEL_PROBE, descriptor_path,
+                           ROOT / "record.json", emit_summary=False)
+        finally:
+            restore_environment(saved)
+    # A record path under .planning is allowed (resolve only; nothing written).
+    allowed = ROOT / ".planning" / "record.json"
+    require(resolve_record_path(allowed) == allowed.resolve(),
+            "self_test_record_path_allowed")
+
+
 def control_static_check():
     with tempfile.TemporaryDirectory(prefix="vs-retail-static-") as temp:
         root = Path(temp)
@@ -669,6 +687,7 @@ def self_test(probe_path):
         control_cue_out_of_bounds,
         control_directory_bios,
         control_missing_record,
+        control_record_path_refusal,
         lambda: control_two_run_identical(probe_path),
         control_static_check,
     )
