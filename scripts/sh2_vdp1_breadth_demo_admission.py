@@ -60,11 +60,17 @@ LAYOUT = {
     "record_address": "0x06020400",
     "record_fields": ["magic", "palette_phase", "sample_dot", "loop_count"],
 }
-# The smoke contract's run counts. tests/libretro_smoke.c defines
-# VS_SMOKE_DEMO12_PAIRED_RUNS and VS_SMOKE_DEMO12_PROGRESS_RUNS with these
-# values; a change on either side must be mirrored in the other.
+# The smoke contract's run counts and observed samples. tests/libretro_smoke.c
+# defines VS_SMOKE_DEMO12_PAIRED_RUNS, VS_SMOKE_DEMO12_PROGRESS_RUNS and the
+# VS_SMOKE_DEMO12_RGB565_* literals with these values; the manifest records
+# them alongside the palette phases that produced them. A change on either side
+# must be mirrored in the other.
 PAIRED_RUNS = 4
 PROGRESS_RUNS = 12
+NO_INPUT_PALETTE_PHASE = 10
+RIGHT_PALETTE_PHASE = 20
+PROGRESS_PALETTE_PHASE = 36
+SAMPLE_RGB565 = {"no_input": 2016, "right": 31, "progress": 65535}
 
 
 def validate_vdp1_breadth_demo_manifest(manifest: dict[str, object], source: bytes,
@@ -106,6 +112,12 @@ def validate_vdp1_breadth_demo_manifest(manifest: dict[str, object], source: byt
             measurements.get("paired_runs") == PAIRED_RUNS and
             measurements.get("progress_runs") == PROGRESS_RUNS,
             "vdp1_breadth_demo_run_counts")
+    require(isinstance(measurements, dict) and
+            measurements.get("no_input_palette_phase") == NO_INPUT_PALETTE_PHASE and
+            measurements.get("right_palette_phase") == RIGHT_PALETTE_PHASE and
+            measurements.get("progress_palette_phase") == PROGRESS_PALETTE_PHASE and
+            measurements.get("sample_rgb565") == SAMPLE_RGB565,
+            "vdp1_breadth_demo_observed_samples")
     require(isinstance(manifest.get("evidence_limits"), list) and manifest["evidence_limits"],
             "vdp1_breadth_demo_limits")
 
@@ -178,6 +190,20 @@ class Vdp1BreadthDemoAdmissionSelfTests(unittest.TestCase):
         mutated["observed_measurements"]["paired_runs"] = PAIRED_RUNS + 1
         self._reject(mutated)
 
+    def test_rejects_changed_observed_samples(self) -> None:
+        for key, value in (
+            ("no_input_palette_phase", NO_INPUT_PALETTE_PHASE + 1),
+            ("right_palette_phase", RIGHT_PALETTE_PHASE + 1),
+            ("progress_palette_phase", PROGRESS_PALETTE_PHASE + 1),
+        ):
+            mutated = json.loads(json.dumps(ACTIVE_MANIFEST))
+            mutated["observed_measurements"][key] = value
+            self._reject(mutated)
+        for key in SAMPLE_RGB565:
+            mutated = json.loads(json.dumps(ACTIVE_MANIFEST))
+            mutated["observed_measurements"]["sample_rgb565"][key] += 1
+            self._reject(mutated)
+
     def test_rejects_changed_demo_layout(self) -> None:
         mutated = json.loads(json.dumps(ACTIVE_MANIFEST))
         mutated["demo_layout"]["sample_pixel"]["x"] = 101
@@ -209,5 +235,5 @@ def run_vdp1_breadth_demo_self_tests(manifest: dict[str, object], source: bytes,
     result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
     if not result.wasSuccessful():
         raise AdmissionError("vdp1_breadth_demo_admission_self_test_failed:" + stream.getvalue())
-    require(len(executed) == 8, "vdp1_breadth_demo_admission_self_test_count")
+    require(len(executed) == 9, "vdp1_breadth_demo_admission_self_test_count")
     return executed
