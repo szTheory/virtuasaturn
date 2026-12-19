@@ -2,9 +2,9 @@
 """Encode the authored synthetic 512 KiB retail BIOS fixture.
 
 The source is a small reviewed subset: three directives (RESET_PC, RESET_SP,
-ORG) and two SH-2 instructions. The generated image is always exactly
-VS_RETAIL_BIOS_CAPACITY (524288) bytes, big-endian, and contains no protected
-firmware or title content.
+ORG) and a handful of SH-2 instructions (MOV, MOV.L, NOP, SLEEP). The
+generated image is always exactly VS_RETAIL_BIOS_CAPACITY (524288) bytes,
+big-endian, and contains no protected firmware or title content.
 """
 
 from __future__ import annotations
@@ -28,6 +28,13 @@ def parse_hex(text: str, line_number: int) -> int:
 
 
 def encode_line(instruction: str, line_number: int) -> int:
+    fixed = {
+        "NOP": 0x0009,
+        "SLEEP": 0x001B,
+    }
+    if instruction in fixed:
+        return fixed[instruction]
+
     patterns = (
         (rf"MOV\s+{IMMEDIATE}\s*,\s*{REGISTER}", "mov_imm"),
         (rf"MOV\.L\s+@{REGISTER}\s*,\s*{REGISTER}", "movl_load"),

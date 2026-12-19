@@ -4,10 +4,11 @@
  * Built only when VS_ENABLE_RETAIL_PROBE=ON. It is never installed, never a
  * CTest and never a release-tarball member. It constructs the retail instance
  * through the internal seam in src/retail.h, loads a caller-supplied BIOS,
- * resets from the vector and emits one deterministic JSON record.
+ * resets from the vector, advances in bounded chunks and emits one
+ * deterministic JSON record.
  *
- * The record carries guest numbers and a descriptor digest only: no host path,
- * timestamp, byte dump, compiler identity or pointer value.
+ * The record carries guest numbers, enum strings and digests only: no host
+ * path, timestamp, byte dump, compiler identity or pointer value.
  */
 
 #include "virtuasaturn/core.h"
@@ -52,21 +53,26 @@ typedef ssize_t vs_input_read_result;
 
 #define PROBE_SCHEMA_VERSION 1
 #define PROBE_DIGEST_CHARS 64U
-/* A named cap keeps an owner typo from requesting an unbounded run. The real
- * descriptor asks for 600 frames. */
-#define PROBE_MAX_FRAMES UINT64_C(100000)
-#define PROBE_RECORD_CAPACITY ((size_t)1024)
+/* One record entry per frame plus the fixed fields; 4096 entries stay well
+ * under the driver's 1 MiB read cap. */
+#define PROBE_RECORD_CAPACITY ((size_t)1048576)
 
 typedef struct {
     int first_fault;
+    int has_stall;
     char descriptor_sha256[PROBE_DIGEST_CHARS + 1U];
     uint32_t reset_pc;
     uint32_t reset_sp;
     vs_guest_fault_kind kind;
     vs_retail_stage stage;
     uint32_t pc;
+    uint32_t pc_valid;
     uint32_t address;
+    uint32_t address_valid;
     uint64_t tick;
+    uint32_t stall_last_pc;
+    const char *stall_pending_device;
+    uint64_t stall_tick;
     uint64_t frames_observed;
     uint64_t ticks_per_frame;
     uint64_t ticks;
@@ -132,6 +138,8 @@ static int read_bounded_regular_image(const char *path,
     *out_size = amount;
     return 1;
 }
+
+/* ---- Enum names and boot-stage mapping ---- */
 
 static const char *fault_kind_name(vs_guest_fault_kind kind)
 {
@@ -219,14 +227,95 @@ static const char *retail_stage_name(vs_retail_stage stage)
     return "unknown";
 }
 
-/* Minimal tracer mapping, replaced by the full taxonomy in plan 02: the
- * measured 0xFFFFFFE0 access is in the SH-2 on-chip block. */
-static vs_retail_stage stage_for_fault_address(uint32_t address)
+static int fault_is_fetch_kind(vs_guest_fault_kind kind)
 {
+    switch (kind) {
+    case VS_GUEST_FAULT_FETCH_ALIGNMENT:
+    case VS_GUEST_FAULT_FETCH_RANGE:
+    case VS_GUEST_FAULT_UNKNOWN_OPCODE:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+vs_retail_stage vs_retail_stage_for_fault(uint32_t address, uint32_t address_valid,
+                                          vs_guest_fault_kind kind, uint64_t tick,
+                                          int image_loaded)
+{
+    /* No image, or a fetch/opcode fault on the reset fetch itself. */
+    if (!image_loaded) return VS_RETAIL_STAGE_RESET;
+    if (fault_is_fetch_kind(kind)) {
+        if (tick == 0U) return VS_RETAIL_STAGE_RESET;
+        return VS_RETAIL_STAGE_FETCH;
+    }
+    if (!address_valid) return VS_RETAIL_STAGE_UNMODELED;
+
     if (address >= UINT32_C(0xFFFFFE00) && address <= UINT32_C(0xFFFFFFFF))
         return VS_RETAIL_STAGE_ON_CHIP;
+    if (address >= UINT32_C(0x20100000) && address <= UINT32_C(0x2010007F))
+        return VS_RETAIL_STAGE_SMPC;
+    if ((address >= UINT32_C(0x05F00000) && address <= UINT32_C(0x05F000FF)) ||
+        (address >= UINT32_C(0x25F00000) && address <= UINT32_C(0x25F000FF))) {
+        return VS_RETAIL_STAGE_VDP2;
+    }
+    /* A4: the primary-source CD window is not in the repo; Phase 73 pins it. */
+    if (address >= UINT32_C(0x05800000) && address <= UINT32_C(0x05900000))
+        return VS_RETAIL_STAGE_CD;
     return VS_RETAIL_STAGE_UNMODELED;
 }
+
+static int stage_self_test(void)
+{
+    static const struct {
+        const char *name;
+        uint32_t address;
+        uint32_t address_valid;
+        vs_guest_fault_kind kind;
+        uint64_t tick;
+        int image_loaded;
+        vs_retail_stage expected;
+    } cases[] = {
+        {"reset_no_image", UINT32_C(0), 0U, VS_GUEST_FAULT_NONE, UINT64_C(0), 0,
+         VS_RETAIL_STAGE_RESET},
+        {"reset_fetch_tick0", UINT32_C(0), 0U, VS_GUEST_FAULT_FETCH_RANGE, UINT64_C(0), 1,
+         VS_RETAIL_STAGE_RESET},
+        {"fetch_after_tick0", UINT32_C(0), 0U, VS_GUEST_FAULT_FETCH_RANGE, UINT64_C(1), 1,
+         VS_RETAIL_STAGE_FETCH},
+        {"on_chip", UINT32_C(0xFFFFFFE0), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
+         VS_RETAIL_STAGE_ON_CHIP},
+        {"smpc", UINT32_C(0x20100000), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
+         VS_RETAIL_STAGE_SMPC},
+        {"vdp2", UINT32_C(0x05F00000), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
+         VS_RETAIL_STAGE_VDP2},
+        {"cd", UINT32_C(0x05800000), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
+         VS_RETAIL_STAGE_CD},
+        {"unmodeled", UINT32_C(0x00100000), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
+         VS_RETAIL_STAGE_UNMODELED}
+    };
+    const size_t case_count = sizeof cases / sizeof cases[0];
+    vs_retail_stage actual[sizeof cases / sizeof cases[0]];
+    size_t index;
+    int passed = 1;
+
+    for (index = 0U; index < case_count; ++index) {
+        actual[index] = vs_retail_stage_for_fault(
+            cases[index].address, cases[index].address_valid, cases[index].kind,
+            cases[index].tick, cases[index].image_loaded);
+        if (actual[index] != cases[index].expected) passed = 0;
+    }
+
+    (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
+    for (index = 0U; index < case_count; ++index) {
+        if (index != 0U) (void)putchar(',');
+        (void)printf("{\"name\":\"%s\",\"stage\":\"%s\"}", cases[index].name,
+                     retail_stage_name(actual[index]));
+    }
+    (void)printf("]}\n");
+    return passed && fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
+}
+
+/* ---- Deterministic record emission ---- */
 
 static int append_text(char *buffer, size_t capacity, size_t *length, const char *text)
 {
@@ -254,57 +343,104 @@ static int append_format(char *buffer, size_t capacity, size_t *length,
 
 static int emit_record(const char *path, const probe_record *record)
 {
-    char buffer[PROBE_RECORD_CAPACITY];
+    char *buffer = malloc(PROBE_RECORD_CAPACITY);
     size_t length = 0;
     FILE *file;
     int ok;
 
-    ok = append_text(buffer, sizeof buffer, &length, "{\"schema_version\":") &&
-         append_format(buffer, sizeof buffer, &length, "%d", PROBE_SCHEMA_VERSION) &&
-         append_text(buffer, sizeof buffer, &length, ",\"profile\":\"retail\",") &&
-         append_text(buffer, sizeof buffer, &length, "\"descriptor_sha256\":\"") &&
-         append_text(buffer, sizeof buffer, &length, record->descriptor_sha256) &&
-         append_text(buffer, sizeof buffer, &length, "\",") &&
-         append_format(buffer, sizeof buffer, &length, "\"reset_pc\":%" PRIu32 ",",
+    if (buffer == NULL) {
+        (void)fprintf(stderr, "virtuasaturn-probe: out of memory\n");
+        return 0;
+    }
+
+    ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "{\"schema_version\":") &&
+         append_format(buffer, PROBE_RECORD_CAPACITY, &length, "%d", PROBE_SCHEMA_VERSION) &&
+         append_text(buffer, PROBE_RECORD_CAPACITY, &length, ",\"profile\":\"retail\",") &&
+         append_text(buffer, PROBE_RECORD_CAPACITY, &length, "\"descriptor_sha256\":\"") &&
+         append_text(buffer, PROBE_RECORD_CAPACITY, &length, record->descriptor_sha256) &&
+         append_text(buffer, PROBE_RECORD_CAPACITY, &length, "\",") &&
+         append_format(buffer, PROBE_RECORD_CAPACITY, &length, "\"reset_pc\":%" PRIu32 ",",
                        record->reset_pc) &&
-         append_format(buffer, sizeof buffer, &length, "\"reset_sp\":%" PRIu32 ",",
+         append_format(buffer, PROBE_RECORD_CAPACITY, &length, "\"reset_sp\":%" PRIu32 ",",
                        record->reset_sp);
-    if (!ok) return 0;
+    if (!ok) {
+        free(buffer);
+        return 0;
+    }
 
     if (record->first_fault) {
-        ok = append_text(buffer, sizeof buffer, &length, "\"outcome\":\"first_fault\",") &&
-             append_text(buffer, sizeof buffer, &length, "\"first_fault\":{\"kind\":\"") &&
-             append_text(buffer, sizeof buffer, &length, fault_kind_name(record->kind)) &&
-             append_text(buffer, sizeof buffer, &length, "\",\"stage\":\"") &&
-             append_text(buffer, sizeof buffer, &length, retail_stage_name(record->stage)) &&
-             append_text(buffer, sizeof buffer, &length, "\",") &&
-             append_format(buffer, sizeof buffer, &length, "\"pc\":%" PRIu32 ",",
-                           record->pc) &&
-             append_format(buffer, sizeof buffer, &length, "\"address\":%" PRIu32 ",",
-                           record->address) &&
-             append_format(buffer, sizeof buffer, &length, "\"tick\":%" PRIu64 "},",
-                           record->tick);
+        ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "\"outcome\":\"first_fault\",") &&
+             append_text(buffer, PROBE_RECORD_CAPACITY, &length, "\"first_fault\":{\"kind\":\"") &&
+             append_text(buffer, PROBE_RECORD_CAPACITY, &length, fault_kind_name(record->kind)) &&
+             append_text(buffer, PROBE_RECORD_CAPACITY, &length, "\",\"stage\":\"") &&
+             append_text(buffer, PROBE_RECORD_CAPACITY, &length,
+                         retail_stage_name(record->stage)) &&
+             append_text(buffer, PROBE_RECORD_CAPACITY, &length, "\",\"pc\":");
+        if (ok) {
+            if (record->pc_valid != 0U)
+                ok = append_format(buffer, PROBE_RECORD_CAPACITY, &length, "%" PRIu32,
+                                   record->pc);
+            else
+                ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "null");
+        }
+        if (ok) {
+            ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, ",\"address\":");
+        }
+        if (ok) {
+            if (record->address_valid != 0U)
+                ok = append_format(buffer, PROBE_RECORD_CAPACITY, &length, "%" PRIu32,
+                                   record->address);
+            else
+                ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "null");
+        }
+        if (ok) {
+            ok = append_format(buffer, PROBE_RECORD_CAPACITY, &length,
+                               ",\"tick\":%" PRIu64 "},", record->tick);
+        }
     } else {
-        ok = append_text(buffer, sizeof buffer, &length, "\"outcome\":\"stall\",") &&
-             append_text(buffer, sizeof buffer, &length, "\"first_fault\":null,");
+        ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "\"outcome\":\"stall\",") &&
+             append_text(buffer, PROBE_RECORD_CAPACITY, &length, "\"first_fault\":null,");
     }
-    if (!ok) return 0;
+    if (!ok) {
+        free(buffer);
+        return 0;
+    }
 
-    ok = append_text(buffer, sizeof buffer, &length, "\"stall\":null,") &&
-         append_text(buffer, sizeof buffer, &length, "\"frame_sha256\":[],") &&
-         append_format(buffer, sizeof buffer, &length, "\"frames_observed\":%" PRIu64 ",",
-                       record->frames_observed) &&
-         append_format(buffer, sizeof buffer, &length, "\"ticks_per_frame\":%" PRIu64 ",",
-                       record->ticks_per_frame) &&
-         append_format(buffer, sizeof buffer, &length, "\"ticks\":%" PRIu64 ",",
-                       record->ticks) &&
-         append_format(buffer, sizeof buffer, &length, "\"instructions\":%" PRIu64 "}\n",
-                       record->instructions);
-    if (!ok) return 0;
+    if (record->has_stall) {
+        ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "\"stall\":{\"last_pc\":") &&
+             append_format(buffer, PROBE_RECORD_CAPACITY, &length, "%" PRIu32 ",",
+                           record->stall_last_pc) &&
+             append_text(buffer, PROBE_RECORD_CAPACITY, &length, "\"pending_device\":\"") &&
+             append_text(buffer, PROBE_RECORD_CAPACITY, &length,
+                         record->stall_pending_device) &&
+             append_format(buffer, PROBE_RECORD_CAPACITY, &length,
+                           "\",\"tick\":%" PRIu64 "},", record->stall_tick);
+    } else {
+        ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "\"stall\":null,");
+    }
+    if (!ok) {
+        free(buffer);
+        return 0;
+    }
+
+    ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "\"frame_sha256\":[],") &&
+         append_format(buffer, PROBE_RECORD_CAPACITY, &length,
+                       "\"frames_observed\":%" PRIu64 ",", record->frames_observed) &&
+         append_format(buffer, PROBE_RECORD_CAPACITY, &length,
+                       "\"ticks_per_frame\":%" PRIu64 ",", record->ticks_per_frame) &&
+         append_format(buffer, PROBE_RECORD_CAPACITY, &length,
+                       "\"ticks\":%" PRIu64 ",", record->ticks) &&
+         append_format(buffer, PROBE_RECORD_CAPACITY, &length,
+                       "\"instructions\":%" PRIu64 "}\n", record->instructions);
+    if (!ok) {
+        free(buffer);
+        return 0;
+    }
 
     file = fopen(path, "wb");
     if (file == NULL) {
         (void)fprintf(stderr, "virtuasaturn-probe: could not open record output\n");
+        free(buffer);
         return 0;
     }
     ok = fwrite(buffer, 1, length, file) == length;
@@ -313,6 +449,7 @@ static int emit_record(const char *path, const probe_record *record)
         (void)fprintf(stderr, "virtuasaturn-probe: failed while writing record output\n");
         (void)remove(path);
     }
+    free(buffer);
     return ok;
 }
 
@@ -326,7 +463,8 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
     vs_fault_history history;
     vs_advance_result last = {0};
     uint64_t budget;
-    uint64_t remaining;
+    uint64_t next_boundary;
+    uint64_t frame_count = 0U;
     size_t index;
     int result = 0;
 
@@ -369,12 +507,21 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
         goto done;
     }
     budget = max_frames * VS_RETAIL_TICKS_PER_FRAME;
-    remaining = budget;
-    while (remaining != 0U) {
-        const uint64_t chunk = remaining < VS_DIRECT_LOAD_TICKS_PER_CALL ?
-            remaining : VS_DIRECT_LOAD_TICKS_PER_CALL;
-        const vs_status status = vs_instance_advance(instance, chunk, &last);
 
+    /* Advance in chunks no larger than one call budget and no larger than the
+     * ticks left before the next frame boundary, so every boundary is observed
+     * exactly. A per-chunk BUDGET_EXHAUSTED is normal completion, not a stop. */
+    next_boundary = VS_RETAIL_TICKS_PER_FRAME;
+    while (last.total_ticks < budget) {
+        const uint64_t remaining = budget - last.total_ticks;
+        const uint64_t to_boundary = next_boundary - last.total_ticks;
+        uint64_t chunk = VS_DIRECT_LOAD_TICKS_PER_CALL;
+        vs_status status;
+
+        if (remaining < chunk) chunk = remaining;
+        if (to_boundary < chunk) chunk = to_boundary;
+
+        status = vs_instance_advance(instance, chunk, &last);
         if (status != VS_OK) {
             (void)fprintf(stderr, "virtuasaturn-probe: advance failed\n");
             goto done;
@@ -386,13 +533,21 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
             (void)fprintf(stderr, "virtuasaturn-probe: inconsistent advance result\n");
             goto done;
         }
-        remaining -= last.consumed_ticks;
-        if (last.stop_reason != VS_ADVANCE_STOP_BUDGET_EXHAUSTED || remaining == 0U) break;
+
+        if (last.total_ticks == next_boundary) {
+            ++frame_count;
+            next_boundary += VS_RETAIL_TICKS_PER_FRAME;
+        }
+
+        if (last.stop_reason != VS_ADVANCE_STOP_BUDGET_EXHAUSTED ||
+            last.consumed_ticks == 0U) {
+            break;
+        }
     }
 
     record->ticks = last.total_ticks;
-    record->frames_observed = last.total_ticks / VS_RETAIL_TICKS_PER_FRAME;
     record->instructions = last.total_instructions;
+    record->frames_observed = frame_count;
 
     if (vs_instance_fault_history_get(instance, &history) != VS_OK) {
         (void)fprintf(stderr, "virtuasaturn-probe: could not read fault history\n");
@@ -403,11 +558,24 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
 
         record->first_fault = 1;
         record->kind = event->kind;
-        record->stage = stage_for_fault_address(event->address_valid != 0U ?
-                                                event->address : 0U);
+        record->stage = vs_retail_stage_for_fault(
+            event->address, event->address_valid, event->kind, event->tick, 1);
         record->pc = event->pc;
+        record->pc_valid = event->pc_valid;
         record->address = event->address;
+        record->address_valid = event->address_valid;
         record->tick = event->tick;
+    } else {
+        if (vs_retail_cpu_state_get(instance, &state) != VS_OK) {
+            (void)fprintf(stderr, "virtuasaturn-probe: could not read CPU state\n");
+            goto done;
+        }
+        record->has_stall = 1;
+        record->stall_last_pc = state.pc;
+        record->stall_tick = last.total_ticks;
+        record->stall_pending_device =
+            last.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT ?
+                "interrupt" : "frame_budget";
     }
 
     for (index = 0U; index < PROBE_DIGEST_CHARS; ++index) {
@@ -464,8 +632,9 @@ static int usage_error(void)
 {
     (void)fprintf(stderr,
                   "usage: virtuasaturn-probe (--bios PATH --descriptor-digest HEX64 "
-                  "--max-frames 0..%" PRIu64 " --record PATH | --map-self-test)\n",
-                  PROBE_MAX_FRAMES);
+                  "--max-frames 1..%" PRIu64 " --record PATH | --map-self-test | "
+                  "--stage-self-test)\n",
+                  VS_RETAIL_MAX_FRAMES);
     return 2;
 }
 
@@ -488,7 +657,8 @@ static int probe_main(int argc, char **argv)
             digest = argv[index];
         } else if (strcmp(argv[index], "--max-frames") == 0) {
             if (++index >= argc) return usage_error();
-            if (!parse_u64(argv[index], &max_frames) || max_frames > PROBE_MAX_FRAMES)
+            if (!parse_u64(argv[index], &max_frames) ||
+                max_frames == 0U || max_frames > VS_RETAIL_MAX_FRAMES)
                 return usage_error();
             have_max_frames = 1;
         } else if (strcmp(argv[index], "--record") == 0) {
@@ -507,14 +677,19 @@ static int probe_main(int argc, char **argv)
         return usage_error();
     }
 
-    if (!run_probe(bios_path, digest, max_frames, &record)) return 1;
-    if (!emit_record(record_path, &record)) return 1;
+    if (!run_probe(bios_path, digest, max_frames, &record)) {
+        return 1;
+    }
+    if (!emit_record(record_path, &record)) {
+        return 1;
+    }
 
     if (record.first_fault) {
         (void)printf("virtuasaturn-probe: outcome=first_fault kind=%s stage=%s tick=%" PRIu64 "\n",
                      fault_kind_name(record.kind), retail_stage_name(record.stage), record.tick);
     } else {
-        (void)printf("virtuasaturn-probe: outcome=stall ticks=%" PRIu64 "\n", record.ticks);
+        (void)printf("virtuasaturn-probe: outcome=stall pending_device=%s ticks=%" PRIu64 "\n",
+                     record.stall_pending_device, record.ticks);
     }
     return fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
 }
@@ -620,5 +795,6 @@ int main(int argc, char **argv)
 {
     if (argc < 2) return usage_error();
     if (argc == 2 && strcmp(argv[1], "--map-self-test") == 0) return map_self_test();
+    if (argc == 2 && strcmp(argv[1], "--stage-self-test") == 0) return stage_self_test();
     return probe_main(argc - 1, argv + 1);
 }

@@ -25,7 +25,8 @@
 #define VS_RETAIL_BIOS_CAPACITY ((size_t)524288)        /* 512 KiB */
 #define VS_RETAIL_WORKRAM_CAPACITY ((size_t)1048576)   /* 1 MiB each */
 #define VS_RETAIL_SOUND_RAM_CAPACITY ((size_t)524288)  /* 512 KiB */
-#define VS_RETAIL_TICKS_PER_FRAME UINT64_C(320512)     /* 313 * 1024, model policy */
+#define VS_RETAIL_TICKS_PER_FRAME UINT64_C(320512)     /* 313 * 1024, PAL model policy, not a hardware timing claim */
+#define VS_RETAIL_MAX_FRAMES UINT64_C(4096)            /* named probe run cap */
 
 /* Boot stage the run stopped in. This is the probe record's own taxonomy, not
  * vs_fault_stage: the public stage is derived from a fault kind and must not be
@@ -60,5 +61,13 @@ vs_status vs_retail_cpu_state_get(const vs_instance *instance, vs_cpu_state *out
  * VS_INVALID_ARGUMENT and writes no bytes; refusal preserves caller storage. */
 vs_status vs_retail_read_memory(const vs_instance *instance, uint32_t address,
                                 uint8_t *destination, size_t size);
+
+/* Maps a typed fault to the probe record's boot stage. This is the record's own
+ * taxonomy, never vs_fault_stage: it names where the run stopped, not how the
+ * public fault kind is classified. `image_loaded` is nonzero once the reset
+ * vector has been installed; a fetch/opcode fault at tick 0 is the reset fetch. */
+vs_retail_stage vs_retail_stage_for_fault(uint32_t address, uint32_t address_valid,
+                                          vs_guest_fault_kind kind, uint64_t tick,
+                                          int image_loaded);
 
 #endif
