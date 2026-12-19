@@ -1480,6 +1480,63 @@ if(BUILD_TESTING)
                 "image ${VS_LIBRETRO_DUAL_PLANE_DEMO_ACTUAL_SHA256}")
         endif()
 
+        # The shipped profile-12 VDP1 breadth demo is a fourth committed
+        # .vsimg: the smoke test loads it through the selector and proves the
+        # live-CRAM palette rotation behind a one-level JP 2 call / JP 3
+        # return list. Pin its digest with the same configure-depend gate,
+        # then cross-check the tracked source, linker and manifest three ways.
+        set(VS_LIBRETRO_VDP1_BREADTH_DEMO
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/vdp1-breadth-demo/vdp1-breadth-demo.vsimg")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${VS_LIBRETRO_VDP1_BREADTH_DEMO}")
+        set(VS_LIBRETRO_VDP1_BREADTH_DEMO_SHA256
+            "06a7369924fea848ce1d5f2abe7d8e7312d10f1200f995b509edd98111db44bd")
+        file(SHA256 "${VS_LIBRETRO_VDP1_BREADTH_DEMO}" VS_LIBRETRO_VDP1_BREADTH_DEMO_ACTUAL_SHA256)
+        if(NOT VS_LIBRETRO_VDP1_BREADTH_DEMO_ACTUAL_SHA256 STREQUAL VS_LIBRETRO_VDP1_BREADTH_DEMO_SHA256)
+            message(FATAL_ERROR
+                "vdp1-breadth-demo.vsimg digest mismatch: expected ${VS_LIBRETRO_VDP1_BREADTH_DEMO_SHA256}, "
+                "got ${VS_LIBRETRO_VDP1_BREADTH_DEMO_ACTUAL_SHA256}")
+        endif()
+        set(VS_VDP1_BREADTH_DEMO_SOURCE
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/vdp1-breadth-demo/program.s")
+        set(VS_VDP1_BREADTH_DEMO_MANIFEST
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/vdp1-breadth-demo/manifest.json")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${VS_VDP1_BREADTH_DEMO_SOURCE}" "${VS_VDP1_BREADTH_DEMO_MANIFEST}")
+        file(SHA256 "${VS_VDP1_BREADTH_DEMO_SOURCE}" VS_VDP1_BREADTH_DEMO_SOURCE_ACTUAL_SHA256)
+        file(READ "${VS_VDP1_BREADTH_DEMO_MANIFEST}" VS_VDP1_BREADTH_DEMO_MANIFEST_JSON)
+        string(JSON VS_VDP1_BREADTH_DEMO_MANIFEST_SOURCE_SHA256 GET
+            "${VS_VDP1_BREADTH_DEMO_MANIFEST_JSON}" source_identity program_sha256)
+        string(JSON VS_VDP1_BREADTH_DEMO_MANIFEST_IMAGE_SHA256 GET
+            "${VS_VDP1_BREADTH_DEMO_MANIFEST_JSON}" memory_contract image_identity program_bin_sha256)
+        string(JSON VS_VDP1_BREADTH_DEMO_MANIFEST_LINKER GET
+            "${VS_VDP1_BREADTH_DEMO_MANIFEST_JSON}" source_identity linker_script)
+        string(JSON VS_VDP1_BREADTH_DEMO_MANIFEST_LINKER_SHA256 GET
+            "${VS_VDP1_BREADTH_DEMO_MANIFEST_JSON}" source_identity linker_script_sha256)
+        set(VS_VDP1_BREADTH_DEMO_LINKER
+            "${CMAKE_CURRENT_SOURCE_DIR}/${VS_VDP1_BREADTH_DEMO_MANIFEST_LINKER}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${VS_VDP1_BREADTH_DEMO_LINKER}")
+        file(SHA256 "${VS_VDP1_BREADTH_DEMO_LINKER}" VS_VDP1_BREADTH_DEMO_LINKER_ACTUAL_SHA256)
+        if(NOT VS_VDP1_BREADTH_DEMO_SOURCE_ACTUAL_SHA256 STREQUAL VS_VDP1_BREADTH_DEMO_MANIFEST_SOURCE_SHA256)
+            message(FATAL_ERROR
+                "vdp1-breadth-demo manifest program_sha256 does not match program.s: "
+                "manifest ${VS_VDP1_BREADTH_DEMO_MANIFEST_SOURCE_SHA256}, "
+                "source ${VS_VDP1_BREADTH_DEMO_SOURCE_ACTUAL_SHA256}")
+        endif()
+        if(NOT VS_VDP1_BREADTH_DEMO_LINKER_ACTUAL_SHA256 STREQUAL VS_VDP1_BREADTH_DEMO_MANIFEST_LINKER_SHA256)
+            message(FATAL_ERROR
+                "vdp1-breadth-demo manifest linker_script_sha256 does not match ${VS_VDP1_BREADTH_DEMO_MANIFEST_LINKER}: "
+                "manifest ${VS_VDP1_BREADTH_DEMO_MANIFEST_LINKER_SHA256}, "
+                "script ${VS_VDP1_BREADTH_DEMO_LINKER_ACTUAL_SHA256}")
+        endif()
+        if(NOT VS_LIBRETRO_VDP1_BREADTH_DEMO_ACTUAL_SHA256 STREQUAL VS_VDP1_BREADTH_DEMO_MANIFEST_IMAGE_SHA256)
+            message(FATAL_ERROR
+                "vdp1-breadth-demo manifest program_bin_sha256 does not match vdp1-breadth-demo.vsimg: "
+                "manifest ${VS_VDP1_BREADTH_DEMO_MANIFEST_IMAGE_SHA256}, "
+                "image ${VS_LIBRETRO_VDP1_BREADTH_DEMO_ACTUAL_SHA256}")
+        endif()
+
         # The committed 16-frame WAV is the audio reference: the smoke test
         # drives the same sequence through the core and compares the submitted
         # PCM bit for bit. Pin the digest so a changed binary is a deliberate,
@@ -1513,7 +1570,8 @@ if(BUILD_TESTING)
         add_test(NAME libretro_smoke COMMAND libretro_smoke
             $<TARGET_FILE:virtuasaturn_libretro> "${VS_LIBRETRO_DEMO}" "${VS_LIBRETRO_WAV}"
             "${VS_LIBRETRO_INFO}" --demo9 "${VS_LIBRETRO_COMMAND_DEMO}"
-            --demo11 "${VS_LIBRETRO_DUAL_PLANE_DEMO}")
+            --demo11 "${VS_LIBRETRO_DUAL_PLANE_DEMO}"
+            --demo12 "${VS_LIBRETRO_VDP1_BREADTH_DEMO}")
         set_tests_properties(libretro_smoke PROPERTIES TIMEOUT 300)
 
         # Phase 45 no-wall-clock scan: src/libretro.c must take every timestamp
