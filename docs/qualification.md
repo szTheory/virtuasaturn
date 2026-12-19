@@ -3306,3 +3306,75 @@ no bound is raised.
 - **Unobserved boundary.** Native/AppKit behavior, Saturn hardware timing and
   other hosts and host loads are not observed. No claim is made for any of
   them, and the evidence above is non-canonical.
+
+## Phase 66 VDP1 breadth proof delta
+
+Phase 66 proves profile 12's indexed-colour decode and one-level call/return
+inside the existing command-list lineage: an original breadth guest is inverted
+to an independent oracle's `call_return` digest through the existing
+`headless_frame_artifact` test, the sprite and command mutant ladders grow to 21
+and 24, and a mode-0 CRAM alias discriminator makes an MSB-ignoring index
+decoder falsifiable. Profiles 1-11 keep their recorded digests, the headless
+selection stays at 71 tests, and no bound is raised. The claim is fidelity
+inside the software model, not Saturn hardware evidence and not new colour
+breadth.
+
+- **Guest and fixture.** `tests/fixtures/original-vdp1-breadth/` is an authored
+  SH-2 guest (`program.s`, `manifest.json`, `expected.json`,
+  `expected-vectors.json`, `oracle.py`) that clears VDP1/VDP2 VRAM, writes the
+  profile-12 tuple and source, and publishes five isolated scenes through the
+  FBCR sequence: `call_return`, `alias`, `offset`, `end_code` and `priority`.
+  The builder's `--verify-original-vdp1-breadth` mode assembles the guest twice
+  with identical ELF and raw-image digests, validates the layout and manifest,
+  runs its negative admission controls and publishes admitted build evidence.
+  The first published scene is `call_return`, so `--frame` copies it.
+- **Independent oracle.** `oracle.py` imports only the standard library,
+  recomputes every frame from the scene inputs alone (the command walk, the JP
+  table, `CMDLINK*8`, the resume, the mode-4 admission, the one-word-per-dot
+  decode, the CRAM index and the SPCTL PR split) and shares no code with
+  `src/core.c`. It exposes `--emit-vectors`, `--check-vectors` and
+  `--self-check`: the self-check flips twelve named rules one at a time and
+  requires a differing frame or walk outcome, and a stale-vector control flips
+  one literal row and requires the vector check to disagree. The committed
+  vectors are oracle-emitted and never hand-edited.
+- **PPM inversion.** The `headless_frame_artifact` CTest renders
+  `--frame --profile 12` on the guest and inverts the bit-replication PPM to an
+  RGB555 frame whose SHA-256 equals the oracle's composed `call_return` digest
+  `00694b16f1aee6d618115202593f27137a2a22f2cc33b462ef9592de28496203`. Profile
+  12 is admitted to `--frame` (the usage set is `5|6|7|9|10|11|12`) and profile
+  8 remains unadmitted. The oracle self-check and vector check run as bounded
+  children of the same existing CTest.
+- **Mutant ladders.** The sprite contract gains five mutants — the 4-bit dot
+  mask, the offset shift, the 11-bit index mask, the bank bits and the source
+  span — for 21 total. The command contract gains seven — mode admission,
+  `CMDCOLR` low byte, call resume, return target, return-link short-circuit,
+  nested slot and empty-return slot — for 24 total. Each new row mutates an
+  exact single-occurrence anchor and kills its owning case; a survivor or a
+  compile failure is a hard failure.
+- **Mode-0 alias discriminator.** The alias case stores `CRAM[0x2CD] = A`
+  first, then `CRAM[0x6CD] = B`, then draws a sprite whose correct 11-bit index
+  is `0x6CD`. The second store is at or above the 1024-entry mode-0 mirror
+  boundary, so it does not overwrite the discriminator; a decoder that masked
+  with `0x3FF` would read `A`. The assertion is two-sided: the frame word equals
+  `B` (`0x7C1F`) and is not `A` (`0x001F`). The store order is load-bearing.
+- **Public query and preservation.** Both capability queries answer for profile
+  12 with the contract values, clearing `VS_VDP1_SPRITE_UNAVAILABLE_8BPP` and
+  `VS_VDP1_COMMAND_UNAVAILABLE_CALL_RETURN`; this is verified evidence, not
+  reimplemented here. Profiles 1-11 keep their recorded digests, the profiles
+  1-9 address-error preservation case passes, and profiles 10-12 keep the
+  vector-9 alignment and range routing.
+- **Measured route.** The plain headless route wall time is
+  **PENDING-TASK-2-PLAIN** and the sanitize route wall time is
+  **PENDING-TASK-2-SANITIZE**, each against the unchanged 300 s headless
+  deadline; the headless selection is 71 tests. No CTest is added and no
+  `scripts/check.py` bound is raised.
+- **Canonical sanitizer composition.** The canonical sanitizer composition is
+  unobserved: the non-headless `--sanitize` route needs current native
+  authority, which is not claimed, so no canonical measurement is made and no
+  bound is raised.
+- **Unobserved boundary.** The contract's `[U]` rows stay unobserved: hardware
+  timing of any VDP1 breadth path, the hardware return address and stack depth,
+  hardware nested-call and empty-stack behaviour, the 8-bit framebuffer path,
+  and SH7095 versus SH7604 differences. Native/AppKit behavior, other hosts and
+  other host loads are also unobserved. No claim is made for any of them, and
+  the evidence above is non-canonical.
