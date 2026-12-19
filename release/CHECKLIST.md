@@ -87,9 +87,9 @@ remains the build step.
 
 The `v0.3.0` pass covers the profile-12 `vdp1-breadth-demo.vsimg` and follows
 the updated route; the full six-observable pass is required because the shipped
-demo changes. The `v0.2.0` profile-11 and `v0.1.0` profile-9 records below are
-historical and are not re-tested. Follow [docs/es-de-route.md](../docs/es-de-route.md)
-on the exact `--check` tarball.
+demo changes. The `v0.2.0` release was published without an owner Deck record;
+the `v0.1.0` profile-9 record below is historical and is not re-tested. Follow
+[docs/es-de-route.md](../docs/es-de-route.md) on the exact `--check` tarball.
 
 Route: docs/es-de-route.md (profile-9 command demo, v0.1.0)
 Artifact: virtuasaturn-v0.1.0-linux-x86_64.tar.gz
