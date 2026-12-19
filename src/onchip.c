@@ -1,10 +1,11 @@
 #include "onchip.h"
 
-/* Reset values are source facts from the Hitachi SH7095 manual: Table 7.2
- * (BSC), Table 8.1 (CCR), Table 11.2 (FRT) and Table 14.2 (SBYCR). SBYCR
- * §14.2.1 prints 0x00 while Table 14.2 prints 0x60; the table value is used and
- * the conflict is recorded rather than silently resolved. The INTC and DMAC
- * state is reserved for Task 2 and stays zero until it models the block. */
+/* Reset values are source facts from the Hitachi SH7095 manual: Table 5.2
+ * (INTC), Table 7.2 (BSC), Table 8.1 (CCR), Table 9.2 (DMAC), Table 11.2 (FRT)
+ * and Table 14.2 (SBYCR). SBYCR §14.2.1 prints 0x00 while Table 14.2 prints
+ * 0x60; the table value is used and the conflict is recorded rather than
+ * silently resolved. Undefined reset values (SAR/DAR/TCR, VCRDIV, VCRDMA0/1)
+ * use 0 as documented model policy, never a fabricated device value. */
 void vs_onchip_reset(vs_onchip *s)
 {
     if (s == NULL) return;
@@ -32,7 +33,7 @@ void vs_onchip_reset(vs_onchip *s)
     s->intc_vcrb = UINT16_C(0x0000);
     s->intc_vcrc = UINT16_C(0x0000);
     s->intc_vcrd = UINT16_C(0x0000);
-    s->intc_icr = UINT16_C(0x0000); /* modelled by Task 2 */
+    s->intc_icr = UINT16_C(0x8000); /* NMIL fixed high (policy); NMIE/VECMD 0 */
     s->intc_vcrwdt = UINT16_C(0x0000);
     s->intc_vcrdiv = UINT32_C(0);
     s->intc_vcr_dma0 = UINT32_C(0);
@@ -183,6 +184,46 @@ int vs_onchip_read(vs_onchip *s, uint32_t address, size_t size, uint32_t *value,
             if (size != 1U) return 0;
             *value = (uint32_t)(s->frt_ficr & UINT16_C(0x00FF));
             return 1;
+        case VS_ONCHIP_IPRB_OFFSET:
+            if (size != 2U) return 0;
+            *value = (uint32_t)s->intc_iprb;
+            return 1;
+        case VS_ONCHIP_VCRA_OFFSET:
+            if (size != 2U) return 0;
+            *value = (uint32_t)s->intc_vcra;
+            return 1;
+        case VS_ONCHIP_VCRB_OFFSET:
+            if (size != 2U) return 0;
+            *value = (uint32_t)s->intc_vcrb;
+            return 1;
+        case VS_ONCHIP_VCRC_OFFSET:
+            if (size != 2U) return 0;
+            *value = (uint32_t)s->intc_vcrc;
+            return 1;
+        case VS_ONCHIP_VCRD_OFFSET:
+            if (size != 2U) return 0;
+            *value = (uint32_t)s->intc_vcrd;
+            return 1;
+        case VS_ONCHIP_DRCR0_OFFSET:
+            if (size != 1U) return 0;
+            *value = (uint32_t)s->dmac_drcr[0];
+            return 1;
+        case VS_ONCHIP_DRCR1_OFFSET:
+            if (size != 1U) return 0;
+            *value = (uint32_t)s->dmac_drcr[1];
+            return 1;
+        case VS_ONCHIP_ICR_OFFSET:
+            if (size != 2U) return 0;
+            *value = (uint32_t)s->intc_icr;
+            return 1;
+        case VS_ONCHIP_IPRA_OFFSET:
+            if (size != 2U) return 0;
+            *value = (uint32_t)s->intc_ipra;
+            return 1;
+        case VS_ONCHIP_VCRWDT_OFFSET:
+            if (size != 2U) return 0;
+            *value = (uint32_t)s->intc_vcrwdt;
+            return 1;
         default:
             return 0;
         }
@@ -204,7 +245,58 @@ int vs_onchip_read(vs_onchip *s, uint32_t address, size_t size, uint32_t *value,
         }
     }
 
-    return 0;
+    switch (address - VS_ONCHIP_WINDOW_BASE) {
+    case VS_ONCHIP_VCRDIV_OFFSET:
+        if (size != 4U) return 0;
+        *value = s->intc_vcrdiv;
+        return 1;
+    case VS_ONCHIP_SAR0_OFFSET:
+        if (size != 4U) return 0;
+        *value = s->dmac_sar[0];
+        return 1;
+    case VS_ONCHIP_DAR0_OFFSET:
+        if (size != 4U) return 0;
+        *value = s->dmac_dar[0];
+        return 1;
+    case VS_ONCHIP_TCR0_OFFSET:
+        if (size != 4U) return 0;
+        *value = s->dmac_tcr[0];
+        return 1;
+    case VS_ONCHIP_CHCR0_OFFSET:
+        if (size != 4U) return 0;
+        *value = s->dmac_chcr[0];
+        return 1;
+    case VS_ONCHIP_SAR1_OFFSET:
+        if (size != 4U) return 0;
+        *value = s->dmac_sar[1];
+        return 1;
+    case VS_ONCHIP_DAR1_OFFSET:
+        if (size != 4U) return 0;
+        *value = s->dmac_dar[1];
+        return 1;
+    case VS_ONCHIP_TCR1_OFFSET:
+        if (size != 4U) return 0;
+        *value = s->dmac_tcr[1];
+        return 1;
+    case VS_ONCHIP_CHCR1_OFFSET:
+        if (size != 4U) return 0;
+        *value = s->dmac_chcr[1];
+        return 1;
+    case VS_ONCHIP_VCRDMA0_OFFSET:
+        if (size != 4U) return 0;
+        *value = s->intc_vcr_dma0;
+        return 1;
+    case VS_ONCHIP_VCRDMA1_OFFSET:
+        if (size != 4U) return 0;
+        *value = s->intc_vcr_dma1;
+        return 1;
+    case VS_ONCHIP_DMAOR_OFFSET:
+        if (size != 4U) return 0;
+        *value = s->dmac_dmaor;
+        return 1;
+    default:
+        return 0;
+    }
 }
 
 int vs_onchip_write(vs_onchip *s, uint32_t address, size_t size, uint32_t value,
@@ -286,6 +378,48 @@ int vs_onchip_write(vs_onchip *s, uint32_t address, size_t size, uint32_t value,
         case VS_ONCHIP_FICR_OFFSET + 1U:
             /* Input capture register ICR (FICR in the plan text) is read-only. */
             return 0;
+        case VS_ONCHIP_IPRB_OFFSET:
+            if (size != 2U) return 0;
+            s->intc_iprb = (uint16_t)(value & UINT32_C(0xFF00));
+            return 1;
+        case VS_ONCHIP_VCRA_OFFSET:
+            if (size != 2U) return 0;
+            s->intc_vcra = (uint16_t)(value & UINT32_C(0x7F7F));
+            return 1;
+        case VS_ONCHIP_VCRB_OFFSET:
+            if (size != 2U) return 0;
+            s->intc_vcrb = (uint16_t)(value & UINT32_C(0x7F7F));
+            return 1;
+        case VS_ONCHIP_VCRC_OFFSET:
+            if (size != 2U) return 0;
+            s->intc_vcrc = (uint16_t)(value & UINT32_C(0x7F7F));
+            return 1;
+        case VS_ONCHIP_VCRD_OFFSET:
+            if (size != 2U) return 0;
+            s->intc_vcrd = (uint16_t)(value & UINT32_C(0x7F7F));
+            return 1;
+        case VS_ONCHIP_DRCR0_OFFSET:
+            if (size != 1U) return 0;
+            s->dmac_drcr[0] = (uint8_t)(value & UINT32_C(0x03));
+            return 1;
+        case VS_ONCHIP_DRCR1_OFFSET:
+            if (size != 1U) return 0;
+            s->dmac_drcr[1] = (uint8_t)(value & UINT32_C(0x03));
+            return 1;
+        case VS_ONCHIP_ICR_OFFSET:
+            if (size != 2U) return 0;
+            /* NMIL (bit 15) is read-only and fixed high; NMIE (bit 8) and
+             * VECMD (bit 0) are R/W; the rest read 0. */
+            s->intc_icr = (uint16_t)(UINT32_C(0x8000) | (value & UINT32_C(0x0101)));
+            return 1;
+        case VS_ONCHIP_IPRA_OFFSET:
+            if (size != 2U) return 0;
+            s->intc_ipra = (uint16_t)(value & UINT32_C(0xFFF0));
+            return 1;
+        case VS_ONCHIP_VCRWDT_OFFSET:
+            if (size != 2U) return 0;
+            s->intc_vcrwdt = (uint16_t)(value & UINT32_C(0x7F7F));
+            return 1;
         default:
             return 0;
         }
@@ -303,5 +437,51 @@ int vs_onchip_write(vs_onchip *s, uint32_t address, size_t size, uint32_t value,
         }
     }
 
-    return 0;
+    switch (address - VS_ONCHIP_WINDOW_BASE) {
+    case VS_ONCHIP_VCRDIV_OFFSET:
+        /* Only bits 6-0 are valid; bits 31-7 read 0. Undefined reset uses 0. */
+        s->intc_vcrdiv = value & UINT32_C(0x7F);
+        return 1;
+    case VS_ONCHIP_SAR0_OFFSET:
+        s->dmac_sar[0] = value;
+        return 1;
+    case VS_ONCHIP_DAR0_OFFSET:
+        s->dmac_dar[0] = value;
+        return 1;
+    case VS_ONCHIP_TCR0_OFFSET:
+        s->dmac_tcr[0] = value;
+        return 1;
+    case VS_ONCHIP_CHCR0_OFFSET:
+        /* Only bits 15-0 are effective; bits 31-16 read 0. No transfer engine
+         * runs, so the TE flag is plain state and write-0-to-clear is a no-op. */
+        s->dmac_chcr[0] = value & UINT32_C(0xFFFF);
+        return 1;
+    case VS_ONCHIP_SAR1_OFFSET:
+        s->dmac_sar[1] = value;
+        return 1;
+    case VS_ONCHIP_DAR1_OFFSET:
+        s->dmac_dar[1] = value;
+        return 1;
+    case VS_ONCHIP_TCR1_OFFSET:
+        s->dmac_tcr[1] = value;
+        return 1;
+    case VS_ONCHIP_CHCR1_OFFSET:
+        s->dmac_chcr[1] = value & UINT32_C(0xFFFF);
+        return 1;
+    case VS_ONCHIP_VCRDMA0_OFFSET:
+        /* Only bits 7-0 are valid; bits 31-8 read 0. Undefined reset uses 0. */
+        s->intc_vcr_dma0 = value & UINT32_C(0xFF);
+        return 1;
+    case VS_ONCHIP_VCRDMA1_OFFSET:
+        s->intc_vcr_dma1 = value & UINT32_C(0xFF);
+        return 1;
+    case VS_ONCHIP_DMAOR_OFFSET:
+        /* Only bits 3-0 are effective; bits 31-4 read 0. No transfer engine
+         * runs, so the AE/NMIF flags are plain state and write-0-to-clear is a
+         * no-op. */
+        s->dmac_dmaor = value & UINT32_C(0x0F);
+        return 1;
+    default:
+        return 0;
+    }
 }

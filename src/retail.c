@@ -1102,10 +1102,21 @@ static int onchip_word_case(vs_instance *instance, uint32_t address, uint32_t re
     return 1;
 }
 
+static int onchip_long_case(vs_instance *instance, uint32_t address, uint32_t reset,
+                            uint32_t written, uint32_t expected)
+{
+    uint32_t value = 0;
+
+    if (!vs_core_read(instance, address, 4U, &value) || value != reset) return 0;
+    if (!vs_core_write(instance, address, 4U, written)) return 0;
+    if (!vs_core_read(instance, address, 4U, &value) || value != expected) return 0;
+    return 1;
+}
+
 /* Proves the on-chip seam through the guest read/write path: CCR width and the
  * CP read-back rule, BCR1 reset values and the 0xA55A unlock gate, the full
- * BSC/SBYCR/FRT reset values and width rules, and typed refusals for a wrong
- * width or an unmodelled offset. Every refusal must leave the caller's
+ * BSC/SBYCR/FRT/INTC/DMAC reset values and width rules, and typed refusals for
+ * a wrong width or an unmodelled offset. Every refusal must leave the caller's
  * destination sentinel unchanged and, for a write, leave the device value equal
  * to its pre-call value. No guest program runs. */
 static int onchip_self_test(void)
@@ -1125,6 +1136,28 @@ static int onchip_self_test(void)
         (void)fprintf(stderr, "virtuasaturn-probe: could not reset retail instance\n");
         (void)vs_instance_destroy(&instance);
         return 1;
+    }
+
+    /* Undefined reset values (SAR/DAR/TCR, VCRDIV, VCRDMA0/1) use 0 as the
+     * documented model policy, never a fabricated device value. */
+    {
+        static const uint32_t undefined_reset[] = {
+            UINT32_C(0xFFFFFF80), UINT32_C(0xFFFFFF84), UINT32_C(0xFFFFFF88),
+            UINT32_C(0xFFFFFF90), UINT32_C(0xFFFFFF94), UINT32_C(0xFFFFFF98),
+            UINT32_C(0xFFFFFF0C), UINT32_C(0xFFFFFFA0), UINT32_C(0xFFFFFFA8)
+        };
+        int all_zero = 1;
+        for (index = 0U;
+             index < sizeof(undefined_reset) / sizeof(undefined_reset[0]); ++index) {
+            value = PROBE_ONCHIP_SENTINEL;
+            if (!vs_core_read(instance, undefined_reset[index], 4U, &value) ||
+                value != UINT32_C(0))
+                all_zero = 0;
+        }
+        if (all_zero)
+            checks[check_count++] = "undefined_reset_policy";
+        else
+            passed = 0;
     }
 
     if (vs_core_write(instance, UINT32_C(0xFFFFFE92), 1U, UINT32_C(0xFF)))
@@ -1362,6 +1395,137 @@ static int onchip_self_test(void)
     else
         passed = 0;
 
+    /* INTC (Table 5.2): plain state; no interrupt is delivered. */
+    if (onchip_word_case(instance, UINT32_C(0xFFFFFEE2), UINT32_C(0x0000),
+                         UINT32_C(0xFFFF), UINT32_C(0xFFF0)))
+        checks[check_count++] = "ipra_roundtrip";
+    else
+        passed = 0;
+    value = PROBE_ONCHIP_SENTINEL;
+    if (!vs_core_read(instance, UINT32_C(0xFFFFFEE2), 1U, &value) &&
+        value == PROBE_ONCHIP_SENTINEL)
+        checks[check_count++] = "ipra_byte_refused";
+    else
+        passed = 0;
+    if (onchip_word_case(instance, UINT32_C(0xFFFFFE60), UINT32_C(0x0000),
+                         UINT32_C(0xFFFF), UINT32_C(0xFF00)))
+        checks[check_count++] = "iprb_roundtrip";
+    else
+        passed = 0;
+    if (onchip_word_case(instance, UINT32_C(0xFFFFFE62), UINT32_C(0x0000),
+                         UINT32_C(0xFFFF), UINT32_C(0x7F7F)))
+        checks[check_count++] = "vcra_roundtrip";
+    else
+        passed = 0;
+    if (onchip_word_case(instance, UINT32_C(0xFFFFFE64), UINT32_C(0x0000),
+                         UINT32_C(0xFFFF), UINT32_C(0x7F7F)))
+        checks[check_count++] = "vcrb_roundtrip";
+    else
+        passed = 0;
+    if (onchip_word_case(instance, UINT32_C(0xFFFFFE66), UINT32_C(0x0000),
+                         UINT32_C(0xFFFF), UINT32_C(0x7F7F)))
+        checks[check_count++] = "vcrc_roundtrip";
+    else
+        passed = 0;
+    if (onchip_word_case(instance, UINT32_C(0xFFFFFE68), UINT32_C(0x0000),
+                         UINT32_C(0xFFFF), UINT32_C(0x7F7F)))
+        checks[check_count++] = "vcrd_roundtrip";
+    else
+        passed = 0;
+    if (onchip_word_case(instance, UINT32_C(0xFFFFFEE0), UINT32_C(0x8000),
+                         UINT32_C(0x0101), UINT32_C(0x8101)))
+        checks[check_count++] = "icr_roundtrip";
+    else
+        passed = 0;
+    if (onchip_word_case(instance, UINT32_C(0xFFFFFEE4), UINT32_C(0x0000),
+                         UINT32_C(0xFFFF), UINT32_C(0x7F7F)))
+        checks[check_count++] = "vcrwdt_roundtrip";
+    else
+        passed = 0;
+    if (onchip_long_case(instance, UINT32_C(0xFFFFFF0C), UINT32_C(0x00000000),
+                         UINT32_C(0xFFFFFFFF), UINT32_C(0x0000007F)))
+        checks[check_count++] = "vcrdiv_roundtrip";
+    else
+        passed = 0;
+    if (onchip_long_case(instance, UINT32_C(0xFFFFFFA0), UINT32_C(0x00000000),
+                         UINT32_C(0xFFFFFFFF), UINT32_C(0x000000FF)))
+        checks[check_count++] = "vcrdma0_roundtrip";
+    else
+        passed = 0;
+    if (onchip_long_case(instance, UINT32_C(0xFFFFFFA8), UINT32_C(0x00000000),
+                         UINT32_C(0xFFFFFFFF), UINT32_C(0x000000FF)))
+        checks[check_count++] = "vcrdma1_roundtrip";
+    else
+        passed = 0;
+
+    /* DMAC (Table 9.2): plain state; no transfer runs. */
+    if (onchip_long_case(instance, UINT32_C(0xFFFFFF80), UINT32_C(0x00000000),
+                         UINT32_C(0x12345678), UINT32_C(0x12345678)))
+        checks[check_count++] = "sar0_roundtrip";
+    else
+        passed = 0;
+    value = PROBE_ONCHIP_SENTINEL;
+    if (!vs_core_read(instance, UINT32_C(0xFFFFFF80), 1U, &value) &&
+        value == PROBE_ONCHIP_SENTINEL)
+        checks[check_count++] = "sar0_byte_refused";
+    else
+        passed = 0;
+    if (onchip_long_case(instance, UINT32_C(0xFFFFFF84), UINT32_C(0x00000000),
+                         UINT32_C(0x9ABCDEF0), UINT32_C(0x9ABCDEF0)))
+        checks[check_count++] = "dar0_roundtrip";
+    else
+        passed = 0;
+    if (onchip_long_case(instance, UINT32_C(0xFFFFFF88), UINT32_C(0x00000000),
+                         UINT32_C(0x00000005), UINT32_C(0x00000005)))
+        checks[check_count++] = "tcr0_roundtrip";
+    else
+        passed = 0;
+    if (onchip_long_case(instance, UINT32_C(0xFFFFFF90), UINT32_C(0x00000000),
+                         UINT32_C(0x11111111), UINT32_C(0x11111111)))
+        checks[check_count++] = "sar1_roundtrip";
+    else
+        passed = 0;
+    if (onchip_long_case(instance, UINT32_C(0xFFFFFF94), UINT32_C(0x00000000),
+                         UINT32_C(0x22222222), UINT32_C(0x22222222)))
+        checks[check_count++] = "dar1_roundtrip";
+    else
+        passed = 0;
+    if (onchip_long_case(instance, UINT32_C(0xFFFFFF98), UINT32_C(0x00000000),
+                         UINT32_C(0x00000007), UINT32_C(0x00000007)))
+        checks[check_count++] = "tcr1_roundtrip";
+    else
+        passed = 0;
+    if (onchip_long_case(instance, UINT32_C(0xFFFFFF8C), UINT32_C(0x00000000),
+                         UINT32_C(0xFFFFFFFF), UINT32_C(0x0000FFFF)))
+        checks[check_count++] = "chcr0_roundtrip";
+    else
+        passed = 0;
+    if (onchip_long_case(instance, UINT32_C(0xFFFFFF9C), UINT32_C(0x00000000),
+                         UINT32_C(0xFFFFFFFF), UINT32_C(0x0000FFFF)))
+        checks[check_count++] = "chcr1_roundtrip";
+    else
+        passed = 0;
+    if (onchip_byte_case(instance, UINT32_C(0xFFFFFE71), UINT32_C(0x00),
+                         UINT32_C(0xFF), UINT32_C(0x03)))
+        checks[check_count++] = "drcr0_roundtrip";
+    else
+        passed = 0;
+    value = PROBE_ONCHIP_SENTINEL;
+    if (!vs_core_read(instance, UINT32_C(0xFFFFFE71), 2U, &value) &&
+        value == PROBE_ONCHIP_SENTINEL)
+        checks[check_count++] = "drcr0_word_refused";
+    else
+        passed = 0;
+    if (onchip_byte_case(instance, UINT32_C(0xFFFFFE72), UINT32_C(0x00),
+                         UINT32_C(0xFF), UINT32_C(0x03)))
+        checks[check_count++] = "drcr1_roundtrip";
+    else
+        passed = 0;
+    if (onchip_long_case(instance, UINT32_C(0xFFFFFFB0), UINT32_C(0x00000000),
+                         UINT32_C(0xFFFFFFFF), UINT32_C(0x0000000F)))
+        checks[check_count++] = "dmaor_roundtrip";
+    else
+        passed = 0;
 
     (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
     for (index = 0U; index < check_count; ++index) {

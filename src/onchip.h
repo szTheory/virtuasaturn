@@ -47,27 +47,55 @@
 #define VS_ONCHIP_TCR_OFFSET UINT32_C(0x016)   /* 0xFFFFFE16 */
 #define VS_ONCHIP_TOCR_OFFSET UINT32_C(0x017)  /* 0xFFFFFE17 */
 #define VS_ONCHIP_FICR_OFFSET UINT32_C(0x018)  /* 0xFFFFFE18/19, read-only */
+#define VS_ONCHIP_IPRB_OFFSET UINT32_C(0x060)  /* 0xFFFFFE60 */
+#define VS_ONCHIP_VCRA_OFFSET UINT32_C(0x062)  /* 0xFFFFFE62 */
+#define VS_ONCHIP_VCRB_OFFSET UINT32_C(0x064)  /* 0xFFFFFE64 */
+#define VS_ONCHIP_VCRC_OFFSET UINT32_C(0x066)  /* 0xFFFFFE66 */
+#define VS_ONCHIP_VCRD_OFFSET UINT32_C(0x068)  /* 0xFFFFFE68 */
+#define VS_ONCHIP_DRCR0_OFFSET UINT32_C(0x071) /* 0xFFFFFE71, byte only */
+#define VS_ONCHIP_DRCR1_OFFSET UINT32_C(0x072) /* 0xFFFFFE72, byte only */
 #define VS_ONCHIP_SBYCR_OFFSET UINT32_C(0x091) /* 0xFFFFFE91, byte only */
 #define VS_ONCHIP_CCR_OFFSET UINT32_C(0x092)   /* 0xFFFFFE92, byte only */
+#define VS_ONCHIP_ICR_OFFSET UINT32_C(0x0E0)   /* 0xFFFFFEE0 */
+#define VS_ONCHIP_IPRA_OFFSET UINT32_C(0x0E2)  /* 0xFFFFFEE2 */
+#define VS_ONCHIP_VCRWDT_OFFSET UINT32_C(0x0E4)/* 0xFFFFFEE4 */
+
+/* High half: word/longword registers. */
+#define VS_ONCHIP_VCRDIV_OFFSET UINT32_C(0x10C)  /* 0xFFFFFF0C */
+#define VS_ONCHIP_SAR0_OFFSET UINT32_C(0x180)    /* 0xFFFFFF80 */
+#define VS_ONCHIP_DAR0_OFFSET UINT32_C(0x184)    /* 0xFFFFFF84 */
+#define VS_ONCHIP_TCR0_OFFSET UINT32_C(0x188)    /* 0xFFFFFF88 */
+#define VS_ONCHIP_CHCR0_OFFSET UINT32_C(0x18C)   /* 0xFFFFFF8C */
+#define VS_ONCHIP_SAR1_OFFSET UINT32_C(0x190)    /* 0xFFFFFF90 */
+#define VS_ONCHIP_DAR1_OFFSET UINT32_C(0x194)    /* 0xFFFFFF94 */
+#define VS_ONCHIP_TCR1_OFFSET UINT32_C(0x198)    /* 0xFFFFFF98 */
+#define VS_ONCHIP_CHCR1_OFFSET UINT32_C(0x19C)   /* 0xFFFFFF9C */
+#define VS_ONCHIP_VCRDMA0_OFFSET UINT32_C(0x1A0) /* 0xFFFFFFA0 */
+#define VS_ONCHIP_VCRDMA1_OFFSET UINT32_C(0x1A8) /* 0xFFFFFFA8 */
+#define VS_ONCHIP_DMAOR_OFFSET UINT32_C(0x1B0)   /* 0xFFFFFFB0 */
 
 /*
- * Reset values are source facts from the Hitachi SH7095 manual: Table 7.2
- * (BSC), Table 8.1 (CCR), Table 11.2 (FRT) and Table 14.2 (SBYCR). The INTC
- * and DMAC fields are reserved for Task 2 and stay zero until it models them.
+ * Reset values are source facts from the Hitachi SH7095 manual: Table 5.2
+ * (INTC), Table 7.2 (BSC), Table 8.1 (CCR), Table 9.2 (DMAC), Table 11.2 (FRT),
+ * Table 14.2 (SBYCR) and Appendix B.
  *
  * Model policy, stated so it is never mistaken for a device value:
+ *   - Undefined reset values (SAR0/1, DAR0/1, TCR0/1, VCRDIV, VCRDMA0/1) use 0.
  *   - SBYCR uses the Table 14.2 value 0x60; §14.2.1 prints 0x00 (and marks bit 5
  *     reserved). The conflict is recorded, not silently resolved.
+ *   - The ICR NMIL bit (15) is fixed high for this instance; the NMI pin level
+ *     is not modelled, so the documented H'8000 reset form is used. Table 5.2's
+ *     other H'0000 form (NMI pin low) is the unmodelled alternative.
  *   - FRT TOCR.OCRS is bit 4 (Table 11.2 / §11.2.7). The plan text's "bit 0"
  *     was a shorthand error; the manual bit position is used.
  *   - The FRT input capture register is ICR in Table 11.2; the plan and research
  *     call it FICR. The field keeps the plan's name and the manual name is noted.
  *
- * Plain-state policy: FRC does not count and no compare or overflow interrupt
- * is delivered. A read of a modelled static register (FRC, FTCSR, FICR) still
- * advances the guest one instruction per access; `--trace-on-chip` (Plan 03)
- * logs the access, so a later poll is named in the record rather than stalling
- * anonymously.
+ * Plain-state policy: FRC does not count, no compare or overflow interrupt is
+ * delivered, the INTC delivers nothing and the DMAC runs no transfer. A read of
+ * a modelled static register (FRC, FTCSR, FICR) still advances the guest one
+ * instruction per access; `--trace-on-chip` (Plan 03) logs the access, so a
+ * later poll is named in the record rather than stalling anonymously.
  */
 typedef struct {
     uint16_t bcr1, bcr2, wcr, mcr, rtcsr, rtcnt, rtcor;
