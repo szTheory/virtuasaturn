@@ -235,8 +235,9 @@ answers and refusals; only profile 12 gains the new values above. Profiles 1-11
 keep their recorded digests; profiles 1-9 keep their terminal-fault behavior,
 while profiles 10, 11 and 12 route the four alignment and range kinds to the
 vector-9 handler. Profile 12 is admitted to `--frame` (the usage set is
-`5|6|7|9|10|11|12`) and is not selectable through the libretro selector until
-the demo lands.
+`5|6|7|9|10|11|12`) and is now selectable through the libretro selector as the
+exact option value `12`, with the profile-5 fallback for an unset, unknown or
+malformed value; profile 10 stays `--frame`-only and out of the selector.
 
 ## Unobserved
 
