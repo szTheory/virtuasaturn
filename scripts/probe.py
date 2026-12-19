@@ -105,9 +105,11 @@ def parse_descriptor(raw):
 
 
 def open_regular(path):
+    # O_NONBLOCK keeps opening a FIFO from waiting for a writer. No O_NOFOLLOW:
+    # a symlink to a regular file is accepted, matching the resolved BIOS path,
+    # the C probe and the repository's other bounded readers; the fstat type
+    # check applies to the descriptor actually opened.
     flags = os.O_RDONLY
-    if hasattr(os, "O_NOFOLLOW"):
-        flags |= os.O_NOFOLLOW
     if hasattr(os, "O_NONBLOCK"):
         flags |= os.O_NONBLOCK
     return os.open(str(path), flags)
@@ -244,7 +246,9 @@ def gate(descriptor, copy_dir=None):
         refuse("bios_read_failed")
     require(bios_digest == descriptor["bios"]["sha256"], "digest_mismatch bios")
 
-    cue_path = Path(disc_env)
+    # Resolve so a symlinked cue reads its sibling bin from the target's
+    # directory, matching how the BIOS path is resolved before hashing.
+    cue_path = Path(disc_env).resolve()
     bin_name, track_count, indices = read_cue(cue_path)
     bin_path = (cue_path.parent / bin_name).resolve()
     bin_digest, bin_size = digest_regular_file(bin_path, "disc_bin_not_regular",
@@ -613,6 +617,35 @@ def control_directory_bios():
             restore_environment(saved)
 
 
+def control_symlink_and_fifo(probe_path):
+    # WR-09: a symlinked descriptor and cue are accepted (matching the resolved
+    # BIOS path and the C probe's symlink-tolerant reader); a FIFO is still a
+    # typed refusal for both.
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        temp = Path(temp)
+        bios_path, _, cue_path, descriptor_path = write_fixture(temp)
+        linked = temp / "linked"
+        linked.mkdir()
+        linked_cue = linked / "disc.cue"
+        linked_cue.symlink_to(cue_path)
+        linked_descriptor = linked / "probe.json"
+        linked_descriptor.symlink_to(descriptor_path)
+        saved = use_environment(bios_path, linked_cue)
+        try:
+            record = run_probe(probe_path, linked_descriptor, emit_summary=False)
+        finally:
+            restore_environment(saved)
+        require(record["outcome"] == "first_fault", "self_test_symlink_outcome")
+
+        if hasattr(os, "mkfifo"):
+            fifo_descriptor = temp / "descriptor.fifo"
+            os.mkfifo(fifo_descriptor)
+            expect_refusal("descriptor_unreadable", read_descriptor, fifo_descriptor)
+            fifo_cue = temp / "cue.fifo"
+            os.mkfifo(fifo_cue)
+            expect_refusal("cue_unreadable", read_cue, fifo_cue)
+
+
 def control_missing_record():
     # A probe that exits 0 without writing a record must be a typed refusal,
     # not an uncaught FileNotFoundError from the driver.
@@ -686,6 +719,7 @@ def self_test(probe_path):
         control_max_frames_bounds,
         control_cue_out_of_bounds,
         control_directory_bios,
+        lambda: control_symlink_and_fifo(probe_path),
         control_missing_record,
         control_record_path_refusal,
         lambda: control_two_run_identical(probe_path),
