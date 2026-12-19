@@ -17,6 +17,7 @@
  */
 
 #include "virtuasaturn/core.h"
+#include "onchip.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -27,17 +28,15 @@
 #define VS_RETAIL_SOUND_RAM_CAPACITY ((size_t)524288)  /* 512 KiB */
 #define VS_RETAIL_TICKS_PER_FRAME UINT64_C(320512)     /* 313 * 1024, PAL model policy, not a hardware timing claim */
 #define VS_RETAIL_MAX_FRAMES UINT64_C(4096)            /* named probe run cap */
-#define VS_RETAIL_DISCOVERY_MAX 256U                   /* fixed discovery-list bound */
+
+/* The discovery entry and its 256-entry bound have a single source in
+ * onchip.h; deriving both here means a new entry field or a changed bound
+ * cannot drift between the on-chip log and the probe record. */
+#define VS_RETAIL_DISCOVERY_MAX VS_ONCHIP_DISCOVERY_MAX
 
 /* One distinct in-window access observed under --trace-on-chip. The probe
  * serialises these; the list names modelled and unmodelled accesses alike. */
-typedef struct {
-    uint64_t tick;
-    uint32_t pc;
-    uint32_t address;
-    uint8_t width;
-    uint8_t write;
-} vs_retail_discovery_entry;
+typedef vs_onchip_discovery_entry vs_retail_discovery_entry;
 
 /* Boot stage the run stopped in. This is the probe record's own taxonomy, not
  * vs_fault_stage: the public stage is derived from a fault kind and must not be
