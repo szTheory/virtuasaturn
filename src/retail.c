@@ -1360,7 +1360,7 @@ static int onchip_self_test(void)
         passed = 0;
 
     /* SBYCR: byte-only, Table 14.2 reset 0x60 with the §14.2.1 conflict
-     * documented in src/onchip.h. */
+     * documented in src/onchip.h; writes persist only the 0x5F R/W bits. */
     value = 0;
     if (vs_core_read(instance, UINT32_C(0xFFFFFE91), 1U, &value) &&
         value == UINT32_C(0x60))
@@ -1372,6 +1372,15 @@ static int onchip_self_test(void)
         vs_core_read(instance, UINT32_C(0xFFFFFE91), 1U, &value) &&
         value == UINT32_C(0x00))
         checks[check_count++] = "sbycr_write";
+    else
+        passed = 0;
+    /* A store persists only the §14.2.1 writable bits (0x5F): the reserved
+     * bit 5 and the unmodelled SSBY bit 7 cannot be set by the guest. */
+    value = 0;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFE91), 1U, UINT32_C(0xFF)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE91), 1U, &value) &&
+        value == UINT32_C(0x5F))
+        checks[check_count++] = "sbycr_reserved_bits_masked";
     else
         passed = 0;
     value = PROBE_ONCHIP_SENTINEL;

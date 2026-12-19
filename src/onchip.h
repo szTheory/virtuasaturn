@@ -111,7 +111,9 @@ typedef struct {
  * Model policy, stated so it is never mistaken for a device value:
  *   - Undefined reset values (SAR0/1, DAR0/1, TCR0/1, VCRDIV, VCRDMA0/1) use 0.
  *   - SBYCR uses the Table 14.2 value 0x60; §14.2.1 prints 0x00 (and marks bit 5
- *     reserved). The conflict is recorded, not silently resolved.
+ *     reserved). The conflict is recorded, not silently resolved. A write stores
+ *     only the §14.2.1 writable bits (mask 0x5F), so the reserved bit 5 and the
+ *     unmodelled SSBY bit 7 read 0 after any store.
  *   - The ICR NMIL bit (15) is fixed high for this instance; the NMI pin level
  *     is not modelled, so the documented H'8000 reset form is used. Table 5.2's
  *     other H'0000 form (NMI pin low) is the unmodelled alternative.
@@ -128,7 +130,7 @@ typedef struct {
  */
 typedef struct {
     uint16_t bcr1, bcr2, wcr, mcr, rtcsr, rtcnt, rtcor;
-    uint8_t sbycr; /* Table 14.2 says 0x60; §14.2.1 says 0x00 (documented conflict). */
+    uint8_t sbycr; /* Table 14.2 says 0x60; §14.2.1 says 0x00 (documented conflict); writes mask to 0x5F. */
     uint8_t ccr;   /* Table 8.1; CP (bit 5) always reads 0. */
 
     uint8_t frt_tier, frt_ftcsr, frt_tcr, frt_tocr;

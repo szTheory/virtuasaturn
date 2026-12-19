@@ -421,9 +421,12 @@ static int onchip_write_modelled(vs_onchip *s, uint32_t address, size_t size,
             return 1;
         case VS_ONCHIP_SBYCR_OFFSET:
             if (size != 1U) return 0;
-            /* Plain state: the table reset value 0x60 is preserved wholesale
-             * and the §14.2.1 reserved-bit disagreement is documented above. */
-            s->sbycr = (uint8_t)value;
+            /* Persist only the §14.2.1 writable bits (mask 0x5F). The reset
+             * value stays the Table 14.2 form 0x60, so the table-versus-text
+             * conflict remains recorded in onchip.h; a guest store cannot set
+             * the reserved bit 5 or the unmodelled SSBY bit 7, and both read 0
+             * after any write. */
+            s->sbycr = (uint8_t)(value & UINT32_C(0x5F));
             return 1;
         case VS_ONCHIP_TIER_OFFSET:
             if (size != 1U) return 0;
