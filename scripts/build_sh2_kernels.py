@@ -4158,7 +4158,7 @@ def mode_original_vdp1_breadth(args: argparse.Namespace, output: Path) -> str:
             "elf_sha256": repeat["elf_sha256"],
         },
         "image_identity": concrete_identity,
-        "observed_first_frame_tick": expected["observed_measurements"]["first_frame_tick"],
+        "expected_first_frame_tick": expected["observed_measurements"]["first_frame_tick"],
         "frame_marker_pinned": list(expected["frames"]) == list(ORIGINAL_VDP1_BREADTH_FRAMES),
         "toolchain": {
             "measured": {
