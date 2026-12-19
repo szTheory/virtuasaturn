@@ -754,6 +754,38 @@ static int check_breadth_offset(void)
     return 1;
 }
 
+/* The mode-0 alias discriminator. vdp2_cram_store_word mirrors a write below
+ * 1024 into index + 1024, so CRAM[0x2CD] is written first (mirrored to
+ * CRAM[0x6CD]) and CRAM[0x6CD] is then written directly, which is not mirrored
+ * back down. A correct 11-bit index reads CRAM[0x6CD] = B; an MSB-ignoring
+ * decoder that masked with 0x3FF would read CRAM[0x2CD] = A. The store order is
+ * the whole discriminator: reversing it makes both entries agree and the case
+ * vacuous. The composed surface word is (0x1600 & 0x1F00) | (0x00CD & 0xE000)
+ * | 0x00CD = 0x16CD, and the index is (0x16CD & 0x7FF) + (0 << 8) = 0x6CD. */
+static int check_breadth_cram_alias(void)
+{
+    static uint8_t pixels[FRAME_CAPACITY];
+    vs_video_frame_info info;
+    uint16_t raw = 0;
+    const breadth_scene scene = {
+        .cmdcolr = 0x1600, .cmdmod = 0x0020, .sprite_offset = 0,
+        .source_words = {0x00CD, 0x00CD, 0x00CD, 0x00CD,
+                         0x00CD, 0x00CD, 0x00CD, 0x00CD},
+        .source_count = 8,
+        /* A first (0x001F) is mirrored up; B second (0x7C1F) is above the
+         * mirror boundary and overwrites only the upper entry. */
+        .cram_index = {0x2CD, 0x6CD}, .cram_value = {0x001F, 0x7C1F},
+        .cram_count = 2
+    };
+
+    CHECK(run_breadth_scene(&scene, &raw, pixels, &info, NULL));
+    CHECK(raw == 0x16CD); /* bank 0x16 composed with dot 0xCD */
+    CHECK(info.frame_id == 1U);
+    CHECK(frame_word(pixels, 0U, 0U, 0x7C1F));  /* CRAM[0x6CD] = B */
+    CHECK(!frame_word(pixels, 0U, 0U, 0x001F)); /* an MSB-ignoring read is A */
+    return 1;
+}
+
 /* The 8-bit opacity test: dot 0x00 is transparent and dot 0x10 is opaque. The
  * inherited 4-bit test would have made 0x10 transparent, so the non-zero pixel
  * assertion catches a mutant that keeps the 4-bit mask. */
@@ -2936,6 +2968,7 @@ int main(void)
         {"indexed_literal_pixel", check_indexed_literal_pixel},
         {"breadth_literal_pixel", check_breadth_literal_pixel},
         {"breadth_offset", check_breadth_offset},
+        {"breadth_cram_alias", check_breadth_cram_alias},
         {"breadth_transparency", check_breadth_transparency},
         {"breadth_end_code", check_breadth_end_code},
         {"breadth_stride", check_breadth_stride},
