@@ -2,7 +2,7 @@
 # updates the release PR and auto-merges it once the required check passes;
 # that merge creates a draft release with its tag, and this run then runs the
 # Linux gate on the exact tagged commit, builds the libretro core in Docker,
-# stages the 11-member tarball with SHA256SUMS, uploads them, and publishes the
+# stages the 12-member tarball with SHA256SUMS, uploads them, and publishes the
 # draft. Nobody runs a publish script or tags by hand.
 #
 # The App token is minted only after a push to protected main, never by a
