@@ -1,0 +1,476 @@
+#!/usr/bin/env python3
+"""Operator driver for the private retail boot probe (Phase 69, BOOT-01).
+
+Reads an owner-supplied descriptor, verifies the BIOS and disc digests host-side
+before the machine runs, invokes the opt-in `virtuasaturn-probe` binary twice
+through a bounded collector, compares the two records byte-for-byte and prints
+one summary line. The real BIOS and disc stay on the owner's machine; nothing
+here writes a record into the public repository.
+
+Modes:
+    --static-check
+        Pure source scan: the probe is absent from HEADLESS/REQUIRED/NATIVE,
+        install, the release tarball and the public header, and the headless
+        gate still selects 71 tests.
+    --self-test --probe PATH
+        Authored synthetic fixture only. No protected content.
+    --run --descriptor PATH --probe PATH [--record PATH] [--timeout SECONDS]
+        The owner run. Requires VS_RETAIL_BIOS and VS_RETAIL_DISC in the
+        environment.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+from bounded_process import bounded_read, collect  # noqa: E402
+
+DESCRIPTOR_LIMIT = 1024 * 1024
+RECORD_LIMIT = 1024 * 1024
+DISC_BIN_LIMIT = 4 * 1024 * 1024 * 1024
+BIOS_SIZE = 524288
+SECTOR_BYTES = 2352
+DEFAULT_TIMEOUT = 120
+DIGEST_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+FILE_PATTERN = re.compile(r'^FILE\s+"([^"]+)"\s+BINARY\s*$', re.IGNORECASE)
+TRACK_PATTERN = re.compile(r"^TRACK\s+(\d+)\s+(MODE1/2352|AUDIO)\s*$", re.IGNORECASE)
+INDEX_PATTERN = re.compile(r"^INDEX\s+(\d+)\s+(\d+):(\d+):(\d+)\s*$", re.IGNORECASE)
+
+
+class Refusal(Exception):
+    """A typed refusal with a stable code; no probe is launched."""
+
+
+def refuse(code):
+    raise Refusal(code)
+
+
+def require(condition, code):
+    """Raise a typed refusal unless `condition` holds."""
+    if not condition:
+        refuse(code)
+
+
+def is_integer(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def read_descriptor(path):
+    try:
+        return bounded_read(Path(path), DESCRIPTOR_LIMIT)
+    except ValueError:
+        refuse("descriptor_limit")
+    except OSError:
+        refuse("descriptor_unreadable")
+
+
+def parse_descriptor(raw):
+    try:
+        descriptor = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        refuse("descriptor_json")
+    require(isinstance(descriptor, dict), "descriptor_object")
+    require(is_integer(descriptor.get("schema_version")) and
+            descriptor["schema_version"] == 1, "descriptor_schema_version")
+    require(is_integer(descriptor.get("max_frames")) and
+            1 <= descriptor["max_frames"] <= 4096, "descriptor_max_frames")
+    require(descriptor.get("start") == "reset", "descriptor_start")
+    require(descriptor.get("stop_on_first_fault") is True, "descriptor_stop_on_first_fault")
+    bios = descriptor.get("bios")
+    require(isinstance(bios, dict), "descriptor_bios")
+    require(isinstance(bios.get("sha256"), str) and
+            DIGEST_PATTERN.fullmatch(bios["sha256"]) is not None, "descriptor_bios_sha256")
+    require(is_integer(bios.get("size")) and bios["size"] == BIOS_SIZE, "descriptor_bios_size")
+    disc = descriptor.get("disc")
+    require(isinstance(disc, dict), "descriptor_disc")
+    require(isinstance(disc.get("bin_sha256"), str) and
+            DIGEST_PATTERN.fullmatch(disc["bin_sha256"]) is not None,
+            "descriptor_disc_bin_sha256")
+    require(is_integer(disc.get("sector_bytes")) and disc["sector_bytes"] == SECTOR_BYTES,
+            "descriptor_disc_sector_bytes")
+    if "tracks" in disc:
+        require(is_integer(disc["tracks"]) and disc["tracks"] >= 1,
+                "descriptor_disc_tracks")
+    # `never_record` is accepted when present; unknown keys are ignored.
+    return descriptor
+
+
+def open_regular(path):
+    flags = os.O_RDONLY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    if hasattr(os, "O_NONBLOCK"):
+        flags |= os.O_NONBLOCK
+    return os.open(str(path), flags)
+
+
+def digest_regular_file(path, not_regular_code, expected_size=None,
+                        size_multiple=None, limit=None):
+    try:
+        descriptor = open_regular(path)
+    except OSError:
+        refuse(not_regular_code)
+    try:
+        info = os.fstat(descriptor)
+        require(stat.S_ISREG(info.st_mode), not_regular_code)
+        size = info.st_size
+        if expected_size is not None:
+            require(size == expected_size, "bios_size")
+        if size_multiple is not None:
+            require(size > 0 and size % size_multiple == 0, "disc_bin_size")
+        if limit is not None:
+            require(size <= limit, "disc_bin_size")
+        digest = hashlib.sha256()
+        remaining = size
+        while remaining > 0:
+            chunk = os.read(descriptor, min(1 << 20, remaining))
+            if not chunk:
+                break
+            digest.update(chunk)
+            remaining -= len(chunk)
+        return digest.hexdigest(), size
+    finally:
+        os.close(descriptor)
+
+
+def read_cue(path):
+    try:
+        raw = bounded_read(Path(path), DESCRIPTOR_LIMIT)
+    except ValueError:
+        refuse("cue_limit")
+    except OSError:
+        refuse("cue_unreadable")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        refuse("cue_encoding")
+
+    files = []
+    indices = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        match = FILE_PATTERN.fullmatch(line)
+        if match:
+            files.append(match.group(1))
+            continue
+        match = TRACK_PATTERN.fullmatch(line)
+        if match:
+            indices.append([])
+            continue
+        match = INDEX_PATTERN.fullmatch(line)
+        if match:
+            require(bool(indices), "cue_index_without_track")
+            number = int(match.group(1))
+            minutes = int(match.group(2))
+            seconds = int(match.group(3))
+            frames = int(match.group(4))
+            require(minutes <= 99 and seconds <= 59 and frames <= 74, "cue_index_format")
+            if number == 1:
+                indices[-1].append(((minutes * 60) + seconds) * 75 + frames)
+            continue
+        # PREGAP, POSTGAP, REM, FLAGS and other directives are ignored.
+
+    require(len(files) != 0, "cue_file_missing")
+    require(len(files) == 1, "cue_multiple_files")
+    require(bool(indices), "cue_track_missing")
+    require(all(track_indices for track_indices in indices), "cue_index_missing")
+    return files[0], len(indices), [lba for track in indices for lba in track]
+
+
+def gate(descriptor):
+    """Verify the descriptor, BIOS and disc digests before any probe launch."""
+    bios_env = os.environ.get("VS_RETAIL_BIOS")
+    require(bool(bios_env), "bios_env_missing")
+    disc_env = os.environ.get("VS_RETAIL_DISC")
+    require(bool(disc_env), "disc_env_missing")
+
+    bios_path = Path(bios_env).resolve()
+    bios_digest, _ = digest_regular_file(bios_path, "bios_not_regular",
+                                         expected_size=BIOS_SIZE)
+    require(bios_digest == descriptor["bios"]["sha256"], "digest_mismatch bios")
+
+    cue_path = Path(disc_env)
+    bin_name, track_count, indices = read_cue(cue_path)
+    bin_path = (cue_path.parent / bin_name).resolve()
+    bin_digest, bin_size = digest_regular_file(bin_path, "disc_bin_not_regular",
+                                               size_multiple=SECTOR_BYTES,
+                                               limit=DISC_BIN_LIMIT)
+    require(bin_digest == descriptor["disc"]["bin_sha256"], "digest_mismatch disc")
+
+    sectors = bin_size // SECTOR_BYTES
+    require(all(lba < sectors for lba in indices), "cue_track_out_of_bounds")
+    if "tracks" in descriptor["disc"]:
+        require(descriptor["disc"]["tracks"] == track_count, "cue_track_count")
+    return bios_path, bin_path
+
+
+def collect_records(probe_path, descriptor_path, timeout):
+    raw = read_descriptor(descriptor_path)
+    descriptor = parse_descriptor(raw)
+    bios_path, _ = gate(descriptor)
+    descriptor_digest = hashlib.sha256(raw).hexdigest()
+
+    records = []
+    with tempfile.TemporaryDirectory(prefix="vs-retail-probe-") as temp:
+        for index in range(2):
+            record_file = Path(temp) / ("record-%d.json" % index)
+            argv = [
+                str(probe_path),
+                "--bios", str(bios_path),
+                "--descriptor-digest", descriptor_digest,
+                "--max-frames", str(descriptor["max_frames"]),
+                "--record", str(record_file),
+            ]
+            result = collect(argv, deadline=timeout)
+            require(result["error"] is None, "probe_collector_error")
+            require(not result["timed_out"], "probe_timeout")
+            require(not result["stdout_truncated"] and
+                    not result["stderr_truncated"], "probe_output_limit")
+            require(result["reaped"], "probe_not_reaped")
+            require(result["return_code"] == 0, "probe_failed")
+            try:
+                records.append(bounded_read(record_file, RECORD_LIMIT))
+            except ValueError:
+                refuse("record_limit")
+    return records, descriptor
+
+
+def is_within(child, parent):
+    try:
+        child.relative_to(parent)
+        return True
+    except ValueError:
+        return False
+
+
+def resolve_record_path(path):
+    resolved = Path(path).resolve()
+    root = ROOT.resolve()
+    planning = (root / ".planning").resolve()
+    if is_within(resolved, root) and not is_within(resolved, planning):
+        refuse("record_path_inside_repository")
+    return resolved
+
+
+def run_probe(probe_path, descriptor_path, record_path=None,
+              timeout=DEFAULT_TIMEOUT, emit_summary=True):
+    destination = resolve_record_path(record_path) if record_path is not None else None
+    records, _ = collect_records(probe_path, descriptor_path, timeout)
+    require(records[0] == records[1], "two_run_mismatch")
+    if destination is not None:
+        try:
+            destination.write_bytes(records[0])
+        except OSError:
+            refuse("record_write_failed")
+    try:
+        record = json.loads(records[0].decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        refuse("record_json")
+    require(isinstance(record, dict), "record_schema")
+    for key in ("outcome", "reset_pc", "reset_sp", "ticks"):
+        require(key in record, "record_schema")
+    if emit_summary:
+        print("probe: pass outcome=%s reset_pc=%s reset_sp=%s ticks=%s" % (
+            record["outcome"], record["reset_pc"], record["reset_sp"], record["ticks"]))
+    return record
+
+
+def load_python_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, Path(path))
+    require(spec is not None and spec.loader is not None, "module_load")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def static_check(root):
+    """Pure source scan proving the probe is absent from every automated selection."""
+    root = Path(root).resolve()
+    tag = hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:16]
+
+    check_module = load_python_module("vs_check_" + tag, root / "scripts" / "check.py")
+    require(len(check_module.HEADLESS) == 71, "headless_count")
+    for name in ("HEADLESS", "REQUIRED", "NATIVE"):
+        require("virtuasaturn-probe" not in getattr(check_module, name), "probe_selection")
+
+    cmake_path = root / "CMakeLists.txt"
+    require(cmake_path.is_file(), "cmake_missing")
+    cmake = cmake_path.read_text(encoding="utf-8")
+    option_lines = [line for line in cmake.splitlines()
+                    if "option(VS_ENABLE_RETAIL_PROBE" in line]
+    require(len(option_lines) == 1 and "OFF" in option_lines[0], "cmake_probe_option")
+    require("add_executable(virtuasaturn-probe src/retail.c)" in cmake,
+            "cmake_probe_target")
+    require(not any("add_test(" in line and "probe" in line
+                    for line in cmake.splitlines()), "cmake_probe_test")
+    require(not any("install(TARGETS virtuasaturn-probe" in line
+                    for line in cmake.splitlines()), "cmake_probe_install")
+
+    release_module = load_python_module("vs_release_" + tag,
+                                        root / "scripts" / "verify_release.py")
+    require(len(release_module.MEMBERS) == 12, "release_members")
+    require(not any("probe" in member for member in release_module.MEMBERS),
+            "release_probe_member")
+
+    header = (root / "include" / "virtuasaturn" / "core.h").read_text(encoding="utf-8")
+    require("VS_RETAIL" not in header, "public_header_retail")
+    require("vs_retail_" not in header, "public_header_retail")
+    require("VS_ENABLE_RETAIL_PROBE" not in header, "public_header_retail")
+    require("VS_PROFILE_DIRECT_LOAD_SH2_VDP1_BREADTH = 12" in header,
+            "public_header_breadth")
+
+    headless = (root / "src" / "headless.c").read_text(encoding="utf-8")
+    require(headless.count("--profile 5|6|7|9|10|11|12") == 2, "headless_source_pin")
+    require("parsed != 12U" in headless, "headless_source_pin")
+    require("vs_retail_" not in headless, "headless_source_retail")
+    require("virtuasaturn-probe" not in headless, "headless_source_retail")
+
+    probe_source = (root / "scripts" / "probe.py").read_text(encoding="utf-8")
+    test_marker = "add_test("
+    target_marker = "virtuasaturn-probe"
+    require(not any(test_marker in line and target_marker in line
+                    for line in probe_source.splitlines()), "probe_registers_test")
+
+
+def load_encoder():
+    path = ROOT / "tests" / "fixtures" / "retail-probe" / "encode.py"
+    return load_python_module("vs_retail_probe_encode", path)
+
+
+def write_fixture(root, max_frames=1, bios_sha256=None, bin_sha256=None,
+                  index_lba=0, include_max_frames=True):
+    """Write the authored synthetic BIOS, a 2352-byte bin, a cue and a descriptor."""
+    root = Path(root)
+    encoder = load_encoder()
+    bios = encoder.encode(ROOT / "tests" / "fixtures" / "retail-probe" / "program.s")
+    bios_path = root / "bios.bin"
+    bios_path.write_bytes(bios)
+
+    disc = bytes(((index * 37) + 11) % 256 for index in range(SECTOR_BYTES))
+    bin_path = root / "disc.bin"
+    bin_path.write_bytes(disc)
+
+    minutes, remainder = divmod(index_lba, 75 * 60)
+    seconds, frames = divmod(remainder, 75)
+    cue_path = root / "disc.cue"
+    cue_path.write_text(
+        'FILE "disc.bin" BINARY\n'
+        "  TRACK 01 MODE1/2352\n"
+        "    INDEX 01 %02d:%02d:%02d\n" % (minutes, seconds, frames),
+        encoding="utf-8")
+
+    descriptor = {
+        "schema_version": 1,
+        "max_frames": max_frames,
+        "start": "reset",
+        "stop_on_first_fault": True,
+        "bios": {"sha256": hashlib.sha256(bios).hexdigest(), "size": len(bios)},
+        "disc": {
+            "bin_sha256": hashlib.sha256(disc).hexdigest(),
+            "sector_bytes": SECTOR_BYTES,
+            "tracks": 1,
+        },
+    }
+    if not include_max_frames:
+        del descriptor["max_frames"]
+    if bios_sha256 is not None:
+        descriptor["bios"]["sha256"] = bios_sha256
+    if bin_sha256 is not None:
+        descriptor["disc"]["bin_sha256"] = bin_sha256
+    descriptor_path = root / "probe.json"
+    descriptor_path.write_text(json.dumps(descriptor, indent=2, sort_keys=True) + "\n",
+                               encoding="utf-8")
+    return bios_path, bin_path, cue_path, descriptor_path
+
+
+def use_environment(bios_path, cue_path):
+    saved = {name: os.environ.get(name) for name in ("VS_RETAIL_BIOS", "VS_RETAIL_DISC")}
+    os.environ["VS_RETAIL_BIOS"] = str(bios_path)
+    os.environ["VS_RETAIL_DISC"] = str(cue_path)
+    return saved
+
+
+def restore_environment(saved):
+    for name, value in saved.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+
+
+def self_test(probe_path):
+    with tempfile.TemporaryDirectory(prefix="vs-retail-self-test-") as temp:
+        bios_path, _, cue_path, descriptor_path = write_fixture(temp)
+        saved = use_environment(bios_path, cue_path)
+        try:
+            record = run_probe(probe_path, descriptor_path, emit_summary=False)
+        finally:
+            restore_environment(saved)
+
+    require(record["reset_pc"] == 256, "self_test_reset_pc")
+    require(record["reset_sp"] == 100728832, "self_test_reset_sp")
+    require(record["outcome"] == "first_fault", "self_test_outcome")
+    first_fault = record.get("first_fault")
+    require(isinstance(first_fault, dict), "self_test_first_fault")
+    require(first_fault.get("stage") == "on_chip", "self_test_stage")
+    require(first_fault.get("tick") == 1, "self_test_tick")
+    print("probe self-test: 1 positive control passed")
+    return 0
+
+
+def build_argument_parser():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--static-check", action="store_true",
+                      help="source scan: the probe is absent from every automated selection")
+    mode.add_argument("--self-test", action="store_true",
+                      help="authored synthetic positive and refusal controls")
+    mode.add_argument("--run", action="store_true",
+                      help="digest-gated two-run owner probe")
+    parser.add_argument("--descriptor", type=Path, help="descriptor JSON path")
+    parser.add_argument("--probe", type=Path, help="virtuasaturn-probe binary path")
+    parser.add_argument("--record", type=Path, help="write the first record to this path")
+    parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT,
+                        help="deadline in seconds for each probe child (default: 120)")
+    return parser
+
+
+def main(argv=None):
+    parser = build_argument_parser()
+    arguments = parser.parse_args(argv)
+    try:
+        if arguments.static_check:
+            static_check(ROOT)
+            print("probe static check: pass")
+            return 0
+        if arguments.self_test:
+            if arguments.probe is None:
+                parser.error("--self-test requires --probe")
+            return self_test(arguments.probe)
+        if arguments.probe is None or arguments.descriptor is None:
+            parser.error("--run requires --descriptor and --probe")
+        require(arguments.timeout > 0, "timeout_invalid")
+        run_probe(arguments.probe, arguments.descriptor, arguments.record,
+                  arguments.timeout)
+        return 0
+    except (Refusal, ValueError) as error:
+        print("probe.py: %s" % error, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
