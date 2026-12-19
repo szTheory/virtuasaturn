@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "guest_source": "tests/fixtures/original-vdp1-breadth/program.s",
-  "guest_source_sha256": "17fdd6419422f7a82864c2432fd3154bff5790730460da002ee37d161540d3e7",
+  "guest_source_sha256": "b95b1a9691b2e67832388bee0174c0aababa4d9dfb099e78a0e3028461a1f1a9",
   "source_references": {
     "guest_origin": "Original, rights-cleared SH-2 assembly authored for Phase 66; no protected asset and no third-party guest program.",
     "vdp1_breadth_contract": "docs/vdp1-breadth-profile.md: the pinned 8bpp/256-colour mode-4 tuple, the one-level call/return slot with the 0x20H resume target, both named faults and the CRAM index formula.",

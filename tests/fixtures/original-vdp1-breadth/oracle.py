@@ -120,7 +120,7 @@ def scene(name, registers, cram_writes, source_words, commands):
 # source words at byte 0x800 and the sparse command records for that scene.
 INPUT = {
     "registers": {"tvmd": 0x8000, "ramctl": 0x0000, "chctla": 0x0000, "ccctl": 0x0000},
-    "erase": {"x": 0, "y": 0, "width": 8, "height": 1, "fill": 0x0000},
+    "erase": {"x": 0, "y": 0, "width": 32, "height": 1, "fill": 0x0000},
     "scenes": [
         scene(
             "call_return",
@@ -647,7 +647,7 @@ def check_walk():
 def check_input():
     require(INPUT["registers"] == {"tvmd": 0x8000, "ramctl": 0x0000, "chctla": 0x0000,
                                    "ccctl": 0x0000}, "input_registers")
-    require(INPUT["erase"] == {"x": 0, "y": 0, "width": 8, "height": 1, "fill": 0x0000},
+    require(INPUT["erase"] == {"x": 0, "y": 0, "width": 32, "height": 1, "fill": 0x0000},
             "input_erase")
     require([scene["name"] for scene in INPUT["scenes"]] == list(SCENES), "input_scenes")
     call = INPUT["scenes"][0]

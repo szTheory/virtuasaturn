@@ -136,10 +136,13 @@ _start:
 	write_word 0x05c0080c,0x00cd
 	write_word 0x05c0080e,0x00cd
 
-	/* Erase fill 0 and the 8x1 top-left erase window (covers every scene). */
+	/* Erase fill 0 and the 32x1 top-left erase window (covers every scene).
+	 * The ERASE fills the front surface, which the FBCR=3 swap turns into the
+	 * next scene's drawing surface, so the window must span every x the five
+	 * scenes draw (0..31) or pixels persist across scenes. */
 	write_word 0x05d00006,0x0000	/* EWDR: pinned 0 */
 	write_word 0x05d00008,0x0000	/* erase left/top */
-	write_word 0x05d0000a,0x0200	/* erase right: 8x1 */
+	write_word 0x05d0000a,0x0800	/* erase right: 32x1 */
 
 	/* ---- Scene 0: call/return (the first published frame) ------------------ */
 	clear_cmd

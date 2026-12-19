@@ -4,7 +4,7 @@
   "scope": "Original SH-2 assembly profile-12 VDP1 breadth guest; direct-load profile-12 software evidence only",
   "source_identity": {
     "program": "tests/fixtures/original-vdp1-breadth/program.s",
-    "program_sha256": "17fdd6419422f7a82864c2432fd3154bff5790730460da002ee37d161540d3e7",
+    "program_sha256": "b95b1a9691b2e67832388bee0174c0aababa4d9dfb099e78a0e3028461a1f1a9",
     "linker_script": "tests/fixtures/sh2-tracer/workram-h.ld",
     "linker_script_sha256": "099d8a8807f242ac46bc58bbd7f5c6cb56453bff19f75d557e22083ecfbe415c",
     "authorship": "Original assembly, register tuple and literal pixel values authored for this project; no SDK, firmware, retail disc, save, or third-party fixture content is included.",
