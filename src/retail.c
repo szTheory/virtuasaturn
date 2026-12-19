@@ -923,7 +923,7 @@ static int probe_main(int argc, char **argv)
     return fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
 }
 
-#define PROBE_MAP_CHECKS 8U
+#define PROBE_MAP_CHECKS 10U
 
 /* Writes a distinct byte, word and long at one physical region, reads each back
  * through its cache-through alias, then writes through the alias and reads the
@@ -958,6 +958,7 @@ static int map_self_test(void)
     size_t check_count = 0U;
     uint32_t before = 0;
     uint32_t after = 0;
+    uint32_t alias_before = 0;
     uint32_t value = 0;
     int bios_write_refused = 0;
     int passed = 1;
@@ -982,6 +983,20 @@ static int map_self_test(void)
 
     if (vs_core_read(instance, UINT32_C(0x00000000), 4U, &after) && after == before)
         checks[check_count++] = "bios_write_unchanged";
+    else
+        passed = 0;
+
+    /* The BIOS cache-through alias is read-only too: reading it must resolve to
+     * the same backing bytes, and a write through it must be refused without
+     * changing the physical window. */
+    if (vs_core_read(instance, UINT32_C(0x20000000), 4U, &alias_before) &&
+        alias_before == before)
+        checks[check_count++] = "bios_alias_read";
+    else
+        passed = 0;
+    if (!vs_core_write(instance, UINT32_C(0x20000000), 2U, UINT32_C(0x5678)) &&
+        vs_core_read(instance, UINT32_C(0x00000000), 4U, &after) && after == before)
+        checks[check_count++] = "bios_alias_write_refused";
     else
         passed = 0;
 
