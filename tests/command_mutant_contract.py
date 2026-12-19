@@ -60,8 +60,8 @@ COPY_HEADERS = (
 # mutated; row 19's refusal is falsified by jp_admission.
 MUTANTS = (
     # Row 6/19: profiles 9/10/11 admit only 0/1/4/5; admitting JP=6 (jump call)
-    # unconditionally lets a refused record draw and reach the END instead of
-    # faulting.
+    # unconditionally lets a refused record follow its zero CMDLINK target and
+    # fault CALL_NESTED instead of refusing the record at admission.
     (
         "jp_admission",
         "src/core.c",

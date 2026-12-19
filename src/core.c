@@ -68,8 +68,9 @@ struct vs_instance {
     uint32_t vdp1_word, vdp1_source, vdp1_width, vdp1_height;
     uint32_t vdp1_next_command_address;
     /* Profile-12 one-level call slot: the resume address (call-site + 0x20H)
-     * and a separate valid bit, because address 0x05c00000 is a legitimate
-     * resume target. Cleared at every run boundary. */
+     * and a separate valid bit, because a stored address cannot be told apart
+     * from "no call in flight" by its value alone. Cleared at every run
+     * boundary. */
     uint32_t vdp1_return_address;
     uint32_t vdp1_return_valid;
     uint32_t vdp1_x, vdp1_y, vdp1_pixel, vdp1_end_codes;
