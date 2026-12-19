@@ -118,7 +118,7 @@ def open_regular(path):
 
 
 def digest_regular_file(path, not_regular_code, expected_size=None,
-                        size_multiple=None, limit=None):
+                        size_multiple=None, limit=None, copy_to=None):
     try:
         descriptor = open_regular(path)
     except OSError:
@@ -134,13 +134,25 @@ def digest_regular_file(path, not_regular_code, expected_size=None,
         if limit is not None:
             require(size <= limit, "disc_bin_size")
         digest = hashlib.sha256()
-        remaining = size
-        while remaining > 0:
-            chunk = os.read(descriptor, min(1 << 20, remaining))
-            if not chunk:
-                break
-            digest.update(chunk)
-            remaining -= len(chunk)
+        # copy_to receives exactly the bytes that were hashed, so the child can
+        # run against verified content even if the source path changes later.
+        sink = open(copy_to, "wb") if copy_to is not None else None
+        try:
+            remaining = size
+            while remaining > 0:
+                chunk = os.read(descriptor, min(1 << 20, remaining))
+                if not chunk:
+                    break
+                digest.update(chunk)
+                if sink is not None:
+                    sink.write(chunk)
+                remaining -= len(chunk)
+            if sink is not None:
+                sink.flush()
+                os.fsync(sink.fileno())
+        finally:
+            if sink is not None:
+                sink.close()
         return digest.hexdigest(), size
     finally:
         os.close(descriptor)
@@ -192,16 +204,26 @@ def read_cue(path):
     return files[0], len(indices), [lba for track in indices for lba in track]
 
 
-def gate(descriptor):
-    """Verify the descriptor, BIOS and disc digests before any probe launch."""
+def gate(descriptor, copy_dir=None):
+    """Verify the descriptor, BIOS and disc digests before any probe launch.
+
+    When copy_dir is given, the verified BIOS bytes are copied there and the
+    returned path names the copy, so the child cannot read content that changed
+    after the digest check.
+    """
     bios_env = os.environ.get("VS_RETAIL_BIOS")
     require(bool(bios_env), "bios_env_missing")
     disc_env = os.environ.get("VS_RETAIL_DISC")
     require(bool(disc_env), "disc_env_missing")
 
     bios_path = Path(bios_env).resolve()
-    bios_digest, _ = digest_regular_file(bios_path, "bios_not_regular",
-                                         expected_size=BIOS_SIZE)
+    verified_bios = Path(copy_dir) / "bios.bin" if copy_dir is not None else None
+    try:
+        bios_digest, _ = digest_regular_file(bios_path, "bios_not_regular",
+                                             expected_size=BIOS_SIZE,
+                                             copy_to=verified_bios)
+    except OSError:
+        refuse("bios_read_failed")
     require(bios_digest == descriptor["bios"]["sha256"], "digest_mismatch bios")
 
     cue_path = Path(disc_env)
@@ -216,17 +238,19 @@ def gate(descriptor):
     require(all(lba < sectors for lba in indices), "cue_track_out_of_bounds")
     if "tracks" in descriptor["disc"]:
         require(descriptor["disc"]["tracks"] == track_count, "cue_track_count")
-    return bios_path, bin_path
+    return (verified_bios if verified_bios is not None else bios_path), bin_path
 
 
 def collect_records(probe_path, descriptor_path, timeout):
     raw = read_descriptor(descriptor_path)
     descriptor = parse_descriptor(raw)
-    bios_path, _ = gate(descriptor)
     descriptor_digest = hashlib.sha256(raw).hexdigest()
 
     records = []
     with tempfile.TemporaryDirectory(prefix="vs-retail-probe-") as temp:
+        # The child reads this private copy of the verified bytes, not the
+        # owner path that was hashed.
+        bios_path, _ = gate(descriptor, temp)
         for index in range(2):
             record_file = Path(temp) / ("record-%d.json" % index)
             argv = [
