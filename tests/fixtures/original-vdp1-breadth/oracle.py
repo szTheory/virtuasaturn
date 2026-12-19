@@ -28,8 +28,11 @@ the deterministic core, the public contract or the runner, never loads or runs
 any of them, and reads only the files named on its command line.  Every expected
 pixel is recomputed from the pinned scene inputs with its own address
 arithmetic; no renderer output supplies an expectation.  --self-check mutates
-one rule at a time and requires a differing frame or walk result, so a copied
-expectation cannot agree with itself.  The capture layout is 320x224 big-endian
+one rule at a time (twelve flips, including the 4-bit dot mask and a disabled
+return slot) and requires a differing frame or walk result, and its stale-vector
+control flips one literal row in a copy of the committed vectors and requires
+the vector comparison to disagree, so neither a copied expectation nor a
+self-agreeing oracle can pass.  The capture layout is 320x224 big-endian
 RGB555, 143360 bytes, bit 15 clear.  This is a software-model observation, not
 hardware evidence.
 """
@@ -64,6 +67,7 @@ DEFAULT_RULES = {
     "align_mask": 0x1F,
     "word_cap": CMD_WORD_CAP,
     "resume_offset": 0x20,
+    "slot_disabled": False,
     "cram_index_mask": 0x7FF,
     "sprite_offset_shift": 8,
     "mode4_dot_mask": 0xFF,
@@ -228,6 +232,7 @@ def walk(commands, rules=None):
     align = rule_value(rules, "align_mask")
     cap = rule_value(rules, "word_cap")
     resume_offset = rule_value(rules, "resume_offset")
+    slot_disabled = rule_value(rules, "slot_disabled")
     offset = 0
     words = 0
     drawn = []
@@ -259,7 +264,10 @@ def walk(commands, rules=None):
             require(return_address is None, "call_nested")
             resume = offset + resume_offset
             require((resume & align) == 0 and resume <= CMD_TARGET_MAX, "link_target")
-            return_address = resume
+            # slot_disabled models a call that does not push the resume onto the
+            # one return slot; the later JP 3 then takes the empty-return fault.
+            if not slot_disabled:
+                return_address = resume
         if jp in (0, 1):
             drawn.append(command)
         offset = next_offset
@@ -499,6 +507,10 @@ def build_vectors():
                                "expect": "frame differs"},
             "end_code": {"rule": "end_code", "original": 255, "mutated": 0,
                          "expect": "frame differs"},
+            "mode4_dot_mask": {"rule": "mode4_dot_mask", "original": 255, "mutated": 15,
+                               "expect": "frame differs"},
+            "slot_disabled": {"rule": "slot_disabled", "original": False, "mutated": True,
+                              "expect": "walk differs"},
         },
     }
 
@@ -679,7 +691,36 @@ def check_mutation():
     end_code = compute_frame("end_code")
     require(end_code != compute_frame("end_code", None, dict(DEFAULT_RULES, end_code=0x00)),
             "mutation_end_code")
-    return 10
+    # A 4-bit dot mask is the inherited decode profile 12 replaces: the golden
+    # dot 0xCD would resolve 0x0D and a different CRAM entry, so the frame moves.
+    call = compute_frame("call_return")
+    require(call != compute_frame("call_return", None,
+                                  dict(DEFAULT_RULES, mode4_dot_mask=0x0F)),
+            "mutation_mode4_dot_mask")
+    # A JP 2 call that does not push the resume leaves the JP 3 return empty, so
+    # the walk faults instead of resuming at call-site + 0x20.
+    require(walk_outcome(call_commands, dict(DEFAULT_RULES, slot_disabled=True)) != baseline,
+            "mutation_slot_disabled")
+    return 12
+
+
+def check_stale_vector():
+    """A copied expectation must not agree with itself.
+
+    Load the committed vectors beside this oracle, confirm they equal a fresh
+    build (so the control is not vacuous), then flip one literal row value in an
+    in-memory copy and require the same first_difference comparison that
+    --check-vectors uses to report a mismatch. The committed file is read only.
+    """
+    path = pathlib.Path(__file__).resolve().parent / "expected-vectors.json"
+    committed = parse_json(read_bounded(path))
+    require(first_difference(committed, build_vectors(), "document") is None,
+            "stale_baseline")
+    row = committed["frames"][0]["literal_rows"][str(LITERAL_ROWS[0])]
+    require(isinstance(row, list) and row and is_int(row[0]), "stale_row")
+    row[0] ^= 1
+    require(first_difference(committed, build_vectors(), "document") is not None,
+            "stale_vectors_agreed")
 
 
 def check_validation():
@@ -728,8 +769,8 @@ def check_capture():
 def self_check():
     checks = [("literals", check_literals), ("relation", check_relation),
               ("walk", check_walk), ("input", check_input),
-              ("mutation", check_mutation), ("validation", check_validation),
-              ("capture", check_capture)]
+              ("mutation", check_mutation), ("stale_vector", check_stale_vector),
+              ("validation", check_validation), ("capture", check_capture)]
     print("TAP version 13")
     print("1.." + str(len(checks)))
     failed = 0

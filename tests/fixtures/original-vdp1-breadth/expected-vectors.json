@@ -300,6 +300,18 @@
       "original": 255,
       "mutated": 0,
       "expect": "frame differs"
+    },
+    "mode4_dot_mask": {
+      "rule": "mode4_dot_mask",
+      "original": 255,
+      "mutated": 15,
+      "expect": "frame differs"
+    },
+    "slot_disabled": {
+      "rule": "slot_disabled",
+      "original": false,
+      "mutated": true,
+      "expect": "walk differs"
     }
   }
 }

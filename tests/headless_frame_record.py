@@ -137,6 +137,24 @@ def collect(argv):
     return process
 
 
+def check_breadth_oracle(oracle, vectors):
+    """Run the independent breadth oracle's self-check and vector check.
+
+    Both are bounded children of the existing headless_frame_artifact test, so
+    no new CTest is registered. The self-check flips one rule at a time and the
+    stale-vector control flips one literal row, so the oracle cannot pass by
+    agreeing with itself or with a copied expectation.
+    """
+    self_check = collect([sys.executable, "-B", str(oracle), "--self-check"])
+    require(self_check["return_code"] == 0 and
+            b"oracle self-check: PASS" in self_check["stdout"],
+            "breadth_oracle_self_check")
+    vector_check = collect([sys.executable, "-B", str(oracle), "--check-vectors",
+                            str(vectors)])
+    require(vector_check["return_code"] == 0 and vector_check["stderr"] == b"",
+            "breadth_oracle_vectors")
+
+
 def one_line(process):
     text = process["stdout"].decode("utf-8")
     require(text.endswith("\n") and text.count("\n") == 1, "single_line")
@@ -417,6 +435,10 @@ def run_all(args):
         require("frames" not in profile11_nbg1_record and
                 "wav_bytes" not in profile11_nbg1_record, "profile11_nbg1_non_audio")
         check_artifact(profile11_nbg1_ppm, work_root, root)
+        # The independent breadth oracle must falsify itself before its digest
+        # anchors the profile-12 inversion: the self-check flips one rule at a
+        # time and the stale-vector control flips one literal row.
+        check_breadth_oracle(args.breadth_oracle, args.breadth_vectors)
         # Profile 12 (Phase 66) renders the original-vdp1-breadth guest's first
         # published scene (call_return) through a JP 2 call and a JP 3 return.
         # The independent oracle's call_return digest is read from the committed
@@ -590,6 +612,7 @@ def main():
     parser.add_argument("--nbg1-vectors", type=Path, required=True)
     parser.add_argument("--breadth-fixture", type=Path, required=True)
     parser.add_argument("--breadth-vectors", type=Path, required=True)
+    parser.add_argument("--breadth-oracle", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True)
     args = parser.parse_args()
     try:

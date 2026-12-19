@@ -1336,6 +1336,7 @@ if(BUILD_TESTING)
         --nbg1-vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-nbg1-game/expected-vectors.json"
         --breadth-fixture fixtures/original-vdp1-breadth/program.bin
         --breadth-vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-vdp1-breadth/expected-vectors.json"
+        --breadth-oracle "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-vdp1-breadth/oracle.py"
         --work-dir .)
     set_tests_properties(headless_frame_artifact PROPERTIES TIMEOUT 30
         RESOURCE_LOCK vs_build_tree)
