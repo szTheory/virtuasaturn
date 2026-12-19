@@ -2,7 +2,7 @@
 """Encode the authored synthetic 512 KiB retail BIOS fixture.
 
 The source is a small reviewed subset: three directives (RESET_PC, RESET_SP,
-ORG) and a handful of SH-2 instructions (MOV, MOV.L, NOP, SLEEP). The
+ORG) and a handful of SH-2 instructions (MOV, MOV.L, BRA, NOP, SLEEP). The
 generated image is always exactly VS_RETAIL_BIOS_CAPACITY (524288) bytes,
 big-endian, and contains no protected firmware or title content.
 """
@@ -34,6 +34,13 @@ def encode_line(instruction: str, line_number: int) -> int:
     }
     if instruction in fixed:
         return fixed[instruction]
+
+    bra = re.fullmatch(r"BRA\s+(-?(?:0|[1-9][0-9]*))", instruction)
+    if bra is not None:
+        displacement = int(bra.group(1))
+        if not -2048 <= displacement <= 2047:
+            raise ValueError(f"line {line_number}: BRA displacement outside signed 12-bit range")
+        return 0xA000 | (displacement & 0xFFF)
 
     patterns = (
         (rf"MOV\s+{IMMEDIATE}\s*,\s*{REGISTER}", "mov_imm"),

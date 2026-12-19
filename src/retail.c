@@ -57,6 +57,13 @@ typedef ssize_t vs_input_read_result;
  * under the driver's 1 MiB read cap. */
 #define PROBE_RECORD_CAPACITY ((size_t)1048576)
 
+/* Frame hash input: 8-byte big-endian tick, 4-byte pc, 4-byte sp, 4-byte sr,
+ * then the full WorkRAM low, WorkRAM high and sound RAM buffers. */
+#define PROBE_HASH_FIELDS_BYTES ((size_t)20)
+#define PROBE_HASH_INPUT_BYTES \
+    (PROBE_HASH_FIELDS_BYTES + VS_RETAIL_WORKRAM_CAPACITY * 2U + \
+     VS_RETAIL_SOUND_RAM_CAPACITY)
+
 typedef struct {
     int first_fault;
     int has_stall;
@@ -73,6 +80,8 @@ typedef struct {
     uint32_t stall_last_pc;
     const char *stall_pending_device;
     uint64_t stall_tick;
+    char (*frame_sha256)[65];
+    uint64_t frame_count;
     uint64_t frames_observed;
     uint64_t ticks_per_frame;
     uint64_t ticks;
@@ -137,6 +146,129 @@ static int read_bounded_regular_image(const char *path,
 
     *out_size = amount;
     return 1;
+}
+
+/* ---- SHA-256 (copied project-owned code, no external dependency) ---- */
+
+typedef struct {
+    uint32_t state[8];
+    uint64_t length_bits;
+    uint8_t buffer[64];
+    size_t used;
+} sha256_state;
+
+static uint32_t sha256_rotr(uint32_t value, unsigned count)
+{
+    return (value >> count) | (value << (32U - count));
+}
+
+static void sha256_compress(sha256_state *s, const uint8_t *block)
+{
+    static const uint32_t k[64] = {
+        UINT32_C(0x428a2f98), UINT32_C(0x71374491), UINT32_C(0xb5c0fbcf), UINT32_C(0xe9b5dba5),
+        UINT32_C(0x3956c25b), UINT32_C(0x59f111f1), UINT32_C(0x923f82a4), UINT32_C(0xab1c5ed5),
+        UINT32_C(0xd807aa98), UINT32_C(0x12835b01), UINT32_C(0x243185be), UINT32_C(0x550c7dc3),
+        UINT32_C(0x72be5d74), UINT32_C(0x80deb1fe), UINT32_C(0x9bdc06a7), UINT32_C(0xc19bf174),
+        UINT32_C(0xe49b69c1), UINT32_C(0xefbe4786), UINT32_C(0x0fc19dc6), UINT32_C(0x240ca1cc),
+        UINT32_C(0x2de92c6f), UINT32_C(0x4a7484aa), UINT32_C(0x5cb0a9dc), UINT32_C(0x76f988da),
+        UINT32_C(0x983e5152), UINT32_C(0xa831c66d), UINT32_C(0xb00327c8), UINT32_C(0xbf597fc7),
+        UINT32_C(0xc6e00bf3), UINT32_C(0xd5a79147), UINT32_C(0x06ca6351), UINT32_C(0x14292967),
+        UINT32_C(0x27b70a85), UINT32_C(0x2e1b2138), UINT32_C(0x4d2c6dfc), UINT32_C(0x53380d13),
+        UINT32_C(0x650a7354), UINT32_C(0x766a0abb), UINT32_C(0x81c2c92e), UINT32_C(0x92722c85),
+        UINT32_C(0xa2bfe8a1), UINT32_C(0xa81a664b), UINT32_C(0xc24b8b70), UINT32_C(0xc76c51a3),
+        UINT32_C(0xd192e819), UINT32_C(0xd6990624), UINT32_C(0xf40e3585), UINT32_C(0x106aa070),
+        UINT32_C(0x19a4c116), UINT32_C(0x1e376c08), UINT32_C(0x2748774c), UINT32_C(0x34b0bcb5),
+        UINT32_C(0x391c0cb3), UINT32_C(0x4ed8aa4a), UINT32_C(0x5b9cca4f), UINT32_C(0x682e6ff3),
+        UINT32_C(0x748f82ee), UINT32_C(0x78a5636f), UINT32_C(0x84c87814), UINT32_C(0x8cc70208),
+        UINT32_C(0x90befffa), UINT32_C(0xa4506ceb), UINT32_C(0xbef9a3f7), UINT32_C(0xc67178f2)
+    };
+    uint32_t w[64];
+    uint32_t a, b, c, d, e, f, g, h;
+
+    for (unsigned i = 0; i < 16U; ++i) {
+        w[i] = ((uint32_t)block[4U * i] << 24U) | ((uint32_t)block[4U * i + 1U] << 16U) |
+               ((uint32_t)block[4U * i + 2U] << 8U) | (uint32_t)block[4U * i + 3U];
+    }
+    for (unsigned i = 16U; i < 64U; ++i) {
+        const uint32_t s0 = sha256_rotr(w[i - 15U], 7U) ^ sha256_rotr(w[i - 15U], 18U) ^
+                            (w[i - 15U] >> 3U);
+        const uint32_t s1 = sha256_rotr(w[i - 2U], 17U) ^ sha256_rotr(w[i - 2U], 19U) ^
+                            (w[i - 2U] >> 10U);
+        w[i] = w[i - 16U] + s0 + w[i - 7U] + s1;
+    }
+    a = s->state[0]; b = s->state[1]; c = s->state[2]; d = s->state[3];
+    e = s->state[4]; f = s->state[5]; g = s->state[6]; h = s->state[7];
+    for (unsigned i = 0; i < 64U; ++i) {
+        const uint32_t s1 = sha256_rotr(e, 6U) ^ sha256_rotr(e, 11U) ^ sha256_rotr(e, 25U);
+        const uint32_t ch = (e & f) ^ (~e & g);
+        const uint32_t t1 = h + s1 + ch + k[i] + w[i];
+        const uint32_t s0 = sha256_rotr(a, 2U) ^ sha256_rotr(a, 13U) ^ sha256_rotr(a, 22U);
+        const uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
+        const uint32_t t2 = s0 + maj;
+        h = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2;
+    }
+    s->state[0] += a; s->state[1] += b; s->state[2] += c; s->state[3] += d;
+    s->state[4] += e; s->state[5] += f; s->state[6] += g; s->state[7] += h;
+}
+
+static void sha256_init(sha256_state *s)
+{
+    static const uint32_t initial[8] = {
+        UINT32_C(0x6a09e667), UINT32_C(0xbb67ae85), UINT32_C(0x3c6ef372), UINT32_C(0xa54ff53a),
+        UINT32_C(0x510e527f), UINT32_C(0x9b05688c), UINT32_C(0x1f83d9ab), UINT32_C(0x5be0cd19)
+    };
+    memcpy(s->state, initial, sizeof initial);
+    s->length_bits = 0U;
+    s->used = 0U;
+}
+
+static void sha256_update(sha256_state *s, const uint8_t *data, size_t size)
+{
+    for (size_t i = 0; i < size; ++i) {
+        s->buffer[s->used++] = data[i];
+        if (s->used == sizeof s->buffer) {
+            sha256_compress(s, s->buffer);
+            s->length_bits += UINT64_C(512);
+            s->used = 0U;
+        }
+    }
+}
+
+static void sha256_final(sha256_state *s, uint8_t out[32])
+{
+    const uint64_t bits = s->length_bits + (uint64_t)s->used * UINT64_C(8);
+    uint8_t pad = UINT8_C(0x80);
+    sha256_update(s, &pad, 1U);
+    while (s->used != 56U) {
+        const uint8_t zero = 0U;
+        sha256_update(s, &zero, 1U);
+    }
+    for (unsigned i = 0; i < 8U; ++i) {
+        const uint8_t byte = (uint8_t)(bits >> (56U - 8U * i));
+        sha256_update(s, &byte, 1U);
+    }
+    for (unsigned i = 0; i < 8U; ++i) {
+        out[4U * i] = (uint8_t)(s->state[i] >> 24U);
+        out[4U * i + 1U] = (uint8_t)(s->state[i] >> 16U);
+        out[4U * i + 2U] = (uint8_t)(s->state[i] >> 8U);
+        out[4U * i + 3U] = (uint8_t)s->state[i];
+    }
+}
+
+static void sha256_hex(const uint8_t *data, size_t size, char out[65])
+{
+    static const char digits[] = "0123456789abcdef";
+    sha256_state state;
+    uint8_t digest[32];
+
+    sha256_init(&state);
+    sha256_update(&state, data, size);
+    sha256_final(&state, digest);
+    for (unsigned i = 0; i < 32U; ++i) {
+        out[2U * i] = digits[digest[i] >> 4U];
+        out[2U * i + 1U] = digits[digest[i] & 0x0fU];
+    }
+    out[64] = '\0';
 }
 
 /* ---- Enum names and boot-stage mapping ---- */
@@ -317,6 +449,46 @@ static int stage_self_test(void)
 
 /* ---- Deterministic record emission ---- */
 
+static void probe_write_u32_be(uint8_t *bytes, uint32_t value)
+{
+    bytes[0] = (uint8_t)(value >> 24);
+    bytes[1] = (uint8_t)(value >> 16);
+    bytes[2] = (uint8_t)(value >> 8);
+    bytes[3] = (uint8_t)value;
+}
+
+static void probe_write_u64_be(uint8_t *bytes, uint64_t value)
+{
+    probe_write_u32_be(bytes, (uint32_t)(value >> 32));
+    probe_write_u32_be(bytes + 4, (uint32_t)value);
+}
+
+static int hash_frame(const vs_instance *instance, uint64_t tick, uint8_t *input,
+                      char out[65])
+{
+    vs_cpu_state state;
+
+    if (vs_retail_cpu_state_get(instance, &state) != VS_OK) return 0;
+
+    probe_write_u64_be(input, tick);
+    probe_write_u32_be(input + 8U, state.pc);
+    probe_write_u32_be(input + 12U, state.registers[15]);
+    probe_write_u32_be(input + 16U, state.sr);
+    if (vs_retail_read_memory(instance, UINT32_C(0x00200000),
+                              input + PROBE_HASH_FIELDS_BYTES,
+                              VS_RETAIL_WORKRAM_CAPACITY) != VS_OK) return 0;
+    if (vs_retail_read_memory(instance, UINT32_C(0x06000000),
+                              input + PROBE_HASH_FIELDS_BYTES + VS_RETAIL_WORKRAM_CAPACITY,
+                              VS_RETAIL_WORKRAM_CAPACITY) != VS_OK) return 0;
+    if (vs_retail_read_memory(instance, UINT32_C(0x05A00000),
+                              input + PROBE_HASH_FIELDS_BYTES +
+                                  VS_RETAIL_WORKRAM_CAPACITY * 2U,
+                              VS_RETAIL_SOUND_RAM_CAPACITY) != VS_OK) return 0;
+
+    sha256_hex(input, PROBE_HASH_INPUT_BYTES, out);
+    return 1;
+}
+
 static int append_text(char *buffer, size_t capacity, size_t *length, const char *text)
 {
     const size_t text_length = strlen(text);
@@ -345,6 +517,7 @@ static int emit_record(const char *path, const probe_record *record)
 {
     char *buffer = malloc(PROBE_RECORD_CAPACITY);
     size_t length = 0;
+    uint64_t index;
     FILE *file;
     int ok;
 
@@ -423,15 +596,29 @@ static int emit_record(const char *path, const probe_record *record)
         return 0;
     }
 
-    ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "\"frame_sha256\":[],") &&
-         append_format(buffer, PROBE_RECORD_CAPACITY, &length,
-                       "\"frames_observed\":%" PRIu64 ",", record->frames_observed) &&
-         append_format(buffer, PROBE_RECORD_CAPACITY, &length,
-                       "\"ticks_per_frame\":%" PRIu64 ",", record->ticks_per_frame) &&
-         append_format(buffer, PROBE_RECORD_CAPACITY, &length,
-                       "\"ticks\":%" PRIu64 ",", record->ticks) &&
-         append_format(buffer, PROBE_RECORD_CAPACITY, &length,
-                       "\"instructions\":%" PRIu64 "}\n", record->instructions);
+    ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "\"frame_sha256\":[");
+    for (index = 0U; ok && index < record->frame_count; ++index) {
+        if (index != 0U)
+            ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, ",");
+        if (ok) {
+            ok = append_format(buffer, PROBE_RECORD_CAPACITY, &length,
+                               "{\"frame\":%" PRIu64 ",\"sha256\":\"", index + 1U) &&
+                 append_text(buffer, PROBE_RECORD_CAPACITY, &length,
+                             record->frame_sha256[index]) &&
+                 append_text(buffer, PROBE_RECORD_CAPACITY, &length, "\"}");
+        }
+    }
+    if (ok) {
+        ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "],") &&
+             append_format(buffer, PROBE_RECORD_CAPACITY, &length,
+                           "\"frames_observed\":%" PRIu64 ",", record->frames_observed) &&
+             append_format(buffer, PROBE_RECORD_CAPACITY, &length,
+                           "\"ticks_per_frame\":%" PRIu64 ",", record->ticks_per_frame) &&
+             append_format(buffer, PROBE_RECORD_CAPACITY, &length,
+                           "\"ticks\":%" PRIu64 ",", record->ticks) &&
+             append_format(buffer, PROBE_RECORD_CAPACITY, &length,
+                           "\"instructions\":%" PRIu64 "}\n", record->instructions);
+    }
     if (!ok) {
         free(buffer);
         return 0;
@@ -457,6 +644,8 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
                      probe_record *record)
 {
     uint8_t *bios = NULL;
+    uint8_t *hash_input = NULL;
+    char (*frame_hashes)[65] = NULL;
     size_t bios_size = 0;
     vs_instance *instance = NULL;
     vs_cpu_state state;
@@ -507,6 +696,12 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
         goto done;
     }
     budget = max_frames * VS_RETAIL_TICKS_PER_FRAME;
+    frame_hashes = calloc((size_t)max_frames, sizeof *frame_hashes);
+    hash_input = malloc(PROBE_HASH_INPUT_BYTES);
+    if (frame_hashes == NULL || hash_input == NULL) {
+        (void)fprintf(stderr, "virtuasaturn-probe: out of memory\n");
+        goto done;
+    }
 
     /* Advance in chunks no larger than one call budget and no larger than the
      * ticks left before the next frame boundary, so every boundary is observed
@@ -535,6 +730,15 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
         }
 
         if (last.total_ticks == next_boundary) {
+            if (frame_count >= max_frames) {
+                (void)fprintf(stderr, "virtuasaturn-probe: frame count overflow\n");
+                goto done;
+            }
+            if (!hash_frame(instance, last.total_ticks, hash_input,
+                            frame_hashes[frame_count])) {
+                (void)fprintf(stderr, "virtuasaturn-probe: could not hash frame\n");
+                goto done;
+            }
             ++frame_count;
             next_boundary += VS_RETAIL_TICKS_PER_FRAME;
         }
@@ -548,6 +752,9 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
     record->ticks = last.total_ticks;
     record->instructions = last.total_instructions;
     record->frames_observed = frame_count;
+    record->frame_sha256 = frame_hashes;
+    record->frame_count = frame_count;
+    frame_hashes = NULL;
 
     if (vs_instance_fault_history_get(instance, &history) != VS_OK) {
         (void)fprintf(stderr, "virtuasaturn-probe: could not read fault history\n");
@@ -588,6 +795,8 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
     result = 1;
 
 done:
+    free(frame_hashes);
+    free(hash_input);
     if (instance != NULL) {
         (void)vs_instance_destroy(&instance);
     }
@@ -678,11 +887,14 @@ static int probe_main(int argc, char **argv)
     }
 
     if (!run_probe(bios_path, digest, max_frames, &record)) {
+        free(record.frame_sha256);
         return 1;
     }
     if (!emit_record(record_path, &record)) {
+        free(record.frame_sha256);
         return 1;
     }
+    free(record.frame_sha256);
 
     if (record.first_fault) {
         (void)printf("virtuasaturn-probe: outcome=first_fault kind=%s stage=%s tick=%" PRIu64 "\n",
