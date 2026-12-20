@@ -3350,13 +3350,24 @@ int vs_core_interrupt_request_eligible(const vs_instance *instance, const vs_cpu
 /* Raises the modelled external A-Bus input. Only input 16 (External Interrupt
  * 00) is modelled, and only on the retail instance; every other input or
  * instance is refused without a state change, so the CD block (Phase 73) can
- * call one constant. */
+ * call one constant. The table-driven raise keeps the IST bit and the count in
+ * the one SCU source table. */
 int vs_scu_raise_external(vs_instance *instance, uint32_t input)
 {
     if (instance == NULL || !is_retail_profile(instance->profile_id) || input != 16U)
         return 0;
-    instance->scu.ist |= UINT32_C(1) << 16U;
-    ++instance->scu.raised[VS_SCU_SOURCE_EXTERNAL0];
+    vs_scu_raise(&instance->scu, VS_SCU_SOURCE_EXTERNAL0);
+    return 1;
+}
+
+/* Raises SCU internal source 7 (SMPC) through the same table. The retail tick
+ * loop raises it on an INTBACK completion; --scu-self-test calls this to prove
+ * the source-table delivery without the command engine. */
+int vs_scu_raise_smpc(vs_instance *instance)
+{
+    if (instance == NULL || !is_retail_profile(instance->profile_id))
+        return 0;
+    vs_scu_raise(&instance->scu, VS_SCU_SOURCE_SMPC);
     return 1;
 }
 

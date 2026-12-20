@@ -139,10 +139,10 @@ MUTANTS = (
     (
         "same_tick_order_reversed",
         "src/scu.c",
-        "    for (uint32_t i = 0; i < 5U; ++i) {\n"
+        "    for (uint32_t i = 0; i < 6U; ++i) {\n"
         "        const scu_source *src = &scu_sources[i];\n"
         "        if ((s->ist & (UINT32_C(1) << src->ist_bit)) != 0U && /* pending */",
-        "    for (uint32_t i = 4U; i < 5U; --i) {\n"
+        "    for (uint32_t i = 5U; i < 6U; --i) {\n"
         "        const scu_source *src = &scu_sources[i];\n"
         "        if ((s->ist & (UINT32_C(1) << src->ist_bit)) != 0U && /* pending */",
         1,

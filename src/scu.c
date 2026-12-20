@@ -13,30 +13,32 @@ typedef struct {
 } scu_geometry;
 
 /* One SCU interrupt source. This table is the single level/vector mapping:
- * the four internal sources keep the profile-6 values, and the external A-Bus
- * input 16 (External Interrupt 00) is level 7 / vector 0x50, masked by IMS
- * bit 15. Scanning the table in order is the fixed tie order because the
- * levels descend (15, 14, 13, 12, 7). */
+ * the four internal sources keep the profile-6 values, the SMPC (System
+ * Manager) is level 8 / vector 0x47 masked by IMS bit 7, and the external
+ * A-Bus input 16 (External Interrupt 00) is level 7 / vector 0x50, masked by
+ * IMS bit 15. Scanning the table in order is the fixed tie order because the
+ * levels descend (15, 14, 13, 12, 8, 7). */
 typedef struct {
     uint32_t ist_bit, mask_bit, level, vector;
 } scu_source;
 
-static const scu_source scu_sources[5] = {
+static const scu_source scu_sources[6] = {
     {0U, 0U, 15U, UINT32_C(0x40)},
     {1U, 1U, 14U, UINT32_C(0x41)},
     {2U, 2U, 13U, UINT32_C(0x42)},
     {3U, 3U, 12U, UINT32_C(0x43)},
+    {7U, 7U, 8U, UINT32_C(0x47)},
     {16U, 15U, 7U, UINT32_C(0x50)}
 };
 
 uint32_t vs_scu_source_level(uint32_t source_index)
 {
-    return source_index < 5U ? scu_sources[source_index].level : 0U;
+    return source_index < 6U ? scu_sources[source_index].level : 0U;
 }
 
 uint32_t vs_scu_source_vector(uint32_t source_index)
 {
-    return source_index < 5U ? scu_sources[source_index].vector : 0U;
+    return source_index < 6U ? scu_sources[source_index].vector : 0U;
 }
 
 static scu_geometry scu_geometry_resolve(const vs_scu *s)
@@ -97,7 +99,7 @@ void vs_scu_reset(vs_scu *s)
     s->asr0 = 0;
     s->asr1 = 0;
     s->aref = 0;
-    for (uint32_t i = 0; i < 5U; ++i) {
+    for (uint32_t i = 0; i < 6U; ++i) {
         s->raised[i] = 0;
         s->accepted[i] = 0;
     }
@@ -411,9 +413,11 @@ vs_guest_fault_kind vs_scu_retail_write(vs_scu *s, uint32_t address, size_t size
         s->t1md = value & UINT32_C(0x0101);
         return VS_GUEST_FAULT_NONE;
     case VS_SCU_IMS:
-        /* Bits 31-16 zero, bit 14 zero and bits 13-4 one; bit 15 (A-Bus) and
-         * bits 3-0 are variable. The upper half is rejected, never stored. */
-        if ((value & UINT32_C(0xffff7ff0)) != UINT32_C(0x00003ff0)) {
+        /* Bits 31-16 zero, bit 14 zero, bits 13-8 one and bits 6-4 one; bit 7
+         * (SMPC) is variable so an unmasked SMPC source can be delivered, and
+         * bit 15 (A-Bus) and bits 3-0 are variable. The upper half is rejected,
+         * never stored. */
+        if ((value & UINT32_C(0xffff7f70)) != UINT32_C(0x00003f70)) {
             if (fault_address != NULL) *fault_address = address;
             return VS_GUEST_FAULT_SCU_UNIMPLEMENTED;
         }
@@ -482,21 +486,33 @@ int vs_scu_retail_modelled_offset(uint32_t offset)
 
 void vs_scu_accept(vs_scu *s, uint32_t source_index)
 {
-    if (s == NULL || source_index >= 5U) return;
+    if (s == NULL || source_index >= 6U) return;
     s->ist &= ~(UINT32_C(1) << scu_sources[source_index].ist_bit);
     ++s->accepted[source_index];
 }
 
+/* Raises one modelled source from the table: sets its IST bit and counts the
+ * raise. An out-of-range index changes nothing. The SMPC source is raised here
+ * on an INTBACK completion; the external source is raised through
+ * vs_scu_raise_external, which applies its own input and retail checks. */
+void vs_scu_raise(vs_scu *s, uint32_t source_index)
+{
+    if (s == NULL || source_index >= 6U) return;
+    s->ist |= UINT32_C(1) << scu_sources[source_index].ist_bit;
+    ++s->raised[source_index];
+}
+
 /* [S] SCU ST-097 Table 2.1 p.27: the internal sources are level/vector
- * 15/0x40, 14/0x41, 13/0x42 and 12/0x43, and the external A-Bus input 16
- * (External Interrupt 00) is level 7 / vector 0x50 masked by IMS bit 15
- * (Table 2.1 and §3.5 p.57). The table is scanned in order, so the descending
- * levels give the fixed tie order. IST clear on acceptance is model policy
- * [U]; selection only reads state here. */
+ * 15/0x40, 14/0x41, 13/0x42 and 12/0x43, the SMPC (System Manager) is
+ * 8/0x47 masked by IMS bit 7, and the external A-Bus input 16 (External
+ * Interrupt 00) is level 7 / vector 0x50 masked by IMS bit 15 (Table 2.1 and
+ * §3.5 p.57). The table is scanned in order, so the descending levels give the
+ * fixed tie order. IST clear on acceptance is model policy [U]; selection only
+ * reads state here. */
 int vs_scu_select_source(const vs_scu *s, uint32_t sr_level, uint32_t *out_source_index)
 {
     if (s == NULL) return 0;
-    for (uint32_t i = 0; i < 5U; ++i) {
+    for (uint32_t i = 0; i < 6U; ++i) {
         const scu_source *src = &scu_sources[i];
         if ((s->ist & (UINT32_C(1) << src->ist_bit)) != 0U && /* pending */
             (s->ims & (UINT32_C(1) << src->mask_bit)) == 0U && /* 0 = enabled */
@@ -508,16 +524,17 @@ int vs_scu_select_source(const vs_scu *s, uint32_t sr_level, uint32_t *out_sourc
     return 0;
 }
 
-/* [I] Frame-scoped wake predicate: the highest level (12-15, or 7 for a
- * pending external input) of a source that is pending now or can still occur
- * later this frame, unmasked and above SR I3-I0; 0 means no such source, so a
- * waiting CPU is terminal. The phase is that of the last processed tick, so
- * "later" is strictly after it: VBlank-IN only before line 224, VBlank-OUT
- * always at the closing frame boundary, HBlank-IN while an HBlank tick
- * remains, and Timer 0 while TENB is set and T0C is zero or still reachable
- * from the counter within the remaining HBlanks. External input 16 is
- * host-raised only, so it predicts no future occurrence while the CD block is
- * Phase 73. Pure read; mutates nothing. */
+/* [I] Frame-scoped wake predicate: the highest level (12-15, 8 for a pending
+ * SMPC source, or 7 for a pending external input) of a source that is pending
+ * now or can still occur later this frame, unmasked and above SR I3-I0; 0 means
+ * no such source, so a waiting CPU is terminal. The phase is that of the last
+ * processed tick, so "later" is strictly after it: VBlank-IN only before line
+ * 224, VBlank-OUT always at the closing frame boundary, HBlank-IN while an
+ * HBlank tick remains, and Timer 0 while TENB is set and T0C is zero or still
+ * reachable from the counter within the remaining HBlanks. The SMPC source is
+ * raised only by a command completion, and external input 16 only by the host,
+ * so neither predicts a future occurrence while the CD block is Phase 73. Pure
+ * read; mutates nothing. */
 uint32_t vs_scu_wakeable_level(const vs_scu *s, uint32_t sr_level)
 {
     scu_geometry g;
@@ -535,7 +552,7 @@ uint32_t vs_scu_wakeable_level(const vs_scu *s, uint32_t sr_level)
     }
     remaining = g.frame_lines - hblanks_done; /* HBlanks strictly after p */
 
-    for (uint32_t i = 0; i < 5U; ++i) {
+    for (uint32_t i = 0; i < 6U; ++i) {
         const scu_source *src = &scu_sources[i];
         int pending, later;
 
@@ -557,6 +574,9 @@ uint32_t vs_scu_wakeable_level(const vs_scu *s, uint32_t sr_level)
                     (s->t0c == 0U ||
                      (s->t0c > s->timer0_counter &&
                       s->t0c <= s->timer0_counter + remaining));
+            break;
+        case VS_SCU_SOURCE_SMPC: /* raised by a command completion; no prediction */
+            later = 0;
             break;
         case VS_SCU_SOURCE_EXTERNAL0: /* host-raised only; no prediction */
             later = 0;

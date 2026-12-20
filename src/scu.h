@@ -73,15 +73,19 @@
 #define VS_SCU_SOURCE_VBLANK_OUT 1U
 #define VS_SCU_SOURCE_HBLANK_IN 2U
 #define VS_SCU_SOURCE_TIMER0 3U
-/* Source-table index 4 is the external A-Bus input 16 (External Interrupt 00,
- * vector 0x50, level 7, masked by IMS bit 15). The table order is the fixed
- * tie order because the levels descend. */
-#define VS_SCU_SOURCE_EXTERNAL0 4U
+/* Source-table index 4 is the SMPC (System Manager, SCU ST-097 Table 2.1
+ * p.27): vector 0x47, level 8, masked by IMS bit 7 and reported in IST bit 7.
+ * It is raised by an INTBACK command completion, never by a raster event.
+ * Index 5 is the external A-Bus input 16 (External Interrupt 00, vector 0x50,
+ * level 7, masked by IMS bit 15). The table order is the fixed tie order
+ * because the levels descend. */
+#define VS_SCU_SOURCE_SMPC 4U
+#define VS_SCU_SOURCE_EXTERNAL0 5U
 
 /* Raster and SCU interrupt-source state. Phase is a pure function of the tick
- * since load/reset; raised/accepted count the five modeled sources (four
- * internal plus external input 16) and sleep_ticks counts ticks spent waiting.
- * ims is 1 = masked, ist is 1 = pending. */
+ * since load/reset; raised/accepted count the six modeled sources (four
+ * internal, the SMPC and external input 16) and sleep_ticks counts ticks spent
+ * waiting. ims is 1 = masked, ist is 1 = pending. */
 typedef struct {
     uint32_t ims, ist, pending_ims, ims_pending;
     uint32_t t0c, t1md, timer0_counter;
@@ -95,7 +99,7 @@ typedef struct {
     uint32_t aiack;
     uint32_t asr0, asr1, aref;
     uint32_t rsel;
-    uint64_t raised[5], accepted[5], sleep_ticks;
+    uint64_t raised[6], accepted[6], sleep_ticks;
     uint32_t last_line, last_tick_in_line;
     /* Raster geometry. vs_scu_reset installs the profiles 1-12 defaults;
      * vs_scu_reset_pal installs the labelled PAL model at retail reset. A
@@ -143,25 +147,37 @@ int vs_scu_retail_modelled_offset(uint32_t offset);
 void vs_scu_accept(vs_scu *s, uint32_t source_index);
 
 /* Source table accessors: the interrupt level and vector for a table index
- * (0-4). An out-of-range index returns 0. */
+ * (0-5). An out-of-range index returns 0. */
 uint32_t vs_scu_source_level(uint32_t source_index);
 uint32_t vs_scu_source_vector(uint32_t source_index);
 
+/* Raises one modelled source: sets its IST bit from the source table and
+ * counts the raise. An out-of-range index changes nothing. The SMPC source is
+ * raised here on an INTBACK completion; the external source is raised through
+ * vs_scu_raise_external. */
+void vs_scu_raise(vs_scu *s, uint32_t source_index);
+
 /* Highest-level pending unmasked source whose level exceeds sr_level (SR I3-I0).
- * Fixed tie order: VBlank-IN, VBlank-OUT, HBlank-IN, Timer 0, external input 16.
- * Returns 1 and stores the source index, or returns 0 when no source is
- * eligible. */
+ * Fixed tie order: VBlank-IN, VBlank-OUT, HBlank-IN, Timer 0, SMPC, external
+ * input 16. Returns 1 and stores the source index, or returns 0 when no source
+ * is eligible. */
 int vs_scu_select_source(const vs_scu *s, uint32_t sr_level, uint32_t *out_source_index);
 
-/* Frame-scoped wake predicate: the highest level (12-15, or 7 for a pending
- * external input) of a source pending now or able to occur later this frame,
- * unmasked and above sr_level; 0 means terminal. Pure read of device state;
- * called only for profile 6 and retail. */
+/* Frame-scoped wake predicate: the highest level (12-15, 8 for a pending SMPC
+ * source, or 7 for a pending external input) of a source pending now or able to
+ * occur later this frame, unmasked and above sr_level; 0 means terminal. Pure
+ * read of device state; called only for profile 6 and retail. */
 uint32_t vs_scu_wakeable_level(const vs_scu *s, uint32_t sr_level);
 
 /* Raises the modelled external A-Bus input: sets IST bit 16 and counts the
  * raise. Only input 16 is modelled, and only on a retail instance; any other
  * input or instance returns 0 and changes nothing. */
 int vs_scu_raise_external(vs_instance *instance, uint32_t input);
+
+/* Raises SCU internal source 7 (SMPC) on a retail instance through the one
+ * source table. The INTBACK completion uses it, and --scu-self-test calls it
+ * to prove the source-table delivery independently of the command engine; any
+ * other instance returns 0 and changes nothing. */
+int vs_scu_raise_smpc(vs_instance *instance);
 
 #endif

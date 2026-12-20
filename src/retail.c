@@ -725,6 +725,32 @@ static int scu_self_test(void)
     else
         passed = 0;
 
+    /* Source-table index 4 is the SMPC: level 8 / vector 0x47, distinct from
+     * external input 16 at index 5 (level 7 / vector 0x50). */
+    if (vs_scu_source_level(VS_SCU_SOURCE_SMPC) == UINT32_C(8) &&
+        vs_scu_source_vector(VS_SCU_SOURCE_SMPC) == UINT32_C(0x47) &&
+        vs_scu_source_level(VS_SCU_SOURCE_EXTERNAL0) == UINT32_C(7) &&
+        vs_scu_source_vector(VS_SCU_SOURCE_EXTERNAL0) == UINT32_C(0x50))
+        checks[check_count++] = "smpc_source_level_vector";
+    else
+        passed = 0;
+
+    /* Bit 7 (SMPC) is variable in the retail IMS pattern while bits 4-6 and
+     * 8-13 stay one and bit 14 stays zero; a set bit 14 is still refused. */
+    if (vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U, UINT32_C(0x0000BF7F)))
+        checks[check_count++] = "ims_bit7_clear_accepted";
+    else
+        passed = 0;
+    if (vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U, UINT32_C(0x0000BFFF)))
+        checks[check_count++] = "ims_bit7_set_accepted";
+    else
+        passed = 0;
+    if (scu_write_refused(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
+                          UINT32_C(0x0000FFFF), VS_GUEST_FAULT_SCU_UNIMPLEMENTED))
+        checks[check_count++] = "ims_reserved_bit14_refused";
+    else
+        passed = 0;
+
     value = PROBE_SCU_SENTINEL;
     if (vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
         value == UINT32_C(0))
