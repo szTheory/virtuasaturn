@@ -542,12 +542,36 @@ static int onchip_read_modelled(vs_onchip *s, uint32_t address, size_t size,
             *value = (uint32_t)(s->intc_icr & UINT16_C(0x00FF));
             return 1;
         case VS_ONCHIP_IPRA_OFFSET:
-            if (size != 2U) return 0;
-            *value = (uint32_t)s->intc_ipra;
+            /* The manual admits 8- or 16-bit access: the word read returns the
+             * whole register, the even byte the high half (IPRA bits 15-8). */
+            if (size == 2U) {
+                *value = (uint32_t)s->intc_ipra;
+            } else if (size == 1U) {
+                *value = (uint32_t)((s->intc_ipra >> 8U) & UINT16_C(0x00FF));
+            } else {
+                return 0;
+            }
+            return 1;
+        case VS_ONCHIP_IPRA_OFFSET + 1U:
+            if (size != 1U) return 0;
+            /* Byte read of the odd address: IPRA bits 7-0. */
+            *value = (uint32_t)(s->intc_ipra & UINT16_C(0x00FF));
             return 1;
         case VS_ONCHIP_VCRWDT_OFFSET:
-            if (size != 2U) return 0;
-            *value = (uint32_t)s->intc_vcrwdt;
+            /* The manual admits 8- or 16-bit access: the word read returns the
+             * whole register, the even byte the high half (VCRWDT bits 15-8). */
+            if (size == 2U) {
+                *value = (uint32_t)s->intc_vcrwdt;
+            } else if (size == 1U) {
+                *value = (uint32_t)((s->intc_vcrwdt >> 8U) & UINT16_C(0x00FF));
+            } else {
+                return 0;
+            }
+            return 1;
+        case VS_ONCHIP_VCRWDT_OFFSET + 1U:
+            if (size != 1U) return 0;
+            /* Byte read of the odd address: VCRWDT bits 7-0. */
+            *value = (uint32_t)(s->intc_vcrwdt & UINT16_C(0x00FF));
             return 1;
         default:
             return 0;
@@ -755,12 +779,46 @@ static int onchip_write_modelled(vs_onchip *s, uint32_t address, size_t size,
                                      (value & UINT32_C(0x01)));
             return 1;
         case VS_ONCHIP_IPRA_OFFSET:
-            if (size != 2U) return 0;
-            s->intc_ipra = (uint16_t)(value & UINT32_C(0xFFF0));
+            if (size == 2U) {
+                s->intc_ipra = (uint16_t)(value & UINT32_C(0xFFF0));
+            } else if (size == 1U) {
+                /* Byte write of the even address stores IPRA bits 15-8; the low
+                 * byte is preserved, then the reserved-bit mask re-applies so
+                 * bits 3-0 read 0. */
+                s->intc_ipra = (uint16_t)(((uint32_t)(s->intc_ipra & UINT16_C(0x00FF)) |
+                                           ((value & UINT32_C(0xFF)) << 8U)) &
+                                          UINT32_C(0xFFF0));
+            } else {
+                return 0;
+            }
+            return 1;
+        case VS_ONCHIP_IPRA_OFFSET + 1U:
+            if (size != 1U) return 0;
+            /* Byte write of the odd address stores bits 7-4; bits 3-0 are
+             * reserved and stay 0. */
+            s->intc_ipra = (uint16_t)((uint32_t)(s->intc_ipra & UINT16_C(0xFF00)) |
+                                      (value & UINT32_C(0x00F0)));
             return 1;
         case VS_ONCHIP_VCRWDT_OFFSET:
-            if (size != 2U) return 0;
-            s->intc_vcrwdt = (uint16_t)(value & UINT32_C(0x7F7F));
+            if (size == 2U) {
+                s->intc_vcrwdt = (uint16_t)(value & UINT32_C(0x7F7F));
+            } else if (size == 1U) {
+                /* Byte write of the even address stores VCRWDT bits 14-8; the
+                 * low byte is preserved, then the mask keeps bit 15 clear. */
+                s->intc_vcrwdt = (uint16_t)(((uint32_t)(s->intc_vcrwdt & UINT16_C(0x00FF)) |
+                                             ((value & UINT32_C(0x7F)) << 8U)) &
+                                            UINT32_C(0x7F7F));
+            } else {
+                return 0;
+            }
+            return 1;
+        case VS_ONCHIP_VCRWDT_OFFSET + 1U:
+            if (size != 1U) return 0;
+            /* Byte write of the odd address stores bits 6-0; bit 7 is reserved
+             * and stays 0. */
+            s->intc_vcrwdt = (uint16_t)(((uint32_t)(s->intc_vcrwdt & UINT16_C(0xFF00)) |
+                                         (value & UINT32_C(0x7F))) &
+                                        UINT32_C(0x7F7F));
             return 1;
         default:
             return 0;
@@ -860,7 +918,9 @@ static int onchip_offset_is_modelled(vs_onchip *s, uint32_t address)
         case VS_ONCHIP_ICR_OFFSET:
         case VS_ONCHIP_ICR_OFFSET + 1U:
         case VS_ONCHIP_IPRA_OFFSET:
+        case VS_ONCHIP_IPRA_OFFSET + 1U:
         case VS_ONCHIP_VCRWDT_OFFSET:
+        case VS_ONCHIP_VCRWDT_OFFSET + 1U:
             return 1;
         default:
             return 0;

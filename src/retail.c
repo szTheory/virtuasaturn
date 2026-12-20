@@ -3909,10 +3909,34 @@ static int onchip_self_test(void)
         checks[check_count++] = "ipra_roundtrip";
     else
         passed = 0;
+    /* IPRA (SH7604 §5.3.1): the manual admits 8- or 16-bit access. The even
+     * address is bits 15-8 and the odd address bits 7-0; the reserved bits 3-0
+     * read 0 after any write. ipra_roundtrip left the register at 0xFFF0, so
+     * the case starts from a known zero. */
+    value = 0;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFEE2), 2U, UINT32_C(0x0000)) &&
+        vs_core_write(instance, UINT32_C(0xFFFFFEE2), 1U, UINT32_C(0x0F)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFEE2), 2U, &value) &&
+        value == UINT32_C(0x0F00) &&            /* even byte 0x0F -> bits 15-8 */
+        vs_core_write(instance, UINT32_C(0xFFFFFEE3), 1U, UINT32_C(0xA0)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFEE2), 2U, &value) &&
+        value == UINT32_C(0x0FA0) &&            /* odd byte 0xA0 -> bits 7-0 */
+        vs_core_read(instance, UINT32_C(0xFFFFFEE2), 1U, &value) &&
+        value == UINT32_C(0x0F) &&              /* high byte alone */
+        vs_core_read(instance, UINT32_C(0xFFFFFEE3), 1U, &value) &&
+        value == UINT32_C(0xA0))                /* low byte alone */
+        checks[check_count++] = "ipra_byte_roundtrip";
+    else
+        passed = 0;
+    /* A longword access at IPRA is a manual address error: the read leaves the
+     * destination sentinel unchanged and the write commits nothing. */
     value = PROBE_ONCHIP_SENTINEL;
-    if (!vs_core_read(instance, UINT32_C(0xFFFFFEE2), 1U, &value) &&
-        value == PROBE_ONCHIP_SENTINEL)
-        checks[check_count++] = "ipra_byte_refused";
+    if (!vs_core_read(instance, UINT32_C(0xFFFFFEE2), 4U, &value) &&
+        value == PROBE_ONCHIP_SENTINEL &&
+        !vs_core_write(instance, UINT32_C(0xFFFFFEE2), 4U, UINT32_C(0xFFFFFFFF)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFEE2), 2U, &value) &&
+        value == UINT32_C(0x0FA0))
+        checks[check_count++] = "ipra_long_refused";
     else
         passed = 0;
     if (onchip_word_case(instance, UINT32_C(0xFFFFFE60), UINT32_C(0x0000),
@@ -4007,6 +4031,37 @@ static int onchip_self_test(void)
     if (onchip_word_case(instance, UINT32_C(0xFFFFFEE4), UINT32_C(0x0000),
                          UINT32_C(0xFFFF), UINT32_C(0x7F7F)))
         checks[check_count++] = "vcrwdt_roundtrip";
+    else
+        passed = 0;
+    /* VCRWDT (SH7604 §5.3.3): the manual admits 8- or 16-bit access. The even
+     * address is bits 15-8 and the odd address bits 7-0; bit 15 and bit 7 are
+     * reserved and read 0 after any write. vcrwdt_roundtrip left the register
+     * at 0x7F7F. A longword access is a manual address error: the read leaves
+     * the destination sentinel unchanged and the write commits nothing. */
+    value = PROBE_ONCHIP_SENTINEL;
+    if (!vs_core_read(instance, UINT32_C(0xFFFFFEE4), 4U, &value) &&
+        value == PROBE_ONCHIP_SENTINEL &&
+        !vs_core_write(instance, UINT32_C(0xFFFFFEE4), 4U, UINT32_C(0xFFFFFFFF)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFEE4), 2U, &value) &&
+        value == UINT32_C(0x7F7F) &&
+        vs_core_write(instance, UINT32_C(0xFFFFFEE4), 2U, UINT32_C(0x0000)) &&
+        vs_core_write(instance, UINT32_C(0xFFFFFEE4), 1U, UINT32_C(0x68)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFEE4), 2U, &value) &&
+        value == UINT32_C(0x6800) &&            /* even byte 0x68 -> bits 15-8 */
+        vs_core_write(instance, UINT32_C(0xFFFFFEE5), 1U, UINT32_C(0x69)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFEE4), 2U, &value) &&
+        value == UINT32_C(0x6869) &&            /* odd byte 0x69 -> bits 7-0 */
+        vs_core_write(instance, UINT32_C(0xFFFFFEE4), 1U, UINT32_C(0x80)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFEE4), 2U, &value) &&
+        value == UINT32_C(0x0069) &&            /* bit 15 masked, low byte kept */
+        vs_core_write(instance, UINT32_C(0xFFFFFEE4), 2U, UINT32_C(0x0000)) &&
+        vs_core_write(instance, UINT32_C(0xFFFFFEE4), 1U, UINT32_C(0x68)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFEE4), 2U, &value) &&
+        value == UINT32_C(0x6800) &&
+        vs_core_write(instance, UINT32_C(0xFFFFFEE5), 1U, UINT32_C(0x80)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFEE4), 2U, &value) &&
+        value == UINT32_C(0x6800))              /* bit 7 masked, high byte kept */
+        checks[check_count++] = "vcrwdt_byte_roundtrip";
     else
         passed = 0;
     if (onchip_long_case(instance, UINT32_C(0xFFFFFF0C), UINT32_C(0x00000000),
