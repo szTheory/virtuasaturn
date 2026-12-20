@@ -1,9 +1,46 @@
 #include "scu.h"
 
+/* Resolved raster geometry for one call. The per-instance fields hold the
+ * active geometry; a zero ticks_per_line means the caller never ran
+ * vs_scu_reset or vs_scu_reset_pal (e.g. a memset stack vs_scu in the
+ * profile-6 wakeable predicate), so the profiles 1-12 macro defaults apply.
+ * The fallback also keeps the HBlank count from dividing by zero. */
+typedef struct {
+    uint32_t frame_lines, ticks_per_line, hblank_tick;
+    uint32_t vblank_in_line, vblank_out_line;
+    uint64_t ticks_per_frame;
+    uint32_t pal;
+} scu_geometry;
+
+static scu_geometry scu_geometry_resolve(const vs_scu *s)
+{
+    scu_geometry g;
+
+    if (s->ticks_per_line == 0U) {
+        g.frame_lines = VS_SCU_FRAME_LINES;
+        g.ticks_per_line = VS_SCU_TICKS_PER_LINE;
+        g.hblank_tick = VS_SCU_HBLANK_TICK;
+        g.vblank_in_line = VS_SCU_VBLANK_IN_LINE;
+        g.vblank_out_line = VS_SCU_VBLANK_OUT_LINE;
+        g.ticks_per_frame = VS_SCU_TICKS_PER_FRAME;
+        g.pal = 0U;
+    } else {
+        g.frame_lines = s->frame_lines;
+        g.ticks_per_line = s->ticks_per_line;
+        g.hblank_tick = s->hblank_tick;
+        g.vblank_in_line = s->vblank_in_line;
+        g.vblank_out_line = s->vblank_out_line;
+        g.ticks_per_frame = s->ticks_per_frame;
+        g.pal = s->pal;
+    }
+    return g;
+}
+
 /* Profile-6 synthetic raster, Timer 0 and TVSTAT shadow. Tick 0 is the
- * V-Blank-OUT boundary after line 262; line l occupies [l*1024, (l+1)*1024),
- * H-Blank-IN is at line tick 768, V-Blank-IN is at line 224 tick 0, and the
- * next V-Blank-OUT is at tick 269312. The phase is a pure function of the
+ * V-Blank-OUT boundary after the last frame line; line l occupies
+ * [l*ticks_per_line, (l+1)*ticks_per_line), H-Blank-IN is at line tick
+ * hblank_tick, V-Blank-IN is at line vblank_in_line tick 0, and the next
+ * V-Blank-OUT is at ticks_per_frame. The phase is a pure function of the
  * consumed tick count; the device state (IMS/IST, Timer 0) is explicit. */
 void vs_scu_reset(vs_scu *s)
 {
@@ -40,15 +77,36 @@ void vs_scu_reset(vs_scu *s)
     s->sleep_ticks = 0;
     s->last_line = 0;
     s->last_tick_in_line = 0;
+    /* Profiles 1-12 keep the existing 263-line synthetic geometry. */
+    s->frame_lines = VS_SCU_FRAME_LINES;
+    s->ticks_per_line = VS_SCU_TICKS_PER_LINE;
+    s->hblank_tick = VS_SCU_HBLANK_TICK;
+    s->vblank_in_line = VS_SCU_VBLANK_IN_LINE;
+    s->vblank_out_line = VS_SCU_VBLANK_OUT_LINE;
+    s->ticks_per_frame = VS_SCU_TICKS_PER_FRAME;
+    s->pal = 0;
+}
+
+void vs_scu_reset_pal(vs_scu *s, uint64_t ticks_per_frame)
+{
+    vs_scu_reset(s);
+    s->ticks_per_frame = ticks_per_frame;
+    s->frame_lines = (uint32_t)(ticks_per_frame / (uint64_t)VS_SCU_TICKS_PER_LINE);
+    s->ticks_per_line = VS_SCU_TICKS_PER_LINE;
+    s->hblank_tick = VS_SCU_HBLANK_TICK;
+    s->vblank_in_line = VS_SCU_VBLANK_IN_LINE;
+    s->vblank_out_line = s->frame_lines - 1U;
+    s->pal = 1;
 }
 
 uint16_t vs_scu_tick(vs_scu *s, uint64_t tick, uint32_t disp)
 {
-    const uint64_t phase = tick % VS_SCU_TICKS_PER_FRAME;
-    const uint32_t line = (uint32_t)(phase / (uint64_t)VS_SCU_TICKS_PER_LINE);
-    const uint32_t in_line = (uint32_t)(phase % (uint64_t)VS_SCU_TICKS_PER_LINE);
-    const uint32_t vblank = line >= UINT32_C(224);
-    const uint32_t hblank = in_line >= UINT32_C(768);
+    const scu_geometry g = scu_geometry_resolve(s);
+    const uint64_t phase = tick % g.ticks_per_frame;
+    const uint32_t line = (uint32_t)(phase / (uint64_t)g.ticks_per_line);
+    const uint32_t in_line = (uint32_t)(phase % (uint64_t)g.ticks_per_line);
+    const uint32_t vblank = line >= g.vblank_in_line;
+    const uint32_t hblank = in_line >= g.hblank_tick;
 
     /* A staged IMS write takes effect at this tick boundary, before any event:
      * enabled bits clear their pending IST bits, masked bits maintain them. */
@@ -58,7 +116,7 @@ uint16_t vs_scu_tick(vs_scu *s, uint64_t tick, uint32_t disp)
         s->ims_pending = 0;
     }
 
-    if (phase == 0) { /* V-Blank-OUT boundary after line 262 */
+    if (phase == 0) { /* V-Blank-OUT boundary after the last frame line */
         s->timer0_counter = 0;
         s->ist |= (UINT32_C(1) << VS_SCU_SOURCE_VBLANK_OUT);
         ++s->raised[VS_SCU_SOURCE_VBLANK_OUT];
@@ -67,11 +125,11 @@ uint16_t vs_scu_tick(vs_scu *s, uint64_t tick, uint32_t disp)
             ++s->raised[VS_SCU_SOURCE_TIMER0];
         }
     }
-    if (line == UINT32_C(224) && in_line == 0) { /* V-Blank-IN */
+    if (line == g.vblank_in_line && in_line == 0) { /* V-Blank-IN */
         s->ist |= (UINT32_C(1) << VS_SCU_SOURCE_VBLANK_IN);
         ++s->raised[VS_SCU_SOURCE_VBLANK_IN];
     }
-    if (in_line == UINT32_C(768)) { /* H-Blank-IN, processed before Timer 0 */
+    if (in_line == g.hblank_tick) { /* H-Blank-IN, processed before Timer 0 */
         s->ist |= (UINT32_C(1) << VS_SCU_SOURCE_HBLANK_IN);
         ++s->raised[VS_SCU_SOURCE_HBLANK_IN];
         if (s->t1md & UINT32_C(1)) {
@@ -86,7 +144,8 @@ uint16_t vs_scu_tick(vs_scu *s, uint64_t tick, uint32_t disp)
     s->last_line = line;
     s->last_tick_in_line = in_line;
     return (uint16_t)(((vblank || !disp) ? UINT16_C(0x8) : UINT16_C(0)) |
-                      (hblank ? UINT16_C(0x4) : UINT16_C(0)) | UINT16_C(0x2));
+                      (hblank ? UINT16_C(0x4) : UINT16_C(0)) | UINT16_C(0x2) |
+                      (g.pal ? UINT16_C(0x1) : UINT16_C(0)));
 }
 
 /* Cache-through SCU register window: only the four modeled registers are
@@ -419,18 +478,20 @@ int vs_scu_select_source(const vs_scu *s, uint32_t sr_level, uint32_t *out_sourc
  * HBlanks. Pure read; mutates nothing. */
 uint32_t vs_scu_wakeable_level(const vs_scu *s, uint32_t sr_level)
 {
+    scu_geometry g;
     uint32_t p, hblanks_done, remaining;
 
     if (s == NULL) return 0U;
-    p = s->last_line * VS_SCU_TICKS_PER_LINE + s->last_tick_in_line;
-    if (p < VS_SCU_HBLANK_TICK) {
+    g = scu_geometry_resolve(s);
+    p = s->last_line * g.ticks_per_line + s->last_tick_in_line;
+    if (p < g.hblank_tick) {
         hblanks_done = 0U;
     } else {
-        /* last_line <= 262 and last_tick_in_line <= 1023, so hblanks_done
-         * is at most 263 and remaining never underflows. */
-        hblanks_done = (p - VS_SCU_HBLANK_TICK) / VS_SCU_TICKS_PER_LINE + 1U;
+        /* last_line < frame_lines and last_tick_in_line < ticks_per_line, so
+         * hblanks_done is at most frame_lines and remaining never underflows. */
+        hblanks_done = (p - g.hblank_tick) / g.ticks_per_line + 1U;
     }
-    remaining = VS_SCU_FRAME_LINES - hblanks_done; /* HBlanks strictly after p */
+    remaining = g.frame_lines - hblanks_done; /* HBlanks strictly after p */
 
     for (uint32_t i = 0; i < 4U; ++i) {
         const uint32_t level = UINT32_C(15) - i;
@@ -440,8 +501,8 @@ uint32_t vs_scu_wakeable_level(const vs_scu *s, uint32_t sr_level)
         if (level <= sr_level) continue;                    /* not above SR */
         pending = (s->ist & (UINT32_C(1) << i)) != 0U;
         switch (i) {
-        case VS_SCU_SOURCE_VBLANK_IN: /* line 224 tick 0 */
-            later = p < VS_SCU_VBLANK_IN_LINE * VS_SCU_TICKS_PER_LINE;
+        case VS_SCU_SOURCE_VBLANK_IN: /* line vblank_in_line tick 0 */
+            later = p < g.vblank_in_line * g.ticks_per_line;
             break;
         case VS_SCU_SOURCE_VBLANK_OUT: /* closing frame boundary */
             later = 1;

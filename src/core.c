@@ -1686,12 +1686,18 @@ vs_status vs_retail_reset(vs_instance *instance)
     if (instance == NULL) return VS_INVALID_ARGUMENT;
     if (!is_retail_profile(instance->profile_id)) return VS_UNSUPPORTED;
 
+    /* The PAL 313-line model is derived from the single probe/raster frame
+     * length; this assertion stops the line count from silently drifting. */
+    _Static_assert(VS_RETAIL_TICKS_PER_FRAME % VS_SCU_TICKS_PER_LINE == 0,
+                   "retail frame length must be a whole number of raster lines");
+
     status = vs_instance_reset(instance);
     if (status != VS_OK) return status;
 
     /* clear_execution_state resets the SCU only for is_sh2_profile, so the
-     * retail admission resets its own block before the reset vector runs. */
-    vs_scu_reset(&instance->scu);
+     * retail admission resets its own block before the reset vector runs. The
+     * PAL reset calls vs_scu_reset first, then installs the retail geometry. */
+    vs_scu_reset_pal(&instance->scu, VS_RETAIL_TICKS_PER_FRAME);
 
     /* Retail reset installs the manual's on-chip register values before the
      * reset vector can access them. */

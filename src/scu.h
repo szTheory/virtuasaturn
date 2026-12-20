@@ -55,7 +55,11 @@
 #define VS_SCU_RSEL UINT32_C(0x0c4)
 #define VS_SCU_VER UINT32_C(0x0c8)
 
-/* Synthetic raster geometry: 263 lines of 1024 ticks, 224 effective lines. */
+/* Synthetic raster geometry: 263 lines of 1024 ticks, 224 effective lines.
+ * These are the defaults for profiles 1-12. Retail overrides the per-instance
+ * geometry fields (see vs_scu_reset_pal) to the PAL 313-line model: 313 lines
+ * of 1024 ticks, 49.92 Hz. PAL timing is model policy, not a hardware-timing
+ * claim; the geometry is a pure function of the deterministic tick. */
 #define VS_SCU_TICKS_PER_LINE UINT32_C(1024)
 #define VS_SCU_FRAME_LINES UINT32_C(263)
 #define VS_SCU_EFFECTIVE_LINES UINT32_C(224)
@@ -88,9 +92,22 @@ typedef struct {
     uint32_t rsel;
     uint64_t raised[4], accepted[4], sleep_ticks;
     uint32_t last_line, last_tick_in_line;
+    /* Raster geometry. vs_scu_reset installs the profiles 1-12 defaults;
+     * vs_scu_reset_pal installs the labelled PAL model at retail reset. A
+     * zero ticks_per_line means "uninitialized geometry" and resolves to the
+     * default macro set, so a stack vs_scu that was memset but never reset
+     * still behaves exactly like the 263-line defaults. */
+    uint32_t frame_lines, ticks_per_line, hblank_tick;
+    uint32_t vblank_in_line, vblank_out_line;
+    uint64_t ticks_per_frame;
+    uint32_t pal;
 } vs_scu;
 
 void vs_scu_reset(vs_scu *s);
+/* Retail reset: vs_scu_reset, then the labelled PAL model geometry. 313 lines
+ * of 1024 ticks (49.92 Hz) derived from ticks_per_frame; PAL bit 1. Model
+ * policy, not a hardware-timing claim. */
+void vs_scu_reset_pal(vs_scu *s, uint64_t ticks_per_frame);
 /* One call per consumed tick, before the CPU step. Returns the TVSTAT shadow
  * word (VBLANK bit 3, HBLANK bit 2, ODD bit 1, PAL bit 0). */
 uint16_t vs_scu_tick(vs_scu *s, uint64_t tick, uint32_t disp);

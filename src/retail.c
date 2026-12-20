@@ -852,6 +852,38 @@ static int scu_self_test(void)
     else
         passed = 0;
 
+    /* Raster geometry: the default reset is the profiles 1-12 263-line model
+     * with PAL=0; the retail reset installs the labelled PAL 313-line model;
+     * and a zero-initialized vs_scu resolves to the default geometry with no
+     * divide by zero, matching the default wakeable level. */
+    {
+        vs_scu geometry;
+        vs_scu zero;
+        vs_scu defaults;
+        int geometry_ok;
+
+        vs_scu_reset(&geometry);
+        geometry_ok = geometry.frame_lines == UINT32_C(263) &&
+                      geometry.ticks_per_frame == UINT64_C(269312) &&
+                      geometry.pal == UINT32_C(0);
+        vs_scu_reset_pal(&geometry, VS_RETAIL_TICKS_PER_FRAME);
+        geometry_ok = geometry_ok &&
+                      geometry.frame_lines == UINT32_C(313) &&
+                      geometry.vblank_out_line == UINT32_C(312) &&
+                      geometry.ticks_per_frame == UINT64_C(320512) &&
+                      geometry.pal == UINT32_C(1);
+        (void)memset(&zero, 0, sizeof zero);
+        vs_scu_reset(&defaults);
+        defaults.ims = 0;
+        geometry_ok = geometry_ok &&
+                      vs_scu_wakeable_level(&zero, UINT32_C(0)) ==
+                          vs_scu_wakeable_level(&defaults, UINT32_C(0));
+        if (geometry_ok)
+            checks[check_count++] = "raster_geometry";
+        else
+            passed = 0;
+    }
+
     (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
     for (index = 0U; index < check_count; ++index) {
         if (index != 0U) (void)putchar(',');
