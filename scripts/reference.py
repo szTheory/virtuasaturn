@@ -493,6 +493,12 @@ PRIMARY_OBSERVABLES = ("pc", "workram_low_sha256", "workram_high_sha256",
                        "sound_ram_sha256", "smpc_last_command",
                        "cd_last_command")
 DECOMPOSED_OBSERVABLES = PRIMARY_OBSERVABLES + ("sp", "sr")
+# The bounded replay decides in this fixed order; sp and sr are recorded in the
+# rows but never decide, and the command stream is compared as a change delta
+# after the four state fields.
+DECIDING_ORDER = ("pc", "workram_low_sha256", "workram_high_sha256",
+                  "sound_ram_sha256")
+COMMAND_OBSERVABLES = ("smpc_last_command", "cd_last_command")
 STOP_REGISTERS = {
     0xFFFFFEE0: "icr",
     0xFFFFFEE2: "ipra",
@@ -890,6 +896,108 @@ def _reference_row(sample):
             "slave_pc": sample.get("slave_pc")}
 
 
+def _masked_pc(row):
+    pc = row.get("pc")
+    return pc & PC_ALIAS_MASK if _is_plain_int(pc) else pc
+
+
+def _command_changed(row, previous):
+    if previous is None:
+        return False
+    return row.get("smpc_last_command") != previous.get("smpc_last_command")
+
+
+def _cd_command_changed(row, previous):
+    if previous is None:
+        return False
+    return row.get("cd_last_command") != previous.get("cd_last_command")
+
+
+def first_mismatch(project_row, reference_row, project_prev, reference_prev):
+    """Name the first deciding observable between two checkpoint rows.
+
+    The order is PC (with the 0x20000000 alias masked), WorkRAM low, WorkRAM
+    high, sound RAM, then the command-change delta. sp and sr are recorded in
+    the rows but never decide. Commands are compared as changes since the
+    previous checkpoint, never as absolute values: a project RESDISA completed
+    before frame 1 is not a mismatch against a reference OREG31 of 0.
+    """
+    if _masked_pc(project_row) != _masked_pc(reference_row):
+        return {"observable": "pc", "project": project_row.get("pc"),
+                "reference": reference_row.get("pc")}
+    for name in DECIDING_ORDER[1:]:
+        if project_row.get(name) != reference_row.get(name):
+            return {"observable": name, "project": project_row.get(name),
+                    "reference": reference_row.get(name)}
+    if _command_changed(project_row, project_prev) != \
+            _command_changed(reference_row, reference_prev):
+        return {"observable": "smpc_last_command",
+                "project": project_row.get("smpc_last_command"),
+                "reference": reference_row.get("smpc_last_command")}
+    if _cd_command_changed(project_row, project_prev) != \
+            _cd_command_changed(reference_row, reference_prev):
+        return {"observable": "cd_last_command",
+                "project": project_row.get("cd_last_command"),
+                "reference": reference_row.get("cd_last_command")}
+    return None
+
+
+def checkpoint_replay(probe_record, reference_capture):
+    """Compare a fixed four-checkpoint window anchored at each run's landmark.
+
+    Offset 0 is the anchor: its sampling phase differs between a mid-frame stop
+    and a frame boundary, so it is recorded but never decides. Offsets 1-3
+    decide only when both sides sample at the same phase; a phase mismatch is
+    recorded non-deciding. The window never exceeds REPLAY_CHECKPOINTS and never
+    reads past the shorter record.
+    """
+    project = _probe_sample_map(probe_record)
+    reference = _reference_map(reference_capture)
+    project_anchor = landmark(project.values(), "pc", "project")
+    reference_anchor = landmark(reference.values(), "master_pc", "reference")
+    checkpoints = []
+    first = None
+    project_prev = None
+    reference_prev = None
+    for offset in range(REPLAY_CHECKPOINTS):
+        project_index = project_anchor["index"] + offset
+        reference_index = reference_anchor["index"] + offset
+        require(project_index in project, "replay_window_missing:project")
+        require(reference_index in reference, "replay_window_missing:reference")
+        project_sample = project[project_index]
+        reference_sample = reference[reference_index]
+        project_row = _project_row(project_sample)
+        reference_row = _reference_row(reference_sample)
+        project_phase = sample_phase(project_sample)
+        reference_phase = sample_phase(reference_sample)
+        mismatch = None
+        deciding = False
+        if offset > 0 and project_phase == reference_phase:
+            deciding = True
+            mismatch = first_mismatch(project_row, reference_row,
+                                      project_prev, reference_prev)
+        checkpoints.append({
+            "offset": offset,
+            "project_index": project_index,
+            "reference_index": reference_index,
+            "project": project_row,
+            "reference": reference_row,
+            "project_phase": project_phase,
+            "reference_phase": reference_phase,
+            "deciding": deciding,
+            "first_mismatch": mismatch,
+        })
+        project_prev = project_row
+        reference_prev = reference_row
+        if mismatch is not None:
+            first = mismatch
+            break
+    return {"landmark": {"project": project_anchor,
+                         "reference": reference_anchor},
+            "checkpoints": checkpoints,
+            "first_mismatch": first}
+
+
 def _observables(project_row, reference_row, frame_hash_equal):
     observed = {name: project_row[name] == reference_row[name]
                 for name in DECOMPOSED_OBSERVABLES}
@@ -1033,6 +1141,64 @@ def compare_mode(arguments):
         destination = resolve_record_path(arguments.output)
         _write_capture(destination, payload)
     sys.stdout.write(payload.decode("utf-8") + "\n")
+    return 0
+
+
+def _emit_replay(record, arguments):
+    payload = json.dumps(record, sort_keys=True,
+                         separators=(",", ":")).encode("utf-8")
+    if arguments.output is not None:
+        destination = resolve_record_path(arguments.output)
+        _write_capture(destination, payload)
+    sys.stdout.write(payload.decode("utf-8") + "\n")
+
+
+def _replay_refusal_record(probe_record, reference_capture, code):
+    """Build the window_refusal record the report quotes when the replay stops.
+
+    Each side's landmark is extracted in its own try/except so a side that
+    never reached WorkRAM records null instead of aborting the other side.
+    """
+    project_landmark = None
+    reference_landmark = None
+    try:
+        project = _probe_sample_map(probe_record)
+        project_landmark = landmark(project.values(), "pc", "project")
+    except Refusal:
+        project_landmark = None
+    try:
+        reference = _reference_map(reference_capture)
+        reference_landmark = landmark(reference.values(), "master_pc",
+                                      "reference")
+    except Refusal:
+        reference_landmark = None
+    return {"landmark": {"project": project_landmark,
+                         "reference": reference_landmark},
+            "checkpoints": [],
+            "first_mismatch": None,
+            "window_refusal": code}
+
+
+def replay_mode(arguments):
+    require(arguments.probe_record is not None, "probe_record_missing")
+    require(arguments.reference_record is not None, "reference_record_missing")
+    probe_record = _read_json_record(arguments.probe_record,
+                                     _PROBE.RECORD_LIMIT,
+                                     "probe_record_schema")
+    reference_capture = _read_json_record(arguments.reference_record,
+                                          CAPTURE_LIMIT,
+                                          "reference_record_schema")
+    try:
+        replay = checkpoint_replay(probe_record, reference_capture)
+    except Refusal as error:
+        code = str(error)
+        if code.startswith("landmark_missing:") or \
+                code.startswith("replay_window_missing:"):
+            _emit_replay(
+                _replay_refusal_record(probe_record, reference_capture, code),
+                arguments)
+        raise
+    _emit_replay(replay, arguments)
     return 0
 
 
@@ -1613,6 +1779,199 @@ def control_compare_shape_refused():
                 "self_test_record_object")
 
 
+def _replay_records(project_specs, reference_specs):
+    """Build a probe record and reference capture for the replay controls.
+
+    Each spec overrides the default observables for one sample; the defaults
+    agree on every deciding field and sit in WorkRAM, so the first sample is
+    the landmark and offsets 1-3 decide unless a control changes one.
+    """
+    digest = hashlib.sha256(b"region").hexdigest()
+    project_frames = []
+    for index, spec in enumerate(project_specs, start=1):
+        project_frames.append({
+            "index": index,
+            "tick": spec.get("tick", index * TICKS_PER_FRAME),
+            "pc": spec.get("pc", 0x06001000),
+            "sp": spec.get("sp", 0x06002000),
+            "sr": spec.get("sr", 0x0F0),
+            "workram_low_sha256": spec.get("workram_low_sha256", digest),
+            "workram_high_sha256": spec.get("workram_high_sha256", digest),
+            "sound_ram_sha256": spec.get("sound_ram_sha256", digest),
+            "smpc_last_command": spec.get("smpc_last_command", 0),
+            "cd_last_command": spec.get("cd_last_command", 0),
+        })
+    reference_samples = []
+    for index, spec in enumerate(reference_specs, start=1):
+        reference_samples.append({
+            "index": index,
+            "tick": spec.get("tick", index * TICKS_PER_FRAME),
+            "master_pc": spec.get("master_pc", 0x06001000),
+            "master_sp": spec.get("master_sp", 0x06002000),
+            "master_sr": spec.get("master_sr", 0x0F0),
+            "master_vbr": 0,
+            "slave_pc": 0, "slave_sp": 0, "slave_sr": 0, "slave_vbr": 0,
+            "ipra": 0, "iprb": 0, "vcrwdt": 0, "icr": 0,
+            "workram_low_sha256": spec.get("workram_low_sha256", digest),
+            "workram_high_sha256": spec.get("workram_high_sha256", digest),
+            "sound_ram_sha256": spec.get("sound_ram_sha256", digest),
+            "frame_hash": "a" * 64,
+            "smpc_last_command": spec.get("smpc_last_command", 0),
+            "cd_last_command": spec.get("cd_last_command", 0),
+        })
+    probe_record = {"ticks": len(project_specs) * TICKS_PER_FRAME,
+                    "frames_observed": len(project_specs),
+                    "first_fault": None, "stall": None,
+                    "frame_sha256": [], "frames": project_frames}
+    return probe_record, {"samples": reference_samples}
+
+
+def control_replay_no_mismatch():
+    project, reference = _replay_records([{}, {}, {}, {}], [{}, {}, {}, {}])
+    result = checkpoint_replay(project, reference)
+    require(result["first_mismatch"] is None, "self_test_replay_no_mismatch")
+    require(len(result["checkpoints"]) == REPLAY_CHECKPOINTS,
+            "self_test_replay_window_size")
+    require(result["landmark"]["project"]["index"] == 1,
+            "self_test_replay_project_anchor")
+    require(result["landmark"]["reference"]["index"] == 1,
+            "self_test_replay_reference_anchor")
+    require(result["checkpoints"][0]["deciding"] is False,
+            "self_test_replay_anchor_non_deciding")
+    require(result["checkpoints"][0]["first_mismatch"] is None,
+            "self_test_replay_anchor_mismatch")
+
+
+def control_replay_first_mismatch():
+    project, reference = _replay_records(
+        [{}, {}, {"pc": 0x06002000}, {}],
+        [{}, {}, {"master_pc": 0x06001000}, {}])
+    result = checkpoint_replay(project, reference)
+    require(result["first_mismatch"] is not None,
+            "self_test_replay_first_missing")
+    require(result["first_mismatch"]["observable"] == "pc",
+            "self_test_replay_first_observable")
+    deciding = [row for row in result["checkpoints"] if row["deciding"]]
+    require(deciding and deciding[-1]["offset"] == 2,
+            "self_test_replay_first_offset")
+    require(len(result["checkpoints"]) == 3,
+            "self_test_replay_stops_at_mismatch")
+
+
+def control_replay_stop_phase():
+    # A mid-frame project stop against a reference boundary is non-deciding.
+    project, reference = _replay_records(
+        [{}, {}, {}, {"tick": 4 * TICKS_PER_FRAME + 100, "pc": 0x06003000}],
+        [{}, {}, {}, {}])
+    result = checkpoint_replay(project, reference)
+    require(result["first_mismatch"] is None,
+            "self_test_replay_stop_phase_mismatch")
+    last = result["checkpoints"][-1]
+    require(last["offset"] == 3, "self_test_replay_stop_phase_offset")
+    require(last["project_phase"] == "stop",
+            "self_test_replay_stop_phase_project")
+    require(last["reference_phase"] == "boundary",
+            "self_test_replay_stop_phase_reference")
+    require(last["deciding"] is False,
+            "self_test_replay_stop_phase_deciding")
+    # The same fixture with a boundary PC difference at offset 2 still decides.
+    project, reference = _replay_records(
+        [{}, {}, {"pc": 0x06002000},
+         {"tick": 4 * TICKS_PER_FRAME + 100, "pc": 0x06003000}],
+        [{}, {}, {}, {}])
+    result = checkpoint_replay(project, reference)
+    require(result["first_mismatch"] is not None,
+            "self_test_replay_boundary_missing")
+    require(result["first_mismatch"]["observable"] == "pc",
+            "self_test_replay_boundary_observable")
+    deciding = [row for row in result["checkpoints"] if row["deciding"]]
+    require(deciding and deciding[-1]["offset"] == 2,
+            "self_test_replay_boundary_offset")
+
+
+def control_replay_window_missing():
+    # A reference with three samples cannot cover offsets 0-3.
+    project, reference = _replay_records([{}, {}, {}, {}], [{}, {}, {}])
+    _PROBE.expect_refusal("replay_window_missing:reference",
+                          checkpoint_replay, project, reference)
+    # A project with three samples refuses naming the project side.
+    project, reference = _replay_records([{}, {}, {}], [{}, {}, {}, {}])
+    _PROBE.expect_refusal("replay_window_missing:project",
+                          checkpoint_replay, project, reference)
+    # Through --replay, the refusal writes a record and re-raises so the CLI
+    # exits 2.
+    project, reference = _replay_records([{}, {}, {}, {}], [{}, {}, {}])
+    with tempfile.TemporaryDirectory(prefix="vs-replay-control-") as temp:
+        probe_path = Path(temp) / "probe.json"
+        reference_path = Path(temp) / "reference.json"
+        output_path = Path(temp) / "replay.json"
+        probe_path.write_text(json.dumps(project), encoding="utf-8")
+        reference_path.write_text(json.dumps(reference), encoding="utf-8")
+        arguments = argparse.Namespace(probe_record=str(probe_path),
+                                       reference_record=str(reference_path),
+                                       output=str(output_path))
+        try:
+            replay_mode(arguments)
+        except Refusal as error:
+            require(str(error) == "replay_window_missing:reference",
+                    "self_test_replay_refusal_code")
+        else:
+            require(False, "self_test_replay_refusal_not_raised")
+        record = json.loads(output_path.read_text(encoding="utf-8"))
+        require(record["window_refusal"] == "replay_window_missing:reference",
+                "self_test_replay_refusal_record")
+        require(record["checkpoints"] == [],
+                "self_test_replay_refusal_checkpoints")
+        require(record["first_mismatch"] is None,
+                "self_test_replay_refusal_mismatch")
+        require(record["landmark"]["project"] is not None,
+                "self_test_replay_refusal_project_landmark")
+        require(record["landmark"]["reference"] is not None,
+                "self_test_replay_refusal_reference_landmark")
+
+
+def control_replay_checkpoint_bound():
+    project_specs = [{} for _ in range(10)]
+    reference_specs = [{} for _ in range(10)]
+    # A mismatch at offset 5 is outside the four-checkpoint window.
+    project_specs[5] = {"pc": 0x06004000}
+    project, reference = _replay_records(project_specs, reference_specs)
+    result = checkpoint_replay(project, reference)
+    require(len(result["checkpoints"]) == REPLAY_CHECKPOINTS,
+            "self_test_replay_bound")
+    require(result["first_mismatch"] is None,
+            "self_test_replay_bound_mismatch")
+    require(all(row["offset"] < REPLAY_CHECKPOINTS
+                for row in result["checkpoints"]),
+            "self_test_replay_bound_offsets")
+    require(not any(row["offset"] == 5 for row in result["checkpoints"]),
+            "self_test_replay_bound_no_five")
+
+
+def control_replay_command_change():
+    # The project's RESDISA (26) completed before frame 1; the reference reads
+    # 0 at every checkpoint. Neither side changes, so the absolute difference
+    # is not a mismatch.
+    project, reference = _replay_records(
+        [{"smpc_last_command": 26} for _ in range(4)],
+        [{"smpc_last_command": 0} for _ in range(4)])
+    result = checkpoint_replay(project, reference)
+    require(result["first_mismatch"] is None,
+            "self_test_replay_command_absolute")
+    # A reference change at offset 2 with no project change is a mismatch.
+    project, reference = _replay_records(
+        [{}, {}, {}, {}],
+        [{}, {}, {"smpc_last_command": 5}, {}])
+    result = checkpoint_replay(project, reference)
+    require(result["first_mismatch"] is not None,
+            "self_test_replay_command_missing")
+    require(result["first_mismatch"]["observable"] == "smpc_last_command",
+            "self_test_replay_command_observable")
+    deciding = [row for row in result["checkpoints"] if row["deciding"]]
+    require(deciding and deciding[-1]["offset"] == 2,
+            "self_test_replay_command_offset")
+
+
 def _report_fixture_text():
     """Read the synthetic report fixture for the lint self-test."""
     path = ROOT / "tests" / "fixtures" / "reference" / "report-sample.md"
@@ -1760,6 +2119,12 @@ def self_test():
         control_compare_grid_selection,
         control_compare_stop_frame_alignment,
         control_register_rule_scope,
+        control_replay_no_mismatch,
+        control_replay_first_mismatch,
+        control_replay_stop_phase,
+        control_replay_window_missing,
+        control_replay_checkpoint_bound,
+        control_replay_command_change,
         control_compare_shape_refused,
         control_lint_report_pass,
         control_lint_report_missing_tag,
@@ -1784,6 +2149,8 @@ def build_argument_parser():
                       help="private pinned-core capture, twice in fresh processes")
     mode.add_argument("--compare", action="store_true",
                       help="compare a probe record with a reference capture")
+    mode.add_argument("--replay", action="store_true",
+                      help="bounded landmark-aligned checkpoint replay")
     mode.add_argument("--lint-report", metavar="PATH",
                       help="lint a private report under .planning/research/")
     mode.add_argument("--capture-once", action="store_true",
@@ -1824,6 +2191,8 @@ def main(argv=None):
             return 0
         if arguments.compare:
             return compare_mode(arguments)
+        if arguments.replay:
+            return replay_mode(arguments)
         if arguments.lint_report is not None:
             return lint_report_mode(arguments)
         if arguments.capture_once:
