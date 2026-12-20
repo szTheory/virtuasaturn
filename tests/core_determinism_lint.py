@@ -26,10 +26,10 @@ import sys
 
 sys.dont_write_bytecode = True
 
-CORE_SOURCES = ("core.c", "onchip.c", "scsp.c", "scu.c", "smpc.c", "vdp2.c", "sh2.c", "sh2_decode.c")
+CORE_SOURCES = ("core.c", "onchip.c", "scsp.c", "scu.c", "smpc.c", "cd.c", "vdp2.c", "sh2.c", "sh2_decode.c")
 # The core sources reach host facilities through their headers too, so the
 # local headers and the public header are scanned with the same token list.
-CORE_HEADERS = ("onchip.h", "scsp.h", "scu.h", "smpc.h", "sh2.h", "sh2_decode.h", "vdp2.h")
+CORE_HEADERS = ("onchip.h", "scsp.h", "scu.h", "smpc.h", "cd.h", "sh2.h", "sh2_decode.h", "vdp2.h")
 PUBLIC_HEADER = Path("include") / "virtuasaturn" / "core.h"
 HOST_TOKENS = (
     "time(", "clock(", "getenv(", "rand(", "srand(", "gettimeofday",
@@ -162,7 +162,7 @@ def main() -> int:
         if hits:
             raise ValueError("host_symbol:%s:%d:%s" % hits[0])
         print("core_determinism_lint: PASS zero mutable data symbols and no host "
-              "symbols in 8 core sources, 7 local headers and the public header")
+              "symbols in 9 core sources, 8 local headers and the public header")
         return 0
     except (ValueError, OSError, UnicodeError) as error:
         print("core_determinism_lint: " + str(error), file=sys.stderr)

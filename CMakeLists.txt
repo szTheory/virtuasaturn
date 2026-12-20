@@ -447,8 +447,8 @@ if(BUILD_TESTING)
     add_test(NAME execution_contract COMMAND execution_contract)
     set_tests_properties(execution_contract PROPERTIES TIMEOUT 10)
 
-    add_executable(execution_overflow tests/execution_overflow.c src/smpc.c)
-    add_executable(graphics_work_overflow tests/graphics_work_overflow.c src/smpc.c)
+    add_executable(execution_overflow tests/execution_overflow.c src/smpc.c src/cd.c)
+    add_executable(graphics_work_overflow tests/graphics_work_overflow.c src/smpc.c src/cd.c)
     target_include_directories(graphics_work_overflow PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     add_test(NAME graphics_work_overflow COMMAND graphics_work_overflow)
     set_tests_properties(graphics_work_overflow PROPERTIES TIMEOUT 10
@@ -456,7 +456,7 @@ if(BUILD_TESTING)
     target_include_directories(execution_overflow PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     add_test(NAME execution_overflow COMMAND execution_overflow)
     set_tests_properties(execution_overflow PROPERTIES TIMEOUT 10)
-    add_executable(audio_fault_contract tests/audio_fault_contract.c src/smpc.c)
+    add_executable(audio_fault_contract tests/audio_fault_contract.c src/smpc.c src/cd.c)
     target_include_directories(audio_fault_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     add_test(NAME audio_fault_contract COMMAND audio_fault_contract)
     set_tests_properties(audio_fault_contract PROPERTIES TIMEOUT 10
@@ -638,7 +638,7 @@ if(BUILD_TESTING)
         set_tests_properties(appkit_audio_smoke PROPERTIES TIMEOUT 20
             PASS_REGULAR_EXPRESSION "appkit audio smoke passed" RESOURCE_LOCK vs_appkit_process)
     endif()
-    add_executable(smpc_contract tests/smpc_contract.c src/smpc.c)
+    add_executable(smpc_contract tests/smpc_contract.c src/smpc.c src/cd.c)
     target_include_directories(smpc_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     set(SMPC_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures/smpc-pad")
     add_custom_command(OUTPUT "${SMPC_FIXTURE_DIR}/program.bin"
@@ -744,7 +744,7 @@ if(BUILD_TESTING)
     add_test(NAME profile6_contract COMMAND profile6_contract)
     set_tests_properties(profile6_contract PROPERTIES TIMEOUT 10)
 
-    add_executable(scu_raster_contract tests/scu_raster_contract.c src/smpc.c)
+    add_executable(scu_raster_contract tests/scu_raster_contract.c src/smpc.c src/cd.c)
     target_include_directories(scu_raster_contract PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
     add_test(NAME scu_raster_contract COMMAND scu_raster_contract)
     set_tests_properties(scu_raster_contract PROPERTIES TIMEOUT 10)
@@ -790,7 +790,7 @@ if(BUILD_TESTING)
             SKIP_RETURN_CODE 77 RESOURCE_LOCK vs_build_tree)
     endif()
 
-    add_executable(cpu_classification_sweep tests/cpu_classify_sweep.c src/smpc.c)
+    add_executable(cpu_classification_sweep tests/cpu_classify_sweep.c src/smpc.c src/cd.c)
     target_include_directories(cpu_classification_sweep PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
     add_test(NAME cpu_classification_sweep COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/cpu_classification_contract.py"
@@ -798,7 +798,7 @@ if(BUILD_TESTING)
         --baseline "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/cpu-baseline/classification.json")
     set_tests_properties(cpu_classification_sweep PROPERTIES TIMEOUT 10)
 
-    add_executable(sh2_noncontrol_contract tests/sh2_noncontrol_contract.c src/smpc.c)
+    add_executable(sh2_noncontrol_contract tests/sh2_noncontrol_contract.c src/smpc.c src/cd.c)
     target_include_directories(sh2_noncontrol_contract PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
     add_test(NAME sh2_noncontrol_contract COMMAND sh2_noncontrol_contract)
     set_tests_properties(sh2_noncontrol_contract PROPERTIES TIMEOUT 10)
@@ -816,7 +816,7 @@ if(BUILD_TESTING)
         --self-test --host-cc ${CMAKE_C_COMPILER})
     set_tests_properties(sh2_kernel_incomplete_control PROPERTIES TIMEOUT 10)
 
-    add_executable(kernel_runner tests/kernel_runner.c src/smpc.c)
+    add_executable(kernel_runner tests/kernel_runner.c src/smpc.c src/cd.c)
     target_include_directories(kernel_runner PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
     add_test(NAME sh2_kernel_oracle COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_sh2_kernels.py"

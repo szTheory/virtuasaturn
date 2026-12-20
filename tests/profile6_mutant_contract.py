@@ -37,6 +37,7 @@ COPY_SOURCES = (
     "src/vdp2.c",
     "src/scu.c",
     "src/smpc.c",
+    "src/cd.c",
     "src/sh2.c",
     "src/sh2_decode.c",
     "src/scsp.c",
@@ -46,6 +47,7 @@ COPY_HEADERS = (
     "src/vdp2.h",
     "src/scu.h",
     "src/smpc.h",
+    "src/cd.h",
     "src/sh2.h",
     "src/sh2_decode.h",
     "src/scsp.h",
@@ -249,6 +251,7 @@ def compile_contract(compiler: Path, flags: list[str], scratch: Path,
     # the copied engine is a second translation unit beside the contract.
     command = [str(compiler), *flags, "-I", str(scratch / "include"),
                str(scratch / CONTRACT), str(scratch / "src" / "smpc.c"),
+               str(scratch / "src" / "cd.c"),
                "-o", str(executable)]
     status, _, _ = run(command, timeout=COMPILE_TIMEOUT)
     if status != 0:
