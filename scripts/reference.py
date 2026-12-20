@@ -468,8 +468,10 @@ def verdict(probe_record, reference_capture):
         return {"verdict": "NOT_IMPLEMENTED", "frame": divergent,
                 "observable": missing}
     register = _stop_register(probe_record)
-    if (register is not None and
-            _reference_writes_register(reference, register, divergent) is True):
+    stop = _probe_stop(probe_record)
+    stop_tick = stop["tick"] if isinstance(stop, dict) else None
+    if (register is not None and stop_tick is not None and
+            _reference_writes_register(reference, register, stop_tick) is True):
         return {"verdict": "NOT_IMPLEMENTED", "frame": divergent,
                 "observable": "register"}
     return {"verdict": "UNCLASSIFIED", "frame": divergent,
@@ -871,23 +873,26 @@ def _stop_register(probe_record):
     return STOP_REGISTERS.get(address)
 
 
-def _reference_writes_register(reference_map, field, up_to):
-    """Whether the reference writes `field` at or before frame `up_to`.
+def _reference_writes_register(reference_map, field, stop_tick):
+    """Whether the reference writes `field` at or before `stop_tick`.
 
     A write is a sampled value that differs from the register's documented
     reset value (REGISTER_RESET_VALUES), never a change from the first sampled
     value: a frame-1 stop whose first sample is already written must still see
-    the write. The scan is limited to the frames the project actually reached,
-    so a write the reference makes only after the project's stop cannot decide
-    the verdict. Returns None for an unknown field or when the capture omits
-    the field (the pinned core may not serialize it), so the caller annotates
-    instead of guessing.
+    the write. The scan is limited to the ticks the project actually reached.
+    Reference samples land on frame boundaries while a mid-frame stop does not,
+    so selection is by tick, never by frame index: a sample captured after the
+    project's stop cannot decide the verdict. Returns None for an unknown field
+    or when the capture omits the field (the pinned core may not serialize it),
+    so the caller annotates instead of guessing.
     """
     reset = REGISTER_RESET_VALUES.get(field)
-    if reset is None:
+    if reset is None or not _is_plain_int(stop_tick):
         return None
-    values = [sample.get(field) for index, sample in sorted(reference_map.items())
-              if index <= up_to and isinstance(sample, dict)]
+    values = [sample.get(field) for sample in reference_map.values()
+              if isinstance(sample, dict) and
+              _is_plain_int(sample.get("tick")) and
+              sample["tick"] <= stop_tick]
     if not values or any(value is None for value in values):
         return None
     return any(value != reset for value in values)
@@ -1093,11 +1098,12 @@ def compare_records(probe_record, reference_capture):
         if first_divergent is None and differs:
             first_divergent = index
             # The register rule is about the project's stop: apply it only at
-            # the stop frame, and scan only the reference frames the project
+            # the stop frame, and scan only the reference ticks the project
             # actually reached.
             frame_register = register if index == stop_frame else None
             reference_writes = (
-                _reference_writes_register(reference_map, frame_register, index)
+                _reference_writes_register(reference_map, frame_register,
+                                           stop["tick"])
                 if frame_register is not None else False)
             deciding_verdict, deciding_observable = _compare_verdict(
                 project_row, reference_row, observed, frame_register,
@@ -1758,12 +1764,34 @@ def control_register_reset_unknown():
     require(_reference_writes_register({1: {"index": 1}}, "iprb", 1) is None,
             "self_test_register_missing_field")
     # The documented reset value itself is not a write; any other value is.
-    require(_reference_writes_register({1: {"index": 1, "iprb": 0x0000}},
+    require(_reference_writes_register({1: {"index": 1, "tick": 1,
+                                            "iprb": 0x0000}},
                                        "iprb", 1) is False,
             "self_test_register_reset_value")
-    require(_reference_writes_register({1: {"index": 1, "iprb": 0x0F00}},
+    require(_reference_writes_register({1: {"index": 1, "tick": 1,
+                                            "iprb": 0x0F00}},
                                        "iprb", 1) is True,
             "self_test_register_written_value")
+
+
+def control_register_midframe_stop():
+    # CR-01: a reference sample captured after a mid-frame stop must not decide.
+    # The project stops inside frame 7 (tick 6*TICKS + 123); the only reference
+    # sample that has written IPRB is the frame-7 boundary at 7*TICKS, 142,217
+    # ticks later. Counting by frame index would call this not_implemented;
+    # counting by tick leaves it wrongly_implemented at the stop register.
+    probe_record, reference = _boundary_stop_records(
+        7, [0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0F00])
+    stop_tick = 6 * TICKS_PER_FRAME + 123
+    probe_record["ticks"] = stop_tick
+    probe_record["frames"][-1]["tick"] = stop_tick
+    result = compare_records(probe_record, reference)
+    require(result["first_divergent_frame"] == 7,
+            "self_test_register_midframe_frame")
+    require(result["observable"] == "stop_register:iprb",
+            "self_test_register_midframe_observable")
+    require(result["verdict"] == "wrongly_implemented",
+            "self_test_register_midframe_verdict")
 
 
 def control_compare_stop_frame_alignment():
@@ -2178,6 +2206,7 @@ def self_test():
         control_register_rule_scope,
         control_register_reset_frame_one,
         control_register_reset_unknown,
+        control_register_midframe_stop,
         control_replay_no_mismatch,
         control_replay_first_mismatch,
         control_replay_stop_phase,
