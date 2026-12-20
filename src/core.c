@@ -13,6 +13,13 @@
 #define DIAGNOSTIC_MEMORY_CAPACITY ((size_t)VS_DIAGNOSTIC_MEMORY_CAPACITY)
 #define VDP2_VRAM_CAPACITY ((size_t)0x00040000)
 #define VDP2_REGISTER_CAPACITY ((size_t)0x00000100)
+/* Both cache-through aliases of the VDP2 register block; shared by the offset,
+ * window and discovery-predicate helpers. */
+static const uint32_t vdp2_register_bases[] = {
+    UINT32_C(0x05f80000), UINT32_C(0x25f80000)
+};
+#define VDP2_REGISTER_BASE_COUNT \
+    (sizeof(vdp2_register_bases) / sizeof(vdp2_register_bases[0]))
 #define VIDEO_FRAME_WIDTH UINT32_C(320)
 #define VIDEO_FRAME_HEIGHT UINT32_C(224)
 #define VIDEO_FRAME_ROW_BYTES ((size_t)640)
@@ -1464,11 +1471,9 @@ static int vdp2_vram_offset(uint32_t address, size_t size, size_t *out_offset)
 
 static int vdp2_register_offset(uint32_t address, size_t size, size_t *out_offset)
 {
-    static const uint32_t bases[] = {UINT32_C(0x05f80000), UINT32_C(0x25f80000)};
-
-    for (size_t index = 0U; index < sizeof(bases) / sizeof(bases[0]); ++index) {
-        if (window_valid(address, size, bases[index], VDP2_REGISTER_CAPACITY)) {
-            *out_offset = (size_t)(address - bases[index]);
+    for (size_t index = 0U; index < VDP2_REGISTER_BASE_COUNT; ++index) {
+        if (window_valid(address, size, vdp2_register_bases[index], VDP2_REGISTER_CAPACITY)) {
+            *out_offset = (size_t)(address - vdp2_register_bases[index]);
             return 1;
         }
     }
@@ -1606,35 +1611,39 @@ static int vdp2_access_pointer(const vs_instance *instance, uint32_t address, si
  * TVSTAT (0x004), HCNT (0x008) and VCNT (0x00A); every other offset, width or
  * alignment is a typed DATA_RANGE refusal with no commit. TVMD stores only the
  * writable bits; the three counters are read-only and are written by the
- * deterministic retail tick, never a host clock. */
+ * deterministic retail tick, never a host clock.
+ * This helper tests the start address only, so a crossing access still reaches
+ * the model's typed refusal; the discovery predicate below applies the
+ * size-aware test to keep such an access out of the stub path. */
 static int vdp2_register_window(uint32_t address)
 {
-    static const uint32_t bases[] = {UINT32_C(0x05f80000), UINT32_C(0x25f80000)};
-
-    for (size_t index = 0U; index < sizeof(bases) / sizeof(bases[0]); ++index) {
-        if (address >= bases[index] &&
-            address < bases[index] + VDP2_REGISTER_CAPACITY)
+    for (size_t index = 0U; index < VDP2_REGISTER_BASE_COUNT; ++index) {
+        if (address >= vdp2_register_bases[index] &&
+            address < vdp2_register_bases[index] + VDP2_REGISTER_CAPACITY)
             return 1;
     }
     return 0;
 }
 
-/* The four modelled VDP2 offsets (TVMD, TVSTAT, HCNT, VCNT). Discovery records
- * every in-window access but stubs only an unmodelled offset, so a wrong-width
- * or read-only refusal on a modelled register is never masked. */
-static int vdp2_retail_modelled_address(uint32_t address)
+/* The four modelled VDP2 registers (TVMD, TVSTAT, HCNT, VCNT). Discovery
+ * records every in-window access but stubs only an unmodelled offset wholly
+ * inside the window, so a wrong-width, misaligned or window-crossing refusal on
+ * a modelled register is never masked. The four registers are 16-bit, so the
+ * comparison masks the low address bit: a byte or misaligned-word access to a
+ * register's upper byte is still a modelled access (the model's typed refusal
+ * stands). An access that crosses out of the window is an address fault, never
+ * a stubbable unmodelled offset. */
+static int vdp2_retail_modelled_address(uint32_t address, size_t size)
 {
-    static const uint32_t bases[] = {UINT32_C(0x05f80000), UINT32_C(0x25f80000)};
+    size_t offset;
 
-    for (size_t index = 0U; index < sizeof(bases) / sizeof(bases[0]); ++index) {
-        if (address >= bases[index] &&
-            address < bases[index] + VDP2_REGISTER_CAPACITY) {
-            const uint32_t offset = address - bases[index];
-            return offset == UINT32_C(0x000) || offset == UINT32_C(0x004) ||
-                   offset == UINT32_C(0x008) || offset == UINT32_C(0x00a);
-        }
-    }
-    return 0;
+    if (!vdp2_register_window(address)) return 0;
+    /* A window-crossing access is an address fault, never a stubbable
+     * unmodelled offset; vdp2_register_offset is the size-aware window test. */
+    if (!vdp2_register_offset(address, size, &offset)) return 1;
+    offset &= ~(size_t)1; /* 2-byte register granularity */
+    return offset == (size_t)0x000 || offset == (size_t)0x004 ||
+           offset == (size_t)0x008 || offset == (size_t)0x00a;
 }
 
 static vs_guest_fault_kind vdp2_retail_read(const vs_instance *instance,
@@ -2867,7 +2876,8 @@ static int write_guest_data_ex(vs_instance *instance, uint32_t address, size_t s
                 instance->diagnostic_ticks);
         kind = vdp2_retail_write(instance, address, size, value, &fault_address);
         if (kind == VS_GUEST_FAULT_NONE) return 1;
-        if (!instance->onchip.discovery || vdp2_retail_modelled_address(address)) {
+        if (!instance->onchip.discovery ||
+            vdp2_retail_modelled_address(address, size)) {
             set_data_fault(instance, kind, fault_address);
             return 0;
         }
@@ -3128,7 +3138,8 @@ int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t
             *out_value = value;
             return 1;
         }
-        if (!instance->onchip.discovery || vdp2_retail_modelled_address(address)) {
+        if (!instance->onchip.discovery ||
+            vdp2_retail_modelled_address(address, width)) {
             set_data_fault(instance, kind, fault_address);
             return 0;
         }

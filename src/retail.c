@@ -1250,6 +1250,15 @@ static int vdp2_self_test(void)
     else
         passed = 0;
 
+    /* The four modelled registers are 16-bit, so a byte read of a register's
+     * upper byte is still a modelled access: a typed wrong-width refusal, never
+     * a synthesized value. */
+    if (vdp2_read_refused(instance, UINT32_C(0x25F80001), 1U,
+                          VS_GUEST_FAULT_DATA_RANGE))
+        checks[check_count++] = "upper_byte_refused";
+    else
+        passed = 0;
+
     /* An unmodelled offset is a typed refusal with the destination and stored
      * state unchanged (normal mode never stubs). */
     if (vdp2_read_refused(instance, UINT32_C(0x25F80010), 4U, VS_GUEST_FAULT_DATA_RANGE) &&
@@ -1325,6 +1334,32 @@ static int vdp2_self_test(void)
             vdp2_count == 3U;
         if (discovery_ok)
             checks[check_count++] = "discovery_wrong_width_refused";
+        else
+            passed = 0;
+
+        /* The upper byte of a modelled register is a modelled access, so its
+         * wrong-width refusal stays typed instead of being discovery-stubbed. */
+        discovery_ok =
+            vdp2_read_refused(instance, UINT32_C(0x25F80001), 1U,
+                              VS_GUEST_FAULT_DATA_RANGE) &&
+            vs_retail_discovery_get_vdp2(instance, vdp2_entries,
+                                         VS_RETAIL_DISCOVERY_MAX, &vdp2_count) &&
+            vdp2_count == 4U;
+        if (discovery_ok)
+            checks[check_count++] = "discovery_upper_byte_refused";
+        else
+            passed = 0;
+
+        /* An access that starts in the window but crosses out of it is an
+         * address fault, never a stubbable unmodelled offset. */
+        discovery_ok =
+            vdp2_read_refused(instance, UINT32_C(0x25F800FF), 2U,
+                              VS_GUEST_FAULT_DATA_RANGE) &&
+            vs_retail_discovery_get_vdp2(instance, vdp2_entries,
+                                         VS_RETAIL_DISCOVERY_MAX, &vdp2_count) &&
+            vdp2_count == 5U;
+        if (discovery_ok)
+            checks[check_count++] = "discovery_crossing_window_refused";
         else
             passed = 0;
     }
