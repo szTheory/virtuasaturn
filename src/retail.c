@@ -1477,6 +1477,23 @@ static int smpc_command_answers(vs_instance *instance, uint8_t code,
            value == effect_value;
 }
 
+/* Reads OREG[index] through the guest path. */
+static int smpc_read_oreg(vs_instance *instance, uint32_t index, uint32_t *out_value)
+{
+    return smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_OREG0 + 2U * index, out_value);
+}
+
+/* Writes the INTBACK parameters and issues the command through the two-tick
+ * helper. An invalid parameter set is refused at COMREG acceptance. */
+static int smpc_issue_intback(vs_instance *instance, uint32_t ireg0, uint32_t ireg1)
+{
+    return smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG0, ireg0) &&
+           smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG1, ireg1) &&
+           smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG2,
+                           (uint32_t)VS_SMPC_INTBACK_IREG2_REQUIRED) &&
+           smpc_issue_command(instance, VS_SMPC_INTBACK_CODE);
+}
+
 /* Proves the retail SMPC tracer end-to-end through the guest read/write path:
  * the measured first access (a COMREG write with no prior SF or IREG access) is
  * accepted while idle, sets SF busy and completes on the next deterministic
@@ -1819,6 +1836,141 @@ static int smpc_self_test(void)
         checks[check_count++] = "command_state_flags";
     else
         passed = 0;
+
+    /* ---- INTBACK status, area, pad and SR layouts ---- */
+    /* A fresh engine, then CDON so the status block reports the released CD
+     * reset. PEN=0 (IREG1 0x00) selects the status page. */
+    {
+        uint32_t oreg[VS_SMPC_OREG_COUNT] = {0};
+
+        ok = vs_retail_reset(instance) == VS_OK &&
+             smpc_command_answers(instance, UINT8_C(0x08), UINT32_C(0x37),
+                                  UINT32_C(0x40)) &&
+             smpc_issue_intback(instance, UINT32_C(0x01), UINT32_C(0x00));
+        for (index = 0U; ok && index < VS_SMPC_OREG_COUNT; ++index)
+            ok = smpc_read_oreg(instance, (uint32_t)index, &oreg[index]);
+
+        if (ok && oreg[9] == (uint32_t)VS_SMPC_AREA_EUROPE)
+            checks[check_count++] = "intback_europe";
+        else
+            passed = 0;
+
+        ok = ok && oreg[0] == UINT32_C(0x40) && oreg[1] == UINT32_C(0x19) &&
+             oreg[2] == UINT32_C(0x95) && oreg[3] == UINT32_C(0x01) &&
+             oreg[4] == UINT32_C(0x01) && oreg[5] == UINT32_C(0x00) &&
+             oreg[6] == UINT32_C(0x00) && oreg[7] == UINT32_C(0x00) &&
+             oreg[8] == UINT32_C(0x00) && oreg[10] == UINT32_C(0x36) &&
+             oreg[11] == UINT32_C(0x40) && oreg[12] == UINT32_C(0x00) &&
+             oreg[13] == UINT32_C(0x00) && oreg[14] == UINT32_C(0x00) &&
+             oreg[15] == UINT32_C(0x00) && oreg[31] == (uint32_t)VS_SMPC_INTBACK_CODE;
+        if (ok)
+            checks[check_count++] = "intback_status";
+        else
+            passed = 0;
+
+        ok = ok && smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SR, &value) &&
+             value == (uint32_t)VS_SMPC_SR_STATUS;
+        if (ok)
+            checks[check_count++] = "intback_sr_status";
+        else
+            passed = 0;
+    }
+
+    /* P2MD 1 requests the empty port-2 byte; PEN stays 0. */
+    {
+        uint32_t oreg[VS_SMPC_OREG_COUNT] = {0};
+
+        ok = smpc_issue_intback(instance, UINT32_C(0x01), UINT32_C(0x40));
+        for (index = 0U; ok && index < VS_SMPC_OREG_COUNT; ++index)
+            ok = smpc_read_oreg(instance, (uint32_t)index, &oreg[index]);
+        ok = ok && oreg[16] == UINT32_C(0xf1) && oreg[17] == UINT32_C(0x02) &&
+             oreg[18] == UINT32_C(0xff) && oreg[19] == UINT32_C(0xff) &&
+             oreg[20] == UINT32_C(0xf0) && oreg[31] == (uint32_t)VS_SMPC_INTBACK_CODE;
+        if (ok)
+            checks[check_count++] = "intback_pad";
+        else
+            passed = 0;
+    }
+
+    /* PEN=1 selects the peripheral-control page: IREG1 0xCA yields SR 0xCC. */
+    {
+        uint32_t sr_value = 0U;
+
+        ok = smpc_issue_intback(instance, UINT32_C(0x01), UINT32_C(0xca)) &&
+             smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SR, &sr_value);
+        ok = ok && sr_value == UINT32_C(0xcc) &&
+             smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_OREG31, &value) &&
+             value == (uint32_t)VS_SMPC_INTBACK_CODE;
+        if (ok)
+            checks[check_count++] = "intback_sr_peripheral";
+        else
+            passed = 0;
+    }
+
+    /* An invalid IREG0 (high bit set) or IREG2 (not 0xF0) refuses at COMREG
+     * acceptance and leaves SF, OREG31 and the state unchanged. */
+    {
+        uint32_t before = 0U;
+        uint32_t after = 0U;
+
+        ok = smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_OREG31, &before) &&
+             smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG0, UINT32_C(0x02)) &&
+             smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG1, UINT32_C(0x00)) &&
+             smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG2,
+                             (uint32_t)VS_SMPC_INTBACK_IREG2_REQUIRED) &&
+             smpc_write_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U,
+                                (uint32_t)VS_SMPC_INTBACK_CODE, VS_GUEST_FAULT_DATA_RANGE) &&
+             smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) &&
+             value == UINT32_C(0) &&
+             smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG0, UINT32_C(0x00)) &&
+             smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG2, UINT32_C(0x00)) &&
+             smpc_write_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U,
+                                (uint32_t)VS_SMPC_INTBACK_CODE, VS_GUEST_FAULT_DATA_RANGE) &&
+             smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) &&
+             value == UINT32_C(0) &&
+             smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_OREG31, &after) &&
+             after == before;
+        if (ok)
+            checks[check_count++] = "intback_bad_ireg_refused";
+        else
+            passed = 0;
+    }
+
+    /* SNDON sets OREG10 bit 0 and CDOFF clears OREG11; INTBACK reports both. */
+    {
+        uint32_t oreg[VS_SMPC_OREG_COUNT] = {0};
+
+        ok = vs_retail_reset(instance) == VS_OK &&
+             smpc_command_answers(instance, UINT8_C(0x06), UINT32_C(0x35),
+                                  UINT32_C(0x37)) &&
+             smpc_command_answers(instance, UINT8_C(0x09), UINT32_C(0x37),
+                                  UINT32_C(0x00)) &&
+             smpc_issue_intback(instance, UINT32_C(0x01), UINT32_C(0x00));
+        for (index = 0U; ok && index < VS_SMPC_OREG_COUNT; ++index)
+            ok = smpc_read_oreg(instance, (uint32_t)index, &oreg[index]);
+        ok = ok && (oreg[10] & UINT32_C(1)) == UINT32_C(1) &&
+             oreg[11] == UINT32_C(0x00) &&
+             oreg[31] == (uint32_t)VS_SMPC_INTBACK_CODE;
+        if (ok)
+            checks[check_count++] = "intback_after_sndon_cdoff";
+        else
+            passed = 0;
+    }
+
+    /* Status acquisition off (IREG0 bit 0 = 0) returns OREG0-15 all zero. */
+    {
+        uint32_t oreg[VS_SMPC_OREG_COUNT] = {0};
+
+        ok = smpc_issue_intback(instance, UINT32_C(0x00), UINT32_C(0x00));
+        for (index = 0U; ok && index < VS_SMPC_OREG_COUNT; ++index)
+            ok = smpc_read_oreg(instance, (uint32_t)index, &oreg[index]);
+        ok = ok && oreg[31] == (uint32_t)VS_SMPC_INTBACK_CODE;
+        for (index = 0U; ok && index < 16U; ++index) ok = oreg[index] == UINT32_C(0);
+        if (ok)
+            checks[check_count++] = "intback_status_off";
+        else
+            passed = 0;
+    }
 
     (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
     for (index = 0U; index < check_count; ++index) {

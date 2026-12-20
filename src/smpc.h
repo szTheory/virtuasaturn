@@ -32,8 +32,19 @@
  *
  * Completion policy: an accepted COMREG write consumes the current tick and
  * completes at the top of the next deterministic tick (due = tick + 1). No
- * host clock and no second timer exist. The area code (Europe) is pinned as
- * model policy by the INTBACK plan, not here.
+ * host clock and no second timer exist.
+ *
+ * INTBACK model policy (SMPC ST-169-R1 pp.37-43, p.40, p.66 Figure 3.13):
+ *   - OREG9 reports the Europe area code 0x0C (manual p.40). The owner
+ *     descriptor's area E and region_flags AEL and the disc's AEL symbols are
+ *     media facts, not SMPC registers; there is no separate language byte.
+ *   - OREG1-7 carry a fixed, valid timestamp (1995-01-01 00:00:00). It is
+ *     model policy and never read from the host clock.
+ *   - The manual prints two SR layouts: the status page (PEN=0, SR 0x40) and
+ *     the peripheral-control page (PEN=1, SR 0xC0 plus P2MD/P1MD). IREG1 bit 3
+ *     (PEN) selects which layout is returned.
+ *   - IREG0 bit 0 selects status acquisition; IREG0 must be 0 or 1 and IREG2
+ *     must be 0xF0. Any other value is a typed refusal that commits nothing.
  */
 
 #include <stddef.h>
@@ -68,12 +79,30 @@
 #define VS_SMPC_IREG_COUNT 7U
 #define VS_SMPC_OREG_COUNT 32U
 
+/* INTBACK parameters and documented result constants (SMPC ST-169-R1
+ * pp.37-43, p.40, p.66). */
+#define VS_SMPC_INTBACK_CODE UINT8_C(0x10)
+#define VS_SMPC_INTBACK_IREG0_MASK UINT8_C(0x01)
+#define VS_SMPC_INTBACK_IREG2_REQUIRED UINT8_C(0xf0)
+#define VS_SMPC_INTBACK_PEN UINT8_C(0x08)
+#define VS_SMPC_INTBACK_P1MD_SHIFT 4U
+#define VS_SMPC_INTBACK_P2MD_SHIFT 6U
+#define VS_SMPC_INTBACK_PMD_MASK UINT8_C(0x03)
+#define VS_SMPC_AREA_EUROPE UINT8_C(0x0c)
+#define VS_SMPC_STATUS_RESET_DISABLED UINT8_C(0x40)
+#define VS_SMPC_STATUS_SNDRES UINT8_C(0x36)
+#define VS_SMPC_STATUS_CDRES UINT8_C(0x40)
+#define VS_SMPC_SR_STATUS UINT8_C(0x40)
+#define VS_SMPC_SR_PERIPHERAL_BASE UINT8_C(0xc0)
+
 /* Register state and the command handshake. `busy` is nonzero between an
  * accepted COMREG write and the completion tick; `due` is that tick. The
  * documented command effects are applied at completion: SSHON/SSHOFF set
  * `slave_on`, SNDON/SNDOFF set `sndres` and OREG10 (0x37/0x36), CDON/CDOFF set
  * `cdres` and OREG11 (0x40/0x00), RESENAB/RESDISA set `reset_enable`, and
- * MSHON/NMIREQ acknowledge with OREG31 only. No device effect is invented. */
+ * MSHON/NMIREQ acknowledge with OREG31 only. `pending_ireg0`/`pending_ireg1`
+ * snapshot the validated INTBACK parameters at acceptance so a later IREG write
+ * cannot change the completed result. No device effect is invented. */
 typedef struct {
     uint8_t ireg[VS_SMPC_IREG_COUNT];
     uint8_t oreg[VS_SMPC_OREG_COUNT];
@@ -83,6 +112,8 @@ typedef struct {
     uint8_t ddr1, ddr2;
     uint8_t iosel, exle;
     uint8_t pending_command;
+    uint8_t pending_ireg0;
+    uint8_t pending_ireg1;
     uint32_t busy;
     uint64_t due;
     uint32_t reset_enable;
@@ -108,8 +139,9 @@ vs_guest_fault_kind vs_smpc_write(vs_smpc *s, uint32_t address, size_t size,
                                   uint32_t value, uint64_t tick, uint32_t *fault_address);
 
 /* One call per consumed tick, before the CPU step. Completes a due command:
- * OREG31 = the command code, SR = 0, SF and busy cleared. Returns 0 in this
- * plan (no interrupt source yet). */
+ * OREG31 = the command code, the documented effect applied, SF and busy
+ * cleared. Returns 1 when the completed command is INTBACK (Plan 03 raises the
+ * SCU source from that signal) and 0 otherwise. */
 int vs_smpc_tick(vs_smpc *s, uint64_t tick);
 
 /* Returns 1 only for an exact documented byte offset (IREG0-6, COMREG,

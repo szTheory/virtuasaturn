@@ -97,6 +97,60 @@ static vs_guest_fault_kind smpc_refuse(uint32_t address, uint32_t *fault_address
     return VS_GUEST_FAULT_DATA_RANGE;
 }
 
+/* Builds the INTBACK result from the parameters validated at acceptance. The
+ * status block occupies OREG0-15 and the digital-pad tuple OREG16-20; OREG31
+ * is written by the caller afterwards so pad data can never overwrite the
+ * command code. The timestamp is fixed model policy, never a host clock. */
+static void smpc_build_intback(vs_smpc *s)
+{
+    const uint8_t pen = (uint8_t)(s->pending_ireg1 & VS_SMPC_INTBACK_PEN);
+    const uint8_t p1md =
+        (uint8_t)((s->pending_ireg1 >> VS_SMPC_INTBACK_P1MD_SHIFT) & VS_SMPC_INTBACK_PMD_MASK);
+    const uint8_t p2md =
+        (uint8_t)((s->pending_ireg1 >> VS_SMPC_INTBACK_P2MD_SHIFT) & VS_SMPC_INTBACK_PMD_MASK);
+    uint32_t index;
+
+    if ((s->pending_ireg0 & VS_SMPC_INTBACK_IREG0_MASK) != 0U) {
+        /* Status acquisition on: reset status, fixed timestamp, cartridge code,
+         * area, device status and SMEM. */
+        s->oreg[0] = s->reset_enable != 0U ? UINT8_C(0x00) : VS_SMPC_STATUS_RESET_DISABLED;
+        s->oreg[1] = UINT8_C(0x19); /* 1995 */
+        s->oreg[2] = UINT8_C(0x95);
+        s->oreg[3] = UINT8_C(0x01); /* month */
+        s->oreg[4] = UINT8_C(0x01); /* day of month */
+        s->oreg[5] = UINT8_C(0x00); /* hours */
+        s->oreg[6] = UINT8_C(0x00); /* minutes */
+        s->oreg[7] = UINT8_C(0x00); /* seconds */
+        s->oreg[8] = UINT8_C(0x00); /* cartridge code */
+        s->oreg[9] = VS_SMPC_AREA_EUROPE;
+        s->oreg[10] =
+            (uint8_t)(VS_SMPC_STATUS_SNDRES | (s->sndres != 0U ? UINT8_C(1) : UINT8_C(0)));
+        s->oreg[11] = s->cdres != 0U ? VS_SMPC_STATUS_CDRES : UINT8_C(0x00);
+        s->oreg[12] = UINT8_C(0x00);
+        s->oreg[13] = UINT8_C(0x00);
+        s->oreg[14] = UINT8_C(0x00);
+        s->oreg[15] = UINT8_C(0x00);
+    } else {
+        /* Status acquisition off: the documented all-zero status result. */
+        for (index = 0U; index < 16U; ++index) s->oreg[index] = UINT8_C(0x00);
+    }
+
+    /* Digital pad: port 1 status (multitap ID F, one connector), digital pad
+     * type 0 size 2, two active-low data bytes with no scheduled input, and an
+     * empty port 2 when its mode is not 0-byte. */
+    s->oreg[16] = UINT8_C(0xf1);
+    s->oreg[17] = UINT8_C(0x02);
+    s->oreg[18] = UINT8_C(0xff);
+    s->oreg[19] = UINT8_C(0xff);
+    s->oreg[20] = p2md != 0U ? UINT8_C(0xf0) : UINT8_C(0x00);
+
+    /* PEN selects the manual's status page or peripheral-control page. */
+    if (pen != 0U)
+        s->sr = (uint8_t)(VS_SMPC_SR_PERIPHERAL_BASE | (uint8_t)(p2md << 2U) | p1md);
+    else
+        s->sr = VS_SMPC_SR_STATUS;
+}
+
 int vs_smpc_in_window(uint32_t address)
 {
     uint32_t offset;
@@ -179,18 +233,28 @@ vs_guest_fault_kind vs_smpc_write(vs_smpc *s, uint32_t address, size_t size,
     case VS_SMPC_EXLE:
         s->exle = byte;
         return VS_GUEST_FAULT_NONE;
-    case VS_SMPC_COMREG:
+    case VS_SMPC_COMREG: {
         /* A COMREG write executes at once, so an idle write is accepted with no
          * prior SF or IREG access (the measured first BIOS access is exactly
          * that). A busy engine, an unknown code and an unrepresentable due tick
-         * refuse without changing state. */
-        if (s->busy != 0U || smpc_command_find(byte) == NULL || tick == UINT64_MAX)
+         * refuse without changing state. INTBACK parameters are validated here,
+         * before any mutation, and snapshotted for the completion tick. */
+        const smpc_command *command = smpc_command_find(byte);
+
+        if (s->busy != 0U || command == NULL || tick == UINT64_MAX)
+            return smpc_refuse(address, fault_address);
+        if (command->kind == SMPC_KIND_INTBACK &&
+            ((s->ireg[0] & (uint8_t)~VS_SMPC_INTBACK_IREG0_MASK) != 0U ||
+             s->ireg[2] != VS_SMPC_INTBACK_IREG2_REQUIRED))
             return smpc_refuse(address, fault_address);
         s->pending_command = byte;
+        s->pending_ireg0 = s->ireg[0];
+        s->pending_ireg1 = s->ireg[1];
         s->sf = UINT8_C(1);
         s->busy = 1U;
         s->due = tick + 1U;
         return VS_GUEST_FAULT_NONE;
+    }
     default:
         break;
     }
@@ -205,6 +269,7 @@ vs_guest_fault_kind vs_smpc_write(vs_smpc *s, uint32_t address, size_t size,
 int vs_smpc_tick(vs_smpc *s, uint64_t tick)
 {
     const smpc_command *command;
+    int intback_completed = 0;
 
     if (s == NULL || s->busy == 0U || tick < s->due) return 0;
     /* Apply the documented effect of the completed command. Only the named
@@ -212,6 +277,7 @@ int vs_smpc_tick(vs_smpc *s, uint64_t tick)
      * stops. OREG31 always carries the command code last so pad or status data
      * can never overwrite it. */
     command = smpc_command_find(s->pending_command);
+    s->sr = UINT8_C(0);
     if (command != NULL) {
         switch (command->kind) {
         case SMPC_KIND_SLAVE:
@@ -229,19 +295,21 @@ int vs_smpc_tick(vs_smpc *s, uint64_t tick)
             s->reset_enable = command->enable;
             break;
         case SMPC_KIND_INTBACK:
-            /* Status/area/pad payload is built by Task 2. */
+            smpc_build_intback(s);
+            intback_completed = 1;
             break;
         case SMPC_KIND_ACK:
             break;
         }
         s->oreg[VS_SMPC_OREG_COUNT - 1U] = s->pending_command;
     }
-    s->sr = 0U;
-    s->sf = 0U;
+    s->sf = UINT8_C(0);
     s->busy = 0U;
     s->due = 0U;
     s->pending_command = 0U;
-    return 0;
+    s->pending_ireg0 = 0U;
+    s->pending_ireg1 = 0U;
+    return intback_completed;
 }
 
 int vs_smpc_modelled_offset(uint32_t offset)
