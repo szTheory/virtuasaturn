@@ -15,8 +15,9 @@ Modes:
     --self-test --probe PATH
         Authored synthetic fixture only. No protected content.
     --run --descriptor PATH --probe PATH [--record PATH] [--timeout SECONDS]
+        [--trace-on-chip]
         The owner run. Requires VS_RETAIL_BIOS and VS_RETAIL_DISC in the
-        environment.
+        environment. `--trace-on-chip` requests the opt-in discovery record.
 """
 
 from __future__ import annotations
@@ -862,14 +863,25 @@ def control_discovery(probe_path):
     require(entry.get("address") == 0xFFFFFFB4, "self_test_discovery_address")
     require(entry.get("width") == 4, "self_test_discovery_width")
     require(entry.get("write") is False, "self_test_discovery_write")
-    # The on-chip fixture touches no SCU, VDP2 or SMPC window, so every appended
-    # array is empty and the five discovery keys stay in append order.
+    # The on-chip fixture touches no SCU, VDP2, SMPC or CD window, so every
+    # appended array is empty and the eight discovery keys stay in append order.
     require(record.get("scu") == [], "self_test_discovery_scu")
     require(record.get("vdp2") == [], "self_test_discovery_vdp2")
     require(record.get("smpc") == [], "self_test_discovery_smpc")
     require(record.get("smpc_commands") == [], "self_test_discovery_smpc_commands")
-    require(list(record)[-5:] ==
-            ["on_chip", "scu", "vdp2", "smpc", "smpc_commands"],
+    require(record.get("cd") == [], "self_test_discovery_cd")
+    require(record.get("cd_commands") == [], "self_test_discovery_cd_commands")
+    stall = record.get("stall")
+    require(isinstance(stall, dict), "self_test_discovery_stall")
+    require(record.get("cd_boot") == {
+        "fad": 150,
+        "valid": False,
+        "load_pc": 0,
+        "entry_pc": stall.get("last_pc"),
+    }, "self_test_discovery_cd_boot")
+    require(list(record)[-8:] ==
+            ["on_chip", "scu", "vdp2", "smpc", "smpc_commands",
+             "cd", "cd_commands", "cd_boot"],
             "self_test_discovery_order")
     require(list(normal) == [
         "schema_version", "profile", "descriptor_sha256", "reset_pc", "reset_sp",
@@ -878,7 +890,9 @@ def control_discovery(probe_path):
     ], "self_test_normal_keys")
     require("discovery" not in normal and "on_chip" not in normal and
             "scu" not in normal and "vdp2" not in normal and
-            "smpc" not in normal and "smpc_commands" not in normal,
+            "smpc" not in normal and "smpc_commands" not in normal and
+            "cd" not in normal and "cd_commands" not in normal and
+            "cd_boot" not in normal,
             "self_test_normal_keys")
 
 
@@ -929,10 +943,16 @@ def control_probe_self_tests(probe_path):
                              "discovery_crossing_window_refused"),
         "--smpc-self-test": ("comreg_issue_completes", "intback_europe",
                              "smpc_interrupt_unmasked"),
-        "--cd-self-test": ("cd_provider_mode1", "cd_provider_audio_refused",
+        "--cd-self-test": ("cd_register_reset", "cd_command_0x01",
+                           "cd_provider_mode1", "cd_provider_audio_refused",
                            "cd_provider_out_of_range", "cd_provider_unavailable",
                            "cd_provider_non_mode1", "cd_toc_served",
-                           "cd_auth_no_ring"),
+                           "cd_auth_no_ring",
+                           "discovery_cd_unmodelled_stubbed",
+                           "discovery_cd_modelled_refusal",
+                           "discovery_cd_command_logged",
+                           "discovery_cd_access_cap_256",
+                           "discovery_cd_command_cap_no_latch"),
     }
     for option, names in expected_cases.items():
         result = collect([str(probe_path), option], deadline=DEFAULT_TIMEOUT)
@@ -996,6 +1016,8 @@ def build_argument_parser():
     parser.add_argument("--record", type=Path, help="write the first record to this path")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT,
                         help="deadline in seconds for each probe child (default: 120)")
+    parser.add_argument("--trace-on-chip", action="store_true",
+                        help="request the opt-in discovery record on the owner run")
     return parser
 
 
@@ -1015,7 +1037,7 @@ def main(argv=None):
             parser.error("--run requires --descriptor and --probe")
         require(arguments.timeout > 0, "timeout_invalid")
         run_probe(arguments.probe, arguments.descriptor, arguments.record,
-                  arguments.timeout)
+                  arguments.timeout, discovery=arguments.trace_on_chip)
         return 0
     except (Refusal, ValueError, OSError) as error:
         print("probe.py: %s" % error, file=sys.stderr)

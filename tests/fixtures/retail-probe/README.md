@@ -63,24 +63,31 @@ and two runs with the same inputs must be byte-identical.
 
 Normal mode always emits exactly these 13 keys in this order. `--trace-on-chip`
 is opt-in and append-only: after `instructions` it adds `"discovery":true` and
-five arrays — `on_chip`, `scu`, `vdp2`, `smpc` and `smpc_commands`, in that
-order — before the closing brace. The `on_chip`, `scu`, `vdp2` and `smpc`
-arrays hold `{tick, pc, address, width, write}` entries in first-occurrence
-order; `smpc_commands` holds `{tick, pc, command, ireg}` entries, where `ireg`
-is the seven-byte IREG0-6 snapshot taken at the COMREG write. Every list is
-bounded to 256 distinct tuples; the 257th distinct tuple in any list is a typed
-`data_range` refusal, never unbounded growth. Two discovery runs are also
-byte-identical.
+eight keys — `on_chip`, `scu`, `vdp2`, `smpc`, `smpc_commands`, `cd`,
+`cd_commands` and `cd_boot`, in that order — before the closing brace. The
+`on_chip`, `scu`, `vdp2`, `smpc` and `cd` arrays hold
+`{tick, pc, address, width, write}` entries in first-occurrence order;
+`smpc_commands` holds `{tick, pc, command, ireg}` entries, where `ireg` is the
+seven-byte IREG0-6 snapshot taken at the COMREG write; `cd_commands` holds
+`{tick, pc, command, cr, status, refusal}` entries, where `cr` is the four
+CR1-CR4 values; and `cd_boot` holds `fad`, `valid`, `load_pc` and `entry_pc`.
+Every list is bounded to 256 distinct tuples; the 257th distinct tuple in any
+list is a typed `data_range` refusal, never unbounded growth. Two discovery runs
+are also byte-identical.
 
 Each access list names every distinct in-window access, modelled or unmodelled.
 The stub (a read stores 0, a write is ignored) applies only to unmodelled
 offsets; a modelled register still answers normally, even when its list is full.
 A wrong-width or read-only access to a modelled register stays a typed refusal in
-both modes and is still recorded. The command log names every COMREG write,
-accepted or refused, deduplicated on the command/IREG tuple, so an unknown or
-busy command appears even though the write is refused. Normal mode keeps the
-typed refusal for every unmodelled on-chip, SCU, VDP2 or SMPC offset, so a
-discovery record can never be mistaken for a faithful run.
+both modes and is still recorded. The command logs name every COMREG write or
+CR4-triggered CD command, accepted or refused, deduplicated on the
+command/parameter tuple, so an unknown or busy command appears even though the
+write is refused. A new tuple on a full command log is refused before the CR4
+write latches or triggers anything. `cd_boot` is a discovery-only measurement
+(FAD 150, the `SEGA SEGASATURN ` magic validity, and the load/entry PC); it
+carries no sector byte or host path. Normal mode keeps the typed refusal for
+every unmodelled on-chip, SCU, VDP2, SMPC or CD offset, so a discovery record
+can never be mistaken for a faithful run.
 
 ## Descriptor keys
 
