@@ -3497,8 +3497,12 @@ vs_status vs_instance_advance(vs_instance *instance,
             if (direct_load) complete_smpc(instance);
             /* The retail SMPC completes an accepted command at the top of the
              * tick after issue, before the CPU step, so the guest observes the
-             * result on the next iteration. It runs before the SCU delivery. */
-            if (retail) (void)vs_smpc_tick(&instance->smpc, instance->diagnostic_ticks);
+             * result on the next iteration. An INTBACK completion raises SCU
+             * internal source 7 (vector 0x47, level 8) before the raster step
+             * and delivery, so an unmasked source enters on this tick and a
+             * masked one stays pending. */
+            if (retail && vs_smpc_tick(&instance->smpc, instance->diagnostic_ticks) == 1)
+                vs_scu_raise(&instance->scu, VS_SCU_SOURCE_SMPC);
             /* Profile 6 advances the synthetic raster once per consumed tick,
              * before the CPU step, so the CPU sees this tick's IST/TVSTAT.
              * Retail runs the same raster on its PAL geometry and additionally

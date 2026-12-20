@@ -965,6 +965,8 @@ static int scu_self_test(void)
             image[0x107U] = UINT8_C(0x09);
             /* Vector 0x50 (0x140) holds the handler address 0x00000200. */
             image[0x142U] = UINT8_C(0x02);
+            /* Vector 0x47 (0x11C) points the SMPC source at the same handler. */
+            image[0x11EU] = UINT8_C(0x02);
             /* 0x200: BRA -2 plus its NOP delay slot. */
             image[0x200U] = UINT8_C(0xAF);
             image[0x201U] = UINT8_C(0xFE);
@@ -1015,6 +1017,56 @@ static int scu_self_test(void)
                     (value & (UINT32_C(1) << 16U)) != 0U;
                 if (delivery_ok)
                     checks[check_count++] = "external16_masked_pending";
+                else
+                    passed = 0;
+
+                /* Direct raise of SCU source 7 (SMPC) proves the source-table
+                 * delivery independently of the SMPC engine. The IMS write is
+                 * applied on its own tick first, so the staged application
+                 * cannot clear a later raise of the masked bit. */
+                delivery_ok =
+                    vs_retail_reset(instance) == VS_OK &&
+                    vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
+                                  UINT32_C(0x0000BF7F)) &&
+                    vs_instance_advance(instance, 1U, &advance) == VS_OK;
+                if (delivery_ok) {
+                    delivery_ok =
+                        vs_scu_raise_smpc(instance) == 1 &&
+                        vs_instance_advance(instance, 2U, &advance) == VS_OK &&
+                        advance.consumed_ticks == 2U &&
+                        vs_retail_cpu_state_get(instance, &state) == VS_OK &&
+                        state.pc == UINT32_C(0x200) &&
+                        (state.sr & UINT32_C(0xF0)) == UINT32_C(0x80) &&
+                        vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+                        (value & (UINT32_C(1) << 7U)) == 0U &&
+                        vs_core_read(instance, UINT32_C(0x06001FF8), 4U, &value) &&
+                        value == UINT32_C(0x104);
+                }
+                if (delivery_ok)
+                    checks[check_count++] = "smpc_raise_unmasked_entry";
+                else
+                    passed = 0;
+
+                delivery_ok =
+                    vs_retail_reset(instance) == VS_OK &&
+                    vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
+                                  UINT32_C(0x0000BFFF)) &&
+                    vs_instance_advance(instance, 1U, &advance) == VS_OK;
+                if (delivery_ok) {
+                    delivery_ok =
+                        vs_scu_raise_smpc(instance) == 1 &&
+                        vs_instance_advance(instance, 2U, &advance) == VS_OK &&
+                        advance.consumed_ticks == 2U &&
+                        vs_retail_cpu_state_get(instance, &state) == VS_OK &&
+                        /* The third tick executes the loop BRA at 0x104, so
+                         * PC rests on its delay slot 0x106, not the handler. */
+                        state.pc == UINT32_C(0x106) &&
+                        (state.sr & UINT32_C(0xF0)) == 0U &&
+                        vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+                        (value & (UINT32_C(1) << 7U)) != 0U;
+                }
+                if (delivery_ok)
+                    checks[check_count++] = "smpc_raise_masked_pending";
                 else
                     passed = 0;
 
@@ -1997,6 +2049,106 @@ static int smpc_self_test(void)
         else
             passed = 0;
     }
+
+    /* ---- SCU internal source 7 delivery ---- */
+    /* The authored image clears SR with LDC R0,SR at 0x100 (reset SR 0xF0
+     * blocks level 8), NOPs at 0x102, loops at 0x104, and points the vector
+     * 0x47 slot (0x11C) at a BRA -2 handler at 0x200. */
+    {
+        uint8_t *image = calloc(1U, VS_RETAIL_BIOS_CAPACITY);
+        vs_advance_result advance = {0};
+        vs_cpu_state state = {0};
+        int delivery_ok;
+
+        if (image == NULL) {
+            (void)fprintf(stderr, "virtuasaturn-probe: out of memory\n");
+            passed = 0;
+        } else {
+            image[2] = UINT8_C(0x01);
+            image[4] = UINT8_C(0x06);
+            image[6] = UINT8_C(0x20);
+            image[0x100U] = UINT8_C(0x40);
+            image[0x101U] = UINT8_C(0x0E);
+            image[0x102U] = UINT8_C(0x00);
+            image[0x103U] = UINT8_C(0x09);
+            image[0x104U] = UINT8_C(0xAF);
+            image[0x105U] = UINT8_C(0xFE);
+            image[0x106U] = UINT8_C(0x00);
+            image[0x107U] = UINT8_C(0x09);
+            /* Vector 0x47 (0x11C) holds the handler address 0x00000200. */
+            image[0x11EU] = UINT8_C(0x02);
+            image[0x200U] = UINT8_C(0xAF);
+            image[0x201U] = UINT8_C(0xFE);
+            image[0x202U] = UINT8_C(0x00);
+            image[0x203U] = UINT8_C(0x09);
+            if (vs_retail_load_bios(instance, image, VS_RETAIL_BIOS_CAPACITY) != VS_OK ||
+                vs_retail_reset(instance) != VS_OK) {
+                (void)fprintf(stderr, "virtuasaturn-probe: could not load delivery image\n");
+                passed = 0;
+            } else {
+                /* Unmasked: IMS 0xBF7F leaves bit 7 clear while bit 15 stays
+                 * set and every reserved bit stays valid. INTBACK completes at
+                 * the top of the second tick; LDC inhibits the next
+                 * instruction, so the entry comes on the third tick with 0x104
+                 * stacked. */
+                delivery_ok =
+                    vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
+                                  UINT32_C(0x0000BF7F)) &&
+                    smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG0, UINT32_C(0x01)) &&
+                    smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG1, UINT32_C(0xca)) &&
+                    smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG2,
+                                    (uint32_t)VS_SMPC_INTBACK_IREG2_REQUIRED) &&
+                    smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG,
+                                    (uint32_t)VS_SMPC_INTBACK_CODE) &&
+                    vs_instance_advance(instance, 3U, &advance) == VS_OK &&
+                    advance.consumed_ticks == 3U &&
+                    vs_retail_cpu_state_get(instance, &state) == VS_OK &&
+                    state.pc == UINT32_C(0x200) &&
+                    (state.sr & UINT32_C(0xF0)) == UINT32_C(0x80) &&
+                    vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+                    (value & (UINT32_C(1) << 7U)) == 0U &&
+                    vs_core_read(instance, UINT32_C(0x06001FF8), 4U, &value) &&
+                    value == UINT32_C(0x104);
+                if (delivery_ok)
+                    checks[check_count++] = "smpc_interrupt_unmasked";
+                else
+                    passed = 0;
+
+                /* Masked: IMS 0xBFFF sets bit 7. The completion raises IST bit
+                 * 7 but the CPU never enters; the third tick executes the loop
+                 * BRA at 0x104, so PC rests on its delay slot 0x106 with SR I=0
+                 * and the event still pending. */
+                delivery_ok =
+                    vs_retail_reset(instance) == VS_OK &&
+                    vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
+                                  UINT32_C(0x0000BFFF)) &&
+                    smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG0, UINT32_C(0x01)) &&
+                    smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG1, UINT32_C(0xca)) &&
+                    smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG2,
+                                    (uint32_t)VS_SMPC_INTBACK_IREG2_REQUIRED) &&
+                    smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG,
+                                    (uint32_t)VS_SMPC_INTBACK_CODE) &&
+                    vs_instance_advance(instance, 3U, &advance) == VS_OK &&
+                    advance.consumed_ticks == 3U &&
+                    vs_retail_cpu_state_get(instance, &state) == VS_OK &&
+                    state.pc == UINT32_C(0x106) &&
+                    (state.sr & UINT32_C(0xF0)) == 0U &&
+                    vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+                    (value & (UINT32_C(1) << 7U)) != 0U;
+                if (delivery_ok)
+                    checks[check_count++] = "smpc_interrupt_masked";
+                else
+                    passed = 0;
+            }
+            free(image);
+        }
+    }
+
+    if (vs_scu_source_level(VS_SCU_SOURCE_SMPC) == UINT32_C(8) &&
+        vs_scu_source_vector(VS_SCU_SOURCE_SMPC) == UINT32_C(0x47))
+        checks[check_count++] = "smpc_interrupt_source7";
+    else
+        passed = 0;
 
     (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
     for (index = 0U; index < check_count; ++index) {
