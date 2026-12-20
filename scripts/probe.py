@@ -850,8 +850,19 @@ def control_discovery(probe_path):
     require(entry.get("address") == 0xFFFFFFB4, "self_test_discovery_address")
     require(entry.get("width") == 4, "self_test_discovery_width")
     require(entry.get("write") is False, "self_test_discovery_write")
-    require(len(normal) == 13, "self_test_normal_keys")
-    require("discovery" not in normal and "on_chip" not in normal,
+    # The on-chip fixture touches no SCU or VDP2 window, so both appended
+    # arrays are empty and the three discovery keys stay in append order.
+    require(record.get("scu") == [], "self_test_discovery_scu")
+    require(record.get("vdp2") == [], "self_test_discovery_vdp2")
+    require(list(record)[-3:] == ["on_chip", "scu", "vdp2"],
+            "self_test_discovery_order")
+    require(list(normal) == [
+        "schema_version", "profile", "descriptor_sha256", "reset_pc", "reset_sp",
+        "outcome", "first_fault", "stall", "frame_sha256", "frames_observed",
+        "ticks_per_frame", "ticks", "instructions",
+    ], "self_test_normal_keys")
+    require("discovery" not in normal and "on_chip" not in normal and
+            "scu" not in normal and "vdp2" not in normal,
             "self_test_normal_keys")
 
 

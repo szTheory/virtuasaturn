@@ -62,19 +62,21 @@ carries `last_pc`, `pending_device` and `tick`; each `frame_sha256` entry carrie
 and two runs with the same inputs must be byte-identical.
 
 Normal mode always emits exactly these 13 keys in this order. `--trace-on-chip`
-is opt-in and append-only: after `instructions` it adds `"discovery":true` and an
-`on_chip` array of `{tick, pc, address, width, write}` entries in
-first-occurrence order, before the closing brace. The list is bounded to 256
-distinct `(address, width, write)` tuples; the 257th distinct tuple is a typed
-`data_range` refusal, never an unbounded growth. Two discovery runs are also
+is opt-in and append-only: after `instructions` it adds `"discovery":true` and
+three arrays — `on_chip`, `scu` and `vdp2`, in that order — before the closing
+brace. Each array holds `{tick, pc, address, width, write}` entries in
+first-occurrence order. Every list is bounded to 256 distinct
+`(address, width, write)` tuples; the 257th distinct tuple in any list is a
+typed `data_range` refusal, never unbounded growth. Two discovery runs are also
 byte-identical.
 
-The list names every distinct in-window access, modelled or unmodelled. The stub
-(a read stores 0, a write is ignored) applies only to unmodelled accesses; a
-modelled register still answers normally, even when the list is full. A
+Each list names every distinct in-window access, modelled or unmodelled. The
+stub (a read stores 0, a write is ignored) applies only to unmodelled offsets; a
+modelled register still answers normally, even when its list is full. A
 wrong-width or read-only access to a modelled register stays a typed refusal in
-both modes. Normal mode keeps the typed refusal for every unmodelled on-chip
-offset, so a discovery record can never be mistaken for a faithful run.
+both modes and is still recorded. Normal mode keeps the typed refusal for every
+unmodelled on-chip, SCU or VDP2 offset, so a discovery record can never be
+mistaken for a faithful run.
 
 ## Descriptor keys
 
