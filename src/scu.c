@@ -43,7 +43,7 @@ static scu_geometry scu_geometry_resolve(const vs_scu *s)
 {
     scu_geometry g;
 
-    if (s->ticks_per_line == 0U) {
+    if (s->ticks_per_line == 0U || s->ticks_per_frame == 0U) {
         g.frame_lines = VS_SCU_FRAME_LINES;
         g.ticks_per_line = VS_SCU_TICKS_PER_LINE;
         g.hblank_tick = VS_SCU_HBLANK_TICK;
@@ -117,6 +117,15 @@ void vs_scu_reset(vs_scu *s)
 void vs_scu_reset_pal(vs_scu *s, uint64_t ticks_per_frame)
 {
     vs_scu_reset(s);
+    /* A frame length must be a positive whole number of frame lines. A zero or
+     * sub-line value would leave ticks_per_frame = 0 (vs_scu_tick's modulo
+     * divides by zero) and frame_lines = 0 (the wake predicate and
+     * vblank_out_line underflow). Refuse the invalid geometry and keep the
+     * 263-line defaults vs_scu_reset just installed, which is exactly the
+     * geometry the uninitialized fallback resolves to. */
+    if (ticks_per_frame < (uint64_t)VS_SCU_TICKS_PER_LINE ||
+        ticks_per_frame % (uint64_t)VS_SCU_TICKS_PER_LINE != 0U)
+        return;
     s->ticks_per_frame = ticks_per_frame;
     s->frame_lines = (uint32_t)(ticks_per_frame / (uint64_t)VS_SCU_TICKS_PER_LINE);
     s->ticks_per_line = VS_SCU_TICKS_PER_LINE;

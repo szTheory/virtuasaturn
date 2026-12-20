@@ -99,9 +99,9 @@ typedef struct {
     uint32_t last_line, last_tick_in_line;
     /* Raster geometry. vs_scu_reset installs the profiles 1-12 defaults;
      * vs_scu_reset_pal installs the labelled PAL model at retail reset. A
-     * zero ticks_per_line means "uninitialized geometry" and resolves to the
-     * default macro set, so a stack vs_scu that was memset but never reset
-     * still behaves exactly like the 263-line defaults. */
+     * zero ticks_per_line or ticks_per_frame means "uninitialized geometry" and
+     * resolves to the default macro set, so a stack vs_scu that was memset but
+     * never reset still behaves exactly like the 263-line defaults. */
     uint32_t frame_lines, ticks_per_line, hblank_tick;
     uint32_t vblank_in_line, vblank_out_line;
     uint64_t ticks_per_frame;
@@ -111,7 +111,9 @@ typedef struct {
 void vs_scu_reset(vs_scu *s);
 /* Retail reset: vs_scu_reset, then the labelled PAL model geometry. 313 lines
  * of 1024 ticks (49.92 Hz) derived from ticks_per_frame; PAL bit 1. Model
- * policy, not a hardware-timing claim. */
+ * policy, not a hardware-timing claim. A frame length that is zero or not a
+ * whole number of frame lines is refused: the 263-line defaults stay installed
+ * so no later tick divides by zero or underflows frame_lines. */
 void vs_scu_reset_pal(vs_scu *s, uint64_t ticks_per_frame);
 /* One call per consumed tick, before the CPU step. Returns the TVSTAT shadow
  * word (VBLANK bit 3, HBLANK bit 2, ODD bit 1, PAL bit 0). */

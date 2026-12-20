@@ -876,6 +876,21 @@ static int scu_self_test(void)
                       geometry.vblank_out_line == UINT32_C(312) &&
                       geometry.ticks_per_frame == UINT64_C(320512) &&
                       geometry.pal == UINT32_C(1);
+        /* A zero or sub-line frame length is refused: the 263-line defaults stay
+         * installed, so the tick modulo cannot divide by zero and the wake
+         * predicate cannot underflow frame_lines. */
+        vs_scu_reset_pal(&geometry, UINT64_C(0));
+        geometry_ok = geometry_ok &&
+                      geometry.frame_lines == UINT32_C(263) &&
+                      geometry.ticks_per_frame == UINT64_C(269312) &&
+                      geometry.pal == UINT32_C(0);
+        vs_scu_reset_pal(&geometry, (uint64_t)VS_SCU_TICKS_PER_LINE + UINT64_C(1));
+        geometry_ok = geometry_ok &&
+                      geometry.frame_lines == UINT32_C(263) &&
+                      geometry.ticks_per_frame == UINT64_C(269312) &&
+                      geometry.pal == UINT32_C(0) &&
+                      vs_scu_tick(&geometry, UINT64_C(0), UINT32_C(1)) ==
+                          UINT16_C(0x0002);
         (void)memset(&zero, 0, sizeof zero);
         vs_scu_reset(&defaults);
         defaults.ims = 0;
