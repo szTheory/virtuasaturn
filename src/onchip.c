@@ -415,8 +415,20 @@ static int onchip_read_modelled(vs_onchip *s, uint32_t address, size_t size,
             *value = (uint32_t)s->dmac_drcr[1];
             return 1;
         case VS_ONCHIP_ICR_OFFSET:
-            if (size != 2U) return 0;
-            *value = (uint32_t)s->intc_icr;
+            /* The manual admits 8- or 16-bit access: the word read returns the
+             * whole register, the byte read the high half (NMIL plus NMIE). */
+            if (size == 2U) {
+                *value = (uint32_t)s->intc_icr;
+            } else if (size == 1U) {
+                *value = (uint32_t)((s->intc_icr >> 8U) & UINT16_C(0x00FF));
+            } else {
+                return 0;
+            }
+            return 1;
+        case VS_ONCHIP_ICR_OFFSET + 1U:
+            if (size != 1U) return 0;
+            /* Byte read of the low half: VECMD (bit 0), reserved bits read 0. */
+            *value = (uint32_t)(s->intc_icr & UINT16_C(0x00FF));
             return 1;
         case VS_ONCHIP_IPRA_OFFSET:
             if (size != 2U) return 0;
@@ -609,10 +621,27 @@ static int onchip_write_modelled(vs_onchip *s, uint32_t address, size_t size,
             s->dmac_drcr[1] = (uint8_t)(value & UINT32_C(0x03));
             return 1;
         case VS_ONCHIP_ICR_OFFSET:
-            if (size != 2U) return 0;
-            /* NMIL (bit 15) is read-only and fixed high; NMIE (bit 8) and
-             * VECMD (bit 0) are R/W; the rest read 0. */
-            s->intc_icr = (uint16_t)(UINT32_C(0x8000) | (value & UINT32_C(0x0101)));
+            if (size == 2U) {
+                /* NMIL (bit 15) is read-only and fixed high; NMIE (bit 8) and
+                 * VECMD (bit 0) are R/W; the rest read 0. */
+                s->intc_icr = (uint16_t)(UINT32_C(0x8000) |
+                                         (value & UINT32_C(0x0101)));
+            } else if (size == 1U) {
+                /* Byte write of the high half: NMIL stays fixed high and NMIE
+                 * stores only bit 0; VECMD is untouched. */
+                s->intc_icr = (uint16_t)((uint32_t)(s->intc_icr & UINT16_C(0x00FF)) |
+                                         UINT32_C(0x8000) |
+                                         ((value & UINT32_C(0x01)) << 8U));
+            } else {
+                return 0;
+            }
+            return 1;
+        case VS_ONCHIP_ICR_OFFSET + 1U:
+            if (size != 1U) return 0;
+            /* Byte write of the low half: VECMD stores only bit 0; NMIL and
+             * NMIE are untouched. */
+            s->intc_icr = (uint16_t)((uint32_t)(s->intc_icr & UINT16_C(0xFF00)) |
+                                     (value & UINT32_C(0x01)));
             return 1;
         case VS_ONCHIP_IPRA_OFFSET:
             if (size != 2U) return 0;
@@ -718,6 +747,7 @@ static int onchip_offset_is_modelled(vs_onchip *s, uint32_t address)
         case VS_ONCHIP_DRCR0_OFFSET:
         case VS_ONCHIP_DRCR1_OFFSET:
         case VS_ONCHIP_ICR_OFFSET:
+        case VS_ONCHIP_ICR_OFFSET + 1U:
         case VS_ONCHIP_IPRA_OFFSET:
         case VS_ONCHIP_VCRWDT_OFFSET:
             return 1;

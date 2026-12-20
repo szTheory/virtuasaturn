@@ -3041,7 +3041,7 @@ static int map_self_test(void)
     return passed && fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
 }
 
-#define PROBE_ONCHIP_CHECKS 80U
+#define PROBE_ONCHIP_CHECKS 96U
 #define PROBE_ONCHIP_SENTINEL UINT32_C(0xDEADBEEF)
 
 /* BSC register case (Table 7.2): the 32-bit read and the +2 word read return
@@ -3469,6 +3469,65 @@ static int onchip_self_test(void)
     if (onchip_word_case(instance, UINT32_C(0xFFFFFE68), UINT32_C(0x0000),
                          UINT32_C(0xFFFF), UINT32_C(0x7F7F)))
         checks[check_count++] = "vcrd_roundtrip";
+    else
+        passed = 0;
+    /* ICR (SH7604 §5.3.8): the manual admits 8- or 16-bit access. The reset
+     * value is 0x8000 (NMIL high), so the high byte reads 0x80 and the low
+     * byte 0x00. A byte write to the high byte stores NMIE (bit 0) only and
+     * keeps NMIL high; a byte write to the low byte stores VECMD (bit 0) only.
+     * A longword access stays a manual address error and commits nothing. */
+    value = PROBE_ONCHIP_SENTINEL;
+    if (vs_core_read(instance, UINT32_C(0xFFFFFEE0), 1U, &value) &&
+        value == UINT32_C(0x80))
+        checks[check_count++] = "icr_byte_high_read";
+    else
+        passed = 0;
+    value = PROBE_ONCHIP_SENTINEL;
+    if (vs_core_read(instance, UINT32_C(0xFFFFFEE1), 1U, &value) &&
+        value == UINT32_C(0x00))
+        checks[check_count++] = "icr_byte_low_read";
+    else
+        passed = 0;
+    value = 0;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFEE0), 1U, UINT32_C(0x01)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFEE0), 1U, &value) &&
+        value == UINT32_C(0x81))
+        checks[check_count++] = "icr_byte_nmie_set";
+    else
+        passed = 0;
+    value = 0;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFEE0), 1U, UINT32_C(0x00)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFEE0), 1U, &value) &&
+        value == UINT32_C(0x80))
+        checks[check_count++] = "icr_byte_nmie_clear";
+    else
+        passed = 0;
+    value = 0;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFEE1), 1U, UINT32_C(0x01)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFEE1), 1U, &value) &&
+        value == UINT32_C(0x01) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFEE0), 2U, &value) &&
+        value == UINT32_C(0x8001))
+        checks[check_count++] = "icr_byte_vecmd_set";
+    else
+        passed = 0;
+    value = 0;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFEE1), 1U, UINT32_C(0x02)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFEE1), 1U, &value) &&
+        value == UINT32_C(0x00))
+        checks[check_count++] = "icr_byte_vecmd_mask";
+    else
+        passed = 0;
+    value = PROBE_ONCHIP_SENTINEL;
+    if (!vs_core_read(instance, UINT32_C(0xFFFFFEE0), 4U, &value) &&
+        value == PROBE_ONCHIP_SENTINEL)
+        checks[check_count++] = "icr_long_read_refused";
+    else
+        passed = 0;
+    if (!vs_core_write(instance, UINT32_C(0xFFFFFEE0), 4U, UINT32_C(0xFFFFFFFF)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFEE0), 2U, &value) &&
+        value == UINT32_C(0x8000))
+        checks[check_count++] = "icr_long_write_refused";
     else
         passed = 0;
     if (onchip_word_case(instance, UINT32_C(0xFFFFFEE0), UINT32_C(0x8000),
