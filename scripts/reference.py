@@ -190,6 +190,214 @@ def sample_grid(frames_observed, stop_tick, ticks_per_frame=TICKS_PER_FRAME):
     return sorted(set(range(1, frames_observed + 1)) | {stop_frame})
 
 
+def _last_command(data, section, field_name):
+    """Decode one auxiliary command byte; absent sections and fields are zero."""
+    body = sections(data).get(section)
+    if body is None:
+        return 0
+    raw = fields(body).get(field_name)
+    if raw is None:
+        return 0
+    require(len(raw) == 1, "state_field_command")
+    return raw[0]
+
+
+def _extract_stub_capture(output_dir, samples):
+    """Decode the stub's files into guest numbers and digests only."""
+    extracted = []
+    for index in samples:
+        state_bytes = bounded_read(output_dir / ("state-%d.bin" % index),
+                                   STUB_STATE_LIMIT)
+        workram = bounded_read(output_dir / ("workram-%d.bin" % index),
+                               STUB_WORKRAM_LIMIT)
+        require(len(workram) == 2 * WORKRAM_BYTES, "stub_workram_size")
+        low = workram[:WORKRAM_BYTES]
+        high = workram[WORKRAM_BYTES:]
+        master = cpu_state(state_bytes, "SH2-M")
+        slave = cpu_state(state_bytes, "SH2-S")
+        sound = sound_ram(state_bytes)
+        bodies = sections(state_bytes)
+        require("MAIN" in bodies, "stub_main_missing")
+        main = fields(bodies["MAIN"])
+        require(main.get("WorkRAML") == low and main.get("WorkRAMH") == high,
+                "stub_workram_mismatch")
+        low_guest = guest_order(low)
+        high_guest = guest_order(high)
+        sound_guest = guest_order(sound)
+        extracted.append({
+            "index": index,
+            "tick": index * TICKS_PER_FRAME,
+            "master_pc": master["pc"],
+            "master_sp": master["r"][15],
+            "master_sr": master["sr"],
+            "master_vbr": master["vbr"],
+            "slave_pc": slave["pc"],
+            "slave_sp": slave["r"][15],
+            "slave_sr": slave["sr"],
+            "slave_vbr": slave["vbr"],
+            "ipra": master.get("ipra", 0),
+            "iprb": master.get("iprb", 0),
+            "vcrwdt": master.get("vcrwdt", 0),
+            "icr": master.get("icr", 0),
+            "workram_low_sha256": hashlib.sha256(low_guest).hexdigest(),
+            "workram_high_sha256": hashlib.sha256(high_guest).hexdigest(),
+            "sound_ram_sha256": hashlib.sha256(sound_guest).hexdigest(),
+            "frame_hash": frame_hash(index, master, low_guest, high_guest, sound_guest),
+            "smpc_last_command": _last_command(state_bytes, "SMPC", "OREG31"),
+            "cd_last_command": _last_command(state_bytes, "CDB", "Command"),
+        })
+    return {"samples": extracted}
+
+
+def _canonical_capture(capture):
+    return json.dumps(capture, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def _capture_once(stub_path, frames, samples):
+    with tempfile.TemporaryDirectory(prefix="vs-reference-stub-") as temp:
+        output = Path(temp) / "output"
+        output.mkdir()
+        argv = [sys.executable, "-I", str(stub_path),
+                "--frames", str(frames),
+                "--samples", ",".join(str(sample) for sample in samples),
+                "--output", str(output)]
+        result = collect(argv, deadline=STUB_DEADLINE)
+        require(result["error"] is None, "stub_collector_error")
+        require(not result["timed_out"], "stub_timeout")
+        require(not result["stdout_truncated"] and
+                not result["stderr_truncated"], "stub_output_limit")
+        require(result["reaped"], "stub_not_reaped")
+        require(result["return_code"] == 0, "stub_failed")
+        return _extract_stub_capture(output, samples)
+
+
+def capture_from_stub(stub_path, frames, samples):
+    """Run the stub twice in fresh processes and return one identical capture."""
+    samples = sorted(set(int(sample) for sample in samples))
+    require(bool(samples), "stub_samples")
+    first = _canonical_capture(_capture_once(stub_path, frames, samples))
+    second = _canonical_capture(_capture_once(stub_path, frames, samples))
+    require(first == second, "stub_capture_mismatch")
+    return first
+
+
+def _probe_sample_map(probe_record):
+    frames = probe_record.get("frames")
+    require(isinstance(frames, list) and frames, "verdict_probe_frames")
+    mapped = {}
+    for sample in frames:
+        require(isinstance(sample, dict) and "index" in sample,
+                "verdict_probe_frames")
+        mapped[sample["index"]] = sample
+    return mapped
+
+
+def _reference_map(reference_capture):
+    samples = reference_capture.get("samples")
+    require(isinstance(samples, list) and samples, "verdict_reference_frames")
+    mapped = {}
+    for sample in samples:
+        require(isinstance(sample, dict) and "index" in sample,
+                "verdict_reference_frames")
+        mapped[sample["index"]] = sample
+    return mapped
+
+
+def _project_observables(sample):
+    return {
+        "pc": sample.get("pc"),
+        "sp": sample.get("sp"),
+        "sr": sample.get("sr"),
+        "workram_low_sha256": sample.get("workram_low_sha256"),
+        "workram_high_sha256": sample.get("workram_high_sha256"),
+        "sound_ram_sha256": sample.get("sound_ram_sha256"),
+        "smpc_last_command": sample.get("smpc_last_command"),
+        "cd_last_command": sample.get("cd_last_command"),
+        "frame_hash": sample.get("frame_hash"),
+    }
+
+
+def _reference_observables(sample):
+    return {
+        "pc": sample.get("master_pc"),
+        "sp": sample.get("master_sp"),
+        "sr": sample.get("master_sr"),
+        "workram_low_sha256": sample.get("workram_low_sha256"),
+        "workram_high_sha256": sample.get("workram_high_sha256"),
+        "sound_ram_sha256": sample.get("sound_ram_sha256"),
+        "smpc_last_command": sample.get("smpc_last_command"),
+        "cd_last_command": sample.get("cd_last_command"),
+        "frame_hash": sample.get("frame_hash"),
+    }
+
+
+def _missing_command(observed, expected):
+    for name in ("smpc_last_command", "cd_last_command"):
+        if expected[name] not in (None, 0) and observed[name] in (None, 0):
+            return name
+    return None
+
+
+def _stop_register(probe_record, reference_sample):
+    """Classify the project stop only when the reference exposes its registers."""
+    stop = probe_record.get("first_fault")
+    if not isinstance(stop, dict):
+        return None
+    address = stop.get("address")
+    registers = reference_sample.get("registers")
+    if address is None or not isinstance(registers, dict):
+        return None
+    key = "0x%08X" % address
+    if key not in registers:
+        return None
+    return {"reference_writes": registers[key] not in (0, None)}
+
+
+def verdict(probe_record, reference_capture):
+    """Classify the first divergent frame from the two extracted records.
+
+    The recorded frame hashes decide the first divergent frame; the frame is
+    then decomposed by PC, WorkRAM, sound RAM and the SMPC/CD command state.
+    A missing reference command with matching PC and WorkRAM is not
+    implemented; a PC or WorkRAM divergence is wrongly implemented. SR and SP
+    are candidate fields, never automatic failures, so they do not decide.
+    """
+    project = _probe_sample_map(probe_record)
+    reference = _reference_map(reference_capture)
+    common = sorted(set(project) & set(reference))
+    require(bool(common), "verdict_no_common_frames")
+    divergent = None
+    for index in common:
+        if (_project_observables(project[index])["frame_hash"] !=
+                _reference_observables(reference[index])["frame_hash"]):
+            divergent = index
+            break
+    if divergent is None:
+        return {"verdict": "NO_DIVERGENCE", "frame": None, "observable": None}
+    observed = _project_observables(project[divergent])
+    expected = _reference_observables(reference[divergent])
+    if observed["pc"] != expected["pc"]:
+        return {"verdict": "WRONGLY_IMPLEMENTED", "frame": divergent,
+                "observable": "pc"}
+    if (observed["workram_low_sha256"] != expected["workram_low_sha256"] or
+            observed["workram_high_sha256"] != expected["workram_high_sha256"]):
+        return {"verdict": "WRONGLY_IMPLEMENTED", "frame": divergent,
+                "observable": "workram"}
+    if observed["sound_ram_sha256"] != expected["sound_ram_sha256"]:
+        return {"verdict": "WRONGLY_IMPLEMENTED", "frame": divergent,
+                "observable": "sound_ram"}
+    missing = _missing_command(observed, expected)
+    if missing is not None:
+        return {"verdict": "NOT_IMPLEMENTED", "frame": divergent,
+                "observable": missing}
+    register = _stop_register(probe_record, reference[divergent])
+    if register is not None and register["reference_writes"]:
+        return {"verdict": "NOT_IMPLEMENTED", "frame": divergent,
+                "observable": "register"}
+    return {"verdict": "UNCLASSIFIED", "frame": divergent,
+            "observable": "frame_hash"}
+
+
 def _fixture_module():
     return load_python_module("vs_reference_state",
                               ROOT / "tests" / "fixtures" / "reference" / "state.py")
@@ -292,6 +500,85 @@ def control_record_path_inside_repository():
             "self_test_record_path_allowed")
 
 
+def control_two_capture_identical():
+    stub = ROOT / "tests" / "reference_stub.py"
+    capture_bytes = capture_from_stub(stub, 3, (1, 2, 3))
+    try:
+        capture = json.loads(capture_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        refuse("self_test_capture_json")
+    samples = capture.get("samples")
+    require(isinstance(samples, list) and len(samples) == 3,
+            "self_test_capture_samples")
+    require([sample["index"] for sample in samples] == [1, 2, 3],
+            "self_test_capture_index")
+    high_raw = b"\x22\x11" + bytes(WORKRAM_BYTES - 2)
+    low_guest = guest_order(bytes(WORKRAM_BYTES))
+    high_guest = guest_order(high_raw)
+    sound_guest = guest_order(bytes(SOUND_RAM_BYTES))
+    expected_high = hashlib.sha256(high_guest).hexdigest()
+    for sample in samples:
+        require(sample["workram_high_sha256"] == expected_high,
+                "self_test_capture_workram")
+        cpu = {"pc": sample["master_pc"], "sr": sample["master_sr"],
+               "r": [0] * 15 + [sample["master_sp"]]}
+        require(sample["frame_hash"] ==
+                frame_hash(sample["index"], cpu, low_guest, high_guest, sound_guest),
+                "self_test_capture_frame_hash")
+    text = capture_bytes.decode("utf-8")
+    require(str(ROOT) not in text, "self_test_capture_path")
+    require("/tmp" not in text and "/private/" not in text,
+            "self_test_capture_path")
+    require("timestamp" not in text, "self_test_capture_timestamp")
+
+
+def control_verdict_not_implemented():
+    # The reference completed an SMPC command the project never issued while
+    # PC and WorkRAM match; the recorded frame hashes differ, so the command
+    # is the earliest deciding observable.
+    digest = hashlib.sha256(b"region").hexdigest()
+    reference = {"samples": [{
+        "index": 1,
+        "master_pc": 0x2B6, "master_sp": 0x06002000, "master_sr": 0x0F0,
+        "workram_low_sha256": digest, "workram_high_sha256": digest,
+        "sound_ram_sha256": digest, "frame_hash": "a" * 64,
+        "smpc_last_command": 0x06, "cd_last_command": 0x00,
+    }]}
+    probe_record = {"frames": [{
+        "index": 1, "pc": 0x2B6, "sp": 0x06002000, "sr": 0x0F0,
+        "workram_low_sha256": digest, "workram_high_sha256": digest,
+        "sound_ram_sha256": digest, "frame_hash": "b" * 64,
+        "smpc_last_command": 0x00, "cd_last_command": 0x00,
+    }]}
+    result = verdict(probe_record, reference)
+    require(result["verdict"] == "NOT_IMPLEMENTED", "self_test_verdict_not")
+    require(result["frame"] == 1, "self_test_verdict_not_frame")
+    require(result["observable"] == "smpc_last_command",
+            "self_test_verdict_not_observable")
+
+
+def control_verdict_wrongly_implemented():
+    # The master PC diverges while WorkRAM matches: a control-flow divergence.
+    digest = hashlib.sha256(b"region").hexdigest()
+    reference = {"samples": [{
+        "index": 2,
+        "master_pc": 0x2B6, "master_sp": 0x06002000, "master_sr": 0x0F0,
+        "workram_low_sha256": digest, "workram_high_sha256": digest,
+        "sound_ram_sha256": digest, "frame_hash": "a" * 64,
+        "smpc_last_command": 0x06, "cd_last_command": 0x00,
+    }]}
+    probe_record = {"frames": [{
+        "index": 2, "pc": 0x0600073A, "sp": 0x06002000, "sr": 0x0F0,
+        "workram_low_sha256": digest, "workram_high_sha256": digest,
+        "sound_ram_sha256": digest, "frame_hash": "b" * 64,
+        "smpc_last_command": 0x06, "cd_last_command": 0x00,
+    }]}
+    result = verdict(probe_record, reference)
+    require(result["verdict"] == "WRONGLY_IMPLEMENTED", "self_test_verdict_wrong")
+    require(result["frame"] == 2, "self_test_verdict_wrong_frame")
+    require(result["observable"] == "pc", "self_test_verdict_wrong_observable")
+
+
 def static_check(root):
     """Pure source scan proving the reference is absent from every selection."""
     root = Path(root).resolve()
@@ -335,6 +622,9 @@ def self_test():
         control_state_bounds_refused,
         control_digest_mismatch,
         control_record_path_inside_repository,
+        control_two_capture_identical,
+        control_verdict_not_implemented,
+        control_verdict_wrongly_implemented,
     )
     for control in controls:
         control()
