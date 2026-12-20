@@ -24,7 +24,9 @@
  *
  * A command is latched by CR1-CR3 writes and triggered only by the CR4 write;
  * it completes at the top of the next deterministic tick (due = tick + 1). A
- * command issued while HIRQ CMOK (bit 0) is clear is a typed busy refusal. An
+ * command issued while another is in flight (`pending`) is a typed busy
+ * refusal; HIRQ CMOK is the guest-visible acknowledge bit and never gates
+ * issue, so a guest write of 0 to HIRQ cannot wedge the engine. An
  * unmodelled command byte is a typed refusal that restores CMOK and clears
  * pending while CR1-CR4 keep their latched values. Every refusal is a typed
  * VS_GUEST_FAULT_DATA_RANGE that commits nothing; the public fault enum is

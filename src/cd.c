@@ -376,9 +376,12 @@ vs_guest_fault_kind vs_cd_write(vs_cd *s, uint32_t address, size_t size,
         s->cr[2] = (uint16_t)value;
         return VS_GUEST_FAULT_NONE;
     case VS_CD_CR4:
-        /* Only CR4 triggers. A busy engine refuses without changing a response
-         * register; the refusal code is recorded for the command log. */
-        if ((s->hirq & VS_CD_HIRQ_CMOK) == 0U) {
+        /* Only CR4 triggers. An in-flight command refuses a new trigger
+         * without changing a response register; CMOK is the guest-visible
+         * acknowledge bit (write 0 clears it) and must not double as the busy
+         * flag, or a guest that acknowledges a completion wedges the engine.
+         * The refusal code is recorded for the command log. */
+        if (s->pending != 0U) {
             s->last_command = (uint8_t)(s->cr[0] & UINT16_C(0x00ff));
             s->last_refusal = (uint8_t)VS_CD_REFUSAL_BUSY;
             return cd_refuse(address, fault_address);

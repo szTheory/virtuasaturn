@@ -4915,8 +4915,8 @@ static int cd_self_test(void)
             passed = 0;
     }
 
-    /* A command issued while CMOK is clear is a typed busy refusal that changes
-     * no response register; the accepted command still completes. */
+    /* A command issued while another is in flight is a typed busy refusal that
+     * changes no response register; the accepted command still completes. */
     (void)vs_retail_reset(instance);
     ok = cd_write_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, UINT32_C(0x0001)) &&
          cd_issue(instance, UINT32_C(0x0001), UINT32_C(0), UINT32_C(0),
@@ -4930,6 +4930,31 @@ static int cd_self_test(void)
          value == UINT32_C(0x0201);
     if (ok)
         checks[check_count++] = "cd_busy_refused";
+    else
+        passed = 0;
+
+    /* CMOK is the guest acknowledge bit, not the busy gate: completing a
+     * command, writing HIRQ 0 to clear CMOK, then issuing a second command must
+     * still complete. A CMOK-keyed gate would wedge the engine after the first
+     * acknowledgement. */
+    (void)vs_retail_reset(instance);
+    ok = cd_issue(instance, UINT32_C(0x0001), UINT32_C(0), UINT32_C(0),
+                  UINT32_C(0)) &&
+         cd_advance(instance, 2U) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, &value) &&
+         (value & VS_CD_HIRQ_CMOK) != 0U &&
+         cd_write_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, UINT32_C(0x0000)) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, &value) &&
+         (value & VS_CD_HIRQ_CMOK) == 0U &&
+         cd_issue(instance, UINT32_C(0x0001), UINT32_C(0), UINT32_C(0),
+                  UINT32_C(0)) &&
+         cd_advance(instance, 2U) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR2, &value) &&
+         value == UINT32_C(0x0201) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, &value) &&
+         (value & VS_CD_HIRQ_CMOK) != 0U;
+    if (ok)
+        checks[check_count++] = "cd_cmok_clear_reissue";
     else
         passed = 0;
 
