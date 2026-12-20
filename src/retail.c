@@ -695,6 +695,30 @@ static int stage_self_test(void)
         passed = 0;
     }
 
+    /* The cache-through CD aliases (control window, data port and info port)
+     * map to the same stage as the physical window; the printed case set stays
+     * stable. */
+    if (vs_retail_stage_for_fault(UINT32_C(0x25890000), 1U,
+                                  VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1) !=
+            VS_RETAIL_STAGE_CD ||
+        vs_retail_stage_for_fault(UINT32_C(0x2589002F), 1U,
+                                  VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1) !=
+            VS_RETAIL_STAGE_CD ||
+        vs_retail_stage_for_fault(UINT32_C(0x25818000), 1U,
+                                  VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1) !=
+            VS_RETAIL_STAGE_CD ||
+        vs_retail_stage_for_fault(UINT32_C(0x25818003), 1U,
+                                  VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1) !=
+            VS_RETAIL_STAGE_CD ||
+        vs_retail_stage_for_fault(UINT32_C(0x25898000), 1U,
+                                  VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1) !=
+            VS_RETAIL_STAGE_CD ||
+        vs_retail_stage_for_fault(UINT32_C(0x25898001), 1U,
+                                  VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1) !=
+            VS_RETAIL_STAGE_CD) {
+        passed = 0;
+    }
+
     (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
     for (index = 0U; index < case_count; ++index) {
         if (index != 0U) (void)putchar(',');
@@ -4318,6 +4342,21 @@ static int cd_model_issue(vs_cd *model, uint32_t cr1, uint32_t cr2,
                VS_GUEST_FAULT_NONE;
 }
 
+/* 0x06 End Data Transfer ends the staged transfer even when the guest passes a
+ * non-zero CR4; it must not re-arm the count. */
+static int cd_end_transfer_clears(void)
+{
+    vs_cd model = {0};
+
+    vs_cd_reset(&model);
+    model.data_remaining = UINT32_C(5);
+    if (!cd_model_issue(&model, UINT32_C(0x0006), UINT32_C(0), UINT32_C(0),
+                        UINT32_C(5)))
+        return 0;
+    if (vs_cd_tick(&model, 1U) != 1) return 0;
+    return model.data_remaining == UINT32_C(0);
+}
+
 /* A 0x63 transfer staged at `fad` on a stack model with the fake source, then
  * a data-port longword read that must be a typed refusal leaving the FIFO and
  * the transfer counters unchanged. */
@@ -4871,6 +4910,11 @@ static int cd_self_test(void)
                              UINT32_C(0x0000), UINT32_C(0x0000));
     if (ok)
         checks[check_count++] = "cd_command_0x06";
+    else
+        passed = 0;
+
+    if (cd_end_transfer_clears())
+        checks[check_count++] = "cd_end_transfer_clears";
     else
         passed = 0;
 

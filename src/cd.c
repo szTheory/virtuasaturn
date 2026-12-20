@@ -149,7 +149,8 @@ static void cd_apply(vs_cd *s, const cd_command *command)
          * command's end-of-transfer state. */
         const uint32_t count = UINT32_C(0);
         s->data_fad = s->fad;
-        s->data_remaining = (uint32_t)s->cr[3];
+        /* End the staged transfer: a non-zero CR4 must not re-arm the count. */
+        s->data_remaining = UINT32_C(0);
         s->fifo_offset = 0U;
         s->fifo_length = 0U;
         s->cr[0] = (uint16_t)(((uint16_t)s->status << 8U) |

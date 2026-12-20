@@ -160,7 +160,12 @@ tracked artifact or public CI. The owner run is:
     python3 -I scripts/probe.py --run \
         --descriptor <private descriptor> \
         --probe build/probe/virtuasaturn-probe \
-        --record <private record path>
+        --record <private record path> \
+        --trace-on-chip
+
+`--trace-on-chip` is required for the Phase 73 discovery record: without it the
+probe emits the normal 13-key record with no `cd`, `cd_commands` or `cd_boot`
+evidence.
 
 The record stays in the private planning area (or outside the repository); the
 driver refuses a record path inside the public repository unless it is under
