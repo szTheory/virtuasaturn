@@ -126,9 +126,20 @@ is not launched.
 `scripts/probe.py` verifies the descriptor, the BIOS and the disc bin on the host
 with `hashlib.sha256` before any probe launch. The cue is parsed for exactly one
 `FILE` and its `TRACK`/`INDEX 01` bounds; every index LBA must lie inside the
-bin. The disc is host-digest-gated only: the guest does not read the cue/bin in
-Phase 69 (assumption A6), the cue/bin bytes never enter the machine or the
-record, and a digest proves identity only.
+bin. The parsed track types and start LBAs are passed to the probe as repeated
+`--track MODE1:LBA` / `--track AUDIO:LBA` arguments together with `--disc` (the
+verified bin path).
+
+The probe owns the disc descriptor: it opens the verified bin read-only, keeps
+it open for the run and reads exactly 2352 bytes at `(fad - 150) * 2352` on
+demand through the internal sector-source callback. The core never opens a file
+and never sees the path. Only the data track is served; an audio-track FAD, an
+out-of-range FAD and a missing or non-MODE1 sector are typed refusals that
+commit no FIFO bytes or transfer counters. The 408-byte TOC is synthesized from
+the cue's track table in the `cd_readTOC` layout (control/adr plus the 24-bit
+big-endian FAD, first/last-track metadata and lead-out). The record carries no
+sector bytes and no host path; it holds guest numbers, command bytes and status
+only.
 
 The real BIOS and disc are owner-staged private assets. They must never enter a
 tracked artifact or public CI. The owner run is:

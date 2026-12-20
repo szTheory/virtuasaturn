@@ -250,6 +250,7 @@ def read_cue(path):
 
     files = []
     indices = []
+    tracks = []
     for line in text.splitlines():
         line = line.strip()
         if not line:
@@ -260,6 +261,8 @@ def read_cue(path):
             continue
         match = TRACK_PATTERN.fullmatch(line)
         if match:
+            kind = "MODE1" if match.group(2).upper() == "MODE1/2352" else "AUDIO"
+            tracks.append({"type": kind, "start_lba": None})
             indices.append([])
             continue
         match = INDEX_PATTERN.fullmatch(line)
@@ -271,7 +274,9 @@ def read_cue(path):
             frames = int(match.group(4))
             require(minutes <= 99 and seconds <= 59 and frames <= 74, "cue_index_format")
             if number == 1:
-                indices[-1].append(((minutes * 60) + seconds) * 75 + frames)
+                lba = ((minutes * 60) + seconds) * 75 + frames
+                indices[-1].append(lba)
+                tracks[-1]["start_lba"] = lba
             continue
         # PREGAP, POSTGAP, REM, FLAGS and other directives are ignored.
 
@@ -279,7 +284,10 @@ def read_cue(path):
     require(len(files) == 1, "cue_multiple_files")
     require(bool(indices), "cue_track_missing")
     require(all(track_indices for track_indices in indices), "cue_index_missing")
-    return files[0], len(indices), [lba for track in indices for lba in track]
+    require(all(track["start_lba"] is not None for track in tracks),
+            "cue_index_missing")
+    return (files[0], len(tracks),
+            [lba for track in indices for lba in track], tracks)
 
 
 def gate(descriptor, copy_dir=None):
@@ -287,7 +295,8 @@ def gate(descriptor, copy_dir=None):
 
     When copy_dir is given, the verified BIOS bytes are copied there and the
     returned path names the copy, so the child cannot read content that changed
-    after the digest check.
+    after the digest check. The verified bin path and the parsed track table are
+    returned so the child is handed only digest-checked bytes.
     """
     bios_env = os.environ.get("VS_RETAIL_BIOS")
     require(bool(bios_env), "bios_env_missing")
@@ -307,7 +316,7 @@ def gate(descriptor, copy_dir=None):
     # Resolve so a symlinked cue reads its sibling bin from the target's
     # directory, matching how the BIOS path is resolved before hashing.
     cue_path = Path(disc_env).resolve()
-    bin_name, track_count, indices = read_cue(cue_path)
+    bin_name, track_count, indices, tracks = read_cue(cue_path)
     bin_path = (cue_path.parent / bin_name).resolve()
     bin_digest, bin_size = digest_regular_file(bin_path, "disc_bin_not_regular",
                                                size_multiple=SECTOR_BYTES,
@@ -318,7 +327,7 @@ def gate(descriptor, copy_dir=None):
     require(all(lba < sectors for lba in indices), "cue_track_out_of_bounds")
     if "tracks" in descriptor["disc"]:
         require(descriptor["disc"]["tracks"] == track_count, "cue_track_count")
-    return (verified_bios if verified_bios is not None else bios_path), bin_path
+    return (verified_bios if verified_bios is not None else bios_path), bin_path, tracks
 
 
 def collect_records(probe_path, descriptor_path, timeout, discovery=False):
@@ -330,7 +339,7 @@ def collect_records(probe_path, descriptor_path, timeout, discovery=False):
     with tempfile.TemporaryDirectory(prefix="vs-retail-probe-") as temp:
         # The child reads this private copy of the verified bytes, not the
         # owner path that was hashed.
-        bios_path, _ = gate(descriptor, temp)
+        bios_path, bin_path, tracks = gate(descriptor, temp)
         for index in range(2):
             record_file = Path(temp) / ("record-%d.json" % index)
             argv = [
@@ -338,8 +347,11 @@ def collect_records(probe_path, descriptor_path, timeout, discovery=False):
                 "--bios", str(bios_path),
                 "--descriptor-digest", descriptor_digest,
                 "--max-frames", str(descriptor["max_frames"]),
+                "--disc", str(bin_path),
                 "--record", str(record_file),
             ]
+            for track in tracks:
+                argv.extend(["--track", "%s:%d" % (track["type"], track["start_lba"])])
             if discovery:
                 argv.append("--trace-on-chip")
             result = collect(argv, deadline=timeout)
@@ -917,6 +929,10 @@ def control_probe_self_tests(probe_path):
                              "discovery_crossing_window_refused"),
         "--smpc-self-test": ("comreg_issue_completes", "intback_europe",
                              "smpc_interrupt_unmasked"),
+        "--cd-self-test": ("cd_provider_mode1", "cd_provider_audio_refused",
+                           "cd_provider_out_of_range", "cd_provider_unavailable",
+                           "cd_provider_non_mode1", "cd_toc_served",
+                           "cd_auth_no_ring"),
     }
     for option, names in expected_cases.items():
         result = collect([str(probe_path), option], deadline=DEFAULT_TIMEOUT)

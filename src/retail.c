@@ -38,6 +38,7 @@ typedef int vs_input_read_result;
 #define VS_INPUT_FSTAT(fd, info) _fstat((fd), (info))
 #define VS_INPUT_READ(fd, buffer, length) \
     _read((fd), (buffer), (unsigned int)(length))
+#define VS_INPUT_SEEK(fd, offset) _lseeki64((fd), (offset), SEEK_SET)
 #define VS_INPUT_CLOSE(fd) _close(fd)
 #define VS_INPUT_IS_REGULAR(info) \
     (((info).st_mode & _S_IFMT) == _S_IFREG)
@@ -51,6 +52,7 @@ typedef ssize_t vs_input_read_result;
 #define VS_INPUT_OPEN(path) open((path), O_RDONLY | O_NONBLOCK)
 #define VS_INPUT_FSTAT(fd, info) fstat((fd), (info))
 #define VS_INPUT_READ(fd, buffer, length) read((fd), (buffer), (length))
+#define VS_INPUT_SEEK(fd, offset) lseek((fd), (off_t)(offset), SEEK_SET)
 #define VS_INPUT_CLOSE(fd) close(fd)
 #define VS_INPUT_IS_REGULAR(info) S_ISREG((info).st_mode)
 #endif
@@ -178,6 +180,167 @@ static int read_bounded_regular_image(const char *path,
 
     *out_size = amount;
     return 1;
+}
+
+/* ---- Host-side disc provider (Phase 73) ---- */
+
+/* The bounded cue track table the driver passes. Track numbers are the slot
+ * index + 1; only the type and the INDEX 01 start LBA are needed. */
+#define PROBE_TRACK_DATA UINT8_C(0)
+#define PROBE_TRACK_AUDIO UINT8_C(1)
+
+typedef struct {
+    uint8_t type;
+    uint32_t start_lba;
+} probe_track;
+
+typedef struct {
+    int descriptor;
+    uint64_t sector_count;
+    uint32_t data_start_lba;
+    uint32_t data_frames;
+    probe_track tracks[VS_CD_MAX_TRACKS];
+    size_t track_count;
+} probe_disc_reader;
+
+/* Returns 1 when the LBA lies in an audio track's range. The last track ends
+ * at the bin's sector count; any other track ends where the next starts. */
+static int probe_lba_in_audio(const probe_disc_reader *reader, uint32_t lba)
+{
+    size_t index;
+
+    for (index = 0U; index < reader->track_count; ++index) {
+        uint64_t end;
+        if (reader->tracks[index].type != PROBE_TRACK_AUDIO) continue;
+        end = index + 1U < reader->track_count
+                  ? (uint64_t)reader->tracks[index + 1U].start_lba
+                  : reader->sector_count;
+        if ((uint64_t)lba >= (uint64_t)reader->tracks[index].start_lba &&
+            (uint64_t)lba < end)
+            return 1;
+    }
+    return 0;
+}
+
+/* The sector reader installed on the retail instance. It serves only the data
+ * track at (fad - 150) * 2352, reads exactly 2352 bytes, and reports audio,
+ * out-of-range and I/O failures as typed statuses. */
+static vs_cd_sector_status probe_disc_read(void *context, uint32_t fad,
+                                           uint8_t out[VS_CD_SECTOR_BYTES])
+{
+    probe_disc_reader *reader = context;
+    uint64_t lba;
+    uint64_t offset;
+    size_t amount = 0U;
+
+    if (reader == NULL || reader->descriptor < 0) return VS_CD_SECTOR_UNAVAILABLE;
+    if (fad < UINT32_C(150)) return VS_CD_SECTOR_OUT_OF_RANGE;
+    lba = (uint64_t)fad - UINT64_C(150);
+    if (probe_lba_in_audio(reader, (uint32_t)lba)) return VS_CD_SECTOR_AUDIO;
+    if (lba < (uint64_t)reader->data_start_lba ||
+        lba >= (uint64_t)reader->data_start_lba + (uint64_t)reader->data_frames ||
+        lba >= reader->sector_count)
+        return VS_CD_SECTOR_OUT_OF_RANGE;
+
+    offset = lba * (uint64_t)VS_CD_SECTOR_BYTES;
+    if (VS_INPUT_SEEK(reader->descriptor, offset) < 0)
+        return VS_CD_SECTOR_UNAVAILABLE;
+    while (amount < (size_t)VS_CD_SECTOR_BYTES) {
+        const vs_input_read_result count = VS_INPUT_READ(
+            reader->descriptor, out + amount, (size_t)VS_CD_SECTOR_BYTES - amount);
+        if (count < 0) {
+            if (errno == EINTR) continue;
+            return VS_CD_SECTOR_UNAVAILABLE;
+        }
+        if (count == 0) return VS_CD_SECTOR_UNAVAILABLE;
+        amount += (size_t)count;
+    }
+    return VS_CD_SECTOR_OK;
+}
+
+/* Opens the verified bin read-only and keeps the descriptor open for the run.
+ * A non-regular file, an empty file or a table without a data track refuses.
+ * On success the caller owns `reader->descriptor` and closes it. */
+static int open_disc_reader(const char *path, probe_disc_reader *reader,
+                            const probe_track *tracks, size_t track_count)
+{
+    vs_input_stat info;
+    size_t index;
+    int descriptor;
+
+    if (path == NULL || reader == NULL || tracks == NULL || track_count == 0U ||
+        track_count > (size_t)VS_CD_MAX_TRACKS)
+        return 0;
+    descriptor = VS_INPUT_OPEN(path);
+    if (descriptor < 0) {
+        (void)fprintf(stderr, "virtuasaturn-probe: could not open disc image\n");
+        return 0;
+    }
+    if (VS_INPUT_FSTAT(descriptor, &info) != 0 || !VS_INPUT_IS_REGULAR(info) ||
+        info.st_size <= 0) {
+        (void)fprintf(stderr, "virtuasaturn-probe: disc image must be a regular file\n");
+        (void)VS_INPUT_CLOSE(descriptor);
+        return 0;
+    }
+
+    (void)memset(reader, 0, sizeof *reader);
+    reader->descriptor = descriptor;
+    reader->sector_count = (uint64_t)info.st_size / (uint64_t)VS_CD_SECTOR_BYTES;
+    reader->track_count = track_count;
+    for (index = 0U; index < track_count; ++index) reader->tracks[index] = tracks[index];
+
+    /* The first data track's start LBA and frame count bound what is served. */
+    for (index = 0U; index < track_count; ++index) {
+        uint64_t end;
+        if (tracks[index].type != PROBE_TRACK_DATA) continue;
+        end = index + 1U < track_count ? (uint64_t)tracks[index + 1U].start_lba
+                                       : reader->sector_count;
+        if (end <= (uint64_t)tracks[index].start_lba) break;
+        reader->data_start_lba = tracks[index].start_lba;
+        reader->data_frames = (uint32_t)(end - (uint64_t)tracks[index].start_lba);
+        return 1;
+    }
+
+    (void)fprintf(stderr, "virtuasaturn-probe: disc image has no usable data track\n");
+    (void)VS_INPUT_CLOSE(descriptor);
+    reader->descriptor = -1;
+    return 0;
+}
+
+/* Builds the 408-byte TOC in the MAME cd_readTOC layout: 102 four-byte entries,
+ * no header. Entry i (0-98) is (control << 4) | adr plus the 24-bit big-endian
+ * FAD (LBA + 150); unused slots are 0xFFFFFFFF. Entry 99 is the first-track
+ * metadata, 100 the last-track metadata and 101 the lead-out. */
+static void build_disc_toc(const probe_disc_reader *reader, uint8_t toc[VS_CD_TOC_BYTES])
+{
+    size_t index;
+    const size_t last = reader->track_count - 1U;
+    const uint32_t lead_out =
+        (uint32_t)(reader->sector_count + UINT64_C(150)) & UINT32_C(0xffffff);
+
+    (void)memset(toc, 0xff, VS_CD_TOC_BYTES);
+    for (index = 0U; index < reader->track_count && index < (size_t)VS_CD_MAX_TRACKS;
+         ++index) {
+        const uint32_t fad = reader->tracks[index].start_lba + UINT32_C(150);
+        uint8_t *entry = toc + index * 4U;
+        entry[0] = reader->tracks[index].type == PROBE_TRACK_AUDIO ? UINT8_C(0x01)
+                                                                  : UINT8_C(0x41);
+        entry[1] = (uint8_t)((fad >> 16U) & UINT32_C(0xff));
+        entry[2] = (uint8_t)((fad >> 8U) & UINT32_C(0xff));
+        entry[3] = (uint8_t)(fad & UINT32_C(0xff));
+    }
+    toc[99U * 4U] = toc[0]; /* first track's CTRL/ADR */
+    toc[99U * 4U + 1U] = UINT8_C(1);
+    toc[99U * 4U + 2U] = UINT8_C(0);
+    toc[99U * 4U + 3U] = UINT8_C(0);
+    toc[100U * 4U] = toc[last * 4U]; /* last track's CTRL/ADR */
+    toc[100U * 4U + 1U] = (uint8_t)(last + 1U);
+    toc[100U * 4U + 2U] = UINT8_C(0);
+    toc[100U * 4U + 3U] = UINT8_C(0);
+    toc[101U * 4U] = toc[0]; /* lead-out inherits track 1's CTRL/ADR */
+    toc[101U * 4U + 1U] = (uint8_t)((lead_out >> 16U) & UINT32_C(0xff));
+    toc[101U * 4U + 2U] = (uint8_t)((lead_out >> 8U) & UINT32_C(0xff));
+    toc[101U * 4U + 3U] = (uint8_t)(lead_out & UINT32_C(0xff));
 }
 
 /* ---- SHA-256 (copied project-owned code, no external dependency) ---- */
@@ -2648,11 +2811,15 @@ static int emit_record(const char *path, const probe_record *record)
 }
 
 static int run_probe(const char *bios_path, const char *digest, uint64_t max_frames,
-                     int discovery, probe_record *record)
+                     int discovery, const char *disc_path,
+                     const probe_track *tracks, size_t track_count,
+                     probe_record *record)
 {
     uint8_t *bios = NULL;
     uint8_t *hash_input = NULL;
     char (*frame_hashes)[65] = NULL;
+    uint8_t toc[VS_CD_TOC_BYTES];
+    probe_disc_reader disc = {0};
     size_t bios_size = 0;
     vs_instance *instance = NULL;
     vs_cpu_state state;
@@ -2662,7 +2829,10 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
     uint64_t next_boundary;
     uint64_t frame_count = 0U;
     size_t index;
+    int disc_open = 0;
     int result = 0;
+
+    disc.descriptor = -1;
 
     bios = malloc(VS_RETAIL_BIOS_CAPACITY);
     if (bios == NULL) {
@@ -2688,6 +2858,22 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
     if (vs_retail_reset(instance) != VS_OK) {
         (void)fprintf(stderr, "virtuasaturn-probe: could not reset retail instance\n");
         goto done;
+    }
+    /* The probe owns the verified bin and supplies sectors and the cue-derived
+     * TOC through the internal seam; the core never opens a file. */
+    if (disc_path != NULL) {
+        if (!open_disc_reader(disc_path, &disc, tracks, track_count)) goto done;
+        disc_open = 1;
+        if (vs_retail_set_sector_source(instance, probe_disc_read, &disc) != VS_OK) {
+            (void)fprintf(stderr,
+                          "virtuasaturn-probe: could not install the sector source\n");
+            goto done;
+        }
+        build_disc_toc(&disc, toc);
+        if (vs_retail_set_toc(instance, toc, VS_CD_TOC_BYTES) != VS_OK) {
+            (void)fprintf(stderr, "virtuasaturn-probe: could not install the TOC\n");
+            goto done;
+        }
     }
     if (discovery) vs_retail_discovery_enable(instance);
     if (vs_retail_cpu_state_get(instance, &state) != VS_OK) {
@@ -2823,6 +3009,7 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
     result = 1;
 
 done:
+    if (disc_open) (void)VS_INPUT_CLOSE(disc.descriptor);
     free(frame_hashes);
     free(hash_input);
     if (instance != NULL) {
@@ -2869,7 +3056,8 @@ static int usage_error(void)
 {
     (void)fprintf(stderr,
                   "usage: virtuasaturn-probe (--bios PATH --descriptor-digest HEX64 "
-                  "--max-frames 1..%" PRIu64 " [--trace-on-chip] --record PATH | "
+                  "--max-frames 1..%" PRIu64 " [--trace-on-chip] "
+                  "[--disc PATH [--track MODE1|AUDIO:LBA]...] --record PATH | "
                   "--map-self-test | --stage-self-test | --on-chip-self-test | "
                   "--scu-self-test | --vdp2-self-test | --smpc-self-test | "
                   "--cd-self-test)\n",
@@ -2877,11 +3065,37 @@ static int usage_error(void)
     return 2;
 }
 
+/* Parses TYPE:START_LBA for --track. TYPE is MODE1 or AUDIO; the LBA is a
+ * decimal 0..UINT32_MAX. */
+static int parse_track_argument(const char *text, probe_track *out)
+{
+    const char *colon;
+    uint64_t lba;
+    size_t name_length;
+
+    if (text == NULL || out == NULL) return 0;
+    colon = strchr(text, ':');
+    if (colon == NULL) return 0;
+    name_length = (size_t)(colon - text);
+    if (name_length == 5U && strncmp(text, "MODE1", 5U) == 0)
+        out->type = PROBE_TRACK_DATA;
+    else if (name_length == 5U && strncmp(text, "AUDIO", 5U) == 0)
+        out->type = PROBE_TRACK_AUDIO;
+    else
+        return 0;
+    if (!parse_u64(colon + 1, &lba) || lba > UINT64_C(0xffffffff)) return 0;
+    out->start_lba = (uint32_t)lba;
+    return 1;
+}
+
 static int probe_main(int argc, char **argv)
 {
     const char *bios_path = NULL;
     const char *digest = NULL;
+    const char *disc_path = NULL;
     const char *record_path = NULL;
+    probe_track tracks[VS_CD_MAX_TRACKS];
+    size_t track_count = 0U;
     probe_record record = {0};
     uint64_t max_frames = 0;
     int have_max_frames = 0;
@@ -2903,6 +3117,15 @@ static int probe_main(int argc, char **argv)
             have_max_frames = 1;
         } else if (strcmp(argv[index], "--trace-on-chip") == 0) {
             discovery = 1;
+        } else if (strcmp(argv[index], "--disc") == 0) {
+            if (++index >= argc) return usage_error();
+            disc_path = argv[index];
+        } else if (strcmp(argv[index], "--track") == 0) {
+            if (++index >= argc || track_count >= (size_t)VS_CD_MAX_TRACKS)
+                return usage_error();
+            if (!parse_track_argument(argv[index], &tracks[track_count]))
+                return usage_error();
+            ++track_count;
         } else if (strcmp(argv[index], "--record") == 0) {
             if (++index >= argc) return usage_error();
             record_path = argv[index];
@@ -2918,8 +3141,16 @@ static int probe_main(int argc, char **argv)
                       "virtuasaturn-probe: --descriptor-digest must be 64 hexadecimal characters\n");
         return usage_error();
     }
+    if (disc_path == NULL && track_count != 0U) return usage_error();
+    if (disc_path != NULL && track_count == 0U) {
+        /* The authored fixture is a one-track MODE1 disc at LBA 0. */
+        tracks[0].type = PROBE_TRACK_DATA;
+        tracks[0].start_lba = 0U;
+        track_count = 1U;
+    }
 
-    if (!run_probe(bios_path, digest, max_frames, discovery, &record)) {
+    if (!run_probe(bios_path, digest, max_frames, discovery, disc_path,
+                   tracks, track_count, &record)) {
         free(record.frame_sha256);
         return 1;
     }
