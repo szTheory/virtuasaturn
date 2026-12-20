@@ -16,6 +16,7 @@
 #include "retail.h"
 #include "scu.h"
 #include "sh2.h"
+#include "smpc.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -1150,6 +1151,43 @@ static int vdp2_advance_through(vs_instance *instance, uint64_t *tick,
     return 1;
 }
 
+/* Authored 512 KiB image shared by the device self-tests: reset PC 0x100,
+ * reset SP 0x06002000, and BRA -2 (0xAFFE) with its NOP (0x0009) delay slot at
+ * 0x100. The CPU loops without touching memory, so a self-test drives device
+ * state only. Returns NULL on allocation or instance-creation failure. */
+static vs_instance *probe_authored_instance(void)
+{
+    vs_instance *instance = NULL;
+    uint8_t *image = calloc(1U, VS_RETAIL_BIOS_CAPACITY);
+
+    if (image == NULL) return NULL;
+    /* Reset vector: PC 0x00000100, SP 0x06002000 (big-endian). */
+    image[0] = UINT8_C(0x00);
+    image[1] = UINT8_C(0x00);
+    image[2] = UINT8_C(0x01);
+    image[3] = UINT8_C(0x00);
+    image[4] = UINT8_C(0x06);
+    image[5] = UINT8_C(0x00);
+    image[6] = UINT8_C(0x20);
+    image[7] = UINT8_C(0x00);
+    image[0x100U] = UINT8_C(0xAF);
+    image[0x101U] = UINT8_C(0xFE);
+    image[0x102U] = UINT8_C(0x00);
+    image[0x103U] = UINT8_C(0x09);
+    if (vs_retail_create(&instance) != VS_OK) {
+        free(image);
+        return NULL;
+    }
+    if (vs_retail_load_bios(instance, image, VS_RETAIL_BIOS_CAPACITY) != VS_OK ||
+        vs_retail_reset(instance) != VS_OK) {
+        free(image);
+        (void)vs_instance_destroy(&instance);
+        return NULL;
+    }
+    free(image);
+    return instance;
+}
+
 /* Proves the retail VDP2 counter model through the guest read/write path: the
  * counters are derived from the deterministic tick at the PAL 313-line model,
  * DISP gates VBLANK, and every other access is a typed refusal that commits
@@ -1165,45 +1203,16 @@ static int vdp2_self_test(void)
     const char *checks[PROBE_VDP2_CHECKS];
     size_t check_count = 0U;
     vs_instance *instance = NULL;
-    uint8_t *image = NULL;
     uint64_t tick = 0U;
     uint32_t value = 0U;
     int passed = 1;
     size_t index;
 
-    /* Authored 512 KiB image: reset PC 0x100, reset SP 0x06002000, BRA -2
-     * (0xAFFE) with its NOP (0x0009) delay slot at 0x100. */
-    image = calloc(1U, VS_RETAIL_BIOS_CAPACITY);
-    if (image == NULL) {
-        (void)fprintf(stderr, "virtuasaturn-probe: out of memory\n");
+    instance = probe_authored_instance();
+    if (instance == NULL) {
+        (void)fprintf(stderr, "virtuasaturn-probe: could not create the authored retail instance\n");
         return 1;
     }
-    /* Reset vector: PC 0x00000100, SP 0x06002000 (big-endian). */
-    image[0] = UINT8_C(0x00);
-    image[1] = UINT8_C(0x00);
-    image[2] = UINT8_C(0x01);
-    image[3] = UINT8_C(0x00);
-    image[4] = UINT8_C(0x06);
-    image[5] = UINT8_C(0x00);
-    image[6] = UINT8_C(0x20);
-    image[7] = UINT8_C(0x00);
-    image[0x100U] = UINT8_C(0xAF);
-    image[0x101U] = UINT8_C(0xFE);
-    image[0x102U] = UINT8_C(0x00);
-    image[0x103U] = UINT8_C(0x09);
-    if (vs_retail_create(&instance) != VS_OK) {
-        (void)fprintf(stderr, "virtuasaturn-probe: could not create retail instance\n");
-        free(image);
-        return 1;
-    }
-    if (vs_retail_load_bios(instance, image, VS_RETAIL_BIOS_CAPACITY) != VS_OK ||
-        vs_retail_reset(instance) != VS_OK) {
-        (void)fprintf(stderr, "virtuasaturn-probe: could not load and reset retail instance\n");
-        free(image);
-        (void)vs_instance_destroy(&instance);
-        return 1;
-    }
-    free(image);
 
     /* TVMD reset 0; a DISP write round-trips. */
     if (vdp2_read_word(instance, tvmd_address, &value) && value == UINT32_C(0))
@@ -1378,6 +1387,103 @@ static int vdp2_self_test(void)
         else
             passed = 0;
     }
+
+    (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
+    for (index = 0U; index < check_count; ++index) {
+        if (index != 0U) (void)putchar(',');
+        (void)printf("\"%s\"", checks[index]);
+    }
+    (void)printf("]}\n");
+
+    (void)vs_instance_destroy(&instance);
+    return passed && fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
+}
+
+/* ---- Retail SMPC self-test ---- */
+#define PROBE_SMPC_CHECKS 128U
+
+static int smpc_read_byte(vs_instance *instance, uint32_t address, uint32_t *out_value)
+{
+    uint32_t value = PROBE_SCU_SENTINEL;
+
+    if (!vs_core_read(instance, address, 1U, &value)) return 0;
+    *out_value = value;
+    return 1;
+}
+
+static int smpc_write_byte(vs_instance *instance, uint32_t address, uint32_t value)
+{
+    return vs_core_write(instance, address, 1U, value);
+}
+
+/* A refused write must report the typed kind at the accessed address and leave
+ * the engine state unchanged; the caller asserts the surviving register. */
+static int smpc_write_refused(vs_instance *instance, uint32_t address, size_t width,
+                              uint32_t value, vs_guest_fault_kind expected)
+{
+    uint32_t fault_address = 0;
+
+    if (vs_core_write(instance, address, width, value)) return 0;
+    return vs_core_data_fault(instance, &fault_address) == expected &&
+           fault_address == address;
+}
+
+/* Proves the retail SMPC tracer end-to-end through the guest read/write path:
+ * the measured first access (a COMREG write with no prior SF or IREG access) is
+ * accepted while idle, sets SF busy and completes on the next deterministic
+ * tick with SF clear and OREG31 equal to the command code. Busy and unknown
+ * codes are typed refusals that change nothing. */
+static int smpc_self_test(void)
+{
+    const char *checks[PROBE_SMPC_CHECKS];
+    size_t check_count = 0U;
+    vs_instance *instance = probe_authored_instance();
+    vs_advance_result result;
+    uint32_t value = 0U;
+    int passed = 1;
+    size_t index;
+    int ok;
+
+    if (instance == NULL) {
+        (void)fprintf(stderr, "virtuasaturn-probe: could not create the authored retail instance\n");
+        return 1;
+    }
+
+    /* MSHON 0x00 is also the reset value of OREG31, so SF busy -> clear is the
+     * discriminating assertion for the handshake. */
+    ok = smpc_write_byte(instance, UINT32_C(0x2010001f), UINT32_C(0x00)) &&
+         smpc_read_byte(instance, UINT32_C(0x20100063), &value) && value == UINT32_C(1) &&
+         smpc_read_byte(instance, UINT32_C(0x2010005f), &value) && value == UINT32_C(0);
+    if (ok)
+        ok = smpc_write_refused(instance, UINT32_C(0x2010001f), 1U, UINT32_C(0x02),
+                                VS_GUEST_FAULT_DATA_RANGE) &&
+             smpc_read_byte(instance, UINT32_C(0x20100063), &value) && value == UINT32_C(1);
+    if (ok)
+        ok = vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK &&
+             result.fault_kind == VS_GUEST_FAULT_NONE &&
+             smpc_read_byte(instance, UINT32_C(0x20100063), &value) && value == UINT32_C(1);
+    if (ok)
+        ok = vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK &&
+             result.fault_kind == VS_GUEST_FAULT_NONE &&
+             smpc_read_byte(instance, UINT32_C(0x20100063), &value) && value == UINT32_C(0) &&
+             smpc_read_byte(instance, UINT32_C(0x2010005f), &value) && value == UINT32_C(0x00);
+    if (ok)
+        checks[check_count++] = "comreg_issue_completes";
+    else
+        passed = 0;
+
+    /* INTBACK 0x10 is added by Plan 02; until then it and any unknown code are
+     * typed refusals that leave SF, OREG31 and the command state unchanged. */
+    ok = smpc_write_refused(instance, UINT32_C(0x2010001f), 1U, UINT32_C(0x10),
+                            VS_GUEST_FAULT_DATA_RANGE) &&
+         smpc_write_refused(instance, UINT32_C(0x2010001f), 1U, UINT32_C(0x7f),
+                            VS_GUEST_FAULT_DATA_RANGE) &&
+         smpc_read_byte(instance, UINT32_C(0x20100063), &value) && value == UINT32_C(0) &&
+         smpc_read_byte(instance, UINT32_C(0x2010005f), &value) && value == UINT32_C(0x00);
+    if (ok)
+        checks[check_count++] = "unknown_command_refused";
+    else
+        passed = 0;
 
     (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
     for (index = 0U; index < check_count; ++index) {
@@ -1838,7 +1944,7 @@ static int usage_error(void)
                   "usage: virtuasaturn-probe (--bios PATH --descriptor-digest HEX64 "
                   "--max-frames 1..%" PRIu64 " [--trace-on-chip] --record PATH | "
                   "--map-self-test | --stage-self-test | --on-chip-self-test | "
-                  "--scu-self-test | --vdp2-self-test)\n",
+                  "--scu-self-test | --vdp2-self-test | --smpc-self-test)\n",
                   VS_RETAIL_MAX_FRAMES);
     return 2;
 }
@@ -2617,5 +2723,6 @@ int main(int argc, char **argv)
     if (argc == 2 && strcmp(argv[1], "--on-chip-self-test") == 0) return onchip_self_test();
     if (argc == 2 && strcmp(argv[1], "--scu-self-test") == 0) return scu_self_test();
     if (argc == 2 && strcmp(argv[1], "--vdp2-self-test") == 0) return vdp2_self_test();
+    if (argc == 2 && strcmp(argv[1], "--smpc-self-test") == 0) return smpc_self_test();
     return probe_main(argc - 1, argv + 1);
 }

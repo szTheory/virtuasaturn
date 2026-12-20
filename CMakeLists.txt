@@ -30,7 +30,7 @@ if(VS_ENABLE_SANITIZERS)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
-add_library(virtuasaturn STATIC src/core.c src/onchip.c src/scsp.c src/scu.c src/vdp2.c src/sh2.c src/sh2_decode.c)
+add_library(virtuasaturn STATIC src/core.c src/onchip.c src/scsp.c src/scu.c src/smpc.c src/vdp2.c src/sh2.c src/sh2_decode.c)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 if(APPLE)

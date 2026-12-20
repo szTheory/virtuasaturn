@@ -3,6 +3,7 @@
 #include "retail.h"
 #include "scsp.h"
 #include "scu.h"
+#include "smpc.h"
 #include "sh2.h"
 #include "vdp2.h"
 
@@ -123,6 +124,7 @@ struct vs_instance {
     uint8_t media_bytes[VS_MEDIA_SECTOR_BYTES * VS_MEDIA_REQUEST_SECTORS];
     vs_scsp scsp;
     vs_scu scu;
+    vs_smpc smpc;
     vs_onchip onchip;
     vs_vdp2 vdp2;
 };
@@ -1789,6 +1791,10 @@ vs_status vs_retail_reset(vs_instance *instance)
      * PAL reset calls vs_scu_reset first, then installs the retail geometry. */
     vs_scu_reset_pal(&instance->scu, VS_RETAIL_TICKS_PER_FRAME);
 
+    /* The SMPC engine is idle with every documented register at its reset
+     * value before the reset vector can issue a command. */
+    vs_smpc_reset(&instance->smpc);
+
     /* Retail reset installs the manual's on-chip register values before the
      * reset vector can access them. */
     vs_onchip_reset(&instance->onchip);
@@ -2887,6 +2893,17 @@ static int write_guest_data_ex(vs_instance *instance, uint32_t address, size_t s
         }
         return 1; /* unmodelled discovery write: ignored, no state change */
     }
+    if (is_retail_profile(instance->profile_id) && vs_smpc_in_window(address)) {
+        /* Retail-only SMPC admission: the model answers or refuses; a refusal
+         * commits nothing and leaves the guest store without effect. */
+        uint32_t fault_address;
+        const vs_guest_fault_kind kind =
+            vs_smpc_write(&instance->smpc, address, size, value,
+                          instance->diagnostic_ticks, &fault_address);
+        if (kind == VS_GUEST_FAULT_NONE) return 1;
+        set_data_fault(instance, kind, fault_address);
+        return 0;
+    }
     if (is_direct_load_profile(instance->profile_id)) {
         if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {
             uint32_t fault_address;
@@ -3150,6 +3167,20 @@ int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t
         *out_value = UINT32_C(0); /* unmodelled discovery read: stubbed */
         return 1;
     }
+    if (is_retail_profile(instance->profile_id) && vs_smpc_in_window(address)) {
+        /* Retail-only SMPC admission: the model answers or refuses. A refusal
+         * leaves the destination register unwritten. */
+        uint32_t value;
+        uint32_t fault_address;
+        const vs_guest_fault_kind kind =
+            vs_smpc_read(&instance->smpc, address, width, &value, &fault_address);
+        if (kind != VS_GUEST_FAULT_NONE) {
+            set_data_fault(instance, kind, fault_address);
+            return 0;
+        }
+        *out_value = value;
+        return 1;
+    }
     if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {
         /* The SCU window returns a value so a refusal leaves the destination
          * register unwritten; width/alignment/address faults are typed. */
@@ -3338,6 +3369,10 @@ static int terminal_waiting(const vs_instance *instance, uint32_t injected_level
         terminal = instance->input_count == 0 && !instance->smpc_pending &&
                    !graphics_pending(instance) &&
                    !(is_audio_profile(instance->profile_id) && vs_scsp_busy(&instance->scsp));
+    } else if (is_retail_profile(instance->profile_id)) {
+        /* A busy SMPC command completes at the top of a later tick, so a
+         * waiting CPU is not terminal while the retail engine is busy. */
+        terminal = instance->smpc.busy == 0U;
     } else if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC) {
         terminal = 1;
     } else {
@@ -3449,6 +3484,10 @@ vs_status vs_instance_advance(vs_instance *instance,
                 }
             }
             if (direct_load) complete_smpc(instance);
+            /* The retail SMPC completes an accepted command at the top of the
+             * tick after issue, before the CPU step, so the guest observes the
+             * result on the next iteration. It runs before the SCU delivery. */
+            if (retail) (void)vs_smpc_tick(&instance->smpc, instance->diagnostic_ticks);
             /* Profile 6 advances the synthetic raster once per consumed tick,
              * before the CPU step, so the CPU sees this tick's IST/TVSTAT.
              * Retail runs the same raster on its PAL geometry and additionally
