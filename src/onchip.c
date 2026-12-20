@@ -909,10 +909,15 @@ static int onchip_offset_is_modelled(vs_onchip *s, uint32_t address)
         case VS_ONCHIP_FICR_OFFSET:
         case VS_ONCHIP_FICR_OFFSET + 1U:
         case VS_ONCHIP_IPRB_OFFSET:
+        case VS_ONCHIP_IPRB_OFFSET + 1U:
         case VS_ONCHIP_VCRA_OFFSET:
+        case VS_ONCHIP_VCRA_OFFSET + 1U:
         case VS_ONCHIP_VCRB_OFFSET:
+        case VS_ONCHIP_VCRB_OFFSET + 1U:
         case VS_ONCHIP_VCRC_OFFSET:
+        case VS_ONCHIP_VCRC_OFFSET + 1U:
         case VS_ONCHIP_VCRD_OFFSET:
+        case VS_ONCHIP_VCRD_OFFSET + 1U:
         case VS_ONCHIP_DRCR0_OFFSET:
         case VS_ONCHIP_DRCR1_OFFSET:
         case VS_ONCHIP_ICR_OFFSET:

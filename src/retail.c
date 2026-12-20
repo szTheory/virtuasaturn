@@ -4410,6 +4410,31 @@ static int onchip_self_test(void)
             passed = 0;
     }
 
+    /* IPRB and VCRA-VCRD are word registers: a byte access to either half is a
+     * wrong-width refusal, not an unmodelled offset. Under discovery it must
+     * stay typed and be recorded, so a boot blocker at 0xFFFFFE61 is surfaced
+     * instead of stubbed. */
+    {
+        vs_retail_discovery_entry iprb_entries[VS_RETAIL_DISCOVERY_MAX];
+        size_t iprb_count = 0U;
+        uint32_t read_value = PROBE_ONCHIP_SENTINEL;
+        int discovery_ok = vs_retail_reset(instance) == VS_OK;
+
+        vs_retail_discovery_enable(instance);
+        discovery_ok = discovery_ok &&
+            !vs_core_read(instance, UINT32_C(0xFFFFFE61), 1U, &read_value) &&
+            read_value == PROBE_ONCHIP_SENTINEL &&
+            vs_retail_discovery_get(instance, iprb_entries,
+                                    VS_RETAIL_DISCOVERY_MAX, &iprb_count) &&
+            iprb_count == 1U &&
+            iprb_entries[0].address == UINT32_C(0xFFFFFE61) &&
+            iprb_entries[0].width == 1U && iprb_entries[0].write == 0U;
+        if (discovery_ok)
+            checks[check_count++] = "discovery_iprb_odd_byte_refused";
+        else
+            passed = 0;
+    }
+
     (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
     for (index = 0U; index < check_count; ++index) {
         if (index != 0U) (void)putchar(',');

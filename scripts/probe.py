@@ -1044,7 +1044,8 @@ def control_probe_self_tests(probe_path):
         # probe-only cases; running them here keeps them enforced without
         # registering a CTest (len(HEADLESS) is binding).
         "--on-chip-self-test": ("ipra_byte_roundtrip", "ipra_long_refused",
-                                "vcrwdt_byte_roundtrip"),
+                                "vcrwdt_byte_roundtrip",
+                                "discovery_iprb_odd_byte_refused"),
     }
     for option, names in expected_cases.items():
         result = collect([str(probe_path), option], deadline=DEFAULT_TIMEOUT)
