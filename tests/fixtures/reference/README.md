@@ -102,8 +102,11 @@ WorkRAM comes from `retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM)` (2 MiB) and
 sound RAM from the state's `SCSP` `RAM` field (262,144 u16 LE words, 512 KiB);
 both are converted to guest byte order before hashing. Master and slave
 registers come from the state's `SH2-M`/`SH2-S` sections by name, and the
-command state from `SMPC` `OREG31` and `CDB` `Command`. The slave PC is
-reference-only evidence: the project `frames` sample records the master PC only.
+command state from `SMPC` `OREG31` and `CDB` `Command`. The `ipra`, `iprb`,
+`vcrwdt` and `icr` fields are `null` when the pinned core's state does not
+serialize them; the comparison then annotates the register rule as unavailable
+instead of guessing a verdict. The slave PC is reference-only evidence: the
+project `frames` sample records the master PC only.
 
 ## Comparison (`--compare`)
 
@@ -140,9 +143,12 @@ It emits one JSON object:
   `wrongly_implemented`.
 - A reference command is missing with matching PC/WorkRAM -> `not_implemented`.
 - The project stop is at a register the reference also writes at the matching
-  point -> `not_implemented`.
+  point (the frames the project reached, up to the stop frame) ->
+  `not_implemented`.
 - The project stop is at a register the reference never writes at the matching
   points -> `wrongly_implemented` upstream; the stop is a symptom.
+- The reference capture does not carry the stop register (its field is null) ->
+  `unclassified` with `register_unavailable:<name>`; the rule never guesses.
 - If no sampled frame differs -> `no_divergence`; the operator must extend
   `--frames` rather than guess.
 - A difference confined to the candidate fields (SP, SR) is `unclassified` and

@@ -205,6 +205,14 @@ def frame_hash(index, cpu, workram_low, workram_high, sound_ram):
     return digest.hexdigest()
 
 
+def stop_frame_index(stop_tick, ticks_per_frame=TICKS_PER_FRAME):
+    """The 1-based frame containing the 1-based stop tick count."""
+    require(isinstance(stop_tick, int) and stop_tick >= 0, "sample_grid_stop")
+    require(isinstance(ticks_per_frame, int) and ticks_per_frame > 0,
+            "sample_grid_ticks")
+    return max(1, (stop_tick + ticks_per_frame - 1) // ticks_per_frame)
+
+
 def sample_grid(frames_observed, stop_tick, ticks_per_frame=TICKS_PER_FRAME):
     """Frames 1..frames_observed plus the frame containing the stop tick.
 
@@ -216,10 +224,7 @@ def sample_grid(frames_observed, stop_tick, ticks_per_frame=TICKS_PER_FRAME):
     """
     require(isinstance(frames_observed, int) and frames_observed >= 0,
             "sample_grid_frames")
-    require(isinstance(stop_tick, int) and stop_tick >= 0, "sample_grid_stop")
-    require(isinstance(ticks_per_frame, int) and ticks_per_frame > 0,
-            "sample_grid_ticks")
-    stop_frame = max(1, (stop_tick + ticks_per_frame - 1) // ticks_per_frame)
+    stop_frame = stop_frame_index(stop_tick, ticks_per_frame)
     return sorted(set(range(1, frames_observed + 1)) | {stop_frame})
 
 
@@ -270,10 +275,10 @@ def _extract_stub_capture(output_dir, samples):
             "slave_sp": slave["r"][15],
             "slave_sr": slave["sr"],
             "slave_vbr": slave["vbr"],
-            "ipra": master.get("ipra", 0),
-            "iprb": master.get("iprb", 0),
-            "vcrwdt": master.get("vcrwdt", 0),
-            "icr": master.get("icr", 0),
+            "ipra": master.get("ipra"),
+            "iprb": master.get("iprb"),
+            "vcrwdt": master.get("vcrwdt"),
+            "icr": master.get("icr"),
             "workram_low_sha256": hashlib.sha256(low_guest).hexdigest(),
             "workram_high_sha256": hashlib.sha256(high_guest).hexdigest(),
             "sound_ram_sha256": hashlib.sha256(sound_guest).hexdigest(),
@@ -413,7 +418,8 @@ def verdict(probe_record, reference_capture):
         return {"verdict": "NOT_IMPLEMENTED", "frame": divergent,
                 "observable": missing}
     register = _stop_register(probe_record)
-    if register is not None and _reference_writes_register(reference, register):
+    if (register is not None and
+            _reference_writes_register(reference, register, divergent) is True):
         return {"verdict": "NOT_IMPLEMENTED", "frame": divergent,
                 "observable": "register"}
     return {"verdict": "UNCLASSIFIED", "frame": divergent,
@@ -565,10 +571,10 @@ def _capture_sample(index, state_bytes, core, ctypes):
         "slave_sp": slave["r"][15],
         "slave_sr": slave["sr"],
         "slave_vbr": slave["vbr"],
-        "ipra": master.get("ipra", 0),
-        "iprb": master.get("iprb", 0),
-        "vcrwdt": master.get("vcrwdt", 0),
-        "icr": master.get("icr", 0),
+        "ipra": master.get("ipra"),
+        "iprb": master.get("iprb"),
+        "vcrwdt": master.get("vcrwdt"),
+        "icr": master.get("icr"),
         "workram_low_sha256": hashlib.sha256(low_guest).hexdigest(),
         "workram_high_sha256": hashlib.sha256(high_guest).hexdigest(),
         "sound_ram_sha256": hashlib.sha256(sound_guest).hexdigest(),
@@ -791,10 +797,19 @@ def _stop_register(probe_record):
     return STOP_REGISTERS.get(address)
 
 
-def _reference_writes_register(reference_map, field):
-    values = [sample[field] for _, sample in sorted(reference_map.items())
-              if isinstance(sample, dict) and field in sample]
-    return bool(values) and any(value != values[0] for value in values)
+def _reference_writes_register(reference_map, field, up_to):
+    """Whether the reference writes `field` at or before frame `up_to`.
+
+    The scan is limited to the frames the project actually reached, so a write
+    the reference makes only after the project's stop cannot decide the verdict.
+    Returns None when the capture does not carry the field (the pinned core may
+    not serialize it), so the caller annotates instead of guessing.
+    """
+    values = [sample.get(field) for index, sample in sorted(reference_map.items())
+              if index <= up_to and isinstance(sample, dict)]
+    if not values or any(value is None for value in values):
+        return None
+    return any(value != values[0] for value in values)
 
 
 def _project_row(sample):
@@ -841,6 +856,8 @@ def _compare_verdict(project_row, reference_row, observed, register,
             observed["workram_high_sha256"]):
         return "not_implemented", missing
     if register is not None:
+        if reference_writes is None:
+            return "unclassified", "register_unavailable:" + register
         if reference_writes:
             return "not_implemented", "register:" + register
         return "wrongly_implemented", "stop_register:" + register
@@ -857,6 +874,7 @@ def compare_records(probe_record, reference_capture):
     require(isinstance(stop, dict) and stop.get("tick") is not None,
             "probe_stop_missing")
     grid = sample_grid(probe_record.get("frames_observed"), stop["tick"])
+    stop_frame = stop_frame_index(stop["tick"])
     reference_map = _reference_map(reference_capture)
     require(all(index in reference_map for index in grid),
             "reference_frames_missing")
@@ -864,8 +882,6 @@ def compare_records(probe_record, reference_capture):
     require(all(index in probe_map for index in grid), "probe_frames_missing")
     project_hashes = _probe_frame_hashes(probe_record)
     register = _stop_register(probe_record)
-    reference_writes = (_reference_writes_register(reference_map, register)
-                        if register is not None else False)
 
     table = []
     first_divergent = None
@@ -893,8 +909,15 @@ def compare_records(probe_record, reference_capture):
                       "observables": observed})
         if first_divergent is None and differs:
             first_divergent = index
+            # The register rule is about the project's stop: apply it only at
+            # the stop frame, and scan only the reference frames the project
+            # actually reached.
+            frame_register = register if index == stop_frame else None
+            reference_writes = (
+                _reference_writes_register(reference_map, frame_register, index)
+                if frame_register is not None else False)
             deciding_verdict, deciding_observable = _compare_verdict(
-                project_row, reference_row, observed, register,
+                project_row, reference_row, observed, frame_register,
                 reference_writes)
 
     if first_divergent is None:
@@ -1248,6 +1271,95 @@ def _stop_frame_records(fault_tick, frame_count, stop_index):
     return probe_record, {"samples": samples}
 
 
+def _boundary_stop_records(stop_frame, reference_iprb):
+    """A stop exactly on a frame boundary, with a per-frame reference register."""
+    digest = hashlib.sha256(b"region").hexdigest()
+    frames = []
+    samples = []
+    for index in range(1, stop_frame + 1):
+        frames.append({
+            "index": index, "tick": index * TICKS_PER_FRAME,
+            "pc": 0x000002B6, "sp": 0x06002000, "sr": 0x0F0,
+            "workram_low_sha256": digest, "workram_high_sha256": digest,
+            "sound_ram_sha256": digest,
+            "smpc_last_command": 0, "cd_last_command": 0,
+        })
+        samples.append({
+            "index": index, "tick": index * TICKS_PER_FRAME,
+            "master_pc": 0x000002B6, "master_sp": 0x06002000,
+            "master_sr": 0x0F0, "master_vbr": 0,
+            "slave_pc": 0x000002B6, "slave_sp": 0x06002000,
+            "slave_sr": 0x0F0, "slave_vbr": 0,
+            "ipra": 0, "iprb": reference_iprb[index - 1],
+            "vcrwdt": 0, "icr": 0,
+            "workram_low_sha256": digest, "workram_high_sha256": digest,
+            "sound_ram_sha256": digest,
+            "frame_hash": "a" * 64 if index < stop_frame else "b" * 64,
+            "smpc_last_command": 0, "cd_last_command": 0,
+        })
+    probe_record = {
+        "ticks": stop_frame * TICKS_PER_FRAME,
+        "frames_observed": stop_frame,
+        "first_fault": {"kind": "data_range", "stage": "on_chip",
+                        "pc": 0x000002B6, "address": 0xFFFFFE60,
+                        "tick": stop_frame * TICKS_PER_FRAME - 1},
+        "stall": None,
+        "frame_sha256": [{"frame": index, "sha256": "a" * 64}
+                         for index in range(1, stop_frame + 1)],
+        "frames": frames,
+    }
+    return probe_record, {"samples": samples}
+
+
+def control_register_rule_scope():
+    # A reference register write after the project's stop frame must not decide.
+    probe_record, reference = _boundary_stop_records(2, [0, 0])
+    reference["samples"].append({
+        "index": 3, "tick": 3 * TICKS_PER_FRAME,
+        "master_pc": 0x000002B6, "master_sp": 0x06002000,
+        "master_sr": 0x0F0, "master_vbr": 0,
+        "slave_pc": 0x000002B6, "slave_sp": 0x06002000,
+        "slave_sr": 0x0F0, "slave_vbr": 0,
+        "ipra": 0, "iprb": 1, "vcrwdt": 0, "icr": 0,
+        "workram_low_sha256": hashlib.sha256(b"region").hexdigest(),
+        "workram_high_sha256": hashlib.sha256(b"region").hexdigest(),
+        "sound_ram_sha256": hashlib.sha256(b"region").hexdigest(),
+        "frame_hash": "a" * 64, "smpc_last_command": 0, "cd_last_command": 0,
+    })
+    result = compare_records(probe_record, reference)
+    require(result["first_divergent_frame"] == 2,
+            "self_test_register_stop_frame")
+    require(result["observable"] == "stop_register:iprb",
+            "self_test_register_after_stop")
+    require(result["verdict"] == "wrongly_implemented",
+            "self_test_register_after_stop_verdict")
+    # A write at or before the stop frame flips the verdict.
+    probe_record, reference = _boundary_stop_records(2, [1, 0])
+    result = compare_records(probe_record, reference)
+    require(result["observable"] == "register:iprb",
+            "self_test_register_before_stop")
+    require(result["verdict"] == "not_implemented",
+            "self_test_register_before_stop_verdict")
+    # The register rule is not applied at a non-stop frame.
+    probe_record, reference = _boundary_stop_records(2, [0, 0])
+    reference["samples"][0]["frame_hash"] = "b" * 64
+    reference["samples"][1]["frame_hash"] = "a" * 64
+    result = compare_records(probe_record, reference)
+    require(result["first_divergent_frame"] == 1,
+            "self_test_register_non_stop_frame")
+    require(result["observable"] == "frame_hash",
+            "self_test_register_non_stop_observable")
+    require(result["verdict"] == "unclassified",
+            "self_test_register_non_stop_verdict")
+    # A capture without the register field annotates instead of guessing.
+    probe_record, reference = _boundary_stop_records(2, [None, None])
+    result = compare_records(probe_record, reference)
+    require(result["observable"] == "register_unavailable:iprb",
+            "self_test_register_unavailable")
+    require(result["verdict"] == "unclassified",
+            "self_test_register_unavailable_verdict")
+
+
 def control_compare_stop_frame_alignment():
     # A fault on tick 0 selects frame 1; the old 0-based grid selected frame 0
     # and refused reference_frames_missing instead of comparing.
@@ -1446,6 +1558,7 @@ def self_test():
         control_verdict_wrongly_implemented,
         control_compare_grid_selection,
         control_compare_stop_frame_alignment,
+        control_register_rule_scope,
         control_compare_shape_refused,
         control_lint_report_pass,
         control_lint_report_missing_tag,
