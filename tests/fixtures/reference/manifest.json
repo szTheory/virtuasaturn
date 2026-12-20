@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "fixture_id": "virtuasaturn-reference-synthetic-v1",
+  "profile": "reference-state",
+  "header": {
+    "magic": "MDFNSVST",
+    "version": 1049601,
+    "version_hex": "0x00103201",
+    "total_length_offset_bytes": 20
+  },
+  "generator": {
+    "file": "state.py",
+    "sha256": "30188e3cba22e5bfe37f4e5ff400b72d0d1d5facb4c0523dc0466e619e1b11b4"
+  },
+  "fixture": {
+    "length_bytes": 2621862,
+    "sha256": "43f07163d24ab9eb6b586a34a406420ca501972dd6b003328f03376203508032"
+  },
+  "expected": {
+    "master": {
+      "pc": 694,
+      "pc_hex": "0x000002B6",
+      "sr": 240,
+      "sr_hex": "0x0F0",
+      "vbr": 0
+    },
+    "slave": {
+      "pc": 694,
+      "pc_hex": "0x000002B6",
+      "sr": 240,
+      "sr_hex": "0x0F0",
+      "vbr": 0
+    },
+    "sections": ["SH2-M", "SH2-S", "MAIN", "SCSP"],
+    "fields": {
+      "SH2-M": ["R", "PC", "CtrlRegs"],
+      "SH2-S": ["R", "PC", "CtrlRegs"],
+      "MAIN": ["WorkRAML", "WorkRAMH"],
+      "SCSP": ["RAM"]
+    }
+  },
+  "workram": {
+    "guest_probe": {
+      "address_0": "0x06000000",
+      "value_0": "0x11",
+      "address_1": "0x06000001",
+      "value_1": "0x22"
+    },
+    "raw_prefix_hex": "2211",
+    "raw_offset_bytes": 1048576,
+    "high_guest_prefix_hex": "11220000",
+    "guest_sha256": "5b2302fc8861317c05a302b8e6491ea4bc0a35b681482066095506b50072353f",
+    "high_guest_sha256": "98b3d6bffdb3511ac89c3cc17661d9006e4070d00905e96c9c37af342867a295"
+  },
+  "sound_ram": {
+    "bytes": 524288,
+    "words": 262144,
+    "zero_sha256": "07854d2fef297a06ba81685e660c332de36d5d18d546927d30daad6d7fda1541"
+  },
+  "frame_hash": {
+    "index": 1,
+    "tick": 320512,
+    "master_pc": 694,
+    "master_sp": 0,
+    "master_sr": 240,
+    "recipe": "sha256(u64 BE tick, u32 BE pc, u32 BE sp, u32 BE sr, guest-order WorkRAM low, guest-order WorkRAM high, guest-order sound RAM)",
+    "sha256": "05c701f930bb83640259f408f5c5eba3e9cd562a6ce0b855b528a98639391641"
+  },
+  "qualification": "Synthetic model evidence only. This fixture is not Saturn hardware, boot or timing evidence, and it makes no compatibility claim. It contains no BIOS, disc, savestate, owner path or protected bytes."
+}
