@@ -338,6 +338,9 @@ def _probe_sample_map(probe_record):
     for sample in frames:
         require(isinstance(sample, dict) and "index" in sample,
                 "verdict_probe_frames")
+        # A plain-int index keeps dict keys hashable and sortable, so a
+        # malformed capture is a typed refusal instead of a TypeError.
+        require(_is_plain_int(sample["index"]), "verdict_probe_frames")
         mapped[sample["index"]] = sample
     return mapped
 
@@ -349,6 +352,7 @@ def _reference_map(reference_capture):
     for sample in samples:
         require(isinstance(sample, dict) and "index" in sample,
                 "verdict_reference_frames")
+        require(_is_plain_int(sample["index"]), "verdict_reference_frames")
         mapped[sample["index"]] = sample
     return mapped
 
@@ -1900,6 +1904,17 @@ def control_compare_shape_refused():
                 "self_test_record_object")
 
 
+def control_record_index_refused():
+    # WR-03: a malformed index is a typed refusal, not a TypeError from an
+    # unhashable dict key or a mixed-key sort. Strings, lists, dicts and bools
+    # are all rejected on both the probe and reference side.
+    for bad in ("1", [1], {"a": 1}, True):
+        _PROBE.expect_refusal("verdict_probe_frames", _probe_sample_map,
+                              {"frames": [{"index": bad}]})
+        _PROBE.expect_refusal("verdict_reference_frames", _reference_map,
+                              {"samples": [{"index": bad}]})
+
+
 def _replay_records(project_specs, reference_specs):
     """Build a probe record and reference capture for the replay controls.
 
@@ -2281,6 +2296,7 @@ def self_test():
         control_replay_checkpoint_bound,
         control_replay_command_change,
         control_compare_shape_refused,
+        control_record_index_refused,
         control_lint_report_pass,
         control_lint_report_missing_tag,
         control_lint_report_missing_section,
