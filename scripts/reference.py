@@ -587,14 +587,16 @@ def _capture_sample(index, state_bytes, core, ctypes):
     }
 
 
-def capture_once(core_path, core_sha256, cue_path, system_dir, save_dir, frames):
+def capture_once(core_path, core_sha256, cue_path, system_dir, save_dir, frames,
+                 core_loader=None):
     """Load the pinned core once, run `frames` frames and extract a capture."""
     core_path = Path(core_path)
     digest, _ = digest_regular_file(core_path, "core_not_regular")
     require(digest == core_sha256, "core_digest_mismatch")
     ctypes, RetroGameInfo, RetroVariable = _abi()
     try:
-        core = ctypes.CDLL(str(core_path))
+        loader = ctypes.CDLL if core_loader is None else core_loader
+        core = loader(str(core_path))
         keep = _install_abi(core, Path(system_dir), Path(save_dir))
     except (OSError, AttributeError):
         refuse("core_load_failed")
@@ -620,11 +622,13 @@ def capture_once(core_path, core_sha256, cue_path, system_dir, save_dir, frames)
     core.retro_deinit.restype = None
 
     core.retro_init()
+    loaded = False
     try:
         info = RetroGameInfo(path=str(Path(cue_path).resolve()).encode("utf-8"),
                              data=None, size=0, meta=None)
         require(bool(core.retro_load_game(ctypes.byref(info))),
                 "core_load_failed")
+        loaded = True
         size = core.retro_serialize_size()
         require(32 <= size <= STATE_LIMIT, "core_serialize_size")
         buffer = ctypes.create_string_buffer(size)
@@ -648,7 +652,10 @@ def capture_once(core_path, core_sha256, cue_path, system_dir, save_dir, frames)
                 "core_sha256": core_sha256,
                 "samples": samples}
     finally:
-        core.retro_unload_game()
+        # retro_unload_game is defined only for a loaded game; a refused load
+        # must stay the typed core_load_failed rather than risk a core crash.
+        if loaded:
+            core.retro_unload_game()
         core.retro_deinit()
 
 
@@ -1142,6 +1149,68 @@ def control_two_capture_identical():
     require("timestamp" not in text, "self_test_capture_timestamp")
 
 
+class _StubCore:
+    """A synthetic libretro core for the capture-control tests.
+
+    It implements only the ABI surface `capture_once` touches, so the
+    load-refusal path runs without a private core. Every method is a plain
+    function so the harness can set `.argtypes`/`.restype` on it.
+    """
+
+    def __init__(self, load_result, serialize_size=0):
+        self.load_result = load_result
+        self.serialize_size = serialize_size
+        self.unloaded = 0
+        self.deinited = 0
+        self.retro_init = lambda: None
+        self.retro_set_environment = lambda callback: None
+        self.retro_set_video_refresh = lambda callback: None
+        self.retro_set_audio_sample = lambda callback: None
+        self.retro_set_audio_sample_batch = lambda callback: None
+        self.retro_set_input_poll = lambda callback: None
+        self.retro_set_input_state = lambda callback: None
+        self.retro_load_game = lambda info: self.load_result
+        self.retro_run = lambda: None
+        self.retro_serialize_size = lambda: self.serialize_size
+        self.retro_serialize = lambda buffer, size: True
+        self.retro_get_memory_data = lambda kind: None
+        self.retro_get_memory_size = lambda kind: 0
+        self.retro_unload_game = lambda: setattr(
+            self, "unloaded", self.unloaded + 1)
+        self.retro_deinit = lambda: setattr(
+            self, "deinited", self.deinited + 1)
+
+
+def control_capture_load_refusal():
+    """A refused load stays typed and must not unload; a loaded core still does."""
+    with tempfile.TemporaryDirectory(prefix="vs-reference-control-") as temp:
+        root = Path(temp)
+        core_path = root / "stub-core.bin"
+        core_path.write_bytes(b"synthetic core")
+        core_sha256 = hashlib.sha256(core_path.read_bytes()).hexdigest()
+        cue_path = root / "disc.cue"
+        system_dir = root / "system"
+        save_dir = root / "save"
+
+        refused = _StubCore(load_result=False)
+        _PROBE.expect_refusal(
+            "core_load_failed", capture_once, core_path, core_sha256, cue_path,
+            system_dir, save_dir, 1, lambda path: refused)
+        require(refused.unloaded == 0,
+                "self_test_capture_unload_after_refusal")
+        require(refused.deinited == 1,
+                "self_test_capture_deinit_after_refusal")
+
+        # A successful load followed by a later refusal still unloads exactly
+        # once, so the load-tracking flag does not skip a real unload.
+        broken = _StubCore(load_result=True, serialize_size=0)
+        _PROBE.expect_refusal(
+            "core_serialize_size", capture_once, core_path, core_sha256,
+            cue_path, system_dir, save_dir, 1, lambda path: broken)
+        require(broken.unloaded == 1, "self_test_capture_unload_after_load")
+        require(broken.deinited == 1, "self_test_capture_deinit_after_load")
+
+
 def control_verdict_not_implemented():
     # The reference completed an SMPC command the project never issued while
     # PC and WorkRAM match; the recorded frame hashes differ, so the command
@@ -1580,6 +1649,7 @@ def self_test():
         control_digest_mismatch,
         control_record_path_inside_repository,
         control_two_capture_identical,
+        control_capture_load_refusal,
         control_verdict_not_implemented,
         control_verdict_wrongly_implemented,
         control_compare_grid_selection,
