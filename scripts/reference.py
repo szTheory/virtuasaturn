@@ -508,6 +508,12 @@ STOP_REGISTERS = {
     0xFFFFFE60: "iprb",
     0xFFFFFE61: "iprb",
 }
+# Documented reset values from src/onchip.c:181-188 (IPRA/IPRB/VCRWDT 0x0000,
+# ICR 0x8000). A register write is detected against this reset value, not
+# against the first sampled value: a frame-1 stop cannot see a write that
+# predates its first sample otherwise (WR-03).
+REGISTER_RESET_VALUES = {"ipra": 0x0000, "iprb": 0x0000,
+                         "vcrwdt": 0x0000, "icr": 0x8000}
 
 
 def _abi():
@@ -868,16 +874,23 @@ def _stop_register(probe_record):
 def _reference_writes_register(reference_map, field, up_to):
     """Whether the reference writes `field` at or before frame `up_to`.
 
-    The scan is limited to the frames the project actually reached, so a write
-    the reference makes only after the project's stop cannot decide the verdict.
-    Returns None when the capture does not carry the field (the pinned core may
-    not serialize it), so the caller annotates instead of guessing.
+    A write is a sampled value that differs from the register's documented
+    reset value (REGISTER_RESET_VALUES), never a change from the first sampled
+    value: a frame-1 stop whose first sample is already written must still see
+    the write. The scan is limited to the frames the project actually reached,
+    so a write the reference makes only after the project's stop cannot decide
+    the verdict. Returns None for an unknown field or when the capture omits
+    the field (the pinned core may not serialize it), so the caller annotates
+    instead of guessing.
     """
+    reset = REGISTER_RESET_VALUES.get(field)
+    if reset is None:
+        return None
     values = [sample.get(field) for index, sample in sorted(reference_map.items())
               if index <= up_to and isinstance(sample, dict)]
     if not values or any(value is None for value in values):
         return None
-    return any(value != values[0] for value in values)
+    return any(value != reset for value in values)
 
 
 def _project_row(sample):
@@ -1709,6 +1722,50 @@ def control_register_rule_scope():
             "self_test_register_unavailable_verdict")
 
 
+def control_register_reset_frame_one():
+    # WR-03: a frame-1 stop whose reference IPRB is already written must read
+    # not_implemented. Comparing against the first sample would call it
+    # wrongly_implemented because there is only one sample.
+    probe_record, reference = _boundary_stop_records(1, [0x0F00])
+    result = compare_records(probe_record, reference)
+    require(result["observable"] == "register:iprb",
+            "self_test_register_reset_written")
+    require(result["verdict"] == "not_implemented",
+            "self_test_register_reset_written_verdict")
+    # A reference still at the documented reset value is the project's own
+    # missing write: wrongly_implemented at the stop register.
+    probe_record, reference = _boundary_stop_records(1, [0x0000])
+    result = compare_records(probe_record, reference)
+    require(result["observable"] == "stop_register:iprb",
+            "self_test_register_reset_unchanged")
+    require(result["verdict"] == "wrongly_implemented",
+            "self_test_register_reset_unchanged_verdict")
+    # A capture that omits the field annotates; it never guesses a write.
+    probe_record, reference = _boundary_stop_records(1, [None])
+    result = compare_records(probe_record, reference)
+    require(result["observable"] == "register_unavailable:iprb",
+            "self_test_register_reset_missing")
+    require(result["verdict"] == "unclassified",
+            "self_test_register_reset_missing_verdict")
+
+
+def control_register_reset_unknown():
+    # An unknown field has no documented reset value, so the detector refuses
+    # to decide instead of inventing one.
+    require(_reference_writes_register({1: {"index": 1}}, "unknown", 1) is None,
+            "self_test_register_unknown_field")
+    # A known field whose samples omit it is unavailable, not a write.
+    require(_reference_writes_register({1: {"index": 1}}, "iprb", 1) is None,
+            "self_test_register_missing_field")
+    # The documented reset value itself is not a write; any other value is.
+    require(_reference_writes_register({1: {"index": 1, "iprb": 0x0000}},
+                                       "iprb", 1) is False,
+            "self_test_register_reset_value")
+    require(_reference_writes_register({1: {"index": 1, "iprb": 0x0F00}},
+                                       "iprb", 1) is True,
+            "self_test_register_written_value")
+
+
 def control_compare_stop_frame_alignment():
     # A fault on tick 0 selects frame 1; the old 0-based grid selected frame 0
     # and refused reference_frames_missing instead of comparing.
@@ -2119,6 +2176,8 @@ def self_test():
         control_compare_grid_selection,
         control_compare_stop_frame_alignment,
         control_register_rule_scope,
+        control_register_reset_frame_one,
+        control_register_reset_unknown,
         control_replay_no_mismatch,
         control_replay_first_mismatch,
         control_replay_stop_phase,
