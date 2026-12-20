@@ -51,6 +51,14 @@ STATE_LIMIT = 16 * 1024 * 1024
 WORKRAM_BYTES = 1 << 20
 SOUND_RAM_BYTES = 512 * 1024
 TICKS_PER_FRAME = 320512
+# Landmark-aligned replay (Phase 75). The anchor is the first master PC in the
+# WorkRAM high bank; the Saturn mirrors the first 512 MiB every 0x20000000, so
+# 0x2600073A and 0x0600073A are the same landmark. The window is a fixed four
+# checkpoints (offset 0 is the non-deciding anchor).
+REPLAY_CHECKPOINTS = 4
+WORKRAM_HIGH_BASE = 0x06000000
+WORKRAM_HIGH_END = 0x060FFFFF
+PC_ALIAS_MASK = 0x1FFFFFFF
 STUB_DEADLINE = 120
 STUB_STATE_LIMIT = 16 * 1024 * 1024
 STUB_WORKRAM_LIMIT = 2 * WORKRAM_BYTES
@@ -343,6 +351,48 @@ def _reference_map(reference_capture):
                 "verdict_reference_frames")
         mapped[sample["index"]] = sample
     return mapped
+
+
+def in_workram(pc):
+    """True when the masked PC lies in the WorkRAM high bank.
+
+    The mask folds the Saturn's 0x20000000 alias so the project's 0x2600073A
+    and a 0x0600073A PC name the same landmark.
+    """
+    return WORKRAM_HIGH_BASE <= (pc & PC_ALIAS_MASK) <= WORKRAM_HIGH_END
+
+
+def sample_phase(sample):
+    """A boundary sample lands on a frame tick; a mid-frame stop sample does not."""
+    if sample["tick"] == sample["index"] * TICKS_PER_FRAME:
+        return "boundary"
+    return "stop"
+
+
+def _is_plain_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def landmark(samples, pc_key, side):
+    """Return the first sample whose PC is in WorkRAM, with its phase.
+
+    The index is found dynamically; a record with no in-range sample is a typed
+    refusal naming the side rather than a guessed index. Every sample is
+    type-checked before the scan so a crafted record cannot select a landmark
+    from a non-integer field.
+    """
+    samples = list(samples)
+    require(bool(samples), "landmark_sample_shape")
+    for sample in samples:
+        require(isinstance(sample, dict), "landmark_sample_shape")
+        require(_is_plain_int(sample.get("index")) and
+                _is_plain_int(sample.get("tick")) and
+                _is_plain_int(sample.get(pc_key)), "landmark_sample_shape")
+    for sample in sorted(samples, key=lambda item: item["index"]):
+        if in_workram(sample[pc_key]):
+            return {"index": sample["index"], "pc": sample[pc_key],
+                    "tick": sample["tick"], "phase": sample_phase(sample)}
+    refuse("landmark_missing:" + side)
 
 
 def _project_observables(sample):
@@ -1010,6 +1060,58 @@ def _canonical_fixture():
                          workram_low=low, workram_high=bytes(high))
 
 
+def control_landmark_extraction():
+    # A project-like frames list: BIOS frames 1-6, then a mid-frame stop at
+    # frame 7 whose PC is in WorkRAM.
+    project_frames = [
+        {"index": index, "tick": index * TICKS_PER_FRAME, "pc": 0x000002B6}
+        for index in range(1, 7)]
+    project_frames.append({"index": 7, "tick": 7 * TICKS_PER_FRAME + 123,
+                           "pc": 0x0600073A})
+    found = landmark(project_frames, "pc", "project")
+    require(found["index"] == 7, "self_test_landmark_project_index")
+    require(found["phase"] == "stop", "self_test_landmark_project_phase")
+    require(found["pc"] == 0x0600073A, "self_test_landmark_project_pc")
+    require(found["tick"] == 7 * TICKS_PER_FRAME + 123,
+            "self_test_landmark_project_tick")
+
+    # A reference-like samples list: BIOS frames 1-41, then a boundary frame 42.
+    reference_samples = [
+        {"index": index, "tick": index * TICKS_PER_FRAME,
+         "master_pc": 0x000002B6}
+        for index in range(1, 42)]
+    reference_samples.append({"index": 42, "tick": 42 * TICKS_PER_FRAME,
+                              "master_pc": 0x0600165E})
+    found = landmark(reference_samples, "master_pc", "reference")
+    require(found["index"] == 42, "self_test_landmark_reference_index")
+    require(found["phase"] == "boundary", "self_test_landmark_reference_phase")
+    require(found["pc"] == 0x0600165E, "self_test_landmark_reference_pc")
+
+
+def control_landmark_alias():
+    samples = [{"index": 3, "tick": 3 * TICKS_PER_FRAME, "pc": 0x2600073A}]
+    found = landmark(samples, "pc", "project")
+    require(found["index"] == 3, "self_test_landmark_alias_index")
+    require(found["pc"] == 0x2600073A, "self_test_landmark_alias_pc")
+    require(in_workram(0x0600073A), "self_test_landmark_workram")
+    require(in_workram(0x2600073A), "self_test_landmark_alias_workram")
+    require(not in_workram(0x000002B6), "self_test_landmark_bios")
+    # A boundary sample records its phase, not a stop.
+    require(sample_phase({"index": 3, "tick": 3 * TICKS_PER_FRAME}) ==
+            "boundary", "self_test_landmark_boundary_phase")
+
+
+def control_landmark_missing():
+    project = [{"index": index, "tick": index * TICKS_PER_FRAME,
+                "pc": 0x000002B6} for index in range(1, 5)]
+    _PROBE.expect_refusal("landmark_missing:project", landmark, project, "pc",
+                          "project")
+    reference = [{"index": index, "tick": index * TICKS_PER_FRAME,
+                  "master_pc": 0x000002B6} for index in range(1, 5)]
+    _PROBE.expect_refusal("landmark_missing:reference", landmark, reference,
+                          "master_pc", "reference")
+
+
 def control_synthetic_state_decode():
     manifest = _manifest()
     data = _canonical_fixture()
@@ -1644,6 +1746,9 @@ def self_test():
         control_synthetic_state_decode,
         control_workram_guest_order,
         control_sample_grid,
+        control_landmark_extraction,
+        control_landmark_alias,
+        control_landmark_missing,
         control_stop_tick_convention,
         control_state_bounds_refused,
         control_digest_mismatch,
