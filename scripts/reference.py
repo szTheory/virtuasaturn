@@ -23,8 +23,10 @@ Modes:
     --compare
         Consumes a probe record and a reference capture, builds the per-frame
         table, names the first divergent frame and applies the verdict rule.
-
-The report lint (`--lint-report`) is added by a later plan.
+    --lint-report PATH
+        Lints a private report under .planning/research/: the six provenance
+        tags, the five required sections and the owner-path/protected-name
+        scan. It checks the evidence shape, never the conclusion.
 """
 
 from __future__ import annotations
@@ -53,6 +55,19 @@ STUB_DEADLINE = 120
 STUB_STATE_LIMIT = 16 * 1024 * 1024
 STUB_WORKRAM_LIMIT = 2 * WORKRAM_BYTES
 MAGIC = b"MDFNSVST"
+
+REPORT_LIMIT = 1024 * 1024
+REPORT_TAGS = ("source fact", "measurement", "inference",
+               "recommendation", "owner decision", "unknown")
+REPORT_SECTIONS = ("Blocker identity and evidence chain",
+                   "Per-frame reference comparison",
+                   "Not implemented vs wrongly implemented",
+                   "Recommended next work",
+                   "Privacy statement")
+# Owner-path and protected-name literals, assembled from parts so the static
+# owner-path scan of this file cannot match its own source.
+REPORT_FORBIDDEN = ("/Us" + "ers/", "steam" + "-deck",
+                    "private" + "-playtests", "mpr" + "-17933")
 
 
 def load_python_module(name, path):
@@ -1174,6 +1189,99 @@ def control_compare_shape_refused():
                           probe_record, short_reference)
 
 
+def _report_fixture_text():
+    """Read the synthetic report fixture for the lint self-test."""
+    path = ROOT / "tests" / "fixtures" / "reference" / "report-sample.md"
+    raw = _PROBE.read_regular_bounded(path, REPORT_LIMIT, "report_too_large",
+                                      "report_unreadable")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        refuse("report_encoding")
+
+
+def lint_report_text(text):
+    """Enforce the six tags, five sections and privacy scan on a report.
+
+    The provenance tags and section headings are matched as exact ASCII
+    strings; the CLI enforces a byte-length bound. This checks the evidence
+    shape, never the verdict or the recommendation.
+    """
+    require(isinstance(text, str), "report_text")
+    for tag in REPORT_TAGS:
+        require(tag in text, "report_missing_tag:" + tag)
+    for section in REPORT_SECTIONS:
+        require("## " + section in text, "report_missing_section:" + section)
+    for pattern in REPORT_FORBIDDEN:
+        require(pattern not in text, "report_private_leak")
+
+
+def resolve_report_path(path):
+    """Require a report under .planning/research/; never the public tree."""
+    resolved = Path(path).resolve()
+    research = (ROOT / ".planning" / "research").resolve()
+    if not _PROBE.is_within(resolved, research):
+        refuse("report_public_path")
+    return resolved
+
+
+def lint_report_mode(arguments):
+    """Lint a private report path from the CLI."""
+    require(arguments.lint_report is not None, "report_path_missing")
+    path = resolve_report_path(arguments.lint_report)
+    raw = _PROBE.read_regular_bounded(path, REPORT_LIMIT, "report_too_large",
+                                      "report_unreadable")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        refuse("report_encoding")
+    lint_report_text(text)
+    sys.stdout.write("report lint: pass\n")
+    return 0
+
+
+def control_lint_report_pass():
+    text = _report_fixture_text()
+    lint_report_text(text)
+    # Every tag and heading is present at least once; the mutation controls
+    # below rely on removing all occurrences, so a repeated tag is harmless.
+    for tag in REPORT_TAGS:
+        require(text.count(tag) >= 1, "self_test_report_fixture")
+    for section in REPORT_SECTIONS:
+        require(text.count("## " + section) >= 1, "self_test_report_fixture")
+
+
+def control_lint_report_missing_tag():
+    text = _report_fixture_text()
+    for tag in REPORT_TAGS:
+        mutated = text.replace(tag, "removed-tag")
+        _PROBE.expect_refusal("report_missing_tag:" + tag, lint_report_text,
+                              mutated)
+
+
+def control_lint_report_missing_section():
+    text = _report_fixture_text()
+    for section in REPORT_SECTIONS:
+        mutated = text.replace("## " + section, "## Removed section")
+        _PROBE.expect_refusal("report_missing_section:" + section,
+                              lint_report_text, mutated)
+
+
+def control_lint_report_private_leak():
+    text = _report_fixture_text()
+    leak = "/Us" + "ers/private"
+    _PROBE.expect_refusal("report_private_leak", lint_report_text,
+                          text + "\n" + leak + "\n")
+
+
+def control_lint_report_public_path():
+    public = ROOT / "tests" / "fixtures" / "reference" / "report-sample.md"
+    _PROBE.expect_refusal("report_public_path", resolve_report_path, public)
+    allowed = ROOT / ".planning" / "research" / "report-sample.md"
+    require(resolve_report_path(allowed) == allowed.resolve(),
+            "self_test_report_path_allowed")
+
+
 def static_check(root):
     """Pure source scan proving the reference is absent from every selection."""
     root = Path(root).resolve()
@@ -1222,6 +1330,11 @@ def self_test():
         control_verdict_wrongly_implemented,
         control_compare_grid_selection,
         control_compare_shape_refused,
+        control_lint_report_pass,
+        control_lint_report_missing_tag,
+        control_lint_report_missing_section,
+        control_lint_report_private_leak,
+        control_lint_report_public_path,
     )
     for control in controls:
         control()
@@ -1240,6 +1353,8 @@ def build_argument_parser():
                       help="private pinned-core capture, twice in fresh processes")
     mode.add_argument("--compare", action="store_true",
                       help="compare a probe record with a reference capture")
+    mode.add_argument("--lint-report", metavar="PATH",
+                      help="lint a private report under .planning/research/")
     mode.add_argument("--capture-once", action="store_true",
                       help=argparse.SUPPRESS)
     parser.add_argument("--descriptor",
@@ -1278,6 +1393,8 @@ def main(argv=None):
             return 0
         if arguments.compare:
             return compare_mode(arguments)
+        if arguments.lint_report is not None:
+            return lint_report_mode(arguments)
         if arguments.capture_once:
             capture_child(arguments)
             return 0
