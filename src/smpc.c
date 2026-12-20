@@ -117,22 +117,22 @@ static void smpc_build_intback(vs_smpc *s)
         /* Status acquisition on: reset status, fixed timestamp, cartridge code,
          * area, device status and SMEM. */
         s->oreg[0] = s->reset_enable != 0U ? UINT8_C(0x00) : VS_SMPC_STATUS_RESET_DISABLED;
-        s->oreg[1] = UINT8_C(0x19); /* 1995 */
-        s->oreg[2] = UINT8_C(0x95);
-        s->oreg[3] = UINT8_C(0x01); /* month */
-        s->oreg[4] = UINT8_C(0x01); /* day of month */
-        s->oreg[5] = UINT8_C(0x00); /* hours */
-        s->oreg[6] = UINT8_C(0x00); /* minutes */
-        s->oreg[7] = UINT8_C(0x00); /* seconds */
-        s->oreg[8] = UINT8_C(0x00); /* cartridge code */
+        s->oreg[1] = VS_SMPC_TIMESTAMP_YEAR_HIGH;
+        s->oreg[2] = VS_SMPC_TIMESTAMP_YEAR_LOW;
+        s->oreg[3] = VS_SMPC_TIMESTAMP_MONTH;
+        s->oreg[4] = VS_SMPC_TIMESTAMP_DAY;
+        s->oreg[5] = VS_SMPC_TIMESTAMP_HOURS;
+        s->oreg[6] = VS_SMPC_TIMESTAMP_MINUTES;
+        s->oreg[7] = VS_SMPC_TIMESTAMP_SECONDS;
+        s->oreg[8] = VS_SMPC_CARTRIDGE_CODE;
         s->oreg[9] = VS_SMPC_AREA_EUROPE;
         s->oreg[10] =
             (uint8_t)(VS_SMPC_STATUS_SNDRES | (s->sndres != 0U ? UINT8_C(1) : UINT8_C(0)));
         s->oreg[11] = s->cdres != 0U ? VS_SMPC_STATUS_CDRES : UINT8_C(0x00);
-        s->oreg[12] = UINT8_C(0x00);
-        s->oreg[13] = UINT8_C(0x00);
-        s->oreg[14] = UINT8_C(0x00);
-        s->oreg[15] = UINT8_C(0x00);
+        s->oreg[12] = VS_SMPC_SMEM_ZERO;
+        s->oreg[13] = VS_SMPC_SMEM_ZERO;
+        s->oreg[14] = VS_SMPC_SMEM_ZERO;
+        s->oreg[15] = VS_SMPC_SMEM_ZERO;
     } else {
         /* Status acquisition off: the documented all-zero status result. */
         for (index = 0U; index < 16U; ++index) s->oreg[index] = UINT8_C(0x00);
