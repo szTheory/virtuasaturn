@@ -379,7 +379,13 @@ def collect_records(probe_path, descriptor_path, timeout, discovery=False):
             require(not result["stdout_truncated"] and
                     not result["stderr_truncated"], "probe_output_limit")
             require(result["reaped"], "probe_not_reaped")
-            require(result["return_code"] == 0, "probe_failed")
+            if result["return_code"] != 0:
+                # The probe refuses a discovery record that cannot fit its
+                # shared 1 MiB cap with a stable token; surface it as the same
+                # typed refusal the driver uses for an oversized record.
+                if b"record_capacity" in result["stderr"]:
+                    refuse("record_limit")
+                refuse("probe_failed")
             try:
                 records.append(bounded_read(record_file, RECORD_LIMIT))
             except ValueError:
@@ -959,6 +965,21 @@ def control_discovery(probe_path):
             "self_test_normal_keys")
 
 
+def control_discovery_capacity(probe_path):
+    # A 4096-frame discovery record cannot fit the shared 1 MiB cap. The probe
+    # refuses with record_capacity before advancing and the driver maps it to
+    # the typed record_limit refusal; the normal record path is untouched.
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        bios_path, _, cue_path, descriptor_path = write_fixture(
+            temp, max_frames=4096)
+        saved = use_environment(bios_path, cue_path)
+        try:
+            expect_refusal("record_limit", run_probe, probe_path,
+                           descriptor_path, emit_summary=False, discovery=True)
+        finally:
+            restore_environment(saved)
+
+
 def control_record_path_refusal():
     # The refusal runs before the descriptor is read or any probe launch; the
     # sentinel probe proves nothing ran.
@@ -1065,6 +1086,7 @@ def self_test(probe_path):
         control_record_path_refusal,
         lambda: control_two_run_identical(probe_path),
         lambda: control_discovery(probe_path),
+        lambda: control_discovery_capacity(probe_path),
         lambda: control_probe_self_tests(probe_path),
         control_static_check,
     )

@@ -60,8 +60,16 @@ typedef ssize_t vs_input_read_result;
 #define PROBE_SCHEMA_VERSION 1
 #define PROBE_DIGEST_CHARS 64U
 /* One record entry per frame plus the fixed fields; 4096 entries stay well
- * under the driver's 1 MiB read cap. */
+ * under the driver's 1 MiB read cap. Discovery adds a per-frame sample on top,
+ * so --trace-on-chip checks its two per-frame arrays against this same cap
+ * before it runs, and emit_record refuses with a typed error rather than write
+ * a truncated record when the discovery lists push a smaller run over. */
 #define PROBE_RECORD_CAPACITY ((size_t)1048576)
+
+/* Conservative upper bounds for the two per-frame entries: the largest decimal
+ * and digest widths plus the array separator. The emitted entry is smaller. */
+#define PROBE_FRAME_HASH_ENTRY_MAX_BYTES ((size_t)96)
+#define PROBE_FRAME_SAMPLE_MAX_BYTES ((size_t)400)
 
 /* Frame hash input: 8-byte big-endian tick, 4-byte pc, 4-byte sp, 4-byte sr,
  * then the full WorkRAM low, WorkRAM high and sound RAM buffers. */
@@ -3050,6 +3058,7 @@ static int emit_record(const char *path, const probe_record *record)
     if (ok) ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "}\n");
     if (!ok) {
         free(buffer);
+        (void)fprintf(stderr, "virtuasaturn-probe: refused: record_capacity\n");
         return 0;
     }
 
@@ -3134,6 +3143,19 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
     int result = 0;
 
     disc.descriptor = -1;
+
+    /* A discovery record adds a frame sample and a hash entry per frame. When
+     * those two arrays alone cannot fit the shared 1 MiB cap, refuse before
+     * running instead of collecting and failing at emit time. The driver maps
+     * the stable record_capacity token to its typed record_limit refusal. */
+    if (discovery &&
+        (size_t)max_frames *
+                (PROBE_FRAME_HASH_ENTRY_MAX_BYTES +
+                 PROBE_FRAME_SAMPLE_MAX_BYTES) >
+            PROBE_RECORD_CAPACITY) {
+        (void)fprintf(stderr, "virtuasaturn-probe: refused: record_capacity\n");
+        goto done;
+    }
 
     bios = malloc(VS_RETAIL_BIOS_CAPACITY);
     if (bios == NULL) {
