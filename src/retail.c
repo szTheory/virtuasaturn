@@ -473,6 +473,8 @@ static int stage_self_test(void)
          UINT64_C(1), 1, VS_RETAIL_STAGE_ON_CHIP},
         {"on_chip_sdram_mode", UINT32_C(0xFFFF8888), 1U, VS_GUEST_FAULT_DATA_RANGE,
          UINT64_C(1), 1, VS_RETAIL_STAGE_ON_CHIP},
+        {"icr_byte", UINT32_C(0xFFFFFEE0), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
+         VS_RETAIL_STAGE_ON_CHIP},
         {"scu", UINT32_C(0x25FE00C4), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
          VS_RETAIL_STAGE_SCU},
         {"smpc", UINT32_C(0x20100000), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
@@ -3677,6 +3679,49 @@ static int onchip_self_test(void)
                                        &read_value, UINT32_C(0x100), UINT64_C(6)) &&
             read_value == UINT32_C(0))
             checks[check_count++] = "discovery_modelled_read";
+        else
+            passed = 0;
+    }
+
+    /* The ICR byte offsets are modelled, so discovery records and answers them
+     * instead of stubbing; a longword access stays a typed refusal and is still
+     * recorded. */
+    {
+        vs_retail_discovery_entry icr_entries[VS_RETAIL_DISCOVERY_MAX];
+        size_t icr_count = 0U;
+        uint32_t read_value = 0;
+        int discovery_ok;
+        int reset_ok = vs_retail_reset(instance) == VS_OK;
+
+        vs_retail_discovery_enable(instance);
+
+        discovery_ok = reset_ok &&
+            vs_core_write(instance, UINT32_C(0xFFFFFEE0), 1U, UINT32_C(0x01)) &&
+            vs_core_read(instance, UINT32_C(0xFFFFFEE1), 1U, &read_value) &&
+            read_value == UINT32_C(0x00) &&
+            vs_retail_discovery_get(instance, icr_entries, VS_RETAIL_DISCOVERY_MAX,
+                                    &icr_count) &&
+            icr_count == 2U &&
+            icr_entries[0].address == UINT32_C(0xFFFFFEE0) &&
+            icr_entries[0].width == 1U && icr_entries[0].write == 1U &&
+            icr_entries[1].address == UINT32_C(0xFFFFFEE1) &&
+            icr_entries[1].width == 1U && icr_entries[1].write == 0U;
+        if (discovery_ok)
+            checks[check_count++] = "discovery_icr_byte_modelled";
+        else
+            passed = 0;
+
+        read_value = PROBE_ONCHIP_SENTINEL;
+        discovery_ok =
+            !vs_core_read(instance, UINT32_C(0xFFFFFEE0), 4U, &read_value) &&
+            read_value == PROBE_ONCHIP_SENTINEL &&
+            vs_retail_discovery_get(instance, icr_entries, VS_RETAIL_DISCOVERY_MAX,
+                                    &icr_count) &&
+            icr_count == 3U &&
+            icr_entries[2].address == UINT32_C(0xFFFFFEE0) &&
+            icr_entries[2].width == 4U && icr_entries[2].write == 0U;
+        if (discovery_ok)
+            checks[check_count++] = "discovery_icr_long_refused";
         else
             passed = 0;
     }
