@@ -1,7 +1,7 @@
 #include "onchip.h"
 
-/* Clear one discovery list. The three access lists (on-chip, SCU, VDP2) share
- * the entry shape and bound; each keeps its own count and array. */
+/* Clear one discovery list. The four access lists (on-chip, SCU, VDP2, SMPC)
+ * share the entry shape and bound; each keeps its own count and array. */
 static void discovery_clear(vs_onchip_discovery_entry *entries, uint32_t *count)
 {
     uint32_t index;

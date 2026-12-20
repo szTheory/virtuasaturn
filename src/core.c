@@ -1838,9 +1838,10 @@ void vs_retail_discovery_enable(vs_instance *instance)
     vs_onchip_discovery_enable(&instance->onchip);
 }
 
-/* Shared getter: retail-only, no partial copy. The three lists share the entry
- * type (retail.h derives it from onchip.h), so a whole-struct copy cannot
- * silently drop a future field. */
+/* Shared getter: retail-only, no partial copy. The four access lists share the
+ * entry type (retail.h derives it from onchip.h), so a whole-struct copy cannot
+ * silently drop a future field. The SMPC command log is a fifth, separately
+ * typed list with its own getter. */
 static int retail_discovery_copy(const vs_instance *instance,
                                  const vs_onchip_discovery_entry *entries,
                                  uint32_t count,
