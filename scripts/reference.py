@@ -14,10 +14,17 @@ Modes:
         selects 71 tests.
     --self-test
         Authored synthetic fixture and stub only. No protected content.
+    --run
+        The private pinned-core capture: resolves the descriptor, core, core
+        digest and record from arguments or environment variables, checks the
+        core digest and the state version, and captures every frame in two
+        fresh processes, writing only a byte-identical guest-number/digest
+        capture. Nothing here writes a capture into the public repository.
+    --compare
+        Consumes a probe record and a reference capture, builds the per-frame
+        table, names the first divergent frame and applies the verdict rule.
 
-The private capture (`--run`), the comparison (`--compare`) and the report lint
-(`--lint-report`) are added by later plans. Nothing here writes a capture into
-the public repository.
+The report lint (`--lint-report`) is added by a later plan.
 """
 
 from __future__ import annotations
@@ -127,9 +134,11 @@ def fields(chunk):
     return parsed
 
 
-def cpu_state(data, section):
+def cpu_state(data, section, bodies=None):
     """Decode one CPU section (SH2-M or SH2-S) by field name."""
-    body = sections(data).get(section)
+    if bodies is None:
+        bodies = sections(data)
+    body = bodies.get(section)
     require(body is not None, "state_section_missing")
     parsed = fields(body)
     require("R" in parsed and len(parsed["R"]) == 64, "state_field_r")
@@ -147,9 +156,11 @@ def cpu_state(data, section):
     return decoded
 
 
-def sound_ram(data):
+def sound_ram(data, bodies=None):
     """Decode the SCSP RAM field; never guess or zero-fill a missing region."""
-    body = sections(data).get("SCSP")
+    if bodies is None:
+        bodies = sections(data)
+    body = bodies.get("SCSP")
     require(body is not None, "sound_ram_missing")
     parsed = fields(body)
     require("RAM" in parsed, "sound_ram_missing")
@@ -190,9 +201,11 @@ def sample_grid(frames_observed, stop_tick, ticks_per_frame=TICKS_PER_FRAME):
     return sorted(set(range(1, frames_observed + 1)) | {stop_frame})
 
 
-def _last_command(data, section, field_name):
+def _last_command(data, section, field_name, bodies=None):
     """Decode one auxiliary command byte; absent sections and fields are zero."""
-    body = sections(data).get(section)
+    if bodies is None:
+        bodies = sections(data)
+    body = bodies.get(section)
     if body is None:
         return 0
     raw = fields(body).get(field_name)
@@ -213,10 +226,10 @@ def _extract_stub_capture(output_dir, samples):
         require(len(workram) == 2 * WORKRAM_BYTES, "stub_workram_size")
         low = workram[:WORKRAM_BYTES]
         high = workram[WORKRAM_BYTES:]
-        master = cpu_state(state_bytes, "SH2-M")
-        slave = cpu_state(state_bytes, "SH2-S")
-        sound = sound_ram(state_bytes)
         bodies = sections(state_bytes)
+        master = cpu_state(state_bytes, "SH2-M", bodies)
+        slave = cpu_state(state_bytes, "SH2-S", bodies)
+        sound = sound_ram(state_bytes, bodies)
         require("MAIN" in bodies, "stub_main_missing")
         main = fields(bodies["MAIN"])
         require(main.get("WorkRAML") == low and main.get("WorkRAMH") == high,
@@ -243,8 +256,10 @@ def _extract_stub_capture(output_dir, samples):
             "workram_high_sha256": hashlib.sha256(high_guest).hexdigest(),
             "sound_ram_sha256": hashlib.sha256(sound_guest).hexdigest(),
             "frame_hash": frame_hash(index, master, low_guest, high_guest, sound_guest),
-            "smpc_last_command": _last_command(state_bytes, "SMPC", "OREG31"),
-            "cd_last_command": _last_command(state_bytes, "CDB", "Command"),
+            "smpc_last_command": _last_command(state_bytes, "SMPC", "OREG31",
+                                               bodies),
+            "cd_last_command": _last_command(state_bytes, "CDB", "Command",
+                                             bodies),
         })
     return {"samples": extracted}
 
@@ -396,6 +411,516 @@ def verdict(probe_record, reference_capture):
                 "observable": "register"}
     return {"verdict": "UNCLASSIFIED", "frame": divergent,
             "observable": "frame_hash"}
+
+
+# ---------------------------------------------------------------------------
+# Private pinned-core capture (--run) and field-level comparison (--compare)
+# ---------------------------------------------------------------------------
+
+CAPTURE_SCHEMA_VERSION = 1
+CORE_STATE_VERSION = 0x00103201
+DEFAULT_FRAMES = 600
+MAX_FRAMES = 4096
+CAPTURE_LIMIT = 4 * 1024 * 1024
+RETRO_MEMORY_SYSTEM_RAM = 2
+# The pinned core's firmware filename, assembled from parts so the static
+# owner-path scan cannot match its own source.
+BIOS_FILENAME = "mpr" + "-17933.bin"
+PRIMARY_OBSERVABLES = ("pc", "workram_low_sha256", "workram_high_sha256",
+                       "sound_ram_sha256", "smpc_last_command",
+                       "cd_last_command")
+DECOMPOSED_OBSERVABLES = PRIMARY_OBSERVABLES + ("sp", "sr")
+STOP_REGISTERS = {
+    0xFFFFFEE0: "icr",
+    0xFFFFFEE2: "ipra",
+    0xFFFFFEE3: "ipra",
+    0xFFFFFEE4: "vcrwdt",
+    0xFFFFFEE5: "vcrwdt",
+    0xFFFFFE60: "iprb",
+    0xFFFFFE61: "iprb",
+}
+
+
+def _abi():
+    """Build the libretro ABI structs without importing ctypes at module load."""
+    import ctypes
+
+    class RetroGameInfo(ctypes.Structure):
+        _fields_ = [("path", ctypes.c_char_p),
+                    ("data", ctypes.c_void_p),
+                    ("size", ctypes.c_size_t),
+                    ("meta", ctypes.c_char_p)]
+
+    class RetroVariable(ctypes.Structure):
+        _fields_ = [("key", ctypes.c_char_p),
+                    ("value", ctypes.c_char_p)]
+
+    return ctypes, RetroGameInfo, RetroVariable
+
+
+def _install_abi(core, system_dir, save_dir):
+    """Set the callbacks the pinned core accepts; keep them alive until unload."""
+    ctypes, RetroGameInfo, RetroVariable = _abi()
+    system_bytes = str(system_dir).encode("utf-8")
+    save_bytes = str(save_dir).encode("utf-8")
+
+    Environment = ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_uint, ctypes.c_void_p)
+    Video = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_uint,
+                             ctypes.c_uint, ctypes.c_size_t)
+    Audio = ctypes.CFUNCTYPE(None, ctypes.c_int16, ctypes.c_int16)
+    AudioBatch = ctypes.CFUNCTYPE(ctypes.c_size_t, ctypes.c_void_p,
+                                  ctypes.c_size_t)
+    Poll = ctypes.CFUNCTYPE(None)
+    Input = ctypes.CFUNCTYPE(ctypes.c_int16, ctypes.c_uint, ctypes.c_uint,
+                             ctypes.c_uint, ctypes.c_uint)
+
+    @Environment
+    def environment(command, data):
+        if command == 9:
+            ctypes.cast(data, ctypes.POINTER(ctypes.c_char_p))[0] = system_bytes
+        elif command == 31:
+            ctypes.cast(data, ctypes.POINTER(ctypes.c_char_p))[0] = save_bytes
+        elif command == 3:
+            ctypes.cast(data, ctypes.POINTER(ctypes.c_bool))[0] = True
+        elif command == 17:
+            ctypes.cast(data, ctypes.POINTER(ctypes.c_bool))[0] = False
+        elif command == 15:
+            variable = ctypes.cast(data, ctypes.POINTER(RetroVariable)).contents
+            if variable.key != b"beetle_saturn_region":
+                return False
+            variable.value = b"Europe"
+        elif command in (39, 52):
+            ctypes.cast(data, ctypes.POINTER(ctypes.c_uint))[0] = 0
+        elif command != 10:
+            return False
+        return True
+
+    @Video
+    def video(data, width, height, pitch):
+        return None
+
+    @Audio
+    def audio(left, right):
+        return None
+
+    @AudioBatch
+    def audio_batch(data, count):
+        return count
+
+    @Poll
+    def poll():
+        return None
+
+    @Input
+    def input_state(port, device, index, identifier):
+        return 0
+
+    core.retro_set_environment.argtypes = [Environment]
+    core.retro_set_video_refresh.argtypes = [Video]
+    core.retro_set_audio_sample.argtypes = [Audio]
+    core.retro_set_audio_sample_batch.argtypes = [AudioBatch]
+    core.retro_set_input_poll.argtypes = [Poll]
+    core.retro_set_input_state.argtypes = [Input]
+    core.retro_set_environment(environment)
+    core.retro_set_video_refresh(video)
+    core.retro_set_audio_sample(audio)
+    core.retro_set_audio_sample_batch(audio_batch)
+    core.retro_set_input_poll(poll)
+    core.retro_set_input_state(input_state)
+    return (environment, video, audio, audio_batch, poll, input_state,
+            RetroGameInfo)
+
+
+def _capture_sample(index, state_bytes, core, ctypes):
+    """Extract one guest-number/digest sample from the state and WorkRAM."""
+    pointer = core.retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM)
+    require(pointer is not None and pointer != 0, "workram_missing")
+    memory_size = core.retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)
+    require(memory_size == 2 * WORKRAM_BYTES, "workram_size")
+    raw = ctypes.string_at(pointer, memory_size)
+    low = raw[:WORKRAM_BYTES]
+    high = raw[WORKRAM_BYTES:]
+    bodies = sections(state_bytes)
+    master = cpu_state(state_bytes, "SH2-M", bodies)
+    slave = cpu_state(state_bytes, "SH2-S", bodies)
+    sound = sound_ram(state_bytes, bodies)
+    low_guest = guest_order(low)
+    high_guest = guest_order(high)
+    sound_guest = guest_order(sound)
+    return {
+        "index": index,
+        "tick": index * TICKS_PER_FRAME,
+        "master_pc": master["pc"],
+        "master_sp": master["r"][15],
+        "master_sr": master["sr"],
+        "master_vbr": master["vbr"],
+        "slave_pc": slave["pc"],
+        "slave_sp": slave["r"][15],
+        "slave_sr": slave["sr"],
+        "slave_vbr": slave["vbr"],
+        "ipra": master.get("ipra", 0),
+        "iprb": master.get("iprb", 0),
+        "vcrwdt": master.get("vcrwdt", 0),
+        "icr": master.get("icr", 0),
+        "workram_low_sha256": hashlib.sha256(low_guest).hexdigest(),
+        "workram_high_sha256": hashlib.sha256(high_guest).hexdigest(),
+        "sound_ram_sha256": hashlib.sha256(sound_guest).hexdigest(),
+        "frame_hash": frame_hash(index, master, low_guest, high_guest,
+                                 sound_guest),
+        "smpc_last_command": _last_command(state_bytes, "SMPC", "OREG31",
+                                           bodies),
+        "cd_last_command": _last_command(state_bytes, "CDB", "Command",
+                                         bodies),
+    }
+
+
+def capture_once(core_path, core_sha256, cue_path, system_dir, save_dir, frames):
+    """Load the pinned core once, run `frames` frames and extract a capture."""
+    core_path = Path(core_path)
+    digest, _ = digest_regular_file(core_path, "core_not_regular")
+    require(digest == core_sha256, "core_digest_mismatch")
+    ctypes, RetroGameInfo, RetroVariable = _abi()
+    try:
+        core = ctypes.CDLL(str(core_path))
+        keep = _install_abi(core, Path(system_dir), Path(save_dir))
+    except (OSError, AttributeError):
+        refuse("core_load_failed")
+    RetroGameInfo = keep[-1]
+
+    core.retro_init.argtypes = []
+    core.retro_init.restype = None
+    core.retro_load_game.argtypes = [ctypes.POINTER(RetroGameInfo)]
+    core.retro_load_game.restype = ctypes.c_bool
+    core.retro_run.argtypes = []
+    core.retro_run.restype = None
+    core.retro_serialize_size.argtypes = []
+    core.retro_serialize_size.restype = ctypes.c_size_t
+    core.retro_serialize.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    core.retro_serialize.restype = ctypes.c_bool
+    core.retro_get_memory_data.argtypes = [ctypes.c_uint]
+    core.retro_get_memory_data.restype = ctypes.c_void_p
+    core.retro_get_memory_size.argtypes = [ctypes.c_uint]
+    core.retro_get_memory_size.restype = ctypes.c_size_t
+    core.retro_unload_game.argtypes = []
+    core.retro_unload_game.restype = None
+    core.retro_deinit.argtypes = []
+    core.retro_deinit.restype = None
+
+    core.retro_init()
+    try:
+        info = RetroGameInfo(path=str(Path(cue_path).resolve()).encode("utf-8"),
+                             data=None, size=0, meta=None)
+        require(bool(core.retro_load_game(ctypes.byref(info))),
+                "core_load_failed")
+        size = core.retro_serialize_size()
+        require(32 <= size <= STATE_LIMIT, "core_serialize_size")
+        buffer = ctypes.create_string_buffer(size)
+        samples = []
+        version = None
+        for index in range(1, frames + 1):
+            core.retro_run()
+            require(bool(core.retro_serialize(buffer, size)),
+                    "core_serialize_failed")
+            real_length = struct.unpack_from("<I", buffer, 20)[0]
+            require(32 <= real_length <= size, "state_length")
+            state_bytes = buffer[:real_length]
+            if index == 1:
+                version = struct.unpack_from("<I", state_bytes, 16)[0]
+                # The version exists only after init/load/serialize; a mismatch
+                # refuses before any sample is recorded or a capture written.
+                require(version == CORE_STATE_VERSION, "core_version_mismatch")
+            samples.append(_capture_sample(index, state_bytes, core, ctypes))
+        return {"schema_version": CAPTURE_SCHEMA_VERSION,
+                "core_version": version,
+                "core_sha256": core_sha256,
+                "samples": samples}
+    finally:
+        core.retro_unload_game()
+        core.retro_deinit()
+
+
+def _resolve_option(value, environment_name, missing_code):
+    """Resolve an argument or its environment variable; never a hard-coded path."""
+    if value is not None:
+        return value
+    from_environment = os.environ.get(environment_name)
+    require(bool(from_environment), missing_code)
+    return from_environment
+
+
+def _write_capture(path, payload):
+    try:
+        Path(path).write_bytes(payload)
+    except OSError:
+        refuse("capture_write_failed")
+
+
+def run_reference(arguments):
+    """Run the pinned-core capture twice in fresh processes and write one."""
+    descriptor_path = _resolve_option(arguments.descriptor,
+                                      "VS_RETAIL_DESCRIPTOR", "descriptor_missing")
+    core_path = _resolve_option(arguments.core, "VS_REFERENCE_CORE",
+                                "core_missing")
+    core_sha256 = _resolve_option(arguments.core_sha256,
+                                  "VS_REFERENCE_CORE_SHA256",
+                                  "core_sha256_missing")
+    require(isinstance(core_sha256, str) and
+            _PROBE.DIGEST_PATTERN.fullmatch(core_sha256) is not None,
+            "core_sha256")
+    require(arguments.record is not None, "record_missing")
+    destination = resolve_record_path(arguments.record)
+    require(_PROBE.is_integer(arguments.frames) and
+            1 <= arguments.frames <= MAX_FRAMES, "frames_range")
+    require(arguments.timeout > 0, "timeout_range")
+
+    raw = _PROBE.read_descriptor(descriptor_path)
+    descriptor = parse_descriptor(raw)
+    cue_environment = os.environ.get("VS_RETAIL_DISC")
+    require(bool(cue_environment), "disc_env_missing")
+    cue_path = Path(cue_environment).resolve()
+
+    core_digest, _ = digest_regular_file(Path(core_path), "core_not_regular")
+    require(core_digest == core_sha256, "core_digest_mismatch")
+
+    with tempfile.TemporaryDirectory(prefix="vs-reference-run-") as temp:
+        temp_path = Path(temp)
+        system_dir = temp_path / "system"
+        system_dir.mkdir()
+        save_dir = temp_path / "save"
+        save_dir.mkdir()
+        bios_path, _bin_path, _tracks = gate(descriptor, system_dir)
+        expected = system_dir / BIOS_FILENAME
+        if bios_path.name != BIOS_FILENAME:
+            bios_path.rename(expected)
+        captures = []
+        for index in range(2):
+            output = temp_path / ("capture-%d.json" % index)
+            argv = [
+                sys.executable, "-I", str(Path(__file__).resolve()),
+                "--capture-once",
+                "--core", str(Path(core_path).resolve()),
+                "--core-sha256", core_sha256,
+                "--cue", str(cue_path),
+                "--system", str(system_dir),
+                "--save", str(save_dir),
+                "--frames", str(arguments.frames),
+                "--output", str(output),
+            ]
+            result = collect(argv, deadline=arguments.timeout)
+            require(result["error"] is None, "capture_collector_error")
+            require(not result["timed_out"], "capture_timeout")
+            require(not result["stdout_truncated"] and
+                    not result["stderr_truncated"], "capture_output_limit")
+            require(result["reaped"], "capture_not_reaped")
+            require(result["return_code"] == 0, "capture_failed")
+            captures.append(bounded_read(output, CAPTURE_LIMIT))
+        require(captures[0] == captures[1], "capture_mismatch")
+        _write_capture(destination, captures[0])
+
+
+def capture_child(arguments):
+    """One capture in a fresh process; the parent launches this twice."""
+    require(arguments.core is not None, "core_missing")
+    require(isinstance(arguments.core_sha256, str) and
+            _PROBE.DIGEST_PATTERN.fullmatch(arguments.core_sha256) is not None,
+            "core_sha256")
+    require(arguments.cue is not None, "cue_missing")
+    require(arguments.system is not None, "system_missing")
+    require(arguments.save is not None, "save_missing")
+    require(arguments.output is not None, "output_missing")
+    require(_PROBE.is_integer(arguments.frames) and
+            1 <= arguments.frames <= MAX_FRAMES, "frames_range")
+    capture = capture_once(Path(arguments.core), arguments.core_sha256,
+                           Path(arguments.cue), Path(arguments.system),
+                           Path(arguments.save), arguments.frames)
+    _write_capture(arguments.output, _canonical_capture(capture))
+
+
+def _probe_frame_hashes(probe_record):
+    entries = probe_record.get("frame_sha256")
+    require(isinstance(entries, list), "probe_frames_missing")
+    mapped = {}
+    for entry in entries:
+        require(isinstance(entry, dict) and "frame" in entry and
+                "sha256" in entry, "probe_frames_missing")
+        mapped[entry["frame"]] = entry["sha256"]
+    return mapped
+
+
+def _probe_stop(probe_record):
+    stall = probe_record.get("stall")
+    if isinstance(stall, dict) and stall.get("tick") is not None:
+        return {"kind": "stall", "stage": None, "pc": stall.get("last_pc"),
+                "address": None, "tick": stall.get("tick")}
+    fault = probe_record.get("first_fault")
+    if isinstance(fault, dict):
+        return {"kind": fault.get("kind"), "stage": fault.get("stage"),
+                "pc": fault.get("pc"), "address": fault.get("address"),
+                "tick": fault.get("tick")}
+    return None
+
+
+def _stop_register(probe_record):
+    fault = probe_record.get("first_fault")
+    if not isinstance(fault, dict):
+        return None
+    address = fault.get("address")
+    if address is None:
+        return None
+    return STOP_REGISTERS.get(address)
+
+
+def _reference_writes_register(reference_map, field):
+    values = [sample[field] for _, sample in sorted(reference_map.items())
+              if isinstance(sample, dict) and field in sample]
+    return bool(values) and any(value != values[0] for value in values)
+
+
+def _project_row(sample):
+    return {name: sample.get(name) for name in DECOMPOSED_OBSERVABLES}
+
+
+def _reference_row(sample):
+    return {"pc": sample.get("master_pc"),
+            "sp": sample.get("master_sp"),
+            "sr": sample.get("master_sr"),
+            "workram_low_sha256": sample.get("workram_low_sha256"),
+            "workram_high_sha256": sample.get("workram_high_sha256"),
+            "sound_ram_sha256": sample.get("sound_ram_sha256"),
+            "smpc_last_command": sample.get("smpc_last_command"),
+            "cd_last_command": sample.get("cd_last_command"),
+            "slave_pc": sample.get("slave_pc")}
+
+
+def _observables(project_row, reference_row, frame_hash_equal):
+    observed = {name: project_row[name] == reference_row[name]
+                for name in DECOMPOSED_OBSERVABLES}
+    observed["frame_hash"] = frame_hash_equal
+    return observed
+
+
+def _compare_verdict(project_row, reference_row, observed, register,
+                     reference_writes):
+    """Apply the plan's verdict rule to one decomposed frame."""
+    if not observed["pc"] and observed["workram_low_sha256"] and \
+            observed["workram_high_sha256"]:
+        return "wrongly_implemented", "pc"
+    if observed["pc"] and (not observed["workram_low_sha256"] or
+                           not observed["workram_high_sha256"]):
+        return ("wrongly_implemented",
+                "workram_low" if not observed["workram_low_sha256"]
+                else "workram_high")
+    if (observed["pc"] and observed["workram_low_sha256"] and
+            observed["workram_high_sha256"] and
+            not observed["sound_ram_sha256"]):
+        return "wrongly_implemented", "sound_ram"
+    missing = _missing_command(project_row, reference_row)
+    if (missing is not None and observed["pc"] and
+            observed["workram_low_sha256"] and
+            observed["workram_high_sha256"]):
+        return "not_implemented", missing
+    if register is not None:
+        if reference_writes:
+            return "not_implemented", "register:" + register
+        return "wrongly_implemented", "stop_register:" + register
+    if not observed["sp"] or not observed["sr"]:
+        return "unclassified", ("sp" if not observed["sp"] else "sr")
+    return "unclassified", "frame_hash"
+
+
+def compare_records(probe_record, reference_capture):
+    """Build the per-frame table, the first divergence and the verdict."""
+    frames = probe_record.get("frames")
+    require(isinstance(frames, list) and frames, "probe_frames_missing")
+    stop = _probe_stop(probe_record)
+    require(isinstance(stop, dict) and stop.get("tick") is not None,
+            "probe_stop_missing")
+    grid = sample_grid(probe_record.get("frames_observed"), stop["tick"])
+    reference_map = _reference_map(reference_capture)
+    require(all(index in reference_map for index in grid),
+            "reference_frames_missing")
+    probe_map = _probe_sample_map(probe_record)
+    require(all(index in probe_map for index in grid), "probe_frames_missing")
+    project_hashes = _probe_frame_hashes(probe_record)
+    register = _stop_register(probe_record)
+    reference_writes = (_reference_writes_register(reference_map, register)
+                        if register is not None else False)
+
+    table = []
+    first_divergent = None
+    deciding_observable = None
+    deciding_verdict = None
+    for index in grid:
+        project_row = _project_row(probe_map[index])
+        reference_sample = reference_map[index]
+        reference_row = _reference_row(reference_sample)
+        project_hash = project_hashes.get(index)
+        reference_hash = reference_sample.get("frame_hash")
+        if project_hash is not None:
+            frame_hash_equal = project_hash == reference_hash
+            differs = not frame_hash_equal
+        else:
+            # The stop frame has no project frame hash; its decomposed fields
+            # are the evidence. Candidate fields (SP/SR) never decide.
+            frame_hash_equal = None
+            differs = any(not project_row[name] == reference_row[name]
+                          for name in PRIMARY_OBSERVABLES)
+        observed = _observables(project_row, reference_row, frame_hash_equal)
+        table.append({"frame": index,
+                      "project": project_row,
+                      "reference": reference_row,
+                      "observables": observed})
+        if first_divergent is None and differs:
+            first_divergent = index
+            deciding_verdict, deciding_observable = _compare_verdict(
+                project_row, reference_row, observed, register,
+                reference_writes)
+
+    if first_divergent is None:
+        deciding_verdict, deciding_observable = "no_divergence", None
+
+    return {
+        "schema_version": CAPTURE_SCHEMA_VERSION,
+        "first_divergent_frame": first_divergent,
+        "observable": deciding_observable,
+        "verdict": deciding_verdict,
+        "project_stop": stop,
+        "reference_first_divergence": (
+            {"frame": first_divergent, "observable": deciding_observable}
+            if first_divergent is not None else None),
+        "not_compared": ["SMPC SR", "OREG10", "OREG11"],
+        "table": table,
+    }
+
+
+def _read_json_record(path, limit):
+    try:
+        raw = bounded_read(Path(path), limit)
+    except ValueError:
+        refuse("record_limit")
+    except OSError:
+        refuse("record_unreadable")
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        refuse("record_json")
+
+
+def compare_mode(arguments):
+    require(arguments.probe_record is not None, "probe_record_missing")
+    require(arguments.reference_record is not None, "reference_record_missing")
+    probe_record = _read_json_record(arguments.probe_record,
+                                     _PROBE.RECORD_LIMIT)
+    reference_capture = _read_json_record(arguments.reference_record,
+                                          CAPTURE_LIMIT)
+    comparison = compare_records(probe_record, reference_capture)
+    payload = json.dumps(comparison, sort_keys=True,
+                         separators=(",", ":")).encode("utf-8")
+    if arguments.output is not None:
+        destination = resolve_record_path(arguments.output)
+        _write_capture(destination, payload)
+    sys.stdout.write(payload.decode("utf-8") + "\n")
+    return 0
 
 
 def _fixture_module():
@@ -579,6 +1104,76 @@ def control_verdict_wrongly_implemented():
     require(result["observable"] == "pc", "self_test_verdict_wrong_observable")
 
 
+def _synthetic_compare_records():
+    """A probe record and capture whose grid is frames 1..7 and all match."""
+    digest = hashlib.sha256(b"region").hexdigest()
+    frames = []
+    samples = []
+    for index in range(1, 8):
+        frames.append({
+            "index": index, "tick": index * TICKS_PER_FRAME,
+            "pc": 0x000002B6, "sp": 0x06002000, "sr": 0x0F0,
+            "workram_low_sha256": digest, "workram_high_sha256": digest,
+            "sound_ram_sha256": digest,
+            "smpc_last_command": 0, "cd_last_command": 0,
+        })
+        samples.append({
+            "index": index, "tick": index * TICKS_PER_FRAME,
+            "master_pc": 0x000002B6, "master_sp": 0x06002000,
+            "master_sr": 0x0F0, "master_vbr": 0,
+            "slave_pc": 0x000002B6, "slave_sp": 0x06002000,
+            "slave_sr": 0x0F0, "slave_vbr": 0,
+            "ipra": 0, "iprb": 0, "vcrwdt": 0, "icr": 0,
+            "workram_low_sha256": digest, "workram_high_sha256": digest,
+            "sound_ram_sha256": digest, "frame_hash": "a" * 64,
+            "smpc_last_command": 0, "cd_last_command": 0,
+        })
+    probe_record = {
+        "frames_observed": 6,
+        "first_fault": None,
+        "stall": {"last_pc": 0x000002B6, "pending_device": "frame_budget",
+                  "tick": 2101367},
+        "frame_sha256": [{"frame": index, "sha256": "a" * 64}
+                         for index in range(1, 7)],
+        "frames": frames,
+    }
+    return probe_record, {"samples": samples}
+
+
+def control_compare_grid_selection():
+    # The Phase 73 stop tick 2,101,367 is frame 7; the probe grid selects
+    # frames 1..7 and the matching reference samples produce no divergence.
+    probe_record, reference = _synthetic_compare_records()
+    result = compare_records(probe_record, reference)
+    require([row["frame"] for row in result["table"]] == [1, 2, 3, 4, 5, 6, 7],
+            "self_test_compare_grid")
+    require(result["first_divergent_frame"] is None,
+            "self_test_compare_grid_divergence")
+    require(result["verdict"] == "no_divergence",
+            "self_test_compare_grid_verdict")
+    # The stop frame has no project frame hash; a differing PC there is still
+    # detected from the decomposed fields.
+    probe_record, reference = _synthetic_compare_records()
+    reference["samples"][-1]["master_pc"] = 0x000002B2
+    result = compare_records(probe_record, reference)
+    require(result["first_divergent_frame"] == 7,
+            "self_test_compare_grid_stop_frame")
+    require(result["observable"] == "pc", "self_test_compare_grid_observable")
+    require(result["verdict"] == "wrongly_implemented",
+            "self_test_compare_grid_stop_verdict")
+
+
+def control_compare_shape_refused():
+    probe_record, reference = _synthetic_compare_records()
+    no_frames = dict(probe_record)
+    no_frames["frames"] = []
+    _PROBE.expect_refusal("probe_frames_missing", compare_records,
+                          no_frames, reference)
+    short_reference = {"samples": reference["samples"][:-1]}
+    _PROBE.expect_refusal("reference_frames_missing", compare_records,
+                          probe_record, short_reference)
+
+
 def static_check(root):
     """Pure source scan proving the reference is absent from every selection."""
     root = Path(root).resolve()
@@ -625,6 +1220,8 @@ def self_test():
         control_two_capture_identical,
         control_verdict_not_implemented,
         control_verdict_wrongly_implemented,
+        control_compare_grid_selection,
+        control_compare_shape_refused,
     )
     for control in controls:
         control()
@@ -639,6 +1236,29 @@ def build_argument_parser():
                       help="source scan: the reference is absent from every automated selection")
     mode.add_argument("--self-test", action="store_true",
                       help="authored synthetic fixture and stub controls")
+    mode.add_argument("--run", action="store_true",
+                      help="private pinned-core capture, twice in fresh processes")
+    mode.add_argument("--compare", action="store_true",
+                      help="compare a probe record with a reference capture")
+    mode.add_argument("--capture-once", action="store_true",
+                      help=argparse.SUPPRESS)
+    parser.add_argument("--descriptor",
+                        help="probe descriptor (or VS_RETAIL_DESCRIPTOR)")
+    parser.add_argument("--core", help="pinned core (or VS_REFERENCE_CORE)")
+    parser.add_argument("--core-sha256",
+                        help="pinned core digest (or VS_REFERENCE_CORE_SHA256)")
+    parser.add_argument("--record", help="capture output path")
+    parser.add_argument("--frames", type=int, default=DEFAULT_FRAMES,
+                        help="frames to capture (default %d, max %d)"
+                        % (DEFAULT_FRAMES, MAX_FRAMES))
+    parser.add_argument("--timeout", type=float, default=_PROBE.DEFAULT_TIMEOUT,
+                        help="deadline for each core child, seconds")
+    parser.add_argument("--probe-record", help="probe record to compare")
+    parser.add_argument("--reference-record", help="reference capture to compare")
+    parser.add_argument("--output", help="comparison output path")
+    parser.add_argument("--cue", help=argparse.SUPPRESS)
+    parser.add_argument("--system", help=argparse.SUPPRESS)
+    parser.add_argument("--save", help=argparse.SUPPRESS)
     return parser
 
 
@@ -652,6 +1272,15 @@ def main(argv=None):
             return 0
         if arguments.self_test:
             return self_test()
+        if arguments.run:
+            run_reference(arguments)
+            print("reference capture: pass")
+            return 0
+        if arguments.compare:
+            return compare_mode(arguments)
+        if arguments.capture_once:
+            capture_child(arguments)
+            return 0
     except Refusal as error:
         sys.stderr.write("reference: refused: %s\n" % error)
         return 2

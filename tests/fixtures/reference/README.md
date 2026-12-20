@@ -79,6 +79,71 @@ reproduces the project's `hash_frame` recipe over the tick, master PC, SP
 (`R[15]`), SR and the three guest-order regions. The raw regions never enter the
 capture, and two fresh-process captures must be byte-identical.
 
+## Private capture (`--run`)
+
+`--run` resolves the descriptor, core, core digest and record from arguments or
+the matching environment variables (`VS_RETAIL_DESCRIPTOR`,
+`VS_REFERENCE_CORE`, `VS_REFERENCE_CORE_SHA256`); no path or digest is
+hard-coded. It verifies the descriptor and the core digest before launching any
+core, and the state version from the first serialized state's header bytes
+16-19 (`0x00103201`). It loads the pinned core in two fresh child processes and
+requires the two extracted captures to be byte-identical before writing the
+first. Raw states stay in a temporary directory and are deleted.
+
+The capture is one JSON object with `schema_version`, `core_version`,
+`core_sha256` and `samples`. Each sample carries guest numbers and digests only:
+
+    index, tick, master_pc, master_sp, master_sr, master_vbr,
+    slave_pc, slave_sp, slave_sr, slave_vbr, ipra, iprb, vcrwdt, icr,
+    workram_low_sha256, workram_high_sha256, sound_ram_sha256,
+    frame_hash, smpc_last_command, cd_last_command
+
+WorkRAM comes from `retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM)` (2 MiB) and
+sound RAM from the state's `SCSP` `RAM` field (262,144 u16 LE words, 512 KiB);
+both are converted to guest byte order before hashing. Master and slave
+registers come from the state's `SH2-M`/`SH2-S` sections by name, and the
+command state from `SMPC` `OREG31` and `CDB` `Command`. The slave PC is
+reference-only evidence: the project `frames` sample records the master PC only.
+
+## Comparison (`--compare`)
+
+`--compare` reads a probe record and a reference capture with bounded reads. It
+requires the probe record to carry a non-empty `frames` array
+(`probe_frames_missing`) and the reference capture to carry a sample for every
+index in `sample_grid(frames_observed, stop_tick)` (`reference_frames_missing`).
+It emits one JSON object:
+
+- `table` — one row per grid frame with the project and reference PC, SP, SR,
+  the three region digests, the SMPC/CD last commands, the slave PC as
+  reference-only evidence, and a boolean per observable;
+- `first_divergent_frame` — the first grid frame whose project `frame_sha256`
+  entry differs from the reference `frame_hash`; the stop frame has no project
+  frame hash, so its decomposed fields are the evidence;
+- `observable` and `verdict`;
+- `project_stop` — the project's own stop (kind, stage, pc, address, tick);
+- `reference_first_divergence` — the first frame and observable where the
+  reference differs from the project;
+- `not_compared` — SMPC SR, OREG10 and OREG11, which the project record does
+  not expose; the SMPC manual is their arbiter.
+
+### Verdict rule
+
+- PC differs with matching WorkRAM -> `wrongly_implemented`.
+- WorkRAM differs in a region both models write with matching PC ->
+  `wrongly_implemented`.
+- A reference command is missing with matching PC/WorkRAM -> `not_implemented`.
+- The project stop is at a register the reference also writes at the matching
+  point -> `not_implemented`.
+- The project stop is at a register the reference never writes at the matching
+  points -> `wrongly_implemented` upstream; the stop is a symptom.
+- If no sampled frame differs -> `no_divergence`; the operator must extend
+  `--frames` rather than guess.
+- A difference confined to the candidate fields (SP, SR) is `unclassified` and
+  never decides.
+
+The capture and the comparison contain guest numbers and digests only: no
+timestamp, host path, raw state, WorkRAM contents or sector byte.
+
 ## Evidence limits
 
 This fixture is synthetic model evidence only. It is not Saturn hardware, boot
