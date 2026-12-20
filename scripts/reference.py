@@ -23,6 +23,13 @@ Modes:
     --compare
         Consumes a probe record and a reference capture, builds the per-frame
         table, names the first divergent frame and applies the verdict rule.
+    --replay
+        Bounded landmark-aligned comparison: anchors each run at its first
+        WorkRAM PC and compares a fixed four-checkpoint window, recording each
+        checkpoint's sampling phase, whether the anchors name the same guest
+        PC, and the first deciding mismatch. A side that stops before the
+        window completes is a typed `window_refusal` record, never a guessed
+        comparison.
     --lint-report PATH
         Lints a private report under .planning/research/: the six provenance
         tags, the five required sections and the owner-path/protected-name
