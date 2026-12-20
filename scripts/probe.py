@@ -901,6 +901,36 @@ def control_static_check():
         expect_refusal("public_header_breadth", static_check, root)
 
 
+def control_probe_self_tests(probe_path):
+    # The retail SCU/VDP2 admission, discovery contract and external-input-16
+    # delivery self-tests are not CTest members (len(HEADLESS) is binding), so
+    # the probe driver exercises them here. The named cases cover the phase-72
+    # fixes: a wrong-width upper-byte refusal and a window-crossing refusal.
+    expected_cases = {
+        "--scu-self-test": ("raster_geometry",),
+        "--vdp2-self-test": ("discovery_upper_byte_refused",
+                             "discovery_crossing_window_refused"),
+    }
+    for option, names in expected_cases.items():
+        result = collect([str(probe_path), option], deadline=DEFAULT_TIMEOUT)
+        require(result["error"] is None, "self_test_probe_error")
+        require(not result["timed_out"], "self_test_probe_timeout")
+        require(not result["stdout_truncated"] and
+                not result["stderr_truncated"], "self_test_probe_output_limit")
+        require(result["reaped"], "self_test_probe_not_reaped")
+        require(result["return_code"] == 0, "self_test_probe_failed")
+        try:
+            record = json.loads(result["stdout"].decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            refuse("self_test_probe_json")
+        require(isinstance(record, dict), "self_test_probe_json")
+        require(record.get("status") == "pass", "self_test_probe_status")
+        cases = record.get("cases")
+        require(isinstance(cases, list) and cases, "self_test_probe_cases")
+        for name in names:
+            require(name in cases, "self_test_probe_case")
+
+
 def self_test(probe_path):
     controls = (
         lambda: control_positive(probe_path),
@@ -920,6 +950,7 @@ def self_test(probe_path):
         control_record_path_refusal,
         lambda: control_two_run_identical(probe_path),
         lambda: control_discovery(probe_path),
+        lambda: control_probe_self_tests(probe_path),
         control_static_check,
     )
     for control in controls:
