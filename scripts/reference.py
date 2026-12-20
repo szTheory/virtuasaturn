@@ -206,13 +206,20 @@ def frame_hash(index, cpu, workram_low, workram_high, sound_ram):
 
 
 def sample_grid(frames_observed, stop_tick, ticks_per_frame=TICKS_PER_FRAME):
-    """Frames 1..frames_observed plus the frame containing the stop tick."""
+    """Frames 1..frames_observed plus the frame containing the stop tick.
+
+    `stop_tick` is the 1-based count of ticks consumed at the stop, the same
+    value `src/retail.c` uses to index its stop-frame sample. It is not the
+    0-based diagnostic tick carried by `first_fault`. The stop frame is
+    therefore `ceil(stop_tick / ticks_per_frame)`, and a zero count still
+    selects frame 1 so the grid never contains frame 0.
+    """
     require(isinstance(frames_observed, int) and frames_observed >= 0,
             "sample_grid_frames")
     require(isinstance(stop_tick, int) and stop_tick >= 0, "sample_grid_stop")
     require(isinstance(ticks_per_frame, int) and ticks_per_frame > 0,
             "sample_grid_ticks")
-    stop_frame = (stop_tick + ticks_per_frame - 1) // ticks_per_frame
+    stop_frame = max(1, (stop_tick + ticks_per_frame - 1) // ticks_per_frame)
     return sorted(set(range(1, frames_observed + 1)) | {stop_frame})
 
 
@@ -748,15 +755,29 @@ def _probe_frame_hashes(probe_record):
 
 
 def _probe_stop(probe_record):
+    """The project stop, with the 1-based tick count the sample grid expects.
+
+    `src/retail.c` selects the stop frame from `last.total_ticks`, the 1-based
+    count of ticks consumed, and records it as the top-level `ticks` field.
+    `first_fault.tick` is the 0-based diagnostic index (stored before the
+    advance loop increments it), so it is only a fallback and is shifted by
+    one to agree with the C stop sample.
+    """
+    ticks = probe_record.get("ticks")
+    ticks = ticks if _PROBE.is_integer(ticks) else None
     stall = probe_record.get("stall")
     if isinstance(stall, dict) and stall.get("tick") is not None:
         return {"kind": "stall", "stage": None, "pc": stall.get("last_pc"),
-                "address": None, "tick": stall.get("tick")}
+                "address": None,
+                "tick": ticks if ticks is not None else stall.get("tick")}
     fault = probe_record.get("first_fault")
     if isinstance(fault, dict):
+        fault_tick = fault.get("tick")
+        if ticks is None and _PROBE.is_integer(fault_tick):
+            ticks = fault_tick + 1
         return {"kind": fault.get("kind"), "stage": fault.get("stage"),
                 "pc": fault.get("pc"), "address": fault.get("address"),
-                "tick": fault.get("tick")}
+                "tick": ticks}
     return None
 
 
@@ -988,6 +1009,35 @@ def control_sample_grid():
     # A stop exactly on the frame-6 boundary deduplicates to 1..6.
     require(sample_grid(5, 6 * TICKS_PER_FRAME) == [1, 2, 3, 4, 5, 6],
             "self_test_grid_boundary")
+    # The grid is 1-based: a zero count still selects frame 1, never frame 0.
+    require(sample_grid(0, 0) == [1], "self_test_grid_zero")
+
+
+def control_stop_tick_convention():
+    """The grid uses the same 1-based stop tick as src/retail.c's sample.
+
+    `first_fault.tick` is the 0-based diagnostic index, so the comparator must
+    use the record's top-level `ticks` (`last.total_ticks`). A fault on tick 0
+    selects frame 1, and a fault on a frame boundary k*TICKS_PER_FRAME selects
+    frame k+1 rather than k.
+    """
+    for fault_tick, expected_frame in ((0, 1), (TICKS_PER_FRAME, 2),
+                                       (2 * TICKS_PER_FRAME, 3)):
+        record = {
+            "ticks": fault_tick + 1,
+            "first_fault": {"kind": "data_range", "stage": "on_chip",
+                            "pc": 0x100, "address": 0xFFFFFE60,
+                            "tick": fault_tick},
+        }
+        stop = _probe_stop(record)
+        require(stop is not None and stop["tick"] == fault_tick + 1,
+                "self_test_stop_tick")
+        require(sample_grid(0, stop["tick"]) == [expected_frame],
+                "self_test_stop_frame")
+    # A record without the top-level count falls back to the 0-based index + 1.
+    record = {"first_fault": {"kind": "data_range", "stage": "on_chip",
+                              "pc": 0x100, "address": 0xFFFFFE60, "tick": 0}}
+    require(_probe_stop(record)["tick"] == 1, "self_test_stop_tick_fallback")
 
 
 def control_state_bounds_refused():
@@ -1130,6 +1180,7 @@ def _synthetic_compare_records():
         })
     probe_record = {
         "frames_observed": 6,
+        "ticks": 2101367,
         "first_fault": None,
         "stall": {"last_pc": 0x000002B6, "pending_device": "frame_budget",
                   "tick": 2101367},
@@ -1138,6 +1189,85 @@ def _synthetic_compare_records():
         "frames": frames,
     }
     return probe_record, {"samples": samples}
+
+
+def _stop_frame_records(fault_tick, frame_count, stop_index):
+    """A fault stop record whose boundary frames 1..frame_count all match."""
+    digest = hashlib.sha256(b"region").hexdigest()
+    frames = []
+    samples = []
+    for index in range(1, frame_count + 1):
+        frames.append({
+            "index": index, "tick": index * TICKS_PER_FRAME,
+            "pc": 0x000002B6, "sp": 0x06002000, "sr": 0x0F0,
+            "workram_low_sha256": digest, "workram_high_sha256": digest,
+            "sound_ram_sha256": digest,
+            "smpc_last_command": 0, "cd_last_command": 0,
+        })
+        samples.append({
+            "index": index, "tick": index * TICKS_PER_FRAME,
+            "master_pc": 0x000002B6, "master_sp": 0x06002000,
+            "master_sr": 0x0F0, "master_vbr": 0,
+            "slave_pc": 0x000002B6, "slave_sp": 0x06002000,
+            "slave_sr": 0x0F0, "slave_vbr": 0,
+            "ipra": 0, "iprb": 0, "vcrwdt": 0, "icr": 0,
+            "workram_low_sha256": digest, "workram_high_sha256": digest,
+            "sound_ram_sha256": digest, "frame_hash": "a" * 64,
+            "smpc_last_command": 0, "cd_last_command": 0,
+        })
+    # The stop sample sits inside the next frame and carries no frame hash.
+    frames.append({
+        "index": stop_index, "tick": fault_tick + 1,
+        "pc": 0x000002B6, "sp": 0x06002000, "sr": 0x0F0,
+        "workram_low_sha256": digest, "workram_high_sha256": digest,
+        "sound_ram_sha256": digest,
+        "smpc_last_command": 0, "cd_last_command": 0,
+    })
+    samples.append({
+        "index": stop_index, "tick": stop_index * TICKS_PER_FRAME,
+        "master_pc": 0x000002B6, "master_sp": 0x06002000,
+        "master_sr": 0x0F0, "master_vbr": 0,
+        "slave_pc": 0x000002B6, "slave_sp": 0x06002000,
+        "slave_sr": 0x0F0, "slave_vbr": 0,
+        "ipra": 0, "iprb": 0, "vcrwdt": 0, "icr": 0,
+        "workram_low_sha256": digest, "workram_high_sha256": digest,
+        "sound_ram_sha256": digest, "frame_hash": "a" * 64,
+        "smpc_last_command": 0, "cd_last_command": 0,
+    })
+    probe_record = {
+        "ticks": fault_tick + 1,
+        "frames_observed": frame_count,
+        "first_fault": {"kind": "data_range", "stage": "on_chip",
+                        "pc": 0x000002B6, "address": 0xFFFFFE60,
+                        "tick": fault_tick},
+        "stall": None,
+        "frame_sha256": [{"frame": index, "sha256": "a" * 64}
+                         for index in range(1, frame_count + 1)],
+        "frames": frames,
+    }
+    return probe_record, {"samples": samples}
+
+
+def control_compare_stop_frame_alignment():
+    # A fault on tick 0 selects frame 1; the old 0-based grid selected frame 0
+    # and refused reference_frames_missing instead of comparing.
+    probe_record, reference = _stop_frame_records(0, 0, 1)
+    result = compare_records(probe_record, reference)
+    require([row["frame"] for row in result["table"]] == [1],
+            "self_test_stop_grid_first")
+    require(result["first_divergent_frame"] is None,
+            "self_test_stop_grid_first_divergence")
+    # A fault on the frame-1 boundary selects frame 2; the old grid stopped at
+    # frame 1 and silently excluded the actual stop frame.
+    probe_record, reference = _stop_frame_records(TICKS_PER_FRAME, 1, 2)
+    reference["samples"][-1]["master_pc"] = 0x000002B2
+    result = compare_records(probe_record, reference)
+    require([row["frame"] for row in result["table"]] == [1, 2],
+            "self_test_stop_grid_boundary")
+    require(result["first_divergent_frame"] == 2,
+            "self_test_stop_grid_boundary_divergence")
+    require(result["observable"] == "pc",
+            "self_test_stop_grid_boundary_observable")
 
 
 def control_compare_grid_selection():
@@ -1307,6 +1437,7 @@ def self_test():
         control_synthetic_state_decode,
         control_workram_guest_order,
         control_sample_grid,
+        control_stop_tick_convention,
         control_state_bounds_refused,
         control_digest_mismatch,
         control_record_path_inside_repository,
@@ -1314,6 +1445,7 @@ def self_test():
         control_verdict_not_implemented,
         control_verdict_wrongly_implemented,
         control_compare_grid_selection,
+        control_compare_stop_frame_alignment,
         control_compare_shape_refused,
         control_lint_report_pass,
         control_lint_report_missing_tag,

@@ -111,6 +111,13 @@ reference-only evidence: the project `frames` sample records the master PC only.
 requires the probe record to carry a non-empty `frames` array
 (`probe_frames_missing`) and the reference capture to carry a sample for every
 index in `sample_grid(frames_observed, stop_tick)` (`reference_frames_missing`).
+
+The grid is 1-based and uses the project's 1-based tick count: `stop_tick` is
+the record's top-level `ticks` field (`last.total_ticks` in `src/retail.c`), and
+the stop frame is `ceil(stop_tick / 320512)`, the same index the C stop-frame
+sample uses. `first_fault.tick` is the 0-based diagnostic index (stored before
+the advance loop increments it), so it is never used directly; a record without
+`ticks` falls back to `first_fault.tick + 1`.
 It emits one JSON object:
 
 - `table` — one row per grid frame with the project and reference PC, SP, SR,
