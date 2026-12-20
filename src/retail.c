@@ -14,6 +14,7 @@
 #include "virtuasaturn/core.h"
 #include "onchip.h"
 #include "retail.h"
+#include "scu.h"
 #include "sh2.h"
 
 #include <errno.h>
@@ -368,6 +369,8 @@ static const char *retail_stage_name(vs_retail_stage stage)
         return "fetch";
     case VS_RETAIL_STAGE_ON_CHIP:
         return "on_chip";
+    case VS_RETAIL_STAGE_SCU:
+        return "scu";
     case VS_RETAIL_STAGE_SMPC:
         return "smpc";
     case VS_RETAIL_STAGE_VDP2:
@@ -414,6 +417,8 @@ vs_retail_stage vs_retail_stage_for_fault(uint32_t address, uint32_t address_val
         (address >= UINT32_C(0xC0000000) && address <= UINT32_C(0xC0000FFF)) ||
         (address >= UINT32_C(0x40000000) && address <= UINT32_C(0x47FFFFFF)))
         return VS_RETAIL_STAGE_ON_CHIP;
+    if (address >= UINT32_C(0x25FE0000) && address <= UINT32_C(0x25FE00FF))
+        return VS_RETAIL_STAGE_SCU;
     if (address >= UINT32_C(0x20100000) && address <= UINT32_C(0x2010007F))
         return VS_RETAIL_STAGE_SMPC;
     /* CRAM is 4 KiB at 0x05F00000/0x25F00000; the register block is 256 bytes
@@ -458,6 +463,8 @@ static int stage_self_test(void)
          UINT64_C(1), 1, VS_RETAIL_STAGE_ON_CHIP},
         {"on_chip_sdram_mode", UINT32_C(0xFFFF8888), 1U, VS_GUEST_FAULT_DATA_RANGE,
          UINT64_C(1), 1, VS_RETAIL_STAGE_ON_CHIP},
+        {"scu", UINT32_C(0x25FE00C4), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
+         VS_RETAIL_STAGE_SCU},
         {"smpc", UINT32_C(0x20100000), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
          VS_RETAIL_STAGE_SMPC},
         {"vdp2", UINT32_C(0x05F80000), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
@@ -506,8 +513,138 @@ static int stage_self_test(void)
     return passed && fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
 }
 
-/* ---- Deterministic record emission ---- */
+#define PROBE_SCU_CHECKS 128U
+#define PROBE_SCU_SENTINEL UINT32_C(0xDEADBEEF)
 
+/* A refused read must leave the caller's destination untouched and report the
+ * expected typed kind at the accessed address. */
+static int scu_read_refused(vs_instance *instance, uint32_t address, size_t width,
+                            vs_guest_fault_kind expected)
+{
+    uint32_t value = PROBE_SCU_SENTINEL;
+    uint32_t fault_address = 0;
+
+    if (vs_core_read(instance, address, width, &value)) return 0;
+    if (value != PROBE_SCU_SENTINEL) return 0;
+    return vs_core_data_fault(instance, &fault_address) == expected &&
+           fault_address == address;
+}
+
+static int scu_write_refused(vs_instance *instance, uint32_t address, size_t width,
+                             uint32_t written, vs_guest_fault_kind expected)
+{
+    uint32_t fault_address = 0;
+
+    if (vs_core_write(instance, address, width, written)) return 0;
+    return vs_core_data_fault(instance, &fault_address) == expected &&
+           fault_address == address;
+}
+
+/* Proves the retail-only SCU admission through the guest read/write path: RSEL
+ * is a 32-bit plain-state register with only bit 0 writable, IST is read-only,
+ * and every unmodelled or reserved offset is a typed refusal that commits
+ * nothing. No guest program runs. */
+static int scu_self_test(void)
+{
+    vs_instance *instance = NULL;
+    const char *checks[PROBE_SCU_CHECKS];
+    size_t check_count = 0U;
+    uint32_t value = 0;
+    int passed = 1;
+    size_t index;
+
+    if (vs_retail_create(&instance) != VS_OK) {
+        (void)fprintf(stderr, "virtuasaturn-probe: could not create retail instance\n");
+        return 1;
+    }
+    if (vs_retail_reset(instance) != VS_OK) {
+        (void)fprintf(stderr, "virtuasaturn-probe: could not reset retail instance\n");
+        (void)vs_instance_destroy(&instance);
+        return 1;
+    }
+
+    value = PROBE_SCU_SENTINEL;
+    if (vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_RSEL, 4U, &value) &&
+        value == UINT32_C(0))
+        checks[check_count++] = "rsel_reset_zero";
+    else
+        passed = 0;
+
+    value = 0;
+    if (vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_RSEL, 4U, UINT32_C(1)) &&
+        vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_RSEL, 4U, &value) &&
+        value == UINT32_C(1))
+        checks[check_count++] = "rsel_write_one";
+    else
+        passed = 0;
+
+    value = 0;
+    if (vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_RSEL, 4U, UINT32_C(0xFFFFFFFE)) &&
+        vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_RSEL, 4U, &value) &&
+        value == UINT32_C(0))
+        checks[check_count++] = "rsel_bit0_only";
+    else
+        passed = 0;
+
+    if (scu_read_refused(instance, VS_SCU_REG_BASE + VS_SCU_RSEL, 2U,
+                         VS_GUEST_FAULT_SCU_ACCESS_WIDTH))
+        checks[check_count++] = "rsel_word_read_refused";
+    else
+        passed = 0;
+
+    if (scu_read_refused(instance, VS_SCU_REG_BASE + VS_SCU_RSEL + 2U, 4U,
+                         VS_GUEST_FAULT_SCU_ACCESS_WIDTH))
+        checks[check_count++] = "rsel_misaligned_read_refused";
+    else
+        passed = 0;
+
+    value = 0;
+    if (vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_RSEL, 4U, UINT32_C(1)) &&
+        scu_write_refused(instance, VS_SCU_REG_BASE + VS_SCU_RSEL, 2U, UINT32_C(0),
+                          VS_GUEST_FAULT_SCU_ACCESS_WIDTH) &&
+        vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_RSEL, 4U, &value) &&
+        value == UINT32_C(1))
+        checks[check_count++] = "rsel_word_write_refused_preserves";
+    else
+        passed = 0;
+
+    value = PROBE_SCU_SENTINEL;
+    if (vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+        value == UINT32_C(0))
+        checks[check_count++] = "ist_reset_zero";
+    else
+        passed = 0;
+
+    if (scu_write_refused(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, UINT32_C(0),
+                          VS_GUEST_FAULT_SCU_WRITE_PROTECTED))
+        checks[check_count++] = "ist_write_refused";
+    else
+        passed = 0;
+
+    if (scu_read_refused(instance, VS_SCU_REG_BASE + UINT32_C(0x0D0), 4U,
+                         VS_GUEST_FAULT_SCU_UNADMITTED))
+        checks[check_count++] = "unmodelled_long_refused";
+    else
+        passed = 0;
+
+    if (scu_read_refused(instance, VS_SCU_REG_BASE + UINT32_C(0x018), 4U,
+                         VS_GUEST_FAULT_SCU_UNADMITTED))
+        checks[check_count++] = "reserved_long_refused";
+    else
+        passed = 0;
+
+    (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
+    for (index = 0U; index < check_count; ++index) {
+        if (index != 0U) (void)putchar(',');
+        (void)printf("\"%s\"", checks[index]);
+    }
+    (void)printf("]}\n");
+
+    (void)vs_instance_destroy(&instance);
+    return passed && fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
+}
+
+/* ---- Deterministic record emission ---- */
 static void probe_write_u32_be(uint8_t *bytes, uint32_t value)
 {
     bytes[0] = (uint8_t)(value >> 24);
@@ -931,7 +1068,8 @@ static int usage_error(void)
     (void)fprintf(stderr,
                   "usage: virtuasaturn-probe (--bios PATH --descriptor-digest HEX64 "
                   "--max-frames 1..%" PRIu64 " [--trace-on-chip] --record PATH | "
-                  "--map-self-test | --stage-self-test | --on-chip-self-test)\n",
+                  "--map-self-test | --stage-self-test | --on-chip-self-test | "
+                  "--scu-self-test)\n",
                   VS_RETAIL_MAX_FRAMES);
     return 2;
 }
@@ -1708,5 +1846,6 @@ int main(int argc, char **argv)
     if (argc == 2 && strcmp(argv[1], "--map-self-test") == 0) return map_self_test();
     if (argc == 2 && strcmp(argv[1], "--stage-self-test") == 0) return stage_self_test();
     if (argc == 2 && strcmp(argv[1], "--on-chip-self-test") == 0) return onchip_self_test();
+    if (argc == 2 && strcmp(argv[1], "--scu-self-test") == 0) return scu_self_test();
     return probe_main(argc - 1, argv + 1);
 }

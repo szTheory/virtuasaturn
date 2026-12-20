@@ -17,6 +17,10 @@
 #define VS_SCU_T1MD UINT32_C(0x098)
 #define VS_SCU_IMS UINT32_C(0x0a0)
 #define VS_SCU_IST UINT32_C(0x0a4)
+/* Retail-only admission. SCU ST-097 §3.7 p.73: SDRAM Select, 32-bit, reset 0,
+ * bit 0 R/W and bits 31-1 read 0. The retail path exists because the profile-6
+ * four-register admission above is pinned by tests/scu_raster_contract.c. */
+#define VS_SCU_RSEL UINT32_C(0x0c4)
 
 /* Synthetic raster geometry: 263 lines of 1024 ticks, 224 effective lines. */
 #define VS_SCU_TICKS_PER_LINE UINT32_C(1024)
@@ -39,6 +43,7 @@
 typedef struct {
     uint32_t ims, ist, pending_ims, ims_pending;
     uint32_t t0c, t1md, timer0_counter;
+    uint32_t rsel;
     uint64_t raised[4], accepted[4], sleep_ticks;
     uint32_t last_line, last_tick_in_line;
 } vs_scu;
@@ -55,6 +60,17 @@ vs_guest_fault_kind vs_scu_read(const vs_scu *s, uint32_t address, size_t size,
                                 uint32_t *value, uint32_t *fault_address);
 vs_guest_fault_kind vs_scu_write(vs_scu *s, uint32_t address, size_t size,
                                  uint32_t value, uint32_t *fault_address);
+
+/* Retail-only admission (exact is_retail_profile gate). The same window,
+ * longword-only and 4-byte aligned, but the manual's block instead of the four
+ * pinned profile-6 registers. A refused access reports a typed fault and
+ * commits nothing; vs_scu_retail_modelled_offset distinguishes a modelled
+ * register's access-class refusal from an unmodelled offset. */
+vs_guest_fault_kind vs_scu_retail_read(const vs_scu *s, uint32_t address, size_t size,
+                                       uint32_t *value, uint32_t *fault_address);
+vs_guest_fault_kind vs_scu_retail_write(vs_scu *s, uint32_t address, size_t size,
+                                        uint32_t value, uint32_t *fault_address);
+int vs_scu_retail_modelled_offset(uint32_t offset);
 /* Clears only the taken source bit and counts it; called by the production
  * delivery path on a successful entry. */
 void vs_scu_accept(vs_scu *s, uint32_t source_index);

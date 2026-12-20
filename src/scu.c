@@ -13,6 +13,7 @@ void vs_scu_reset(vs_scu *s)
     s->ims_pending = 0;
     s->t0c = 0;
     s->t1md = 0;
+    s->rsel = 0;
     s->timer0_counter = 0;
     for (uint32_t i = 0; i < 4U; ++i) {
         s->raised[i] = 0;
@@ -138,6 +139,70 @@ vs_guest_fault_kind vs_scu_write(vs_scu *s, uint32_t address, size_t size,
         if (fault_address != NULL) *fault_address = address;
         return VS_GUEST_FAULT_SCU_UNADMITTED;
     }
+}
+
+/* Retail-only admission: the manual's SCU block, separate from the pinned
+ * profile-6 four-register admission. Longword-only and 4-byte aligned; every
+ * refusal reports a typed fault and commits nothing. */
+vs_guest_fault_kind vs_scu_retail_read(const vs_scu *s, uint32_t address, size_t size,
+                                       uint32_t *value, uint32_t *fault_address)
+{
+    uint32_t offset;
+
+    if (!vs_scu_in_window(address)) {
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_SCU_UNADMITTED;
+    }
+    if (size != 4U || (address & 3U) != 0U) {
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_SCU_ACCESS_WIDTH;
+    }
+    offset = address - VS_SCU_REG_BASE;
+    switch (offset) {
+    case VS_SCU_RSEL:
+        if (value != NULL) *value = s->rsel & UINT32_C(1);
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_IST:
+        if (value != NULL) *value = s->ist;
+        return VS_GUEST_FAULT_NONE;
+    default:
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_SCU_UNADMITTED;
+    }
+}
+
+vs_guest_fault_kind vs_scu_retail_write(vs_scu *s, uint32_t address, size_t size,
+                                        uint32_t value, uint32_t *fault_address)
+{
+    uint32_t offset;
+
+    /* Validate width, alignment and offset before any mutation so a refusal
+     * commits nothing. */
+    if (!vs_scu_in_window(address)) {
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_SCU_UNADMITTED;
+    }
+    if (size != 4U || (address & 3U) != 0U) {
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_SCU_ACCESS_WIDTH;
+    }
+    offset = address - VS_SCU_REG_BASE;
+    switch (offset) {
+    case VS_SCU_RSEL:
+        s->rsel = value & UINT32_C(1);
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_IST:
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_SCU_WRITE_PROTECTED;
+    default:
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_SCU_UNADMITTED;
+    }
+}
+
+int vs_scu_retail_modelled_offset(uint32_t offset)
+{
+    return offset == VS_SCU_RSEL || offset == VS_SCU_IST;
 }
 
 void vs_scu_accept(vs_scu *s, uint32_t source_index)

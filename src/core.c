@@ -1689,6 +1689,10 @@ vs_status vs_retail_reset(vs_instance *instance)
     status = vs_instance_reset(instance);
     if (status != VS_OK) return status;
 
+    /* clear_execution_state resets the SCU only for is_sh2_profile, so the
+     * retail admission resets its own block before the reset vector runs. */
+    vs_scu_reset(&instance->scu);
+
     /* Retail reset installs the manual's on-chip register values before the
      * reset vector can access them. */
     vs_onchip_reset(&instance->onchip);
@@ -2705,6 +2709,16 @@ static int write_guest_data_ex(vs_instance *instance, uint32_t address, size_t s
          * state change; a wrong width is a typed refusal that commits nothing. */
         return vs_onchip_cache_write(address, size);
     }
+    if (is_retail_profile(instance->profile_id) && vs_scu_in_window(address)) {
+        /* Retail-only SCU admission; a refusal commits nothing and is recorded
+         * as a typed data fault, never a silent store. */
+        uint32_t fault_address;
+        const vs_guest_fault_kind kind =
+            vs_scu_retail_write(&instance->scu, address, size, value, &fault_address);
+        if (kind == VS_GUEST_FAULT_NONE) return 1;
+        set_data_fault(instance, kind, fault_address);
+        return 0;
+    }
     if (is_direct_load_profile(instance->profile_id)) {
         if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {
             uint32_t fault_address;
@@ -2900,6 +2914,20 @@ int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t
             (uint32_t)((vdp2_register_word(instance, 0x00eU) >> 12U) & 3U);
         const vs_guest_fault_kind kind =
             vs_vdp2_cram_read(&instance->vdp2, address, width, cram_mode, &value, &fault_address);
+        if (kind != VS_GUEST_FAULT_NONE) {
+            set_data_fault(instance, kind, fault_address);
+            return 0;
+        }
+        *out_value = value;
+        return 1;
+    }
+    if (is_retail_profile(instance->profile_id) && vs_scu_in_window(address)) {
+        /* Retail-only SCU admission; a refusal leaves the destination register
+         * unwritten and is recorded as a typed data fault. */
+        uint32_t value;
+        uint32_t fault_address;
+        const vs_guest_fault_kind kind =
+            vs_scu_retail_read(&instance->scu, address, width, &value, &fault_address);
         if (kind != VS_GUEST_FAULT_NONE) {
             set_data_fault(instance, kind, fault_address);
             return 0;
