@@ -4106,6 +4106,37 @@ static int onchip_self_test(void)
         checks[check_count++] = "iprb_roundtrip";
     else
         passed = 0;
+    /* IPRB (SH7604 §5.3.2): the manual admits 8- or 16-bit access. The even
+     * address is bits 15-8 and the odd address bits 7-0; bits 7-0 are reserved
+     * and read 0, so an odd-byte write is accepted and stores nothing.
+     * iprb_roundtrip left the register at 0xFF00, so start from a known zero. */
+    value = 0;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFE60), 2U, UINT32_C(0x0000)) &&
+        vs_core_write(instance, UINT32_C(0xFFFFFE60), 1U, UINT32_C(0x0F)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE60), 2U, &value) &&
+        value == UINT32_C(0x0F00) &&            /* even byte 0x0F -> bits 15-8 */
+        vs_core_read(instance, UINT32_C(0xFFFFFE60), 1U, &value) &&
+        value == UINT32_C(0x0F) &&              /* high byte alone */
+        vs_core_read(instance, UINT32_C(0xFFFFFE61), 1U, &value) &&
+        value == UINT32_C(0x00) &&              /* low byte reserved, reads 0 */
+        vs_core_write(instance, UINT32_C(0xFFFFFE61), 1U, UINT32_C(0xA0)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE60), 2U, &value) &&
+        value == UINT32_C(0x0F00))              /* odd byte stores nothing */
+        checks[check_count++] = "iprb_byte_roundtrip";
+    else
+        passed = 0;
+    /* A longword access at IPRB is a manual address error: the read leaves the
+     * destination sentinel unchanged and the write commits nothing. The prior
+     * value is 0x0F00 from iprb_byte_roundtrip. */
+    value = PROBE_ONCHIP_SENTINEL;
+    if (!vs_core_read(instance, UINT32_C(0xFFFFFE60), 4U, &value) &&
+        value == PROBE_ONCHIP_SENTINEL &&
+        !vs_core_write(instance, UINT32_C(0xFFFFFE60), 4U, UINT32_C(0xFFFFFFFF)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE60), 2U, &value) &&
+        value == UINT32_C(0x0F00))
+        checks[check_count++] = "iprb_long_refused";
+    else
+        passed = 0;
     if (onchip_word_case(instance, UINT32_C(0xFFFFFE62), UINT32_C(0x0000),
                          UINT32_C(0xFFFF), UINT32_C(0x7F7F)))
         checks[check_count++] = "vcra_roundtrip";
