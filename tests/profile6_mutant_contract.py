@@ -113,8 +113,8 @@ MUTANTS = (
     (
         "wrong_hblank_count",
         "src/scu.c",
-        "if (in_line == UINT32_C(768))",
-        "if (in_line == UINT32_C(768) || in_line == UINT32_C(769))",
+        "if (in_line == g.hblank_tick)",
+        "if (in_line == g.hblank_tick || in_line == g.hblank_tick + UINT32_C(1))",
         1,
         "instance->scu.raised[VS_SCU_SOURCE_HBLANK_IN] == UINT64_C(263)",
     ),

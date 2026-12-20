@@ -895,6 +895,220 @@ static int scu_self_test(void)
     return passed && fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
 }
 
+#define PROBE_VDP2_CHECKS 24U
+
+static int vdp2_read_word(vs_instance *instance, uint32_t address, uint32_t *out_value)
+{
+    uint32_t value = PROBE_SCU_SENTINEL;
+
+    if (!vs_core_read(instance, address, 2U, &value)) return 0;
+    *out_value = value;
+    return 1;
+}
+
+static int vdp2_read_refused(vs_instance *instance, uint32_t address, size_t width,
+                             vs_guest_fault_kind expected)
+{
+    uint32_t value = PROBE_SCU_SENTINEL;
+    uint32_t fault_address = 0;
+
+    if (vs_core_read(instance, address, width, &value)) return 0;
+    if (value != PROBE_SCU_SENTINEL) return 0;
+    return vs_core_data_fault(instance, &fault_address) == expected &&
+           fault_address == address;
+}
+
+static int vdp2_write_refused(vs_instance *instance, uint32_t address, size_t width,
+                              uint32_t value, vs_guest_fault_kind expected)
+{
+    uint32_t fault_address = 0;
+
+    if (vs_core_write(instance, address, width, value)) return 0;
+    return vs_core_data_fault(instance, &fault_address) == expected &&
+           fault_address == address;
+}
+
+/* Advances through target_tick inclusive, in chunks no larger than one call
+ * budget. vs_instance_advance writes the counters for the tick it is processing
+ * before incrementing, so the registers hold target_tick's values after this
+ * returns (tick T requires processing through T, not T - 1). */
+static int vdp2_advance_through(vs_instance *instance, uint64_t *tick,
+                                uint64_t target_tick)
+{
+    while (*tick <= target_tick) {
+        const uint64_t remaining = target_tick + 1U - *tick;
+        const uint64_t chunk =
+            remaining < VS_DIRECT_LOAD_TICKS_PER_CALL ? remaining : VS_DIRECT_LOAD_TICKS_PER_CALL;
+        vs_advance_result result;
+
+        if (vs_instance_advance(instance, chunk, &result) != VS_OK) return 0;
+        if (result.fault_kind != VS_GUEST_FAULT_NONE || result.consumed_ticks == 0U)
+            return 0;
+        *tick = result.total_ticks;
+    }
+    return 1;
+}
+
+/* Proves the retail VDP2 counter model through the guest read/write path: the
+ * counters are derived from the deterministic tick at the PAL 313-line model,
+ * DISP gates VBLANK, and every other access is a typed refusal that commits
+ * nothing. The authored program is BRA -2 plus its NOP delay slot, so the CPU
+ * loops without touching memory. It asserts modelled counter behavior only; it
+ * does not name a next boot blocker. */
+static int vdp2_self_test(void)
+{
+    static const uint32_t tvmd_address = UINT32_C(0x25F80000);
+    static const uint32_t tvstat_address = UINT32_C(0x25F80004);
+    static const uint32_t hcnt_address = UINT32_C(0x25F80008);
+    static const uint32_t vcnt_address = UINT32_C(0x25F8000A);
+    const char *checks[PROBE_VDP2_CHECKS];
+    size_t check_count = 0U;
+    vs_instance *instance = NULL;
+    uint8_t *image = NULL;
+    uint64_t tick = 0U;
+    uint32_t value = 0U;
+    int passed = 1;
+    size_t index;
+
+    /* Authored 512 KiB image: reset PC 0x100, reset SP 0x06002000, BRA -2
+     * (0xAFFE) with its NOP (0x0009) delay slot at 0x100. */
+    image = calloc(1U, VS_RETAIL_BIOS_CAPACITY);
+    if (image == NULL) {
+        (void)fprintf(stderr, "virtuasaturn-probe: out of memory\n");
+        return 1;
+    }
+    /* Reset vector: PC 0x00000100, SP 0x06002000 (big-endian). */
+    image[0] = UINT8_C(0x00);
+    image[1] = UINT8_C(0x00);
+    image[2] = UINT8_C(0x01);
+    image[3] = UINT8_C(0x00);
+    image[4] = UINT8_C(0x06);
+    image[5] = UINT8_C(0x00);
+    image[6] = UINT8_C(0x20);
+    image[7] = UINT8_C(0x00);
+    image[0x100U] = UINT8_C(0xAF);
+    image[0x101U] = UINT8_C(0xFE);
+    image[0x102U] = UINT8_C(0x00);
+    image[0x103U] = UINT8_C(0x09);
+    if (vs_retail_create(&instance) != VS_OK) {
+        (void)fprintf(stderr, "virtuasaturn-probe: could not create retail instance\n");
+        free(image);
+        return 1;
+    }
+    if (vs_retail_load_bios(instance, image, VS_RETAIL_BIOS_CAPACITY) != VS_OK ||
+        vs_retail_reset(instance) != VS_OK) {
+        (void)fprintf(stderr, "virtuasaturn-probe: could not load and reset retail instance\n");
+        free(image);
+        (void)vs_instance_destroy(&instance);
+        return 1;
+    }
+    free(image);
+
+    /* TVMD reset 0; a DISP write round-trips. */
+    if (vdp2_read_word(instance, tvmd_address, &value) && value == UINT32_C(0))
+        checks[check_count++] = "tvmd_reset_zero";
+    else
+        passed = 0;
+
+    /* Tick 0 with DISP=0 forces VBLANK: 0x8 | ODD 0x2 | PAL 0x1 = 0x000B. */
+    if (vdp2_advance_through(instance, &tick, UINT64_C(0)) &&
+        vdp2_read_word(instance, tvstat_address, &value) && value == UINT32_C(0x000B))
+        checks[check_count++] = "tvstat_tick0_disp_off";
+    else
+        passed = 0;
+
+    if (vs_core_write(instance, tvmd_address, 2U, UINT32_C(0x8000)) &&
+        vdp2_read_word(instance, tvmd_address, &value) && value == UINT32_C(0x8000))
+        checks[check_count++] = "tvmd_disp_roundtrip";
+    else
+        passed = 0;
+
+    /* Line 0 with DISP=1: no VBLANK or HBLANK, ODD 0x2 | PAL 0x1 = 0x0003. */
+    if (vdp2_advance_through(instance, &tick, UINT64_C(1)) &&
+        vdp2_read_word(instance, tvstat_address, &value) && value == UINT32_C(0x0003))
+        checks[check_count++] = "tvstat_line0_disp_on";
+    else
+        passed = 0;
+
+    /* A reserved TVMD value bit is a typed refusal that stores nothing. */
+    if (vdp2_write_refused(instance, tvmd_address, 2U, UINT32_C(0x0008),
+                           VS_GUEST_FAULT_DATA_RANGE) &&
+        vdp2_read_word(instance, tvmd_address, &value) && value == UINT32_C(0x8000))
+        checks[check_count++] = "tvmd_reserved_refused";
+    else
+        passed = 0;
+
+    /* The counters are read-only; the refusal preserves the tick's values. */
+    if (vdp2_write_refused(instance, tvstat_address, 2U, UINT32_C(0),
+                           VS_GUEST_FAULT_DATA_RANGE) &&
+        vdp2_write_refused(instance, hcnt_address, 2U, UINT32_C(0),
+                           VS_GUEST_FAULT_DATA_RANGE) &&
+        vdp2_write_refused(instance, vcnt_address, 2U, UINT32_C(0),
+                           VS_GUEST_FAULT_DATA_RANGE) &&
+        vdp2_read_word(instance, tvstat_address, &value) && value == UINT32_C(0x0003))
+        checks[check_count++] = "counters_write_refused";
+    else
+        passed = 0;
+
+    /* Word-only: byte and longword accesses are typed refusals. */
+    if (vdp2_read_refused(instance, tvmd_address, 1U, VS_GUEST_FAULT_DATA_RANGE) &&
+        vdp2_write_refused(instance, tvmd_address, 1U, UINT32_C(0),
+                           VS_GUEST_FAULT_DATA_RANGE))
+        checks[check_count++] = "byte_refused";
+    else
+        passed = 0;
+    if (vdp2_read_refused(instance, tvmd_address, 4U, VS_GUEST_FAULT_DATA_RANGE) &&
+        vdp2_write_refused(instance, tvmd_address, 4U, UINT32_C(0),
+                           VS_GUEST_FAULT_DATA_RANGE))
+        checks[check_count++] = "longword_refused";
+    else
+        passed = 0;
+
+    /* An unmodelled offset is a typed refusal with the destination and stored
+     * state unchanged (normal mode never stubs). */
+    if (vdp2_read_refused(instance, UINT32_C(0x25F80010), 4U, VS_GUEST_FAULT_DATA_RANGE) &&
+        vdp2_write_refused(instance, UINT32_C(0x25F80010), 4U, UINT32_C(0xDEADBEEF),
+                           VS_GUEST_FAULT_DATA_RANGE) &&
+        vdp2_read_word(instance, tvmd_address, &value) && value == UINT32_C(0x8000))
+        checks[check_count++] = "unmodelled_offset_refused";
+    else
+        passed = 0;
+
+    /* Tick 768: HCNT 768 and HBLANK 0x4 | ODD 0x2 | PAL 0x1 = 0x0007. */
+    if (vdp2_advance_through(instance, &tick, UINT64_C(768)) &&
+        vdp2_read_word(instance, hcnt_address, &value) && value == UINT32_C(768) &&
+        vdp2_read_word(instance, tvstat_address, &value) && value == UINT32_C(0x0007))
+        checks[check_count++] = "hblank_tick_768";
+    else
+        passed = 0;
+
+    /* Tick 229376: VCNT 224 and VBLANK 0x8 | ODD 0x2 | PAL 0x1 = 0x000B. */
+    if (vdp2_advance_through(instance, &tick, UINT64_C(229376)) &&
+        vdp2_read_word(instance, vcnt_address, &value) && value == UINT32_C(224) &&
+        vdp2_read_word(instance, tvstat_address, &value) && value == UINT32_C(0x000B))
+        checks[check_count++] = "vblank_in_line_224";
+    else
+        passed = 0;
+
+    /* The 320512-tick frame boundary wraps VCNT to 0. */
+    if (vdp2_advance_through(instance, &tick, UINT64_C(320512)) &&
+        vdp2_read_word(instance, vcnt_address, &value) && value == UINT32_C(0) &&
+        vdp2_read_word(instance, hcnt_address, &value) && value == UINT32_C(0))
+        checks[check_count++] = "frame_boundary_vcnt_zero";
+    else
+        passed = 0;
+
+    (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
+    for (index = 0U; index < check_count; ++index) {
+        if (index != 0U) (void)putchar(',');
+        (void)printf("\"%s\"", checks[index]);
+    }
+    (void)printf("]}\n");
+
+    (void)vs_instance_destroy(&instance);
+    return passed && fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
+}
+
 /* ---- Deterministic record emission ---- */
 static void probe_write_u32_be(uint8_t *bytes, uint32_t value)
 {
@@ -1320,7 +1534,7 @@ static int usage_error(void)
                   "usage: virtuasaturn-probe (--bios PATH --descriptor-digest HEX64 "
                   "--max-frames 1..%" PRIu64 " [--trace-on-chip] --record PATH | "
                   "--map-self-test | --stage-self-test | --on-chip-self-test | "
-                  "--scu-self-test)\n",
+                  "--scu-self-test | --vdp2-self-test)\n",
                   VS_RETAIL_MAX_FRAMES);
     return 2;
 }
@@ -2098,5 +2312,6 @@ int main(int argc, char **argv)
     if (argc == 2 && strcmp(argv[1], "--stage-self-test") == 0) return stage_self_test();
     if (argc == 2 && strcmp(argv[1], "--on-chip-self-test") == 0) return onchip_self_test();
     if (argc == 2 && strcmp(argv[1], "--scu-self-test") == 0) return scu_self_test();
+    if (argc == 2 && strcmp(argv[1], "--vdp2-self-test") == 0) return vdp2_self_test();
     return probe_main(argc - 1, argv + 1);
 }

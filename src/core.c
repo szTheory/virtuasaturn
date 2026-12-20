@@ -1601,6 +1601,69 @@ static int vdp2_access_pointer(const vs_instance *instance, uint32_t address, si
     return 1;
 }
 
+/* Retail-only VDP2 counter model (exact is_retail_profile gate). The 256-byte
+ * register window admits word-only, 2-byte aligned accesses to TVMD (0x000),
+ * TVSTAT (0x004), HCNT (0x008) and VCNT (0x00A); every other offset, width or
+ * alignment is a typed DATA_RANGE refusal with no commit. TVMD stores only the
+ * writable bits; the three counters are read-only and are written by the
+ * deterministic retail tick, never a host clock. */
+static int vdp2_register_window(uint32_t address)
+{
+    static const uint32_t bases[] = {UINT32_C(0x05f80000), UINT32_C(0x25f80000)};
+
+    for (size_t index = 0U; index < sizeof(bases) / sizeof(bases[0]); ++index) {
+        if (address >= bases[index] &&
+            address < bases[index] + VDP2_REGISTER_CAPACITY)
+            return 1;
+    }
+    return 0;
+}
+
+static vs_guest_fault_kind vdp2_retail_read(const vs_instance *instance,
+                                            uint32_t address, size_t size,
+                                            uint32_t *out_value,
+                                            uint32_t *fault_address)
+{
+    size_t offset;
+
+    if (size != 2U || (address & 1U) != 0U ||
+        !vdp2_register_offset(address, size, &offset)) {
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_DATA_RANGE;
+    }
+    switch (offset) {
+    case 0x000U: /* TVMD */
+    case 0x004U: /* TVSTAT */
+    case 0x008U: /* HCNT */
+    case 0x00aU: /* VCNT */
+        *out_value = (uint32_t)vdp2_register_word(instance, offset);
+        return VS_GUEST_FAULT_NONE;
+    default:
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_DATA_RANGE;
+    }
+}
+
+static vs_guest_fault_kind vdp2_retail_write(vs_instance *instance,
+                                             uint32_t address, size_t size,
+                                             uint32_t value,
+                                             uint32_t *fault_address)
+{
+    const uint16_t word = (uint16_t)value;
+    size_t offset;
+
+    if (size != 2U || (address & 1U) != 0U ||
+        !vdp2_register_offset(address, size, &offset) ||
+        offset != 0x000U || (word & (uint16_t)~UINT16_C(0x81f7)) != 0U) {
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_DATA_RANGE;
+    }
+    /* TVMD is the only writable register; the read-only counters and every
+     * other offset refuse before any mutation. */
+    write_u16_be(instance->vdp2_registers + offset, word);
+    return VS_GUEST_FAULT_NONE;
+}
+
 static const uint8_t *direct_load_ram_pointer(const vs_instance *instance,
                                               uint32_t address, size_t size)
 {
@@ -2725,6 +2788,16 @@ static int write_guest_data_ex(vs_instance *instance, uint32_t address, size_t s
         set_data_fault(instance, kind, fault_address);
         return 0;
     }
+    if (is_retail_profile(instance->profile_id) && vdp2_register_window(address)) {
+        /* Retail-only VDP2 counter admission; a refusal commits nothing and is
+         * recorded as a typed data fault, never a silent store. */
+        uint32_t fault_address;
+        const vs_guest_fault_kind kind =
+            vdp2_retail_write(instance, address, size, value, &fault_address);
+        if (kind == VS_GUEST_FAULT_NONE) return 1;
+        set_data_fault(instance, kind, fault_address);
+        return 0;
+    }
     if (is_direct_load_profile(instance->profile_id)) {
         if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {
             uint32_t fault_address;
@@ -2934,6 +3007,20 @@ int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t
         uint32_t fault_address;
         const vs_guest_fault_kind kind =
             vs_scu_retail_read(&instance->scu, address, width, &value, &fault_address);
+        if (kind != VS_GUEST_FAULT_NONE) {
+            set_data_fault(instance, kind, fault_address);
+            return 0;
+        }
+        *out_value = value;
+        return 1;
+    }
+    if (is_retail_profile(instance->profile_id) && vdp2_register_window(address)) {
+        /* Retail-only VDP2 counter admission; a refusal leaves the destination
+         * register unwritten and is recorded as a typed data fault. */
+        uint32_t value;
+        uint32_t fault_address;
+        const vs_guest_fault_kind kind =
+            vdp2_retail_read(instance, address, width, &value, &fault_address);
         if (kind != VS_GUEST_FAULT_NONE) {
             set_data_fault(instance, kind, fault_address);
             return 0;
@@ -3225,12 +3312,22 @@ vs_status vs_instance_advance(vs_instance *instance,
             }
             if (direct_load) complete_smpc(instance);
             /* Profile 6 advances the synthetic raster once per consumed tick,
-             * before the CPU step, so the CPU sees this tick's IST/TVSTAT. */
-            if (is_sh2_profile(instance->profile_id)) {
+             * before the CPU step, so the CPU sees this tick's IST/TVSTAT.
+             * Retail runs the same raster on its PAL geometry and additionally
+             * exposes HCNT/VCNT derived from the deterministic tick. */
+            if (is_sh2_profile(instance->profile_id) || retail) {
                 const uint32_t disp =
                     (read_u16_be(instance->vdp2_registers) & UINT16_C(0x8000)) != 0U ? 1U : 0U;
                 const uint16_t tvstat = vs_scu_tick(&instance->scu, instance->diagnostic_ticks, disp);
                 write_u16_be(instance->vdp2_registers + 0x004U, tvstat);
+                if (retail) {
+                    /* HCNT is the 10-bit 2-dot-unit line counter (model
+                     * policy); VCNT is the current frame line. */
+                    write_u16_be(instance->vdp2_registers + 0x008U,
+                                 (uint16_t)((instance->scu.last_tick_in_line >> 1U) << 1U));
+                    write_u16_be(instance->vdp2_registers + 0x00aU,
+                                 (uint16_t)instance->scu.last_line);
+                }
                 /* Recompute for the end-of-tick check from the tick just
                  * processed; delivery is once per tick, before the CPU step. */
                 wakeable=vs_scu_wakeable_level(&instance->scu,
