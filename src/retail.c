@@ -3836,6 +3836,99 @@ static int cd_load_interrupt_image(vs_instance *instance)
     return ok;
 }
 
+/* Issues a command from a clean reset and asserts its four response registers
+ * and the command's HIRQ bits after the next-tick completion. */
+static int cd_command_response(vs_instance *instance, uint32_t cr1, uint32_t cr2,
+                               uint32_t cr3, uint32_t cr4, uint16_t expected_hirq,
+                               uint32_t expected_cr1, uint32_t expected_cr2,
+                               uint32_t expected_cr3, uint32_t expected_cr4)
+{
+    uint32_t value = 0U;
+
+    if (vs_retail_reset(instance) != VS_OK) return 0;
+    if (!cd_issue(instance, cr1, cr2, cr3, cr4)) return 0;
+    if (!cd_advance(instance, 2U)) return 0;
+    return cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR1, &value) &&
+           value == expected_cr1 &&
+           cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR2, &value) &&
+           value == expected_cr2 &&
+           cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR3, &value) &&
+           value == expected_cr3 &&
+           cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR4, &value) &&
+           value == expected_cr4 &&
+           cd_read_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, &value) &&
+           (value & expected_hirq) == expected_hirq;
+}
+
+/* Issues a command from a clean reset and asserts the typed refusal leaves
+ * CR1-CR4 at their latched values and restores CMOK. */
+static int cd_command_refused(vs_instance *instance, uint32_t cr1, uint32_t cr2,
+                              uint32_t cr3, uint32_t cr4)
+{
+    uint32_t value = 0U;
+
+    if (vs_retail_reset(instance) != VS_OK) return 0;
+    if (!cd_issue(instance, cr1, cr2, cr3, cr4)) return 0;
+    if (!cd_advance(instance, 2U)) return 0;
+    return cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR1, &value) && value == cr1 &&
+           cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR2, &value) && value == cr2 &&
+           cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR3, &value) && value == cr3 &&
+           cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR4, &value) && value == cr4 &&
+           cd_read_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, &value) &&
+           (value & VS_CD_HIRQ_CMOK) != 0U;
+}
+
+/* Drives a stack model to the completion tick and returns its refusal code. */
+static int cd_model_refusal(uint32_t cr1, uint32_t cr2, uint32_t cr3, uint32_t cr4,
+                            uint8_t expected)
+{
+    vs_cd model;
+    uint32_t fault = 0;
+
+    vs_cd_reset(&model);
+    if (vs_cd_write(&model, VS_CD_REG_BASE + VS_CD_CR1, 2U, cr1, 0U, &fault) !=
+            VS_GUEST_FAULT_NONE ||
+        vs_cd_write(&model, VS_CD_REG_BASE + VS_CD_CR2, 2U, cr2, 0U, &fault) !=
+            VS_GUEST_FAULT_NONE ||
+        vs_cd_write(&model, VS_CD_REG_BASE + VS_CD_CR3, 2U, cr3, 0U, &fault) !=
+            VS_GUEST_FAULT_NONE ||
+        vs_cd_write(&model, VS_CD_REG_BASE + VS_CD_CR4, 2U, cr4, 0U, &fault) !=
+            VS_GUEST_FAULT_NONE)
+        return 0;
+    if (vs_cd_tick(&model, 1U) != 1) return 0;
+    return model.last_refusal == expected;
+}
+
+/* E0 followed by E1 on a stack model: satauth = 4 and CR2 = 4. */
+static int cd_model_auth_sequence(void)
+{
+    vs_cd model;
+    uint32_t fault = 0;
+
+    vs_cd_reset(&model);
+    if (vs_cd_write(&model, VS_CD_REG_BASE + VS_CD_CR1, 2U, UINT32_C(0x00e0), 0U, &fault) !=
+            VS_GUEST_FAULT_NONE ||
+        vs_cd_write(&model, VS_CD_REG_BASE + VS_CD_CR2, 2U, 0U, 0U, &fault) !=
+            VS_GUEST_FAULT_NONE ||
+        vs_cd_write(&model, VS_CD_REG_BASE + VS_CD_CR3, 2U, 0U, 0U, &fault) !=
+            VS_GUEST_FAULT_NONE ||
+        vs_cd_write(&model, VS_CD_REG_BASE + VS_CD_CR4, 2U, 0U, 0U, &fault) !=
+            VS_GUEST_FAULT_NONE)
+        return 0;
+    if (vs_cd_tick(&model, 1U) != 1 || model.satauth != UINT8_C(4)) return 0;
+    if (vs_cd_write(&model, VS_CD_REG_BASE + VS_CD_CR1, 2U, UINT32_C(0x00e1), 0U, &fault) !=
+            VS_GUEST_FAULT_NONE ||
+        vs_cd_write(&model, VS_CD_REG_BASE + VS_CD_CR2, 2U, 0U, 0U, &fault) !=
+            VS_GUEST_FAULT_NONE ||
+        vs_cd_write(&model, VS_CD_REG_BASE + VS_CD_CR3, 2U, 0U, 0U, &fault) !=
+            VS_GUEST_FAULT_NONE ||
+        vs_cd_write(&model, VS_CD_REG_BASE + VS_CD_CR4, 2U, 0U, 0U, &fault) !=
+            VS_GUEST_FAULT_NONE)
+        return 0;
+    if (vs_cd_tick(&model, 3U) != 1) return 0;
+    return model.satauth == UINT8_C(4) && model.cr[1] == UINT16_C(0x0004);
+}
+
 /* Proves the retail CD tracer end-to-end through the guest read/write path:
  * the documented reset registers, the CR4-triggered next-tick completion, the
  * HIRQ write mask, typed wrong-width refusals, the busy gate, and the SCU
@@ -3954,6 +4047,186 @@ static int cd_self_test(void)
         checks[check_count++] = "cd_command_0x01";
     else
         passed = 0;
+
+    /* ---- The ordered 15-command subset ---- */
+    ok = cd_command_response(instance, UINT32_C(0x0000), 0U, 0U, 0U,
+                             VS_CD_HIRQ_CMOK, UINT32_C(0x0100), UINT32_C(0x4101),
+                             UINT32_C(0x0100), UINT32_C(0x0096));
+    if (ok)
+        checks[check_count++] = "cd_command_0x00";
+    else
+        passed = 0;
+
+    /* 0x02 Get TOC: no TOC source in this plan, so a NO_SOURCE refusal. */
+    ok = cd_command_refused(instance, UINT32_C(0x0002), 0U, 0U, 0U) &&
+         cd_model_refusal(UINT32_C(0x0002), 0U, 0U, 0U, VS_CD_REFUSAL_NO_SOURCE);
+    if (ok)
+        checks[check_count++] = "cd_command_0x02";
+    else
+        passed = 0;
+
+    /* 0x03 Get Session Info: session 1 (CR1 high byte) returns LBA 150. */
+    ok = cd_command_response(instance, UINT32_C(0x0103), 0U, 0U, 0U,
+                             VS_CD_HIRQ_CMOK, UINT32_C(0x0100), UINT32_C(0x0000),
+                             UINT32_C(0x0100), UINT32_C(0x0096));
+    if (ok)
+        checks[check_count++] = "cd_command_0x03";
+    else
+        passed = 0;
+
+    ok = cd_command_response(instance, UINT32_C(0x0004), 0U, 0U, 0U,
+                             VS_CD_HIRQ_CMOK | VS_CD_HIRQ_ESEL | VS_CD_HIRQ_EFLS |
+                                 VS_CD_HIRQ_ECPY | VS_CD_HIRQ_EHST,
+                             UINT32_C(0x0100), UINT32_C(0x4101),
+                             UINT32_C(0x0100), UINT32_C(0x0096));
+    if (ok)
+        checks[check_count++] = "cd_command_0x04";
+    else
+        passed = 0;
+
+    ok = cd_command_response(instance, UINT32_C(0x0006), 0U, 0U, 0U,
+                             VS_CD_HIRQ_CMOK | VS_CD_HIRQ_EHST,
+                             UINT32_C(0x0100), UINT32_C(0x0000),
+                             UINT32_C(0x0000), UINT32_C(0x0000));
+    if (ok)
+        checks[check_count++] = "cd_command_0x06";
+    else
+        passed = 0;
+
+    /* 0x10 Play: status moves to PLAY, so CR1 = 0x0300. */
+    ok = cd_command_response(instance, UINT32_C(0x0010), 0U, 0U, 0U,
+                             VS_CD_HIRQ_CMOK, UINT32_C(0x0300), UINT32_C(0x4101),
+                             UINT32_C(0x0100), UINT32_C(0x0096));
+    if (ok)
+        checks[check_count++] = "cd_command_0x10";
+    else
+        passed = 0;
+
+    ok = cd_command_response(instance, UINT32_C(0x0030), 0U, 0U, 0U,
+                             VS_CD_HIRQ_CMOK | VS_CD_HIRQ_ESEL,
+                             UINT32_C(0x0100), UINT32_C(0x4101),
+                             UINT32_C(0x0100), UINT32_C(0x0096));
+    if (ok)
+        checks[check_count++] = "cd_command_0x30";
+    else
+        passed = 0;
+
+    ok = cd_command_response(instance, UINT32_C(0x0048), 0U, 0U, 0U,
+                             VS_CD_HIRQ_CMOK | VS_CD_HIRQ_ESEL,
+                             UINT32_C(0x0100), UINT32_C(0x4101),
+                             UINT32_C(0x0100), UINT32_C(0x0096));
+    if (ok)
+        checks[check_count++] = "cd_command_0x48";
+    else
+        passed = 0;
+
+    ok = cd_command_response(instance, UINT32_C(0x0051), 0U, 0U, 0U,
+                             VS_CD_HIRQ_CMOK, UINT32_C(0x0100), UINT32_C(0x0000),
+                             UINT32_C(0x0000), UINT32_C(0x0000));
+    if (ok)
+        checks[check_count++] = "cd_command_0x51";
+    else
+        passed = 0;
+
+    /* 0x63 Get/Delete Sector: no sector source in this plan, so NO_SOURCE. */
+    ok = cd_command_refused(instance, UINT32_C(0x0063), 0U, 0U, 0U) &&
+         cd_model_refusal(UINT32_C(0x0063), 0U, 0U, 0U, VS_CD_REFUSAL_NO_SOURCE);
+    if (ok)
+        checks[check_count++] = "cd_command_0x63";
+    else
+        passed = 0;
+
+    ok = cd_command_response(instance, UINT32_C(0x0067), 0U, 0U, 0U,
+                             VS_CD_HIRQ_CMOK, UINT32_C(0x0100), UINT32_C(0x0000),
+                             UINT32_C(0x0000), UINT32_C(0x0000));
+    if (ok)
+        checks[check_count++] = "cd_command_0x67";
+    else
+        passed = 0;
+
+    ok = cd_command_response(instance, UINT32_C(0x0075), 0U, 0U, 0U,
+                             VS_CD_HIRQ_CMOK | VS_CD_HIRQ_EFLS,
+                             UINT32_C(0x0100), UINT32_C(0x4101),
+                             UINT32_C(0x0100), UINT32_C(0x0096));
+    if (ok)
+        checks[check_count++] = "cd_command_0x75";
+    else
+        passed = 0;
+
+    ok = cd_command_response(instance, UINT32_C(0x00e0), 0U, 0U, 0U,
+                             VS_CD_HIRQ_CMOK | VS_CD_HIRQ_CSCT | VS_CD_HIRQ_EFLS,
+                             UINT32_C(0x0100), UINT32_C(0x4101),
+                             UINT32_C(0x0100), UINT32_C(0x0096));
+    if (ok)
+        checks[check_count++] = "cd_command_0xe0";
+    else
+        passed = 0;
+
+    ok = cd_command_response(instance, UINT32_C(0x00e1), 0U, 0U, 0U,
+                             VS_CD_HIRQ_CMOK, UINT32_C(0x0100), UINT32_C(0x0004),
+                             UINT32_C(0x0000), UINT32_C(0x0000));
+    if (ok)
+        checks[check_count++] = "cd_command_0xe1";
+    else
+        passed = 0;
+
+    /* 0xE0 then 0xE1 fabricate the original-Saturn result (satauth = 4,
+     * CR2 = 4) without any sector source. */
+    if (cd_model_auth_sequence())
+        checks[check_count++] = "cd_auth_sequence";
+    else
+        passed = 0;
+
+    /* An unknown opcode leaves CR1-CR4 unchanged and restores CMOK. */
+    ok = cd_command_refused(instance, UINT32_C(0x0099), UINT32_C(0x1234),
+                            UINT32_C(0x5678), UINT32_C(0x9abc)) &&
+         cd_model_refusal(UINT32_C(0x0099), UINT32_C(0x1234), UINT32_C(0x5678),
+                          UINT32_C(0x9abc), VS_CD_REFUSAL_UNKNOWN_COMMAND);
+    if (ok)
+        checks[check_count++] = "cd_command_unknown";
+    else
+        passed = 0;
+
+    /* A CR2 low = 1 MPEG request to E0/E1 is a typed refusal. */
+    ok = cd_command_refused(instance, UINT32_C(0x00e0), UINT32_C(0x0001), 0U, 0U) &&
+         cd_command_refused(instance, UINT32_C(0x00e1), UINT32_C(0x0001), 0U, 0U) &&
+         cd_model_refusal(UINT32_C(0x00e0), UINT32_C(0x0001), 0U, 0U,
+                          VS_CD_REFUSAL_UNMODELLED);
+    if (ok)
+        checks[check_count++] = "cd_command_mpeg_refused";
+    else
+        passed = 0;
+
+    /* A byte or longword access to every control register is a typed refusal
+     * that leaves state unchanged. */
+    {
+        static const uint32_t registers[] = {
+            VS_CD_HIRQ, VS_CD_HIRQMASK, VS_CD_CR1, VS_CD_CR2, VS_CD_CR3, VS_CD_CR4
+        };
+        int widths_ok = vs_retail_reset(instance) == VS_OK;
+
+        for (index = 0U;
+             widths_ok && index < sizeof registers / sizeof registers[0]; ++index) {
+            widths_ok =
+                cd_read_refused(instance, VS_CD_REG_BASE + registers[index], 1U,
+                                VS_GUEST_FAULT_DATA_RANGE) &&
+                cd_read_refused(instance, VS_CD_REG_BASE + registers[index], 4U,
+                                VS_GUEST_FAULT_DATA_RANGE) &&
+                cd_write_refused(instance, VS_CD_REG_BASE + registers[index], 1U,
+                                 UINT32_C(0), VS_GUEST_FAULT_DATA_RANGE) &&
+                cd_write_refused(instance, VS_CD_REG_BASE + registers[index], 4U,
+                                 UINT32_C(0), VS_GUEST_FAULT_DATA_RANGE);
+        }
+        widths_ok = widths_ok &&
+            cd_read_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, &value) &&
+            value == UINT32_C(0x0bc1) &&
+            cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR1, &value) &&
+            value == UINT32_C(0x0043);
+        if (widths_ok)
+            checks[check_count++] = "cd_wrong_width_all_registers";
+        else
+            passed = 0;
+    }
 
     /* A command issued while CMOK is clear is a typed busy refusal that changes
      * no response register; the accepted command still completes. */

@@ -15,7 +15,21 @@
 /* The command's model response shape. This is the single decode point: a later
  * plan adds a row here, not a second if-chain. */
 enum cd_response {
-    CD_RESPONSE_HARDWARE_INFO
+    CD_RESPONSE_STATUS,
+    CD_RESPONSE_HARDWARE_INFO,
+    CD_RESPONSE_TOC,
+    CD_RESPONSE_SESSION_INFO,
+    CD_RESPONSE_INIT,
+    CD_RESPONSE_END_TRANSFER,
+    CD_RESPONSE_PLAY,
+    CD_RESPONSE_SET_CONNECTION,
+    CD_RESPONSE_RESET_SELECTOR,
+    CD_RESPONSE_SECTOR_NUMBER,
+    CD_RESPONSE_GET_DELETE,
+    CD_RESPONSE_COPY_ERROR,
+    CD_RESPONSE_ABORT_FILE,
+    CD_RESPONSE_AUTHENTICATE,
+    CD_RESPONSE_AUTH_STATUS
 };
 
 typedef struct {
@@ -24,8 +38,29 @@ typedef struct {
     uint8_t response;
 } cd_command;
 
+/* The ordered BIOS command subset (ST-162 §3.1; MAME saturn_cd_hle.cpp
+ * cd_exec_command; Yabause cs2.c). `static const` is the only decode point and
+ * leaves no writable file-scope data for core_determinism_lint. */
 static const cd_command cd_commands[] = {
-    {UINT8_C(0x01), VS_CD_HIRQ_CMOK, CD_RESPONSE_HARDWARE_INFO} /* Get Hardware Info */
+    {UINT8_C(0x01), VS_CD_HIRQ_CMOK, CD_RESPONSE_HARDWARE_INFO},          /* Get Hardware Info */
+    {UINT8_C(0x00), VS_CD_HIRQ_CMOK, CD_RESPONSE_STATUS},                 /* Get CD Status */
+    {UINT8_C(0x02), VS_CD_HIRQ_CMOK | VS_CD_HIRQ_DRDY, CD_RESPONSE_TOC},  /* Get TOC */
+    {UINT8_C(0x03), VS_CD_HIRQ_CMOK, CD_RESPONSE_SESSION_INFO},           /* Get Session Info */
+    {UINT8_C(0xe0), VS_CD_HIRQ_CMOK | VS_CD_HIRQ_CSCT | VS_CD_HIRQ_EFLS,
+     CD_RESPONSE_AUTHENTICATE},                                          /* Authenticate Device */
+    {UINT8_C(0xe1), VS_CD_HIRQ_CMOK, CD_RESPONSE_AUTH_STATUS},           /* Get Auth Status */
+    {UINT8_C(0x04), VS_CD_HIRQ_CMOK | VS_CD_HIRQ_ESEL | VS_CD_HIRQ_EFLS |
+                        VS_CD_HIRQ_ECPY | VS_CD_HIRQ_EHST,
+     CD_RESPONSE_INIT},                                                  /* Initialize CD System */
+    {UINT8_C(0x48), VS_CD_HIRQ_CMOK | VS_CD_HIRQ_ESEL, CD_RESPONSE_RESET_SELECTOR}, /* Reset Selector */
+    {UINT8_C(0x75), VS_CD_HIRQ_CMOK | VS_CD_HIRQ_EFLS, CD_RESPONSE_ABORT_FILE},     /* Abort File */
+    {UINT8_C(0x06), VS_CD_HIRQ_CMOK | VS_CD_HIRQ_EHST, CD_RESPONSE_END_TRANSFER},   /* End Data Transfer */
+    {UINT8_C(0x67), VS_CD_HIRQ_CMOK, CD_RESPONSE_COPY_ERROR},            /* Get Copy Error */
+    {UINT8_C(0x30), VS_CD_HIRQ_CMOK | VS_CD_HIRQ_ESEL, CD_RESPONSE_SET_CONNECTION}, /* Set Connection */
+    {UINT8_C(0x10), VS_CD_HIRQ_CMOK, CD_RESPONSE_PLAY},                  /* Play Disc */
+    {UINT8_C(0x51), VS_CD_HIRQ_CMOK, CD_RESPONSE_SECTOR_NUMBER},         /* Get Sector Number */
+    {UINT8_C(0x63), VS_CD_HIRQ_CMOK | VS_CD_HIRQ_EHST | VS_CD_HIRQ_DRDY,
+     CD_RESPONSE_GET_DELETE}                                             /* Get/Delete Sector */
 };
 
 #define VS_CD_COMMAND_COUNT (sizeof cd_commands / sizeof cd_commands[0])
@@ -38,6 +73,13 @@ static const cd_command *cd_command_find(uint8_t code)
     for (index = 0U; index < VS_CD_COMMAND_COUNT; ++index)
         if (cd_commands[index].code == code) return &cd_commands[index];
     return NULL;
+}
+
+/* The TOC and sector-transfer commands need a host-supplied source, which this
+ * plan does not yet install: they are recognized but refused with NO_SOURCE. */
+static int cd_needs_source(uint8_t response)
+{
+    return response == CD_RESPONSE_TOC || response == CD_RESPONSE_GET_DELETE;
 }
 
 /* Resolves either control alias to the register-block offset. */
@@ -60,15 +102,94 @@ static vs_guest_fault_kind cd_refuse(uint32_t address, uint32_t *fault_address)
     return VS_GUEST_FAULT_DATA_RANGE;
 }
 
+/* The standard report (model policy): CR1 = status << 8, CR2 = (control/adr
+ * << 8) | track, CR3 = (index << 8) | (FAD >> 16), CR4 = FAD low. */
+static void cd_standard_report(vs_cd *s)
+{
+    s->cr[0] = (uint16_t)((uint16_t)s->status << 8U);
+    s->cr[1] = (uint16_t)(((uint16_t)VS_CD_MODEL_CONTROL << 8U) |
+                          (uint16_t)VS_CD_MODEL_TRACK);
+    s->cr[2] = (uint16_t)(((uint16_t)VS_CD_MODEL_INDEX << 8U) |
+                          (uint16_t)(s->fad >> 16U));
+    s->cr[3] = (uint16_t)(s->fad & UINT32_C(0xffff));
+}
+
 /* Applies a recognized command's model response at completion. */
 static void cd_apply(vs_cd *s, const cd_command *command)
 {
     switch (command->response) {
+    case CD_RESPONSE_STATUS:
+        cd_standard_report(s);
+        break;
     case CD_RESPONSE_HARDWARE_INFO:
         s->cr[0] = (uint16_t)((uint16_t)s->status << 8U);
         s->cr[1] = UINT16_C(0x0201);
         s->cr[2] = UINT16_C(0x0000);
         s->cr[3] = UINT16_C(0x0400);
+        break;
+    case CD_RESPONSE_SESSION_INFO: {
+        /* Session number is the CR1 high byte; the disc has one session. */
+        const uint32_t session = (uint32_t)((s->cr[0] >> 8U) & UINT16_C(0x00ff));
+        s->cr[0] = (uint16_t)((uint16_t)s->status << 8U);
+        s->cr[1] = UINT16_C(0x0000);
+        s->cr[2] = UINT16_C(0x0100);
+        s->cr[3] = session == 1U ? (uint16_t)(s->fad & UINT32_C(0xffff))
+                                 : UINT16_C(0x0000);
+        break;
+    }
+    case CD_RESPONSE_INIT:
+        s->status = VS_CD_STATUS_PAUSE; /* SEEK then PAUSE; final state */
+        cd_standard_report(s);
+        break;
+    case CD_RESPONSE_END_TRANSFER: {
+        /* No transfer ran, so the count is 0: CR1 = status << 8, CR2 = 0. */
+        const uint32_t count = UINT32_C(0);
+        s->cr[0] = (uint16_t)(((uint16_t)s->status << 8U) |
+                              (uint16_t)((count >> 16U) & UINT32_C(0xffff)));
+        s->cr[1] = (uint16_t)(count & UINT32_C(0xffff));
+        s->cr[2] = UINT16_C(0x0000);
+        s->cr[3] = UINT16_C(0x0000);
+        break;
+    }
+    case CD_RESPONSE_PLAY:
+        s->status = VS_CD_STATUS_PLAY;
+        cd_standard_report(s);
+        break;
+    case CD_RESPONSE_SET_CONNECTION:
+    case CD_RESPONSE_RESET_SELECTOR:
+        cd_standard_report(s);
+        break;
+    case CD_RESPONSE_SECTOR_NUMBER:
+        s->cr[0] = (uint16_t)((uint16_t)s->status << 8U);
+        s->cr[1] = UINT16_C(0x0000);
+        s->cr[2] = UINT16_C(0x0000);
+        s->cr[3] = UINT16_C(0x0000); /* blocks available without a source */
+        break;
+    case CD_RESPONSE_COPY_ERROR:
+        s->cr[0] = (uint16_t)((uint16_t)s->status << 8U);
+        s->cr[1] = UINT16_C(0x0000);
+        s->cr[2] = UINT16_C(0x0000);
+        s->cr[3] = UINT16_C(0x0000);
+        break;
+    case CD_RESPONSE_ABORT_FILE:
+        s->status = VS_CD_STATUS_PAUSE;
+        cd_standard_report(s);
+        break;
+    case CD_RESPONSE_AUTHENTICATE:
+        /* Fabricate the original-Saturn result; never touch the security ring
+         * or any sector source. */
+        s->satauth = UINT8_C(4);
+        cd_standard_report(s);
+        break;
+    case CD_RESPONSE_AUTH_STATUS:
+        s->cr[0] = (uint16_t)((uint16_t)s->status << 8U);
+        s->cr[1] = UINT16_C(0x0004); /* original-Saturn result */
+        s->cr[2] = UINT16_C(0x0000);
+        s->cr[3] = UINT16_C(0x0000);
+        break;
+    case CD_RESPONSE_TOC:
+    case CD_RESPONSE_GET_DELETE:
+        /* Reached only through the NO_SOURCE refusal; keep a no-op. */
         break;
     }
 }
@@ -203,6 +324,28 @@ int vs_cd_tick(vs_cd *s, uint64_t tick)
          * latched values. */
         s->hirq = (uint16_t)(s->hirq | VS_CD_HIRQ_CMOK);
         s->last_refusal = (uint8_t)VS_CD_REFUSAL_UNKNOWN_COMMAND;
+        s->pending = UINT8_C(0);
+        s->due = 0U;
+        return 1;
+    }
+
+    /* A CR2 low = 1 MPEG request to the authentication commands is out of
+     * scope: a typed refusal that leaves CR1-CR4 unchanged. */
+    if ((command->response == CD_RESPONSE_AUTHENTICATE ||
+         command->response == CD_RESPONSE_AUTH_STATUS) &&
+        (s->cr[1] & UINT16_C(0x00ff)) == UINT16_C(0x0001)) {
+        s->hirq = (uint16_t)(s->hirq | VS_CD_HIRQ_CMOK);
+        s->last_refusal = (uint8_t)VS_CD_REFUSAL_UNMODELLED;
+        s->pending = UINT8_C(0);
+        s->due = 0U;
+        return 1;
+    }
+
+    /* The TOC and sector-transfer commands have no source in this plan: a
+     * typed refusal that restores CMOK and leaves CR1-CR4 unchanged. */
+    if (cd_needs_source(command->response)) {
+        s->hirq = (uint16_t)(s->hirq | VS_CD_HIRQ_CMOK);
+        s->last_refusal = (uint8_t)VS_CD_REFUSAL_NO_SOURCE;
         s->pending = UINT8_C(0);
         s->due = 0U;
         return 1;
