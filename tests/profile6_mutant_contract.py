@@ -131,7 +131,8 @@ MUTANTS = (
     (
         "masked_event_dropped",
         "src/scu.c",
-        "s->ist &= (s->ims | UINT32_C(0xffff0000));",
+        "s->ist &= (s->ims | UINT32_C(0xffff0000)) |\n"
+        "                  (UINT32_C(1) << VS_SCU_SMPC_BIT);",
         "s->ist = 0U;",
         1,
         "(instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_VBLANK_IN)) != 0U",
