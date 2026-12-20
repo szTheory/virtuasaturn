@@ -27,7 +27,7 @@ static const scu_source scu_sources[6] = {
     {1U, 1U, 14U, UINT32_C(0x41)},
     {2U, 2U, 13U, UINT32_C(0x42)},
     {3U, 3U, 12U, UINT32_C(0x43)},
-    {7U, 7U, 8U, UINT32_C(0x47)},
+    {VS_SCU_SMPC_BIT, VS_SCU_SMPC_BIT, 8U, UINT32_C(0x47)},
     {16U, 15U, 7U, UINT32_C(0x50)}
 };
 
@@ -150,10 +150,16 @@ uint16_t vs_scu_tick(vs_scu *s, uint64_t tick, uint32_t disp)
      * enabled bits clear their pending IST bits, masked bits maintain them.
      * IST bits 16-31 are the external status bits and IMS bit 15 is their
      * A-Bus mask, so an internal-mask update never clears them; selection
-     * still gates external delivery on IMS bit 15. */
+     * still gates external delivery on IMS bit 15.
+     *
+     * The SMPC pending bit (IST bit 7) is never cleared here. An INTBACK
+     * completion may raise it while IMS bit 7 is masked, and the guest's later
+     * unmask must deliver that interrupt rather than drop it. Only a
+     * successful delivery (vs_scu_accept) clears it. */
     if (s->ims_pending) {
         s->ims = s->pending_ims;
-        s->ist &= (s->ims | UINT32_C(0xffff0000));
+        s->ist &= (s->ims | UINT32_C(0xffff0000)) |
+                  (UINT32_C(1) << VS_SCU_SMPC_BIT);
         s->ims_pending = 0;
     }
 

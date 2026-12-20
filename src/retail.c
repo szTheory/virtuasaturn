@@ -2247,6 +2247,43 @@ static int smpc_self_test(void)
                     checks[check_count++] = "smpc_interrupt_masked";
                 else
                     passed = 0;
+
+                /* Unmask-after-completion: a completion that lands while IMS
+                 * bit 7 is masked raises IST bit 7; the guest's later unmask
+                 * must deliver it, not drop it. Two ticks complete the command
+                 * and execute the NOP at 0x102, so the LDC inhibit has expired
+                 * and 0x104 is the next instruction. The staged unmask applies
+                 * at the third tick, which must enter the handler with 0x104
+                 * stacked and clear the pending bit. */
+                delivery_ok =
+                    vs_retail_reset(instance) == VS_OK &&
+                    vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
+                                  UINT32_C(0x0000BFFF)) &&
+                    smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG0, UINT32_C(0x01)) &&
+                    smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG1, UINT32_C(0xca)) &&
+                    smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG2,
+                                    (uint32_t)VS_SMPC_INTBACK_IREG2_REQUIRED) &&
+                    smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG,
+                                    (uint32_t)VS_SMPC_INTBACK_CODE) &&
+                    vs_instance_advance(instance, 2U, &advance) == VS_OK &&
+                    advance.consumed_ticks == 2U &&
+                    vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+                    (value & (UINT32_C(1) << 7U)) != 0U &&
+                    vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
+                                  UINT32_C(0x0000BF7F)) &&
+                    vs_instance_advance(instance, 1U, &advance) == VS_OK &&
+                    advance.consumed_ticks == 1U &&
+                    vs_retail_cpu_state_get(instance, &state) == VS_OK &&
+                    state.pc == UINT32_C(0x200) &&
+                    (state.sr & UINT32_C(0xF0)) == UINT32_C(0x80) &&
+                    vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+                    (value & (UINT32_C(1) << 7U)) == 0U &&
+                    vs_core_read(instance, UINT32_C(0x06001FF8), 4U, &value) &&
+                    value == UINT32_C(0x104);
+                if (delivery_ok)
+                    checks[check_count++] = "smpc_interrupt_unmask_after_completion";
+                else
+                    passed = 0;
             }
             free(image);
         }

@@ -81,11 +81,23 @@
  * because the levels descend. */
 #define VS_SCU_SOURCE_SMPC 4U
 #define VS_SCU_SOURCE_EXTERNAL0 5U
+/* IST/IMS bit 7 is the SMPC source's pending/mask bit (table index 4). */
+#define VS_SCU_SMPC_BIT 7U
 
 /* Raster and SCU interrupt-source state. Phase is a pure function of the tick
  * since load/reset; raised/accepted count the six modeled sources (four
  * internal, the SMPC and external input 16) and sleep_ticks counts ticks spent
- * waiting. ims is 1 = masked, ist is 1 = pending. */
+ * waiting. ims is 1 = masked, ist is 1 = pending.
+ *
+ * Staged IMS model policy: vs_scu_tick applies a pending IMS write at the next
+ * tick boundary, before delivery. An enabled (0) source's pending IST bit is
+ * cleared by that write, keeping the profiles 1-6 Phase-72 rule. The SMPC
+ * source (IST bit 7) is the exception: its pending bit is raised by an INTBACK
+ * completion and is cleared only by a successful delivery (vs_scu_accept), so
+ * a completion that lands while IMS bit 7 is masked survives the guest's later
+ * unmask and is delivered, not dropped. External status bits 16-31 are never
+ * cleared by an internal-mask update; selection still gates them on IMS bit
+ * 15. */
 typedef struct {
     uint32_t ims, ist, pending_ims, ims_pending;
     uint32_t t0c, t1md, timer0_counter;
