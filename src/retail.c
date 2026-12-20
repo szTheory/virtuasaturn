@@ -2295,6 +2295,71 @@ static int smpc_self_test(void)
     else
         passed = 0;
 
+    /* ---- A waiting retail CPU does not starve the SMPC completion tick ---- */
+    /* Mechanism: the authored image's first instruction is SLEEP (opcode 0x001B,
+     * enabled for the retail PROFILE6 rule set), which sets
+     * cpus[0].waiting_for_interrupt; every later tick then skips the CPU step.
+     * SNDON (0x06) is non-INTBACK, so its completion raises no interrupt and
+     * the only possible stop is the waiting one. Issued at tick 0, it is due at
+     * tick 1. If terminal_waiting ignored smpc.busy, the loop would stop as
+     * waiting_for_interrupt at the end of tick 0 with SF still set, OREG31 still
+     * 0 and no effect. Instead the guard lets tick 1 run vs_smpc_tick, which
+     * completes the command (SF cleared, OREG31 = code, OREG10 = 0x37), and the
+     * advance stops as waiting_for_interrupt only after that completion. */
+    {
+        uint8_t *image = calloc(1U, VS_RETAIL_BIOS_CAPACITY);
+        vs_advance_result advance = {0};
+        vs_cpu_state state = {0};
+        const uint64_t due_tick = UINT64_C(1);
+        int waiting_ok;
+
+        if (image == NULL) {
+            (void)fprintf(stderr, "virtuasaturn-probe: out of memory\n");
+            passed = 0;
+        } else {
+            /* Reset vector: PC 0x00000100, SP 0x06002000 (big-endian). */
+            image[2] = UINT8_C(0x01);
+            image[4] = UINT8_C(0x06);
+            image[6] = UINT8_C(0x20);
+            /* 0x100: SLEEP (0x001B); 0x102: BRA -2 (0xAFFE) plus NOP delay. */
+            image[0x100U] = UINT8_C(0x00);
+            image[0x101U] = UINT8_C(0x1B);
+            image[0x102U] = UINT8_C(0xAF);
+            image[0x103U] = UINT8_C(0xFE);
+            image[0x104U] = UINT8_C(0x00);
+            image[0x105U] = UINT8_C(0x09);
+            if (vs_retail_load_bios(instance, image, VS_RETAIL_BIOS_CAPACITY) != VS_OK ||
+                vs_retail_reset(instance) != VS_OK) {
+                (void)fprintf(stderr, "virtuasaturn-probe: could not load sleep image\n");
+                passed = 0;
+            } else {
+                waiting_ok =
+                    smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG,
+                                    UINT8_C(0x06)) &&
+                    smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) &&
+                    value == UINT32_C(1) &&
+                    vs_instance_advance(instance, UINT64_C(3), &advance) == VS_OK &&
+                    advance.fault_kind == VS_GUEST_FAULT_NONE &&
+                    advance.stop_reason == VS_ADVANCE_STOP_WAITING_FOR_INTERRUPT &&
+                    advance.total_ticks >= due_tick &&
+                    advance.consumed_ticks >= UINT64_C(2) &&
+                    vs_retail_cpu_state_get(instance, &state) == VS_OK &&
+                    state.pc == UINT32_C(0x102) &&
+                    smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) &&
+                    value == UINT32_C(0) &&
+                    smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_OREG31, &value) &&
+                    value == UINT32_C(0x06) &&
+                    smpc_read_byte(instance, VS_SMPC_REG_BASE + 0x35U, &value) &&
+                    value == UINT32_C(0x37);
+                if (waiting_ok)
+                    checks[check_count++] = "smpc_waiting_cpu_completes";
+                else
+                    passed = 0;
+            }
+            free(image);
+        }
+    }
+
     (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
     for (index = 0U; index < check_count; ++index) {
         if (index != 0U) (void)putchar(',');
