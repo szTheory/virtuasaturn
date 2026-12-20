@@ -511,11 +511,19 @@ STOP_REGISTERS = {
     0xFFFFFE61: "iprb",
 }
 # Documented reset values from src/onchip.c:181-188 (IPRA/IPRB/VCRWDT 0x0000,
-# ICR 0x8000). A register write is detected against this reset value, not
-# against the first sampled value: a frame-1 stop cannot see a write that
-# predates its first sample otherwise (WR-03).
+# ICR 0x8000). ICR's 0x8000 is the NMIL strap, fixed high by model policy, not
+# a documented device reset. A register write is detected against the reset
+# value of its *writable* bits, never the strap bits and never the first sampled
+# value: a frame-1 stop cannot see a write that predates its first sample
+# otherwise (WR-03), and a serialized ICR that keeps NMIL high must not look
+# like a write (WR-01).
 REGISTER_RESET_VALUES = {"ipra": 0x0000, "iprb": 0x0000,
                          "vcrwdt": 0x0000, "icr": 0x8000}
+# Writable-bit masks from the src/onchip.c write handlers: IPRA 0xFFF0,
+# IPRB 0xFF00, VCRWDT 0x7F7F, ICR NMIE|VECMD 0x0101. Comparing only these bits
+# ignores read-only strap and reserved bits.
+REGISTER_WRITABLE_MASKS = {"ipra": 0xFFF0, "iprb": 0xFF00,
+                           "vcrwdt": 0x7F7F, "icr": 0x0101}
 
 
 def _abi():
@@ -876,10 +884,12 @@ def _stop_register(probe_record):
 def _reference_writes_register(reference_map, field, stop_tick):
     """Whether the reference writes `field` at or before `stop_tick`.
 
-    A write is a sampled value that differs from the register's documented
-    reset value (REGISTER_RESET_VALUES), never a change from the first sampled
-    value: a frame-1 stop whose first sample is already written must still see
-    the write. The scan is limited to the ticks the project actually reached.
+    A write is a sampled value whose writable bits (REGISTER_WRITABLE_MASKS)
+    differ from the register's documented reset value (REGISTER_RESET_VALUES),
+    never a change from the first sampled value: a frame-1 stop whose first
+    sample is already written must still see the write. Read-only strap and
+    reserved bits are masked out, so ICR's NMIL policy bit cannot look like a
+    write. The scan is limited to the ticks the project actually reached.
     Reference samples land on frame boundaries while a mid-frame stop does not,
     so selection is by tick, never by frame index: a sample captured after the
     project's stop cannot decide the verdict. Returns None for an unknown field
@@ -887,15 +897,16 @@ def _reference_writes_register(reference_map, field, stop_tick):
     so the caller annotates instead of guessing.
     """
     reset = REGISTER_RESET_VALUES.get(field)
-    if reset is None or not _is_plain_int(stop_tick):
+    mask = REGISTER_WRITABLE_MASKS.get(field)
+    if reset is None or mask is None or not _is_plain_int(stop_tick):
         return None
     values = [sample.get(field) for sample in reference_map.values()
               if isinstance(sample, dict) and
               _is_plain_int(sample.get("tick")) and
               sample["tick"] <= stop_tick]
-    if not values or any(value is None for value in values):
+    if not values or any(not _is_plain_int(value) for value in values):
         return None
-    return any(value != reset for value in values)
+    return any((value & mask) != (reset & mask) for value in values)
 
 
 def _project_row(sample):
@@ -1688,7 +1699,7 @@ def control_register_rule_scope():
         "master_sr": 0x0F0, "master_vbr": 0,
         "slave_pc": 0x000002B6, "slave_sp": 0x06002000,
         "slave_sr": 0x0F0, "slave_vbr": 0,
-        "ipra": 0, "iprb": 1, "vcrwdt": 0, "icr": 0,
+        "ipra": 0, "iprb": 0x0100, "vcrwdt": 0, "icr": 0,
         "workram_low_sha256": hashlib.sha256(b"region").hexdigest(),
         "workram_high_sha256": hashlib.sha256(b"region").hexdigest(),
         "sound_ram_sha256": hashlib.sha256(b"region").hexdigest(),
@@ -1701,8 +1712,9 @@ def control_register_rule_scope():
             "self_test_register_after_stop")
     require(result["verdict"] == "wrongly_implemented",
             "self_test_register_after_stop_verdict")
-    # A write at or before the stop frame flips the verdict.
-    probe_record, reference = _boundary_stop_records(2, [1, 0])
+    # A write at or before the stop frame flips the verdict. The value must set
+    # a writable IPRB bit (bits 15-8), not a reserved one.
+    probe_record, reference = _boundary_stop_records(2, [0x0F00, 0x0000])
     result = compare_records(probe_record, reference)
     require(result["observable"] == "register:iprb",
             "self_test_register_before_stop")
@@ -1772,6 +1784,24 @@ def control_register_reset_unknown():
                                             "iprb": 0x0F00}},
                                        "iprb", 1) is True,
             "self_test_register_written_value")
+
+
+def control_register_writable_mask():
+    # WR-01: ICR's NMIL bit (0x8000) is a model-policy strap, not a writable
+    # bit. A serialized ICR that keeps it high must not look like a write.
+    require(_reference_writes_register(
+        {1: {"index": 1, "tick": 1, "icr": 0x8000}}, "icr", 1) is False,
+        "self_test_register_icr_strap")
+    require(_reference_writes_register(
+        {1: {"index": 1, "tick": 1, "icr": 0x0000}}, "icr", 1) is False,
+        "self_test_register_icr_reset")
+    require(_reference_writes_register(
+        {1: {"index": 1, "tick": 1, "icr": 0x0101}}, "icr", 1) is True,
+        "self_test_register_icr_written")
+    # A reserved bit alone is masked out, so it is not a write either.
+    require(_reference_writes_register(
+        {1: {"index": 1, "tick": 1, "icr": 0xC000}}, "icr", 1) is False,
+        "self_test_register_icr_reserved")
 
 
 def control_register_midframe_stop():
@@ -2206,6 +2236,7 @@ def self_test():
         control_register_rule_scope,
         control_register_reset_frame_one,
         control_register_reset_unknown,
+        control_register_writable_mask,
         control_register_midframe_stop,
         control_replay_no_mismatch,
         control_replay_first_mismatch,
