@@ -109,4 +109,10 @@ vs_guest_fault_kind vs_smpc_write(vs_smpc *s, uint32_t address, size_t size,
  * plan (no interrupt source yet). */
 int vs_smpc_tick(vs_smpc *s, uint64_t tick);
 
+/* Returns 1 only for an exact documented byte offset (IREG0-6, COMREG,
+ * OREG0-31, SR, SF, parallel I/O) and 0 for every even address and gap. The
+ * predicate is offset-only: the caller supplies the offset from whichever alias
+ * was used. Plan 04 stubs only unmodelled offsets. */
+int vs_smpc_modelled_offset(uint32_t offset);
+
 #endif

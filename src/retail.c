@@ -424,7 +424,8 @@ vs_retail_stage vs_retail_stage_for_fault(uint32_t address, uint32_t address_val
         return VS_RETAIL_STAGE_ON_CHIP;
     if (address >= UINT32_C(0x25FE0000) && address <= UINT32_C(0x25FE00FF))
         return VS_RETAIL_STAGE_SCU;
-    if (address >= UINT32_C(0x20100000) && address <= UINT32_C(0x2010007F))
+    if ((address >= UINT32_C(0x00100000) && address <= UINT32_C(0x0010007F)) ||
+        (address >= UINT32_C(0x20100000) && address <= UINT32_C(0x2010007F)))
         return VS_RETAIL_STAGE_SMPC;
     /* CRAM is 4 KiB at 0x05F00000/0x25F00000; the register block is 256 bytes
      * at 0x05F80000/0x25F80000 (src/vdp2.h, src/core.c). A boot write to the
@@ -472,11 +473,13 @@ static int stage_self_test(void)
          VS_RETAIL_STAGE_SCU},
         {"smpc", UINT32_C(0x20100000), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
          VS_RETAIL_STAGE_SMPC},
+        {"smpc_alias", UINT32_C(0x0010001F), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
+         VS_RETAIL_STAGE_SMPC},
         {"vdp2", UINT32_C(0x05F80000), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
          VS_RETAIL_STAGE_VDP2},
         {"cd", UINT32_C(0x05800000), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
          VS_RETAIL_STAGE_CD},
-        {"unmodeled", UINT32_C(0x00100000), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
+        {"unmodeled", UINT32_C(0x00100080), 1U, VS_GUEST_FAULT_DATA_RANGE, UINT64_C(1), 1,
          VS_RETAIL_STAGE_UNMODELED}
     };
     const size_t case_count = sizeof cases / sizeof cases[0];
@@ -1428,11 +1431,26 @@ static int smpc_write_refused(vs_instance *instance, uint32_t address, size_t wi
            fault_address == address;
 }
 
+/* A refused read must leave the caller's destination untouched and report the
+ * expected typed kind at the accessed address. */
+static int smpc_read_refused(vs_instance *instance, uint32_t address, size_t width,
+                             vs_guest_fault_kind expected)
+{
+    uint32_t value = PROBE_SCU_SENTINEL;
+    uint32_t fault_address = 0;
+
+    if (vs_core_read(instance, address, width, &value)) return 0;
+    if (value != PROBE_SCU_SENTINEL) return 0;
+    return vs_core_data_fault(instance, &fault_address) == expected &&
+           fault_address == address;
+}
+
 /* Proves the retail SMPC tracer end-to-end through the guest read/write path:
  * the measured first access (a COMREG write with no prior SF or IREG access) is
  * accepted while idle, sets SF busy and completes on the next deterministic
  * tick with SF clear and OREG31 equal to the command code. Busy and unknown
- * codes are typed refusals that change nothing. */
+ * codes are typed refusals that change nothing. The register-map matrix proves
+ * every access class, the alias and the modelled-offset predicate. */
 static int smpc_self_test(void)
 {
     const char *checks[PROBE_SMPC_CHECKS];
@@ -1449,24 +1467,130 @@ static int smpc_self_test(void)
         return 1;
     }
 
+    /* Reset: the readable registers answer 0 through the guest path. The
+     * write-only registers have no read, so their reset values are checked on a
+     * stack model reset by the same function vs_retail_reset calls. */
+    ok = smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SR, &value) && value == 0U &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) && value == 0U &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_OREG0, &value) && value == 0U &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_OREG31, &value) && value == 0U &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_PDR1, &value) && value == 0U;
+    {
+        vs_smpc model;
+
+        vs_smpc_reset(&model);
+        ok = ok && model.ireg[0] == 0U && model.ireg[VS_SMPC_IREG_COUNT - 1U] == 0U &&
+             model.ddr1 == 0U && model.exle == 0U && model.busy == 0U && model.due == 0U;
+    }
+    if (ok)
+        checks[check_count++] = "register_map_reset_zero";
+    else
+        passed = 0;
+
+    /* SR and OREG are read-only: a write refuses and the prior value survives. */
+    ok = smpc_write_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_SR, 1U, UINT32_C(0x40),
+                            VS_GUEST_FAULT_DATA_RANGE) &&
+         smpc_write_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_OREG0, 1U, UINT32_C(0xaa),
+                            VS_GUEST_FAULT_DATA_RANGE) &&
+         smpc_write_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_OREG31, 1U, UINT32_C(0xbb),
+                            VS_GUEST_FAULT_DATA_RANGE) &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SR, &value) && value == 0U &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_OREG0, &value) && value == 0U;
+    if (ok)
+        checks[check_count++] = "read_only_write_refused";
+    else
+        passed = 0;
+
+    /* COMREG, IREG and the parallel-I/O control registers are write-only: a
+     * read is a typed refusal, never a silent zero. */
+    ok = smpc_read_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U,
+                           VS_GUEST_FAULT_DATA_RANGE) &&
+         smpc_read_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG0, 1U,
+                           VS_GUEST_FAULT_DATA_RANGE) &&
+         smpc_read_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG6, 1U,
+                           VS_GUEST_FAULT_DATA_RANGE) &&
+         smpc_read_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_DDR1, 1U,
+                           VS_GUEST_FAULT_DATA_RANGE) &&
+         smpc_read_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_DDR2, 1U,
+                           VS_GUEST_FAULT_DATA_RANGE) &&
+         smpc_read_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_IOSEL, 1U,
+                           VS_GUEST_FAULT_DATA_RANGE) &&
+         smpc_read_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_EXLE, 1U,
+                           VS_GUEST_FAULT_DATA_RANGE);
+    if (ok)
+        checks[check_count++] = "write_only_read_refused";
+    else
+        passed = 0;
+
+    /* Every SMPC register is one byte wide; a word access is a refusal that
+     * commits nothing (SF stays clear). */
+    ok = smpc_read_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_SR, 2U,
+                           VS_GUEST_FAULT_DATA_RANGE) &&
+         smpc_write_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 2U,
+                            UINT32_C(0x0002), VS_GUEST_FAULT_DATA_RANGE) &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) && value == 0U;
+    if (ok)
+        checks[check_count++] = "wrong_width_refused";
+    else
+        passed = 0;
+
+    /* An even address and a gap refuse both a read and a write. */
+    ok = smpc_read_refused(instance, UINT32_C(0x20100022), 1U, VS_GUEST_FAULT_DATA_RANGE) &&
+         smpc_write_refused(instance, UINT32_C(0x20100022), 1U, UINT32_C(0x01),
+                            VS_GUEST_FAULT_DATA_RANGE);
+    if (ok)
+        checks[check_count++] = "even_address_refused";
+    else
+        passed = 0;
+    ok = smpc_read_refused(instance, UINT32_C(0x20100010), 1U, VS_GUEST_FAULT_DATA_RANGE) &&
+         smpc_write_refused(instance, UINT32_C(0x20100010), 1U, UINT32_C(0x01),
+                            VS_GUEST_FAULT_DATA_RANGE);
+    if (ok)
+        checks[check_count++] = "gap_refused";
+    else
+        passed = 0;
+
+    /* A span that starts in the window but leaves it is an address fault, not a
+     * widened read. */
+    ok = smpc_read_refused(instance, UINT32_C(0x2010007F), 2U, VS_GUEST_FAULT_DATA_RANGE);
+    if (ok)
+        checks[check_count++] = "crossing_window_refused";
+    else
+        passed = 0;
+
+    /* The modelled-offset predicate accepts only the documented byte offsets. */
+    ok = vs_smpc_modelled_offset(VS_SMPC_COMREG) &&
+         vs_smpc_modelled_offset(VS_SMPC_SR) &&
+         vs_smpc_modelled_offset(VS_SMPC_SF) &&
+         vs_smpc_modelled_offset(VS_SMPC_IREG0) &&
+         vs_smpc_modelled_offset(VS_SMPC_OREG31) &&
+         vs_smpc_modelled_offset(VS_SMPC_PDR1) &&
+         !vs_smpc_modelled_offset(UINT32_C(0x20)) &&
+         !vs_smpc_modelled_offset(UINT32_C(0x22)) &&
+         !vs_smpc_modelled_offset(UINT32_C(0x62));
+    if (ok)
+        checks[check_count++] = "modelled_offset_predicate";
+    else
+        passed = 0;
+
     /* MSHON 0x00 is also the reset value of OREG31, so SF busy -> clear is the
      * discriminating assertion for the handshake. */
-    ok = smpc_write_byte(instance, UINT32_C(0x2010001f), UINT32_C(0x00)) &&
-         smpc_read_byte(instance, UINT32_C(0x20100063), &value) && value == UINT32_C(1) &&
-         smpc_read_byte(instance, UINT32_C(0x2010005f), &value) && value == UINT32_C(0);
+    ok = smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG, UINT32_C(0x00)) &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) && value == UINT32_C(1) &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_OREG31, &value) && value == UINT32_C(0);
     if (ok)
-        ok = smpc_write_refused(instance, UINT32_C(0x2010001f), 1U, UINT32_C(0x02),
-                                VS_GUEST_FAULT_DATA_RANGE) &&
-             smpc_read_byte(instance, UINT32_C(0x20100063), &value) && value == UINT32_C(1);
-    if (ok)
-        ok = vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK &&
-             result.fault_kind == VS_GUEST_FAULT_NONE &&
-             smpc_read_byte(instance, UINT32_C(0x20100063), &value) && value == UINT32_C(1);
+        ok = smpc_write_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U,
+                                UINT32_C(0x02), VS_GUEST_FAULT_DATA_RANGE) &&
+             smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) && value == UINT32_C(1);
     if (ok)
         ok = vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK &&
              result.fault_kind == VS_GUEST_FAULT_NONE &&
-             smpc_read_byte(instance, UINT32_C(0x20100063), &value) && value == UINT32_C(0) &&
-             smpc_read_byte(instance, UINT32_C(0x2010005f), &value) && value == UINT32_C(0x00);
+             smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) && value == UINT32_C(1);
+    if (ok)
+        ok = vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK &&
+             result.fault_kind == VS_GUEST_FAULT_NONE &&
+             smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) && value == UINT32_C(0) &&
+             smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_OREG31, &value) && value == UINT32_C(0x00);
     if (ok)
         checks[check_count++] = "comreg_issue_completes";
     else
@@ -1474,14 +1598,46 @@ static int smpc_self_test(void)
 
     /* INTBACK 0x10 is added by Plan 02; until then it and any unknown code are
      * typed refusals that leave SF, OREG31 and the command state unchanged. */
-    ok = smpc_write_refused(instance, UINT32_C(0x2010001f), 1U, UINT32_C(0x10),
+    ok = smpc_write_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U, UINT32_C(0x10),
                             VS_GUEST_FAULT_DATA_RANGE) &&
-         smpc_write_refused(instance, UINT32_C(0x2010001f), 1U, UINT32_C(0x7f),
+         smpc_write_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U, UINT32_C(0x7f),
                             VS_GUEST_FAULT_DATA_RANGE) &&
-         smpc_read_byte(instance, UINT32_C(0x20100063), &value) && value == UINT32_C(0) &&
-         smpc_read_byte(instance, UINT32_C(0x2010005f), &value) && value == UINT32_C(0x00);
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) && value == UINT32_C(0) &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_OREG31, &value) && value == UINT32_C(0x00);
     if (ok)
         checks[check_count++] = "unknown_command_refused";
+    else
+        passed = 0;
+
+    /* The cache-through alias shares one engine: an alias COMREG write is
+     * accepted, SF is visible through both addresses and completion writes the
+     * shared OREG31. */
+    ok = smpc_write_byte(instance, UINT32_C(0x0010001f), UINT32_C(0x02)) &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) && value == UINT32_C(1) &&
+         smpc_read_byte(instance, UINT32_C(0x00100063), &value) && value == UINT32_C(1) &&
+         vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK &&
+         result.fault_kind == VS_GUEST_FAULT_NONE &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) && value == UINT32_C(1) &&
+         vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK &&
+         result.fault_kind == VS_GUEST_FAULT_NONE &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) && value == UINT32_C(0) &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_OREG31, &value) && value == UINT32_C(0x02) &&
+         smpc_read_byte(instance, UINT32_C(0x0010005f), &value) && value == UINT32_C(0x02);
+    if (ok)
+        checks[check_count++] = "alias_shares_state";
+    else
+        passed = 0;
+
+    /* SF accepts only 01H and reflects bit 0; PDR1 round-trips. */
+    ok = smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, UINT32_C(0x01)) &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) && value == UINT32_C(1) &&
+         smpc_write_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, 1U, UINT32_C(0x02),
+                            VS_GUEST_FAULT_DATA_RANGE) &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) && value == UINT32_C(1) &&
+         smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_PDR1, UINT32_C(0xa5)) &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_PDR1, &value) && value == UINT32_C(0xa5);
+    if (ok)
+        checks[check_count++] = "sf_pdr_roundtrip";
     else
         passed = 0;
 

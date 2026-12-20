@@ -193,3 +193,16 @@ int vs_smpc_tick(vs_smpc *s, uint64_t tick)
     s->pending_command = 0U;
     return 0;
 }
+
+int vs_smpc_modelled_offset(uint32_t offset)
+{
+    if (offset == VS_SMPC_COMREG || offset == VS_SMPC_SR || offset == VS_SMPC_SF)
+        return 1;
+    if (offset >= VS_SMPC_IREG0 && offset <= VS_SMPC_IREG6 && (offset & 1U) != 0U)
+        return 1;
+    if (offset >= VS_SMPC_OREG0 && offset <= VS_SMPC_OREG31 && (offset & 1U) != 0U)
+        return 1;
+    if (offset >= VS_SMPC_PDR1 && offset <= VS_SMPC_EXLE && (offset & 1U) != 0U)
+        return 1;
+    return 0;
+}
