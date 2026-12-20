@@ -276,33 +276,34 @@ int vs_smpc_tick(vs_smpc *s, uint64_t tick)
      * model bytes and flags change; no device outside the SMPC model starts or
      * stops. OREG31 always carries the command code last so pad or status data
      * can never overwrite it. */
+    /* busy is set only after smpc_command_find accepted the pending code
+     * (src/smpc.c COMREG path), and the table is static const, so the lookup
+     * cannot fail here: the switch is unconditional. */
     command = smpc_command_find(s->pending_command);
     s->sr = UINT8_C(0);
-    if (command != NULL) {
-        switch (command->kind) {
-        case SMPC_KIND_SLAVE:
-            s->slave_on = command->enable;
-            break;
-        case SMPC_KIND_SOUND:
-            s->sndres = command->enable;
-            s->oreg[10] = command->enable != 0U ? UINT8_C(0x37) : UINT8_C(0x36);
-            break;
-        case SMPC_KIND_CD:
-            s->cdres = command->enable;
-            s->oreg[11] = command->enable != 0U ? UINT8_C(0x40) : UINT8_C(0x00);
-            break;
-        case SMPC_KIND_RESET_ENABLE:
-            s->reset_enable = command->enable;
-            break;
-        case SMPC_KIND_INTBACK:
-            smpc_build_intback(s);
-            intback_completed = 1;
-            break;
-        case SMPC_KIND_ACK:
-            break;
-        }
-        s->oreg[VS_SMPC_OREG_COUNT - 1U] = s->pending_command;
+    switch (command->kind) {
+    case SMPC_KIND_SLAVE:
+        s->slave_on = command->enable;
+        break;
+    case SMPC_KIND_SOUND:
+        s->sndres = command->enable;
+        s->oreg[10] = command->enable != 0U ? UINT8_C(0x37) : UINT8_C(0x36);
+        break;
+    case SMPC_KIND_CD:
+        s->cdres = command->enable;
+        s->oreg[11] = command->enable != 0U ? UINT8_C(0x40) : UINT8_C(0x00);
+        break;
+    case SMPC_KIND_RESET_ENABLE:
+        s->reset_enable = command->enable;
+        break;
+    case SMPC_KIND_INTBACK:
+        smpc_build_intback(s);
+        intback_completed = 1;
+        break;
+    case SMPC_KIND_ACK:
+        break;
     }
+    s->oreg[VS_SMPC_OREG_COUNT - 1U] = s->pending_command;
     s->sf = UINT8_C(0);
     s->busy = 0U;
     s->due = 0U;
