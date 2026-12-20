@@ -368,21 +368,6 @@ def _missing_command(observed, expected):
     return None
 
 
-def _stop_register(probe_record, reference_sample):
-    """Classify the project stop only when the reference exposes its registers."""
-    stop = probe_record.get("first_fault")
-    if not isinstance(stop, dict):
-        return None
-    address = stop.get("address")
-    registers = reference_sample.get("registers")
-    if address is None or not isinstance(registers, dict):
-        return None
-    key = "0x%08X" % address
-    if key not in registers:
-        return None
-    return {"reference_writes": registers[key] not in (0, None)}
-
-
 def verdict(probe_record, reference_capture):
     """Classify the first divergent frame from the two extracted records.
 
@@ -420,8 +405,8 @@ def verdict(probe_record, reference_capture):
     if missing is not None:
         return {"verdict": "NOT_IMPLEMENTED", "frame": divergent,
                 "observable": missing}
-    register = _stop_register(probe_record, reference[divergent])
-    if register is not None and register["reference_writes"]:
+    register = _stop_register(probe_record)
+    if register is not None and _reference_writes_register(reference, register):
         return {"verdict": "NOT_IMPLEMENTED", "frame": divergent,
                 "observable": "register"}
     return {"verdict": "UNCLASSIFIED", "frame": divergent,
