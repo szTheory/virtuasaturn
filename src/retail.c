@@ -4410,10 +4410,10 @@ static int onchip_self_test(void)
             passed = 0;
     }
 
-    /* IPRB and VCRA-VCRD are word registers: a byte access to either half is a
-     * wrong-width refusal, not an unmodelled offset. Under discovery it must
-     * stay typed and be recorded, so a boot blocker at 0xFFFFFE61 is surfaced
-     * instead of stubbed. */
+    /* IPRB admits 8- and 16-bit access (SH7604 §5.3.2): the even address is
+     * bits 15-8 and the odd address bits 7-0. Under discovery a byte write to
+     * 0xFFFFFE60 must be recorded as a modelled access with width 1 and
+     * write 1, not refused. VCRA-VCRD remain word-only candidates. */
     {
         vs_retail_discovery_entry iprb_entries[VS_RETAIL_DISCOVERY_MAX];
         size_t iprb_count = 0U;
@@ -4422,15 +4422,16 @@ static int onchip_self_test(void)
 
         vs_retail_discovery_enable(instance);
         discovery_ok = discovery_ok &&
-            !vs_core_read(instance, UINT32_C(0xFFFFFE61), 1U, &read_value) &&
-            read_value == PROBE_ONCHIP_SENTINEL &&
+            vs_core_write(instance, UINT32_C(0xFFFFFE60), 1U, UINT32_C(0x0F)) &&
             vs_retail_discovery_get(instance, iprb_entries,
                                     VS_RETAIL_DISCOVERY_MAX, &iprb_count) &&
             iprb_count == 1U &&
-            iprb_entries[0].address == UINT32_C(0xFFFFFE61) &&
-            iprb_entries[0].width == 1U && iprb_entries[0].write == 0U;
+            iprb_entries[0].address == UINT32_C(0xFFFFFE60) &&
+            iprb_entries[0].width == 1U && iprb_entries[0].write == 1U &&
+            vs_core_read(instance, UINT32_C(0xFFFFFE60), 2U, &read_value) &&
+            read_value == UINT32_C(0x0F00);
         if (discovery_ok)
-            checks[check_count++] = "discovery_iprb_odd_byte_refused";
+            checks[check_count++] = "discovery_iprb_byte_modelled";
         else
             passed = 0;
     }
