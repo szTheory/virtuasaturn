@@ -69,8 +69,11 @@
 #define VS_SMPC_OREG_COUNT 32U
 
 /* Register state and the command handshake. `busy` is nonzero between an
- * accepted COMREG write and the completion tick; `due` is that tick. The model
- * flags are plain state: no device effect is invented in this plan. */
+ * accepted COMREG write and the completion tick; `due` is that tick. The
+ * documented command effects are applied at completion: SSHON/SSHOFF set
+ * `slave_on`, SNDON/SNDOFF set `sndres` and OREG10 (0x37/0x36), CDON/CDOFF set
+ * `cdres` and OREG11 (0x40/0x00), RESENAB/RESDISA set `reset_enable`, and
+ * MSHON/NMIREQ acknowledge with OREG31 only. No device effect is invented. */
 typedef struct {
     uint8_t ireg[VS_SMPC_IREG_COUNT];
     uint8_t oreg[VS_SMPC_OREG_COUNT];

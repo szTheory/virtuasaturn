@@ -1445,6 +1445,38 @@ static int smpc_read_refused(vs_instance *instance, uint32_t address, size_t wid
            fault_address == address;
 }
 
+/* Issues one command through the guest path and advances the two ticks the
+ * next-tick completion needs: due = issue tick + 1 and the completion is
+ * checked at the top of the following iteration, so the issue tick alone does
+ * not complete it. */
+static int smpc_issue_command(vs_instance *instance, uint8_t code)
+{
+    vs_advance_result result;
+
+    if (!smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG, code)) return 0;
+    if (vs_instance_advance(instance, UINT64_C(1), &result) != VS_OK ||
+        result.fault_kind != VS_GUEST_FAULT_NONE)
+        return 0;
+    return vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK &&
+           result.fault_kind == VS_GUEST_FAULT_NONE;
+}
+
+/* One command answered with OREG31 equal to its code and an optional OREG
+ * effect byte. */
+static int smpc_command_answers(vs_instance *instance, uint8_t code,
+                                uint32_t effect_offset, uint32_t effect_value)
+{
+    uint32_t value = 0U;
+
+    if (!smpc_issue_command(instance, code)) return 0;
+    if (!smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_OREG31, &value) ||
+        value != (uint32_t)code)
+        return 0;
+    if (effect_offset == 0U) return 1;
+    return smpc_read_byte(instance, VS_SMPC_REG_BASE + effect_offset, &value) &&
+           value == effect_value;
+}
+
 /* Proves the retail SMPC tracer end-to-end through the guest read/write path:
  * the measured first access (a COMREG write with no prior SF or IREG access) is
  * accepted while idle, sets SF busy and completes on the next deterministic
@@ -1596,9 +1628,9 @@ static int smpc_self_test(void)
     else
         passed = 0;
 
-    /* INTBACK 0x10 is added by Plan 02; until then it and any unknown code are
-     * typed refusals that leave SF, OREG31 and the command state unchanged. */
-    ok = smpc_write_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U, UINT32_C(0x10),
+    /* SYSRES 0x0D and any other unmodelled code are typed refusals that leave
+     * SF, OREG31 and the command state unchanged. */
+    ok = smpc_write_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U, UINT32_C(0x0d),
                             VS_GUEST_FAULT_DATA_RANGE) &&
          smpc_write_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U, UINT32_C(0x7f),
                             VS_GUEST_FAULT_DATA_RANGE) &&
@@ -1638,6 +1670,153 @@ static int smpc_self_test(void)
          smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_PDR1, &value) && value == UINT32_C(0xa5);
     if (ok)
         checks[check_count++] = "sf_pdr_roundtrip";
+    else
+        passed = 0;
+
+    /* ---- The eleven named commands answer with their documented effects ---- */
+    ok = vs_retail_reset(instance) == VS_OK;
+
+    /* MSHON and NMIREQ acknowledge with OREG31 only: neither invents a status
+     * or device effect, so OREG0-30 stay at their reset zero. */
+    if (ok) {
+        for (index = 0U; ok && index < 31U; ++index)
+            ok = smpc_read_byte(instance,
+                                VS_SMPC_REG_BASE + VS_SMPC_OREG0 + 2U * index, &value) &&
+                 value == 0U;
+        ok = ok && smpc_command_answers(instance, UINT8_C(0x00), 0U, 0U);
+        for (index = 0U; ok && index < 31U; ++index)
+            ok = smpc_read_byte(instance,
+                                VS_SMPC_REG_BASE + VS_SMPC_OREG0 + 2U * index, &value) &&
+                 value == 0U;
+        ok = ok && smpc_command_answers(instance, UINT8_C(0x18), 0U, 0U);
+        for (index = 0U; ok && index < 31U; ++index)
+            ok = smpc_read_byte(instance,
+                                VS_SMPC_REG_BASE + VS_SMPC_OREG0 + 2U * index, &value) &&
+                 value == 0U;
+    }
+    if (ok)
+        checks[check_count++] = "parameterless_oreg_payload";
+    else
+        passed = 0;
+
+    ok = smpc_command_answers(instance, UINT8_C(0x00), 0U, 0U);
+    if (ok)
+        checks[check_count++] = "command_mshon";
+    else
+        passed = 0;
+    ok = smpc_command_answers(instance, UINT8_C(0x02), 0U, 0U);
+    if (ok)
+        checks[check_count++] = "command_sshon";
+    else
+        passed = 0;
+    ok = smpc_command_answers(instance, UINT8_C(0x03), 0U, 0U);
+    if (ok)
+        checks[check_count++] = "command_sshoff";
+    else
+        passed = 0;
+    /* OREG10 carries the sound-reset status byte (0x35 is OREG10). */
+    ok = smpc_command_answers(instance, UINT8_C(0x06), UINT32_C(0x35), UINT32_C(0x37));
+    if (ok)
+        checks[check_count++] = "command_sndon";
+    else
+        passed = 0;
+    ok = smpc_command_answers(instance, UINT8_C(0x07), UINT32_C(0x35), UINT32_C(0x36));
+    if (ok)
+        checks[check_count++] = "command_sndoff";
+    else
+        passed = 0;
+    /* OREG11 carries the CD-reset status byte (0x37 is OREG11). */
+    ok = smpc_command_answers(instance, UINT8_C(0x08), UINT32_C(0x37), UINT32_C(0x40));
+    if (ok)
+        checks[check_count++] = "command_cdon";
+    else
+        passed = 0;
+    ok = smpc_command_answers(instance, UINT8_C(0x09), UINT32_C(0x37), UINT32_C(0x00));
+    if (ok)
+        checks[check_count++] = "command_cdoff";
+    else
+        passed = 0;
+    /* INTBACK parameters are written here so the same case stays valid once
+     * Task 2 validates them; Task 1 asserts the code answer only. */
+    ok = smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG0, UINT32_C(0x01)) &&
+         smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG1, UINT32_C(0x40)) &&
+         smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_IREG2, UINT32_C(0xf0)) &&
+         smpc_command_answers(instance, UINT8_C(0x10), 0U, 0U);
+    if (ok)
+        checks[check_count++] = "command_intback";
+    else
+        passed = 0;
+    ok = smpc_command_answers(instance, UINT8_C(0x18), 0U, 0U);
+    if (ok)
+        checks[check_count++] = "command_nmireq";
+    else
+        passed = 0;
+    ok = smpc_command_answers(instance, UINT8_C(0x19), 0U, 0U);
+    if (ok)
+        checks[check_count++] = "command_resenab";
+    else
+        passed = 0;
+    ok = smpc_command_answers(instance, UINT8_C(0x1a), 0U, 0U);
+    if (ok)
+        checks[check_count++] = "command_resdisa";
+    else
+        passed = 0;
+
+    /* A second COMREG write while the first command is busy is a typed refusal
+     * that changes nothing, and the first command still completes. */
+    ok = smpc_write_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG, UINT32_C(0x00)) &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) && value == UINT32_C(1) &&
+         smpc_write_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U, UINT32_C(0x02),
+                            VS_GUEST_FAULT_DATA_RANGE) &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) && value == UINT32_C(1) &&
+         vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK &&
+         result.fault_kind == VS_GUEST_FAULT_NONE &&
+         vs_instance_advance(instance, UINT64_C(1), &result) == VS_OK &&
+         result.fault_kind == VS_GUEST_FAULT_NONE &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) && value == UINT32_C(0) &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_OREG31, &value) && value == UINT32_C(0x00);
+    if (ok)
+        checks[check_count++] = "busy_comreg_refused";
+    else
+        passed = 0;
+
+    /* The four paired commands update their model flag as documented; the flag
+     * has no OREG bit of its own, so it is asserted on the pure model. */
+    {
+        vs_smpc model;
+
+        vs_smpc_reset(&model);
+        ok = vs_smpc_write(&model, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U, UINT8_C(0x02), UINT64_C(0), NULL) ==
+                 VS_GUEST_FAULT_NONE &&
+             vs_smpc_tick(&model, UINT64_C(1)) == 0 && model.slave_on == 1U &&
+             vs_smpc_write(&model, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U, UINT8_C(0x03), UINT64_C(2), NULL) ==
+                 VS_GUEST_FAULT_NONE &&
+             vs_smpc_tick(&model, UINT64_C(3)) == 0 && model.slave_on == 0U &&
+             vs_smpc_write(&model, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U, UINT8_C(0x19), UINT64_C(4), NULL) ==
+                 VS_GUEST_FAULT_NONE &&
+             vs_smpc_tick(&model, UINT64_C(5)) == 0 && model.reset_enable == 1U &&
+             vs_smpc_write(&model, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U, UINT8_C(0x1a), UINT64_C(6), NULL) ==
+                 VS_GUEST_FAULT_NONE &&
+             vs_smpc_tick(&model, UINT64_C(7)) == 0 && model.reset_enable == 0U &&
+             vs_smpc_write(&model, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U, UINT8_C(0x06), UINT64_C(8), NULL) ==
+                 VS_GUEST_FAULT_NONE &&
+             vs_smpc_tick(&model, UINT64_C(9)) == 0 && model.sndres == 1U &&
+             model.oreg[10] == UINT8_C(0x37) &&
+             vs_smpc_write(&model, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U, UINT8_C(0x07), UINT64_C(10), NULL) ==
+                 VS_GUEST_FAULT_NONE &&
+             vs_smpc_tick(&model, UINT64_C(11)) == 0 && model.sndres == 0U &&
+             model.oreg[10] == UINT8_C(0x36) &&
+             vs_smpc_write(&model, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U, UINT8_C(0x08), UINT64_C(12), NULL) ==
+                 VS_GUEST_FAULT_NONE &&
+             vs_smpc_tick(&model, UINT64_C(13)) == 0 && model.cdres == 1U &&
+             model.oreg[11] == UINT8_C(0x40) &&
+             vs_smpc_write(&model, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U, UINT8_C(0x09), UINT64_C(14), NULL) ==
+                 VS_GUEST_FAULT_NONE &&
+             vs_smpc_tick(&model, UINT64_C(15)) == 0 && model.cdres == 0U &&
+             model.oreg[11] == UINT8_C(0x00);
+    }
+    if (ok)
+        checks[check_count++] = "command_state_flags";
     else
         passed = 0;
 

@@ -12,31 +12,51 @@
 
 #include <string.h>
 
-/* The manual's command codes (SMPC ST-169-R1 p.12 Tables 2.1-2.3). This is the
- * single decode point: a later plan adds a code here, not a second if-chain.
- * INTBACK 0x10 is added by Plan 02 and is a typed refusal in this plan. */
-static const uint8_t smpc_commands[] = {
-    UINT8_C(0x00), /* MSHON */
-    UINT8_C(0x02), /* SSHON */
-    UINT8_C(0x03), /* SSHOFF */
-    UINT8_C(0x06), /* SNDON */
-    UINT8_C(0x07), /* SNDOFF */
-    UINT8_C(0x08), /* CDON */
-    UINT8_C(0x09), /* CDOFF */
-    UINT8_C(0x18), /* NMIREQ */
-    UINT8_C(0x19), /* RESENAB */
-    UINT8_C(0x1a)  /* RESDISA */
+/* The command's documented effect class. The effect is applied at completion,
+ * never at issue: the guest observes it on the tick after the COMREG write. */
+enum smpc_kind {
+    SMPC_KIND_ACK,          /* acknowledge with OREG31 only */
+    SMPC_KIND_SLAVE,        /* slave power: slave_on */
+    SMPC_KIND_SOUND,        /* sound reset: sndres and OREG10 */
+    SMPC_KIND_CD,           /* CD reset: cdres and OREG11 */
+    SMPC_KIND_RESET_ENABLE, /* reset enable: reset_enable */
+    SMPC_KIND_INTBACK       /* INTBACK status/area/pad payload */
+};
+
+/* The manual's command codes and documented effects (SMPC ST-169-R1 p.12
+ * Tables 2.1-2.3, pp.22-34, p.40). This is the single decode point: a later
+ * plan adds a row here, not a second if-chain. `enable` is the on/released
+ * value for the paired commands and is unused for the acknowledgements. */
+typedef struct {
+    uint8_t code;
+    uint8_t kind;
+    uint8_t enable;
+} smpc_command;
+
+static const smpc_command smpc_commands[] = {
+    {UINT8_C(0x00), SMPC_KIND_ACK, 0U},          /* MSHON */
+    {UINT8_C(0x02), SMPC_KIND_SLAVE, 1U},        /* SSHON */
+    {UINT8_C(0x03), SMPC_KIND_SLAVE, 0U},        /* SSHOFF */
+    {UINT8_C(0x06), SMPC_KIND_SOUND, 1U},        /* SNDON */
+    {UINT8_C(0x07), SMPC_KIND_SOUND, 0U},        /* SNDOFF */
+    {UINT8_C(0x08), SMPC_KIND_CD, 1U},           /* CDON */
+    {UINT8_C(0x09), SMPC_KIND_CD, 0U},           /* CDOFF */
+    {UINT8_C(0x10), SMPC_KIND_INTBACK, 0U},      /* INTBACK */
+    {UINT8_C(0x18), SMPC_KIND_ACK, 0U},          /* NMIREQ */
+    {UINT8_C(0x19), SMPC_KIND_RESET_ENABLE, 1U}, /* RESENAB */
+    {UINT8_C(0x1a), SMPC_KIND_RESET_ENABLE, 0U}  /* RESDISA */
 };
 
 #define VS_SMPC_COMMAND_COUNT (sizeof smpc_commands / sizeof smpc_commands[0])
 
-static int smpc_command_known(uint8_t code)
+/* Returns the table row for a documented code or NULL for an unknown one. */
+static const smpc_command *smpc_command_find(uint8_t code)
 {
     size_t index;
 
     for (index = 0U; index < VS_SMPC_COMMAND_COUNT; ++index)
-        if (smpc_commands[index] == code) return 1;
-    return 0;
+        if (smpc_commands[index].code == code) return &smpc_commands[index];
+    return NULL;
 }
 
 /* Resolves either alias to the register-block offset. */
@@ -164,7 +184,7 @@ vs_guest_fault_kind vs_smpc_write(vs_smpc *s, uint32_t address, size_t size,
          * prior SF or IREG access (the measured first BIOS access is exactly
          * that). A busy engine, an unknown code and an unrepresentable due tick
          * refuse without changing state. */
-        if (s->busy != 0U || !smpc_command_known(byte) || tick == UINT64_MAX)
+        if (s->busy != 0U || smpc_command_find(byte) == NULL || tick == UINT64_MAX)
             return smpc_refuse(address, fault_address);
         s->pending_command = byte;
         s->sf = UINT8_C(1);
@@ -184,8 +204,38 @@ vs_guest_fault_kind vs_smpc_write(vs_smpc *s, uint32_t address, size_t size,
 
 int vs_smpc_tick(vs_smpc *s, uint64_t tick)
 {
+    const smpc_command *command;
+
     if (s == NULL || s->busy == 0U || tick < s->due) return 0;
-    s->oreg[VS_SMPC_OREG_COUNT - 1U] = s->pending_command;
+    /* Apply the documented effect of the completed command. Only the named
+     * model bytes and flags change; no device outside the SMPC model starts or
+     * stops. OREG31 always carries the command code last so pad or status data
+     * can never overwrite it. */
+    command = smpc_command_find(s->pending_command);
+    if (command != NULL) {
+        switch (command->kind) {
+        case SMPC_KIND_SLAVE:
+            s->slave_on = command->enable;
+            break;
+        case SMPC_KIND_SOUND:
+            s->sndres = command->enable;
+            s->oreg[10] = command->enable != 0U ? UINT8_C(0x37) : UINT8_C(0x36);
+            break;
+        case SMPC_KIND_CD:
+            s->cdres = command->enable;
+            s->oreg[11] = command->enable != 0U ? UINT8_C(0x40) : UINT8_C(0x00);
+            break;
+        case SMPC_KIND_RESET_ENABLE:
+            s->reset_enable = command->enable;
+            break;
+        case SMPC_KIND_INTBACK:
+            /* Status/area/pad payload is built by Task 2. */
+            break;
+        case SMPC_KIND_ACK:
+            break;
+        }
+        s->oreg[VS_SMPC_OREG_COUNT - 1U] = s->pending_command;
+    }
     s->sr = 0U;
     s->sf = 0U;
     s->busy = 0U;
