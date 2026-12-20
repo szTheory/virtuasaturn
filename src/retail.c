@@ -12,6 +12,7 @@
  */
 
 #include "virtuasaturn/core.h"
+#include "cd.h"
 #include "onchip.h"
 #include "retail.h"
 #include "scu.h"
@@ -440,7 +441,13 @@ vs_retail_stage vs_retail_stage_for_fault(uint32_t address, uint32_t address_val
         (address >= UINT32_C(0x25F80000) && address <= UINT32_C(0x25F800FF))) {
         return VS_RETAIL_STAGE_VDP2;
     }
-    /* A4: the primary-source CD window is not in the repo; Phase 73 pins it. */
+    /* A4: the primary-source CD window is not in the repo; Phase 73 pins it.
+     * The cache-through aliases of the control window, data port and info port
+     * are the same CD block, so a fault there is the CD stage too. */
+    if ((address >= UINT32_C(0x25890000) && address <= UINT32_C(0x2589002F)) ||
+        (address >= UINT32_C(0x25818000) && address <= UINT32_C(0x25818003)) ||
+        (address >= UINT32_C(0x25898000) && address <= UINT32_C(0x25898001)))
+        return VS_RETAIL_STAGE_CD;
     if (address >= UINT32_C(0x05800000) && address <= UINT32_C(0x05900000))
         return VS_RETAIL_STAGE_CD;
     return VS_RETAIL_STAGE_UNMODELED;
@@ -2864,7 +2871,8 @@ static int usage_error(void)
                   "usage: virtuasaturn-probe (--bios PATH --descriptor-digest HEX64 "
                   "--max-frames 1..%" PRIu64 " [--trace-on-chip] --record PATH | "
                   "--map-self-test | --stage-self-test | --on-chip-self-test | "
-                  "--scu-self-test | --vdp2-self-test | --smpc-self-test)\n",
+                  "--scu-self-test | --vdp2-self-test | --smpc-self-test | "
+                  "--cd-self-test)\n",
                   VS_RETAIL_MAX_FRAMES);
     return 2;
 }
@@ -3737,6 +3745,297 @@ static int onchip_self_test(void)
     return passed && fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
 }
 
+/* ---- Retail CD block self-test ---- */
+#define PROBE_CD_CHECKS 192U
+
+static int cd_read_word(vs_instance *instance, uint32_t address, uint32_t *out_value)
+{
+    uint32_t value = PROBE_SCU_SENTINEL;
+
+    if (!vs_core_read(instance, address, 2U, &value)) return 0;
+    *out_value = value;
+    return 1;
+}
+
+static int cd_write_word(vs_instance *instance, uint32_t address, uint32_t value)
+{
+    return vs_core_write(instance, address, 2U, value);
+}
+
+/* A refused write must report the typed kind at the accessed address. */
+static int cd_write_refused(vs_instance *instance, uint32_t address, size_t width,
+                            uint32_t value, vs_guest_fault_kind expected)
+{
+    uint32_t fault_address = 0;
+
+    if (vs_core_write(instance, address, width, value)) return 0;
+    return vs_core_data_fault(instance, &fault_address) == expected &&
+           fault_address == address;
+}
+
+/* A refused read must leave the caller's destination untouched. */
+static int cd_read_refused(vs_instance *instance, uint32_t address, size_t width,
+                           vs_guest_fault_kind expected)
+{
+    uint32_t value = PROBE_SCU_SENTINEL;
+    uint32_t fault_address = 0;
+
+    if (vs_core_read(instance, address, width, &value)) return 0;
+    if (value != PROBE_SCU_SENTINEL) return 0;
+    return vs_core_data_fault(instance, &fault_address) == expected &&
+           fault_address == address;
+}
+
+static int cd_advance(vs_instance *instance, uint64_t ticks)
+{
+    vs_advance_result result;
+
+    return vs_instance_advance(instance, ticks, &result) == VS_OK &&
+           result.fault_kind == VS_GUEST_FAULT_NONE;
+}
+
+/* Latches CR1-CR4 through the guest path; the CR4 write triggers. */
+static int cd_issue(vs_instance *instance, uint32_t cr1, uint32_t cr2,
+                    uint32_t cr3, uint32_t cr4)
+{
+    return cd_write_word(instance, VS_CD_REG_BASE + VS_CD_CR1, cr1) &&
+           cd_write_word(instance, VS_CD_REG_BASE + VS_CD_CR2, cr2) &&
+           cd_write_word(instance, VS_CD_REG_BASE + VS_CD_CR3, cr3) &&
+           cd_write_word(instance, VS_CD_REG_BASE + VS_CD_CR4, cr4);
+}
+
+/* Loads the interrupt image: LDC R0,SR at 0x100 (clears SR I and inhibits the
+ * next instruction), NOP at 0x102, a BRA -2 loop at 0x104 with its NOP delay
+ * slot, a BRA -2 handler at 0x200, and the vector 0x50 slot at 0x140 holding
+ * 0x00000200. */
+static int cd_load_interrupt_image(vs_instance *instance)
+{
+    uint8_t *image = calloc(1U, VS_RETAIL_BIOS_CAPACITY);
+    int ok;
+
+    if (image == NULL) return 0;
+    image[2] = UINT8_C(0x01); /* PC 0x00000100 */
+    image[4] = UINT8_C(0x06); /* SP 0x06002000 */
+    image[6] = UINT8_C(0x20);
+    image[0x100U] = UINT8_C(0x40);
+    image[0x101U] = UINT8_C(0x0e);
+    image[0x102U] = UINT8_C(0x00);
+    image[0x103U] = UINT8_C(0x09);
+    image[0x104U] = UINT8_C(0xaf);
+    image[0x105U] = UINT8_C(0xfe);
+    image[0x106U] = UINT8_C(0x00);
+    image[0x107U] = UINT8_C(0x09);
+    image[0x142U] = UINT8_C(0x02); /* vector 0x50 (0x140) = 0x00000200 */
+    image[0x200U] = UINT8_C(0xaf);
+    image[0x201U] = UINT8_C(0xfe);
+    image[0x202U] = UINT8_C(0x00);
+    image[0x203U] = UINT8_C(0x09);
+    ok = vs_retail_load_bios(instance, image, VS_RETAIL_BIOS_CAPACITY) == VS_OK &&
+         vs_retail_reset(instance) == VS_OK;
+    free(image);
+    return ok;
+}
+
+/* Proves the retail CD tracer end-to-end through the guest read/write path:
+ * the documented reset registers, the CR4-triggered next-tick completion, the
+ * HIRQ write mask, typed wrong-width refusals, the busy gate, and the SCU
+ * external input 16 raise on an unmasked HIRQ bit (including a completion that
+ * landed while the source was masked at the SCU). */
+static int cd_self_test(void)
+{
+    const char *checks[PROBE_CD_CHECKS];
+    size_t check_count = 0U;
+    vs_instance *instance = probe_authored_instance();
+    vs_cpu_state state = {0};
+    uint32_t value = 0U;
+    int passed = 1;
+    size_t index;
+    int ok;
+
+    if (instance == NULL) {
+        (void)fprintf(stderr, "virtuasaturn-probe: could not create the authored retail instance\n");
+        return 1;
+    }
+
+    /* Reset register values; CR1-CR4 read back "CDBLOCK". */
+    ok = vs_retail_reset(instance) == VS_OK &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, &value) &&
+         value == UINT32_C(0x0bc1) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_HIRQMASK, &value) &&
+         value == UINT32_C(0x0000) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR1, &value) &&
+         value == UINT32_C(0x0043) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR2, &value) &&
+         value == UINT32_C(0x4442) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR3, &value) &&
+         value == UINT32_C(0x4c4f) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR4, &value) &&
+         value == UINT32_C(0x434b);
+    if (ok)
+        checks[check_count++] = "cd_register_reset";
+    else
+        passed = 0;
+
+    /* A 16-bit HIRQ write stores hirq & value, so writing 0 clears a bit. */
+    ok = cd_write_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, UINT32_C(0x0001)) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, &value) &&
+         value == UINT32_C(0x0001) &&
+         cd_write_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, UINT32_C(0x0000)) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, &value) &&
+         value == UINT32_C(0x0000);
+    if (ok)
+        checks[check_count++] = "cd_hirq_write";
+    else
+        passed = 0;
+
+    /* A byte or longword access to HIRQ or CR1-CR4 is a typed refusal that
+     * leaves state and destination unchanged. */
+    (void)vs_retail_reset(instance);
+    ok = cd_read_refused(instance, VS_CD_REG_BASE + VS_CD_HIRQ, 1U,
+                         VS_GUEST_FAULT_DATA_RANGE) &&
+         cd_read_refused(instance, VS_CD_REG_BASE + VS_CD_HIRQ, 4U,
+                         VS_GUEST_FAULT_DATA_RANGE) &&
+         cd_write_refused(instance, VS_CD_REG_BASE + VS_CD_HIRQ, 1U, UINT32_C(0),
+                          VS_GUEST_FAULT_DATA_RANGE) &&
+         cd_write_refused(instance, VS_CD_REG_BASE + VS_CD_HIRQ, 4U, UINT32_C(0),
+                          VS_GUEST_FAULT_DATA_RANGE) &&
+         cd_read_refused(instance, VS_CD_REG_BASE + VS_CD_CR1, 1U,
+                         VS_GUEST_FAULT_DATA_RANGE) &&
+         cd_read_refused(instance, VS_CD_REG_BASE + VS_CD_CR1, 4U,
+                         VS_GUEST_FAULT_DATA_RANGE) &&
+         cd_write_refused(instance, VS_CD_REG_BASE + VS_CD_CR1, 1U, UINT32_C(0),
+                          VS_GUEST_FAULT_DATA_RANGE) &&
+         cd_write_refused(instance, VS_CD_REG_BASE + VS_CD_CR1, 4U, UINT32_C(0),
+                          VS_GUEST_FAULT_DATA_RANGE) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, &value) &&
+         value == UINT32_C(0x0bc1) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR1, &value) &&
+         value == UINT32_C(0x0043);
+    if (ok)
+        checks[check_count++] = "cd_wrong_width_refused";
+    else
+        passed = 0;
+
+    /* Only CR4 triggers: CR1-CR3 latch and do not complete a command. */
+    (void)vs_retail_reset(instance);
+    ok = cd_write_word(instance, VS_CD_REG_BASE + VS_CD_CR1, UINT32_C(0x0001)) &&
+         cd_write_word(instance, VS_CD_REG_BASE + VS_CD_CR2, UINT32_C(0x0000)) &&
+         cd_write_word(instance, VS_CD_REG_BASE + VS_CD_CR3, UINT32_C(0x0000)) &&
+         cd_advance(instance, 2U) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR2, &value) &&
+         value == UINT32_C(0x0000) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, &value) &&
+         (value & VS_CD_HIRQ_CMOK) != 0U;
+    if (ok)
+        checks[check_count++] = "cd_cr4_trigger";
+    else
+        passed = 0;
+
+    /* 0x01 completes at the top of the next tick: CR2 = 0x0201, CR4 = 0x0400,
+     * HIRQ CMOK set. The issue tick alone does not complete it. */
+    (void)vs_retail_reset(instance);
+    ok = cd_issue(instance, UINT32_C(0x0001), UINT32_C(0), UINT32_C(0),
+                  UINT32_C(0)) &&
+         cd_advance(instance, 1U) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR2, &value) &&
+         value == UINT32_C(0x0000) &&
+         cd_advance(instance, 1U) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR1, &value) &&
+         value == UINT32_C(0x0100) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR2, &value) &&
+         value == UINT32_C(0x0201) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR3, &value) &&
+         value == UINT32_C(0x0000) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR4, &value) &&
+         value == UINT32_C(0x0400) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, &value) &&
+         (value & VS_CD_HIRQ_CMOK) != 0U;
+    if (ok)
+        checks[check_count++] = "cd_command_0x01";
+    else
+        passed = 0;
+
+    /* A command issued while CMOK is clear is a typed busy refusal that changes
+     * no response register; the accepted command still completes. */
+    (void)vs_retail_reset(instance);
+    ok = cd_write_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, UINT32_C(0x0001)) &&
+         cd_issue(instance, UINT32_C(0x0001), UINT32_C(0), UINT32_C(0),
+                  UINT32_C(0)) &&
+         cd_write_refused(instance, VS_CD_REG_BASE + VS_CD_CR4, 2U, UINT32_C(0),
+                          VS_GUEST_FAULT_DATA_RANGE) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR2, &value) &&
+         value == UINT32_C(0x0000) &&
+         cd_advance(instance, 2U) &&
+         cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR2, &value) &&
+         value == UINT32_C(0x0201);
+    if (ok)
+        checks[check_count++] = "cd_busy_refused";
+    else
+        passed = 0;
+
+    /* An unmasked HIRQ bit raises SCU external input 16 (vector 0x50, level 7)
+     * and enters the handler on the completion tick with 0x104 stacked. */
+    ok = cd_load_interrupt_image(instance) && cd_advance(instance, 1U) &&
+         cd_write_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, UINT32_C(0x0001)) &&
+         vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
+                       UINT32_C(0x00003f7f)) &&
+         cd_write_word(instance, VS_CD_REG_BASE + VS_CD_HIRQMASK, UINT32_C(0x0000)) &&
+         cd_issue(instance, UINT32_C(0x0001), UINT32_C(0), UINT32_C(0),
+                  UINT32_C(0)) &&
+         cd_write_word(instance, VS_CD_REG_BASE + VS_CD_HIRQMASK, UINT32_C(0x0001)) &&
+         cd_advance(instance, 2U) &&
+         vs_retail_cpu_state_get(instance, &state) == VS_OK &&
+         state.pc == UINT32_C(0x200) &&
+         (state.sr & UINT32_C(0xf0)) == UINT32_C(0x70) &&
+         vs_core_read(instance, UINT32_C(0x06001ff8), 4U, &value) &&
+         value == UINT32_C(0x104);
+    if (ok)
+        checks[check_count++] = "cd_interrupt_input16";
+    else
+        passed = 0;
+
+    /* A completion that landed while IMS bit 15 masked the source stays
+     * pending and is delivered on the first tick after the guest unmasks it. */
+    ok = cd_load_interrupt_image(instance) &&
+         cd_write_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, UINT32_C(0x0001)) &&
+         cd_write_word(instance, VS_CD_REG_BASE + VS_CD_HIRQMASK, UINT32_C(0x0000)) &&
+         vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
+                       UINT32_C(0x0000bfff)) &&
+         cd_advance(instance, 2U) &&
+         cd_issue(instance, UINT32_C(0x0001), UINT32_C(0), UINT32_C(0),
+                  UINT32_C(0)) &&
+         cd_write_word(instance, VS_CD_REG_BASE + VS_CD_HIRQMASK, UINT32_C(0x0001)) &&
+         cd_advance(instance, 2U) &&
+         vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+         (value & (UINT32_C(1) << 16U)) != 0U &&
+         vs_retail_cpu_state_get(instance, &state) == VS_OK &&
+         state.pc == UINT32_C(0x104) &&
+         vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
+                       UINT32_C(0x00003f7f)) &&
+         cd_advance(instance, 1U) &&
+         vs_retail_cpu_state_get(instance, &state) == VS_OK &&
+         state.pc == UINT32_C(0x200) &&
+         (state.sr & UINT32_C(0xf0)) == UINT32_C(0x70) &&
+         vs_core_read(instance, UINT32_C(0x06001ff8), 4U, &value) &&
+         value == UINT32_C(0x104) &&
+         vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+         (value & (UINT32_C(1) << 16U)) == 0U;
+    if (ok)
+        checks[check_count++] = "cd_interrupt_unmask_after_completion";
+    else
+        passed = 0;
+
+    (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
+    for (index = 0U; index < check_count; ++index) {
+        if (index != 0U) (void)putchar(',');
+        (void)printf("\"%s\"", checks[index]);
+    }
+    (void)printf("]}\n");
+
+    (void)vs_instance_destroy(&instance);
+    return passed && fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) return usage_error();
@@ -3746,5 +4045,6 @@ int main(int argc, char **argv)
     if (argc == 2 && strcmp(argv[1], "--scu-self-test") == 0) return scu_self_test();
     if (argc == 2 && strcmp(argv[1], "--vdp2-self-test") == 0) return vdp2_self_test();
     if (argc == 2 && strcmp(argv[1], "--smpc-self-test") == 0) return smpc_self_test();
+    if (argc == 2 && strcmp(argv[1], "--cd-self-test") == 0) return cd_self_test();
     return probe_main(argc - 1, argv + 1);
 }

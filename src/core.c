@@ -1,4 +1,5 @@
 #include "virtuasaturn/core.h"
+#include "cd.h"
 #include "onchip.h"
 #include "retail.h"
 #include "scsp.h"
@@ -127,6 +128,9 @@ struct vs_instance {
     vs_smpc smpc;
     vs_onchip onchip;
     vs_vdp2 vdp2;
+    /* Retail-only HLE CD block (Phase 73). The instance is calloc'd, so
+     * profiles 1-12 carry a zeroed block and never reach it. */
+    vs_cd cd;
 };
 
 static const vs_profile_info direct_diagnostic_profile = {
@@ -1799,6 +1803,10 @@ vs_status vs_retail_reset(vs_instance *instance)
      * reset vector can access them. */
     vs_onchip_reset(&instance->onchip);
 
+    /* The CD block is idle with the documented CS2 reset values before the
+     * reset vector can access it. */
+    vs_cd_reset(&instance->cd);
+
     instance->cpus[0].pc = read_u32_be(instance->retail_bios);
     instance->cpus[0].registers[15] = read_u32_be(instance->retail_bios + 4U);
     instance->cpus[0].sr = UINT32_C(0x000000f0);
@@ -2960,6 +2968,17 @@ static int write_guest_data_ex(vs_instance *instance, uint32_t address, size_t s
         }
         return 1; /* unmodelled discovery write: ignored, no state change */
     }
+    if (is_retail_profile(instance->profile_id) && vs_cd_in_window(address)) {
+        /* Retail-only HLE CD block. Every refusal is a typed DATA_RANGE that
+         * commits nothing; a CR4 write triggers the latched command. */
+        uint32_t fault_address;
+        const vs_guest_fault_kind kind =
+            vs_cd_write(&instance->cd, address, size, value,
+                        instance->diagnostic_ticks, &fault_address);
+        if (kind == VS_GUEST_FAULT_NONE) return 1;
+        set_data_fault(instance, kind, fault_address);
+        return 0;
+    }
     if (is_direct_load_profile(instance->profile_id)) {
         if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {
             uint32_t fault_address;
@@ -3255,6 +3274,20 @@ int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t
         *out_value = UINT32_C(0); /* unmodelled discovery read: stubbed */
         return 1;
     }
+    if (is_retail_profile(instance->profile_id) && vs_cd_in_window(address)) {
+        /* Retail-only HLE CD block: a modelled answer or a typed refusal that
+         * leaves the destination register unwritten. */
+        uint32_t value;
+        uint32_t fault_address;
+        const vs_guest_fault_kind kind =
+            vs_cd_read(&instance->cd, address, width, &value, &fault_address);
+        if (kind != VS_GUEST_FAULT_NONE) {
+            set_data_fault(instance, kind, fault_address);
+            return 0;
+        }
+        *out_value = value;
+        return 1;
+    }
     if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {
         /* The SCU window returns a value so a refusal leaves the destination
          * register unwritten; width/alignment/address faults are typed. */
@@ -3455,9 +3488,10 @@ static int terminal_waiting(const vs_instance *instance, uint32_t injected_level
                    !graphics_pending(instance) &&
                    !(is_audio_profile(instance->profile_id) && vs_scsp_busy(&instance->scsp));
     } else if (is_retail_profile(instance->profile_id)) {
-        /* A busy SMPC command completes at the top of a later tick, so a
-         * waiting CPU is not terminal while the retail engine is busy. */
-        terminal = instance->smpc.busy == 0U;
+        /* A busy SMPC command or a CD command due at the top of a later tick
+         * completes before the CPU could wake, so a waiting CPU is not terminal
+         * while either retail engine is busy. */
+        terminal = instance->smpc.busy == 0U && instance->cd.pending == 0U;
     } else if (instance->profile_id != VS_PROFILE_SHARED_DIAGNOSTIC) {
         terminal = 1;
     } else {
@@ -3577,6 +3611,18 @@ vs_status vs_instance_advance(vs_instance *instance,
              * masked one stays pending. */
             if (retail && vs_smpc_tick(&instance->smpc, instance->diagnostic_ticks) == 1)
                 vs_scu_raise(&instance->scu, VS_SCU_SOURCE_SMPC);
+            /* The retail CD block completes an accepted command at the top of
+             * the tick after issue and raises SCU external input 16 when any
+             * unmasked HIRQ bit is pending, independent of the completion
+             * return, before the raster step and delivery. A completion that
+             * landed while HIRQMASK was 0 (or while IMS bit 15 masked the
+             * source) stays pending and is delivered on the first tick after
+             * the guest unmasks it. */
+            if (retail) {
+                (void)vs_cd_tick(&instance->cd, instance->diagnostic_ticks);
+                if (vs_cd_irq_pending(&instance->cd))
+                    (void)vs_scu_raise_external(instance, 16U);
+            }
             /* Profile 6 advances the synthetic raster once per consumed tick,
              * before the CPU step, so the CPU sees this tick's IST/TVSTAT.
              * Retail runs the same raster on its PAL geometry and additionally
