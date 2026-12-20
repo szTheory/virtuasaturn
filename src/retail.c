@@ -2868,8 +2868,10 @@ static int emit_record(const char *path, const probe_record *record)
 /* Measures the boot-sector outcome in discovery mode without carrying a byte:
  * FAD 150 is fixed, `valid` is true only when the 16 bytes at WorkRAM-high
  * 0x06002000 are the "SEGA SEGASATURN " magic, and the load/entry PCs name the
- * first program when valid or the stop PC otherwise. The record holds only
- * these four guest numbers/booleans. */
+ * first program when valid or the stop PC otherwise. IP offset 0xF0 is the
+ * 32-bit big-endian first-read address (0xF4 is its size, ignored for CD), so
+ * the entry PC is the full longword, never a truncated high half. The record
+ * holds only these four guest numbers/booleans. */
 static void measure_cd_boot(vs_instance *instance, uint32_t stop_pc,
                             probe_record *record)
 {
@@ -2880,7 +2882,7 @@ static void measure_cd_boot(vs_instance *instance, uint32_t stop_pc,
         UINT8_C(0x55), UINT8_C(0x52), UINT8_C(0x4e), UINT8_C(0x20)
     };
     uint8_t header[16];
-    uint8_t entry[2];
+    uint8_t entry[4];
 
     record->cd_boot_fad = UINT32_C(150);
     record->cd_boot_valid = 0;
@@ -2897,7 +2899,10 @@ static void measure_cd_boot(vs_instance *instance, uint32_t stop_pc,
 
     record->cd_boot_valid = 1;
     record->cd_boot_load_pc = UINT32_C(0x06002000);
-    record->cd_boot_entry_pc = ((uint32_t)entry[0] << 8U) | (uint32_t)entry[1];
+    record->cd_boot_entry_pc = ((uint32_t)entry[0] << 24U) |
+                               ((uint32_t)entry[1] << 16U) |
+                               ((uint32_t)entry[2] << 8U) |
+                               (uint32_t)entry[3];
 }
 
 static int run_probe(const char *bios_path, const char *digest, uint64_t max_frames,
@@ -4458,6 +4463,28 @@ static int cd_auth_no_ring(vs_instance *instance, const cd_fake_context *fake)
            fake->calls == before;
 }
 
+/* The boot measurement reads the 32-bit big-endian first-read address at IP
+ * offset 0xF0, not a truncated 16-bit word. */
+static int cd_boot_entry_pc(vs_instance *instance)
+{
+    probe_record record = {0};
+
+    if (vs_retail_reset(instance) != VS_OK) return 0;
+    /* "SEGA SEGASATURN " at 0x06002000 and a non-zero first-read address at
+     * 0x060020F0, both big-endian. */
+    if (!vs_core_write(instance, UINT32_C(0x06002000), 4U, UINT32_C(0x53454741)) ||
+        !vs_core_write(instance, UINT32_C(0x06002004), 4U, UINT32_C(0x20534547)) ||
+        !vs_core_write(instance, UINT32_C(0x06002008), 4U, UINT32_C(0x41534154)) ||
+        !vs_core_write(instance, UINT32_C(0x0600200c), 4U, UINT32_C(0x55524e20)) ||
+        !vs_core_write(instance, UINT32_C(0x060020f0), 4U, UINT32_C(0x06004000)))
+        return 0;
+    measure_cd_boot(instance, UINT32_C(0x106), &record);
+    return record.cd_boot_fad == UINT32_C(150) &&
+           record.cd_boot_valid == 1 &&
+           record.cd_boot_load_pc == UINT32_C(0x06002000) &&
+           record.cd_boot_entry_pc == UINT32_C(0x06004000);
+}
+
 /* ---- CD discovery cases ---- */
 
 /* With discovery on, an unmodelled control offset is stubbed (read 0, write
@@ -5090,6 +5117,11 @@ static int cd_self_test(void)
 
     if (cd_auth_no_ring(instance, &fake))
         checks[check_count++] = "cd_auth_no_ring";
+    else
+        passed = 0;
+
+    if (cd_boot_entry_pc(instance))
+        checks[check_count++] = "cd_boot_entry_pc";
     else
         passed = 0;
 
