@@ -38,6 +38,11 @@
  * serialises these; the list names modelled and unmodelled accesses alike. */
 typedef vs_onchip_discovery_entry vs_retail_discovery_entry;
 
+/* One distinct COMREG write observed under --trace-on-chip: the command byte
+ * and the seven IREG bytes. Distinct from the access entry and the on-chip
+ * command-log type is the single source for its shape. */
+typedef vs_onchip_smpc_command_entry vs_retail_smpc_command_entry;
+
 /* Boot stage the run stopped in. This is the probe record's own taxonomy, not
  * vs_fault_stage: the public stage is derived from a fault kind and must not be
  * extended. Plan 02 replaces the probe's minimal mapping with the full set. */
@@ -100,5 +105,14 @@ int vs_retail_discovery_get_scu(const vs_instance *instance,
 int vs_retail_discovery_get_vdp2(const vs_instance *instance,
                                  vs_retail_discovery_entry *out_entries,
                                  size_t capacity, size_t *out_count);
+
+/* The SMPC access list reuses the shared entry type; the command log has its
+ * own entry type. Both have the same retail-only, no-partial-copy contract. */
+int vs_retail_discovery_get_smpc(const vs_instance *instance,
+                                 vs_retail_discovery_entry *out_entries,
+                                 size_t capacity, size_t *out_count);
+int vs_retail_discovery_get_smpc_commands(const vs_instance *instance,
+                                          vs_retail_smpc_command_entry *out_entries,
+                                          size_t capacity, size_t *out_count);
 
 #endif

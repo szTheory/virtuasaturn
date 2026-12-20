@@ -49,6 +49,17 @@ typedef struct {
     uint8_t write;
 } vs_onchip_discovery_entry;
 
+/* One distinct COMREG write observed under --trace-on-chip. The command byte
+ * and the seven IREG bytes are the dedup tuple; the first occurrence is kept.
+ * The command log is a distinct list with its own entry shape and 256-entry
+ * bound, separate from the access lists. */
+typedef struct {
+    uint64_t tick;
+    uint32_t pc;
+    uint8_t command;
+    uint8_t ireg[7];
+} vs_onchip_smpc_command_entry;
+
 /* Offsets from VS_ONCHIP_WINDOW_BASE. */
 
 /* BSC (Table 7.2): a 16-bit register at the 32-bit base address. A 16-bit read
@@ -151,6 +162,13 @@ typedef struct {
     vs_onchip_discovery_entry scu_discovery_entries[VS_ONCHIP_DISCOVERY_MAX];
     uint32_t vdp2_discovery_count;
     vs_onchip_discovery_entry vdp2_discovery_entries[VS_ONCHIP_DISCOVERY_MAX];
+    /* Retail-only SMPC discovery (Phase 71). The access list shares the on-chip
+     * entry shape and 256-entry bound; the command log has its own entry type
+     * and dedups on the command/IREG tuple. */
+    uint32_t smpc_discovery_count;
+    vs_onchip_discovery_entry smpc_discovery_entries[VS_ONCHIP_DISCOVERY_MAX];
+    uint32_t smpc_command_count;
+    vs_onchip_smpc_command_entry smpc_command_entries[VS_ONCHIP_DISCOVERY_MAX];
 } vs_onchip;
 
 /* Restores the manual's reset values. */
@@ -198,5 +216,16 @@ int vs_onchip_discovery_record_scu(vs_onchip *s, uint32_t address, size_t width,
                                    int write, uint32_t pc, uint64_t tick);
 int vs_onchip_discovery_record_vdp2(vs_onchip *s, uint32_t address, size_t width,
                                     int write, uint32_t pc, uint64_t tick);
+
+/* The same record contract for the retail SMPC window. The access list reuses
+ * the shared entry shape and bound; the command log dedups on the command byte
+ * plus the seven IREG bytes and returns 0 only when its 256-entry list is full
+ * and the tuple is new. Enabling or resetting clears both new lists with the
+ * other three. */
+int vs_onchip_discovery_record_smpc(vs_onchip *s, uint32_t address, size_t width,
+                                    int write, uint32_t pc, uint64_t tick);
+int vs_onchip_discovery_record_smpc_command(vs_onchip *s, uint8_t command,
+                                            const uint8_t ireg[7], uint32_t pc,
+                                            uint64_t tick);
 
 #endif

@@ -1889,6 +1889,33 @@ int vs_retail_discovery_get_vdp2(const vs_instance *instance,
                                  capacity, out_count);
 }
 
+int vs_retail_discovery_get_smpc(const vs_instance *instance,
+                                 vs_retail_discovery_entry *out_entries,
+                                 size_t capacity, size_t *out_count)
+{
+    if (instance == NULL) return 0;
+    return retail_discovery_copy(instance, instance->onchip.smpc_discovery_entries,
+                                 instance->onchip.smpc_discovery_count, out_entries,
+                                 capacity, out_count);
+}
+
+/* The command log has its own entry type, so it copies directly under the same
+ * retail-only no-partial-copy contract. */
+int vs_retail_discovery_get_smpc_commands(const vs_instance *instance,
+                                          vs_retail_smpc_command_entry *out_entries,
+                                          size_t capacity, size_t *out_count)
+{
+    size_t index;
+
+    if (instance == NULL || out_entries == NULL || out_count == NULL) return 0;
+    if (!is_retail_profile(instance->profile_id)) return 0;
+    if (capacity < (size_t)instance->onchip.smpc_command_count) return 0;
+    for (index = 0U; index < (size_t)instance->onchip.smpc_command_count; ++index)
+        out_entries[index] = instance->onchip.smpc_command_entries[index];
+    *out_count = (size_t)instance->onchip.smpc_command_count;
+    return 1;
+}
+
 vs_status vs_retail_read_memory(const vs_instance *instance, uint32_t address,
                                 uint8_t *destination, size_t size)
 {
@@ -2894,15 +2921,43 @@ static int write_guest_data_ex(vs_instance *instance, uint32_t address, size_t s
         return 1; /* unmodelled discovery write: ignored, no state change */
     }
     if (is_retail_profile(instance->profile_id) && vs_smpc_in_window(address)) {
-        /* Retail-only SMPC admission: the model answers or refuses; a refusal
-         * commits nothing and leaves the guest store without effect. */
+        /* Retail-only SMPC admission with the same discovery contract as SCU
+         * and VDP2: record every in-window access before the model, let a
+         * modelled answer or refusal stand, and stub only an unmodelled offset
+         * while the list has room. A COMREG write additionally logs the command
+         * and IREG snapshot before the model, so a refused or unknown command
+         * is named; a full command log refuses a new tuple with no state
+         * change. */
+        const uint32_t offset = address >= VS_SMPC_REG_BASE ?
+            address - VS_SMPC_REG_BASE : address - VS_SMPC_ALIAS_BASE;
         uint32_t fault_address;
-        const vs_guest_fault_kind kind =
-            vs_smpc_write(&instance->smpc, address, size, value,
-                          instance->diagnostic_ticks, &fault_address);
+        int recorded = 1;
+        vs_guest_fault_kind kind;
+
+        if (instance->onchip.discovery)
+            recorded = vs_onchip_discovery_record_smpc(
+                &instance->onchip, address, size, 1, instance->cpus[0].pc,
+                instance->diagnostic_ticks);
+        if (instance->onchip.discovery && offset == VS_SMPC_COMREG) {
+            if (!vs_onchip_discovery_record_smpc_command(
+                    &instance->onchip, (uint8_t)value, instance->smpc.ireg,
+                    instance->cpus[0].pc, instance->diagnostic_ticks)) {
+                set_data_fault(instance, VS_GUEST_FAULT_DATA_RANGE, address);
+                return 0;
+            }
+        }
+        kind = vs_smpc_write(&instance->smpc, address, size, value,
+                             instance->diagnostic_ticks, &fault_address);
         if (kind == VS_GUEST_FAULT_NONE) return 1;
-        set_data_fault(instance, kind, fault_address);
-        return 0;
+        if (!instance->onchip.discovery || vs_smpc_modelled_offset(offset)) {
+            set_data_fault(instance, kind, fault_address);
+            return 0;
+        }
+        if (!recorded) {
+            set_data_fault(instance, VS_GUEST_FAULT_DATA_RANGE, address);
+            return 0;
+        }
+        return 1; /* unmodelled discovery write: ignored, no state change */
     }
     if (is_direct_load_profile(instance->profile_id)) {
         if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {
@@ -3168,17 +3223,35 @@ int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t
         return 1;
     }
     if (is_retail_profile(instance->profile_id) && vs_smpc_in_window(address)) {
-        /* Retail-only SMPC admission: the model answers or refuses. A refusal
-         * leaves the destination register unwritten. */
+        /* Retail-only SMPC admission with the discovery contract: record every
+         * in-window access, then let the model answer or refuse. A modelled
+         * refusal stands; only an unmodelled offset is stubbed (read 0) while
+         * the list has room. */
+        const uint32_t offset = address >= VS_SMPC_REG_BASE ?
+            address - VS_SMPC_REG_BASE : address - VS_SMPC_ALIAS_BASE;
         uint32_t value;
         uint32_t fault_address;
-        const vs_guest_fault_kind kind =
-            vs_smpc_read(&instance->smpc, address, width, &value, &fault_address);
-        if (kind != VS_GUEST_FAULT_NONE) {
+        int recorded = 1;
+        vs_guest_fault_kind kind;
+
+        if (instance->onchip.discovery)
+            recorded = vs_onchip_discovery_record_smpc(
+                &instance->onchip, address, width, 0, instance->cpus[0].pc,
+                instance->diagnostic_ticks);
+        kind = vs_smpc_read(&instance->smpc, address, width, &value, &fault_address);
+        if (kind == VS_GUEST_FAULT_NONE) {
+            *out_value = value;
+            return 1;
+        }
+        if (!instance->onchip.discovery || vs_smpc_modelled_offset(offset)) {
             set_data_fault(instance, kind, fault_address);
             return 0;
         }
-        *out_value = value;
+        if (!recorded) {
+            set_data_fault(instance, VS_GUEST_FAULT_DATA_RANGE, address);
+            return 0;
+        }
+        *out_value = UINT32_C(0); /* unmodelled discovery read: stubbed */
         return 1;
     }
     if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {

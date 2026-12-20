@@ -1,7 +1,7 @@
 #include "onchip.h"
 
-/* Clear one discovery list. The three lists (on-chip, SCU, VDP2) share the
- * entry shape and bound; each keeps its own count and array. */
+/* Clear one discovery list. The three access lists (on-chip, SCU, VDP2) share
+ * the entry shape and bound; each keeps its own count and array. */
 static void discovery_clear(vs_onchip_discovery_entry *entries, uint32_t *count)
 {
     uint32_t index;
@@ -40,6 +40,52 @@ static int discovery_record_into(vs_onchip_discovery_entry *entries, uint32_t *c
     entries[*count].address = address;
     entries[*count].width = stored_width;
     entries[*count].write = stored_write;
+    ++*count;
+    return 1;
+}
+
+/* Clear the SMPC command log; it has its own entry type and count. */
+static void smpc_command_clear(vs_onchip_smpc_command_entry *entries, uint32_t *count)
+{
+    uint32_t index;
+    size_t byte_index;
+
+    *count = UINT32_C(0);
+    for (index = 0U; index < VS_ONCHIP_DISCOVERY_MAX; ++index) {
+        entries[index].tick = UINT64_C(0);
+        entries[index].pc = UINT32_C(0);
+        entries[index].command = UINT8_C(0);
+        for (byte_index = 0U; byte_index < sizeof entries[index].ireg; ++byte_index)
+            entries[index].ireg[byte_index] = UINT8_C(0);
+    }
+}
+
+/* Dedup/store for the command log: the tuple is the command byte plus the seven
+ * IREG bytes. Return 1 for a known or newly stored tuple and 0 only when the
+ * list is full and the tuple is new. */
+static int smpc_command_record_into(vs_onchip_smpc_command_entry *entries,
+                                    uint32_t *count, uint8_t command,
+                                    const uint8_t ireg[7], uint32_t pc,
+                                    uint64_t tick)
+{
+    uint32_t index;
+    size_t byte_index;
+
+    if (entries == NULL || count == NULL || ireg == NULL) return 0;
+    for (index = 0U; index < *count; ++index) {
+        int same = entries[index].command == command;
+
+        for (byte_index = 0U; same && byte_index < sizeof entries[index].ireg;
+             ++byte_index)
+            same = entries[index].ireg[byte_index] == ireg[byte_index];
+        if (same) return 1;
+    }
+    if (*count >= VS_ONCHIP_DISCOVERY_MAX) return 0;
+    entries[*count].tick = tick;
+    entries[*count].pc = pc;
+    entries[*count].command = command;
+    for (byte_index = 0U; byte_index < sizeof entries[*count].ireg; ++byte_index)
+        entries[*count].ireg[byte_index] = ireg[byte_index];
     ++*count;
     return 1;
 }
@@ -93,6 +139,8 @@ void vs_onchip_reset(vs_onchip *s)
     discovery_clear(s->discovery_entries, &s->discovery_count);
     discovery_clear(s->scu_discovery_entries, &s->scu_discovery_count);
     discovery_clear(s->vdp2_discovery_entries, &s->vdp2_discovery_count);
+    discovery_clear(s->smpc_discovery_entries, &s->smpc_discovery_count);
+    smpc_command_clear(s->smpc_command_entries, &s->smpc_command_count);
 }
 
 int vs_onchip_in_window(uint32_t address)
@@ -169,6 +217,8 @@ void vs_onchip_discovery_enable(vs_onchip *s)
     discovery_clear(s->discovery_entries, &s->discovery_count);
     discovery_clear(s->scu_discovery_entries, &s->scu_discovery_count);
     discovery_clear(s->vdp2_discovery_entries, &s->vdp2_discovery_count);
+    discovery_clear(s->smpc_discovery_entries, &s->smpc_discovery_count);
+    smpc_command_clear(s->smpc_command_entries, &s->smpc_command_count);
 }
 
 int vs_onchip_discovery_record(vs_onchip *s, uint32_t address, size_t width,
@@ -193,6 +243,23 @@ int vs_onchip_discovery_record_vdp2(vs_onchip *s, uint32_t address, size_t width
     if (s == NULL) return 0;
     return discovery_record_into(s->vdp2_discovery_entries, &s->vdp2_discovery_count,
                                  address, width, write, pc, tick);
+}
+
+int vs_onchip_discovery_record_smpc(vs_onchip *s, uint32_t address, size_t width,
+                                    int write, uint32_t pc, uint64_t tick)
+{
+    if (s == NULL) return 0;
+    return discovery_record_into(s->smpc_discovery_entries, &s->smpc_discovery_count,
+                                 address, width, write, pc, tick);
+}
+
+int vs_onchip_discovery_record_smpc_command(vs_onchip *s, uint8_t command,
+                                            const uint8_t ireg[7], uint32_t pc,
+                                            uint64_t tick)
+{
+    if (s == NULL) return 0;
+    return smpc_command_record_into(s->smpc_command_entries, &s->smpc_command_count,
+                                    command, ireg, pc, tick);
 }
 
 /* SH7095 Table 4.6: the low half admits byte and word accesses only, and the

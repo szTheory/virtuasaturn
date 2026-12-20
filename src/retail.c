@@ -2050,6 +2050,110 @@ static int smpc_self_test(void)
             passed = 0;
     }
 
+    /* ---- Discovery: the SMPC access list and the command log ---- */
+    {
+        vs_retail_discovery_entry smpc_entries[VS_RETAIL_DISCOVERY_MAX];
+        vs_retail_smpc_command_entry command_entries[VS_RETAIL_DISCOVERY_MAX];
+        vs_onchip local;
+        size_t smpc_count = 0U;
+        size_t command_count = 0U;
+        uint32_t cap_index;
+        int filled = 1;
+        int discovery_ok;
+
+        ok = vs_retail_reset(instance) == VS_OK;
+        vs_retail_discovery_enable(instance);
+
+        /* An unmodelled SMPC offset is stubbed (read 0) and recorded. */
+        value = PROBE_SCU_SENTINEL;
+        discovery_ok = ok &&
+            vs_core_read(instance, UINT32_C(0x20100010), 1U, &value) &&
+            value == UINT32_C(0) &&
+            vs_retail_discovery_get_smpc(instance, smpc_entries,
+                                         VS_RETAIL_DISCOVERY_MAX, &smpc_count) &&
+            smpc_count == 1U &&
+            smpc_entries[0].address == UINT32_C(0x20100010) &&
+            smpc_entries[0].width == 1U && smpc_entries[0].write == 0U;
+        if (discovery_ok)
+            checks[check_count++] = "discovery_unmodelled_smpc_stubbed";
+        else
+            passed = 0;
+
+        /* A read of write-only COMREG stays a typed refusal and is recorded. */
+        discovery_ok =
+            smpc_read_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U,
+                              VS_GUEST_FAULT_DATA_RANGE) &&
+            vs_retail_discovery_get_smpc(instance, smpc_entries,
+                                         VS_RETAIL_DISCOVERY_MAX, &smpc_count) &&
+            smpc_count == 2U;
+        if (discovery_ok)
+            checks[check_count++] = "discovery_modelled_refusal_recorded";
+        else
+            passed = 0;
+
+        /* A wrong-width access to a modelled register stays a typed refusal. */
+        discovery_ok =
+            smpc_read_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_SR, 2U,
+                              VS_GUEST_FAULT_DATA_RANGE) &&
+            vs_retail_discovery_get_smpc(instance, smpc_entries,
+                                         VS_RETAIL_DISCOVERY_MAX, &smpc_count) &&
+            smpc_count == 3U;
+        if (discovery_ok)
+            checks[check_count++] = "discovery_wrong_width_refused";
+        else
+            passed = 0;
+
+        /* An unknown command is logged while the write still refuses, and the
+         * same command/IREG tuple twice appears once. */
+        discovery_ok =
+            smpc_write_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U,
+                               UINT32_C(0x7f), VS_GUEST_FAULT_DATA_RANGE) &&
+            smpc_write_refused(instance, VS_SMPC_REG_BASE + VS_SMPC_COMREG, 1U,
+                               UINT32_C(0x7f), VS_GUEST_FAULT_DATA_RANGE) &&
+            vs_retail_discovery_get_smpc_commands(instance, command_entries,
+                                                  VS_RETAIL_DISCOVERY_MAX,
+                                                  &command_count) &&
+            command_count == 1U &&
+            command_entries[0].command == UINT8_C(0x7f) &&
+            command_entries[0].ireg[0] == UINT8_C(0) &&
+            command_entries[0].ireg[VS_SMPC_IREG_COUNT - 1U] == UINT8_C(0);
+        if (discovery_ok)
+            checks[check_count++] = "discovery_command_log_dedup";
+        else
+            passed = 0;
+
+        /* A distinct tuple appends; the 256-entry bound returns 1 for a known
+         * tuple and 0 for the 257th distinct one. */
+        (void)memset(&local, 0, sizeof local);
+        for (cap_index = 0U; cap_index < VS_ONCHIP_DISCOVERY_MAX; ++cap_index) {
+            uint8_t ireg[7] = {0};
+            ireg[0] = (uint8_t)cap_index;
+            ireg[1] = (uint8_t)(cap_index >> 8U);
+            if (!vs_onchip_discovery_record_smpc_command(&local, UINT8_C(0x10),
+                                                         ireg, UINT32_C(0),
+                                                         UINT64_C(0))) {
+                filled = 0;
+                break;
+            }
+        }
+        {
+            const uint8_t known[7] = {0};
+            const uint8_t fresh[7] = {0, 0, 0, 0, 0, 0, 1};
+
+            discovery_ok = filled &&
+                vs_onchip_discovery_record_smpc_command(&local, UINT8_C(0x10),
+                                                        known, UINT32_C(0),
+                                                        UINT64_C(0)) == 1 &&
+                vs_onchip_discovery_record_smpc_command(&local, UINT8_C(0x10),
+                                                        fresh, UINT32_C(0),
+                                                        UINT64_C(0)) == 0;
+        }
+        if (discovery_ok)
+            checks[check_count++] = "discovery_command_cap_256";
+        else
+            passed = 0;
+    }
+
     /* ---- SCU internal source 7 delivery ---- */
     /* The authored image clears SR with LDC R0,SR at 0x100 (reset SR 0xF0
      * blocks level 8), NOPs at 0x102, loops at 0x104, and points the vector
