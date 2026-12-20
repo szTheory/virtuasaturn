@@ -884,6 +884,119 @@ static int scu_self_test(void)
             passed = 0;
     }
 
+    /* External input 16 delivery through the production advance loop. The
+     * authored image clears SR I with LDC R0,SR (reset SR is 0xF0, so the first
+     * tick cannot accept level 7) and then loops; the vector 0x50 slot points at
+     * a BRA -2 handler. LDC Rm,SR inhibits the next instruction, so the entry
+     * comes on the third tick with the NOP's successor (0x104) stacked. */
+    {
+        uint8_t *image = calloc(1U, VS_RETAIL_BIOS_CAPACITY);
+        vs_instance *profile6 = NULL;
+        vs_advance_result advance = {0};
+        vs_cpu_state state = {0};
+        vs_interrupt_work_info work = {0};
+        int delivery_ok;
+
+        if (image == NULL) {
+            (void)fprintf(stderr, "virtuasaturn-probe: out of memory\n");
+            passed = 0;
+        } else {
+            /* Reset vector: PC 0x00000100, SP 0x06002000 (big-endian). */
+            image[2] = UINT8_C(0x01);
+            image[4] = UINT8_C(0x06);
+            image[6] = UINT8_C(0x20);
+            /* 0x100: LDC R0,SR (0x400E), NOP (0x0009), BRA -2 (0xAFFE), NOP. */
+            image[0x100U] = UINT8_C(0x40);
+            image[0x101U] = UINT8_C(0x0E);
+            image[0x102U] = UINT8_C(0x00);
+            image[0x103U] = UINT8_C(0x09);
+            image[0x104U] = UINT8_C(0xAF);
+            image[0x105U] = UINT8_C(0xFE);
+            image[0x106U] = UINT8_C(0x00);
+            image[0x107U] = UINT8_C(0x09);
+            /* Vector 0x50 (0x140) holds the handler address 0x00000200. */
+            image[0x142U] = UINT8_C(0x02);
+            /* 0x200: BRA -2 plus its NOP delay slot. */
+            image[0x200U] = UINT8_C(0xAF);
+            image[0x201U] = UINT8_C(0xFE);
+            image[0x202U] = UINT8_C(0x00);
+            image[0x203U] = UINT8_C(0x09);
+            if (vs_retail_load_bios(instance, image, VS_RETAIL_BIOS_CAPACITY) != VS_OK ||
+                vs_retail_reset(instance) != VS_OK) {
+                (void)fprintf(stderr, "virtuasaturn-probe: could not load delivery image\n");
+                passed = 0;
+            } else {
+                /* Unmasked: IMS bit 15 clear (0x3FFF masks every internal
+                 * source). The raise precedes the staging tick, so this case
+                 * also proves the external IST bit survives the IMS
+                 * application. */
+                delivery_ok =
+                    vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
+                                  UINT32_C(0x00003FFF)) &&
+                    vs_scu_raise_external(instance, 16U) == 1 &&
+                    vs_instance_advance(instance, 3U, &advance) == VS_OK &&
+                    advance.consumed_ticks == 3U &&
+                    vs_retail_cpu_state_get(instance, &state) == VS_OK &&
+                    state.pc == UINT32_C(0x200) &&
+                    (state.sr & UINT32_C(0xF0)) == UINT32_C(0x70) &&
+                    vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+                    (value & (UINT32_C(1) << 16U)) == 0U &&
+                    vs_core_read(instance, UINT32_C(0x06001FF8), 4U, &value) &&
+                    value == UINT32_C(0x104) &&
+                    vs_core_read(instance, UINT32_C(0x06001FFC), 4U, &value) &&
+                    value == UINT32_C(0);
+                if (delivery_ok)
+                    checks[check_count++] = "external16_unmasked_entry";
+                else
+                    passed = 0;
+
+                /* Masked: IMS bit 15 set. The same two executed instructions
+                 * leave PC at 0x104 with IST bit 16 still pending. */
+                delivery_ok =
+                    vs_retail_reset(instance) == VS_OK &&
+                    vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
+                                  UINT32_C(0x0000BFFF)) &&
+                    vs_scu_raise_external(instance, 16U) == 1 &&
+                    vs_instance_advance(instance, 2U, &advance) == VS_OK &&
+                    advance.consumed_ticks == 2U &&
+                    vs_retail_cpu_state_get(instance, &state) == VS_OK &&
+                    state.pc == UINT32_C(0x104) &&
+                    (state.sr & UINT32_C(0xF0)) == 0U &&
+                    vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+                    (value & (UINT32_C(1) << 16U)) != 0U;
+                if (delivery_ok)
+                    checks[check_count++] = "external16_masked_pending";
+                else
+                    passed = 0;
+
+                /* Only input 16 is modelled; a refused raise changes nothing. */
+                value = 0U;
+                if (vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+                    vs_scu_raise_external(instance, 17U) == 0) {
+                    uint32_t after = 0U;
+                    if (vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &after) &&
+                        after == value)
+                        checks[check_count++] = "external16_wrong_input_refused";
+                    else
+                        passed = 0;
+                } else {
+                    passed = 0;
+                }
+
+                /* A non-retail instance is refused with no state change. */
+                if (vs_instance_create(VS_PROFILE_DIRECT_LOAD_SH2, &profile6) == VS_OK &&
+                    vs_scu_raise_external(profile6, 16U) == 0 &&
+                    vs_instance_interrupt_work_get(profile6, &work) == VS_OK &&
+                    work.ist == UINT32_C(0))
+                    checks[check_count++] = "external16_non_retail_refused";
+                else
+                    passed = 0;
+            }
+            free(image);
+        }
+        if (profile6 != NULL) (void)vs_instance_destroy(&profile6);
+    }
+
     (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
     for (index = 0U; index < check_count; ++index) {
         if (index != 0U) (void)putchar(',');

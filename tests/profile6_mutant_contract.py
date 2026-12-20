@@ -54,17 +54,17 @@ COPY_HEADERS = (
 MUTANTS = (
     (
         "wrong_vector",
-        "src/core.c",
-        "UINT32_C(0x40) + source_index",
-        "UINT32_C(0x41) + source_index",
-        2,
+        "src/scu.c",
+        "    {0U, 0U, 15U, UINT32_C(0x40)},",
+        "    {0U, 0U, 15U, UINT32_C(0x41)},",
+        1,
         "cpu->pc == UINT32_C(0x06005000)",
     ),
     (
         "inverted_mask",
         "src/scu.c",
-        "(s->ims & (UINT32_C(1) << i)) == 0U",
-        "(s->ims & (UINT32_C(1) << i)) != 0U",
+        "(s->ims & (UINT32_C(1) << src->mask_bit)) == 0U",
+        "(s->ims & (UINT32_C(1) << src->mask_bit)) != 0U",
         1,
         "cpu->pc == UINT32_C(0x06005000)",
     ),
@@ -97,15 +97,15 @@ MUTANTS = (
     (
         "no_wake",
         "src/scu.c",
-        "if (pending || later) return level;",
-        "if (pending || later == 2) return level;",
+        "if (pending || later) return src->level;",
+        "if (pending || later == 2) return src->level;",
         1,
         "vs_scu_wakeable_level(&s, UINT32_C(0)) == mask0_expected[i]",
     ),
     (
         "no_ist_clear",
         "src/scu.c",
-        "s->ist &= ~(UINT32_C(1) << source_index);",
+        "s->ist &= ~(UINT32_C(1) << scu_sources[source_index].ist_bit);",
         "s->ist |= UINT32_C(0);",
         1,
         "(instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_HBLANK_IN)) == 0U",
@@ -121,7 +121,7 @@ MUTANTS = (
     (
         "clear_all_ist_bits",
         "src/scu.c",
-        "s->ist &= ~(UINT32_C(1) << source_index);",
+        "s->ist &= ~(UINT32_C(1) << scu_sources[source_index].ist_bit);",
         "s->ist = 0U;",
         1,
         "(instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_VBLANK_IN)) != 0U",
@@ -129,7 +129,7 @@ MUTANTS = (
     (
         "masked_event_dropped",
         "src/scu.c",
-        "s->ist &= s->ims;",
+        "s->ist &= (s->ims | UINT32_C(0xffff0000));",
         "s->ist = 0U;",
         1,
         "(instance->scu.ist & (UINT32_C(1) << VS_SCU_SOURCE_VBLANK_IN)) != 0U",
@@ -137,12 +137,12 @@ MUTANTS = (
     (
         "same_tick_order_reversed",
         "src/scu.c",
-        "    for (uint32_t i = 0; i < 4U; ++i) {\n"
-        "        const uint32_t level = UINT32_C(15) - i;\n"
-        "        if ((s->ist & (UINT32_C(1) << i)) != 0U && /* pending */",
-        "    for (uint32_t i = 3U; i < 4U; --i) {\n"
-        "        const uint32_t level = UINT32_C(15) - i;\n"
-        "        if ((s->ist & (UINT32_C(1) << i)) != 0U && /* pending */",
+        "    for (uint32_t i = 0; i < 5U; ++i) {\n"
+        "        const scu_source *src = &scu_sources[i];\n"
+        "        if ((s->ist & (UINT32_C(1) << src->ist_bit)) != 0U && /* pending */",
+        "    for (uint32_t i = 4U; i < 5U; --i) {\n"
+        "        const scu_source *src = &scu_sources[i];\n"
+        "        if ((s->ist & (UINT32_C(1) << src->ist_bit)) != 0U && /* pending */",
         1,
         "instance->cpus[0].pc == scu_level_vector_handlers[VS_SCU_SOURCE_VBLANK_IN]",
     ),
@@ -157,7 +157,7 @@ MUTANTS = (
 )
 
 # A replacement that cannot compile proves a compile failure is never a pass.
-COMPILE_CONTROL = ("src/scu.c", "if (pending || later) return level;",
+COMPILE_CONTROL = ("src/scu.c", "if (pending || later) return src->level;",
                    "if (pending || later) return (", 1)
 
 
