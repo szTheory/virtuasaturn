@@ -47,7 +47,9 @@ SECTOR_BYTES = 2352
 DEFAULT_TIMEOUT = 120
 DIGEST_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 FILE_PATTERN = re.compile(r'^FILE\s+"([^"]+)"\s+BINARY\s*$', re.IGNORECASE)
-TRACK_PATTERN = re.compile(r"^TRACK\s+(\d+)\s+(MODE1/2352|AUDIO)\s*$", re.IGNORECASE)
+# Match every TRACK line so an unsupported type is a typed refusal rather than
+# a silently ignored directive whose INDEX 01 lands on the previous track.
+TRACK_PATTERN = re.compile(r"^TRACK\s+(\d+)\s+(\S+)\s*$", re.IGNORECASE)
 INDEX_PATTERN = re.compile(r"^INDEX\s+(\d+)\s+(\d+):(\d+):(\d+)\s*$", re.IGNORECASE)
 
 
@@ -241,6 +243,21 @@ def digest_regular_file(path, not_regular_code, expected_size=None,
         os.close(descriptor)
 
 
+def track_kind(token):
+    """Map a cue TRACK type to the served kind, or None when unsupported.
+
+    Only MODE1/2352 (data) and AUDIO are served; MODE2/2352, MODE1/2048, CDG
+    and every other type are refused so their INDEX 01 cannot corrupt the
+    preceding track's start LBA.
+    """
+    token = token.upper()
+    if token == "MODE1/2352":
+        return "MODE1"
+    if token == "AUDIO":
+        return "AUDIO"
+    return None
+
+
 def read_cue(path):
     raw = read_regular_bounded(path, DESCRIPTOR_LIMIT,
                                "cue_limit", "cue_unreadable")
@@ -262,7 +279,8 @@ def read_cue(path):
             continue
         match = TRACK_PATTERN.fullmatch(line)
         if match:
-            kind = "MODE1" if match.group(2).upper() == "MODE1/2352" else "AUDIO"
+            kind = track_kind(match.group(2))
+            require(kind is not None, "cue_track_type")
             tracks.append({"type": kind, "start_lba": None})
             indices.append([])
             continue
@@ -769,6 +787,21 @@ def control_cue_out_of_bounds():
             restore_environment(saved)
 
 
+def control_cue_unsupported_track():
+    # WR-01: an unsupported TRACK type must be a typed refusal, not a silently
+    # ignored line whose INDEX 01 rewrites the previous track's start LBA.
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        _, _, cue_path, _ = write_fixture(temp)
+        cue_path.write_text(
+            'FILE "disc.bin" BINARY\n'
+            "  TRACK 01 MODE1/2352\n"
+            "    INDEX 01 00:00:00\n"
+            "  TRACK 02 MODE2/2352\n"
+            "    INDEX 01 00:02:00\n",
+            encoding="utf-8")
+        expect_refusal("cue_track_type", read_cue, cue_path)
+
+
 def control_directory_bios():
     with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
         _, _, cue_path, descriptor_path = write_fixture(temp)
@@ -987,6 +1020,7 @@ def self_test(probe_path):
         control_missing_max_frames,
         control_max_frames_bounds,
         control_cue_out_of_bounds,
+        control_cue_unsupported_track,
         control_directory_bios,
         lambda: control_symlink_and_fifo(probe_path),
         control_missing_record,
