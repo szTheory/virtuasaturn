@@ -91,6 +91,10 @@ typedef struct {
     int discovery;
     vs_retail_discovery_entry discovery_entries[VS_RETAIL_DISCOVERY_MAX];
     size_t discovery_count;
+    vs_retail_discovery_entry scu_entries[VS_RETAIL_DISCOVERY_MAX];
+    size_t scu_count;
+    vs_retail_discovery_entry vdp2_entries[VS_RETAIL_DISCOVERY_MAX];
+    size_t vdp2_count;
 } probe_record;
 
 static int read_bounded_regular_image(const char *path,
@@ -997,6 +1001,75 @@ static int scu_self_test(void)
         if (profile6 != NULL) (void)vs_instance_destroy(&profile6);
     }
 
+    /* Discovery: an unmodelled SCU offset is stubbed (read 0) and recorded,
+     * while a modelled refusal (write-only IMS read, wrong-width RSEL read)
+     * stays typed and is still recorded. A local list proves the 256-entry
+     * bound and dedup through the record function. */
+    {
+        vs_retail_discovery_entry scu_entries[VS_RETAIL_DISCOVERY_MAX];
+        vs_onchip local;
+        size_t scu_count = 0U;
+        uint32_t cap_index;
+        int filled = 1;
+        int discovery_ok;
+
+        vs_retail_discovery_enable(instance);
+        value = PROBE_SCU_SENTINEL;
+        discovery_ok =
+            vs_core_read(instance, VS_SCU_REG_BASE + UINT32_C(0xD0), 4U, &value) &&
+            value == UINT32_C(0) &&
+            vs_retail_discovery_get_scu(instance, scu_entries,
+                                        VS_RETAIL_DISCOVERY_MAX, &scu_count) &&
+            scu_count == 1U &&
+            scu_entries[0].address == VS_SCU_REG_BASE + UINT32_C(0xD0) &&
+            scu_entries[0].width == 4U && scu_entries[0].write == 0U;
+        if (discovery_ok)
+            checks[check_count++] = "discovery_unmodelled_scu_stubbed";
+        else
+            passed = 0;
+
+        discovery_ok =
+            scu_read_refused(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
+                             VS_GUEST_FAULT_SCU_UNADMITTED) &&
+            vs_retail_discovery_get_scu(instance, scu_entries,
+                                        VS_RETAIL_DISCOVERY_MAX, &scu_count) &&
+            scu_count == 2U;
+        if (discovery_ok)
+            checks[check_count++] = "discovery_modelled_refusal_recorded";
+        else
+            passed = 0;
+
+        discovery_ok =
+            scu_read_refused(instance, VS_SCU_REG_BASE + VS_SCU_RSEL, 2U,
+                             VS_GUEST_FAULT_SCU_ACCESS_WIDTH) &&
+            vs_retail_discovery_get_scu(instance, scu_entries,
+                                        VS_RETAIL_DISCOVERY_MAX, &scu_count) &&
+            scu_count == 3U;
+        if (discovery_ok)
+            checks[check_count++] = "discovery_wrong_width_refused";
+        else
+            passed = 0;
+
+        (void)memset(&local, 0, sizeof local);
+        for (cap_index = 0U; cap_index < VS_ONCHIP_DISCOVERY_MAX; ++cap_index) {
+            if (!vs_onchip_discovery_record_scu(&local, cap_index, 4U, 0,
+                                                UINT32_C(0), UINT64_C(0))) {
+                filled = 0;
+                break;
+            }
+        }
+        discovery_ok =
+            filled &&
+            vs_onchip_discovery_record_scu(&local, 0U, 4U, 0, UINT32_C(0),
+                                           UINT64_C(0)) == 1 &&
+            vs_onchip_discovery_record_scu(&local, VS_ONCHIP_DISCOVERY_MAX, 4U, 0,
+                                           UINT32_C(0), UINT64_C(0)) == 0;
+        if (discovery_ok)
+            checks[check_count++] = "discovery_cap_256";
+        else
+            passed = 0;
+    }
+
     (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
     for (index = 0U; index < check_count; ++index) {
         if (index != 0U) (void)putchar(',');
@@ -1211,6 +1284,51 @@ static int vdp2_self_test(void)
     else
         passed = 0;
 
+    /* Discovery: an unmodelled VDP2 offset is stubbed (read 0) and recorded,
+     * while a modelled read-only refusal (TVSTAT write) and a wrong-width
+     * modelled read stay typed and are still recorded. */
+    {
+        vs_retail_discovery_entry vdp2_entries[VS_RETAIL_DISCOVERY_MAX];
+        size_t vdp2_count = 0U;
+        int discovery_ok;
+
+        vs_retail_discovery_enable(instance);
+        value = PROBE_SCU_SENTINEL;
+        discovery_ok =
+            vs_core_read(instance, UINT32_C(0x25F80010), 4U, &value) &&
+            value == UINT32_C(0) &&
+            vs_retail_discovery_get_vdp2(instance, vdp2_entries,
+                                         VS_RETAIL_DISCOVERY_MAX, &vdp2_count) &&
+            vdp2_count == 1U &&
+            vdp2_entries[0].address == UINT32_C(0x25F80010) &&
+            vdp2_entries[0].width == 4U && vdp2_entries[0].write == 0U;
+        if (discovery_ok)
+            checks[check_count++] = "discovery_unmodelled_vdp2_stubbed";
+        else
+            passed = 0;
+
+        discovery_ok =
+            vdp2_write_refused(instance, tvstat_address, 2U, UINT32_C(0),
+                               VS_GUEST_FAULT_DATA_RANGE) &&
+            vs_retail_discovery_get_vdp2(instance, vdp2_entries,
+                                         VS_RETAIL_DISCOVERY_MAX, &vdp2_count) &&
+            vdp2_count == 2U;
+        if (discovery_ok)
+            checks[check_count++] = "discovery_modelled_refusal_recorded";
+        else
+            passed = 0;
+
+        discovery_ok =
+            vdp2_read_refused(instance, tvmd_address, 1U, VS_GUEST_FAULT_DATA_RANGE) &&
+            vs_retail_discovery_get_vdp2(instance, vdp2_entries,
+                                         VS_RETAIL_DISCOVERY_MAX, &vdp2_count) &&
+            vdp2_count == 3U;
+        if (discovery_ok)
+            checks[check_count++] = "discovery_wrong_width_refused";
+        else
+            passed = 0;
+    }
+
     (void)printf("{\"status\":\"%s\",\"cases\":[", passed ? "pass" : "fail");
     for (index = 0U; index < check_count; ++index) {
         if (index != 0U) (void)putchar(',');
@@ -1284,6 +1402,27 @@ static int append_format(char *buffer, size_t capacity, size_t *length,
     va_end(arguments);
     if (written < 0 || (size_t)written >= capacity - *length) return 0;
     *length += (size_t)written;
+    return 1;
+}
+
+/* Emit one discovery array body (no brackets) in first-occurrence order. */
+static int append_discovery_entries(char *buffer, size_t capacity, size_t *length,
+                                    const vs_retail_discovery_entry *entries,
+                                    size_t count)
+{
+    uint64_t index;
+
+    for (index = 0U; index < count; ++index) {
+        const vs_retail_discovery_entry *entry = &entries[index];
+        if (index != 0U && !append_text(buffer, capacity, length, ",")) return 0;
+        if (!append_format(buffer, capacity, length,
+                           "{\"tick\":%" PRIu64 ",\"pc\":%" PRIu32
+                           ",\"address\":%" PRIu32 ",\"width\":%u,\"write\":%s}",
+                           entry->tick, entry->pc, entry->address,
+                           (unsigned)entry->width,
+                           entry->write != 0U ? "true" : "false"))
+            return 0;
+    }
     return 1;
 }
 
@@ -1397,21 +1536,17 @@ static int emit_record(const char *path, const probe_record *record)
      * keys, and only --trace-on-chip adds the marked section. */
     if (ok && record->discovery) {
         ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length,
-                         ",\"discovery\":true,\"on_chip\":[");
-        for (index = 0U; ok && index < record->discovery_count; ++index) {
-            const vs_retail_discovery_entry *entry = &record->discovery_entries[index];
-            if (index != 0U)
-                ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, ",");
-            if (ok) {
-                ok = append_format(
-                    buffer, PROBE_RECORD_CAPACITY, &length,
-                    "{\"tick\":%" PRIu64 ",\"pc\":%" PRIu32 ",\"address\":%" PRIu32
-                    ",\"width\":%u,\"write\":%s}",
-                    entry->tick, entry->pc, entry->address, (unsigned)entry->width,
-                    entry->write != 0U ? "true" : "false");
-            }
-        }
-        if (ok) ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "]");
+                         ",\"discovery\":true,\"on_chip\":[") &&
+             append_discovery_entries(buffer, PROBE_RECORD_CAPACITY, &length,
+                                      record->discovery_entries,
+                                      record->discovery_count) &&
+             append_text(buffer, PROBE_RECORD_CAPACITY, &length, "],\"scu\":[") &&
+             append_discovery_entries(buffer, PROBE_RECORD_CAPACITY, &length,
+                                      record->scu_entries, record->scu_count) &&
+             append_text(buffer, PROBE_RECORD_CAPACITY, &length, "],\"vdp2\":[") &&
+             append_discovery_entries(buffer, PROBE_RECORD_CAPACITY, &length,
+                                      record->vdp2_entries, record->vdp2_count) &&
+             append_text(buffer, PROBE_RECORD_CAPACITY, &length, "]");
     }
     if (ok) ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "}\n");
     if (!ok) {
@@ -1554,7 +1689,13 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
         record->discovery = 1;
         if (!vs_retail_discovery_get(instance, record->discovery_entries,
                                      VS_RETAIL_DISCOVERY_MAX,
-                                     &record->discovery_count)) {
+                                     &record->discovery_count) ||
+            !vs_retail_discovery_get_scu(instance, record->scu_entries,
+                                         VS_RETAIL_DISCOVERY_MAX,
+                                         &record->scu_count) ||
+            !vs_retail_discovery_get_vdp2(instance, record->vdp2_entries,
+                                          VS_RETAIL_DISCOVERY_MAX,
+                                          &record->vdp2_count)) {
             (void)fprintf(stderr, "virtuasaturn-probe: could not read discovery log\n");
             goto done;
         }

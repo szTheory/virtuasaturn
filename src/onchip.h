@@ -144,6 +144,13 @@ typedef struct {
     uint32_t discovery_count;
     int discovery;
     vs_onchip_discovery_entry discovery_entries[VS_ONCHIP_DISCOVERY_MAX];
+    /* Retail-only SCU and VDP2 discovery lists (Phase 72). They share the
+     * on-chip entry shape and 256-entry bound; the on-chip list above is
+     * unchanged. */
+    uint32_t scu_discovery_count;
+    vs_onchip_discovery_entry scu_discovery_entries[VS_ONCHIP_DISCOVERY_MAX];
+    uint32_t vdp2_discovery_count;
+    vs_onchip_discovery_entry vdp2_discovery_entries[VS_ONCHIP_DISCOVERY_MAX];
 } vs_onchip;
 
 /* Restores the manual's reset values. */
@@ -183,5 +190,13 @@ int vs_onchip_write(vs_onchip *s, uint32_t address, size_t size, uint32_t value,
 void vs_onchip_discovery_enable(vs_onchip *s);
 int vs_onchip_discovery_record(vs_onchip *s, uint32_t address, size_t width,
                                int write, uint32_t pc, uint64_t tick);
+
+/* The same record contract for the retail SCU and VDP2 windows. Each keeps its
+ * own first-occurrence list, entry shape and 256-entry bound; enabling or
+ * resetting clears all three lists. */
+int vs_onchip_discovery_record_scu(vs_onchip *s, uint32_t address, size_t width,
+                                   int write, uint32_t pc, uint64_t tick);
+int vs_onchip_discovery_record_vdp2(vs_onchip *s, uint32_t address, size_t width,
+                                    int write, uint32_t pc, uint64_t tick);
 
 #endif

@@ -1,5 +1,49 @@
 #include "onchip.h"
 
+/* Clear one discovery list. The three lists (on-chip, SCU, VDP2) share the
+ * entry shape and bound; each keeps its own count and array. */
+static void discovery_clear(vs_onchip_discovery_entry *entries, uint32_t *count)
+{
+    uint32_t index;
+
+    *count = UINT32_C(0);
+    for (index = 0U; index < VS_ONCHIP_DISCOVERY_MAX; ++index) {
+        entries[index].tick = UINT64_C(0);
+        entries[index].pc = UINT32_C(0);
+        entries[index].address = UINT32_C(0);
+        entries[index].width = UINT8_C(0);
+        entries[index].write = UINT8_C(0);
+    }
+}
+
+/* The shared dedup/store body: append the first occurrence of a distinct
+ * (address, width, write) tuple and return 1 for a known or newly stored
+ * tuple. Return 0 only when the list is full and the tuple is new. */
+static int discovery_record_into(vs_onchip_discovery_entry *entries, uint32_t *count,
+                                 uint32_t address, size_t width, int write,
+                                 uint32_t pc, uint64_t tick)
+{
+    const uint8_t stored_width = (uint8_t)width;
+    const uint8_t stored_write = write != 0 ? UINT8_C(1) : UINT8_C(0);
+    uint32_t index;
+
+    if (entries == NULL || count == NULL) return 0;
+    for (index = 0U; index < *count; ++index) {
+        const vs_onchip_discovery_entry *entry = &entries[index];
+        if (entry->address == address && entry->width == stored_width &&
+            entry->write == stored_write)
+            return 1;
+    }
+    if (*count >= VS_ONCHIP_DISCOVERY_MAX) return 0;
+    entries[*count].tick = tick;
+    entries[*count].pc = pc;
+    entries[*count].address = address;
+    entries[*count].width = stored_width;
+    entries[*count].write = stored_write;
+    ++*count;
+    return 1;
+}
+
 /* Reset values are source facts from the Hitachi SH7095 manual: Table 5.2
  * (INTC), Table 7.2 (BSC), Table 8.1 (CCR), Table 9.2 (DMAC), Table 11.2 (FRT)
  * and Table 14.2 (SBYCR). SBYCR §14.2.1 prints 0x00 while Table 14.2 prints
@@ -46,17 +90,9 @@ void vs_onchip_reset(vs_onchip *s)
     s->dmac_drcr[0] = s->dmac_drcr[1] = UINT8_C(0);
 
     s->discovery = 0;
-    s->discovery_count = UINT32_C(0);
-    {
-        uint32_t index;
-        for (index = 0U; index < VS_ONCHIP_DISCOVERY_MAX; ++index) {
-            s->discovery_entries[index].tick = UINT64_C(0);
-            s->discovery_entries[index].pc = UINT32_C(0);
-            s->discovery_entries[index].address = UINT32_C(0);
-            s->discovery_entries[index].width = UINT8_C(0);
-            s->discovery_entries[index].write = UINT8_C(0);
-        }
-    }
+    discovery_clear(s->discovery_entries, &s->discovery_count);
+    discovery_clear(s->scu_discovery_entries, &s->scu_discovery_count);
+    discovery_clear(s->vdp2_discovery_entries, &s->vdp2_discovery_count);
 }
 
 int vs_onchip_in_window(uint32_t address)
@@ -128,42 +164,35 @@ int vs_onchip_cache_write(uint32_t address, size_t size)
 
 void vs_onchip_discovery_enable(vs_onchip *s)
 {
-    uint32_t index;
-
     if (s == NULL) return;
     s->discovery = 1;
-    s->discovery_count = UINT32_C(0);
-    for (index = 0U; index < VS_ONCHIP_DISCOVERY_MAX; ++index) {
-        s->discovery_entries[index].tick = UINT64_C(0);
-        s->discovery_entries[index].pc = UINT32_C(0);
-        s->discovery_entries[index].address = UINT32_C(0);
-        s->discovery_entries[index].width = UINT8_C(0);
-        s->discovery_entries[index].write = UINT8_C(0);
-    }
+    discovery_clear(s->discovery_entries, &s->discovery_count);
+    discovery_clear(s->scu_discovery_entries, &s->scu_discovery_count);
+    discovery_clear(s->vdp2_discovery_entries, &s->vdp2_discovery_count);
 }
 
 int vs_onchip_discovery_record(vs_onchip *s, uint32_t address, size_t width,
                                int write, uint32_t pc, uint64_t tick)
 {
-    const uint8_t stored_width = (uint8_t)width;
-    const uint8_t stored_write = write != 0 ? UINT8_C(1) : UINT8_C(0);
-    uint32_t index;
-
     if (s == NULL) return 0;
-    for (index = 0U; index < s->discovery_count; ++index) {
-        const vs_onchip_discovery_entry *entry = &s->discovery_entries[index];
-        if (entry->address == address && entry->width == stored_width &&
-            entry->write == stored_write)
-            return 1;
-    }
-    if (s->discovery_count >= VS_ONCHIP_DISCOVERY_MAX) return 0;
-    s->discovery_entries[s->discovery_count].tick = tick;
-    s->discovery_entries[s->discovery_count].pc = pc;
-    s->discovery_entries[s->discovery_count].address = address;
-    s->discovery_entries[s->discovery_count].width = stored_width;
-    s->discovery_entries[s->discovery_count].write = stored_write;
-    ++s->discovery_count;
-    return 1;
+    return discovery_record_into(s->discovery_entries, &s->discovery_count,
+                                 address, width, write, pc, tick);
+}
+
+int vs_onchip_discovery_record_scu(vs_onchip *s, uint32_t address, size_t width,
+                                   int write, uint32_t pc, uint64_t tick)
+{
+    if (s == NULL) return 0;
+    return discovery_record_into(s->scu_discovery_entries, &s->scu_discovery_count,
+                                 address, width, write, pc, tick);
+}
+
+int vs_onchip_discovery_record_vdp2(vs_onchip *s, uint32_t address, size_t width,
+                                    int write, uint32_t pc, uint64_t tick)
+{
+    if (s == NULL) return 0;
+    return discovery_record_into(s->vdp2_discovery_entries, &s->vdp2_discovery_count,
+                                 address, width, write, pc, tick);
 }
 
 /* SH7095 Table 4.6: the low half admits byte and word accesses only, and the

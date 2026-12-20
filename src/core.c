@@ -1619,6 +1619,24 @@ static int vdp2_register_window(uint32_t address)
     return 0;
 }
 
+/* The four modelled VDP2 offsets (TVMD, TVSTAT, HCNT, VCNT). Discovery records
+ * every in-window access but stubs only an unmodelled offset, so a wrong-width
+ * or read-only refusal on a modelled register is never masked. */
+static int vdp2_retail_modelled_address(uint32_t address)
+{
+    static const uint32_t bases[] = {UINT32_C(0x05f80000), UINT32_C(0x25f80000)};
+
+    for (size_t index = 0U; index < sizeof(bases) / sizeof(bases[0]); ++index) {
+        if (address >= bases[index] &&
+            address < bases[index] + VDP2_REGISTER_CAPACITY) {
+            const uint32_t offset = address - bases[index];
+            return offset == UINT32_C(0x000) || offset == UINT32_C(0x004) ||
+                   offset == UINT32_C(0x008) || offset == UINT32_C(0x00a);
+        }
+    }
+    return 0;
+}
+
 static vs_guest_fault_kind vdp2_retail_read(const vs_instance *instance,
                                             uint32_t address, size_t size,
                                             uint32_t *out_value,
@@ -1805,23 +1823,55 @@ void vs_retail_discovery_enable(vs_instance *instance)
     vs_onchip_discovery_enable(&instance->onchip);
 }
 
-int vs_retail_discovery_get(const vs_instance *instance,
-                            vs_retail_discovery_entry *out_entries,
-                            size_t capacity, size_t *out_count)
+/* Shared getter: retail-only, no partial copy. The three lists share the entry
+ * type (retail.h derives it from onchip.h), so a whole-struct copy cannot
+ * silently drop a future field. */
+static int retail_discovery_copy(const vs_instance *instance,
+                                 const vs_onchip_discovery_entry *entries,
+                                 uint32_t count,
+                                 vs_retail_discovery_entry *out_entries,
+                                 size_t capacity, size_t *out_count)
 {
     size_t index;
-    const uint32_t count = instance != NULL ? instance->onchip.discovery_count : 0U;
 
     if (instance == NULL || out_entries == NULL || out_count == NULL) return 0;
     if (!is_retail_profile(instance->profile_id)) return 0;
     if (capacity < (size_t)count) return 0;
-    /* vs_retail_discovery_entry is the on-chip entry type (retail.h derives
-     * it), so a whole-struct copy cannot silently drop a future field. */
     for (index = 0U; index < (size_t)count; ++index) {
-        out_entries[index] = instance->onchip.discovery_entries[index];
+        out_entries[index] = entries[index];
     }
     *out_count = (size_t)count;
     return 1;
+}
+
+int vs_retail_discovery_get(const vs_instance *instance,
+                            vs_retail_discovery_entry *out_entries,
+                            size_t capacity, size_t *out_count)
+{
+    if (instance == NULL) return 0;
+    return retail_discovery_copy(instance, instance->onchip.discovery_entries,
+                                 instance->onchip.discovery_count, out_entries,
+                                 capacity, out_count);
+}
+
+int vs_retail_discovery_get_scu(const vs_instance *instance,
+                                vs_retail_discovery_entry *out_entries,
+                                size_t capacity, size_t *out_count)
+{
+    if (instance == NULL) return 0;
+    return retail_discovery_copy(instance, instance->onchip.scu_discovery_entries,
+                                 instance->onchip.scu_discovery_count, out_entries,
+                                 capacity, out_count);
+}
+
+int vs_retail_discovery_get_vdp2(const vs_instance *instance,
+                                 vs_retail_discovery_entry *out_entries,
+                                 size_t capacity, size_t *out_count)
+{
+    if (instance == NULL) return 0;
+    return retail_discovery_copy(instance, instance->onchip.vdp2_discovery_entries,
+                                 instance->onchip.vdp2_discovery_count, out_entries,
+                                 capacity, out_count);
 }
 
 vs_status vs_retail_read_memory(const vs_instance *instance, uint32_t address,
@@ -2779,24 +2829,53 @@ static int write_guest_data_ex(vs_instance *instance, uint32_t address, size_t s
         return vs_onchip_cache_write(address, size);
     }
     if (is_retail_profile(instance->profile_id) && vs_scu_in_window(address)) {
-        /* Retail-only SCU admission; a refusal commits nothing and is recorded
-         * as a typed data fault, never a silent store. */
+        /* Retail-only SCU admission with the discovery contract: record every
+         * in-window access, then let the model answer or refuse. Only an
+         * unmodelled offset is stubbed, and only while the list has room. */
         uint32_t fault_address;
-        const vs_guest_fault_kind kind =
-            vs_scu_retail_write(&instance->scu, address, size, value, &fault_address);
+        int recorded = 1;
+        vs_guest_fault_kind kind;
+
+        if (instance->onchip.discovery)
+            recorded = vs_onchip_discovery_record_scu(
+                &instance->onchip, address, size, 1, instance->cpus[0].pc,
+                instance->diagnostic_ticks);
+        kind = vs_scu_retail_write(&instance->scu, address, size, value, &fault_address);
         if (kind == VS_GUEST_FAULT_NONE) return 1;
-        set_data_fault(instance, kind, fault_address);
-        return 0;
+        if (!instance->onchip.discovery ||
+            vs_scu_retail_modelled_offset(address - VS_SCU_REG_BASE)) {
+            set_data_fault(instance, kind, fault_address);
+            return 0;
+        }
+        if (!recorded) {
+            set_data_fault(instance, VS_GUEST_FAULT_DATA_RANGE, address);
+            return 0;
+        }
+        return 1; /* unmodelled discovery write: ignored, no state change */
     }
     if (is_retail_profile(instance->profile_id) && vdp2_register_window(address)) {
-        /* Retail-only VDP2 counter admission; a refusal commits nothing and is
-         * recorded as a typed data fault, never a silent store. */
+        /* Retail-only VDP2 counter admission with the same discovery contract:
+         * modelled answers and refusals stand; only an unmodelled offset is
+         * stubbed while the list has room. */
         uint32_t fault_address;
-        const vs_guest_fault_kind kind =
-            vdp2_retail_write(instance, address, size, value, &fault_address);
+        int recorded = 1;
+        vs_guest_fault_kind kind;
+
+        if (instance->onchip.discovery)
+            recorded = vs_onchip_discovery_record_vdp2(
+                &instance->onchip, address, size, 1, instance->cpus[0].pc,
+                instance->diagnostic_ticks);
+        kind = vdp2_retail_write(instance, address, size, value, &fault_address);
         if (kind == VS_GUEST_FAULT_NONE) return 1;
-        set_data_fault(instance, kind, fault_address);
-        return 0;
+        if (!instance->onchip.discovery || vdp2_retail_modelled_address(address)) {
+            set_data_fault(instance, kind, fault_address);
+            return 0;
+        }
+        if (!recorded) {
+            set_data_fault(instance, VS_GUEST_FAULT_DATA_RANGE, address);
+            return 0;
+        }
+        return 1; /* unmodelled discovery write: ignored, no state change */
     }
     if (is_direct_load_profile(instance->profile_id)) {
         if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {
@@ -3001,31 +3080,63 @@ int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t
         return 1;
     }
     if (is_retail_profile(instance->profile_id) && vs_scu_in_window(address)) {
-        /* Retail-only SCU admission; a refusal leaves the destination register
-         * unwritten and is recorded as a typed data fault. */
+        /* Retail-only SCU admission with the discovery contract: record every
+         * in-window access, then let the model answer or refuse. A modelled
+         * refusal stands; only an unmodelled offset is stubbed (read 0) while
+         * the list has room. */
         uint32_t value;
         uint32_t fault_address;
-        const vs_guest_fault_kind kind =
-            vs_scu_retail_read(&instance->scu, address, width, &value, &fault_address);
-        if (kind != VS_GUEST_FAULT_NONE) {
+        int recorded = 1;
+        vs_guest_fault_kind kind;
+
+        if (instance->onchip.discovery)
+            recorded = vs_onchip_discovery_record_scu(
+                &instance->onchip, address, width, 0, instance->cpus[0].pc,
+                instance->diagnostic_ticks);
+        kind = vs_scu_retail_read(&instance->scu, address, width, &value, &fault_address);
+        if (kind == VS_GUEST_FAULT_NONE) {
+            *out_value = value;
+            return 1;
+        }
+        if (!instance->onchip.discovery ||
+            vs_scu_retail_modelled_offset(address - VS_SCU_REG_BASE)) {
             set_data_fault(instance, kind, fault_address);
             return 0;
         }
-        *out_value = value;
+        if (!recorded) {
+            set_data_fault(instance, VS_GUEST_FAULT_DATA_RANGE, address);
+            return 0;
+        }
+        *out_value = UINT32_C(0); /* unmodelled discovery read: stubbed */
         return 1;
     }
     if (is_retail_profile(instance->profile_id) && vdp2_register_window(address)) {
-        /* Retail-only VDP2 counter admission; a refusal leaves the destination
-         * register unwritten and is recorded as a typed data fault. */
+        /* Retail-only VDP2 counter admission with the same discovery contract:
+         * modelled answers and refusals stand; only an unmodelled offset is
+         * stubbed (read 0) while the list has room. */
         uint32_t value;
         uint32_t fault_address;
-        const vs_guest_fault_kind kind =
-            vdp2_retail_read(instance, address, width, &value, &fault_address);
-        if (kind != VS_GUEST_FAULT_NONE) {
+        int recorded = 1;
+        vs_guest_fault_kind kind;
+
+        if (instance->onchip.discovery)
+            recorded = vs_onchip_discovery_record_vdp2(
+                &instance->onchip, address, width, 0, instance->cpus[0].pc,
+                instance->diagnostic_ticks);
+        kind = vdp2_retail_read(instance, address, width, &value, &fault_address);
+        if (kind == VS_GUEST_FAULT_NONE) {
+            *out_value = value;
+            return 1;
+        }
+        if (!instance->onchip.discovery || vdp2_retail_modelled_address(address)) {
             set_data_fault(instance, kind, fault_address);
             return 0;
         }
-        *out_value = value;
+        if (!recorded) {
+            set_data_fault(instance, VS_GUEST_FAULT_DATA_RANGE, address);
+            return 0;
+        }
+        *out_value = UINT32_C(0); /* unmodelled discovery read: stubbed */
         return 1;
     }
     if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {

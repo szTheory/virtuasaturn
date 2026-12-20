@@ -92,4 +92,13 @@ int vs_retail_discovery_get(const vs_instance *instance,
                             vs_retail_discovery_entry *out_entries,
                             size_t capacity, size_t *out_count);
 
+/* The SCU and VDP2 discovery lists have the same contract as
+ * vs_retail_discovery_get: retail-only, no partial copy. */
+int vs_retail_discovery_get_scu(const vs_instance *instance,
+                                vs_retail_discovery_entry *out_entries,
+                                size_t capacity, size_t *out_count);
+int vs_retail_discovery_get_vdp2(const vs_instance *instance,
+                                 vs_retail_discovery_entry *out_entries,
+                                 size_t capacity, size_t *out_count);
+
 #endif
