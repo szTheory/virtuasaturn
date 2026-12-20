@@ -974,16 +974,20 @@ def first_mismatch(project_row, reference_row, project_prev, reference_prev):
 def checkpoint_replay(probe_record, reference_capture):
     """Compare a fixed four-checkpoint window anchored at each run's landmark.
 
-    Offset 0 is the anchor: its sampling phase differs between a mid-frame stop
-    and a frame boundary, so it is recorded but never decides. Offsets 1-3
-    decide only when both sides sample at the same phase; a phase mismatch is
-    recorded non-deciding. The window never exceeds REPLAY_CHECKPOINTS and never
-    reads past the shorter record.
+    Offset 0 is the anchor. It decides like any other checkpoint when both
+    sides sample at the same phase; when one side stopped mid-frame and the
+    other sampled a frame boundary the phases differ and it is recorded
+    non-deciding. `anchor_pc_match` states whether the two runs aligned on the
+    same guest PC (with the 0x20000000 alias masked), so a report can tell an
+    aligned comparison from one that compared unrelated guest points; when the
+    anchors differ, offsets 1+ are non-deciding. The window never exceeds
+    REPLAY_CHECKPOINTS and never reads past the shorter record.
     """
     project = _probe_sample_map(probe_record)
     reference = _reference_map(reference_capture)
     project_anchor = landmark(project.values(), "pc", "project")
     reference_anchor = landmark(reference.values(), "master_pc", "reference")
+    anchor_pc_match = _masked_pc(project_anchor) == _masked_pc(reference_anchor)
     checkpoints = []
     first = None
     project_prev = None
@@ -1001,7 +1005,7 @@ def checkpoint_replay(probe_record, reference_capture):
         reference_phase = sample_phase(reference_sample)
         mismatch = None
         deciding = False
-        if offset > 0 and project_phase == reference_phase:
+        if project_phase == reference_phase and (offset == 0 or anchor_pc_match):
             deciding = True
             mismatch = first_mismatch(project_row, reference_row,
                                       project_prev, reference_prev)
@@ -1023,6 +1027,7 @@ def checkpoint_replay(probe_record, reference_capture):
             break
     return {"landmark": {"project": project_anchor,
                          "reference": reference_anchor},
+            "anchor_pc_match": anchor_pc_match,
             "checkpoints": checkpoints,
             "first_mismatch": first}
 
@@ -1204,6 +1209,7 @@ def _replay_refusal_record(probe_record, reference_capture, code):
         reference_landmark = None
     return {"landmark": {"project": project_landmark,
                          "reference": reference_landmark},
+            "anchor_pc_match": None,
             "checkpoints": [],
             "first_mismatch": None,
             "window_refusal": code}
@@ -1951,10 +1957,39 @@ def control_replay_no_mismatch():
             "self_test_replay_project_anchor")
     require(result["landmark"]["reference"]["index"] == 1,
             "self_test_replay_reference_anchor")
-    require(result["checkpoints"][0]["deciding"] is False,
-            "self_test_replay_anchor_non_deciding")
+    require(result["anchor_pc_match"] is True,
+            "self_test_replay_anchor_match")
+    require(result["checkpoints"][0]["deciding"] is True,
+            "self_test_replay_anchor_decides")
     require(result["checkpoints"][0]["first_mismatch"] is None,
             "self_test_replay_anchor_mismatch")
+
+
+def control_replay_anchor_mismatch():
+    # WR-02: each side's landmark is its own first WorkRAM PC. When they differ
+    # the runs were never aligned, so offset 0 decides and reports the PC
+    # divergence instead of silently comparing unrelated guest points.
+    project, reference = _replay_records(
+        [{"pc": 0x0600073A}, {}, {}, {}],
+        [{"master_pc": 0x0600165E}, {}, {}, {}])
+    result = checkpoint_replay(project, reference)
+    require(result["anchor_pc_match"] is False,
+            "self_test_replay_anchor_mismatch_flag")
+    require(result["first_mismatch"] is not None,
+            "self_test_replay_anchor_mismatch_first")
+    require(result["first_mismatch"]["observable"] == "pc",
+            "self_test_replay_anchor_mismatch_observable")
+    require(result["checkpoints"][0]["deciding"] is True,
+            "self_test_replay_anchor_mismatch_deciding")
+    # The alias-masked forms name the same landmark.
+    project, reference = _replay_records(
+        [{"pc": 0x2600073A}, {}, {}, {}],
+        [{"master_pc": 0x0600073A}, {}, {}, {}])
+    result = checkpoint_replay(project, reference)
+    require(result["anchor_pc_match"] is True,
+            "self_test_replay_anchor_alias")
+    require(result["first_mismatch"] is None,
+            "self_test_replay_anchor_alias_mismatch")
 
 
 def control_replay_first_mismatch():
@@ -2239,6 +2274,7 @@ def self_test():
         control_register_writable_mask,
         control_register_midframe_stop,
         control_replay_no_mismatch,
+        control_replay_anchor_mismatch,
         control_replay_first_mismatch,
         control_replay_stop_phase,
         control_replay_window_missing,
