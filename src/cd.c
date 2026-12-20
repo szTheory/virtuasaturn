@@ -415,12 +415,14 @@ int vs_cd_tick(vs_cd *s, uint64_t tick)
     command = cd_command_find(s->command);
     if (command == NULL) {
         /* Unmodelled opcode: restore the handshake only; CR1-CR4 keep their
-         * latched values. */
+         * latched values. A refused completion returns 2 so the guest
+         * boundary can surface it instead of masking it as an accepted
+         * command. */
         s->hirq = (uint16_t)(s->hirq | VS_CD_HIRQ_CMOK);
         s->last_refusal = (uint8_t)VS_CD_REFUSAL_UNKNOWN_COMMAND;
         s->pending = UINT8_C(0);
         s->due = 0U;
-        return 1;
+        return 2;
     }
 
     /* A CR2 low = 1 MPEG request to the authentication commands is out of
@@ -432,7 +434,7 @@ int vs_cd_tick(vs_cd *s, uint64_t tick)
         s->last_refusal = (uint8_t)VS_CD_REFUSAL_UNMODELLED;
         s->pending = UINT8_C(0);
         s->due = 0U;
-        return 1;
+        return 2;
     }
 
     /* The TOC and sector-transfer commands need the installed TOC or source:
@@ -442,7 +444,7 @@ int vs_cd_tick(vs_cd *s, uint64_t tick)
         s->last_refusal = (uint8_t)VS_CD_REFUSAL_NO_SOURCE;
         s->pending = UINT8_C(0);
         s->due = 0U;
-        return 1;
+        return 2;
     }
 
     cd_apply(s, command);

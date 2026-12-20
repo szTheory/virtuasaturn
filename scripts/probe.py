@@ -984,6 +984,7 @@ def control_probe_self_tests(probe_path):
                            "discovery_cd_unmodelled_stubbed",
                            "discovery_cd_modelled_refusal",
                            "discovery_cd_command_logged",
+                           "discovery_cd_completion_refusal",
                            "discovery_cd_access_cap_256",
                            "discovery_cd_command_cap_no_latch"),
     }

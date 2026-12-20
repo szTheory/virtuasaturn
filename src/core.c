@@ -3786,7 +3786,22 @@ vs_status vs_instance_advance(vs_instance *instance,
              * source) stays pending and is delivered on the first tick after
              * the guest unmasks it. */
             if (retail) {
-                (void)vs_cd_tick(&instance->cd, instance->diagnostic_ticks);
+                const int cd_result =
+                    vs_cd_tick(&instance->cd, instance->diagnostic_ticks);
+                if (cd_result == 2) {
+                    /* A completion refusal is a typed guest fault, never a
+                     * masked acceptance: rewrite the discovery tuple with the
+                     * completion's refusal code and stop the run at the CR4
+                     * register, so the record names the refused command. The
+                     * model has already restored CMOK and cleared pending, and
+                     * CR1-CR4 keep the issued tuple for the log update. */
+                    (void)vs_onchip_discovery_update_cd_command(
+                        &instance->onchip, instance->cd.command, instance->cd.cr,
+                        (uint16_t)instance->cd.status, instance->cd.last_refusal);
+                    record_fault(instance, VS_GUEST_FAULT_DATA_RANGE, 0, 0, 0,
+                                 VS_CD_REG_BASE + VS_CD_CR4, 1, 0);
+                    instance->fault_device = 1;
+                }
                 if (vs_cd_irq_pending(&instance->cd))
                     (void)vs_scu_raise_external(instance, 16U);
             }

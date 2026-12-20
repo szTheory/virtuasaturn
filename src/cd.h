@@ -195,7 +195,11 @@ vs_guest_fault_kind vs_cd_write(vs_cd *s, uint32_t address, size_t size,
 
 /* One call per consumed tick, before the CPU step. Completes a due command:
  * CR1-CR4 and the command's HIRQ bits are set, CMOK is restored, pending is
- * cleared. Returns 1 on a completion and 0 otherwise. */
+ * cleared. Returns 1 on an accepted completion, 2 on a refused completion
+ * (unknown opcode, missing TOC/source or the MPEG path) and 0 otherwise. A
+ * refused completion still restores the handshake and leaves CR1-CR4 latched,
+ * but the caller must surface it as a typed guest fault and record its
+ * refusal rather than treat it as accepted. */
 int vs_cd_tick(vs_cd *s, uint64_t tick);
 
 /* Returns 1 when an unmasked HIRQ bit is pending (HIRQ & HIRQMASK != 0). The

@@ -82,7 +82,11 @@ A wrong-width or read-only access to a modelled register stays a typed refusal i
 both modes and is still recorded. The command logs name every COMREG write or
 CR4-triggered CD command, accepted or refused, deduplicated on the
 command/parameter tuple, so an unknown or busy command appears even though the
-write is refused. A new tuple on a full command log is refused before the CR4
+write is refused. A command accepted at the trigger but refused at completion
+(unknown opcode, missing TOC or source, or the MPEG path) rewrites its entry
+with the completion's refusal code and raises a typed `data_range` fault at the
+CR4 register, so a refused command is never recorded as accepted. A new tuple on
+a full command log is refused before the CR4
 write latches or triggers anything. `cd_boot` is a discovery-only measurement
 (FAD 150, the `SEGA SEGASATURN ` magic validity, and the load/entry PC); it
 carries no sector byte or host path. Normal mode keeps the typed refusal for

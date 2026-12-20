@@ -353,6 +353,26 @@ int vs_onchip_discovery_record_cd_command(vs_onchip *s, uint8_t command,
                                   command, cr, status, refusal, pc, tick);
 }
 
+int vs_onchip_discovery_update_cd_command(vs_onchip *s, uint8_t command,
+                                          const uint16_t cr[4], uint16_t status,
+                                          uint8_t refusal)
+{
+    uint32_t index;
+
+    if (s == NULL || cr == NULL) return 0;
+    for (index = 0U; index < s->cd_command_count; ++index) {
+        vs_onchip_cd_command_entry *entry = &s->cd_command_entries[index];
+        if (entry->command == command && entry->cr[0] == cr[0] &&
+            entry->cr[1] == cr[1] && entry->cr[2] == cr[2] &&
+            entry->cr[3] == cr[3]) {
+            entry->status = status;
+            entry->refusal = refusal;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* SH7095 Table 4.6: the low half admits byte and word accesses only, and the
  * high half admits word and longword accesses only. A wrong width is a typed
  * refusal with no partial commit. An unmodelled offset is refused rather than

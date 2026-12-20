@@ -63,8 +63,10 @@ typedef struct {
 /* One distinct CR4-triggered CD command observed under --trace-on-chip. The
  * dedup tuple is the command byte plus the four CR1-CR4 values; the first
  * occurrence is kept. status and refusal record the trigger's outcome (an
- * accepted issue or a typed trigger refusal), not a later completion. The
- * command log has its own 256-entry bound, separate from the access lists. */
+ * accepted issue or a typed trigger refusal); a completion refusal then
+ * rewrites them with the completion's status and refusal code so a refused
+ * command is never logged as accepted. The command log has its own 256-entry
+ * bound, separate from the access lists. */
 typedef struct {
     uint64_t tick;
     uint32_t pc;
@@ -263,5 +265,13 @@ int vs_onchip_discovery_record_cd_command(vs_onchip *s, uint8_t command,
                                           const uint16_t cr[4], uint16_t status,
                                           uint8_t refusal, uint32_t pc,
                                           uint64_t tick);
+
+/* Rewrites a stored CD command tuple's status and refusal at completion, so a
+ * command that completes as a refusal (unknown opcode, missing TOC/source or
+ * the MPEG path) is not left logged as accepted. Returns 1 when the tuple was
+ * found and updated, 0 otherwise. */
+int vs_onchip_discovery_update_cd_command(vs_onchip *s, uint8_t command,
+                                          const uint16_t cr[4], uint16_t status,
+                                          uint8_t refusal);
 
 #endif

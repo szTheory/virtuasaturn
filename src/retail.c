@@ -4192,22 +4192,21 @@ static int cd_command_response(vs_instance *instance, uint32_t cr1, uint32_t cr2
            (value & expected_hirq) == expected_hirq;
 }
 
-/* Issues a command from a clean reset and asserts the typed refusal leaves
- * CR1-CR4 at their latched values and restores CMOK. */
+/* Issues a command from a clean reset and asserts a refused completion raises
+ * the typed data-range fault at the CR4 register (the guest boundary is never
+ * shown a refused command as accepted). The model-side contract (CR1-CR4
+ * latched, CMOK restored, pending cleared) is checked by cd_model_refusal. */
 static int cd_command_refused(vs_instance *instance, uint32_t cr1, uint32_t cr2,
                               uint32_t cr3, uint32_t cr4)
 {
-    uint32_t value = 0U;
+    vs_advance_result result;
 
     if (vs_retail_reset(instance) != VS_OK) return 0;
     if (!cd_issue(instance, cr1, cr2, cr3, cr4)) return 0;
-    if (!cd_advance(instance, 2U)) return 0;
-    return cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR1, &value) && value == cr1 &&
-           cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR2, &value) && value == cr2 &&
-           cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR3, &value) && value == cr3 &&
-           cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR4, &value) && value == cr4 &&
-           cd_read_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, &value) &&
-           (value & VS_CD_HIRQ_CMOK) != 0U;
+    if (vs_instance_advance(instance, 2U, &result) != VS_OK) return 0;
+    return result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+           result.fault_kind == VS_GUEST_FAULT_DATA_RANGE &&
+           result.fault_address == VS_CD_REG_BASE + VS_CD_CR4;
 }
 
 /* Drives a stack model to the completion tick and returns its refusal code. */
@@ -4227,8 +4226,11 @@ static int cd_model_refusal(uint32_t cr1, uint32_t cr2, uint32_t cr3, uint32_t c
         vs_cd_write(&model, VS_CD_REG_BASE + VS_CD_CR4, 2U, cr4, 0U, &fault) !=
             VS_GUEST_FAULT_NONE)
         return 0;
-    if (vs_cd_tick(&model, 1U) != 1) return 0;
-    return model.last_refusal == expected;
+    if (vs_cd_tick(&model, 1U) != 2) return 0;
+    return model.last_refusal == expected &&
+           (model.hirq & VS_CD_HIRQ_CMOK) != 0U && model.pending == 0U &&
+           model.cr[0] == (uint16_t)cr1 && model.cr[1] == (uint16_t)cr2 &&
+           model.cr[2] == (uint16_t)cr3 && model.cr[3] == (uint16_t)cr4;
 }
 
 /* E0 followed by E1 on a stack model: satauth = 4 and CR2 = 4. */
@@ -4527,6 +4529,45 @@ static int cd_discovery_command_logged(vs_instance *instance)
            entries[0].refusal == (uint8_t)VS_CD_REFUSAL_NONE;
 }
 
+/* A command whose completion is a refusal is rewritten in the log with the
+ * refusal code and raises the typed data-range fault at the CR4 register, so
+ * discovery cannot show it as accepted. */
+static int cd_discovery_completion_refusal(void)
+{
+    /* A fresh instance: an earlier case installs a TOC, and the installed TOC
+     * and source survive a reset, so this needs a source-less machine. */
+    vs_instance *instance = probe_authored_instance();
+    vs_retail_cd_command_entry entries[VS_RETAIL_DISCOVERY_MAX];
+    vs_advance_result result;
+    size_t count = 0U;
+    int ok;
+
+    if (instance == NULL) return 0;
+    if (vs_retail_reset(instance) != VS_OK) {
+        (void)vs_instance_destroy(&instance);
+        return 0;
+    }
+    vs_retail_discovery_enable(instance);
+    /* 0x02 Get TOC with no installed TOC: accepted at issue, NO_SOURCE at
+     * completion. */
+    if (!cd_issue(instance, UINT32_C(0x0002), UINT32_C(0), UINT32_C(0),
+                  UINT32_C(0))) {
+        (void)vs_instance_destroy(&instance);
+        return 0;
+    }
+    ok = vs_instance_advance(instance, 2U, &result) == VS_OK &&
+         result.stop_reason == VS_ADVANCE_STOP_GUEST_FAULT &&
+         result.fault_kind == VS_GUEST_FAULT_DATA_RANGE &&
+         result.fault_address == VS_CD_REG_BASE + VS_CD_CR4 &&
+         vs_retail_discovery_get_cd_commands(
+             instance, entries, VS_RETAIL_DISCOVERY_MAX, &count) &&
+         count == 1U && entries[0].command == UINT8_C(0x0002) &&
+         entries[0].refusal == (uint8_t)VS_CD_REFUSAL_NO_SOURCE &&
+         entries[0].status == (uint16_t)VS_CD_STATUS_PAUSE;
+    (void)vs_instance_destroy(&instance);
+    return ok;
+}
+
 /* A local vs_onchip CD access list filled to 256 distinct tuples answers 1 for
  * an existing tuple and 0 for the 257th distinct one. */
 static int cd_discovery_access_cap(void)
@@ -4563,9 +4604,12 @@ static int cd_discovery_command_cap_no_latch(vs_instance *instance)
     if (vs_retail_reset(instance) != VS_OK) return 0;
     vs_retail_discovery_enable(instance);
 
-    /* Fill 256 distinct tuples: command byte i with CR1..CR3 zero. */
+    /* Fill 256 distinct tuples with a known command (0x00 Get CD Status) and a
+     * distinct CR1 high byte. An unknown opcode would now raise a typed
+     * completion fault and stop the run, so it cannot fill the log. */
     for (index = 0U; index < VS_ONCHIP_DISCOVERY_MAX; ++index) {
-        if (!cd_issue(instance, index, UINT32_C(0), UINT32_C(0), UINT32_C(0)) ||
+        if (!cd_issue(instance, index << 8U, UINT32_C(0), UINT32_C(0),
+                      UINT32_C(0)) ||
             !cd_advance(instance, 2U))
             return 0;
     }
@@ -5063,6 +5107,11 @@ static int cd_self_test(void)
 
     if (cd_discovery_command_logged(instance))
         checks[check_count++] = "discovery_cd_command_logged";
+    else
+        passed = 0;
+
+    if (cd_discovery_completion_refusal())
+        checks[check_count++] = "discovery_cd_completion_refusal";
     else
         passed = 0;
 
