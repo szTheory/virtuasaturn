@@ -4399,6 +4399,30 @@ static int cd_provider_mode1(vs_instance *instance, cd_fake_context *fake)
                            VS_GUEST_FAULT_DATA_RANGE);
 }
 
+/* 0x51 reports the staged transfer's available blocks when a source is
+ * installed; the no-source case stays 0 (cd_command_0x51). */
+static int cd_sector_number_available(vs_instance *instance, cd_fake_context *fake)
+{
+    uint32_t value = 0U;
+
+    fake->first_user = NULL;
+    fake->non_mode1 = 0;
+    if (vs_retail_set_sector_source(instance, cd_fake_reader, fake) != VS_OK)
+        return 0;
+    if (vs_retail_reset(instance) != VS_OK) return 0;
+    /* Stage a one-sector 0x63 transfer, then ask for the available blocks. */
+    if (!cd_issue(instance, UINT32_C(0x0063), UINT32_C(0), UINT32_C(0),
+                  UINT32_C(1)) ||
+        !cd_advance(instance, 2U))
+        return 0;
+    if (!cd_issue(instance, UINT32_C(0x0051), UINT32_C(0), UINT32_C(0),
+                  UINT32_C(0)) ||
+        !cd_advance(instance, 2U))
+        return 0;
+    return cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR4, &value) &&
+           value == UINT32_C(1);
+}
+
 /* A 0x02 with an installed 408-byte TOC serves 0x4100 first and all 204 words
  * in order; the odd, byte and longword info-port accesses refuse without
  * advancing the cursor. */
@@ -5087,6 +5111,11 @@ static int cd_self_test(void)
      * raw offset 16 in big-endian order across 512 longwords. */
     if (cd_provider_mode1(instance, &fake))
         checks[check_count++] = "cd_provider_mode1";
+    else
+        passed = 0;
+
+    if (cd_sector_number_available(instance, &fake))
+        checks[check_count++] = "cd_sector_number_available";
     else
         passed = 0;
 

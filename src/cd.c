@@ -174,7 +174,11 @@ static void cd_apply(vs_cd *s, const cd_command *command)
         s->cr[0] = (uint16_t)((uint16_t)s->status << 8U);
         s->cr[1] = UINT16_C(0x0000);
         s->cr[2] = UINT16_C(0x0000);
-        s->cr[3] = UINT16_C(0x0000); /* blocks available without a source */
+        /* Blocks available in the staged transfer. With no installed source
+         * there is nothing to transfer, so the count stays 0. */
+        s->cr[3] = s->source.read != NULL
+                       ? (uint16_t)(s->data_remaining & UINT32_C(0xffff))
+                       : UINT16_C(0x0000);
         break;
     case CD_RESPONSE_COPY_ERROR:
         s->cr[0] = (uint16_t)((uint16_t)s->status << 8U);
