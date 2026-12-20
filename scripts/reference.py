@@ -942,7 +942,7 @@ def compare_records(probe_record, reference_capture):
     }
 
 
-def _read_json_record(path, limit):
+def _read_json_record(path, limit, code="record_schema"):
     try:
         raw = bounded_read(Path(path), limit)
     except ValueError:
@@ -950,18 +950,25 @@ def _read_json_record(path, limit):
     except OSError:
         refuse("record_unreadable")
     try:
-        return json.loads(raw.decode("utf-8"))
+        record = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         refuse("record_json")
+    # Both consumers read named keys, so any non-object top-level value (a
+    # list, string, number or null) is a typed refusal here rather than an
+    # AttributeError traceback from compare_records.
+    require(isinstance(record, dict), code)
+    return record
 
 
 def compare_mode(arguments):
     require(arguments.probe_record is not None, "probe_record_missing")
     require(arguments.reference_record is not None, "reference_record_missing")
     probe_record = _read_json_record(arguments.probe_record,
-                                     _PROBE.RECORD_LIMIT)
+                                     _PROBE.RECORD_LIMIT,
+                                     "probe_record_schema")
     reference_capture = _read_json_record(arguments.reference_record,
-                                          CAPTURE_LIMIT)
+                                          CAPTURE_LIMIT,
+                                          "reference_record_schema")
     comparison = compare_records(probe_record, reference_capture)
     payload = json.dumps(comparison, sort_keys=True,
                          separators=(",", ":")).encode("utf-8")
@@ -1419,6 +1426,20 @@ def control_compare_shape_refused():
     short_reference = {"samples": reference["samples"][:-1]}
     _PROBE.expect_refusal("reference_frames_missing", compare_records,
                           probe_record, short_reference)
+    # A record whose top-level value is not an object is refused where it is
+    # read, with a code naming the file, instead of raising AttributeError from
+    # compare_records. `null`/`true`/`0` and the two containers are all shapes
+    # json.loads accepts but neither consumer can use.
+    with tempfile.TemporaryDirectory(prefix="vs-reference-control-") as temp:
+        path = Path(temp) / "record.json"
+        for payload in (b"[]", b"\"text\"", b"0", b"null", b"true"):
+            path.write_bytes(payload)
+            for code in ("probe_record_schema", "reference_record_schema"):
+                _PROBE.expect_refusal(code, _read_json_record, path,
+                                      _PROBE.RECORD_LIMIT, code)
+        path.write_bytes(b"{}")
+        require(_read_json_record(path, _PROBE.RECORD_LIMIT) == {},
+                "self_test_record_object")
 
 
 def _report_fixture_text():
