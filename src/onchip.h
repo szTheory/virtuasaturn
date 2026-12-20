@@ -60,6 +60,20 @@ typedef struct {
     uint8_t ireg[7];
 } vs_onchip_smpc_command_entry;
 
+/* One distinct CR4-triggered CD command observed under --trace-on-chip. The
+ * dedup tuple is the command byte plus the four CR1-CR4 values; the first
+ * occurrence is kept. status and refusal record the trigger's outcome (an
+ * accepted issue or a typed trigger refusal), not a later completion. The
+ * command log has its own 256-entry bound, separate from the access lists. */
+typedef struct {
+    uint64_t tick;
+    uint32_t pc;
+    uint8_t command;
+    uint16_t cr[4];
+    uint16_t status;
+    uint8_t refusal;
+} vs_onchip_cd_command_entry;
+
 /* Offsets from VS_ONCHIP_WINDOW_BASE. */
 
 /* BSC (Table 7.2): a 16-bit register at the 32-bit base address. A 16-bit read
@@ -169,6 +183,13 @@ typedef struct {
     vs_onchip_discovery_entry smpc_discovery_entries[VS_ONCHIP_DISCOVERY_MAX];
     uint32_t smpc_command_count;
     vs_onchip_smpc_command_entry smpc_command_entries[VS_ONCHIP_DISCOVERY_MAX];
+    /* Retail-only CD discovery (Phase 73). The access list shares the on-chip
+     * entry shape and 256-entry bound; the command log has its own entry type
+     * and dedups on the command/CR tuple. */
+    uint32_t cd_discovery_count;
+    vs_onchip_discovery_entry cd_discovery_entries[VS_ONCHIP_DISCOVERY_MAX];
+    uint32_t cd_command_count;
+    vs_onchip_cd_command_entry cd_command_entries[VS_ONCHIP_DISCOVERY_MAX];
 } vs_onchip;
 
 /* Restores the manual's reset values. */
@@ -227,5 +248,20 @@ int vs_onchip_discovery_record_smpc(vs_onchip *s, uint32_t address, size_t width
 int vs_onchip_discovery_record_smpc_command(vs_onchip *s, uint8_t command,
                                             const uint8_t ireg[7], uint32_t pc,
                                             uint64_t tick);
+
+/* The same record contract for the retail CD window. The access list reuses the
+ * shared entry shape and bound. The command log dedups on the command byte plus
+ * the four CR1-CR4 values; vs_onchip_discovery_cd_command_fits reports whether
+ * a tuple is already present or there is room, so the caller can refuse a new
+ * tuple on a full log before the model latches or triggers anything. Enabling
+ * or resetting clears both lists with the other five. */
+int vs_onchip_discovery_record_cd(vs_onchip *s, uint32_t address, size_t width,
+                                  int write, uint32_t pc, uint64_t tick);
+int vs_onchip_discovery_cd_command_fits(const vs_onchip *s, uint8_t command,
+                                        const uint16_t cr[4]);
+int vs_onchip_discovery_record_cd_command(vs_onchip *s, uint8_t command,
+                                          const uint16_t cr[4], uint16_t status,
+                                          uint8_t refusal, uint32_t pc,
+                                          uint64_t tick);
 
 #endif

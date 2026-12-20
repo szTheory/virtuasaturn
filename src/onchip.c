@@ -90,6 +90,67 @@ static int smpc_command_record_into(vs_onchip_smpc_command_entry *entries,
     return 1;
 }
 
+/* Clear the CD command log; it has its own entry type and count. */
+static void cd_command_clear(vs_onchip_cd_command_entry *entries, uint32_t *count)
+{
+    uint32_t index;
+
+    *count = UINT32_C(0);
+    for (index = 0U; index < VS_ONCHIP_DISCOVERY_MAX; ++index) {
+        entries[index].tick = UINT64_C(0);
+        entries[index].pc = UINT32_C(0);
+        entries[index].command = UINT8_C(0);
+        entries[index].cr[0] = UINT16_C(0);
+        entries[index].cr[1] = UINT16_C(0);
+        entries[index].cr[2] = UINT16_C(0);
+        entries[index].cr[3] = UINT16_C(0);
+        entries[index].status = UINT16_C(0);
+        entries[index].refusal = UINT8_C(0);
+    }
+}
+
+/* Whether a CD command tuple is known or the log has room. This mirrors the
+ * store contract without storing, so a full log can refuse a new tuple before
+ * the CR4 write latches or triggers anything. */
+static int cd_command_known(const vs_onchip_cd_command_entry *entries,
+                            uint32_t count, uint8_t command, const uint16_t cr[4])
+{
+    uint32_t index;
+
+    for (index = 0U; index < count; ++index) {
+        const vs_onchip_cd_command_entry *entry = &entries[index];
+        if (entry->command == command && entry->cr[0] == cr[0] &&
+            entry->cr[1] == cr[1] && entry->cr[2] == cr[2] &&
+            entry->cr[3] == cr[3])
+            return 1;
+    }
+    return 0;
+}
+
+/* Dedup/store for the CD command log: the tuple is the command byte plus the
+ * four CR values. Return 1 for a known or newly stored tuple and 0 only when
+ * the list is full and the tuple is new. */
+static int cd_command_record_into(vs_onchip_cd_command_entry *entries,
+                                  uint32_t *count, uint8_t command,
+                                  const uint16_t cr[4], uint16_t status,
+                                  uint8_t refusal, uint32_t pc, uint64_t tick)
+{
+    if (entries == NULL || count == NULL || cr == NULL) return 0;
+    if (cd_command_known(entries, *count, command, cr)) return 1;
+    if (*count >= VS_ONCHIP_DISCOVERY_MAX) return 0;
+    entries[*count].tick = tick;
+    entries[*count].pc = pc;
+    entries[*count].command = command;
+    entries[*count].cr[0] = cr[0];
+    entries[*count].cr[1] = cr[1];
+    entries[*count].cr[2] = cr[2];
+    entries[*count].cr[3] = cr[3];
+    entries[*count].status = status;
+    entries[*count].refusal = refusal;
+    ++*count;
+    return 1;
+}
+
 /* Reset values are source facts from the Hitachi SH7095 manual: Table 5.2
  * (INTC), Table 7.2 (BSC), Table 8.1 (CCR), Table 9.2 (DMAC), Table 11.2 (FRT)
  * and Table 14.2 (SBYCR). SBYCR §14.2.1 prints 0x00 while Table 14.2 prints
@@ -141,6 +202,8 @@ void vs_onchip_reset(vs_onchip *s)
     discovery_clear(s->vdp2_discovery_entries, &s->vdp2_discovery_count);
     discovery_clear(s->smpc_discovery_entries, &s->smpc_discovery_count);
     smpc_command_clear(s->smpc_command_entries, &s->smpc_command_count);
+    discovery_clear(s->cd_discovery_entries, &s->cd_discovery_count);
+    cd_command_clear(s->cd_command_entries, &s->cd_command_count);
 }
 
 int vs_onchip_in_window(uint32_t address)
@@ -219,6 +282,8 @@ void vs_onchip_discovery_enable(vs_onchip *s)
     discovery_clear(s->vdp2_discovery_entries, &s->vdp2_discovery_count);
     discovery_clear(s->smpc_discovery_entries, &s->smpc_discovery_count);
     smpc_command_clear(s->smpc_command_entries, &s->smpc_command_count);
+    discovery_clear(s->cd_discovery_entries, &s->cd_discovery_count);
+    cd_command_clear(s->cd_command_entries, &s->cd_command_count);
 }
 
 int vs_onchip_discovery_record(vs_onchip *s, uint32_t address, size_t width,
@@ -260,6 +325,32 @@ int vs_onchip_discovery_record_smpc_command(vs_onchip *s, uint8_t command,
     if (s == NULL) return 0;
     return smpc_command_record_into(s->smpc_command_entries, &s->smpc_command_count,
                                     command, ireg, pc, tick);
+}
+
+int vs_onchip_discovery_record_cd(vs_onchip *s, uint32_t address, size_t width,
+                                  int write, uint32_t pc, uint64_t tick)
+{
+    if (s == NULL) return 0;
+    return discovery_record_into(s->cd_discovery_entries, &s->cd_discovery_count,
+                                 address, width, write, pc, tick);
+}
+
+int vs_onchip_discovery_cd_command_fits(const vs_onchip *s, uint8_t command,
+                                        const uint16_t cr[4])
+{
+    if (s == NULL || cr == NULL) return 0;
+    return cd_command_known(s->cd_command_entries, s->cd_command_count, command, cr) ||
+           s->cd_command_count < VS_ONCHIP_DISCOVERY_MAX;
+}
+
+int vs_onchip_discovery_record_cd_command(vs_onchip *s, uint8_t command,
+                                          const uint16_t cr[4], uint16_t status,
+                                          uint8_t refusal, uint32_t pc,
+                                          uint64_t tick)
+{
+    if (s == NULL) return 0;
+    return cd_command_record_into(s->cd_command_entries, &s->cd_command_count,
+                                  command, cr, status, refusal, pc, tick);
 }
 
 /* SH7095 Table 4.6: the low half admits byte and word accesses only, and the

@@ -103,6 +103,14 @@ typedef struct {
     size_t smpc_count;
     vs_retail_smpc_command_entry smpc_command_entries[VS_RETAIL_DISCOVERY_MAX];
     size_t smpc_command_count;
+    vs_retail_discovery_entry cd_entries[VS_RETAIL_DISCOVERY_MAX];
+    size_t cd_count;
+    vs_retail_cd_command_entry cd_command_entries[VS_RETAIL_DISCOVERY_MAX];
+    size_t cd_command_count;
+    uint32_t cd_boot_fad;
+    int cd_boot_valid;
+    uint32_t cd_boot_load_pc;
+    uint32_t cd_boot_entry_pc;
 } probe_record;
 
 static int read_bounded_regular_image(const char *path,
@@ -2658,6 +2666,40 @@ static int append_smpc_command_entries(char *buffer, size_t capacity, size_t *le
     return 1;
 }
 
+/* Emit one CD command-log array body (no brackets) in first-occurrence order.
+ * The shape is {tick, pc, command, cr:[4], status, refusal}, where cr holds the
+ * four CR1-CR4 values. */
+static int append_cd_command_entries(char *buffer, size_t capacity, size_t *length,
+                                     const vs_retail_cd_command_entry *entries,
+                                     size_t count)
+{
+    uint64_t index;
+    size_t cr_index;
+
+    for (index = 0U; index < count; ++index) {
+        const vs_retail_cd_command_entry *entry = &entries[index];
+        if (index != 0U && !append_text(buffer, capacity, length, ",")) return 0;
+        if (!append_format(buffer, capacity, length,
+                           "{\"tick\":%" PRIu64 ",\"pc\":%" PRIu32
+                           ",\"command\":%u,\"cr\":[",
+                           entry->tick, entry->pc, (unsigned)entry->command))
+            return 0;
+        for (cr_index = 0U; cr_index < sizeof entry->cr / sizeof entry->cr[0];
+             ++cr_index) {
+            if (cr_index != 0U && !append_text(buffer, capacity, length, ","))
+                return 0;
+            if (!append_format(buffer, capacity, length, "%u",
+                               (unsigned)entry->cr[cr_index]))
+                return 0;
+        }
+        if (!append_format(buffer, capacity, length, "],\"status\":%u,\"refusal\":%u}",
+                           (unsigned)entry->status, (unsigned)entry->refusal))
+            return 0;
+    }
+    return 1;
+}
+
+
 static int emit_record(const char *path, const probe_record *record)
 {
     char *buffer = malloc(PROBE_RECORD_CAPACITY);
@@ -2786,7 +2828,20 @@ static int emit_record(const char *path, const probe_record *record)
              append_smpc_command_entries(buffer, PROBE_RECORD_CAPACITY, &length,
                                          record->smpc_command_entries,
                                          record->smpc_command_count) &&
-             append_text(buffer, PROBE_RECORD_CAPACITY, &length, "]");
+             append_text(buffer, PROBE_RECORD_CAPACITY, &length, "],\"cd\":[") &&
+             append_discovery_entries(buffer, PROBE_RECORD_CAPACITY, &length,
+                                      record->cd_entries, record->cd_count) &&
+             append_text(buffer, PROBE_RECORD_CAPACITY, &length,
+                         "],\"cd_commands\":[") &&
+             append_cd_command_entries(buffer, PROBE_RECORD_CAPACITY, &length,
+                                       record->cd_command_entries,
+                                       record->cd_command_count) &&
+             append_format(buffer, PROBE_RECORD_CAPACITY, &length,
+                           "],\"cd_boot\":{\"fad\":%" PRIu32 ",\"valid\":%s,"
+                           "\"load_pc\":%" PRIu32 ",\"entry_pc\":%" PRIu32 "}",
+                           record->cd_boot_fad,
+                           record->cd_boot_valid != 0 ? "true" : "false",
+                           record->cd_boot_load_pc, record->cd_boot_entry_pc);
     }
     if (ok) ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "}\n");
     if (!ok) {
@@ -2808,6 +2863,41 @@ static int emit_record(const char *path, const probe_record *record)
     }
     free(buffer);
     return ok;
+}
+
+/* Measures the boot-sector outcome in discovery mode without carrying a byte:
+ * FAD 150 is fixed, `valid` is true only when the 16 bytes at WorkRAM-high
+ * 0x06002000 are the "SEGA SEGASATURN " magic, and the load/entry PCs name the
+ * first program when valid or the stop PC otherwise. The record holds only
+ * these four guest numbers/booleans. */
+static void measure_cd_boot(vs_instance *instance, uint32_t stop_pc,
+                            probe_record *record)
+{
+    static const uint8_t magic[16] = {
+        UINT8_C(0x53), UINT8_C(0x45), UINT8_C(0x47), UINT8_C(0x41),
+        UINT8_C(0x20), UINT8_C(0x53), UINT8_C(0x45), UINT8_C(0x47),
+        UINT8_C(0x41), UINT8_C(0x53), UINT8_C(0x41), UINT8_C(0x54),
+        UINT8_C(0x55), UINT8_C(0x52), UINT8_C(0x4e), UINT8_C(0x20)
+    };
+    uint8_t header[16];
+    uint8_t entry[2];
+
+    record->cd_boot_fad = UINT32_C(150);
+    record->cd_boot_valid = 0;
+    record->cd_boot_load_pc = UINT32_C(0);
+    record->cd_boot_entry_pc = stop_pc;
+
+    if (vs_retail_read_memory(instance, UINT32_C(0x06002000), header,
+                              sizeof header) != VS_OK)
+        return;
+    if (memcmp(header, magic, sizeof magic) != 0) return;
+    if (vs_retail_read_memory(instance, UINT32_C(0x060020f0), entry,
+                              sizeof entry) != VS_OK)
+        return;
+
+    record->cd_boot_valid = 1;
+    record->cd_boot_load_pc = UINT32_C(0x06002000);
+    record->cd_boot_entry_pc = ((uint32_t)entry[0] << 8U) | (uint32_t)entry[1];
 }
 
 static int run_probe(const char *bios_path, const char *digest, uint64_t max_frames,
@@ -2964,10 +3054,21 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
                                           &record->smpc_count) ||
             !vs_retail_discovery_get_smpc_commands(
                 instance, record->smpc_command_entries,
-                VS_RETAIL_DISCOVERY_MAX, &record->smpc_command_count)) {
+                VS_RETAIL_DISCOVERY_MAX, &record->smpc_command_count) ||
+            !vs_retail_discovery_get_cd(instance, record->cd_entries,
+                                        VS_RETAIL_DISCOVERY_MAX,
+                                        &record->cd_count) ||
+            !vs_retail_discovery_get_cd_commands(
+                instance, record->cd_command_entries,
+                VS_RETAIL_DISCOVERY_MAX, &record->cd_command_count)) {
             (void)fprintf(stderr, "virtuasaturn-probe: could not read discovery log\n");
             goto done;
         }
+        if (vs_retail_cpu_state_get(instance, &state) != VS_OK) {
+            (void)fprintf(stderr, "virtuasaturn-probe: could not read CPU state\n");
+            goto done;
+        }
+        measure_cd_boot(instance, state.pc, record);
     }
 
     if (vs_instance_fault_history_get(instance, &history) != VS_OK) {
@@ -4355,6 +4456,164 @@ static int cd_auth_no_ring(vs_instance *instance, const cd_fake_context *fake)
            fake->calls == before;
 }
 
+/* ---- CD discovery cases ---- */
+
+/* With discovery on, an unmodelled control offset is stubbed (read 0, write
+ * ignored) and both accesses are appended to the cd list. */
+static int cd_discovery_unmodelled_stubbed(vs_instance *instance)
+{
+    vs_retail_discovery_entry entries[VS_RETAIL_DISCOVERY_MAX];
+    size_t count = 0U;
+    uint32_t value = PROBE_SCU_SENTINEL;
+
+    if (vs_retail_reset(instance) != VS_OK) return 0;
+    vs_retail_discovery_enable(instance);
+    return vs_core_read(instance, VS_CD_REG_BASE + UINT32_C(0x10), 2U, &value) &&
+           value == UINT32_C(0) &&
+           vs_core_write(instance, VS_CD_REG_BASE + UINT32_C(0x14), 2U,
+                         UINT32_C(0x1234)) &&
+           vs_retail_discovery_get_cd(instance, entries, VS_RETAIL_DISCOVERY_MAX,
+                                      &count) &&
+           count == 2U &&
+           entries[0].address == VS_CD_REG_BASE + UINT32_C(0x10) &&
+           entries[0].width == 2U && entries[0].write == 0U &&
+           entries[1].address == VS_CD_REG_BASE + UINT32_C(0x14) &&
+           entries[1].width == 2U && entries[1].write == 1U;
+}
+
+/* A modelled wrong-width read and a modelled read-only write stay typed
+ * refusals under discovery and are still recorded. */
+static int cd_discovery_modelled_refusal(vs_instance *instance)
+{
+    vs_retail_discovery_entry entries[VS_RETAIL_DISCOVERY_MAX];
+    size_t count = 0U;
+
+    if (vs_retail_reset(instance) != VS_OK) return 0;
+    vs_retail_discovery_enable(instance);
+    return cd_read_refused(instance, VS_CD_REG_BASE + VS_CD_HIRQ, 4U,
+                           VS_GUEST_FAULT_DATA_RANGE) &&
+           cd_write_refused(instance, VS_CD_DATA_PORT_BASE, 4U, UINT32_C(0),
+                            VS_GUEST_FAULT_DATA_RANGE) &&
+           vs_retail_discovery_get_cd(instance, entries, VS_RETAIL_DISCOVERY_MAX,
+                                      &count) &&
+           count == 2U &&
+           entries[0].address == VS_CD_REG_BASE + VS_CD_HIRQ &&
+           entries[0].width == 4U && entries[0].write == 0U &&
+           entries[1].address == VS_CD_DATA_PORT_BASE &&
+           entries[1].width == 4U && entries[1].write == 1U;
+}
+
+/* A CR4-triggered command appends exactly one cd_commands entry carrying the
+ * command byte, CR1-CR4, status and refusal. */
+static int cd_discovery_command_logged(vs_instance *instance)
+{
+    vs_retail_cd_command_entry entries[VS_RETAIL_DISCOVERY_MAX];
+    size_t count = 0U;
+
+    if (vs_retail_reset(instance) != VS_OK) return 0;
+    vs_retail_discovery_enable(instance);
+    if (!cd_issue(instance, UINT32_C(0x0001), UINT32_C(0), UINT32_C(0),
+                  UINT32_C(0)))
+        return 0;
+    return vs_retail_discovery_get_cd_commands(
+               instance, entries, VS_RETAIL_DISCOVERY_MAX, &count) &&
+           count == 1U &&
+           entries[0].command == UINT8_C(0x01) &&
+           entries[0].cr[0] == UINT16_C(0x0001) &&
+           entries[0].cr[1] == UINT16_C(0x0000) &&
+           entries[0].cr[2] == UINT16_C(0x0000) &&
+           entries[0].cr[3] == UINT16_C(0x0000) &&
+           entries[0].status == (uint16_t)VS_CD_STATUS_PAUSE &&
+           entries[0].refusal == (uint8_t)VS_CD_REFUSAL_NONE;
+}
+
+/* A local vs_onchip CD access list filled to 256 distinct tuples answers 1 for
+ * an existing tuple and 0 for the 257th distinct one. */
+static int cd_discovery_access_cap(void)
+{
+    vs_onchip model;
+    uint32_t index;
+    int filled = 1;
+
+    vs_onchip_reset(&model);
+    vs_onchip_discovery_enable(&model);
+    for (index = 0U; index < VS_ONCHIP_DISCOVERY_MAX; ++index) {
+        if (!vs_onchip_discovery_record_cd(&model, VS_CD_REG_BASE + index, 2U, 0,
+                                           UINT32_C(0x100), UINT64_C(1)))
+            filled = 0;
+    }
+    return filled && model.cd_discovery_count == VS_ONCHIP_DISCOVERY_MAX &&
+           vs_onchip_discovery_record_cd(&model, VS_CD_REG_BASE, 2U, 0,
+                                         UINT32_C(0x100), UINT64_C(2)) == 1 &&
+           vs_onchip_discovery_record_cd(&model,
+                                         VS_CD_REG_BASE + UINT32_C(0x1000), 2U, 0,
+                                         UINT32_C(0x100), UINT64_C(3)) == 0;
+}
+
+/* The command log dedups a known tuple and refuses a new tuple on a full log
+ * before the CR4 write latches, triggers or changes any register. */
+static int cd_discovery_command_cap_no_latch(vs_instance *instance)
+{
+    vs_retail_cd_command_entry entries[VS_RETAIL_DISCOVERY_MAX];
+    size_t count = 0U;
+    uint32_t cr1_before = 0U, cr2_before = 0U, cr3_before = 0U;
+    uint32_t cr4_before = 0U, hirq_before = 0U, value = 0U;
+    uint32_t index;
+
+    if (vs_retail_reset(instance) != VS_OK) return 0;
+    vs_retail_discovery_enable(instance);
+
+    /* Fill 256 distinct tuples: command byte i with CR1..CR3 zero. */
+    for (index = 0U; index < VS_ONCHIP_DISCOVERY_MAX; ++index) {
+        if (!cd_issue(instance, index, UINT32_C(0), UINT32_C(0), UINT32_C(0)) ||
+            !cd_advance(instance, 2U))
+            return 0;
+    }
+    if (!vs_retail_discovery_get_cd_commands(
+            instance, entries, VS_RETAIL_DISCOVERY_MAX, &count) ||
+        count != VS_ONCHIP_DISCOVERY_MAX)
+        return 0;
+
+    /* Re-issuing a known tuple is accepted but deduplicated. */
+    if (!cd_issue(instance, UINT32_C(0), UINT32_C(0), UINT32_C(0), UINT32_C(0)) ||
+        !cd_advance(instance, 2U) ||
+        !vs_retail_discovery_get_cd_commands(
+            instance, entries, VS_RETAIL_DISCOVERY_MAX, &count) ||
+        count != VS_ONCHIP_DISCOVERY_MAX)
+        return 0;
+
+    /* A new tuple on the full log is refused before the CR4 write latches. */
+    if (!cd_write_word(instance, VS_CD_REG_BASE + VS_CD_CR1, UINT32_C(0)) ||
+        !cd_write_word(instance, VS_CD_REG_BASE + VS_CD_CR2, UINT32_C(1)) ||
+        !cd_write_word(instance, VS_CD_REG_BASE + VS_CD_CR3, UINT32_C(0)) ||
+        !cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR1, &cr1_before) ||
+        !cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR2, &cr2_before) ||
+        !cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR3, &cr3_before) ||
+        !cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR4, &cr4_before) ||
+        !cd_read_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, &hirq_before))
+        return 0;
+    if (!cd_write_refused(instance, VS_CD_REG_BASE + VS_CD_CR4, 2U, UINT32_C(0),
+                          VS_GUEST_FAULT_DATA_RANGE))
+        return 0;
+    if (!cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR1, &value) ||
+        value != cr1_before ||
+        !cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR2, &value) ||
+        value != cr2_before ||
+        !cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR3, &value) ||
+        value != cr3_before ||
+        !cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR4, &value) ||
+        value != cr4_before ||
+        !cd_read_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, &value) ||
+        value != hirq_before)
+        return 0;
+    /* No pending completion: one tick changes no response register. */
+    return cd_advance(instance, 1U) &&
+           cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR4, &value) &&
+           value == cr4_before &&
+           cd_read_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, &value) &&
+           value == hirq_before;
+}
+
 /* Proves the retail CD tracer end-to-end through the guest read/write path:
  * the documented reset registers, the CR4-triggered next-tick completion, the
  * HIRQ write mask, typed wrong-width refusals, the busy gate, and the SCU
@@ -4762,6 +5021,33 @@ static int cd_self_test(void)
 
     if (cd_auth_no_ring(instance, &fake))
         checks[check_count++] = "cd_auth_no_ring";
+    else
+        passed = 0;
+
+    /* ---- Discovery cases ---- */
+
+    if (cd_discovery_unmodelled_stubbed(instance))
+        checks[check_count++] = "discovery_cd_unmodelled_stubbed";
+    else
+        passed = 0;
+
+    if (cd_discovery_modelled_refusal(instance))
+        checks[check_count++] = "discovery_cd_modelled_refusal";
+    else
+        passed = 0;
+
+    if (cd_discovery_command_logged(instance))
+        checks[check_count++] = "discovery_cd_command_logged";
+    else
+        passed = 0;
+
+    if (cd_discovery_access_cap())
+        checks[check_count++] = "discovery_cd_access_cap_256";
+    else
+        passed = 0;
+
+    if (cd_discovery_command_cap_no_latch(instance))
+        checks[check_count++] = "discovery_cd_command_cap_no_latch";
     else
         passed = 0;
 

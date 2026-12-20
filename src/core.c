@@ -1954,6 +1954,34 @@ int vs_retail_discovery_get_smpc_commands(const vs_instance *instance,
     return 1;
 }
 
+/* The CD access list reuses the shared entry type and copy contract. */
+int vs_retail_discovery_get_cd(const vs_instance *instance,
+                               vs_retail_discovery_entry *out_entries,
+                               size_t capacity, size_t *out_count)
+{
+    if (instance == NULL) return 0;
+    return retail_discovery_copy(instance, instance->onchip.cd_discovery_entries,
+                                 instance->onchip.cd_discovery_count, out_entries,
+                                 capacity, out_count);
+}
+
+/* The CD command log has its own entry type, so it copies directly under the
+ * same retail-only no-partial-copy contract. */
+int vs_retail_discovery_get_cd_commands(const vs_instance *instance,
+                                        vs_retail_cd_command_entry *out_entries,
+                                        size_t capacity, size_t *out_count)
+{
+    size_t index;
+
+    if (instance == NULL || out_entries == NULL || out_count == NULL) return 0;
+    if (!is_retail_profile(instance->profile_id)) return 0;
+    if (capacity < (size_t)instance->onchip.cd_command_count) return 0;
+    for (index = 0U; index < (size_t)instance->onchip.cd_command_count; ++index)
+        out_entries[index] = instance->onchip.cd_command_entries[index];
+    *out_count = (size_t)instance->onchip.cd_command_count;
+    return 1;
+}
+
 vs_status vs_retail_read_memory(const vs_instance *instance, uint32_t address,
                                 uint8_t *destination, size_t size)
 {
@@ -2891,6 +2919,48 @@ static void commit_passive_guest_write(const core_passive_write *write, uint32_t
     }
 }
 
+/* Whether an address names a modelled CD register or port at some valid width.
+ * Discovery uses this so a wrong-width, odd-address or read-only access to a
+ * modelled location stays a real refusal; only an unmodelled offset is stubbed.
+ * MPEGRGB (+0x28) and every other control offset are unmodelled. */
+static int cd_modelled_address(uint32_t address)
+{
+    static const uint32_t control_offsets[] = {
+        UINT32_C(0x00), VS_CD_HIRQ, VS_CD_HIRQMASK,
+        VS_CD_CR1, VS_CD_CR2, VS_CD_CR3, VS_CD_CR4
+    };
+    uint32_t offset;
+    size_t index;
+
+    if (address >= VS_CD_REG_BASE && address < VS_CD_REG_BASE + VS_CD_REG_BYTES)
+        offset = address - VS_CD_REG_BASE;
+    else if (address >= VS_CD_REG_ALIAS && address < VS_CD_REG_ALIAS + VS_CD_REG_BYTES)
+        offset = address - VS_CD_REG_ALIAS;
+    else
+        return (address >= VS_CD_DATA_PORT_BASE &&
+                address < VS_CD_DATA_PORT_BASE + UINT32_C(4)) ||
+               (address >= VS_CD_DATA_PORT_ALIAS &&
+                address < VS_CD_DATA_PORT_ALIAS + UINT32_C(4)) ||
+               (address >= VS_CD_INFO_PORT_BASE &&
+                address < VS_CD_INFO_PORT_BASE + UINT32_C(2)) ||
+               (address >= VS_CD_INFO_PORT_ALIAS &&
+                address < VS_CD_INFO_PORT_ALIAS + UINT32_C(2));
+
+    for (index = 0U; index < sizeof control_offsets / sizeof control_offsets[0];
+         ++index) {
+        if (offset == control_offsets[index]) return 1;
+    }
+    return 0;
+}
+
+/* A 16-bit CR4 write at either control alias triggers the latched command. */
+static int cd_cr4_write_address(uint32_t address, size_t size)
+{
+    return size == 2U &&
+           (address == VS_CD_REG_BASE + VS_CD_CR4 ||
+            address == VS_CD_REG_ALIAS + VS_CD_CR4);
+}
+
 static int write_guest_data_ex(vs_instance *instance, uint32_t address, size_t size,
                                uint32_t value, vs_guest_fault_kind *out_refusal_kind)
 {
@@ -2998,15 +3068,68 @@ static int write_guest_data_ex(vs_instance *instance, uint32_t address, size_t s
         return 1; /* unmodelled discovery write: ignored, no state change */
     }
     if (is_retail_profile(instance->profile_id) && vs_cd_in_window(address)) {
-        /* Retail-only HLE CD block. Every refusal is a typed DATA_RANGE that
-         * commits nothing; a CR4 write triggers the latched command. */
+        /* Retail-only HLE CD block with the discovery contract: record every
+         * in-window access before the model, let a modelled answer or refusal
+         * stand, and stub only an unmodelled offset while the list has room. A
+         * CR4 trigger additionally logs the command tuple; a full command log
+         * refuses a new tuple before the CR4 write latches or triggers
+         * anything. */
+        const int cr4_write = cd_cr4_write_address(address, size);
         uint32_t fault_address;
-        const vs_guest_fault_kind kind =
-            vs_cd_write(&instance->cd, address, size, value,
-                        instance->diagnostic_ticks, &fault_address);
+        int recorded = 1;
+        vs_guest_fault_kind kind;
+
+        if (instance->onchip.discovery)
+            recorded = vs_onchip_discovery_record_cd(
+                &instance->onchip, address, size, 1, instance->cpus[0].pc,
+                instance->diagnostic_ticks);
+        if (instance->onchip.discovery && cr4_write) {
+            const uint16_t cr[4] = {
+                instance->cd.cr[0], instance->cd.cr[1], instance->cd.cr[2],
+                (uint16_t)value
+            };
+            if (!vs_onchip_discovery_cd_command_fits(
+                    &instance->onchip,
+                    (uint8_t)(instance->cd.cr[0] & UINT16_C(0x00ff)), cr)) {
+                set_data_fault(instance, VS_GUEST_FAULT_DATA_RANGE, address);
+                return 0;
+            }
+        }
+        kind = vs_cd_write(&instance->cd, address, size, value,
+                           instance->diagnostic_ticks, &fault_address);
+        if (instance->onchip.discovery && cr4_write) {
+            if (kind == VS_GUEST_FAULT_NONE) {
+                /* Accepted trigger: log the post-model tuple. */
+                (void)vs_onchip_discovery_record_cd_command(
+                    &instance->onchip, instance->cd.last_command,
+                    instance->cd.cr, instance->cd.status,
+                    instance->cd.last_refusal, instance->cpus[0].pc,
+                    instance->diagnostic_ticks);
+            } else {
+                /* A busy (or otherwise refused) CR4 write returns before
+                 * latching cr[3] or last_command, so the prospective tuple is
+                 * the only record of the attempted command. */
+                const uint16_t cr[4] = {
+                    instance->cd.cr[0], instance->cd.cr[1], instance->cd.cr[2],
+                    (uint16_t)value
+                };
+                (void)vs_onchip_discovery_record_cd_command(
+                    &instance->onchip,
+                    (uint8_t)(instance->cd.cr[0] & UINT16_C(0x00ff)), cr,
+                    instance->cd.status, instance->cd.last_refusal,
+                    instance->cpus[0].pc, instance->diagnostic_ticks);
+            }
+        }
         if (kind == VS_GUEST_FAULT_NONE) return 1;
-        set_data_fault(instance, kind, fault_address);
-        return 0;
+        if (!instance->onchip.discovery || cd_modelled_address(address)) {
+            set_data_fault(instance, kind, fault_address);
+            return 0;
+        }
+        if (!recorded) {
+            set_data_fault(instance, VS_GUEST_FAULT_DATA_RANGE, address);
+            return 0;
+        }
+        return 1; /* unmodelled discovery write: ignored, no state change */
     }
     if (is_direct_load_profile(instance->profile_id)) {
         if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {
@@ -3304,17 +3427,32 @@ int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t
         return 1;
     }
     if (is_retail_profile(instance->profile_id) && vs_cd_in_window(address)) {
-        /* Retail-only HLE CD block: a modelled answer or a typed refusal that
-         * leaves the destination register unwritten. */
+        /* Retail-only HLE CD block with the discovery contract: record every
+         * in-window access, let a modelled answer or refusal stand, and stub
+         * only an unmodelled offset (read 0) while the list has room. */
         uint32_t value;
         uint32_t fault_address;
-        const vs_guest_fault_kind kind =
-            vs_cd_read(&instance->cd, address, width, &value, &fault_address);
-        if (kind != VS_GUEST_FAULT_NONE) {
+        int recorded = 1;
+        vs_guest_fault_kind kind;
+
+        if (instance->onchip.discovery)
+            recorded = vs_onchip_discovery_record_cd(
+                &instance->onchip, address, width, 0, instance->cpus[0].pc,
+                instance->diagnostic_ticks);
+        kind = vs_cd_read(&instance->cd, address, width, &value, &fault_address);
+        if (kind == VS_GUEST_FAULT_NONE) {
+            *out_value = value;
+            return 1;
+        }
+        if (!instance->onchip.discovery || cd_modelled_address(address)) {
             set_data_fault(instance, kind, fault_address);
             return 0;
         }
-        *out_value = value;
+        if (!recorded) {
+            set_data_fault(instance, VS_GUEST_FAULT_DATA_RANGE, address);
+            return 0;
+        }
+        *out_value = UINT32_C(0); /* unmodelled discovery read: stubbed */
         return 1;
     }
     if (is_sh2_profile(instance->profile_id) && vs_scu_in_window(address)) {
