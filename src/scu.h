@@ -19,8 +19,41 @@
 #define VS_SCU_IST UINT32_C(0x0a4)
 /* Retail-only admission. SCU ST-097 §3.7 p.73: SDRAM Select, 32-bit, reset 0,
  * bit 0 R/W and bits 31-1 read 0. The retail path exists because the profile-6
- * four-register admission above is pinned by tests/scu_raster_contract.c. */
+ * four-register admission above is pinned by tests/scu_raster_contract.c.
+ *
+ * Retail register offsets from SCU ST-097 Table 3.1 p.40 and §3.2-§3.7. All are
+ * 4-byte areas; the longword-only rule is model policy. */
+#define VS_SCU_D0R UINT32_C(0x000)
+#define VS_SCU_D0W UINT32_C(0x004)
+#define VS_SCU_D0C UINT32_C(0x008)
+#define VS_SCU_D0AD UINT32_C(0x00c)
+#define VS_SCU_D0EN UINT32_C(0x010)
+#define VS_SCU_D0MD UINT32_C(0x014)
+#define VS_SCU_D1R UINT32_C(0x020)
+#define VS_SCU_D1W UINT32_C(0x024)
+#define VS_SCU_D1C UINT32_C(0x028)
+#define VS_SCU_D1AD UINT32_C(0x02c)
+#define VS_SCU_D1EN UINT32_C(0x030)
+#define VS_SCU_D1MD UINT32_C(0x034)
+#define VS_SCU_D2R UINT32_C(0x040)
+#define VS_SCU_D2W UINT32_C(0x044)
+#define VS_SCU_D2C UINT32_C(0x048)
+#define VS_SCU_D2AD UINT32_C(0x04c)
+#define VS_SCU_D2EN UINT32_C(0x050)
+#define VS_SCU_D2MD UINT32_C(0x054)
+#define VS_SCU_DSTP UINT32_C(0x060)
+#define VS_SCU_DSTA UINT32_C(0x07c)
+#define VS_SCU_PPAF UINT32_C(0x080)
+#define VS_SCU_PPD UINT32_C(0x084)
+#define VS_SCU_PDA UINT32_C(0x088)
+#define VS_SCU_PDD UINT32_C(0x08c)
+#define VS_SCU_T1S UINT32_C(0x094)
+#define VS_SCU_AIACK UINT32_C(0x0a8)
+#define VS_SCU_ASR0 UINT32_C(0x0b0)
+#define VS_SCU_ASR1 UINT32_C(0x0b4)
+#define VS_SCU_AREF UINT32_C(0x0b8)
 #define VS_SCU_RSEL UINT32_C(0x0c4)
+#define VS_SCU_VER UINT32_C(0x0c8)
 
 /* Synthetic raster geometry: 263 lines of 1024 ticks, 224 effective lines. */
 #define VS_SCU_TICKS_PER_LINE UINT32_C(1024)
@@ -43,6 +76,15 @@
 typedef struct {
     uint32_t ims, ist, pending_ims, ims_pending;
     uint32_t t0c, t1md, timer0_counter;
+    /* Retail-only SCU block state. DMA/DSP are plain state: no transfer runs
+     * and no DSP program executes. Undefined manual resets use 0 as documented
+     * model policy. */
+    uint32_t dma_r[3], dma_w[3], dma_c[3], dma_ad[3], dma_en[3], dma_md[3];
+    uint32_t dstp;
+    uint32_t ppaf, ppd, pda, pdd;
+    uint32_t t1s;
+    uint32_t aiack;
+    uint32_t asr0, asr1, aref;
     uint32_t rsel;
     uint64_t raised[4], accepted[4], sleep_ticks;
     uint32_t last_line, last_tick_in_line;

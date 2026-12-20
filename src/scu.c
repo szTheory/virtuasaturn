@@ -15,6 +15,24 @@ void vs_scu_reset(vs_scu *s)
     s->t1md = 0;
     s->rsel = 0;
     s->timer0_counter = 0;
+    for (uint32_t i = 0; i < 3U; ++i) {
+        s->dma_r[i] = 0;
+        s->dma_w[i] = 0;
+        s->dma_c[i] = 0;
+        s->dma_ad[i] = UINT32_C(0x101);
+        s->dma_en[i] = 0;
+        s->dma_md[i] = UINT32_C(7);
+    }
+    s->dstp = 0;
+    s->ppaf = 0;
+    s->ppd = 0;
+    s->pda = 0;
+    s->pdd = 0;
+    s->t1s = 0;
+    s->aiack = 0;
+    s->asr0 = 0;
+    s->asr1 = 0;
+    s->aref = 0;
     for (uint32_t i = 0; i < 4U; ++i) {
         s->raised[i] = 0;
         s->accepted[i] = 0;
@@ -143,11 +161,32 @@ vs_guest_fault_kind vs_scu_write(vs_scu *s, uint32_t address, size_t size,
 
 /* Retail-only admission: the manual's SCU block, separate from the pinned
  * profile-6 four-register admission. Longword-only and 4-byte aligned; every
- * refusal reports a typed fault and commits nothing. */
+ * refusal reports a typed fault and commits nothing. DMA and DSP are plain
+ * state: no transfer runs and no DSP program executes. */
+
+/* Maps a DMA offset to its channel (0-2) and register index (0 R, 1 W, 2 C,
+ * 3 AD, 4 EN, 5 MD). Returns 0 outside the three six-register groups. */
+static int scu_retail_dma_index(uint32_t offset, uint32_t *channel, uint32_t *index)
+{
+    uint32_t base;
+
+    if (offset >= VS_SCU_D0R && offset < VS_SCU_D0R + UINT32_C(0x18))
+        base = VS_SCU_D0R;
+    else if (offset >= VS_SCU_D1R && offset < VS_SCU_D1R + UINT32_C(0x18))
+        base = VS_SCU_D1R;
+    else if (offset >= VS_SCU_D2R && offset < VS_SCU_D2R + UINT32_C(0x18))
+        base = VS_SCU_D2R;
+    else
+        return 0;
+    *channel = base / UINT32_C(0x20);
+    *index = (offset - base) / 4U;
+    return 1;
+}
+
 vs_guest_fault_kind vs_scu_retail_read(const vs_scu *s, uint32_t address, size_t size,
                                        uint32_t *value, uint32_t *fault_address)
 {
-    uint32_t offset;
+    uint32_t offset, channel, index;
 
     if (!vs_scu_in_window(address)) {
         if (fault_address != NULL) *fault_address = address;
@@ -158,13 +197,58 @@ vs_guest_fault_kind vs_scu_retail_read(const vs_scu *s, uint32_t address, size_t
         return VS_GUEST_FAULT_SCU_ACCESS_WIDTH;
     }
     offset = address - VS_SCU_REG_BASE;
+    if (scu_retail_dma_index(offset, &channel, &index)) {
+        uint32_t result;
+        switch (index) {
+        case 0U: result = s->dma_r[channel]; break;
+        case 1U: result = s->dma_w[channel]; break;
+        case 2U: result = s->dma_c[channel]; break;
+        case 3U: result = s->dma_ad[channel]; break;
+        case 4U: result = s->dma_en[channel]; break;
+        default: result = s->dma_md[channel]; break;
+        }
+        if (value != NULL) *value = result;
+        return VS_GUEST_FAULT_NONE;
+    }
     switch (offset) {
-    case VS_SCU_RSEL:
-        if (value != NULL) *value = s->rsel & UINT32_C(1);
+    case VS_SCU_DSTA: /* read-only 0 */
+        if (value != NULL) *value = UINT32_C(0);
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_PPAF:
+        if (value != NULL) *value = s->ppaf;
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_PPD:
+        if (value != NULL) *value = s->ppd;
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_PDA:
+        if (value != NULL) *value = s->pda;
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_PDD:
+        if (value != NULL) *value = s->pdd;
         return VS_GUEST_FAULT_NONE;
     case VS_SCU_IST:
         if (value != NULL) *value = s->ist;
         return VS_GUEST_FAULT_NONE;
+    case VS_SCU_AIACK:
+        if (value != NULL) *value = s->aiack & UINT32_C(1);
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_RSEL:
+        if (value != NULL) *value = s->rsel & UINT32_C(1);
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_VER: /* read-only 0 */
+        if (value != NULL) *value = UINT32_C(0);
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_DSTP:
+    case VS_SCU_T0C:
+    case VS_SCU_T1S:
+    case VS_SCU_T1MD:
+    case VS_SCU_IMS:
+    case VS_SCU_ASR0:
+    case VS_SCU_ASR1:
+    case VS_SCU_AREF:
+        /* Write-only register: a read is a typed refusal, never a zero. */
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_SCU_UNADMITTED;
     default:
         if (fault_address != NULL) *fault_address = address;
         return VS_GUEST_FAULT_SCU_UNADMITTED;
@@ -174,7 +258,7 @@ vs_guest_fault_kind vs_scu_retail_read(const vs_scu *s, uint32_t address, size_t
 vs_guest_fault_kind vs_scu_retail_write(vs_scu *s, uint32_t address, size_t size,
                                         uint32_t value, uint32_t *fault_address)
 {
-    uint32_t offset;
+    uint32_t offset, channel, index;
 
     /* Validate width, alignment and offset before any mutation so a refusal
      * commits nothing. */
@@ -187,11 +271,76 @@ vs_guest_fault_kind vs_scu_retail_write(vs_scu *s, uint32_t address, size_t size
         return VS_GUEST_FAULT_SCU_ACCESS_WIDTH;
     }
     offset = address - VS_SCU_REG_BASE;
+    if (scu_retail_dma_index(offset, &channel, &index)) {
+        switch (index) {
+        case 0U: s->dma_r[channel] = value & UINT32_C(0x07ffffff); return VS_GUEST_FAULT_NONE;
+        case 1U: s->dma_w[channel] = value & UINT32_C(0x07ffffff); return VS_GUEST_FAULT_NONE;
+        case 2U:
+            s->dma_c[channel] = value & (channel == 0U ? UINT32_C(0x000fffff)
+                                                       : UINT32_C(0x00000fff));
+            return VS_GUEST_FAULT_NONE;
+        case 3U: s->dma_ad[channel] = value; return VS_GUEST_FAULT_NONE;
+        case 4U: s->dma_en[channel] = value; return VS_GUEST_FAULT_NONE;
+        default: s->dma_md[channel] = value; return VS_GUEST_FAULT_NONE;
+        }
+    }
     switch (offset) {
+    case VS_SCU_DSTP:
+        s->dstp = value & UINT32_C(1);
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_DSTA:
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_SCU_WRITE_PROTECTED;
+    case VS_SCU_PPAF:
+        s->ppaf = value;
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_PPD:
+        s->ppd = value;
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_PDA:
+        s->pda = value;
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_PDD:
+        s->pdd = value;
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_T0C:
+        s->t0c = value & UINT32_C(0x3ff);
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_T1S:
+        s->t1s = value & UINT32_C(0x1ff);
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_T1MD:
+        s->t1md = value & UINT32_C(0x0101);
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_IMS:
+        /* Bits 31-16 zero, bit 14 zero and bits 13-4 one; bit 15 (A-Bus) and
+         * bits 3-0 are variable. The upper half is rejected, never stored. */
+        if ((value & UINT32_C(0xffff7ff0)) != UINT32_C(0x00003ff0)) {
+            if (fault_address != NULL) *fault_address = address;
+            return VS_GUEST_FAULT_SCU_UNIMPLEMENTED;
+        }
+        s->pending_ims = value & UINT32_C(0x0000bfff);
+        s->ims_pending = 1;
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_IST:
+        if (fault_address != NULL) *fault_address = address;
+        return VS_GUEST_FAULT_SCU_WRITE_PROTECTED;
+    case VS_SCU_AIACK:
+        s->aiack = value & UINT32_C(1);
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_ASR0:
+        s->asr0 = value;
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_ASR1:
+        s->asr1 = value;
+        return VS_GUEST_FAULT_NONE;
+    case VS_SCU_AREF:
+        s->aref = value;
+        return VS_GUEST_FAULT_NONE;
     case VS_SCU_RSEL:
         s->rsel = value & UINT32_C(1);
         return VS_GUEST_FAULT_NONE;
-    case VS_SCU_IST:
+    case VS_SCU_VER:
         if (fault_address != NULL) *fault_address = address;
         return VS_GUEST_FAULT_SCU_WRITE_PROTECTED;
     default:
@@ -200,9 +349,37 @@ vs_guest_fault_kind vs_scu_retail_write(vs_scu *s, uint32_t address, size_t size
     }
 }
 
+/* Register granularity so a misaligned or wrong-width access to a modelled
+ * 4-byte area still counts as modelled; the reserved ranges return 0. */
 int vs_scu_retail_modelled_offset(uint32_t offset)
 {
-    return offset == VS_SCU_RSEL || offset == VS_SCU_IST;
+    offset &= ~UINT32_C(3);
+    if ((offset >= VS_SCU_D0R && offset < VS_SCU_D0R + UINT32_C(0x18)) ||
+        (offset >= VS_SCU_D1R && offset < VS_SCU_D1R + UINT32_C(0x18)) ||
+        (offset >= VS_SCU_D2R && offset < VS_SCU_D2R + UINT32_C(0x18)))
+        return 1;
+    switch (offset) {
+    case VS_SCU_DSTP:
+    case VS_SCU_DSTA:
+    case VS_SCU_PPAF:
+    case VS_SCU_PPD:
+    case VS_SCU_PDA:
+    case VS_SCU_PDD:
+    case VS_SCU_T0C:
+    case VS_SCU_T1S:
+    case VS_SCU_T1MD:
+    case VS_SCU_IMS:
+    case VS_SCU_IST:
+    case VS_SCU_AIACK:
+    case VS_SCU_ASR0:
+    case VS_SCU_ASR1:
+    case VS_SCU_AREF:
+    case VS_SCU_RSEL:
+    case VS_SCU_VER:
+        return 1;
+    default:
+        return 0;
+    }
 }
 
 void vs_scu_accept(vs_scu *s, uint32_t source_index)

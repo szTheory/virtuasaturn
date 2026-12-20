@@ -540,16 +540,42 @@ static int scu_write_refused(vs_instance *instance, uint32_t address, size_t wid
            fault_address == address;
 }
 
-/* Proves the retail-only SCU admission through the guest read/write path: RSEL
- * is a 32-bit plain-state register with only bit 0 writable, IST is read-only,
- * and every unmodelled or reserved offset is a typed refusal that commits
- * nothing. No guest program runs. */
+/* Longword reset-then-round-trip case. The reset read comes first, so each
+ * register is used once per self-test. */
+static int scu_long_case(vs_instance *instance, uint32_t address, uint32_t reset,
+                         uint32_t written, uint32_t expected)
+{
+    uint32_t value = PROBE_SCU_SENTINEL;
+
+    if (!vs_core_read(instance, address, 4U, &value) || value != reset) return 0;
+    if (!vs_core_write(instance, address, 4U, written)) return 0;
+    if (!vs_core_read(instance, address, 4U, &value) || value != expected) return 0;
+    return 1;
+}
+
+/* Proves the retail-only SCU admission through the guest read/write path: every
+ * modelled register answers with the manual's reset value, width or access
+ * class, every refusal is typed and commits nothing, and the reserved ranges
+ * are unadmitted. DMA and DSP are plain state; no transfer or DSP program runs.
+ * No guest program runs. */
 static int scu_self_test(void)
 {
+    static const uint32_t dma_bases[3] = {
+        UINT32_C(0x00), UINT32_C(0x20), UINT32_C(0x40)
+    };
+    static const char *const dma_names[3][6] = {
+        {"d0r_mask", "d0w_mask", "d0c_mask", "d0ad_roundtrip", "d0en_roundtrip",
+         "d0md_roundtrip"},
+        {"d1r_mask", "d1w_mask", "d1c_mask", "d1ad_roundtrip", "d1en_roundtrip",
+         "d1md_roundtrip"},
+        {"d2r_mask", "d2w_mask", "d2c_mask", "d2ad_roundtrip", "d2en_roundtrip",
+         "d2md_roundtrip"}
+    };
     vs_instance *instance = NULL;
     const char *checks[PROBE_SCU_CHECKS];
     size_t check_count = 0U;
     uint32_t value = 0;
+    uint32_t channel;
     int passed = 1;
     size_t index;
 
@@ -563,6 +589,182 @@ static int scu_self_test(void)
         return 1;
     }
 
+    /* DMA (Table 3.1): DnAD reset 0x101, DnEN reset 0, DnMD reset 7, DnR/DnW
+     * masked to 27 bits, D0C to 20 bits and D1C/D2C to 12 bits. Plain state:
+     * no transfer runs. */
+    for (channel = 0U; channel < 3U; ++channel) {
+        const uint32_t base = VS_SCU_REG_BASE + dma_bases[channel];
+        if (scu_long_case(instance, base + UINT32_C(0x00), UINT32_C(0),
+                          UINT32_C(0xFFFFFFFF), UINT32_C(0x07FFFFFF)))
+            checks[check_count++] = dma_names[channel][0];
+        else
+            passed = 0;
+        if (scu_long_case(instance, base + UINT32_C(0x04), UINT32_C(0),
+                          UINT32_C(0xFFFFFFFF), UINT32_C(0x07FFFFFF)))
+            checks[check_count++] = dma_names[channel][1];
+        else
+            passed = 0;
+        if (scu_long_case(instance, base + UINT32_C(0x08), UINT32_C(0),
+                          UINT32_C(0xFFFFFFFF),
+                          channel == 0U ? UINT32_C(0x000FFFFF) : UINT32_C(0x00000FFF)))
+            checks[check_count++] = dma_names[channel][2];
+        else
+            passed = 0;
+        if (scu_long_case(instance, base + UINT32_C(0x0C), UINT32_C(0x101),
+                          UINT32_C(0x12345678), UINT32_C(0x12345678)))
+            checks[check_count++] = dma_names[channel][3];
+        else
+            passed = 0;
+        if (scu_long_case(instance, base + UINT32_C(0x10), UINT32_C(0),
+                          UINT32_C(0xFFFFFFFF), UINT32_C(0xFFFFFFFF)))
+            checks[check_count++] = dma_names[channel][4];
+        else
+            passed = 0;
+        if (scu_long_case(instance, base + UINT32_C(0x14), UINT32_C(7),
+                          UINT32_C(0xFFFFFFFF), UINT32_C(0xFFFFFFFF)))
+            checks[check_count++] = dma_names[channel][5];
+        else
+            passed = 0;
+    }
+
+    /* DSTP is write-only bit 0; DSTA is read-only 0. */
+    if (scu_read_refused(instance, VS_SCU_REG_BASE + VS_SCU_DSTP, 4U,
+                         VS_GUEST_FAULT_SCU_UNADMITTED))
+        checks[check_count++] = "dstp_read_refused";
+    else
+        passed = 0;
+    if (vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_DSTP, 4U, UINT32_C(0xFFFFFFFF)))
+        checks[check_count++] = "dstp_write_bit0";
+    else
+        passed = 0;
+    value = PROBE_SCU_SENTINEL;
+    if (vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_DSTA, 4U, &value) &&
+        value == UINT32_C(0))
+        checks[check_count++] = "dsta_read_zero";
+    else
+        passed = 0;
+    if (scu_write_refused(instance, VS_SCU_REG_BASE + VS_SCU_DSTA, 4U,
+                          UINT32_C(0xFFFFFFFF), VS_GUEST_FAULT_SCU_WRITE_PROTECTED))
+        checks[check_count++] = "dsta_write_refused";
+    else
+        passed = 0;
+
+    /* DSP ports are plain state; no DSP program executes. */
+    if (scu_long_case(instance, VS_SCU_REG_BASE + VS_SCU_PPAF, UINT32_C(0),
+                      UINT32_C(0x12345678), UINT32_C(0x12345678)))
+        checks[check_count++] = "ppaf_roundtrip";
+    else
+        passed = 0;
+    if (scu_long_case(instance, VS_SCU_REG_BASE + VS_SCU_PPD, UINT32_C(0),
+                      UINT32_C(0x9ABCDEF0), UINT32_C(0x9ABCDEF0)))
+        checks[check_count++] = "ppd_roundtrip";
+    else
+        passed = 0;
+    if (scu_long_case(instance, VS_SCU_REG_BASE + VS_SCU_PDA, UINT32_C(0),
+                      UINT32_C(0x0F0F0F0F), UINT32_C(0x0F0F0F0F)))
+        checks[check_count++] = "pda_roundtrip";
+    else
+        passed = 0;
+    if (scu_long_case(instance, VS_SCU_REG_BASE + VS_SCU_PDD, UINT32_C(0),
+                      UINT32_C(0xF0F0F0F0), UINT32_C(0xF0F0F0F0)))
+        checks[check_count++] = "pdd_roundtrip";
+    else
+        passed = 0;
+
+    /* Timers are write-only; their reads are typed refusals. */
+    if (scu_read_refused(instance, VS_SCU_REG_BASE + VS_SCU_T0C, 4U,
+                         VS_GUEST_FAULT_SCU_UNADMITTED))
+        checks[check_count++] = "t0c_read_refused";
+    else
+        passed = 0;
+    if (vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_T0C, 4U, UINT32_C(0xFFFFFFFF)))
+        checks[check_count++] = "t0c_write_accepted";
+    else
+        passed = 0;
+    if (scu_read_refused(instance, VS_SCU_REG_BASE + VS_SCU_T1S, 4U,
+                         VS_GUEST_FAULT_SCU_UNADMITTED))
+        checks[check_count++] = "t1s_read_refused";
+    else
+        passed = 0;
+    if (vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_T1S, 4U, UINT32_C(0xFFFFFFFF)))
+        checks[check_count++] = "t1s_write_accepted";
+    else
+        passed = 0;
+    if (scu_read_refused(instance, VS_SCU_REG_BASE + VS_SCU_T1MD, 4U,
+                         VS_GUEST_FAULT_SCU_UNADMITTED))
+        checks[check_count++] = "t1md_read_refused";
+    else
+        passed = 0;
+    if (vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_T1MD, 4U, UINT32_C(0xFFFFFFFF)))
+        checks[check_count++] = "t1md_write_accepted";
+    else
+        passed = 0;
+
+    /* IMS is write-only: the reserved pattern is refused and a bit-15-cleared
+     * value is accepted (the A-Bus mask may be released). IST is read-only. */
+    if (scu_read_refused(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
+                         VS_GUEST_FAULT_SCU_UNADMITTED))
+        checks[check_count++] = "ims_read_refused";
+    else
+        passed = 0;
+    if (scu_write_refused(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
+                          UINT32_C(0x00003FE0), VS_GUEST_FAULT_SCU_UNIMPLEMENTED))
+        checks[check_count++] = "ims_bad_pattern_refused";
+    else
+        passed = 0;
+    if (vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U, UINT32_C(0x00003FFF)))
+        checks[check_count++] = "ims_bit15_clear_accepted";
+    else
+        passed = 0;
+
+    value = PROBE_SCU_SENTINEL;
+    if (vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+        value == UINT32_C(0))
+        checks[check_count++] = "ist_reset_zero";
+    else
+        passed = 0;
+    if (scu_write_refused(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, UINT32_C(0),
+                          VS_GUEST_FAULT_SCU_WRITE_PROTECTED))
+        checks[check_count++] = "ist_write_refused";
+    else
+        passed = 0;
+
+    if (scu_long_case(instance, VS_SCU_REG_BASE + VS_SCU_AIACK, UINT32_C(0),
+                      UINT32_C(0xFFFFFFFF), UINT32_C(1)))
+        checks[check_count++] = "aiack_roundtrip";
+    else
+        passed = 0;
+
+    /* A-Bus and SCU control registers are write-only plain state. */
+    if (scu_read_refused(instance, VS_SCU_REG_BASE + VS_SCU_ASR0, 4U,
+                         VS_GUEST_FAULT_SCU_UNADMITTED))
+        checks[check_count++] = "asr0_read_refused";
+    else
+        passed = 0;
+    if (vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_ASR0, 4U, UINT32_C(0xFFFFFFFF)))
+        checks[check_count++] = "asr0_write_accepted";
+    else
+        passed = 0;
+    if (scu_read_refused(instance, VS_SCU_REG_BASE + VS_SCU_ASR1, 4U,
+                         VS_GUEST_FAULT_SCU_UNADMITTED))
+        checks[check_count++] = "asr1_read_refused";
+    else
+        passed = 0;
+    if (vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_ASR1, 4U, UINT32_C(0xFFFFFFFF)))
+        checks[check_count++] = "asr1_write_accepted";
+    else
+        passed = 0;
+    if (scu_read_refused(instance, VS_SCU_REG_BASE + VS_SCU_AREF, 4U,
+                         VS_GUEST_FAULT_SCU_UNADMITTED))
+        checks[check_count++] = "aref_read_refused";
+    else
+        passed = 0;
+    if (vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_AREF, 4U, UINT32_C(0xFFFFFFFF)))
+        checks[check_count++] = "aref_write_accepted";
+    else
+        passed = 0;
+
+    /* RSEL: 32-bit plain state, only bit 0 writable. */
     value = PROBE_SCU_SENTINEL;
     if (vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_RSEL, 4U, &value) &&
         value == UINT32_C(0))
@@ -608,28 +810,45 @@ static int scu_self_test(void)
     else
         passed = 0;
 
+    /* VER is read-only 0. */
     value = PROBE_SCU_SENTINEL;
-    if (vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+    if (vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_VER, 4U, &value) &&
         value == UINT32_C(0))
-        checks[check_count++] = "ist_reset_zero";
+        checks[check_count++] = "ver_read_zero";
     else
         passed = 0;
-
-    if (scu_write_refused(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, UINT32_C(0),
+    if (scu_write_refused(instance, VS_SCU_REG_BASE + VS_SCU_VER, 4U, UINT32_C(0),
                           VS_GUEST_FAULT_SCU_WRITE_PROTECTED))
-        checks[check_count++] = "ist_write_refused";
+        checks[check_count++] = "ver_write_refused";
     else
         passed = 0;
 
+    /* Reserved and undocumented offsets are typed refusals with the caller's
+     * destination unchanged, and a reserved write commits nothing. */
+    if (scu_read_refused(instance, VS_SCU_REG_BASE + UINT32_C(0x018), 4U,
+                         VS_GUEST_FAULT_SCU_UNADMITTED))
+        checks[check_count++] = "reserved_long_refused";
+    else
+        passed = 0;
     if (scu_read_refused(instance, VS_SCU_REG_BASE + UINT32_C(0x0D0), 4U,
                          VS_GUEST_FAULT_SCU_UNADMITTED))
         checks[check_count++] = "unmodelled_long_refused";
     else
         passed = 0;
+    if (scu_write_refused(instance, VS_SCU_REG_BASE + UINT32_C(0x018), 4U,
+                          UINT32_C(0xFFFFFFFF), VS_GUEST_FAULT_SCU_UNADMITTED))
+        checks[check_count++] = "reserved_write_refused";
+    else
+        passed = 0;
 
-    if (scu_read_refused(instance, VS_SCU_REG_BASE + UINT32_C(0x018), 4U,
-                         VS_GUEST_FAULT_SCU_UNADMITTED))
-        checks[check_count++] = "reserved_long_refused";
+    /* The discovery predicate names modelled registers (including read-only
+     * and write-only ones) and rejects the reserved ranges. */
+    if (vs_scu_retail_modelled_offset(VS_SCU_D0R) &&
+        vs_scu_retail_modelled_offset(VS_SCU_IST) &&
+        vs_scu_retail_modelled_offset(VS_SCU_VER) &&
+        !vs_scu_retail_modelled_offset(UINT32_C(0x018)) &&
+        !vs_scu_retail_modelled_offset(UINT32_C(0x0CC)))
+        checks[check_count++] = "modelled_offset_predicate";
     else
         passed = 0;
 
