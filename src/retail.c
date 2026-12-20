@@ -1781,6 +1781,31 @@ static int smpc_issue_intback(vs_instance *instance, uint32_t ireg0, uint32_t ir
            smpc_issue_command(instance, VS_SMPC_INTBACK_CODE);
 }
 
+/* Captures the master PC/SP and a 16-byte WorkRAM slice so a reset-state toggle
+ * can prove no 68000 or slave instruction executed and memory was untouched. */
+static int reset_state_snapshot(vs_instance *instance, vs_cpu_state *out_state,
+                                uint8_t out_ram[16])
+{
+    return vs_retail_cpu_state_get(instance, out_state) == VS_OK &&
+           vs_retail_read_memory(instance, UINT32_C(0x06000000), out_ram, 16U) == VS_OK;
+}
+
+/* Compares the master PC/SP and the WorkRAM slice against a prior snapshot. The
+ * authored program is a two-tick BRA loop, so the master returns to the same PC
+ * after each even tick pair; any difference means a toggle executed something. */
+static int reset_state_unchanged(vs_instance *instance,
+                                 const vs_cpu_state *before,
+                                 const uint8_t before_ram[16])
+{
+    vs_cpu_state after;
+    uint8_t after_ram[16];
+
+    if (!reset_state_snapshot(instance, &after, after_ram)) return 0;
+    return after.pc == before->pc &&
+           after.registers[15] == before->registers[15] &&
+           memcmp(after_ram, before_ram, sizeof after_ram) == 0;
+}
+
 /* Proves the retail SMPC tracer end-to-end through the guest read/write path:
  * the measured first access (a COMREG write with no prior SF or IREG access) is
  * accepted while idle, sets SF busy and completes on the next deterministic
@@ -1793,6 +1818,9 @@ static int smpc_self_test(void)
     size_t check_count = 0U;
     vs_instance *instance = probe_authored_instance();
     vs_advance_result result;
+    vs_cpu_state before;
+    vs_retail_cpu_reset_states states;
+    uint8_t before_ram[16];
     uint32_t value = 0U;
     int passed = 1;
     size_t index;
@@ -2121,6 +2149,58 @@ static int smpc_self_test(void)
     }
     if (ok)
         checks[check_count++] = "command_state_flags";
+    else
+        passed = 0;
+
+    /* ---- Typed reset states: derived from the SMPC flags, no execution ---- */
+    /* A fresh reset leaves the master running and both the slave SH-2 and the
+     * 68000 held. */
+    ok = vs_retail_reset(instance) == VS_OK &&
+         vs_retail_cpu_reset_states_get(instance, &states) == VS_OK &&
+         states.master == VS_RETAIL_CPU_RUNNING &&
+         states.slave == VS_RETAIL_CPU_HELD &&
+         states.m68k == VS_RETAIL_CPU_HELD;
+    if (ok)
+        checks[check_count++] = "reset_states_default";
+    else
+        passed = 0;
+
+    /* SNDOFF keeps the 68000 held and SNDON releases the typed state; both
+     * acknowledge OREG31 and OREG10 with SF clear, and neither runs a 68000
+     * instruction nor touches WorkRAM. */
+    ok = vs_retail_reset(instance) == VS_OK &&
+         reset_state_snapshot(instance, &before, before_ram) &&
+         vs_retail_cpu_reset_states_get(instance, &states) == VS_OK &&
+         states.m68k == VS_RETAIL_CPU_HELD &&
+         smpc_command_answers(instance, UINT8_C(0x07), UINT32_C(0x35), UINT32_C(0x36)) &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) && value == 0U &&
+         vs_retail_cpu_reset_states_get(instance, &states) == VS_OK &&
+         states.m68k == VS_RETAIL_CPU_HELD &&
+         smpc_command_answers(instance, UINT8_C(0x06), UINT32_C(0x35), UINT32_C(0x37)) &&
+         smpc_read_byte(instance, VS_SMPC_REG_BASE + VS_SMPC_SF, &value) && value == 0U &&
+         vs_retail_cpu_reset_states_get(instance, &states) == VS_OK &&
+         states.m68k == VS_RETAIL_CPU_RUNNING &&
+         reset_state_unchanged(instance, &before, before_ram);
+    if (ok)
+        checks[check_count++] = "snd_toggle_reset_state";
+    else
+        passed = 0;
+
+    /* SSHON releases the slave SH-2 typed state and SSHOFF holds it again; the
+     * master PC/SP and WorkRAM are identical, proving the slave did not run. */
+    ok = vs_retail_reset(instance) == VS_OK &&
+         reset_state_snapshot(instance, &before, before_ram) &&
+         vs_retail_cpu_reset_states_get(instance, &states) == VS_OK &&
+         states.slave == VS_RETAIL_CPU_HELD &&
+         smpc_command_answers(instance, UINT8_C(0x02), 0U, 0U) &&
+         vs_retail_cpu_reset_states_get(instance, &states) == VS_OK &&
+         states.slave == VS_RETAIL_CPU_RUNNING &&
+         smpc_command_answers(instance, UINT8_C(0x03), 0U, 0U) &&
+         vs_retail_cpu_reset_states_get(instance, &states) == VS_OK &&
+         states.slave == VS_RETAIL_CPU_HELD &&
+         reset_state_unchanged(instance, &before, before_ram);
+    if (ok)
+        checks[check_count++] = "ssh_toggle_reset_state";
     else
         passed = 0;
 
