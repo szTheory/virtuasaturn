@@ -850,11 +850,14 @@ def control_discovery(probe_path):
     require(entry.get("address") == 0xFFFFFFB4, "self_test_discovery_address")
     require(entry.get("width") == 4, "self_test_discovery_width")
     require(entry.get("write") is False, "self_test_discovery_write")
-    # The on-chip fixture touches no SCU or VDP2 window, so both appended
-    # arrays are empty and the three discovery keys stay in append order.
+    # The on-chip fixture touches no SCU, VDP2 or SMPC window, so every appended
+    # array is empty and the five discovery keys stay in append order.
     require(record.get("scu") == [], "self_test_discovery_scu")
     require(record.get("vdp2") == [], "self_test_discovery_vdp2")
-    require(list(record)[-3:] == ["on_chip", "scu", "vdp2"],
+    require(record.get("smpc") == [], "self_test_discovery_smpc")
+    require(record.get("smpc_commands") == [], "self_test_discovery_smpc_commands")
+    require(list(record)[-5:] ==
+            ["on_chip", "scu", "vdp2", "smpc", "smpc_commands"],
             "self_test_discovery_order")
     require(list(normal) == [
         "schema_version", "profile", "descriptor_sha256", "reset_pc", "reset_sp",
@@ -862,7 +865,8 @@ def control_discovery(probe_path):
         "ticks_per_frame", "ticks", "instructions",
     ], "self_test_normal_keys")
     require("discovery" not in normal and "on_chip" not in normal and
-            "scu" not in normal and "vdp2" not in normal,
+            "scu" not in normal and "vdp2" not in normal and
+            "smpc" not in normal and "smpc_commands" not in normal,
             "self_test_normal_keys")
 
 
@@ -902,14 +906,17 @@ def control_static_check():
 
 
 def control_probe_self_tests(probe_path):
-    # The retail SCU/VDP2 admission, discovery contract and external-input-16
-    # delivery self-tests are not CTest members (len(HEADLESS) is binding), so
-    # the probe driver exercises them here. The named cases cover the phase-72
-    # fixes: a wrong-width upper-byte refusal and a window-crossing refusal.
+    # The retail SCU/VDP2 admission, SMPC command engine, discovery contract and
+    # external-input-16 delivery self-tests are not CTest members
+    # (len(HEADLESS) is binding), so the probe driver exercises them here. The
+    # named cases cover the phase-72 fixes (a wrong-width upper-byte refusal and
+    # a window-crossing refusal) and the phase-71 SMPC handshake and interrupt.
     expected_cases = {
         "--scu-self-test": ("raster_geometry",),
         "--vdp2-self-test": ("discovery_upper_byte_refused",
                              "discovery_crossing_window_refused"),
+        "--smpc-self-test": ("comreg_issue_completes", "intback_europe",
+                             "smpc_interrupt_unmasked"),
     }
     for option, names in expected_cases.items():
         result = collect([str(probe_path), option], deadline=DEFAULT_TIMEOUT)

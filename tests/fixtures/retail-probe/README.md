@@ -63,20 +63,24 @@ and two runs with the same inputs must be byte-identical.
 
 Normal mode always emits exactly these 13 keys in this order. `--trace-on-chip`
 is opt-in and append-only: after `instructions` it adds `"discovery":true` and
-three arrays — `on_chip`, `scu` and `vdp2`, in that order — before the closing
-brace. Each array holds `{tick, pc, address, width, write}` entries in
-first-occurrence order. Every list is bounded to 256 distinct
-`(address, width, write)` tuples; the 257th distinct tuple in any list is a
-typed `data_range` refusal, never unbounded growth. Two discovery runs are also
+five arrays — `on_chip`, `scu`, `vdp2`, `smpc` and `smpc_commands`, in that
+order — before the closing brace. The `on_chip`, `scu`, `vdp2` and `smpc`
+arrays hold `{tick, pc, address, width, write}` entries in first-occurrence
+order; `smpc_commands` holds `{tick, pc, command, ireg}` entries, where `ireg`
+is the seven-byte IREG0-6 snapshot taken at the COMREG write. Every list is
+bounded to 256 distinct tuples; the 257th distinct tuple in any list is a typed
+`data_range` refusal, never unbounded growth. Two discovery runs are also
 byte-identical.
 
-Each list names every distinct in-window access, modelled or unmodelled. The
-stub (a read stores 0, a write is ignored) applies only to unmodelled offsets; a
-modelled register still answers normally, even when its list is full. A
-wrong-width or read-only access to a modelled register stays a typed refusal in
-both modes and is still recorded. Normal mode keeps the typed refusal for every
-unmodelled on-chip, SCU or VDP2 offset, so a discovery record can never be
-mistaken for a faithful run.
+Each access list names every distinct in-window access, modelled or unmodelled.
+The stub (a read stores 0, a write is ignored) applies only to unmodelled
+offsets; a modelled register still answers normally, even when its list is full.
+A wrong-width or read-only access to a modelled register stays a typed refusal in
+both modes and is still recorded. The command log names every COMREG write,
+accepted or refused, deduplicated on the command/IREG tuple, so an unknown or
+busy command appears even though the write is refused. Normal mode keeps the
+typed refusal for every unmodelled on-chip, SCU, VDP2 or SMPC offset, so a
+discovery record can never be mistaken for a faithful run.
 
 ## Descriptor keys
 

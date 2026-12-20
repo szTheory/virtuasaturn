@@ -96,6 +96,10 @@ typedef struct {
     size_t scu_count;
     vs_retail_discovery_entry vdp2_entries[VS_RETAIL_DISCOVERY_MAX];
     size_t vdp2_count;
+    vs_retail_discovery_entry smpc_entries[VS_RETAIL_DISCOVERY_MAX];
+    size_t smpc_count;
+    vs_retail_smpc_command_entry smpc_command_entries[VS_RETAIL_DISCOVERY_MAX];
+    size_t smpc_command_count;
 } probe_record;
 
 static int read_bounded_regular_image(const char *path,
@@ -2351,6 +2355,35 @@ static int append_discovery_entries(char *buffer, size_t capacity, size_t *lengt
     return 1;
 }
 
+/* Emit one command-log array body (no brackets) in first-occurrence order. The
+ * command log has its own shape: {tick, pc, command, ireg:[7]}. */
+static int append_smpc_command_entries(char *buffer, size_t capacity, size_t *length,
+                                       const vs_retail_smpc_command_entry *entries,
+                                       size_t count)
+{
+    uint64_t index;
+    size_t byte_index;
+
+    for (index = 0U; index < count; ++index) {
+        const vs_retail_smpc_command_entry *entry = &entries[index];
+        if (index != 0U && !append_text(buffer, capacity, length, ",")) return 0;
+        if (!append_format(buffer, capacity, length,
+                           "{\"tick\":%" PRIu64 ",\"pc\":%" PRIu32
+                           ",\"command\":%u,\"ireg\":[",
+                           entry->tick, entry->pc, (unsigned)entry->command))
+            return 0;
+        for (byte_index = 0U; byte_index < sizeof entry->ireg; ++byte_index) {
+            if (byte_index != 0U && !append_text(buffer, capacity, length, ","))
+                return 0;
+            if (!append_format(buffer, capacity, length, "%u",
+                               (unsigned)entry->ireg[byte_index]))
+                return 0;
+        }
+        if (!append_text(buffer, capacity, length, "]}")) return 0;
+    }
+    return 1;
+}
+
 static int emit_record(const char *path, const probe_record *record)
 {
     char *buffer = malloc(PROBE_RECORD_CAPACITY);
@@ -2471,6 +2504,14 @@ static int emit_record(const char *path, const probe_record *record)
              append_text(buffer, PROBE_RECORD_CAPACITY, &length, "],\"vdp2\":[") &&
              append_discovery_entries(buffer, PROBE_RECORD_CAPACITY, &length,
                                       record->vdp2_entries, record->vdp2_count) &&
+             append_text(buffer, PROBE_RECORD_CAPACITY, &length, "],\"smpc\":[") &&
+             append_discovery_entries(buffer, PROBE_RECORD_CAPACITY, &length,
+                                      record->smpc_entries, record->smpc_count) &&
+             append_text(buffer, PROBE_RECORD_CAPACITY, &length,
+                         "],\"smpc_commands\":[") &&
+             append_smpc_command_entries(buffer, PROBE_RECORD_CAPACITY, &length,
+                                         record->smpc_command_entries,
+                                         record->smpc_command_count) &&
              append_text(buffer, PROBE_RECORD_CAPACITY, &length, "]");
     }
     if (ok) ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "}\n");
@@ -2620,7 +2661,13 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
                                          &record->scu_count) ||
             !vs_retail_discovery_get_vdp2(instance, record->vdp2_entries,
                                           VS_RETAIL_DISCOVERY_MAX,
-                                          &record->vdp2_count)) {
+                                          &record->vdp2_count) ||
+            !vs_retail_discovery_get_smpc(instance, record->smpc_entries,
+                                          VS_RETAIL_DISCOVERY_MAX,
+                                          &record->smpc_count) ||
+            !vs_retail_discovery_get_smpc_commands(
+                instance, record->smpc_command_entries,
+                VS_RETAIL_DISCOVERY_MAX, &record->smpc_command_count)) {
             (void)fprintf(stderr, "virtuasaturn-probe: could not read discovery log\n");
             goto done;
         }
