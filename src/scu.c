@@ -12,6 +12,33 @@ typedef struct {
     uint32_t pal;
 } scu_geometry;
 
+/* One SCU interrupt source. This table is the single level/vector mapping:
+ * the four internal sources keep the profile-6 values, and the external A-Bus
+ * input 16 (External Interrupt 00) is level 7 / vector 0x50, masked by IMS
+ * bit 15. Scanning the table in order is the fixed tie order because the
+ * levels descend (15, 14, 13, 12, 7). */
+typedef struct {
+    uint32_t ist_bit, mask_bit, level, vector;
+} scu_source;
+
+static const scu_source scu_sources[5] = {
+    {0U, 0U, 15U, UINT32_C(0x40)},
+    {1U, 1U, 14U, UINT32_C(0x41)},
+    {2U, 2U, 13U, UINT32_C(0x42)},
+    {3U, 3U, 12U, UINT32_C(0x43)},
+    {16U, 15U, 7U, UINT32_C(0x50)}
+};
+
+uint32_t vs_scu_source_level(uint32_t source_index)
+{
+    return source_index < 5U ? scu_sources[source_index].level : 0U;
+}
+
+uint32_t vs_scu_source_vector(uint32_t source_index)
+{
+    return source_index < 5U ? scu_sources[source_index].vector : 0U;
+}
+
 static scu_geometry scu_geometry_resolve(const vs_scu *s)
 {
     scu_geometry g;
@@ -70,7 +97,7 @@ void vs_scu_reset(vs_scu *s)
     s->asr0 = 0;
     s->asr1 = 0;
     s->aref = 0;
-    for (uint32_t i = 0; i < 4U; ++i) {
+    for (uint32_t i = 0; i < 5U; ++i) {
         s->raised[i] = 0;
         s->accepted[i] = 0;
     }
@@ -109,10 +136,13 @@ uint16_t vs_scu_tick(vs_scu *s, uint64_t tick, uint32_t disp)
     const uint32_t hblank = in_line >= g.hblank_tick;
 
     /* A staged IMS write takes effect at this tick boundary, before any event:
-     * enabled bits clear their pending IST bits, masked bits maintain them. */
+     * enabled bits clear their pending IST bits, masked bits maintain them.
+     * IST bits 16-31 are the external status bits and IMS bit 15 is their
+     * A-Bus mask, so an internal-mask update never clears them; selection
+     * still gates external delivery on IMS bit 15. */
     if (s->ims_pending) {
         s->ims = s->pending_ims;
-        s->ist &= s->ims;
+        s->ist &= (s->ims | UINT32_C(0xffff0000));
         s->ims_pending = 0;
     }
 
@@ -443,24 +473,25 @@ int vs_scu_retail_modelled_offset(uint32_t offset)
 
 void vs_scu_accept(vs_scu *s, uint32_t source_index)
 {
-    if (s == NULL || source_index >= 4U) return;
-    s->ist &= ~(UINT32_C(1) << source_index);
+    if (s == NULL || source_index >= 5U) return;
+    s->ist &= ~(UINT32_C(1) << scu_sources[source_index].ist_bit);
     ++s->accepted[source_index];
 }
 
-/* [S] SCU ST-097 Table 2.1 p.27: VBlank-IN 0x40/15, VBlank-OUT 0x41/14,
- * HBlank-IN 0x42/13, Timer 0 0x43/12. [I] Source index i therefore has level
- * 15 - i and vector 0x40 + i, so scanning i = 0..3 returns the highest level
- * first, which is the fixed tie order. IST clear on acceptance is model
- * policy [U]; selection only reads state here. */
+/* [S] SCU ST-097 Table 2.1 p.27: the internal sources are level/vector
+ * 15/0x40, 14/0x41, 13/0x42 and 12/0x43, and the external A-Bus input 16
+ * (External Interrupt 00) is level 7 / vector 0x50 masked by IMS bit 15
+ * (Table 2.1 and §3.5 p.57). The table is scanned in order, so the descending
+ * levels give the fixed tie order. IST clear on acceptance is model policy
+ * [U]; selection only reads state here. */
 int vs_scu_select_source(const vs_scu *s, uint32_t sr_level, uint32_t *out_source_index)
 {
     if (s == NULL) return 0;
-    for (uint32_t i = 0; i < 4U; ++i) {
-        const uint32_t level = UINT32_C(15) - i;
-        if ((s->ist & (UINT32_C(1) << i)) != 0U && /* pending */
-            (s->ims & (UINT32_C(1) << i)) == 0U && /* 0 = enabled */
-            level > sr_level) {                    /* level > SR I3-I0 */
+    for (uint32_t i = 0; i < 5U; ++i) {
+        const scu_source *src = &scu_sources[i];
+        if ((s->ist & (UINT32_C(1) << src->ist_bit)) != 0U && /* pending */
+            (s->ims & (UINT32_C(1) << src->mask_bit)) == 0U && /* 0 = enabled */
+            src->level > sr_level) {                           /* level > SR I3-I0 */
             if (out_source_index != NULL) *out_source_index = i;
             return 1;
         }
@@ -468,14 +499,16 @@ int vs_scu_select_source(const vs_scu *s, uint32_t sr_level, uint32_t *out_sourc
     return 0;
 }
 
-/* [I] Frame-scoped wake predicate: the highest level (12-15) of a source that
- * is pending now or can still occur later this frame, unmasked and above SR
- * I3-I0; 0 means no such source, so a waiting CPU is terminal. The phase is
- * that of the last processed tick, so "later" is strictly after it: VBlank-IN
- * only before line 224, VBlank-OUT always at the closing frame boundary,
- * HBlank-IN while an HBlank tick remains, and Timer 0 while TENB is set and
- * T0C is zero or still reachable from the counter within the remaining
- * HBlanks. Pure read; mutates nothing. */
+/* [I] Frame-scoped wake predicate: the highest level (12-15, or 7 for a
+ * pending external input) of a source that is pending now or can still occur
+ * later this frame, unmasked and above SR I3-I0; 0 means no such source, so a
+ * waiting CPU is terminal. The phase is that of the last processed tick, so
+ * "later" is strictly after it: VBlank-IN only before line 224, VBlank-OUT
+ * always at the closing frame boundary, HBlank-IN while an HBlank tick
+ * remains, and Timer 0 while TENB is set and T0C is zero or still reachable
+ * from the counter within the remaining HBlanks. External input 16 is
+ * host-raised only, so it predicts no future occurrence while the CD block is
+ * Phase 73. Pure read; mutates nothing. */
 uint32_t vs_scu_wakeable_level(const vs_scu *s, uint32_t sr_level)
 {
     scu_geometry g;
@@ -493,13 +526,13 @@ uint32_t vs_scu_wakeable_level(const vs_scu *s, uint32_t sr_level)
     }
     remaining = g.frame_lines - hblanks_done; /* HBlanks strictly after p */
 
-    for (uint32_t i = 0; i < 4U; ++i) {
-        const uint32_t level = UINT32_C(15) - i;
+    for (uint32_t i = 0; i < 5U; ++i) {
+        const scu_source *src = &scu_sources[i];
         int pending, later;
 
-        if ((s->ims & (UINT32_C(1) << i)) != 0U) continue; /* 1 = masked */
-        if (level <= sr_level) continue;                    /* not above SR */
-        pending = (s->ist & (UINT32_C(1) << i)) != 0U;
+        if ((s->ims & (UINT32_C(1) << src->mask_bit)) != 0U) continue; /* 1 = masked */
+        if (src->level <= sr_level) continue;                          /* not above SR */
+        pending = (s->ist & (UINT32_C(1) << src->ist_bit)) != 0U;
         switch (i) {
         case VS_SCU_SOURCE_VBLANK_IN: /* line vblank_in_line tick 0 */
             later = p < g.vblank_in_line * g.ticks_per_line;
@@ -516,11 +549,14 @@ uint32_t vs_scu_wakeable_level(const vs_scu *s, uint32_t sr_level)
                      (s->t0c > s->timer0_counter &&
                       s->t0c <= s->timer0_counter + remaining));
             break;
+        case VS_SCU_SOURCE_EXTERNAL0: /* host-raised only; no prediction */
+            later = 0;
+            break;
         default:
             later = 0;
             break;
         }
-        if (pending || later) return level; /* i ascending = highest first */
+        if (pending || later) return src->level; /* i ascending = highest first */
     }
     return 0U;
 }

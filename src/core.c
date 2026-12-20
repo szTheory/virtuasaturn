@@ -3182,7 +3182,8 @@ int vs_core_interrupt_request_eligible(const vs_instance *instance, const vs_cpu
 {
     uint32_t current_level;
 
-    if (instance == NULL || cpu == NULL || !is_sh2_profile(instance->profile_id) ||
+    if (instance == NULL || cpu == NULL ||
+        (!is_sh2_profile(instance->profile_id) && !is_retail_profile(instance->profile_id)) ||
         cpu != &instance->cpus[0] || !instance->image_loaded ||
         instance->fault.kind != VS_GUEST_FAULT_NONE ||
         instance->data_access_fault != VS_GUEST_FAULT_NONE || source_level == 0U ||
@@ -3191,6 +3192,19 @@ int vs_core_interrupt_request_eligible(const vs_instance *instance, const vs_cpu
     }
     current_level = (cpu->sr & VS_SH2_SR_I) >> 4U;
     return source_level > current_level;
+}
+
+/* Raises the modelled external A-Bus input. Only input 16 (External Interrupt
+ * 00) is modelled, and only on the retail instance; every other input or
+ * instance is refused without a state change, so the CD block (Phase 73) can
+ * call one constant. */
+int vs_scu_raise_external(vs_instance *instance, uint32_t input)
+{
+    if (instance == NULL || !is_retail_profile(instance->profile_id) || input != 16U)
+        return 0;
+    instance->scu.ist |= UINT32_C(1) << 16U;
+    ++instance->scu.raised[VS_SCU_SOURCE_EXTERNAL0];
+    return 1;
 }
 
 static int terminal_waiting(const vs_instance *instance, uint32_t injected_level)
@@ -3212,12 +3226,13 @@ static int terminal_waiting(const vs_instance *instance, uint32_t injected_level
                                                              injected_level);
 }
 
-/* [I] Production profile-6 delivery wrapper over the existing entry primitive.
- * Selects the highest-level pending unmasked source, enters through the wake
- * variant for a waiting CPU or the seam entry otherwise, and calls
- * vs_scu_accept ONLY on a successful entry so a failed entry never clears the
- * event. Returns 1 when the tick was consumed by an accepted interrupt. */
-static int deliver_profile6_interrupt(vs_instance *instance)
+/* [I] Production SCU delivery wrapper over the existing entry primitive. Selects
+ * the highest-level pending unmasked source, takes its level and vector from the
+ * source table, enters through the wake variant for a waiting CPU or the seam
+ * entry otherwise, and calls vs_scu_accept ONLY on a successful entry so a
+ * failed entry never clears the event. Returns 1 when the tick was consumed by
+ * an accepted interrupt. */
+static int deliver_scu_interrupt(vs_instance *instance)
 {
     uint32_t source_index = 0U;
     const uint32_t sr_level = (instance->cpus[0].sr & VS_SH2_SR_I) >> 4U;
@@ -3227,11 +3242,11 @@ static int deliver_profile6_interrupt(vs_instance *instance)
 
     entered = instance->cpus[0].waiting_for_interrupt != 0U
                   ? vs_sh2_wake_interrupt(instance, &instance->cpus[0],
-                                          UINT32_C(15) - source_index,
-                                          UINT32_C(0x40) + source_index)
+                                          vs_scu_source_level(source_index),
+                                          vs_scu_source_vector(source_index))
                   : vs_sh2_enter_interrupt(instance, &instance->cpus[0],
-                                           UINT32_C(15) - source_index,
-                                           UINT32_C(0x40) + source_index);
+                                           vs_scu_source_level(source_index),
+                                           vs_scu_source_vector(source_index));
     switch (entered) {
     case VS_SH2_INTERRUPT_ENTERED:
         vs_scu_accept(&instance->scu, source_index);
@@ -3272,9 +3287,10 @@ vs_status vs_instance_advance(vs_instance *instance,
     result.stop_reason=VS_ADVANCE_STOP_BUDGET_EXHAUSTED;
     if (is_graphics_profile(instance->profile_id))
         instance->graphics_work.last_device_units=0;
-    /* Profile 6 asks the SCU which source could still wake a sleeping CPU;
-     * profiles 1-5 pass the literal 0 and never read their SCU state. */
-    if (is_sh2_profile(instance->profile_id)) {
+    /* Profile 6 and retail ask the SCU which source could still wake a
+     * sleeping CPU; profiles 1-5 pass the literal 0 and never read their SCU
+     * state. */
+    if (is_sh2_profile(instance->profile_id) || retail) {
         wakeable=vs_scu_wakeable_level(&instance->scu,
                                        (instance->cpus[0].sr & VS_SH2_SR_I) >> 4U);
     }
@@ -3289,7 +3305,7 @@ vs_status vs_instance_advance(vs_instance *instance,
             /* Captured before the delivery/CPU step: the SLEEP-executing tick
              * was not waiting, and an accepted wake entry tick is an entry tick,
              * not a sleep tick. */
-            const int was_waiting = is_sh2_profile(instance->profile_id) &&
+            const int was_waiting = (is_sh2_profile(instance->profile_id) || retail) &&
                                     instance->cpus[0].waiting_for_interrupt != 0U;
             if (shared || direct_load) {
                 for (size_t i=0;i<instance->input_count;++i) {
@@ -3334,7 +3350,7 @@ vs_status vs_instance_advance(vs_instance *instance,
                                                (instance->cpus[0].sr & VS_SH2_SR_I) >> 4U);
                 /* Delivery is once per tick, after the raster step and before the
                  * CPU step; an accepted (or faulted) tick skips the CPU step. */
-                accepted_tick = deliver_profile6_interrupt(instance);
+                accepted_tick = deliver_scu_interrupt(instance);
             }
             if (!accepted_tick && instance->fault.kind == VS_GUEST_FAULT_NONE) {
                 for (uint32_t i=0;i<(shared?2U:1U);++i) {
