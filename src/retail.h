@@ -86,6 +86,21 @@ vs_status vs_retail_reset(vs_instance *instance);
  * getter is gated on is_sh2_profile, so retail needs this internal view. */
 vs_status vs_retail_cpu_state_get(const vs_instance *instance, vs_cpu_state *out_state);
 
+/* The last semantic command each command engine accepted, as the state a
+ * per-frame discovery sample can carry: the SMPC's OREG31 code and the CD
+ * block's last latched opcode. These are the documented state fields, not a
+ * second model, so a sample cannot drift from the command engines. */
+typedef struct {
+    uint8_t smpc_last_command;
+    uint8_t cd_last_command;
+} vs_retail_command_state;
+
+/* Copies the command-engine state for a retail instance. A null argument is
+ * VS_INVALID_ARGUMENT and a non-retail profile is VS_UNSUPPORTED; a refusal
+ * leaves *out_state unchanged (no partial write). */
+vs_status vs_retail_command_state_get(const vs_instance *instance,
+                                      vs_retail_command_state *out_state);
+
 /* Typed reset state of each CPU in the retail machine. This is a view derived
  * from the existing SMPC model flags (`slave_on`, `sndres`), not a second
  * stored model: the master SH-2 is always running, the slave SH-2 follows

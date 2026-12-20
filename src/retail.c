@@ -70,6 +70,23 @@ typedef ssize_t vs_input_read_result;
     (PROBE_HASH_FIELDS_BYTES + VS_RETAIL_WORKRAM_CAPACITY * 2U + \
      VS_RETAIL_SOUND_RAM_CAPACITY)
 
+/* One discovery-only per-frame sample: the master CPU registers, the three
+ * guest-order region digests and the semantic command state at one frame
+ * boundary (or the frame containing the stop tick). The normal record never
+ * carries this; only --trace-on-chip emits it after `cpus`. */
+typedef struct {
+    uint64_t index;
+    uint64_t tick;
+    uint32_t pc;
+    uint32_t sp;
+    uint32_t sr;
+    char workram_low_sha256[65];
+    char workram_high_sha256[65];
+    char sound_ram_sha256[65];
+    uint8_t smpc_last_command;
+    uint8_t cd_last_command;
+} probe_frame_sample;
+
 typedef struct {
     int first_fault;
     int has_stall;
@@ -112,6 +129,8 @@ typedef struct {
     uint32_t cd_boot_load_pc;
     uint32_t cd_boot_entry_pc;
     vs_retail_cpu_reset_states cpu_states;
+    probe_frame_sample *frame_samples;
+    size_t frame_sample_count;
 } probe_record;
 
 static int read_bounded_regular_image(const char *path,
@@ -2671,6 +2690,22 @@ static void probe_write_u64_be(uint8_t *bytes, uint64_t value)
     probe_write_u32_be(bytes + 4, (uint32_t)value);
 }
 
+/* Reads the three guest-order regions into one contiguous buffer: WorkRAM low
+ * (1 MiB), WorkRAM high (1 MiB), sound RAM (512 KiB). The buffer is exactly
+ * PROBE_HASH_INPUT_BYTES minus the 20-byte hash prefix. */
+static int read_guest_regions(const vs_instance *instance, uint8_t *regions)
+{
+    if (vs_retail_read_memory(instance, UINT32_C(0x00200000), regions,
+                              VS_RETAIL_WORKRAM_CAPACITY) != VS_OK) return 0;
+    if (vs_retail_read_memory(instance, UINT32_C(0x06000000),
+                              regions + VS_RETAIL_WORKRAM_CAPACITY,
+                              VS_RETAIL_WORKRAM_CAPACITY) != VS_OK) return 0;
+    if (vs_retail_read_memory(instance, UINT32_C(0x05A00000),
+                              regions + VS_RETAIL_WORKRAM_CAPACITY * 2U,
+                              VS_RETAIL_SOUND_RAM_CAPACITY) != VS_OK) return 0;
+    return 1;
+}
+
 static int hash_frame(const vs_instance *instance, uint64_t tick, uint8_t *input,
                       char out[65])
 {
@@ -2682,18 +2717,37 @@ static int hash_frame(const vs_instance *instance, uint64_t tick, uint8_t *input
     probe_write_u32_be(input + 8U, state.pc);
     probe_write_u32_be(input + 12U, state.registers[15]);
     probe_write_u32_be(input + 16U, state.sr);
-    if (vs_retail_read_memory(instance, UINT32_C(0x00200000),
-                              input + PROBE_HASH_FIELDS_BYTES,
-                              VS_RETAIL_WORKRAM_CAPACITY) != VS_OK) return 0;
-    if (vs_retail_read_memory(instance, UINT32_C(0x06000000),
-                              input + PROBE_HASH_FIELDS_BYTES + VS_RETAIL_WORKRAM_CAPACITY,
-                              VS_RETAIL_WORKRAM_CAPACITY) != VS_OK) return 0;
-    if (vs_retail_read_memory(instance, UINT32_C(0x05A00000),
-                              input + PROBE_HASH_FIELDS_BYTES +
-                                  VS_RETAIL_WORKRAM_CAPACITY * 2U,
-                              VS_RETAIL_SOUND_RAM_CAPACITY) != VS_OK) return 0;
+    if (!read_guest_regions(instance, input + PROBE_HASH_FIELDS_BYTES)) return 0;
 
     sha256_hex(input, PROBE_HASH_INPUT_BYTES, out);
+    return 1;
+}
+
+/* Fills one discovery sample from the state at the current tick. `regions` is
+ * the buffer hash_frame already read through vs_retail_read_memory, so the
+ * three digests and the frame hash cover the same bytes. */
+static int fill_frame_sample(const vs_instance *instance, uint64_t index,
+                             uint64_t tick, const uint8_t *regions,
+                             probe_frame_sample *sample)
+{
+    vs_cpu_state cpu;
+    vs_retail_command_state command;
+
+    if (vs_retail_cpu_state_get(instance, &cpu) != VS_OK) return 0;
+    if (vs_retail_command_state_get(instance, &command) != VS_OK) return 0;
+
+    sample->index = index;
+    sample->tick = tick;
+    sample->pc = cpu.pc;
+    sample->sp = cpu.registers[15];
+    sample->sr = cpu.sr;
+    sha256_hex(regions, VS_RETAIL_WORKRAM_CAPACITY, sample->workram_low_sha256);
+    sha256_hex(regions + VS_RETAIL_WORKRAM_CAPACITY, VS_RETAIL_WORKRAM_CAPACITY,
+               sample->workram_high_sha256);
+    sha256_hex(regions + VS_RETAIL_WORKRAM_CAPACITY * 2U,
+               VS_RETAIL_SOUND_RAM_CAPACITY, sample->sound_ram_sha256);
+    sample->smpc_last_command = command.smpc_last_command;
+    sample->cd_last_command = command.cd_last_command;
     return 1;
 }
 
@@ -2799,6 +2853,34 @@ static int append_cd_command_entries(char *buffer, size_t capacity, size_t *leng
         }
         if (!append_format(buffer, capacity, length, "],\"status\":%u,\"refusal\":%u}",
                            (unsigned)entry->status, (unsigned)entry->refusal))
+            return 0;
+    }
+    return 1;
+}
+
+
+/* Emit one discovery-only frames array body (no brackets) in index order. The
+ * shape is {index, tick, pc, sp, sr, three digests, smpc/cd last commands}. */
+static int append_frame_samples(char *buffer, size_t capacity, size_t *length,
+                                const probe_frame_sample *samples, size_t count)
+{
+    size_t index;
+
+    for (index = 0U; index < count; ++index) {
+        const probe_frame_sample *sample = &samples[index];
+        if (index != 0U && !append_text(buffer, capacity, length, ",")) return 0;
+        if (!append_format(buffer, capacity, length,
+                           "{\"index\":%" PRIu64 ",\"tick\":%" PRIu64
+                           ",\"pc\":%" PRIu32 ",\"sp\":%" PRIu32
+                           ",\"sr\":%" PRIu32 ",\"workram_low_sha256\":\"%s\""
+                           ",\"workram_high_sha256\":\"%s\""
+                           ",\"sound_ram_sha256\":\"%s\""
+                           ",\"smpc_last_command\":%u,\"cd_last_command\":%u}",
+                           sample->index, sample->tick, sample->pc, sample->sp,
+                           sample->sr, sample->workram_low_sha256,
+                           sample->workram_high_sha256, sample->sound_ram_sha256,
+                           (unsigned)sample->smpc_last_command,
+                           (unsigned)sample->cd_last_command))
             return 0;
     }
     return 1;
@@ -2958,7 +3040,12 @@ static int emit_record(const char *path, const probe_record *record)
                            ",\"cpus\":{\"master\":\"%s\",\"slave\":\"%s\",\"m68k\":\"%s\"}",
                            cpu_reset_state_name(record->cpu_states.master),
                            cpu_reset_state_name(record->cpu_states.slave),
-                           cpu_reset_state_name(record->cpu_states.m68k));
+                           cpu_reset_state_name(record->cpu_states.m68k)) &&
+             append_text(buffer, PROBE_RECORD_CAPACITY, &length, ",\"frames\":[") &&
+             append_frame_samples(buffer, PROBE_RECORD_CAPACITY, &length,
+                                  record->frame_samples,
+                                  record->frame_sample_count) &&
+             append_text(buffer, PROBE_RECORD_CAPACITY, &length, "]");
     }
     if (ok) ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "}\n");
     if (!ok) {
@@ -3030,6 +3117,8 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
     uint8_t *bios = NULL;
     uint8_t *hash_input = NULL;
     char (*frame_hashes)[65] = NULL;
+    probe_frame_sample *frame_samples = NULL;
+    size_t frame_sample_count = 0U;
     uint8_t toc[VS_CD_TOC_BYTES];
     probe_disc_reader disc = {0};
     size_t bios_size = 0;
@@ -3101,8 +3190,9 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
      * product cannot overflow uint64_t; no runtime guard is needed. */
     budget = max_frames * VS_RETAIL_TICKS_PER_FRAME;
     frame_hashes = calloc((size_t)max_frames, sizeof *frame_hashes);
+    frame_samples = calloc((size_t)max_frames + 1U, sizeof *frame_samples);
     hash_input = malloc(PROBE_HASH_INPUT_BYTES);
-    if (frame_hashes == NULL || hash_input == NULL) {
+    if (frame_hashes == NULL || frame_samples == NULL || hash_input == NULL) {
         (void)fprintf(stderr, "virtuasaturn-probe: out of memory\n");
         goto done;
     }
@@ -3143,6 +3233,20 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
                 (void)fprintf(stderr, "virtuasaturn-probe: could not hash frame\n");
                 goto done;
             }
+            if (discovery) {
+                /* The regions hash_frame just read are the same bytes the
+                 * three digests cover; the sample index matches the
+                 * frame_sha256 numbering and the reference sample grid. */
+                if (!fill_frame_sample(instance, frame_count + 1U,
+                                       last.total_ticks,
+                                       hash_input + PROBE_HASH_FIELDS_BYTES,
+                                       &frame_samples[frame_sample_count])) {
+                    (void)fprintf(stderr,
+                                  "virtuasaturn-probe: could not sample frame\n");
+                    goto done;
+                }
+                ++frame_sample_count;
+            }
             ++frame_count;
             next_boundary += VS_RETAIL_TICKS_PER_FRAME;
         }
@@ -3153,12 +3257,44 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
         }
     }
 
+    /* A stop inside a frame adds the frame containing the stop tick; a stop
+     * exactly on the last observed boundary is already sampled, so it is not
+     * duplicated. The stop frame is the project side of the comparison, so it
+     * carries the stop-time registers and digests but not a frame hash. */
+    if (discovery) {
+        const uint64_t last_boundary = frame_count * VS_RETAIL_TICKS_PER_FRAME;
+
+        if (last.total_ticks != last_boundary) {
+            const uint64_t stop_index =
+                (last.total_ticks + VS_RETAIL_TICKS_PER_FRAME - 1U) /
+                VS_RETAIL_TICKS_PER_FRAME;
+
+            if (frame_sample_count >= (size_t)max_frames + 1U) {
+                (void)fprintf(stderr, "virtuasaturn-probe: frame sample overflow\n");
+                goto done;
+            }
+            if (!read_guest_regions(instance,
+                                    hash_input + PROBE_HASH_FIELDS_BYTES) ||
+                !fill_frame_sample(instance, stop_index, last.total_ticks,
+                                   hash_input + PROBE_HASH_FIELDS_BYTES,
+                                   &frame_samples[frame_sample_count])) {
+                (void)fprintf(stderr,
+                              "virtuasaturn-probe: could not sample stop frame\n");
+                goto done;
+            }
+            ++frame_sample_count;
+        }
+    }
+
     record->ticks = last.total_ticks;
     record->instructions = last.total_instructions;
     record->frames_observed = frame_count;
     record->frame_sha256 = frame_hashes;
     record->frame_count = frame_count;
     frame_hashes = NULL;
+    record->frame_samples = frame_samples;
+    record->frame_sample_count = frame_sample_count;
+    frame_samples = NULL;
 
     if (discovery) {
         record->discovery = 1;
@@ -3239,6 +3375,7 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
 done:
     if (disc_open) (void)VS_INPUT_CLOSE(disc.descriptor);
     free(frame_hashes);
+    free(frame_samples);
     free(hash_input);
     if (instance != NULL) {
         (void)vs_instance_destroy(&instance);
@@ -3380,13 +3517,16 @@ static int probe_main(int argc, char **argv)
     if (!run_probe(bios_path, digest, max_frames, discovery, disc_path,
                    tracks, track_count, &record)) {
         free(record.frame_sha256);
+        free(record.frame_samples);
         return 1;
     }
     if (!emit_record(record_path, &record)) {
         free(record.frame_sha256);
+        free(record.frame_samples);
         return 1;
     }
     free(record.frame_sha256);
+    free(record.frame_samples);
 
     if (record.first_fault) {
         (void)printf("virtuasaturn-probe: outcome=first_fault kind=%s stage=%s tick=%" PRIu64 "\n",

@@ -1868,6 +1868,23 @@ vs_status vs_retail_cpu_state_get(const vs_instance *instance, vs_cpu_state *out
     return VS_OK;
 }
 
+vs_status vs_retail_command_state_get(const vs_instance *instance,
+                                      vs_retail_command_state *out_state)
+{
+    vs_retail_command_state state;
+
+    if (instance == NULL || out_state == NULL) return VS_INVALID_ARGUMENT;
+    if (!is_retail_profile(instance->profile_id)) return VS_UNSUPPORTED;
+
+    /* OREG31 is the documented last-command status byte; the CD block's
+     * last_command is its latched opcode. Both are the existing state fields. */
+    state.smpc_last_command = instance->smpc.oreg[VS_SMPC_OREG_COUNT - 1U];
+    state.cd_last_command = instance->cd.last_command;
+
+    *out_state = state;
+    return VS_OK;
+}
+
 vs_status vs_retail_cpu_reset_states_get(const vs_instance *instance,
                                          vs_retail_cpu_reset_states *out_states)
 {

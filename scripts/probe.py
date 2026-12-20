@@ -917,10 +917,34 @@ def control_discovery(probe_path):
     require(record.get("cpus") == {"master": "running", "slave": "held",
                                    "m68k": "held"},
             "self_test_discovery_cpus")
-    require(list(record)[-9:] ==
+    require(list(record)[-10:] ==
             ["on_chip", "scu", "vdp2", "smpc", "smpc_commands",
-             "cd", "cd_commands", "cd_boot", "cpus"],
+             "cd", "cd_commands", "cd_boot", "cpus", "frames"],
             "self_test_discovery_order")
+    frames = record.get("frames")
+    require(isinstance(frames, list) and frames, "self_test_discovery_frames")
+    frame_keys = ["index", "tick", "pc", "sp", "sr", "workram_low_sha256",
+                  "workram_high_sha256", "sound_ram_sha256",
+                  "smpc_last_command", "cd_last_command"]
+    for sample in frames:
+        require(isinstance(sample, dict) and list(sample) == frame_keys,
+                "self_test_discovery_frame_keys")
+        for name in ("index", "tick", "pc", "sp", "sr"):
+            require(is_integer(sample[name]),
+                    "self_test_discovery_frame_int")
+        for name in ("workram_low_sha256", "workram_high_sha256",
+                     "sound_ram_sha256"):
+            require(isinstance(sample[name], str) and len(sample[name]) == 64 and
+                    all(character in "0123456789abcdef"
+                        for character in sample[name]),
+                    "self_test_discovery_frame_digest")
+        for name in ("smpc_last_command", "cd_last_command"):
+            require(is_integer(sample[name]),
+                    "self_test_discovery_frame_command")
+    require(frames[0]["index"] == 1, "self_test_discovery_frame_first")
+    require([sample["index"] for sample in frames] ==
+            list(range(1, len(frames) + 1)),
+            "self_test_discovery_frame_consecutive")
     require(list(normal) == [
         "schema_version", "profile", "descriptor_sha256", "reset_pc", "reset_sp",
         "outcome", "first_fault", "stall", "frame_sha256", "frames_observed",
@@ -930,7 +954,8 @@ def control_discovery(probe_path):
             "scu" not in normal and "vdp2" not in normal and
             "smpc" not in normal and "smpc_commands" not in normal and
             "cd" not in normal and "cd_commands" not in normal and
-            "cd_boot" not in normal and "cpus" not in normal,
+            "cd_boot" not in normal and "cpus" not in normal and
+            "frames" not in normal,
             "self_test_normal_keys")
 
 
