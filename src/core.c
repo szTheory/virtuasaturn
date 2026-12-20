@@ -1775,6 +1775,35 @@ vs_status vs_retail_load_bios(vs_instance *instance, const uint8_t *bytes, size_
     return VS_OK;
 }
 
+/* Installs the host-supplied sector reader on the retail CD block. The core
+ * never opens a file: the probe owns the descriptor and the callback supplies
+ * bytes. A null reader, a null instance or a non-retail instance refuses with
+ * no state change. */
+vs_status vs_retail_set_sector_source(vs_instance *instance,
+                                      vs_cd_sector_reader read, void *context)
+{
+    if (instance == NULL) return VS_INVALID_ARGUMENT;
+    if (!is_retail_profile(instance->profile_id)) return VS_UNSUPPORTED;
+    if (read == NULL) return VS_INVALID_ARGUMENT;
+    instance->cd.source.read = read;
+    instance->cd.source.context = context;
+    return VS_OK;
+}
+
+/* Installs the 408-byte TOC on the retail CD block. A null TOC, a null
+ * instance, a non-retail instance or any other size refuses with no state
+ * change. */
+vs_status vs_retail_set_toc(vs_instance *instance, const uint8_t *toc, size_t size)
+{
+    if (instance == NULL || toc == NULL) return VS_INVALID_ARGUMENT;
+    if (!is_retail_profile(instance->profile_id)) return VS_UNSUPPORTED;
+    if (size != (size_t)VS_CD_TOC_BYTES) return VS_INVALID_ARGUMENT;
+    (void)memcpy(instance->cd.toc, toc, size);
+    instance->cd.toc_size = size;
+    instance->cd.toc_offset = 0U;
+    return VS_OK;
+}
+
 vs_status vs_retail_reset(vs_instance *instance)
 {
     vs_status status;

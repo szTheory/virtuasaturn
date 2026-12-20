@@ -3882,7 +3882,7 @@ static int cd_command_refused(vs_instance *instance, uint32_t cr1, uint32_t cr2,
 static int cd_model_refusal(uint32_t cr1, uint32_t cr2, uint32_t cr3, uint32_t cr4,
                             uint8_t expected)
 {
-    vs_cd model;
+    vs_cd model = {0};
     uint32_t fault = 0;
 
     vs_cd_reset(&model);
@@ -3902,7 +3902,7 @@ static int cd_model_refusal(uint32_t cr1, uint32_t cr2, uint32_t cr3, uint32_t c
 /* E0 followed by E1 on a stack model: satauth = 4 and CR2 = 4. */
 static int cd_model_auth_sequence(void)
 {
-    vs_cd model;
+    vs_cd model = {0};
     uint32_t fault = 0;
 
     vs_cd_reset(&model);
@@ -3929,6 +3929,201 @@ static int cd_model_auth_sequence(void)
     return model.satauth == UINT8_C(4) && model.cr[1] == UINT16_C(0x0004);
 }
 
+/* ---- Host-supplied sector provider cases ---- */
+
+/* A fake MODE1/2352 reader for the provider cases. FAD 150-165 returns a
+ * synthetic sector with the 12-byte sync, mode byte 1 and 0x53 user bytes (the
+ * optional first four user bytes prove big-endian assembly); FAD 200 is an
+ * audio track; any other FAD is out of range. A null context is unavailable. */
+typedef struct {
+    const uint8_t *first_user;
+    int non_mode1;
+    unsigned calls;
+} cd_fake_context;
+
+static vs_cd_sector_status cd_fake_reader(void *context, uint32_t fad,
+                                          uint8_t out[VS_CD_SECTOR_BYTES])
+{
+    cd_fake_context *fake = context;
+    size_t index;
+
+    if (fake == NULL) return VS_CD_SECTOR_UNAVAILABLE;
+    ++fake->calls;
+    if (fad == UINT32_C(200)) return VS_CD_SECTOR_AUDIO;
+    if (fad < UINT32_C(150) || fad > UINT32_C(165)) return VS_CD_SECTOR_OUT_OF_RANGE;
+    (void)memset(out, 0, VS_CD_SECTOR_BYTES);
+    out[0] = UINT8_C(0x00);
+    for (index = 1U; index <= 10U; ++index) out[index] = UINT8_C(0xff);
+    out[11] = UINT8_C(0x00);
+    out[15] = fake->non_mode1 ? UINT8_C(0x02) : UINT8_C(0x01);
+    for (index = VS_CD_USER_OFFSET; index < VS_CD_USER_OFFSET + VS_CD_USER_BYTES; ++index)
+        out[index] = UINT8_C(0x53);
+    if (fake->first_user != NULL)
+        (void)memcpy(out + VS_CD_USER_OFFSET, fake->first_user, 4U);
+    return VS_CD_SECTOR_OK;
+}
+
+/* Latches CR1-CR4 on a stack model (no reset), then completes at tick 1. */
+static int cd_model_issue(vs_cd *model, uint32_t cr1, uint32_t cr2,
+                          uint32_t cr3, uint32_t cr4)
+{
+    uint32_t fault = 0U;
+
+    return vs_cd_write(model, VS_CD_REG_BASE + VS_CD_CR1, 2U, cr1, 0U, &fault) ==
+               VS_GUEST_FAULT_NONE &&
+           vs_cd_write(model, VS_CD_REG_BASE + VS_CD_CR2, 2U, cr2, 0U, &fault) ==
+               VS_GUEST_FAULT_NONE &&
+           vs_cd_write(model, VS_CD_REG_BASE + VS_CD_CR3, 2U, cr3, 0U, &fault) ==
+               VS_GUEST_FAULT_NONE &&
+           vs_cd_write(model, VS_CD_REG_BASE + VS_CD_CR4, 2U, cr4, 0U, &fault) ==
+               VS_GUEST_FAULT_NONE;
+}
+
+/* A 0x63 transfer staged at `fad` on a stack model with the fake source, then
+ * a data-port longword read that must be a typed refusal leaving the FIFO and
+ * the transfer counters unchanged. */
+static int cd_provider_refusal(uint32_t fad, int non_mode1)
+{
+    vs_cd model = {0};
+    cd_fake_context fake = {0};
+    uint32_t value = PROBE_SCU_SENTINEL;
+    uint32_t fault = 0U;
+
+    vs_cd_reset(&model);
+    model.source.read = cd_fake_reader;
+    model.source.context = &fake;
+    model.fad = fad;
+    fake.non_mode1 = non_mode1;
+    if (!cd_model_issue(&model, UINT32_C(0x0063), 0U, 0U, 1U)) return 0;
+    if (vs_cd_tick(&model, 1U) != 1) return 0;
+    if (model.data_fad != fad || model.data_remaining != 1U) return 0;
+    if (vs_cd_read(&model, VS_CD_DATA_PORT_BASE, 4U, &value, &fault) !=
+        VS_GUEST_FAULT_DATA_RANGE)
+        return 0;
+    return fault == VS_CD_DATA_PORT_BASE && value == PROBE_SCU_SENTINEL &&
+           model.data_fad == fad && model.data_remaining == 1U &&
+           model.fifo_offset == 0U && model.fifo_length == 0U &&
+           fake.calls == 1U;
+}
+
+/* A missing source with a staged transfer is a typed refusal, and a null
+ * reader context reports UNAVAILABLE. */
+static int cd_provider_unavailable(void)
+{
+    vs_cd model = {0};
+    uint8_t raw[VS_CD_SECTOR_BYTES];
+    uint32_t value = PROBE_SCU_SENTINEL;
+    uint32_t fault = 0U;
+
+    vs_cd_reset(&model);
+    model.fad = UINT32_C(150);
+    model.data_fad = UINT32_C(150);
+    model.data_remaining = 1U;
+    if (vs_cd_read(&model, VS_CD_DATA_PORT_BASE, 4U, &value, &fault) !=
+        VS_GUEST_FAULT_DATA_RANGE)
+        return 0;
+    return fault == VS_CD_DATA_PORT_BASE && value == PROBE_SCU_SENTINEL &&
+           model.data_fad == UINT32_C(150) && model.data_remaining == 1U &&
+           model.source_calls == 0U &&
+           cd_fake_reader(NULL, UINT32_C(150), raw) == VS_CD_SECTOR_UNAVAILABLE;
+}
+
+/* A 0x63 transfer of one sector at FAD 150: the 2048 user bytes are served
+ * across 512 longwords from the data port and the DTR, both aliases, in
+ * big-endian order. */
+static int cd_provider_mode1(vs_instance *instance, cd_fake_context *fake)
+{
+    static const uint8_t ordered[4] = {UINT8_C(0x01), UINT8_C(0x02),
+                                       UINT8_C(0x03), UINT8_C(0x04)};
+    static const uint32_t ports[4] = {
+        VS_CD_DATA_PORT_BASE, VS_CD_REG_BASE,
+        VS_CD_DATA_PORT_ALIAS, VS_CD_REG_ALIAS
+    };
+    uint32_t value = 0U;
+    size_t index;
+
+    fake->first_user = ordered;
+    if (vs_retail_set_sector_source(instance, cd_fake_reader, fake) != VS_OK)
+        return 0;
+    if (vs_retail_reset(instance) != VS_OK) return 0;
+    if (!cd_issue(instance, UINT32_C(0x0063), 0U, 0U, 1U)) return 0;
+    if (!cd_advance(instance, 2U)) return 0;
+    for (index = 0U; index < VS_CD_USER_BYTES / 4U; ++index) {
+        const uint32_t expected = index == 0U ? UINT32_C(0x01020304) :
+                                                  UINT32_C(0x53535353);
+        if (!vs_core_read(instance, ports[index % 4U], 4U, &value) ||
+            value != expected)
+            return 0;
+    }
+    return fake->calls == 1U &&
+           cd_read_refused(instance, VS_CD_DATA_PORT_BASE, 4U,
+                           VS_GUEST_FAULT_DATA_RANGE);
+}
+
+/* A 0x02 with an installed 408-byte TOC serves 0x4100 first and all 204 words
+ * in order; the odd, byte and longword info-port accesses refuse without
+ * advancing the cursor. */
+static int cd_toc_served(vs_instance *instance)
+{
+    uint8_t toc[VS_CD_TOC_BYTES];
+    uint32_t value = 0U;
+    size_t index;
+
+    (void)memset(toc, 0xff, sizeof toc);
+    toc[0] = UINT8_C(0x41);
+    toc[1] = UINT8_C(0x00);
+    toc[2] = UINT8_C(0x00);
+    toc[3] = UINT8_C(0x96);
+    if (vs_retail_set_toc(instance, toc, VS_CD_TOC_BYTES) != VS_OK) return 0;
+    if (!cd_command_response(instance, UINT32_C(0x0002), 0U, 0U, 0U,
+                             VS_CD_HIRQ_CMOK | VS_CD_HIRQ_DRDY,
+                             UINT32_C(0x0100), UINT32_C(0x00cc),
+                             UINT32_C(0x0000), UINT32_C(0x0000)))
+        return 0;
+    for (index = 0U; index < VS_CD_TOC_BYTES / 2U; ++index) {
+        const uint32_t address =
+            (index & 1U) != 0U ? VS_CD_INFO_PORT_ALIAS : VS_CD_INFO_PORT_BASE;
+        const uint32_t expected =
+            ((uint32_t)toc[index * 2U] << 8U) | (uint32_t)toc[index * 2U + 1U];
+        if (!cd_read_word(instance, address, &value) || value != expected)
+            return 0;
+        if (index == 0U && value != UINT32_C(0x4100)) return 0;
+    }
+    if (!cd_command_response(instance, UINT32_C(0x0002), 0U, 0U, 0U,
+                             VS_CD_HIRQ_CMOK | VS_CD_HIRQ_DRDY,
+                             UINT32_C(0x0100), UINT32_C(0x00cc),
+                             UINT32_C(0x0000), UINT32_C(0x0000)))
+        return 0;
+    if (!cd_read_word(instance, VS_CD_INFO_PORT_BASE, &value) ||
+        value != UINT32_C(0x4100))
+        return 0;
+    return cd_read_refused(instance, VS_CD_INFO_PORT_BASE + 1U, 2U,
+                           VS_GUEST_FAULT_DATA_RANGE) &&
+           cd_read_refused(instance, VS_CD_INFO_PORT_BASE, 1U,
+                           VS_GUEST_FAULT_DATA_RANGE) &&
+           cd_read_refused(instance, VS_CD_INFO_PORT_BASE, 4U,
+                           VS_GUEST_FAULT_DATA_RANGE) &&
+           cd_read_word(instance, VS_CD_INFO_PORT_BASE, &value) &&
+           value == (((uint32_t)toc[2] << 8U) | (uint32_t)toc[3]);
+}
+
+/* 0xE0 and 0xE1 fabricate the original-Saturn result without any source call. */
+static int cd_auth_no_ring(vs_instance *instance, const cd_fake_context *fake)
+{
+    const unsigned before = fake->calls;
+
+    if (vs_retail_reset(instance) != VS_OK) return 0;
+    return cd_command_response(instance, UINT32_C(0x00e0), 0U, 0U, 0U,
+                               VS_CD_HIRQ_CMOK | VS_CD_HIRQ_CSCT | VS_CD_HIRQ_EFLS,
+                               UINT32_C(0x0100), UINT32_C(0x4101),
+                               UINT32_C(0x0100), UINT32_C(0x0096)) &&
+           cd_command_response(instance, UINT32_C(0x00e1), 0U, 0U, 0U,
+                               VS_CD_HIRQ_CMOK, UINT32_C(0x0100),
+                               UINT32_C(0x0004), UINT32_C(0x0000),
+                               UINT32_C(0x0000)) &&
+           fake->calls == before;
+}
+
 /* Proves the retail CD tracer end-to-end through the guest read/write path:
  * the documented reset registers, the CR4-triggered next-tick completion, the
  * HIRQ write mask, typed wrong-width refusals, the busy gate, and the SCU
@@ -3940,6 +4135,7 @@ static int cd_self_test(void)
     size_t check_count = 0U;
     vs_instance *instance = probe_authored_instance();
     vs_cpu_state state = {0};
+    cd_fake_context fake = {0};
     uint32_t value = 0U;
     int passed = 1;
     size_t index;
@@ -4093,8 +4289,9 @@ static int cd_self_test(void)
     else
         passed = 0;
 
-    /* 0x10 Play: status moves to PLAY, so CR1 = 0x0300. */
-    ok = cd_command_response(instance, UINT32_C(0x0010), 0U, 0U, 0U,
+    /* 0x10 Play: the start FAD is CR1 high byte + CR2 (FAD 150), status moves
+     * to PLAY, so CR1 = 0x0300. */
+    ok = cd_command_response(instance, UINT32_C(0x0010), UINT32_C(150), 0U, 0U,
                              VS_CD_HIRQ_CMOK, UINT32_C(0x0300), UINT32_C(0x4101),
                              UINT32_C(0x0100), UINT32_C(0x0096));
     if (ok)
@@ -4295,6 +4492,45 @@ static int cd_self_test(void)
          (value & (UINT32_C(1) << 16U)) == 0U;
     if (ok)
         checks[check_count++] = "cd_interrupt_unmask_after_completion";
+    else
+        passed = 0;
+
+    /* ---- Host-supplied sector provider and TOC ---- */
+
+    /* A 0x63 transfer of one sector at FAD 150 serves the 2048 user bytes from
+     * raw offset 16 in big-endian order across 512 longwords. */
+    if (cd_provider_mode1(instance, &fake))
+        checks[check_count++] = "cd_provider_mode1";
+    else
+        passed = 0;
+
+    if (cd_provider_refusal(UINT32_C(200), 0))
+        checks[check_count++] = "cd_provider_audio_refused";
+    else
+        passed = 0;
+
+    if (cd_provider_refusal(UINT32_C(166), 0))
+        checks[check_count++] = "cd_provider_out_of_range";
+    else
+        passed = 0;
+
+    if (cd_provider_unavailable())
+        checks[check_count++] = "cd_provider_unavailable";
+    else
+        passed = 0;
+
+    if (cd_provider_refusal(UINT32_C(150), 1))
+        checks[check_count++] = "cd_provider_non_mode1";
+    else
+        passed = 0;
+
+    if (cd_toc_served(instance))
+        checks[check_count++] = "cd_toc_served";
+    else
+        passed = 0;
+
+    if (cd_auth_no_ring(instance, &fake))
+        checks[check_count++] = "cd_auth_no_ring";
     else
         passed = 0;
 

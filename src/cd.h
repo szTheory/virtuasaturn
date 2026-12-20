@@ -53,6 +53,16 @@
 #define VS_CD_INFO_PORT_BASE UINT32_C(0x05898000)
 #define VS_CD_INFO_PORT_ALIAS UINT32_C(0x25898000)
 
+/* Sector geometry: a MODE1/2352 raw sector is 2352 bytes, of which the 2048
+ * user bytes start at raw offset 16 (12-byte sync + 3-byte address + 1-byte
+ * mode). The TOC is 102 four-byte entries; the bounded track table holds at
+ * most 99 tracks (entries 99-101 are metadata and lead-out). */
+#define VS_CD_SECTOR_BYTES 2352U
+#define VS_CD_USER_BYTES 2048U
+#define VS_CD_USER_OFFSET 16U
+#define VS_CD_TOC_BYTES 408U
+#define VS_CD_MAX_TRACKS 99U
+
 #define VS_CD_HIRQ UINT32_C(0x08)
 #define VS_CD_HIRQMASK UINT32_C(0x0c)
 #define VS_CD_CR1 UINT32_C(0x18)
@@ -108,10 +118,33 @@ typedef enum {
     VS_CD_REFUSAL_UNMODELLED
 } vs_cd_refusal;
 
+/* A host-supplied sector reader. The probe owns the descriptor and reads the
+ * verified bin; the core only calls this callback, so no file access enters
+ * the deterministic machine. A reader returns OK with one 2352-byte raw sector
+ * in `out`, or a typed status that becomes a refusal. */
+typedef enum {
+    VS_CD_SECTOR_OK = 0,
+    VS_CD_SECTOR_UNAVAILABLE,
+    VS_CD_SECTOR_OUT_OF_RANGE,
+    VS_CD_SECTOR_AUDIO
+} vs_cd_sector_status;
+
+typedef vs_cd_sector_status (*vs_cd_sector_reader)(
+    void *context, uint32_t fad, uint8_t out[VS_CD_SECTOR_BYTES]);
+
+typedef struct {
+    vs_cd_sector_reader read;
+    void *context;
+} vs_cd_sector_source;
+
 /* Register and handshake state. `pending` is nonzero between an accepted CR4
  * write and the completion tick; `due` is that tick. `command` holds the
  * latched opcode. `last_command`/`last_refusal` are log fields so a later
- * discovery record can name a command or refusal. */
+ * discovery record can name a command or refusal.
+ *
+ * The provider fields hold the installed source and TOC (preserved across
+ * vs_cd_reset), the staged transfer (data_fad/data_remaining), the one-sector
+ * user-data FIFO, the TOC word cursor and the source-call accounting. */
 typedef struct {
     uint16_t hirq;
     uint16_t hirqmask;
@@ -124,6 +157,16 @@ typedef struct {
     uint8_t last_refusal;
     uint64_t due;
     uint32_t fad;
+    vs_cd_sector_source source;
+    uint8_t toc[VS_CD_TOC_BYTES];
+    size_t toc_size;
+    size_t toc_offset;
+    uint32_t data_fad;
+    uint32_t data_remaining;
+    uint8_t fifo[VS_CD_USER_BYTES];
+    size_t fifo_offset;
+    size_t fifo_length;
+    uint32_t source_calls;
 } vs_cd;
 
 /* Covers the control window and both aliases, the data port and both aliases,
@@ -137,7 +180,11 @@ void vs_cd_reset(vs_cd *s);
 /* 16-bit-only access to HIRQ, HIRQMASK and CR1-CR4. A wrong width, a write to
  * a read-only port, an unmodelled offset or a data/info read with no staged
  * data is a typed refusal that commits nothing; a refused read leaves *value
- * unchanged. */
+ * unchanged. The data port (0x05818000 or the DTR at 0x05890000, and their
+ * aliases) serves one longword of MODE1 user data per read; the info port
+ * (0x05898000 and its alias) serves one TOC word per 16-bit read. A byte,
+ * longword or odd-address info-port access and a 16-bit data-port access are
+ * typed refusals. */
 vs_guest_fault_kind vs_cd_read(vs_cd *s, uint32_t address, size_t size,
                                uint32_t *value, uint32_t *fault_address);
 vs_guest_fault_kind vs_cd_write(vs_cd *s, uint32_t address, size_t size,

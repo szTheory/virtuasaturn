@@ -75,11 +75,13 @@ static const cd_command *cd_command_find(uint8_t code)
     return NULL;
 }
 
-/* The TOC and sector-transfer commands need a host-supplied source, which this
- * plan does not yet install: they are recognized but refused with NO_SOURCE. */
-static int cd_needs_source(uint8_t response)
+/* The TOC command needs an installed TOC and the sector command needs an
+ * installed sector source; without them the command is a NO_SOURCE refusal. */
+static int cd_needs_source(const vs_cd *s, uint8_t response)
 {
-    return response == CD_RESPONSE_TOC || response == CD_RESPONSE_GET_DELETE;
+    if (response == CD_RESPONSE_TOC) return s->toc_size == 0U;
+    if (response == CD_RESPONSE_GET_DELETE) return s->source.read == NULL;
+    return 0;
 }
 
 /* Resolves either control alias to the register-block offset. */
@@ -142,8 +144,14 @@ static void cd_apply(vs_cd *s, const cd_command *command)
         cd_standard_report(s);
         break;
     case CD_RESPONSE_END_TRANSFER: {
-        /* No transfer ran, so the count is 0: CR1 = status << 8, CR2 = 0. */
+        /* A transfer has no bytes left: report count 0 and end the staged
+         * transfer. The completion also pins the model FAD, matching the
+         * command's end-of-transfer state. */
         const uint32_t count = UINT32_C(0);
+        s->data_fad = s->fad;
+        s->data_remaining = (uint32_t)s->cr[3];
+        s->fifo_offset = 0U;
+        s->fifo_length = 0U;
         s->cr[0] = (uint16_t)(((uint16_t)s->status << 8U) |
                               (uint16_t)((count >> 16U) & UINT32_C(0xffff)));
         s->cr[1] = (uint16_t)(count & UINT32_C(0xffff));
@@ -152,6 +160,9 @@ static void cd_apply(vs_cd *s, const cd_command *command)
         break;
     }
     case CD_RESPONSE_PLAY:
+        /* The start FAD is the CR1 high byte (the low byte holds the command)
+         * and CR2. */
+        s->fad = ((uint32_t)(s->cr[0] >> 8U) << 16U) | (uint32_t)s->cr[1];
         s->status = VS_CD_STATUS_PLAY;
         cd_standard_report(s);
         break;
@@ -188,8 +199,21 @@ static void cd_apply(vs_cd *s, const cd_command *command)
         s->cr[3] = UINT16_C(0x0000);
         break;
     case CD_RESPONSE_TOC:
+        /* 204 words follow through the info port. */
+        s->cr[0] = (uint16_t)((uint16_t)s->status << 8U);
+        s->cr[1] = UINT16_C(0x00cc);
+        s->cr[2] = UINT16_C(0x0000);
+        s->cr[3] = UINT16_C(0x0000);
+        s->toc_offset = 0U;
+        break;
     case CD_RESPONSE_GET_DELETE:
-        /* Reached only through the NO_SOURCE refusal; keep a no-op. */
+        /* Stage the transfer from the model FAD and the CR4 sector count; the
+         * standard report overwrites CR4, so capture the count first. */
+        s->data_fad = s->fad;
+        s->data_remaining = (uint32_t)s->cr[3];
+        s->fifo_offset = 0U;
+        s->fifo_length = 0U;
+        cd_standard_report(s);
         break;
     }
 }
@@ -207,18 +231,62 @@ int vs_cd_in_window(uint32_t address)
 void vs_cd_reset(vs_cd *s)
 {
     if (s == NULL) return;
-    (void)memset(s, 0, sizeof(*s));
+    /* The installed source, the TOC and the source-call accounting survive a
+     * reset; only the register, handshake and transfer state is reset. */
     s->hirq = VS_CD_RESET_HIRQ;
     s->hirqmask = UINT16_C(0x0000);
     s->cr[0] = UINT16_C(0x0043); /* 'C' */
     s->cr[1] = UINT16_C(0x4442); /* 'DB' */
     s->cr[2] = UINT16_C(0x4c4f); /* 'LO' */
     s->cr[3] = UINT16_C(0x434b); /* 'CK' */
+    s->command = UINT8_C(0);
+    s->pending = UINT8_C(0);
     s->status = VS_CD_STATUS_PAUSE;
     s->satauth = UINT8_C(0);
-    s->pending = UINT8_C(0);
+    s->last_command = UINT8_C(0);
     s->last_refusal = (uint8_t)VS_CD_REFUSAL_NONE;
+    s->due = UINT64_C(0);
     s->fad = VS_CD_MODEL_FAD;
+    s->toc_offset = 0U;
+    s->data_fad = UINT32_C(0);
+    s->data_remaining = UINT32_C(0);
+    s->fifo_offset = 0U;
+    s->fifo_length = 0U;
+}
+
+/* Serves one longword from the staged sector FIFO. When the FIFO is empty and
+ * a transfer is staged, one raw sector is fetched through the host callback,
+ * its MODE1 user bytes [16,2064) are copied into the FIFO, and the transfer
+ * counters advance. A missing source, a missing/refused sector or a non-MODE1
+ * sector is a typed refusal that commits no FIFO byte and no transfer counter
+ * (the source-call accounting still counts the attempt). */
+static vs_guest_fault_kind cd_read_data(vs_cd *s, uint32_t address,
+                                        uint32_t *value, uint32_t *fault_address)
+{
+    uint8_t raw[VS_CD_SECTOR_BYTES];
+    vs_cd_sector_status status;
+
+    if (s->fifo_offset >= s->fifo_length) {
+        if (s->data_remaining == 0U || s->source.read == NULL)
+            return cd_refuse(address, fault_address);
+        status = s->source.read(s->source.context, s->data_fad, raw);
+        ++s->source_calls;
+        if (status != VS_CD_SECTOR_OK || raw[15] != UINT8_C(1))
+            return cd_refuse(address, fault_address);
+        (void)memcpy(s->fifo, raw + VS_CD_USER_OFFSET, VS_CD_USER_BYTES);
+        s->fifo_offset = 0U;
+        s->fifo_length = VS_CD_USER_BYTES;
+        --s->data_remaining;
+        ++s->data_fad;
+    }
+    /* Big-endian: the guest's big-endian longword store preserves sector
+     * order. 2048 is a multiple of 4, so four bytes are always available. */
+    *value = ((uint32_t)s->fifo[s->fifo_offset] << 24U) |
+             ((uint32_t)s->fifo[s->fifo_offset + 1U] << 16U) |
+             ((uint32_t)s->fifo[s->fifo_offset + 2U] << 8U) |
+             (uint32_t)s->fifo[s->fifo_offset + 3U];
+    s->fifo_offset += 4U;
+    return VS_GUEST_FAULT_NONE;
 }
 
 vs_guest_fault_kind vs_cd_read(vs_cd *s, uint32_t address, size_t size,
@@ -226,35 +294,58 @@ vs_guest_fault_kind vs_cd_read(vs_cd *s, uint32_t address, size_t size,
 {
     uint32_t offset;
 
-    /* The control registers are the only readable registers modelled here;
-     * the data and info ports have no staged data, so a read is a typed
-     * refusal rather than a silent zero. */
-    if (s == NULL || value == NULL || size != 2U || !cd_control_offset(address, &offset))
-        return cd_refuse(address, fault_address);
+    if (s == NULL || value == NULL) return cd_refuse(address, fault_address);
 
-    switch (offset) {
-    case VS_CD_HIRQ:
-        *value = (uint32_t)s->hirq;
-        return VS_GUEST_FAULT_NONE;
-    case VS_CD_HIRQMASK:
-        *value = (uint32_t)s->hirqmask;
-        return VS_GUEST_FAULT_NONE;
-    case VS_CD_CR1:
-        *value = (uint32_t)s->cr[0];
-        return VS_GUEST_FAULT_NONE;
-    case VS_CD_CR2:
-        *value = (uint32_t)s->cr[1];
-        return VS_GUEST_FAULT_NONE;
-    case VS_CD_CR3:
-        *value = (uint32_t)s->cr[2];
-        return VS_GUEST_FAULT_NONE;
-    case VS_CD_CR4:
-        *value = (uint32_t)s->cr[3];
-        return VS_GUEST_FAULT_NONE;
-    default:
-        break;
+    if (cd_control_offset(address, &offset)) {
+        if (offset == UINT32_C(0)) {
+            /* DTR at the control-window base: a longword FIFO read; a 16-bit
+             * access is a typed refusal. */
+            if (size != 4U) return cd_refuse(address, fault_address);
+            return cd_read_data(s, address, value, fault_address);
+        }
+        if (size != 2U) return cd_refuse(address, fault_address);
+        switch (offset) {
+        case VS_CD_HIRQ:
+            *value = (uint32_t)s->hirq;
+            return VS_GUEST_FAULT_NONE;
+        case VS_CD_HIRQMASK:
+            *value = (uint32_t)s->hirqmask;
+            return VS_GUEST_FAULT_NONE;
+        case VS_CD_CR1:
+            *value = (uint32_t)s->cr[0];
+            return VS_GUEST_FAULT_NONE;
+        case VS_CD_CR2:
+            *value = (uint32_t)s->cr[1];
+            return VS_GUEST_FAULT_NONE;
+        case VS_CD_CR3:
+            *value = (uint32_t)s->cr[2];
+            return VS_GUEST_FAULT_NONE;
+        case VS_CD_CR4:
+            *value = (uint32_t)s->cr[3];
+            return VS_GUEST_FAULT_NONE;
+        default:
+            break;
+        }
+        /* The unmodelled gaps and MPEGRGB (+0x28) refuse. */
+        return cd_refuse(address, fault_address);
     }
-    /* DTR (+0x00), the unmodelled gaps and MPEGRGB (+0x28) refuse. */
+
+    if (address == VS_CD_DATA_PORT_BASE || address == VS_CD_DATA_PORT_ALIAS) {
+        if (size != 4U) return cd_refuse(address, fault_address);
+        return cd_read_data(s, address, value, fault_address);
+    }
+
+    if (address == VS_CD_INFO_PORT_BASE || address == VS_CD_INFO_PORT_ALIAS) {
+        /* A TOC word is a 16-bit read at the even base only; a byte,
+         * longword or odd-address access refuses and does not advance. */
+        if (size != 2U || s->toc_size == 0U || s->toc_offset + 2U > s->toc_size)
+            return cd_refuse(address, fault_address);
+        *value = ((uint32_t)s->toc[s->toc_offset] << 8U) |
+                 (uint32_t)s->toc[s->toc_offset + 1U];
+        s->toc_offset += 2U;
+        return VS_GUEST_FAULT_NONE;
+    }
+
     return cd_refuse(address, fault_address);
 }
 
@@ -341,9 +432,9 @@ int vs_cd_tick(vs_cd *s, uint64_t tick)
         return 1;
     }
 
-    /* The TOC and sector-transfer commands have no source in this plan: a
-     * typed refusal that restores CMOK and leaves CR1-CR4 unchanged. */
-    if (cd_needs_source(command->response)) {
+    /* The TOC and sector-transfer commands need the installed TOC or source:
+     * a typed refusal that restores CMOK and leaves CR1-CR4 unchanged. */
+    if (cd_needs_source(s, command->response)) {
         s->hirq = (uint16_t)(s->hirq | VS_CD_HIRQ_CMOK);
         s->last_refusal = (uint8_t)VS_CD_REFUSAL_NO_SOURCE;
         s->pending = UINT8_C(0);

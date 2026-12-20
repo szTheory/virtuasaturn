@@ -17,6 +17,7 @@
  */
 
 #include "virtuasaturn/core.h"
+#include "cd.h"
 #include "onchip.h"
 
 #include <stddef.h>
@@ -64,6 +65,14 @@ vs_status vs_retail_create(vs_instance **out_instance);
 /* Copies an exact 512 KiB BIOS. A size over capacity is VS_LIMIT_EXCEEDED and
  * any other size is VS_INVALID_ARGUMENT; refusal leaves the instance unchanged. */
 vs_status vs_retail_load_bios(vs_instance *instance, const uint8_t *bytes, size_t size);
+
+/* Installs the host-supplied sector reader and the 408-byte TOC on the retail
+ * CD block. The probe owns the file descriptor; the core only calls the
+ * callback. Non-retail is VS_UNSUPPORTED; a null reader/TOC or a TOC size other
+ * than VS_CD_TOC_BYTES is VS_INVALID_ARGUMENT. A refusal changes nothing. */
+vs_status vs_retail_set_sector_source(vs_instance *instance,
+                                      vs_cd_sector_reader read, void *context);
+vs_status vs_retail_set_toc(vs_instance *instance, const uint8_t *toc, size_t size);
 
 /* Resets the machine, then reads PC from the big-endian word at 0x00000000 and
  * SP from 0x00000004, with SR I=15 and VBR 0. */
