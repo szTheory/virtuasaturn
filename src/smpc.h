@@ -127,6 +127,11 @@ typedef struct {
  * access class. */
 int vs_smpc_in_window(uint32_t address);
 
+/* Resolves either alias to the register-block offset. Returns 1 and stores the
+ * offset for an address inside either window, or 0 outside both. The single
+ * definition shared by the model and the core admission branches. */
+int vs_smpc_offset(uint32_t address, uint32_t *out_offset);
+
 /* Zeroes every documented register and clears busy, due and the model flags. */
 void vs_smpc_reset(vs_smpc *s);
 

@@ -2928,12 +2928,12 @@ static int write_guest_data_ex(vs_instance *instance, uint32_t address, size_t s
          * and IREG snapshot before the model, so a refused or unknown command
          * is named; a full command log refuses a new tuple with no state
          * change. */
-        const uint32_t offset = address >= VS_SMPC_REG_BASE ?
-            address - VS_SMPC_REG_BASE : address - VS_SMPC_ALIAS_BASE;
+        uint32_t offset = 0U;
         uint32_t fault_address;
         int recorded = 1;
         vs_guest_fault_kind kind;
 
+        (void)vs_smpc_offset(address, &offset);
         if (instance->onchip.discovery)
             recorded = vs_onchip_discovery_record_smpc(
                 &instance->onchip, address, size, 1, instance->cpus[0].pc,
@@ -3227,13 +3227,13 @@ int vs_core_read(vs_instance *instance, uint32_t address, size_t width, uint32_t
          * in-window access, then let the model answer or refuse. A modelled
          * refusal stands; only an unmodelled offset is stubbed (read 0) while
          * the list has room. */
-        const uint32_t offset = address >= VS_SMPC_REG_BASE ?
-            address - VS_SMPC_REG_BASE : address - VS_SMPC_ALIAS_BASE;
+        uint32_t offset = 0U;
         uint32_t value;
         uint32_t fault_address;
         int recorded = 1;
         vs_guest_fault_kind kind;
 
+        (void)vs_smpc_offset(address, &offset);
         if (instance->onchip.discovery)
             recorded = vs_onchip_discovery_record_smpc(
                 &instance->onchip, address, width, 0, instance->cpus[0].pc,

@@ -59,8 +59,11 @@ static const smpc_command *smpc_command_find(uint8_t code)
     return NULL;
 }
 
-/* Resolves either alias to the register-block offset. */
-static int smpc_offset(uint32_t address, uint32_t *out_offset)
+/* Resolves either alias to the register-block offset. Returns 1 and stores the
+ * offset for an address inside either window, or 0 outside both. Shared by the
+ * model and the core admission branches so a window or alias change has one
+ * definition. */
+int vs_smpc_offset(uint32_t address, uint32_t *out_offset)
 {
     if (address >= VS_SMPC_REG_BASE && address < VS_SMPC_REG_BASE + VS_SMPC_REG_BYTES) {
         *out_offset = address - VS_SMPC_REG_BASE;
@@ -155,7 +158,7 @@ int vs_smpc_in_window(uint32_t address)
 {
     uint32_t offset;
 
-    return smpc_offset(address, &offset);
+    return vs_smpc_offset(address, &offset);
 }
 
 void vs_smpc_reset(vs_smpc *s)
@@ -170,7 +173,7 @@ vs_guest_fault_kind vs_smpc_read(const vs_smpc *s, uint32_t address, size_t size
     uint32_t offset;
     uint32_t index;
 
-    if (s == NULL || value == NULL || size != 1U || !smpc_offset(address, &offset))
+    if (s == NULL || value == NULL || size != 1U || !vs_smpc_offset(address, &offset))
         return smpc_refuse(address, fault_address);
 
     switch (offset) {
@@ -205,7 +208,7 @@ vs_guest_fault_kind vs_smpc_write(vs_smpc *s, uint32_t address, size_t size,
     uint32_t index;
     const uint8_t byte = (uint8_t)value;
 
-    if (s == NULL || size != 1U || !smpc_offset(address, &offset))
+    if (s == NULL || size != 1U || !vs_smpc_offset(address, &offset))
         return smpc_refuse(address, fault_address);
 
     switch (offset) {
