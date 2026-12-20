@@ -994,6 +994,11 @@ def control_probe_self_tests(probe_path):
                            "discovery_cd_completion_refusal",
                            "discovery_cd_access_cap_256",
                            "discovery_cd_command_cap_no_latch"),
+        # The phase-74 IPRA/VCRWDT byte lanes and the longword refusal are
+        # probe-only cases; running them here keeps them enforced without
+        # registering a CTest (len(HEADLESS) is binding).
+        "--on-chip-self-test": ("ipra_byte_roundtrip", "ipra_long_refused",
+                                "vcrwdt_byte_roundtrip"),
     }
     for option, names in expected_cases.items():
         result = collect([str(probe_path), option], deadline=DEFAULT_TIMEOUT)
