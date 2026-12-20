@@ -699,8 +699,13 @@ def run_reference(arguments):
         temp_path = Path(temp)
         system_dir = temp_path / "system"
         system_dir.mkdir()
-        save_dir = temp_path / "save"
-        save_dir.mkdir()
+        # Each fresh child gets its own save directory: a core that persists
+        # backup RAM on unload must not hand run 2 the state run 1 wrote.
+        save_dirs = []
+        for index in range(2):
+            save_dir = temp_path / ("save-%d" % index)
+            save_dir.mkdir()
+            save_dirs.append(save_dir)
         bios_path, _bin_path, _tracks = gate(descriptor, system_dir)
         expected = system_dir / BIOS_FILENAME
         if bios_path.name != BIOS_FILENAME:
@@ -715,7 +720,7 @@ def run_reference(arguments):
                 "--core-sha256", core_sha256,
                 "--cue", str(cue_path),
                 "--system", str(system_dir),
-                "--save", str(save_dir),
+                "--save", str(save_dirs[index]),
                 "--frames", str(arguments.frames),
                 "--output", str(output),
             ]
