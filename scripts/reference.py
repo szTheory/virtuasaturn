@@ -513,6 +513,8 @@ STOP_REGISTERS = {
     0xFFFFFEE5: "vcrwdt",
     0xFFFFFE60: "iprb",
     0xFFFFFE61: "iprb",
+    0xFFFFFE62: "vcra",
+    0xFFFFFE63: "vcra",
 }
 # Documented reset values from src/onchip.c:181-188 (IPRA/IPRB/VCRWDT 0x0000,
 # ICR 0x8000). ICR's 0x8000 is the NMIL strap, fixed high by model policy, not
@@ -522,12 +524,14 @@ STOP_REGISTERS = {
 # otherwise (WR-03), and a serialized ICR that keeps NMIL high must not look
 # like a write (WR-01).
 REGISTER_RESET_VALUES = {"ipra": 0x0000, "iprb": 0x0000,
-                         "vcrwdt": 0x0000, "icr": 0x8000}
+                         "vcrwdt": 0x0000, "icr": 0x8000,
+                         "vcra": 0x0000}
 # Writable-bit masks from the src/onchip.c write handlers: IPRA 0xFFF0,
-# IPRB 0xFF00, VCRWDT 0x7F7F, ICR NMIE|VECMD 0x0101. Comparing only these bits
-# ignores read-only strap and reserved bits.
+# IPRB 0xFF00, VCRWDT/VCRA 0x7F7F, ICR NMIE|VECMD 0x0101. Comparing only these
+# bits ignores read-only strap and reserved bits.
 REGISTER_WRITABLE_MASKS = {"ipra": 0xFFF0, "iprb": 0xFF00,
-                           "vcrwdt": 0x7F7F, "icr": 0x0101}
+                           "vcrwdt": 0x7F7F, "icr": 0x0101,
+                           "vcra": 0x7F7F}
 
 
 def _abi():
@@ -1685,7 +1689,7 @@ def _boundary_stop_records(stop_frame, reference_iprb):
             "slave_pc": 0x000002B6, "slave_sp": 0x06002000,
             "slave_sr": 0x0F0, "slave_vbr": 0,
             "ipra": 0, "iprb": reference_iprb[index - 1],
-            "vcrwdt": 0, "icr": 0,
+            "vcrwdt": 0, "icr": 0, "vcra": 0,
             "workram_low_sha256": digest, "workram_high_sha256": digest,
             "sound_ram_sha256": digest,
             "frame_hash": "a" * 64 if index < stop_frame else "b" * 64,
@@ -1837,6 +1841,28 @@ def control_register_midframe_stop():
             "self_test_register_midframe_observable")
     require(result["verdict"] == "wrongly_implemented",
             "self_test_register_midframe_verdict")
+
+
+def control_register_vcra():
+    # WR-05: VCRA (0xFFFFFE62/0xFFFFFE63) is the next measured blocker. A VCRA
+    # stop must name its register instead of falling through to unclassified.
+    for address in (0xFFFFFE62, 0xFFFFFE63):
+        probe_record, reference = _boundary_stop_records(2, [0, 0])
+        probe_record["first_fault"]["address"] = address
+        result = compare_records(probe_record, reference)
+        require(result["observable"] == "stop_register:vcra",
+                "self_test_register_vcra_reset")
+        require(result["verdict"] == "wrongly_implemented",
+                "self_test_register_vcra_reset_verdict")
+    # A reference VCRA write within the reached ticks flips the verdict.
+    probe_record, reference = _boundary_stop_records(2, [0, 0])
+    probe_record["first_fault"]["address"] = 0xFFFFFE62
+    reference["samples"][-1]["vcra"] = 0x0F0F
+    result = compare_records(probe_record, reference)
+    require(result["observable"] == "register:vcra",
+            "self_test_register_vcra_written")
+    require(result["verdict"] == "not_implemented",
+            "self_test_register_vcra_written_verdict")
 
 
 def control_compare_stop_frame_alignment():
@@ -2313,6 +2339,7 @@ def self_test():
         control_register_reset_unknown,
         control_register_writable_mask,
         control_register_midframe_stop,
+        control_register_vcra,
         control_replay_no_mismatch,
         control_replay_anchor_mismatch,
         control_replay_first_mismatch,
