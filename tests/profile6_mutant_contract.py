@@ -36,6 +36,7 @@ COPY_SOURCES = (
     "src/onchip.c",
     "src/vdp2.c",
     "src/scu.c",
+    "src/smpc.c",
     "src/sh2.c",
     "src/sh2_decode.c",
     "src/scsp.c",
@@ -44,6 +45,7 @@ COPY_HEADERS = (
     "src/onchip.h",
     "src/vdp2.h",
     "src/scu.h",
+    "src/smpc.h",
     "src/sh2.h",
     "src/sh2_decode.h",
     "src/scsp.h",
@@ -242,8 +244,11 @@ def make_copy_tree(scratch: Path) -> None:
 
 def compile_contract(compiler: Path, flags: list[str], scratch: Path,
                      executable: Path, label: str) -> None:
+    # The contract textual-includes core.c, which now calls the SMPC seam, so
+    # the copied engine is a second translation unit beside the contract.
     command = [str(compiler), *flags, "-I", str(scratch / "include"),
-               str(scratch / CONTRACT), "-o", str(executable)]
+               str(scratch / CONTRACT), str(scratch / "src" / "smpc.c"),
+               "-o", str(executable)]
     status, _, _ = run(command, timeout=COMPILE_TIMEOUT)
     if status != 0:
         raise ContractFailure(label + ":compile_failed")
