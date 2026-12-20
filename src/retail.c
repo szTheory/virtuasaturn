@@ -111,6 +111,7 @@ typedef struct {
     int cd_boot_valid;
     uint32_t cd_boot_load_pc;
     uint32_t cd_boot_entry_pc;
+    vs_retail_cpu_reset_states cpu_states;
 } probe_record;
 
 static int read_bounded_regular_image(const char *path,
@@ -2724,6 +2725,13 @@ static int append_cd_command_entries(char *buffer, size_t capacity, size_t *leng
 }
 
 
+/* The cpus object carries only the two typed state names, never a numeric
+ * code, so the discovery record stays self-describing. */
+static const char *cpu_reset_state_name(vs_retail_cpu_reset_state state)
+{
+    return state == VS_RETAIL_CPU_RUNNING ? "running" : "held";
+}
+
 static int emit_record(const char *path, const probe_record *record)
 {
     char *buffer = malloc(PROBE_RECORD_CAPACITY);
@@ -2865,7 +2873,12 @@ static int emit_record(const char *path, const probe_record *record)
                            "\"load_pc\":%" PRIu32 ",\"entry_pc\":%" PRIu32 "}",
                            record->cd_boot_fad,
                            record->cd_boot_valid != 0 ? "true" : "false",
-                           record->cd_boot_load_pc, record->cd_boot_entry_pc);
+                           record->cd_boot_load_pc, record->cd_boot_entry_pc) &&
+             append_format(buffer, PROBE_RECORD_CAPACITY, &length,
+                           ",\"cpus\":{\"master\":\"%s\",\"slave\":\"%s\",\"m68k\":\"%s\"}",
+                           cpu_reset_state_name(record->cpu_states.master),
+                           cpu_reset_state_name(record->cpu_states.slave),
+                           cpu_reset_state_name(record->cpu_states.m68k));
     }
     if (ok) ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "}\n");
     if (!ok) {
@@ -3098,6 +3111,11 @@ static int run_probe(const char *bios_path, const char *digest, uint64_t max_fra
             goto done;
         }
         measure_cd_boot(instance, state.pc, record);
+        if (vs_retail_cpu_reset_states_get(instance, &record->cpu_states) != VS_OK) {
+            (void)fprintf(stderr,
+                          "virtuasaturn-probe: could not read CPU reset states\n");
+            goto done;
+        }
     }
 
     if (vs_instance_fault_history_get(instance, &history) != VS_OK) {

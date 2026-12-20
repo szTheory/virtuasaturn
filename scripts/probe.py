@@ -897,7 +897,7 @@ def control_discovery(probe_path):
     require(entry.get("width") == 4, "self_test_discovery_width")
     require(entry.get("write") is False, "self_test_discovery_write")
     # The on-chip fixture touches no SCU, VDP2, SMPC or CD window, so every
-    # appended array is empty and the eight discovery keys stay in append order.
+    # appended array is empty and the nine discovery keys stay in append order.
     require(record.get("scu") == [], "self_test_discovery_scu")
     require(record.get("vdp2") == [], "self_test_discovery_vdp2")
     require(record.get("smpc") == [], "self_test_discovery_smpc")
@@ -912,9 +912,14 @@ def control_discovery(probe_path):
         "load_pc": 0,
         "entry_pc": stall.get("last_pc"),
     }, "self_test_discovery_cd_boot")
-    require(list(record)[-8:] ==
+    # The typed reset states are derived from the SMPC flags: the fixture issues
+    # no SNDON/SSHON, so only the master is running.
+    require(record.get("cpus") == {"master": "running", "slave": "held",
+                                   "m68k": "held"},
+            "self_test_discovery_cpus")
+    require(list(record)[-9:] ==
             ["on_chip", "scu", "vdp2", "smpc", "smpc_commands",
-             "cd", "cd_commands", "cd_boot"],
+             "cd", "cd_commands", "cd_boot", "cpus"],
             "self_test_discovery_order")
     require(list(normal) == [
         "schema_version", "profile", "descriptor_sha256", "reset_pc", "reset_sp",
@@ -925,7 +930,7 @@ def control_discovery(probe_path):
             "scu" not in normal and "vdp2" not in normal and
             "smpc" not in normal and "smpc_commands" not in normal and
             "cd" not in normal and "cd_commands" not in normal and
-            "cd_boot" not in normal,
+            "cd_boot" not in normal and "cpus" not in normal,
             "self_test_normal_keys")
 
 

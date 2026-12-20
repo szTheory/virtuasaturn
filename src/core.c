@@ -1868,6 +1868,28 @@ vs_status vs_retail_cpu_state_get(const vs_instance *instance, vs_cpu_state *out
     return VS_OK;
 }
 
+vs_status vs_retail_cpu_reset_states_get(const vs_instance *instance,
+                                         vs_retail_cpu_reset_states *out_states)
+{
+    vs_retail_cpu_reset_states states;
+
+    if (instance == NULL || out_states == NULL) return VS_INVALID_ARGUMENT;
+    if (!is_retail_profile(instance->profile_id)) return VS_UNSUPPORTED;
+
+    /* The master SH-2 is always running after reset. The slave SH-2 and the
+     * 68000 follow the documented SMPC model flags, so no second stored state
+     * can drift from the command engine. A 68000 "running" value models the
+     * release only: no instruction, vector fetch or execution path exists. */
+    states.master = VS_RETAIL_CPU_RUNNING;
+    states.slave = instance->smpc.slave_on != 0U ? VS_RETAIL_CPU_RUNNING
+                                                 : VS_RETAIL_CPU_HELD;
+    states.m68k = instance->smpc.sndres != 0U ? VS_RETAIL_CPU_RUNNING
+                                              : VS_RETAIL_CPU_HELD;
+
+    *out_states = states;
+    return VS_OK;
+}
+
 void vs_retail_discovery_enable(vs_instance *instance)
 {
     if (instance == NULL) return;

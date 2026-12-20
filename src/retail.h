@@ -86,6 +86,29 @@ vs_status vs_retail_reset(vs_instance *instance);
  * getter is gated on is_sh2_profile, so retail needs this internal view. */
 vs_status vs_retail_cpu_state_get(const vs_instance *instance, vs_cpu_state *out_state);
 
+/* Typed reset state of each CPU in the retail machine. This is a view derived
+ * from the existing SMPC model flags (`slave_on`, `sndres`), not a second
+ * stored model: the master SH-2 is always running, the slave SH-2 follows
+ * SSHON/SSHOFF and the 68000 follows SNDON/SNDOFF without executing. */
+typedef enum {
+    VS_RETAIL_CPU_HELD = 0,
+    VS_RETAIL_CPU_RUNNING = 1
+} vs_retail_cpu_reset_state;
+
+typedef struct {
+    vs_retail_cpu_reset_state master;
+    vs_retail_cpu_reset_state slave;
+    vs_retail_cpu_reset_state m68k;
+} vs_retail_cpu_reset_states;
+
+/* Copies the typed reset state of the three CPUs for a retail instance. The
+ * state is derived at call time from instance->smpc.slave_on and
+ * instance->smpc.sndres; it is not a second stored model. A null argument is
+ * VS_INVALID_ARGUMENT and a non-retail profile is VS_UNSUPPORTED; a refusal
+ * leaves *out_states unchanged (no partial write). */
+vs_status vs_retail_cpu_reset_states_get(const vs_instance *instance,
+                                         vs_retail_cpu_reset_states *out_states);
+
 /* Reads retail bytes into caller storage. An out-of-map span is
  * VS_INVALID_ARGUMENT and writes no bytes; refusal preserves caller storage. */
 vs_status vs_retail_read_memory(const vs_instance *instance, uint32_t address,
