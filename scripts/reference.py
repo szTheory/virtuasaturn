@@ -1106,10 +1106,15 @@ def compare_records(probe_record, reference_capture):
             differs = not frame_hash_equal
         else:
             # The stop frame has no project frame hash; its decomposed fields
-            # are the evidence. Candidate fields (SP/SR) never decide.
+            # are the evidence. Candidate fields (SP/SR) never decide, and the
+            # command bytes are compared as a change delta by
+            # _compare_verdict/_missing_command, never as absolute values: a
+            # project RESDISA completed before frame 1 is not a mismatch
+            # against a reference last-command of 0.
             frame_hash_equal = None
             differs = any(not project_row[name] == reference_row[name]
-                          for name in PRIMARY_OBSERVABLES)
+                          for name in PRIMARY_OBSERVABLES
+                          if name not in COMMAND_OBSERVABLES)
         observed = _observables(project_row, reference_row, frame_hash_equal)
         table.append({"frame": index,
                       "project": project_row,
@@ -1856,6 +1861,25 @@ def control_compare_stop_frame_alignment():
             "self_test_stop_grid_boundary_observable")
 
 
+def control_compare_stop_command_delta():
+    # WR-04: the stop frame's command bytes are a change delta, not an absolute
+    # value. A project RESDISA (26) that completed before frame 1 is not a
+    # mismatch against a reference last-command of 0 when PC and memory match.
+    probe_record, reference = _stop_frame_records(TICKS_PER_FRAME, 1, 2)
+    probe_record["frames"][-1]["smpc_last_command"] = 26
+    result = compare_records(probe_record, reference)
+    require(result["first_divergent_frame"] is None,
+            "self_test_compare_stop_command_frame")
+    require(result["verdict"] == "no_divergence",
+            "self_test_compare_stop_command_verdict")
+    # A non-command field divergence at the stop frame still decides.
+    probe_record, reference = _stop_frame_records(TICKS_PER_FRAME, 1, 2)
+    reference["samples"][-1]["master_pc"] = 0x000002B2
+    result = compare_records(probe_record, reference)
+    require(result["observable"] == "pc",
+            "self_test_compare_stop_command_pc")
+
+
 def control_compare_grid_selection():
     # The Phase 73 stop tick 2,101,367 is frame 7; the probe grid selects
     # frames 1..7 and the matching reference samples produce no divergence.
@@ -2283,6 +2307,7 @@ def self_test():
         control_verdict_wrongly_implemented,
         control_compare_grid_selection,
         control_compare_stop_frame_alignment,
+        control_compare_stop_command_delta,
         control_register_rule_scope,
         control_register_reset_frame_one,
         control_register_reset_unknown,
