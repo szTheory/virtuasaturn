@@ -2680,6 +2680,39 @@ def control_cross_disc_schema():
     _PROBE.expect_refusal("cross_disc_schema", lint_cross_record, mutated)
 
 
+def control_cross_disc_determinism():
+    # Per-input two-run identity is enforced by probe.py --run before a record
+    # exists, so this control records the contract rather than re-running the
+    # probe: two identical inputs compare equal, and a differing pre-anchor
+    # frame is a real divergence.
+    record_a, _ = _replay_records([{}, {}, {}], [])
+    record_b, _ = _replay_records([{}, {}, {}], [])
+    equal = compare_cross(record_a, record_b, _cross_control_descriptors(),
+                          claim="prefix_equality")
+    require(equal["determinism"] == {"inputs": 2, "per_input_runs": 2},
+            "self_test_cross_determinism")
+    require(equal["common_prefix"]["equal"] is True,
+            "self_test_cross_determinism_equal")
+    require(equal["first_divergence"] is None,
+            "self_test_cross_determinism_divergence")
+    require(equal["claim"] == "prefix_equality",
+            "self_test_cross_determinism_claim")
+    # Non-WorkRAM first samples move both anchors to index 2, so the differing
+    # index-1 PC is inside the compared prefix.
+    record_a, _ = _replay_records([{"pc": 0x00001000},
+                                   {"pc": 0x06001000}], [])
+    record_b, _ = _replay_records([{"pc": 0x00002000},
+                                   {"pc": 0x06001000}], [])
+    diverged = compare_cross(record_a, record_b, _cross_control_descriptors(),
+                             claim="diverged")
+    require(diverged["first_divergence"] is not None,
+            "self_test_cross_determinism_diverged")
+    require(diverged["first_divergence"]["frame"] == 1,
+            "self_test_cross_determinism_frame")
+    require(diverged["claim"] == "diverged",
+            "self_test_cross_determinism_diverged_claim")
+
+
 def _report_fixture_text():
     """Read the synthetic report fixture for the lint self-test."""
     path = ROOT / "tests" / "fixtures" / "reference" / "report-sample.md"
@@ -2848,6 +2881,7 @@ def self_test():
         control_cross_disc_claim,
         control_cross_disc_private,
         control_cross_disc_schema,
+        control_cross_disc_determinism,
         control_compare_shape_refused,
         control_record_index_refused,
         control_lint_report_pass,

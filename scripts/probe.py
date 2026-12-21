@@ -551,11 +551,14 @@ def build_exception_image(opcode):
 
 def write_fixture(root, max_frames=1, bios_sha256=None, bin_sha256=None,
                   index_lba=0, include_max_frames=True, bios_image=None,
-                  shape="driver", include_bin_sha256=True):
+                  shape="driver", include_bin_sha256=True, variant=0):
     """Write the authored synthetic BIOS, a 2352-byte bin, a cue and a descriptor.
 
     `shape` selects the descriptor form: the driver shape (top-level keys) or
     the owner shape (`probe`, `firmware`, `media`, no `schema_version`).
+    `variant` folds into the deterministic disc expression so a second authored
+    descriptor differs in its disc bytes and `bin_sha256`; the default 0 is
+    byte-identical to the original fixture.
     """
     root = Path(root)
     if bios_image is None:
@@ -566,7 +569,8 @@ def write_fixture(root, max_frames=1, bios_sha256=None, bin_sha256=None,
     bios_path = root / "bios.bin"
     bios_path.write_bytes(bios)
 
-    disc = bytes(((index * 37) + 11) % 256 for index in range(SECTOR_BYTES))
+    disc = bytes(((index * 37) + 11 + variant) % 256
+                 for index in range(SECTOR_BYTES))
     bin_path = root / "disc.bin"
     bin_path.write_bytes(disc)
 
@@ -911,6 +915,38 @@ def control_two_run_identical(probe_path):
     require(records[0] == records[1], "two_run_mismatch")
 
 
+def control_fixture_variant(probe_path):
+    # A second authored descriptor differs in its disc bytes and digest, so the
+    # cross-disc fallback compares a real pair, and both variants still run.
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        temp = Path(temp)
+        first = temp / "first"
+        second = temp / "second"
+        first.mkdir()
+        second.mkdir()
+        bios_a, _, cue_a, descriptor_a = write_fixture(first, variant=0)
+        bios_b, _, cue_b, descriptor_b = write_fixture(second, variant=1)
+        require((first / "disc.bin").read_bytes() !=
+                (second / "disc.bin").read_bytes(),
+                "self_test_fixture_variant_bytes")
+        first_descriptor = json.loads(descriptor_a.read_text(encoding="utf-8"))
+        second_descriptor = json.loads(descriptor_b.read_text(encoding="utf-8"))
+        require(first_descriptor["disc"]["bin_sha256"] !=
+                second_descriptor["disc"]["bin_sha256"],
+                "self_test_fixture_variant_digest")
+        for bios_path, cue_path, descriptor_path in (
+                (bios_a, cue_a, descriptor_a),
+                (bios_b, cue_b, descriptor_b)):
+            saved = use_environment(bios_path, cue_path)
+            try:
+                record = run_probe(probe_path, descriptor_path,
+                                   emit_summary=False)
+            finally:
+                restore_environment(saved)
+            require(record["outcome"] == "first_fault",
+                    "self_test_fixture_variant_run")
+
+
 def control_discovery(probe_path):
     # The fixture reads the unmodelled 0xFFFFFFB4 longword, so a discovery run
     # names it and stubs it, while the normal run keeps the exact 13-key record.
@@ -1197,6 +1233,7 @@ def self_test(probe_path):
         control_missing_record,
         control_record_path_refusal,
         lambda: control_two_run_identical(probe_path),
+        lambda: control_fixture_variant(probe_path),
         lambda: control_discovery(probe_path),
         lambda: control_discovery_capacity(probe_path),
         lambda: control_progress_observations(probe_path),
