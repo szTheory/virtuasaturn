@@ -530,16 +530,52 @@ static int onchip_read_modelled(vs_onchip *s, uint32_t address, size_t size,
             *value = (uint32_t)(s->intc_vcra & UINT16_C(0x00FF));
             return 1;
         case VS_ONCHIP_VCRB_OFFSET:
-            if (size != 2U) return 0;
-            *value = (uint32_t)s->intc_vcrb;
+            /* The manual admits 8- or 16-bit access: the word read returns the
+             * whole register, the even byte the high half (VCRB bits 15-8). */
+            if (size == 2U) {
+                *value = (uint32_t)s->intc_vcrb;
+            } else if (size == 1U) {
+                *value = (uint32_t)((s->intc_vcrb >> 8U) & UINT16_C(0x00FF));
+            } else {
+                return 0;
+            }
+            return 1;
+        case VS_ONCHIP_VCRB_OFFSET + 1U:
+            if (size != 1U) return 0;
+            /* Byte read of the odd address: VCRB bits 7-0 (bit 7 reserved, 0). */
+            *value = (uint32_t)(s->intc_vcrb & UINT16_C(0x00FF));
             return 1;
         case VS_ONCHIP_VCRC_OFFSET:
-            if (size != 2U) return 0;
-            *value = (uint32_t)s->intc_vcrc;
+            /* The manual admits 8- or 16-bit access: the word read returns the
+             * whole register, the even byte the high half (VCRC bits 15-8). */
+            if (size == 2U) {
+                *value = (uint32_t)s->intc_vcrc;
+            } else if (size == 1U) {
+                *value = (uint32_t)((s->intc_vcrc >> 8U) & UINT16_C(0x00FF));
+            } else {
+                return 0;
+            }
+            return 1;
+        case VS_ONCHIP_VCRC_OFFSET + 1U:
+            if (size != 1U) return 0;
+            /* Byte read of the odd address: VCRC bits 7-0 (bit 7 reserved, 0). */
+            *value = (uint32_t)(s->intc_vcrc & UINT16_C(0x00FF));
             return 1;
         case VS_ONCHIP_VCRD_OFFSET:
-            if (size != 2U) return 0;
-            *value = (uint32_t)s->intc_vcrd;
+            /* The manual admits 8- or 16-bit access: the word read returns the
+             * whole register, the even byte the high half (VCRD bits 15-8). */
+            if (size == 2U) {
+                *value = (uint32_t)s->intc_vcrd;
+            } else if (size == 1U) {
+                *value = (uint32_t)((s->intc_vcrd >> 8U) & UINT16_C(0x00FF));
+            } else {
+                return 0;
+            }
+            return 1;
+        case VS_ONCHIP_VCRD_OFFSET + 1U:
+            if (size != 1U) return 0;
+            /* Byte read of the odd address: VCRD bits 7-0 (reserved, read 0). */
+            *value = (uint32_t)(s->intc_vcrd & UINT16_C(0x00FF));
             return 1;
         case VS_ONCHIP_DRCR0_OFFSET:
             if (size != 1U) return 0;
@@ -794,16 +830,68 @@ static int onchip_write_modelled(vs_onchip *s, uint32_t address, size_t size,
                                       UINT32_C(0x7F7F));
             return 1;
         case VS_ONCHIP_VCRB_OFFSET:
-            if (size != 2U) return 0;
-            s->intc_vcrb = (uint16_t)(value & UINT32_C(0x7F7F));
+            if (size == 2U) {
+                s->intc_vcrb = (uint16_t)(value & UINT32_C(0x7F7F));
+            } else if (size == 1U) {
+                /* Byte write of the even address stores VCRB bits 15-8; the low
+                 * byte is preserved, then the reserved-bit mask re-applies so
+                 * bits 15 and 7 read 0. */
+                s->intc_vcrb = (uint16_t)(((uint32_t)(s->intc_vcrb & UINT16_C(0x00FF)) |
+                                           ((value & UINT32_C(0xFF)) << 8U)) &
+                                          UINT32_C(0x7F7F));
+            } else {
+                return 0;
+            }
+            return 1;
+        case VS_ONCHIP_VCRB_OFFSET + 1U:
+            if (size != 1U) return 0;
+            /* Byte write of the odd address stores bits 6-0; bit 7 is reserved
+             * and stays 0. */
+            s->intc_vcrb = (uint16_t)(((uint32_t)(s->intc_vcrb & UINT16_C(0xFF00)) |
+                                       (value & UINT32_C(0x7F))) &
+                                      UINT32_C(0x7F7F));
             return 1;
         case VS_ONCHIP_VCRC_OFFSET:
-            if (size != 2U) return 0;
-            s->intc_vcrc = (uint16_t)(value & UINT32_C(0x7F7F));
+            if (size == 2U) {
+                s->intc_vcrc = (uint16_t)(value & UINT32_C(0x7F7F));
+            } else if (size == 1U) {
+                /* Byte write of the even address stores VCRC bits 15-8; the low
+                 * byte is preserved, then the reserved-bit mask re-applies so
+                 * bits 15 and 7 read 0. */
+                s->intc_vcrc = (uint16_t)(((uint32_t)(s->intc_vcrc & UINT16_C(0x00FF)) |
+                                           ((value & UINT32_C(0xFF)) << 8U)) &
+                                          UINT32_C(0x7F7F));
+            } else {
+                return 0;
+            }
+            return 1;
+        case VS_ONCHIP_VCRC_OFFSET + 1U:
+            if (size != 1U) return 0;
+            /* Byte write of the odd address stores bits 6-0; bit 7 is reserved
+             * and stays 0. */
+            s->intc_vcrc = (uint16_t)(((uint32_t)(s->intc_vcrc & UINT16_C(0xFF00)) |
+                                       (value & UINT32_C(0x7F))) &
+                                      UINT32_C(0x7F7F));
             return 1;
         case VS_ONCHIP_VCRD_OFFSET:
-            if (size != 2U) return 0;
-            s->intc_vcrd = (uint16_t)(value & UINT32_C(0x7F7F));
+            if (size == 2U) {
+                s->intc_vcrd = (uint16_t)(value & UINT32_C(0x7F00));
+            } else if (size == 1U) {
+                /* Byte write of the even address stores VCRD bits 14-8; the low
+                 * byte is entirely reserved, then the 0x7F00 mask keeps bit 15
+                 * and bits 7-0 clear. */
+                s->intc_vcrd = (uint16_t)(((uint32_t)(s->intc_vcrd & UINT16_C(0x00FF)) |
+                                           ((value & UINT32_C(0xFF)) << 8U)) &
+                                          UINT32_C(0x7F00));
+            } else {
+                return 0;
+            }
+            return 1;
+        case VS_ONCHIP_VCRD_OFFSET + 1U:
+            if (size != 1U) return 0;
+            /* The odd byte is entirely reserved: the pinned core accepts the
+             * write and stores nothing, so re-apply the 0x7F00 mask. */
+            s->intc_vcrd = (uint16_t)(s->intc_vcrd & UINT16_C(0x7F00));
             return 1;
         case VS_ONCHIP_DRCR0_OFFSET:
             if (size != 1U) return 0;

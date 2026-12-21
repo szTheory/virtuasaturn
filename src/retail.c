@@ -4168,14 +4168,76 @@ static int onchip_self_test(void)
         checks[check_count++] = "vcrb_roundtrip";
     else
         passed = 0;
+    /* VCRB (SH7604 §5.3.5): the same even-high/odd-low lane rule and 0x7F7F
+     * mask as VCRA. vcrb_roundtrip left the register at 0x7F7F, so start from
+     * a known zero. */
+    value = 0;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFE64), 2U, UINT32_C(0x0000)) &&
+        vs_core_write(instance, UINT32_C(0xFFFFFE64), 1U, UINT32_C(0x7F)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE64), 2U, &value) &&
+        value == UINT32_C(0x7F00) &&            /* even byte 0x7F -> bits 15-8 */
+        vs_core_read(instance, UINT32_C(0xFFFFFE64), 1U, &value) &&
+        value == UINT32_C(0x7F) &&              /* high byte alone */
+        vs_core_read(instance, UINT32_C(0xFFFFFE65), 1U, &value) &&
+        value == UINT32_C(0x00) &&              /* low byte reserved, reads 0 */
+        vs_core_write(instance, UINT32_C(0xFFFFFE65), 1U, UINT32_C(0xFF)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE64), 2U, &value) &&
+        value == UINT32_C(0x7F7F) &&            /* odd byte 0xFF -> bits 6-0 */
+        vs_core_read(instance, UINT32_C(0xFFFFFE65), 1U, &value) &&
+        value == UINT32_C(0x7F))                /* bit 7 masked */
+        checks[check_count++] = "vcrb_byte_roundtrip";
+    else
+        passed = 0;
     if (onchip_word_case(instance, UINT32_C(0xFFFFFE66), UINT32_C(0x0000),
                          UINT32_C(0xFFFF), UINT32_C(0x7F7F)))
         checks[check_count++] = "vcrc_roundtrip";
     else
         passed = 0;
+    /* VCRC (SH7604 §5.3.6): the same even-high/odd-low lane rule and 0x7F7F
+     * mask as VCRA. vcrc_roundtrip left the register at 0x7F7F, so start from
+     * a known zero. */
+    value = 0;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFE66), 2U, UINT32_C(0x0000)) &&
+        vs_core_write(instance, UINT32_C(0xFFFFFE66), 1U, UINT32_C(0x7F)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE66), 2U, &value) &&
+        value == UINT32_C(0x7F00) &&            /* even byte 0x7F -> bits 15-8 */
+        vs_core_read(instance, UINT32_C(0xFFFFFE66), 1U, &value) &&
+        value == UINT32_C(0x7F) &&              /* high byte alone */
+        vs_core_read(instance, UINT32_C(0xFFFFFE67), 1U, &value) &&
+        value == UINT32_C(0x00) &&              /* low byte reserved, reads 0 */
+        vs_core_write(instance, UINT32_C(0xFFFFFE67), 1U, UINT32_C(0xFF)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE66), 2U, &value) &&
+        value == UINT32_C(0x7F7F) &&            /* odd byte 0xFF -> bits 6-0 */
+        vs_core_read(instance, UINT32_C(0xFFFFFE67), 1U, &value) &&
+        value == UINT32_C(0x7F))                /* bit 7 masked */
+        checks[check_count++] = "vcrc_byte_roundtrip";
+    else
+        passed = 0;
     if (onchip_word_case(instance, UINT32_C(0xFFFFFE68), UINT32_C(0x0000),
-                         UINT32_C(0xFFFF), UINT32_C(0x7F7F)))
+                         UINT32_C(0xFFFF), UINT32_C(0x7F00)))
         checks[check_count++] = "vcrd_roundtrip";
+    else
+        passed = 0;
+    /* VCRD (SH7604 §5.3.7): the low byte is entirely reserved, so the writable
+     * mask is 0x7F00 and an odd-byte write is a legal no-op. Start from a word
+     * write of 0xFFFF to prove bits 15 and 7-0 do not store. */
+    value = 0;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFE68), 2U, UINT32_C(0xFFFF)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE68), 2U, &value) &&
+        value == UINT32_C(0x7F00) &&            /* bit 15 and bits 7-0 masked */
+        vs_core_write(instance, UINT32_C(0xFFFFFE68), 1U, UINT32_C(0x7F)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE68), 2U, &value) &&
+        value == UINT32_C(0x7F00) &&            /* even byte stores bits 14-8 */
+        vs_core_read(instance, UINT32_C(0xFFFFFE68), 1U, &value) &&
+        value == UINT32_C(0x7F) &&              /* high byte alone */
+        vs_core_read(instance, UINT32_C(0xFFFFFE69), 1U, &value) &&
+        value == UINT32_C(0x00) &&              /* low byte reserved, reads 0 */
+        vs_core_write(instance, UINT32_C(0xFFFFFE69), 1U, UINT32_C(0xFF)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE68), 2U, &value) &&
+        value == UINT32_C(0x7F00) &&            /* odd byte stores nothing */
+        vs_core_read(instance, UINT32_C(0xFFFFFE69), 1U, &value) &&
+        value == UINT32_C(0x00))
+        checks[check_count++] = "vcrd_byte_roundtrip";
     else
         passed = 0;
     /* ICR (SH7604 §5.3.8): the manual admits 8- or 16-bit access. The reset
