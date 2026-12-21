@@ -505,6 +505,7 @@ def main():
                "src/onchip.h","src/scsp.c",
                "src/scsp.h","src/vdp2.c","src/vdp2.h","src/sh2.c","src/sh2.h","src/sh2_decode.c","src/sh2_decode.h",
                "src/scu.c","src/scu.h","src/headless.c",
+               "src/smpc.c","src/smpc.h","src/cd.c","src/cd.h",
                "include/virtuasaturn/core.h","scripts/check.sh","scripts/check.py",
                "scripts/build_sh2_tracer.py","scripts/sh2_admission.py","scripts/sh2_audio_admission.py",
                "scripts/sh2_audio_game_admission.py","scripts/sh2_vdp1_admission.py",
@@ -551,6 +552,12 @@ def main():
                 "noncontrol_vectors_identity")
         require("tests/kernels/noncontrol_results.c" in report["identities"],
                 "kernel_source_identity")
+        require("src/smpc.c" in report["identities"],"device_model_source_identity")
+        require("src/smpc.h" in report["identities"],"device_model_source_identity")
+        require("src/cd.c" in report["identities"],"device_model_source_identity")
+        require("src/cd.h" in report["identities"],"device_model_source_identity")
+        require("src/scu.c" in report["identities"],"device_model_source_identity")
+        require("src/scu.h" in report["identities"],"device_model_source_identity")
         report["artifacts"]={"core_archive":sha(build/"libvirtuasaturn.a"),
                              "headless":sha(build/"virtuasaturn-headless"),
                              "ctest_result":sha(junit),
