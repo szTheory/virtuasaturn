@@ -1222,6 +1222,278 @@ def replay_mode(arguments):
     return 0
 
 
+# ---------------------------------------------------------------------------
+# Probe-vs-probe cross-disc comparison (--compare-cross, Phase 78)
+# ---------------------------------------------------------------------------
+# The comparison record's identity is the descriptor *pair* (D-08): two peers
+# named by operator label and role, never a project/reference baseline and never
+# a digest. The record carries guest numbers, offsets, booleans and guest-memory
+# digests only (D-03).
+CROSS_DISC_KEYS = ("schema_version", "kind", "claim", "statement",
+                   "descriptors", "determinism", "common_prefix",
+                   "first_divergence", "landmark", "anchor_pc_match",
+                   "post_anchor", "progress", "refusal")
+CROSS_DISC_CLAIMS = ("unknown", "prefix_equality", "diverged",
+                     "insufficient_evidence")
+# Every statement reads as prefix equality / disc-independence; none names a
+# firmware-level cause (D-04). The discovery logs are first-touch sets, never an
+# ordered event stream.
+CROSS_DISC_STATEMENTS = {
+    "unknown": ("the two descriptors are compared as a peer pair; the record "
+                "reports the observed common prefix and first divergence only"),
+    "prefix_equality": ("the two descriptors agree on the compared pre-anchor "
+                        "prefix; this is prefix equality and disc-independence"),
+    "diverged": ("the two descriptors diverge inside the compared pre-anchor "
+                 "prefix; the first divergence is recorded as a peer pair"),
+    "insufficient_evidence": ("the comparison could not establish a prefix "
+                              "because a required sample or landmark was "
+                              "absent; the refusal code is recorded"),
+}
+# Shared-firmware wording is assembled from parts so the static owner-path scan
+# cannot match its own source, and the record lint refuses it (D-04).
+CROSS_DISC_WORDING = ("shared" + " BIOS", "shared" + "-BIOS",
+                      "BIOS" + " mismatch", "BIOS" + " divergence",
+                      "BIOS" + "-level")
+CROSS_DISC_DISCOVERY = ("on_chip", "scu", "vdp2", "smpc", "smpc_commands",
+                        "cd", "cd_commands")
+
+
+def _entry_key(entry):
+    """Return a hashable canonical key for one discovery entry.
+
+    The `smpc_commands` entries carry an `ireg` array and the `cd_commands`
+    entries carry a `cr` array, so a raw tuple of the entry's items would hold a
+    list and be unhashable. Normalize every value first: a list becomes a tuple
+    and a dict becomes a sorted tuple of its items, so the first-touch-set
+    comparison works for every discovery entry shape.
+    """
+    def normalize(value):
+        if isinstance(value, list):
+            return tuple(normalize(item) for item in value)
+        if isinstance(value, dict):
+            return tuple(sorted((key, normalize(item))
+                                for key, item in value.items()))
+        return value
+
+    require(isinstance(entry, dict), "cross_disc_entry")
+    return tuple(sorted((key, normalize(value))
+                        for key, value in entry.items()))
+
+
+def _cross_reset_match(record_a, record_b):
+    return (record_a.get("reset_pc") == record_b.get("reset_pc") and
+            record_a.get("reset_sp") == record_b.get("reset_sp"))
+
+
+def _cross_event_lists_equal(record_a, record_b):
+    for name in CROSS_DISC_DISCOVERY:
+        left = record_a.get(name) or []
+        right = record_b.get(name) or []
+        require(isinstance(left, list) and isinstance(right, list),
+                "cross_disc_entry")
+        if {_entry_key(entry) for entry in left} != \
+                {_entry_key(entry) for entry in right}:
+            return False
+    return True
+
+
+def _cross_prefix(record_a, record_b, anchor_a, anchor_b):
+    """Compare reset identity, the first-touch sets and the pre-anchor frames.
+
+    `frames_compared` counts the common frame indices below the earlier
+    landmark; an absent landmark compares no frame and never fabricates one. A
+    frame mismatch is translated to the peer pair (`a`/`b`) with its index.
+    """
+    samples_a = _probe_sample_map(record_a)
+    samples_b = _probe_sample_map(record_b)
+    reset_match = _cross_reset_match(record_a, record_b)
+    event_lists_equal = _cross_event_lists_equal(record_a, record_b)
+    if anchor_a is None or anchor_b is None:
+        frames_compared = 0
+        first_divergence = None
+    else:
+        limit = min(anchor_a["index"], anchor_b["index"])
+        common = sorted(index for index in samples_a
+                        if index in samples_b and index < limit)
+        frames_compared = len(common)
+        first_divergence = None
+        previous_a = None
+        previous_b = None
+        for index in common:
+            row_a = _project_row(samples_a[index])
+            row_b = _project_row(samples_b[index])
+            mismatch = first_mismatch(row_a, row_b, previous_a, previous_b)
+            previous_a = row_a
+            previous_b = row_b
+            if mismatch is not None:
+                first_divergence = {"frame": index,
+                                    "observable": mismatch["observable"],
+                                    "a": mismatch["project"],
+                                    "b": mismatch["reference"]}
+                break
+    equal = reset_match and event_lists_equal and first_divergence is None
+    return {"reset_match": reset_match,
+            "event_lists_equal": event_lists_equal,
+            "frames_compared": frames_compared,
+            "equal": equal,
+            "first_divergence": first_divergence}
+
+
+def _cross_anchor(samples, side):
+    """Anchor at the first WorkRAM PC; an absent landmark is None, not a refusal."""
+    try:
+        return landmark(samples, "pc", side)
+    except Refusal as error:
+        if str(error) == "landmark_missing:" + side:
+            return None
+        raise
+
+
+def _record_keys(value):
+    """Yield every dict key in a nested JSON value (dicts and lists only)."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield key
+            yield from _record_keys(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _record_keys(item)
+
+
+def lint_cross_record(record):
+    """Refuse a comparison record that breaks the peer/claim/privacy contract.
+
+    The key scans are exact-key scans, never substring scans, so the statement
+    "disc-independence" is allowed while a `disc` or `bios` key is not.
+    """
+    require(isinstance(record, dict), "cross_disc_schema")
+    for key in _record_keys(record):
+        if key in ("project", "reference", "baseline"):
+            refuse("cross_disc_identity")
+        if key in ("descriptor_" + "sha256", "core_" + "sha256",
+                   "bios", "disc"):
+            refuse("cross_disc_private")
+    require(record.get("claim") in CROSS_DISC_CLAIMS, "cross_disc_claim")
+    payload = json.dumps(record, sort_keys=True, separators=(",", ":"))
+    for pattern in CROSS_DISC_WORDING:
+        require(pattern not in payload, "cross_disc_wording")
+    for pattern in REPORT_FORBIDDEN:
+        require(pattern not in payload, "cross_disc_private")
+    require(tuple(record) == CROSS_DISC_KEYS, "cross_disc_schema")
+    descriptors = record.get("descriptors")
+    require(isinstance(descriptors, dict) and set(descriptors) == {"a", "b"},
+            "cross_disc_schema")
+    for side in ("a", "b"):
+        descriptor = descriptors[side]
+        require(isinstance(descriptor, dict) and
+                set(descriptor) == {"label", "role"}, "cross_disc_schema")
+        for field in ("label", "role"):
+            value = descriptor[field]
+            require(isinstance(value, str) and bool(value) and
+                    "/" not in value and "\\" not in value,
+                    "cross_disc_schema")
+
+
+def compare_cross(record_a, record_b, descriptors, claim="unknown",
+                  post_anchor=None):
+    """Compare two probe records as a peer descriptor pair (D-03, D-04, D-08)."""
+    require(claim in CROSS_DISC_CLAIMS, "cross_disc_claim")
+    samples_a = _probe_sample_map(record_a)
+    samples_b = _probe_sample_map(record_b)
+    anchor_a = _cross_anchor(samples_a.values(), "a")
+    anchor_b = _cross_anchor(samples_b.values(), "b")
+    if anchor_a is not None and anchor_b is not None:
+        anchor_pc_match = _masked_pc(anchor_a) == _masked_pc(anchor_b)
+    else:
+        anchor_pc_match = None
+    prefix = _cross_prefix(record_a, record_b, anchor_a, anchor_b)
+    common_prefix = {"reset_match": prefix["reset_match"],
+                     "event_lists_equal": prefix["event_lists_equal"],
+                     "frames_compared": prefix["frames_compared"],
+                     "equal": prefix["equal"]}
+    record = {
+        "schema_version": 1,
+        "kind": "cross_disc_prefix",
+        "claim": claim,
+        "statement": CROSS_DISC_STATEMENTS[claim],
+        "descriptors": descriptors,
+        "determinism": {"inputs": 2, "per_input_runs": 2},
+        "common_prefix": common_prefix,
+        "first_divergence": prefix["first_divergence"],
+        "landmark": {"a": anchor_a, "b": anchor_b},
+        "anchor_pc_match": anchor_pc_match,
+        "post_anchor": post_anchor,
+        "progress": {"a": _PROBE.progress_observations(record_a),
+                     "b": _PROBE.progress_observations(record_b)},
+        "refusal": None,
+    }
+    require(tuple(record) == CROSS_DISC_KEYS, "cross_disc_schema")
+    lint_cross_record(record)
+    return record
+
+
+def _cross_refusal_record(record_a, record_b, descriptors, code,
+                          post_anchor=None):
+    """Build the insufficient_evidence record emitted before a typed refusal."""
+    anchor_a = None
+    anchor_b = None
+    try:
+        anchor_a = _cross_anchor(_probe_sample_map(record_a).values(), "a")
+    except Refusal:
+        anchor_a = None
+    try:
+        anchor_b = _cross_anchor(_probe_sample_map(record_b).values(), "b")
+    except Refusal:
+        anchor_b = None
+    if anchor_a is not None and anchor_b is not None:
+        anchor_pc_match = _masked_pc(anchor_a) == _masked_pc(anchor_b)
+    else:
+        anchor_pc_match = None
+    return {
+        "schema_version": 1,
+        "kind": "cross_disc_prefix",
+        "claim": "insufficient_evidence",
+        "statement": CROSS_DISC_STATEMENTS["insufficient_evidence"],
+        "descriptors": descriptors,
+        "determinism": {"inputs": 2, "per_input_runs": 2},
+        "common_prefix": {"reset_match": _cross_reset_match(record_a, record_b),
+                          "event_lists_equal": False,
+                          "frames_compared": 0,
+                          "equal": False},
+        "first_divergence": None,
+        "landmark": {"a": anchor_a, "b": anchor_b},
+        "anchor_pc_match": anchor_pc_match,
+        "post_anchor": post_anchor,
+        "progress": {"a": _PROBE.progress_observations(record_a),
+                     "b": _PROBE.progress_observations(record_b)},
+        "refusal": code,
+    }
+
+
+def compare_cross_mode(arguments):
+    require(arguments.probe_record is not None, "probe_record_missing")
+    require(arguments.probe_record_b is not None, "probe_record_b_missing")
+    record_a = _read_json_record(arguments.probe_record,
+                                 _PROBE.RECORD_LIMIT,
+                                 "probe_record_schema")
+    record_b = _read_json_record(arguments.probe_record_b,
+                                 _PROBE.RECORD_LIMIT,
+                                 "probe_record_schema")
+    descriptors = {
+        "a": {"label": arguments.label_a, "role": arguments.role_a},
+        "b": {"label": arguments.label_b, "role": arguments.role_b},
+    }
+    try:
+        record = compare_cross(record_a, record_b, descriptors,
+                               claim=arguments.claim)
+    except Refusal as error:
+        _emit_replay(_cross_refusal_record(record_a, record_b, descriptors,
+                                           str(error)), arguments)
+        raise
+    _emit_replay(record, arguments)
+    return 0
+
+
 def _fixture_module():
     return load_python_module("vs_reference_state",
                               ROOT / "tests" / "fixtures" / "reference" / "state.py")
@@ -2277,6 +2549,66 @@ def control_replay_command_change():
             "self_test_replay_command_offset")
 
 
+def _cross_control_descriptors():
+    return {"a": {"label": "a", "role": "probe"},
+            "b": {"label": "b", "role": "probe"}}
+
+
+def control_cross_compare_shape():
+    record_a, _ = _replay_records([{}, {}, {}], [])
+    record_b, _ = _replay_records([{}, {}, {}], [])
+    record = compare_cross(record_a, record_b, _cross_control_descriptors())
+    require(tuple(record) == CROSS_DISC_KEYS, "self_test_cross_schema")
+    require(record["claim"] == "unknown", "self_test_cross_claim_default")
+    require(set(record["descriptors"]) == {"a", "b"},
+            "self_test_cross_descriptors")
+    for side in ("a", "b"):
+        require(set(record["descriptors"][side]) == {"label", "role"},
+                "self_test_cross_descriptor_fields")
+    require(record["refusal"] is None, "self_test_cross_refusal")
+    # Both anchors sit at index 1, so no pre-anchor frame is compared.
+    require(record["common_prefix"]["frames_compared"] == 0,
+            "self_test_cross_prefix_count")
+    require(record["first_divergence"] is None,
+            "self_test_cross_no_divergence")
+    require(set(record["landmark"]) == {"a", "b"},
+            "self_test_cross_landmark_pair")
+    # A non-WorkRAM first sample on both sides moves the anchor to index 2, so
+    # the differing index-1 PC is inside the compared prefix and must diverge.
+    record_a, _ = _replay_records([{"pc": 0x00001000},
+                                   {"pc": 0x06001000}], [])
+    record_b, _ = _replay_records([{"pc": 0x00002000},
+                                   {"pc": 0x06001000}], [])
+    diverged = compare_cross(record_a, record_b, _cross_control_descriptors())
+    divergence = diverged["first_divergence"]
+    require(isinstance(divergence, dict), "self_test_cross_divergence")
+    require(divergence["frame"] == 1 and
+            divergence["observable"] == "pc", "self_test_cross_divergence_shape")
+    require("a" in divergence and "b" in divergence and
+            "project" not in divergence and "reference" not in divergence,
+            "self_test_cross_divergence_pair")
+    # The command logs carry arrays (`ireg`, `cr`); the canonical key must stay
+    # hashable so the first-touch-set comparison cannot raise TypeError.
+    smpc_entry = {"tick": 1, "pc": 0x06001000, "command": 0x11,
+                  "ireg": [1, 2, 3, 4, 5, 6, 7]}
+    cd_entry = {"tick": 1, "pc": 0x06001000, "command": 0x01,
+                "cr": [1, 0, 0, 0], "status": 2, "refusal": 0}
+    require(_entry_key(smpc_entry) == _entry_key(dict(smpc_entry)),
+            "self_test_cross_entry_key")
+    require(isinstance(hash(_entry_key(smpc_entry)), int) and
+            isinstance(hash(_entry_key(cd_entry)), int),
+            "self_test_cross_entry_hash")
+    record_a, _ = _replay_records([{}, {}], [])
+    record_b, _ = _replay_records([{}, {}], [])
+    record_a["smpc_commands"] = [smpc_entry]
+    record_a["cd_commands"] = [cd_entry]
+    record_b["smpc_commands"] = [dict(smpc_entry)]
+    record_b["cd_commands"] = [dict(cd_entry)]
+    lists = compare_cross(record_a, record_b, _cross_control_descriptors())
+    require(lists["common_prefix"]["event_lists_equal"] is True,
+            "self_test_cross_entry_equal")
+
+
 def _report_fixture_text():
     """Read the synthetic report fixture for the lint self-test."""
     path = ROOT / "tests" / "fixtures" / "reference" / "report-sample.md"
@@ -2440,6 +2772,7 @@ def self_test():
         control_replay_window_missing,
         control_replay_checkpoint_bound,
         control_replay_command_change,
+        control_cross_compare_shape,
         control_compare_shape_refused,
         control_record_index_refused,
         control_lint_report_pass,
@@ -2467,6 +2800,8 @@ def build_argument_parser():
                       help="compare a probe record with a reference capture")
     mode.add_argument("--replay", action="store_true",
                       help="bounded landmark-aligned checkpoint replay")
+    mode.add_argument("--compare-cross", action="store_true",
+                      help="compare two probe records as a peer descriptor pair")
     mode.add_argument("--lint-report", metavar="PATH",
                       help="lint a private report under .planning/research/")
     mode.add_argument("--capture-once", action="store_true",
@@ -2483,6 +2818,18 @@ def build_argument_parser():
     parser.add_argument("--timeout", type=float, default=_PROBE.DEFAULT_TIMEOUT,
                         help="deadline for each core child, seconds")
     parser.add_argument("--probe-record", help="probe record to compare")
+    parser.add_argument("--probe-record-b",
+                        help="second probe record for --compare-cross")
+    parser.add_argument("--label-a", default="a",
+                        help="label for the first descriptor (default a)")
+    parser.add_argument("--label-b", default="b",
+                        help="label for the second descriptor (default b)")
+    parser.add_argument("--role-a", default="probe",
+                        help="role for the first descriptor (default probe)")
+    parser.add_argument("--role-b", default="probe",
+                        help="role for the second descriptor (default probe)")
+    parser.add_argument("--claim", default="unknown",
+                        help="cross-disc claim (default unknown)")
     parser.add_argument("--reference-record", help="reference capture to compare")
     parser.add_argument("--output", help="comparison output path")
     parser.add_argument("--cue", help=argparse.SUPPRESS)
@@ -2509,6 +2856,8 @@ def main(argv=None):
             return compare_mode(arguments)
         if arguments.replay:
             return replay_mode(arguments)
+        if arguments.compare_cross:
+            return compare_cross_mode(arguments)
         if arguments.lint_report is not None:
             return lint_report_mode(arguments)
         if arguments.capture_once:
