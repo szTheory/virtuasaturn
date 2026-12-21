@@ -1514,6 +1514,97 @@ def compare_cross_mode(arguments):
     return 0
 
 
+def post_anchor_window(record_a, record_b, anchor_a, anchor_b,
+                       anchor_pc_match):
+    """Measure the bounded post-anchor window between two probe records.
+
+    The window decides only where both anchors name the same guest PC, sit on
+    the same phase and a post-anchor sample exists; anything else is a typed
+    refusal, never a guessed checkpoint table. The window walks offsets 1
+    through `REPLAY_CHECKPOINTS - 1` from each anchor and never reads past the
+    shorter record, so a missing sample ends the window non-deciding rather
+    than fabricating one. A missing landmark is `landmark_missing`, a differing
+    anchor PC is `anchor_mismatch` (with `anchor_pc_match:false`) and a
+    boundary-vs-stop anchor is `phase_mismatch`.
+    """
+    if anchor_a is None or anchor_b is None:
+        return {"decided": False, "anchor_mismatch": False,
+                "anchor_pc_match": None, "window_refusal": "landmark_missing",
+                "first_mismatch": None}
+    if not anchor_pc_match:
+        return {"decided": False, "anchor_mismatch": True,
+                "anchor_pc_match": False, "window_refusal": None,
+                "first_mismatch": None}
+    if anchor_a["phase"] != anchor_b["phase"]:
+        return {"decided": False, "anchor_mismatch": False,
+                "anchor_pc_match": True, "window_refusal": "phase_mismatch",
+                "first_mismatch": None}
+    samples_a = _probe_sample_map(record_a)
+    samples_b = _probe_sample_map(record_b)
+    previous_a = _project_row(samples_a[anchor_a["index"]])
+    previous_b = _project_row(samples_b[anchor_b["index"]])
+    first = None
+    for offset in range(1, REPLAY_CHECKPOINTS):
+        index_a = anchor_a["index"] + offset
+        index_b = anchor_b["index"] + offset
+        if index_a not in samples_a:
+            return {"decided": False, "anchor_mismatch": False,
+                    "anchor_pc_match": True,
+                    "window_refusal": "replay_window_missing:a",
+                    "first_mismatch": None}
+        if index_b not in samples_b:
+            return {"decided": False, "anchor_mismatch": False,
+                    "anchor_pc_match": True,
+                    "window_refusal": "replay_window_missing:b",
+                    "first_mismatch": None}
+        row_a = _project_row(samples_a[index_a])
+        row_b = _project_row(samples_b[index_b])
+        mismatch = first_mismatch(row_a, row_b, previous_a, previous_b)
+        previous_a = row_a
+        previous_b = row_b
+        if mismatch is not None:
+            first = {"frame": index_a, "observable": mismatch["observable"],
+                     "a": mismatch["project"], "b": mismatch["reference"]}
+            break
+    return {"decided": True, "anchor_mismatch": False,
+            "anchor_pc_match": True, "window_refusal": None,
+            "first_mismatch": first}
+
+
+def replay_cross_mode(arguments):
+    require(arguments.probe_record is not None, "probe_record_missing")
+    require(arguments.probe_record_b is not None, "probe_record_b_missing")
+    record_a = _read_json_record(arguments.probe_record,
+                                 _PROBE.RECORD_LIMIT,
+                                 "probe_record_schema")
+    record_b = _read_json_record(arguments.probe_record_b,
+                                 _PROBE.RECORD_LIMIT,
+                                 "probe_record_schema")
+    descriptors = {
+        "a": {"label": arguments.label_a, "role": arguments.role_a},
+        "b": {"label": arguments.label_b, "role": arguments.role_b},
+    }
+    window = None
+    try:
+        anchor_a = _cross_anchor(_probe_sample_map(record_a).values(), "a")
+        anchor_b = _cross_anchor(_probe_sample_map(record_b).values(), "b")
+        if anchor_a is not None and anchor_b is not None:
+            anchor_pc_match = _masked_pc(anchor_a) == _masked_pc(anchor_b)
+        else:
+            anchor_pc_match = None
+        window = post_anchor_window(record_a, record_b, anchor_a, anchor_b,
+                                    anchor_pc_match)
+        record = compare_cross(record_a, record_b, descriptors,
+                               claim=arguments.claim, post_anchor=window)
+    except Refusal as error:
+        _emit_replay(_cross_refusal_record(record_a, record_b, descriptors,
+                                           str(error), post_anchor=window),
+                     arguments)
+        raise
+    _emit_replay(record, arguments)
+    return 0
+
+
 def _fixture_module():
     return load_python_module("vs_reference_state",
                               ROOT / "tests" / "fixtures" / "reference" / "state.py")
@@ -2792,6 +2883,84 @@ def control_cross_disc_determinism():
             "self_test_cross_determinism_diverged_claim")
 
 
+def _cross_replay_anchor(record, side):
+    return _cross_anchor(_probe_sample_map(record).values(), side)
+
+
+def control_cross_replay_anchor_mismatch():
+    # Each side's anchor is its own first WorkRAM PC; differing anchor PCs mean
+    # the runs were never aligned, so the window is a typed anchor mismatch and
+    # never compares unrelated guest points.
+    record_a, _ = _replay_records([{"pc": 0x0600073A}, {}, {}, {}], [])
+    record_b, _ = _replay_records([{"pc": 0x0600165E}, {}, {}, {}], [])
+    window = post_anchor_window(record_a, record_b,
+                                _cross_replay_anchor(record_a, "a"),
+                                _cross_replay_anchor(record_b, "b"), False)
+    require(window["decided"] is False, "self_test_cross_replay_anchor_decided")
+    require(window["anchor_mismatch"] is True,
+            "self_test_cross_replay_anchor_flag")
+    require(window["anchor_pc_match"] is False,
+            "self_test_cross_replay_anchor_pc")
+    require(window["window_refusal"] is None,
+            "self_test_cross_replay_anchor_refusal")
+
+
+def control_cross_replay_window_missing():
+    # Non-WorkRAM leading samples move both anchors to the last index, so there
+    # is no post-anchor sample and the window is a typed missing-window refusal.
+    specs = [{"pc": 0x00001000}, {"pc": 0x00002000}, {"pc": 0x06001000}]
+    record_a, _ = _replay_records(specs, [])
+    record_b, _ = _replay_records(specs, [])
+    anchor_a = _cross_replay_anchor(record_a, "a")
+    anchor_b = _cross_replay_anchor(record_b, "b")
+    require(anchor_a["index"] == 3, "self_test_cross_replay_anchor_last")
+    window = post_anchor_window(record_a, record_b, anchor_a, anchor_b, True)
+    require(window["decided"] is False, "self_test_cross_replay_window_decided")
+    require(window["window_refusal"].startswith("replay_window_missing:"),
+            "self_test_cross_replay_window_refusal")
+    require(window["anchor_pc_match"] is True,
+            "self_test_cross_replay_window_pc")
+    require(window["first_mismatch"] is None,
+            "self_test_cross_replay_window_first")
+
+
+def control_cross_replay_decides():
+    # Matching anchors plus a post-anchor sample whose PC changed decide the
+    # window with a non-null first mismatch.
+    record_a, _ = _replay_records([{}, {}, {"pc": 0x06002000}, {}], [])
+    record_b, _ = _replay_records([{}, {}, {}, {}], [])
+    window = post_anchor_window(record_a, record_b,
+                                _cross_replay_anchor(record_a, "a"),
+                                _cross_replay_anchor(record_b, "b"), True)
+    require(window["decided"] is True, "self_test_cross_replay_decides")
+    require(window["first_mismatch"] is not None,
+            "self_test_cross_replay_decides_mismatch")
+    require(window["first_mismatch"]["observable"] == "pc",
+            "self_test_cross_replay_decides_observable")
+    require("a" in window["first_mismatch"] and
+            "b" in window["first_mismatch"],
+            "self_test_cross_replay_decides_pair")
+
+
+def control_cross_replay_phase_mismatch():
+    # A mid-frame anchor against a boundary anchor is non-deciding even when
+    # the anchor PCs match.
+    record_a, _ = _replay_records(
+        [{"tick": TICKS_PER_FRAME + 100}, {}, {}, {}], [])
+    record_b, _ = _replay_records([{}, {}, {}, {}], [])
+    anchor_a = _cross_replay_anchor(record_a, "a")
+    require(anchor_a["phase"] == "stop", "self_test_cross_replay_phase_a")
+    window = post_anchor_window(record_a, record_b, anchor_a,
+                                _cross_replay_anchor(record_b, "b"), True)
+    require(window["decided"] is False, "self_test_cross_replay_phase_decided")
+    require(window["anchor_mismatch"] is False,
+            "self_test_cross_replay_phase_mismatch_flag")
+    require(window["anchor_pc_match"] is True,
+            "self_test_cross_replay_phase_pc")
+    require(window["window_refusal"] == "phase_mismatch",
+            "self_test_cross_replay_phase_refusal")
+
+
 def _report_fixture_text():
     """Read the synthetic report fixture for the lint self-test."""
     path = ROOT / "tests" / "fixtures" / "reference" / "report-sample.md"
@@ -2963,6 +3132,10 @@ def self_test():
         control_cross_disc_private,
         control_cross_disc_schema,
         control_cross_disc_determinism,
+        control_cross_replay_anchor_mismatch,
+        control_cross_replay_window_missing,
+        control_cross_replay_decides,
+        control_cross_replay_phase_mismatch,
         control_compare_shape_refused,
         control_record_index_refused,
         control_lint_report_pass,
@@ -2992,6 +3165,9 @@ def build_argument_parser():
                       help="bounded landmark-aligned checkpoint replay")
     mode.add_argument("--compare-cross", action="store_true",
                       help="compare two probe records as a peer descriptor pair")
+    mode.add_argument("--replay-cross", action="store_true",
+                      help="bounded landmark-aligned replay of two probe "
+                      "records (--replay-cross)")
     mode.add_argument("--lint-report", metavar="PATH",
                       help="lint a private report under .planning/research/")
     mode.add_argument("--capture-once", action="store_true",
@@ -3051,6 +3227,8 @@ def main(argv=None):
             return replay_mode(arguments)
         if arguments.compare_cross:
             return compare_cross_mode(arguments)
+        if arguments.replay_cross:
+            return replay_cross_mode(arguments)
         if arguments.lint_report is not None:
             return lint_report_mode(arguments)
         if arguments.capture_once:
