@@ -1539,7 +1539,10 @@ def post_anchor_window(record_a, record_b, anchor_a, anchor_b,
     shorter record, so a missing sample ends the window non-deciding rather
     than fabricating one. A missing landmark is `landmark_missing`, a differing
     anchor PC is `anchor_mismatch` (with `anchor_pc_match:false`) and a
-    boundary-vs-stop anchor is `phase_mismatch`.
+    boundary-vs-stop anchor is `phase_mismatch`. Each post-anchor sample pair is
+    phase-checked before it decides (mirroring `checkpoint_replay`): a boundary
+    sample against a mid-frame stop names the same index at two different guest
+    times, so it is `phase_mismatch` rather than a false divergence.
     """
     if anchor_a is None or anchor_b is None:
         return {"decided": False, "anchor_mismatch": False,
@@ -1571,8 +1574,15 @@ def post_anchor_window(record_a, record_b, anchor_a, anchor_b,
                     "anchor_pc_match": True,
                     "window_refusal": "replay_window_missing:b",
                     "first_mismatch": None}
-        row_a = _project_row(samples_a[index_a])
-        row_b = _project_row(samples_b[index_b])
+        sample_a = samples_a[index_a]
+        sample_b = samples_b[index_b]
+        if sample_phase(sample_a) != sample_phase(sample_b):
+            return {"decided": False, "anchor_mismatch": False,
+                    "anchor_pc_match": True,
+                    "window_refusal": "phase_mismatch",
+                    "first_mismatch": None}
+        row_a = _project_row(sample_a)
+        row_b = _project_row(sample_b)
         mismatch = first_mismatch(row_a, row_b, previous_a, previous_b)
         previous_a = row_a
         previous_b = row_b
@@ -2975,6 +2985,30 @@ def control_cross_replay_phase_mismatch():
             "self_test_cross_replay_phase_refusal")
 
 
+def control_cross_replay_window_phase_mismatch():
+    # CR-01: the anchors align at index 1, but the post-anchor sample at index 2
+    # is a mid-frame stop on side a and a frame boundary on side b. The pair
+    # names the same index at two different guest times, so the window is
+    # non-deciding even though the PCs differ; before the per-offset phase check
+    # this was a false divergence.
+    record_a, _ = _replay_records(
+        [{}, {"tick": 2 * TICKS_PER_FRAME + 100, "pc": 0x06002000}], [])
+    record_b, _ = _replay_records([{}, {}], [])
+    window = post_anchor_window(record_a, record_b,
+                                _cross_replay_anchor(record_a, "a"),
+                                _cross_replay_anchor(record_b, "b"), True)
+    require(window["decided"] is False,
+            "self_test_cross_replay_offset_phase")
+    require(window["anchor_mismatch"] is False,
+            "self_test_cross_replay_offset_flag")
+    require(window["anchor_pc_match"] is True,
+            "self_test_cross_replay_offset_pc")
+    require(window["window_refusal"] == "phase_mismatch",
+            "self_test_cross_replay_offset_refusal")
+    require(window["first_mismatch"] is None,
+            "self_test_cross_replay_offset_first")
+
+
 def control_cross_prefix_decides():
     # The post-anchor window never changes the common-prefix decision or the
     # claim: matching anchors with a differing post-anchor sample keep
@@ -3255,6 +3289,7 @@ def self_test():
         control_cross_replay_window_missing,
         control_cross_replay_decides,
         control_cross_replay_phase_mismatch,
+        control_cross_replay_window_phase_mismatch,
         control_cross_prefix_decides,
         control_cross_refusal_privacy,
         control_cross_disc_readme,
