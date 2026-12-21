@@ -1350,6 +1350,9 @@ def _cross_prefix(record_a, record_b, anchor_a, anchor_b):
     `frames_compared` counts the common frame indices below the earlier
     landmark; an absent landmark compares no frame and never fabricates one. A
     frame mismatch is translated to the peer pair (`a`/`b`) with its index.
+    `equal` requires both anchors: an absent landmark leaves the prefix
+    undefined, so it is never reported as equality even when the reset identity
+    and first-touch sets match.
     """
     samples_a = _probe_sample_map(record_a)
     samples_b = _probe_sample_map(record_b)
@@ -1378,7 +1381,8 @@ def _cross_prefix(record_a, record_b, anchor_a, anchor_b):
                                     "a": mismatch["project"],
                                     "b": mismatch["reference"]}
                 break
-    equal = reset_match and event_lists_equal and first_divergence is None
+    equal = (anchor_a is not None and anchor_b is not None and
+             reset_match and event_lists_equal and first_divergence is None)
     return {"reset_match": reset_match,
             "event_lists_equal": event_lists_equal,
             "frames_compared": frames_compared,
@@ -3157,6 +3161,8 @@ def control_cross_refusal_privacy():
             "self_test_cross_refusal_anchor")
     require(record["common_prefix"]["frames_compared"] == 0,
             "self_test_cross_refusal_frames")
+    require(record["common_prefix"]["equal"] is False,
+            "self_test_cross_refusal_prefix_undefined")
     require(record["first_divergence"] is None,
             "self_test_cross_refusal_divergence")
     lint_cross_record(record)

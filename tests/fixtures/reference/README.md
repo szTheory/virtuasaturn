@@ -204,10 +204,12 @@ The record is emitted in the locked `CROSS_DISC_KEYS` order:
 - `common_prefix` compares reset identity (`reset_pc`, `reset_sp`), the
   discovery logs as first-touch sets (`on_chip`, `scu`, `vdp2`, `smpc`,
   `smpc_commands`, `cd`, `cd_commands`) and the common pre-anchor frames. Its
-  `frames_compared` is an integer count; `equal` is true only when the reset
-  identity matches, every first-touch set is equal and no compared frame
-  differs. The discovery logs are first-touch sets, never an ordered event
-  stream.
+  `frames_compared` is an integer count; `equal` is true only when both runs
+  reached a WorkRAM landmark, the reset identity matches, every first-touch set
+  is equal and no compared frame differs. An absent landmark leaves the prefix
+  undefined, so `equal` is false even when the reset identity and the
+  first-touch sets match. The discovery logs are first-touch sets, never an
+  ordered event stream.
 - `first_divergence` is `null` or `{frame, observable, a, b}` — the first
   deciding observable with the two peer values, never a baseline.
 - `landmark` is `{"a": ..., "b": ...}`; each side is `null` when the run never
