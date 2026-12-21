@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.6](https://github.com/szTheory/virtuasaturn/compare/v0.3.5...v0.3.6) (2026-12-21)
+
+
+### Features
+
+* **release:** render the standard notes when none are authored ([4561cc4](https://github.com/szTheory/virtuasaturn/commit/4561cc4958a6504c819445b3b46da9844b1a8efe))
+
 ## [0.3.5](https://github.com/szTheory/virtuasaturn/compare/v0.3.4...v0.3.5) (2026-12-21)
 
 
