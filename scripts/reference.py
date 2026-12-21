@@ -1187,6 +1187,26 @@ def _emit_replay(record, arguments):
     sys.stdout.write(payload.decode("utf-8") + "\n")
 
 
+def _cross_payload(record):
+    """Serialize a cross-disc record in the locked `CROSS_DISC_KEYS` order.
+
+    The cross record is never re-sorted: `lint_cross_record` enforces the key
+    tuple, so a sorted serialization would reorder the emitted artifact into a
+    shape the project's own validator refuses. Both builders insert the keys in
+    `CROSS_DISC_KEYS` order; the require here keeps a future edit honest.
+    """
+    require(tuple(record) == CROSS_DISC_KEYS, "cross_disc_schema")
+    return json.dumps(record, separators=(",", ":")).encode("utf-8")
+
+
+def _emit_cross(record, arguments):
+    payload = _cross_payload(record)
+    if arguments.output is not None:
+        destination = resolve_record_path(arguments.output)
+        _write_capture(destination, payload)
+    sys.stdout.write(payload.decode("utf-8") + "\n")
+
+
 def _replay_refusal_record(probe_record, reference_capture, code):
     """Build the window_refusal record the report quotes when the replay stops.
 
@@ -1521,10 +1541,10 @@ def compare_cross_mode(arguments):
         record = compare_cross(record_a, record_b, descriptors,
                                claim=arguments.claim)
     except Refusal as error:
-        _emit_replay(_cross_refusal_record(record_a, record_b, descriptors,
-                                           str(error)), arguments)
+        _emit_cross(_cross_refusal_record(record_a, record_b, descriptors,
+                                          str(error)), arguments)
         raise
-    _emit_replay(record, arguments)
+    _emit_cross(record, arguments)
     return 0
 
 
@@ -1621,11 +1641,11 @@ def replay_cross_mode(arguments):
         record = compare_cross(record_a, record_b, descriptors,
                                claim=arguments.claim, post_anchor=window)
     except Refusal as error:
-        _emit_replay(_cross_refusal_record(record_a, record_b, descriptors,
-                                           str(error), post_anchor=window),
-                     arguments)
+        _emit_cross(_cross_refusal_record(record_a, record_b, descriptors,
+                                          str(error), post_anchor=window),
+                    arguments)
         raise
-    _emit_replay(record, arguments)
+    _emit_cross(record, arguments)
     return 0
 
 
@@ -2748,6 +2768,16 @@ def _cross_control_descriptors():
             "b": {"label": "b", "role": "probe"}}
 
 
+def _cross_mode_arguments(path_a, path_b, output=None, label_a="a",
+                          label_b="b", role_a="probe", role_b="probe",
+                          claim="unknown"):
+    """Build the argparse namespace the cross-disc modes read."""
+    return argparse.Namespace(
+        probe_record=str(path_a), probe_record_b=str(path_b),
+        label_a=label_a, label_b=label_b, role_a=role_a, role_b=role_b,
+        claim=claim, output=None if output is None else str(output))
+
+
 def control_cross_compare_shape():
     record_a, _ = _replay_records([{}, {}, {}], [])
     record_b, _ = _replay_records([{}, {}, {}], [])
@@ -2872,6 +2902,33 @@ def control_cross_disc_schema():
     mutated = _cross_control_copy(record)
     del mutated["refusal"]
     _PROBE.expect_refusal("cross_disc_schema", lint_cross_record, mutated)
+
+
+def control_cross_emit_roundtrip():
+    # CR-02: the emitted artifact must satisfy the documented validator after a
+    # JSON round-trip. The pre-fix emitter re-sorted the keys, which
+    # lint_cross_record refuses as cross_disc_schema.
+    record_a, _ = _replay_records([{}, {}, {}], [])
+    record_b, _ = _replay_records([{}, {}, {}], [])
+    with tempfile.TemporaryDirectory(prefix="vs-cross-emit-") as temp:
+        path_a = Path(temp) / "a.json"
+        path_b = Path(temp) / "b.json"
+        destination = Path(temp) / "out.json"
+        path_a.write_text(json.dumps(record_a), encoding="utf-8")
+        path_b.write_text(json.dumps(record_b), encoding="utf-8")
+        arguments = _cross_mode_arguments(path_a, path_b, destination)
+        require(compare_cross_mode(arguments) == 0,
+                "self_test_cross_emit_mode")
+        emitted = json.loads(destination.read_text(encoding="utf-8"))
+        require(list(emitted) == list(CROSS_DISC_KEYS),
+                "self_test_cross_emit_order")
+        lint_cross_record(emitted)
+    # A sorted serialization (the pre-fix emitter) reorders the keys and is
+    # refused by the validator the README points at.
+    sorted_payload = json.dumps(_cross_control_record(), sort_keys=True,
+                                separators=(",", ":")).encode("utf-8")
+    _PROBE.expect_refusal("cross_disc_schema", lint_cross_record,
+                          json.loads(sorted_payload))
 
 
 def control_cross_disc_determinism():
@@ -3284,6 +3341,7 @@ def self_test():
         control_cross_disc_claim,
         control_cross_disc_private,
         control_cross_disc_schema,
+        control_cross_emit_roundtrip,
         control_cross_disc_determinism,
         control_cross_replay_anchor_mismatch,
         control_cross_replay_window_missing,
