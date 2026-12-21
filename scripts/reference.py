@@ -431,6 +431,15 @@ RETRO_MEMORY_SYSTEM_RAM = 2
 # The pinned core's firmware filename, assembled from parts so the static
 # owner-path scan cannot match its own source.
 BIOS_FILENAME = "mpr" + "-17933.bin"
+# The pinned core's documented region labels, each mapped to the firmware
+# filename the core expects. Europe and North America share the existing
+# Europe/US name; Japan uses the core's region-specific name, assembled from
+# parts so no new bare firmware literal enters this source. Both the label
+# passed to the core and the filename the parent renames the verified copy to
+# are selected from one `--region` value, so they can never disagree.
+REGION_BIOS_FILENAME = {"Europe": BIOS_FILENAME,
+                        "North America": BIOS_FILENAME,
+                        "Japan": "sega" + "_101.bin"}
 PRIMARY_OBSERVABLES = ("pc", "workram_low_sha256", "workram_high_sha256",
                        "sound_ram_sha256", "smpc_last_command",
                        "cd_last_command")
@@ -496,11 +505,15 @@ def _abi():
     return ctypes, RetroGameInfo, RetroVariable
 
 
-def _install_abi(core, system_dir, save_dir):
+def _install_abi(core, system_dir, save_dir, region="Europe"):
     """Set the callbacks the pinned core accepts; keep them alive until unload."""
     ctypes, RetroGameInfo, RetroVariable = _abi()
     system_bytes = str(system_dir).encode("utf-8")
     save_bytes = str(save_dir).encode("utf-8")
+    # Encode once at function scope: the callback below stores this exact
+    # buffer, so the closure (held in `keep`) keeps the bytes alive until the
+    # core is unloaded rather than handing it a freed temporary.
+    region_bytes = region.encode("utf-8")
 
     Environment = ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_uint, ctypes.c_void_p)
     Video = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_uint,
@@ -526,7 +539,7 @@ def _install_abi(core, system_dir, save_dir):
             variable = ctypes.cast(data, ctypes.POINTER(RetroVariable)).contents
             if variable.key != b"beetle_saturn_region":
                 return False
-            variable.value = b"Europe"
+            variable.value = region_bytes
         elif command in (39, 52):
             ctypes.cast(data, ctypes.POINTER(ctypes.c_uint))[0] = 0
         elif command != 10:
@@ -617,7 +630,7 @@ def _capture_sample(index, state_bytes, core, ctypes):
 
 
 def capture_once(core_path, core_sha256, cue_path, system_dir, save_dir, frames,
-                 core_loader=None):
+                 core_loader=None, region="Europe"):
     """Load the pinned core once, run `frames` frames and extract a capture."""
     core_path = Path(core_path)
     digest, _ = digest_regular_file(core_path, "core_not_regular")
@@ -626,7 +639,7 @@ def capture_once(core_path, core_sha256, cue_path, system_dir, save_dir, frames,
     try:
         loader = ctypes.CDLL if core_loader is None else core_loader
         core = loader(str(core_path))
-        keep = _install_abi(core, Path(system_dir), Path(save_dir))
+        keep = _install_abi(core, Path(system_dir), Path(save_dir), region)
     except (OSError, AttributeError):
         refuse("core_load_failed")
     RetroGameInfo = keep[-1]
@@ -721,6 +734,11 @@ def run_reference(arguments):
     require(_PROBE.is_integer(arguments.frames) and
             1 <= arguments.frames <= MAX_FRAMES, "frames_range")
     require(arguments.timeout > 0, "timeout_range")
+    # The region label and the BIOS filename are selected from this one value;
+    # an unsupported label is a typed refusal, never a silent wrong region.
+    region = arguments.region
+    require(region in REGION_BIOS_FILENAME, "region_unsupported")
+    bios_filename = REGION_BIOS_FILENAME[region]
 
     raw = _PROBE.read_descriptor(descriptor_path)
     descriptor = parse_descriptor(raw)
@@ -743,8 +761,8 @@ def run_reference(arguments):
             save_dir.mkdir()
             save_dirs.append(save_dir)
         bios_path, _bin_path, _tracks = gate(descriptor, system_dir)
-        expected = system_dir / BIOS_FILENAME
-        if bios_path.name != BIOS_FILENAME:
+        expected = system_dir / bios_filename
+        if bios_path.name != bios_filename:
             bios_path.rename(expected)
         captures = []
         for index in range(2):
@@ -758,6 +776,7 @@ def run_reference(arguments):
                 "--system", str(system_dir),
                 "--save", str(save_dirs[index]),
                 "--frames", str(arguments.frames),
+                "--region", region,
                 "--output", str(output),
             ]
             result = collect(argv, deadline=arguments.timeout)
@@ -786,7 +805,8 @@ def capture_child(arguments):
             1 <= arguments.frames <= MAX_FRAMES, "frames_range")
     capture = capture_once(Path(arguments.core), arguments.core_sha256,
                            Path(arguments.cue), Path(arguments.system),
-                           Path(arguments.save), arguments.frames)
+                           Path(arguments.save), arguments.frames,
+                           region=arguments.region)
     _write_capture(arguments.output, _canonical_capture(capture))
 
 
@@ -1776,8 +1796,10 @@ class _StubCore:
         self.serialize_size = serialize_size
         self.unloaded = 0
         self.deinited = 0
+        self.environment = None
         self.retro_init = lambda: None
-        self.retro_set_environment = lambda callback: None
+        self.retro_set_environment = lambda callback: setattr(
+            self, "environment", callback)
         self.retro_set_video_refresh = lambda callback: None
         self.retro_set_audio_sample = lambda callback: None
         self.retro_set_audio_sample_batch = lambda callback: None
@@ -1823,6 +1845,43 @@ def control_capture_load_refusal():
             cue_path, system_dir, save_dir, 1, lambda path: broken)
         require(broken.unloaded == 1, "self_test_capture_unload_after_load")
         require(broken.deinited == 1, "self_test_capture_deinit_after_load")
+
+
+def control_region_parameterization():
+    """The region value reaches the core environment callback end-to-end."""
+    ctypes, _game_info, RetroVariable = _abi()
+    with tempfile.TemporaryDirectory(prefix="vs-reference-control-") as temp:
+        root = Path(temp)
+        core_path = root / "stub-core.bin"
+        core_path.write_bytes(b"synthetic core")
+        core_sha256 = hashlib.sha256(core_path.read_bytes()).hexdigest()
+        cue_path = root / "disc.cue"
+        system_dir = root / "system"
+        save_dir = root / "save"
+
+        def observed(region):
+            # A zero serialize size refuses after _install_abi has run, so the
+            # callback is installed and the load path stayed typed.
+            stub = _StubCore(load_result=True, serialize_size=0)
+            if region is None:
+                _PROBE.expect_refusal(
+                    "core_serialize_size", capture_once, core_path,
+                    core_sha256, cue_path, system_dir, save_dir, 1,
+                    lambda path: stub)
+            else:
+                _PROBE.expect_refusal(
+                    "core_serialize_size", capture_once, core_path,
+                    core_sha256, cue_path, system_dir, save_dir, 1,
+                    lambda path: stub, region=region)
+            require(stub.environment is not None,
+                    "self_test_region_environment")
+            variable = RetroVariable(key=b"beetle_saturn_region", value=None)
+            require(bool(stub.environment(15, ctypes.byref(variable))),
+                    "self_test_region_accept")
+            return variable.value
+
+        require(observed("Japan") == b"Japan", "self_test_region_japan")
+        require(observed(None) == b"Europe", "self_test_region_default")
 
 
 def _synthetic_compare_records():
@@ -2857,6 +2916,7 @@ def self_test():
         control_capture_vcr_fields,
         control_state_vcr_decode,
         control_capture_load_refusal,
+        control_region_parameterization,
         control_compare_grid_selection,
         control_compare_stop_frame_alignment,
         control_compare_stop_command_delta,
@@ -2926,6 +2986,9 @@ def build_argument_parser():
                         % (DEFAULT_FRAMES, MAX_FRAMES))
     parser.add_argument("--timeout", type=float, default=_PROBE.DEFAULT_TIMEOUT,
                         help="deadline for each core child, seconds")
+    parser.add_argument("--region", default="Europe",
+                        help="core region label: Europe (default), "
+                        "North America or Japan; selects the BIOS filename too")
     parser.add_argument("--probe-record", help="probe record to compare")
     parser.add_argument("--probe-record-b",
                         help="second probe record for --compare-cross")
