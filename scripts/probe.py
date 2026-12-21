@@ -920,15 +920,18 @@ def control_discovery(probe_path):
         "valid": False,
         "load_pc": 0,
         "entry_pc": stall.get("last_pc"),
+        "first_command": None,
+        "first_command_tick": None,
     }, "self_test_discovery_cd_boot")
     # The typed reset states are derived from the SMPC flags: the fixture issues
     # no SNDON/SSHON, so only the master is running.
     require(record.get("cpus") == {"master": "running", "slave": "held",
                                    "m68k": "held"},
             "self_test_discovery_cpus")
-    require(list(record)[-10:] ==
+    require(list(record)[-11:] ==
             ["on_chip", "scu", "vdp2", "smpc", "smpc_commands",
-             "cd", "cd_commands", "cd_boot", "cpus", "frames"],
+             "cd", "cd_commands", "cd_boot", "cpus", "frames",
+             "first_game_owned_frame"],
             "self_test_discovery_order")
     frames = record.get("frames")
     require(isinstance(frames, list) and frames, "self_test_discovery_frames")
@@ -964,7 +967,7 @@ def control_discovery(probe_path):
             "smpc" not in normal and "smpc_commands" not in normal and
             "cd" not in normal and "cd_commands" not in normal and
             "cd_boot" not in normal and "cpus" not in normal and
-            "frames" not in normal,
+            "frames" not in normal and "first_game_owned_frame" not in normal,
             "self_test_normal_keys")
 
 
