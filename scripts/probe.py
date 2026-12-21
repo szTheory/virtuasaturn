@@ -422,12 +422,23 @@ def progress_observations(record):
     observed:false with a null value. The boot-valid gate is enforced here as
     well as in C: a game-owned frame is observed only when cd_boot.valid is true
     and the raw field is non-null, so a non-null value on an invalid boot sector
-    is never reported as observed.
+    is never reported as observed. The record may come from disk (the cross-disc
+    modes read operator-supplied records), so the two `cd_boot` fields this
+    function reads are type-checked at that trust boundary: a crafted
+    `valid: "false"` or a non-integer `first_command` is a typed refusal rather
+    than a truthy value.
     """
     cd_boot = record.get("cd_boot")
     discovery = isinstance(cd_boot, dict)
-    valid = cd_boot.get("valid") if discovery else None
-    first_command = cd_boot.get("first_command") if discovery else None
+    if discovery:
+        valid = cd_boot.get("valid")
+        first_command = cd_boot.get("first_command")
+        require(isinstance(valid, bool), "record_schema")
+        require(first_command is None or is_integer(first_command),
+                "record_schema")
+    else:
+        valid = None
+        first_command = None
     game_owned = record.get("first_game_owned_frame")
     game_owned_observed = bool(discovery and valid and game_owned is not None)
     return {
@@ -1119,6 +1130,15 @@ def control_progress_observations(probe_path):
         "first_game_owned_frame": None,
     })["first_game_owned_frame"] == {"observed": False, "value": None},
         "self_test_progress_no_frame")
+
+    # (e) A crafted record read off disk is a typed refusal at the trust
+    # boundary: a string "valid" or a non-integer command is never coerced to a
+    # truthy observed value.
+    for crafted in ({"cd_boot": {"valid": "false", "first_command": None}},
+                    {"cd_boot": {"valid": 1, "first_command": None}},
+                    {"cd_boot": {"valid": True, "first_command": "1"}},
+                    {"cd_boot": {"valid": True, "first_command": True}}):
+        expect_refusal("record_schema", progress_observations, crafted)
 
 
 def control_record_path_refusal():
