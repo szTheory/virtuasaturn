@@ -10,11 +10,38 @@
       "include-v-in-tag": true,
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
-        { "type": "generic", "path": "scripts/release.sh" },
-        { "type": "generic", "path": "scripts/release_gate.py" },
-        { "type": "generic", "path": "virtuasaturn_libretro.info" },
-        { "type": "generic", "path": "src/libretro.c" },
-        { "type": "generic", "path": "tests/libretro_smoke.c" }
+        {
+          "type": "generic",
+          "path": "scripts/release.sh"
+        },
+        {
+          "type": "generic",
+          "path": "scripts/release_gate.py"
+        },
+        {
+          "type": "generic",
+          "path": "virtuasaturn_libretro.info"
+        },
+        {
+          "type": "generic",
+          "path": "src/libretro.c"
+        },
+        {
+          "type": "generic",
+          "path": "tests/libretro_smoke.c"
+        },
+        {
+          "type": "generic",
+          "path": "INSTALL.md"
+        },
+        {
+          "type": "generic",
+          "path": "README.md"
+        },
+        {
+          "type": "generic",
+          "path": "docs/libretro-core.md"
+        }
       ]
     }
   }

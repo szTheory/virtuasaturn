@@ -108,7 +108,7 @@ flatpak run org.libretro.RetroArch \
   "$HOME/Games/virtuasaturn/demo.vsimg"
 ```
 
-The `v0.3.0` preview tarball ships the `.so`, `.info`, `LICENSE`, `NOTICE`, the
+The `v0.3.0` <!-- x-release-please-version --> preview tarball ships the `.so`, `.info`, `LICENSE`, `NOTICE`, the
 MIT `libretro.h` license, the authored `demo.vsimg`, the profile-9
 `command-demo.vsimg`, the profile-11 `dual-plane-demo.vsimg`, the profile-12
 `vdp1-breadth-demo.vsimg`, an `INSTALL.md`,
