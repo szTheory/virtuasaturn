@@ -310,12 +310,15 @@ def read_cue(path):
 
 
 def gate(descriptor, copy_dir=None):
-    """Verify the descriptor, BIOS and disc digests before any probe launch.
+    """Verify the descriptor and BIOS/disc digests before any probe launch.
 
-    When copy_dir is given, the verified BIOS bytes are copied there and the
-    returned path names the copy, so the child cannot read content that changed
-    after the digest check. The verified bin path and the parsed track table are
-    returned so the child is handed only digest-checked bytes.
+    The BIOS is digest-checked and, when copy_dir is given, copied to a private
+    path that the child reads. The disc bin is digest-checked, but the resolved
+    original bin_path is returned and re-opened by path. The cue is read for
+    track layout, not digest-checked. The pinned core is hashed by the capture
+    driver and then loaded from the same path. No path is held open across its
+    digest check, so a file that changes between the check and the open is not
+    detected here.
     """
     bios_env = os.environ.get("VS_RETAIL_BIOS")
     require(bool(bios_env), "bios_env_missing")
