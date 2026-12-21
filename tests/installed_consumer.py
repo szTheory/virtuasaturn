@@ -360,6 +360,7 @@ def source_identities(build):
               "src/vdp2.c", "src/vdp2.h",
               "src/scsp.c", "src/scsp.h",
               "src/sh2.c", "src/sh2.h", "src/sh2_decode.c", "src/sh2_decode.h",
+              "src/smpc.c", "src/smpc.h", "src/cd.c", "src/cd.h", "src/scu.c", "src/scu.h",
               "tests/fixtures/vdp1-diagnostic/manifest.json",
               "tests/fixtures/vdp1-diagnostic/program.s",
               "tests/fixtures/original-four-cell-graphics/program.s",
@@ -543,6 +544,8 @@ def validate_evidence(build, mode, component, owner=None, invocation=None):
     if invocation is not None:
         require(marker["invocation_id"] == report["invocation_id"] == invocation,"evidence_invocation")
     require(report["sources"] == source_identities(build), "evidence_sources")
+    for name in ("src/smpc.c", "src/smpc.h", "src/cd.c", "src/cd.h", "src/scu.c", "src/scu.h"):
+        require(name in report["sources"], "evidence_source_presence")
     require(report["identities"]["archive"]==report["sources"]["build/libvirtuasaturn.a"] and
         report["identities"]["header"]==report["sources"]["include/virtuasaturn/core.h"],"evidence_package_identity")
     require(set(report["copied_inputs"]) == set(COPY_MANIFEST.values()),"evidence_copy_closure")
