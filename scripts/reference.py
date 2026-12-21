@@ -179,7 +179,8 @@ def cpu_state(data, section, bodies=None):
     pc = struct.unpack("<I", parsed["PC"])[0]
     sr, gbr, vbr = struct.unpack("<III", parsed["CtrlRegs"])
     decoded = {"r": registers, "pc": pc, "sr": sr, "gbr": gbr, "vbr": vbr}
-    for name in ("IPRA", "IPRB", "VCRWDT", "ICR", "VCRA"):
+    for name in ("IPRA", "IPRB", "VCRWDT", "ICR", "VCRA",
+                 "VCRB", "VCRC", "VCRD"):
         if name in parsed:
             require(len(parsed[name]) == 2, "state_field_register")
             decoded[name.lower()] = struct.unpack("<H", parsed[name])[0]
@@ -295,6 +296,9 @@ def _extract_stub_capture(output_dir, samples):
             "vcrwdt": master.get("vcrwdt"),
             "icr": master.get("icr"),
             "vcra": master.get("vcra"),
+            "vcrb": master.get("vcrb"),
+            "vcrc": master.get("vcrc"),
+            "vcrd": master.get("vcrd"),
             "workram_low_sha256": hashlib.sha256(low_guest).hexdigest(),
             "workram_high_sha256": hashlib.sha256(high_guest).hexdigest(),
             "sound_ram_sha256": hashlib.sha256(sound_guest).hexdigest(),
@@ -523,23 +527,32 @@ STOP_REGISTERS = {
     0xFFFFFE61: "iprb",
     0xFFFFFE62: "vcra",
     0xFFFFFE63: "vcra",
+    0xFFFFFE64: "vcrb",
+    0xFFFFFE65: "vcrb",
+    0xFFFFFE66: "vcrc",
+    0xFFFFFE67: "vcrc",
+    0xFFFFFE68: "vcrd",
+    0xFFFFFE69: "vcrd",
 }
 # Documented reset values from src/onchip.c:181-188 (IPRA/IPRB/VCRWDT 0x0000,
-# ICR 0x8000). ICR's 0x8000 is the NMIL strap, fixed high by model policy, not
-# a documented device reset. A register write is detected against the reset
-# value of its *writable* bits, never the strap bits and never the first sampled
-# value: a frame-1 stop cannot see a write that predates its first sample
-# otherwise (WR-03), and a serialized ICR that keeps NMIL high must not look
-# like a write (WR-01).
+# ICR 0x8000, VCRA-VCRD 0x0000). ICR's 0x8000 is the NMIL strap, fixed high by
+# model policy, not a documented device reset. A register write is detected
+# against the reset value of its *writable* bits, never the strap bits and never
+# the first sampled value: a frame-1 stop cannot see a write that predates its
+# first sample otherwise (WR-03), and a serialized ICR that keeps NMIL high must
+# not look like a write (WR-01).
 REGISTER_RESET_VALUES = {"ipra": 0x0000, "iprb": 0x0000,
                          "vcrwdt": 0x0000, "icr": 0x8000,
-                         "vcra": 0x0000}
+                         "vcra": 0x0000, "vcrb": 0x0000,
+                         "vcrc": 0x0000, "vcrd": 0x0000}
 # Writable-bit masks from the src/onchip.c write handlers: IPRA 0xFFF0,
-# IPRB 0xFF00, VCRWDT/VCRA 0x7F7F, ICR NMIE|VECMD 0x0101. Comparing only these
-# bits ignores read-only strap and reserved bits.
+# IPRB 0xFF00, VCRWDT/VCRA/VCRB/VCRC 0x7F7F, VCRD 0x7F00 (its low byte is
+# reserved), ICR NMIE|VECMD 0x0101. Comparing only these bits ignores read-only
+# strap and reserved bits.
 REGISTER_WRITABLE_MASKS = {"ipra": 0xFFF0, "iprb": 0xFF00,
                            "vcrwdt": 0x7F7F, "icr": 0x0101,
-                           "vcra": 0x7F7F}
+                           "vcra": 0x7F7F, "vcrb": 0x7F7F,
+                           "vcrc": 0x7F7F, "vcrd": 0x7F00}
 
 
 def _abi():
@@ -664,6 +677,9 @@ def _capture_sample(index, state_bytes, core, ctypes):
         "vcrwdt": master.get("vcrwdt"),
         "icr": master.get("icr"),
         "vcra": master.get("vcra"),
+        "vcrb": master.get("vcrb"),
+        "vcrc": master.get("vcrc"),
+        "vcrd": master.get("vcrd"),
         "workram_low_sha256": hashlib.sha256(low_guest).hexdigest(),
         "workram_high_sha256": hashlib.sha256(high_guest).hexdigest(),
         "sound_ram_sha256": hashlib.sha256(sound_guest).hexdigest(),
@@ -1505,6 +1521,24 @@ def control_two_capture_identical():
     require("/tmp" not in text and "/private/" not in text,
             "self_test_capture_path")
     require("timestamp" not in text, "self_test_capture_timestamp")
+
+
+def control_capture_vcr_fields():
+    # VCR-03: the capture decodes VCRA-VCRD. The stub state has no VCR fields,
+    # so each one is recorded as typed absence (None), never a zero-filled value.
+    capture_bytes = capture_from_stub(ROOT / "tests" / "reference_stub.py",
+                                      1, (1,))
+    try:
+        capture = json.loads(capture_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        refuse("self_test_capture_vcr_json")
+    samples = capture.get("samples")
+    require(isinstance(samples, list) and samples,
+            "self_test_capture_vcr_samples")
+    sample = samples[0]
+    for name in ("vcrb", "vcrc", "vcrd"):
+        require(name in sample and sample[name] is None,
+                "self_test_capture_vcr_field")
 
 
 class _StubCore:
@@ -2444,6 +2478,7 @@ def self_test():
         control_digest_mismatch,
         control_record_path_inside_repository,
         control_two_capture_identical,
+        control_capture_vcr_fields,
         control_capture_load_refusal,
         control_verdict_not_implemented,
         control_verdict_wrongly_implemented,
