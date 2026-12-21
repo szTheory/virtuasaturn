@@ -1,10 +1,10 @@
-# Install VirtuaSaturn v0.3.0 <!-- x-release-please-version -->
+# Install VirtuaSaturn v0.3.4 <!-- x-release-please-version -->
 
 VirtuaSaturn v0.3.0 is a Linux x86_64 libretro core for RetroArch. It runs
 authored direct-load demos selected with the `virtuasaturn_profile` core option
 (profiles 5-9, 11 and 12, default profile 5); it does not load retail Saturn discs, BIOS,
 firmware or commercial games. This file ships inside
-`virtuasaturn-v0.3.0-linux-x86_64.tar.gz` <!-- x-release-please-version --> and lists the manual install and launch
+`virtuasaturn-v0.3.4-x86_64.tar.gz` <!-- x-release-please-version --> and lists the manual install and launch
 steps for native Linux, Flatpak (Steam Deck) and ES-DE.
 
 ## Tarball contents
