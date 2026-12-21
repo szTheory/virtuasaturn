@@ -182,8 +182,9 @@ original fixture has local execution authority.
 
 ## Libretro core v0.3.4 <!-- x-release-please-version -->
 
-The v0.3.0 public preview is a Linux x86_64 libretro core for RetroArch (the
-Steam Deck route), released as `virtuasaturn-v0.3.4-x86_64.tar.gz` <!-- x-release-please-version --> with
+The public preview is a Linux x86_64 libretro core for RetroArch (the
+Steam Deck route), released as a versioned tarball on the
+[GitHub releases](https://github.com/szTheory/virtuasaturn/releases) with
 the `.so`, `.info`, `LICENSE`, `NOTICE`, the MIT `libretro.h` license, the
 authored `demo.vsimg`, `command-demo.vsimg`, `dual-plane-demo.vsimg` and
 `vdp1-breadth-demo.vsimg`, an `INSTALL.md`, the
