@@ -415,6 +415,34 @@ def resolve_record_path(path):
     return resolved
 
 
+def progress_observations(record):
+    """Report the three progress observations separately from one probe record.
+
+    A normal record carries no discovery fields, so all three are
+    observed:false with a null value. The boot-valid gate is enforced here as
+    well as in C: a game-owned frame is observed only when cd_boot.valid is true
+    and the raw field is non-null, so a non-null value on an invalid boot sector
+    is never reported as observed.
+    """
+    cd_boot = record.get("cd_boot")
+    discovery = isinstance(cd_boot, dict)
+    valid = cd_boot.get("valid") if discovery else None
+    first_command = cd_boot.get("first_command") if discovery else None
+    game_owned = record.get("first_game_owned_frame")
+    game_owned_observed = bool(discovery and valid and game_owned is not None)
+    return {
+        "boot_sector_valid": {"observed": discovery, "value": valid},
+        "cd_command_observed": {
+            "observed": discovery,
+            "value": (first_command is not None) if discovery else None,
+        },
+        "first_game_owned_frame": {
+            "observed": game_owned_observed,
+            "value": game_owned if game_owned_observed else None,
+        },
+    }
+
+
 def run_probe(probe_path, descriptor_path, record_path=None,
               timeout=DEFAULT_TIMEOUT, emit_summary=True, discovery=False):
     destination = resolve_record_path(record_path) if record_path is not None else None
@@ -435,6 +463,10 @@ def run_probe(probe_path, descriptor_path, record_path=None,
     if emit_summary:
         print("probe: pass outcome=%s reset_pc=%s reset_sp=%s ticks=%s" % (
             record["outcome"], record["reset_pc"], record["reset_sp"], record["ticks"]))
+        if discovery:
+            print("probe progress: " + json.dumps(
+                progress_observations(record), sort_keys=True,
+                separators=(",", ":")))
     return record
 
 
@@ -986,6 +1018,73 @@ def control_discovery_capacity(probe_path):
             restore_environment(saved)
 
 
+def control_progress_observations(probe_path):
+    # The three progress observations are a pure function of the record: a
+    # normal record reports none, a discovery record reports boot validity and
+    # command presence, and a game-owned frame is claimed only when the boot
+    # sector validated and the raw field is non-null.
+    with tempfile.TemporaryDirectory(prefix="vs-retail-control-") as temp:
+        bios_path, _, cue_path, descriptor_path = write_fixture(temp)
+        saved = use_environment(bios_path, cue_path)
+        try:
+            normal = run_probe(probe_path, descriptor_path, emit_summary=False)
+            records, _ = collect_records(probe_path, descriptor_path,
+                                         DEFAULT_TIMEOUT, discovery=True)
+        finally:
+            restore_environment(saved)
+    require(records[0] == records[1], "two_run_mismatch")
+    try:
+        discovery = json.loads(records[0].decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        refuse("record_json")
+
+    # (a) A normal record carries no discovery fields: every observation is
+    # absent with a null value.
+    normal_progress = progress_observations(normal)
+    for name in ("boot_sector_valid", "cd_command_observed",
+                 "first_game_owned_frame"):
+        require(normal_progress[name] == {"observed": False, "value": None},
+                "self_test_progress_normal")
+
+    # (b) A discovery record reports boot validity and command presence; the
+    # game-owned claim follows the same gate as the C emission.
+    discovery_progress = progress_observations(discovery)
+    cd_boot = discovery.get("cd_boot")
+    require(isinstance(cd_boot, dict), "self_test_progress_discovery")
+    require(discovery_progress["boot_sector_valid"] ==
+            {"observed": True, "value": cd_boot.get("valid")},
+            "self_test_progress_discovery")
+    command = discovery_progress["cd_command_observed"]
+    require(command["observed"] is True and
+            isinstance(command["value"], bool),
+            "self_test_progress_discovery")
+    game_owned = discovery_progress["first_game_owned_frame"]
+    expected_observed = bool(cd_boot.get("valid") and
+                             discovery.get("first_game_owned_frame") is not None)
+    require(game_owned["observed"] is expected_observed,
+            "self_test_progress_discovery")
+    if expected_observed:
+        require(game_owned["value"] == discovery.get("first_game_owned_frame"),
+                "self_test_progress_discovery")
+    else:
+        require(game_owned["value"] is None, "self_test_progress_discovery")
+
+    # (c) The boot-valid gate: a non-null raw value on an invalid boot sector is
+    # never reported as observed.
+    require(progress_observations({
+        "cd_boot": {"valid": False, "first_command": None},
+        "first_game_owned_frame": 7,
+    })["first_game_owned_frame"] == {"observed": False, "value": None},
+        "self_test_progress_gate")
+
+    # (d) A valid boot with no WorkRAM-high frame stays unobserved.
+    require(progress_observations({
+        "cd_boot": {"valid": True, "first_command": None},
+        "first_game_owned_frame": None,
+    })["first_game_owned_frame"] == {"observed": False, "value": None},
+        "self_test_progress_no_frame")
+
+
 def control_record_path_refusal():
     # The refusal runs before the descriptor is read or any probe launch; the
     # sentinel probe proves nothing ran.
@@ -1100,6 +1199,7 @@ def self_test(probe_path):
         lambda: control_two_run_identical(probe_path),
         lambda: control_discovery(probe_path),
         lambda: control_discovery_capacity(probe_path),
+        lambda: control_progress_observations(probe_path),
         lambda: control_probe_self_tests(probe_path),
         control_static_check,
     )

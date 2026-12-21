@@ -63,17 +63,21 @@ and two runs with the same inputs must be byte-identical.
 
 Normal mode always emits exactly these 13 keys in this order. `--trace-on-chip`
 is opt-in and append-only: after `instructions` it adds `"discovery":true` and
-eight keys — `on_chip`, `scu`, `vdp2`, `smpc`, `smpc_commands`, `cd`,
-`cd_commands` and `cd_boot`, in that order — before the closing brace. The
-`on_chip`, `scu`, `vdp2`, `smpc` and `cd` arrays hold
-`{tick, pc, address, width, write}` entries in first-occurrence order;
-`smpc_commands` holds `{tick, pc, command, ireg}` entries, where `ireg` is the
-seven-byte IREG0-6 snapshot taken at the COMREG write; `cd_commands` holds
-`{tick, pc, command, cr, status, refusal}` entries, where `cr` is the four
-CR1-CR4 values; and `cd_boot` holds `fad`, `valid`, `load_pc` and `entry_pc`.
-Every list is bounded to 256 distinct tuples; the 257th distinct tuple in any
-list is a typed `data_range` refusal, never unbounded growth. Two discovery runs
-are also byte-identical.
+eleven keys — `on_chip`, `scu`, `vdp2`, `smpc`, `smpc_commands`, `cd`,
+`cd_commands`, `cd_boot`, `cpus`, `frames` and `first_game_owned_frame`, in
+that order — before the closing brace. The `on_chip`, `scu`, `vdp2`, `smpc` and
+`cd` arrays hold `{tick, pc, address, width, write}` entries in first-occurrence
+order; `smpc_commands` holds `{tick, pc, command, ireg}` entries, where `ireg`
+is the seven-byte IREG0-6 snapshot taken at the COMREG write; `cd_commands`
+holds `{tick, pc, command, cr, status, refusal}` entries, where `cr` is the four
+CR1-CR4 values; and `cd_boot` holds `fad`, `valid`, `load_pc`, `entry_pc`,
+`first_command` and `first_command_tick`. `first_command` and
+`first_command_tick` are `null` until the CD command log is non-empty;
+`first_game_owned_frame` is `null` unless `cd_boot.valid` is true and an
+alias-masked frame PC is in WorkRAM high (`0x06000000`-`0x060FFFFF`). Every list
+is bounded to 256 distinct tuples; the 257th distinct tuple in any list is a
+typed `data_range` refusal, never unbounded growth. Two discovery runs are also
+byte-identical.
 
 Each access list names every distinct in-window access, modelled or unmodelled.
 The stub (a read stores 0, a write is ignored) applies only to unmodelled
@@ -88,8 +92,10 @@ with the completion's refusal code and raises a typed `data_range` fault at the
 CR4 register, so a refused command is never recorded as accepted. A new tuple on
 a full command log is refused before the CR4
 write latches or triggers anything. `cd_boot` is a discovery-only measurement
-(FAD 150, the `SEGA SEGASATURN ` magic validity, and the load/entry PC); it
-carries no sector byte or host path. Normal mode keeps the typed refusal for
+(FAD 150, the `SEGA SEGASATURN ` magic validity, the load/entry PC and the first
+CD command tick/byte), and the top-level `first_game_owned_frame` names the
+first validated-boot frame in WorkRAM high; both carry no sector byte or host
+path. Normal mode keeps the typed refusal for
 every unmodelled on-chip, SCU, VDP2, SMPC or CD offset, so a discovery record
 can never be mistaken for a faithful run.
 
