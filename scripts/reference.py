@@ -2961,6 +2961,89 @@ def control_cross_replay_phase_mismatch():
             "self_test_cross_replay_phase_refusal")
 
 
+def control_cross_prefix_decides():
+    # The post-anchor window never changes the common-prefix decision or the
+    # claim: matching anchors with a differing post-anchor sample keep
+    # common_prefix.equal true and first_divergence null.
+    record_a, _ = _replay_records([{}, {}, {"pc": 0x06002000}, {}], [])
+    record_b, _ = _replay_records([{}, {}, {}, {}], [])
+    window = post_anchor_window(record_a, record_b,
+                                _cross_replay_anchor(record_a, "a"),
+                                _cross_replay_anchor(record_b, "b"), True)
+    record = compare_cross(record_a, record_b, _cross_control_descriptors(),
+                           post_anchor=window)
+    require(record["common_prefix"]["equal"] is True,
+            "self_test_cross_prefix_equal")
+    require(record["first_divergence"] is None,
+            "self_test_cross_prefix_divergence")
+    require(record["post_anchor"]["decided"] is True,
+            "self_test_cross_prefix_decided")
+    require(record["post_anchor"]["first_mismatch"] is not None,
+            "self_test_cross_prefix_window_mismatch")
+    require(record["claim"] == "unknown", "self_test_cross_prefix_claim")
+    # Non-WorkRAM leading samples move both anchors to index 2, so the differing
+    # index-1 PC is inside the compared prefix and must diverge with a/b keys.
+    record_a, _ = _replay_records([{"pc": 0x00001000},
+                                   {"pc": 0x06001000}], [])
+    record_b, _ = _replay_records([{"pc": 0x00002000},
+                                   {"pc": 0x06001000}], [])
+    record = compare_cross(record_a, record_b, _cross_control_descriptors())
+    require(record["common_prefix"]["equal"] is False,
+            "self_test_cross_prefix_diverged")
+    divergence = record["first_divergence"]
+    require(isinstance(divergence, dict) and "a" in divergence and
+            "b" in divergence, "self_test_cross_prefix_divergence_pair")
+    # A reordered discovery list is the same first-touch set (D-04).
+    entry_one = {"tick": 1, "pc": 0x06001000, "command": 0x11,
+                 "ireg": [1, 2, 3, 4, 5, 6, 7]}
+    entry_two = {"tick": 2, "pc": 0x06002000, "command": 0x12,
+                 "ireg": [0, 0, 0, 0, 0, 0, 0]}
+    record_a, _ = _replay_records([{}, {}], [])
+    record_b, _ = _replay_records([{}, {}], [])
+    record_a["smpc_commands"] = [entry_one, entry_two]
+    record_b["smpc_commands"] = [entry_two, entry_one]
+    record = compare_cross(record_a, record_b, _cross_control_descriptors())
+    require(record["common_prefix"]["event_lists_equal"] is True,
+            "self_test_cross_prefix_event_sets")
+
+
+def control_cross_refusal_privacy():
+    # A missing WorkRAM landmark is not a refusal: the claim-unknown common
+    # prefix record is emitted with null landmarks and a schema/privacy-clean
+    # shape.
+    record_a, _ = _replay_records([{"pc": 0x00001000}, {"pc": 0x00002000}], [])
+    record_b, _ = _replay_records([{"pc": 0x00001000}, {"pc": 0x00002000}], [])
+    record = compare_cross(record_a, record_b, _cross_control_descriptors())
+    require(tuple(record) == CROSS_DISC_KEYS, "self_test_cross_refusal_schema")
+    require(record["claim"] == "unknown", "self_test_cross_refusal_claim")
+    require(record["landmark"] == {"a": None, "b": None},
+            "self_test_cross_refusal_landmark")
+    require(record["anchor_pc_match"] is None,
+            "self_test_cross_refusal_anchor")
+    require(record["common_prefix"]["frames_compared"] == 0,
+            "self_test_cross_refusal_frames")
+    require(record["first_divergence"] is None,
+            "self_test_cross_refusal_divergence")
+    lint_cross_record(record)
+    # A refusal record carries the typed window and stays schema/privacy clean.
+    window = {"decided": False, "anchor_mismatch": False,
+              "anchor_pc_match": None, "window_refusal": "landmark_missing",
+              "first_mismatch": None}
+    refusal = _cross_refusal_record(record_a, record_b,
+                                    _cross_control_descriptors(),
+                                    "verdict_probe_frames",
+                                    post_anchor=window)
+    require(tuple(refusal) == CROSS_DISC_KEYS,
+            "self_test_cross_refusal_window_schema")
+    require(refusal["claim"] == "insufficient_evidence",
+            "self_test_cross_refusal_window_claim")
+    require(refusal["refusal"] == "verdict_probe_frames",
+            "self_test_cross_refusal_window_code")
+    require(refusal["post_anchor"]["window_refusal"] == "landmark_missing",
+            "self_test_cross_refusal_window_post")
+    lint_cross_record(refusal)
+
+
 def _report_fixture_text():
     """Read the synthetic report fixture for the lint self-test."""
     path = ROOT / "tests" / "fixtures" / "reference" / "report-sample.md"
@@ -3136,6 +3219,8 @@ def self_test():
         control_cross_replay_window_missing,
         control_cross_replay_decides,
         control_cross_replay_phase_mismatch,
+        control_cross_prefix_decides,
+        control_cross_refusal_privacy,
         control_compare_shape_refused,
         control_record_index_refused,
         control_lint_report_pass,
