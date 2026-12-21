@@ -3672,7 +3672,7 @@ static int map_self_test(void)
     return passed && fflush(stdout) == 0 && ferror(stdout) == 0 ? 0 : 1;
 }
 
-#define PROBE_ONCHIP_CHECKS 96U
+#define PROBE_ONCHIP_CHECKS 128U
 #define PROBE_ONCHIP_SENTINEL UINT32_C(0xDEADBEEF)
 
 /* BSC register case (Table 7.2): the 32-bit read and the +2 word read return
@@ -4527,7 +4527,8 @@ static int onchip_self_test(void)
     /* IPRB admits 8- and 16-bit access (SH7604 §5.3.2): the even address is
      * bits 15-8 and the odd address bits 7-0. Under discovery a byte write to
      * 0xFFFFFE60 must be recorded as a modelled access with width 1 and
-     * write 1, not refused. VCRA-VCRD remain word-only candidates. */
+     * write 1, not refused. VCRA-VCRD likewise admit 8- and 16-bit access
+     * (SH7604 §5.3.4-5.3.7). */
     {
         vs_retail_discovery_entry iprb_entries[VS_RETAIL_DISCOVERY_MAX];
         size_t iprb_count = 0U;
@@ -4546,6 +4547,132 @@ static int onchip_self_test(void)
             read_value == UINT32_C(0x0F00);
         if (discovery_ok)
             checks[check_count++] = "discovery_iprb_byte_modelled";
+        else
+            passed = 0;
+    }
+
+    /* VCRA-VCRC (SH7604 §5.3.4-5.3.6): bits 15 and 7 are reserved and read 0
+     * after any write, whichever byte lane wrote them. */
+    {
+        static const uint32_t vcr_masked_bases[] = {
+            UINT32_C(0xFFFFFE62), UINT32_C(0xFFFFFE64), UINT32_C(0xFFFFFE66)
+        };
+        size_t vcr_index;
+        int reserved_ok = 1;
+
+        for (vcr_index = 0U;
+             vcr_index < sizeof(vcr_masked_bases) / sizeof(vcr_masked_bases[0]);
+             ++vcr_index) {
+            const uint32_t base = vcr_masked_bases[vcr_index];
+
+            reserved_ok = reserved_ok &&
+                vs_core_write(instance, base, 2U, UINT32_C(0x0000)) &&
+                vs_core_write(instance, base, 1U, UINT32_C(0xFF)) &&
+                vs_core_read(instance, base, 2U, &value) &&
+                value == UINT32_C(0x7F00) &&        /* bit 15 masked */
+                vs_core_write(instance, base + 1U, 1U, UINT32_C(0xFF)) &&
+                vs_core_read(instance, base, 2U, &value) &&
+                value == UINT32_C(0x7F7F);          /* bit 7 masked, 6-0 set */
+        }
+        if (reserved_ok)
+            checks[check_count++] = "vcr_reserved_bits";
+        else
+            passed = 0;
+    }
+
+    /* A longword access at any VCR base is a manual address error: the read
+     * leaves the destination sentinel unchanged and the write commits nothing.
+     * Each register is first set to a known value so a refused write is proven
+     * not to have committed. */
+    {
+        static const uint32_t vcr_long_bases[] = {
+            UINT32_C(0xFFFFFE62), UINT32_C(0xFFFFFE64),
+            UINT32_C(0xFFFFFE66), UINT32_C(0xFFFFFE68)
+        };
+        static const uint32_t vcr_long_values[] = {
+            UINT32_C(0x7F7F), UINT32_C(0x7F7F),
+            UINT32_C(0x7F7F), UINT32_C(0x7F00)
+        };
+        size_t vcr_index;
+        int long_ok = 1;
+
+        for (vcr_index = 0U;
+             vcr_index < sizeof(vcr_long_bases) / sizeof(vcr_long_bases[0]);
+             ++vcr_index) {
+            const uint32_t base = vcr_long_bases[vcr_index];
+            const uint32_t prior = vcr_long_values[vcr_index];
+
+            long_ok = long_ok &&
+                vs_core_write(instance, base, 2U, prior) &&
+                vs_core_read(instance, base, 2U, &value) &&
+                value == prior;
+            value = PROBE_ONCHIP_SENTINEL;
+            long_ok = long_ok &&
+                !vs_core_read(instance, base, 4U, &value) &&
+                value == PROBE_ONCHIP_SENTINEL &&
+                !vs_core_write(instance, base, 4U, UINT32_C(0xFFFFFFFF)) &&
+                vs_core_read(instance, base, 2U, &value) &&
+                value == prior;
+        }
+        if (long_ok)
+            checks[check_count++] = "vcr_long_refused";
+        else
+            passed = 0;
+    }
+
+    /* VCRD's odd byte is entirely reserved: an odd-byte write is accepted and
+     * stores nothing (SH7604 §5.3.7). */
+    value = PROBE_ONCHIP_SENTINEL;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFE68), 2U, UINT32_C(0x7F00)) &&
+        vs_core_write(instance, UINT32_C(0xFFFFFE69), 1U, UINT32_C(0xFF)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE68), 2U, &value) &&
+        value == UINT32_C(0x7F00) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE69), 1U, &value) &&
+        value == UINT32_C(0x00))
+        checks[check_count++] = "vcrd_odd_byte_noop";
+    else
+        passed = 0;
+
+    /* VCRA-VCRD admit 8- and 16-bit access (SH7604 §5.3.4-5.3.7): under
+     * discovery every even and odd byte write across 0xFFFFFE62-0xFFFFFE69
+     * must be recorded as a modelled access with width 1 and write 1, not
+     * refused. The byte writes also prove the per-register mask: VCRA's odd
+     * byte 0xA0 keeps bit 6-0 (0x20), while VCRD's reserved low byte stores
+     * nothing. */
+    {
+        vs_retail_discovery_entry vcr_entries[VS_RETAIL_DISCOVERY_MAX];
+        size_t vcr_count = 0U;
+        uint32_t read_value = PROBE_ONCHIP_SENTINEL;
+        int discovery_ok = vs_retail_reset(instance) == VS_OK;
+        size_t vcr_index;
+
+        vs_retail_discovery_enable(instance);
+        discovery_ok = discovery_ok &&
+            vs_core_write(instance, UINT32_C(0xFFFFFE62), 1U, UINT32_C(0x0F)) &&
+            vs_core_write(instance, UINT32_C(0xFFFFFE63), 1U, UINT32_C(0xA0)) &&
+            vs_core_write(instance, UINT32_C(0xFFFFFE64), 1U, UINT32_C(0x0F)) &&
+            vs_core_write(instance, UINT32_C(0xFFFFFE65), 1U, UINT32_C(0xA0)) &&
+            vs_core_write(instance, UINT32_C(0xFFFFFE66), 1U, UINT32_C(0x0F)) &&
+            vs_core_write(instance, UINT32_C(0xFFFFFE67), 1U, UINT32_C(0xA0)) &&
+            vs_core_write(instance, UINT32_C(0xFFFFFE68), 1U, UINT32_C(0x0F)) &&
+            vs_core_write(instance, UINT32_C(0xFFFFFE69), 1U, UINT32_C(0xA0)) &&
+            vs_retail_discovery_get(instance, vcr_entries,
+                                    VS_RETAIL_DISCOVERY_MAX, &vcr_count) &&
+            vcr_count == 8U;
+        for (vcr_index = 0U; discovery_ok && vcr_index < 8U; ++vcr_index) {
+            discovery_ok =
+                vcr_entries[vcr_index].address ==
+                    UINT32_C(0xFFFFFE62) + (uint32_t)vcr_index &&
+                vcr_entries[vcr_index].width == 1U &&
+                vcr_entries[vcr_index].write == 1U;
+        }
+        discovery_ok = discovery_ok &&
+            vs_core_read(instance, UINT32_C(0xFFFFFE62), 2U, &read_value) &&
+            read_value == UINT32_C(0x0F20) &&
+            vs_core_read(instance, UINT32_C(0xFFFFFE68), 2U, &read_value) &&
+            read_value == UINT32_C(0x0F00);
+        if (discovery_ok)
+            checks[check_count++] = "discovery_vcr_byte_modelled";
         else
             passed = 0;
     }

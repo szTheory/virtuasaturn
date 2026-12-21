@@ -1048,7 +1048,10 @@ def control_probe_self_tests(probe_path):
                                 "discovery_iprb_byte_modelled",
                                 "iprb_byte_roundtrip", "iprb_long_refused",
                                 "vcra_byte_roundtrip", "vcrb_byte_roundtrip",
-                                "vcrc_byte_roundtrip", "vcrd_byte_roundtrip"),
+                                "vcrc_byte_roundtrip", "vcrd_byte_roundtrip",
+                                "vcr_reserved_bits", "vcr_long_refused",
+                                "vcrd_odd_byte_noop",
+                                "discovery_vcr_byte_modelled"),
     }
     for option, names in expected_cases.items():
         result = collect([str(probe_path), option], deadline=DEFAULT_TIMEOUT)
