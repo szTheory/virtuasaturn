@@ -299,6 +299,13 @@ run_check() {
     if [ -f "$NOTES_SOURCE" ]; then
         sed "s/{{TARBALL_SHA256}}/$TARBALL_DIGEST/g" "$NOTES_SOURCE" \
             > "$OUT/RELEASE-NOTES-v${VERSION}.md"
+    else
+        # No hand-authored notes for this version: render the standard shape so
+        # a patch release never blocks on authoring toil.
+        python3 -I "$PROJECT_ROOT/scripts/render_release_notes.py" \
+            --version "$VERSION" --output "$OUT/RELEASE-NOTES-v${VERSION}.md" --force
+        sed -i.bak "s/{{TARBALL_SHA256}}/$TARBALL_DIGEST/g" \
+            "$OUT/RELEASE-NOTES-v${VERSION}.md" && rm -f "$OUT/RELEASE-NOTES-v${VERSION}.md.bak"
     fi
 
     # The verifier asserts the real `cmake --install` tree copied from the image
@@ -358,9 +365,15 @@ generate_notes() {
     # never a PASS banner.
     MANIFEST_DIGEST=$(python3 -I "$GATE_SCRIPT" --manifest-field \
         "$OUT/release-manifest.txt" sha256)
-    [ -f "$NOTES_SOURCE" ] || fail "release notes source missing: $NOTES_SOURCE"
-    sed "s/{{TARBALL_SHA256}}/$MANIFEST_DIGEST/g" "$NOTES_SOURCE" \
-        > "$OUT/RELEASE-NOTES-v${VERSION}.md"
+    if [ -f "$NOTES_SOURCE" ]; then
+        sed "s/{{TARBALL_SHA256}}/$MANIFEST_DIGEST/g" "$NOTES_SOURCE" \
+            > "$OUT/RELEASE-NOTES-v${VERSION}.md"
+    else
+        python3 -I "$PROJECT_ROOT/scripts/render_release_notes.py" \
+            --version "$VERSION" --output "$OUT/RELEASE-NOTES-v${VERSION}.md" --force
+        sed -i.bak "s/{{TARBALL_SHA256}}/$MANIFEST_DIGEST/g" \
+            "$OUT/RELEASE-NOTES-v${VERSION}.md" && rm -f "$OUT/RELEASE-NOTES-v${VERSION}.md.bak"
+    fi
     if [ -s "$OUT/accepted-debt.txt" ]; then
         printf '\n' >> "$OUT/RELEASE-NOTES-v${VERSION}.md"
         cat "$OUT/accepted-debt.txt" >> "$OUT/RELEASE-NOTES-v${VERSION}.md"
