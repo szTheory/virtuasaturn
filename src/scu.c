@@ -276,7 +276,9 @@ static int scu_retail_dma_index(uint32_t offset, uint32_t *channel, uint32_t *in
 {
     uint32_t base;
 
-    if (offset >= VS_SCU_D0R && offset < VS_SCU_D0R + UINT32_C(0x18))
+    /* VS_SCU_D0R is 0, so `offset >= VS_SCU_D0R` is always true for an
+     * unsigned offset; GCC 12 rejects it under -Werror=type-limits. */
+    if (offset < VS_SCU_D0R + UINT32_C(0x18))
         base = VS_SCU_D0R;
     else if (offset >= VS_SCU_D1R && offset < VS_SCU_D1R + UINT32_C(0x18))
         base = VS_SCU_D1R;
@@ -462,7 +464,8 @@ vs_guest_fault_kind vs_scu_retail_write(vs_scu *s, uint32_t address, size_t size
 int vs_scu_retail_modelled_offset(uint32_t offset)
 {
     offset &= ~UINT32_C(3);
-    if ((offset >= VS_SCU_D0R && offset < VS_SCU_D0R + UINT32_C(0x18)) ||
+    /* VS_SCU_D0R is 0; see scu_retail_dma_index. */
+    if ((offset < VS_SCU_D0R + UINT32_C(0x18)) ||
         (offset >= VS_SCU_D1R && offset < VS_SCU_D1R + UINT32_C(0x18)) ||
         (offset >= VS_SCU_D2R && offset < VS_SCU_D2R + UINT32_C(0x18)))
         return 1;
