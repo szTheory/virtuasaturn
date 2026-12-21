@@ -449,7 +449,7 @@ RETRO_API void retro_get_system_info(struct retro_system_info *info)
     }
     (void)memset(info, 0, sizeof *info);
     info->library_name = "VirtuaSaturn";
-    info->library_version = "0.3.0"; // x-release-please-version
+    info->library_version = "0.3.3"; // x-release-please-version
     info->valid_extensions = "vsimg";
     info->need_fullpath = false;
     info->block_extract = false;
