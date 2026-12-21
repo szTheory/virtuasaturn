@@ -1126,6 +1126,14 @@ def compare_records(probe_record, reference_capture):
             differs = any(not project_row[name] == reference_row[name]
                           for name in PRIMARY_OBSERVABLES
                           if name not in COMMAND_OBSERVABLES)
+            # A stop at a modelled register is itself the evidence: the project
+            # could not perform the access, so the register rule must run even
+            # when PC, WorkRAM and sound RAM all match. Without this, a real
+            # mid-frame record (which carries no project hash for its stop
+            # frame) would report no_divergence and never reach the
+            # stop-register branch.
+            if index == stop_frame and register is not None:
+                differs = True
         observed = _observables(project_row, reference_row, frame_hash_equal)
         table.append({"frame": index,
                       "project": project_row,
@@ -1850,6 +1858,32 @@ def control_register_midframe_stop():
             "self_test_register_midframe_verdict")
 
 
+def control_register_midframe_realistic():
+    # CR-01: the real mid-frame record has no project frame hash for its stop
+    # frame, so the register rule must decide from the stop itself. PC, WorkRAM
+    # and sound RAM all match here; the VCRA stop is the only evidence.
+    probe_record, reference = _stop_frame_records(TICKS_PER_FRAME, 1, 2)
+    probe_record["first_fault"]["address"] = 0xFFFFFE62
+    for sample in reference["samples"]:
+        sample["vcra"] = 0
+    result = compare_records(probe_record, reference)
+    require(result["first_divergent_frame"] == 2,
+            "self_test_register_midframe_real_frame")
+    require(result["observable"] == "stop_register:vcra",
+            "self_test_register_midframe_real_observable")
+    require(result["verdict"] == "wrongly_implemented",
+            "self_test_register_midframe_real_verdict")
+    # A reference VCRA write within the reached ticks flips the verdict.
+    probe_record, reference = _stop_frame_records(TICKS_PER_FRAME, 1, 2)
+    probe_record["first_fault"]["address"] = 0xFFFFFE62
+    reference["samples"][0]["vcra"] = 0x0F0F
+    result = compare_records(probe_record, reference)
+    require(result["observable"] == "register:vcra",
+            "self_test_register_midframe_real_written")
+    require(result["verdict"] == "not_implemented",
+            "self_test_register_midframe_real_written_verdict")
+
+
 def control_register_vcra():
     # WR-05: VCRA (0xFFFFFE62/0xFFFFFE63) is the next measured blocker. A VCRA
     # stop must name its register instead of falling through to unclassified.
@@ -1874,8 +1908,11 @@ def control_register_vcra():
 
 def control_compare_stop_frame_alignment():
     # A fault on tick 0 selects frame 1; the old 0-based grid selected frame 0
-    # and refused reference_frames_missing instead of comparing.
+    # and refused reference_frames_missing instead of comparing. The fault is a
+    # non-register address so the stop-register rule does not preempt the grid
+    # assertion: a stop at a modelled register always decides (CR-01).
     probe_record, reference = _stop_frame_records(0, 0, 1)
+    probe_record["first_fault"]["address"] = 0x06000000
     result = compare_records(probe_record, reference)
     require([row["frame"] for row in result["table"]] == [1],
             "self_test_stop_grid_first")
@@ -1899,6 +1936,7 @@ def control_compare_stop_command_delta():
     # value. A project RESDISA (26) that completed before frame 1 is not a
     # mismatch against a reference last-command of 0 when PC and memory match.
     probe_record, reference = _stop_frame_records(TICKS_PER_FRAME, 1, 2)
+    probe_record["first_fault"]["address"] = 0x06000000
     probe_record["frames"][-1]["smpc_last_command"] = 26
     result = compare_records(probe_record, reference)
     require(result["first_divergent_frame"] is None,
@@ -2346,6 +2384,7 @@ def self_test():
         control_register_reset_unknown,
         control_register_writable_mask,
         control_register_midframe_stop,
+        control_register_midframe_realistic,
         control_register_vcra,
         control_replay_no_mismatch,
         control_replay_anchor_mismatch,
