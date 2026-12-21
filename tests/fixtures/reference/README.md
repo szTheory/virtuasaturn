@@ -157,6 +157,56 @@ It emits one JSON object:
 The capture and the comparison contain guest numbers and digests only: no
 timestamp, host path, raw state, WorkRAM contents or sector byte.
 
+## Comparison record (`--compare-cross`)
+
+`--compare-cross` reads two probe records with bounded reads (`--probe-record`
+and `--probe-record-b`) and emits one JSON object that compares them as a peer
+descriptor pair. Operator options name the sides: `--label-a`/`--label-b`
+(default `a`/`b`), `--role-a`/`--role-b` (default `probe`) and `--claim`
+(default `unknown`). It never treats either side as the baseline and never
+records a descriptor, firmware or disc digest.
+
+The record is emitted in the locked `CROSS_DISC_KEYS` order:
+
+    schema_version, kind, claim, statement, descriptors, determinism,
+    common_prefix, first_divergence, landmark, anchor_pc_match, post_anchor,
+    progress, refusal
+
+- `kind` is `cross_disc_prefix` and `schema_version` is `1`.
+- `claim` is one of `CROSS_DISC_CLAIMS`: `unknown`, `prefix_equality`,
+  `diverged` or `insufficient_evidence`. `statement` is the fixed sentence for
+  that claim; every statement reads as prefix equality / disc-independence and
+  none names a firmware-level cause. The fallback run records `unknown`.
+- `descriptors` is exactly `{"a": {...}, "b": {...}}`; each side carries only
+  `label` and `role` (non-empty operator strings, no `/` or `\`). The pair is
+  the record's identity: no peer is named as the baseline and no digest
+  identifies a side.
+- `determinism` states `{"inputs": 2, "per_input_runs": 2}`. Each input is a
+  probe record already produced by the two-run-identical `probe.py --run`; the
+  comparison records the contract rather than re-running the probe.
+- `common_prefix` compares reset identity (`reset_pc`, `reset_sp`), the
+  discovery logs as first-touch sets (`on_chip`, `scu`, `vdp2`, `smpc`,
+  `smpc_commands`, `cd`, `cd_commands`) and the common pre-anchor frames. Its
+  `frames_compared` is an integer count; `equal` is true only when the reset
+  identity matches, every first-touch set is equal and no compared frame
+  differs. The discovery logs are first-touch sets, never an ordered event
+  stream.
+- `first_divergence` is `null` or `{frame, observable, a, b}` — the first
+  deciding observable with the two peer values, never a baseline.
+- `landmark` is `{"a": ..., "b": ...}`; each side is `null` when the run never
+  reached a WorkRAM PC. `anchor_pc_match` is `null` unless both anchors exist,
+  then a boolean on the alias-masked PC.
+- `post_anchor` is `null` in this mode; the bounded post-anchor window belongs
+  to the replay path.
+- `progress` carries the three separately-gated observations from
+  `progress_observations` for each side (`boot_sector_valid`,
+  `cd_command_observed`, `first_game_owned_frame`).
+- `refusal` is `null` for a comparison, or a typed code on an
+  `insufficient_evidence` record.
+
+The record contains guest numbers, offsets, booleans and guest-memory digests
+only: no firmware or disc byte, no protected-asset digest and no owner path.
+
 ## Evidence limits
 
 This fixture is synthetic model evidence only. It is not Saturn hardware, boot

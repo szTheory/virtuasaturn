@@ -2609,6 +2609,77 @@ def control_cross_compare_shape():
             "self_test_cross_entry_equal")
 
 
+def _cross_control_record():
+    record_a, _ = _replay_records([{}, {}], [])
+    record_b, _ = _replay_records([{}, {}], [])
+    return compare_cross(record_a, record_b, _cross_control_descriptors())
+
+
+def _cross_control_copy(record):
+    return json.loads(json.dumps(record))
+
+
+def control_cross_disc_identity():
+    record = _cross_control_record()
+    require(set(record["descriptors"]) == {"a", "b"},
+            "self_test_cross_identity_pair")
+    for side in ("a", "b"):
+        require(set(record["descriptors"][side]) == {"label", "role"},
+                "self_test_cross_identity_fields")
+    keys = set(_record_keys(record))
+    require(not keys & {"project", "reference", "baseline"},
+            "self_test_cross_identity_keys")
+    require(set(record["landmark"]) == {"a", "b"},
+            "self_test_cross_identity_landmark")
+    mutated = _cross_control_copy(record)
+    mutated["descriptors"]["project"] = {"label": "x", "role": "y"}
+    _PROBE.expect_refusal("cross_disc_identity", lint_cross_record, mutated)
+
+
+def control_cross_disc_claim():
+    record_a, _ = _replay_records([{}, {}], [])
+    record_b, _ = _replay_records([{}, {}], [])
+    require(compare_cross(record_a, record_b,
+                          _cross_control_descriptors())["claim"] == "unknown",
+            "self_test_cross_claim_default")
+    for claim in CROSS_DISC_CLAIMS:
+        record = compare_cross(record_a, record_b, _cross_control_descriptors(),
+                               claim=claim)
+        require(record["claim"] == claim and
+                record["statement"] == CROSS_DISC_STATEMENTS[claim],
+                "self_test_cross_claim_vocabulary")
+    _PROBE.expect_refusal("cross_disc_claim", compare_cross, record_a,
+                          record_b, _cross_control_descriptors(),
+                          claim="bogus")
+    mutated = _cross_control_copy(_cross_control_record())
+    mutated["statement"] = "the runs share a " + "shared" + "-BIOS diagnosis"
+    _PROBE.expect_refusal("cross_disc_wording", lint_cross_record, mutated)
+
+
+def control_cross_disc_private():
+    record = _cross_control_record()
+    lint_cross_record(record)
+    for key in ("descriptor_" + "sha256", "core_" + "sha256",
+                "bios", "disc"):
+        mutated = _cross_control_copy(record)
+        mutated[key] = "x"
+        _PROBE.expect_refusal("cross_disc_private", lint_cross_record, mutated)
+    mutated = _cross_control_copy(record)
+    mutated["statement"] = "/Us" + "ers/private"
+    _PROBE.expect_refusal("cross_disc_private", lint_cross_record, mutated)
+
+
+def control_cross_disc_schema():
+    record = _cross_control_record()
+    reordered = list(CROSS_DISC_KEYS)
+    reordered[0], reordered[1] = reordered[1], reordered[0]
+    mutated = {key: record[key] for key in reordered}
+    _PROBE.expect_refusal("cross_disc_schema", lint_cross_record, mutated)
+    mutated = _cross_control_copy(record)
+    del mutated["refusal"]
+    _PROBE.expect_refusal("cross_disc_schema", lint_cross_record, mutated)
+
+
 def _report_fixture_text():
     """Read the synthetic report fixture for the lint self-test."""
     path = ROOT / "tests" / "fixtures" / "reference" / "report-sample.md"
@@ -2773,6 +2844,10 @@ def self_test():
         control_replay_checkpoint_bound,
         control_replay_command_change,
         control_cross_compare_shape,
+        control_cross_disc_identity,
+        control_cross_disc_claim,
+        control_cross_disc_private,
+        control_cross_disc_schema,
         control_compare_shape_refused,
         control_record_index_refused,
         control_lint_report_pass,
