@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.5](https://github.com/szTheory/virtuasaturn/compare/v0.3.4...v0.3.5) (2026-12-21)
+
+
+### Bug Fixes
+
+* **release:** make the doc tarball references version-independent ([40eba8c](https://github.com/szTheory/virtuasaturn/commit/40eba8c89ee549d40449daebc8de498a1f5a3724))
+
 ## [0.3.4](https://github.com/szTheory/virtuasaturn/compare/v0.3.3...v0.3.4) (2026-12-21)
 
 
