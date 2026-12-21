@@ -224,6 +224,43 @@ The record is emitted in the locked `CROSS_DISC_KEYS` order:
 The record contains guest numbers, offsets, booleans and guest-memory digests
 only: no firmware or disc byte, no protected-asset digest and no owner path.
 
+## Replay record (`--replay-cross`)
+
+`--replay-cross` reads the same two probe records (`--probe-record` and
+`--probe-record-b`) and emits the same `CROSS_DISC_KEYS` record as
+`--compare-cross`, with `post_anchor` populated by the bounded replay. It
+accepts the same `--label-a`/`--label-b`, `--role-a`/`--role-b` and `--claim`
+options and never treats either side as the baseline.
+
+The bounded replay decides the common prefix only. It measures a window of
+offsets 1 through 3 from each side's WorkRAM landmark and never reads past the
+shorter record. A deciding post-anchor comparison requires both anchor phases
+and PCs to match and a post-anchor sample to exist; otherwise the record names
+the refusal instead of guessing a checkpoint table. The window never changes
+`common_prefix.equal`, `first_divergence` or the claim.
+
+`post_anchor` is one object:
+
+- `decided` — true only when both anchors align and a post-anchor sample exists;
+- `anchor_mismatch` — true when the two anchor PCs differ, with
+  `anchor_pc_match` false;
+- `anchor_pc_match` — a boolean when both anchors exist, otherwise null;
+- `window_refusal` — a typed code when the window does not decide:
+  `replay_window_missing:a` or `replay_window_missing:b` (no post-anchor
+  sample on that side), `phase_mismatch` (one anchor is a frame boundary and the
+  other is a mid-frame stop) or `landmark_missing` (either side never reached a
+  WorkRAM PC);
+- `first_mismatch` — null, or `{frame, observable, a, b}` for the first
+  deciding post-anchor observable with the two peer values.
+
+A missing WorkRAM landmark is not a refusal: `--replay-cross` emits the
+claim-unknown common-prefix record with `post_anchor.window_refusal` of
+`landmark_missing` and exits 0. The comparison schema is static-checked:
+`CROSS_DISC_KEYS` and `CROSS_DISC_CLAIMS` are enforced in the source and every
+key and claim value must appear in this README, so the next milestone can
+consume the record mechanically. The replay record carries guest numbers,
+offsets and booleans only — no protected value and no owner path.
+
 ## Evidence limits
 
 This fixture is synthetic model evidence only. It is not Saturn hardware, boot

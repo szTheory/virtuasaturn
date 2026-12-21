@@ -1414,6 +1414,20 @@ def lint_cross_record(record):
                     "cross_disc_schema")
 
 
+def lint_cross_readme(text):
+    """Require every comparison key and claim to appear in the README (D-07).
+
+    The documented schema must name every `CROSS_DISC_KEYS` key and every
+    `CROSS_DISC_CLAIMS` value, so the next milestone can consume the record
+    mechanically without the documentation drifting from the enforced constant.
+    """
+    require(isinstance(text, str), "cross_disc_readme_text")
+    for name in CROSS_DISC_KEYS:
+        require(name in text, "cross_disc_readme_key")
+    for claim in CROSS_DISC_CLAIMS:
+        require(claim in text, "cross_disc_readme_claim")
+
+
 def compare_cross(record_a, record_b, descriptors, claim="unknown",
                   post_anchor=None):
     """Compare two probe records as a peer descriptor pair (D-03, D-04, D-08)."""
@@ -3044,6 +3058,16 @@ def control_cross_refusal_privacy():
     lint_cross_record(refusal)
 
 
+def control_cross_disc_readme():
+    text = (ROOT / "tests" / "fixtures" / "reference" /
+            "README.md").read_text(encoding="utf-8")
+    lint_cross_readme(text)
+    _PROBE.expect_refusal("cross_disc_readme_key", lint_cross_readme,
+                          text.replace("refusal", ""))
+    _PROBE.expect_refusal("cross_disc_readme_claim", lint_cross_readme,
+                          text.replace("insufficient_evidence", ""))
+
+
 def _report_fixture_text():
     """Read the synthetic report fixture for the lint self-test."""
     path = ROOT / "tests" / "fixtures" / "reference" / "report-sample.md"
@@ -3169,6 +3193,18 @@ def static_check(root):
     for pattern in forbidden:
         require(pattern not in source, "reference_owner_path")
 
+    # The comparison schema is static-checked in the source and the README so
+    # the next milestone can consume it mechanically (D-07).
+    for name in ("CROSS_DISC_KEYS", "CROSS_DISC_CLAIMS", "compare_cross",
+                 "post_anchor_window", "--compare-cross", "--replay-cross"):
+        require(name in source, "cross_disc_schema_source")
+    readme = (root / "tests" / "fixtures" / "reference" /
+              "README.md").read_text(encoding="utf-8")
+    try:
+        lint_cross_readme(readme)
+    except Refusal:
+        refuse("cross_disc_schema_readme")
+
     _PROBE.static_check(root)
 
 
@@ -3221,6 +3257,7 @@ def self_test():
         control_cross_replay_phase_mismatch,
         control_cross_prefix_decides,
         control_cross_refusal_privacy,
+        control_cross_disc_readme,
         control_compare_shape_refused,
         control_record_index_refused,
         control_lint_report_pass,
