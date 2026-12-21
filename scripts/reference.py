@@ -857,6 +857,9 @@ def _probe_frame_hashes(probe_record):
     for entry in entries:
         require(isinstance(entry, dict) and "frame" in entry and
                 "sha256" in entry, "probe_frames_missing")
+        # A plain-int frame keeps the dict key hashable; a malformed capture is
+        # a typed refusal, not a TypeError from an unhashable key.
+        require(_is_plain_int(entry["frame"]), "probe_frames_missing")
         mapped[entry["frame"]] = entry["sha256"]
     return mapped
 
@@ -895,6 +898,9 @@ def _stop_register(probe_record):
     address = fault.get("address")
     if address is None:
         return None
+    # A plain-int address keeps STOP_REGISTERS.get hashable; a malformed
+    # capture is a typed refusal, not a TypeError from an unhashable key.
+    require(_is_plain_int(address), "probe_stop_address")
     return STOP_REGISTERS.get(address)
 
 
@@ -2014,6 +2020,15 @@ def control_record_index_refused():
                               {"frames": [{"index": bad}]})
         _PROBE.expect_refusal("verdict_reference_frames", _reference_map,
                               {"samples": [{"index": bad}]})
+    # WR-02: the sibling record keys are validated too. A malformed frame key
+    # or fault address is a typed refusal, not an unhashable-key TypeError.
+    for bad in ("1", [1], {"a": 1}, True):
+        _PROBE.expect_refusal(
+            "probe_frames_missing", _probe_frame_hashes,
+            {"frame_sha256": [{"frame": bad, "sha256": "a" * 64}]})
+        _PROBE.expect_refusal(
+            "probe_stop_address", _stop_register,
+            {"first_fault": {"address": bad}})
 
 
 def _replay_records(project_specs, reference_specs):
