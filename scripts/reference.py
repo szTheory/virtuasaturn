@@ -1077,17 +1077,20 @@ def _compare_verdict(project_row, reference_row, observed, register,
             observed["workram_high_sha256"] and
             not observed["sound_ram_sha256"]):
         return "wrongly_implemented", "sound_ram"
-    missing = _missing_command(project_row, reference_row)
-    if (missing is not None and observed["pc"] and
-            observed["workram_low_sha256"] and
-            observed["workram_high_sha256"]):
-        return "not_implemented", missing
+    # WR-01: a stop at a modelled register is stronger evidence than a
+    # stop-frame command delta. Decide the register before _missing_command so a
+    # reference command difference cannot preempt the register verdict.
     if register is not None:
         if reference_writes is None:
             return "unclassified", "register_unavailable:" + register
         if reference_writes:
             return "not_implemented", "register:" + register
         return "wrongly_implemented", "stop_register:" + register
+    missing = _missing_command(project_row, reference_row)
+    if (missing is not None and observed["pc"] and
+            observed["workram_low_sha256"] and
+            observed["workram_high_sha256"]):
+        return "not_implemented", missing
     if not observed["sp"] or not observed["sr"]:
         return "unclassified", ("sp" if not observed["sp"] else "sr")
     return "unclassified", "frame_hash"
@@ -1929,6 +1932,21 @@ def control_register_vcra():
             "self_test_register_vcra_written_verdict")
 
 
+def control_register_preempts_command():
+    # WR-01: a stop-frame command difference must not mask the register stop.
+    # The reference has a non-zero SMPC command while the project records 0, so
+    # the old order returned not_implemented/smpc_last_command. The register
+    # stop must win: wrongly_implemented/stop_register:vcra.
+    probe_record, reference = _boundary_stop_records(2, [0, 0])
+    probe_record["first_fault"]["address"] = 0xFFFFFE62
+    reference["samples"][-1]["smpc_last_command"] = 0x01
+    result = compare_records(probe_record, reference)
+    require(result["observable"] == "stop_register:vcra",
+            "self_test_register_preempts_command_observable")
+    require(result["verdict"] == "wrongly_implemented",
+            "self_test_register_preempts_command_verdict")
+
+
 def control_compare_stop_frame_alignment():
     # A fault on tick 0 selects frame 1; the old 0-based grid selected frame 0
     # and refused reference_frames_missing instead of comparing. The fault is a
@@ -2439,6 +2457,7 @@ def self_test():
         control_register_midframe_stop,
         control_register_midframe_realistic,
         control_register_vcra,
+        control_register_preempts_command,
         control_replay_no_mismatch,
         control_replay_anchor_mismatch,
         control_replay_first_mismatch,
