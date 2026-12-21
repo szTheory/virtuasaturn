@@ -179,7 +179,7 @@ def cpu_state(data, section, bodies=None):
     pc = struct.unpack("<I", parsed["PC"])[0]
     sr, gbr, vbr = struct.unpack("<III", parsed["CtrlRegs"])
     decoded = {"r": registers, "pc": pc, "sr": sr, "gbr": gbr, "vbr": vbr}
-    for name in ("IPRA", "IPRB", "VCRWDT", "ICR"):
+    for name in ("IPRA", "IPRB", "VCRWDT", "ICR", "VCRA"):
         if name in parsed:
             require(len(parsed[name]) == 2, "state_field_register")
             decoded[name.lower()] = struct.unpack("<H", parsed[name])[0]
@@ -294,6 +294,7 @@ def _extract_stub_capture(output_dir, samples):
             "iprb": master.get("iprb"),
             "vcrwdt": master.get("vcrwdt"),
             "icr": master.get("icr"),
+            "vcra": master.get("vcra"),
             "workram_low_sha256": hashlib.sha256(low_guest).hexdigest(),
             "workram_high_sha256": hashlib.sha256(high_guest).hexdigest(),
             "sound_ram_sha256": hashlib.sha256(sound_guest).hexdigest(),
@@ -662,6 +663,7 @@ def _capture_sample(index, state_bytes, core, ctypes):
         "iprb": master.get("iprb"),
         "vcrwdt": master.get("vcrwdt"),
         "icr": master.get("icr"),
+        "vcra": master.get("vcra"),
         "workram_low_sha256": hashlib.sha256(low_guest).hexdigest(),
         "workram_high_sha256": hashlib.sha256(high_guest).hexdigest(),
         "sound_ram_sha256": hashlib.sha256(sound_guest).hexdigest(),
@@ -1469,6 +1471,10 @@ def control_two_capture_identical():
     for sample in samples:
         require(sample["workram_high_sha256"] == expected_high,
                 "self_test_capture_workram")
+        # WR-01: the capture path emits vcra; the synthetic state has no VCRA
+        # field, so it is null rather than an invented value.
+        require("vcra" in sample and sample["vcra"] is None,
+                "self_test_capture_vcra")
         cpu = {"pc": sample["master_pc"], "sr": sample["master_sr"],
                "r": [0] * 15 + [sample["master_sp"]]}
         require(sample["frame_hash"] ==
