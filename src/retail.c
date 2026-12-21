@@ -136,7 +136,6 @@ typedef struct {
     int cd_boot_valid;
     uint32_t cd_boot_load_pc;
     uint32_t cd_boot_entry_pc;
-    int cd_boot_has_command;
     uint8_t cd_boot_first_command;
     uint64_t cd_boot_first_command_tick;
     int first_game_owned_frame_valid;
@@ -2613,16 +2612,13 @@ static int smpc_self_test(void)
         passed = 0;
 
     /* ---- A waiting retail CPU does not starve the SMPC completion tick ---- */
-    /* Mechanism: the authored image's first instruction is SLEEP (opcode 0x001B,
-     * enabled for the retail PROFILE6 rule set), which sets
-     * cpus[0].waiting_for_interrupt; every later tick then skips the CPU step.
-     * SNDON (0x06) is non-INTBACK, so its completion raises no interrupt and
-     * the only possible stop is the waiting one. Issued at tick 0, it is due at
-     * tick 1. If terminal_waiting ignored smpc.busy, the loop would stop as
-     * waiting_for_interrupt at the end of tick 0 with SF still set, OREG31 still
-     * 0 and no effect. Instead the guard lets tick 1 run vs_smpc_tick, which
-     * completes the command (SF cleared, OREG31 = code, OREG10 = 0x37), and the
-     * advance stops as waiting_for_interrupt only after that completion. */
+    /* The authored image's first instruction is SLEEP (0x001B, retail PROFILE6),
+     * so cpus[0].waiting_for_interrupt is set and later ticks skip the CPU step.
+     * SNDON (0x06) is non-INTBACK: no interrupt, so the only possible stop is the
+     * waiting one, due at tick 1. Ignoring smpc.busy would stop at the end of
+     * tick 0 with SF set, OREG31 0 and no effect; the guard instead lets tick 1
+     * complete the command (SF clear, OREG31 = code, OREG10 = 0x37) before the
+     * waiting stop. */
     {
         uint8_t *image = calloc(1U, VS_RETAIL_BIOS_CAPACITY);
         vs_advance_result advance = {0};
@@ -3044,20 +3040,17 @@ static int emit_record(const char *path, const probe_record *record)
                                        record->cd_command_entries,
                                        record->cd_command_count) &&
              append_format(buffer, PROBE_RECORD_CAPACITY, &length,
-                           "],\"cd_boot\":{\"fad\":%" PRIu32 ",\"valid\":%s,"
-                           "\"load_pc\":%" PRIu32 ",\"entry_pc\":%" PRIu32 ",",
-                           record->cd_boot_fad,
+                           "],\"cd_boot\":{\"fad\":%" PRIu32 ",\"valid\":%s,\"load_pc\":%"
+                           PRIu32 ",\"entry_pc\":%" PRIu32 ",", record->cd_boot_fad,
                            record->cd_boot_valid != 0 ? "true" : "false",
                            record->cd_boot_load_pc, record->cd_boot_entry_pc) &&
-             (record->cd_boot_has_command
+             (record->cd_command_count > 0U
                   ? append_format(buffer, PROBE_RECORD_CAPACITY, &length,
-                                  "\"first_command\":%" PRIu8 ","
-                                  "\"first_command_tick\":%" PRIu64 "}",
-                                  record->cd_boot_first_command,
+                                  "\"first_command\":%" PRIu8 ",\"first_command_tick\":%" PRIu64
+                                  "}", record->cd_boot_first_command,
                                   record->cd_boot_first_command_tick)
                   : append_text(buffer, PROBE_RECORD_CAPACITY, &length,
-                                "\"first_command\":null,"
-                                "\"first_command_tick\":null}")) &&
+                                "\"first_command\":null,\"first_command_tick\":null}")) &&
              append_format(buffer, PROBE_RECORD_CAPACITY, &length,
                            ",\"cpus\":{\"master\":\"%s\",\"slave\":\"%s\",\"m68k\":\"%s\"}",
                            cpu_reset_state_name(record->cpu_states.master),
@@ -3072,8 +3065,7 @@ static int emit_record(const char *path, const probe_record *record)
                   ? append_format(buffer, PROBE_RECORD_CAPACITY, &length,
                                   ",\"first_game_owned_frame\":%" PRIu64,
                                   record->first_game_owned_frame)
-                  : append_text(buffer, PROBE_RECORD_CAPACITY, &length,
-                                ",\"first_game_owned_frame\":null"));
+                  : append_text(buffer, PROBE_RECORD_CAPACITY, &length, ",\"first_game_owned_frame\":null"));
     }
     if (ok) ok = append_text(buffer, PROBE_RECORD_CAPACITY, &length, "}\n");
     if (!ok) {
@@ -3103,9 +3095,8 @@ static int emit_record(const char *path, const probe_record *record)
  * 0x06002000 are the "SEGA SEGASATURN " magic, and the load/entry PCs name the
  * first program when valid or the stop PC otherwise. IP offset 0xF0 is the
  * 32-bit big-endian first-read address (0xF4 is its size, ignored for CD), so
- * the entry PC is the full longword, never a truncated high half. The record
- * holds only these guest numbers/booleans; the three progress observations are
- * derived from the already-populated CD command log and frame samples. */
+ * the entry PC is the full longword. The progress observations derive from the
+ * already-populated command log and frame samples. */
 static void measure_cd_boot(vs_instance *instance, uint32_t stop_pc,
                             probe_record *record)
 {
@@ -3122,20 +3113,16 @@ static void measure_cd_boot(vs_instance *instance, uint32_t stop_pc,
     record->cd_boot_valid = 0;
     record->cd_boot_load_pc = UINT32_C(0);
     record->cd_boot_entry_pc = stop_pc;
-    record->cd_boot_has_command = 0;
     record->cd_boot_first_command = UINT8_C(0);
     record->cd_boot_first_command_tick = UINT64_C(0);
     record->first_game_owned_frame_valid = 0;
     record->first_game_owned_frame = UINT64_C(0);
 
-    /* The first CD command is observed from the command log the discovery copy
-     * already filled; it stays null until a command is logged. */
+    /* Null until a command is logged. */
     if (record->cd_command_count > 0U) {
-        record->cd_boot_has_command = 1;
         record->cd_boot_first_command = record->cd_command_entries[0].command;
         record->cd_boot_first_command_tick = record->cd_command_entries[0].tick;
     }
-
     if (vs_retail_read_memory(instance, UINT32_C(0x06002000), header,
                               sizeof header) != VS_OK)
         return;
@@ -3151,21 +3138,17 @@ static void measure_cd_boot(vs_instance *instance, uint32_t stop_pc,
                                ((uint32_t)entry[2] << 8U) |
                                (uint32_t)entry[3];
 
-    /* A frame is game-owned only after the boot sector validates, and only when
-     * its alias-masked master PC is in WorkRAM high. The mask and range mirror
-     * scripts/reference.py:66-68 (PC_ALIAS_MASK, WORKRAM_HIGH_BASE/END); the
-     * Saturn mirrors the first 512 MiB every 0x20000000, so 0x2600073A and
-     * 0x0600073A are the same address. The value is the first matching frame
-     * index, never a PC. */
+    /* Game-owned only after the boot sector validates: the first frame whose
+     * alias-masked PC is in WorkRAM high (mask/range mirror reference.py:66-68).
+     * The value is a frame index, never a PC. */
     if (record->cd_boot_valid != 0) {
         size_t sample;
 
         for (sample = 0U; sample < record->frame_sample_count; ++sample) {
-            const uint32_t masked =
-                record->frame_samples[sample].pc & UINT32_C(0x1FFFFFFF);
+            const uint32_t masked = record->frame_samples[sample].pc &
+                                    UINT32_C(0x1FFFFFFF);
 
-            if (masked >= UINT32_C(0x06000000) &&
-                masked <= UINT32_C(0x060FFFFF)) {
+            if (masked >= UINT32_C(0x06000000) && masked <= UINT32_C(0x060FFFFF)) {
                 record->first_game_owned_frame_valid = 1;
                 record->first_game_owned_frame =
                     record->frame_samples[sample].index;
