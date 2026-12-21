@@ -4142,6 +4142,27 @@ static int onchip_self_test(void)
         checks[check_count++] = "vcra_roundtrip";
     else
         passed = 0;
+    /* VCRA (SH7604 §5.3.4): the manual admits 8- or 16-bit access. The even
+     * address is bits 15-8 and the odd address bits 7-0; bits 15 and 7 are
+     * reserved and read 0 after any write. vcra_roundtrip left the register at
+     * 0x7F7F, so the case starts from a known zero. */
+    value = 0;
+    if (vs_core_write(instance, UINT32_C(0xFFFFFE62), 2U, UINT32_C(0x0000)) &&
+        vs_core_write(instance, UINT32_C(0xFFFFFE62), 1U, UINT32_C(0x7F)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE62), 2U, &value) &&
+        value == UINT32_C(0x7F00) &&            /* even byte 0x7F -> bits 15-8 */
+        vs_core_read(instance, UINT32_C(0xFFFFFE62), 1U, &value) &&
+        value == UINT32_C(0x7F) &&              /* high byte alone */
+        vs_core_read(instance, UINT32_C(0xFFFFFE63), 1U, &value) &&
+        value == UINT32_C(0x00) &&              /* low byte reserved, reads 0 */
+        vs_core_write(instance, UINT32_C(0xFFFFFE63), 1U, UINT32_C(0xFF)) &&
+        vs_core_read(instance, UINT32_C(0xFFFFFE62), 2U, &value) &&
+        value == UINT32_C(0x7F7F) &&            /* odd byte 0xFF -> bits 6-0 */
+        vs_core_read(instance, UINT32_C(0xFFFFFE63), 1U, &value) &&
+        value == UINT32_C(0x7F))                /* bit 7 masked */
+        checks[check_count++] = "vcra_byte_roundtrip";
+    else
+        passed = 0;
     if (onchip_word_case(instance, UINT32_C(0xFFFFFE64), UINT32_C(0x0000),
                          UINT32_C(0xFFFF), UINT32_C(0x7F7F)))
         checks[check_count++] = "vcrb_roundtrip";
