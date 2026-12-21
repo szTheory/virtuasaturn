@@ -1296,6 +1296,13 @@ CROSS_DISC_WORDING = ("shared" + " BIOS", "shared" + "-BIOS",
                       "BIOS" + "-level")
 CROSS_DISC_DISCOVERY = ("on_chip", "scu", "vdp2", "smpc", "smpc_commands",
                         "cd", "cd_commands")
+# Refusals that mean the comparison lacked evidence (an absent or malformed
+# sample/landmark), so an `insufficient_evidence` record is truthful. Every
+# other refusal is an operator or schema error: the mode writes no record rather
+# than mislabel it as missing evidence.
+CROSS_DISC_EVIDENCE_REFUSALS = ("verdict_probe_frames", "cross_disc_entry",
+                                "landmark_sample_shape",
+                                "replay_window_missing")
 
 
 def _entry_key(entry):
@@ -1524,6 +1531,27 @@ def _cross_refusal_record(record_a, record_b, descriptors, code,
     }
 
 
+def _cross_refusal(record_a, record_b, descriptors, code, post_anchor=None):
+    """Build the refusal record for an evidence refusal, or None.
+
+    Only an evidence refusal (an absent or malformed sample/landmark) is
+    truthfully described by the `insufficient_evidence` statement. An operator
+    or schema refusal returns None so the mode writes nothing instead of a
+    mislabeled record. The built record is linted before it is returned, so an
+    invalid descriptor or record shape is never emitted; a builder refusal is
+    swallowed and the original refusal is re-raised by the caller.
+    """
+    if not code.startswith(CROSS_DISC_EVIDENCE_REFUSALS):
+        return None
+    try:
+        record = _cross_refusal_record(record_a, record_b, descriptors, code,
+                                       post_anchor=post_anchor)
+        lint_cross_record(record)
+    except Refusal:
+        return None
+    return record
+
+
 def compare_cross_mode(arguments):
     require(arguments.probe_record is not None, "probe_record_missing")
     require(arguments.probe_record_b is not None, "probe_record_b_missing")
@@ -1541,8 +1569,9 @@ def compare_cross_mode(arguments):
         record = compare_cross(record_a, record_b, descriptors,
                                claim=arguments.claim)
     except Refusal as error:
-        _emit_cross(_cross_refusal_record(record_a, record_b, descriptors,
-                                          str(error)), arguments)
+        refusal = _cross_refusal(record_a, record_b, descriptors, str(error))
+        if refusal is not None:
+            _emit_cross(refusal, arguments)
         raise
     _emit_cross(record, arguments)
     return 0
@@ -1641,9 +1670,10 @@ def replay_cross_mode(arguments):
         record = compare_cross(record_a, record_b, descriptors,
                                claim=arguments.claim, post_anchor=window)
     except Refusal as error:
-        _emit_cross(_cross_refusal_record(record_a, record_b, descriptors,
-                                          str(error), post_anchor=window),
-                    arguments)
+        refusal = _cross_refusal(record_a, record_b, descriptors, str(error),
+                                 post_anchor=window)
+        if refusal is not None:
+            _emit_cross(refusal, arguments)
         raise
     _emit_cross(record, arguments)
     return 0
@@ -3149,6 +3179,62 @@ def control_cross_refusal_privacy():
     lint_cross_record(refusal)
 
 
+def control_cross_refusal_contract():
+    # WR-01: only an evidence refusal emits an insufficient_evidence record,
+    # and that record must pass the documented validator. An operator/schema
+    # refusal writes nothing rather than mislabel itself as missing evidence.
+    record_a, _ = _replay_records([{"pc": 0x00001000}, {"pc": 0x00002000}], [])
+    record_b, _ = _replay_records([{"pc": 0x00001000}, {"pc": 0x00002000}], [])
+    evidence = _cross_refusal(record_a, record_b, _cross_control_descriptors(),
+                              "verdict_probe_frames")
+    require(evidence is not None, "self_test_cross_refusal_evidence")
+    lint_cross_record(evidence)
+    require(evidence["claim"] == "insufficient_evidence",
+            "self_test_cross_refusal_evidence_claim")
+    require(evidence["refusal"] == "verdict_probe_frames",
+            "self_test_cross_refusal_evidence_code")
+    # An invalid descriptor is never written into a refusal record.
+    bad_descriptors = {"a": {"label": "x/y", "role": "probe"},
+                       "b": {"label": "b", "role": "probe"}}
+    require(_cross_refusal(record_a, record_b, bad_descriptors,
+                           "verdict_probe_frames") is None,
+            "self_test_cross_refusal_bad_descriptor")
+    # An operator/schema refusal is not mislabeled as missing evidence.
+    for code in ("cross_disc_claim", "cross_disc_schema", "cross_disc_private",
+                 "cross_disc_wording", "cross_disc_identity"):
+        require(_cross_refusal(record_a, record_b,
+                               _cross_control_descriptors(), code) is None,
+                "self_test_cross_refusal_operator")
+
+    with tempfile.TemporaryDirectory(prefix="vs-cross-refusal-") as temp:
+        path_a = Path(temp) / "a.json"
+        path_b = Path(temp) / "b.json"
+        path_a.write_text(json.dumps(record_a), encoding="utf-8")
+        path_b.write_text(json.dumps(record_b), encoding="utf-8")
+        # An operator error writes no record at all.
+        bad_output = Path(temp) / "bad.json"
+        _PROBE.expect_refusal(
+            "cross_disc_schema", compare_cross_mode,
+            _cross_mode_arguments(path_a, path_b, bad_output, label_a="x/y"))
+        require(not bad_output.exists(),
+                "self_test_cross_refusal_bad_written")
+        # An evidence refusal writes a lintable insufficient_evidence record.
+        empty_a = Path(temp) / "empty-a.json"
+        empty_b = Path(temp) / "empty-b.json"
+        empty_a.write_text(json.dumps({"ticks": 0}), encoding="utf-8")
+        empty_b.write_text(json.dumps({"ticks": 0}), encoding="utf-8")
+        evidence_output = Path(temp) / "evidence.json"
+        _PROBE.expect_refusal(
+            "verdict_probe_frames", compare_cross_mode,
+            _cross_mode_arguments(empty_a, empty_b, evidence_output))
+        emitted = json.loads(evidence_output.read_text(encoding="utf-8"))
+        lint_cross_record(emitted)
+        require(emitted["claim"] == "insufficient_evidence",
+                "self_test_cross_refusal_emitted_claim")
+        require(emitted["refusal"] == "verdict_probe_frames",
+                "self_test_cross_refusal_emitted_code")
+
+
 def control_cross_disc_readme():
     text = (ROOT / "tests" / "fixtures" / "reference" /
             "README.md").read_text(encoding="utf-8")
@@ -3350,6 +3436,7 @@ def self_test():
         control_cross_replay_window_phase_mismatch,
         control_cross_prefix_decides,
         control_cross_refusal_privacy,
+        control_cross_refusal_contract,
         control_cross_disc_readme,
         control_compare_shape_refused,
         control_record_index_refused,
