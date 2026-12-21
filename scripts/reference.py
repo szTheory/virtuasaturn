@@ -1463,6 +1463,11 @@ def compare_cross(record_a, record_b, descriptors, claim="unknown",
                   post_anchor=None):
     """Compare two probe records as a peer descriptor pair (D-03, D-04, D-08)."""
     require(claim in CROSS_DISC_CLAIMS, "cross_disc_claim")
+    # `insufficient_evidence` is reserved for the refusal path, where the record
+    # always carries a typed `refusal` code. A normal comparison computes a
+    # prefix and records `refusal: null`, so accepting the claim here would emit
+    # a record that contradicts the documented invariant.
+    require(claim != "insufficient_evidence", "cross_disc_claim")
     samples_a = _probe_sample_map(record_a)
     samples_b = _probe_sample_map(record_b)
     anchor_a = _cross_anchor(samples_a.values(), "a")
@@ -2900,12 +2905,17 @@ def control_cross_disc_claim():
     require(compare_cross(record_a, record_b,
                           _cross_control_descriptors())["claim"] == "unknown",
             "self_test_cross_claim_default")
-    for claim in CROSS_DISC_CLAIMS:
+    for claim in ("unknown", "prefix_equality", "diverged"):
         record = compare_cross(record_a, record_b, _cross_control_descriptors(),
                                claim=claim)
         require(record["claim"] == claim and
                 record["statement"] == CROSS_DISC_STATEMENTS[claim],
                 "self_test_cross_claim_vocabulary")
+    # WR-04: `insufficient_evidence` is reserved for the refusal path; the
+    # normal comparison records `refusal: null`, so it is refused here.
+    _PROBE.expect_refusal("cross_disc_claim", compare_cross, record_a,
+                          record_b, _cross_control_descriptors(),
+                          claim="insufficient_evidence")
     _PROBE.expect_refusal("cross_disc_claim", compare_cross, record_a,
                           record_b, _cross_control_descriptors(),
                           claim="bogus")

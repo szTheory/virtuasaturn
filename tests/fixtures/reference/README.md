@@ -194,6 +194,9 @@ The record is emitted in the locked `CROSS_DISC_KEYS` order:
   `diverged` or `insufficient_evidence`. `statement` is the fixed sentence for
   that claim; every statement reads as prefix equality / disc-independence and
   none names a firmware-level cause. The fallback run records `unknown`.
+  `--claim` accepts `unknown`, `prefix_equality` or `diverged`;
+  `insufficient_evidence` is reserved for the refusal path and is refused on the
+  normal comparison path.
 - `descriptors` is exactly `{"a": {...}, "b": {...}}`; each side carries only
   `label` and `role` (non-empty operator strings, no `/` or `\`). The pair is
   the record's identity: no peer is named as the baseline and no digest
@@ -221,7 +224,9 @@ The record is emitted in the locked `CROSS_DISC_KEYS` order:
   `progress_observations` for each side (`boot_sector_valid`,
   `cd_command_observed`, `first_game_owned_frame`).
 - `refusal` is `null` for a comparison, or a typed code on an
-  `insufficient_evidence` record.
+  `insufficient_evidence` record. Only an evidence refusal (an absent or
+  malformed sample or landmark) emits such a record; an operator or schema error
+  writes no record at all.
 
 The record contains guest numbers, offsets, booleans and guest-memory digests
 only: no firmware or disc byte, no protected-asset digest and no owner path.
