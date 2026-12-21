@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.4](https://github.com/szTheory/virtuasaturn/compare/v0.3.3...v0.3.4) (2026-12-21)
+
+
+### Bug Fixes
+
+* **release:** bump the doc version sites in release-please ([d2cf8d9](https://github.com/szTheory/virtuasaturn/commit/d2cf8d941922990c08899fc22ea1b037cd7ee0b2))
+
 ## [0.3.3](https://github.com/szTheory/virtuasaturn/compare/v0.3.2...v0.3.3) (2026-12-21)
 
 

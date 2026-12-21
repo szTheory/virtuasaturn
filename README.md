@@ -180,10 +180,10 @@ local build. They do not qualify hardware timing, SCU MMIO, SMPC protocol,
 interrupt resume, rendering, raw A/V, boot or retail compatibility. The
 original fixture has local execution authority.
 
-## Libretro core v0.3.0 <!-- x-release-please-version -->
+## Libretro core v0.3.4 <!-- x-release-please-version -->
 
 The v0.3.0 public preview is a Linux x86_64 libretro core for RetroArch (the
-Steam Deck route), released as `virtuasaturn-v0.3.0-linux-x86_64.tar.gz` <!-- x-release-please-version --> with
+Steam Deck route), released as `virtuasaturn-v0.3.4-x86_64.tar.gz` <!-- x-release-please-version --> with
 the `.so`, `.info`, `LICENSE`, `NOTICE`, the MIT `libretro.h` license, the
 authored `demo.vsimg`, `command-demo.vsimg`, `dual-plane-demo.vsimg` and
 `vdp1-breadth-demo.vsimg`, an `INSTALL.md`, the
