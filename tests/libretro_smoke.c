@@ -339,7 +339,7 @@ static int check_system_info(void)
     (void)memset(&info, 0, sizeof info);
     p_retro_get_system_info(&info);
     CHECK(info.library_name != NULL && strcmp(info.library_name, "VirtuaSaturn") == 0);
-    CHECK(info.library_version != NULL && strcmp(info.library_version, "0.3.0") == 0); // x-release-please-version
+    CHECK(info.library_version != NULL && strcmp(info.library_version, "0.3.3") == 0); // x-release-please-version
     CHECK(info.valid_extensions != NULL && strcmp(info.valid_extensions, "vsimg") == 0);
     CHECK(info.need_fullpath == false);
     CHECK(info.block_extract == false);
