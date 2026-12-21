@@ -1,4 +1,4 @@
-# Install VirtuaSaturn v0.3.5 <!-- x-release-please-version -->
+# Install VirtuaSaturn v0.3.6 <!-- x-release-please-version -->
 
 VirtuaSaturn is a Linux x86_64 libretro core for RetroArch. It runs
 authored direct-load demos selected with the `virtuasaturn_profile` core option
