@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/szTheory/virtuasaturn/compare/v0.3.1...v0.3.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* **scu:** drop the always-true unsigned D0R bound ([90c4f5e](https://github.com/szTheory/virtuasaturn/commit/90c4f5e8f5da8e0baceeb401c4173d52c7d0f51c))
+
 ## [0.3.1](https://github.com/szTheory/virtuasaturn/compare/v0.3.0...v0.3.1) (2026-12-21)
 
 
