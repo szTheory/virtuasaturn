@@ -1243,9 +1243,14 @@ def _replay_refusal_record(probe_record, reference_capture, code):
                                       "reference")
     except Refusal:
         reference_landmark = None
+    # State whether the two landmarks name the same guest PC (alias-masked).
+    # Both must be present; a side that never reached WorkRAM leaves it null.
+    match = None
+    if project_landmark is not None and reference_landmark is not None:
+        match = _masked_pc(project_landmark) == _masked_pc(reference_landmark)
     return {"landmark": {"project": project_landmark,
                          "reference": reference_landmark},
-            "anchor_pc_match": None,
+            "anchor_pc_match": match,
             "checkpoints": [],
             "first_mismatch": None,
             "window_refusal": code}
@@ -2179,6 +2184,27 @@ def control_replay_window_missing():
     project, reference = _replay_records([{}, {}, {}], [{}, {}, {}, {}])
     _PROBE.expect_refusal("replay_window_missing:project",
                           checkpoint_replay, project, reference)
+    # WR-03: the refusal record states whether the two extracted landmarks name
+    # the same guest PC (alias-masked), not a hardcoded null.
+    project, reference = _replay_records([{}, {}, {}, {}], [{}, {}, {}])
+    record = _replay_refusal_record(project, reference,
+                                    "replay_window_missing:reference")
+    require(record["anchor_pc_match"] is True,
+            "self_test_replay_refusal_anchor_match")
+    project, reference = _replay_records(
+        [{"pc": 0x0600073A}, {}, {}, {}],
+        [{"master_pc": 0x0600165E}, {}, {}])
+    record = _replay_refusal_record(project, reference,
+                                    "replay_window_missing:reference")
+    require(record["anchor_pc_match"] is False,
+            "self_test_replay_refusal_anchor_mismatch")
+    project, reference = _replay_records(
+        [{"pc": 0x2600073A}, {}, {}, {}],
+        [{"master_pc": 0x0600073A}, {}, {}])
+    record = _replay_refusal_record(project, reference,
+                                    "replay_window_missing:reference")
+    require(record["anchor_pc_match"] is True,
+            "self_test_replay_refusal_anchor_alias")
     # Through --replay, the refusal writes a record and re-raises so the CLI
     # exits 2.
     project, reference = _replay_records([{}, {}, {}, {}], [{}, {}, {}])
