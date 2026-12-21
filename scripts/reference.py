@@ -237,8 +237,8 @@ def sample_grid(frames_observed, stop_tick, ticks_per_frame=TICKS_PER_FRAME):
     therefore `ceil(stop_tick / ticks_per_frame)`, and a zero count still
     selects frame 1 so the grid never contains frame 0.
     """
-    require(isinstance(frames_observed, int) and frames_observed >= 0,
-            "sample_grid_frames")
+    require(_is_plain_int(frames_observed) and
+            0 <= frames_observed <= MAX_FRAMES, "sample_grid_frames")
     stop_frame = stop_frame_index(stop_tick, ticks_per_frame)
     return sorted(set(range(1, frames_observed + 1)) | {stop_frame})
 
@@ -1398,6 +1398,12 @@ def control_sample_grid():
             "self_test_grid_boundary")
     # The grid is 1-based: a zero count still selects frame 1, never frame 0.
     require(sample_grid(0, 0) == [1], "self_test_grid_zero")
+    # WR-04: an unbounded frames_observed would allocate a huge grid; a value
+    # above MAX_FRAMES or a bool is a typed refusal, not an OOM/hang.
+    _PROBE.expect_refusal("sample_grid_frames", sample_grid, MAX_FRAMES + 1, 0)
+    _PROBE.expect_refusal("sample_grid_frames", sample_grid, True, 0)
+    require(sample_grid(MAX_FRAMES, 0) == list(range(1, MAX_FRAMES + 1)),
+            "self_test_grid_max")
 
 
 def control_stop_tick_convention():
