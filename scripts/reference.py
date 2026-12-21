@@ -1884,6 +1884,26 @@ def control_region_parameterization():
         require(observed(None) == b"Europe", "self_test_region_default")
 
 
+def control_region_map():
+    """The region map, the Europe default and the parent-to-child threading."""
+    require(REGION_BIOS_FILENAME["Europe"] == BIOS_FILENAME,
+            "self_test_region_europe_filename")
+    require(REGION_BIOS_FILENAME["North America"] == BIOS_FILENAME,
+            "self_test_region_north_america_filename")
+    require(REGION_BIOS_FILENAME["Japan"] != BIOS_FILENAME,
+            "self_test_region_japan_filename")
+    parser = build_argument_parser()
+    require(parser.parse_args(["--run"]).region == "Europe",
+            "self_test_region_parser_default")
+    require(parser.parse_args(["--run", "--region", "Japan"]).region ==
+            "Japan", "self_test_region_parser_label")
+    # The fresh-child argv and the ABI encode cannot be dropped silently: a
+    # source scan fails if either threading line is removed.
+    source = (ROOT / "scripts" / "reference.py").read_text(encoding="utf-8")
+    require('"--region", region' in source, "self_test_region_child_argv")
+    require('region.encode("utf-8")' in source, "self_test_region_abi_encode")
+
+
 def _synthetic_compare_records():
     """A probe record and capture whose grid is frames 1..7 and all match."""
     digest = hashlib.sha256(b"region").hexdigest()
@@ -2917,6 +2937,7 @@ def self_test():
         control_state_vcr_decode,
         control_capture_load_refusal,
         control_region_parameterization,
+        control_region_map,
         control_compare_grid_selection,
         control_compare_stop_frame_alignment,
         control_compare_stop_command_delta,

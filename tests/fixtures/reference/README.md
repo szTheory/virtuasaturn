@@ -108,6 +108,23 @@ serialize them; the comparison then annotates the register rule as unavailable
 instead of guessing a verdict. The slave PC is reference-only evidence: the
 project `frames` sample records the master PC only.
 
+## Region (`--region`)
+
+`--region` is a visible option that selects the core's region label. It defaults
+to `Europe` and accepts `Europe`, `North America` and `Japan`. The same value
+selects both the label passed to the core's `beetle_saturn_region` option and
+the BIOS filename the parent renames the verified copy to: `Europe` and
+`North America` use the existing Europe/US firmware name, and `Japan` uses the
+core's region-specific name. The label and the BIOS filename are therefore
+selected from one value and cannot disagree, so a `Japan` run cannot pass
+`Japan` while the parent stages the Europe/US filename.
+
+A label outside the map is a typed `region_unsupported` refusal, never a silent
+wrong region, and the `Europe` default keeps an existing Europe run
+byte-identical. The Japan label and the Japan firmware filename are external
+facts confirmed against the pinned core on the first Japan run; each stays a
+one-line map value.
+
 ## Comparison (`--compare`)
 
 `--compare` reads a probe record and a reference capture with bounded reads. It
