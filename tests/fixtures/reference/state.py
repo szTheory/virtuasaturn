@@ -76,11 +76,15 @@ def _u32(name: str, value: int) -> int:
     return value
 
 
-def _cpu_body(registers: list[int], pc: int, sr: int, gbr: int, vbr: int) -> bytes:
+def _cpu_body(registers: list[int], pc: int, sr: int, gbr: int, vbr: int,
+              extra_fields: dict[str, bytes] | None = None) -> bytes:
     # R is 16 u32 LE registers; PC is one u32 LE; CtrlRegs is SR, GBR, VBR.
-    return (field("R", struct.pack("<%dI" % REGISTER_COUNT, *registers)) +
+    body = (field("R", struct.pack("<%dI" % REGISTER_COUNT, *registers)) +
             field("PC", struct.pack("<I", pc)) +
             field("CtrlRegs", struct.pack("<III", sr, gbr, vbr)))
+    for name, payload in (extra_fields or {}).items():
+        body += field(name, payload)
+    return body
 
 
 def _optional_chunk(name: str, fields: dict[str, bytes] | None) -> bytes:
@@ -97,13 +101,16 @@ def state(pc: int, sr: int, vbr: int, workram_low: bytes,
           workram_high: bytes | None = None, sound_ram: bytes | None = None,
           smpc: dict[str, bytes] | None = None,
           cdb: dict[str, bytes] | None = None,
-          m68k: dict[str, bytes] | None = None) -> bytes:
+          m68k: dict[str, bytes] | None = None,
+          cpu_fields: dict[str, bytes] | None = None) -> bytes:
     """Build one deterministic synthetic MDFNSVST state.
 
     `workram_low` and `workram_high` are the raw 1 MiB banks (16-bit-native on a
     little-endian host). `sound_ram` is the raw 512 KiB SCSP RAM image, stored
     as the `RAM` field of 262,144 u16 LE words. The optional SMPC, CDB and M68K
-    chunks are emitted only when their named fields are supplied.
+    chunks are emitted only when their named fields are supplied. `cpu_fields`
+    adds named payloads (for example `VCRB`) to both CPU section bodies; it is
+    omitted by default so the canonical fixture keeps its pinned digest.
     """
     low = _region("workram_low", workram_low, WORKRAM_BYTES)
     high = _region("workram_high",
@@ -115,10 +122,12 @@ def state(pc: int, sr: int, vbr: int, workram_low: bytes,
     pc = _u32("pc", pc)
     sr = _u32("sr", sr)
     vbr = _u32("vbr", vbr)
+    if cpu_fields is not None and not isinstance(cpu_fields, dict):
+        raise ValueError("cpu_fields must be a mapping")
 
     # Both CPUs share the authored values; R stays zero, so SP (R[15]) is zero.
     registers = [0] * REGISTER_COUNT
-    cpu = _cpu_body(registers, pc, sr, 0, vbr)
+    cpu = _cpu_body(registers, pc, sr, 0, vbr, cpu_fields)
     main = field("WorkRAML", low) + field("WorkRAMH", high)
     scsp = field("RAM", sound)
 

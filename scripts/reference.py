@@ -1541,6 +1541,32 @@ def control_capture_vcr_fields():
                 "self_test_capture_vcr_field")
 
 
+def control_state_vcr_decode():
+    """A present VCRB/C/D field decodes; an absent one is not invented.
+
+    `control_capture_vcr_fields` only proves the absent path (the stub state
+    has no VCR fields), so removing a name from the `cpu_state()` decode tuple
+    would still leave every capture control green. This variant carries the
+    three fields with distinct values so a swapped or dropped mapping fails.
+    """
+    values = {"VCRB": 0x1234, "VCRC": 0x5678, "VCRD": 0x7F00}
+    fixture = _fixture_module()
+    data = fixture.state(
+        pc=0x2B6, sr=0x0F0, vbr=0, workram_low=bytes(WORKRAM_BYTES),
+        cpu_fields={name: struct.pack("<H", value)
+                    for name, value in values.items()})
+    for section in ("SH2-M", "SH2-S"):
+        decoded = cpu_state(data, section)
+        for name, value in values.items():
+            require(decoded.get(name.lower()) == value,
+                    "self_test_vcr_decode " + section + " " + name)
+    # The canonical fixture carries no VCR field, so the decoder must report
+    # typed absence rather than a zero-filled register.
+    canonical = cpu_state(_canonical_fixture(), "SH2-M")
+    for name in ("vcrb", "vcrc", "vcrd"):
+        require(name not in canonical, "self_test_vcr_absent " + name)
+
+
 class _StubCore:
     """A synthetic libretro core for the capture-control tests.
 
@@ -1765,6 +1791,7 @@ def _boundary_stop_records(stop_frame, reference_iprb):
             "slave_sr": 0x0F0, "slave_vbr": 0,
             "ipra": 0, "iprb": reference_iprb[index - 1],
             "vcrwdt": 0, "icr": 0, "vcra": 0,
+            "vcrb": 0, "vcrc": 0, "vcrd": 0,
             "workram_low_sha256": digest, "workram_high_sha256": digest,
             "sound_ram_sha256": digest,
             "frame_hash": "a" * 64 if index < stop_frame else "b" * 64,
@@ -1964,6 +1991,42 @@ def control_register_vcra():
             "self_test_register_vcra_written")
     require(result["verdict"] == "not_implemented",
             "self_test_register_vcra_written_verdict")
+
+
+def control_register_vcrb_c_d():
+    """The VCRB/C/D stops name the right register and honour its mask.
+
+    The VCR group extends to 0xFFFFFE64-0xFFFFFE69, but every other register
+    control stops at IPRB or VCRA. Without this control a swapped address, a
+    wrong name, or a wrong reset/mask entry on the three new registers would
+    pass the whole self-test.
+    """
+    for address, name in ((0xFFFFFE64, "vcrb"), (0xFFFFFE65, "vcrb"),
+                          (0xFFFFFE66, "vcrc"), (0xFFFFFE67, "vcrc"),
+                          (0xFFFFFE68, "vcrd"), (0xFFFFFE69, "vcrd")):
+        probe_record, reference = _boundary_stop_records(2, [0, 0])
+        probe_record["first_fault"]["address"] = address
+        # At the documented reset value the reference has written nothing, so
+        # the stop is upstream and the register is named, not unclassified.
+        result = compare_records(probe_record, reference)
+        require(result["observable"] == "stop_register:" + name,
+                "self_test_register_vcr_reset " + name)
+        require(result["verdict"] == "wrongly_implemented",
+                "self_test_register_vcr_reset_verdict " + name)
+        # A value confined to reserved bits is not a write: VCRB/VCRC keep
+        # 0x7F7F (bits 15 and 7 reserved) and VCRD keeps 0x7F00 (its whole low
+        # byte reserved). A wrong mask would call these writes.
+        reference["samples"][-1][name] = 0x00FF if name == "vcrd" else 0x8080
+        result = compare_records(probe_record, reference)
+        require(result["observable"] == "stop_register:" + name,
+                "self_test_register_vcr_reserved " + name)
+        # A writable bit set is a reference write: the project missed it.
+        reference["samples"][-1][name] = 0x0F00 if name == "vcrd" else 0x0F0F
+        result = compare_records(probe_record, reference)
+        require(result["observable"] == "register:" + name,
+                "self_test_register_vcr_written " + name)
+        require(result["verdict"] == "not_implemented",
+                "self_test_register_vcr_written_verdict " + name)
 
 
 def control_register_preempts_command():
@@ -2479,6 +2542,7 @@ def self_test():
         control_record_path_inside_repository,
         control_two_capture_identical,
         control_capture_vcr_fields,
+        control_state_vcr_decode,
         control_capture_load_refusal,
         control_verdict_not_implemented,
         control_verdict_wrongly_implemented,
@@ -2492,6 +2556,7 @@ def self_test():
         control_register_midframe_stop,
         control_register_midframe_realistic,
         control_register_vcra,
+        control_register_vcrb_c_d,
         control_register_preempts_command,
         control_replay_no_mismatch,
         control_replay_anchor_mismatch,
