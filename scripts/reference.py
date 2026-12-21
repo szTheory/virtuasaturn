@@ -411,87 +411,11 @@ def landmark(samples, pc_key, side):
     refuse("landmark_missing:" + side)
 
 
-def _project_observables(sample):
-    return {
-        "pc": sample.get("pc"),
-        "sp": sample.get("sp"),
-        "sr": sample.get("sr"),
-        "workram_low_sha256": sample.get("workram_low_sha256"),
-        "workram_high_sha256": sample.get("workram_high_sha256"),
-        "sound_ram_sha256": sample.get("sound_ram_sha256"),
-        "smpc_last_command": sample.get("smpc_last_command"),
-        "cd_last_command": sample.get("cd_last_command"),
-        "frame_hash": sample.get("frame_hash"),
-    }
-
-
-def _reference_observables(sample):
-    return {
-        "pc": sample.get("master_pc"),
-        "sp": sample.get("master_sp"),
-        "sr": sample.get("master_sr"),
-        "workram_low_sha256": sample.get("workram_low_sha256"),
-        "workram_high_sha256": sample.get("workram_high_sha256"),
-        "sound_ram_sha256": sample.get("sound_ram_sha256"),
-        "smpc_last_command": sample.get("smpc_last_command"),
-        "cd_last_command": sample.get("cd_last_command"),
-        "frame_hash": sample.get("frame_hash"),
-    }
-
-
 def _missing_command(observed, expected):
     for name in ("smpc_last_command", "cd_last_command"):
         if expected[name] not in (None, 0) and observed[name] in (None, 0):
             return name
     return None
-
-
-def verdict(probe_record, reference_capture):
-    """Classify the first divergent frame from the two extracted records.
-
-    The recorded frame hashes decide the first divergent frame; the frame is
-    then decomposed by PC, WorkRAM, sound RAM and the SMPC/CD command state.
-    A missing reference command with matching PC and WorkRAM is not
-    implemented; a PC or WorkRAM divergence is wrongly implemented. SR and SP
-    are candidate fields, never automatic failures, so they do not decide.
-    """
-    project = _probe_sample_map(probe_record)
-    reference = _reference_map(reference_capture)
-    common = sorted(set(project) & set(reference))
-    require(bool(common), "verdict_no_common_frames")
-    divergent = None
-    for index in common:
-        if (_project_observables(project[index])["frame_hash"] !=
-                _reference_observables(reference[index])["frame_hash"]):
-            divergent = index
-            break
-    if divergent is None:
-        return {"verdict": "NO_DIVERGENCE", "frame": None, "observable": None}
-    observed = _project_observables(project[divergent])
-    expected = _reference_observables(reference[divergent])
-    if observed["pc"] != expected["pc"]:
-        return {"verdict": "WRONGLY_IMPLEMENTED", "frame": divergent,
-                "observable": "pc"}
-    if (observed["workram_low_sha256"] != expected["workram_low_sha256"] or
-            observed["workram_high_sha256"] != expected["workram_high_sha256"]):
-        return {"verdict": "WRONGLY_IMPLEMENTED", "frame": divergent,
-                "observable": "workram"}
-    if observed["sound_ram_sha256"] != expected["sound_ram_sha256"]:
-        return {"verdict": "WRONGLY_IMPLEMENTED", "frame": divergent,
-                "observable": "sound_ram"}
-    missing = _missing_command(observed, expected)
-    if missing is not None:
-        return {"verdict": "NOT_IMPLEMENTED", "frame": divergent,
-                "observable": missing}
-    register = _stop_register(probe_record)
-    stop = _probe_stop(probe_record)
-    stop_tick = stop["tick"] if isinstance(stop, dict) else None
-    if (register is not None and stop_tick is not None and
-            _reference_writes_register(reference, register, stop_tick) is True):
-        return {"verdict": "NOT_IMPLEMENTED", "frame": divergent,
-                "observable": "register"}
-    return {"verdict": "UNCLASSIFIED", "frame": divergent,
-            "observable": "frame_hash"}
 
 
 # ---------------------------------------------------------------------------
@@ -1629,53 +1553,6 @@ def control_capture_load_refusal():
         require(broken.deinited == 1, "self_test_capture_deinit_after_load")
 
 
-def control_verdict_not_implemented():
-    # The reference completed an SMPC command the project never issued while
-    # PC and WorkRAM match; the recorded frame hashes differ, so the command
-    # is the earliest deciding observable.
-    digest = hashlib.sha256(b"region").hexdigest()
-    reference = {"samples": [{
-        "index": 1,
-        "master_pc": 0x2B6, "master_sp": 0x06002000, "master_sr": 0x0F0,
-        "workram_low_sha256": digest, "workram_high_sha256": digest,
-        "sound_ram_sha256": digest, "frame_hash": "a" * 64,
-        "smpc_last_command": 0x06, "cd_last_command": 0x00,
-    }]}
-    probe_record = {"frames": [{
-        "index": 1, "pc": 0x2B6, "sp": 0x06002000, "sr": 0x0F0,
-        "workram_low_sha256": digest, "workram_high_sha256": digest,
-        "sound_ram_sha256": digest, "frame_hash": "b" * 64,
-        "smpc_last_command": 0x00, "cd_last_command": 0x00,
-    }]}
-    result = verdict(probe_record, reference)
-    require(result["verdict"] == "NOT_IMPLEMENTED", "self_test_verdict_not")
-    require(result["frame"] == 1, "self_test_verdict_not_frame")
-    require(result["observable"] == "smpc_last_command",
-            "self_test_verdict_not_observable")
-
-
-def control_verdict_wrongly_implemented():
-    # The master PC diverges while WorkRAM matches: a control-flow divergence.
-    digest = hashlib.sha256(b"region").hexdigest()
-    reference = {"samples": [{
-        "index": 2,
-        "master_pc": 0x2B6, "master_sp": 0x06002000, "master_sr": 0x0F0,
-        "workram_low_sha256": digest, "workram_high_sha256": digest,
-        "sound_ram_sha256": digest, "frame_hash": "a" * 64,
-        "smpc_last_command": 0x06, "cd_last_command": 0x00,
-    }]}
-    probe_record = {"frames": [{
-        "index": 2, "pc": 0x0600073A, "sp": 0x06002000, "sr": 0x0F0,
-        "workram_low_sha256": digest, "workram_high_sha256": digest,
-        "sound_ram_sha256": digest, "frame_hash": "b" * 64,
-        "smpc_last_command": 0x06, "cd_last_command": 0x00,
-    }]}
-    result = verdict(probe_record, reference)
-    require(result["verdict"] == "WRONGLY_IMPLEMENTED", "self_test_verdict_wrong")
-    require(result["frame"] == 2, "self_test_verdict_wrong_frame")
-    require(result["observable"] == "pc", "self_test_verdict_wrong_observable")
-
-
 def _synthetic_compare_records():
     """A probe record and capture whose grid is frames 1..7 and all match."""
     digest = hashlib.sha256(b"region").hexdigest()
@@ -2544,8 +2421,6 @@ def self_test():
         control_capture_vcr_fields,
         control_state_vcr_decode,
         control_capture_load_refusal,
-        control_verdict_not_implemented,
-        control_verdict_wrongly_implemented,
         control_compare_grid_selection,
         control_compare_stop_frame_alignment,
         control_compare_stop_command_delta,
