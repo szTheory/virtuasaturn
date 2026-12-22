@@ -1,9 +1,8 @@
-# Steam Deck acceptance route: profile-12 vdp1-breadth demo (v0.3.0)
+# Steam Deck acceptance route: profile-12 vdp1-breadth demo
 
-This is the short acceptance route for the `v0.3.0` Steam Deck pass. It covers
-the profile-12 `vdp1-breadth-demo.vsimg` only. The earlier profile-5 audio
-preview, the v0.1.0 profile-9 pass and the v0.2.0 profile-11 route are not
-re-tested here.
+This is the short acceptance route for the Steam Deck pass. It covers the
+profile-12 `vdp1-breadth-demo.vsimg` only. The earlier audio preview and the
+earlier profile routes are not re-tested here.
 
 The pass is the script for the one human check of the exact release artifact.
 Follow it on the same tarball whose SHA-256 you record, and record each of the
@@ -13,8 +12,8 @@ six observables below.
 
 You need:
 
-- The exact release tarball, `virtuasaturn-v0.3.0-linux-x86_64.tar.gz`, and the
-  attached `virtuasaturn-v0.3.0-linux-x86_64.tar.gz.sha256`.
+- The exact release tarball and its attached checksum file (the `.sha256`
+  asset on the release page).
 - RetroArch (Flatpak is the usual Steam Deck install). Note the RetroArch
   version you run: every row of the record carries it.
 - The `vdp1-breadth-demo.vsimg` that ships inside the tarball.
@@ -24,7 +23,7 @@ You need:
 Verify the tarball before installing:
 
 ```sh
-sha256sum -c virtuasaturn-v0.3.0-linux-x86_64.tar.gz.sha256
+sha256sum -c <exact-release-tarball>.tar.gz.sha256
 ```
 
 Extract it and follow the Flatpak/Steam Deck install steps in
@@ -103,6 +102,6 @@ it never becomes a seventh row.
 
 The full honest limits are in [INSTALL.md](../INSTALL.md), and the published
 release notes carry them too:
-[VirtuaSaturn v0.3.0 release notes](https://github.com/szTheory/virtuasaturn/releases/tag/v0.3.0).
+[the release notes](https://github.com/szTheory/virtuasaturn/releases/latest).
 This release has no retail Saturn disc, BIOS, firmware or boot ROM; model time
 is synthetic, not Saturn hardware timing; and the release is experimental.
