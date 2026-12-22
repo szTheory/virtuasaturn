@@ -47,15 +47,6 @@ probe evidence and evidence-chain hardening behind the existing interfaces.
 - Real-time performance is unmeasured
 - Experimental
 
-## Accepted non-blocking debt
-
-- Real-time performance remains unmeasured; the core runs the authored demos, not
-  timed hardware.
-- The single human Deck check is recorded separately as the Owner Deck check
-  section and does not change the interface or the shipped demos.
-- The private retail probe and its captures stay outside this repository and never
-  ship in a release artifact.
-
 ## Privacy
 
 This release contains no firmware, game data, saves, captures, owner paths or
