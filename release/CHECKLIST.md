@@ -85,10 +85,15 @@ remains the build step.
 
 ## Owner Deck check
 
-The `v0.3.0` pass covers the profile-12 `vdp1-breadth-demo.vsimg` and follows
-the updated route; the full six-observable pass is required because the shipped
-demo changes. The `v0.2.0` release was published without an owner Deck record;
-the `v0.1.0` profile-9 record below is historical and is not re-tested. Follow
+The shipped profile-12 `vdp1-breadth-demo.vsimg` (2,948 bytes; SHA-256
+`06a7369924fea848ce1d5f2abe7d8e7312d10f1200f995b509edd98111db44bd`, recorded in
+`tests/fixtures/vdp1-breadth-demo/DEMO-VSIMG-PROVENANCE.md`) is byte-identical
+to the demo shipped in `v0.3.0` (same git blob), and its expected observations
+are unchanged. The `v0.3.0` owner Deck pass was deferred and no full
+six-observable pass is recorded in this document, so the v0.3.7 entry below is a
+reduced digest-bound record and no full six-observable pass is claimed. The
+`v0.2.0` release was published without an owner Deck record; the `v0.1.0`
+profile-9 record below is historical and is not re-tested. Follow
 [docs/es-de-route.md](../docs/es-de-route.md) on the exact `--check` tarball.
 
 Route: docs/es-de-route.md (profile-9 command demo, v0.1.0)
@@ -116,10 +121,12 @@ row does not claim a watched live fill.
 
 ### v0.3.7 reduced digest-bound record
 
-The shipped demo and its expected observations are unchanged from the `v0.3.0`
-record above, so the v1.12 reduced-record policy applies: this is a reduced
-digest-bound record, not a full six-observable pass, and no full six-observable
-pass is claimed.
+The shipped `vdp1-breadth-demo.vsimg` is byte-identical to the demo shipped in
+`v0.3.0` (same git blob; SHA-256
+`06a7369924fea848ce1d5f2abe7d8e7312d10f1200f995b509edd98111db44bd`), and its
+expected observations are unchanged, so the v1.12 reduced-record policy applies:
+this is a reduced digest-bound record, not a full six-observable pass, and no
+full six-observable pass is claimed.
 
 | Item | Value |
 |------|-------|
@@ -127,7 +134,7 @@ pass is claimed.
 | Artifact | `virtuasaturn-v0.3.7-linux-x86_64.tar.gz` |
 | Pinned epoch | `SOURCE_DATE_EPOCH=1797908951` |
 | Rehearsal tarball SHA-256 | `d7a1dbddf832e7e012d65342bba222fc8611336a9bcb8dc25a4b0488744acfaa` |
-| Basis | the shipped demo and its expected observations are unchanged, so the v1.12 reduced-record policy applies; no full six-observable pass is claimed |
+| Basis | the shipped `vdp1-breadth-demo.vsimg` is byte-identical to the demo shipped in `v0.3.0` (same git blob; SHA-256 `06a73699…db44bd`) and its expected observations are unchanged, so the v1.12 reduced-record policy applies; no full six-observable pass is claimed |
 | Owner confirmation | pending — the orchestrator records the owner's reduced-record confirmation after publication |
 
 The rehearsal digest above is **machinery evidence** only. The Deck record and
