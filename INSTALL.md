@@ -31,7 +31,7 @@ against the published `.sha256`:
 
 ```sh
 sha256sum -c SHA256SUMS
-sha256sum -c virtuasaturn-v<version>-linux-x86_64.tar.gz.sha256
+sha256sum -c virtuasaturn-v*-linux-x86_64.tar.gz.sha256
 ```
 
 The inner `SHA256SUMS` covers every tarball member except `SHA256SUMS` itself;
