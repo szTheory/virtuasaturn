@@ -137,11 +137,19 @@ full six-observable pass is claimed.
 | Basis | the shipped `vdp1-breadth-demo.vsimg` is byte-identical to the demo shipped in `v0.3.0` (same git blob; SHA-256 `06a73699…db44bd`) and its expected observations are unchanged, so the v1.12 reduced-record policy applies; no full six-observable pass is claimed |
 | Owner confirmation | pending — the orchestrator records the owner's reduced-record confirmation after publication |
 
-The rehearsal digest above is **machinery evidence** only. The Deck record and
-the published notes bind the **published `.sha256` digest** that the orchestrator
-reads from the release after publication, because the publish job builds at the
-tagged commit without the pinned epoch; the rehearsal digest is not claimed to
-equal the published digest.
+The rehearsal digest above is **machinery evidence** only. Two digests are
+recorded, and they bind different gates:
+
+- The **`--publish` owner record** must carry the **manifest (rehearsal) digest**
+  above. `scripts/release.sh --publish` runs `require_owner_record`, which
+  requires the owner Deck record to contain the manifest digest as a whole
+  token; a record that carries only the published digest is refused.
+- The **published `.sha256` digest** (read from the release after publication)
+  is what the published notes body binds and what the orchestrator records
+  separately after the automated publish.
+
+The publish job builds at the tagged commit without the pinned epoch, so the
+published digest is not claimed to equal the rehearsal digest.
 
 ### Publication and CI confirmation (v0.3.7)
 
