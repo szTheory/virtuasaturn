@@ -243,6 +243,8 @@ python3 -I scripts/audit_public_history.py --repo . --report /tmp/vs-audit-post-
 
 7. Push the scrubbed history, then publish.
 
+- **Published `.sha256` (binding digest):** `a20943a58f7a52be1ba56e9ef02149040698833a2a9f1749ab1004a5685c76a2` — read from the released asset after publication and bound into the published release body.
+
 ### Post-scrub result (2026-12-11)
 
 - `git filter-repo --force --refs main --replace-text /tmp/virtuasaturn-replace-text.txt` rewrote `main` only; `git remote get-url origin` stayed `https://github.com/szTheory/virtuasaturn.git`.
