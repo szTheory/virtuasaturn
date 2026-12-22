@@ -135,7 +135,7 @@ full six-observable pass is claimed.
 | Pinned epoch | `SOURCE_DATE_EPOCH=1797908951` |
 | Rehearsal tarball SHA-256 | `a5aa28248ef253ec2e5697ec7c4383e51db6c8a42616d888a49c738032566ab9` |
 | Basis | the shipped `vdp1-breadth-demo.vsimg` is byte-identical to the demo shipped in `v0.3.0` (same git blob; SHA-256 `06a73699…db44bd`) and its expected observations are unchanged, so the v1.12 reduced-record policy applies; no full six-observable pass is claimed |
-| Owner confirmation | pending — the orchestrator records the owner's reduced-record confirmation after publication |
+| Owner confirmation | **deferred 2026-12-22** — the owner had no ES-DE/Deck access at close. The published artifact is bound to `a20943a58f7a52be1ba56e9ef02149040698833a2a9f1749ab1004a5685c76a2`. Change trigger: a reduced digest-bound record is due when the owner next has Deck access; a full six-observable pass is required only if the shipped demo or its expected observations change. |
 
 The rehearsal digest above is **machinery evidence** only. Two digests are
 recorded, and they bind different gates:
