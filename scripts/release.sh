@@ -497,6 +497,13 @@ validate_identity() {
         || fail "invalid VERSION: $VERSION"
     printf '%s\n' "$MILESTONE" | grep -Eq '^v[0-9]+\.[0-9]+$' \
         || fail "invalid MILESTONE: $MILESTONE"
+    # WR-06: a caller-supplied SOURCE_DATE_EPOCH must be a positive integer so a
+    # malformed, zero or negative value fails here, not after the multi-minute
+    # Docker build. An unset value keeps the pinned-epoch fallback in run_check.
+    if [ -n "${SOURCE_DATE_EPOCH:-}" ]; then
+        printf '%s\n' "$SOURCE_DATE_EPOCH" | grep -Eq '^[1-9][0-9]*$' \
+            || fail "invalid SOURCE_DATE_EPOCH: $SOURCE_DATE_EPOCH"
+    fi
 }
 
 validate_identity

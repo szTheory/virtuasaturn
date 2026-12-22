@@ -480,6 +480,8 @@ def check_release_shell(text):
     require("--write-manifest" in check, "release_shell_check_no_manifest")
     require("sha256_of" in check, "release_shell_check_no_digest_helper")
     require("--self-test" in check, "release_shell_check_no_self_test")
+    require("SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-" in check,
+            "release_shell_check_no_epoch_override")
     require("PublicArtifactPrivatePaths" in check,
             "release_shell_check_no_private_scan")
     require("--verify-manifest" in gates, "release_shell_gates_no_verify")
@@ -604,6 +606,14 @@ def self_test():
         no_self_test = real.replace("--self-test", "--self-tesX")
         expect_failure("release_shell_check_no_self_test", check_release_shell,
                        no_self_test)
+        # WR-06: a revert from the overridable pinned-epoch form to a bare
+        # `SOURCE_DATE_EPOCH=$(git ...)` must fail the gate self-test.
+        no_epoch_override = real.replace(
+            'SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$PROJECT_ROOT" '
+            'log -1 --format=%ct)}',
+            'SOURCE_DATE_EPOCH=$(git -C "$PROJECT_ROOT" log -1 --format=%ct)', 1)
+        expect_failure("release_shell_check_no_epoch_override",
+                       check_release_shell, no_epoch_override)
         no_private_scan = real.replace("PublicArtifactPrivatePaths",
                                        "PublicArtifactPrivatePathX", 1)
         expect_failure("release_shell_check_no_private_scan", check_release_shell,
