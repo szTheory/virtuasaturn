@@ -81,9 +81,11 @@ Silence is a pass, not a failure: profile 12 is a silent profile by design.
 
 ## Record the result
 
-Record each observable below. The published record is the release notes'
-**Owner Deck check** section; the release notes are generated at publish time
-from the untracked owner record.
+Record each observable below. For a reduced digest-bound release the record is
+the entry in the project's `release/CHECKLIST.md` (not shipped in this tarball);
+for a full pass the six rows below are the record. The release notes are
+regenerated at publish time from the tracked notes source and the untracked
+owner record.
 
 | Observable | Result | Tarball SHA-256 | Date | RetroArch version |
 |------------|--------|-----------------|------|-------------------|
