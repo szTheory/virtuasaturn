@@ -133,7 +133,7 @@ full six-observable pass is claimed.
 | Route | `docs/es-de-route.md` (version-independent; it names no release version or versioned tarball name) |
 | Artifact | `virtuasaturn-v0.3.7-linux-x86_64.tar.gz` |
 | Pinned epoch | `SOURCE_DATE_EPOCH=1797908951` |
-| Rehearsal tarball SHA-256 | `d7a1dbddf832e7e012d65342bba222fc8611336a9bcb8dc25a4b0488744acfaa` |
+| Rehearsal tarball SHA-256 | `a5aa28248ef253ec2e5697ec7c4383e51db6c8a42616d888a49c738032566ab9` |
 | Basis | the shipped `vdp1-breadth-demo.vsimg` is byte-identical to the demo shipped in `v0.3.0` (same git blob; SHA-256 `06a73699…db44bd`) and its expected observations are unchanged, so the v1.12 reduced-record policy applies; no full six-observable pass is claimed |
 | Owner confirmation | pending — the orchestrator records the owner's reduced-record confirmation after publication |
 
