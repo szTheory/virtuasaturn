@@ -23,7 +23,7 @@ You need:
 Verify the tarball before installing:
 
 ```sh
-sha256sum -c <exact-release-tarball>.tar.gz.sha256
+sha256sum -c virtuasaturn-v*-linux-x86_64.tar.gz.sha256
 ```
 
 Extract it and follow the Flatpak/Steam Deck install steps in
