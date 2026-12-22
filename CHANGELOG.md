@@ -1,5 +1,52 @@
 # Changelog
 
+## [0.3.7](https://github.com/szTheory/virtuasaturn/compare/v0.3.6...v0.3.7) (2026-12-22)
+
+
+### Features
+
+* **76-01:** extend the VCR byte lanes to VCRB, VCRC and VCRD ([9edc4de](https://github.com/szTheory/virtuasaturn/commit/9edc4deb658a266df1c73dd637aa10334a78d23a))
+* **76-01:** model the VCRA byte lanes at 0xFFFFFE62 ([4598afb](https://github.com/szTheory/virtuasaturn/commit/4598afba3175a3ce4fc6c6533a2c2f4f40fb4997))
+* **76-02:** record VCRA-VCRD in the capture and register tables ([6eca320](https://github.com/szTheory/virtuasaturn/commit/6eca32058b24622218a4526d1adf584ee9c3b3b6))
+* **77-01:** record the device models in the check.py evidence map ([84c1a23](https://github.com/szTheory/virtuasaturn/commit/84c1a2381a3ce5d3aa8724a865bdea3bbb66dc14))
+* **77-01:** record the device models on the installed evidence route ([c387f97](https://github.com/szTheory/virtuasaturn/commit/c387f970c9fbdd2a68dede1d14d9380f8b48a946))
+* **77-03:** pin core.yml checkouts and add PR-only concurrency ([c34873b](https://github.com/szTheory/virtuasaturn/commit/c34873bd61f989eed5b01d004a4b41280ec4dd40))
+* **77-03:** pin remaining checkouts and add pr-title concurrency ([af45980](https://github.com/szTheory/virtuasaturn/commit/af45980be740724822f8dfedc6e78c9301e858c4))
+* **78-01:** emit discovery progress fields from the C probe ([3b47da6](https://github.com/szTheory/virtuasaturn/commit/3b47da6ad8d0e118d9695c2ca5563b497227929c))
+* **78-01:** report three progress observations on the discovery run ([ecb1c83](https://github.com/szTheory/virtuasaturn/commit/ecb1c837b6701e899c248959b540835185e9304a))
+* **78-02:** add the probe-vs-probe cross-disc comparison mode ([74fa945](https://github.com/szTheory/virtuasaturn/commit/74fa945aa18cdd7b8859f90903d4e4d994d2a5e0))
+* **78-02:** author the synthetic second descriptor and record determinism ([e1a9493](https://github.com/szTheory/virtuasaturn/commit/e1a9493cc045e1c11f61c360b7be7a1056baee19))
+* **78-02:** enforce the peer identity, claim and privacy controls ([9c5ebcf](https://github.com/szTheory/virtuasaturn/commit/9c5ebcfa136cd33902c8dbb6aa2a9f55cd30bbb5))
+* **78-03:** assert the region map, default and child threading ([a3d7b99](https://github.com/szTheory/virtuasaturn/commit/a3d7b991b13506373313e78e7350540017cd8db3))
+* **78-03:** thread a --region option from the parser to the core callback ([11f21cb](https://github.com/szTheory/virtuasaturn/commit/11f21cb134eaaf0cd9fc56d7cfa23ed07e1fff3e))
+* **78-04:** add the bounded post-anchor window and --replay-cross mode ([94563d0](https://github.com/szTheory/virtuasaturn/commit/94563d04c54c4d14aeec75af0e9dccdb772089c9))
+* **78-04:** prove the prefix decision and refusal-record privacy ([5f45276](https://github.com/szTheory/virtuasaturn/commit/5f45276adf652dd4d201f73b9e6393f20b9492ef))
+* **78-04:** static-check the comparison schema and document --replay-cross ([719a435](https://github.com/szTheory/virtuasaturn/commit/719a435c7fe8676706b2e0e63231d6615092d56e))
+* **79-02:** move release identity to 0.3.7 and milestone v1.15 ([16da7d3](https://github.com/szTheory/virtuasaturn/commit/16da7d3ae3ec7780d9fc86fe12048ed92d6ca2e1))
+
+
+### Bug Fixes
+
+* **76-02:** decide a register stop before the stop-frame command delta ([9b9398f](https://github.com/szTheory/virtuasaturn/commit/9b9398fe09cb7a96b887a1e67f5969c07376fe61))
+* **76:** WR-01 control the VCRB/C/D stop, reset, mask and decode entries ([7d1c00a](https://github.com/szTheory/virtuasaturn/commit/7d1c00a36d2d494723a32bc271b417f36e2db43d))
+* **78:** CR-01 phase-check each post-anchor sample pair ([5e10cb4](https://github.com/szTheory/virtuasaturn/commit/5e10cb4ff55dba5b2f12d36b670f5c3c69336585))
+* **78:** CR-02 emit cross-disc records in CROSS_DISC_KEYS order ([e18ee97](https://github.com/szTheory/virtuasaturn/commit/e18ee9751581ba170317b5c9da7a563a3438c496))
+* **78:** keep the probe source under the review size limit ([71ba14e](https://github.com/szTheory/virtuasaturn/commit/71ba14ee193575bd40b334371a7c3be91829422b))
+* **78:** WR-01 lint refusal records and reserve them for evidence ([c2db373](https://github.com/szTheory/virtuasaturn/commit/c2db373d2fdcdc1de51995319582efaca18cf61c))
+* **78:** WR-02 report an undefined prefix when an anchor is absent ([94f94ba](https://github.com/szTheory/virtuasaturn/commit/94f94baf383d0e1461bae2f5cba7fcca814ef609))
+* **78:** WR-03 type-check cd_boot fields at the record trust boundary ([4fe9c89](https://github.com/szTheory/virtuasaturn/commit/4fe9c890806710aec89156d3a24a98cc51ec3d42))
+* **78:** WR-04 reserve insufficient_evidence for the refusal path ([6d2653d](https://github.com/szTheory/virtuasaturn/commit/6d2653daa1ae769c583de8a59de7277b457906e5))
+* **79:** IN-01 drop the duplicated debt section from the notes template ([b834c89](https://github.com/szTheory/virtuasaturn/commit/b834c894c0cca9f1e4148f517068e4bbb000098f))
+* **79:** IN-02 make the INSTALL.md verify command shell-safe ([9330370](https://github.com/szTheory/virtuasaturn/commit/93303707ba033c3fd3940bf52846a564662a0afe))
+* **79:** IN-03 align the route record reference with the reduced record ([eb5aecd](https://github.com/szTheory/virtuasaturn/commit/eb5aecdc511633729276ac4ad681d55419e75015))
+* **79:** record the v0.3.7 release evidence ([642292a](https://github.com/szTheory/virtuasaturn/commit/642292a15435dd7ce8615e031443ba8669a9c92f))
+* **79:** WR-01 make the ES-DE route verify command shell-safe ([9573588](https://github.com/szTheory/virtuasaturn/commit/957358877708b3cccdf4e148148f5a9b700d8063))
+* **79:** WR-02 ground the reduced-record basis in verifiable demo evidence ([c434abe](https://github.com/szTheory/virtuasaturn/commit/c434abec3c59aa5a8fd122af20862ec6d6306a00))
+* **79:** WR-03 make the publication handoff match the automation ([7465254](https://github.com/szTheory/virtuasaturn/commit/74652546fbc5da7ea92ffb0116031da2ecbb5c8d))
+* **79:** WR-04 reconcile the Deck-record digest with the --publish gate ([db39fe7](https://github.com/szTheory/virtuasaturn/commit/db39fe737bc6071d30db82c9d479a7dd09bc1040))
+* **79:** WR-05 point libretro-core notes references at v0.3.7 ([1936f2d](https://github.com/szTheory/virtuasaturn/commit/1936f2d937ae35807d4b59e42ecc183284064ae8))
+* **79:** WR-06 validate SOURCE_DATE_EPOCH early and gate its overridable form ([4a34d01](https://github.com/szTheory/virtuasaturn/commit/4a34d01d63aed8f36371b1187c2dbab5d7ba49c3))
+
 ## [0.3.6](https://github.com/szTheory/virtuasaturn/compare/v0.3.5...v0.3.6) (2026-12-21)
 
 
