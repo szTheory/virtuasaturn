@@ -199,8 +199,8 @@ in [INSTALL.md](INSTALL.md); the short Steam Deck acceptance route for the
 profile-12 vdp1-breadth demo is [docs/es-de-route.md](docs/es-de-route.md); release notes are
 in the [GitHub releases](https://github.com/szTheory/virtuasaturn/releases). The tarball digest
 is published with the release itself — in the attached `.sha256` asset and in
-the generated release notes, which fill in the tracked template's digest
-placeholder at build time.
+the release notes, which the orchestrator regenerates from the tracked template
+at publish time with the released digest.
 
 The preview states every known limit:
 
