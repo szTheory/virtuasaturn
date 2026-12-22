@@ -5,7 +5,7 @@ corename = "VirtuaSaturn"
 supported_extensions = "vsimg"
 license = "Apache-2.0"
 permissions = ""
-display_version = "0.3.6" # x-release-please-version
+display_version = "0.3.7" # x-release-please-version
 
 manufacturer = "Sega"
 systemname = "Sega Saturn"

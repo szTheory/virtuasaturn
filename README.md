@@ -180,7 +180,7 @@ local build. They do not qualify hardware timing, SCU MMIO, SMPC protocol,
 interrupt resume, rendering, raw A/V, boot or retail compatibility. The
 original fixture has local execution authority.
 
-## Libretro core v0.3.6 <!-- x-release-please-version -->
+## Libretro core v0.3.7 <!-- x-release-please-version -->
 
 The public preview is a Linux x86_64 libretro core for RetroArch (the
 Steam Deck route), released as a versioned tarball on the

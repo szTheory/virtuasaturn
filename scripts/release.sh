@@ -25,8 +25,8 @@ set -eu
 SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
 PROJECT_ROOT=$(CDPATH= cd "$SCRIPT_DIR/.." && pwd)
 
-VERSION=${VERSION:-0.3.6} # x-release-please-version
-MILESTONE=${MILESTONE:-v1.13}
+VERSION=${VERSION:-0.3.7} # x-release-please-version
+MILESTONE=${MILESTONE:-v1.15}
 TARBALL="virtuasaturn-v${VERSION}-linux-x86_64.tar.gz"
 OUT="$PROJECT_ROOT/build/release"
 MILESTONE_AUDIT_OVERRIDE=${MILESTONE_AUDIT:-}
@@ -205,7 +205,7 @@ run_audit_gate() {
 }
 
 run_check() {
-    SOURCE_DATE_EPOCH=$(git -C "$PROJECT_ROOT" log -1 --format=%ct)
+    SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$PROJECT_ROOT" log -1 --format=%ct)}
     mkdir -p "$OUT"
     require_inputs
     # WR-09: execute both gate self-tests before the long Docker build, so a
