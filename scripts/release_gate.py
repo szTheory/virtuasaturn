@@ -33,7 +33,10 @@ and requires the manifest commit to equal `HEAD` with a clean tree.
 
 `--self-test` builds throwaway audits, a fixture git repository and a tarball,
 and proves the accept/refuse cases, every manifest mismatch and the
-`scripts/release.sh` wiring contract. Every refusal is a typed code; the driver
+`scripts/release.sh` wiring contract. It also checks that
+`.github/workflows/release.yml` publishes automatically only after the
+tagged-commit `ci` job succeeded, and still allows a manual republish.
+Every refusal is a typed code; the driver
 prints `release_gate: <code>` to stderr and exits 1.
 """
 import argparse
@@ -534,6 +537,166 @@ def check_release_shell(text):
                 "hardcoded_milestone_literal:" + stripped)
 
 
+# --- workflow publish condition ---------------------------------------------
+
+UNPARSED = "release_workflow_if_unparsed"
+EXPRESSION_TOKEN_RE = re.compile(
+    r"\s*(&&|\|\||==|!=|!|\(|\)|'[^']*'|[A-Za-z_][A-Za-z0-9_.-]*)")
+# (case, event, release_created, ci result, run cancelled, publish expected)
+PUBLISH_CASES = (
+    ("ci_failed", "push", "true", "failure", False, False),
+    ("ci_cancelled", "push", "true", "cancelled", False, False),
+    ("run_cancelled", "push", "true", "cancelled", True, False),
+    ("cancelled_after_ci_success", "push", "true", "success", True, False),
+    ("ci_success", "push", "true", "success", False, True),
+    ("no_release", "push", "", "skipped", False, False),
+    ("manual_republish", "workflow_dispatch", "", "skipped", False, True),
+)
+
+
+def workflow_job(text, name):
+    """Return the non-blank, non-comment lines of one job under `jobs:`."""
+    block = None
+    in_jobs = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        if indent <= 2:
+            if block is not None:
+                break
+            if indent == 0:
+                in_jobs = stripped == "jobs:"
+            elif in_jobs and indent == 2 and stripped == name + ":":
+                block = []
+        elif block is not None:
+            block.append(line)
+    require(block is not None, "release_workflow_job_missing:" + name)
+    return block
+
+
+def job_condition(block):
+    """Return a job's single-line `if:` expression without its `${{ }}`."""
+    found = [index for index, line in enumerate(block)
+             if line.startswith("    if:")]
+    require(len(found) == 1, UNPARSED)
+    value = block[found[0]][len("    if:"):].strip()
+    require(value != "" and value[0] not in "|>", UNPARSED)
+    # A deeper line below would continue the value onto a second line.
+    following = block[found[0] + 1:found[0] + 2]
+    require(not following or not following[0].startswith("     "), UNPARSED)
+    if value.startswith("${{") and value.endswith("}}"):
+        value = value[3:-2].strip()
+    return value
+
+
+def evaluate_condition(expression, values, cancelled):
+    """Evaluate a publish `if:` for one run, as GitHub would.
+
+    The grammar is closed on purpose: `&&`, `||`, `!`, `==`, `!=`, parentheses,
+    single-quoted strings, the names in `values` and the calls `always()`,
+    `cancelled()` and `success()`. Anything else is refused.
+    """
+    tokens = []
+    position = 0
+    expression = expression.rstrip()
+    while position < len(expression):
+        match = EXPRESSION_TOKEN_RE.match(expression, position)
+        require(match is not None, UNPARSED)
+        tokens.append(match.group(1))
+        position = match.end()
+    tokens.reverse()
+
+    succeeded = (values["github.event_name"] == "push" and not cancelled
+                 and values["needs.ci.result"] == "success")
+    calls = {"always": True, "cancelled": cancelled, "success": succeeded}
+    used = set()
+
+    def next_is(*expected):
+        return bool(tokens) and tokens[-1] in expected
+
+    def take(expected=None):
+        require(tokens and expected in (None, tokens[-1]), UNPARSED)
+        return tokens.pop()
+
+    def either():
+        value = both()
+        while next_is("||"):
+            take()
+            right = both()
+            value = bool(value) or bool(right)
+        return value
+
+    def both():
+        value = comparison()
+        while next_is("&&"):
+            take()
+            right = comparison()
+            value = bool(value) and bool(right)
+        return value
+
+    def comparison():
+        value = unary()
+        if not next_is("==", "!="):
+            return value
+        operator = take()
+        right = unary()
+        require(isinstance(value, str) and isinstance(right, str), UNPARSED)
+        # GitHub ignores case when it compares strings.
+        return (value.lower() == right.lower()) == (operator == "==")
+
+    def unary():
+        if next_is("!"):
+            take()
+            return not unary()
+        token = take()
+        if token == "(":
+            value = either()
+            take(")")
+            return value
+        if token.startswith("'"):
+            return token[1:-1]
+        if token in calls:
+            take("(")
+            take(")")
+            used.add(token)
+            return calls[token]
+        require(token in values, UNPARSED)
+        return values[token]
+
+    result = bool(either())
+    require(not tokens, UNPARSED)
+    # With no status-check call GitHub prepends `success() &&`.
+    return result if used else succeeded and result
+
+
+def check_release_workflow(text):
+    """Require `publish` to run only after a good tag build, or by hand."""
+    ci = workflow_job(text, "ci")
+    publish = workflow_job(text, "publish")
+    expression = job_condition(publish)
+    needs = [line[len("    needs:"):].strip() for line in publish
+             if line.startswith("    needs:")]
+    require(len(needs) == 1 and needs[0].startswith("[")
+            and needs[0].endswith("]")
+            and {"release-please", "ci"}
+            <= {item.strip() for item in needs[0][1:-1].split(",")},
+            "release_workflow_needs")
+    # `continue-on-error` can report a failed build to dependents as success.
+    require(not any("continue-on-error" in line for line in ci),
+            "release_workflow_ci_continue_on_error")
+    for case, event, created, result, cancelled, expected in PUBLISH_CASES:
+        values = {
+            "github.event_name": event,
+            "needs.release-please.outputs.release_created": created,
+            "needs.ci.result": result,
+        }
+        ran = evaluate_condition(expression, values, cancelled)
+        require(ran == expected, "release_workflow_publish_%s:%s"
+                % ("ran" if ran else "skipped", case))
+
+
 # --- self-test --------------------------------------------------------------
 
 
@@ -700,6 +863,22 @@ def self_test():
                                              "invalid VERSIONX: $VERSION", 1)
         expect_failure("missing_validation:VERSION", check_release_shell,
                        no_version_validation)
+
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+            encoding="utf-8")
+        check_release_workflow(workflow)
+        publish_if = next(line for line in workflow_job(workflow, "publish")
+                          if line.startswith("    if:")) + "\n"
+
+        def with_condition(line):
+            return workflow.replace(publish_if, line, 1)
+
+        # A condition that never reads the `ci` result publishes a failed build.
+        ignores_ci = with_condition(
+            "    if: always() && (needs.release-please.outputs.release_created"
+            " == 'true' || github.event_name == 'workflow_dispatch')\n")
+        expect_failure("release_workflow_publish_ran:ci_failed",
+                       check_release_workflow, ignores_ci)
 
         require(decide(audit_document("passed")) == [], "self_test_passed_refused")
         # CR-01: a `passed` audit that still carries debt is refused, never
