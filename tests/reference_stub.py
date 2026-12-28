@@ -42,7 +42,7 @@ SMPC_FIELDS = {"OREG": bytes(31) + b"\x06",
                "IREG": b"\xa1\xa2\xa3\xa4\xa5\xa6\xa7", "SR": b"\x00"}
 CDB_FIELDS = {"CTR.Command": b"\x01",
               "CTR.CD": b"\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8"}
-SCU_FIELDS = {"IMask": b"\xbd\x3f"}
+SCU_FIELDS = {"IMask": b"\xbd\x3f\x00\x00"}
 
 
 def build_workram() -> tuple[bytes, bytes]:

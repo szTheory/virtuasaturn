@@ -246,13 +246,13 @@ def sample_grid(frames_observed, stop_tick, ticks_per_frame=TICKS_PER_FRAME):
     return sorted(set(range(1, frames_observed + 1)) | {stop_frame})
 
 
-def _command_field(bodies, section, field_name, least, most):
-    """One saved field of least..most bytes; None when section or field is absent."""
+def _command_field(bodies, section, field_name, width):
+    """One saved field of `width` bytes; None when section or field is absent."""
     body = bodies.get(section)
     raw = None if body is None else fields(body).get(field_name)
     if raw is None:
         return None
-    require(least <= len(raw) <= most, "state_field_command")
+    require(len(raw) == width, "state_field_command")
     return raw
 
 
@@ -261,14 +261,14 @@ def _command_state(bodies):
 
     The core names a field by its expression text: the SMPC command byte is the
     last byte of the `OREG` array. An absent value is None, never 0, because 0
-    is a command code. The exact widths of `IREG`, `CTR.CD` and `IMask` are not
-    confirmed, so they are bounded rather than fixed.
+    is a command code. `CTR.CD` is four 16-bit registers and `IMask` one 32-bit
+    word.
     """
-    oreg = _command_field(bodies, "SMPC", "OREG", 32, 32)
-    ireg = _command_field(bodies, "SMPC", "IREG", 1, 16)
-    command = _command_field(bodies, "CDB", "CTR.Command", 1, 1)
-    registers = _command_field(bodies, "CDB", "CTR.CD", 1, 16)
-    imask = _command_field(bodies, "SCU", "IMask", 1, 4)
+    oreg = _command_field(bodies, "SMPC", "OREG", 32)
+    ireg = _command_field(bodies, "SMPC", "IREG", 7)
+    command = _command_field(bodies, "CDB", "CTR.Command", 1)
+    registers = _command_field(bodies, "CDB", "CTR.CD", 8)
+    imask = _command_field(bodies, "SCU", "IMask", 4)
     return {
         "smpc_last_command": None if oreg is None else oreg[31],
         "cd_last_command": None if command is None else command[0],
@@ -618,6 +618,11 @@ def _capture_sample(index, state_bytes, core, ctypes):
     low_guest = guest_order(low)
     high_guest = guest_order(high)
     sound_guest = guest_order(sound)
+    # The core build and state version are pinned here, so an absent field means
+    # the decoder asked for a name the core does not save.
+    command = _command_state(bodies)
+    require(all(value is not None for value in command.values()),
+            "state_field_command_absent")
     return {
         "index": index,
         "tick": index * TICKS_PER_FRAME,
@@ -642,7 +647,7 @@ def _capture_sample(index, state_bytes, core, ctypes):
         "sound_ram_sha256": hashlib.sha256(sound_guest).hexdigest(),
         "frame_hash": frame_hash(index, master, low_guest, high_guest,
                                  sound_guest),
-        **_command_state(bodies),
+        **command,
     }
 
 
@@ -2181,6 +2186,29 @@ def control_reference_capture_stale():
                 require(mode(arguments) == 0, "self_test_capture_current")
 
 
+def control_live_capture_command_fields():
+    """The live capture refuses a command field that is absent or misshapen."""
+    with tempfile.TemporaryDirectory(prefix="vs-reference-control-") as temp:
+        root = Path(temp)
+        sample = _live_capture(root, _live_state())["samples"][0]
+        require(all(sample[name] is not None for name in COMMAND_SAMPLE_KEYS),
+                "self_test_capture_live_fields")
+        for section, present in LIVE_FIELDS.items():
+            for name, payload in present.items():
+                # SR keeps the section in the state when the field is dropped.
+                without = {other: value for other, value in present.items()
+                           if other != name}
+                without["SR"] = b"\x00"
+                _PROBE.expect_refusal(
+                    "state_field_command_absent", _live_capture, root,
+                    _live_state(dict(LIVE_FIELDS, **{section: without})))
+                for width in (len(payload) - 1, len(payload) + 1):
+                    changed = dict(present, **{name: bytes(width)})
+                    _PROBE.expect_refusal(
+                        "state_field_command", _live_capture, root,
+                        _live_state(dict(LIVE_FIELDS, **{section: changed})))
+
+
 def control_region_parameterization():
     """The region value reaches the core environment callback end-to-end."""
     ctypes, _game_info, RetroVariable = _abi()
@@ -3650,6 +3678,7 @@ def self_test():
         control_state_vcr_decode,
         control_capture_load_refusal,
         control_reference_capture_stale,
+        control_live_capture_command_fields,
         control_region_parameterization,
         control_region_map,
         control_compare_grid_selection,

@@ -115,16 +115,17 @@ evidence: the project `frames` sample records the master PC only.
 The command state is read by the names the core saves, which are the variable
 expression texts:
 
-| Sample key | Section and field | Accepted size | Value |
-|------------|-------------------|---------------|-------|
+| Sample key | Section and field | Size | Value |
+|------------|-------------------|------|-------|
 | `smpc_last_command` | `SMPC` `OREG` | 32 bytes | the last byte, `OREG[31]` |
 | `cd_last_command` | `CDB` `CTR.Command` | 1 byte | the byte |
-| `smpc_ireg` | `SMPC` `IREG` | 1 to 16 bytes | hex string |
-| `cd_ctr_cd` | `CDB` `CTR.CD` | 1 to 16 bytes | hex string |
-| `scu_imask` | `SCU` `IMask` | 1 to 4 bytes | little-endian integer |
+| `smpc_ireg` | `SMPC` `IREG` | 7 bytes | hex string |
+| `cd_ctr_cd` | `CDB` `CTR.CD` | 8 bytes | hex string |
+| `scu_imask` | `SCU` `IMask` | 4 bytes | little-endian integer |
 
-A missing section or field is `null`, never 0, because 0 is a command code. A
-field outside its accepted size is a typed `state_field_command` refusal. A
+A field of any other size is a typed `state_field_command` refusal. A missing
+section or field is never 0, because 0 is a command code: the stub capture
+records `null`, and `--run` refuses it (`state_field_command_absent`). A
 version 1 capture may carry 0 in both `*_last_command` columns whatever the
 guest did, because an older decoder asked for names the core does not save.
 
