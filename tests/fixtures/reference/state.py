@@ -102,13 +102,14 @@ def state(pc: int, sr: int, vbr: int, workram_low: bytes,
           smpc: dict[str, bytes] | None = None,
           cdb: dict[str, bytes] | None = None,
           m68k: dict[str, bytes] | None = None,
-          cpu_fields: dict[str, bytes] | None = None) -> bytes:
+          cpu_fields: dict[str, bytes] | None = None,
+          scu: dict[str, bytes] | None = None) -> bytes:
     """Build one deterministic synthetic MDFNSVST state.
 
     `workram_low` and `workram_high` are the raw 1 MiB banks (16-bit-native on a
     little-endian host). `sound_ram` is the raw 512 KiB SCSP RAM image, stored
-    as the `RAM` field of 262,144 u16 LE words. The optional SMPC, CDB and M68K
-    chunks are emitted only when their named fields are supplied. `cpu_fields`
+    as the `RAM` field of 262,144 u16 LE words. The optional SMPC, CDB, SCU and
+    M68K chunks are emitted only when their named fields are supplied. `cpu_fields`
     adds named payloads (for example `VCRB`) to both CPU section bodies; it is
     omitted by default so the canonical fixture keeps its pinned digest.
     """
@@ -137,6 +138,7 @@ def state(pc: int, sr: int, vbr: int, workram_low: bytes,
                chunk("SCSP", scsp) +
                _optional_chunk("SMPC", smpc) +
                _optional_chunk("CDB", cdb) +
+               _optional_chunk("SCU", scu) +
                _optional_chunk("M68K", m68k))
     total = HEADER_BYTES + len(payload)
     if total > STATE_LIMIT:

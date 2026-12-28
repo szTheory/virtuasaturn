@@ -1957,6 +1957,43 @@ def control_state_vcr_decode():
         require(name not in canonical, "self_test_vcr_absent " + name)
 
 
+COMMAND_SAMPLE_KEYS = ("smpc_last_command", "cd_last_command", "smpc_ireg",
+                       "cd_ctr_cd", "scu_imask")
+
+
+def control_capture_command_values():
+    """The capture reads the command fields under the names the core saves."""
+    capture_bytes = capture_from_stub(ROOT / "tests" / "reference_stub.py",
+                                      1, (1,))
+    try:
+        sample = json.loads(capture_bytes.decode("utf-8"))["samples"][0]
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        refuse("self_test_capture_command_json")
+    expected = (6, 1, "a1a2a3a4a5a6a7", "c1c2c3c4c5c6c7c8", 0x3FBD)
+    for name, value in zip(COMMAND_SAMPLE_KEYS, expected):
+        require(name in sample and sample[name] == value,
+                "self_test_capture_command_value")
+
+
+def control_capture_command_absent():
+    """A missing section or field is null, never a zero."""
+    fixture = _fixture_module()
+    other = {"SR": b"\x00"}
+    low = bytes(WORKRAM_BYTES)
+    high = bytes(WORKRAM_BYTES)
+    for extra in ({}, {"smpc": other, "cdb": other, "scu": other}):
+        with tempfile.TemporaryDirectory(prefix="vs-reference-control-") as temp:
+            output = Path(temp)
+            (output / "state-1.bin").write_bytes(fixture.state(
+                pc=0x2B6, sr=0x0F0, vbr=0, workram_low=low,
+                workram_high=high, **extra))
+            (output / "workram-1.bin").write_bytes(low + high)
+            sample = _extract_stub_capture(output, (1,))["samples"][0]
+        for name in COMMAND_SAMPLE_KEYS:
+            require(name in sample and sample[name] is None,
+                    "self_test_capture_command_absent")
+
+
 class _StubCore:
     """A synthetic libretro core for the capture-control tests.
 
@@ -3415,6 +3452,8 @@ def self_test():
         control_record_path_inside_repository,
         control_two_capture_identical,
         control_capture_vcr_fields,
+        control_capture_command_values,
+        control_capture_command_absent,
         control_state_vcr_decode,
         control_capture_load_refusal,
         control_region_parameterization,

@@ -36,8 +36,13 @@ VBR = 0
 # Guest byte 0x11 at 0x06000000 and 0x22 at 0x06000001. The core stores 16-bit
 # words host-native, so the raw high-bank buffer starts 22 11.
 WORKRAM_PROBE = b"\x22\x11"
-SMPC_FIELDS = {"OREG31": b"\x06", "SR": b"\x00"}
-CDB_FIELDS = {"Command": b"\x00"}
+# The core names a saved field by its expression text, so these are the saved
+# names. The values are synthetic; the SMPC command byte is the last OREG byte.
+SMPC_FIELDS = {"OREG": bytes(31) + b"\x06",
+               "IREG": b"\xa1\xa2\xa3\xa4\xa5\xa6\xa7", "SR": b"\x00"}
+CDB_FIELDS = {"CTR.Command": b"\x01",
+              "CTR.CD": b"\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8"}
+SCU_FIELDS = {"IMask": b"\xbd\x3f"}
 
 
 def build_workram() -> tuple[bytes, bytes]:
@@ -72,7 +77,8 @@ def write_capture(output_dir: Path, frames: int, samples: list[int]) -> dict:
         pc = BASE_PC + index
         state_bytes = fixture.state(pc=pc, sr=SR, vbr=VBR,
                                     workram_low=low, workram_high=high,
-                                    smpc=SMPC_FIELDS, cdb=CDB_FIELDS)
+                                    smpc=SMPC_FIELDS, cdb=CDB_FIELDS,
+                                    scu=SCU_FIELDS)
         state_name = "state-%d.bin" % index
         workram_name = "workram-%d.bin" % index
         (output_dir / state_name).write_bytes(state_bytes)
