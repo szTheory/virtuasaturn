@@ -2473,6 +2473,14 @@ class ReleaseGateContract(unittest.TestCase):
             release_gate.self_test_release_workflow(workflow,
                                                     json.dumps(undrafted))
 
+    def test_release_self_test_refusal_is_typed(self):
+        refusal = ValueError("release_workflow_ci_ref")
+        with patch.object(release_gate, "self_test", side_effect=refusal), \
+                contextlib.redirect_stderr(io.StringIO()) as captured:
+            self.assertEqual(release_gate.main(["--self-test"]), 1)
+        self.assertEqual(captured.getvalue(),
+                         "release_gate: release_workflow_ci_ref\n")
+
     def test_check_has_pipe_free_digest(self):
         """WR-06: the tarball digest is computed without a masking pipe."""
         self.assertNotIn("| awk '{print $1}'", self.shell,

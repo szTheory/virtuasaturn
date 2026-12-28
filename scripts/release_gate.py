@@ -1336,10 +1336,10 @@ def main(argv=None):
     parser.add_argument("--manifest", type=Path, metavar="PATH")
     parser.add_argument("--check-public-file", type=Path, metavar="PATH")
     args = parser.parse_args(argv)
-    if args.self_test:
-        self_test()
-        return 0
     try:
+        if args.self_test:
+            self_test()
+            return 0
         # A field capture is a strict single-line contract: print the value and
         # nothing else, so a shell `$(...)` never captures a PASS banner.
         if args.manifest_field is not None:
