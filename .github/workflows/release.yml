@@ -13,8 +13,10 @@ name: Release
 on:
   push:
     branches: [main]
-  # Manual (re)publish of an existing tag — used to finish a release whose
-  # publish job failed after the tag/draft were created.
+  # Manual (re)publish of an existing tag — used to finish a release whose `ci`
+  # or `publish` job failed after the tag/draft were created. A dispatch does not
+  # run `ci`, so read a `ci` failure first: the Docker build in `publish` reruns
+  # the libretro tests but does not repeat the Clang build.
   workflow_dispatch:
     inputs:
       tag:
