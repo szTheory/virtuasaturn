@@ -879,6 +879,61 @@ def self_test():
             " == 'true' || github.event_name == 'workflow_dispatch')\n")
         expect_failure("release_workflow_publish_ran:ci_failed",
                        check_release_workflow, ignores_ci)
+        # Plausible wrong fixes: each passes every earlier case, fails its own.
+        created = "needs.release-please.outputs.release_created == 'true'"
+        dispatch = "github.event_name == 'workflow_dispatch'"
+        built = "needs.ci.result == 'success'"
+        for expression, outcome in (
+            ("!cancelled() && (%s || (%s && needs.ci.result != 'failure'))"
+             % (dispatch, created), "ran:ci_cancelled"),
+            ("always() && (%s || (%s && %s) || (%s && cancelled()))"
+             % (dispatch, created, built, created), "ran:run_cancelled"),
+            # `always()` in place of `!cancelled()`.
+            ("always() && (%s || (%s && %s))" % (dispatch, created, built),
+             "ran:cancelled_after_ci_success"),
+            ("!cancelled() && %s" % dispatch, "skipped:ci_success"),
+            ("!cancelled() && (%s || (needs.ci.result != 'failure'"
+             " && needs.ci.result != 'cancelled'))" % dispatch,
+             "ran:no_release"),
+            ("!cancelled() && %s && %s" % (created, built),
+             "skipped:manual_republish"),
+            ("!cancelled() && %s && (%s || %s)" % (built, dispatch, created),
+             "skipped:manual_republish"),
+            ("(%s || (%s && %s))" % (dispatch, created, built),
+             "skipped:manual_republish"),
+        ):
+            expect_failure("release_workflow_publish_" + outcome,
+                           check_release_workflow,
+                           with_condition("    if: ${{ %s }}\n" % expression))
+        needs = "needs: [release-please, ci]"
+        limit = "    timeout-minutes: 15\n"
+        step = "      - name: Build core and libretro smoke\n"
+        for code, before, after in (
+            ("release_workflow_needs", needs, "needs: [release-please]"),
+            ("release_workflow_needs", needs, "needs: [ci]"),
+            ("release_workflow_ci_continue_on_error", limit,
+             limit + "    continue-on-error: true\n"),
+            ("release_workflow_ci_continue_on_error", step,
+             step + "        continue-on-error: true\n"),
+            ("release_workflow_job_missing:ci", "\n  ci:\n", "\n  ci_x:\n"),
+            ("release_workflow_job_missing:publish", "\n  publish:\n",
+             "\n  publish_x:\n"),
+        ):
+            expect_failure(code, check_release_workflow,
+                           workflow.replace(before, after, 1))
+        for lines in (
+            "",
+            publish_if + publish_if,
+            "    if:\n",
+            "    if: |\n      always()\n",
+            "    if: >-\n      always()\n",
+            publish_if + "      || always()\n",
+            "    if: failure()\n",
+            "    if: always() && github.ref == 'main'\n",
+            "    if: always() always()\n",
+        ):
+            expect_failure(UNPARSED, check_release_workflow,
+                           with_condition(lines))
 
         require(decide(audit_document("passed")) == [], "self_test_passed_refused")
         # CR-01: a `passed` audit that still carries debt is refused, never
