@@ -426,8 +426,8 @@ def landmark(samples, pc_key, side):
     refuse("landmark_missing:" + side)
 
 
-def _missing_command(observed, expected):
-    for name in ("smpc_last_command", "cd_last_command"):
+def _missing_command(observed, expected, names):
+    for name in names:
         if expected[name] not in (None, 0) and observed[name] in (None, 0):
             return name
     return None
@@ -941,14 +941,29 @@ def _cd_command_changed(row, previous):
     return row.get("cd_last_command") != previous.get("cd_last_command")
 
 
+def _command_change_mismatch(project_row, reference_row, project_prev,
+                             reference_prev):
+    """The first command column that changed on one side only, or None.
+
+    Commands are compared as changes since the previous sample, never as
+    absolute values: a project RESDISA completed before frame 1 is not a
+    mismatch against a reference OREG31 of 0.
+    """
+    if _command_changed(project_row, project_prev) != \
+            _command_changed(reference_row, reference_prev):
+        return "smpc_last_command"
+    if _cd_command_changed(project_row, project_prev) != \
+            _cd_command_changed(reference_row, reference_prev):
+        return "cd_last_command"
+    return None
+
+
 def first_mismatch(project_row, reference_row, project_prev, reference_prev):
     """Name the first deciding observable between two checkpoint rows.
 
     The order is PC (with the 0x20000000 alias masked), WorkRAM low, WorkRAM
     high, sound RAM, then the command-change delta. sp and sr are recorded in
-    the rows but never decide. Commands are compared as changes since the
-    previous checkpoint, never as absolute values: a project RESDISA completed
-    before frame 1 is not a mismatch against a reference OREG31 of 0.
+    the rows but never decide.
     """
     if _masked_pc(project_row) != _masked_pc(reference_row):
         return {"observable": "pc", "project": project_row.get("pc"),
@@ -957,16 +972,11 @@ def first_mismatch(project_row, reference_row, project_prev, reference_prev):
         if project_row.get(name) != reference_row.get(name):
             return {"observable": name, "project": project_row.get(name),
                     "reference": reference_row.get(name)}
-    if _command_changed(project_row, project_prev) != \
-            _command_changed(reference_row, reference_prev):
-        return {"observable": "smpc_last_command",
-                "project": project_row.get("smpc_last_command"),
-                "reference": reference_row.get("smpc_last_command")}
-    if _cd_command_changed(project_row, project_prev) != \
-            _cd_command_changed(reference_row, reference_prev):
-        return {"observable": "cd_last_command",
-                "project": project_row.get("cd_last_command"),
-                "reference": reference_row.get("cd_last_command")}
+    name = _command_change_mismatch(project_row, reference_row, project_prev,
+                                    reference_prev)
+    if name is not None:
+        return {"observable": name, "project": project_row.get(name),
+                "reference": reference_row.get(name)}
     return None
 
 
@@ -1039,7 +1049,7 @@ def _observables(project_row, reference_row, frame_hash_equal):
 
 
 def _compare_verdict(project_row, reference_row, observed, register,
-                     reference_writes):
+                     reference_writes, command_change):
     """Apply the plan's verdict rule to one decomposed frame."""
     if not observed["pc"] and observed["workram_low_sha256"] and \
             observed["workram_high_sha256"]:
@@ -1062,11 +1072,16 @@ def _compare_verdict(project_row, reference_row, observed, register,
         if reference_writes:
             return "not_implemented", "register:" + register
         return "wrongly_implemented", "stop_register:" + register
-    missing = _missing_command(project_row, reference_row)
-    if (missing is not None and observed["pc"] and
-            observed["workram_low_sha256"] and
-            observed["workram_high_sha256"]):
+    matched = (observed["pc"] and observed["workram_low_sha256"] and
+               observed["workram_high_sha256"])
+    # A column that changed is named ahead of a constant difference elsewhere.
+    names = (COMMAND_OBSERVABLES if command_change is None
+             else (command_change,))
+    missing = _missing_command(project_row, reference_row, names)
+    if matched and missing is not None:
         return "not_implemented", missing
+    if matched and command_change is not None:
+        return "unclassified", command_change
     if not observed["sp"] or not observed["sr"]:
         return "unclassified", ("sp" if not observed["sp"] else "sr")
     return "unclassified", "frame_hash"
@@ -1093,6 +1108,8 @@ def compare_records(probe_record, reference_capture):
     first_divergent = None
     deciding_observable = None
     deciding_verdict = None
+    project_previous = None
+    reference_previous = None
     for index in grid:
         project_row = _project_row(probe_map[index])
         reference_sample = reference_map[index]
@@ -1105,10 +1122,8 @@ def compare_records(probe_record, reference_capture):
         else:
             # The stop frame has no project frame hash; its decomposed fields
             # are the evidence. Candidate fields (SP/SR) never decide, and the
-            # command bytes are compared as a change delta by
-            # _compare_verdict/_missing_command, never as absolute values: a
-            # project RESDISA completed before frame 1 is not a mismatch
-            # against a reference last-command of 0.
+            # command bytes are compared below as a change delta, never as
+            # absolute values.
             frame_hash_equal = None
             differs = any(not project_row[name] == reference_row[name]
                           for name in PRIMARY_OBSERVABLES
@@ -1121,6 +1136,12 @@ def compare_records(probe_record, reference_capture):
             # stop-register branch.
             if index == stop_frame and register is not None:
                 differs = True
+        # The frame hash does not cover the command columns.
+        command_change = _command_change_mismatch(
+            project_row, reference_row, project_previous, reference_previous)
+        differs = differs or command_change is not None
+        project_previous = project_row
+        reference_previous = reference_row
         observed = _observables(project_row, reference_row, frame_hash_equal)
         table.append({"frame": index,
                       "project": project_row,
@@ -1138,7 +1159,7 @@ def compare_records(probe_record, reference_capture):
                 if frame_register is not None else False)
             deciding_verdict, deciding_observable = _compare_verdict(
                 project_row, reference_row, observed, frame_register,
-                reference_writes)
+                reference_writes, command_change)
 
     if first_divergent is None:
         deciding_verdict, deciding_observable = "no_divergence", None
@@ -2541,18 +2562,66 @@ def control_compare_stop_command_delta():
     # mismatch against a reference last-command of 0 when PC and memory match.
     probe_record, reference = _stop_frame_records(TICKS_PER_FRAME, 1, 2)
     probe_record["first_fault"]["address"] = 0x06000000
-    probe_record["frames"][-1]["smpc_last_command"] = 26
+    for sample in probe_record["frames"]:
+        sample["smpc_last_command"] = 26
     result = compare_records(probe_record, reference)
     require(result["first_divergent_frame"] is None,
             "self_test_compare_stop_command_frame")
     require(result["verdict"] == "no_divergence",
             "self_test_compare_stop_command_verdict")
+    # A change first seen at the stop frame is a difference.
+    probe_record, reference = _stop_frame_records(TICKS_PER_FRAME, 1, 2)
+    probe_record["first_fault"]["address"] = 0x06000000
+    probe_record["frames"][-1]["smpc_last_command"] = 26
+    result = compare_records(probe_record, reference)
+    require(result["first_divergent_frame"] == 2,
+            "self_test_compare_stop_command_change_frame")
+    require(result["observable"] == "smpc_last_command",
+            "self_test_compare_stop_command_change_observable")
     # A non-command field divergence at the stop frame still decides.
     probe_record, reference = _stop_frame_records(TICKS_PER_FRAME, 1, 2)
     reference["samples"][-1]["master_pc"] = 0x000002B2
     result = compare_records(probe_record, reference)
     require(result["observable"] == "pc",
             "self_test_compare_stop_command_pc")
+
+
+def control_compare_command_change():
+    """A command change on one side only is a difference, named by column."""
+    def outcome(probe_record, reference):
+        result = compare_records(probe_record, reference)
+        return (result["first_divergent_frame"], result["verdict"],
+                result["observable"])
+
+    for name in COMMAND_OBSERVABLES:
+        # The reference issues a command at frame 2; the project never does.
+        probe_record, reference = _synthetic_compare_records()
+        for sample in reference["samples"][1:]:
+            sample[name] = 16
+        require(outcome(probe_record, reference) ==
+                (2, "not_implemented", name),
+                "self_test_compare_command_reference")
+        # The project changes at frame 3 and the reference does not.
+        probe_record, reference = _synthetic_compare_records()
+        for sample in probe_record["frames"][2:]:
+            sample[name] = 16
+        require(outcome(probe_record, reference) == (3, "unclassified", name),
+                "self_test_compare_command_project")
+    # The column that changed is named, not a constant difference in the other.
+    probe_record, reference = _synthetic_compare_records()
+    for sample in reference["samples"]:
+        sample["smpc_last_command"] = 16
+    for sample in reference["samples"][2:]:
+        sample["cd_last_command"] = 1
+    require(outcome(probe_record, reference) ==
+            (3, "not_implemented", "cd_last_command"),
+            "self_test_compare_command_column")
+    # A constant difference is not a change.
+    probe_record, reference = _synthetic_compare_records()
+    for sample in probe_record["frames"]:
+        sample["smpc_last_command"] = 26
+    require(outcome(probe_record, reference) == (None, "no_divergence", None),
+            "self_test_compare_command_constant")
 
 
 def control_compare_grid_selection():
@@ -3508,6 +3577,7 @@ def self_test():
         control_compare_grid_selection,
         control_compare_stop_frame_alignment,
         control_compare_stop_command_delta,
+        control_compare_command_change,
         control_register_rule_scope,
         control_register_reset_frame_one,
         control_register_reset_unknown,

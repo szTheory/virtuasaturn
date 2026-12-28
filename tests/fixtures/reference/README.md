@@ -165,8 +165,10 @@ It emits one JSON object:
   the three region digests, the SMPC/CD last commands, the slave PC as
   reference-only evidence, and a boolean per observable;
 - `first_divergent_frame` — the first grid frame whose project `frame_sha256`
-  entry differs from the reference `frame_hash`; the stop frame has no project
-  frame hash, so its decomposed fields are the evidence;
+  entry differs from the reference `frame_hash`, or where one side only changes
+  an SMPC or CD command since the previous grid frame (the frame hash does not
+  cover commands); the stop frame has no project frame hash, so its decomposed
+  fields are the evidence;
 - `observable` and `verdict`;
 - `project_stop` — the project's own stop (kind, stage, pc, address, tick);
 - `reference_first_divergence` — the first frame and observable where the
@@ -180,6 +182,8 @@ It emits one JSON object:
 - WorkRAM differs in a region both models write with matching PC ->
   `wrongly_implemented`.
 - A reference command is missing with matching PC/WorkRAM -> `not_implemented`.
+- Any other one-sided command change with matching PC/WorkRAM ->
+  `unclassified`, naming the command column.
 - The project stop is at a register the reference also writes at the matching
   point (the frames the project reached, up to the stop frame) ->
   `not_implemented`.
