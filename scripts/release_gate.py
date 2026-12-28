@@ -589,7 +589,8 @@ def job_condition(block):
              if line.startswith("    if:")]
     require(len(found) == 1, UNPARSED)
     value = block[found[0]][len("    if:"):].strip()
-    require(value != "" and value[0] not in "|>", UNPARSED)
+    # A leading `!` is a YAML tag, so it needs the `${{ }}` wrapper.
+    require(value != "" and value[0] not in "|>!", UNPARSED)
     # A deeper line below would continue the value onto a second line.
     following = block[found[0] + 1:found[0] + 2]
     require(not following or not following[0].startswith("     "), UNPARSED)
@@ -820,6 +821,7 @@ def self_test_release_workflow(workflow):
         "    if: failure()\n",
         "    if: always() && github.ref == 'main'\n",
         "    if: always() always()\n",
+        publish_if.replace("${{ ", "").replace(" }}", ""),
     ):
         expect_failure(UNPARSED, check_release_workflow,
                        with_condition(lines))
