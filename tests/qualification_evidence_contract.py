@@ -2453,18 +2453,25 @@ class ReleaseGateContract(unittest.TestCase):
         """Only gated workflow text may fail the self-test that publish runs."""
         workflow = (installed.ROOT / ".github" / "workflows" / "release.yml"
                     ).read_text(encoding="utf-8")
+        config = (installed.ROOT / "release-please-config.json").read_text(
+            encoding="utf-8")
         edited = re.sub(r"(?m)^(\s*timeout-minutes: \d+)$", r"\g<1>1", workflow)
         edited = re.sub(r"(?m)^(\s*- name: .*)$", r"\1 (renamed)", edited)
         edited = edited.replace("needs: [release-please, ci]",
                                 "needs: [ci, release-please]")
         self.assertNotEqual(workflow, edited)
-        release_gate.self_test_release_workflow(edited)
-        # The live file is still the one checked.
+        release_gate.self_test_release_workflow(edited, config)
+        # The live files are still the ones checked.
         broken = workflow.replace("needs.ci.result == 'success'",
                                   "needs.ci.result != 'failure'")
         with self.assertRaisesRegex(ValueError,
                                     "release_workflow_publish_ran:ci_cancelled"):
-            release_gate.self_test_release_workflow(broken)
+            release_gate.self_test_release_workflow(broken, config)
+        undrafted = json.loads(config)
+        undrafted["packages"]["."]["draft"] = False
+        with self.assertRaisesRegex(ValueError, "release_config_not_draft"):
+            release_gate.self_test_release_workflow(workflow,
+                                                    json.dumps(undrafted))
 
     def test_check_has_pipe_free_digest(self):
         """WR-06: the tarball digest is computed without a masking pipe."""

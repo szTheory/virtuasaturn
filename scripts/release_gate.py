@@ -36,7 +36,9 @@ and proves the accept/refuse cases, every manifest mismatch and the
 `scripts/release.sh` wiring contract. It also checks that
 `.github/workflows/release.yml` publishes automatically only after the
 tagged-commit `ci` job succeeded, still allows a manual republish, and runs `ci`
-for every created release. The live workflow is read once; every control mutates
+for every created release. It requires `release-please-config.json` to keep the
+release a draft, `ci` to check out the release tag, and no `publish` step to carry
+`if:` or `continue-on-error`. The live files are read once; every control mutates
 a fixture held here.
 Every refusal is a typed code; the driver
 prints `release_gate: <code>` to stderr and exits 1.
@@ -45,6 +47,7 @@ import argparse
 import contextlib
 import hashlib
 import io
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -545,6 +548,7 @@ UNPARSED = "release_workflow_if_unparsed"
 # With no status-check call GitHub skips `ci` when `release-please` fails, even
 # after it created the release.
 CI_IF = "!cancelled() && needs.release-please.outputs.release_created == 'true'"
+CI_REF = "ref: ${{ needs.release-please.outputs.tag_name }}"
 EXPRESSION_TOKEN_RE = re.compile(
     r"\s*(&&|\|\||==|!=|!|\(|\)|'[^']*'|[A-Za-z_][A-Za-z0-9_.-]*)")
 # (case, event, release_created, ci result, run cancelled, publish expected)
@@ -679,6 +683,12 @@ def evaluate_condition(expression, values, cancelled):
     return result if used else succeeded and result
 
 
+def check_release_config(text):
+    """Require release-please to create each release as a draft."""
+    package = json.loads(text).get("packages", {}).get(".", {})
+    require(package.get("draft") is True, "release_config_not_draft")
+
+
 def check_release_workflow(text):
     """Require `publish` to run only after a good tag build, or by hand."""
     ci = workflow_job(text, "ci")
@@ -692,9 +702,16 @@ def check_release_workflow(text):
             <= {item.strip() for item in needs[0][1:-1].split(",")},
             "release_workflow_needs")
     require(job_condition(ci) == CI_IF, "release_workflow_ci_if")
+    require([line.strip() for line in ci if line.strip().startswith("ref:")]
+            == [CI_REF], "release_workflow_ci_ref")
     # `continue-on-error` can report a failed build to dependents as success.
     require(not any("continue-on-error" in line for line in ci),
             "release_workflow_ci_continue_on_error")
+    # Either key on a step can make the release public after a failed one.
+    require(not any("continue-on-error" in line for line in publish),
+            "release_workflow_publish_continue_on_error")
+    require(not any(re.match(r"\s{6,}(-\s+)?if:", line) for line in publish),
+            "release_workflow_publish_step_if")
     for case, event, created, result, cancelled, expected in PUBLISH_CASES:
         values = {
             "github.event_name": event,
@@ -728,6 +745,9 @@ jobs:
     if: ${{ !cancelled() && needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
       - name: Build
         run: make
 
@@ -741,9 +761,13 @@ jobs:
 """
 
 
-def self_test_release_workflow(workflow):
-    """Check the live workflow once, then run every control on the fixture."""
+def self_test_release_workflow(workflow, config):
+    """Check the live release files once, then run every control on fixtures."""
     check_release_workflow(workflow)
+    check_release_config(config)
+    for package in ("{}", '{"draft": false}'):
+        expect_failure("release_config_not_draft", check_release_config,
+                       '{"packages": {".": %s}}' % package)
     check_release_workflow(WORKFLOW_FIXTURE)
     publish_if = next(line for line in workflow_job(WORKFLOW_FIXTURE, "publish")
                       if line.startswith("    if:")) + "\n"
@@ -798,7 +822,16 @@ def self_test_release_workflow(workflow):
     needs = "needs: [release-please, ci]"
     job = "    needs: release-please\n"
     step = "      - name: Build\n"
+    release = "      - name: Publish the draft\n"
     for code, before, after in (
+        ("release_workflow_ci_ref", CI_REF, "ref: main"),
+        ("release_workflow_ci_ref", "          %s\n" % CI_REF, ""),
+        ("release_workflow_publish_step_if", release,
+         release + "        if: always()\n"),
+        ("release_workflow_publish_step_if", release,
+         "      - if: always()\n        name: Publish the draft\n"),
+        ("release_workflow_publish_continue_on_error", release,
+         release + "        continue-on-error: true\n"),
         ("release_workflow_needs", needs, "needs: [release-please]"),
         ("release_workflow_needs", needs, "needs: [ci]"),
         ("release_workflow_ci_continue_on_error", job,
@@ -983,7 +1016,8 @@ def self_test():
 
         self_test_release_workflow(
             (ROOT / ".github" / "workflows" / "release.yml").read_text(
-                encoding="utf-8"))
+                encoding="utf-8"),
+            (ROOT / "release-please-config.json").read_text(encoding="utf-8"))
 
         require(decide(audit_document("passed")) == [], "self_test_passed_refused")
         # CR-01: a `passed` audit that still carries debt is refused, never
