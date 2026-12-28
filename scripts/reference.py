@@ -909,6 +909,10 @@ def _project_row(sample):
 
 
 def _reference_row(sample):
+    # An absent command value is unknown; compared, it would read as agreement
+    # with a project that issued no command.
+    for name in COMMAND_OBSERVABLES:
+        require(_is_plain_int(sample.get(name)), "reference_command_absent")
     return {"pc": sample.get("master_pc"),
             "sp": sample.get("master_sp"),
             "sr": sample.get("master_sr"),
@@ -2877,6 +2881,26 @@ def _cross_mode_arguments(path_a, path_b, output=None, label_a="a",
         claim=claim, output=None if output is None else str(output))
 
 
+def control_reference_command_absent():
+    """A reference sample without a command value is refused, never compared."""
+    for name in COMMAND_OBSERVABLES:
+        for keep_key in (True, False):
+            compare_project, compare_reference = _synthetic_compare_records()
+            replay_project, replay_reference = _replay_records([{}] * 4,
+                                                               [{}] * 4)
+            for sample in (compare_reference["samples"] +
+                           replay_reference["samples"]):
+                if keep_key:
+                    sample[name] = None
+                else:
+                    del sample[name]
+            _PROBE.expect_refusal("reference_command_absent", compare_records,
+                                  compare_project, compare_reference)
+            _PROBE.expect_refusal("reference_command_absent",
+                                  checkpoint_replay, replay_project,
+                                  replay_reference)
+
+
 def control_cross_compare_shape():
     record_a, _ = _replay_records([{}, {}, {}], [])
     record_b, _ = _replay_records([{}, {}, {}], [])
@@ -3500,6 +3524,7 @@ def self_test():
         control_replay_window_missing,
         control_replay_checkpoint_bound,
         control_replay_command_change,
+        control_reference_command_absent,
         control_cross_compare_shape,
         control_cross_disc_identity,
         control_cross_disc_claim,

@@ -149,6 +149,9 @@ one-line map value.
 requires the probe record to carry a non-empty `frames` array
 (`probe_frames_missing`) and the reference capture to carry a sample for every
 index in `sample_grid(frames_observed, stop_tick)` (`reference_frames_missing`).
+A reference sample that is compared must carry an integer in both
+`*_last_command` columns (`reference_command_absent`); `--replay` applies the
+same rule.
 
 The grid is 1-based and uses the project's 1-based tick count: `stop_tick` is
 the record's top-level `ticks` field (`last.total_ticks` in `src/retail.c`), and
