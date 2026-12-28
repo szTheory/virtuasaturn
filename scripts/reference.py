@@ -244,18 +244,36 @@ def sample_grid(frames_observed, stop_tick, ticks_per_frame=TICKS_PER_FRAME):
     return sorted(set(range(1, frames_observed + 1)) | {stop_frame})
 
 
-def _last_command(data, section, field_name, bodies=None):
-    """Decode one auxiliary command byte; absent sections and fields are zero."""
-    if bodies is None:
-        bodies = sections(data)
+def _command_field(bodies, section, field_name, least, most):
+    """One saved field of least..most bytes; None when section or field is absent."""
     body = bodies.get(section)
-    if body is None:
-        return 0
-    raw = fields(body).get(field_name)
+    raw = None if body is None else fields(body).get(field_name)
     if raw is None:
-        return 0
-    require(len(raw) == 1, "state_field_command")
-    return raw[0]
+        return None
+    require(least <= len(raw) <= most, "state_field_command")
+    return raw
+
+
+def _command_state(bodies):
+    """The five command sample keys, read by the names the core saves.
+
+    The core names a field by its expression text: the SMPC command byte is the
+    last byte of the `OREG` array. An absent value is None, never 0, because 0
+    is a command code. The exact widths of `IREG`, `CTR.CD` and `IMask` are not
+    confirmed, so they are bounded rather than fixed.
+    """
+    oreg = _command_field(bodies, "SMPC", "OREG", 32, 32)
+    ireg = _command_field(bodies, "SMPC", "IREG", 1, 16)
+    command = _command_field(bodies, "CDB", "CTR.Command", 1, 1)
+    registers = _command_field(bodies, "CDB", "CTR.CD", 1, 16)
+    imask = _command_field(bodies, "SCU", "IMask", 1, 4)
+    return {
+        "smpc_last_command": None if oreg is None else oreg[31],
+        "cd_last_command": None if command is None else command[0],
+        "smpc_ireg": None if ireg is None else ireg.hex(),
+        "cd_ctr_cd": None if registers is None else registers.hex(),
+        "scu_imask": None if imask is None else int.from_bytes(imask, "little"),
+    }
 
 
 def _extract_stub_capture(output_dir, samples):
@@ -303,10 +321,7 @@ def _extract_stub_capture(output_dir, samples):
             "workram_high_sha256": hashlib.sha256(high_guest).hexdigest(),
             "sound_ram_sha256": hashlib.sha256(sound_guest).hexdigest(),
             "frame_hash": frame_hash(index, master, low_guest, high_guest, sound_guest),
-            "smpc_last_command": _last_command(state_bytes, "SMPC", "OREG31",
-                                               bodies),
-            "cd_last_command": _last_command(state_bytes, "CDB", "Command",
-                                             bodies),
+            **_command_state(bodies),
         })
     return {"samples": extracted}
 
@@ -622,10 +637,7 @@ def _capture_sample(index, state_bytes, core, ctypes):
         "sound_ram_sha256": hashlib.sha256(sound_guest).hexdigest(),
         "frame_hash": frame_hash(index, master, low_guest, high_guest,
                                  sound_guest),
-        "smpc_last_command": _last_command(state_bytes, "SMPC", "OREG31",
-                                           bodies),
-        "cd_last_command": _last_command(state_bytes, "CDB", "Command",
-                                         bodies),
+        **_command_state(bodies),
     }
 
 
@@ -1992,6 +2004,17 @@ def control_capture_command_absent():
         for name in COMMAND_SAMPLE_KEYS:
             require(name in sample and sample[name] is None,
                     "self_test_capture_command_absent")
+    # A command field of the wrong size is refused, never read at an offset.
+    for extra in ({"smpc": {"OREG": bytes(31)}},
+                  {"cdb": {"CTR.Command": bytes(2)}}):
+        with tempfile.TemporaryDirectory(prefix="vs-reference-control-") as temp:
+            output = Path(temp)
+            (output / "state-1.bin").write_bytes(fixture.state(
+                pc=0x2B6, sr=0x0F0, vbr=0, workram_low=low,
+                workram_high=high, **extra))
+            (output / "workram-1.bin").write_bytes(low + high)
+            _PROBE.expect_refusal("state_field_command", _extract_stub_capture,
+                                  output, (1,))
 
 
 class _StubCore:

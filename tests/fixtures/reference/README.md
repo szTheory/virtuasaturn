@@ -21,9 +21,9 @@ savestate. The framing follows the pinned core's documented container:
 The builder emits `SH2-M` and `SH2-S` (an `R` field of 16 little-endian u32
 registers, a `PC` u32 and a `CtrlRegs` field of `SR`, `GBR` and `VBR`), a `MAIN`
 section with 1 MiB `WorkRAML` and `WorkRAMH` fields, and an `SCSP` section with a
-512 KiB `RAM` field (262,144 little-endian u16 words). Optional `SMPC`, `CDB`
-and `M68K` chunks are emitted only when their named fields are supplied. The
-builder is deterministic and refuses an out-of-range length with a typed
+512 KiB `RAM` field (262,144 little-endian u16 words). Optional `SMPC`, `CDB`,
+`SCU` and `M68K` chunks are emitted only when their named fields are supplied.
+The builder is deterministic and refuses an out-of-range length with a typed
 `ValueError`.
 
 `manifest.json` pins the generator and fixture digests, the expected
@@ -70,7 +70,8 @@ only, in a fixed order:
     index, tick, master_pc, master_sp, master_sr, master_vbr,
     slave_pc, slave_sp, slave_sr, slave_vbr, ipra, iprb, vcrwdt, icr,
     workram_low_sha256, workram_high_sha256, sound_ram_sha256,
-    frame_hash, smpc_last_command, cd_last_command
+    frame_hash, smpc_last_command, cd_last_command, smpc_ireg, cd_ctr_cd,
+    scu_imask
 
 `tick` is `index * 320512`, the project's model constant. It is a frame label,
 not a measurement of reference guest time. The three digests cover the
@@ -96,17 +97,34 @@ The capture is one JSON object with `schema_version`, `core_version`,
     index, tick, master_pc, master_sp, master_sr, master_vbr,
     slave_pc, slave_sp, slave_sr, slave_vbr, ipra, iprb, vcrwdt, icr,
     workram_low_sha256, workram_high_sha256, sound_ram_sha256,
-    frame_hash, smpc_last_command, cd_last_command
+    frame_hash, smpc_last_command, cd_last_command, smpc_ireg, cd_ctr_cd,
+    scu_imask
 
 WorkRAM comes from `retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM)` (2 MiB) and
 sound RAM from the state's `SCSP` `RAM` field (262,144 u16 LE words, 512 KiB);
 both are converted to guest byte order before hashing. Master and slave
-registers come from the state's `SH2-M`/`SH2-S` sections by name, and the
-command state from `SMPC` `OREG31` and `CDB` `Command`. The `ipra`, `iprb`,
-`vcrwdt` and `icr` fields are `null` when the pinned core's state does not
-serialize them; the comparison then annotates the register rule as unavailable
-instead of guessing a verdict. The slave PC is reference-only evidence: the
-project `frames` sample records the master PC only.
+registers come from the state's `SH2-M`/`SH2-S` sections by name. The `ipra`,
+`iprb`, `vcrwdt` and `icr` fields are `null` when the pinned core's state does
+not serialize them; the comparison then annotates the register rule as
+unavailable instead of guessing a verdict. The slave PC is reference-only
+evidence: the project `frames` sample records the master PC only.
+
+The command state is read by the names the core saves, which are the variable
+expression texts:
+
+| Sample key | Section and field | Accepted size | Value |
+|------------|-------------------|---------------|-------|
+| `smpc_last_command` | `SMPC` `OREG` | 32 bytes | the last byte, `OREG[31]` |
+| `cd_last_command` | `CDB` `CTR.Command` | 1 byte | the byte |
+| `smpc_ireg` | `SMPC` `IREG` | 1 to 16 bytes | hex string |
+| `cd_ctr_cd` | `CDB` `CTR.CD` | 1 to 16 bytes | hex string |
+| `scu_imask` | `SCU` `IMask` | 1 to 4 bytes | little-endian integer |
+
+A missing section or field is `null`, never 0, because 0 is a command code. A
+field outside its accepted size is a typed `state_field_command` refusal. A
+capture made before this decoder carries 0 in both `*_last_command` columns
+whatever the guest did, because it asked for names the core does not save; do
+not read command order from it.
 
 ## Region (`--region`)
 
