@@ -671,6 +671,9 @@ SENTINEL_PROBE = Path("/nonexistent/virtuasaturn-probe-sentinel")
 # Sources the probe target lists beside src/retail.c.
 PROBE_SOURCES = (
     "src/retail_selftest_cd.c",
+    "src/retail_selftest_onchip.c",
+    "src/retail_selftest_scu.c",
+    "src/retail_selftest_smpc.c",
 )
 GUARDED_FILES = (
     "scripts/check.py",

@@ -124,6 +124,9 @@ if(VS_ENABLE_RETAIL_PROBE)
     add_executable(virtuasaturn-probe src/retail.c)
     target_sources(virtuasaturn-probe PRIVATE
         src/retail_selftest_cd.c
+        src/retail_selftest_onchip.c
+        src/retail_selftest_scu.c
+        src/retail_selftest_smpc.c
     )
     target_link_libraries(virtuasaturn-probe PRIVATE virtuasaturn)
 endif()

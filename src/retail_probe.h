@@ -98,7 +98,16 @@ vs_instance *probe_authored_instance(void);
 void measure_cd_boot(vs_instance *instance, uint32_t stop_pc,
                      probe_record *record);
 
+/* Stage name of the record, also reported by the stage cases. */
+const char *retail_stage_name(vs_retail_stage stage);
+
 /* Self-test entry points that main dispatches across files. */
+int map_self_test(void);
+int stage_self_test(void);
+int onchip_self_test(void);
+int scu_self_test(void);
+int vdp2_self_test(void);
+int smpc_self_test(void);
 int cd_self_test(void);
 
 #endif
