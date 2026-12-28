@@ -507,6 +507,11 @@ def static_check(root):
     require(len(option_lines) == 1 and "OFF" in option_lines[0], "cmake_probe_option")
     require("add_executable(virtuasaturn-probe src/retail.c)" in cmake,
             "cmake_probe_target")
+    added = re.search(r"target_sources\(virtuasaturn-probe PRIVATE\s([^)]*)\)",
+                      cmake)
+    require(added is not None and
+            set(PROBE_SOURCES) <= set(added.group(1).split()),
+            "cmake_probe_sources")
     require(not any("add_test(" in line and "probe" in line
                     for line in cmake.splitlines()), "cmake_probe_test")
     require(not any("install(TARGETS virtuasaturn-probe" in line
@@ -663,6 +668,10 @@ def restore_environment(saved):
 
 
 SENTINEL_PROBE = Path("/nonexistent/virtuasaturn-probe-sentinel")
+# Sources the probe target lists beside src/retail.c.
+PROBE_SOURCES = (
+    "src/retail_selftest_cd.c",
+)
 GUARDED_FILES = (
     "scripts/check.py",
     "CMakeLists.txt",
@@ -1174,6 +1183,16 @@ def control_static_check():
         require(mutated != original, "static_control_mutation")
         header.write_text(mutated, encoding="utf-8")
         expect_refusal("public_header_breadth", static_check, root)
+        # Unlisting a probe source is refused; the header is restored first so
+        # the mutation above cannot mask this one.
+        header.write_text(original, encoding="utf-8")
+        cmake_path = root / "CMakeLists.txt"
+        listed = cmake_path.read_text(encoding="utf-8")
+        for source in PROBE_SOURCES:
+            unlisted = listed.replace(source, "")
+            require(unlisted != listed, "static_control_mutation")
+            cmake_path.write_text(unlisted, encoding="utf-8")
+            expect_refusal("cmake_probe_sources", static_check, root)
 
 
 def control_probe_self_tests(probe_path):

@@ -122,6 +122,9 @@ endif()
 # never a CTest, never a release-tarball member.
 if(VS_ENABLE_RETAIL_PROBE)
     add_executable(virtuasaturn-probe src/retail.c)
+    target_sources(virtuasaturn-probe PRIVATE
+        src/retail_selftest_cd.c
+    )
     target_link_libraries(virtuasaturn-probe PRIVATE virtuasaturn)
 endif()
 
