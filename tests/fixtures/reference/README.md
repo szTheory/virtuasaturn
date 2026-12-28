@@ -120,14 +120,15 @@ expression texts:
 | `smpc_last_command` | `SMPC` `OREG` | 32 bytes | the last byte, `OREG[31]` |
 | `cd_last_command` | `CDB` `CTR.Command` | 1 byte | the byte |
 | `smpc_ireg` | `SMPC` `IREG` | 7 bytes | hex string |
-| `cd_ctr_cd` | `CDB` `CTR.CD` | 8 bytes | hex string |
+| `cd_ctr_cd` | `CDB` `CTR.CD` | 8 bytes | hex string, CR1 to CR4, each register high byte first |
 | `scu_imask` | `SCU` `IMask` | 4 bytes | little-endian integer |
 
 A field of any other size is a typed `state_field_command` refusal. A missing
 section or field is never 0, because 0 is a command code: the stub capture
 records `null`, and `--run` refuses it (`state_field_command_absent`). A
 version 1 capture may carry 0 in both `*_last_command` columns whatever the
-guest did, because an older decoder asked for names the core does not save.
+guest did, because an older decoder asked for names the core does not save, and
+may hold `cd_ctr_cd` with the two bytes of each register swapped.
 
 ## Region (`--region`)
 

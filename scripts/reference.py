@@ -273,7 +273,8 @@ def _command_state(bodies):
         "smpc_last_command": None if oreg is None else oreg[31],
         "cd_last_command": None if command is None else command[0],
         "smpc_ireg": None if ireg is None else ireg.hex(),
-        "cd_ctr_cd": None if registers is None else registers.hex(),
+        # Saved as little-endian 16-bit registers; print each high byte first.
+        "cd_ctr_cd": None if registers is None else guest_order(registers).hex(),
         "scu_imask": None if imask is None else int.from_bytes(imask, "little"),
     }
 
@@ -441,7 +442,8 @@ def _missing_command(observed, expected, names):
 
 COMPARISON_SCHEMA_VERSION = 1
 # The version `--run` writes and compare and replay require. A version 1 capture
-# does not tell whether its command fields were read by their saved names.
+# does not tell whether its command fields were read by their saved names, or in
+# which byte order its CD registers are written.
 REFERENCE_CAPTURE_VERSION = 2
 CORE_STATE_VERSION = 0x00103201
 DEFAULT_FRAMES = 600

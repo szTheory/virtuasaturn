@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import struct
 import sys
 from pathlib import Path
 
@@ -41,7 +42,8 @@ WORKRAM_PROBE = b"\x22\x11"
 SMPC_FIELDS = {"OREG": bytes(31) + b"\x06",
                "IREG": b"\xa1\xa2\xa3\xa4\xa5\xa6\xa7", "SR": b"\x00"}
 CDB_FIELDS = {"CTR.Command": b"\x01",
-              "CTR.CD": b"\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8"}
+              # CR1-CR4, saved little-endian as the core does.
+              "CTR.CD": struct.pack("<4H", 0xC1C2, 0xC3C4, 0xC5C6, 0xC7C8)}
 SCU_FIELDS = {"IMask": b"\xbd\x3f\x00\x00"}
 
 
