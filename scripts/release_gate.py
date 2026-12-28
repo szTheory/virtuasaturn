@@ -35,8 +35,9 @@ and requires the manifest commit to equal `HEAD` with a clean tree.
 and proves the accept/refuse cases, every manifest mismatch and the
 `scripts/release.sh` wiring contract. It also checks that
 `.github/workflows/release.yml` publishes automatically only after the
-tagged-commit `ci` job succeeded, and still allows a manual republish. The live
-workflow is read once; every control mutates a fixture held here.
+tagged-commit `ci` job succeeded, still allows a manual republish, and runs `ci`
+for every created release. The live workflow is read once; every control mutates
+a fixture held here.
 Every refusal is a typed code; the driver
 prints `release_gate: <code>` to stderr and exits 1.
 """
@@ -541,6 +542,9 @@ def check_release_shell(text):
 # --- workflow publish condition ---------------------------------------------
 
 UNPARSED = "release_workflow_if_unparsed"
+# With no status-check call GitHub skips `ci` when `release-please` fails, even
+# after it created the release.
+CI_IF = "!cancelled() && needs.release-please.outputs.release_created == 'true'"
 EXPRESSION_TOKEN_RE = re.compile(
     r"\s*(&&|\|\||==|!=|!|\(|\)|'[^']*'|[A-Za-z_][A-Za-z0-9_.-]*)")
 # (case, event, release_created, ci result, run cancelled, publish expected)
@@ -684,6 +688,7 @@ def check_release_workflow(text):
             and {"release-please", "ci"}
             <= {item.strip() for item in needs[0][1:-1].split(",")},
             "release_workflow_needs")
+    require(job_condition(ci) == CI_IF, "release_workflow_ci_if")
     # `continue-on-error` can report a failed build to dependents as success.
     require(not any("continue-on-error" in line for line in ci),
             "release_workflow_ci_continue_on_error")
@@ -717,7 +722,7 @@ WORKFLOW_FIXTURE = """\
 jobs:
   ci:
     needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
+    if: ${{ !cancelled() && needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Build
@@ -775,6 +780,13 @@ def self_test_release_workflow(workflow):
         expect_failure("release_workflow_publish_" + outcome,
                        check_release_workflow,
                        with_condition("    if: ${{ %s }}\n" % expression))
+    ci_if = "    if: ${{ %s }}\n" % CI_IF
+    for line in (
+        "    if: needs.release-please.outputs.release_created == 'true'\n",
+        "    if: false\n",
+    ):
+        expect_failure("release_workflow_ci_if", check_release_workflow,
+                       WORKFLOW_FIXTURE.replace(ci_if, line, 1))
     needs = "needs: [release-please, ci]"
     job = "    needs: release-please\n"
     step = "      - name: Build\n"

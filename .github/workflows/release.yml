@@ -67,10 +67,11 @@ jobs:
 
   # The Linux gate on the exact tagged commit. The full headless suite needs the
   # test-only sh-elf toolchain (local only), so this builds the core and the
-  # libretro smoke, which is what the shipped artifact depends on.
+  # libretro smoke, which is what the shipped artifact depends on. It runs for
+  # every created release, even when a later `release-please` step failed.
   ci:
     needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
+    if: ${{ !cancelled() && needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
