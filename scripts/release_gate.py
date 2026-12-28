@@ -35,7 +35,8 @@ and requires the manifest commit to equal `HEAD` with a clean tree.
 and proves the accept/refuse cases, every manifest mismatch and the
 `scripts/release.sh` wiring contract. It also checks that
 `.github/workflows/release.yml` publishes automatically only after the
-tagged-commit `ci` job succeeded, and still allows a manual republish.
+tagged-commit `ci` job succeeded, and still allows a manual republish. The live
+workflow is read once; every control mutates a fixture held here.
 Every refusal is a typed code; the driver
 prints `release_gate: <code>` to stderr and exits 1.
 """
@@ -710,6 +711,101 @@ def expect_failure(code_prefix, function, *args):
         raise ValueError("self_test_expected_failure:" + code_prefix)
 
 
+# The controls mutate this fixture, never the live file: an unrelated workflow
+# edit must not turn a control into a no-op and fail the release.
+WORKFLOW_FIXTURE = """\
+jobs:
+  ci:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build
+        run: make
+
+  publish:
+    needs: [release-please, ci]
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (needs.release-please.outputs.release_created == 'true' && needs.ci.result == 'success')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the draft
+        run: gh release edit "$TAG" --draft=false
+"""
+
+
+def self_test_release_workflow(workflow):
+    """Check the live workflow once, then run every control on the fixture."""
+    check_release_workflow(workflow)
+    check_release_workflow(WORKFLOW_FIXTURE)
+    publish_if = next(line for line in workflow_job(WORKFLOW_FIXTURE, "publish")
+                      if line.startswith("    if:")) + "\n"
+
+    def with_condition(line):
+        return WORKFLOW_FIXTURE.replace(publish_if, line, 1)
+
+    # A condition that never reads the `ci` result publishes a failed build.
+    ignores_ci = with_condition(
+        "    if: always() && (needs.release-please.outputs.release_created"
+        " == 'true' || github.event_name == 'workflow_dispatch')\n")
+    expect_failure("release_workflow_publish_ran:ci_failed",
+                   check_release_workflow, ignores_ci)
+    # Plausible wrong fixes: each passes every earlier case, fails its own.
+    created = "needs.release-please.outputs.release_created == 'true'"
+    dispatch = "github.event_name == 'workflow_dispatch'"
+    built = "needs.ci.result == 'success'"
+    for expression, outcome in (
+        ("!cancelled() && (%s || (%s && needs.ci.result != 'failure'))"
+         % (dispatch, created), "ran:ci_cancelled"),
+        ("always() && (%s || (%s && %s) || (%s && cancelled()))"
+         % (dispatch, created, built, created), "ran:run_cancelled"),
+        # `always()` in place of `!cancelled()`.
+        ("always() && (%s || (%s && %s))" % (dispatch, created, built),
+         "ran:cancelled_after_ci_success"),
+        ("!cancelled() && %s" % dispatch, "skipped:ci_success"),
+        ("!cancelled() && (%s || (needs.ci.result != 'failure'"
+         " && needs.ci.result != 'cancelled'))" % dispatch,
+         "ran:no_release"),
+        ("!cancelled() && %s && %s" % (created, built),
+         "skipped:manual_republish"),
+        ("!cancelled() && %s && (%s || %s)" % (built, dispatch, created),
+         "skipped:manual_republish"),
+        ("(%s || (%s && %s))" % (dispatch, created, built),
+         "skipped:manual_republish"),
+    ):
+        expect_failure("release_workflow_publish_" + outcome,
+                       check_release_workflow,
+                       with_condition("    if: ${{ %s }}\n" % expression))
+    needs = "needs: [release-please, ci]"
+    job = "    needs: release-please\n"
+    step = "      - name: Build\n"
+    for code, before, after in (
+        ("release_workflow_needs", needs, "needs: [release-please]"),
+        ("release_workflow_needs", needs, "needs: [ci]"),
+        ("release_workflow_ci_continue_on_error", job,
+         job + "    continue-on-error: true\n"),
+        ("release_workflow_ci_continue_on_error", step,
+         step + "        continue-on-error: true\n"),
+        ("release_workflow_job_missing:ci", "\n  ci:\n", "\n  ci_x:\n"),
+        ("release_workflow_job_missing:publish", "\n  publish:\n",
+         "\n  publish_x:\n"),
+    ):
+        expect_failure(code, check_release_workflow,
+                       WORKFLOW_FIXTURE.replace(before, after, 1))
+    for lines in (
+        "",
+        publish_if + publish_if,
+        "    if:\n",
+        "    if: |\n      always()\n",
+        "    if: >-\n      always()\n",
+        publish_if + "      || always()\n",
+        "    if: failure()\n",
+        "    if: always() && github.ref == 'main'\n",
+        "    if: always() always()\n",
+    ):
+        expect_failure(UNPARSED, check_release_workflow,
+                       with_condition(lines))
+
+
 def fixture_git_repo(repo):
     repo.mkdir(parents=True)
     (repo / "README").write_text("fixture\n", encoding="utf-8")
@@ -864,76 +960,9 @@ def self_test():
         expect_failure("missing_validation:VERSION", check_release_shell,
                        no_version_validation)
 
-        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(
-            encoding="utf-8")
-        check_release_workflow(workflow)
-        publish_if = next(line for line in workflow_job(workflow, "publish")
-                          if line.startswith("    if:")) + "\n"
-
-        def with_condition(line):
-            return workflow.replace(publish_if, line, 1)
-
-        # A condition that never reads the `ci` result publishes a failed build.
-        ignores_ci = with_condition(
-            "    if: always() && (needs.release-please.outputs.release_created"
-            " == 'true' || github.event_name == 'workflow_dispatch')\n")
-        expect_failure("release_workflow_publish_ran:ci_failed",
-                       check_release_workflow, ignores_ci)
-        # Plausible wrong fixes: each passes every earlier case, fails its own.
-        created = "needs.release-please.outputs.release_created == 'true'"
-        dispatch = "github.event_name == 'workflow_dispatch'"
-        built = "needs.ci.result == 'success'"
-        for expression, outcome in (
-            ("!cancelled() && (%s || (%s && needs.ci.result != 'failure'))"
-             % (dispatch, created), "ran:ci_cancelled"),
-            ("always() && (%s || (%s && %s) || (%s && cancelled()))"
-             % (dispatch, created, built, created), "ran:run_cancelled"),
-            # `always()` in place of `!cancelled()`.
-            ("always() && (%s || (%s && %s))" % (dispatch, created, built),
-             "ran:cancelled_after_ci_success"),
-            ("!cancelled() && %s" % dispatch, "skipped:ci_success"),
-            ("!cancelled() && (%s || (needs.ci.result != 'failure'"
-             " && needs.ci.result != 'cancelled'))" % dispatch,
-             "ran:no_release"),
-            ("!cancelled() && %s && %s" % (created, built),
-             "skipped:manual_republish"),
-            ("!cancelled() && %s && (%s || %s)" % (built, dispatch, created),
-             "skipped:manual_republish"),
-            ("(%s || (%s && %s))" % (dispatch, created, built),
-             "skipped:manual_republish"),
-        ):
-            expect_failure("release_workflow_publish_" + outcome,
-                           check_release_workflow,
-                           with_condition("    if: ${{ %s }}\n" % expression))
-        needs = "needs: [release-please, ci]"
-        limit = "    timeout-minutes: 15\n"
-        step = "      - name: Build core and libretro smoke\n"
-        for code, before, after in (
-            ("release_workflow_needs", needs, "needs: [release-please]"),
-            ("release_workflow_needs", needs, "needs: [ci]"),
-            ("release_workflow_ci_continue_on_error", limit,
-             limit + "    continue-on-error: true\n"),
-            ("release_workflow_ci_continue_on_error", step,
-             step + "        continue-on-error: true\n"),
-            ("release_workflow_job_missing:ci", "\n  ci:\n", "\n  ci_x:\n"),
-            ("release_workflow_job_missing:publish", "\n  publish:\n",
-             "\n  publish_x:\n"),
-        ):
-            expect_failure(code, check_release_workflow,
-                           workflow.replace(before, after, 1))
-        for lines in (
-            "",
-            publish_if + publish_if,
-            "    if:\n",
-            "    if: |\n      always()\n",
-            "    if: >-\n      always()\n",
-            publish_if + "      || always()\n",
-            "    if: failure()\n",
-            "    if: always() && github.ref == 'main'\n",
-            "    if: always() always()\n",
-        ):
-            expect_failure(UNPARSED, check_release_workflow,
-                           with_condition(lines))
+        self_test_release_workflow(
+            (ROOT / ".github" / "workflows" / "release.yml").read_text(
+                encoding="utf-8"))
 
         require(decide(audit_document("passed")) == [], "self_test_passed_refused")
         # CR-01: a `passed` audit that still carries debt is refused, never

@@ -32,6 +32,7 @@ import bounded_process
 import interaction_record
 sys.path.insert(0,str(installed.ROOT/"scripts"))
 import check
+import release_gate
 from check import (APPKIT_TESTS, CTEST_PARALLEL, HEADLESS, NATIVE, REQUIRED, appkit_configure_arguments,
     check_headless_selection, check_registry, check_selection_sets, cost_record, headless_ctest_argv, headless_run_argv,
     native_load_refused, parallel_level, parse_listing, require_canonical, scrub_sanitizer_environment, select_mode,
@@ -2447,6 +2448,23 @@ class ReleaseGateContract(unittest.TestCase):
                     process.returncode, 0,
                     "%s --self-test failed:\n%s" % (
                         script, process.stderr.decode("utf-8", "replace")))
+
+    def test_release_self_test_survives_unrelated_workflow_edits(self):
+        """Only gated workflow text may fail the self-test that publish runs."""
+        workflow = (installed.ROOT / ".github" / "workflows" / "release.yml"
+                    ).read_text(encoding="utf-8")
+        edited = re.sub(r"(?m)^(\s*timeout-minutes: \d+)$", r"\g<1>1", workflow)
+        edited = re.sub(r"(?m)^(\s*- name: .*)$", r"\1 (renamed)", edited)
+        edited = edited.replace("needs: [release-please, ci]",
+                                "needs: [ci, release-please]")
+        self.assertNotEqual(workflow, edited)
+        release_gate.self_test_release_workflow(edited)
+        # The live file is still the one checked.
+        broken = workflow.replace("needs.ci.result == 'success'",
+                                  "needs.ci.result != 'failure'")
+        with self.assertRaisesRegex(ValueError,
+                                    "release_workflow_publish_ran:ci_cancelled"):
+            release_gate.self_test_release_workflow(broken)
 
     def test_check_has_pipe_free_digest(self):
         """WR-06: the tarball digest is computed without a masking pipe."""
