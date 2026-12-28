@@ -39,8 +39,10 @@ Modes:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -437,7 +439,10 @@ def _missing_command(observed, expected, names):
 # Private pinned-core capture (--run) and field-level comparison (--compare)
 # ---------------------------------------------------------------------------
 
-CAPTURE_SCHEMA_VERSION = 1
+COMPARISON_SCHEMA_VERSION = 1
+# The version `--run` writes and compare and replay require. A version 1 capture
+# does not tell whether its command fields were read by their saved names.
+REFERENCE_CAPTURE_VERSION = 2
 CORE_STATE_VERSION = 0x00103201
 DEFAULT_FRAMES = 600
 MAX_FRAMES = 4096
@@ -701,7 +706,7 @@ def capture_once(core_path, core_sha256, cue_path, system_dir, save_dir, frames,
                 # refuses before any sample is recorded or a capture written.
                 require(version == CORE_STATE_VERSION, "core_version_mismatch")
             samples.append(_capture_sample(index, state_bytes, core, ctypes))
-        return {"schema_version": CAPTURE_SCHEMA_VERSION,
+        return {"schema_version": REFERENCE_CAPTURE_VERSION,
                 "core_version": version,
                 "core_sha256": core_sha256,
                 "samples": samples}
@@ -1165,7 +1170,7 @@ def compare_records(probe_record, reference_capture):
         deciding_verdict, deciding_observable = "no_divergence", None
 
     return {
-        "schema_version": CAPTURE_SCHEMA_VERSION,
+        "schema_version": COMPARISON_SCHEMA_VERSION,
         "first_divergent_frame": first_divergent,
         "observable": deciding_observable,
         "verdict": deciding_verdict,
@@ -1196,15 +1201,20 @@ def _read_json_record(path, limit, code="record_schema"):
     return record
 
 
+def _read_reference_capture(path):
+    capture = _read_json_record(path, CAPTURE_LIMIT, "reference_record_schema")
+    require(capture.get("schema_version") == REFERENCE_CAPTURE_VERSION,
+            "reference_record_stale")
+    return capture
+
+
 def compare_mode(arguments):
     require(arguments.probe_record is not None, "probe_record_missing")
     require(arguments.reference_record is not None, "reference_record_missing")
     probe_record = _read_json_record(arguments.probe_record,
                                      _PROBE.RECORD_LIMIT,
                                      "probe_record_schema")
-    reference_capture = _read_json_record(arguments.reference_record,
-                                          CAPTURE_LIMIT,
-                                          "reference_record_schema")
+    reference_capture = _read_reference_capture(arguments.reference_record)
     comparison = compare_records(probe_record, reference_capture)
     payload = json.dumps(comparison, sort_keys=True,
                          separators=(",", ":")).encode("utf-8")
@@ -1282,9 +1292,7 @@ def replay_mode(arguments):
     probe_record = _read_json_record(arguments.probe_record,
                                      _PROBE.RECORD_LIMIT,
                                      "probe_record_schema")
-    reference_capture = _read_json_record(arguments.reference_record,
-                                          CAPTURE_LIMIT,
-                                          "reference_record_schema")
+    reference_capture = _read_reference_capture(arguments.reference_record)
     try:
         replay = checkpoint_replay(probe_record, reference_capture)
     except Refusal as error:
@@ -2106,6 +2114,73 @@ def control_capture_load_refusal():
         require(broken.deinited == 1, "self_test_capture_deinit_after_load")
 
 
+LIVE_FIELDS = {"smpc": {"OREG": bytes(32), "IREG": bytes(7)},
+               "cdb": {"CTR.Command": b"\x00", "CTR.CD": bytes(8)},
+               "scu": {"IMask": bytes(4)}}
+
+
+def _live_state(sections_fields=LIVE_FIELDS):
+    """A synthetic state carrying the command fields a live capture reads."""
+    return _fixture_module().state(
+        pc=0x2B6, sr=0x0F0, vbr=0, workram_low=bytes(WORKRAM_BYTES),
+        **sections_fields)
+
+
+class _LiveStubCore(_StubCore):
+    """A stub core whose run succeeds and serves one synthetic state."""
+
+    def __init__(self, state_bytes):
+        super().__init__(load_result=True, serialize_size=len(state_bytes))
+        ctypes, _game_info, _variable = _abi()
+        workram = ctypes.create_string_buffer(2 * WORKRAM_BYTES)
+
+        def serialize(buffer, size):
+            ctypes.memmove(buffer, state_bytes, len(state_bytes))
+            return True
+
+        self.retro_serialize = serialize
+        self.retro_get_memory_data = lambda kind: ctypes.addressof(workram)
+        self.retro_get_memory_size = lambda kind: len(workram)
+
+
+def _live_capture(root, state_bytes):
+    """One frame through `capture_once` against the succeeding stub core."""
+    core_path = root / "stub-core.bin"
+    core_path.write_bytes(b"synthetic core")
+    core_sha256 = hashlib.sha256(core_path.read_bytes()).hexdigest()
+    stub = _LiveStubCore(state_bytes)
+    return capture_once(core_path, core_sha256, root / "disc.cue",
+                        root / "system", root / "save", 1, lambda path: stub)
+
+
+def control_reference_capture_stale():
+    """Compare and replay accept only the version the live capture writes."""
+    with tempfile.TemporaryDirectory(prefix="vs-reference-control-") as temp:
+        root = Path(temp)
+        live = _live_capture(root, _live_state())
+        require(live["schema_version"] == REFERENCE_CAPTURE_VERSION,
+                "self_test_capture_version_written")
+        probe_path = root / "probe.json"
+        reference_path = root / "reference.json"
+        arguments = argparse.Namespace(probe_record=str(probe_path),
+                                       reference_record=str(reference_path),
+                                       output=None)
+        for mode, (probe_record, reference) in (
+                (compare_mode, _synthetic_compare_records()),
+                (replay_mode, _replay_records([{}] * 4, [{}] * 4))):
+            probe_path.write_text(json.dumps(probe_record), encoding="utf-8")
+            for stale in ({}, {"schema_version": 1}):
+                reference_path.write_text(json.dumps(dict(reference, **stale)),
+                                          encoding="utf-8")
+                _PROBE.expect_refusal("reference_record_stale", mode,
+                                      arguments)
+            reference_path.write_text(json.dumps(dict(
+                reference, schema_version=REFERENCE_CAPTURE_VERSION)),
+                encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                require(mode(arguments) == 0, "self_test_capture_current")
+
+
 def control_region_parameterization():
     """The region value reaches the core environment callback end-to-end."""
     ctypes, _game_info, RetroVariable = _abi()
@@ -2869,7 +2944,9 @@ def control_replay_window_missing():
         reference_path = Path(temp) / "reference.json"
         output_path = Path(temp) / "replay.json"
         probe_path.write_text(json.dumps(project), encoding="utf-8")
-        reference_path.write_text(json.dumps(reference), encoding="utf-8")
+        reference_path.write_text(json.dumps(dict(
+            reference, schema_version=REFERENCE_CAPTURE_VERSION)),
+            encoding="utf-8")
         arguments = argparse.Namespace(probe_record=str(probe_path),
                                        reference_record=str(reference_path),
                                        output=str(output_path))
@@ -3572,6 +3649,7 @@ def self_test():
         control_capture_command_absent,
         control_state_vcr_decode,
         control_capture_load_refusal,
+        control_reference_capture_stale,
         control_region_parameterization,
         control_region_map,
         control_compare_grid_selection,

@@ -92,7 +92,10 @@ requires the two extracted captures to be byte-identical before writing the
 first. Raw states stay in a temporary directory and are deleted.
 
 The capture is one JSON object with `schema_version`, `core_version`,
-`core_sha256` and `samples`. Each sample carries guest numbers and digests only:
+`core_sha256` and `samples`. `schema_version` is 2. `--compare` and `--replay`
+refuse any other value (`reference_record_stale`), so a capture made by an
+older decoder has to be taken again. Each sample carries guest numbers and
+digests only:
 
     index, tick, master_pc, master_sp, master_sr, master_vbr,
     slave_pc, slave_sp, slave_sr, slave_vbr, ipra, iprb, vcrwdt, icr,
@@ -122,9 +125,8 @@ expression texts:
 
 A missing section or field is `null`, never 0, because 0 is a command code. A
 field outside its accepted size is a typed `state_field_command` refusal. A
-capture made before this decoder carries 0 in both `*_last_command` columns
-whatever the guest did, because it asked for names the core does not save; do
-not read command order from it.
+version 1 capture may carry 0 in both `*_last_command` columns whatever the
+guest did, because an older decoder asked for names the core does not save.
 
 ## Region (`--region`)
 
