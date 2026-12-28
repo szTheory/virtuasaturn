@@ -556,6 +556,8 @@ PUBLISH_CASES = (
     ("ci_success", "push", "true", "success", False, True),
     ("no_release", "push", "", "skipped", False, False),
     ("manual_republish", "workflow_dispatch", "", "skipped", False, True),
+    ("ci_skipped", "push", "true", "skipped", False, False),
+    ("manual_cancelled", "workflow_dispatch", "", "skipped", True, False),
 )
 
 
@@ -776,6 +778,11 @@ def self_test_release_workflow(workflow):
          "skipped:manual_republish"),
         ("(%s || (%s && %s))" % (dispatch, created, built),
          "skipped:manual_republish"),
+        ("!cancelled() && (%s || (%s && needs.ci.result != 'failure'"
+         " && needs.ci.result != 'cancelled'))" % (dispatch, created),
+         "ran:ci_skipped"),
+        ("always() && (%s || (!cancelled() && %s && %s))"
+         % (dispatch, created, built), "ran:manual_cancelled"),
     ):
         expect_failure("release_workflow_publish_" + outcome,
                        check_release_workflow,
