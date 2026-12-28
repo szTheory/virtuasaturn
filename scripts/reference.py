@@ -2204,7 +2204,9 @@ def control_live_capture_command_fields():
                 _PROBE.expect_refusal(
                     "state_field_command_absent", _live_capture, root,
                     _live_state(dict(LIVE_FIELDS, **{section: without})))
-                for width in (len(payload) - 1, len(payload) + 1):
+                # Two bytes short is still a whole number of 16-bit words.
+                for width in (max(len(payload) - 2, 0), len(payload) - 1,
+                              len(payload) + 1):
                     changed = dict(present, **{name: bytes(width)})
                     _PROBE.expect_refusal(
                         "state_field_command", _live_capture, root,
