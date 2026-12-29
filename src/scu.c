@@ -153,9 +153,10 @@ uint16_t vs_scu_tick(vs_scu *s, uint64_t tick, uint32_t disp)
      * still gates external delivery on IMS bit 15.
      *
      * The SMPC pending bit (IST bit 7) is never cleared here. An INTBACK
-     * completion may raise it while IMS bit 7 is masked, and the guest's later
-     * unmask must deliver that interrupt rather than drop it. Only a
-     * successful delivery (vs_scu_accept) clears it. */
+     * completion may raise it while IMS bit 7 is masked, and applying the
+     * guest's later unmask keeps it for delivery. It is cleared by a
+     * successful delivery (vs_scu_accept) or by a guest IST write of 0 (retail
+     * only), so a guest that writes 0 to it after unmasking drops it. */
     if (s->ims_pending) {
         s->ims = s->pending_ims;
         s->ist &= (s->ims | UINT32_C(0xffff0000)) |

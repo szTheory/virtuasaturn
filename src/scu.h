@@ -93,11 +93,11 @@
  * tick boundary, before delivery. An enabled (0) source's pending IST bit is
  * cleared by that write, keeping the profiles 1-6 Phase-72 rule. The SMPC
  * source (IST bit 7) is the exception: its pending bit is raised by an INTBACK
- * completion and is cleared only by a successful delivery (vs_scu_accept), so
- * a completion that lands while IMS bit 7 is masked survives the guest's later
- * unmask and is delivered, not dropped. External status bits 16-31 are never
- * cleared by an internal-mask update; selection still gates them on IMS bit
- * 15. */
+ * completion and the IMS application keeps it, so a completion that lands
+ * while IMS bit 7 is masked is still pending after the guest's later unmask.
+ * It is cleared by a successful delivery (vs_scu_accept) or by a guest IST
+ * write of 0 (retail only). External status bits 16-31 are never cleared by an
+ * internal-mask update; selection still gates them on IMS bit 15. */
 typedef struct {
     uint32_t ims, ist, pending_ims, ims_pending;
     uint32_t t0c, t1md, timer0_counter;
