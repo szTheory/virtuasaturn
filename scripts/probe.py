@@ -1208,7 +1208,8 @@ def control_probe_self_tests(probe_path):
     expected_cases = {
         "--scu-self-test": ("raster_geometry", "ims_documented_mask_accepted",
                             "ims_unknown_bits_discarded",
-                            "ist_write_one_keeps", "ist_write_zero_resets"),
+                            "ist_write_one_keeps", "ist_write_zero_resets",
+                            "ist_write_zero_resets_internal"),
         "--vdp2-self-test": ("discovery_upper_byte_refused",
                              "discovery_crossing_window_refused"),
         "--smpc-self-test": ("comreg_issue_completes", "intback_europe",

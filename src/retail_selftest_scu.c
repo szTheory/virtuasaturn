@@ -271,6 +271,18 @@ int scu_self_test(void)
         checks[check_count++] = "ist_write_zero_resets";
     else
         passed = 0;
+    /* The same rule for an internal source: the SMPC bit (7) is reset and the
+     * external bit written with 1 stays. */
+    value = 0;
+    if (vs_scu_raise_smpc(instance) == 1 &&
+        vs_scu_raise_external(instance, 16U) == 1 &&
+        vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U,
+                      ~(UINT32_C(1) << VS_SCU_SMPC_BIT)) &&
+        vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+        value == (UINT32_C(1) << 16U))
+        checks[check_count++] = "ist_write_zero_resets_internal";
+    else
+        passed = 0;
 
     if (scu_long_case(instance, VS_SCU_REG_BASE + VS_SCU_AIACK, UINT32_C(0),
                       UINT32_C(0xFFFFFFFF), UINT32_C(1)))
