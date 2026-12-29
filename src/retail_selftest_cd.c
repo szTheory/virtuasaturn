@@ -518,6 +518,52 @@ static int cd_discovery_command_logged(vs_instance *instance)
            entries[0].refusal == (uint8_t)VS_CD_REFUSAL_NONE;
 }
 
+/* A CR4 trigger refused as busy is logged under its own command byte, the CR1
+ * high byte. */
+static int cd_discovery_busy_logged(vs_instance *instance)
+{
+    vs_retail_cd_command_entry entries[VS_RETAIL_DISCOVERY_MAX];
+    size_t count = 0U;
+
+    if (vs_retail_reset(instance) != VS_OK) return 0;
+    vs_retail_discovery_enable(instance);
+    return cd_issue(instance, UINT32_C(0x0100), UINT32_C(0), UINT32_C(0),
+                    UINT32_C(0)) &&
+           cd_write_word(instance, VS_CD_REG_BASE + VS_CD_CR1, UINT32_C(0x0200)) &&
+           cd_write_refused(instance, VS_CD_REG_BASE + VS_CD_CR4, 2U, UINT32_C(0),
+                            VS_GUEST_FAULT_DATA_RANGE) &&
+           vs_retail_discovery_get_cd_commands(
+               instance, entries, VS_RETAIL_DISCOVERY_MAX, &count) &&
+           count == 2U && entries[1].command == UINT8_C(0x02) &&
+           entries[1].cr[0] == UINT16_C(0x0200) &&
+           entries[1].refusal == (uint8_t)VS_CD_REFUSAL_BUSY;
+}
+
+/* Both refusals at the CR4 write, busy and tick limit, name the command in the
+ * CR1 high byte. */
+static int cd_model_refused_trigger_named(void)
+{
+    vs_cd model = {0};
+    uint32_t fault = 0U;
+
+    vs_cd_reset(&model);
+    if (!cd_model_issue(&model, UINT32_C(0x0100), 0U, 0U, 0U) ||
+        vs_cd_write(&model, VS_CD_REG_BASE + VS_CD_CR1, 2U, UINT32_C(0x0200), 0U,
+                    &fault) != VS_GUEST_FAULT_NONE ||
+        vs_cd_write(&model, VS_CD_REG_BASE + VS_CD_CR4, 2U, 0U, 0U, &fault) !=
+            VS_GUEST_FAULT_DATA_RANGE ||
+        model.last_command != UINT8_C(0x02) ||
+        model.last_refusal != (uint8_t)VS_CD_REFUSAL_BUSY)
+        return 0;
+    vs_cd_reset(&model);
+    return vs_cd_write(&model, VS_CD_REG_BASE + VS_CD_CR1, 2U, UINT32_C(0x0200), 0U,
+                       &fault) == VS_GUEST_FAULT_NONE &&
+           vs_cd_write(&model, VS_CD_REG_BASE + VS_CD_CR4, 2U, 0U, UINT64_MAX,
+                       &fault) == VS_GUEST_FAULT_DATA_RANGE &&
+           model.last_command == UINT8_C(0x02) &&
+           model.last_refusal == (uint8_t)VS_CD_REFUSAL_UNMODELLED;
+}
+
 /* A command whose completion is a refusal is rewritten in the log with the
  * refusal code and raises the typed data-range fault at the CR4 register, so
  * discovery cannot show it as accepted. */
@@ -608,8 +654,10 @@ static int cd_discovery_command_cap_no_latch(vs_instance *instance)
         count != VS_ONCHIP_DISCOVERY_MAX)
         return 0;
 
-    /* Re-issuing a known tuple is accepted but deduplicated. */
-    if (!cd_issue(instance, UINT32_C(0), UINT32_C(0), UINT32_C(0), UINT32_C(0)) ||
+    /* Re-issuing a known tuple is accepted but deduplicated. Its CR1 bytes
+     * differ, so the full-log check finds it only with the command byte taken
+     * from the CR1 high byte. */
+    if (!cd_issue(instance, UINT32_C(1), UINT32_C(0), UINT32_C(0), UINT32_C(0)) ||
         !cd_advance(instance, 2U) ||
         !vs_retail_discovery_get_cd_commands(
             instance, entries, VS_RETAIL_DISCOVERY_MAX, &count) ||
@@ -1027,6 +1075,11 @@ int cd_self_test(void)
     else
         passed = 0;
 
+    if (cd_model_refused_trigger_named())
+        checks[check_count++] = "cd_refused_trigger_named";
+    else
+        passed = 0;
+
     /* CMOK is the guest acknowledge bit, not the busy gate: completing a
      * command, writing HIRQ 0 to clear CMOK, then issuing a second command must
      * still complete. A CMOK-keyed gate would wedge the engine after the first
@@ -1167,6 +1220,11 @@ int cd_self_test(void)
 
     if (cd_discovery_command_logged(instance))
         checks[check_count++] = "discovery_cd_command_logged";
+    else
+        passed = 0;
+
+    if (cd_discovery_busy_logged(instance))
+        checks[check_count++] = "discovery_cd_busy_logged";
     else
         passed = 0;
 
