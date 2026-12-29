@@ -363,6 +363,12 @@ vs_guest_fault_kind vs_scu_retail_read(const vs_scu *s, uint32_t address, size_t
     }
 }
 
+/* Retail IMS bits. ST-097 §3.5 Figure 3.21 p.57: bits 0-13 and 15 are masks.
+ * Bit 14 and bits 31-16 are undefined there, effect unknown; only the ones
+ * listed here are accepted and discarded, by owner ruling. */
+#define SCU_IMS_MASK_BITS UINT32_C(0x0000bfff)
+#define SCU_IMS_UNKNOWN_ACCEPTED UINT32_C(0xFFFF4000)
+
 vs_guest_fault_kind vs_scu_retail_write(vs_scu *s, uint32_t address, size_t size,
                                         uint32_t value, uint32_t *fault_address)
 {
@@ -421,20 +427,21 @@ vs_guest_fault_kind vs_scu_retail_write(vs_scu *s, uint32_t address, size_t size
         s->t1md = value & UINT32_C(0x0101);
         return VS_GUEST_FAULT_NONE;
     case VS_SCU_IMS:
-        /* Bits 31-16 zero, bit 14 zero, bits 13-8 one and bits 6-4 one; bit 7
-         * (SMPC) is variable so an unmasked SMPC source can be delivered, and
-         * bit 15 (A-Bus) and bits 3-0 are variable. The upper half is rejected,
-         * never stored. */
-        if ((value & UINT32_C(0xffff7f70)) != UINT32_C(0x00003f70)) {
+        /* A bit that is neither a mask nor listed is refused. The list covers
+         * every undefined bit today, so no longword value reaches this. */
+        if ((value & ~(SCU_IMS_MASK_BITS | SCU_IMS_UNKNOWN_ACCEPTED)) != 0U) {
             if (fault_address != NULL) *fault_address = address;
             return VS_GUEST_FAULT_SCU_UNIMPLEMENTED;
         }
-        s->pending_ims = value & UINT32_C(0x0000bfff);
+        s->pending_ims = value & SCU_IMS_MASK_BITS;
         s->ims_pending = 1;
         return VS_GUEST_FAULT_NONE;
     case VS_SCU_IST:
-        if (fault_address != NULL) *fault_address = address;
-        return VS_GUEST_FAULT_SCU_WRITE_PROTECTED;
+        /* ST-097 Table 3.8: 0 resets, 1 maintains; applies at once. ST-210
+         * No.07 prohibits application writes because of a lost-interrupt risk;
+         * the register table is followed. */
+        s->ist &= value;
+        return VS_GUEST_FAULT_NONE;
     case VS_SCU_AIACK:
         s->aiack = value & UINT32_C(1);
         return VS_GUEST_FAULT_NONE;

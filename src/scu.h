@@ -136,7 +136,9 @@ void vs_scu_reset_pal(vs_scu *s, uint64_t ticks_per_frame);
 uint16_t vs_scu_tick(vs_scu *s, uint64_t tick, uint32_t disp);
 
 /* Guest window admission: longword-only, 4-byte aligned, typed faults with no
- * partial commit. IMS is write-only, IST is read-only. */
+ * partial commit. IMS is write-only. This profile-6 admission refuses IST
+ * writes; the retail admission below follows ST-097 Table 3.8, where writing 0
+ * to IST resets a bit and writing 1 keeps it. */
 int vs_scu_in_window(uint32_t address);
 vs_guest_fault_kind vs_scu_read(const vs_scu *s, uint32_t address, size_t size,
                                 uint32_t *value, uint32_t *fault_address);
