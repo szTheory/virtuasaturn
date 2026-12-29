@@ -1213,6 +1213,7 @@ def control_probe_self_tests(probe_path):
                              "reset_states_default", "snd_toggle_reset_state",
                              "ssh_toggle_reset_state"),
         "--cd-self-test": ("cd_register_reset", "cd_command_0x01",
+                           "cd_command_byte_high", "cd_parameter_byte_low",
                            "cd_provider_mode1", "cd_provider_audio_refused",
                            "cd_provider_out_of_range", "cd_provider_unavailable",
                            "cd_provider_non_mode1", "cd_toc_served",
