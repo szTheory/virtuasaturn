@@ -9,8 +9,13 @@
  * installed archive so the retail translation units share one model, so they
  * carry the project's vs_cd_ prefix; they are not public API.
  *
- * Register map (source fact, CD Block User's Manual ST-162-062094 §3.1
- * Table 3.1 p.27; every communication register is 16 bits):
+ * Register map (every communication register is 16 bits). Source limits: CD
+ * Block User's Manual ST-162-062094 §3.1 Table 3.1 p.27 lists the data
+ * transfer and HIRQ registers (DATATRNS, HIRQREQ, HIRQMSK, MPEGRGB), not
+ * CR1-CR4. No Sega text giving command opcodes or the CR1-CR4 layout was found;
+ * that layout (command code in the CR1 high byte, its first parameter in the
+ * low byte) follows the MAME, Yabause and Beetle Saturn command decode.
+ *
  *   control window  0x05890000 / cache-through 0x25890000
  *     HIRQ      +0x08  16-bit R/W (write 0 clears a bit)
  *     HIRQMASK  +0x0C  16-bit R/W (1 = interrupt enabled)

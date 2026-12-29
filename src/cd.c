@@ -38,9 +38,10 @@ typedef struct {
     uint8_t response;
 } cd_command;
 
-/* The ordered BIOS command subset (ST-162 §3.1; MAME saturn_cd_hle.cpp
- * cd_exec_command; Yabause cs2.c). `static const` is the only decode point and
- * leaves no writable file-scope data for core_determinism_lint. */
+/* The ordered BIOS command subset. The opcodes follow MAME saturn_cd_hle.cpp
+ * cd_exec_command and Yabause cs2.c; no Sega text giving them was found.
+ * `static const` is the only decode point and leaves no writable file-scope
+ * data for core_determinism_lint. */
 static const cd_command cd_commands[] = {
     {UINT8_C(0x01), VS_CD_HIRQ_CMOK, CD_RESPONSE_HARDWARE_INFO},          /* Get Hardware Info */
     {UINT8_C(0x00), VS_CD_HIRQ_CMOK, CD_RESPONSE_STATUS},                 /* Get CD Status */
@@ -130,8 +131,8 @@ static void cd_apply(vs_cd *s, const cd_command *command)
         s->cr[3] = UINT16_C(0x0400);
         break;
     case CD_RESPONSE_SESSION_INFO: {
-        /* Session number is the CR1 high byte; the disc has one session. */
-        const uint32_t session = (uint32_t)((s->cr[0] >> 8U) & UINT16_C(0x00ff));
+        /* Session number is the CR1 low byte; the disc has one session. */
+        const uint32_t session = (uint32_t)(s->cr[0] & UINT16_C(0x00ff));
         s->cr[0] = (uint16_t)((uint16_t)s->status << 8U);
         s->cr[1] = UINT16_C(0x0000);
         s->cr[2] = UINT16_C(0x0100);
@@ -161,9 +162,10 @@ static void cd_apply(vs_cd *s, const cd_command *command)
         break;
     }
     case CD_RESPONSE_PLAY:
-        /* The start FAD is the CR1 high byte (the low byte holds the command)
+        /* The start FAD is the CR1 low byte (the high byte holds the command)
          * and CR2. */
-        s->fad = ((uint32_t)(s->cr[0] >> 8U) << 16U) | (uint32_t)s->cr[1];
+        s->fad = ((uint32_t)(s->cr[0] & UINT16_C(0x00ff)) << 16U) |
+                 (uint32_t)s->cr[1];
         s->status = VS_CD_STATUS_PLAY;
         cd_standard_report(s);
         break;
@@ -387,17 +389,17 @@ vs_guest_fault_kind vs_cd_write(vs_cd *s, uint32_t address, size_t size,
          * flag, or a guest that acknowledges a completion wedges the engine.
          * The refusal code is recorded for the command log. */
         if (s->pending != 0U) {
-            s->last_command = (uint8_t)(s->cr[0] & UINT16_C(0x00ff));
+            s->last_command = (uint8_t)(s->cr[0] >> 8U);
             s->last_refusal = (uint8_t)VS_CD_REFUSAL_BUSY;
             return cd_refuse(address, fault_address);
         }
         if (tick == UINT64_MAX) {
-            s->last_command = (uint8_t)(s->cr[0] & UINT16_C(0x00ff));
+            s->last_command = (uint8_t)(s->cr[0] >> 8U);
             s->last_refusal = (uint8_t)VS_CD_REFUSAL_UNMODELLED;
             return cd_refuse(address, fault_address);
         }
         s->cr[3] = (uint16_t)value;
-        s->command = (uint8_t)(s->cr[0] & UINT16_C(0x00ff));
+        s->command = (uint8_t)(s->cr[0] >> 8U);
         s->last_command = s->command;
         s->last_refusal = (uint8_t)VS_CD_REFUSAL_NONE;
         s->pending = UINT8_C(1);

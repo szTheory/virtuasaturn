@@ -3129,7 +3129,7 @@ static int write_guest_data_ex(vs_instance *instance, uint32_t address, size_t s
             };
             if (!vs_onchip_discovery_cd_command_fits(
                     &instance->onchip,
-                    (uint8_t)(instance->cd.cr[0] & UINT16_C(0x00ff)), cr)) {
+                    (uint8_t)(instance->cd.cr[0] >> 8U), cr)) {
                 set_data_fault(instance, VS_GUEST_FAULT_DATA_RANGE, address);
                 return 0;
             }
@@ -3154,7 +3154,7 @@ static int write_guest_data_ex(vs_instance *instance, uint32_t address, size_t s
                 };
                 (void)vs_onchip_discovery_record_cd_command(
                     &instance->onchip,
-                    (uint8_t)(instance->cd.cr[0] & UINT16_C(0x00ff)), cr,
+                    (uint8_t)(instance->cd.cr[0] >> 8U), cr,
                     instance->cd.status, instance->cd.last_refusal,
                     instance->cpus[0].pc, instance->diagnostic_ticks);
             }
