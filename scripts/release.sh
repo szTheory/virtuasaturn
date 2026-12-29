@@ -25,8 +25,8 @@ set -eu
 SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
 PROJECT_ROOT=$(CDPATH= cd "$SCRIPT_DIR/.." && pwd)
 
-VERSION=${VERSION:-0.3.7} # x-release-please-version
-MILESTONE=${MILESTONE:-v1.15}
+VERSION=${VERSION:-0.3.8} # x-release-please-version
+MILESTONE=${MILESTONE:-v1.16}
 TARBALL="virtuasaturn-v${VERSION}-linux-x86_64.tar.gz"
 OUT="$PROJECT_ROOT/build/release"
 MILESTONE_AUDIT_OVERRIDE=${MILESTONE_AUDIT:-}
