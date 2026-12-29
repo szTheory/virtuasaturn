@@ -105,6 +105,9 @@ static int cd_command_response(vs_instance *instance, uint32_t cr1, uint32_t cr2
     uint32_t value = 0U;
 
     if (vs_retail_reset(instance) != VS_OK) return 0;
+    /* The reset HIRQ already has some command bits set; clear it so the
+     * command has to raise its own. */
+    if (!cd_write_word(instance, VS_CD_REG_BASE + VS_CD_HIRQ, UINT32_C(0))) return 0;
     if (!cd_issue(instance, cr1, cr2, cr3, cr4)) return 0;
     if (!cd_advance(instance, 2U)) return 0;
     return cd_read_word(instance, VS_CD_REG_BASE + VS_CD_CR1, &value) &&
