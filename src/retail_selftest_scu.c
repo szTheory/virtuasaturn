@@ -192,16 +192,17 @@ int scu_self_test(void)
     else
         passed = 0;
 
-    /* IMS is write-only: the reserved pattern is refused and a bit-15-cleared
-     * value is accepted (the A-Bus mask may be released). IST is read-only. */
+    /* IMS is write-only. Bits 0-13 and 15 are masks (ST-097 Figure 3.21), so
+     * any combination of them is accepted. Bit 14 and bits 31-16 are undefined
+     * there; the ones listed by the owner ruling are accepted and discarded,
+     * effect unknown. */
     if (scu_read_refused(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
                          VS_GUEST_FAULT_SCU_UNADMITTED))
         checks[check_count++] = "ims_read_refused";
     else
         passed = 0;
-    if (scu_write_refused(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
-                          UINT32_C(0x00003FE0), VS_GUEST_FAULT_SCU_UNIMPLEMENTED))
-        checks[check_count++] = "ims_bad_pattern_refused";
+    if (vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U, UINT32_C(0x00003FE0)))
+        checks[check_count++] = "ims_documented_mask_accepted";
     else
         passed = 0;
     if (vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U, UINT32_C(0x00003FFF)))
@@ -219,8 +220,7 @@ int scu_self_test(void)
     else
         passed = 0;
 
-    /* Bit 7 (SMPC) is variable in the retail IMS pattern while bits 4-6 and
-     * 8-13 stay one and bit 14 stays zero; a set bit 14 is still refused. */
+    /* Bit 7 (SMPC) set and clear. */
     if (vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U, UINT32_C(0x0000BF7F)))
         checks[check_count++] = "ims_bit7_clear_accepted";
     else
@@ -229,11 +229,21 @@ int scu_self_test(void)
         checks[check_count++] = "ims_bit7_set_accepted";
     else
         passed = 0;
-    if (scu_write_refused(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
-                          UINT32_C(0x0000FFFF), VS_GUEST_FAULT_SCU_UNIMPLEMENTED))
-        checks[check_count++] = "ims_reserved_bit14_refused";
-    else
-        passed = 0;
+    /* A standalone device, so the staged mask can be read back. */
+    {
+        vs_scu standalone;
+        uint32_t fault_address = 0;
+
+        vs_scu_reset(&standalone);
+        if (vs_scu_retail_write(&standalone, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
+                                UINT32_C(0xffff4000) | UINT32_C(0x00003FFF),
+                                &fault_address) == VS_GUEST_FAULT_NONE &&
+            standalone.ims_pending &&
+            standalone.pending_ims == UINT32_C(0x00003FFF))
+            checks[check_count++] = "ims_unknown_bits_discarded";
+        else
+            passed = 0;
+    }
 
     value = PROBE_SCU_SENTINEL;
     if (vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
@@ -241,9 +251,24 @@ int scu_self_test(void)
         checks[check_count++] = "ist_reset_zero";
     else
         passed = 0;
-    if (scu_write_refused(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, UINT32_C(0),
-                          VS_GUEST_FAULT_SCU_WRITE_PROTECTED))
-        checks[check_count++] = "ist_write_refused";
+    /* IST (ST-097 Table 3.8): writing 1 keeps a pending bit and writing 0
+     * resets it. External input 16 is raised first (the reset mask holds it
+     * pending), so each case starts from a set bit. */
+    value = 0;
+    if (vs_scu_raise_external(instance, 16U) == 1 &&
+        vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, UINT32_C(0xFFFFFFFF)) &&
+        vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+        value == (UINT32_C(1) << 16U))
+        checks[check_count++] = "ist_write_one_keeps";
+    else
+        passed = 0;
+    value = 0;
+    if (vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+        value == (UINT32_C(1) << 16U) &&
+        vs_core_write(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, UINT32_C(0xFFFEFFFF)) &&
+        vs_core_read(instance, VS_SCU_REG_BASE + VS_SCU_IST, 4U, &value) &&
+        value == UINT32_C(0))
+        checks[check_count++] = "ist_write_zero_resets";
     else
         passed = 0;
 

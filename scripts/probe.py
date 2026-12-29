@@ -1203,9 +1203,12 @@ def control_probe_self_tests(probe_path):
     # external-input-16 delivery self-tests are not CTest members
     # (len(HEADLESS) is binding), so the probe driver exercises them here. The
     # named cases cover the phase-72 fixes (a wrong-width upper-byte refusal and
-    # a window-crossing refusal) and the phase-71 SMPC handshake and interrupt.
+    # a window-crossing refusal), the phase-71 SMPC handshake and interrupt, and
+    # the documented SCU mask and status writes.
     expected_cases = {
-        "--scu-self-test": ("raster_geometry",),
+        "--scu-self-test": ("raster_geometry", "ims_documented_mask_accepted",
+                            "ims_unknown_bits_discarded",
+                            "ist_write_one_keeps", "ist_write_zero_resets"),
         "--vdp2-self-test": ("discovery_upper_byte_refused",
                              "discovery_crossing_window_refused"),
         "--smpc-self-test": ("comreg_issue_completes", "intback_europe",
