@@ -196,6 +196,8 @@ and no full six-observable pass is claimed.
 | Artifact | `virtuasaturn-v0.3.8-linux-x86_64.tar.gz` |
 | Pinned epoch | `SOURCE_DATE_EPOCH=1798550924` |
 | Rehearsal tarball SHA-256 | `e4c319a664dfea7daad1ce9569b6e851e33e648cf90ca2cded18b27245cbbdcc` |
+| Published tarball SHA-256 | `9d434076a258ec706d37a294a50bceb246edbe7bac9878fc59e231a2bfb758c9` |
+| Published | 2026-12-29T13:56:55Z by the automatic path, tag `v0.3.8` at `84336a8` |
 | Basis | same demo blob as `v0.3.7` and unchanged expected observations |
 | Live checks | **pending**: ES-DE launch, colour cycling, D-pad response and quit |
 
