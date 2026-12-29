@@ -76,6 +76,31 @@ static const cd_command *cd_command_find(uint8_t code)
     return NULL;
 }
 
+/* The 24-bit Play start position is the CR1 low byte (the high byte holds the
+ * command) and CR2. See cd.h for its encoding and source. */
+#define CD_PLAY_FAD_MODE UINT32_C(0x00800000)
+#define CD_PLAY_FAD_BITS UINT32_C(0x007fffff)
+#define CD_PLAY_KEEP UINT32_C(0x00ffffff)
+
+static uint32_t cd_play_start(const vs_cd *s)
+{
+    return ((uint32_t)(s->cr[0] & UINT16_C(0x00ff)) << 16U) | (uint32_t)s->cr[1];
+}
+
+/* Requests of a recognized command that the model does not cover: an MPEG
+ * (CR2 low = 1) request to the authentication commands, and a Play that starts
+ * at a track/index position or keeps the current one. */
+static int cd_unmodelled_request(const vs_cd *s, uint8_t response)
+{
+    if (response == CD_RESPONSE_AUTHENTICATE || response == CD_RESPONSE_AUTH_STATUS)
+        return (s->cr[1] & UINT16_C(0x00ff)) == UINT16_C(0x0001);
+    if (response == CD_RESPONSE_PLAY) {
+        const uint32_t start = cd_play_start(s);
+        return (start & CD_PLAY_FAD_MODE) == 0U || start == CD_PLAY_KEEP;
+    }
+    return 0;
+}
+
 /* The TOC command needs an installed TOC and the sector command needs an
  * installed sector source; without them the command is a NO_SOURCE refusal. */
 static int cd_needs_source(const vs_cd *s, uint8_t response)
@@ -162,10 +187,8 @@ static void cd_apply(vs_cd *s, const cd_command *command)
         break;
     }
     case CD_RESPONSE_PLAY:
-        /* The start FAD is the CR1 low byte (the high byte holds the command)
-         * and CR2. */
-        s->fad = ((uint32_t)(s->cr[0] & UINT16_C(0x00ff)) << 16U) |
-                 (uint32_t)s->cr[1];
+        /* Only FAD mode reaches here; the mode bit is not part of the FAD. */
+        s->fad = cd_play_start(s) & CD_PLAY_FAD_BITS;
         s->status = VS_CD_STATUS_PLAY;
         cd_standard_report(s);
         break;
@@ -432,11 +455,9 @@ int vs_cd_tick(vs_cd *s, uint64_t tick)
         return 2;
     }
 
-    /* A CR2 low = 1 MPEG request to the authentication commands is out of
-     * scope: a typed refusal that leaves CR1-CR4 unchanged. */
-    if ((command->response == CD_RESPONSE_AUTHENTICATE ||
-         command->response == CD_RESPONSE_AUTH_STATUS) &&
-        (s->cr[1] & UINT16_C(0x00ff)) == UINT16_C(0x0001)) {
+    /* A request outside the model is a typed refusal that leaves CR1-CR4
+     * unchanged. */
+    if (cd_unmodelled_request(s, command->response)) {
         s->hirq = (uint16_t)(s->hirq | VS_CD_HIRQ_CMOK);
         s->last_refusal = (uint8_t)VS_CD_REFUSAL_UNMODELLED;
         s->pending = UINT8_C(0);

@@ -16,7 +16,14 @@
  * that layout (command code in the CR1 high byte, its first parameter in the
  * low byte) follows the MAME, Yabause and Beetle Saturn command decode.
  *
- *   control window  0x05890000 / cache-through 0x25890000
+ * Play (0x10) start position: the 24 bits formed by the CR1 low byte and CR2.
+ * Bit 23 set selects FAD mode and the FAD is the low 23 bits; bit 23 clear is a
+ * track/index position; 0xFFFFFF keeps the current position. Only FAD mode is
+ * modelled and the other two are typed refusals. This encoding is an emulator
+ * cross-check (the same three decoders), not Sega text. The end position and
+ * play mode in CR3-CR4 are ignored.
+ *
+ *   control window 0x05890000 / cache-through 0x25890000
  *     HIRQ      +0x08  16-bit R/W (write 0 clears a bit)
  *     HIRQMASK  +0x0C  16-bit R/W (1 = interrupt enabled)
  *     CR1       +0x18  16-bit R/W (a write latches a command/parameter)

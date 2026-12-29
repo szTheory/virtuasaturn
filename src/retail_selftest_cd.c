@@ -156,6 +156,7 @@ static int cd_model_refusal(uint32_t cr1, uint32_t cr2, uint32_t cr3, uint32_t c
     if (vs_cd_tick(&model, 1U) != 2) return 0;
     return model.last_refusal == expected &&
            (model.hirq & VS_CD_HIRQ_CMOK) != 0U && model.pending == 0U &&
+           model.fad == VS_CD_MODEL_FAD && model.status == VS_CD_STATUS_PAUSE &&
            model.cr[0] == (uint16_t)cr1 && model.cr[1] == (uint16_t)cr2 &&
            model.cr[2] == (uint16_t)cr3 && model.cr[3] == (uint16_t)cr4;
 }
@@ -777,9 +778,10 @@ int cd_self_test(void)
     else
         passed = 0;
 
-    /* The parameter is the CR1 low byte: 0x1001 is Play with a start FAD of
-     * 0x10000, which the report returns in CR3 and CR4. */
-    ok = cd_command_response(instance, UINT32_C(0x1001), UINT32_C(0x0000), 0U, 0U,
+    /* The parameter is the CR1 low byte: 0x1081 is Play in FAD mode (bit 23 of
+     * the position) with a start FAD of 0x10000, which the report returns in
+     * CR3 and CR4 without the mode bit. */
+    ok = cd_command_response(instance, UINT32_C(0x1081), UINT32_C(0x0000), 0U, 0U,
                              VS_CD_HIRQ_CMOK, UINT32_C(0x0300), UINT32_C(0x4101),
                              UINT32_C(0x0101), UINT32_C(0x0000));
     if (ok)
@@ -837,13 +839,47 @@ int cd_self_test(void)
     else
         passed = 0;
 
-    /* 0x10 Play: the start FAD is the CR1 low byte and CR2 (FAD 150), status
-     * moves to PLAY, so CR1 = 0x0300. */
-    ok = cd_command_response(instance, UINT32_C(0x1000), UINT32_C(150), 0U, 0U,
+    /* 0x10 Play in FAD mode: the start FAD is the low 23 bits of the CR1 low
+     * byte and CR2 (0x1234, not the reset FAD), status moves to PLAY, so
+     * CR1 = 0x0300. */
+    ok = cd_command_response(instance, UINT32_C(0x1080), UINT32_C(0x1234), 0U, 0U,
                              VS_CD_HIRQ_CMOK, UINT32_C(0x0300), UINT32_C(0x4101),
-                             UINT32_C(0x0100), UINT32_C(0x0096));
+                             UINT32_C(0x0100), UINT32_C(0x1234));
     if (ok)
         checks[check_count++] = "cd_command_0x10";
+    else
+        passed = 0;
+
+    /* Only the exact 0xFFFFFF keeps the position: a start that shares one half
+     * with it is an ordinary FAD. */
+    ok = cd_command_response(instance, UINT32_C(0x10ff), UINT32_C(0xfffe), 0U, 0U,
+                             VS_CD_HIRQ_CMOK, UINT32_C(0x0300), UINT32_C(0x4101),
+                             UINT32_C(0x017f), UINT32_C(0xfffe)) &&
+         cd_command_response(instance, UINT32_C(0x1080), UINT32_C(0xffff), 0U, 0U,
+                             VS_CD_HIRQ_CMOK, UINT32_C(0x0300), UINT32_C(0x4101),
+                             UINT32_C(0x0100), UINT32_C(0xffff));
+    if (ok)
+        checks[check_count++] = "cd_play_fad_bounds";
+    else
+        passed = 0;
+
+    /* A start with bit 23 clear is a track/index position, not a FAD: refused. */
+    ok = cd_command_refused(instance, UINT32_C(0x1000), UINT32_C(0x0100), 0U, 0U) &&
+         cd_model_refusal(UINT32_C(0x1000), UINT32_C(0x0100), 0U, 0U,
+                          VS_CD_REFUSAL_UNMODELLED) &&
+         cd_model_refusal(UINT32_C(0x107f), UINT32_C(0xffff), 0U, 0U,
+                          VS_CD_REFUSAL_UNMODELLED);
+    if (ok)
+        checks[check_count++] = "cd_play_track_refused";
+    else
+        passed = 0;
+
+    /* 0xFFFFFF keeps the current position, which is not modelled: refused. */
+    ok = cd_command_refused(instance, UINT32_C(0x10ff), UINT32_C(0xffff), 0U, 0U) &&
+         cd_model_refusal(UINT32_C(0x10ff), UINT32_C(0xffff), 0U, 0U,
+                          VS_CD_REFUSAL_UNMODELLED);
+    if (ok)
+        checks[check_count++] = "cd_play_keep_refused";
     else
         passed = 0;
 
