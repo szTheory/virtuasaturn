@@ -18,6 +18,11 @@ release actions are Conventional Commit PR titles (`feat`/`fix`/`perf` drive
 the version; `docs`/`chore`/`ci` do not release) and merging normal PRs — there
 is no publish script or tag to run by hand.
 
+`publish` runs automatically only when the tag `ci` job succeeded: the Linux
+build and the libretro tests on the tagged commit. A failed or cancelled `ci` job
+skips `publish` and leaves a draft. A manual `workflow_dispatch` republish runs
+`publish` and skips `ci`, so read the `ci` failure before republishing.
+
 `version.txt` is the single version source; `release-please-config.json` bumps
 it and the version files (`release.sh`, `release_gate.py`, `.info`,
 `src/libretro.c`, `tests/libretro_smoke.c`, README, INSTALL, docs) via
@@ -90,9 +95,10 @@ The shipped profile-12 `vdp1-breadth-demo.vsimg` (2,948 bytes; SHA-256
 `tests/fixtures/vdp1-breadth-demo/DEMO-VSIMG-PROVENANCE.md`) is byte-identical
 to the demo shipped in `v0.3.0` (same git blob), and its expected observations
 are unchanged. The `v0.3.0` owner Deck pass was deferred and no full
-six-observable pass is recorded in this document, so the v0.3.7 entry below is a
-reduced digest-bound record and no full six-observable pass is claimed. The
-`v0.2.0` release was published without an owner Deck record; the `v0.1.0`
+six-observable pass is recorded in this document, so the current v0.3.8 entry
+below is a reduced digest-bound record and no full six-observable pass is
+claimed; its four live checks are pending. The v0.3.7 entry is kept as history.
+The `v0.2.0` release was published without an owner Deck record; the `v0.1.0`
 profile-9 record below is historical and is not re-tested. Follow
 [docs/es-de-route.md](../docs/es-de-route.md) on the exact `--check` tarball.
 
@@ -174,6 +180,52 @@ published digest is not claimed to equal the rehearsal digest.
   job is included; the last observed `origin/main` `core` run at `3cb992f`
   failed on an external apt-source 403, not a test, so a green re-run or a
   post-push run is required before publication.
+- No attested claim is made.
+
+### v0.3.8 reduced digest-bound record
+
+The shipped `vdp1-breadth-demo.vsimg` has the same git blob as at tag `v0.3.7`
+(SHA-256 `06a7369924fea848ce1d5f2abe7d8e7312d10f1200f995b509edd98111db44bd`), and
+its expected observations are unchanged, so the v1.12 reduced-record policy
+applies: this is a reduced digest-bound record, not a full six-observable pass,
+and no full six-observable pass is claimed.
+
+| Item | Value |
+|------|-------|
+| Route | `docs/es-de-route.md` (unchanged; it names no release version or versioned tarball name) |
+| Artifact | `virtuasaturn-v0.3.8-linux-x86_64.tar.gz` |
+| Pinned epoch | not yet recorded |
+| Rehearsal tarball SHA-256 | not yet recorded |
+| Basis | same demo blob as `v0.3.7` and unchanged expected observations |
+| Live checks | **pending**: ES-DE launch, colour cycling, D-pad response and quit |
+
+The rehearsal digest is **machinery evidence** only. The published `.sha256`
+digest, read from the released asset, is the binding one. The publish job builds
+at the tagged commit without the pinned epoch, so the published digest is not
+claimed to equal the rehearsal digest.
+
+### Publication and CI confirmation (v0.3.8)
+
+- The automated release-please flow publishes from the exact tagged commit.
+- `publish` starts automatically only after the tag `ci` job succeeds.
+- The `Release` workflow runs `scripts/release.sh --check --ci` (build once,
+  verify, upload) and refuses to rebuild.
+- The `Release` workflow publishes the draft with
+  `gh release edit "$TAG" --draft=false`, i.e. with release-please's
+  `CHANGELOG.md` body; no automation uploads or applies the notes source.
+- As soon as the draft becomes public, the orchestrator regenerates the body from
+  `docs/release-notes-v0.3.8.md`: substitute the released `.sha256` digest (read
+  from the published `.sha256` asset) for `{{TARBALL_SHA256}}` into a distinct
+  path such as `build/release/RELEASE-NOTES-v0.3.8.published.md`, append the
+  audit's `build/release/accepted-debt.txt` after a blank line, then run
+  `gh release edit v0.3.8 --notes-file build/release/RELEASE-NOTES-v0.3.8.published.md`.
+- The `build/release/RELEASE-NOTES-v0.3.8.md` file that
+  `scripts/release.sh --check` writes holds the **rehearsal** digest. It is
+  machinery evidence only and must never be passed to `gh release edit`; the
+  published body must come from the regenerated `.published.md` file.
+- The published tarball digest is confirmed against the attached `.sha256`.
+- `main` CI (`core`, `Release` and `platform`, including the macOS job) must be
+  green at each pushed or merged commit.
 - No attested claim is made.
 
 ## Published release
