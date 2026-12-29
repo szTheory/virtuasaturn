@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.8](https://github.com/szTheory/virtuasaturn/compare/v0.3.7...v0.3.8) (2026-12-29)
+
+
+### Bug Fixes
+
+* **release:** publish only after the tagged build succeeds ([9cc1389](https://github.com/szTheory/virtuasaturn/commit/9cc13892f99d520d479652a414e61a7731f17c5d))
+
+
+### Miscellaneous Chores
+
+* **release:** record the v0.3.8 rehearsal ([c8a81c9](https://github.com/szTheory/virtuasaturn/commit/c8a81c9a4324ab49182ecc2571f02225d2ba09f0))
+
 ## [0.3.7](https://github.com/szTheory/virtuasaturn/compare/v0.3.6...v0.3.7) (2026-12-22)
 
 
