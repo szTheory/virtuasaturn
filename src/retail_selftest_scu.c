@@ -194,8 +194,7 @@ int scu_self_test(void)
 
     /* IMS is write-only. Bits 0-13 and 15 are masks (ST-097 Figure 3.21), so
      * any combination of them is accepted. Bit 14 and bits 31-16 are undefined
-     * there; the ones listed by the owner ruling are accepted and discarded,
-     * effect unknown. */
+     * there; model policy accepts and discards them, effect unknown. */
     if (scu_read_refused(instance, VS_SCU_REG_BASE + VS_SCU_IMS, 4U,
                          VS_GUEST_FAULT_SCU_UNADMITTED))
         checks[check_count++] = "ims_read_refused";

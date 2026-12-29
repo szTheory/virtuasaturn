@@ -365,8 +365,8 @@ vs_guest_fault_kind vs_scu_retail_read(const vs_scu *s, uint32_t address, size_t
 }
 
 /* Retail IMS bits. ST-097 §3.5 Figure 3.21 p.57: bits 0-13 and 15 are masks.
- * Bit 14 and bits 31-16 are undefined there, effect unknown; only the ones
- * listed here are accepted and discarded, by owner ruling. */
+ * Bit 14 and bits 31-16 are undefined there. Model policy: the ones listed
+ * here are accepted and discarded, effect unknown. */
 #define SCU_IMS_MASK_BITS UINT32_C(0x0000bfff)
 #define SCU_IMS_UNKNOWN_ACCEPTED UINT32_C(0xFFFF4000)
 
