@@ -194,8 +194,8 @@ and no full six-observable pass is claimed.
 |------|-------|
 | Route | `docs/es-de-route.md` (unchanged; it names no release version or versioned tarball name) |
 | Artifact | `virtuasaturn-v0.3.8-linux-x86_64.tar.gz` |
-| Pinned epoch | not yet recorded |
-| Rehearsal tarball SHA-256 | not yet recorded |
+| Pinned epoch | `SOURCE_DATE_EPOCH=1798550924` |
+| Rehearsal tarball SHA-256 | `e4c319a664dfea7daad1ce9569b6e851e33e648cf90ca2cded18b27245cbbdcc` |
 | Basis | same demo blob as `v0.3.7` and unchanged expected observations |
 | Live checks | **pending**: ES-DE launch, colour cycling, D-pad response and quit |
 
